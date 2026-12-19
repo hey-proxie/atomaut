@@ -102,7 +102,7 @@ export function claimWarning(reads: Iterable<PullRead>): string | null {
     ...(refused.size === 0 ? [] : [`Reviews cannot be claimed on GitHub: ${said(refused)}.`]),
     ...(alone.size === 0 ? [] : [`Reviews start without a claim on GitHub: ${said(alone)}; no other instance is seen.`]),
   ];
-  return parts.length === 0 ? null : `${parts.join(" ")} Run agent-org doctor.`;
+  return parts.length === 0 ? null : `${parts.join(" ")} Run atomaut doctor.`;
 }
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;

@@ -2,7 +2,7 @@
 // A11-443, step 2: `node scripts/check-readiness.ts` scores past tickets with the live readiness scorer and sets the scores against how their runs went, then stores the result. The logic is
 // `src/ticket-mode/readiness-check.ts`; the real model calls live here.
 //
-// THE SET IS THE HOST'S, NOT THE REPOSITORY'S. agent-org is public and the tickets' text is the organisation's own, so the tickets are read from `<stateDir>/evals/readiness/tickets.json` (or `--set`):
+// THE SET IS THE HOST'S, NOT THE REPOSITORY'S. atomaut is public and the tickets' text is the organisation's own, so the tickets are read from `<stateDir>/evals/readiness/tickets.json` (or `--set`):
 // a list of `{ key, title, project, description }`, as the Tickets page holds them. The full result (with the model's reasons) is always written to `<stateDir>/evals/readiness/result.json`, and only the public result (`publicResultOf`:
 // keys, scores and the board's counts) is written to `evals/readiness/result.json` in this checkout.
 //

@@ -30,9 +30,9 @@ It finishes Decision 2 of A11-157 (core depends only on the contracts) for the G
 
 ## Paths
 
-- `agent-org:plugins/github/`
-- `agent-org:src/plugins/`
-- `agent-org:src/`
-- `agent-org:scripts/`
-- `agent-org:host/`
-- `agent-org:docs/gh-call-baseline.json`
+- `atomaut:plugins/github/`
+- `atomaut:src/plugins/`
+- `atomaut:src/`
+- `atomaut:scripts/`
+- `atomaut:host/`
+- `atomaut:docs/gh-call-baseline.json`

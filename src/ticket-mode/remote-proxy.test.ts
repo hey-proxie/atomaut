@@ -118,7 +118,7 @@ test("an unreachable connection, an instance that does not answer and a refused 
   const up = fixed(overSsh("/s"));
   const silent: Forward = async () => { throw new Error("socket hang up"); };
   assert.deepEqual(await proxy(up.remotes, "personal", { method: "GET", path: "/api/queue", body: null }, silent),
-    [502, { error: "cannot reach personal's instance over SSH: socket hang up. Is agent-org ticket:serve running there?" }]);
+    [502, { error: "cannot reach personal's instance over SSH: socket hang up. Is atomaut ticket:serve running there?" }]);
   const refused: Forward = async () => ({ status: 401, body: "{\"error\":\"this browser is not paired\"}" });
   const [status, value] = await proxy(up.remotes, "personal", { method: "GET", path: "/api/queue", body: null }, refused);
   assert.equal(status, 502);
@@ -274,7 +274,7 @@ function flaky(body: unknown, status = 200) {
   return { state, forward };
 }
 
-const CANNOT_REACH_INSTANCE = "cannot reach personal's instance over SSH: socket hang up. Is agent-org ticket:serve running there?";
+const CANNOT_REACH_INSTANCE = "cannot reach personal's instance over SSH: socket hang up. Is atomaut ticket:serve running there?";
 
 test("A11-195: an SSH connection's good read is kept, and each of the three ways it cannot be reached answers its sentence with that read and when it was read", async () => {
   const store = createLastKnown(lastKnownDir(tmpDir("proxy-last-known-")), { now: () => Date.parse("2026-10-24T10:00:00.000Z") });
@@ -514,7 +514,7 @@ test("A11-270: each way a tunnel's socket is found dead restarts it, and a slow 
     const before = overSsh("/old.sock");
     const { connections, restarts } = restartable(before, overSsh("/new.sock"));
     const [status, answer] = await proxy(connections, "personal", { method: "GET", path: "/api/queue", body: null }, deadOn(before, err).forward);
-    assert.deepEqual([status, answer], [502, { error: `cannot reach personal's instance over SSH: ${err.message}. Is agent-org ticket:serve running there?` }]);
+    assert.deepEqual([status, answer], [502, { error: `cannot reach personal's instance over SSH: ${err.message}. Is atomaut ticket:serve running there?` }]);
     assert.equal(restarts.length, 0, err.message);
   }
 });

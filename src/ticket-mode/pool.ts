@@ -93,7 +93,7 @@
 // the pool ever sends answer a start dialog, and only on a run this pool started itself, until its agent is first seen up (`startedHere`): a
 // pane it adopted is never one it is starting. The other things it sends are its answer to a Claude Code safety prompt (A11-174): Esc, and one message saying why, and the one resume prompt
 // (A11-279) to a run its first pass finds idle at a prompt, or interrupted, with no outcome written (`pool-resume.ts`). Both are safe on an adopted run, and a run that is working is sent nothing. A reviewer is recorded as started before it is started, so a restart in between never starts it
-// twice, and one herdr still lists for its head is adopted. `agent-org update` restarts the instance over a live run whatever it is doing, and a breaking release
+// twice, and one herdr still lists for its head is adopted. `atomaut update` restarts the instance over a live run whatever it is doing, and a breaking release
 // drains instead (`pool-drain.ts`, `update.ts`, A11-169).
 //
 // A REVIEWER IS CLOSED AFTER ITS VERDICT, AND RETIRED WITH ITS PULL REQUEST (A11-81). The port closes the reviewer for a head once the verdict on that head

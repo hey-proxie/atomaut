@@ -110,7 +110,7 @@ test("the plugin's rows are the ones doctor had: the key is readable, and Linear
   const noKey = await rows(depsWith({ key: null }));
   assert.equal(noKey["tracker key"].fix, "security add-generic-password -a \"$USER\" -s agent-org-linear -w");
   const noFile = await rows(depsWith({}), { key: { path: "/k/linear.key" } });
-  assert.equal(noFile["tracker key"].fix, "write your Linear personal API key to /k/linear.key with mode 600, or run `agent-org onboard`");
+  assert.equal(noFile["tracker key"].fix, "write your Linear personal API key to /k/linear.key with mode 600, or run `atomaut onboard`");
   const open = await rows(depsWith({ files: { "/k/linear.key": KEY }, modes: { "/k/linear.key": 0o644 } }), { key: { path: "/k/linear.key" } });
   assert.deepEqual([open["tracker key"].ok, open["tracker key"].detail, open["tracker key"].fix], [false, "/k/linear.key can be read by other users (mode 644)", "chmod 600 /k/linear.key"]);
   const private600 = await rows(depsWith({ files: { "/k/linear.key": KEY }, modes: { "/k/linear.key": 0o600 } }), { key: { path: "/k/linear.key" } });
@@ -123,7 +123,7 @@ test("Linear's MCP row says whether Claude Code has it, whether it connects, and
   const mcp = async (output: string | null) => (await doctorChecks({}, depsWith({ mcp: output })))[1];
   const absent = await mcp("bookctx: http://x - ✔ Connected\n");
   assert.deepEqual([absent.ok, absent.detail], [false, "Claude Code has no `linear` MCP, so workers cannot read their tickets"]);
-  assert.match(absent.fix ?? "", /agent-org onboard/);
+  assert.match(absent.fix ?? "", /atomaut onboard/);
   const failing = await mcp("linear: https://mcp.linear.app/mcp (HTTP) - ✘ Failed to connect\n");
   assert.equal(failing.ok, false);
   assert.match(failing.fix ?? "", /claude mcp remove linear --scope user/);
@@ -188,7 +188,7 @@ test("A11-500: an unset ticket label is repaired as Ticket mode only when the te
   const late = (await labelRow({}, { fetch: labelLinear().fetch, repairs: since })).repair as Runnable;
   assert.deepEqual([await late.run(), since.record.edits], [{ ok: true, line: "tickets.providers.tracker.ticketLabel is set already, so nothing was written" }, []], "a label set since the row was read is left");
   const blockless = (await labelRow({}, { fetch: labelLinear().fetch, repairs: fakePluginRepairs({ tickets: {} }) })).repair as Runnable;
-  assert.deepEqual(await blockless.run(), { ok: false, line: "the host file has no tracker block that names its provider to put the label in: run `agent-org onboard`, which writes it" });
+  assert.deepEqual(await blockless.run(), { ok: false, line: "the host file has no tracker block that names its provider to put the label in: run `atomaut onboard`, which writes it" });
 });
 
 test("A11-500: labels that cannot be read leave the ticket label row failed and unrepaired, saying why", async () => {
@@ -268,7 +268,7 @@ test("HEY-8: `--dry-run` says what each repair would create and creates nothing,
     'would repair dependency epic: create the epic "Dependency updates" in Linear team FAKE, unless it has one, and write its key to tickets.dependencyEpic',
   ]);
   const byUpdate = await repairAll(rows, { context: "update", dryRun: false, runsLive: () => false });
-  assert.ok(byUpdate.every((line) => line.startsWith("left for `agent-org doctor --fix`")), byUpdate.join("\n"));
+  assert.ok(byUpdate.every((line) => line.startsWith("left for `atomaut doctor --fix`")), byUpdate.join("\n"));
   assert.deepEqual([fake.created, repairs.record.edits], [[], []]);
 });
 

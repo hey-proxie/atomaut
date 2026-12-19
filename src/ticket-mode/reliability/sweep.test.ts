@@ -77,7 +77,7 @@ test("a ticket whose figure breaches after release is reopened once, with the re
   assert.deepEqual([harness.watch().state, harness.watch().reopens, harness.watch().commented, harness.watch().queued], ["reopened", 1, true, true]);
   assert.equal(harness.tracker.comments.length, 1);
   const { text } = harness.tracker.comments[0]!;
-  assert.match(text, /^agent-org reopened this ticket/);
+  assert.match(text, /^atomaut reopened this ticket/);
   assert.match(text, /Figure: synchronous holds under 10 an hour, for 7d\./);
   assert.match(text, /Reading: synchronous holds 23 an hour at 1970-01-01T00:18:40.000Z/);
   assert.match(text, /- synchronous holds 23 an hour\n/);
@@ -205,7 +205,7 @@ async function closedAgainWithNoMerge() {
   return { harness, tool, watch: () => harness.watch("A11-345") };
 }
 
-/** A tool folder installed from agent-org at `version`, holding the acceptance file of `key`'s branch, as a release that carries its first fix does. */
+/** A tool folder installed from atomaut at `version`, holding the acceptance file of `key`'s branch, as a release that carries its first fix does. */
 function toolFolder(version: string, key = "A11-900"): { root: string; release: (next: string) => void } {
   const root = tmpDir("reliability-tool-");
   const release = (next: string) => writeFileSync(join(root, "package.json"), JSON.stringify({ version: next, repository: "https://github.com/a11ign/agent-org" }));

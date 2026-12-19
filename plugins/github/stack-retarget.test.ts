@@ -116,7 +116,7 @@ test("A11-501: a stacked base whose branch was deleted with nothing merged is re
 test("A11-501: a gone base whose retarget GitHub refuses keeps a retry note, and the next sweep retargets it again", () => {
   const fake = fakeGh({ ...GONE, editRefused: "gh: Resource not accessible by integration (HTTP 403)" });
   const first = sweep([STACKED], fake.gh);
-  assert.equal(first.notes[STACKED], `Needs retarget: ${STACKED} still targets nbf-1-fit, whose branch is gone; retarget failed, and agent-org tries again: gh: Resource not accessible by integration (HTTP 403)`);
+  assert.equal(first.notes[STACKED], `Needs retarget: ${STACKED} still targets nbf-1-fit, whose branch is gone; retarget failed, and atomaut tries again: gh: Resource not accessible by integration (HTTP 403)`);
   assert.deepEqual(first.said, [`${STACKED}: could not be retargeted from nbf-1-fit to main: gh: Resource not accessible by integration (HTTP 403)`]);
   const second = sweep([STACKED], fake.gh, first.notes);
   assert.equal(fake.calls.filter((args) => args[1] === "edit").length, 2, "the edit is made again");
@@ -132,7 +132,7 @@ test("A11-501: a retarget that GitHub made but whose read-back failed is a note,
     return fake.gh(args);
   };
   const first = sweep([STACKED], gh);
-  assert.match(first.notes[STACKED] ?? "", /retarget failed, and agent-org tries again: gh: HTTP 502$/);
+  assert.match(first.notes[STACKED] ?? "", /retarget failed, and atomaut tries again: gh: HTTP 502$/);
   const second = sweep([STACKED], gh, first.notes);
   assert.deepEqual(second.notes, {}, "on its new base, its retarget note is gone");
   assert.equal(fake.calls.filter((args) => args[1] === "edit").length, 1);
@@ -168,7 +168,7 @@ test("A11-106: a base an open pull request builds on, a long-lived branch no pul
 test("A11-106: a refused edit keeps its reason on the pull request, and the next sweep asks again", () => {
   const fake = fakeGh({ base: "nbf-1-fit", heads: { "nbf-1-fit": ["MERGED"] }, branches: ["nbf-1-fit"], editRefused: "gh: Resource not accessible by integration (HTTP 403)" });
   const first = sweep([STACKED], fake.gh);
-  assert.equal(first.notes[STACKED], `Needs retarget: ${STACKED} still targets nbf-1-fit, whose pull request merged; retarget failed, and agent-org tries again: gh: Resource not accessible by integration (HTTP 403)`);
+  assert.equal(first.notes[STACKED], `Needs retarget: ${STACKED} still targets nbf-1-fit, whose pull request merged; retarget failed, and atomaut tries again: gh: Resource not accessible by integration (HTTP 403)`);
   assert.equal(first.said.length, 1);
   const second = sweep([STACKED], fake.gh, first.notes);
   assert.equal(fake.calls.filter((args) => args[1] === "edit").length, 2, "the edit is made again");

@@ -4,7 +4,7 @@
 // THE KEY TURNS ON BY EVIDENCE ONLY. `tickets.autoAnswer` is on by default only when the replay of the checked-in set (`evals/auto-answer/result.json`) agrees with the person on at least {@link AGREEMENT_BAR} of the
 // questions it answers, on at least {@link MIN_ANSWERED} of them. The default in `settings.ts` is tied to the stored result by a test, so the two cannot drift apart.
 //
-// THE SET AND ITS ANSWERS STAY ON THE HOST. agent-org is public, and the past questions, the person's answers and the tickets' text are the organisation's own: the set and the full result (each answer and the
+// THE SET AND ITS ANSWERS STAY ON THE HOST. atomaut is public, and the past questions, the person's answers and the tickets' text are the organisation's own: the set and the full result (each answer and the
 // judge's reason) are kept in `<stateDir>/evals/auto-answer/`, and only {@link publicResultOf} (ticket keys, what came of each, how sure, whether it agreed, and the score) is checked in.
 //
 // THE REPLAY ASKS AS THE BOARD DOES. Each case goes through the same gate ({@link isAnswerableItem}), the same prompt ({@link answerPrompt}) and the same decision at the threshold ({@link decide}) as a live run.

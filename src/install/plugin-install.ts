@@ -7,8 +7,8 @@
 // the install record already lists it for every folder. Finally it is read back the way a worker's session gets it (`pluginStates`), and the install's
 // declared contract is returned for the host file's keys.
 //
-// THE UPDATE IS `agent-org update`'s (A11-145): for each plugin `tickets.plugins` names whose marketplace is a repository, the marketplace is updated and
-// then the plugin. A failure is said and never fails the agent-org update, and the version the plugin moved from and to is said when it moved. It runs at EVERY update (A11-169) and
+// THE UPDATE IS `atomaut update`'s (A11-145): for each plugin `tickets.plugins` names whose marketplace is a repository, the marketplace is updated and
+// then the plugin. A failure is said and never fails the atomaut update, and the version the plugin moved from and to is said when it moved. It runs at EVERY update (A11-169) and
 // waits for no quiet moment: Claude Code keeps each version of a plugin in a folder of its own and a session resolves its folder when it starts, so a new run or round gets the new copy and a
 // running one keeps the copy it started with. A refresh that rewrote a folder in place (the same install path at a new commit) is `doctor`'s "plugin copy" row, with the fix of bumping the plugin's version.
 //
@@ -56,7 +56,7 @@ export function installConventions({ plugin, repo }: Readonly<{ plugin: string; 
   const marketplace = marketplaceOf(plugin);
   const visible = gh(repoViewArgs(repo));
   if (visible.status !== 0) {
-    return { lines: [`could not read ${repo} as your GitHub login: ${firstLine(visible)}. The plugin is private: run \`gh auth login\`, then \`agent-org onboard\` again.`], installPath: null };
+    return { lines: [`could not read ${repo} as your GitHub login: ${firstLine(visible)}. The plugin is private: run \`gh auth login\`, then \`atomaut onboard\` again.`], installPath: null };
   }
   const marketplaces = listed(deps.run);
   if (marketplaces === null) return { lines: ["could not list Claude Code's marketplaces: is `claude` on PATH?"], installPath: null };
@@ -121,7 +121,7 @@ function jsonOrNull(text: string): unknown {
   }
 }
 
-/** What updating the conventions plugins said: each line, and each step that failed (which never fails `agent-org update`). */
+/** What updating the conventions plugins said: each line, and each step that failed (which never fails `atomaut update`). */
 export type ConventionsUpdate = Readonly<{ said: readonly string[]; failed: readonly string[] }>;
 
 /**

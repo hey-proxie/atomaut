@@ -4,7 +4,7 @@
  * ABSOLUTE PATH.
  *
  * Twelve workers sat idle for up to ten hours: the variable is not in the pane (read through `/proc/<pid>/environ`), so `pr:open`,
- * `worker:state` and the tests refused in an agent-org worktree, and the brief was named RELATIVE to a worktree that holds no
+ * `worker:state` and the tests refused in an atomaut worktree, and the brief was named RELATIVE to a worktree that holds no
  * `.agent-org/roles`. WHAT IS PINNED: the spawn environment holds the file the gate itself resolved, with the variable ABSENT from the
  * caller's environment as well as set, and an `override` wins; the engineer's and the orchestrator's brief sentence name a path that is
  * absolute and exists; a host declaration that is not a file refuses the spawn, naming it.

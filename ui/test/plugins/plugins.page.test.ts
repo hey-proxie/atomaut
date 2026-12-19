@@ -30,7 +30,7 @@ const PATH = "/settings/plugins";
 /** The host the boards' instance has: the three providers of a fresh machine, Slack as the publisher, the reviewer on, Tailscale exposed, and Telegram as the project's messaging. */
 const BOARD_PLUGINS_HOST = { tickets: { ...BOARD_HOST.tickets, providers: { ...BOARD_HOST.tickets.providers, publish: { provider: "slack", enabled: true }, reviewer: { provider: "atomic", enabled: true } } } };
 const TELEGRAM: MessagingState = { provider: "telegram", enabled: true, settings: {} };
-const UNPAIRED = { telegram: [failing("messaging (telegram)", "The chairman has not paired, so nothing can be sent or asked.", "agent-org messaging:pair")] };
+const UNPAIRED = { telegram: [failing("messaging (telegram)", "The chairman has not paired, so nothing can be sent or asked.", "atomaut messaging:pair")] };
 /** The Claude plugin of the boards, whose connector the host does not allow. */
 const CONNECTOR_NOT_ALLOWED = a11ign({
   rows: [{ plugin: "a11ign@applied-ai", kind: "connector-need", why: "a11ign@applied-ai needs the connector tools matched by ^mcp__linear__(get|list|search|extract)_, which tickets.connectors does not allow: add the pattern to tickets.connectors." }],

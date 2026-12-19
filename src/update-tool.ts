@@ -37,7 +37,7 @@
 // A MOVE THAT WOULD DELETE A PROGRAM AN INSTALLED UNIT RUNS IS HELD, NOT MADE (a11ign/a11ign#4392). On 2026-10-09 agent-org#435 renamed `work-tick.mjs` and `update-tool.mjs`;
 // this command moved the checkout under the INSTALLED `a11ign-work-tick.service`, which still named them, and the tick crashed (exit 70). The tick is the only thing that
 // wakes `orchestrator`, whose job is to run `host:install`, so the break kept the one session that could mend it asleep. The programs are read off the installed units
-// and the installed `agent-org` launcher (a copy that `exec`s `src/bin.ts`: a rename of THAT breaks the command for every agent, not one unit); a tracked file at HEAD
+// and the installed `atomaut` launcher (a copy that `exec`s `src/bin.ts`: a rename of THAT breaks the command for every agent, not one unit); a tracked file at HEAD
 // that the release tag does not have is "lost by the move". With any lost the checkout STAYS, `host-units.ts` reports `host-install-pending` for the holders (the
 // gate's `hostDriftOrders` wakes `orchestrator` with their names), and once the install has rewritten them to name programs the tag HAS the same check passes and the
 // checkout advances. A program already missing at HEAD is not "lost": the move cannot make it worse, and holding for it would hold for ever.
@@ -88,7 +88,7 @@ export function installPendingFindings({ tool, toolVersion, binDir, prefix, inst
   try {
     const tag = chooseReleaseTag(tagNames(run), toolVersion);
     if (tag === null) return [];
-    const holders = readProgramHolders({ installedDir, prefix, launcher: join(binDir, "agent-org") }, { read, readDir });
+    const holders = readProgramHolders({ installedDir, prefix, launcher: join(binDir, "atomaut") }, { read, readDir });
     const drift = dependencyDrift({ root: tool, tag, run });
     return [...programsLostByMove({ tag, holders, root: tool, run }).map((lost) => hostInstallPendingFinding(lost, { tag, tool })),
       ...(drift.length > 0 ? [dependenciesPendingFinding(drift, { tag, tool })] : [])];
@@ -128,7 +128,7 @@ export function readProgramHolders({ installedDir, prefix, launcher }: { install
   const units = (readDir(installedDir) as string[]).map(String).filter((name) => name.startsWith(prefix) && name.endsWith(".service"))
     .map((name) => ({ holder: name, text: String(read(join(installedDir, name), "utf8")) }));
   try {
-    return [...units, { holder: "the agent-org launcher", text: String(read(launcher, "utf8")) }];
+    return [...units, { holder: "the atomaut launcher", text: String(read(launcher, "utf8")) }];
   } catch (err) {
     if ((err as any)?.code === "ENOENT") return units;
     throw new Error(`cannot read the installed launcher ${launcher}`, { cause: err });
@@ -307,7 +307,7 @@ function dependenciesPendingFinding(drift: DependencyDrift[], { tag, tool }: { t
 }
 
 /**
- * Move the tool's checkout to the release `toolVersion` names, and say which: `agent-org vX.Y.Z (<sha>)`.
+ * Move the tool's checkout to the release `toolVersion` names, and say which: `atomaut vX.Y.Z (<sha>)`.
  * @param {string} [root] the tool's checkout; the one holding this file when left to default
  * @param {(args: string[]) => string} [run] git, run in `root`
  * @param {string} [toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
@@ -338,19 +338,19 @@ export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-topl
   const install = installDeps(tag);
   if (install.state === "failed") return heldOnInstall(tag, run(["rev-parse", "HEAD"]).trim(), install);
   run(["checkout", "--detach", `refs/tags/${tag}`, "--quiet"]);
-  return `agent-org ${tag} (${run(["rev-parse", "HEAD"]).trim()})`;
+  return `atomaut ${tag} (${run(["rev-parse", "HEAD"]).trim()})`;
 }
 
 /** @param {string} tag @param {string} sha @param {LostPrograms[]} lost @returns {string} */
 function heldRefusal(tag: string, sha: string, lost: LostPrograms[]): string {
   const holders = lost.map(({ holder, programs }) => `${holder} runs ${programs.join(", ")}`).join("; ");
-  return `agent-org HELD at ${sha}, NOT moved to ${tag} (host-install-pending): the move deletes or renames programs the installed units run -- ${holders}. `
+  return `atomaut HELD at ${sha}, NOT moved to ${tag} (host-install-pending): the move deletes or renames programs the installed units run -- ${holders}. `
     + "`host:check` reports host-install-pending and the gate wakes the installer; the checkout advances on the next update once the install has run.";
 }
 
 /** @param {string} tag @param {string} sha @param {{ names: string[], command: string, reason: string }} install @returns {string} */
 function heldOnInstall(tag: string, sha: string, { names, command, reason }: { names: string[]; command: string; reason: string }): string {
-  return `agent-org HELD at ${sha}, NOT moved to ${tag} (host-install-pending): its dependencies (${names.join(", ")}) are not in node_modules and the install FAILED: ${reason}. `
+  return `atomaut HELD at ${sha}, NOT moved to ${tag} (host-install-pending): its dependencies (${names.join(", ")}) are not in node_modules and the install FAILED: ${reason}. `
     + `The command was \`${command}\`. \`host:check\` reports host-install-pending with it; the checkout advances on the next update once the install succeeds.`;
 }
 
@@ -398,7 +398,7 @@ async function longRunningUnits(): Promise<string[]> {
 async function installedProgramHolders(): Promise<ProgramHolder[]> {
   try {
     const { homeHostConfig, readUnitsDeclaration } = await import("./host-config.ts");
-    return readProgramHolders({ installedDir: `${process.env.HOME ?? ""}/.config/systemd/user`, prefix: readUnitsDeclaration().prefix, launcher: join(homeHostConfig().binDir, "agent-org") });
+    return readProgramHolders({ installedDir: `${process.env.HOME ?? ""}/.config/systemd/user`, prefix: readUnitsDeclaration().prefix, launcher: join(homeHostConfig().binDir, "atomaut") });
   } catch (err) {
     console.error(`CANNOT NAME THE INSTALLED PROGRAMS (${String((err as any)?.message ?? err).split("\n")[0]}): the checkout moves without checking them.`);
     return [];
@@ -423,7 +423,7 @@ export function restartLongRunning(units: string[], { exec = execFileSync, out =
     } catch (err) {
       // systemctl's exit 5 is "unit not found": a host with no `messaging` key has no listener, and there is nothing running the old version to restart.
       if ((err as any)?.status === NOT_INSTALLED) { out.log(`${unit} is not installed; nothing to restart`); continue; }
-      out.error(`COULD NOT RESTART ${unit}: ${String((err as any)?.message ?? err)}. It still runs the PREVIOUS agent-org version.`);
+      out.error(`COULD NOT RESTART ${unit}: ${String((err as any)?.message ?? err)}. It still runs the PREVIOUS atomaut version.`);
     }
   }
 }

@@ -4,7 +4,7 @@ import { findingsMiss, findingsRefusal, lineForm, parseFindingsGiven, retriedUrl
 
 const ONE = "https://github.com/a11ign/agent-org/pull/1841";
 const TWO = "https://github.com/a11ign/agent-org/pull/1843";
-const SECTION = (...urls: string[]): string => `# Plan\n\n## What the blockers found\n\n${urls.map((url) => `- ${url}: it applies here.`).join("\n")}\n\n## Paths\n\n- \`agent-org:src/a.ts\`\n`;
+const SECTION = (...urls: string[]): string => `# Plan\n\n## What the blockers found\n\n${urls.map((url) => `- ${url}: it applies here.`).join("\n")}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 
 test("a plan given no pull requests is never asked for the section", () => {
   assert.equal(findingsMiss(["# Plan\n"], []), null);

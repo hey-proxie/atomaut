@@ -267,7 +267,7 @@ const CLAIMABLE = { greenPrs: 0, claimableRows: 1 };
 const readingOf = (last: { at: number, repo: string } | null) =>
   noMergeReading({ now: NOW, lastMergedAt: last?.at ?? null, lastMergedIn: last?.repo ?? null, work: CLAIMABLE });
 
-test("#4047: a project merge at T-7h and an agent-org merge at T-10min is a last merge of T-10min, so a claimable row does not trip", () => {
+test("#4047: a project merge at T-7h and an atomaut merge at T-10min is a last merge of T-10min, so a claimable row does not trip", () => {
   const merges = mergesOf({ [PROJECT_REPO]: ago(7 * HOUR_MS), [TOOL_REPO]: ago(10 * MINUTE_MS) });
   const last = readLatestMerge(merges.run, [PROJECT_REPO, TOOL_REPO]);
   assert.deepEqual(last, { at: NOW - 10 * MINUTE_MS, repo: TOOL_REPO });
@@ -497,7 +497,7 @@ function agentOrgModules(): { file: string; source: string }[] {
   return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(AGENT_ORG_SRC, file), "utf8") }));
 }
 
-test("#2956 ONE DECIDER: every agent-org module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {
+test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {
   const modules = agentOrgModules();
   const readers = modules.filter((m) => READS_RED.test(blankComments(m.source))).map((m) => m.file);
   // A module split into a directory of its own (`org-retro.ts` and `org-retro/`) is in the population through any of its files.

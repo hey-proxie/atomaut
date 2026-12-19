@@ -48,7 +48,7 @@ function seeded(rows: Record<string, { state: string, labels?: string[] }>) {
 
 const AGENT_ORG_TREE = { path: "/home/agent/repos/wt-agent-org-1159", branch: "agent/some-slug-1159" };
 
-test("a row with the same number in the primary is not read for an agent-org tree", () => {
+test("a row with the same number in the primary is not read for an atomaut tree", () => {
   // The primary's #1159 is open and claimed by another session; agent-org's #1159 is open and unclaimed. Only agent-org's answers.
   const { asked } = seeded({
     [`${PRIMARY}#1159`]: { state: "OPEN", labels: ["session:worker-judge"] },
@@ -58,7 +58,7 @@ test("a row with the same number in the primary is not read for an agent-org tre
   assert.deepEqual(asked(), ["a11ign/agent-org#1159"]);
 });
 
-test("a claim held in agent-org refuses the agent-org tree, and the primary's row is not read", () => {
+test("a claim held in atomaut refuses the atomaut tree, and the primary's row is not read", () => {
   const { asked } = seeded({
     [`${PRIMARY}#1159`]: { state: "OPEN", labels: ["session:worker-judge"] },
     "a11ign/agent-org#1159": { state: "OPEN", labels: ["session:worker-agent-org-1159"] },
@@ -87,7 +87,7 @@ test("a tree naming a key no tracker declares is refused as undeterminable, and 
   assert.deepEqual(treeRepo({ path: "/home/agent/repos/wt-nowhere-1159" }, TRACKERS), { undetermined: "/home/agent/repos/wt-nowhere-1159 names tracker `nowhere`, which no tracker declares, so its row's repository could not be determined" });
 });
 
-test("a closed primary row does not close an open agent-org row of the same number", () => {
+test("a closed primary row does not close an open atomaut row of the same number", () => {
   seeded({
     [`${PRIMARY}#1159`]: { state: "CLOSED" },
     "a11ign/agent-org#1159": { state: "OPEN" },

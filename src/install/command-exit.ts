@@ -23,7 +23,7 @@ const THIS_PROCESS: CommandProcess = { events: process, stderr: { write: (text) 
 export async function runCommand(label: string, body: () => Promise<number>, proc: CommandProcess = THIS_PROCESS): Promise<void> {
   const onExit = (code: number): void => {
     if (code !== UNSETTLED_AWAIT_EXIT) return;
-    proc.stderr.write(`agent-org ${label}: ended before it finished, waiting on something nothing could finish (Node exit ${code}). This is a bug in agent-org: what it printed above was done, and nothing after it was.\n`);
+    proc.stderr.write(`atomaut ${label}: ended before it finished, waiting on something nothing could finish (Node exit ${code}). This is a bug in atomaut: what it printed above was done, and nothing after it was.\n`);
   };
   proc.events.on("exit", onExit);
   await settleThenStopListening(body, proc, onExit);

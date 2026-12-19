@@ -1,5 +1,5 @@
 // THE INSTANCE SERVICE REGISTERED THREE TIMES AGAINST REAL LAUNCHD (HEY-21, for A11-224). `src/install/service-launchd.test.ts` stubs `launchctl`, so nothing in the suite shows that launchd itself accepts a first
-// registration, a repeat with the same plist (`kickstart -k`) or a repeat with a changed plist (`bootout`, wait, `bootstrap`). This script runs the real `agent-org start instance` three times on a macOS
+// registration, a repeat with the same plist (`kickstart -k`) or a repeat with a changed plist (`bootout`, wait, `bootstrap`). This script runs the real `atomaut start instance` three times on a macOS
 // runner and reads launchd's own answer after each. `.github/workflows/launchd-macos.yml` runs it.
 //
 // Its logic is `runLaunchdCheck`, over seams (`CheckDeps`), so `src/packaging/launchd-macos-check.test.ts` drives it on Linux against a fake launchd. The entry at the bottom wires the real ones.
@@ -8,7 +8,7 @@
 //   1. the user's gui domain exists (`launchctl print gui/<uid>`), else it fails, names the domain, and runs no registration;
 //   2. a clean start: the host file `{}` and the home are the check's own, and a label a previous run left is booted out;
 //   3. run 1 of 3, the first registration;  4. run 2 of 3, the same plist;  5. run 3 of 3, the same checkout copied elsewhere, so the plist's program path differs;
-//   6. cleanup, which always runs once step 1 passed: `agent-org stop instance`, then `launchctl print` no longer finds the label;
+//   6. cleanup, which always runs once step 1 passed: `atomaut stop instance`, then `launchctl print` no longer finds the label;
 //   7. the verdict, `launchd-macos: passed` (exit 0) or `launchd-macos: failed: <the first failure>` (exit 1), always the last line.
 //
 // Usage: node .github/scripts/launchd-macos-check.ts, in a GitHub Actions job only: it replaces and then stops the real instance service of the user it runs as, so it refuses when GITHUB_ACTIONS is not `true`.
@@ -125,12 +125,12 @@ class LaunchdCheck {
     return this.launchctl("print", this.target).status === 0;
   }
 
-  /** `agent-org <args>` from the checkout at `root`, with the check's own host and home. */
+  /** `atomaut <args>` from the checkout at `root`, with the check's own host and home. */
   private agentOrg(root: string, ...args: string[]): RunResult {
     return this.deps.run(this.deps.node, [join(root, "src", "bin.ts"), ...args], this.env);
   }
 
-  /** Prints what a failing `agent-org` call said, under its step's line. */
+  /** Prints what a failing `atomaut` call said, under its step's line. */
   private show(result: RunResult): void {
     for (const line of `${result.stdout}\n${result.stderr}`.split("\n")) if (line.trim() !== "") this.deps.say(`    ${line}`);
   }
@@ -164,24 +164,24 @@ class LaunchdCheck {
     this.say(`clean start: ${LABEL} is not loaded in ${this.gui}; host file ${this.hostFile} is {}`);
   }
 
-  /** Runs `agent-org start instance` from `root` for run `number`, which must exit 0. */
+  /** Runs `atomaut start instance` from `root` for run `number`, which must exit 0. */
   private startInstance(number: number, what: string, root: string): void {
     const started = this.agentOrg(root, "start", "instance");
     if (started.status === 0) return;
-    this.say(`run ${number} of 3 (${what}): agent-org start instance exited ${started.status}`);
+    this.say(`run ${number} of 3 (${what}): atomaut start instance exited ${started.status}`);
     this.show(started);
-    throw new StepFailed(`run ${number} of 3 (${what}): agent-org start instance exited ${started.status}`);
+    throw new StepFailed(`run ${number} of 3 (${what}): atomaut start instance exited ${started.status}`);
   }
 
   private requireLoaded(number: number, what: string): void {
-    if (!this.isLoaded()) throw new StepFailed(`run ${number} of 3 (${what}): agent-org start instance exited 0 but launchctl print does not find ${LABEL} in ${this.gui}`);
+    if (!this.isLoaded()) throw new StepFailed(`run ${number} of 3 (${what}): atomaut start instance exited 0 but launchctl print does not find ${LABEL} in ${this.gui}`);
   }
 
   private firstRegistration(): void {
     const what = "first registration";
     this.startInstance(1, what, this.deps.root);
     this.requireLoaded(1, what);
-    this.say(`run 1 of 3 (${what}): agent-org start instance exited 0; ${LABEL} is loaded in ${this.gui}`);
+    this.say(`run 1 of 3 (${what}): atomaut start instance exited 0; ${LABEL} is loaded in ${this.gui}`);
   }
 
   private samePlist(): void {
@@ -191,7 +191,7 @@ class LaunchdCheck {
     this.startInstance(2, what, this.deps.root);
     if (this.deps.readFile(this.plistPath) !== before) throw new StepFailed(`run 2 of 3 (${what}): the plist at ${this.plistPath} changed, so this was not a repeat with the same plist`);
     this.requireLoaded(2, what);
-    this.say(`run 2 of 3 (${what}): agent-org start instance exited 0; the label is still loaded`);
+    this.say(`run 2 of 3 (${what}): atomaut start instance exited 0; the label is still loaded`);
   }
 
   private changedPlist(): void {
@@ -203,9 +203,9 @@ class LaunchdCheck {
     const after = this.deps.readFile(this.plistPath);
     if (after === before || after === null || !after.includes(moved)) throw new StepFailed(`run 3 of 3 (${what}): the plist at ${this.plistPath} does not name the copy ${moved}, so the tool root did not change it`);
     const printed = this.launchctl("print", this.target);
-    if (printed.status !== 0) throw new StepFailed(`run 3 of 3 (${what}): agent-org start instance exited 0 but launchctl print does not find ${LABEL} in ${this.gui}`);
+    if (printed.status !== 0) throw new StepFailed(`run 3 of 3 (${what}): atomaut start instance exited 0 but launchctl print does not find ${LABEL} in ${this.gui}`);
     if (!printed.stdout.includes(moved)) throw new StepFailed(`run 3 of 3 (${what}): ${LABEL} is loaded, but launchctl print does not name ${moved}, so it was not loaded from the new plist`);
-    this.say(`run 3 of 3 (${what}): agent-org start instance exited 0; the label is loaded from the new plist (${moved})`);
+    this.say(`run 3 of 3 (${what}): atomaut start instance exited 0; the label is loaded from the new plist (${moved})`);
   }
 
   /** Stops the instance service and waits for launchd to stop listing it. Runs whatever the registrations did. */
@@ -213,13 +213,13 @@ class LaunchdCheck {
     const stopped = this.agentOrg(this.deps.root, "stop", "instance");
     const gone = this.waitUnloaded();
     if (stopped.status === 0 && gone) {
-      this.say(`cleanup: agent-org stop instance exited 0; launchctl print no longer finds ${LABEL}`);
+      this.say(`cleanup: atomaut stop instance exited 0; launchctl print no longer finds ${LABEL}`);
       return;
     }
-    this.say(`cleanup: agent-org stop instance exited ${stopped.status}; ${gone ? `launchctl print no longer finds ${LABEL}` : `launchctl print still finds ${LABEL}`}`);
+    this.say(`cleanup: atomaut stop instance exited ${stopped.status}; ${gone ? `launchctl print no longer finds ${LABEL}` : `launchctl print still finds ${LABEL}`}`);
     this.show(stopped);
-    if (stopped.status !== 0) throw new StepFailed(`cleanup: agent-org stop instance exited ${stopped.status}`);
-    throw new StepFailed(`cleanup: ${LABEL} is still loaded in ${this.gui} ${(UNLOAD_POLLS * UNLOAD_POLL_MS) / 1000} s after agent-org stop instance`);
+    if (stopped.status !== 0) throw new StepFailed(`cleanup: atomaut stop instance exited ${stopped.status}`);
+    throw new StepFailed(`cleanup: ${LABEL} is still loaded in ${this.gui} ${(UNLOAD_POLLS * UNLOAD_POLL_MS) / 1000} s after atomaut stop instance`);
   }
 }
 

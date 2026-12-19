@@ -1310,13 +1310,13 @@ test("#2724 singleNodeInvocation: a non-`node` executable resolves to nothing --
   assert.equal(singleNodeInvocation("eslint ."), null);
 });
 
-// #3063: the monorepo runs the tool through its `bin` (`agent-org <command>`, #3068/#3069), not `node <file>`. The
+// #3063: the monorepo runs the tool through its `bin` (`atomaut <command>`, #3068/#3069), not `node <file>`. The
 // bin spawns nothing itself, so a script resolved to it would be charged for nothing: `npm run board:settle` would
 // read `runnable` against a job with no token. The command -> program mapping is the tool's command table
 // (`src/commands.ts`, #3068, not built yet), so these cases hand the resolver a table of THE SHAPE IT READS.
 const TABLE = { "board:settle": "settle-closed-rows.ts", "messaging:listen": "messaging/listen.ts",
   "escapes": "../package.json.mjs", "no-file": "notes.txt" };
-const COMMAND_BODY = "agent-org board:settle";
+const COMMAND_BODY = "atomaut board:settle";
 
 /** Classify `command` from a directory whose `package.json` has the one script `board:settle` = `body`. */
 function classifyAgainstScript(body: string, commands: Record<string, string> | null = TABLE,
@@ -1333,34 +1333,34 @@ function classifyAgainstScript(body: string, commands: Record<string, string> | 
   }
 }
 
-test("#3063 singleNodeInvocation: `agent-org <command>` resolves to the PROGRAM the table names, under the tool's "
+test("#3063 singleNodeInvocation: `atomaut <command>` resolves to the PROGRAM the table names, under the tool's "
   + "src/, in every spelling a project runs the bin by, flags ignored, a subdirectory program kept", () => {
   const settle = join(TOOL_SRC, "settle-closed-rows.ts");
   assert.equal(singleNodeInvocation(COMMAND_BODY, TABLE), settle);
-  assert.equal(singleNodeInvocation("pnpm exec agent-org board:settle --dry-run", TABLE), settle);
-  assert.equal(singleNodeInvocation("npx agent-org board:settle", TABLE), settle);
-  assert.equal(singleNodeInvocation("FOO=1 agent-org board:settle", TABLE), settle);
-  assert.equal(singleNodeInvocation("agent-org messaging:listen", TABLE), join(TOOL_SRC, "messaging", "listen.ts"));
+  assert.equal(singleNodeInvocation("pnpm exec atomaut board:settle --dry-run", TABLE), settle);
+  assert.equal(singleNodeInvocation("npx atomaut board:settle", TABLE), settle);
+  assert.equal(singleNodeInvocation("FOO=1 atomaut board:settle", TABLE), settle);
+  assert.equal(singleNodeInvocation("atomaut messaging:listen", TABLE), join(TOOL_SRC, "messaging", "listen.ts"));
   assert.ok(existsSync(settle), "the program the cases above resolve to must exist, or the classify case proves nothing");
 });
 
 test("#3063 singleNodeInvocation: a command the table does not name, no table, a program outside src/ or no script "
   + "file, no command, a flag for a command, and a chain all resolve to nothing", () => {
-  assert.equal(singleNodeInvocation("agent-org no-such-command", TABLE), null);
-  assert.equal(singleNodeInvocation("agent-org board:settle", null), null);
-  assert.equal(singleNodeInvocation("agent-org board:settle", {}), null);
-  assert.equal(singleNodeInvocation("agent-org escapes", TABLE), null);
-  assert.equal(singleNodeInvocation("agent-org no-file", TABLE), null);
-  assert.equal(singleNodeInvocation("agent-org", TABLE), null);
-  assert.equal(singleNodeInvocation("agent-org --help", TABLE), null);
-  assert.equal(singleNodeInvocation("agent-org board:settle && node b.mjs", TABLE), null);
-  assert.equal(singleNodeInvocation("agent-org-other board:settle", TABLE), null);
-  assert.equal(singleNodeInvocation("agent-org toString", TABLE), null, "an inherited property is not a command");
+  assert.equal(singleNodeInvocation("atomaut no-such-command", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut board:settle", null), null);
+  assert.equal(singleNodeInvocation("atomaut board:settle", {}), null);
+  assert.equal(singleNodeInvocation("atomaut escapes", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut no-file", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut --help", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut board:settle && node b.mjs", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut-other board:settle", TABLE), null);
+  assert.equal(singleNodeInvocation("atomaut toString", TABLE), null, "an inherited property is not a command");
 });
 
 test("#3063 singleNodeInvocation: the tool's OWN table, read by default, never throws -- absent (#3068 not landed) "
   + "reads as no table, present reads as its COMMANDS", () => {
-  const resolved = singleNodeInvocation("agent-org board:settle");
+  const resolved = singleNodeInvocation("atomaut board:settle");
   assert.ok(resolved === null || resolved.startsWith(TOOL_SRC), String(resolved));
 });
 
@@ -1369,7 +1369,7 @@ test("#3063 singleNodeInvocation: the `node <file>` form is untouched", () => {
     "packages/agent-org/src/settle-closed-rows.ts");
 });
 
-test("#3063 ACCEPTANCE: `npm run board:settle` is REFUSED for `token` when the script is `agent-org board:settle` -- "
+test("#3063 ACCEPTANCE: `npm run board:settle` is REFUSED for `token` when the script is `atomaut board:settle` -- "
   + "the positive control is the same command against the direct form, which is refused today", () => {
   const direct = classifyAgainstScript(`node ${join(TOOL_SRC, "settle-closed-rows.ts")}`);
   assert.equal(direct.verdict, "refused", "control: the direct form must refuse, or the bin case proves nothing");
@@ -1380,8 +1380,8 @@ test("#3063 ACCEPTANCE: `npm run board:settle` is REFUSED for `token` when the s
 
 test("#3063 a bin script whose command the table does not name stays RUNNABLE, and one whose program spawns "
   + "nothing does too -- the refusal tracks the program the table names, not the bin's name", () => {
-  assert.equal(classifyAgainstScript("agent-org no-such-command").verdict, "runnable");
-  assert.equal(classifyAgainstScript("agent-org board:settle", { "board:settle": "lib/git-env.ts" }).verdict,
+  assert.equal(classifyAgainstScript("atomaut no-such-command").verdict, "runnable");
+  assert.equal(classifyAgainstScript("atomaut board:settle", { "board:settle": "lib/git-env.ts" }).verdict,
     "runnable");
 });
 
@@ -1468,17 +1468,17 @@ test("#621 anyCommandUsesHistory (via acceptanceReport): a closure-derived histo
   }
 });
 
-// --- a11ign/a11ign#3103: a project test reaches the tool as `agent-org/src/<module>.mjs`, a bare specifier the relative walk cannot see, so
+// --- a11ign/a11ign#3103: a project test reaches the tool as `atomaut/src/<module>.mjs`, a bare specifier the relative walk cannot see, so
 // a test whose only route to a reader was through the tool was derived as needing NOTHING. The fixture is built by the test: a reader module under
-// an installed `node_modules/agent-org`, and the same reader beside the test for the relative control. ---
+// an installed `node_modules/atomaut`, and the same reader beside the test for the relative control. ---
 
 /** A project tree with `reader.mjs` asking the history question, installed as the tool AND sitting beside the entry; returns both entries. */
 function toolReachFixture(dir: string, importLine: (relative: string, bare: string) => string): { viaTool: string; viaRelative: string } {
   const reader = `export const q = ["rev-parse", "${spell("--is-shallow-repo", "sitory")}"];\n`;
-  mkdirSync(join(dir, "node_modules", "agent-org", "src"), { recursive: true });
-  writeFileSync(join(dir, "node_modules", "agent-org", "src", "reader.mjs"), reader);
+  mkdirSync(join(dir, "node_modules", "atomaut", "src"), { recursive: true });
+  writeFileSync(join(dir, "node_modules", "atomaut", "src", "reader.mjs"), reader);
   writeFileSync(join(dir, "reader.mjs"), reader);
-  const bare = "agent-org" + "/src/reader.mjs";
+  const bare = "atomaut" + "/src/reader.mjs";
   const viaTool = join(dir, "via-tool.test.mjs");
   const viaRelative = join(dir, "via-relative.test.mjs");
   writeFileSync(viaTool, importLine("./reader.mjs", bare).replace("./reader.mjs", bare));
@@ -1486,7 +1486,7 @@ function toolReachFixture(dir: string, importLine: (relative: string, bare: stri
   return { viaTool, viaRelative };
 }
 
-test("#3103 deriveClosureRequirements: a reader reached ONLY through `agent-org/src/...` derives the requirement the relative path derives", () => {
+test("#3103 deriveClosureRequirements: a reader reached ONLY through `atomaut/src/...` derives the requirement the relative path derives", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
   try {
     const { viaTool, viaRelative } = toolReachFixture(dir, (rel) => `import { q } from "${rel}";\nexport const x = q;\n`);
@@ -1494,7 +1494,7 @@ test("#3103 deriveClosureRequirements: a reader reached ONLY through `agent-org/
     assert.deepEqual(deriveClosureRequirements(viaRelative).map((h) => h.requirement), ["history"]);
     const hits = deriveClosureRequirements(viaTool);
     assert.deepEqual(hits.map((h) => h.requirement), ["history"]);
-    const installed = join(dir, "node_modules", "agent-org", "src", "reader.mjs");
+    const installed = join(dir, "node_modules", "atomaut", "src", "reader.mjs");
     assert.equal(hits[0].file, installed);
     assert.deepEqual(hits[0].chain, [viaTool, installed], "the chain names the hop, as a relative one does");
   } finally {
@@ -1509,7 +1509,7 @@ test("#3103 deriveClosureRequirements: a RELATIVE entry importing a tool module 
   const dir = mkdtempSync(join(tmpdir(), "acceptance-tool-reach-"));
   try {
     mkdirSync(join(dir, "sub"));
-    writeFileSync(join(dir, "sub", "x.test.mjs"), `import { q } from "${"agent-org" + "/src/nobody-installed.mjs"}";\nexport const x = q;\n`);
+    writeFileSync(join(dir, "sub", "x.test.mjs"), `import { q } from "${"atomaut" + "/src/nobody-installed.mjs"}";\nexport const x = q;\n`);
     const script = `import { deriveClosureRequirements } from ${JSON.stringify(new URL("../acceptance-commands/command-classes-and-declarations.ts", import.meta.url).href)};`
       + ` console.log(JSON.stringify(deriveClosureRequirements("sub/x.test.mjs")));`;
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: dir, timeout: 30_000, encoding: "utf8" });
@@ -1525,7 +1525,7 @@ test("#3103 deriveClosureRequirements: the tool is followed through a dynamic im
     const { viaTool } = toolReachFixture(dir, (rel) => `const m = await import("${rel}");\nexport const x = m;\n`);
     assert.deepEqual(deriveClosureRequirements(viaTool).map((h) => h.requirement), ["history"]);
     const namespaced = join(dir, "namespaced.test.mjs");
-    writeFileSync(namespaced, `import * as reader from "${"agent-org" + "/src/reader.mjs"}";\nexport const x = reader;\n`);
+    writeFileSync(namespaced, `import * as reader from "${"atomaut" + "/src/reader.mjs"}";\nexport const x = reader;\n`);
     assert.deepEqual(deriveClosureRequirements(namespaced).map((h) => h.requirement), ["history"]);
     // Out of scope by design (`installed-tool-imports.ts`'s header): another package's code is not charged to the project.
     mkdirSync(join(dir, "node_modules", "other-pkg"), { recursive: true });
@@ -4093,7 +4093,7 @@ test("#1327: a `${ runsRoot() }` substitution inside a template literal is code 
 // --- #1340: with no TypeScript parser (a worktree with no `node_modules`) the scan falls back to the full text and charges the #1327 sentence
 // again. The refusal that came from the fallback must say so, and a refusal that did not must not. `createClosureMemo({ parser })` is the seam. ---
 
-const NO_PARSER = { typescript: null, rejected: "`typescript` with the JS compiler API is a peer dependency of agent-org and none was usable: add it with `pnpm add -D typescript` (5 or 6). Rejected: the project (`/scratch`): Cannot find module 'typescript'" };
+const NO_PARSER = { typescript: null, rejected: "`typescript` with the JS compiler API is a peer dependency of atomaut and none was usable: add it with `pnpm add -D typescript` (5 or 6). Rejected: the project (`/scratch`): Cannot find module 'typescript'" };
 
 test("#1340: a `runsRoot()` sentence in a string, scanned with no parser, is charged `corpus` AND the message names the fallback and why", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-noparser-"));

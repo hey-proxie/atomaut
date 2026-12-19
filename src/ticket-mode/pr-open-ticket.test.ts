@@ -525,7 +525,7 @@ test("A11-440: with the local review on, a create with no review, or a review of
   const none = open(["--body", BODY], { ticket: ticket({ localReview: { record: null } }) });
   assert.equal(none.code, EXIT_NOTHING_SENT);
   assert.deepEqual(none.sent, [], "nothing reached GitHub");
-  assert.match(none.refused, /no review of this tree ran for A11-74\. Run `agent-org ticket:review-local`/);
+  assert.match(none.refused, /no review of this tree ran for A11-74\. Run `atomaut ticket:review-local`/);
   const otherBase = open(["--body", BODY, "--base", "admin/a11-1-lower"], { ticket: ticket({ localReview: localReviewAt("abc1234") }) });
   assert.equal(otherBase.code, EXIT_NOTHING_SENT, "a create stacked on another branch is refused, whatever was reviewed (HEY-184)");
   assert.match(otherBase.refused, /based on the default branch `main`, not `admin\/a11-1-lower`/);

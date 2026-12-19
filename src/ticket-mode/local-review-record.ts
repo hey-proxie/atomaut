@@ -78,7 +78,7 @@ export const short = (sha: string): string => sha.slice(0, 8);
  * @returns {LocalReviewVerdict}
  */
 export function localReviewCheck({ record, head, base, body, key }: { record: LocalReviewRecord | null; head: string | null; base: string; body: string; key: string }): LocalReviewVerdict {
-  const how = "Run `agent-org ticket:review-local` in this worktree after your last commit (with `--base <branch>` for a stacked pull request), fix each blocking finding, commit, and run it again";
+  const how = "Run `atomaut ticket:review-local` in this worktree after your last commit (with `--base <branch>` for a stacked pull request), fix each blocking finding, commit, and run it again";
   if (head === null) return { refusal: `pr-open: REFUSED -- this tree's commit could not be read, so ${key}'s local review cannot be checked against it. Nothing was sent to GitHub (A11-440).`, note: null };
   if (record === null) {
     return { refusal: `pr-open: REFUSED -- this machine has the reviewer review a worker's local diff before its pull request opens (\`tickets.localReview\`), and no review of this tree ran for ${key}. `
@@ -95,7 +95,7 @@ export function localReviewCheck({ record, head, base, body, key }: { record: Lo
   if (record.verdict === "convinced") return { refusal: null, note: `LOCAL-REVIEW: convinced at ${short(head)}` };
   if (record.verdict === "not convinced") {
     return { refusal: `pr-open: REFUSED -- the local review at ${short(head)} was not convinced${record.review === null ? "" : ` (its findings: ${record.review})`}. Fix each blocking finding with a test, `
-      + `commit, and run \`agent-org ticket:review-local\` again: the pull request opens once a review of the current commit is convinced. Nothing was sent to GitHub (A11-440).`, note: null };
+      + `commit, and run \`atomaut ticket:review-local\` again: the pull request opens once a review of the current commit is convinced. Nothing was sent to GitHub (A11-440).`, note: null };
   }
   const why = record.problem === undefined ? "" : ` (${record.problem})`;
   if (!LOCAL_REVIEW_SECTION.test(body)) {

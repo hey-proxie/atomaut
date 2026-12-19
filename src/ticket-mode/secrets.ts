@@ -44,7 +44,7 @@ const TOKEN = /^[\x21\x23-\x5b\x5d-\x7e]+$/;
 export const TOKEN_MAX = 4096;
 /** A Keychain service or account name, as `security -i` reads it inside double quotes. */
 const PLAIN_NAME = /^[A-Za-z0-9._-]+$/;
-/** The file names a secret is written to: the ones the bundled manifests and onboard use (`linear.key`, `telegram-token`, `bot.token`). Any other name in those folders is agent-org's own file. */
+/** The file names a secret is written to: the ones the bundled manifests and onboard use (`linear.key`, `telegram-token`, `bot.token`). Any other name in those folders is atomaut's own file. */
 const SECRET_FILE_NAME = /(\.key|[.-]token)$/;
 const SECRET_MODE = 0o600;
 

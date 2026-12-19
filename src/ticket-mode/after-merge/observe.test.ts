@@ -30,18 +30,18 @@ const woken = (key: string, at: number, why: "finished" | "failed" | "late" = "f
 }) as unknown as Pick<Queue, "entries" | "runLog">;
 
 test("A11-277: a ticket the dependency sweep files after the board began to watch passes the check, and one filed already does not", () => {
-  const before = { "a11ign/agent-org:typescript@6": filedTicket("A11-90") };
+  const before = { "a11ign/atomaut:typescript@6": filedTicket("A11-90") };
   const check = watching({ kind: "sweep-ticket" }, filedKeys(before));
   assert.equal(observed(check, facts({ dependencyTickets: before })), null, "an already-filed ticket does not pass it");
-  const after = { ...before, "a11ign/agent-org:typescript@7": filedTicket("A11-301"), "a11ign/lab:vite@8": { state: "requested", writerRun: "w-1", at: 1, attempts: 0 } as const };
-  assert.equal(observed(check, facts({ dependencyTickets: after })), "A11-301 filed by the dependency sweep for a11ign/agent-org:typescript@7");
+  const after = { ...before, "a11ign/atomaut:typescript@7": filedTicket("A11-301"), "a11ign/lab:vite@8": { state: "requested", writerRun: "w-1", at: 1, attempts: 0 } as const };
+  assert.equal(observed(check, facts({ dependencyTickets: after })), "A11-301 filed by the dependency sweep for a11ign/atomaut:typescript@7");
   assert.equal(observed(watching({ kind: "sweep-ticket" }), facts({ dependencyTickets: after })), null, "no check passes before its baseline is recorded");
 });
 
 test("A11-277: a sweep-ticket check for one package passes only on that package's ticket", () => {
-  const check = watching({ kind: "sweep-ticket", scope: "a11ign/agent-org:TypeScript" }, []);
-  assert.equal(observed(check, facts({ dependencyTickets: { "a11ign/agent-org:typescript-eslint@9": filedTicket("A11-302") } })), null, "a package whose name only starts the same");
-  assert.equal(observed(check, facts({ dependencyTickets: { "a11ign/agent-org:typescript@7": filedTicket("A11-301") } })), "A11-301 filed by the dependency sweep for a11ign/agent-org:typescript@7");
+  const check = watching({ kind: "sweep-ticket", scope: "a11ign/atomaut:TypeScript" }, []);
+  assert.equal(observed(check, facts({ dependencyTickets: { "a11ign/atomaut:typescript-eslint@9": filedTicket("A11-302") } })), null, "a package whose name only starts the same");
+  assert.equal(observed(check, facts({ dependencyTickets: { "a11ign/atomaut:typescript@7": filedTicket("A11-301") } })), "A11-301 filed by the dependency sweep for a11ign/atomaut:typescript@7");
 });
 
 test("A11-277: a review on the named pull request's head passes the check; none, or another pull request's, does not", () => {

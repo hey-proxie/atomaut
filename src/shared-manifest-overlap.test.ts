@@ -67,12 +67,12 @@ test("(4) packages/x/package.json is not the root: the same subdirectory manifes
 });
 
 test("(5) a `<key>:package.json` entry is another repository's root manifest: against a bare `package.json` it is no match, either way round", () => {
-  assert.equal(claimedRegionOverlapReason(["agent-org:package.json", "src/a.ts"], [claimed(9, ["package.json", "src/b.ts"])]), null);
-  assert.equal(claimedRegionOverlapReason(["package.json", "src/a.ts"], [claimed(9, ["agent-org:package.json", "src/b.ts"])]), null);
-  assert.equal(fileOverlapReason(["agent-org:package.json"], [pr(7, ["package.json"])]).reason, null);
+  assert.equal(claimedRegionOverlapReason(["atomaut:package.json", "src/a.ts"], [claimed(9, ["package.json", "src/b.ts"])]), null);
+  assert.equal(claimedRegionOverlapReason(["package.json", "src/a.ts"], [claimed(9, ["atomaut:package.json", "src/b.ts"])]), null);
+  assert.equal(fileOverlapReason(["atomaut:package.json"], [pr(7, ["package.json"])]).reason, null);
   // control: the same key on both sides with a real shared file IS a match, so the silence above is not a keyed-entry blind spot
-  const shared = claimedRegionOverlapReason(["agent-org:package.json", "agent-org:src/x.ts"], [claimed(9, ["agent-org:package.json", "agent-org:src/x.ts"])]);
-  assert.match(shared ?? "", /which declares: agent-org:src\/x\.ts\./);
+  const shared = claimedRegionOverlapReason(["atomaut:package.json", "atomaut:src/x.ts"], [claimed(9, ["atomaut:package.json", "atomaut:src/x.ts"])]);
+  assert.match(shared ?? "", /which declares: atomaut:src\/x\.ts\./);
 });
 
 test("(6) a directory entry covering a manifest still meets the other row's entry as before", () => {

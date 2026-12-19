@@ -140,7 +140,7 @@ export const HOST_DECLARATION = ".agent-org/host.json";
  *     hold the declaration, or the refusal names the file and the directory looked in.
  *   - MONOREPO (`packages/agent-org/src`): `src` up three, `beside`, which is the product's tree.
  *   - STANDALONE (the tool's own checkout): the same `beside`, which is the home directory and holds no declaration. Then the repository the
- *     command is run in, IF it holds the declaration (#3532: the installed layout's rule, #3068, given to this layout, so `agent-org <cmd>` from
+ *     command is run in, IF it holds the declaration (#3532: the installed layout's rule, #3068, given to this layout, so `atomaut <cmd>` from
  *     a linked worktree serves that worktree as `pnpm run <alias>` did). Otherwise it REFUSES naming the variable (#3039, measured 2026-10-02
  *     15:23Z to about 17:40Z: 63 ticks died on `ENOENT: open '<home>/.agent-org/project.json'`, a file nobody wrote, with the variable that was
  *     missing nowhere in the message). The same rule the set-but-unusable case already keeps (chairman, 2026-09-24: no fallback): only a

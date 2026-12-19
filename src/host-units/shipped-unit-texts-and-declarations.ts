@@ -64,8 +64,8 @@ export const TOOL_ENTRIES = Object.freeze([
   "chairman-watch.service.in", "chairman-watch.timer.in",
   // #3025: the listener's service, the watcher's long-running half. Optional on the same key; it has no timer, because no clock starts it.
   "chairman-listen.service.in",
-  // #3532: the `agent-org` launcher, COPIED to `binDir` like `gh` (`agentOrgLauncher`) and not a unit.
-  "agent-org",
+  // #3532: the `atomaut` launcher, COPIED to `binDir` like `gh` (`agentOrgLauncher`) and not a unit.
+  "atomaut",
   // a11ign/a11ign#3627: the weekly token-efficiency report's pair and the script it runs, beside the board dispatcher's and shaped like them.
   "trace-weekly.service.in", "trace-weekly.timer.in",
   // a11ign/a11ign#4505 (Move 2/3), agent-org#912: the daily manager-spend reading's pair and the script it runs, beside the weekly report's and shaped like it.
@@ -144,12 +144,12 @@ export const isUnit = (name: string) => name.endsWith(".service") || name.endsWi
 export type BeforeTick = { checkout: string, command: string };
 
 /** How a `beforeTick` names one of the TOOL's own commands (`bin.ts`'s table) instead of a program of the project's. */
-const TOOL_COMMAND_WORD = "agent-org";
+const TOOL_COMMAND_WORD = "atomaut";
 
 /**
  * A declared `beforeTick` split into words, the ONE way both questions below read it: `parseBeforeTick` accepts any command whose
  * `trim()` is unchanged, so a tab or a run of spaces between the words is a declaration it let through, and a split on a single
- * space would read `agent-org<TAB>primary:update` as one word that is not the tool's and leave the project's pinned copy running.
+ * space would read `atomaut<TAB>primary:update` as one word that is not the tool's and leave the project's pinned copy running.
  * @param {string} command @returns {string[]}
  */
 const commandWords = (command: string): string[] => command.split(/\s+/);
@@ -475,9 +475,9 @@ export function workTickToolForm(rendered: string, tool: string, beforeTicks: Be
 }
 
 /**
- * A `beforeTick` AS THE UNIT RUNS IT. One that names a tool command (`agent-org primary:update`) runs that command's program from the
+ * A `beforeTick` AS THE UNIT RUNS IT. One that names a tool command (`atomaut primary:update`) runs that command's program from the
  * tool checkout, through the same table `bin.ts` reads, and not through the project's `node_modules`: a project's `pnpm run primary:update`
- * is `agent-org primary:update` from the copy its lockfile pins, a second version of the tool running on every tick (#3464). Any other
+ * is `atomaut primary:update` from the copy its lockfile pins, a second version of the tool running on every tick (#3464). Any other
  * command is the project's own and is run as written. An unknown tool command REFUSES, since a unit that quietly ran nothing would leave
  * the checkout it was declared to move stale. The program is named by absolute path, and `node` is the host Node that strips types (#4388), because the command runs in the PROJECT's checkout (`env -C`), not the tool's.
  * @param {string} tool @param {string} command
@@ -557,7 +557,7 @@ function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[
  * `@@agentOrgHome@@` is the home `@@tool@@` was looked for in (`agentOrgHome(env, host.home)`, the call `toolDir` makes), so the launcher exports the home whose `current` it runs and never another one (A11-586).
  *
  * THE LAUNCHER RUNS WHAT THE SERVICES RUN. host.json's `tool` is a checkout that `update-tool` moves, while every unit runs `<agent-org home>/tool/current` (`migrateInstall`), so a launcher that
- * ran the checkout was a second version of the tool on every agent's PATH, and `agent-org doctor` says so. host.json's `tool` itself does not change. The services take the same answer (`runningToolOf`, HEY-110).
+ * ran the checkout was a second version of the tool on every agent's PATH, and `atomaut doctor` says so. host.json's `tool` itself does not change. The services take the same answer (`runningToolOf`, HEY-110).
  * @param {HostConfig} host @param {Record<string, string>} values @param {NodeJS.ProcessEnv} env @returns {Record<string, string>}
  */
 function withTool(host: HostConfig, values: Record<string, string>, env: NodeJS.ProcessEnv): Record<string, string> {
@@ -860,7 +860,7 @@ function stageRuns(stage: string, bases: ScriptBases): StageRuns {
   const tool = basename(argv[0] ?? "");
   // node's own leading options (`--import=<preload>`, #3038) are not the script; `bash -c` stays unread, as `isPath` says.
   const script = tool === "node" ? scriptOfNode(argv.slice(1)) : argv[1];
-  // The project's scripts run the tool through its one bin (`agent-org worktrees:prune`, #2975), which is the table's program, not a path.
+  // The project's scripts run the tool through its one bin (`atomaut worktrees:prune`, #2975), which is the table's program, not a path.
   const command = agentOrgCommand([tool, ...argv.slice(1)]);
   if (command !== null && Object.hasOwn(COMMANDS, command)) return { files: [resolve(TOOL_SRC, (COMMANDS as Record<string, string>)[command])] };
   if ((tool === "node" || SHELLS.has(tool)) && isPath(script)) return { files: scriptPaths(script, bases) };

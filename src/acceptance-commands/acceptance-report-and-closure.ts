@@ -408,7 +408,7 @@ export function classifyCommand(command: string,
  * add a population it can never say anything about.
  *
  *
- * @param [commands] the tool's command table, for an `agent-org <command>` script body
+ * @param [commands] the tool's command table, for an `atomaut <command>` script body
  */
 export function unmetCommandClosureRequirements(command: string, capabilities: JobCapabilities, commands: CommandTable | null = commandTable()): { requirement: string; message: string; }[] {
   const out: { requirement: string; message: string; }[] = [];

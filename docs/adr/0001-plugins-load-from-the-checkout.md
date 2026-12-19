@@ -28,7 +28,7 @@ The registry needs no `pnpm-workspace.yaml`, and the repository must not have on
 
 ## Paths
 
-- `agent-org:src/plugins/`
-- `agent-org:plugins/`
-- `agent-org:pnpm-workspace.yaml`
-- `agent-org:package.json`
+- `atomaut:src/plugins/`
+- `atomaut:plugins/`
+- `atomaut:pnpm-workspace.yaml`
+- `atomaut:package.json`

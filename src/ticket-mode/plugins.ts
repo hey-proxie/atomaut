@@ -103,7 +103,7 @@ function reachability(plugin: string, raw: unknown, where: Readonly<{ folder: st
 }
 
 export type ProblemOptions = RecordOptions & Readonly<{
-  /** The release of agent-org this runs, as `X.Y.Z`, or null when it is no release. Defaults to the checkout's release. */
+  /** The release of atomaut this runs, as `X.Y.Z`, or null when it is no release. Defaults to the checkout's release. */
   agentOrgVersion?: () => string | null;
   /** Whether a command is on the path. Defaults to the instance's own path. */
   onPath?: (command: string) => boolean;
@@ -139,6 +139,6 @@ export function pluginProblems({ wanted, folder, host }: Readonly<{ wanted: read
 /** The rows of one installed plugin's contract: none for no contract, and one row for a contract that is present and cannot be read. */
 function contractRowsOf({ entry, read }: Readonly<{ entry: string; read: ContractRead }>, host: HostFacts, options: ProblemOptions): ContractRow[] {
   if (read.kind === "none") return [];
-  if (read.kind === "malformed") return [{ plugin: entry, kind: "contract-malformed", why: `${entry}'s agent-org contract is malformed: ${read.why}. Fix it in the plugin's .claude-plugin/plugin.json.` }];
+  if (read.kind === "malformed") return [{ plugin: entry, kind: "contract-malformed", why: `${entry}'s atomaut contract is malformed: ${read.why}. Fix it in the plugin's .claude-plugin/plugin.json.` }];
   return contractRows({ entry, name: read.name, contract: read.contract, host, agentOrgVersion: options.agentOrgVersion ?? agentOrgVersionDefault, onPath: options.onPath ?? onPathDefault });
 }

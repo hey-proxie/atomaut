@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * `agent-org mcp`'s tools for held filings (HEY-160): filings, filing_release, filing_dismiss and filing_merge.
+ * `atomaut mcp`'s tools for held filings (HEY-160): filings, filing_release, filing_dismiss and filing_merge.
  *
  * A FILING IS HELD when a guard rail stops the board filing what a worker found: the daily cap of agent-filed tickets, a tracker at its issue limit, a finding in an escalation item's area, or a finding sent to another board
  * (`ticket-mode/board-filing/`). These tools are the person's way to act on one. They call the board's routes (`board-filing/route.ts`), which only write the person's marks: THE BOARD'S FILING PASS IS THE ONE FILER, and files what was

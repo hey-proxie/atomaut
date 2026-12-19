@@ -16,7 +16,7 @@
 // THE CANARY HALF (agent-org#1324): a flag whose other home is the canary state is decided there, not in a declaration, so the same count reads `machinery-canary.json` through
 // `org-health.ts`'s `parseCanaryState` (the reader `machinery-flag.ts` uses). A flag ABSENT from that state, merged more than two hours before the read, and named by no open row
 // in a `ready` or `in-progress` state is the sixth merged-but-off kind of finding. The rows are the home repository's AND the other declared trackers' (agent-org#1372: a
-// switch row for code that lives in agent-org is filed there), the other trackers read only when the home rows name no such flag. An unreadable state, or a read of the open rows that did not happen, is UNKNOWN.
+// switch row for code that lives in atomaut is filed there), the other trackers read only when the home rows name no such flag. An unreadable state, or a read of the open rows that did not happen, is UNKNOWN.
 //
 // A LEAF: it reads files, one `git log` per unset flag and the ticket port's by-label read of the other trackers, and runs no tick; `org-health.ts` turns its answer into a reading. The canary half imports `org-health.ts` at runtime,
 // which is safe because `org-health.ts` imports this module as a type only.

@@ -1,5 +1,5 @@
 // @ts-check
-// module: what `agent-org plugin install|enable|disable|uninstall|config` changes in the host file or the project's declaration, decided and not yet written (A11-158, A11-162)
+// module: what `atomaut plugin install|enable|disable|uninstall|config` changes in the host file or the project's declaration, decided and not yet written (A11-158, A11-162)
 //
 // PURE. Each `plan*` function takes the parsed host file, what the reader made of it and the catalog, and answers the keys to change (for `settings-edit.ts` to write) or throws
 // a `PluginCommandRefusal` naming what is refused. It writes nothing and reads nothing. The reader has the last word: a plan that the reader refuses is never written, so a rule
@@ -9,7 +9,7 @@
 // host's `tickets.messaging` (HEY-102): the same words, another file, written through the same path the Settings page uses for it. The state the context carries says which place a host uses.
 //
 // WHAT IS REFUSED BEFORE ANY KEY IS CHOSEN. A concern still read from an old key (an alias): the block would be written beside a value the reader would choose silently, so
-// `agent-org doctor --fix` moves the old keys first.
+// `atomaut doctor --fix` moves the old keys first.
 //
 // A SWITCH IS `enable` OF A PLUGIN THE BLOCK DOES NOT NAME (A11-162): when the concern's block names another plugin of the same concern, `enable <name>` switches the block to it,
 // keeping the settings both declare and core's own of `messaging`. The plugin it leaves, if it was enabled, is released first (`leaves`): `PluginModule.release` runs while it is still the enabled one, before the file
@@ -77,7 +77,7 @@ function targetOf(name: string, { providers, catalog, messaging }: PlanContext):
   const plugin = pluginNamed(catalog, name);
   if (plugin === undefined) {
     const refused = catalog.refusals.find((refusal) => refusal.plugin === name);
-    return refuse(refused === undefined ? `no plugin is named ${name}: \`agent-org plugin list\` shows the plugins` : `plugin ${name} was refused by the registry: ${refused.why}`);
+    return refuse(refused === undefined ? `no plugin is named ${name}: \`atomaut plugin list\` shows the plugins` : `plugin ${name} was refused by the registry: ${refused.why}`);
   }
   const block = blockOf(plugin.concern);
   if (block === null) return { plugin, place: messagingPlaceOf(messaging), report: messagingReport(messaging) };
@@ -131,13 +131,13 @@ function refuseFake(plugin: CatalogPlugin): void {
 function refuseWhileAliased({ plugin, place }: Target, providers: Providers): void {
   if (blockOf(plugin.concern) === null) return;
   if (providers.aliases.some(({ new: at }) => at === place.block || at.startsWith(`${place.block}.`))) {
-    refuse(`${CONCERN_LABEL[plugin.concern]} settings are still read from old keys: run \`agent-org doctor --fix\` to move them to ${place.block}, then try again`);
+    refuse(`${CONCERN_LABEL[plugin.concern]} settings are still read from old keys: run \`atomaut doctor --fix\` to move them to ${place.block}, then try again`);
   }
 }
 
 function settingChanges(place: Place, sets: readonly string[]): Change[] {
   return sets.map(settingOf).map(([name, value]) => {
-    if (name === "provider" || name === "enabled") return refuse(`${name} is not a setting to set here: \`agent-org plugin install\` names the plugin and \`enable\` and \`disable\` switch it`);
+    if (name === "provider" || name === "enabled") return refuse(`${name} is not a setting to set here: \`atomaut plugin install\` names the plugin and \`enable\` and \`disable\` switch it`);
     return { key: keyOf(place, name), value };
   });
 }
@@ -205,7 +205,7 @@ function planSwitch(target: Target, context: PlanContext): Plan {
 }
 
 function refuseUnlessInstalled(target: Target): void {
-  if (!isInstalled(target)) refuse(`${target.plugin.name} is not installed: run \`agent-org plugin install ${target.plugin.name}\``);
+  if (!isInstalled(target)) refuse(`${target.plugin.name} is not installed: run \`atomaut plugin install ${target.plugin.name}\``);
 }
 
 /** What a concern does with no plugin: the board publishes nothing, starts no reviewer, serves on loopback only, or tells the chairman nothing. */

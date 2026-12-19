@@ -166,9 +166,9 @@ test("enable and disable are refused by name for a plugin no block names", async
   const host = scratch();
   for (const command of ["enable", "disable"]) {
     const err = await refusalSaid(host, command, "atomic");
-    assert.equal(err, "agent-org plugin: atomic is not installed: run `agent-org plugin install atomic`");
+    assert.equal(err, "atomaut plugin: atomic is not installed: run `atomaut plugin install atomic`");
   }
-  assert.equal((await host.run("enable", "no-such-plugin")).err, "agent-org plugin: no plugin is named no-such-plugin: `agent-org plugin list` shows the plugins");
+  assert.equal((await host.run("enable", "no-such-plugin")).err, "atomaut plugin: no plugin is named no-such-plugin: `atomaut plugin list` shows the plugins");
 });
 
 test("install writes the plugin's block with enabled true and the settings given, and the reader's own message refuses what is missing", async () => {
@@ -214,7 +214,7 @@ test("uninstall removes the block, the concern falls back to its default, and th
   assert.match(out, /uninstalled slack: the publisher falls back to its default, none/);
   assert.equal(JSON.parse(host.text()).tickets.providers.publish, undefined);
   assert.equal(settingsOf(host.text()).publish, null);
-  assert.equal((await host.run("uninstall", "slack")).err, "agent-org plugin: slack is not installed: run `agent-org plugin install slack`");
+  assert.equal((await host.run("uninstall", "slack")).err, "atomaut plugin: slack is not installed: run `atomaut plugin install slack`");
 });
 
 test("uninstalling the only tracker or code host is refused by name, since its default would put it back", async () => {
@@ -233,7 +233,7 @@ test("config shows a plugin's settings, a key file by its path, and reads no fil
   assert.match(out, /^tickets\.providers\.tracker\.key: \{"path":"\/nonexistent\/linear\.key"\}$/m);
   assert.match(out, /^tickets\.providers\.tracker\.workingState: not set$/m);
   assert.equal((await host.run("config", "linear", "workingState")).out, "tickets.providers.tracker.workingState: not set");
-  assert.equal((await host.run("config", "linear", "port")).err, "agent-org plugin: port is not a setting of linear: its settings are key, connectors, workingState, plannedState, ticketLabel, takenStates");
+  assert.equal((await host.run("config", "linear", "port")).err, "atomaut plugin: port is not a setting of linear: its settings are key, connectors, workingState, plannedState, ticketLabel, takenStates");
 });
 
 test("config sets and unsets a setting through the same path, and the reader refuses a setting the plugin does not declare", async () => {
@@ -247,7 +247,7 @@ test("config sets and unsets a setting through the same path, and the reader ref
   const unknown = await host.run("config", "slack", "colour=red");
   assert.equal(unknown.status, 1);
   assert.match(unknown.err, /`tickets\.providers\.publish\.colour` in the host file is not a setting of slack/);
-  assert.equal((await host.run("config", "slack", "enabled=false")).err, "agent-org plugin: enabled is not a setting to set here: `agent-org plugin install` names the plugin and `enable` and `disable` switch it");
+  assert.equal((await host.run("config", "slack", "enabled=false")).err, "atomaut plugin: enabled is not a setting to set here: `atomaut plugin install` names the plugin and `enable` and `disable` switch it");
 });
 
 test("a dangerous key needs --confirm, as the Settings page's second step does", async () => {
@@ -261,13 +261,13 @@ test("a dangerous key needs --confirm, as the Settings page's second step does",
   assert.equal(JSON.parse(host.text()).tickets.providers.publish.run, "publish {prs} elsewhere {dir}");
 });
 
-test("a write is refused while the concern is read from an old key, naming `agent-org doctor --fix`", async () => {
+test("a write is refused while the concern is read from an old key, naming `atomaut doctor --fix`", async () => {
   const old = JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { publish: { run: RUN } } });
   const host = scratch(old);
   assert.match((await host.run("list")).out, /^publisher: slack \(from aliases \(tickets\.publish\)\)$/m);
   for (const argv of [["disable", "slack"], ["enable", "slack"], ["uninstall", "slack"], ["install", "slack", "--set", `run=${RUN}`], ["config", "slack", "model=sonnet"]]) {
     const err = await refusalSaid(host, ...argv);
-    assert.match(err, /publisher settings are still read from old keys: run `agent-org doctor --fix` to move them to tickets\.providers\.publish, then try again/);
+    assert.match(err, /publisher settings are still read from old keys: run `atomaut doctor --fix` to move them to tickets\.providers\.publish, then try again/);
   }
   assert.equal(host.text(), old);
 });
@@ -342,7 +342,7 @@ test("A11-162: uninstalling the messaging plugin removes the whole messaging key
   assert.equal(JSON.parse(project.text()).messaging, undefined);
   assert.equal(project.backup(), projectOf(MESSAGING));
   assert.equal(host.text(), HOST);
-  assert.equal((await host.run("uninstall", "telegram")).err, "agent-org plugin: telegram is not installed: run `agent-org plugin install telegram`");
+  assert.equal((await host.run("uninstall", "telegram")).err, "atomaut plugin: telegram is not installed: run `atomaut plugin install telegram`");
 });
 
 test("A11-162, HEY-102: a messaging plugin that tickets.messaging does not name is not installed, so it cannot be disabled, and a fake is not installable", async () => {
@@ -350,7 +350,7 @@ test("A11-162, HEY-102: a messaging plugin that tickets.messaging does not name 
   const disabled = await host.run("disable", "telegram");
   const fake = await host.run("install", "fake-messaging");
   assert.equal(disabled.status, 1);
-  assert.match(disabled.err, /telegram is not installed: run `agent-org plugin install telegram`/);
+  assert.match(disabled.err, /telegram is not installed: run `atomaut plugin install telegram`/);
   assert.match(fake.err, /fake-messaging is an in-memory messaging for core's tests: it runs no host, so it cannot be installed or enabled/);
   assert.equal(host.text(), HOST);
 });
@@ -370,7 +370,7 @@ test("a command that is not one, and one with no plugin name, are usage errors a
   assert.equal(host.text(), HOST);
 });
 
-test("the plugin command is in the command table, so `agent-org plugin` runs it", async () => {
+test("the plugin command is in the command table, so `atomaut plugin` runs it", async () => {
   const { COMMANDS } = await import("../commands.ts");
   assert.equal(COMMANDS.plugin, "plugins/cli.ts");
 });
@@ -407,7 +407,7 @@ test("A11-162: `enable local` on a host whose exposure is tailscale switches the
   assert.match(result.out, /switched the exposure from tailscale to local, keeping port, uiPort, terminal and dropping tailnetPorts, which local does not declare/);
   assert.match(result.out, /dropped tickets\.providers\.exposure\.terminal, which named tailscale's own address \(https:\/\/agents\.tail1234\.ts\.net:9444\//);
   assert.match(result.out, /took this board's tailscale serve entries off the tailnet/);
-  assert.match(result.out, /in force after the instance, the page and the terminal restart: run `agent-org start instance`, `agent-org start ui` and `agent-org start terminal`\./, "the line names the terminal, which A11-158's line left out");
+  assert.match(result.out, /in force after the instance, the page and the terminal restart: run `atomaut start instance`, `atomaut start ui` and `atomaut start terminal`\./, "the line names the terminal, which A11-158's line left out");
   assert.deepEqual(released, [SWITCHED], "tailscale was released while it was still the enabled exposure: the host file was not yet written");
   assert.deepEqual(host.left.map(({ plugin, settings }) => [plugin, settings]), [["tailscale", { port: 5000, uiPort: 5001, terminal: TERMINAL_ON_TAILNET, tailnetPorts: { ui: 9500, terminal: 9501 } }]],
     "it was given the settings the block held that it declares");
@@ -431,7 +431,7 @@ test("A11-162: a release that cannot refuses the switch by name, and nothing is 
   const host = scratch(SWITCHED, undefined, leavingTailscale(released, { outcome: { ok: false, detail: "cannot take the ui entry on tailnet port 9500 off: Tailscale is not Running on this machine (BackendState Stopped): run `sudo tailscale up`" } }));
   const result = await host.run("enable", "local");
   assert.deepEqual([result.status, host.text() === SWITCHED, host.backup(), released.length], [1, true, null, 1], "refused, the file as it was, no backup, and the release asked once");
-  assert.match(result.err, /^agent-org plugin: tailscale could not be released, so nothing was changed: cannot take the ui entry on tailnet port 9500 off: Tailscale is not Running/);
+  assert.match(result.err, /^atomaut plugin: tailscale could not be released, so nothing was changed: cannot take the ui entry on tailnet port 9500 off: Tailscale is not Running/);
 });
 
 test("A11-162: disable and uninstall of the enabled tailscale release it first, and enabling it back after a disable releases nothing", async () => {
@@ -470,7 +470,7 @@ test("A11-162: enabling a plugin of a concern whose block names none is still re
   assert.doesNotMatch(host.text(), /"exposure"/);
   const result = await host.run("enable", "tailscale");
   assert.equal(result.status, 1);
-  assert.equal(result.err, "agent-org plugin: tailscale is not installed: run `agent-org plugin install tailscale`");
+  assert.equal(result.err, "atomaut plugin: tailscale is not installed: run `atomaut plugin install tailscale`");
 });
 
 test("A11-162: the plugin a command leaves is loaded from its entry module, asked its name, and a release that throws is a refusal with its words, not a crash", async () => {
@@ -531,10 +531,10 @@ test("A11-162: a save refused after the release (the file changed since the read
 });
 
 test("A11-162: a plugin that cannot be put back is named as not put back, with its words", async () => {
-  const host = scratch(SWITCHED, undefined, leavingWhileTheFileChanges([], { ok: false, detail: "run `agent-org start ui`" }));
+  const host = scratch(SWITCHED, undefined, leavingWhileTheFileChanges([], { ok: false, detail: "run `atomaut start ui`" }));
   const result = await host.run("enable", "local");
   assert.equal(result.status, 1);
-  assert.match(result.err, /tailscale had been released, so it could NOT be put back: run `agent-org start ui`/);
+  assert.match(result.err, /tailscale had been released, so it could NOT be put back: run `atomaut start ui`/);
 });
 
 test("A11-162: a plugin whose release removed nothing is not asked to put anything back", async () => {
@@ -558,7 +558,7 @@ test("A11-162: a plugin whose restore throws is named as not put back, with the 
   assert.match(result.err, /the file changed since you looked: read it again\. tailscale had been released, so it could NOT be put back: tailscale is gone/);
 });
 
-// A11-161: the publisher and the reviewer are plugins like the rest: installed, enabled, disabled, configured and uninstalled with `agent-org plugin`, and the reviewer's `required` is the concern's own setting.
+// A11-161: the publisher and the reviewer are plugins like the rest: installed, enabled, disabled, configured and uninstalled with `atomaut plugin`, and the reviewer's `required` is the concern's own setting.
 const WITH_REVIEWER = HOST.replace('"exposure"', '"reviewer": { "provider": "atomic" },\n      "exposure"');
 
 test("A11-161: `plugin list` shows slack and atomic as bundled plugins, from the folders plugins/slack and plugins/atomic-reviewer, with the state their blocks give them", async () => {

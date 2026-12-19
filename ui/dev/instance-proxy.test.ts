@@ -90,12 +90,12 @@ describe("the dev proxy with no instance", () => {
     let reads = 0;
     const dev = track(await devServer(async () => {
       reads += 1;
-      if (reads === 1) throw new Error("ticket:remote-info: /state/tickets/board.key does not exist: start the instance once with agent-org ticket:serve, which makes it");
+      if (reads === 1) throw new Error("ticket:remote-info: /state/tickets/board.key does not exist: start the instance once with atomaut ticket:serve, which makes it");
       return JSON.stringify({ port: instance.port, key: KEY });
     }));
     const refused = await call(dev.port, "GET", "/api/config");
     expect(refused.status).toBe(502);
-    expect(JSON.parse(refused.text).error).toBe("cannot reach the instance: ticket:remote-info: /state/tickets/board.key does not exist: start the instance once with agent-org ticket:serve, which makes it");
+    expect(JSON.parse(refused.text).error).toBe("cannot reach the instance: ticket:remote-info: /state/tickets/board.key does not exist: start the instance once with atomaut ticket:serve, which makes it");
     expect((await call(dev.port, "GET", "/api/config")).status).toBe(200);
     expect(reads).toBe(2);
   });

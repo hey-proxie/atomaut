@@ -138,10 +138,10 @@ test("A11-478: a host route the busy board thread does not answer in time is one
 });
 
 test("board_status on a board that does not answer says so as an answer, not a refusal", async () => {
-  const down: BoardClient = { read: async () => { throw new BoardUnreachable("the board at http://127.0.0.1:4747 is not answering (ECONNREFUSED): is agent-org ticket:serve running?"); }, send: async () => ({}) };
+  const down: BoardClient = { read: async () => { throw new BoardUnreachable("the board at http://127.0.0.1:4747 is not answering (ECONNREFUSED): is atomaut ticket:serve running?"); }, send: async () => ({}) };
   const { text, isError } = await toolOf("board_status", down).call({});
   assert.equal(isError, undefined);
-  assert.equal(text, "Board: not answering: the board at http://127.0.0.1:4747 is not answering (ECONNREFUSED): is agent-org ticket:serve running?");
+  assert.equal(text, "Board: not answering: the board at http://127.0.0.1:4747 is not answering (ECONNREFUSED): is atomaut ticket:serve running?");
 });
 
 test("board_status words a queued run with no held reason by the card's wait note", async () => {
@@ -154,7 +154,7 @@ test("needs_attention lists the real cases with the tool that acts on each", asy
   const lines = text.split("\n");
   assert.equal(lines[0], "needs you: 1 · findings waiting: 0 · watching: 2 · health: 0");
   assert.equal(lines[1], "Needs you (1):");
-  assert.match(lines[2], /^- \[session-ask\] A11-256: waits on your session: Run `agent-org doctor`.* \(14 h 0 min\) -> answer_session_ask\(key: "A11-256"/);
+  assert.match(lines[2], /^- \[session-ask\] A11-256: waits on your session: Run `atomaut doctor`.* \(14 h 0 min\) -> answer_session_ask\(key: "A11-256"/);
   assert.equal(lines[3], "Watching (2):");
   assert.match(lines[4], /^- \[crashed\] A11-231: A11-232 waits on A11-231, which crashed; a person retries it \(2 d 0 h\) -> retry\(key: "A11-231"\)$/);
   assert.match(lines[5], /^- \[not-merging\] A11-390: a11ign\/agent-org #2017 is blocked behind a cancelled run of gate/);

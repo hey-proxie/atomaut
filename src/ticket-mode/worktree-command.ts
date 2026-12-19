@@ -42,7 +42,7 @@ export async function main(argv: string[], env: Record<string, string | undefine
   try {
     const current = settings();
     const made = await makeWorktree(repo, { settings: current, key, branch, ...(from ? { from } : {}) });
-    // A worktree made from a stacked branch records what it was branched from, so agent-org can rebase it onto that branch later (A11-116).
+    // A worktree made from a stacked branch records what it was branched from, so atomaut can rebase it onto that branch later (A11-116).
     if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo, branch: from, sha: made.sha });
     return { code: 0, out: reportOf(made, branch) };
   } catch (err) {

@@ -52,7 +52,7 @@ test("a block that names a plugin with no code to run on a host (a fake) is refu
   for (const [concern, [label, fake, block]] of Object.entries(refusals)) {
     const active = await loadActive(resolveProviders(host({ [block]: { provider: fake } }), catalog), catalog, fakePluginDeps(), importing({}));
     assert.throws(() => (concern === "tracker" ? active.tracker() : active.codeHost()), (error: unknown) => error instanceof PluginActivationRefusal
-      && error.message === `the ${label} is ${fake}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`agent-org plugin list\`)`);
+      && error.message === `the ${label} is ${fake}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`atomaut plugin list\`)`);
   }
 });
 
@@ -143,7 +143,7 @@ test("A11-162: an exposure always resolves: a block that is switched off runs th
   const fake = resolveProviders(host({ exposure: { provider: "fake-exposure" } }));
   const refused = await loadActive(fake, defaultCatalog(), fakePluginDeps(), undefined, ["exposure"]);
   assert.throws(() => refused.exposure(), (error: unknown) => error instanceof PluginActivationRefusal
-    && error.message === "the exposure is fake-exposure, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (`agent-org plugin list`)");
+    && error.message === "the exposure is fake-exposure, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (`atomaut plugin list`)");
 });
 
 test("A11-162: an activation narrowed to the tracker and the code host builds no exposure, and says so when asked for one", async () => {
@@ -207,7 +207,7 @@ async function assertRefusedWhenAsked(
 ): Promise<void> {
   const active = await loadActive(providers, catalog, fakePluginDeps(), importing({}));
   assert.throws(() => ask(active), (error: unknown) => error instanceof PluginActivationRefusal
-    && error.message === `the ${label} is ${fake}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`agent-org plugin list\`)`);
+    && error.message === `the ${label} is ${fake}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`atomaut plugin list\`)`);
   const narrowed = await loadActive(providers, catalog, fakePluginDeps(), importing({}), ["codeHost"]);
   assert.throws(() => ask(narrowed), new RegExp(`the ${label} was not built by this process: it asked for the other plugins only`));
 }

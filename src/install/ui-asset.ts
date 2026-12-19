@@ -1,11 +1,11 @@
 // @ts-check
 // module: the board UI's build, fetched from the release it belongs to (A11-191) -- the asset's address, its checksum, and the unpack into `versions/<tag>/ui-build/`
 //
-// CI BUILDS THE UI INTO EACH RELEASE (A11-187), so a machine never runs the UI's toolchain. `release.yml` attaches `agent-org-ui-<tag>.tar.gz` and its `.sha256` to the GitHub Release
-// (`scripts/ui-asset.ts pack`), and `install.sh` (in bash, the same rules) and `agent-org update` (here) fetch them: `<releases>/<tag>/agent-org-ui-<tag>.tar.gz`. `<releases>` is
+// CI BUILDS THE UI INTO EACH RELEASE (A11-187), so a machine never runs the UI's toolchain. `release.yml` attaches `atomaut-ui-<tag>.tar.gz` and its `.sha256` to the GitHub Release
+// (`scripts/ui-asset.ts pack`), and `install.sh` (in bash, the same rules) and `atomaut update` (here) fetch them: `<releases>/<tag>/atomaut-ui-<tag>.tar.gz`. `<releases>` is
 // `AGENT_ORG_RELEASES_URL` when set (the tests set it), else `https://github.com/<owner>/<repo>/releases/download` from the repository's GitHub URL.
 //
-// WHICH RELEASES HAVE ONE: exactly those whose `package.json` says `"agentOrg": { "shipsUiBuild": true }`. Every release before the marker installs as it always did, with no network call, and
+// WHICH RELEASES HAVE ONE: exactly those whose `package.json` says `"atomaut": { "shipsUiBuild": true }`. Every release before the marker installs as it always did, with no network call, and
 // `doctor` reads the same marker to know whether a build is missing. The `main` channel has no Release, so it has no asset.
 //
 // THE BUILD IS UNPACKED BESIDE ITS PLACE AND RENAMED INTO IT, so a folder only ever gains a whole `ui-build/`: the download is staged in `<folder>.ui.<id>.partial` (a name `pruneVersions` removes if a kill
@@ -22,7 +22,7 @@ import { UI_BUILD_DIR } from "../ticket-mode/ui-build.ts";
 import type { Exec } from "./tool-install.ts";
 
 /** The tarball a release carries for `tag`, and the name `scripts/ui-asset.ts` writes it under (a test holds the two together). */
-export const uiAssetName = (tag: string): string => `agent-org-ui-${tag}.tar.gz`;
+export const uiAssetName = (tag: string): string => `atomaut-ui-${tag}.tar.gz`;
 
 /** Longer than a slow link needs for a build of a few megabytes, and inside what an update run waits for. */
 const DOWNLOAD_TIMEOUT_MS = 120_000;
@@ -237,7 +237,7 @@ function moveAsideAndRename(unpacked: string, { target, aside }: { target: strin
   renameSync(unpacked, target);
 }
 
-/** Whether the release unpacked in `folder` ships a UI build: its `package.json` says `agentOrg.shipsUiBuild` is true. */
+/** Whether the release unpacked in `folder` ships a UI build: its `package.json` says `atomaut.shipsUiBuild` is true. */
 export function declaresUiBuild(folder: string): boolean {
   try {
     return declaresUiBuildIn(readFileSync(join(folder, "package.json"), "utf8"));
@@ -246,10 +246,10 @@ export function declaresUiBuild(folder: string): boolean {
   }
 }
 
-/** Whether the `package.json` text `manifest` says `agentOrg.shipsUiBuild` is true. Text that is not a manifest declares nothing. */
+/** Whether the `package.json` text `manifest` says `atomaut.shipsUiBuild` is true. Text that is not a manifest declares nothing. */
 export function declaresUiBuildIn(manifest: string): boolean {
   try {
-    return (JSON.parse(manifest) as { agentOrg?: { shipsUiBuild?: unknown } }).agentOrg?.shipsUiBuild === true;
+    return (JSON.parse(manifest) as { atomaut?: { shipsUiBuild?: unknown } }).atomaut?.shipsUiBuild === true;
   } catch {
     return false;
   }

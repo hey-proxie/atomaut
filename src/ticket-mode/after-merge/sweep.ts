@@ -215,7 +215,7 @@ async function reviewOn(codeHost: PoolContext["codeHost"], url: string): Promise
   }
 }
 
-/** This host's doctor for `ctx`, read now, stamped with when the read began (what it says is no newer than that) and kept for {@link DOCTOR_EVERY_MS}: `diagnose`, as `agent-org doctor` prints it, run in a child so its spawns never hold the board's loop (A11-377). The lines come with the time of their own read; they are null when it could not run. */
+/** This host's doctor for `ctx`, read now, stamped with when the read began (what it says is no newer than that) and kept for {@link DOCTOR_EVERY_MS}: `diagnose`, as `atomaut doctor` prints it, run in a child so its spawns never hold the board's loop (A11-377). The lines come with the time of their own read; they are null when it could not run. */
 async function hostDoctor(ctx: PoolContext): Promise<DoctorRead> {
   const held = memoryOf(ctx);
   if (held.doctor !== null && ctx.now() - held.doctor.at < DOCTOR_EVERY_MS) return held.doctor;

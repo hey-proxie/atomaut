@@ -17,7 +17,7 @@
 // the thing marked ready is the thing that was verified.
 //
 // A PROJECT WITH NO `verify` SCRIPT IS NOT REFUSED. It is declared by having one in `package.json`, the platform's own
-// place for "the project's commands"; agent-org has none yet and has its own `gate`. The caller is told so BY NAME
+// place for "the project's commands"; atomaut has none yet and has its own `gate`. The caller is told so BY NAME
 // (`no-verify`), because a silent pass is how a gap stays invisible.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

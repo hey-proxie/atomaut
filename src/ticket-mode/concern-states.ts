@@ -38,12 +38,12 @@ export function publisherStateOf(settings: Pick<TicketSettings, "publish" | "pro
 }
 
 /**
- * The command that puts a reviewer back: `agent-org plugin enable <name>` when the reviewer block names a plugin (it is installed, and disabled), else `agent-org plugin install <name>` of the
+ * The command that puts a reviewer back: `atomaut plugin enable <name>` when the reviewer block names a plugin (it is installed, and disabled), else `atomaut plugin install <name>` of the
  * catalog's bundled reviewer. What doctor and `ticket:review` say when there is none.
  */
 export function enableReviewerCommand(providers: Providers, catalog: Catalog): string {
   const { provider } = providers.blocks.reviewer;
-  if (provider !== "none") return `agent-org plugin enable ${provider}`;
+  if (provider !== "none") return `atomaut plugin enable ${provider}`;
   const bundled = pluginsOfConcern(catalog, "reviewer").find(({ where }) => where === "bundled");
-  return bundled === undefined ? "agent-org plugin list" : `agent-org plugin install ${bundled.name}`;
+  return bundled === undefined ? "atomaut plugin list" : `atomaut plugin install ${bundled.name}`;
 }

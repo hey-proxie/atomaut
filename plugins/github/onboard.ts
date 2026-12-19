@@ -1,4 +1,4 @@
-// module: the GitHub plugin's onboard steps, and what `agent-org update` keeps true for it -- the stacking extension is installed for the workers' account, and each App's key is copied into the host's apps folder (A11-160)
+// module: the GitHub plugin's onboard steps, and what `atomaut update` keeps true for it -- the stacking extension is installed for the workers' account, and each App's key is copied into the host's apps folder (A11-160)
 //
 // Moved out of `install/onboard.ts` (`stackLine`, `reviewerIdentity`) and `install/update.ts` (`keepStackExtension`) with their words unchanged. Each step's `summary` (A11-222) is its line in a person's words; the `detail` is the internal sentence, shown under `--verbose` or as the fix. The extension serves stacked pull requests only, so a failure to
 // install it is said with its reason and the command to run by hand, and is never thrown: doctor fails on it until it is there.
@@ -11,7 +11,7 @@ import { type Account, ensureStackExtension, installCommand, STACK_EXTENSION, ty
 function line(stack: StackExtension, account: Account): string {
   if (stack.state === "present") return `the ${STACK_EXTENSION} extension is installed (${stack.version}), which a worker links a stacked pull request with`;
   if (stack.state === "installed") return `installed the ${STACK_EXTENSION} extension (${stack.version}), which a worker links a stacked pull request with`;
-  return `could not install the ${STACK_EXTENSION} extension: ${stack.reason}. Run \`${installCommand(account)}\` by hand, then \`agent-org doctor\`.`;
+  return `could not install the ${STACK_EXTENSION} extension: ${stack.reason}. Run \`${installCommand(account)}\` by hand, then \`atomaut doctor\`.`;
 }
 
 /** The App a profile names for the reviewer: its slug and the ids GitHub issued. Onboard hands it over as the `reviewerApp` flag. */
@@ -37,7 +37,7 @@ const APP_KEY_STEP: OnboardStep = {
     const app = deps.flags.reviewerApp as ReviewerApp | undefined;
     if (heldReviewer(settings, deps) !== null || app === undefined) return { ok: true, detail: "" };
     if (!deps.interactive) {
-      return { ok: false, detail: `NO reviewer App key is set for ${app.slug}. Run \`agent-org onboard --profile <name>\` at a terminal, which asks for the path of the App's downloaded .pem file.`, summary: "Reviewer App key is not set" };
+      return { ok: false, detail: `NO reviewer App key is set for ${app.slug}. Run \`atomaut onboard --profile <name>\` at a terminal, which asks for the path of the App's downloaded .pem file.`, summary: "Reviewer App key is not set" };
     }
     const answer = (await deps.ask(`Path to the downloaded private key (.pem) of the reviewer App ${app.slug}, or an empty line to add it later: `)).trim();
     if (answer === "") return { ok: true, detail: "" };
@@ -73,7 +73,7 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [{
 }, APP_KEY_STEP];
 
 /**
- * What `agent-org update` keeps true: the extension is present on every run (A11-106), whatever the `stack` setting says, as update always kept it. Said when it was installed, and as an
+ * What `atomaut update` keeps true: the extension is present on every run (A11-106), whatever the `stack` setting says, as update always kept it. Said when it was installed, and as an
  * error when it is missing and could not be installed; a present one says nothing. Never throws.
  */
 export function keep(settings: PluginSettings, deps: PluginDeps): readonly StepResult[] {

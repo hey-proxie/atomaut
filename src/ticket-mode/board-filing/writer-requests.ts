@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A run's requests to the ticket writer (HEY-161): `writer-request.json` in its ticket's folder, beside `outcome.json` and `found-on-path.json`. A run never reaches `agent-org mcp`, the board's key or its routes, so it writes
+ * A run's requests to the ticket writer (HEY-161): `writer-request.json` in its ticket's folder, beside `outcome.json` and `found-on-path.json`. A run never reaches `atomaut mcp`, the board's key or its routes, so it writes
  * what it wants written here, and the board's filing pass (`sweep.ts`) hands each entry to the ticket writer, as a quick request with auto placement stamped with the run's key, within the same daily cap and tracker-full hold
  * as every other filing (`agent-hold.ts`).
  *

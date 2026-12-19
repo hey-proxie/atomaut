@@ -587,7 +587,7 @@ function fixOf(repo: string, references: { number: number; repository?: { name: 
 
 async function main() {
   const { refuseUnknownFlags, flagValue } = await import("./lib/cli-flags.ts");
-  refuseUnknownFlags(["--now"], { entry: import.meta.url, command: "agent-org dora" });
+  refuseUnknownFlags(["--now"], { entry: import.meta.url, command: "atomaut dora" });
   const nowFlag = flagValue(process.argv, "now");
   const now = nowFlag === undefined ? Date.now() : Date.parse(nowFlag);
   if (!Number.isFinite(now)) {

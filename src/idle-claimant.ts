@@ -37,7 +37,7 @@ const MINUTE_MS = 60_000;
  * history, so the gap is the proxy and an idle session's real gap is at least as long. The sizing is therefore on the low side of "idle".
  *
  * THE FIGURE IS NOW THE CHAIRMAN'S, NOT THE DERIVATION'S (2026-10-11, a11ign#4957 cause 3, agent-org#860): "idle 30 minutes with no PR, no declaration and
- * no wake is nudged". Twelve agent-org holders sat idle on claimed rows for up to 10 hours at 45, and the same figure is the length of the second idle
+ * no wake is nudged". Twelve atomaut holders sat idle on claimed rows for up to 10 hours at 45, and the same figure is the length of the second idle
  * period after which an unanswered nudge is an incident (`claim-stall.ts`'s `idleAgain`), so lowering it moves both.
  */
 export const IDLE_CLAIMANT_MINUTES = 30;
@@ -300,9 +300,9 @@ export function declareNudgePrompt({ row, branch, idleMinutes, releaseMinutes, c
   return `#${row} IS YOURS AND YOUR SESSION HAS BEEN IDLE FOR ${idleMinutes} MINUTES. EVERY TURN ENDS WITH A DECLARED STATE, AND ${said}\n`
     + `IF YOU STOPPED MID-TASK, CONTINUE NOW: re-read the row, \`${branch ?? "your branch"}\` and what you last ran, and do the next step. A background task you `
     + "started may be LOST (a restarted session loses them and no completion notice will ever come): look, and re-run what is gone.\n"
-    + "IF YOU ARE WAITING, DECLARE WHAT FOR, ONCE, AS YOUR LAST ACT OF THE TURN: `agent-org worker:state waiting-ci <pr>` (checks running) | "
-    + "`agent-org worker:state waiting-review <pr>` (review asked) | `agent-org worker:state done` (merged or row closed) | "
-    + "`agent-org worker:state blocked <row> <reason>` (it puts the row's answer label on itself). Each excuses you only while it stays true.\n"
+    + "IF YOU ARE WAITING, DECLARE WHAT FOR, ONCE, AS YOUR LAST ACT OF THE TURN: `atomaut worker:state waiting-ci <pr>` (checks running) | "
+    + "`atomaut worker:state waiting-review <pr>` (review asked) | `atomaut worker:state done` (merged or row closed) | "
+    + "`atomaut worker:state blocked <row> <reason>` (it puts the row's answer label on itself). Each excuses you only while it stays true.\n"
     + (canRelease
       ? `${releaseMinutes} MINUTES AFTER THIS REACHES YOU with nothing moved and nothing declared, the claim is RELEASED; worktree and unpushed work are KEPT.`
       : "You hold an open pull request, so nothing is released unless the claim changes hands or you go quiet again.");

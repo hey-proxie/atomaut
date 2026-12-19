@@ -17,7 +17,7 @@ import type { PluginsAnswer } from "../ticket-mode/plugins-api.ts";
 // (the agents host once lost its two tailnet serve entries while a demo ran). So each is a SPY on the scratch PATH, ahead of the real one: it records its arguments and changes nothing, and the
 // tests assert what was called. The machine-wide programs a scratch run may ask are only the ones that read.
 // A11-163 DONE-WHEN: "A fresh machine's onboard enables the Linear and GitHub plugins and the page shows them, ready for the laptop demo." This is the machine, scratch: a HOME with nothing
-// in it, a profile that names the plugins, onboard run as its own process, `agent-org plugin list` run as its own process, and the board's `GET /api/plugins` over a socket on a free port.
+// in it, a profile that names the plugins, onboard run as its own process, `atomaut plugin list` run as its own process, and the board's `GET /api/plugins` over a socket on a free port.
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const KEY = "lin_api_DEMOKEYDEMOKEYDEMO";
 const TOKEN = "d".repeat(48);
@@ -202,12 +202,12 @@ test("A11-222: a profile's onboard reads as setup steps, one ✓ or ✗ line eac
   assert.doesNotMatch(out + onboard.stderr, new RegExp(KEY), "the key is never printed");
   // The scratch machine runs no herdr, browser or service, so some steps fail and say so: the ending counts exactly the ✗ lines above it, and names the commands to run next.
   const lines = out.split("\n");
-  const outcome = lines.findIndex((line) => line.startsWith("agent-org is "));
+  const outcome = lines.findIndex((line) => line.startsWith("atomaut is "));
   const failed = lines.slice(0, outcome).filter((line) => line.startsWith("  ✗ ")).length;
   assert.ok(failed > 0, "POSITIVE CONTROL: the scratch machine does fail some steps, so the count below is a count");
-  assert.equal(lines[outcome], `agent-org is not fully set up: ${failed} steps above need fixing.`);
+  assert.equal(lines[outcome], `atomaut is not fully set up: ${failed} steps above need fixing.`);
   assert.equal(lines[outcome - 1], "");
-  assert.deepEqual(lines.slice(outcome + 1).filter((line) => line !== ""), ["Next:", "  agent-org ticket:pair pair a browser with the board (add --terminal for the worker terminal)", "  agent-org doctor      check everything works"]);
+  assert.deepEqual(lines.slice(outcome + 1).filter((line) => line !== ""), ["Next:", "  atomaut ticket:pair   pair a browser with the board (add --terminal for the worker terminal)", "  atomaut doctor        check everything works"]);
 });
 
 test("A11-222: a Linear key that Linear refuses fails its step with the fix, the machine is not called set up, and the key is not printed", async () => {
@@ -216,8 +216,8 @@ test("A11-222: a Linear key that Linear refuses fails its step with the fix, the
   const onboard = machine.run("onboard", "--profile", "laptop", "--linear-key-file", machine.keyFile, "--no-start", "--no-terminal", "--no-auto-update");
   assert.equal(onboard.status, 0, "the exit status is unchanged: doctor is what fails an incomplete machine");
   assert.match(onboard.stdout, /^ {2}✗ Linear connected as the tracker$/m);
-  assert.match(onboard.stdout, /^ {4}Linear did not accept the key in the file .*: Linear answered 401: Authentication required, not authenticated\. Replace it: write it to .* with mode 600, then run `agent-org doctor`\.$/m);
-  assert.match(onboard.stdout, /^agent-org is not fully set up: \d+ steps? above needs? fixing\.$/m);
-  assert.doesNotMatch(onboard.stdout, /^agent-org is set up on this machine\.$/m);
+  assert.match(onboard.stdout, /^ {4}Linear did not accept the key in the file .*: Linear answered 401: Authentication required, not authenticated\. Replace it: write it to .* with mode 600, then run `atomaut doctor`\.$/m);
+  assert.match(onboard.stdout, /^atomaut is not fully set up: \d+ steps? above needs? fixing\.$/m);
+  assert.doesNotMatch(onboard.stdout, /^atomaut is set up on this machine\.$/m);
   assert.doesNotMatch(onboard.stdout + onboard.stderr, /lin_api_NOTTHEDEMOKEY/);
 });

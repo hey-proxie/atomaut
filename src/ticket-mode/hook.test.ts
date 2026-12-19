@@ -741,19 +741,19 @@ test("A11-85: the stop payload's transcript_path is what the hook reads, through
   assert.equal(main(JSON.stringify({ hook_event_name: "Stop", transcript_path: join(nothing, "transcript.jsonl") }), ["stop", nothing]).code, 2, "an empty transcript: nothing will wake it");
 });
 
-// A11-84: THE HOST'S OWN PROGRAMS. A worker may not write the routing `gh` or the launcher `agent-org` in the host's bin directory, by a file tool or a command,
+// A11-84: THE HOST'S OWN PROGRAMS. A worker may not write the routing `gh` or the launcher `atomaut` in the host's bin directory, by a file tool or a command,
 // and may not run the commands that install them. The reading is the pool's copy, `protected-paths.json`, beside the outcome file.
 const HOME_BIN = join(homedir(), ".local", "bin");
-const PROTECTED = [`${HOME_BIN}/gh`, `${HOME_BIN}/agent-org`];
+const PROTECTED = [`${HOME_BIN}/gh`, `${HOME_BIN}/atomaut`];
 const toolWrites = (file_path: string, tool = "Write") => toolVerdict(tool, { file_path }, { hostPrograms: PROTECTED }).code;
 const commandWrites = (command: string) => toolVerdict("Bash", { command }, { hostPrograms: PROTECTED }).code;
 
 test("A11-84 POSITIVE: a file tool may not write the host's gh wrapper or launcher, and a command may not write them either", () => {
   assert.equal(toolWrites(`${HOME_BIN}/gh`), 2, "a Write to the wrapper");
   assert.equal(toolWrites(`${HOME_BIN}/gh`, "Edit"), 2, "an Edit to the wrapper");
-  assert.equal(toolWrites(`${HOME_BIN}/agent-org`, "MultiEdit"), 2, "a MultiEdit to the launcher");
+  assert.equal(toolWrites(`${HOME_BIN}/atomaut`, "MultiEdit"), 2, "a MultiEdit to the launcher");
   for (const written of [
-    `cp /tmp/gh ${HOME_BIN}/gh`, `cat x > ${HOME_BIN}/gh`, `echo x >> ~/.local/bin/agent-org`, `mv new $HOME/.local/bin/gh`,
+    `cp /tmp/gh ${HOME_BIN}/gh`, `cat x > ${HOME_BIN}/gh`, `echo x >> ~/.local/bin/atomaut`, `mv new $HOME/.local/bin/gh`,
     `sed -i 's/a/b/' ${HOME_BIN}/gh`, "rm -f ~/.local/bin/gh", `chmod 755 ${HOME_BIN}/gh`, `dd if=x of=${HOME_BIN}/gh`,
     "pnpm run host:install", "pnpm run host:check --install", "node src/host-units.ts --install --allow-no-apps",
   ]) {
@@ -775,7 +775,7 @@ test("A11-84: a write to the host's program is refused with the file named and w
   assert.match(hit.say.join("\n"), /is the host's program, which a worker may not write/);
   assert.ok(hit.say.join("\n").includes(`${HOME_BIN}/gh`), "the refusal names the file");
   const command = toolVerdict("Bash", { command: `cp /tmp/gh ${HOME_BIN}/gh` }, { hostPrograms: PROTECTED });
-  assert.ok(command.say.join("\n").includes(`${HOME_BIN}/gh, ${HOME_BIN}/agent-org are the host's programs, which a worker may not write`), command.say.join("\n"));
+  assert.ok(command.say.join("\n").includes(`${HOME_BIN}/gh, ${HOME_BIN}/atomaut are the host's programs, which a worker may not write`), command.say.join("\n"));
   assert.equal(toolVerdict("Bash", { command: "npm test" }).code, 0, "with no protected list, nothing is protected");
   assert.equal(toolVerdict("Bash", { command: "pnpm run host:install" }).code, 2, "but the install commands are refused regardless");
 });
@@ -920,7 +920,7 @@ test("A11-135: the record counts a run's creations, fails closed when it cannot 
 
 const PULL_A = "https://github.com/a11ign/agent-org/pull/1841";
 const PULL_B = "https://github.com/a11ign/agent-org/pull/1843";
-const PLAN_WITH = (...urls: string[]): string => `# Plan\n\n${urls.length === 0 ? "" : `## What the blockers found\n\n${urls.map((url) => `- ${url}: it applies here.`).join("\n")}\n\n`}## Paths\n\n- \`agent-org:src/a.ts\`\n`;
+const PLAN_WITH = (...urls: string[]): string => `# Plan\n\n${urls.length === 0 ? "" : `## What the blockers found\n\n${urls.map((url) => `- ${url}: it applies here.`).join("\n")}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 
 /** A planning run's ticket dir: its outcome, the list its brief gave, and each ticket's plan folder holding `plans[key]` (file name to text). */
 function planningRun(outcome: object, given: readonly { key: string; urls: readonly string[] }[], plans: Record<string, Record<string, string>>) {
@@ -1074,7 +1074,7 @@ test("A11-440: the local review's mark and its record are not a worker's to writ
   assert.equal(call("Write", { file_path: join(dir, LOCAL_REVIEW_RECORD_FILE) }), 2, "a worker may not write the record");
   assert.equal(bash(`echo '{}' > ${dir}/${LOCAL_REVIEW_RECORD_FILE}`), 2);
   assert.equal(bash(`rm ${dir}/${LOCAL_REVIEW_FILE}`), 2, "nor lift the check by removing the mark");
-  assert.equal(bash("agent-org ticket:review-local --base main"), 0, "POSITIVE CONTROL: running the review is allowed");
+  assert.equal(bash("atomaut ticket:review-local --base main"), 0, "POSITIVE CONTROL: running the review is allowed");
 });
 
 test("HEY-184: a pull request is based on the repository's default branch, read in the worker's tree: a create or an edit onto another branch is refused, with what to do", () => {

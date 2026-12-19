@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { agentOrgHome, TOOL_ROOT, type Env } from "./paths.ts";
 
-/** How often `auto-update` runs `agent-org update`: an update applies within minutes (A11-169), and one with nothing new is a tag fetch that restarts nothing. Lives here, a leaf, so the version agreement can read it without `service.ts`'s plugin and terminal graph. */
+/** How often `auto-update` runs `atomaut update`: an update applies within minutes (A11-169), and one with nothing new is a tag fetch that restarts nothing. Lives here, a leaf, so the version agreement can read it without `service.ts`'s plugin and terminal graph. */
 export const UPDATE_INTERVAL_SECONDS = 600;
 
 /** The tool's install directory: `<agent-org home>/tool`. It holds the bare mirror `repo.git`, `versions/` and `current`. */

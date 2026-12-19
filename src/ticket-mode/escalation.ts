@@ -5,7 +5,7 @@
 // and say so under "Decisions made without a person". The list is DATA here, quoted into the planner brief, the worker brief, the review-round brief and the reviewer's prompt, and checked by the stop hook and the board, so
 // nothing holds a copy that could drift. A stop names its item by `id`: in a `needs-human` outcome's `escalation`, and on the first line of a `QUESTION.md` (`**Escalation:** <id>`). An id is checkable and free text is not.
 //
-// THE WORDING HOLDS ON ANY MACHINE. agent-org is public, so none of an organisation's own names go in the list: its examples are general ones (a pinned version of a tool).
+// THE WORDING HOLDS ON ANY MACHINE. atomaut is public, so none of an organisation's own names go in the list: its examples are general ones (a pinned version of a tool).
 
 /** One thing that may reach a person: the `id` a stop names it by, a short `label` the board's card starts with, and the `words` a brief quotes. */
 export type EscalationItem = Readonly<{ id: string; label: string; words: string }>;

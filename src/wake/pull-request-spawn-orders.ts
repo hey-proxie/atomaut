@@ -411,7 +411,7 @@ export const WORKERS_GH_CONFIG_DIR = "/home/agent/workers/gh";
  *
  * `AGENT_ORG_HOST` IS THE FILE THE GATE ITSELF RESOLVED ({@link hostConfigPath}), WHETHER OR NOT THE GATE'S OWN ENVIRONMENT HAD IT
  * (#850, chairman a11ign#4957 cause 1). A pane did not inherit it, so in a worktree with no `.agent-org/project.json` of its own
- * (an agent-org one) `pr:open`, `worker:state` and the tests refused and twelve workers sat idle for up to ten hours.
+ * (an atomaut one) `pr:open`, `worker:state` and the tests refused and twelve workers sat idle for up to ten hours.
  */
 export function spawnEnvironment(override: Record<string, string> = {}): Record<string, string> {
   return { GH_CONFIG_DIR: WORKERS_GH_CONFIG_DIR, [HOST_CONFIG_ENV]: hostConfigPath(), ...override };

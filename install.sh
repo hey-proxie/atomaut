@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# Install agent-org, or update an install in place:
+# Install atomaut, or update an install in place:
 #
 #   curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash -s -- --version v0.3.0
 #
 # It keeps a bare mirror of the repository in $AGENT_ORG_HOME/tool/repo.git (default ~/.agent-org/tool/repo.git), builds the newest release tag (or --version)
 # into its own folder, $AGENT_ORG_HOME/tool/versions/<tag>, with the release's dependencies, points $AGENT_ORG_HOME/tool/current at it, and writes an
-# `agent-org` launcher into ~/.local/bin that runs through `current`. Each release is a folder of its own, so a run that started on one keeps calling that
+# `atomaut` launcher into ~/.local/bin that runs through `current`. Each release is a folder of its own, so a run that started on one keeps calling that
 # folder while a newer one is built beside it (A11-169). It changes nothing else: no sudo, no system package, no shell rc file. Running it again fetches the
 # tags and builds the newest into a new folder. An earlier install's checkout, $AGENT_ORG_HOME/agent-org, is left as it is.
 #
-# A release that ships a UI build (its package.json says `agentOrg.shipsUiBuild`, A11-191) is given it too: CI builds the board UI into each release and attaches
-# `agent-org-ui-<tag>.tar.gz` and its `.sha256` to the GitHub Release, and this downloads both, checks the one against the other, and unpacks the build into
+# A release that ships a UI build (its package.json says `atomaut.shipsUiBuild`, A11-191) is given it too: CI builds the board UI into each release and attaches
+# `atomaut-ui-<tag>.tar.gz` and its `.sha256` to the GitHub Release, and this downloads both, checks the one against the other, and unpacks the build into
 # the version folder as `ui-build/` before `current` moves. A release without the marker installs as it always did, with no download. The releases are fetched
 # from https://github.com/<owner>/<repo>/releases/download (the repository AGENT_ORG_REPO names), or from AGENT_ORG_RELEASES_URL when that is set.
 #
-# It ends by checking that the `agent-org` the person's shell runs is the one it just installed (A11-285): an alias, a function or a file on PATH that runs another copy is shown with its
+# It ends by checking that the `atomaut` the person's shell runs is the one it just installed (A11-285): an alias, a function or a file on PATH that runs another copy is shown with its
 # file and line and, after asking on the terminal (or without asking, when there is none), replaced by the installed command, keeping a backup of the file. It does not report success while
-# the person's `agent-org` would run another copy.
+# the person's `atomaut` would run another copy.
 #
 # It checks what it needs (git, tar, gzip, curl, Node, a way to run pnpm) before it writes anything, lists every problem at once with the command that fixes it, and prints
 # a short report for a person: a header, one line per step, the outcome on its own line, then the next commands. --verbose adds where the mirror, the version
@@ -31,8 +31,8 @@ MIN_NODE_MAJOR=24
 # holds the same value and the same order: the corepack beside node, then a corepack on PATH, then `npm exec`, which every npm has (A11-185). A test holds the
 # version, release.yml and CI to one value.
 PNPM_VERSION=10.34.5
-# The herdr that `agent-org onboard` installs when the machine has none (A11-223): the version the agents host runs, the same on every machine of this release. `src/install/herdr-install.ts`
-# holds the same value, and a test holds the two to one. herdr is not needed to install agent-org, so install.sh only says onboard installs it.
+# The herdr that `atomaut onboard` installs when the machine has none (A11-223): the version the agents host runs, the same on every machine of this release. `src/install/herdr-install.ts`
+# holds the same value, and a test holds the two to one. herdr is not needed to install atomaut, so install.sh only says onboard installs it.
 HERDR_VERSION=0.9.3
 REPO_URL="${AGENT_ORG_REPO:-https://github.com/hey-proxie/atomaut.git}"
 # Where a release's assets are downloaded from, when it is not the repository's GitHub releases (a test, a mirror).
@@ -59,7 +59,7 @@ NOTES=""         # what a person should read between the steps and the outcome
 CHANGED="Nothing was changed."
 TEMPORARY=""     # the launcher being written, removed if the script ends before it is moved into place
 INSTALLED_TAG=""
-FAILED_HEADLINE="agent-org was not installed."  # the failure's headline on a terminal; the command check changes it, since by then agent-org is installed
+FAILED_HEADLINE="atomaut was not installed."  # the failure's headline on a terminal; the command check changes it, since by then atomaut is installed
 LAUNCHER=""
 RUNNER_VIA=""    # how the pinned pnpm runs: "corepack beside node", "corepack on PATH" or "npm exec"
 RUNNER_NOTE=""   # the dependency line's note: empty for the usual corepack beside node
@@ -96,7 +96,7 @@ tilde() {
 show_header() {
   if [ "$HEADER_SHOWN" -eq 0 ]; then
     HEADER_SHOWN=1
-    printf '%s\n\n' "${BOLD}Installing agent-org${RESET}"
+    printf '%s\n\n' "${BOLD}Installing atomaut${RESET}"
   fi
 }
 
@@ -138,7 +138,7 @@ problem() {
 
 fail() { problem "$@"; exit 1; }
 
-# Runs on every exit, so every ending says whether agent-org is installed, including a step that stopped the script under `set -e`.
+# Runs on every exit, so every ending says whether atomaut is installed, including a step that stopped the script under `set -e`.
 on_exit() {
   local status=$?
   if [ -n "$TEMPORARY" ]; then rm -f "$TEMPORARY" || true; fi
@@ -150,13 +150,13 @@ report_success() {
   printf '\n'
   if [ -n "$NOTES" ]; then printf '%s\n' "$NOTES"; fi
   if [ "$TTY" -eq 1 ]; then
-    printf '%s\n' "${BOLD}${GREEN}agent-org $INSTALLED_TAG is installed.${RESET}"
+    printf '%s\n' "${BOLD}${GREEN}atomaut $INSTALLED_TAG is installed.${RESET}"
   else
-    printf 'agent-org install OK: %s installed, command at %s\n' "$INSTALLED_TAG" "$(tilde "$LAUNCHER")"
+    printf 'atomaut install OK: %s installed, command at %s\n' "$INSTALLED_TAG" "$(tilde "$LAUNCHER")"
   fi
   printf '\nNext:\n'
-  printf '  %-22s%s\n' "agent-org onboard" "set up this machine"
-  printf '  %-22s%s\n' "agent-org doctor" "check everything works"
+  printf '  %-22s%s\n' "atomaut onboard" "set up this machine"
+  printf '  %-22s%s\n' "atomaut doctor" "check everything works"
 }
 
 report_failure() {
@@ -165,7 +165,7 @@ report_failure() {
   if [ "$PROBLEM_COUNT" -eq 1 ]; then
     reason="$FIRST_PROBLEM."
   else
-    reason="$PROBLEM_COUNT things agent-org needs are missing (listed above)."
+    reason="$PROBLEM_COUNT things atomaut needs are missing (listed above)."
   fi
   if [ -n "$STEP_FAILED" ]; then
     printf '  %s %s\n' "$MARK_FAILED" "$STEP_FAILED"
@@ -174,15 +174,15 @@ report_failure() {
   if [ "$STEPS_SHOWN" -eq 1 ]; then printf '\n'; fi
   if [ "$TTY" -eq 1 ]; then printf '%s\n\n' "${BOLD}${RED}${FAILED_HEADLINE}${RESET}"; fi
   printf '%s\n  %s\n' "$PROBLEM_LINES" "$CHANGED"
-  if [ "$TTY" -eq 0 ]; then printf '\nagent-org install FAILED: %s %s\n' "$reason" "$CHANGED"; fi
+  if [ "$TTY" -eq 0 ]; then printf '\natomaut install FAILED: %s %s\n' "$reason" "$CHANGED"; fi
 }
 
 usage() {
   cat <<'EOF'
 Usage: install.sh [--version vX.Y.Z] [--verbose]
 
-Installs the newest agent-org release, or the one --version names, into its own folder under $AGENT_ORG_HOME/tool/versions
-(default ~/.agent-org/tool/versions), points $AGENT_ORG_HOME/tool/current at it, and writes the `agent-org` launcher into ~/.local/bin.
+Installs the newest atomaut release, or the one --version names, into its own folder under $AGENT_ORG_HOME/tool/versions
+(default ~/.agent-org/tool/versions), points $AGENT_ORG_HOME/tool/current at it, and writes the `atomaut` launcher into ~/.local/bin.
 It checks git, tar, gzip, curl, Node and a way to run pnpm first, and changes nothing when one is missing.
 A release that ships a UI build also has it downloaded from its GitHub Release (or from $AGENT_ORG_RELEASES_URL), checked against its checksum, and unpacked into the version folder.
 --verbose also says where the mirror, the version folder and `current` are.
@@ -357,10 +357,10 @@ check_paths() {
 }
 
 preflight_step() {
-  step_begin "Check what agent-org needs"
+  step_begin "Check what atomaut needs"
   preflight
   if [ "$PROBLEM_COUNT" -gt 0 ]; then exit 1; fi
-  step_done_quietly "Checked what agent-org needs"
+  step_done_quietly "Checked what atomaut needs"
 }
 
 # The bare mirror, cloned or brought up to date. This is the first thing written, so what a failure leaves behind is said from here on.
@@ -408,7 +408,7 @@ unpack_release() {
     rm -rf "$PARTIAL"
     fail "could not unpack $TAG from $(tilde "$MIRROR")"
   fi
-  [ -f "$PARTIAL/src/bin.ts" ] || { rm -rf "$PARTIAL"; fail "$TAG holds no src/bin.ts, so it is not a release of agent-org"; }
+  [ -f "$PARTIAL/src/bin.ts" ] || { rm -rf "$PARTIAL"; fail "$TAG holds no src/bin.ts, so it is not a release of atomaut"; }
   detail "built into $(tilde "$FOLDER")"
 }
 
@@ -429,10 +429,10 @@ install_dependencies() {
   esac
 }
 
-# Whether the release in $1 declares a UI build: `agentOrg.shipsUiBuild` in its package.json. Node exits 10 for yes.
+# Whether the release in $1 declares a UI build: `atomaut.shipsUiBuild` in its package.json. Node exits 10 for yes.
 declares_ui_build() {
   local status=0
-  (cd "$1" && node -e 'process.exit(require("./package.json").agentOrg?.shipsUiBuild === true ? 10 : 0)') || status=$?
+  (cd "$1" && node -e 'process.exit(require("./package.json").atomaut?.shipsUiBuild === true ? 10 : 0)') || status=$?
   [ "$status" -eq 10 ]
 }
 
@@ -507,7 +507,7 @@ ui_failed() {
 # UI_PROBLEM set, having removed what it made, when it cannot.
 UI_INTO=""
 fetch_ui_build() {
-  local releases staging="$FOLDER.ui.partial" asset="agent-org-ui-$TAG.tar.gz" file url digest
+  local releases staging="$FOLDER.ui.partial" asset="atomaut-ui-$TAG.tar.gz" file url digest
   UI_INTO="$1"
   rm -rf "$staging" "$1/ui-build.partial"
   if ! releases="$(releases_url)"; then
@@ -552,7 +552,7 @@ ui_build_step() {
   elif [ "$2" = warn ]; then
     STEP_FAILED=""
     DETAILS=""
-    NOTES="$NOTES""agent-org $TAG is current, but its UI build could not be fetched: $UI_PROBLEM. / shows the missing-build page until agent-org update fetches it."$'\n'
+    NOTES="$NOTES""atomaut $TAG is current, but its UI build could not be fetched: $UI_PROBLEM. / shows the missing-build page until atomaut update fetches it."$'\n'
   else
     if [ "$1" = "$PARTIAL" ]; then rm -rf "$PARTIAL"; fi
     fail "$UI_PROBLEM, so current stays where it was. $UI_ADVICE"
@@ -564,12 +564,12 @@ is_current() { [ "$(readlink "$CURRENT" 2>/dev/null || true)" = "versions/$TAG" 
 
 # The release, built whole in its own folder (or found there already), with its dependencies and, when it ships one, its UI build.
 download_step() {
-  step_begin "Download agent-org"
+  step_begin "Download atomaut"
   fetch_mirror
   resolve_release
   if [ -f "$FOLDER/src/bin.ts" ]; then
     detail "$TAG was built already, in $(tilde "$FOLDER")"
-    step_done "Downloaded agent-org $TAG"
+    step_done "Downloaded atomaut $TAG"
     read_dependencies "$FOLDER"
     if [ "$HAS_DEPENDENCIES" -eq 10 ]; then step_done "Installed its dependencies"; fi
     if [ ! -f "$FOLDER/ui-build/index.html" ] && declares_ui_build "$FOLDER"; then
@@ -577,7 +577,7 @@ download_step() {
     fi
   else
     unpack_release
-    step_done "Downloaded agent-org $TAG"
+    step_done "Downloaded atomaut $TAG"
     install_dependencies
     if declares_ui_build "$PARTIAL"; then ui_build_step "$PARTIAL" fail; fi
     mv "$PARTIAL" "$FOLDER"
@@ -587,11 +587,11 @@ download_step() {
 # The launcher, written beside its place and moved into it, so a person never finds half of it.
 write_launcher() {
   mkdir -p "$BIN_DIR"
-  LAUNCHER="$BIN_DIR/agent-org"
+  LAUNCHER="$BIN_DIR/atomaut"
   TEMPORARY="$(mktemp "$BIN_DIR/.agent-org.XXXXXX")"
   cat >"$TEMPORARY" <<EOF
 #!/bin/sh
-# The agent-org command, written by agent-org's install.sh. Running install.sh again rewrites it.
+# The atomaut command, written by atomaut's install.sh. Running install.sh again rewrites it.
 if [ -z "\${AGENT_ORG_HOME:-}" ]; then AGENT_ORG_HOME='$AGENT_ORG_HOME'; fi
 export AGENT_ORG_HOME
 if [ -z "\${AGENT_ORG_HOST:-}" ] && [ -f "\$AGENT_ORG_HOME/host.json" ]; then
@@ -606,24 +606,24 @@ EOF
 }
 
 add_command_step() {
-  step_begin "Add the agent-org command"
+  step_begin "Add the atomaut command"
   swap_current "$TAG"
   detail "$(tilde "$CURRENT") names versions/$TAG"
-  CHANGED="agent-org $TAG is in $(tilde "$TOOL"), but the agent-org command was not added."
+  CHANGED="atomaut $TAG is in $(tilde "$TOOL"), but the atomaut command was not added."
   write_launcher
   INSTALLED_TAG="$TAG"
-  step_done "Added the agent-org command" "$(tilde "$LAUNCHER")"
+  step_done "Added the atomaut command" "$(tilde "$LAUNCHER")"
 }
 
-# The agent-org the person's shell runs must be the one just installed (A11-285). The release's own `command:check --fix --ask` reads what the login shell runs for `agent-org`, and when that is an
+# The atomaut the person's shell runs must be the one just installed (A11-285). The release's own `command:check --fix --ask` reads what the login shell runs for `atomaut`, and when that is an
 # alias, a function or a file that runs another copy, shows its file and line, asks on the terminal (with none, it replaces without asking) and replaces it with the installed command, keeping a
-# backup of the file. A check that is still not ok ends the script as a failure: the install does not report success while the person's `agent-org` would run another copy. A release that
+# backup of the file. A check that is still not ok ends the script as a failure: the install does not report success while the person's `atomaut` would run another copy. A release that
 # has no such command (an older --version) is not checked.
 check_command_step() {
-  step_begin "Check the agent-org command"
+  step_begin "Check the atomaut command"
   if [ ! -f "$CURRENT/src/install/shell-command-cli.ts" ]; then
-    detail "$TAG has no command check, so the agent-org your shell runs is not compared with it"
-    step_done_quietly "Skipped the agent-org command check ($TAG has none)"
+    detail "$TAG has no command check, so the atomaut your shell runs is not compared with it"
+    step_done_quietly "Skipped the atomaut command check ($TAG has none)"
     return 0
   fi
   local output="" status=0 line="" problem_line="" fix_line="" refused_line=""
@@ -631,32 +631,32 @@ check_command_step() {
   while IFS= read -r line; do
     detail "${line#  }"
     case "$line" in
-      "  fixed: "*) NOTES="$NOTES""agent-org: ${line#  fixed: }"$'\n' ;;
-      "  no terminal to ask on"*) NOTES="$NOTES""agent-org: ${line#  }"$'\n' ;;
+      "  fixed: "*) NOTES="$NOTES""atomaut: ${line#  fixed: }"$'\n' ;;
+      "  no terminal to ask on"*) NOTES="$NOTES""atomaut: ${line#  }"$'\n' ;;
       "✗ "*) problem_line="${line#✗ }" ;;
       "    fix: "*) fix_line="${line#    fix: }" ;;
       "  refused: "*) refused_line="${line#  refused: }" ;;
     esac
   done <<<"$output"
   if [ "$status" -ne 0 ]; then
-    CHANGED="agent-org $TAG is installed in $(tilde "$TOOL") and its command is in $(tilde "$LAUNCHER"), but the agent-org your shell runs is another copy."
-    FAILED_HEADLINE="agent-org $TAG is installed, but your shell runs another agent-org."
+    CHANGED="atomaut $TAG is installed in $(tilde "$TOOL") and its command is in $(tilde "$LAUNCHER"), but the atomaut your shell runs is another copy."
+    FAILED_HEADLINE="atomaut $TAG is installed, but your shell runs another atomaut."
     if [ -z "$problem_line" ]; then
-      fail "The check of the agent-org your shell runs could not run (it exited $status)" "To see why, run" "node '$CURRENT/src/bin.ts' command:check"
+      fail "The check of the atomaut your shell runs could not run (it exited $status)" "To see why, run" "node '$CURRENT/src/bin.ts' command:check"
     fi
     if [ -n "$refused_line" ]; then problem_line="${problem_line%.}. It was not replaced: $refused_line"; fi
     fail "${problem_line%.}" "To fix it, do this" "${fix_line:-run node '$CURRENT/src/bin.ts' command:check --fix}"
   fi
-  step_done "Checked the agent-org command"
+  step_done "Checked the atomaut command"
 }
 
 # What a person should read between the steps and the outcome.
 collect_notes() {
   if [ -d "$LEGACY_CHECKOUT/.git" ]; then
-    NOTES="$NOTES""An earlier install's checkout at $(tilde "$LEGACY_CHECKOUT") is left as it is. agent-org update moves its services onto this install."$'\n'
+    NOTES="$NOTES""An earlier install's checkout at $(tilde "$LEGACY_CHECKOUT") is left as it is. atomaut update moves its services onto this install."$'\n'
   fi
   if [ "$HERDR_MISSING" -eq 1 ]; then
-    NOTES="$NOTES""herdr is not installed. agent-org onboard installs herdr $HERDR_VERSION, which runs every worker's terminal."$'\n'
+    NOTES="$NOTES""herdr is not installed. atomaut onboard installs herdr $HERDR_VERSION, which runs every worker's terminal."$'\n'
   fi
   case ":$PATH:" in
     *":$BIN_DIR:"*) ;;

@@ -1,7 +1,7 @@
 // @ts-check
 // module: the sentences of the rules that decide whether a plugin may be enabled, one place for the reader, the CLI and doctor (A11-158)
 //
-// PURE. The host-file reader (`providers.ts`) refuses with these, `agent-org plugin` prints them, and `list` shows them beside the plugin they apply to, so one rule is
+// PURE. The host-file reader (`providers.ts`) refuses with these, `atomaut plugin` prints them, and `list` shows them beside the plugin they apply to, so one rule is
 // said in one way. Each answers null when the rule is satisfied.
 import { CONCERN_LABEL, type Concern, REQUIRED_CONCERNS } from "./concerns.ts";
 import type { CatalogPlugin } from "./manifest.ts";
@@ -17,7 +17,7 @@ export function onlyOneSentence(concern: Concern, plugin: string): string | null
   return `${plugin} is the only ${label}, and exactly one ${label} must be enabled`;
 }
 
-/** Why a plugin of the catalog may not be enabled on this host: its contract major is not one this agent-org reads. */
+/** Why a plugin of the catalog may not be enabled on this host: its contract major is not one this atomaut reads. */
 export function enableRefusal(plugin: CatalogPlugin): string | null {
   return readsConcernContract(plugin.concern, plugin.contract) ? null : unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract);
 }

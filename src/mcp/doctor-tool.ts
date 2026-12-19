@@ -1,5 +1,5 @@
 // @ts-check
-// module: `agent-org mcp`'s doctor (A11-504) -- the host's `agent-org doctor`, read from the board: its FAIL and WARN rows by default, every row with `detail: true`
+// module: `atomaut mcp`'s doctor (A11-504) -- the host's `atomaut doctor`, read from the board: its FAIL and WARN rows by default, every row with `detail: true`
 //
 // The board runs the doctor in a child of its own (`GET /api/doctor`, `doctor-route.ts`), which takes minutes, so this read waits for it longer than any other call: {@link DOCTOR_READ_MS}.
 import { DOCTOR_MS } from "../ticket-mode/after-merge/host-doctor.ts";
@@ -28,7 +28,7 @@ const rowLine = (verdict: string, { name, detail, fix }: DoctorLine): string => 
 export function doctorTools(deps: DoctorDeps): Tool[] {
   return [
     actionTool({ name: "doctor", title: "Host doctor", annotations: READ_ONLY, inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
-      description: "Run the host's agent-org doctor through the board, in a child of its own: it takes up to five minutes. Concise by default: how many checks, then each FAIL and each WARN row with its fix; "
+      description: "Run the host's atomaut doctor through the board, in a child of its own: it takes up to five minutes. Concise by default: how many checks, then each FAIL and each WARN row with its fix; "
         + "detail: true answers every row as JSON." }, (args) => doctor(deps, args)),
   ];
 }

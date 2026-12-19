@@ -13,7 +13,7 @@
 // THE FIGURES IT READS ARE AS OLD AS THE BOARD'S LAST SNAPSHOT. A held board thread stops posting snapshots, so the figures freeze at the moment it was held; their age (`boardSnapshotAgeMs`) is added to every
 // time-since figure, and a board that stalls therefore reads as one whose time-since figures keep growing. An instance younger than a trigger's limit is never restarted for it: a figure with no pass yet is as old as the instance (`uptimeMs`).
 //
-// A STOPPED INSTANCE IS NOT A STALLED ONE. A service `agent-org stop` stopped, or one a person never started, is left alone. A restart keeps the runs running: the workers live in herdr's own service, and the instance takes
+// A STOPPED INSTANCE IS NOT A STALLED ONE. A service `atomaut stop` stopped, or one a person never started, is left alone. A restart keeps the runs running: the workers live in herdr's own service, and the instance takes
 // back every pane herdr lists when it starts (`pool-readopt.ts`); a restart waits while a run is still starting (its agent is not open yet), up to STARTING_GRACE_MS.
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
@@ -79,10 +79,10 @@ const isObject = <T extends object>(value: T | null | undefined): value is T => 
 /** The answers of an instance that is up and will not let the asker in: unauthorised and forbidden. */
 const REFUSALS: ReadonlySet<number> = new Set([401, 403]);
 
-/** The command: `agent-org ticket:watchdog`. @returns the exit code */
+/** The command: `atomaut ticket:watchdog`. @returns the exit code */
 export async function main(argv: string[]): Promise<number> {
   if (argv.length > 0) {
-    process.stderr.write("usage: agent-org ticket:watchdog\n");
+    process.stderr.write("usage: atomaut ticket:watchdog\n");
     return 2;
   }
   const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings.ts"), import("../install/service.ts"), import("./board-key.ts")]);

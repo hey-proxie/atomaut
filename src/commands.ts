@@ -1,6 +1,6 @@
 // @ts-check
-// #3068: THE COMMAND TABLE -- what `agent-org <command>` runs. DATA, one table, read by `bin.ts` to dispatch and by
-// `acceptance-commands.ts` (a11ign/a11ign#3063) to resolve a project script `agent-org <command>` to the program it runs.
+// #3068: THE COMMAND TABLE -- what `atomaut <command>` runs. DATA, one table, read by `bin.ts` to dispatch and by
+// `acceptance-commands.ts` (a11ign/a11ign#3063) to resolve a project script `atomaut <command>` to the program it runs.
 // So this file is plain ESM with NO top-level await and NO import, which lets `require()` load it synchronously (3063 does).
 //
 // A command is the name a project's `package.json` script used (`pr:open`, `board:settle`, `row-file`), so moving a project from

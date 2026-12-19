@@ -21,7 +21,7 @@ test("a process that exits before the body settles gets one line that names the 
   const running = runCommand("start herdr --move", () => new Promise<number>(() => undefined), proc);
   events.emit("exit", 13);
   assert.equal(written.length, 1);
-  assert.match(written[0], /^agent-org start herdr --move: ended before it finished, waiting on something nothing could finish \(Node exit 13\)\. This is a bug in agent-org: what it printed above was done, and nothing after it was\.\n$/);
+  assert.match(written[0], /^atomaut start herdr --move: ended before it finished, waiting on something nothing could finish \(Node exit 13\)\. This is a bug in atomaut: what it printed above was done, and nothing after it was\.\n$/);
   assert.equal(exit.code, undefined, "the wrapper does not change the exit code Node chose");
   void running;
 });
@@ -55,5 +55,5 @@ test("a real process whose body never settles exits 13, as Node does, and names 
   writeFileSync(fixture, `import { runCommand } from ${JSON.stringify(wrapper)};\nawait runCommand("fixture", () => new Promise<number>(() => {}));\n`);
   const result = spawnSync(process.execPath, [fixture], { encoding: "utf8" });
   assert.equal(result.status, 13);
-  assert.match(result.stderr, /agent-org fixture: ended before it finished/);
+  assert.match(result.stderr, /atomaut fixture: ended before it finished/);
 });

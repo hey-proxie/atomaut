@@ -228,7 +228,7 @@ export const holdStarts = (queue: Queue, spent: Readonly<{ text: string; until: 
 export const markWriterStarting = (queue: Queue, id: string, now: number): Queue =>
   replaceWriter(queue, id, (run) => ({ ...run, phase: "starting", startedAt: now }));
 
-/** The copy of agent-org a new-ticket run is started with (A11-169), recorded as `recordToolPin` records a ticket run's. */
+/** The copy of atomaut a new-ticket run is started with (A11-169), recorded as `recordToolPin` records a ticket run's. */
 export const recordWriterPin = (queue: Queue, id: string, pin: ToolPin): Queue =>
   replaceWriter(queue, id, (run) => ({ ...run, toolRoot: pin.toolRoot, ...(pin.toolVersion === undefined ? {} : { toolVersion: pin.toolVersion }) }));
 

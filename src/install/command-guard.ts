@@ -1,10 +1,10 @@
 // @ts-check
 // module: `update`, `host:install` and `start` refuse to run from a copy of the tool that is not the installed one and is older than it (A11-285)
 //
-// On 2026-10-25 `agent-org update`, typed where `agent-org` was an alias to a v0.276.0 checkout, ran that old code against a v0.304.1 install: it moved `current` without the UI build and the board
+// On 2026-10-25 `atomaut update`, typed where `agent-org` was an alias to a v0.276.0 checkout, ran that old code against a v0.304.1 install: it moved `current` without the UI build and the board
 // said "The UI build is missing". These three commands change the install or the services, so each says which copy ran and how to run the right one, unless `--allow-older-copy` is given
 // (for development). `src/bin.ts` calls this once, between the command table and the program, so no program changes and the three cannot drift apart. A copy older than this change has no guard:
-// doctor's `agent-org command` row and the end-of-install check cover that case.
+// doctor's `atomaut command` row and the end-of-install check cover that case.
 //
 // `unknown` (the copy does not hold the installed release's source commit) is refused as older: a copy not shown to be newer is not allowed. Every other command starts as fast as before,
 // because the comparison runs git and only these three ask for it.
@@ -33,7 +33,7 @@ export function guardCopy({ command, argv, copyRoot, tool, binDir, compare }: Gu
   const words = rest.slice(1).join(" ");
   const invocation = `${command}${words === "" ? "" : ` ${words}`}`;
   return {
-    refusal: `agent-org ${command}: refused: this ran ${whichCopy(copyRoot, comparison)}. Run \`${binDir}/agent-org ${invocation}\`, or \`node ${currentLink(tool)}/src/bin.ts ${invocation}\`; \`agent-org doctor\` shows what your \`agent-org\` runs. \`${OVERRIDE_FLAG}\` runs it from this copy anyway.`,
+    refusal: `atomaut ${command}: refused: this ran ${whichCopy(copyRoot, comparison)}. Run \`${binDir}/atomaut ${invocation}\`, or \`node ${currentLink(tool)}/src/bin.ts ${invocation}\`; \`atomaut doctor\` shows what your \`atomaut\` runs. \`${OVERRIDE_FLAG}\` runs it from this copy anyway.`,
   };
 }
 

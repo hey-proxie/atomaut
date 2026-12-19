@@ -81,7 +81,7 @@ export function outsideTrunkOnHost(switches: Readonly<Record<string, boolean | u
   try {
     if (outsideTrunkOn(switches)) outsideTrunk(liveDeps({ switches }));
   } catch (err) {
-    printDiagnostic(`agent-org: outside-trunk: not run (${firstLine(String(err))})`);
+    printDiagnostic(`atomaut: outside-trunk: not run (${firstLine(String(err))})`);
   }
 }
 
@@ -189,7 +189,7 @@ export function windowMinutes(lastAt: number | null, now: number): number {
 }
 
 function main(): void {
-  refuseUnknownFlags(["--force"], { entry: import.meta.url, command: "agent-org outside-trunk [--force]" });
+  refuseUnknownFlags(["--force"], { entry: import.meta.url, command: "atomaut outside-trunk [--force]" });
   const deps = liveDeps({ force: process.argv.includes("--force"), say: (line) => console.log(line) });
   const result = outsideTrunk(deps);
   if (!result.ran) console.log(`outside-trunk: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_TRUNK_SWITCH} is not true in ${decisionSwitchesPath(HOME_SETTINGS)}` : ""})`);

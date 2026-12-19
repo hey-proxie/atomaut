@@ -10,7 +10,7 @@ const COMMAND = fileURLToPath(new URL("./stack-live-check-command.ts", import.me
 const run = (...args: string[]) => spawnSync(process.execPath, [COMMAND, ...args], { encoding: "utf8", env: { ...process.env, PATH: "/nonexistent" } });
 
 test("a flag the command does not read is refused with the usage, exit 2, and nothing is asked of GitHub", () => {
-  for (const args of [["--bogus"], ["--repo=a/b"], ["--", "--repo", "a/b"]]) assertRefused(args, /agent-org ticket:stack-live-check \[--repo <owner\/repo>\]: \S+ is not a flag this command reads/);
+  for (const args of [["--bogus"], ["--repo=a/b"], ["--", "--repo", "a/b"]]) assertRefused(args, /atomaut ticket:stack-live-check \[--repo <owner\/repo>\]: \S+ is not a flag this command reads/);
 });
 
 test("a repository that is not owner/repo is refused, exit 2, and nothing is asked of GitHub", () => {

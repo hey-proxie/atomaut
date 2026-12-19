@@ -4,7 +4,7 @@
 // Three steps, in order. The first says Tailscale is not installed (it was onboard's line when the exposure was tailscale, moved with its words); the second says what the operator must
 // run when Tailscale refuses this user's serve calls (it was said only when a service failed to start); the third names the ports the board and the terminal will be served on, says
 // when one is taken, and writes the default ports into the block when it names none (the profile did, in core). None stops onboard: the services are started afterwards and serve
-// their own entries (`agent-org start`), and `agent-org doctor` says what is still missing.
+// their own entries (`atomaut start`), and `atomaut doctor` says what is still missing.
 //
 // `release` is the other half: before this plugin is switched off, its entries leave the tailnet (see `PluginModule.release`).
 import type { OnboardStep, PluginDeps, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
@@ -13,7 +13,7 @@ import { createExposure, tailnetPortsOf } from "./exposure.ts";
 import { operatorFix, serveStatusArgv, statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MS } from "./tailnet.ts";
 
 /** What onboard says when `tailscale` cannot start. */
-export const NOT_ON_PATH = "tailscale is not on PATH: the board and the terminal are served on the tailnet once Tailscale is installed and `tailscale up` has run. `agent-org doctor` says what is missing";
+export const NOT_ON_PATH = "tailscale is not on PATH: the board and the terminal are served on the tailnet once Tailscale is installed and `tailscale up` has run. `atomaut doctor` says what is missing";
 
 const DEFAULT_UI_PORT = 4748;
 
@@ -102,11 +102,11 @@ export function localPortsOf(settings: PluginSettings): Readonly<{ ui: number; t
 /** An entry this board held on the tailnet: the service, the tailnet port it was served on and the loopback port it proxied to. */
 type Held = Readonly<{ service: "ui" | "terminal"; port: number; local: number }>;
 
-/** Serves each entry again, as `agent-org start` served it. */
+/** Serves each entry again, as `atomaut start` served it. */
 function restoreEntries(exposure: ReturnType<typeof createExposure>, entries: readonly Held[]): StepResult {
   const failed = entries.map((entry) => ({ entry, result: exposure.serve(entry.port, entry.local) })).filter(({ result }) => result.status !== 0);
   return failed.length === 0 ? { ok: true, detail: entries.length === 0 ? "" : `put this board's tailscale serve entries back on the tailnet: ${entries.map(({ service, port }) => `${service} (port ${port})`).join(", ")}` }
-    : { ok: false, detail: `could not put back the ${failed.map(({ entry }) => `${entry.service} entry on tailnet port ${entry.port}`).join(" and the ")}: run \`agent-org start ${failed[0].entry.service}\`` };
+    : { ok: false, detail: `could not put back the ${failed.map(({ entry }) => `${entry.service} entry on tailnet port ${entry.port}`).join(" and the ")}: run \`atomaut start ${failed[0].entry.service}\`` };
 }
 
 /**

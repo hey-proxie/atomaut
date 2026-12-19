@@ -39,7 +39,7 @@
 // the price is that the RUN reads `success` and `gate` passes while the leg is red: the leg's own job conclusion is the only place the red is.
 // Measured 2026-10-10 on lab's `main`: the `checks (cross-repo)` job read `failure` on every one of the newest 11 `push` and `schedule` runs
 // while each run read `success`. So a repository's newest verdict run is asked for its jobs even when green, and the order names the leg.
-// WHAT THIS DOES NOT DO: escalate a stuck agent-org red to `answer:ceo`. `stuckRowOf` reads a `pr-<n>` subject as a row of the PRIMARY, and
+// WHAT THIS DOES NOT DO: escalate a stuck atomaut red to `answer:ceo`. `stuckRowOf` reads a `pr-<n>` subject as a row of the PRIMARY, and
 // labelling a11ign's #56 for agent-org's would be wrong, so a keyed subject (`pr-agent-org#56`) names no row and is reported, not labelled.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

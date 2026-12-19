@@ -4,7 +4,7 @@
 // A BUNDLED AGENT-ORG PLUGIN (`plugins/README.md`). `package.json`'s `agentOrg` field is the manifest's data half, which the registry reads without importing this file: the three
 // settings the plugin takes from the project's `messaging` key (`tokenFile`, `chairmanFile`, `announcementsFile`). This is the code half, imported only when a project enables the
 // plugin: `create` builds the provider, `doctorChecks` are the rows doctor shows, and `pair` is the one step of `messaging:pair` that is Telegram's. It has no onboard steps: the bot's
-// token is the person's to put in a file, and pairing stays `agent-org messaging:pair`, which its check names. EVERY CALL TO api.telegram.org IS MADE IN THIS FOLDER AND NOWHERE ELSE.
+// token is the person's to put in a file, and pairing stays `atomaut messaging:pair`, which its check names. EVERY CALL TO api.telegram.org IS MADE IN THIS FOLDER AND NOWHERE ELSE.
 //
 // IT IMPORTS CORE'S TYPES ONLY (ADR 0001). The secret by reference, the fetch that cannot leak it and the chairman's ids arrive in `deps.messaging`, so core's tests and the contract suite run
 // it against a fake Telegram.

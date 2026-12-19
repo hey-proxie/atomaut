@@ -35,8 +35,8 @@ test("a filed ticket is in its parent's team, carries the ticket label, and hold
   assert.deepEqual(answer, { key: "FAKE-1", url: "https://tracker.example.invalid/FAKE-1", team: "A11", label: "Ticket mode", title: FILE.title, heading: HEADING });
   const filed = tracker.ticketOf("FAKE-1");
   assert.deepEqual([filed?.team, filed?.parent, filed?.priority, filed?.labels], ["A11", "A11-475", 4, [{ name: "Ticket mode", group: null }]]);
-  assert.equal(filed?.description, `Filed to check A11-476; cancel me.\n\n${HEADING}\n\n* **Decision:** filed this ticket through agent-org mcp\n`);
-  assert.equal(decisionsOf(filed?.description ?? ""), `${HEADING}\n\n* **Decision:** filed this ticket through agent-org mcp`);
+  assert.equal(filed?.description, `Filed to check A11-476; cancel me.\n\n${HEADING}\n\n* **Decision:** filed this ticket through atomaut mcp\n`);
+  assert.equal(decisionsOf(filed?.description ?? ""), `${HEADING}\n\n* **Decision:** filed this ticket through atomaut mcp`);
 });
 
 test("a ticket with no parent goes to tickets.pick's team, else the workspace's only team, and with neither is refused, filing nothing", async () => {

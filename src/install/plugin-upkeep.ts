@@ -1,4 +1,4 @@
-// module: what the enabled agent-org plugins keep true on this machine, for `agent-org update` to run once it is done (A11-160)
+// module: what the enabled atomaut plugins keep true on this machine, for `atomaut update` to run once it is done (A11-160)
 //
 // A plugin's entry module may export `keep` (`plugins/manifest.ts`): the code host keeps its stacking extension present. Update asks each enabled bundled plugin that does.
 import { providersOfText } from "../ticket-mode/providers.ts";

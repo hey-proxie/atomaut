@@ -31,7 +31,7 @@ const BRIEF_CONTENTS: Readonly<Record<string, string>> = Object.freeze({
 
 /**
  * THE BRIEF IS NAMED BY ITS ABSOLUTE PATH IN THE HOME PROJECT, NEVER RELATIVE TO THE WORKTREE (#850, chairman a11ign#4957 cause 1).
- * A spawned seat starts in a worktree of whichever repository its row is in, and an agent-org one holds no `.agent-org/roles`, so
+ * A spawned seat starts in a worktree of whichever repository its row is in, and an atomaut one holds no `.agent-org/roles`, so
  * a relative path sent the seat to a stray copy in a sibling worktree or to none, and it never learned that opening its pull
  * request was its job. A relative `brief` is resolved against the home project's settings root HERE (its checkout unless the host keeps them apart, HEY-2), so no caller can send one.
  */

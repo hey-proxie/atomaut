@@ -1,5 +1,5 @@
 // @ts-check
-// module: the arguments of `agent-org mcp`'s tools (A11-467) -- their JSON Schema pieces and their checks, PURE
+// module: the arguments of `atomaut mcp`'s tools (A11-467) -- their JSON Schema pieces and their checks, PURE
 //
 // A client may send anything, whatever the schema says. Each tool reads its arguments through these, which THROW a sentence that names the argument; the transport answers a throw as the tool's refusal.
 import type { ToolAnswer } from "./protocol.ts";

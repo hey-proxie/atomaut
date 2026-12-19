@@ -29,7 +29,7 @@ const stand = (): Stand => {
 };
 
 /** The one failing check and the one Claude plugin whose contract names a connector tickets.connectors does not allow: the board's two. */
-const ONE_FAILING: PluginsStand = pluginsOf({ answer: () => answerOf({ checks: { linear: [failing("token", "no token", "run agent-org doctor")] } }) });
+const ONE_FAILING: PluginsStand = pluginsOf({ answer: () => answerOf({ checks: { linear: [failing("token", "no token", "run atomaut doctor")] } }) });
 const NOTHING_WRONG: PluginsStand = pluginsOf({ answer: () => answerOf({ claude: { readable: true, plugins: [claudePlugin()] } }) });
 
 /** The badge on `path` at `screen` says one needs attention, in amber, on a page that fits; the Models page is captured. */

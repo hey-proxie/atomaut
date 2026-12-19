@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * module: `agent-org voice:enrol [--device <name>] [--state-dir <dir>] [--helper]` enrols the voice the voice listener hears when messaging.voiceprint is "on": it shows lines to read, records them
+ * module: `atomaut voice:enrol [--device <name>] [--state-dir <dir>] [--helper]` enrols the voice the voice listener hears when messaging.voiceprint is "on": it shows lines to read, records them
  * for a minute from the microphone (default: the one System Settings picks), and keeps the voiceprint made of them in the state directory (default: ~/.local/state/agent-org). The recording
  * stays in memory and is never written; only the voiceprint is. The embedding model is downloaded once, from k2-fsa's release, and checked against its pinned digest. Stop the listener
- * first (`agent-org stop listener`), or its replies are recorded too. `--helper` records through the voice helper, as a listener with `capture: "helper"` hears: its echo
+ * first (`atomaut stop listener`), or its replies are recorded too. `--helper` records through the voice helper, as a listener with `capture: "helper"` hears: its echo
  * cancelling changes a voice, so a voiceprint made from the bare microphone scores that listener's person lower. It lives in the plugin (A11-160): it is all voice, and the command table (`src/commands.ts`) names it by its path.
  */
 import { spawn } from "node:child_process";
@@ -26,7 +26,7 @@ const SWITCHES = new Set(["--helper"]);
 /** Reads `args`, enrols, and sets the exit code: 0 when a voiceprint was kept, 1 when enrolment failed, and `REFUSED` for `args` the command does not read. */
 async function runCommand(args: string[]): Promise<void> {
   const unknown = args.filter((arg, at) => arg.startsWith("-") && !FLAGS.has(arg) && !SWITCHES.has(arg) && !FLAGS.has(args[at - 1] ?? ""));
-  if (unknown.length > 0) return refuse(`agent-org voice:enrol: ${unknown[0]} is not a flag this command reads`);
+  if (unknown.length > 0) return refuse(`atomaut voice:enrol: ${unknown[0]} is not a flag this command reads`);
   const stateDir = flagOf(args, "--state-dir") ?? join(homedir(), ".local", "state", "agent-org");
   return enrolOrSayWhy({ source: enrolSourceOf(args, stateDir), stateDir, recorders: RECORDERS });
 }

@@ -1,7 +1,7 @@
 /**
  * HEY-110: A TOOL RUN FROM A VERSION FOLDER READS ITS VERSION FROM THE FOLDER'S NAME.
  *
- * The units now run `<tool>/current`, a version folder that holds no git checkout, so `git tag --points-at HEAD` there fails and every tick would have printed `agent-org (version unreadable: ...)`
+ * The units now run `<tool>/current`, a version folder that holds no git checkout, so `git tag --points-at HEAD` there fails and every tick would have printed `atomaut (version unreadable: ...)`
  * and skipped the messaging self-test. The module under test is copied into a real `<tool>/versions/<name>/src/lib` layout and run by a child `node` whose working directory is no git repository.
  */
 import { test } from "node:test";
@@ -26,11 +26,11 @@ function readFrom(folder: string): [string | null, string] {
 }
 
 test("HEY-110: from a release's version folder the version is the folder's name, and no git is asked", () => {
-  assert.deepEqual(readFrom("v9.9.9"), ["v9.9.9", "agent-org v9.9.9"]);
+  assert.deepEqual(readFrom("v9.9.9"), ["v9.9.9", "atomaut v9.9.9"]);
 });
 
 test("HEY-110: from a main-channel version folder there is no release tag, and the line names the folder instead of failing", () => {
-  assert.deepEqual(readFrom("main-1a2b3c4"), [null, "agent-org main-1a2b3c4"]);
+  assert.deepEqual(readFrom("main-1a2b3c4"), [null, "atomaut main-1a2b3c4"]);
 });
 
 test("HEY-110: a checkout is not a version folder", () => {

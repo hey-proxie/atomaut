@@ -30,7 +30,7 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
  * reviewer's call, so from 2026-10-13 ~16:06Z no reviewer could post a verdict without improvising a cache of its own.
  *
  * A KEYED REPOSITORY'S REVIEWER ALSO GETS `AGENT_ORG_HOST` ({@link hostConfigPath}), as row mode's `spawnEnvironment` gives every worker (#850). Its
- * checkout (an agent-org one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
+ * checkout (an atomaut one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
  * agent-org#1378's `src/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
  * worker's pane. The primary's checkout declares its own project, so its reviewer is not given one.
  *   @param [tree] the instance's checkout

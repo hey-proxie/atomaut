@@ -1,8 +1,8 @@
-// no-token: gh -- `gh` and `agent-org` are fake executables on a PATH this file builds; the real script runs under bash against them and nothing reaches GitHub or the host
+// no-token: gh -- `gh` and `atomaut` are fake executables on a PATH this file builds; the real script runs under bash against them and nothing reaches GitHub or the host
 /**
  * a11ign/a11ign#3627: the weekly token-efficiency post (`plugins/github/host/trace-weekly-post.sh`, `host/trace-weekly.{service,timer}.in`).
  *
- * The script is run for real, under bash, with a fake `gh` that records every comment it is asked to post and a fake `agent-org` that prints a
+ * The script is run for real, under bash, with a fake `gh` that records every comment it is asked to post and a fake `atomaut` that prints a
  * fixture report. The report lines that matter (`WEEK ...`, the GitHub footer) are COPIED from a real `trace -- --aggregate` run of 2026-10-05, so
  * the parser is tied to the format the tool prints and not to one this file made up.
  */
@@ -43,7 +43,7 @@ type Setup = {
   declaration?: unknown; reports: string[]; remaining?: string[]; ghFails?: boolean; traceFails?: boolean; env?: Record<string, string>; resource?: string;
 };
 
-/** Runs the real script against fake `gh` and `agent-org`. `reports[n]` is what pass n+1 prints (the last one repeats). */
+/** Runs the real script against fake `gh` and `atomaut`. `reports[n]` is what pass n+1 prints (the last one repeats). */
 function run({ declaration = DECLARED, reports, remaining = ["4000"], ghFails = false, traceFails = false, env = {}, resource = "core" }: Setup): Run {
   const dir = tmpDir("trace-weekly-");
   const bin = join(dir, "bin");
@@ -75,7 +75,7 @@ case "$1" in
     cp "$file" "${dir}/comments/$(printf '%03d' "$n").md" ;;
 esac
 `);
-  writeFileSync(join(bin, "agent-org"), `#!/bin/sh
+  writeFileSync(join(bin, "atomaut"), `#!/bin/sh
 echo "$@" >> "${dir}/trace.log"
 [ -f "${dir}/trace-fails" ] && { echo "trace blew up" >&2; exit 1; }
 n=$(( $(cat "${dir}/counter" 2>/dev/null || echo 0) + 1 ))
@@ -85,7 +85,7 @@ f="${dir}/report-$n"
 cat "$f"
 `);
   chmodSync(join(bin, "gh"), 0o755);
-  chmodSync(join(bin, "agent-org"), 0o755);
+  chmodSync(join(bin, "atomaut"), 0o755);
   const declarationPath = join(dir, "project.json");
   if (declaration !== null) writeFileSync(declarationPath, JSON.stringify(declaration));
   const result = spawnSync("bash", [SCRIPT], {

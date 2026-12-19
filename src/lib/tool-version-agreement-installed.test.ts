@@ -1,6 +1,6 @@
 /**
  * HEY-173: ON A HOST THAT RUNS THE INSTALLED `current`, THE AGREEMENT READS `current`'S VERSION FOLDER, NOT HOST.JSON'S TOOL CHECKOUT.
- * Every unit runs `<tool>/current` (HEY-110) and `agent-org update` moves it; nothing moves the checkout, so reading it reported a runner that runs nothing.
+ * Every unit runs `<tool>/current` (HEY-110) and `atomaut update` moves it; nothing moves the checkout, so reading it reported a runner that runs nothing.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

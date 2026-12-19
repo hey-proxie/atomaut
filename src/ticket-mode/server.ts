@@ -161,7 +161,7 @@ export type BoardDeps = Readonly<{
   repositories?: () => readonly string[];
   /** The version this instance runs (A11-169): `TOOL_ROOT`'s own when absent, and null for a test that names none. */
   version?: string | null;
-  /** The version an `agent-org update` is moving this instance to, while it is moving (A11-217): the tool folder's own when absent, and null for a test that names none. */
+  /** The version an `atomaut update` is moving this instance to, while it is moving (A11-217): the tool folder's own when absent, and null for a test that names none. */
   next?: () => string | null;
   /** What the Settings page's Plugins section reads and runs through (A11-163): the real catalog, loader and programs unless a test replaces them. */
   plugins?: PluginsSeam;
@@ -254,7 +254,7 @@ export type Sweeping<P> = { [K in keyof P]: K extends "watchFeedback" | "release
 
 async function serve(): Promise<void> {
   // `--no-open` opened no browser when the instance served the page. It is still taken, so a script that passes it keeps working.
-  refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "agent-org ticket:serve" });
+  refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:serve" });
   // First, so every synchronous spawn from start-up on is in `/api/health`'s ledger (A11-282).
   const health = startHealth("ticket:serve");
   const settings = readTicketSettings();
@@ -319,7 +319,7 @@ async function serve(): Promise<void> {
     data: { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() },
     start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
     listening: (port) => {
-      process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: agent-org ticket:ui\n`
+      process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: atomaut ticket:ui\n`
         + `  watch the workers: herdr session attach ${settings.herdrSession}\n  worktrees under ${settings.worktreeRoot}\n`);
     } });
   setInterval(() => { void board.pool.tick(); }, intervalMs(process.env, "TICK_MS", TICK_MS));
@@ -729,7 +729,7 @@ async function gateRepositories(clones: TicketSettings["clones"]): Promise<reado
   }
 }
 
-/** What `agent-org mcp`'s `config` reads and sets a host setting through (A11-504): the host file and the queue file this board reads, and the Settings page's own view of them, read by the page's own `GET /api/settings`. */
+/** What `atomaut mcp`'s `config` reads and sets a host setting through (A11-504): the host file and the queue file this board reads, and the Settings page's own view of them, read by the page's own `GET /api/settings`. */
 function settingKeysOf(board: Board): NonNullable<McpRouteDeps["settings"]> {
   const { paths } = board;
   return { hostPath: paths.hostPath ?? hostFilePath(), ...(paths.queuePath === undefined ? {} : { queuePath: paths.queuePath }), exists: existsSync,
@@ -823,7 +823,7 @@ function validChange<P extends keyof SavedChoice>(body: Json, parts: readonly P[
 }
 
 /**
- * The Plugins section's actions (A11-163): install, enable, disable and uninstall a plugin, written as `agent-org plugin` writes them, through the one writer. A refusal is the CLI's sentence and
+ * The Plugins section's actions (A11-163): install, enable, disable and uninstall a plugin, written as `atomaut plugin` writes them, through the one writer. A refusal is the CLI's sentence and
  * nothing is written. The change takes effect when the board restarts, which the answer says. `/api/plugins/secret` stores a secret typed on the page (A11-445): its answer and its refusals never
  * carry the value, and nothing on this route logs the body.
  */
@@ -1118,7 +1118,7 @@ function recordFix({ store, now }: Pick<Board, "store" | "now">, body: Json): In
 
 /**
  * What the board is told of the update: the version this instance runs, the breaking update that drains, read from the drain record each time it is asked (A11-169), and `next`, the version a
- * normal or breaking update is moving to while `agent-org update` holds its lock (A11-217), which the page reads to know a restart is an update's. A checkout install has no tool folder, so no `next`.
+ * normal or breaking update is moving to while `atomaut update` holds its lock (A11-217), which the page reads to know a restart is an update's. A checkout install has no tool folder, so no `next`.
  */
 function updateReader(deps: BoardDeps, store: Pick<Board["store"], "get">): Board["update"] {
   const drainStore = deps.poolDeps?.drain ?? defaultDrainStore();

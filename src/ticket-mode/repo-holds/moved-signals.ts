@@ -4,7 +4,7 @@
  *
  * A run whose ticket is already filed elsewhere and not closed here stays listed even once its hold is released: it would otherwise start, on work that has a ticket on the other board.
  *
- * A HELD RUN WAS SILENT. Its card said why it stayed queued (`queue-view.ts`), but `needs_attention` listed nothing, so four tickets of the moved agent-org sat queued until a person happened to look. Each such run is now one item
+ * A HELD RUN WAS SILENT. Its card said why it stayed queued (`queue-view.ts`), but `needs_attention` listed nothing, so four tickets of the moved atomaut sat queued until a person happened to look. Each such run is now one item
  * that names the call that moves it. The source replaces its whole list each pass, so a run is listed once, and no more when its hold is released or it leaves the queue.
  */
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";

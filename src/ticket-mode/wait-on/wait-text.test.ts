@@ -64,8 +64,8 @@ test("A11-245: a run that has declared a wait and not been read yet names what i
 });
 
 test("A11-275: the card says an ask for the person's session is asked and unanswered, then answered", () => {
-  const ask = (result: string | null): Reading => ({ wait: { kind: "session", ask: "run `agent-org update` on the Mac" }, status: result === null ? "pending" : "finished", result });
-  assert.equal(waitText([ask(null)], NOW), "Waiting on the person's session: run `agent-org update` on the Mac (asked, no answer yet)");
-  assert.equal(waitText([ask("installed 0.312.0")], NOW), "Waiting on the person's session: run `agent-org update` on the Mac (answered)");
+  const ask = (result: string | null): Reading => ({ wait: { kind: "session", ask: "run `atomaut update` on the Mac" }, status: result === null ? "pending" : "finished", result });
+  assert.equal(waitText([ask(null)], NOW), "Waiting on the person's session: run `atomaut update` on the Mac (asked, no answer yet)");
+  assert.equal(waitText([ask("installed 0.312.0")], NOW), "Waiting on the person's session: run `atomaut update` on the Mac (answered)");
   assert.equal(pendingText([{ kind: "session", ask: "a".repeat(100) }]), `Waiting on the person's session: ${"a".repeat(80)}...`);
 });

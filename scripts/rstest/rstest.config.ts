@@ -8,7 +8,7 @@
  * THE HOOK IS THE PACKAGE'S, NOT A COPY HERE. `defineToolchainConfig` loads `register-node-test-alias.mjs` into every worker itself, so this
  * repository has no hook of its own to keep in step with the package's (a second copy is what ADR 0043 Decision 3 rejected).
  *
- * `include` IS THE TWO GLOBS `node --test` WAS GIVEN, `.ts` AND `.mjs`: a11ign's own include matches `*.test.ts` only, and agent-org holds
+ * `include` IS THE TWO GLOBS `node --test` WAS GIVEN, `.ts` AND `.mjs`: a11ign's own include matches `*.test.ts` only, and atomaut holds
  * `*.test.mjs` files too. `root` is this file's repository root, not the working directory, because the `gate` job runs it from the project's
  * root with the tool laid out at `packages/agent-org`.
  *

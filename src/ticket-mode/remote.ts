@@ -1,7 +1,7 @@
 // @ts-check
 // module: the SSH tunnel to another machine's instance -- read its key once per connection, and hold the connection open
 //
-// THE PAGE'S SERVICE OPENS THE CONNECTION ITSELF. For an ssh connection it runs `ssh <target> agent-org ticket:remote-info`, which prints the
+// THE PAGE'S SERVICE OPENS THE CONNECTION ITSELF. For an ssh connection it runs `ssh <target> atomaut ticket:remote-info`, which prints the
 // remote instance's port, key and terminal address, then `ssh -N` forwarding a Unix socket here to that instance's port, and a free port on this machine's
 // 127.0.0.1 to its terminal service when it serves one. Both run with BatchMode and no TTY, so a prompt for a password fails rather than
 // hangs, and with no connection sharing, agent or X11 forwarding, so the person's ssh config cannot keep a forward alive past `stop`. A tunnel
@@ -327,18 +327,18 @@ export function parseRemoteInfo(stdout: string): RemoteInfo {
   try {
     value = JSON.parse(stdout.trim().split("\n").at(-1) ?? "");
   } catch {
-    throw new Unreachable("agent-org ticket:remote-info there printed something that is not JSON: is that machine's agent-org older than this one?");
+    throw new Unreachable("atomaut ticket:remote-info there printed something that is not JSON: is that machine's atomaut older than this one?");
   }
   const { port, key, terminal } = (value ?? {}) as Record<string, unknown>;
-  if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) throw new Unreachable("agent-org ticket:remote-info there gave no port");
-  if (typeof key !== "string" || !KEY_SHAPE.test(key)) throw new Unreachable("agent-org ticket:remote-info there gave no board key");
+  if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) throw new Unreachable("atomaut ticket:remote-info there gave no port");
+  if (typeof key !== "string" || !KEY_SHAPE.test(key)) throw new Unreachable("atomaut ticket:remote-info there gave no board key");
   return { port: port as number, key, terminal: typeof terminal === "string" && WEB_ADDRESS.test(terminal) ? terminal : null };
 }
 
 /** Why reading the remote's info failed, from how `ssh` ended. */
 function infoFailure(exit: Exit): string {
   if (exit.code === null) return "ssh did not answer in time";
-  if (exit.code === 127) return "agent-org is not on the PATH of a non-interactive shell there: set agentOrg in the connection to its full path";
+  if (exit.code === 127) return "atomaut is not on the PATH of a non-interactive shell there: set agentOrg in the connection to its full path";
   const said = redact(exit.stderr);
   return said === "" ? `ssh exited ${exit.code}` : said;
 }

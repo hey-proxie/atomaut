@@ -70,7 +70,7 @@ export function voiceMatchFor(deps: Pick<PluginDeps, "stateDir" | "log">, voice:
   if (voice.voiceprint !== "on") return {};
   const print = readVoiceprint(deps.stateDir);
   if (captureOfPrint(print) !== voice.capture) {
-    deps.log(`voice: the voiceprint was recorded through ${captureOfPrint(print)}, and the listener hears through ${voice.capture}, so it is not used: enrol again with agent-org voice:enrol${voice.capture === "helper" ? " --helper" : ""}`);
+    deps.log(`voice: the voiceprint was recorded through ${captureOfPrint(print)}, and the listener hears through ${voice.capture}, so it is not used: enrol again with atomaut voice:enrol${voice.capture === "helper" ? " --helper" : ""}`);
     return {};
   }
   return { voiceMatch: new VoiceMatch({ embed: sherpaEmbed(modelPath(deps.stateDir)), print: print.embedding, threshold: voice.voiceprintThreshold, log: deps.log }) };
@@ -178,7 +178,7 @@ function framesOf(listening: ListenOptions, options: VoiceOptions, reports: Micr
 }
 
 /**
- * What the capture tells of the microphone of `options`' listener. It is written to `<state>/voice/microphone.json`, which `agent-org doctor` reads, since doctor's own recording is under another program's grant.
+ * What the capture tells of the microphone of `options`' listener. It is written to `<state>/voice/microphone.json`, which `atomaut doctor` reads, since doctor's own recording is under another program's grant.
  * The first time this process hears the microphone, it plays the "listening" sound through `speaker` (the `sleep` one: listening, and asleep until it hears its name), which `earcons: false` silences.
  */
 class MicrophoneReports {
@@ -236,7 +236,7 @@ function withHelperOrRow(ports: CheckPorts, deps: PluginDeps): Readonly<{ ports:
   try {
     return { ports: { ...ports, helper: voiceHelperOf(deps) } };
   } catch (error) {
-    return { row: { name: "voice helper", ok: false, detail: reasonOf(error), fix: "correct the capture setting (`agent-org plugin config voice capture=<value>`), or the state directory the helper's socket lives in" } };
+    return { row: { name: "voice helper", ok: false, detail: reasonOf(error), fix: "correct the capture setting (`atomaut plugin config voice capture=<value>`), or the state directory the helper's socket lives in" } };
   }
 }
 
@@ -245,7 +245,7 @@ function settingsOrRow(given: PluginSettings): Readonly<{ settings: VoiceSetting
   try {
     return { settings: voiceSettings(given) };
   } catch (error) {
-    return { row: { name: "voice settings", ok: false, detail: reasonOf(error), fix: "correct that setting: `agent-org plugin config voice <key>=<value>`" } };
+    return { row: { name: "voice settings", ok: false, detail: reasonOf(error), fix: "correct that setting: `atomaut plugin config voice <key>=<value>`" } };
   }
 }
 
@@ -253,6 +253,6 @@ export const onboardSteps = [] as const;
 
 /** There is nothing to pair, no account and no secret: it only says so through `print`. */
 export const pair: MessagingPair = async ({ print }) => {
-  print("voice needs no pairing: run agent-org doctor for its self-test");
+  print("voice needs no pairing: run atomaut doctor for its self-test");
   return 0;
 };

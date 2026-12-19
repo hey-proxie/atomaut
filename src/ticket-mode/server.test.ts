@@ -700,7 +700,7 @@ test("over HTTP: the instance serves no page and no pairing: a request without i
       const refused = await fetch(`${base}${path}`);
       assert.equal(refused.status, 401, path);
       assert.equal(refused.headers.get("content-type"), "application/json");
-      assert.match((await refused.json() as { error: string }).error, /an agent-org instance, which serves no page and answers only to its key: open the board with agent-org ticket:ui/);
+      assert.match((await refused.json() as { error: string }).error, /an atomaut instance, which serves no page and answers only to its key: open the board with atomaut ticket:ui/);
     }
     for (const [method, path] of [["GET", "/"], ["GET", "/board-view.js"], ["POST", "/api/pair-code"], ["POST", "/pair"], ["GET", "/api/connections"]]) {
       const answer = await fetch(`${base}${path}`, { method, headers: keyed });

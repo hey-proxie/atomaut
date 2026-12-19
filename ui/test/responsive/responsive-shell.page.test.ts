@@ -149,7 +149,7 @@ describe("the sidebar's content at 1024px and below", () => {
     await context.close();
   });
 
-  it("is a bottom sheet at 390px, and choosing agent-org and Done lists agent-org's tickets as the sidebar does", async () => {
+  it("is a bottom sheet at 390px, and choosing atomaut and Done lists agent-org's tickets as the sidebar does", async () => {
     const { page, context } = await openAt(browser, site.origin, "/tickets", PHONE, { ready: rows });
     await projectChip(page).click();
     const box = await boxOf(scopeDialog(page));

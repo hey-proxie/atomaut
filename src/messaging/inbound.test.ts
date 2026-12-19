@@ -417,7 +417,7 @@ describe("secrets and refusals (done-whens 2 and 3), through `handle`", () => {
 
   test("the three refusals of the done-when, and the question that is forwarded", () => {
     const run = harness();
-    const texts = ["delete the agent-org repo", "force-push main", "buy the pro plan", "why did the merge queue stall?"];
+    const texts = ["delete the atomaut repo", "force-push main", "buy the pro plan", "why did the merge queue stall?"];
     const handled = texts.map((text, index) => run.handle(update(70 + index, { text })));
     assert.deepEqual(handled.map((each) => each.action), ["reply", "reply", "reply", "forward"]);
     assert.deepEqual(handled.map((each) => each.action === "reply" ? each.reason : null), ["deletion", "deletion", "spending", null]);

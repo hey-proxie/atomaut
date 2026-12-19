@@ -354,8 +354,8 @@ function refusal(key: string, row: number, repo: string, refusals: number): stri
     `STOP REFUSED (${refusals} of ${MAX_REFUSALS}): you hold ${repo}#${row} and it has no open pull request, and you have declared no state since this turn began.`,
     "Nobody is at this terminal: a turn that ends on a question or an offer ends on no one, and the gate has nothing to read until the row says what you are waiting for.",
     "Do ONE of these, then end the turn:",
-    `  - the work is pushed:        agent-org pr:open   (opens the pull request; then \`agent-org worker:state waiting-ci <pr>\`)`,
-    `  - you cannot go on:          agent-org worker:state blocked ${word} <reason>   (puts the answer label on the row, so the gate routes the question)`,
+    `  - the work is pushed:        atomaut pr:open   (opens the pull request; then \`atomaut worker:state waiting-ci <pr>\`)`,
+    `  - you cannot go on:          atomaut worker:state blocked ${word} <reason>   (puts the answer label on the row, so the gate routes the question)`,
     "  - the work is not finished:  finish it; a decision that is yours is made and recorded on the row, never asked at the prompt.",
   ].join("\n");
 }

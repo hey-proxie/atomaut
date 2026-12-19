@@ -775,9 +775,9 @@ test("A11-150: the board says when a stacked run's blocker branch was merged in,
   assert.equal(rebaseNote(run({ phase: "running", stackBase: { ...base, seen: "2222222bbbbbbbb" } })), "Will have NBF-1 merged in when the worker stops");
   assert.equal(rebaseNote(run({ phase: "finished", stackBase: { ...base, seen: "2222222bbbbbbbb" } })), null, "a finished run is merged by the sweep, not noted");
   assert.equal(rebaseNote(run({ phase: "finished", stackBase: { ...base, sha: "2222222bbbbbbbb", merged: { from: base.sha, to: "2222222bbbbbbbb", at: 1 } } })),
-    "Merged NBF-1 into the branch by agent-org (1111111 → 2222222)");
+    "Merged NBF-1 into the branch by atomaut (1111111 → 2222222)");
   assert.equal(rebaseNote(run({ phase: "finished", stackBase: { ...base, sha: "2222222bbbbbbbb", rebased: { from: base.sha, to: "2222222bbbbbbbb", at: 1 } } })),
-    "Merged NBF-1 into the branch by agent-org (1111111 → 2222222)", "a record a rebase wrote reads as a merge");
+    "Merged NBF-1 into the branch by atomaut (1111111 → 2222222)", "a record a rebase wrote reads as a merge");
   assert.equal(rebaseNote(run({ phase: "finished", stackBase: { ...base, conflict: { head: "2222222bbbbbbbb", files: ["src/pool.ts"] } } })),
     "Resolving a conflict with NBF-1 in pool.ts", "the conflict is named by its file, and the worker resolves it");
   assert.equal(rebaseNote(run({ phase: "running", stackBase: { ...base, conflict: { head: "2222222bbbbbbbb", files: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts"] } } })),
@@ -1297,12 +1297,12 @@ test("A11-172: one board warning covers every pull request that cannot be claime
   assert.equal(claimWarning([]), null);
   assert.equal(claimWarning([read(), read({ reviewing: true })]), null, "no claim problem, no warning");
   const refused = (reason: string) => read({ unclaimed: { reason, started: false } });
-  assert.equal(claimWarning([refused(FORBIDDEN), refused(FORBIDDEN), refused(FORBIDDEN), read()]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (3 pull requests). Run agent-org doctor.`);
-  assert.equal(claimWarning([refused(FORBIDDEN)]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (1 pull request). Run agent-org doctor.`);
-  assert.equal(claimWarning([refused(FORBIDDEN), refused("gh: HTTP 502")]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN}; gh: HTTP 502 (2 pull requests). Run agent-org doctor.`);
+  assert.equal(claimWarning([refused(FORBIDDEN), refused(FORBIDDEN), refused(FORBIDDEN), read()]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (3 pull requests). Run atomaut doctor.`);
+  assert.equal(claimWarning([refused(FORBIDDEN)]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (1 pull request). Run atomaut doctor.`);
+  assert.equal(claimWarning([refused(FORBIDDEN), refused("gh: HTTP 502")]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN}; gh: HTTP 502 (2 pull requests). Run atomaut doctor.`);
   const alone = read({ reviewing: true, unclaimed: { reason: FORBIDDEN, started: true } });
-  assert.equal(claimWarning([alone, alone]), `Reviews start without a claim on GitHub: ${FORBIDDEN} (2 pull requests); no other instance is seen. Run agent-org doctor.`);
-  assert.equal(claimWarning([alone, refused(FORBIDDEN)]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (1 pull request). Reviews start without a claim on GitHub: ${FORBIDDEN} (1 pull request); no other instance is seen. Run agent-org doctor.`, "still one line when a second instance appears while one reviewer runs without a claim");
+  assert.equal(claimWarning([alone, alone]), `Reviews start without a claim on GitHub: ${FORBIDDEN} (2 pull requests); no other instance is seen. Run atomaut doctor.`);
+  assert.equal(claimWarning([alone, refused(FORBIDDEN)]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (1 pull request). Reviews start without a claim on GitHub: ${FORBIDDEN} (1 pull request); no other instance is seen. Run atomaut doctor.`, "still one line when a second instance appears while one reviewer runs without a claim");
 });
 
 test("A11-119: a verdict on the current head says so before a verdict on an earlier one, and a reviewer live beats both", () => {

@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `launchctl` and `systemctl` are recording stand-ins, and every plist is written into a temporary HOME; no microphone and no launchd are reached
-/** HEY-71: the `listener` service. `agent-org start listener` writes a launchd user agent that runs `messaging:listen` from a stable node path, restarts a crash, and does not restart a refusal. */
+/** HEY-71: the `listener` service. `atomaut start listener` writes a launchd user agent that runs `messaging:listen` from a stable node path, restarts a crash, and does not restart a refusal. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -95,11 +95,11 @@ test("it is refused on Linux, where the chairman-listen host unit is the listene
   assert.throws(() => unitFor("listener", mac({ platform: "linux" }).services), (error: Error) => error instanceof ServiceRefusal
     && error.message === "the listener service runs on macOS; on Linux the chairman-listen host unit runs `messaging:listen`");
   const without = Object.fromEntries(Object.entries(COMMANDS).filter(([command]) => command !== "messaging:listen"));
-  assert.throws(() => unitFor("listener", mac({ commands: without }).services), (error: Error) => error instanceof ServiceRefusal && /runs `agent-org messaging:listen`, which this version of agent-org does not have/.test(error.message));
+  assert.throws(() => unitFor("listener", mac({ commands: without }).services), (error: Error) => error instanceof ServiceRefusal && /runs `atomaut messaging:listen`, which this version of atomaut does not have/.test(error.message));
 });
 
 for (const action of ["start", "stop", "status"]) {
-  test(`on Linux, \`agent-org ${action} listener\` refuses, as the services guide says`, async () => {
+  test(`on Linux, \`atomaut ${action} listener\` refuses, as the services guide says`, async () => {
     const errors: string[] = [];
     const code = await main([action, "listener"], mac({ platform: "linux" }).services, { log: () => {}, error: (line: string) => { errors.push(line); } });
     assert.equal(code, 2);

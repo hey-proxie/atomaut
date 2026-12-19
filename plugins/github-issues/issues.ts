@@ -27,12 +27,12 @@ export const repoPath = (at: Repository): string => `/repos/${at.owner}/${at.rep
 /** The API path of the repository that holds `issue`, read from the issue itself: a blocker can be an issue of another repository, and is asked of its own. */
 export const ownRepoPath = (issue: IssueJson): string => new URL(issue.repository_url).pathname;
 
-/** The words a claim comment starts with: `agent-org: claimed by <claimant>` (A11-168), as the Linear plugin writes them. */
-export const CLAIM_PREFIX = "agent-org: claimed by ";
-const ATTACHMENT_LINE = /^<!-- agent-org attachment: (\S+) -->\n?/;
+/** The words a claim comment starts with: `atomaut: claimed by <claimant>` (A11-168), as the Linear plugin writes them. */
+export const CLAIM_PREFIX = "atomaut: claimed by ";
+const ATTACHMENT_LINE = /^<!-- atomaut attachment: (\S+) -->\n?/;
 
 /** The body of a comment that keeps the file `name`: a first line naming it, then the file's text. */
-export const attachmentBody = (name: string, text: string): string => `<!-- agent-org attachment: ${name} -->\n${text}`;
+export const attachmentBody = (name: string, text: string): string => `<!-- atomaut attachment: ${name} -->\n${text}`;
 
 /** The file a comment keeps, as its name and its text, or null for any other comment. */
 export function attachmentIn(comment: CommentJson): { name: string; text: string } | null {

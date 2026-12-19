@@ -1,5 +1,5 @@
 #!/bin/bash
-# a11ign/a11ign#3627: runs `agent-org trace -- --aggregate` and posts the weekly token-efficiency report (#3513) on the project's
+# a11ign/a11ign#3627: runs `atomaut trace -- --aggregate` and posts the weekly token-efficiency report (#3513) on the project's
 # record issue, every Monday, from a timer. A session reading a clock to remember it is what the gate exists to remove.
 #
 # THE EXIT STATUS IS THE REPORT'S HEALTH. A report that cannot be run, a footer this script cannot read, a pool it cannot read and a
@@ -75,9 +75,9 @@ run_pass() {
   local budget="$1" since
   since="$(window_start)"
   echo "trace-weekly-post: pass $((passes + 1)): --since ${since} --calls ${budget} at $(date -u +%FT%TZ)"
-  if ! agent-org trace -- --aggregate --since "${since}" --calls "${budget}" > "${REPORT}" 2> "${WORK}/trace.err"; then
+  if ! atomaut trace -- --aggregate --since "${since}" --calls "${budget}" > "${REPORT}" 2> "${WORK}/trace.err"; then
     cat "${WORK}/trace.err" >&2
-    fail "agent-org trace -- --aggregate exited non-zero"
+    fail "atomaut trace -- --aggregate exited non-zero"
   fi
 }
 

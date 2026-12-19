@@ -1,6 +1,6 @@
 // no-token: none -- `gh` is a fake `exec`: no GitHub CLI runs, and no extension is installed
 //
-// THE PLUGIN'S ONBOARD STEP, AND WHAT `agent-org update` KEEPS (A11-160), moved from `install/onboard.test.ts` and `install/update.test.ts` with their words unchanged.
+// THE PLUGIN'S ONBOARD STEP, AND WHAT `atomaut update` KEEPS (A11-160), moved from `install/onboard.test.ts` and `install/update.test.ts` with their words unchanged.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
@@ -54,7 +54,7 @@ test("A11-106: a stack extension that fails to install is said with its reason a
   const answer = await run(WORKERS, step());
   assert.equal(answer.ok, false);
   assert.equal(answer.summary, "GitHub stacked pull requests are not set up");
-  assert.equal(answer.detail, "could not install the github/gh-stack extension: could not reach github.com. Run `GH_CONFIG_DIR=/home/agent/workers/gh gh extension install github/gh-stack` by hand, then `agent-org doctor`.");
+  assert.equal(answer.detail, "could not install the github/gh-stack extension: could not reach github.com. Run `GH_CONFIG_DIR=/home/agent/workers/gh gh extension install github/gh-stack` by hand, then `atomaut doctor`.");
 });
 
 test("A11-145: a host that sets stack to false is not asked for the stack extension", async () => {
@@ -126,7 +126,7 @@ test("A11-145: a reviewer identity whose key is readable is kept, nothing is ask
 
 test("A11-145: with no terminal the step says where the key is missing and how to add it, and asks for nothing", async () => {
   const { deps, asked, written } = person("never asked", undefined, { interactive: false });
-  assert.deepEqual(await runKeys({}, deps), { ok: false, summary: "Reviewer App key is not set", detail: "NO reviewer App key is set for acme-reviewer. Run `agent-org onboard --profile <name>` at a terminal, which asks for the path of the App's downloaded .pem file." },
+  assert.deepEqual(await runKeys({}, deps), { ok: false, summary: "Reviewer App key is not set", detail: "NO reviewer App key is set for acme-reviewer. Run `atomaut onboard --profile <name>` at a terminal, which asks for the path of the App's downloaded .pem file." },
     "a missing key is a step that did not pass, so it is a ✗ line and not a warning only --verbose shows");
   assert.deepEqual([asked, written], [[], {}]);
 });

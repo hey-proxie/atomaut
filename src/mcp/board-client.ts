@@ -1,5 +1,5 @@
 // @ts-check
-// module: `agent-org mcp`'s one way to the board (A11-467) -- the running instance's own HTTP API, with its key, and its page's own route that mints a pairing code (A11-480)
+// module: `atomaut mcp`'s one way to the board (A11-467) -- the running instance's own HTTP API, with its key, and its page's own route that mints a pairing code (A11-480)
 //
 // NO SECOND SOURCE OF TRUTH. The server keeps no state and reads no file of the board's but two: the host file, for the instance's ports, its board's and its page's (`readTicketSettings`, as `ticket:remote-info` reads it), and the key, from its
 // mode-600 file (`readBoardKey`, which refuses a file another user owns or can read). Every answer is a call to the instance, sent as a script on this machine sends one: to 127.0.0.1, with the key in `x-ticket-token`
@@ -39,10 +39,10 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 export type Service = Readonly<{ what: string; command: string }>;
 
 /** The board's API, `ticket:serve`: every tool's service but `pair_code`'s. */
-export const BOARD_SERVICE: Service = { what: "the board", command: "agent-org ticket:serve" };
+export const BOARD_SERVICE: Service = { what: "the board", command: "atomaut ticket:serve" };
 
 /** The board's page, `ticket:ui` (A11-480): the one service that mints a code that pairs a browser with the page, and holds it. */
-export const PAGE_SERVICE: Service = { what: "the board's page", command: "agent-org ticket:ui" };
+export const PAGE_SERVICE: Service = { what: "the board's page", command: "atomaut ticket:ui" };
 
 /** How a client calls: through `request` (fetch, or a test's), to `service` (the board's API unless named). */
 export type ClientOptions = Readonly<{ request?: Fetch; service?: Service }>;

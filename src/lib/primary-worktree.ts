@@ -1,6 +1,6 @@
 // @ts-check
 // module: whether a checkout is a repository's primary one or a linked worktree, moved out of `prune-worktrees.ts` so `update-tool.ts` reads it
-// without importing that file's project-config chain (`agent-org update` runs on a machine that declares no project).
+// without importing that file's project-config chain (`atomaut update` runs on a machine that declares no project).
 import { existsSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 

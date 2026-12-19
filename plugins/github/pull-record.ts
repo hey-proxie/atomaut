@@ -1,4 +1,4 @@
-// module: one pull request read in full (code host contract 4.4, A11-477; its labels since 4.6, A11-506) -- what `agent-org mcp`'s `pr` answers a person with
+// module: one pull request read in full (code host contract 4.4, A11-477; its labels since 4.6, A11-506) -- what `atomaut mcp`'s `pr` answers a person with
 //
 // FROM THE SNAPSHOT, LIKE EVERY OTHER READER (`pull-snapshot.ts`). An open pull request costs no call of its own: it is in its repository's open list, which already holds its body, reviews, inline comments, checks and merge state. A pull
 // request that is not open costs the one read by number the snapshot already makes for it. Pages of changed files past the first are read as `readPullFeedback` reads them. The overlap with the other open pull requests comes from the

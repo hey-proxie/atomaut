@@ -2,7 +2,7 @@
 // module: the repairs a test gives a plugin's doctor rows (A11-500) -- core's own repairs over seams that record, so a plugin's repair says what core's would and runs nothing
 //
 // `agentOrg` and `guarded` are core's (`install/doctor-repair.ts`), so a test sees the line a core row's repair says, and `repairAll` dedupes them as it does on a machine. `agent-org`, the move aside and the host file
-// edit are recorded: `ran` lists each `agent-org` call, `moved` each path moved aside, and `edits` the edits asked of `host`, which a test hands in. A declaration edit reads `project`, and its edits are recorded in `projectEdits`.
+// edit are recorded: `ran` lists each `atomaut` call, `moved` each path moved aside, and `edits` the edits asked of `host`, which a test hands in. A declaration edit reads `project`, and its edits are recorded in `projectEdits`.
 import type { ExecResult, PluginRepairs } from "../manifest.ts";
 import type { Edit } from "../../ticket-mode/json-edit.ts";
 import { agentOrgRepair, guardedRepair, type RepairSeams } from "../../install/doctor-repair.ts";

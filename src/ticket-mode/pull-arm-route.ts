@@ -2,7 +2,7 @@
 /**
  * A person's ask to the arm bot for an approved, green pull request, through the board (A11-506): `POST /api/pulls/arm`.
  *
- * THE ARM BOT ARMS, NEVER THE BOARD. `agent-org mcp`'s `arm` sends here when an approved, green pull request sits out of the merge queue (agent-org#2097, 2026-12-04, which a person's session dispatched over ssh). The one write to the code
+ * THE ARM BOT ARMS, NEVER THE BOARD. `atomaut mcp`'s `arm` sends here when an approved, green pull request sits out of the merge queue (agent-org#2097, 2026-12-04, which a person's session dispatched over ssh). The one write to the code
  * host is `requestStackMerge` (contract 1.16), which dispatches `auto-arm.yml`'s `arm-approved` on the default branch: that job re-reads the pull request with its own token, and arms a plain one with auto-merge or merges a stacked one with
  * the stack merge, only when it is open, approved, unheld, of the same repository and into `main`. So this route never merges, and cannot bypass review even if one of its own checks were wrong.
  *
@@ -194,5 +194,5 @@ export function decisionText(record: PullRecord, facts: StackMergeFacts, approva
   const approved = approval.at === "head" ? "at its head" : `at an equal patch, approved at ${short(approval.commit)}`;
   const green = names(record.checks.filter((check) => check.required));
   const asked = facts.stacked ? "merge it with the stack merge" : "arm it with auto-merge";
-  return `Arm ${record.url} at ${short(record.head)}: approved (${approved}), required checks green (${green}), no hold: label. The arm bot (auto-arm.yml) is asked to ${asked}; agent-org never merges it.`;
+  return `Arm ${record.url} at ${short(record.head)}: approved (${approved}), required checks green (${green}), no hold: label. The arm bot (auto-arm.yml) is asked to ${asked}; atomaut never merges it.`;
 }

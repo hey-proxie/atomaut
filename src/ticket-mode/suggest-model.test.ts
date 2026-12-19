@@ -26,7 +26,7 @@ function runOf({ pullNumber, model, effort, verdicts, repos = ["agent-org"], lab
   return outcomeRecordOf({ ticket: `A11-${pullNumber}`, model, effort, repos, labels, prs: [pr] }, { since: AT - 10_000, rounds: [{ startedAt: AT - 5_000, endedAt: AT, outcome: "ready-pr", tokens: {} }], reviews });
 }
 
-test("31 past dependency-update runs in agent-org on sonnet/medium, 94% first pass, suggest sonnet/medium with its rate and n", () => {
+test("31 past dependency-update runs in atomaut on sonnet/medium, 94% first pass, suggest sonnet/medium with its rate and n", () => {
   const records = [...runs("sonnet", "medium", 29, 2), ...runs("opus", "high", 20, 5, 100)];
   const suggestion = suggestionOf(records, [DEPS], { minSample: 20 });
   assert.deepEqual(suggestion, {

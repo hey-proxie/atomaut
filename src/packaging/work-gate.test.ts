@@ -2506,7 +2506,7 @@ test("#1848: it goes to product-manager, keyed per epic", () => {
 const REAL_SUMMARY_MOVES_EPIC = { completed: 13, percentCompleted: 100, total: 13 };
 const REAL_SUMMARY_BARE_EPIC = { completed: 23, percentCompleted: 100, total: 23 };
 const DONE_WHEN_2899 = "## What it is\n\nx\n\n## Done-when\n\n1. The gate raises it.\n2. **A live reading** after it merges.\n\n## Fleet\n\nNo.\n";
-const finishedMovesEpic = { number: 2899, title: "agent-org moves", labels: [{ name: "epic" }, { name: "out-of-release" }],
+const finishedMovesEpic = { number: 2899, title: "atomaut moves", labels: [{ name: "epic" }, { name: "out-of-release" }],
   subIssuesSummary: REAL_SUMMARY_MOVES_EPIC, body: DONE_WHEN_2899 };
 const finishedBareEpic = { number: 69, title: "epic 69", labels: [{ name: "epic" }], subIssuesSummary: REAL_SUMMARY_BARE_EPIC, body: "no sections here\n" };
 
@@ -4134,7 +4134,7 @@ test("#2031: the detection makes NO `gh` call -- the pool is gone in the outage 
 
 test("#3091: the row-branch scan asks the PROJECT's origin, so a branch only the tool repository holds shelves nothing", () => {
   // THE TICK'S `WorkingDirectory` IS THE TOOL'S CHECKOUT, so a bare `git ls-remote --heads origin` read
-  // `a11ign/agent-org` and an agent-org branch ending `-3064` shelved project row #3064 for 88 ticks. The
+  // `a11ign/agent-org` and an atomaut branch ending `-3064` shelved project row #3064 for 88 ticks. The
   // seam cannot show which repository a real git would answer from, so the pin is on the ARGUMENTS: `-C` first.
   const seen: string[][] = [];
   const projectOrigin = (_cmd: string, args: string[]) => {

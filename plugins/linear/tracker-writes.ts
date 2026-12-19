@@ -1,7 +1,7 @@
 // @ts-check
 // module: Linear's writes of tracker contract 1.10 (A11-476) -- file a ticket, move one to any state of its team, and relate two -- and 1.12's (A11-507): remove a relation
 //
-// A PERSON'S WRITES, THROUGH THE BOARD. `agent-org mcp`'s `file_ticket`, `set_state`, `link` and `unlink` reach these through the board's `/api/tracker/` routes and the enabled tracker's source; a run never does
+// A PERSON'S WRITES, THROUGH THE BOARD. `atomaut mcp`'s `file_ticket`, `set_state`, `link` and `unlink` reach these through the board's `/api/tracker/` routes and the enabled tracker's source; a run never does
 // (the hook refuses the routes and the tools). Kept apart from `linear.ts`, which is long already; the calls it makes are `linear.ts`'s own, passed in as {@link LinearCalls}, so there is one way to Linear
 // and no import cycle. Every value is a GraphQL variable, never written into a query's text.
 import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove, TicketSource } from "../../src/plugins/contracts/tracker.ts";

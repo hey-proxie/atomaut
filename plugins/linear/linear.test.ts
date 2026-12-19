@@ -809,14 +809,14 @@ function assertNoBareSummary(requests: ReturnType<typeof linear>["requests"], ba
 }
 
 const claimed = (id: string, ...comments: { body: string; createdAt: string }[]) => ({ data: { issues: { nodes: [{ id, comments: { nodes: comments } }] } } });
-const claimComment = (claimant: string, createdAt: string) => ({ body: `agent-org: claimed by ${claimant}`, createdAt });
+const claimComment = (claimant: string, createdAt: string) => ({ body: `atomaut: claimed by ${claimant}`, createdAt });
 
-test("A11-168: claim() posts `agent-org: claimed by <claimant>` on the ticket when it carries no claim, and reads only the comments that start with those words", async () => {
+test("A11-168: claim() posts `atomaut: claimed by <claimant>` on the ticket when it carries no claim, and reads only the comments that start with those words", async () => {
   const { fetch, requests } = linear([claimed("uuid-1"), commented]);
   await linearSource({ key: "k", fetch }).claim!("NBF-1", "laptop.ab12cd34");
   const bodies = requests.map((r) => JSON.parse(String(r.init.body)));
-  assert.match(bodies[0].query, /comments\(first: 50, filter: \{ body: \{ startsWith: "agent-org: claimed by " \} \}\)/);
-  assert.deepEqual(bodies[1].variables, { issueId: "uuid-1", body: "agent-org: claimed by laptop.ab12cd34" });
+  assert.match(bodies[0].query, /comments\(first: 50, filter: \{ body: \{ startsWith: "atomaut: claimed by " \} \}\)/);
+  assert.deepEqual(bodies[1].variables, { issueId: "uuid-1", body: "atomaut: claimed by laptop.ab12cd34" });
   assert.match(bodies[1].query, /commentCreate/);
 });
 
@@ -839,7 +839,7 @@ test("A11-168: claim() is refused when Linear has no ticket by that key, or answ
 });
 
 test("A11-168: claims() answers the claimant of each key's latest claim in one aliased request, and leaves out a key with no claim, a missing ticket and a comment that names no claimant", async () => {
-  const empty = { data: { k0: { nodes: [{ comments: { nodes: [] } }] }, k1: { nodes: [] }, k2: { nodes: [{ comments: { nodes: [{ body: "agent-org: claimed by ", createdAt: "2026-10-21T10:00:00Z" }] } }] },
+  const empty = { data: { k0: { nodes: [{ comments: { nodes: [] } }] }, k1: { nodes: [] }, k2: { nodes: [{ comments: { nodes: [{ body: "atomaut: claimed by ", createdAt: "2026-10-21T10:00:00Z" }] } }] },
     k3: { nodes: [{ comments: { nodes: [claimComment("old.1", "2026-10-20T10:00:00Z"), claimComment("new.2", "2026-10-21T10:00:00Z")] } }] } } };
   const { fetch, requests } = linear([empty]);
   const found = await linearSource({ key: "k", fetch }).claims!(["NBF-1", "NBF-404", "NBF-3", "NBF-4"]);
@@ -1048,7 +1048,7 @@ const commentPage = (nodes: unknown[], next: string | null) => ({ nodes, pageInf
 
 test("readComments() reads every page of a ticket's comments with their authors and times, and leaves out the board's claim records", async () => {
   const { fetch, requests } = linear([
-    { data: { issues: { nodes: [{ id: "uuid-7", comments: commentPage([linearComment("The cause is the cache key.", "2026-10-20T12:00:00.000Z"), linearComment("agent-org: claimed by laptop.ab12cd34", "2026-10-20T13:00:00.000Z")], "c1") }] } } },
+    { data: { issues: { nodes: [{ id: "uuid-7", comments: commentPage([linearComment("The cause is the cache key.", "2026-10-20T12:00:00.000Z"), linearComment("atomaut: claimed by laptop.ab12cd34", "2026-10-20T13:00:00.000Z")], "c1") }] } } },
     { data: { issue: { comments: commentPage([linearComment("Synced from chat.", "2026-10-21T08:00:00.000Z", { externalUser: { name: "Pat Outside" } }), linearComment("Linked a pull request.", "2026-10-21T09:00:00.000Z", { botActor: { name: "GitHub" } })], null) } } },
   ]);
   const read = await linearSource({ key: "k", fetch }).readComments!("ABC-7");

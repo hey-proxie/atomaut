@@ -39,7 +39,7 @@ const LAUNCHD_FILES = { "/home/user/.agent-org/logs/instance.log": fixture("inst
 
 testEach("kindsOf names each kind by its rule", [
   { name: "fill: the reason fill starts nothing", unit: "instance", text: "fill: 4 queued, and the host's load is past its 16 cores", kinds: ["fill"] },
-  { name: "watchdog: any line of the watchdog's unit", unit: "watchdog", text: "Starting agent-org-watchdog.service - agent-org watchdog", kinds: ["watchdog"] },
+  { name: "watchdog: any line of the watchdog's unit", unit: "watchdog", text: "Starting agent-org-watchdog.service - atomaut watchdog", kinds: ["watchdog"] },
   { name: "watchdog: an instance line that starts watchdog: ", unit: "instance", text: "watchdog: no restart", kinds: ["watchdog"] },
   { name: "watchdog and error: ERROR watchdog: ", unit: "watchdog", text: "ERROR watchdog: the restart was refused: masked", kinds: ["watchdog", "error"] },
   { name: "reviewer: names a reviewer", unit: "instance", text: "https://github.com/a11ign/agent-org/pull/2112: started reviewer-agent-org-2112 for 59f7a9f2", kinds: ["reviewer"] },

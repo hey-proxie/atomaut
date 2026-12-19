@@ -14,7 +14,7 @@ Type=oneshot
 # The checkout the repository-relative ExecStart resolves against, as the other units that run a script from this repository do.
 WorkingDirectory=@@checkout@@
 
-# PATH IS DECLARED because a systemd unit does not get a login shell's. The script calls a bare `gh` and a bare `agent-org`, and both
+# PATH IS DECLARED because a systemd unit does not get a login shell's. The script calls a bare `gh` and a bare `atomaut`, and both
 # are in @@binDir@@: `gh` is the routing wrapper (board-report.service has the measurement of what the bare name resolved to without it).
 Environment=PATH=@@binDir@@:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 

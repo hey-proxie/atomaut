@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The share of the host `agent-org budget` takes (HEY-143): from the jobserver, or, when the board does not answer, from this machine's own figures.
+ * The share of the host `atomaut budget` takes (HEY-143): from the jobserver, or, when the board does not answer, from this machine's own figures.
  *
  * A BOARD THAT DOES NOT ANSWER NEVER BLOCKS A WORKER: the command then estimates from the host itself, says so, and grants itself what it estimates.
  */

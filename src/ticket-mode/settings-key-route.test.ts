@@ -137,7 +137,7 @@ test("a set of a key path is masked in the answer and in the Decisions entry: th
   assert.ok(!JSON.stringify(answer).includes(moved) && !JSON.stringify(answer).includes(keyFile), "neither path is in the answer");
 });
 
-test("a plugin's own setting the page keeps read-only is set with plugins: true, as agent-org plugin sets it, and masked: the tracker's key object", async () => {
+test("a plugin's own setting the page keeps read-only is set with plugins: true, as atomaut plugin sets it, and masked: the tracker's key object", async () => {
   const { set, dir, hostPath, keyFile, tracker } = setup();
   const moved = join(dir, "moved.key");
   const [status, answer] = await set({ key: "tickets.providers.tracker.key", value: { path: moved }, ticket: "A11-504", confirm: true });
@@ -148,14 +148,14 @@ test("a plugin's own setting the page keeps read-only is set with plugins: true,
   assert.ok(![description, JSON.stringify(answer)].some((text) => text.includes(keyFile) || text.includes(moved)), "neither path is in the ticket or the answer");
 });
 
-test("a plugin's block, its provider and enabled, and the exposure block are agent-org plugin's: refused, nothing written and nothing recorded", async () => {
+test("a plugin's block, its provider and enabled, and the exposure block are atomaut plugin's: refused, nothing written and nothing recorded", async () => {
   const { set, hostPath, tracker } = setup();
   const before = readFileSync(hostPath, "utf8");
   for (const [key, value] of [["tickets.providers.tracker.provider", "github-issues"], ["tickets.providers.publish.enabled", true], ["tickets.providers.tracker", {}],
     ["tickets.providers.exposure.port", 4800]] as const) {
     const [status, answer] = await set({ key, value, ticket: "A11-504", confirm: true });
     assert.equal(status, 400, key);
-    assert.equal((answer as { error: string }).error, `${key} is set by agent-org plugin, which takes the plugin's secret and tailnet steps: nothing was written, and no decision was recorded`);
+    assert.equal((answer as { error: string }).error, `${key} is set by atomaut plugin, which takes the plugin's secret and tailnet steps: nothing was written, and no decision was recorded`);
   }
   assert.equal(readFileSync(hostPath, "utf8"), before);
   assert.equal(decisionsOf(tracker.ticketOf("A11-504")?.description ?? ""), null);

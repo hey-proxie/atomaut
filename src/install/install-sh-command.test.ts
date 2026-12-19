@@ -1,9 +1,9 @@
 // no-token: none -- install.sh runs against a bare repository this file builds, in a temporary HOME; nothing reaches the network, `gh`, the real home or a real terminal
 /**
- * AN INSTALL ENDS BY CHECKING THE `agent-org` THE PERSON'S SHELL RUNS (A11-285).
+ * AN INSTALL ENDS BY CHECKING THE `atomaut` THE PERSON'S SHELL RUNS (A11-285).
  *
  * The case that happened on 2026-10-25: `agent-org` was an alias in `~/.zshrc` to an old checkout. Here `install.sh` runs for real against a fixture release, with a stand-in `zsh` that answers
- * `type agent-org` from the files in the home the way zsh would, and ends with the shim in place and the alias line replaced and backed up. The fixture release's `src/bin.ts` hands every command to
+ * `type atomaut` from the files in the home the way zsh would, and ends with the shim in place and the alias line replaced and backed up. The fixture release's `src/bin.ts` hands every command to
  * this checkout's own bin, so the check that runs is the one under test. The run has no controlling terminal (`detached`), so nobody is asked: the unattended path, which replaces and says so.
  */
 import { test } from "node:test";
@@ -22,21 +22,21 @@ const GIT_ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/d
 const PROGRAMS = ["git", "tar", "gzip", "curl", "grep", "sed", "sort", "tail", "head", "dirname", "mktemp", "mv", "rm", "mkdir", "cat", "chmod", "uname", "readlink", "date", "basename"];
 /** spawnSync takes `detached` at run time though its types omit it: the child becomes a session leader, so it has no controlling terminal and `/dev/tty` cannot be opened. */
 const NO_CONTROLLING_TERMINAL: object = { detached: true };
-const ORIGINAL_ALIAS = "alias agent-org='node ~/old/agent-org/src/bin.ts'";
+const ORIGINAL_ALIAS = "alias atomaut='node ~/old/agent-org/src/bin.ts'";
 
 const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...args], { cwd, env: GIT_ENV, encoding: "utf8" }).trim();
 const programPath = (name: string): string => execFileSync("/bin/sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).trim();
 
-/** A stand-in `zsh`: `type agent-org` answered from the start-up file and the shim's folder, as zsh would, with the file's own noise first. */
+/** A stand-in `zsh`: `type atomaut` answered from the start-up file and the shim's folder, as zsh would, with the file's own noise first. */
 const STAND_IN_ZSH = `#!/bin/sh
 rc="\${ZDOTDIR:-$HOME}/.zshrc"
 echo "welcome back"
-if [ -f "$rc" ] && grep -q '^alias agent-org=' "$rc"; then
-  printf 'agent-org is an alias for %s\\n' "$(sed -n "s/^alias agent-org='\\(.*\\)'$/\\1/p" "$rc")"
-elif [ -x "$HOME/.local/bin/agent-org" ]; then
-  printf 'agent-org is %s\\n' "$HOME/.local/bin/agent-org"
+if [ -f "$rc" ] && grep -q '^alias atomaut=' "$rc"; then
+  printf 'atomaut is an alias for %s\\n' "$(sed -n "s/^alias atomaut='\\(.*\\)'$/\\1/p" "$rc")"
+elif [ -x "$HOME/.local/bin/atomaut" ]; then
+  printf 'atomaut is %s\\n' "$HOME/.local/bin/atomaut"
 else
-  echo "agent-org not found"
+  echo "atomaut not found"
 fi
 `;
 
@@ -58,7 +58,7 @@ function world() {
   mkdirSync(join(work, "src", "install"), { recursive: true });
   git(work, "init", "--quiet", "--initial-branch=main");
   const release = (tag: string, bin: string, { withCheck = true }: { withCheck?: boolean } = {}): void => {
-    writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "agent-org", type: "module", version: tag.slice(1) })}\n`);
+    writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", type: "module", version: tag.slice(1) })}\n`);
     writeFileSync(join(work, "src", "bin.ts"), bin);
     const check = join(work, "src", "install", "shell-command-cli.ts");
     if (withCheck) writeFileSync(check, `// the release carries the command check: install.sh looks for this file\n`);
@@ -85,7 +85,7 @@ function world() {
     encoding: "utf8", ...NO_CONTROLLING_TERMINAL,
     env: { ...GIT_ENV, NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "", HOME: home, PATH: bin, SHELL: join(zshDir, "zsh"), AGENT_ORG_REPO: join(root, "agent-org.git"), AGENT_ORG_HOME: "", AGENT_ORG_HOST: "", ...extra },
   });
-  return { root, home, install, shim: join(home, ".local", "bin", "agent-org"), agentOrgHome: join(home, ".agent-org") };
+  return { root, home, install, shim: join(home, ".local", "bin", "atomaut"), agentOrgHome: join(home, ".agent-org") };
 }
 
 test("an install on a machine with an alias to an old checkout ends with the shim in place, and the alias line replaced and backed up", () => {
@@ -93,24 +93,24 @@ test("an install on a machine with an alias to an old checkout ends with the shi
   const { sandbox, result } = installOver(rcText);
   assert.equal(readFileSync(sandbox.shim, "utf8"), launcherText({ agentOrgHome: sandbox.agentOrgHome, current: join(sandbox.agentOrgHome, "tool", "current") }), "the shim is in place");
   const lines = readFileSync(join(sandbox.home, ".zshrc"), "utf8").split("\n");
-  assert.deepEqual(lines.slice(0, 2), ["export A=1", `# agent-org (A11-285): replaced by the installed command ~/.local/bin/agent-org on ${new Date().toISOString().slice(0, 10)}; was:`]);
+  assert.deepEqual(lines.slice(0, 2), ["export A=1", `# atomaut (A11-285): replaced by the installed command ~/.local/bin/atomaut on ${new Date().toISOString().slice(0, 10)}; was:`]);
   assert.equal(lines[2], `# ${ORIGINAL_ALIAS}`, "the alias line is commented out, not deleted");
   assert.equal(lines[3], "export B=2");
-  const [backup, ...more] = readdirSync(sandbox.home).filter((name) => name.startsWith(".zshrc.before-agent-org-"));
+  const [backup, ...more] = readdirSync(sandbox.home).filter((name) => name.startsWith(".zshrc.before-atomaut-"));
   assert.deepEqual(more, []);
   assert.equal(readFileSync(join(sandbox.home, backup), "utf8"), rcText, "the backup holds the original file");
-  assert.match(result.stdout, /Checked the agent-org command/);
-  assert.match(result.stdout, /agent-org: commented out ~\/\.zshrc:2 \(the whole file is kept as ~\/\.zshrc\.before-agent-org-/);
+  assert.match(result.stdout, /Checked the atomaut command/);
+  assert.match(result.stdout, /atomaut: commented out ~\/\.zshrc:2 \(the whole file is kept as ~\/\.zshrc\.before-atomaut-/);
   assert.match(result.stdout, /no terminal to ask on, so it is replaced without asking/);
-  assert.match(result.stdout, /agent-org install OK/);
+  assert.match(result.stdout, /atomaut install OK/);
 });
 
 test("an install whose shell already runs the shim changes no start-up file and reports success", () => {
   const rcText = "export A=1\n";
   const { sandbox, result } = installOver(rcText);
   assert.equal(readFileSync(join(sandbox.home, ".zshrc"), "utf8"), rcText);
-  assert.deepEqual(readdirSync(sandbox.home).filter((name) => name.includes("before-agent-org")), []);
-  assert.match(result.stdout, /agent-org install OK/);
+  assert.deepEqual(readdirSync(sandbox.home).filter((name) => name.includes("before-atomaut")), []);
+  assert.match(result.stdout, /atomaut install OK/);
 });
 
 test("an alias the install cannot replace (its file is outside the home folder) ends in failure, never in success", () => {
@@ -120,17 +120,17 @@ test("an alias the install cannot replace (its file is outside the home folder) 
   writeFileSync(join(system, ".zshrc"), `${ORIGINAL_ALIAS}\n`);
   const result = sandbox.install({ ZDOTDIR: system });
   assert.equal(result.status, 1, result.stdout);
-  assert.doesNotMatch(result.stdout, /agent-org install OK/);
-  for (const said of [/agent-org install FAILED: /, /is an alias, defined at .*\.zshrc:1; it runs ~\/old\/agent-org \(v0\.2\.0, against the installed v0\.10\.0\)/, /is outside your home folder \(or cannot be read\), so it is left as it is/]) {
+  assert.doesNotMatch(result.stdout, /atomaut install OK/);
+  for (const said of [/atomaut install FAILED: /, /is an alias, defined at .*\.zshrc:1; it runs ~\/old\/agent-org \(v0\.2\.0, against the installed v0\.10\.0\)/, /is outside your home folder \(or cannot be read\), so it is left as it is/]) {
     assert.match(result.stdout, said);
   }
   assert.equal(readFileSync(join(system, ".zshrc"), "utf8"), `${ORIGINAL_ALIAS}\n`, "a file outside home is never edited");
-  assert.equal(existsSync(join(sandbox.agentOrgHome, "tool", "current")), true, "agent-org itself is installed; only the shell's command is wrong");
+  assert.equal(existsSync(join(sandbox.agentOrgHome, "tool", "current")), true, "atomaut itself is installed; only the shell's command is wrong");
 });
 
 test("a release that has no command check is installed as it always was, without comparing the shell's agent-org", () => {
   const sandbox = world();
   const old = sandbox.install({}, ["--version", "v0.2.0"]);
   assert.equal(old.status, 0, old.stdout + old.stderr);
-  assert.doesNotMatch(old.stdout, /Checked the agent-org command/);
+  assert.doesNotMatch(old.stdout, /Checked the atomaut command/);
 });

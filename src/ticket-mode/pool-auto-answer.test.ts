@@ -10,7 +10,7 @@ import { logOf } from "./queue/run-log.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 
 // A11-438: a question whose answer is already written down is answered before the run is parked for a person.
-const QUESTION = "Which repository does this change belong in: agent-org or a11y-witness?";
+const QUESTION = "Which repository does this change belong in: atomaut or a11y-witness?";
 /** The question as the worker writes it: it names no item of the escalation list, so the board marks it off the list. */
 const ASKED = { kind: "needs-human", reason: QUESTION };
 const HELD = `Off the escalation list: ${QUESTION}`;
@@ -127,7 +127,7 @@ test("A11-438: a person overrules an automatic answer through the answer route: 
   const entry = made.entry("NBF-1");
   assert.equal(entry.phase, "running", "the run carries on");
   assert.equal(entry.autoAnswer?.overruledAt !== undefined, true, "the card says it was overruled");
-  await assert.rejects(made.pool.answer("NBF-1", { answer: "agent-org after all." }), /not waiting on a person/, "an answer overrules once: a second needs a new question");
+  await assert.rejects(made.pool.answer("NBF-1", { answer: "atomaut after all." }), /not waiting on a person/, "an answer overrules once: a second needs a new question");
 });
 
 test("A11-438: the day's tally counts the automatic answer and a person's answer apart, and neither as a person-intervention", async () => {

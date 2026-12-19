@@ -34,10 +34,10 @@
   English, and a missing required line sends NO alert. **Before labelling, confirm it is still needed and his
   own Claude session cannot do it** ([lines, why](../../docs/operational-lessons.md#a-needschairman-brief-is-a-brief-not-a-ticket)).
 - **That reading is POSTED and DELIVERED (#2083):** post on **#928** (the RECORD), then deliver it with
-  **`agent-org prompt:session ceo "…"`**. **Both halves, or it is unrecorded or undelivered.**
+  **`atomaut prompt:session ceo "…"`**. **Both halves, or it is unrecorded or undelivered.**
 - **`orchestrator` is the first reader for fleet and lab questions**; answers are posted on the row.
 - **PR n's reviewer is `reviewer-<n>` (#2401):** the gate starts it.
-  The author re-prompts a live one after a push: `agent-org prompt:session reviewer-<n> "…"`.
+  The author re-prompts a live one after a push: `atomaut prompt:session reviewer-<n> "…"`.
   **Neither does for `awaiting-evidence` PRs (#2416).**
   **`prompt:session` CLEARS A STANDING SEAT, never a `reviewer-<n>` or spawned `worker-<n>` (#2483)**, so
   it re-prompts a reviewer; no raw `herdr … agent prompt`. No verdict in 30 min goes to `product-manager`,

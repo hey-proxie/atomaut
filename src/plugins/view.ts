@@ -1,5 +1,5 @@
 // @ts-check
-// module: what `agent-org plugin list` and doctor say about the plugins: each concern, the plugin enabled for it, every plugin known for it and its state (A11-158)
+// module: what `atomaut plugin list` and doctor say about the plugins: each concern, the plugin enabled for it, every plugin known for it and its state (A11-158)
 //
 // PURE. The caller passes the resolved blocks, the catalog and what the project says of messaging; nothing is read here. No secret is ever in a view: a setting is shown
 // as the key it was read from, and a key's file only by its path.
@@ -95,7 +95,7 @@ function stateOf(plugin: CatalogPlugin, report: BlockReport): PluginState {
 
 const pad = (text: string, width: number): string => text.padEnd(width);
 
-/** The text of `agent-org plugin list`: a section per concern, then every plugin the registry refused. */
+/** The text of `atomaut plugin list`: a section per concern, then every plugin the registry refused. */
 export function formatList(views: readonly ConcernView[], catalog: Catalog): string {
   const lines = views.flatMap(linesOfConcern);
   if (catalog.refusals.length > 0) lines.push("refused by the registry:", ...catalog.refusals.map(({ why }) => `  ${why}`));

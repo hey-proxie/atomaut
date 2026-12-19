@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Whether a session ask asks the person's session to watch something over time (A11-533). PURE. A11-508's run declared a session ask that needed 24 hours of hourly observations, and its wait held every agent-org ticket
+ * Whether a session ask asks the person's session to watch something over time (A11-533). PURE. A11-508's run declared a session ask that needed 24 hours of hourly observations, and its wait held every atomaut ticket
  * for 2 hours. A session ask is for something the session does now; an observation over time is an After-merge check, which the org runs itself after release. The outcome check refuses a `working` outcome that declares
  * such an ask (`longAskRefusal`), which the Stop hook sends back; the board's own reread of an outcome already declared does not, so a run that waits on one when this ships keeps waiting.
  */

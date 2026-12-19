@@ -1,5 +1,5 @@
 // @ts-check
-// module: the board's real cases, as `agent-org mcp`'s tests read them (A11-467) -- list-view runs and session asks shaped from the records
+// module: the board's real cases, as `atomaut mcp`'s tests read them (A11-467) -- list-view runs and session asks shaped from the records
 //
 // A11-256 waited 14 hours on a session ask only `GET /api/session-asks` showed. A11-231 crashed on the network and sat two days with A11-232 queued behind it. #2017 sat approved and green but BLOCKED behind a
 // cancelled `gate` run, which the board had stopped rerunning after three tries (A11-403). Each is the run as the list view sends it, with the fields the board's own functions read.
@@ -16,7 +16,7 @@ const ticketOf = (key: string, title = `the ticket ${key}`) => ({ key, title, ur
 /** A11-256's ask: the run declared a wait on the person's session 14 hours ago. */
 export const A11_256_ASK: SessionAsk = {
   kind: "waiting-run", key: "A11-256", url: "https://linear.app/a11ign/issue/A11-256/x", pullRequests: ["https://github.com/a11ign/agent-org/pull/1901"],
-  ask: "Run `agent-org doctor` on the chairman's Mac; a pass prints no FAIL line", sentAt: NOW - 14 * HOUR, answer: "/api/session-asks/A11-256/answer",
+  ask: "Run `atomaut doctor` on the chairman's Mac; a pass prints no FAIL line", sentAt: NOW - 14 * HOUR, answer: "/api/session-asks/A11-256/answer",
 };
 
 /** A11-256's run, waiting on that ask. */

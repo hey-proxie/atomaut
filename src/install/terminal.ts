@@ -97,7 +97,7 @@ function exposureTerminal(host: unknown): unknown {
 export const pluginConfigDir = (home: string, session: string) => join(home, ".config", `herdr-web-ui-${session}`);
 
 /** How a person pairs a new device, for the board and for the worker terminal: `onboard`'s last message, `doctor`'s `pairing` check and docs/guide/ticket-mode.md say it. */
-export const PAIRING_STEPS = "to pair a new device, run `agent-org ticket:pair` for the board, and `agent-org ticket:pair --terminal` for the worker terminal; with `tickets.serve` set, `agent-org ticket:pair` prints both codes";
+export const PAIRING_STEPS = "to pair a new device, run `atomaut ticket:pair` for the board, and `atomaut ticket:pair --terminal` for the worker terminal; with `tickets.serve` set, `atomaut ticket:pair` prints both codes";
 
 export type TerminalProgram = Readonly<{ argv: string[]; environment: Record<string, string>; workingDirectory: string }>;
 

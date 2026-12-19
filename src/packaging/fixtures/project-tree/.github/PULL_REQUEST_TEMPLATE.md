@@ -121,7 +121,7 @@ Acceptance file: <!-- .acceptance/<branch with / as ~>.md -->
 
 platform: <!-- optional. What you checked: does GitHub, pnpm, systemd or git already do this? -->
 
-Net lines: <!-- optional. agent-org non-test lines added minus removed; if positive, why removing or reusing could not do it -->
+Net lines: <!-- optional. atomaut non-test lines added minus removed; if positive, why removing or reusing could not do it -->
 
 ## How you verified it
 

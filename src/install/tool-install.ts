@@ -143,7 +143,7 @@ function unpackRelease({ tool, ref, folder, partial, archive }: FolderBuild): vo
   execFileSync("git", ["-C", mirrorPath(tool), "archive", "--format=tar", `--output=${archive}`, ref], { env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
   execFileSync("tar", ["-xf", archive, "-C", partial], { stdio: ["ignore", "pipe", "pipe"] });
   rmSync(archive, { force: true });
-  if (!existsSync(join(partial, "src", "bin.ts"))) throw new Error(`${ref} holds no src/bin.ts, so it is not a release of agent-org`);
+  if (!existsSync(join(partial, "src", "bin.ts"))) throw new Error(`${ref} holds no src/bin.ts, so it is not a release of atomaut`);
 }
 
 function installDependencies({ exec, pnpm, partial }: FolderBuild): void {
@@ -195,7 +195,7 @@ function takeLock(lock: string, alive: (pid: number) => boolean): void {
 function clearAbandonedLock(err: unknown, lock: string, { alive, attempt }: { alive: (pid: number) => boolean; attempt: number }): void {
   if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
   const holder = Number(readFileSync(lock, "utf8").trim());
-  if (alive(holder) && attempt === 0) throw new Error(`another agent-org update is running (pid ${holder}): ${lock}`);
+  if (alive(holder) && attempt === 0) throw new Error(`another atomaut update is running (pid ${holder}): ${lock}`);
   rmSync(lock, { force: true });
 }
 

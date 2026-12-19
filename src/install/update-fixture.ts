@@ -41,7 +41,7 @@ export function updateFixture(options: { states?: Partial<Record<ServiceName, Se
   const installs: string[] = [];
   const git = mirrorGit(tool);
   const env = { AGENT_ORG_HOME: join(home, ".agent-org"), HOME: home } as NodeJS.ProcessEnv;
-  const checkout = join(remote.root, "agent-org");
+  const checkout = join(remote.root, "atomaut");
   const state = { ui: OFFLINE, failBuild: false, pauses: [] as number[], startingAfter: undefined as ((pauses: number) => number | null) | undefined, live: options.live ?? 0, restartsItself: [] as string[], starting: 0 as number | null, inUse: options.inUse === undefined ? [] as readonly string[] | null : options.inUse, now: NOW, root: checkout };
   const drainFile = drainPath(env, home);
   const hostPath = join(home, ".agent-org", "host.json");
@@ -113,7 +113,7 @@ export function releaseRemote() {
   const git = gitIn(work);
   git(["init", "--quiet", "--initial-branch=main"]);
   git(["config", "gc.auto", "0"]);
-  let changelog = "# agent-org\n";
+  let changelog = "# atomaut\n";
   const commit = (message: string) => {
     git(["add", "-A"]);
     git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", message]);
@@ -125,9 +125,9 @@ export function releaseRemote() {
       mkdirSync(dirname(join(work, path)), { recursive: true });
       writeFileSync(join(work, path), text);
     }
-    writeFileSync(join(work, "src", "bin.ts"), `// agent-org ${version}\n`);
-    writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "agent-org", version, dependencies: { "left-pad": "1.0.0" }, ...(shipsUiBuild ? { agentOrg: { shipsUiBuild: true } } : {}) })}\n`);
-    changelog = changelog.replace("# agent-org\n", `# agent-org\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}\n`);
+    writeFileSync(join(work, "src", "bin.ts"), `// atomaut ${version}\n`);
+    writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", version, dependencies: { "left-pad": "1.0.0" }, ...(shipsUiBuild ? { atomaut: { shipsUiBuild: true } } : {}) })}\n`);
+    changelog = changelog.replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}\n`);
     writeFileSync(join(work, "CHANGELOG.md"), changelog);
     commit(`v${version}`);
     git(["tag", `v${version}`]);

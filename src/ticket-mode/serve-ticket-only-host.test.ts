@@ -2,7 +2,7 @@
 /**
  * (agent-org#1723) A HOST FILE WITH ONLY `clones` AND `tickets` MUST START `ticket:serve`.
  *
- * The first tests run the real entry (`server.ts`) in a child process, so the module graph loads exactly as `agent-org ticket:serve` loads it.
+ * The first tests run the real entry (`server.ts`) in a child process, so the module graph loads exactly as `atomaut ticket:serve` loads it.
  * Before the fix, `reviewer-port.ts` resolved the org's `primary` project at import, and a host without one crashed with a stack.
  */
 import { test } from "node:test";

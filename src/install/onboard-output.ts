@@ -36,7 +36,7 @@ const BOLD = "\x1b[1m";
 const RESET = "\x1b[0m";
 
 const INDENT = "    ";
-const FIX_ABOVE = "Fix the step above, then run `agent-org onboard` again.";
+const FIX_ABOVE = "Fix the step above, then run `atomaut onboard` again.";
 /** `text` as lines, each indented under the ✓ or ✗ line it belongs to. */
 const indented = (text: string): string[] => text.split("\n").map((line) => `${INDENT}${line}`);
 

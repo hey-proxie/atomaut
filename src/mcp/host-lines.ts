@@ -1,5 +1,5 @@
 // @ts-check
-// module: `board_status`'s host lines (A11-478) -- the host's load against its cores, each agent-org service's state, the deployed version against the newest release, and when auto-update last ran -- PURE
+// module: `board_status`'s host lines (A11-478) -- the host's load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran -- PURE
 //
 // They come from the board's `GET /api/host` (`host-route.ts`). A load past the cores is said with what it does (`fill` starts nothing while it lasts, `pool-start.ts`), and a service that is not running is listed
 // first, in capitals, so it is seen. The version and the last check are the update status file's, as `doctor`'s `update lag` reads it. A route that fails is one line that says so; the rest of `board_status` stands.
@@ -81,7 +81,7 @@ function versionLine(update: StatusFile): string {
   return newest ? `Version: ${installed} deployed, which is the newest release` : `Version: ${installed} deployed, newest release ${latest} (behind since ${latestSince})`;
 }
 
-/** The services nobody is told to have: the voice listener is switched on on purpose (`agent-org start listener`), so a machine that never did is not missing it. */
+/** The services nobody is told to have: the voice listener is switched on on purpose (`atomaut start listener`), so a machine that never did is not missing it. */
 const OPTIONAL_SERVICES: readonly string[] = ["listener"];
 
 /** The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE. */

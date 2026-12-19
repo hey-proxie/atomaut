@@ -248,7 +248,7 @@ export function checkNote(entry: ViewEntry): string | null {
 }
 
 
-/** Whether a run that holds its copy of agent-org (it is live, or a parked workspace is open) was started on a version that is not the instance's. PURE. */
+/** Whether a run that holds its copy of atomaut (it is live, or a parked workspace is open) was started on a version that is not the instance's. PURE. */
 const isOffInstanceVersion = (entry: ViewEntry, instanceVersion: string | null): boolean => {
   const holdsVersion = entry.phase === "starting" || entry.phase === "running" || entry.workspace !== undefined;
   return holdsVersion && instanceVersion !== null && entry.toolVersion !== instanceVersion;

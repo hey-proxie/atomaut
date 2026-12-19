@@ -30,7 +30,7 @@ test("an update builds versions/<tag>, swaps current, and restarts the instance 
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.equal(lstatSync(join(rig.tool, "current")).isSymbolicLink(), true);
-  assert.equal(readFileSync(join(rig.tool, "versions", "v0.2.0", "src", "bin.ts"), "utf8"), "// agent-org 0.2.0\n");
+  assert.equal(readFileSync(join(rig.tool, "versions", "v0.2.0", "src", "bin.ts"), "utf8"), "// atomaut 0.2.0\n");
   assert.equal(existsSync(join(rig.tool, "versions", "v0.2.0", "node_modules")), true, "the release's dependencies are installed in its own folder");
   assert.equal(existsSync(join(rig.tool, "versions", "v0.2.0.partial")), false, "no half folder is left beside it");
   assert.deepEqual(rig.restarted, ["instance", "ui"]);
@@ -68,7 +68,7 @@ test("the folder of the process that prunes is kept, and nothing is pruned when 
 test("a failed build leaves current and the services untouched, and no drain record", () => {
   const rig = installedAtFirst({ states: { instance: "running", ui: "running" } });
   rig.state.failBuild = true;
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), /agent-org stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: pnpm could not reach the registry/);
+  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), /atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: pnpm could not reach the registry/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual(rig.restarted, []);
   assert.equal(existsSync(rig.drainFile), false);
@@ -80,7 +80,7 @@ test("a build killed half way leaves no folder that looks built, and the next up
   mkdirSync(join(partial, "src"), { recursive: true });
   writeFileSync(join(partial, "src", "bin.ts"), "// half\n");
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
-  assert.equal(readFileSync(join(rig.tool, "versions", "v0.2.0", "src", "bin.ts"), "utf8"), "// agent-org 0.2.0\n");
+  assert.equal(readFileSync(join(rig.tool, "versions", "v0.2.0", "src", "bin.ts"), "utf8"), "// atomaut 0.2.0\n");
   assert.equal(existsSync(partial), false);
 });
 
@@ -90,7 +90,7 @@ test("the first update from a checkout builds the first folder and rewrites the 
   mkdirSync(rig.checkout, { recursive: true });
   const registered = ["instance", "ui", "auto-update", "herdr"] as const;
   for (const name of registered) registerFromCheckout(rig, name);
-  const launcher = join(rig.binDir, "agent-org");
+  const launcher = join(rig.binDir, "atomaut");
   mkdirSync(rig.binDir, { recursive: true });
   writeFileSync(launcher, `#!/bin/sh\nexec node '${rig.checkout}/src/bin.ts' "$@"\n`, { mode: 0o755 });
   writeFileSync(rig.hostPath, `${JSON.stringify({ clones: {}, tickets: {}, tool: rig.checkout }, null, 2)}\n`);
@@ -153,7 +153,7 @@ test("two updates never run at once: the lock refuses a live holder by name, and
   const ran: string[] = [];
   withUpdateLock(rig.tool, () => {
     ran.push("first");
-    assert.throws(() => withUpdateLock(rig.tool, () => ran.push("second"), () => true), /another agent-org update is running \(pid \d+\)/);
+    assert.throws(() => withUpdateLock(rig.tool, () => ran.push("second"), () => true), /another atomaut update is running \(pid \d+\)/);
   });
   assert.deepEqual(ran, ["first"]);
   assert.equal(existsSync(lock), false, "released when the work ends");
@@ -178,7 +178,7 @@ test("an org host (one that declares a primary project) keeps its tool and its l
   rig.release("0.1.0");
   mkdirSync(rig.checkout, { recursive: true });
   mkdirSync(rig.binDir, { recursive: true });
-  const launcher = join(rig.binDir, "agent-org");
+  const launcher = join(rig.binDir, "atomaut");
   writeFileSync(launcher, `#!/bin/sh\nexec node "${rig.checkout}/src/bin.ts" "$@"\n`, { mode: 0o755 });
   writeFileSync(rig.hostPath, `${JSON.stringify({ primary: "p", tool: rig.checkout })}\n`);
   update({ version: undefined, channel: "release" }, rig.deps());

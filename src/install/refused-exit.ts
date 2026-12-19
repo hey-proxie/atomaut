@@ -3,7 +3,7 @@
  *
  * A REFUSAL IS EXIT 2: a start that a restart cannot mend. The systemd unit of a tool daemon stops on it (`RestartPreventExitStatus=2`). launchd has no such setting: the one way to not restart a refusal
  * is to exit 0 on it, since `KeepAlive { SuccessfulExit = false }` restarts only a non-zero exit. So the plist of every tool daemon sets {@link REFUSED_EXIT_ENV} to `0`, and `bin.ts`, the process launchd
- * watches, maps the exit. It applies the rule once and never hands the variable on: a worker the instance started runs `agent-org` commands, and their refusals must stay refusals.
+ * watches, maps the exit. It applies the rule once and never hands the variable on: a worker the instance started runs `atomaut` commands, and their refusals must stay refusals.
  *
  * THIS FILE IMPORTS NOTHING: `bin.ts` loads it, and `bin.ts` must work in a directory that holds no project.
  */
@@ -19,10 +19,10 @@ const isUnderLaunchd = (env: NodeJS.ProcessEnv): boolean => env[REFUSED_EXIT_ENV
 /** The code `bin.ts` exits with, and the line that says why it is not the program's, or null when it is. */
 type ExitVerdict = Readonly<{ code: number; line: string | null }>;
 
-/** What `agent-org <command>` (`command`), whose program exited `code`, exits with in the environment `env`: 0 for a refusal under launchd, `code` otherwise. PURE. */
+/** What `atomaut <command>` (`command`), whose program exited `code`, exits with in the environment `env`: 0 for a refusal under launchd, `code` otherwise. PURE. */
 export function launchdExit(command: string, code: number, env: NodeJS.ProcessEnv): ExitVerdict {
   if (code !== REFUSED_EXIT || !isUnderLaunchd(env)) return { code, line: null };
-  return { code: 0, line: `agent-org ${command}: refused (exit ${REFUSED_EXIT}); exiting 0 so launchd does not restart a refusal` };
+  return { code: 0, line: `atomaut ${command}: refused (exit ${REFUSED_EXIT}); exiting 0 so launchd does not restart a refusal` };
 }
 
 /** `env` as `bin.ts` hands it to its program: without the variable when this process applies its rule, `env` itself otherwise. PURE. */

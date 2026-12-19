@@ -11,8 +11,8 @@ import { dirname, join } from "node:path";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import type { TicketSettings } from "./settings.ts";
 
-export const BLOCK_BEGIN = "# agent-org: begin (HEY-159)";
-export const BLOCK_END = "# agent-org: end";
+export const BLOCK_BEGIN = "# atomaut: begin (HEY-159)";
+export const BLOCK_END = "# atomaut: end";
 
 /** The files a search tool reads. */
 export const IGNORE_FILES: readonly string[] = [".ignore", ".rgignore"];

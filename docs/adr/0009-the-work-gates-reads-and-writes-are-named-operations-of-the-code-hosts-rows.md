@@ -28,6 +28,6 @@ It takes every `gh` argument list, every parse of GitHub's answer and the last s
 
 ## Paths
 
-- `agent-org:plugins/github/rows/`
-- `agent-org:src/plugins/`
-- `agent-org:src/work-gate/`
+- `atomaut:plugins/github/rows/`
+- `atomaut:src/plugins/`
+- `atomaut:src/work-gate/`

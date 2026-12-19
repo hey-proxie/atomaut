@@ -1,5 +1,5 @@
 // @ts-check
-// module: what `agent-org mcp` reads of the board's answers (A11-467) -- the fields of each route's JSON the tools use, typed by the board's own types
+// module: what `atomaut mcp` reads of the board's answers (A11-467) -- the fields of each route's JSON the tools use, typed by the board's own types
 //
 // The routes answer the board's own views (`queue-view.ts`, `health-route.ts`, `session-asks.ts`, `read-routes.ts`, `board-log-route.ts`, `host-route.ts`, `pane-route.ts`); these are the parts of them a tool reads. A field an older instance does not send is optional here,
 // so a tool says less of an older board rather than fails on it.

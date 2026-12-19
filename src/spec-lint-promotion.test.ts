@@ -37,11 +37,11 @@ const ROW = 1017;
 const TEST_FILE = "src/spec-lint-promotion.test.ts";
 const GOOD = [
   "files:",
-  "  - agent-org:src/row-file.ts",
-  `  - path: agent-org:${TEST_FILE}`,
+  "  - atomaut:src/row-file.ts",
+  `  - path: atomaut:${TEST_FILE}`,
   "    new: true",
   "tests:",
-  `  path: agent-org:${TEST_FILE}`,
+  `  path: atomaut:${TEST_FILE}`,
   "  new: true",
   "  cases:",
   "    - given: \"a row whose spec case says `then: it works`\"",
@@ -54,7 +54,7 @@ const GOOD = [
 const ASSERTION_FREE = GOOD.replace("then: it returns a refusal naming `tests.cases[0].then`", "then: it works");
 assert.notEqual(ASSERTION_FREE, GOOD, "fixture drift: the assertion-free twin must differ from the good spec");
 
-const PRESENT = new Set(["agent-org:src/row-file.ts"]);
+const PRESENT = new Set(["atomaut:src/row-file.ts"]);
 const lintDeps = (over: Partial<LintDeps> = {}): LintDeps => ({ fileExists: (path) => PRESENT.has(path), onPath: () => true, shellParses: () => true, ...over });
 
 const ACCEPTANCE = `bash -c 'AGENT_ORG_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts ${TEST_FILE}'`;
@@ -114,7 +114,7 @@ function fakeRow(options: { body: string | null; labels?: string[]; failLabelWri
 }
 
 /** A row body that passes the claim template; `spec` and `marker` are what the lint wiring reads. `null` leaves either out. */
-function body({ region = `agent-org:src/row-file.ts\nagent-org:${TEST_FILE}`, spec = GOOD as string | null, marker = `Tests-first: ${TEST_FILE}` as string | null } = {}): string {
+function body({ region = `atomaut:src/row-file.ts\natomaut:${TEST_FILE}`, spec = GOOD as string | null, marker = `Tests-first: ${TEST_FILE}` as string | null } = {}): string {
   // The marker is ABOVE the Region: below it, it would be inside the Region section and its path read as a bare Region entry.
   return [
     marker === null ? "" : `${marker}\n`,
@@ -190,15 +190,15 @@ test("1. MUTATION TARGET: requireBlock is true for a source-file Region with a `
   assert.match(String(noBlock({ marker: "**Spec:** a table" })), missing, "source file + `Spec:`, no block: refused");
   // The twins: each removes exactly one half of the rule.
   assert.equal(noBlock({ marker: null }), null, "a source Region with NO marker is a decomposition or investigation row: exempt by saying nothing");
-  assert.equal(noBlock({ region: "agent-org:docs/notes.md", marker: "Tests-first: src/x.test.ts" }), null, "a Region naming no source file is not a build row");
-  assert.equal(noBlock({ region: `agent-org:${TEST_FILE}` }), null, "a Region of only test files builds no source");
-  assert.equal(noBlock({ region: "agent-org:src/row-file.ts\nagent-org:src/spec-lint.ts" }) !== null, true, "two source files: still a build row (the positive control for the exemptions)");
+  assert.equal(noBlock({ region: "atomaut:docs/notes.md", marker: "Tests-first: src/x.test.ts" }), null, "a Region naming no source file is not a build row");
+  assert.equal(noBlock({ region: `atomaut:${TEST_FILE}` }), null, "a Region of only test files builds no source");
+  assert.equal(noBlock({ region: "atomaut:src/row-file.ts\natomaut:src/spec-lint.ts" }) !== null, true, "two source files: still a build row (the positive control for the exemptions)");
 });
 
 test("1. MUTATION TARGET: a Region prefix with no root on this machine is unchecked (`null`), never a refusal", () => {
   // `specLintDeps({})` has no checkout for any prefix, so every file's existence is `null`: could not tell.
   const unrooted = specLintDeps({});
-  assert.equal(unrooted.fileExists("agent-org:src/never-heard-of-it.ts"), null);
+  assert.equal(unrooted.fileExists("atomaut:src/never-heard-of-it.ts"), null);
   assert.equal(reasonOf(body(), on({ deps: unrooted })), null, "the good spec names files nothing can be asked about, and that is not a finding");
   // The twin: a root that CAN answer, and answers `false`, is a finding. Without it the case above would pass for a lint that checks nothing.
   const rooted = lintDeps({ fileExists: () => false });

@@ -2,7 +2,7 @@
 /**
  * `GET /api/budget` (HEY-143): the host's budget, its pressure state and the jobserver's leases, for the person's session.
  *
- * READ ONLY, AND KEYED like every board route, so a run cannot call it: a run asks the jobserver's socket with `agent-org budget`. The figures are what a person's shell would be given now.
+ * READ ONLY, AND KEYED like every board route, so a run cannot call it: a run asks the jobserver's socket with `atomaut budget`. The figures are what a person's shell would be given now.
  */
 import type { Budget } from "./jobserver/budget.ts";
 import type { Lease } from "./jobserver/ledger.ts";

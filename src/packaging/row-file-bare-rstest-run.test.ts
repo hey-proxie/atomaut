@@ -32,7 +32,7 @@ const KEYED = `agent-org:src/row-claim/template-fields-rule.ts\nagent-org:${FILE
 const BARE_REGION = `packages/lab/src/packaging/x.ts\npackages/lab/src/packaging/x.test.ts\n${FILE}\nscripts/rstest/rstest.config.ts`;
 
 /** Is this the rule's own refusal? Asked of the whole `fileRefusalReason`, so a refusal of another rule is not mistaken for it, nor for its absence. */
-const bare = (reason: string | null) => /runs `rstest run` against agent-org without/.test(String(reason));
+const bare = (reason: string | null) => /runs `rstest run` against atomaut without/.test(String(reason));
 
 const AGENT_ORG_COMMANDS = {
   "cd ~/repos/agent-org": [BARE_REGION, `cd ~/repos/agent-org && npx rstest run ${FILE}`],

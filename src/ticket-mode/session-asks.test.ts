@@ -70,7 +70,7 @@ test("A11-302: the 33 After-merge lines on the board on 2026-10-25 each get a ru
   assert.deepEqual((await everyAsk()).asks, [], "and the session's queue lists none");
 });
 
-const ASK = "On the person's Mac run `agent-org update` and quote its last line; a pass reads 'installed 0.312.0'";
+const ASK = "On the person's Mac run `atomaut update` and quote its last line; a pass reads 'installed 0.312.0'";
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 
 /** A queue whose runs wait as `notes` say, by ticket key, with the pull requests `prs` gives. */

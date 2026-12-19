@@ -1,7 +1,7 @@
 // @ts-check
-// module: the MCP stdio transport of `agent-org mcp` (A11-467) -- newline-delimited JSON-RPC 2.0 on stdin and stdout
+// module: the MCP stdio transport of `atomaut mcp` (A11-467) -- newline-delimited JSON-RPC 2.0 on stdin and stdout
 //
-// HAND-WRITTEN, NO SDK. agent-org ships from a git tag with no registry install step and keeps its runtime dependencies few, and the part of MCP a stdio tool server needs is small: `initialize`, its
+// HAND-WRITTEN, NO SDK. atomaut ships from a git tag with no registry install step and keeps its runtime dependencies few, and the part of MCP a stdio tool server needs is small: `initialize`, its
 // `notifications/initialized`, `ping`, `tools/list` and `tools/call`. One JSON message per line each way (the MCP stdio transport); stdout carries nothing else, so every log line goes to stderr.
 //
 // A TOOL'S REFUSAL IS A RESULT, NOT A PROTOCOL ERROR. MCP keeps protocol errors for a message the server cannot take (an unknown method, an unknown tool); a tool that ran and said no answers

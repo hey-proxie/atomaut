@@ -33,23 +33,23 @@ test("A11-270: a plugin whose checks never finish is one failing row of its own 
   const started = Date.now();
   const health = await readPluginHealth(sourcesOf({ linear: () => NEVER, github: () => [row("app")] }, { limitMs: 200 }));
   assert.ok(Date.now() - started < 1000, "the hung check does not hold the read");
-  assert.deepEqual(checksOfPlugin(health, "linear"), [{ name: "plugin linear", ok: false, detail: "its checks did not finish within 0.2 seconds", fix: "run agent-org doctor to see them" }]);
+  assert.deepEqual(checksOfPlugin(health, "linear"), [{ name: "plugin linear", ok: false, detail: "its checks did not finish within 0.2 seconds", fix: "run atomaut doctor to see them" }]);
   assert.deepEqual(checksOfPlugin(health, "github"), [row("app")]);
 });
 
 test("A11-163: a plugin whose checks throw is still the one failing row it was, beside the rows of the others", async () => {
   const health = await readPluginHealth(sourcesOf({ linear: () => { throw new Error("no keychain"); }, github: () => [row("app")] }));
-  assert.deepEqual(checksOfPlugin(health, "linear"), [{ name: "plugin linear", ok: false, detail: "its checks could not run: no keychain", fix: "update agent-org, or the plugin" }]);
+  assert.deepEqual(checksOfPlugin(health, "linear"), [{ name: "plugin linear", ok: false, detail: "its checks could not run: no keychain", fix: "update atomaut, or the plugin" }]);
   assert.deepEqual(checksOfPlugin(health, "github"), [row("app")]);
 });
 
 test("A11-270: the messaging plugin's checks run within the time limit too, and checks that throw are still the messaging failure, not a row", async () => {
   const state = async () => ({ provider: "slack", enabled: true, settings: {} }) as const;
   const hung = await readPluginHealth(sourcesOf({}, { limitMs: 200, messaging: { state, checks: () => NEVER } }));
-  assert.deepEqual(checksOfPlugin(hung, "slack"), [{ name: "plugin slack", ok: false, detail: "its checks did not finish within 0.2 seconds", fix: "run agent-org doctor to see them" }]);
+  assert.deepEqual(checksOfPlugin(hung, "slack"), [{ name: "plugin slack", ok: false, detail: "its checks did not finish within 0.2 seconds", fix: "run atomaut doctor to see them" }]);
   assert.equal(hung.messagingFailure, null);
   const thrown = await readPluginHealth(sourcesOf({}, { messaging: { state, checks: async () => { throw new Error("project.json is malformed"); } } }));
-  assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key: the project's project.json (`agent-org messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)" });
+  assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key: the project's project.json (`atomaut messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)" });
 });
 
 test("A11-163: without a time limit (doctor), the checks run one after another and to the end, however long they take", async () => {
@@ -82,9 +82,9 @@ test("A11-270: out of this process, messaging checks that throw are the messagin
   const sources = sourcesOf({}, { limitMs: 200 });
   const checkOf = async () => [];
   const thrown = await checkEnabled(sources, { checkOf, messagingOf: async () => { throw new Error("project.json is malformed"); } });
-  assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key: the project's project.json (`agent-org messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)" });
+  assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key: the project's project.json (`atomaut messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)" });
   const hung = await checkEnabled(sources, { checkOf, messagingOf: () => new Promise(() => undefined) });
-  assert.deepEqual(hung.messagingFailure, { why: "its checks did not finish within 0.2 seconds", fix: "run agent-org doctor to see them" });
+  assert.deepEqual(hung.messagingFailure, { why: "its checks did not finish within 0.2 seconds", fix: "run atomaut doctor to see them" });
   const none = await checkEnabled(sources, { checkOf, messagingOf: async () => ({ provider: null, checks: [] }) });
   assert.deepEqual([none.messagingFailure, Object.keys(none.checks).sort()], [null, ["github", "linear", "tailscale"]], "a project with no messaging plugin has no messaging rows");
 });

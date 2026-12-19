@@ -187,7 +187,7 @@ test("the rows say which keys the page changes in place, and for a key it does n
   const view = viewOf({ host: { tickets: { providers: { tracker: { provider: "linear" } } } } });
   const provider = row(view, "tickets.providers.tracker.provider");
   assert.deepEqual([provider.editable, provider.input], [false, null]);
-  assert.match(provider.why ?? "", /Plugins section.s controls, or `agent-org plugin`/, "a provider is changed by the Plugins section or the CLI, which says why");
+  assert.match(provider.why ?? "", /Plugins section.s controls, or `atomaut plugin`/, "a provider is changed by the Plugins section or the CLI, which says why");
   const path = row(view, "tickets.providers.tracker.key.path");
   assert.deepEqual([path.editable, path.why], [true, null], "an editable key has no reason not to be");
   assert.match(row(view, "tickets.providers.tracker.key").why ?? "", /tickets\.providers\.tracker\.key\.path/, "a container says which key changes it");
@@ -204,8 +204,8 @@ test("the choices and the number of workers, which the controls below the sectio
 
 test("an old key that is set shows where its new key is, in place of its value, with the names its segments carry", () => {
   const view = viewOf({ host: { tickets: { linearKey: { keychain: "agent-org-linear" } }, github: { identity: { scheduler: { mode: "github-apps" } } } } });
-  assert.equal(row(view, "tickets.linearKey").alias, "Alias of tickets.providers.tracker.key: run agent-org doctor --fix");
-  assert.equal(row(view, "github.identity.scheduler.mode").alias, "Alias of tickets.providers.codeHost.identity.scheduler.mode: run agent-org doctor --fix");
+  assert.equal(row(view, "tickets.linearKey").alias, "Alias of tickets.providers.tracker.key: run atomaut doctor --fix");
+  assert.equal(row(view, "github.identity.scheduler.mode").alias, "Alias of tickets.providers.codeHost.identity.scheduler.mode: run atomaut doctor --fix");
   assert.equal(row(view, "github.identity.scheduler.mode").editable, false, "an alias is shown, not changed");
 });
 

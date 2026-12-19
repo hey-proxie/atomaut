@@ -107,7 +107,7 @@ const NOT_APPROVAL_ONLY: readonly (readonly [string, World])[] = [
   ["an approval reason and a hold", { log: refusalLog(HOLD_REASON, APPROVAL_REASON) }],
   ["a reason reasonKind does not know", { log: refusalLog(["- SOMETHING NEW THE GUARD LEARNED."]) }],
   ["a head that is not the branch tip", { log: refusalLog(["- GITHUB'S HEAD IS NOT THE BRANCH TIP: recorded b2b2, real tip c3c3."]) }],
-  ["a log with no refusal block", { log: stamped(["Run agent-org merge-guard --ci-gate 5756", "##[error]Process completed with exit code 1."]) }],
+  ["a log with no refusal block", { log: stamped(["Run atomaut merge-guard --ci-gate 5756", "##[error]Process completed with exit code 1."]) }],
   ["a refusal block with no reason", { log: refusalLog() }],
   ["a log that cannot be read", { log: null }],
 ];

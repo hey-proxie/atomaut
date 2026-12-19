@@ -28,7 +28,7 @@ const STATE_4090 = "Waiting-for: ceo's dispatched run https://github.com/a11ign/
 
 const READABLE = [
   "closed #4090", "merged #4090", "closed a11ign/agent-org#410", "labelled needs:chairman #3229", "unlabelled answer:ceo #3490",
-  "published agent-org@latest", "published @a11ign/agent-org@next >= 1.2.3", "agent-org latest = next", "@a11ign/agent-org latest = next",
+  "published agent-org@latest", "published @a11ign/agent-org@next >= 1.2.3", "atomaut latest = next", "@a11ign/agent-org latest = next",
   "tagged v0.85.7", "manual",
 ];
 

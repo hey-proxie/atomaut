@@ -68,28 +68,28 @@ test("A11-257: a needs-human outcome that names no item, or one that is not on t
 
 test("A11-275: a worker that stops needs-human on an ask only the person's session can do is refused, and told to declare a `session` wait", () => {
   const dir = tmpDir("ticket-hook-escalation-");
-  write(dir, { kind: "needs-human", reason: "run `agent-org update` on the Mac and quote its last line" });
+  write(dir, { kind: "needs-human", reason: "run `atomaut update` on the Mac and quote its last line" });
   const refused = stopVerdict(dir);
   assert.equal(refused.code, 2, "an ask for the session names no item of the list, so it is no stop");
   const said = refused.say.join("\n");
   assert.ok(said.includes("\"waitingOn\": [ { \"session\": \"<the exact command, where it runs, and what a pass looks like>\", \"escalation\": \"<id>\" } ]"), "the refusal carries the shape of the wait it should declare");
   assert.ok(said.includes("`POST /api/session-asks/<KEY>/answer`"));
-  write(dir, { kind: "working", reason: "needs the Mac", waitingOn: [{ session: "run `agent-org update` on the Mac and quote its last line", escalation: "access" }], until: "2099-01-01T00:00:00Z" });
+  write(dir, { kind: "working", reason: "needs the Mac", waitingOn: [{ session: "run `atomaut update` on the Mac and quote its last line", escalation: "access" }], until: "2099-01-01T00:00:00Z" });
   assert.equal(stopVerdict(dir).code, 0, "the declared wait is the stop it is allowed");
 });
 
 const sessionWait = (wait: object): object => ({ kind: "working", reason: "waiting on the maintainer", waitingOn: [wait], until: "2099-01-01T00:00:00Z" });
 
 test("A11-460: a working outcome that waits on a person's session without naming an item of the list is refused, as a needs-human is", () => {
-  // The A11-444 shape: the plan held a step for "the maintainer confirms that doctor shows all three guards retired", and the worker waited on the session though `agent-org doctor` prints it.
+  // The A11-444 shape: the plan held a step for "the maintainer confirms that doctor shows all three guards retired", and the worker waited on the session though `atomaut doctor` prints it.
   const dir = tmpDir("ticket-hook-escalation-");
-  const doctor = "run `agent-org doctor` on the agents host and confirm all three guards are retired";
+  const doctor = "run `atomaut doctor` on the agents host and confirm all three guards are retired";
   write(dir, sessionWait({ session: doctor }));
   const refused = stopVerdict(dir);
   assert.equal(refused.code, 2, "a session wait that names no item of the list is refused");
   const said = refused.say.join("\n");
   assert.match(said, /is a working outcome that waits on the person's session without naming an item of the escalation list/);
-  assert.ok(said.includes("run `agent-org doctor` on the agents host") && said.includes("names no item"), "it quotes the ask and says the item is missing");
+  assert.ok(said.includes("run `atomaut doctor` on the agents host") && said.includes("names no item"), "it quotes the ask and says the item is missing");
   assert.ok(said.includes("A fact that a command on the host can read"), "it tells the worker to run the command itself and quote the output");
   write(dir, sessionWait({ session: doctor, escalation: "silly" }));
   assert.match(stopVerdict(dir).say.join("\n"), /names "silly", which is not an item/);

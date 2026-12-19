@@ -106,7 +106,7 @@ test("a listener that hears only silence, and is still running, fails the doctor
   const [row] = (await doctorChecks({}, deps({ listener: stateFile("silent", process.pid) }).deps)).filter(({ name }) => name === "voice listener microphone");
   assert.equal(row.ok, false);
   assert.equal(row.detail, `the listener (${LISTENER}) hears only digital silence: macOS has not granted it the microphone, or its input device sends no sound`);
-  assert.equal(row.fix, `System Settings › Privacy & Security › Microphone: turn on node (${LISTENER}). If it is not listed, run \`agent-org stop listener; agent-org start listener\` with the Mac unlocked and allow the prompt`);
+  assert.equal(row.fix, `System Settings › Privacy & Security › Microphone: turn on node (${LISTENER}). If it is not listed, run \`atomaut stop listener; atomaut start listener\` with the Mac unlocked and allow the prompt`);
 });
 
 test("a listener that hears passes, one that heard only silence and is gone passes with that said, and none yet passes", async () => {

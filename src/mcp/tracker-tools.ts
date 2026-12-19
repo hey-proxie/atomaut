@@ -2,7 +2,7 @@
 // module: the MCP server's tracker tools (A11-476): file_ticket, comment, set_state, link and unlink (A11-507)
 //
 // EACH WRITE IS THE BOARD'S TRACKER ADAPTER'S, NEVER A TRACKER CLIENT OF THE SERVER'S. A tool sends its write to the board's `/api/tracker/` route (`tracker-write-route.ts`), which writes through the enabled tracker's
-// source: agent-org is tracker-agnostic, and this server holds no tracker key. A refusal is the route's own sentence, unchanged.
+// source: atomaut is tracker-agnostic, and this server holds no tracker key. A refusal is the route's own sentence, unchanged.
 //
 // EACH NEEDS `confirm: true`, refused here with the sentence every action tool uses (`confirmRefusal`), and checked again by the route. `set_state`, `link` and `unlink` take the person's `reason`, which the route records in the
 // ticket's Decisions before it acts; `file_ticket` puts its entry in the new ticket's own description. Every answer is one line.
@@ -53,7 +53,7 @@ export function trackerTools(deps: TrackerToolDeps): Tool[] {
     actionTool({ name: "file_ticket", title: "File a ticket", annotations: WRITES_TRACKER,
       inputSchema: objectSchema({ title: { type: "string", description: "the ticket's title, one line of at most 200 characters" }, description: { type: "string", description: "the ticket's description, in markdown" },
         priority: { type: "string", enum: [...PRIORITIES], description: "the ticket's priority; none when left out" }, parent: { ...KEY_SCHEMA, description: "the key of the ticket this one is part of, such as A11-475" },
-        repo: { type: "string", description: "the clone key of the repository the ticket is for, such as agent-org: give it when you know it, so a ticket for a repository that moved is not filed on this board" },
+        repo: { type: "string", description: "the clone key of the repository the ticket is for, such as atomaut: give it when you know it, so a ticket for a repository that moved is not filed on this board" },
         who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["title", "description", "confirm"]),
       description: "File a ticket in the tracker through the board's tracker adapter, in the parent's team (else tickets.pick's team, else the workspace's only one), with the instance's ticket label "
         + "(tickets.providers.tracker.ticketLabel) and a Decisions entry saying it was filed here. Refused, filing nothing, when that label is unset or the team lacks it. When repo names a clone whose repository moved, it is filed on the "

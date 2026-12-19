@@ -39,7 +39,7 @@ test("the herdr unit runs `herdr --session <s> server` with the instance's envir
 test("the herdr unit is refused, naming the fix, when herdr is not on PATH", () => {
   const { services, files } = setup();
   files.delete("/opt/bin/herdr");
-  assert.throws(() => unitFor("herdr", services), (error: Error) => error.message === "the herdr service runs `herdr`, and this machine has none on PATH. Run `agent-org onboard`, which installs herdr 0.9.3, then start the herdr service again.");
+  assert.throws(() => unitFor("herdr", services), (error: Error) => error.message === "the herdr service runs `herdr`, and this machine has none on PATH. Run `atomaut onboard`, which installs herdr 0.9.3, then start the herdr service again.");
 });
 
 test("the instance and the terminal Want= and start After= herdr, and no unit names it in Requires=, BindsTo= or PartOf=", () => {
@@ -210,7 +210,7 @@ test("start herdr refuses while a server runs outside the unit, saying how many 
   const { deps, calls } = mover({ kind: "instance", where: "/app.slice/agent-org-instance.service" }, { live: 2 });
   await assert.rejects(() => startHerdr({ move: false }, deps), (err: Error) => err instanceof ServiceRefusal
     && /runs outside agent-org-herdr\.service \(\/app\.slice\/agent-org-instance\.service\), and moving it ends every pane and agent in it: 2 runs are live/.test(err.message)
-    && err.message.includes("agent-org start herdr --move"));
+    && err.message.includes("atomaut start herdr --move"));
   assert.deepEqual(calls, []);
   const queueless = mover({ kind: "elsewhere", where: "/x.scope" }, { live: null });
   await assert.rejects(() => startHerdr({ move: false }, queueless.deps), /the queue cannot be read, so how many runs are live is not known/);
@@ -251,7 +251,7 @@ test("the start command takes --move for herdr only, and a start of herdr says s
   assert.equal(await main(["start", "herdr", "--move"], deps.services, io, deps), 0);
   assert.ok(out.at(-1)?.startsWith("moved herdr into its service"), "--move ends on its own result line");
   assert.equal(await main(["start", "ui", "--move"], deps.services, io, deps), 2);
-  assert.ok(out.some((line) => line.includes("--move is for `agent-org start herdr`")));
+  assert.ok(out.some((line) => line.includes("--move is for `atomaut start herdr`")));
 });
 
 test("stopping herdr says it ends every pane and agent, and stopping the instance says nothing of the kind", async () => {
@@ -262,7 +262,7 @@ test("stopping herdr says it ends every pane and agent, and stopping the instanc
   files.set(unitFor("instance", services).path, "registered");
   assert.equal(await main(["stop", "herdr"], services, io), 0);
   assert.ok(calls.some((call) => call.endsWith("disable --now agent-org-herdr.service")));
-  assert.match(out.at(-1) ?? "", /^stopped the herdr service; every pane and agent it held ended; it will not start at login until `agent-org start herdr`$/);
+  assert.match(out.at(-1) ?? "", /^stopped the herdr service; every pane and agent it held ended; it will not start at login until `atomaut start herdr`$/);
   assert.equal(await main(["stop", "instance"], services, io), 0);
   assert.doesNotMatch(out.at(-1) ?? "", /every pane/);
 });

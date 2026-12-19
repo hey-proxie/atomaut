@@ -1,14 +1,14 @@
 // @ts-check
-// command: command:check -- check that the `agent-org` your shell runs is the installed tool, and with `--fix` replace what is not (an alias, a function or a file on PATH) with the installed shim, keeping a backup of the file
+// command: command:check -- check that the `atomaut` your shell runs is the installed tool, and with `--fix` replace what is not (an alias, a function or a file on PATH) with the installed shim, keeping a backup of the file
 //
-// `install.sh` and `onboard` run this at the end of every install (A11-285): the install does not report success while the person's `agent-org` would run another copy. It is the same reading and
-// judgement as doctor's `agent-org command` row (`shell-command.ts`) and the same fix (`shell-command-fix.ts`). Exit 0 when the row is ok (or only a warning), 1 when it is not, 2 for a refused argument.
+// `install.sh` and `onboard` run this at the end of every install (A11-285): the install does not report success while the person's `atomaut` would run another copy. It is the same reading and
+// judgement as doctor's `atomaut command` row (`shell-command.ts`) and the same fix (`shell-command-fix.ts`). Exit 0 when the row is ok (or only a warning), 1 when it is not, 2 for a refused argument.
 //
-//   agent-org command:check              read and judge, change nothing
-//   agent-org command:check --fix        replace what is wrong, then read again
-//   agent-org command:check --fix --ask   ask first on /dev/tty; with no terminal to ask on, replace without asking and say so
+//   atomaut command:check              read and judge, change nothing
+//   atomaut command:check --fix        replace what is wrong, then read again
+//   atomaut command:check --fix --ask   ask first on /dev/tty; with no terminal to ask on, replace without asking and say so
 //
-// The fix is meant to be run as `node <tool>/current/src/bin.ts command:check --fix`: the `agent-org` a person types may be the very thing that is wrong.
+// The fix is meant to be run as `node <tool>/current/src/bin.ts command:check --fix`: the `atomaut` a person types may be the very thing that is wrong.
 import { closeSync, openSync, readSync, realpathSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";

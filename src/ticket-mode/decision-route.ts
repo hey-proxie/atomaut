@@ -1,7 +1,7 @@
 // @ts-check
 // module: a person's decision written into a ticket's Decisions with no run waiting on one (A11-467) -- `POST /api/queue/<KEY>/decision`
 //
-// THE TICKET RECORDS THE DECISION FIRST. `agent-org mcp`'s `add_decision` sends a decision here, and the board appends it to the ticket's Decisions through its tracker source, as `## Decisions (<who>, <date>)` with one
+// THE TICKET RECORDS THE DECISION FIRST. `atomaut mcp`'s `add_decision` sends a decision here, and the board appends it to the ticket's Decisions through its tracker source, as `## Decisions (<who>, <date>)` with one
 // `**Decision:**` bullet (`withDecision`), the form `decisionsOf` reads for reviewers, planners and workers. Unlike the answer route it needs no run on the board: a run whose ticket gains a decision while its pull requests
 // are open is started on a round that answers it by the board's own sweep (A11-305), so nothing here touches the queue.
 //

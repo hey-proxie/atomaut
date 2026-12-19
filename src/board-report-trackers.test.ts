@@ -52,7 +52,7 @@ const MINIMAL_FACTS = {
 
 /** The home tracker's open row #7, as `facts()` hands it to `render`; the Blockers table is where the home rows are printed by title. */
 const homeSeven = { number: 7, title: "home seven", url: "https://github.com/a11ign/a11ign/issues/7", labelNames: ["ready"], state: "OPEN" };
-const render = (d: any) => report.render(d, new Date(NOW), () => "agent-org vTEST");
+const render = (d: any) => report.render(d, new Date(NOW), () => "atomaut vTEST");
 
 /** @param {any[]} otherTrackers @param {any[]} [ready] */
 const edition = (otherTrackers: any[], ready: any[] = []) => render({ ...MINIMAL_FACTS, open: ready, ready, blockers: ready, otherTrackers });

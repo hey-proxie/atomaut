@@ -17,7 +17,7 @@ import { parseTicketSettings } from "./settings.ts";
 import type { Ticket } from "./source.ts";
 
 const KEY = "a".repeat(48);
-const ASK = "On the person's Mac run `agent-org update` and quote its last line; a pass reads 'installed 0.312.0'";
+const ASK = "On the person's Mac run `atomaut update` and quote its last line; a pass reads 'installed 0.312.0'";
 const AT = 5_000;
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 

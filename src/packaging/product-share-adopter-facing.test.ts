@@ -94,7 +94,7 @@ test("a start on a tooling row is RECORDED as org, so it no longer counts toward
 });
 
 test("the share and #4378's milestone rule agree on every entry, because the share's `productRegionsOf` is the only place that reads the key", () => {
-  const entries = [...TOOLING_ENTRIES, "packages/judge/src/score.ts", "documents:src/parse.ts", "agent-org:src/work-gate.ts", "docs/x.md"];
+  const entries = [...TOOLING_ENTRIES, "packages/judge/src/score.ts", "documents:src/parse.ts", "atomaut:src/work-gate.ts", "docs/x.md"];
   for (const declaration of [DECLARED, UNDECLARED]) {
     for (const entry of entries) {
       const share = rowKind([entry], productRegionsOf(declaration)).kind === "product";

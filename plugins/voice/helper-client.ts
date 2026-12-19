@@ -20,7 +20,7 @@ export type { PlayEnd } from "./helper-socket.ts";
 export const HELPER_PROTOCOL_VERSION = 3;
 export const HELPER_APP = "VoiceHelper.app";
 export const HELPER_SOCKET = "helper.sock";
-/** Where `helper/build.sh` installs the app for the user whose home is `home`: a path that does not change with an agent-org update. */
+/** Where `helper/build.sh` installs the app for the user whose home is `home`: a path that does not change with an atomaut update. */
 export const helperAppAt = (home: string): string => join(home, "Library", "Application Support", "agent-org", HELPER_APP);
 /** Where the helper of the plugin whose state folder is `stateDir` listens. */
 export const helperSocketAt = (stateDir: string): string => join(stateDir, "voice", HELPER_SOCKET);

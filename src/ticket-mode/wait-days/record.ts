@@ -1,7 +1,7 @@
 /**
  * The day record of queued waits (HEY-33): for each UTC day the board ran a pass, the waits it saw that day. PURE.
  *
- * `Entry.waitSince` holds only the wait a queued run is in now, so once a wait ends nothing else says it happened. `file.ts` keeps this record in `wait-days.json`, and `agent-org doctor` reads the week from it.
+ * `Entry.waitSince` holds only the wait a queued run is in now, so once a wait ends nothing else says it happened. `file.ts` keeps this record in `wait-days.json`, and `atomaut doctor` reads the week from it.
  */
 import { LONG_WAIT_MS, waitTarget, type WaitTarget } from "../board-view/long-waits.ts";
 import { claimOf, isLive, pathsOverlap, type Claim } from "../board-view/overlap-hold.ts";

@@ -64,7 +64,7 @@ test("A11-201: attention is 0 when every plugin is whole, and counts a Claude pl
   assert.equal((await mismatch.api.read()).attention, 1);
 });
 
-test("A11-201: attention counts an agent-org plugin whose doctor check fails together with the Claude plugins, from the one read", async () => {
+test("A11-201: attention counts an atomaut plugin whose doctor check fails together with the Claude plugins, from the one read", async () => {
   const linear = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
   const failing = { plugin: linear, module: { doctorChecks: () => [{ name: "token", ok: false, detail: "no token", fix: "set one" }] } as unknown as PluginModule };
   const { api, write } = apiOver({}, { record: USER_INSTALL, manifest: declared() }, { load: async () => ({ loaded: [], unbuilt: [failing], refusals: [] }) });
@@ -224,7 +224,7 @@ test("A11-270: checks that never finish are one failing row after the time limit
   assert.equal((await api.read()).checkedAt, null);
   await api.check();
   const answer = await api.read();
-  assert.deepEqual(linearChecks(answer), [{ name: "plugin linear", ok: false, detail: "its checks did not finish within 0.1 seconds", fix: "run agent-org doctor to see them" }]);
+  assert.deepEqual(linearChecks(answer), [{ name: "plugin linear", ok: false, detail: "its checks did not finish within 0.1 seconds", fix: "run atomaut doctor to see them" }]);
   assert.notEqual(answer.checkedAt, null);
 });
 

@@ -496,7 +496,7 @@ test("CONTROL: the first tracker's claim that throws leaves what it made for `de
 /** A row the way the template writes one: prose, a fenced Region, an Acceptance command, and sections the hash must never read. */
 const SCOPED = [
   "## What it is", "", "Prose the hash does not read.", "",
-  "## Region", "", "```", "agent-org:src/row-claim.ts", "agent-org:src/row-claim.test.ts", "```", "",
+  "## Region", "", "```", "atomaut:src/row-claim.ts", "atomaut:src/row-claim.test.ts", "```", "",
   "## Acceptance", "", "```bash", "npx rstest run src/row-claim.test.ts", "```", "",
   "## Done-when", "", "1. merged", "",
   "## Open-check", "", "```", "true", "```", "",
@@ -517,7 +517,7 @@ test("`scopeHash`: the same two sections give the same hash, however the whitesp
 
 test("`scopeHash`: a Region that gained a path is a different hash, and so is an Acceptance that changed", () => {
   const hash = scopeHash(SCOPED);
-  const widened = withReplaced("agent-org:src/row-claim.test.ts\n", "agent-org:src/row-claim.test.ts\nagent-org:src/work-gate.ts\n");
+  const widened = withReplaced("atomaut:src/row-claim.test.ts\n", "atomaut:src/row-claim.test.ts\natomaut:src/work-gate.ts\n");
   assert.notEqual(scopeHash(widened), hash, "a path added to the Region");
   assert.notEqual(scopeHash(withReplaced("npx rstest run src/row-claim.test.ts", "npx rstest run src/row-claim.test.ts src/work-gate.test.ts")), hash, "an Acceptance that changed");
   assert.notEqual(scopeHash(withReplaced("```bash\nnpx", "```bash\ncd /home/agent/repos/agent-org && npx")), hash, "an Acceptance that gained a command prefix");
@@ -532,8 +532,8 @@ test("`scopeHash`: prose outside the two sections is not scope -- the same hash"
 });
 
 test("`scopeHash`: a NARROWING is a different hash too -- it reports the change and does not say which way it went", () => {
-  const widened = withReplaced("agent-org:src/row-claim.test.ts\n", "agent-org:src/row-claim.test.ts\nagent-org:src/work-gate.ts\n");
-  const narrowed = withReplaced("agent-org:src/row-claim.test.ts\n", "");
+  const widened = withReplaced("atomaut:src/row-claim.test.ts\n", "atomaut:src/row-claim.test.ts\natomaut:src/work-gate.ts\n");
+  const narrowed = withReplaced("atomaut:src/row-claim.test.ts\n", "");
   assert.notEqual(scopeHash(narrowed), scopeHash(SCOPED), "a path taken out of the Region");
   assert.notEqual(scopeHash(narrowed), scopeHash(widened), "and the two directions are not one hash");
 });

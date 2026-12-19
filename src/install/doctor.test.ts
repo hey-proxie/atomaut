@@ -143,7 +143,7 @@ const OLD_HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { 
 test("A11-144: a host file that still reads an old key fails one row per key, each naming its place and `doctor --fix`, and the rest stays as it was", async () => {
   const checks = byName(await diagnose(deps({ readFile: () => OLD_HOST })));
   assert.deepEqual(checks["alias tickets.linearKey"], {
-    name: "alias tickets.linearKey", ok: false, detail: "tickets.linearKey is read as an alias; its place is tickets.providers.tracker.key", fix: "agent-org doctor --fix",
+    name: "alias tickets.linearKey", ok: false, detail: "tickets.linearKey is read as an alias; its place is tickets.providers.tracker.key", fix: "atomaut doctor --fix",
   });
   assert.match(checks["alias tickets.port"].detail, /its place is tickets\.providers\.exposure\.port$/);
   assert.match(checks["alias tickets.terminal"].detail, /its place is tickets\.providers\.exposure\.terminal$/);
@@ -171,7 +171,7 @@ test("A11-145: doctor checks Codex under the atomic reviewer: on the path, and l
   assert.equal(missing["reviewer (atomic)"].ok, false);
   const notIn = byName(await diagnose(deps({ readFile: () => atomic, exec: execOf({ codexStatus: 1 }) })));
   assert.equal(notIn.codex.detail, "Codex is not logged in");
-  assert.equal(notIn.codex.fix, "run `codex login`, then `agent-org doctor` again");
+  assert.equal(notIn.codex.fix, "run `codex login`, then `atomaut doctor` again");
   const asked: string[] = [];
   const base = execOf();
   const none = byName(await diagnose(deps({ exec: (file, args, options) => { if (file === "codex" || file === "which") asked.push(file); return base(file, args, options); } })));
@@ -210,7 +210,7 @@ test("A11-144: a provider row fails when a check it summarises fails, with that 
 test("doctor passes every check on a working install, and never prints the key", async () => {
   const checks = await diagnose(deps());
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [
-    ["node", true], ["pnpm", true], ["launcher", true], ["agent-org command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
+    ["node", true], ["pnpm", true], ["launcher", true], ["atomaut command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
     ["instance answering", true], ["live-run hour", true], ["update readings", true], ["draw-report hour", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
     ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["tracker states", true], ["ticket label", true], ["dependency epic", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
     ["publisher (none)", true], ["reviewer (none)", true], ["local ports", true], ["local terminal", true], ["exposure (local)", true], ["messaging (none)", true], ["pairing", true],
@@ -231,8 +231,8 @@ test("HEY-120: doctor has a `claude login` row and a `claude token` row, each a 
 test("doctor's pairing check says how to pair a new device for the board and for the terminal, and always passes", async () => {
   const pairing = byName(await diagnose(deps({ which: () => null, serviceState: () => "not-registered" }))).pairing;
   assert.equal(pairing.ok, true);
-  assert.match(pairing.detail, /agent-org ticket:pair`/);
-  assert.match(pairing.detail, /agent-org ticket:pair --terminal`/);
+  assert.match(pairing.detail, /atomaut ticket:pair`/);
+  assert.match(pairing.detail, /atomaut ticket:pair --terminal`/);
 });
 
 test("doctor reports a missing Node, and one older than 24, as failures with the fix", async () => {
@@ -250,10 +250,10 @@ test("doctor names the fix for a missing launcher, herdr, host file and service"
   })));
   assert.match(checks.launcher.fix ?? "", /export PATH="\$HOME\/\.local\/bin:\$PATH"/);
   assert.equal(checks.herdr.ok, false);
-  assert.match(checks["host file"].fix ?? "", /agent-org onboard/);
+  assert.match(checks["host file"].fix ?? "", /atomaut onboard/);
   assert.equal(checks["tracker key"], undefined, "a host file that does not read names no tracker, so no tracker plugin's check runs: the host file's row is the failure");
-  assert.equal(checks["instance service"].fix, "run `agent-org start instance`");
-  assert.equal(checks["ui service"].fix, "run `agent-org start ui`");
+  assert.equal(checks["instance service"].fix, "run `atomaut start instance`");
+  assert.equal(checks["ui service"].fix, "run `atomaut start ui`");
   assert.equal(checks["instance answering"].ok, false);
 });
 
@@ -310,7 +310,7 @@ test("doctor asks each service's state by its own name, and a running instance a
 test("a stopped ui does not hide behind a running instance, and a ui started by hand still answers", async () => {
   const checks = byName(await diagnose(deps({ serviceState: (name) => (name === "instance" ? "running" : "not-registered") })));
   assert.equal(checks["ui service"].ok, false);
-  assert.equal(checks["ui service"].fix, "stop the one started by hand, then run `agent-org start ui`, so it starts at login and restarts after a crash");
+  assert.equal(checks["ui service"].fix, "stop the one started by hand, then run `atomaut start ui`, so it starts at login and restarts after a crash");
   assert.equal(checks["ui answering"].ok, true, "it answers on its port, started by hand, and saying nothing answers would be false");
 });
 
@@ -325,7 +325,7 @@ test("a service neither registered nor answering is told to start, and its port 
   const asked: number[] = [];
   const checks = byName(await diagnose(deps({ serviceState: () => "not-registered", answers: async (port) => { asked.push(port); return false; } })));
   assert.deepEqual(asked, [4800, 4801]);
-  assert.equal(checks["instance service"].fix, "run `agent-org start instance`");
+  assert.equal(checks["instance service"].fix, "run `atomaut start instance`");
   assert.equal(checks["instance answering"].ok, false);
   assert.match(checks["instance answering"].detail, /nothing answers on http:\/\/127\.0\.0\.1:4800/);
 });
@@ -349,7 +349,7 @@ test("doctor reports a unit systemd loads as bad-setting, with the line it refus
   const checks = byName(await diagnose(deps({ unitProblem: (name) => (name === "instance" ? reason : null), serviceState: () => "stopped" })));
   assert.equal(checks["instance service"].ok, false);
   assert.equal(checks["instance service"].detail, reason);
-  assert.equal(checks["instance service"].fix, "run `agent-org start instance`, which writes the unit again");
+  assert.equal(checks["instance service"].fix, "run `atomaut start instance`, which writes the unit again");
   assert.equal(checks["ui service"].ok, true);
 });
 
@@ -360,9 +360,9 @@ test("doctor fails a missing tickets.terminal, a terminal not registered, and on
     readFile: () => host, healthy: async () => false, serviceState: (name) => (name === "terminal" ? "not-registered" : "running"),
   })));
   assert.equal(checks["terminal address"].ok, false);
-  assert.match(checks["terminal address"].fix ?? "", /agent-org onboard/);
+  assert.match(checks["terminal address"].fix ?? "", /atomaut onboard/);
   assert.equal(checks["terminal service"].ok, false);
-  assert.match(checks["terminal service"].fix ?? "", /^run `agent-org start terminal`; if it refuses, run `agent-org onboard`/);
+  assert.match(checks["terminal service"].fix ?? "", /^run `atomaut start terminal`; if it refuses, run `atomaut onboard`/);
   assert.equal(checks["terminal answering"].ok, false);
   assert.match(checks["terminal answering"].detail, /http:\/\/127\.0\.0\.1:7318\/api\/health/);
 });
@@ -384,7 +384,7 @@ test("doctor checks claude mcp list shows linear connected", async () => {
   assert.equal(byName(await diagnose(deps()))["linear mcp"].ok, true);
   const absent = byName(await diagnose(deps({ exec: execOf({ mcp: "bookctx: http://x - ✔ Connected\n" }) })))["linear mcp"];
   assert.equal(absent.ok, false);
-  assert.match(absent.fix ?? "", /agent-org onboard/);
+  assert.match(absent.fix ?? "", /atomaut onboard/);
   const failing = byName(await diagnose(deps({ exec: execOf({ mcp: "linear: https://mcp.linear.app/mcp (HTTP) - ✘ Failed to connect\n" }) })))["linear mcp"];
   assert.equal(failing.ok, false);
   assert.equal(byName(await diagnose(deps({ exec: execOf({ mcp: null }) })))["linear mcp"].ok, false);
@@ -449,7 +449,7 @@ test("A11-90: doctor fails an update status file it cannot read or parse, rather
   const unreadable = await lagOf({ updateStatus: () => ({ kind: "unreadable", why: "EACCES: permission denied" }) });
   assert.equal(unreadable.ok, false);
   assert.equal(unreadable.detail, "the update status file cannot be read: EACCES: permission denied");
-  assert.equal(unreadable.fix, "run `agent-org update`, which writes the file again, or check its permissions");
+  assert.equal(unreadable.fix, "run `atomaut update`, which writes the file again, or check its permissions");
   const corrupt = await lagOf({ updateStatus: () => ({ kind: "unreadable", why: "it is not valid JSON" }) });
   assert.equal(corrupt.ok, false);
   assert.match(corrupt.detail, /it is not valid JSON$/);
@@ -469,7 +469,7 @@ test("A11-169: doctor fails an install behind for longer than tickets.updateMaxD
   const late = await lagOf({ updateStatus: () => present({ latestSince: new Date(NOW - 3 * HOUR - 60e3).toISOString() }) });
   assert.equal(late.ok, false);
   assert.match(late.detail, /; the update that runs every ten minutes should have moved it by now$/);
-  assert.equal(late.fix, "run `agent-org update`, then check `agent-org status auto-update`");
+  assert.equal(late.fix, "run `atomaut update`, then check `atomaut status auto-update`");
   const draining = await lagOf({ updateStatus: () => present({ latestSince: new Date(NOW - 5 * HOUR).toISOString() }),
     drain: () => ({ kind: "draining", record: { target: "v0.248.0", since: "2026-10-18T07:00:00.000Z", deadline: "2026-10-18T09:00:00.000Z", stopped: [] } }) });
   assert.equal(draining.ok, true, "a breaking update waiting on live runs is not a timer that is not moving it");
@@ -485,7 +485,7 @@ test("A11-90: doctor passes an install at the newest release, one no update has 
   assert.equal(detached.detail, "installed at 3846c6e, which is not a release");
 });
 
-const MOVE = "run `agent-org start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
+const MOVE = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
 const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)))["herdr scope"];
 
 test("A11-169: herdr scope passes for a server in agent-org-herdr.service, and fails inside the instance's cgroup and in the old transient scope, each with the --move command", async () => {
@@ -510,9 +510,9 @@ test("A11-169: with no herdr server running, herdr scope passes while the herdr 
   assert.equal(none.ok, true);
   const unregistered = byName(await diagnose(deps({ herdrPlace: () => ({ kind: "none" }), serviceState: (name) => (name === "herdr" ? "not-registered" : "running") })));
   assert.equal(unregistered["herdr scope"].ok, false);
-  assert.equal(unregistered["herdr scope"].fix, "run `agent-org start herdr`");
+  assert.equal(unregistered["herdr scope"].fix, "run `atomaut start herdr`");
   assert.equal(unregistered["herdr service"].ok, false);
-  assert.equal(unregistered["herdr service"].fix, "run `agent-org start herdr`");
+  assert.equal(unregistered["herdr service"].fix, "run `atomaut start herdr`");
 });
 
 test("A11-90: the herdr scope check is asked only when the instance is registered", async () => {
@@ -524,7 +524,7 @@ test("doctor reports the auto-update service as registered or not", async () => 
   assert.match(byName(await diagnose(deps()))["auto-update service"].detail, /every ten minutes/);
   const off = byName(await diagnose(deps({ serviceState: (name) => (name === "auto-update" ? "not-registered" : "running") })))["auto-update service"];
   assert.equal(off.ok, false);
-  assert.equal(off.fix, "run `agent-org start auto-update`");
+  assert.equal(off.fix, "run `atomaut start auto-update`");
 });
 
 const SERVED_HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { port: 4800, uiPort: 4801, linearKey: { keychain: "agent-org-linear" }, terminal: TERMINAL, serve: "tailscale" } });
@@ -558,9 +558,9 @@ test("with the exposure on the tailnet, doctor checks each served port's entry, 
 test("a served port with no entry, another entry, or Funnel on it fails with its fix, and the exposure's row fails with the first", async () => {
   const none = byName(await diagnose(tailnetDeps(freshState())));
   assert.equal(none["ui tailnet entry"].ok, false);
-  assert.equal(none["ui tailnet entry"].fix, "run `agent-org start ui`");
+  assert.equal(none["ui tailnet entry"].fix, "run `atomaut start ui`");
   assert.equal(none["exposure (tailscale)"].ok, false);
-  assert.equal(none["exposure (tailscale)"].fix, "run `agent-org start ui`");
+  assert.equal(none["exposure (tailscale)"].fix, "run `atomaut start ui`");
   const open = servingHere();
   open.funnel[`${NAME}:9443`] = true;
   const funnel = byName(await diagnose(tailnetDeps(open)));
@@ -606,7 +606,7 @@ test("doctor fails the tailnet serve check on a serve config it cannot read, and
 test("A11-162: a loopback exposure that does not answer fails its ports row, and the exposure's row says which service to start", async () => {
   const { "local ports": ports, "exposure (local)": exposure } = byName(await diagnose(deps({ probe: async ({ port }) => (port === 4800 ? 200 : null) })));
   assert.deepEqual([ports.ok, ports.detail], [false, "nothing answers on 127.0.0.1 for the ui (port 4801)"]);
-  assert.deepEqual([exposure.ok, exposure.fix], [false, "run `agent-org start ui`"]);
+  assert.deepEqual([exposure.ok, exposure.fix], [false, "run `atomaut start ui`"]);
 });
 
 // A11-84, A11-160: the installed `gh` wrapper and each declared role's mint are the GitHub plugin's rows (`plugins/github/identity-checks.test.ts` holds the rows themselves); what doctor owns is handing the plugin the host's place.
@@ -621,7 +621,7 @@ test("doctor hands the code host plugin the host's place, and its wrapper rows a
   const wrapper = checks.find((check) => check.name === "gh wrapper");
   assert.equal(wrapper?.ok, false);
   assert.equal(wrapper?.detail, `there is no gh wrapper at ${wrapperPath}`, "the plugin asked for the place's bin directory");
-  assert.match(wrapper?.fix ?? "", /agent-org host:install/);
+  assert.match(wrapper?.fix ?? "", /atomaut host:install/);
   assert.equal(wrapper?.section?.startsWith("code host: github"), true, "the row is under the plugin's header, and no longer a machine row of its own");
   assert.equal(checks.find((check) => check.name === "wrapper roles")?.ok, true, "no role is declared as an App, and no wrapper is installed");
 });
@@ -672,7 +672,7 @@ test("A11-94: doctor says whether the ticket writer is configured, and fails one
   assert.deepEqual([quick.ok, quick.detail], [true, "yes: New ticket is shown, and Grill is off until tickets.terminal is named; its skill is not checked against a plugin's contract"]);
   const cannot = await read({ readFile: (path) => (path.endsWith("host.json") ? hostWith({ writer, connectors: ["^mcp__claude_ai_Linear__save_"] }) : HOST) });
   assert.equal(cannot.ok, false, "no connector reads a ticket");
-  assert.match(cannot.fix ?? "", /agent-org onboard/);
+  assert.match(cannot.fix ?? "", /atomaut onboard/);
 });
 
 // A11-139: the writer's skill is checked against the contract of the plugin that provides it, never against the words of its instruction.
@@ -757,7 +757,7 @@ test("A11-160: a host file the reader refuses still shows the code host's rows, 
 test("A11-160: a failing plugin row fails the code host's row, which says what the plugin found and its fix", async () => {
   const missing = byName(await diagnose(deps({ readFile: () => WORKERS_HOST, exec: execOf({ gh: ghFake("gh dash  dlvhdr/gh-dash  v4.0.0\n") }) })));
   const host = missing["code host (github)"];
-  assert.deepEqual([missing["gh stack"].ok, missing["gh stack"].fix], [false, "GH_CONFIG_DIR=/home/agent/workers/gh gh extension install github/gh-stack, or run `agent-org onboard`"]);
+  assert.deepEqual([missing["gh stack"].ok, missing["gh stack"].fix], [false, "GH_CONFIG_DIR=/home/agent/workers/gh gh extension install github/gh-stack, or run `atomaut onboard`"]);
   assert.equal(host.ok, false);
   assert.match(host.detail, /`gh stack` is not installed, so a worker cannot link a stacked pull request/);
   assert.equal(host.fix, missing["gh stack"].fix);
@@ -923,7 +923,7 @@ test("A11-169: doctor says a breaking update that is draining, and fails a drain
   assert.equal(byName(await diagnose(deps()))["update drain"], undefined);
 });
 
-// A11-158: agent-org plugins. The doctor names each plugin and whether it is disabled, says what the registry refused and which plugin implements a contract major agent-org does not read,
+// A11-158: atomaut plugins. The doctor names each plugin and whether it is disabled, says what the registry refused and which plugin implements a contract major atomaut does not read,
 // runs the doctor checks of an enabled bundled plugin, and says what the project's messaging key holds.
 const PUBLISH = { provider: "slack", run: "post {prs} into {dir}", connectors: ["^mcp__chat__send"] };
 const hostWithProviders = (providers: Record<string, unknown>): string => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { ...JSON.parse(HOST).tickets.providers, ...providers } } });
@@ -963,11 +963,11 @@ test("A11-158: a disabled publisher is named as disabled, says what the board do
   assert.equal(enabled["publisher (slack)"].detail, "from tickets.providers.publish, and its checks pass");
 });
 
-test("A11-158: a plugin that implements a contract major agent-org does not read fails its own row, naming it and the fix, when no block enables it", async () => {
+test("A11-158: a plugin that implements a contract major atomaut does not read fails its own row, naming it and the fix, when no block enables it", async () => {
   // A fake is never listed, so the plugin that implements the unread major is a bundled one of the catalog.
   const unread = fakeOf("fake-tracker", { contract: "2.0", where: "bundled", dir: "/checkout/plugins/far-future" });
   const checks = byName(await diagnose(deps({ agentOrgPlugins: fakeAgentOrgPlugins({ catalog: () => catalogWith([unread]) }) })));
-  assertRow(checks, "plugin fake-tracker", { ok: false, detail: "plugin fake-tracker implements tracker contract 2.0; this agent-org reads tracker 1.x: update agent-org, or use a plugin of a major it reads", fix: /update agent-org/ });
+  assertRow(checks, "plugin fake-tracker", { ok: false, detail: "plugin fake-tracker implements tracker contract 2.0; this atomaut reads tracker 1.x: update atomaut, or use a plugin of a major it reads", fix: /update atomaut/ });
   assertRow(checks, "tracker (linear)", { ok: true });
 });
 
@@ -975,7 +975,7 @@ test("A11-158: a block that enables a plugin of an unread contract major fails t
   const unread = fakeOf("fake-tracker", { contract: "2.0" });
   const checks = byName(await diagnose(deps({ readFile: () => hostWithProviders({ tracker: { provider: "fake-tracker" } }), agentOrgPlugins: fakeAgentOrgPlugins({ catalog: () => catalogWith([unread]) }) })));
   assert.equal(checks["host file"].ok, false);
-  assert.match(checks["host file"].detail, /`tickets\.providers\.tracker\.provider` in the host file is refused: plugin fake-tracker implements tracker contract 2\.0; this agent-org reads tracker 1\.x: update agent-org, or use a plugin of a major it reads/);
+  assert.match(checks["host file"].detail, /`tickets\.providers\.tracker\.provider` in the host file is refused: plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x: update atomaut, or use a plugin of a major it reads/);
   assert.equal(checks["plugin fake-tracker"], undefined, "an enabled plugin's refusal is the host row's, not a second row");
 });
 
@@ -1020,7 +1020,7 @@ test("A11-158: the messaging row says what the project's messaging key holds, an
 
 test("A11-162: the messaging plugin's rows stand beside its row, which passes when they do and fails with the first failing row's fix when one does not", async () => {
   const state = { provider: "telegram", enabled: true, settings: {} } as const;
-  const rows = [{ name: "telegram token file", ok: true, detail: "/h/.config/agent-org/token is readable by no one else", fix: null }, { name: "telegram chat", ok: true, detail: "NOT YET PAIRED: run `agent-org messaging:pair`", fix: null }];
+  const rows = [{ name: "telegram token file", ok: true, detail: "/h/.config/agent-org/token is readable by no one else", fix: null }, { name: "telegram chat", ok: true, detail: "NOT YET PAIRED: run `atomaut messaging:pair`", fix: null }];
   const passing = await diagnose(deps({ agentOrgPlugins: fakeAgentOrgPlugins({ messaging: async () => state, messagingChecks: async () => rows }) }));
   assert.deepEqual(passing.filter(({ name }) => name.startsWith("telegram") || name.startsWith("messaging")).map(({ name, ok }) => [name, ok]), [["telegram token file", true], ["telegram chat", true], ["messaging (telegram)", true]]);
   assert.equal(byName(passing)["messaging (telegram)"].detail, "configured in project.json's messaging key, and its checks pass");
@@ -1041,12 +1041,12 @@ test("A11-162: a messaging key the reader or the loader refuses is one failing r
   const disabled = byName(await diagnose(deps({ agentOrgPlugins: fakeAgentOrgPlugins({ messaging: async () => ({ ...state, enabled: false }),
     messagingChecks: async () => { throw new Error("a disabled plugin is not asked"); } }) })));
   assert.deepEqual([disabled["messaging (telegram, disabled)"].ok, disabled["plugin telegram"]], [true, undefined]);
-  assert.match(disabled["messaging (telegram, disabled)"].detail, /disabled: nothing is sent to the chairman and nothing is asked, and its settings are kept for `agent-org plugin enable`/);
+  assert.match(disabled["messaging (telegram, disabled)"].detail, /disabled: nothing is sent to the chairman and nothing is asked, and its settings are kept for `atomaut plugin enable`/);
 });
 
-// ---- A11-162 DONE-WHEN: switching exposure from tailscale to local is `agent-org plugin enable local` plus a restart, with doctor green
+// ---- A11-162 DONE-WHEN: switching exposure from tailscale to local is `atomaut plugin enable local` plus a restart, with doctor green
 
-test("A11-162 done-when: `agent-org plugin enable local` takes a served board off the tailnet through the real plugin, and doctor is green before and after, asking Tailscale nothing after", async () => {
+test("A11-162 done-when: `atomaut plugin enable local` takes a served board off the tailnet through the real plugin, and doctor is green before and after, asking Tailscale nothing after", async () => {
   const dir = mkdtempSync(join(tmpdir(), "switch-"));
   try {
     await assertSwitchToLocalIsGreen(dir);
@@ -1065,7 +1065,7 @@ async function assertSwitchToLocalIsGreen(dir: string): Promise<void> {
   const environment = { PATH: `${bin}:${process.env.PATH ?? ""}`, TAILSCALE_STUB_STATE: stateFile, [TAILSCALE_OPT_IN_ENV]: "1" };
   const tailscale = (...args: string[]) => spawnSync("tailscale", args, { env: { ...process.env, ...environment }, encoding: "utf8" });
   const held = () => Object.keys(JSON.parse(readFileSync(stateFile, "utf8")).web as Record<string, unknown>);
-  // The host: its exposure block names tailscale, over the ports and terminal the doctor tests use; the board is served as `agent-org start ui` and `start terminal` serve it.
+  // The host: its exposure block names tailscale, over the ports and terminal the doctor tests use; the board is served as `atomaut start ui` and `start terminal` serve it.
   const hostPath = join(dir, "host.json");
   const served = JSON.parse(HOST);
   served.tickets.providers.exposure = { ...served.tickets.providers.exposure, provider: "tailscale" };
@@ -1088,7 +1088,7 @@ async function assertSwitchToLocalIsGreen(dir: string): Promise<void> {
   assert.match(lines.join("\n"), /took this board's tailscale serve entries off the tailnet: ui \(port 9443\), terminal \(port 9444\)/);
   assert.deepEqual(held(), [], "both of this board's entries are gone from the tailnet");
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers.exposure.provider, "local");
-  assert.match(lines.join("\n"), /run `agent-org start instance`, `agent-org start ui` and `agent-org start terminal`/, "the restart it names");
+  assert.match(lines.join("\n"), /run `atomaut start instance`, `atomaut start ui` and `atomaut start terminal`/, "the restart it names");
 
   // The restart and the doctor ask Tailscale nothing: it is not the exposure now.
   const after = JSON.parse(readFileSync(stateFile, "utf8"));
@@ -1123,7 +1123,7 @@ async function restoringProcessEnv(saved: Record<string, string | undefined>, wo
 /** The report's lines. */
 const linesOf = (checks: Check[]): string[] => report(checks).split("\n");
 
-test("A11-163: doctor prints a section per agent-org plugin in concern order, each headed by the concern, the plugin, its state and contract and where its code lives, with the plugin's checks beneath", async () => {
+test("A11-163: doctor prints a section per atomaut plugin in concern order, each headed by the concern, the plugin, its state and contract and where its code lives, with the plugin's checks beneath", async () => {
   const checks = await diagnose(deps());
   const lines = linesOf(checks);
   const headers = lines.filter((line) => /^[a-z][a-z ]*: /.test(line) && !/^(?:ok|FAIL) /.test(line));
@@ -1171,7 +1171,7 @@ test("A11-163: a plugin that failed to load is a FAIL row in its own section wit
   const at = lines.indexOf("tracker: fake-tracker (failed, contract 1.14, plugins/fake-tracker)");
   assert.notEqual(at, -1, `the header says failed: ${lines.filter((line) => /^tracker/.test(line)).join(" / ")}`);
   assert.equal(lines[at + 1], `  FAIL  plugin fake-tracker: ${refusal.why}`);
-  assert.equal(lines[at + 2], "        fix: update agent-org, or the plugin");
+  assert.equal(lines[at + 2], "        fix: update atomaut, or the plugin");
   assert.match(lines[at + 3], /^ {2}FAIL {2}tracker \(fake-tracker\): /, "the concern's row fails with it");
   assert.ok(lines.includes("code host: github (enabled, contract 4.13, plugins/github)"), "the code host's section is untouched");
   assert.equal(checks.every((check) => check.ok), false, "a failing plugin fails the run");
@@ -1226,11 +1226,11 @@ test("A11-163: a host file the reader refuses still shows the messaging rows, as
 });
 
 // A11-161: reviews required, and no reviewer to do them. The reviewer's section fails, naming the command that puts one back; a machine that does not require one says nothing more.
-test("A11-161: with reviews required and the reviewer switched off, the reviewer section fails with `agent-org plugin enable atomic`; with none installed it says `agent-org plugin install atomic`", async () => {
+test("A11-161: with reviews required and the reviewer switched off, the reviewer section fails with `atomaut plugin enable atomic`; with none installed it says `atomaut plugin install atomic`", async () => {
   const disabled = byName(await diagnose(deps({ readFile: () => hostWithProviders({ reviewer: { provider: "atomic", enabled: false } }) })));
-  assertRow(disabled, "reviewer (atomic, disabled)", { ok: false, detail: "reviews are required and the reviewer is off: starts no reviewer", fix: "agent-org plugin enable atomic" });
+  assertRow(disabled, "reviewer (atomic, disabled)", { ok: false, detail: "reviews are required and the reviewer is off: starts no reviewer", fix: "atomaut plugin enable atomic" });
   const none = byName(await diagnose(deps({ readFile: () => hostWithProviders({ reviewer: { provider: "none", required: true } }) })));
-  assertRow(none, "reviewer (none)", { ok: false, detail: "reviews are required and the reviewer is off: starts no reviewer", fix: "agent-org plugin install atomic" });
+  assertRow(none, "reviewer (none)", { ok: false, detail: "reviews are required and the reviewer is off: starts no reviewer", fix: "atomaut plugin install atomic" });
   assert.equal(disabled["host file"].ok, true, "the host file itself reads");
 });
 
@@ -1296,13 +1296,13 @@ test("A11-184: with no herdr on PATH the herdr row fails and the integration, ve
   assert.deepEqual(Object.keys(rows).filter((name) => name.startsWith("herdr ")).filter((name) => name !== "herdr service" && name !== "herdr scope"), []);
 });
 
-const PINNED_STEP = (hand: string) => `at a quiet moment, with no live run on the board, run \`${hand}\`, then \`agent-org stop herdr\` and \`agent-org start herdr\`: every pane restarts once`;
+const PINNED_STEP = (hand: string) => `at a quiet moment, with no live run on the board, run \`${hand}\`, then \`atomaut stop herdr\` and \`atomaut start herdr\`: every pane restarts once`;
 const LINUX_HAND = "mkdir -p ~/.local/bin && curl -fsSL https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-linux-x86_64 -o ~/.local/bin/herdr.download && chmod +x ~/.local/bin/herdr.download && mv ~/.local/bin/herdr.download ~/.local/bin/herdr";
 
 test("A11-223: doctor reports herdr's version against the one this release pins: at the pin it is ok, and the newest release is told for information only", async () => {
   const checks = await diagnose(deps({ herdrStatus: () => SEEN }));
   const row = byName(checks)["herdr version"];
-  assert.deepEqual([row.ok, row.warning, row.fix, row.detail], [true, undefined, null, "herdr 0.9.3, the version this release pins (herdr 0.9.5 is out; the pin moves with an agent-org release)"]);
+  assert.deepEqual([row.ok, row.warning, row.fix, row.detail], [true, undefined, null, "herdr 0.9.3, the version this release pins (herdr 0.9.5 is out; the pin moves with an atomaut release)"]);
   assert.ok(checks.every((check) => check.ok));
   const quiet = byName(await diagnose(deps({ herdrStatus: () => ({ kind: "absent" }) })))["herdr version"];
   assert.deepEqual([quiet.ok, quiet.warning, quiet.detail], [true, undefined, "herdr 0.9.3, the version this release pins"]);
@@ -1330,7 +1330,7 @@ test("A11-223: the pinned step names the build of the machine doctor runs on", a
 test("A11-184: with no status file yet, or one that could not read the newest version, the plugins are ok and say the newest is not known, and herdr's own row does not depend on it", async () => {
   const absent = await herdrRows({ herdrPlugins: () => web(null) });
   assert.deepEqual([absent["herdr version"].ok, absent["herdr version"].warning], [true, undefined]);
-  assert.deepEqual([absent["herdr plugin devswha/herdr-web-ui"].warning, absent["herdr plugin devswha/herdr-web-ui"].detail], [undefined, "at @35bf28fa; the newest release is not known until `agent-org update` has run"]);
+  assert.deepEqual([absent["herdr plugin devswha/herdr-web-ui"].warning, absent["herdr plugin devswha/herdr-web-ui"].detail], [undefined, "at @35bf28fa; the newest release is not known until `atomaut update` has run"]);
   const why: HerdrStatusFile = { kind: "status", status: { checkedAt: "2026-10-24T09:50:00.000Z", herdr: { why: "herdr.dev answered 503" }, plugins: [{ repo: "devswha/herdr-web-ui", why: "devswha/herdr-web-ui has no release tag" }] } };
   const unread = await herdrRows({ herdrStatus: () => why, herdrPlugins: () => web(null) });
   assert.equal(unread["herdr version"].detail, "herdr 0.9.3, the version this release pins");
@@ -1342,7 +1342,7 @@ test("A11-223: doctor's herdr fix gives the command, not just 'install herdr': o
   const rows = await herdrRows({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`) });
   assert.equal(rows.herdr.ok, false);
   assert.equal(rows.herdr.detail, "`herdr` is not on PATH");
-  assert.equal(rows.herdr.fix, `run \`agent-org onboard\`, which installs herdr 0.9.3, or by hand: \`${LINUX_HAND}\``);
+  assert.equal(rows.herdr.fix, `run \`atomaut onboard\`, which installs herdr 0.9.3, or by hand: \`${LINUX_HAND}\``);
   const mac = (await herdrRows({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`), platform: "darwin", arch: "arm64" })).herdr;
   assert.match(mac.fix ?? "", /v0\.9\.3\/herdr-macos-aarch64 -o ~\/\.local\/bin\/herdr\.download/);
 });
@@ -1350,7 +1350,7 @@ test("A11-223: doctor's herdr fix gives the command, not just 'install herdr': o
 test("A11-184: doctor warns when an installed herdr plugin is behind its newest release tag, with the command that moves it; at the newest tag it passes, and a plugin that is not installed has no row", async () => {
   const pinned = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web(null) }))["herdr plugin devswha/herdr-web-ui"];
   assert.deepEqual([pinned.ok, pinned.warning, pinned.detail], [true, true, "at @35bf28fa, the newest release is v0.4.13"]);
-  assert.equal(pinned.fix, "run `agent-org update`, which moves it, or `herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y`");
+  assert.equal(pinned.fix, "run `atomaut update`, which moves it, or `herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y`");
   const older = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12") }))["herdr plugin devswha/herdr-web-ui"];
   assert.deepEqual([older.warning, older.detail], [true, "at v0.4.12, the newest release is v0.4.13"]);
   const current = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13") }))["herdr plugin devswha/herdr-web-ui"];
@@ -1378,7 +1378,7 @@ test("A11-287: an older copy still listed beside the newest one is a warning nam
   const both = JSON.stringify([copy("devswha.herdr-web-ui", "v0.4.13", 1), copy("devswha.ovis", "v0.4.16", 2)]);
   const row = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16"), herdrPlugins: () => both }))[WEB];
   assert.deepEqual([row.ok, row.warning, row.detail], [true, true, "at v0.4.16, and an older copy is still listed: devswha.herdr-web-ui"]);
-  assert.equal(row.fix, "run `herdr plugin uninstall devswha.herdr-web-ui`, which `agent-org update` also runs");
+  assert.equal(row.fix, "run `herdr plugin uninstall devswha.herdr-web-ui`, which `atomaut update` also runs");
   const unknown = (await herdrRows({ herdrPlugins: () => both }))[WEB];
   assert.deepEqual([unknown.warning, unknown.detail], [true, "at v0.4.16, and an older copy is still listed: devswha.herdr-web-ui"], "whether or not the newest release is known");
 });
@@ -1388,7 +1388,7 @@ test("A11-287: a step the last update recorded as not taking for the newest rele
   const old = JSON.stringify([copy("devswha.herdr-web-ui", "v0.4.13", 1)]);
   const row = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => old }))[WEB];
   assert.deepEqual([row.ok, row.detail], [false, "at v0.4.13, the newest release is v0.4.16, and `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` did not take: error: bun install failed"]);
-  assert.equal(row.fix, "run `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` by hand and read its output; `agent-org update` does not run it again for this release, and stops reporting this once it takes");
+  assert.equal(row.fix, "run `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` by hand and read its output; `atomaut update` does not run it again for this release, and stops reporting this once it takes");
   const taken = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.16") }))[WEB];
   assert.deepEqual([taken.ok, taken.detail], [true, "at v0.4.16, which is the newest release"], "HEY-78: the plugin is there and built, by a repair or a hand fix, so the record of its install is over");
   const past = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.17") }))[WEB];
@@ -1400,7 +1400,7 @@ test("A11-287: a step the last update recorded as not taking for the newest rele
 test("A11-500: an installed herdr plugin whose folder has no node_modules or no dist fails, whatever release it is at (A11-469)", async () => {
   const gone = (missing: readonly string[]) => (path: string) => !path.includes("/.ovis/") && !missing.some((folder) => path === `/h/p/devswha.herdr-web-ui-1/${folder}`);
   const both = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: gone(["node_modules", "dist"]) }))[WEB];
-  assert.deepEqual([both.ok, both.detail, both.fix], [false, "at v0.4.13, and its folder /h/p/devswha.herdr-web-ui-1 has no prebuilt release (.ovis/server/bin) and no node_modules/dist, so it cannot run", "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` tries that once per release where bun is installed"]);
+  assert.deepEqual([both.ok, both.detail, both.fix], [false, "at v0.4.13, and its folder /h/p/devswha.herdr-web-ui-1 has no prebuilt release (.ovis/server/bin) and no node_modules/dist, so it cannot run", "run `atomaut doctor --fix`, which installs bun when this machine has none and reinstalls it; `atomaut update` tries that once per release where bun is installed"]);
   const released = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: (path) => !/\/(node_modules|dist|from-source)$/.test(path), realpath: releaseLink }))[WEB];
   assert.deepEqual([released.ok, released.warning], [true, undefined], "HEY-78: a prebuilt release needs no node_modules and no dist");
   const dist = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12"), exists: gone(["dist"]) }))[WEB];
@@ -1413,7 +1413,7 @@ test("HEY-87: doctor shows the herdr plugin copies row among the herdr rows, onl
   const copies = { dir: "/h/.config/herdr/plugins/github-installations", left: [3, 4, 5].map((n) => ({ path: `/h/.config/herdr/plugins/github-installations/devswha.ovis/${n}-0`, plugin: "devswha.ovis" })), untracked: 0, bytes: 3 * 1024 ** 3, unreadable: [] };
   const row = (await herdrRows({ herdrPluginCopies: () => copies }))["herdr plugin copies"];
   assert.deepEqual([row.ok, row.warning, row.detail], [true, true, "3 plugin copies herdr has not freed take 3.0 GB (devswha.ovis)"]);
-  assert.match(row.fix ?? "", /`agent-org stop herdr` then `agent-org start herdr`/);
+  assert.match(row.fix ?? "", /`atomaut stop herdr` then `atomaut start herdr`/);
   assert.equal(row.repair, undefined, "doctor --fix never restarts herdr");
   const unreadable = await herdrRows({ herdrPluginCopies: () => ({ ...copies, left: [], bytes: 0, unreadable: [{ path: copies.dir, why: "EACCES" }] }) });
   assert.deepEqual([unreadable["herdr plugin copies"], unreadable["herdr plugin installations"].warning], [undefined, true], "an installations folder that cannot be read is a warning, not an empty count");
@@ -1425,7 +1425,7 @@ test("HEY-87: doctor shows the herdr plugin copies row among the herdr rows, onl
 
 test("A11-184: a herdr status file that cannot be read fails one row, with the command that writes it again", async () => {
   const row = (await herdrRows({ herdrStatus: () => ({ kind: "unreadable", why: "it is not valid JSON" }) }))["herdr status"];
-  assert.deepEqual([row.ok, row.detail, row.fix], [false, "the herdr status file cannot be read: it is not valid JSON", "run `agent-org update`, which writes the file again, or check its permissions"]);
+  assert.deepEqual([row.ok, row.detail, row.fix], [false, "the herdr status file cannot be read: it is not valid JSON", "run `atomaut update`, which writes the file again, or check its permissions"]);
 });
 
 // A11-191: the running version should have the UI build its release ships, and doctor FAILS when it does not (A11-266).
@@ -1437,13 +1437,13 @@ test("A11-191: doctor's ui build row is ok, naming the folder / is served from, 
   assert.deepEqual(checks["ui build"], { name: "ui build", ok: true, detail: `/ is served from ${LOOKED}`, fix: null });
 });
 
-test("A11-191: a version whose release declares a UI build and has none fails, says where it looked, and the fix is `agent-org doctor --fix`, which fetches it now", async () => {
+test("A11-191: a version whose release declares a UI build and has none fails, says where it looked, and the fix is `atomaut doctor --fix`, which fetches it now", async () => {
   const checks = byName(await diagnose(deps({ uiBuild: uiBuildOf({}) })));
   assert.deepEqual(checks["ui build"], {
-    name: "ui build", ok: false, fix: "run `agent-org doctor --fix`, which fetches it now (or `agent-org update`)",
+    name: "ui build", ok: false, fix: "run `atomaut doctor --fix`, which fetches it now (or `atomaut update`)",
     detail: `v0.290.0 should have a UI build and none is in ${LOOKED}, so / shows the missing-build page`,
   });
-  assert.match(report(Object.values(checks)), /FAIL {2}ui build: v0\.290\.0 should have a UI build and none is in .*\n {6}fix: run `agent-org doctor --fix`, which fetches it now \(or `agent-org update`\)/);
+  assert.match(report(Object.values(checks)), /FAIL {2}ui build: v0\.290\.0 should have a UI build and none is in .*\n {6}fix: run `atomaut doctor --fix`, which fetches it now \(or `atomaut update`\)/);
 });
 
 test("A11-191: a checkout's fix is to build it, and the main channel's is to move to a release, which has a build to fetch", async () => {
@@ -1453,7 +1453,7 @@ test("A11-191: a checkout's fix is to build it, and the main channel's is to mov
   assert.match(checkout.detail, /^this version should have a UI build and none is in \/src\/agent-org\/ui-build/);
   const main = byName(await diagnose(deps({ uiBuild: uiBuildOf({ version: "main-1a2b3c4d" }) })))["ui build"];
   assert.equal(main.ok, false);
-  assert.equal(main.fix, "main has no release to fetch a UI build from: run `agent-org update --channel release`, which moves to the newest release");
+  assert.equal(main.fix, "main has no release to fetch a UI build from: run `atomaut update --channel release`, which moves to the newest release");
 });
 
 test("A11-191: a version whose release declares no UI build is ok, and says so, and a build that is there is ok whatever the release declares", async () => {
@@ -1528,16 +1528,16 @@ test("A11-300: the flakes doctor reads are the ones the pool wrote to flakes.jso
 // A11-285: the `agent-org` the person's shell runs is the installed tool. Every reading is injected; the row's logic is in shell-command.test.ts.
 const OLD_ALIAS = { kind: "alias", said: "node ~/old/agent-org/src/bin.ts", launcher: null, copyRoot: "/home/me/old/agent-org", defined: { file: "/home/me/.zshrc", line: 42 }, comparison: { kind: "older", copy: "v0.276.0", installed: "v0.304.1" }, noInstall: false } as const satisfies ShellReading;
 
-test("A11-285: doctor's `agent-org command` row comes straight after the launcher row, and passes for the shim", async () => {
+test("A11-285: doctor's `atomaut command` row comes straight after the launcher row, and passes for the shim", async () => {
   const checks = await diagnose(deps());
   const at = checks.findIndex((check) => check.name === "launcher");
-  assert.equal(checks[at + 1].name, "agent-org command");
+  assert.equal(checks[at + 1].name, "atomaut command");
   assert.equal(checks[at + 1].ok, true);
   assert.match(checks[at + 1].detail, /runs the installed tool through ~\/\.agent-org\/tool\/current/);
 });
 
-/** Doctor's `agent-org command` row for a shell that answers `reading`. */
-const commandRow = async (reading: ShellReading, over: Partial<DoctorDeps> = {}) => byName(await diagnose(deps({ shellCommand: () => reading, ...over })))["agent-org command"];
+/** Doctor's `atomaut command` row for a shell that answers `reading`. */
+const commandRow = async (reading: ShellReading, over: Partial<DoctorDeps> = {}) => byName(await diagnose(deps({ shellCommand: () => reading, ...over })))["atomaut command"];
 
 test("A11-285: an alias to an old checkout fails doctor, naming the line, both versions and the fix", async () => {
   const row = await commandRow(OLD_ALIAS);
@@ -1549,7 +1549,7 @@ test("A11-285: an alias to an old checkout fails doctor, naming the line, both v
 test("A11-285: a shell that cannot be asked is a warning row that passes, with the command that shows what it runs", async () => {
   const row = await commandRow({ kind: "unreadable", reason: "/bin/zsh could not be asked" });
   assert.deepEqual([row.ok, row.warning], [true, true]);
-  assert.equal(row.fix, "run `type agent-org` in your shell to see what it runs");
+  assert.equal(row.fix, "run `type atomaut` in your shell to see what it runs");
 });
 
 test("A11-285: a development checkout host.json names as devTool passes when it is at least as new, and fails when it is not named", async () => {
@@ -1761,7 +1761,7 @@ test("A11-366: doctor lists each open reliability ticket with its current figure
 
 test("A11-363: a watchdog service that is not registered is a warning with the command that registers it, not a failure that exits 1 on every machine the update has not reached", async () => {
   const off = byName(await diagnose(deps({ serviceState: (name) => (name === "watchdog" ? "not-registered" : "running") })))["watchdog service"];
-  assert.deepEqual([off.ok, off.warning, off.fix], [true, true, "run `agent-org start watchdog`"]);
+  assert.deepEqual([off.ok, off.warning, off.fix], [true, true, "run `atomaut start watchdog`"]);
   assert.match(off.detail, /not registered, so a stalled board waits for a person to restart it/);
   assert.match(byName(await diagnose(deps()))["watchdog service"].detail, /restarts the instance when it stalls/);
 });
@@ -1787,7 +1787,7 @@ function recordingSeams(host = HOST): { calls: string[]; seams: RepairSeams } {
   return {
     calls,
     seams: {
-      agentOrg: async (args) => { calls.push(`agent-org ${args.join(" ")}`); return DONE; },
+      agentOrg: async (args) => { calls.push(`atomaut ${args.join(" ")}`); return DONE; },
       run: async (file, args, cwd) => { calls.push(`${file} ${args.join(" ")}${cwd === undefined ? "" : ` in ${cwd}`}`); return DONE; },
       installHerdr: async () => { calls.push("install herdr"); return { path: "/home/me/.local/bin/herdr", version: "0.9.3" }; },
       moveAside: (path) => { calls.push(`move aside ${path}`); return `${path}.aside`; },
@@ -1806,11 +1806,11 @@ test("A11-500: a healthy machine has nothing to repair", async () => {
 
 test("A11-500: a service not registered, refused or not answering is started, and one started by hand is left alone", async () => {
   const unregistered = await repairedOn({ serviceState: () => "not-registered", answers: async () => false, healthy: async () => false });
-  assert.deepEqual(unregistered.calls, ["agent-org start instance", "agent-org start ui", "agent-org start terminal", "agent-org start auto-update", "agent-org start watchdog"]);
+  assert.deepEqual(unregistered.calls, ["atomaut start instance", "atomaut start ui", "atomaut start terminal", "atomaut start auto-update", "atomaut start watchdog"]);
   const refused = await repairedOn({ unitProblem: (name) => (name === "ui" ? "bad-setting: Unknown key" : null) });
-  assert.deepEqual(refused.calls, ["agent-org start ui"]);
+  assert.deepEqual(refused.calls, ["atomaut start ui"]);
   const silent = await repairedOn({ answers: async (port) => port === 4801 });
-  assert.deepEqual(silent.calls, ["agent-org start instance"], "a registered instance that does not answer is restarted by its start");
+  assert.deepEqual(silent.calls, ["atomaut start instance"], "a registered instance that does not answer is restarted by its start");
   const byHand = await repairedOn({ serviceState: (name) => (name === "ui" ? "not-registered" : "running") });
   assert.deepEqual(byHand.calls, [], "something answers on the ui's port: which process to stop is not known, so nothing is started over it");
 });
@@ -1818,9 +1818,9 @@ test("A11-500: a service not registered, refused or not answering is started, an
 test("A11-500: herdr missing is installed at the pin, its service and scope are started, and the --move waits for a quiet board", async () => {
   assert.deepEqual((await repairedOn({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`) })).calls, ["install herdr"]);
   const noServer = await repairedOn({ herdrPlace: () => ({ kind: "none" }), serviceState: (name) => (name === "herdr" ? "not-registered" : "running") });
-  assert.deepEqual(noServer.calls, ["agent-org start herdr"]);
+  assert.deepEqual(noServer.calls, ["atomaut start herdr"]);
   const inInstance = { herdrPlace: (): HerdrPlace => ({ kind: "instance", where: "/user.slice/agent-org.service" }) };
-  assert.deepEqual((await repairedOn(inInstance)).calls, ["agent-org start herdr --move"]);
+  assert.deepEqual((await repairedOn(inInstance)).calls, ["atomaut start herdr --move"]);
   const live = await repairedOn(inInstance, { runsLive: true });
   assert.deepEqual(live.calls, []);
   assert.match(live.lines.join("\n"), /waits until no run is live.*herdr scope/);
@@ -1831,7 +1831,7 @@ test("A11-500: herdr's integrations are installed as the update installs them, a
   assert.deepEqual(outdated.calls, ["herdr integration install claude"]);
   const unreadable = await repairedOn({ herdrIntegrations: () => ({ status: 1, stdout: "", stderr: "herdr: no server" }) });
   assert.deepEqual(unreadable.calls, ["herdr integration install claude", "herdr integration install codex", "herdr integration install opencode"]);
-  assert.deepEqual((await repairedOn({ herdrStatus: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["agent-org update"]);
+  assert.deepEqual((await repairedOn({ herdrStatus: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["atomaut update"]);
   const unlisted = await repairedOn({ herdrIntegrations: integrationsSaying("claude: current (v10)\ncodex: current (v8)\n") });
   assert.deepEqual(unlisted.calls, [], "the unlisted opencode integration warns and repairs nothing");
 });
@@ -1842,12 +1842,12 @@ test("A11-500, HEY-78: a herdr plugin whose build is gone is reinstalled, and so
   assert.deepEqual(unbuilt.lines, ["repaired herdr plugin devswha/herdr-web-ui: reinstalled devswha/herdr-web-ui"]);
   const inUpdate = await repairedOn({ herdrPlugins: () => web("v0.4.13"), exists: (path) => !path.includes("/.ovis/") && !path.endsWith("/dist") }, { context: "update" });
   assert.deepEqual(inUpdate.calls, [], "the update's own upkeep reinstalls it: no second build in the same run");
-  assert.match(inUpdate.lines.join("\n"), /^left to `agent-org doctor --fix`, since the update installs a plugin only once per release: herdr plugin devswha\/herdr-web-ui: /);
+  assert.match(inUpdate.lines.join("\n"), /^left to `atomaut doctor --fix`, since the update installs a plugin only once per release: herdr plugin devswha\/herdr-web-ui: /);
   const failed = { command: "herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y", tag: "v0.4.13", output: "error: bun install failed", at: "2026-10-25T09:50:00.000Z" };
   const recorded = await repairedOn({ herdrPlugins: () => web("v0.4.12"), herdrStatus: () => newestSeen("v0.4.13", failed) });
   assert.deepEqual(recorded.calls, ["reinstall herdr plugin devswha/herdr-web-ui at v0.4.13"], "the update does not install the same release again, so the repair does");
-  const restart = { ...failed, command: "agent-org start terminal" };
-  assert.deepEqual((await repairedOn({ herdrPlugins: () => web("v0.4.13"), herdrStatus: () => newestSeen("v0.4.13", restart) })).calls, ["agent-org update"]);
+  const restart = { ...failed, command: "atomaut start terminal" };
+  assert.deepEqual((await repairedOn({ herdrPlugins: () => web("v0.4.13"), herdrStatus: () => newestSeen("v0.4.13", restart) })).calls, ["atomaut update"]);
 });
 
 test("A11-500: herdr at another version than its pin is frozen, and left for a person", async () => {
@@ -1857,10 +1857,10 @@ test("A11-500: herdr at another version than its pin is frozen, and left for a p
 });
 
 test("A11-500: the drain record, the update status and an install behind are repaired by the update", async () => {
-  assert.deepEqual((await repairedOn({ drain: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["agent-org update"]);
-  assert.deepEqual((await repairedOn({ updateStatus: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["agent-org update"]);
+  assert.deepEqual((await repairedOn({ drain: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["atomaut update"]);
+  assert.deepEqual((await repairedOn({ updateStatus: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["atomaut update"]);
   const behind = { kind: "status", status: { channel: "release", installed: "v0.300.0", latest: "v0.301.0", latestSince: "2026-10-17T00:00:00.000Z", checkedAt: "2026-10-18T09:50:00.000Z" } } as unknown as StatusFile;
-  assert.deepEqual((await repairedOn({ updateStatus: () => behind })).calls, ["agent-org update"]);
+  assert.deepEqual((await repairedOn({ updateStatus: () => behind })).calls, ["atomaut update"]);
 });
 
 test("A11-500: an unreadable flake log is moved aside, so the board starts a new one", async () => {
@@ -1924,11 +1924,11 @@ test("A11-500: a missing browser is downloaded, and missing system libraries are
   const root = await repairedOn({ chromium: () => lacking });
   assert.deepEqual(root.calls, []);
   assert.match(root.lines.join("\n"), /^left for a person \(access\): chromium headless shell: /);
-  assert.deepEqual((await repairedOn({ chromium: () => ({ builds: [], unchecked: "no playwright-core" }) })).calls, ["agent-org update"]);
+  assert.deepEqual((await repairedOn({ chromium: () => ({ builds: [], unchecked: "no playwright-core" }) })).calls, ["atomaut update"]);
 });
 
-test("A11-500: a shell that runs another copy of agent-org is repaired by command:check --fix", async () => {
-  assert.deepEqual((await repairedOn({ shellCommand: () => OLD_ALIAS })).calls, ["agent-org command:check --fix"]);
+test("A11-500: a shell that runs another copy of atomaut is repaired by command:check --fix", async () => {
+  assert.deepEqual((await repairedOn({ shellCommand: () => OLD_ALIAS })).calls, ["atomaut command:check --fix"]);
 });
 
 test("A11-500: a passing row carries no repair, and a reader given no seams gets none but the escalation items", async () => {
@@ -1965,22 +1965,22 @@ test("A11-500: a running instance that does not answer is restarted only with no
   const live = await repairedOn(silent, { runsLive: true });
   assert.deepEqual(live.calls, [], "a restart of the instance would end the runs in it");
   assert.match(live.lines.join("\n"), /waits until no run is live.*instance answering/);
-  assert.deepEqual((await repairedOn(silent)).calls, ["agent-org start instance"]);
+  assert.deepEqual((await repairedOn(silent)).calls, ["atomaut start instance"]);
   const down = await repairedOn({ serviceState: (name) => (name === "instance" ? "not-registered" : "running"), answers: async (port) => port === 4801 }, { runsLive: true });
-  assert.deepEqual(down.calls, ["agent-org start instance"], "an instance that is not running has no run to interrupt");
+  assert.deepEqual(down.calls, ["atomaut start instance"], "an instance that is not running has no run to interrupt");
 });
 
 test("A11-500: a service that is not running is started by doctor --fix, and left as it is by the update, since it may be a person's choice", async () => {
   const stopped = { serviceState: (name: ServiceName): ServiceState => (name === "ui" ? "stopped" : "running"), answers: async (port: number) => port !== 4801 };
-  assert.deepEqual((await repairedOn(stopped)).calls, ["agent-org start ui"]);
+  assert.deepEqual((await repairedOn(stopped)).calls, ["atomaut start ui"]);
   const byUpdate = await repairedOn(stopped, { context: "update" });
-  assert.deepEqual(byUpdate.calls, [], "the update undoes no `agent-org stop`");
+  assert.deepEqual(byUpdate.calls, [], "the update undoes no `atomaut stop`");
   assert.match(byUpdate.lines.join("\n"), /left as it is by the update.*ui answering/);
   const optedOut = { serviceState: (name: ServiceName): ServiceState => (name === "terminal" || name === "auto-update" ? "not-registered" : "running"), healthy: async () => false };
   assert.deepEqual((await repairedOn(optedOut, { context: "update" })).calls, [], "`onboard --no-terminal` and `--no-auto-update` are not undone by the update");
-  assert.deepEqual((await repairedOn(optedOut)).calls, ["agent-org start terminal", "agent-org start auto-update"]);
+  assert.deepEqual((await repairedOn(optedOut)).calls, ["atomaut start terminal", "atomaut start auto-update"]);
   const silentUi = { answers: async (port: number) => port !== 4801 };
-  assert.deepEqual((await repairedOn(silentUi, { context: "update" })).calls, ["agent-org start ui"], "a running ui that does not answer is restarted by the update");
+  assert.deepEqual((await repairedOn(silentUi, { context: "update" })).calls, ["atomaut start ui"], "a running ui that does not answer is restarted by the update");
 });
 
 test("A11-500: only a clone the code host refuses is left for a person (access)", async () => {

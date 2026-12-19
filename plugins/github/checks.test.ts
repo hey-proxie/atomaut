@@ -36,7 +36,7 @@ test("A11-106: doctor fails a missing gh stack with the install command for the 
   assert.equal(missing.name, "gh stack");
   assert.equal(missing.ok, false);
   assert.equal(missing.detail, "`gh stack` is not installed, so a worker cannot link a stacked pull request");
-  assert.equal(missing.fix, "GH_CONFIG_DIR=/home/agent/workers/gh gh extension install github/gh-stack, or run `agent-org onboard`");
+  assert.equal(missing.fix, "GH_CONFIG_DIR=/home/agent/workers/gh gh extension install github/gh-stack, or run `atomaut onboard`");
   const listed = (await stackChecks({ gh: WORKERS }, machine().deps))[0];
   assert.deepEqual([listed.ok, listed.detail], [true, "github/gh-stack v0.2.1 (for GH_CONFIG_DIR=/home/agent/workers/gh)"]);
 });
@@ -71,9 +71,9 @@ test("A11-106: the checks ask gh as the workers' account, and name the install c
   (await stackChecks({ gh: WORKERS }, deps));
   assert.deepEqual(asked.filter(({ file }) => file === "gh").map(({ options }) => options?.env), [{ GH_CONFIG_DIR: "/home/agent/workers/gh" }]);
   const bare = (await stackChecks({}, machine({ listing: "" }).deps))[0];
-  assert.equal(bare.fix, "gh extension install github/gh-stack, or run `agent-org onboard`");
+  assert.equal(bare.fix, "gh extension install github/gh-stack, or run `atomaut onboard`");
   const fromEnvironment = machine({ listing: "", env: { GH_CONFIG_DIR: "/home/me/gh" } });
-  assert.equal((await stackChecks({}, fromEnvironment.deps))[0].fix, "GH_CONFIG_DIR=/home/me/gh gh extension install github/gh-stack, or run `agent-org onboard`", "the environment names the account when the host file does not");
+  assert.equal((await stackChecks({}, fromEnvironment.deps))[0].fix, "GH_CONFIG_DIR=/home/me/gh gh extension install github/gh-stack, or run `atomaut onboard`", "the environment names the account when the host file does not");
 });
 
 test("A11-106: the checks say gh could not list its extensions, rather than that the extension is missing", async () => {
@@ -81,7 +81,7 @@ test("A11-106: the checks say gh could not list its extensions, rather than that
   const [check] = (await stackChecks({}, fakePluginDeps({ exec, execAsync: () => Promise.resolve(exec()) })));
   assert.equal(check.ok, false);
   assert.match(check.detail, /could not list its extensions.*spawn gh ENOENT/);
-  assert.equal(check.fix, "install the GitHub CLI and put `gh` on PATH, then run `agent-org onboard`");
+  assert.equal(check.fix, "install the GitHub CLI and put `gh` on PATH, then run `atomaut onboard`");
 });
 
 test("A11-106: the checks name the repository GitHub refuses stacked pull requests for, with the preview requirement", async () => {

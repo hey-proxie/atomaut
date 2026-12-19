@@ -1,5 +1,5 @@
 // no-token: none -- the load, cores, service states and update status are stand-ins; no systemctl or launchctl runs
-// A11-478: `GET /api/host` answers the host's load against its cores, every agent-org service's state, and the update status file; a service whose state throws is `unknown`, and the others are still read
+// A11-478: `GET /api/host` answers the host's load against its cores, every atomaut service's state, and the update status file; a service whose state throws is `unknown`, and the others are still read
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SERVICE_NAMES, type ServiceName } from "../install/service.ts";

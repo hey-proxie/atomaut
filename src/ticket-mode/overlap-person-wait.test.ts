@@ -22,7 +22,7 @@ test("A11-533: a queued ticket with plan paths beside a run waiting on a person 
   assert.equal(runStatus(waiting, entries), "queued");
 });
 
-test("A11-533: the A11-508 morning: every queued agent-org ticket, with plan paths or none, starts beside the run waiting on a 24-hour ask", () => {
+test("A11-533: the A11-508 morning: every queued atomaut ticket, with plan paths or none, starts beside the run waiting on a 24-hour ask", () => {
   const holder = personWaiting({ working: { ...sessionWait, waitText: ASK } });
   const queue = [
     queuedRun("A11-601", { paths: [`${REPO}:src/a.ts`] }),

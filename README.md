@@ -1,4 +1,4 @@
-# agent-org
+# atomaut
 
 An AI agent organisation as a tool: rows, claims, the board, the merge queue and the wake gate, run against the repository it is installed in.
 
@@ -19,31 +19,31 @@ Install the newest release with one command. It uses no `sudo`:
 curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash
 ```
 
-It needs Node 24 or newer; the [Install](docs/guide/install.md) page lists every prerequisite. Then `agent-org onboard` sets the machine up. Each task has a short page of its own:
+It needs Node 24 or newer; the [Install](docs/guide/install.md) page lists every prerequisite. Then `atomaut onboard` sets the machine up. Each task has a short page of its own:
 
 | page | what it covers |
 |---|---|
-| [Install](docs/guide/install.md) | the installer's prerequisites and what it changes, taking agent-org as a project's dependency, and what an install holds |
-| [Onboard](docs/guide/onboard.md) | `agent-org onboard`, profiles, the host file, which project the tool serves, and which GitHub account each role calls as |
+| [Install](docs/guide/install.md) | the installer's prerequisites and what it changes, taking atomaut as a project's dependency, and what an install holds |
+| [Onboard](docs/guide/onboard.md) | `atomaut onboard`, profiles, the host file, which project the tool serves, and which GitHub account each role calls as |
 | [Services](docs/guide/services.md) | `start`, `stop`, `status` and `update`, auto-update, breaking releases, and restarts that leave the workers alone |
 | [Ticket mode](docs/guide/ticket-mode.md) | the local board: picking, planning, the runs, review rounds, publishing, stacking |
 | [Configuration](docs/guide/configuration.md) | the host file's keys, and turning a setting on safely |
-| [Plugins](docs/guide/plugins.md) | the agent-org plugins behind each external concern, and `agent-org plugin` |
+| [Plugins](docs/guide/plugins.md) | the atomaut plugins behind each external concern, and `atomaut plugin` |
 | [Voice cut-over](docs/guide/voice-cut-over.md) | moving a Mac from Voice Control and Shortcuts to the voice plugin, in four steps, each with its check and its way back |
 | [Other machines](docs/guide/other-machines.md) | showing another machine's instance on this board, over SSH or https |
-| [Troubleshooting](docs/guide/troubleshooting.md) | `agent-org doctor`, the watchdog and the board's health |
-| [Working on agent-org](docs/guide/development.md) | the TypeScript source and the board UI package (`ui/`) |
+| [Troubleshooting](docs/guide/troubleshooting.md) | `atomaut doctor`, the watchdog and the board's health |
+| [Working on atomaut](docs/guide/development.md) | the TypeScript source and the board UI package (`ui/`) |
 
 ## Driving the board from an AI agent (MCP)
 
-`agent-org mcp` is a stdio MCP server over this machine's board. It gives an agent short tools in place of `curl` against `/api/*`, and the board's own actions in place of the page's buttons. It opens no port and keeps no state: it runs on the host, reads the instance's port from the host file and its key from the key file (mode 600), and calls the running instance's own API. Each answer is a few lines of at most about 2 KB; `detail: true` answers the full record as JSON of at most 200 KB, dropping whole items over that (the oldest, or the least urgent) and saying under `omitted` how many it dropped and how to read them. `board_status`'s detail leaves finished runs out unless `finished: true` asks for a page of 50 of them.
+`atomaut mcp` is a stdio MCP server over this machine's board. It gives an agent short tools in place of `curl` against `/api/*`, and the board's own actions in place of the page's buttons. It opens no port and keeps no state: it runs on the host, reads the instance's port from the host file and its key from the key file (mode 600), and calls the running instance's own API. Each answer is a few lines of at most about 2 KB; `detail: true` answers the full record as JSON of at most 200 KB, dropping whole items over that (the oldest, or the least urgent) and saying under `omitted` how many it dropped and how to read them. `board_status`'s detail leaves finished runs out unless `finished: true` asks for a page of 50 of them.
 
-**It acts with the person's key**, so it is a person's tool: it refuses to start in a ticket run, and the ticket hook refuses a run that tries to start it or call its tools. Register it as `agent-org`: the hook refuses every tool of a server by that name. Tools that change the board, the tracker or the host need `confirm: true`, marked where they appear, and a refusal is the board's own sentence.
+**It acts with the person's key**, so it is a person's tool: it refuses to start in a ticket run, and the ticket hook refuses a run that tries to start it or call its tools. Register it as `atomaut`: the hook refuses every tool of a server by that name. Tools that change the board, the tracker or the host need `confirm: true`, marked where they appear, and a refusal is the board's own sentence.
 
 Add it from a laptop, over ssh, to the host the board runs on (here `agents-ts`):
 
 ```bash
-claude mcp add agent-org -- ssh agents-ts agent-org mcp
+claude mcp add atomaut -- ssh agents-ts atomaut mcp
 ```
 
 The tools, by what they are for:
@@ -52,7 +52,7 @@ The tools, by what they are for:
 
 | tool | what it answers |
 |---|---|
-| `board_status` | the board's state and the host's health: the 1-minute load against its cores (the board starts nothing while the load is past them), each agent-org service's state (one that is not running listed first, in capitals), the deployed version against the newest release, and when auto-update last checked. |
+| `board_status` | the board's state and the host's health: the 1-minute load against its cores (the board starts nothing while the load is past them), each atomaut service's state (one that is not running listed first, in capitals), the deployed version against the newest release, and when auto-update last checked. |
 | `needs_attention` | session asks, Needs-you cards, running runs whose agent has sat idle at its prompt for over 10 minutes, crashed runs and what they hold, approved pull requests stuck out of the merge queue, a board that starts nothing it could, and pull requests that conflict or are red, each with the tool that acts on it. |
 | `ticket` | one ticket's description and, with `text: true`, its Decisions, the rest of the description cut to fit, and its newest three comments, read through the board's tracker adapter; a ticket with no run on the board is read from the tracker instead of refused. |
 | `search_tickets` | open tickets only, unless `state` is given; `state: "any"` includes closed ones, to check whether work was already done. |
@@ -61,9 +61,9 @@ The tools, by what they are for:
 | `pane` | the end of a run's terminal pane with its status and any prompt it shows, leak-pattern matches redacted, and reads only: `key`, `lines` 1 to 200, default 40. |
 | `pr` | a pull request's body, reviews, inline comments, changed files, checks, merge state, and the newest open pull requests that change the same files: an address, `owner/repo#n`, or `repo#n` for a repository the board works in. |
 | `repo_file` | one file or folder of a repository of the board's organisation through the board's code host, at the default branch when no ref is given: `repository`, `path`, optional `ref`, optional `lines` such as `"200-"`. A file answers its lines verbatim up to 200 KB, cut by whole lines with the `lines` that reads the rest, a folder its listing, and a repository of another owner is refused. |
-| `budget` | how many parallel jobs and how much memory the host has free now, whether it is calm, busy or under pressure and why, and the leases that hold the rest; a run asks the same with `agent-org budget` (`budget run --name=<what> -- <command>` runs a heavy command under a lease, with `AGENT_ORG_BUDGET_JOBS` and `AGENT_ORG_BUDGET_MEMORY` set). |
+| `budget` | how many parallel jobs and how much memory the host has free now, whether it is calm, busy or under pressure and why, and the leases that hold the rest; a run asks the same with `atomaut budget` (`budget run --name=<what> -- <command>` runs a heavy command under a lease, with `AGENT_ORG_BUDGET_JOBS` and `AGENT_ORG_BUDGET_MEMORY` set). |
 | `config` | the host's settings by dotted path (`path`, such as `tickets.providers.tracker`), as the Settings page shows them, with secrets and key paths masked to whether they are set and whether the file exists, and says what puts each in force: a key read only when the board starts names `restart_board`; with `set` (any JSON value), `ticket` and `confirm: true` it writes one key of `host.json` through the Settings page's own writer: the old and new value are recorded in the ticket's Decisions first, the old file is kept as `host.json.bak`, the file keeps its mode, and a value the readers refuse writes nothing; without `confirm: true` a set is only a preview. |
-| `doctor` | the host's `agent-org doctor` through the board, in a child of its own (up to five minutes), answering its FAIL and WARN rows with their fixes. |
+| `doctor` | the host's `atomaut doctor` through the board, in a child of its own (up to five minutes), answering its FAIL and WARN rows with their fixes. |
 
 ### Act on a run
 
@@ -105,7 +105,7 @@ These go through the board's code host, as the workers' GitHub identity.
 | tool | what it does |
 |---|---|
 | `close_pr` | closes one unmerged pull request (`pull`, ticket key, optional successor, `confirm: true`) only when the ticket's Decisions already hold a line that names it and says to close it (record one with `add_decision`); it writes the carry-over, the commits and files only its branch has with a compare link, into the ticket's Decisions BEFORE it closes the pull request with a comment naming where the work went. The branch is left in place. |
-| `review` | starts the board's reviewer on the pull request's current head (`pull`, `confirm: true`), as `agent-org ticket:review` does, but inside the board; nothing is started for a head that has a review, a reviewer already, or required checks that have not settled green, and the answer says which. With `restart: true` it first retires a reviewer that is stuck, on a dialog for example, and clears the board's record of it, so another starts; one that is working is not retired. |
+| `review` | starts the board's reviewer on the pull request's current head (`pull`, `confirm: true`), as `atomaut ticket:review` does, but inside the board; nothing is started for a head that has a review, a reviewer already, or required checks that have not settled green, and the answer says which. With `restart: true` it first retires a reviewer that is stuck, on a dialog for example, and clears the board's record of it, so another starts; one that is working is not retired. |
 | `arm` | asks the arm bot (the repository's `auto-arm.yml`) to arm an approved, green pull request that sits out of the merge queue (`pull`, ticket key, `confirm: true`), with auto-merge, or with the stack merge for a stacked one; it is refused, naming every unmet condition, unless the pull request is open, into the default branch, approved at its head or at an equal patch, green on its required checks and carries no `hold:` label. It records the decision in the ticket's Decisions first, then waits up to 90 s and says whether the pull request reached the merge queue. It never merges, and the arm bot re-reads everything itself. |
 
 ### The board, repositories and the host itself
@@ -129,7 +129,7 @@ A release starts itself, on the merge that carries a changeset, and no pull requ
    run over the unreleased changesets, and pushes it as the tag `v<version>` with a Release carrying the changelog entry. The release commit is on no branch, so nothing is
    written to `main`, and nothing else is needed: no pull request per release, no token beyond the job's own. It refuses if `CHANGELOG.md` has no entry for the version or the
    remote's tags cannot be read, never forces the push, and holds `contents: write` and nothing else.
-   **Two jobs follow the call and attach the board UI's build** (A11-191): `ui-build` (`contents: read`, runs the repository's code) finds the tag the push released (the `vX.Y.Z` tag whose commit has the pushed sha as its first parent, because the shared workflow reports no tag; a push that released nothing ends green), builds `ui/` at that tag and packs it, and `ui-attach` (`contents: write`, runs no repository code) uploads `agent-org-ui-<tag>.tar.gz` and then its `.sha256` to the Release, never replacing one. A re-run that finds both attached succeeds; one that finds only one fails and names it. The tag exists a few minutes before its UI build is attached, which is why an install or an update of a release in that window is refused and tries again.
+   **Two jobs follow the call and attach the board UI's build** (A11-191): `ui-build` (`contents: read`, runs the repository's code) finds the tag the push released (the `vX.Y.Z` tag whose commit has the pushed sha as its first parent, because the shared workflow reports no tag; a push that released nothing ends green), builds `ui/` at that tag and packs it, and `ui-attach` (`contents: write`, runs no repository code) uploads `atomaut-ui-<tag>.tar.gz` and then its `.sha256` to the Release, never replacing one. A re-run that finds both attached succeeds; one that finds only one fails and names it. The tag exists a few minutes before its UI build is attached, which is why an install or an update of a release in that window is refused and tries again.
 3. **`main`'s `package.json` version and `CHANGELOG.md` lag the last tag**, and are left to: a project pins the tag's tree, which holds both, and the next version is computed
    from the tag. A later merge with no unreleased changeset cuts nothing, and the next one that carries a changeset is a different, later tag.
 

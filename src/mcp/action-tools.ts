@@ -1,5 +1,5 @@
 // @ts-check
-// module: `agent-org mcp`'s action tools (A11-467): answer_session_ask, queue, retry, respond, approve, stop, remove, dismiss, close, pause, unpause and add_decision
+// module: `atomaut mcp`'s action tools (A11-467): answer_session_ask, queue, retry, respond, approve, stop, remove, dismiss, close, pause, unpause and add_decision
 //
 // EACH IS THE BOARD'S OWN ROUTE, AND A REFUSAL IS THE ROUTE'S OWN SENTENCE. The server changes nothing the board allows: it calls the route the page's button calls, and answers what the route did in one line with the run's
 // phase after it, or the route's error, unchanged, as a refusal. It adds only the guards the ticket asks for, each worded as the board words a refusal, what was refused and why: `confirm: true` on what stops or removes

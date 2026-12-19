@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `agent-org ticket:checks <KEY> [--json]`: print how the board's After-merge checks of a ticket stand (HEY-42).
+ * `atomaut ticket:checks <KEY> [--json]`: print how the board's After-merge checks of a ticket stand (HEY-42).
  *
  * A run cannot ask the board: its API answers only to the person's key, which the hook keeps from every run. So a verdict the board reached is read from its checks file, as `ticket:card` reads the queue file. For a
  * check the board takes on by its own data (`after-merge/adopted.ts`) that this board holds no record of, and for a `loop-hour` check it handed to an agent, the verdict over the last hour is worked out here from the
@@ -18,7 +18,7 @@ import { describeObserve, type ObserveSpec } from "./after-merge/observe.ts";
 import { afterMergeChecksPath, loadChecks, loadLoopReadings } from "./after-merge/store.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
 
-const USAGE = "usage: agent-org ticket:checks <KEY> [--json]";
+const USAGE = "usage: atomaut ticket:checks <KEY> [--json]";
 
 /** A check as this command answers it: the record's standing, or, for an adopted id the board does not hold, no record of it; with the verdict of the last hour where the board has reached none and a run may need one. */
 export type CheckStanding =
@@ -101,6 +101,6 @@ function print(result: ChecksResult): void {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "agent-org ticket:checks" });
+  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:checks" });
   print(main(process.argv.slice(2)));
 }

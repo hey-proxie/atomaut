@@ -573,7 +573,7 @@ export function fileRefusalReason(body: string | null, options: { specBlock?: bo
   if (specBlock) return `row-file: ${specBlock}`;
   const wholeSuite = wholeSuiteAcceptanceReason(body, "row-file");
   if (wholeSuite) return wholeSuite;
-  // #775: A COMMAND THAT CAN RUN BUT NEVER PASS. `rstest run` on an agent-org test without its config finds no suites; the rule is in
+  // #775: A COMMAND THAT CAN RUN BUT NEVER PASS. `rstest run` on an atomaut test without its config finds no suites; the rule is in
   // `template-fields-rule.ts` beside the whole-suite one, and this is its one call, filing-side only.
   const bareRstest = bareRstestRunReason(body, "row-file");
   if (bareRstest) return bareRstest;
@@ -951,7 +951,7 @@ function isCommandLine(line: string | undefined): boolean {
  *
  * `splitRegionEntry` reads a bare path as the project's FIRST repository's tree (ADR 0040, decision 2), so a row that says
  * "the repository is `a11ign/agent-org`" and then lists `src/x.mjs` declares a path of the OTHER repository, and the PR in
- * agent-org read all 13 of its changed paths as outside the Region (a11ign/agent-org#35) -- passed only by one
+ * atomaut read all 13 of its changed paths as outside the Region (a11ign/agent-org#35) -- passed only by one
  * `Outside-Region:` line per file, a declaration saying the opposite of what the check is for. Said here, where the
  * filer still holds the row, rather than at the PR, where it costs a line per file.
  *

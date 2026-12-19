@@ -493,7 +493,7 @@ function exitCodeFor(error: unknown): number {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // #3443: THE LISTENER IS LONG-RUNNING AND HOLDS ITS MODULES, so its journal's first line says which agent-org version it loaded: the proof that a move of the tool
+  // #3443: THE LISTENER IS LONG-RUNNING AND HOLDS ITS MODULES, so its journal's first line says which atomaut version it loaded: the proof that a move of the tool
   // checkout was followed by a restart, and the line `orchestrator`'s read-back after a move looks for.
   console.log(toolVersionLine());
   process.exitCode = await main({ argv: process.argv.slice(2) });

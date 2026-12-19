@@ -62,7 +62,7 @@ test("A11-506 dispatch: the decision is in the ticket's Decisions BEFORE the arm
   let atAsk = "";
   host.requestStackMerge = async (request) => { atAsk = await held(); return original(request); };
   assert.deepEqual(await arm(), [200, { url: URL, key: "A11-1", heading: HEADING, head: HEAD, stacked: false, approval: "head" }]);
-  const decision = `Arm ${URL} at 2222222: approved (at its head), required checks green (gate), no hold: label. The arm bot (auto-arm.yml) is asked to arm it with auto-merge; agent-org never merges it.`;
+  const decision = `Arm ${URL} at 2222222: approved (at its head), required checks green (gate), no hold: label. The arm bot (auto-arm.yml) is asked to arm it with auto-merge; atomaut never merges it.`;
   assert.ok(atAsk.endsWith(`${HEADING}\n\n* **Decision:** ${decision}\n`), `the decision was recorded before the ask:\n${atAsk}`);
   assert.equal(await held(), atAsk, "and nothing else was written");
   assert.deepEqual(host.stackMerges.requests, [{ repo: REPOSITORY, number: 7 }], "the arm bot is asked once, for this pull request");
@@ -75,7 +75,7 @@ test("A11-506 dispatch: a stacked pull request is asked of the arm bot the same 
   host.stackMerges.facts.set(URL, { stacked: true });
   const [status, answer] = await arm();
   assert.deepEqual([status, (answer as { stacked: boolean }).stacked], [200, true]);
-  assert.match(await held(), /The arm bot \(auto-arm\.yml\) is asked to merge it with the stack merge; agent-org never merges it\.\n$/);
+  assert.match(await held(), /The arm bot \(auto-arm\.yml\) is asked to merge it with the stack merge; atomaut never merges it\.\n$/);
   assert.deepEqual(host.stackMerges.requests, [{ repo: REPOSITORY, number: 7 }]);
 });
 

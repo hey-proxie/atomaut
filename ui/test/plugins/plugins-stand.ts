@@ -160,7 +160,7 @@ export function answerAction(state: PluginsStand, body: ActionBody): PluginActio
   const refusal = (error: string): Failure => ({ status: 400, error });
   const answer = state.answer();
   const plugin = answer.concerns.flatMap((concern) => concern.plugins).find(({ name }) => name === body.name);
-  if (plugin === undefined) return refusal(`no plugin is named ${body.name}: \`agent-org plugin list\` shows the plugins`);
+  if (plugin === undefined) return refusal(`no plugin is named ${body.name}: \`atomaut plugin list\` shows the plugins`);
   const refused = plugin.controls.refused[body.action as keyof typeof plugin.controls.refused];
   if (refused !== undefined) return refusal(refused);
   const asks = body.action === "uninstall" || (body.action === "install" && plugin.controls.confirm.install !== undefined);

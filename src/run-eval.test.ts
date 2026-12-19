@@ -220,7 +220,7 @@ test("a ticket that cannot be read is a row of unknowns, and its worker never st
   assert.equal(calls.work.length, 0);
 });
 
-test("the worker's environment names a host file that does not exist, so agent-org code it runs cannot reach the board's tracker", async () => {
+test("the worker's environment names a host file that does not exist, so atomaut code it runs cannot reach the board's tracker", async () => {
   const { root, deps, entry, calls } = world();
   const result = await evaluateTicket(entry, deps, OPTIONS(root));
   assert.equal(calls.work[0].env.AGENT_ORG_HOST, join(result.dir, "no-host.json"));

@@ -5,7 +5,7 @@
  * on the `.in-use` file of every installation it has loaded, and herdr's own cleanup frees an installation only when `plugins.json` no longer names it and nothing holds that lock. The cleanup runs when a server
  * starts, so older copies stay on disk until herdr restarts. A reinstall loop (HEY-78) left 18 of them, about 8 GB.
  *
- * agent-org never deletes them and never restarts herdr (ADR 0001 of HEY-87): deleting would bypass the lease that protects a running server, and a restart ends every pane, which is a person's step (A11-223). This
+ * atomaut never deletes them and never restarts herdr (ADR 0001 of HEY-87): deleting would bypass the lease that protects a running server, and a restart ends every pane, which is a person's step (A11-223). This
  * module reads the folders and says what herdr would free, by herdr's own rule, and `doctor` shows the row.
  * @module
  */
@@ -53,7 +53,7 @@ const MIB = 1024 ** 2;
 const DU_TIMEOUT_MS = 20_000;
 
 /** The step that frees them: the commands `docs/guide/services.md` gives for a herdr upgrade, and the reason they are a person's. */
-const FREE_STEP = "at a quiet moment, with no live run on the board, run `agent-org stop herdr` then `agent-org start herdr`: herdr frees every copy nothing uses when it starts (every pane restarts once)";
+const FREE_STEP = "at a quiet moment, with no live run on the board, run `atomaut stop herdr` then `atomaut start herdr`: herdr frees every copy nothing uses when it starts (every pane restarts once)";
 
 /**
  * The installations herdr would free, by herdr's own cleanup rule: an installation is current when the canonical `plugin_root` of any entry of `pluginsJson` is inside its `checkout`, and every other one with
@@ -152,11 +152,11 @@ function countRow(copies: HerdrCopies): Check {
   return shouldWarn(copies) ? warning(copies) : waiting(copies);
 }
 
-/** The warning for the `unreadable` folders: the copies in them are not counted, and the account that runs agent-org has to be able to read them. */
+/** The warning for the `unreadable` folders: the copies in them are not counted, and the account that runs atomaut has to be able to read them. */
 function unreadableRow(unreadable: readonly Unreadable[]): Check {
   const named = unreadable.map(({ path, why }) => `${path} (${why})`).join(", ");
   const detail = `${named} cannot be read, so the plugin copies in ${plural(unreadable.length, "it", "them")} are not counted`;
-  return { name: UNREADABLE_ROW, ok: true, detail, fix: `make ${unreadable[0].path} readable by the account that runs agent-org, then run \`agent-org doctor\` again`, warning: true };
+  return { name: UNREADABLE_ROW, ok: true, detail, fix: `make ${unreadable[0].path} readable by the account that runs atomaut, then run \`atomaut doctor\` again`, warning: true };
 }
 
 const passing = (detail: string): Check => ({ name: ROW, ok: true, detail, fix: null });

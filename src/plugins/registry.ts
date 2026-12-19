@@ -1,11 +1,11 @@
 // @ts-check
-// module: the registry -- every agent-org plugin this checkout knows, and what it refuses (A11-158)
+// module: the registry -- every atomaut plugin this checkout knows, and what it refuses (A11-158)
 //
 // THE CATALOG IS BUILT FROM TWO PLACES, in this order, and a name that is already taken refuses the later plugin by name:
 //   1. the bundled packages: each `plugins/<directory>/package.json` of the tool's checkout with an `agentOrg` field. The plugin's name is its directory's, unless `agentOrg.name` gives
 //      another (`plugins/atomic-reviewer` is `atomic`, the name live host files use);
 //   2. the fakes: one per concern, from `src/plugins/fakes/`.
-// Bundled packages are found in the CHECKOUT, not through `node_modules`: a host installs agent-org with `--ignore-workspace`, which links no workspace package
+// Bundled packages are found in the CHECKOUT, not through `node_modules`: a host installs atomaut with `--ignore-workspace`, which links no workspace package
 // (ADR 0001). For the same reason a bundled package that declares `dependencies` is refused by name, since a host's install would not install them.
 //
 // A REFUSAL IS DATA, NOT A THROW. A malformed package is one entry of `refusals`, so doctor can say it and a host that does not enable it still starts. A block that

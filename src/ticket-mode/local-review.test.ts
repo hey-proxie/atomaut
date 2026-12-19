@@ -38,7 +38,7 @@ test("A11-440: tickets.localReview is off unless it is true, any other value is 
 
 test("A11-440: pr:open's check refuses a create with no review or a review of an earlier commit, and passes a convinced one at this commit", () => {
   const facts = { head: HEAD, base: BASE, body: "Closes A11-440\n", key: KEY };
-  assert.match(localReviewCheck({ ...facts, record: null }).refusal ?? "", /no review of this tree ran for A11-440\. Run `agent-org ticket:review-local`.*Nothing was sent to GitHub/);
+  assert.match(localReviewCheck({ ...facts, record: null }).refusal ?? "", /no review of this tree ran for A11-440\. Run `atomaut ticket:review-local`.*Nothing was sent to GitHub/);
   assert.match(localReviewCheck({ ...facts, record: record({ head: LATER }) }).refusal ?? "", /last local review of this tree was at deadbeef, and it is now at c0ffee12/);
   assert.deepEqual(localReviewCheck({ ...facts, record: record() }), { refusal: null, note: "LOCAL-REVIEW: convinced at c0ffee12" });
   assert.match(localReviewCheck({ ...facts, record: record(), head: null }).refusal ?? "", /commit could not be read/);

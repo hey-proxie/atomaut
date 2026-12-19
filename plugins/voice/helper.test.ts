@@ -73,7 +73,7 @@ test("it builds the one source file, and signs ad hoc with the hardened runtime,
   assert.ok(existsSync(join(scratch, "installed", "VoiceHelper.app", "Contents", "MacOS", "VoiceHelper")));
 });
 
-test("the installed app is in the user's Library, which an agent-org update does not change, unless a folder is named", () => {
+test("the installed app is in the user's Library, which an atomaut update does not change, unless a folder is named", () => {
   const world = mac();
   const home = join(scratch, "a-home");
   mkdirSync(home);

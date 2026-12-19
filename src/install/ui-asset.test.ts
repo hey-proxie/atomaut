@@ -34,29 +34,29 @@ async function setUp(name: string, { shipsUiBuild = true }: { shipsUiBuild?: boo
 function versionFolder(root: string, name: string, { shipsUiBuild }: { shipsUiBuild: boolean }): string {
   const folder = join(root, "versions", name);
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "agent-org", ...(shipsUiBuild ? { agentOrg: { shipsUiBuild: true } } : {}) })}\n`);
+  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "atomaut", ...(shipsUiBuild ? { atomaut: { shipsUiBuild: true } } : {}) })}\n`);
   return folder;
 }
 
 test("the asset's name is the one scripts/ui-asset.ts packs and release.yml uploads", () => {
-  assert.equal(uiAssetName("v0.12.0"), "agent-org-ui-v0.12.0.tar.gz");
+  assert.equal(uiAssetName("v0.12.0"), "atomaut-ui-v0.12.0.tar.gz");
   assert.equal(uiAssetName("v0.12.0"), assetName("v0.12.0"));
 });
 
-test("a release declares its UI build with agentOrg.shipsUiBuild, and nothing else says so", () => {
+test("a release declares its UI build with atomaut.shipsUiBuild, and nothing else says so", () => {
   const root = tmpDir("ui-asset-");
   assert.equal(declaresUiBuild(versionFolder(root, "v0.1.0", { shipsUiBuild: true })), true);
   assert.equal(declaresUiBuild(versionFolder(root, "v0.2.0", { shipsUiBuild: false })), false, "a release before the marker");
   assert.equal(declaresUiBuild(join(root, "versions", "none")), false, "no package.json");
   const folder = versionFolder(root, "v0.3.0", { shipsUiBuild: false });
   mkdirSync(join(folder, "ui"));
-  writeFileSync(join(folder, "package.json"), JSON.stringify({ agentOrg: { shipsUiBuild: "yes" } }));
+  writeFileSync(join(folder, "package.json"), JSON.stringify({ atomaut: { shipsUiBuild: "yes" } }));
   assert.equal(declaresUiBuild(folder), false, "a release that holds ui/ but does not declare a build (the tags between the UI's scaffold and the marker)");
 });
 
 test("A11-284: the marker is read from a package.json's text", () => {
-  assert.equal(declaresUiBuildIn('{"agentOrg":{"shipsUiBuild":true}}'), true);
-  assert.equal(declaresUiBuildIn('{"agentOrg":{"shipsUiBuild":"yes"}}'), false);
+  assert.equal(declaresUiBuildIn('{"atomaut":{"shipsUiBuild":true}}'), true);
+  assert.equal(declaresUiBuildIn('{"atomaut":{"shipsUiBuild":"yes"}}'), false);
   assert.equal(declaresUiBuildIn('{"name":"agent-org"}'), false);
   assert.equal(declaresUiBuildIn("not json"), false);
 });
@@ -64,7 +64,7 @@ test("A11-284: the marker is read from a package.json's text", () => {
 test("A11-284: a release's build is attached when its checksum answers 200, not yet when it answers 404, and unknown for any other answer", async () => {
   const { root, server } = await setUp("v0.5.0");
   assert.equal(uiBuildAttached(from(server), "v0.5.0"), "not-yet", "404");
-  assert.deepEqual(server.requests(), ["/v0.5.0/agent-org-ui-v0.5.0.tar.gz.sha256"], "it asks for the checksum, which is uploaded second");
+  assert.deepEqual(server.requests(), ["/v0.5.0/atomaut-ui-v0.5.0.tar.gz.sha256"], "it asks for the checksum, which is uploaded second");
   publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
   assert.equal(uiBuildAttached(from(server), "v0.5.0"), "attached", "200");
   assert.equal(uiBuildAttached({ releases: () => "http://x", exec: () => "500" }, "v0.5.0"), "unknown", "HTTP 500");
@@ -97,7 +97,7 @@ test("a declared release with its asset gets ui-build/ unpacked whole, and the d
   assert.equal(hasUiBuild(folder), true);
   assert.deepEqual(readdirSync(join(root, "versions")), ["v0.5.0"], "no staging folder is left");
   assert.deepEqual(readdirSync(folder).toSorted(), ["package.json", "ui-build"], "no ui-build.partial is left");
-  assert.deepEqual(server.requests(), ["/v0.5.0/agent-org-ui-v0.5.0.tar.gz.sha256", "/v0.5.0/agent-org-ui-v0.5.0.tar.gz"]);
+  assert.deepEqual(server.requests(), ["/v0.5.0/atomaut-ui-v0.5.0.tar.gz.sha256", "/v0.5.0/atomaut-ui-v0.5.0.tar.gz"]);
 });
 
 test("a release that declares no build asks for nothing: no request, no ui-build", async () => {
@@ -165,9 +165,9 @@ test("a declared release whose asset is not attached yet fails and says CI attac
 test("a checksum that does not match the tarball fails, and nothing is unpacked", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
   const { checksum } = publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
-  writeFileSync(checksum, `${"0".repeat(64)}  agent-org-ui-v0.5.0.tar.gz\n`);
+  writeFileSync(checksum, `${"0".repeat(64)}  atomaut-ui-v0.5.0.tar.gz\n`);
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: from(server) });
-  assert.deepEqual(step, { state: "failed", reason: "UI build checksum failed: agent-org-ui-v0.5.0.tar.gz did not match its checksum, so it was not installed" });
+  assert.deepEqual(step, { state: "failed", reason: "UI build checksum failed: atomaut-ui-v0.5.0.tar.gz did not match its checksum, so it was not installed" });
   assert.equal(existsSync(join(folder, "ui-build")), false);
   assert.deepEqual(readdirSync(folder), ["package.json"]);
 });
@@ -189,10 +189,10 @@ test("a server error, and no server at all, fail naming the status or curl's own
   const failing: UiSource = { releases: () => "http://127.0.0.1:1/dl", exec: execFileSync };
   const refused = ensureUiBuild({ folder, name: "v0.5.0", source: failing });
   assert.equal(refused.state, "failed");
-  assert.match(refused.state === "failed" ? refused.reason : "", /^UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.5\.0\/agent-org-ui-v0\.5\.0\.tar\.gz\.sha256 could not be downloaded \(.*[Cc]onnect/);
+  assert.match(refused.state === "failed" ? refused.reason : "", /^UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.5\.0\/atomaut-ui-v0\.5\.0\.tar\.gz\.sha256 could not be downloaded \(.*[Cc]onnect/);
   const unavailable: UiSource = { releases: () => "http://x", exec: () => "503" };
   assert.deepEqual(ensureUiBuild({ folder, name: "v0.5.0", source: unavailable }), {
-    state: "failed", reason: "UI build download failed: http://x/v0.5.0/agent-org-ui-v0.5.0.tar.gz.sha256 could not be downloaded (HTTP 503)",
+    state: "failed", reason: "UI build download failed: http://x/v0.5.0/atomaut-ui-v0.5.0.tar.gz.sha256 could not be downloaded (HTTP 503)",
   });
 });
 
@@ -203,10 +203,10 @@ test("a tarball with no index.html is refused even when its checksum is right", 
   const stray = join(root, "stray");
   mkdirSync(stray);
   writeFileSync(join(stray, "readme.txt"), "not a build\n");
-  const tarball = join(out, "agent-org-ui-v0.5.0.tar.gz");
+  const tarball = join(out, "atomaut-ui-v0.5.0.tar.gz");
   execFileSync("tar", ["-czf", tarball, "-C", stray, "."]);
   const digest = execFileSync("sha256sum", [tarball], { encoding: "utf8" }).split(" ")[0];
-  writeFileSync(`${tarball}.sha256`, `${digest}  agent-org-ui-v0.5.0.tar.gz\n`);
+  writeFileSync(`${tarball}.sha256`, `${digest}  atomaut-ui-v0.5.0.tar.gz\n`);
   assert.deepEqual(ensureUiBuild({ folder, name: "v0.5.0", source: from(server) }), { state: "failed", reason: "UI build unpack failed: the tarball holds no index.html, so it is not a build of the board UI" });
   assert.equal(existsSync(join(folder, "ui-build")), false);
 });

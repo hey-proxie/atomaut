@@ -59,7 +59,7 @@ function say(deps: SeatModeDeps, key: string, what: string): void {
   const warned = deps.warned ?? processWarned;
   if (warned.has(key)) return;
   warned.add(key);
-  (deps.diagnostic ?? printLine)(`agent-org: seat-mode: ${what}`);
+  (deps.diagnostic ?? printLine)(`atomaut: seat-mode: ${what}`);
 }
 
 /** The file's object, or `null` when it is absent or cannot be used (and ONE line says so, unless it is simply absent). */

@@ -79,7 +79,7 @@ export function recordClosedRow(row: number, facts: RouteOutcomeFacts, deps: Clo
   try {
     outcome = routeOutcomeOf(facts);
   } catch (err) {
-    diagnostic(`agent-org: route-outcome: row ${row} has no outcome written: ${err instanceof Error ? err.message : String(err)}`);
+    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
   const lockPath = rowLockPath(logPath, row);
@@ -88,7 +88,7 @@ export function recordClosedRow(row: number, facts: RouteOutcomeFacts, deps: Clo
     lock = openSync(lockPath, "wx");
   } catch (err) {
     const held = (err as { code?: string })?.code === "EEXIST";
-    diagnostic(`agent-org: route-outcome: row ${row} has no outcome written by this close-out: ${held ? `another close-out holds ${lockPath} (remove it if none is running)` : `${lockPath} could not be taken`}`);
+    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written by this close-out: ${held ? `another close-out holds ${lockPath} (remove it if none is running)` : `${lockPath} could not be taken`}`);
     return null;
   }
   try {
@@ -102,7 +102,7 @@ export function recordClosedRow(row: number, facts: RouteOutcomeFacts, deps: Clo
     try {
       unlinkSync(lockPath);
     } catch {
-      diagnostic(`agent-org: route-outcome: ${lockPath} could not be removed; the row's outcome is written, and a later close-out of it will find the lock held`);
+      diagnostic(`atomaut: route-outcome: ${lockPath} could not be removed; the row's outcome is written, and a later close-out of it will find the lock held`);
     }
   }
 }
@@ -112,7 +112,7 @@ function readLog(logPath: string, read: NonNullable<ClosedRowDeps["read"]>, diag
   try {
     return String(read(logPath, "utf8")).split("\n").filter((line) => line !== "").map(parsed);
   } catch (err) {
-    if ((err as { code?: string })?.code !== "ENOENT") diagnostic("agent-org: route-outcome: the decision log could not be read, so no outcome was written");
+    if ((err as { code?: string })?.code !== "ENOENT") diagnostic("atomaut: route-outcome: the decision log could not be read, so no outcome was written");
     return null;
   }
 }

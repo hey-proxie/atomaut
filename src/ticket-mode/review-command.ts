@@ -69,7 +69,7 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--head"], { entry: import.meta.url, command: "agent-org ticket:review <pull request url> [--head <sha>]" });
+  refuseUnknownFlags(["--head"], { entry: import.meta.url, command: "atomaut ticket:review <pull request url> [--head <sha>]" });
   const args = process.argv.slice(2);
   const flag = args.indexOf("--head");
   const head = flag === -1 ? undefined : args[flag + 1];

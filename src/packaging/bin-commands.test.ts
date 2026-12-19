@@ -3,10 +3,10 @@
 // Nothing here reaches the network or a real `gh`: the table is read as data and the bin is run as a child in a scratch directory.
 
 /**
- * #3068: `agent-org <command>` -- THE COMMAND TABLE AND THE BIN'S REFUSALS.
+ * #3068: `atomaut <command>` -- THE COMMAND TABLE AND THE BIN'S REFUSALS.
  *
  * `commands.ts` is the ONE table from a command name to the program under `src/` that runs it, read by `bin.ts` to dispatch and by
- * `acceptance-commands.ts` (#3063) to resolve a project script `agent-org <command>`. Pinned here:
+ * `acceptance-commands.ts` (#3063) to resolve a project script `atomaut <command>`. Pinned here:
  *   (c) an unknown name, and no name at all, REFUSE (exit 2) and list the commands -- there is no default command -- and they do it in a
  *       directory that holds no project, because refusing needs none;
  *   (d) every program whose header says `// command:` is in the table or is listed INTERNAL with a reason, and every entry names a real file.
@@ -135,7 +135,7 @@ for (const [what, argv, pattern] of [
   });
 }
 
-/** What `agent-org messaging:check` does with `flags`, run in a new project whose `messaging` key names the voice and nothing else. */
+/** What `atomaut messaging:check` does with `flags`, run in a new project whose `messaging` key names the voice and nothing else. */
 function checkVoiceProject(...flags: string[]) {
   const project = mkdtempSync(join(tmpdir(), "bin-commands-"));
   try {
@@ -160,6 +160,6 @@ test("HEY-85: `messaging:check` is a command, as the board's fix line and docs/m
 test("HEY-85: `messaging:check` REFUSES a mistyped flag, and does not check the current directory in its place", () => {
   const run = checkVoiceProject("--rot=/elsewhere");
   assert.equal(run.status, REFUSED, run.stdout);
-  assert.match(run.stderr, /agent-org messaging:check: unknown flag --rot\b.*did you mean --root/);
+  assert.match(run.stderr, /atomaut messaging:check: unknown flag --rot\b.*did you mean --root/);
   assert.equal(run.stdout, "", "a refusal ran the check");
 });

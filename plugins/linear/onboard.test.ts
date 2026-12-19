@@ -54,7 +54,7 @@ test("Connect to Linear: on a Mac it says the key is kept in the macOS Keychain,
   await runAll({}, world.deps);
   assert.deepEqual(world.lines.slice(0, 3), [
     "Connect to Linear",
-    "agent-org keeps your Linear key in the macOS Keychain.",
+    "atomaut keeps your Linear key in the macOS Keychain.",
     "Create a personal API key at Linear → Settings → Security & access → Personal API keys, with Read and Write access.",
   ]);
   assert.deepEqual(world.hidden, ["Paste your Linear API key (it is not shown): "], "asked once, hidden, with nothing about a service");
@@ -65,7 +65,7 @@ test("Connect to Linear: on Linux it says the key is kept in a private file only
   const world = machine({ platform: "linux", interactive: true, answered: true });
   await runAll({}, world.deps);
   assert.equal(world.lines[0], "Connect to Linear");
-  assert.equal(world.lines[1], "agent-org keeps your Linear key in a private file, ~/.agent-org/linear.key, readable only by you.");
+  assert.equal(world.lines[1], "atomaut keeps your Linear key in a private file, ~/.agent-org/linear.key, readable only by you.");
   assert.equal(world.lines[2], "Create a personal API key at Linear → Settings → Security & access → Personal API keys, with Read and Write access.");
 });
 
@@ -115,7 +115,7 @@ test("a key Linear refuses is said and asked for again; the second, which Linear
 test("an empty answer stops asking: the step fails with the command that stores a key, and nothing is stored or registered", async () => {
   const world = machine({ platform: "darwin", interactive: true, answered: true }, { pastes: ["  "] });
   const { results } = await runAll({}, world.deps);
-  assert.deepEqual(results[1], { ok: false, detail: 'NO LINEAR KEY is readable from the Keychain service agent-org-linear. Store one with: security add-generic-password -a "$USER" -s agent-org-linear -w, then run `agent-org doctor`.' });
+  assert.deepEqual(results[1], { ok: false, detail: 'NO LINEAR KEY is readable from the Keychain service agent-org-linear. Store one with: security add-generic-password -a "$USER" -s agent-org-linear -w, then run `atomaut doctor`.' });
   assert.deepEqual(world.inputs, []);
   assert.equal(world.ran.some((line) => line.startsWith("claude")), false);
 });
@@ -151,7 +151,7 @@ async function assertStoredUnchecked(linear: "unreachable" | "down"): Promise<vo
   assert.deepEqual(world.written, ["/h/.agent-org/linear.key"], `${linear}: stored`);
   assert.equal(results[1].ok, false);
   assert.match(results[1].summary ?? "", /^Linear key stored but not checked: /);
-  assert.equal(results[1].detail, "Run `agent-org doctor` once you are online.");
+  assert.equal(results[1].detail, "Run `atomaut doctor` once you are online.");
   assert.equal(world.hidden.length, 1, `${linear}: not asked again`);
 }
 
@@ -177,7 +177,7 @@ test("a stored key Linear refuses is a failed step with the command that replace
   const { results } = await runAll({}, world.deps);
   assert.equal(results[1].ok, false);
   assert.equal(results[1].summary, undefined, "the plugin's line carries the fix");
-  assert.match(results[1].detail, /^Linear did not accept the key in the Keychain service agent-org-linear: Linear answered 401: Authentication required, not authenticated\. Replace it: security add-generic-password -U -a "\$USER" -s agent-org-linear -w, then run `agent-org doctor`\.$/);
+  assert.match(results[1].detail, /^Linear did not accept the key in the Keychain service agent-org-linear: Linear answered 401: Authentication required, not authenticated\. Replace it: security add-generic-password -U -a "\$USER" -s agent-org-linear -w, then run `atomaut doctor`\.$/);
   assert.equal(results.length, 4, "all four steps ran");
 });
 
@@ -185,20 +185,20 @@ test("a stored key that cannot be checked because Linear is unreachable is found
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
   const { results } = await runAll({}, machine({ platform: "darwin" }, { stored, linear: "unreachable" }).deps);
   assert.equal(results[1].summary, "Linear key found but not checked: fetch failed");
-  assert.equal(results[1].detail, "Run `agent-org doctor` once you are online.");
+  assert.equal(results[1].detail, "Run `atomaut doctor` once you are online.");
 });
 
 test("without a terminal nothing is stored or asked: the key's absence is said with the command that stores it, and the steps that need it say nothing and change nothing", async () => {
   const quiet = machine({ platform: "darwin" });
   const { results, settings } = await runAll({}, quiet.deps);
-  assert.deepEqual(results[1], { ok: false, detail: 'NO LINEAR KEY is readable from the Keychain service agent-org-linear. Store one with: security add-generic-password -a "$USER" -s agent-org-linear -w, then run `agent-org doctor`.' });
+  assert.deepEqual(results[1], { ok: false, detail: 'NO LINEAR KEY is readable from the Keychain service agent-org-linear. Store one with: security add-generic-password -a "$USER" -s agent-org-linear -w, then run `atomaut doctor`.' });
   assert.deepEqual(results[2], { ok: false, detail: "" }, "no key, so no MCP is registered, and nothing is said twice");
   assert.deepEqual(results[3], { ok: false, detail: "" });
   assert.equal("connectors" in settings, false, "and no connectors are written");
   assert.equal(quiet.ran.some((line) => line.startsWith("claude")), false);
   assert.deepEqual(quiet.asks, [], "Linear was not asked, there being no key");
   const file = await runAll({}, machine({ platform: "linux" }).deps);
-  assert.equal(file.results[1].detail, "NO LINEAR KEY is readable from the file /h/.agent-org/linear.key. Write it to /h/.agent-org/linear.key with mode 600, then run `agent-org doctor`.");
+  assert.equal(file.results[1].detail, "NO LINEAR KEY is readable from the file /h/.agent-org/linear.key. Write it to /h/.agent-org/linear.key with mode 600, then run `atomaut doctor`.");
 });
 
 test("--linear-keychain and --linear-key-file still choose where the key goes: the introduction names the file, and the Keychain command carries the service", async () => {
@@ -207,7 +207,7 @@ test("--linear-keychain and --linear-key-file still choose where the key goes: t
   assert.deepEqual(keychain.inputs, [`add-generic-password -U -a "me" -s "my-service" -w "${KEY}"\n`]);
   const file = machine({ platform: "darwin", interactive: true, flags: { keyFile: "/secure/linear.key" } });
   await runAll({}, file.deps);
-  assert.equal(file.lines[1], "agent-org keeps your Linear key in a private file, /secure/linear.key, readable only by you.");
+  assert.equal(file.lines[1], "atomaut keeps your Linear key in a private file, /secure/linear.key, readable only by you.");
   assert.deepEqual(file.written, ["/secure/linear.key"]);
   assert.deepEqual(file.inputs, [], "and the Keychain is not used");
 });
@@ -240,7 +240,7 @@ test("a registration that fails is said with the command to run by hand, and the
   const { results } = await runAll({}, failing);
   assert.equal(results[2].ok, false);
   assert.ok(!results[2].detail.includes(KEY) && results[2].detail.includes("bad header Authorization: Bearer <key>"), results[2].detail);
-  assert.match(results[2].detail, /could not register Linear's MCP for Claude Code: .* Workers cannot read Linear until it is; run `agent-org onboard` again, or `claude mcp add --scope user --transport http linear https:\/\/mcp\.linear\.app\/mcp --header "Authorization: Bearer <key>"`$/);
+  assert.match(results[2].detail, /could not register Linear's MCP for Claude Code: .* Workers cannot read Linear until it is; run `atomaut onboard` again, or `claude mcp add --scope user --transport http linear https:\/\/mcp\.linear\.app\/mcp --header "Authorization: Bearer <key>"`$/);
 });
 
 test("the read connectors are added to the block's own, where absent, and a value that is not a list is left for the reader to refuse", async () => {

@@ -116,7 +116,7 @@ export type UpdateDeps = Readonly<{
   upkeep: () => readonly StepResult[];
   /** The conventions plugins `tickets.plugins` names, updated from their repositories (A11-145). Never throws. */
   conventions: () => ConventionsUpdate;
-  /** herdr's side kept current (A11-184): its claude and codex integrations, and the herdr plugins agent-org installed, moved to their newest release tag. Never throws. */
+  /** herdr's side kept current (A11-184): its claude and codex integrations, and the herdr plugins atomaut installed, moved to their newest release tag. Never throws. */
   herdr: () => HerdrUpkeep;
   /** What the release `current` names ships to the agents host, installed from that release (A11-354): the units, the launcher, the workers README, the reviewers' door. Run at every update, the one that finds nothing newer included. Never throws. */
   hostInstall: () => ConventionsUpdate;
@@ -199,30 +199,30 @@ function runUpkeep(deps: UpdateDeps): void {
 
 /**
  * The repair each failing doctor row carries, run as `doctor --fix` runs it (A11-500), with the update's own rules: a row whose fix is a person's (`access`, `frozen`) is left and said, a repair that runs
- * `agent-org update` is not run again, a restart waits while a run is live, and a service that is not running is left as it is. One line in the log for each row it looked at. When `current` is no longer what
+ * `atomaut update` is not run again, a restart waits while a run is live, and a service that is not running is left as it is. One line in the log for each row it looked at. When `current` is no longer what
  * it was before the move, nothing runs: one line says the next update repairs. Never throws.
  */
 async function keepRepaired(deps: UpdateDeps, before: string | null): Promise<void> {
   const repaired = await attemptAsync(() => repairUnlessMoved(deps, before));
-  if (!repaired.ok) deps.out.error(`agent-org update: the doctor's repairs stopped: ${messageOf(repaired.error)}`);
+  if (!repaired.ok) deps.out.error(`atomaut update: the doctor's repairs stopped: ${messageOf(repaired.error)}`);
 }
 
 /** The repairs of {@link keepRepaired} with `deps`, or the one line that says they wait when `current` is no longer `before`. THROWS what diagnosing or a repair threw. */
 async function repairUnlessMoved(deps: UpdateDeps, before: string | null): Promise<void> {
   const now = deps.current();
   if (now !== before) {
-    deps.out.log(`agent-org update: the doctor's repairs wait for the next update, which runs ${now ?? "the new install"}: this one runs the release it moved from`);
+    deps.out.log(`atomaut update: the doctor's repairs wait for the next update, which runs ${now ?? "the new install"}: this one runs the release it moved from`);
     return;
   }
   const lines = await repairAll(await deps.repair.diagnose(), { context: "update", dryRun: false, runsLive: deps.repair.runsLive });
-  for (const line of lines) deps.out.log(`agent-org update: ${line}`);
+  for (const line of lines) deps.out.log(`atomaut update: ${line}`);
 }
 
 /** What the plugins keep true, said as each says it: an error for one that failed, and nothing for one with nothing to say. */
 function keepPlugins(deps: UpdateDeps): void {
   for (const { ok, detail } of deps.upkeep()) {
     if (detail === "") continue;
-    (ok ? deps.out.log : deps.out.error)(`agent-org update: ${detail}`);
+    (ok ? deps.out.log : deps.out.error)(`atomaut update: ${detail}`);
   }
 }
 
@@ -233,8 +233,8 @@ function keepConventions(deps: UpdateDeps): void {
 
 /** What an upkeep step did, in the update's log: a line for each change, an error line for each step that failed. */
 function sayUpkeep(deps: UpdateDeps, { said, failed }: ConventionsUpdate): void {
-  for (const line of said) deps.out.log(`agent-org update: ${line}`);
-  for (const line of failed) deps.out.error(`agent-org update: ${line}`);
+  for (const line of said) deps.out.log(`atomaut update: ${line}`);
+  for (const line of failed) deps.out.error(`atomaut update: ${line}`);
 }
 
 /**
@@ -268,7 +268,7 @@ type Choice = Readonly<{ target: Target; latest: string; notReleased: readonly s
 
 const refuseNoRelease = (tags: readonly string[], wanted: string): never => {
   const why = wanted === LATEST ? `it holds no release tag after fetching them; the tags it has: ${tags.join(", ") || "none"}` : `${wanted} is not a release it holds; the release tags it has: ${tags.filter(isReleaseTag).join(", ") || "none"}`;
-  throw new UpdateRefusal(`agent-org was not moved: ${why}. It stays where it is and does not fall back to main.`);
+  throw new UpdateRefusal(`atomaut was not moved: ${why}. It stays where it is and does not fall back to main.`);
 };
 
 /** The version this install is at: the folder `current` names, else the version of the code running this (an install that has not migrated). */
@@ -289,9 +289,9 @@ function moveTool({ version, channel, force = false }: { version: string | undef
   if (built.state === "failed") {
     // A drain for a release that cannot be built would hold the queue for nothing.
     deps.drain.clear();
-    throw new UpdateRefusal(`agent-org stays at ${installed ?? "its current version"}, not moved to ${target.name}, because building it failed: ${built.reason}. Run \`agent-org doctor\`, then update again.`);
+    throw new UpdateRefusal(`atomaut stays at ${installed ?? "its current version"}, not moved to ${target.name}, because building it failed: ${built.reason}. Run \`atomaut doctor\`, then update again.`);
   }
-  if (built.said !== undefined) deps.out.log(`agent-org update: ${built.said}`);
+  if (built.said !== undefined) deps.out.log(`atomaut update: ${built.said}`);
   // Read after the build, which can take minutes: a run that started meanwhile is live, and one that finished is not waited for.
   const live = running.includes("instance") ? deps.liveRuns() : null;
   if (mustDrain({ breaking: breaking.length > 0, force, live })) return drain(deps, { target, latest, installed, channel, live: live ?? 0, lines: breaking.map((line) => `${line.release}: ${line.summary}`) });
@@ -302,12 +302,12 @@ function stayAt(deps: UpdateDeps, { target, latest, installed, running, channel 
   // Nothing newer. A drain record for a release already applied is over (an update that stopped between its swap and its cleanup), and a unit that still names an earlier install's
   // checkout (install.sh ran over it, or the checkout's own timer ran the first update) is pointed at `current` now.
   deps.drain.clear();
-  deps.out.log(`agent-org is at ${target.name}: nothing newer`);
+  deps.out.log(`atomaut is at ${target.name}: nothing newer`);
   const noBuild = completeCurrentUi(deps, target.name);
   migrateAndRestart(deps, running);
   finish(deps, channel, { latest, installed });
   // After the status file and the restarts: what the update keeps true is kept, and the update still does not report success with the build missing.
-  if (noBuild !== null) throw new UpdateRefusal(`agent-org is at ${target.name}, but it has no UI build, so the board shows "The UI build is missing": ${noBuild}`);
+  if (noBuild !== null) throw new UpdateRefusal(`atomaut is at ${target.name}, but it has no UI build, so the board shows "The UI build is missing": ${noBuild}`);
   return false;
 }
 
@@ -364,7 +364,7 @@ function newestReleased(deps: UpdateDeps, newestFirst: readonly string[], instal
 }
 
 /**
- * Whether the release `tag` is yet to be released (A11-284): it declares a UI build (`agentOrg.shipsUiBuild` in its `package.json`) and CI has not attached it. A manifest that cannot be read and a probe that cannot tell are not "not yet": the tag is targeted and the build reports the real failure.
+ * Whether the release `tag` is yet to be released (A11-284): it declares a UI build (`atomaut.shipsUiBuild` in its `package.json`) and CI has not attached it. A manifest that cannot be read and a probe that cannot tell are not "not yet": the tag is targeted and the build reports the real failure.
  */
 function awaitsUiBuild(deps: UpdateDeps, tag: string): boolean {
   const manifest = attempt(() => deps.git(["show", `refs/tags/${tag}:package.json`]));
@@ -385,8 +385,8 @@ function drain(deps: UpdateDeps, { target, latest, installed, channel, live, lin
     target: target.name, since: new Date(startedAt).toISOString(), deadline: new Date(startedAt + deps.maxDeferHours * HOUR_MS).toISOString(),
     stopped: since?.stopped ?? [], ...(since?.forcedAt === undefined ? {} : { forcedAt: since.forcedAt }),
   });
-  deps.out.log(`agent-org update: ${target.name} is breaking (${lines.join("; ")}). ${live} ${live === 1 ? "run is" : "runs are"} live, so it is built and waits: no new run starts, the live runs finish, and any still live `
-    + `${deps.maxDeferHours} ${deps.maxDeferHours === 1 ? "hour" : "hours"} after ${new Date(startedAt).toISOString()} are stopped and re-queued. \`agent-org update --force\` applies it now.`);
+  deps.out.log(`atomaut update: ${target.name} is breaking (${lines.join("; ")}). ${live} ${live === 1 ? "run is" : "runs are"} live, so it is built and waits: no new run starts, the live runs finish, and any still live `
+    + `${deps.maxDeferHours} ${deps.maxDeferHours === 1 ? "hour" : "hours"} after ${new Date(startedAt).toISOString()} are stopped and re-queued. \`atomaut update --force\` applies it now.`);
   recordStatus(deps, channel, { latest, installed: installed ?? target.name });
   return false;
 }
@@ -395,7 +395,7 @@ function drain(deps: UpdateDeps, { target, latest, installed, channel, live, lin
 function apply(deps: UpdateDeps, { target, latest, installed, running, channel, holdForStarts }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel; holdForStarts: boolean }): boolean {
   swapTo(deps, target.name, installed);
   const migrated = deps.migrate();
-  deps.out.log(`agent-org ${target.name} is current${installed !== null && installed !== target.name ? ` (it was ${installed})` : ""}`);
+  deps.out.log(`atomaut ${target.name} is current${installed !== null && installed !== target.name ? ` (it was ${installed})` : ""}`);
   sayMigrated(deps, migrated);
   // Restarts come before the status file: a status that cannot be written must not leave a moved install's services on the old modules.
   if (holdForStarts) waitForStarts(deps, running);
@@ -413,13 +413,13 @@ function apply(deps: UpdateDeps, { target, latest, installed, running, channel, 
 function completeCurrentUi(deps: UpdateDeps, name: string): string | null {
   const done = deps.completeUi(name);
   if (done.state === "failed") return done.reason;
-  if (done.said !== undefined) deps.out.log(`agent-org update: ${done.said}`);
+  if (done.said !== undefined) deps.out.log(`atomaut update: ${done.said}`);
   return null;
 }
 
 /** Says what the migration rewrote. */
 function sayMigrated(deps: UpdateDeps, migrated: readonly string[]): void {
-  for (const line of migrated) deps.out.log(`agent-org update: ${line}`);
+  for (const line of migrated) deps.out.log(`atomaut update: ${line}`);
 }
 
 /** How often the runs that are starting are counted again while the restart waits for them (A11-294). */
@@ -438,12 +438,12 @@ function waitForStarts(deps: UpdateDeps, running: readonly ServiceName[]): void 
   const runs = (count: number): string => `${count} ${count === 1 ? "run is" : "runs are"}`;
   let starting = startingNow();
   if (starting === 0) return;
-  deps.out.log(`agent-org update: ${runs(starting)} starting, so the restart of the instance waits for ${starting === 1 ? "it" : "them"}, for at most ${STARTING_WAIT_MS / MS_PER_SECOND} seconds`);
+  deps.out.log(`atomaut update: ${runs(starting)} starting, so the restart of the instance waits for ${starting === 1 ? "it" : "them"}, for at most ${STARTING_WAIT_MS / MS_PER_SECOND} seconds`);
   for (let waited = 0; starting > 0 && waited < STARTING_WAIT_MS; waited += STARTING_POLL_MS) {
     deps.pause(STARTING_POLL_MS);
     starting = startingNow();
   }
-  if (starting > 0) deps.out.log(`agent-org update: ${runs(starting)} still starting after ${STARTING_WAIT_MS / MS_PER_SECOND} seconds, so the instance restarts and the board queues ${starting === 1 ? "it" : "them"} again`);
+  if (starting > 0) deps.out.log(`atomaut update: ${runs(starting)} still starting after ${STARTING_WAIT_MS / MS_PER_SECOND} seconds, so the instance restarts and the board queues ${starting === 1 ? "it" : "them"} again`);
 }
 
 /** Restart the services that ran, so they run the version `current` names.  */
@@ -462,7 +462,7 @@ function swapTo(deps: UpdateDeps, name: string, installed: string | null): void 
   try {
     deps.swap(name);
   } catch (err) {
-    throw new UpdateRefusal(`agent-org stays at ${installed ?? "its current version"}, not moved to ${name}, because current could not be moved to it: ${(err as Error).message}. Run \`agent-org doctor\`, then update again.`);
+    throw new UpdateRefusal(`atomaut stays at ${installed ?? "its current version"}, not moved to ${name}, because current could not be moved to it: ${(err as Error).message}. Run \`atomaut doctor\`, then update again.`);
   }
 }
 
@@ -471,15 +471,15 @@ function finish(deps: UpdateDeps, channel: Channel, { latest, installed }: { lat
   const inUse = deps.inUse();
   if (inUse !== null) {
     const removed = deps.prune(inUse);
-    if (removed.length > 0) deps.out.log(`agent-org update: removed ${removed.join(", ")}, which no run uses`);
+    if (removed.length > 0) deps.out.log(`atomaut update: removed ${removed.join(", ")}, which no run uses`);
   }
   recordStatus(deps, channel, { latest, installed: installed ?? latest });
 }
 
 /** Says each release this update left alone because CI has not attached its UI build yet (A11-284): not an error, it is how every release looks for a few minutes. */
 function sayNotReleased(deps: UpdateDeps, tags: readonly string[], staysAt: string | null): void {
-  const then = staysAt === null ? "the next update tries again" : `agent-org stays at ${staysAt} and the next update tries again`;
-  for (const tag of tags) deps.out.log(`agent-org update: ${tag} has not attached its UI build yet, so it is not released until it has; ${then}`);
+  const then = staysAt === null ? "the next update tries again" : `atomaut stays at ${staysAt} and the next update tries again`;
+  for (const tag of tags) deps.out.log(`atomaut update: ${tag} has not attached its UI build yet, so it is not released until it has; ${then}`);
 }
 
 /** Writes what this run saw: the install, and the newest release that is released. `doctor` reads it, so an unreleased tag is never a version to be behind. */
@@ -558,7 +558,7 @@ export function versionsInUse(queue: Queue | null, { state, now, alive }: Readon
 }
 
 /**
- * The production wiring of the update's repairs (A11-500): the doctor's own rows and repairs, read as `agent-org doctor` reads them. `doctor.ts` is loaded only when the repairs run, so the move is not slowed by
+ * The production wiring of the update's repairs (A11-500): the doctor's own rows and repairs, read as `atomaut doctor` reads them. `doctor.ts` is loaded only when the repairs run, so the move is not slowed by
  * its imports. A queue that cannot be read is taken as live, as `doctor --fix` takes it, so a restart waits.
  */
 function doctorRepairWiring(): UpdateDeps["repair"] {
@@ -632,7 +632,7 @@ export function herdrPluginWiring(services: ServiceDeps, seams: HerdrSeams = {})
 
 /**
  * The production wiring of the watchdog's upkeep (A11-363): a machine whose instance service is registered and whose watchdog service is not, gets the watchdog registered and started. A watchdog that is registered and stopped
- * is a person's `agent-org stop watchdog`, and is left stopped. Exported so the wiring is tested with stand-in services.
+ * is a person's `atomaut stop watchdog`, and is left stopped. Exported so the wiring is tested with stand-in services.
  */
 export function watchdogWiring(services: ServiceDeps): Pick<UpdateDeps, "watchdog"> {
   return {
@@ -645,13 +645,13 @@ function keepWatchdog(services: ServiceDeps): ConventionsUpdate {
     if (serviceState("instance", services) === "not-registered" || serviceState("watchdog", services) !== "not-registered") return { said: [], failed: [] };
     return registerWatchdog(services);
   } catch (err) {
-    return { said: [], failed: [`the watchdog service could not be registered: ${String((err as Error)?.message ?? err).split("\n")[0]}. Run \`agent-org start watchdog\``] };
+    return { said: [], failed: [`the watchdog service could not be registered: ${String((err as Error)?.message ?? err).split("\n")[0]}. Run \`atomaut start watchdog\``] };
   }
 }
 
 function registerWatchdog(services: ServiceDeps): ConventionsUpdate {
   registerService("watchdog", services);
-  return { said: ["registered the watchdog service, which restarts the instance when it stalls: `agent-org stop watchdog` turns it off"], failed: [] };
+  return { said: ["registered the watchdog service, which restarts the instance when it stalls: `atomaut stop watchdog` turns it off"], failed: [] };
 }
 
 /** The production wiring of the runs slice's upkeep (HEY-141) over `services`, so the slice reaches a host that is already installed. Exported so the wiring is tested with stand-in services. */
@@ -682,7 +682,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
     try {
       return await updateFromArgv(process.argv.slice(2));
     } catch (err) {
-      console.error(`agent-org update: ${(err as Error).message}`);
+      console.error(`atomaut update: ${(err as Error).message}`);
       return 2;
     }
   });

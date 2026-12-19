@@ -12,7 +12,7 @@
 // rows, so the page says whether the value works. The answer names the place and never the value: every refusal and every check row is scrubbed of it before it leaves.
 //
 // THE CLAUDE CODE PLUGINS (`tickets.plugins`) ARE IN THE ANSWER TOO (A11-201), read from the host file as it is now, so a save that changed the list is seen at once. They are the page's second tab, and
-// with the agent-org plugins they make the `attention` count: the plugins whose checks fail or whose health is unknown, from this one read.
+// with the atomaut plugins they make the `attention` count: the plugins whose checks fail or whose health is unknown, from this one read.
 //
 // A CHANGE TAKES EFFECT WHEN THE BOARD RESTARTS (activation runs once per process), and the answer to an action says so, with the sentences `settings-edit.ts` gives each key.
 //

@@ -18,7 +18,7 @@ const NEVER_ANSWERS = "herdr-move-macos-server-never-answers.txt";
 const NEVER_SETTLES = "herdr-move-macos-start-never-settles.txt";
 const SPIED = ["launchctl", "systemctl", "herdr", "tailscale"] as const;
 const CHILD_LIMIT_MS = 15_000;
-const USAGE = "usage: agent-org herdr-move:transcript <dir>";
+const USAGE = "usage: atomaut herdr-move:transcript <dir>";
 
 /**
  * Asserts that the scratch machine's spies record a call, so an empty log after a run means no call was made.
@@ -77,7 +77,7 @@ test("HEY-20 scenario 2: the success transcript reports steps 1 to 4 in order an
   assert.equal(lines[4], "moved herdr into its service: the server for session work runs in io.github.agent-org.herdr, and herdr restores its workspaces in it");
 });
 
-test("HEY-20 scenario 3: a server that never answers in the unit leaves steps 1 to 3, then step 4's refusal naming the unit's log and `agent-org start herdr`", async () => {
+test("HEY-20 scenario 3: a server that never answers in the unit leaves steps 1 to 3, then step 4's refusal naming the unit's log and `atomaut start herdr`", async () => {
   const machine = scratchMachine();
   await writeHerdrMoveTranscripts(machine.out);
   const lines = linesOf(join(machine.out, NEVER_ANSWERS));
@@ -85,9 +85,9 @@ test("HEY-20 scenario 3: a server that never answers in the unit leaves steps 1 
   assert.equal(lines.length, 4);
   const log = /logging to (\S+)$/.exec(lines[2])?.[1];
   assert.ok(log?.endsWith("herdr.log"), lines[2]);
-  assert.ok(lines[3].startsWith("agent-org: step 4 of 4 (waiting for the server in the unit) failed"), lines[3]);
+  assert.ok(lines[3].startsWith("atomaut: step 4 of 4 (waiting for the server in the unit) failed"), lines[3]);
   assert.ok(lines[3].includes(`Read ${log}`), lines[3]);
-  assert.ok(lines[3].endsWith("run `agent-org start herdr`"), lines[3]);
+  assert.ok(lines[3].endsWith("run `atomaut start herdr`"), lines[3]);
 });
 
 test("HEY-20 scenario 4: a start that never settles ends on a message naming the wait and its limit, and the command exits 0 within the child's limit", () => {
@@ -99,7 +99,7 @@ test("HEY-20 scenario 4: a start that never settles ends on a message naming the
   const lines = linesOf(join(machine.out, NEVER_SETTLES));
   assert.deepEqual(lines.slice(0, 2).map((line) => line.slice(0, 11)), ["step 1 of 4", "step 2 of 4"]);
   assert.equal(lines.length, 3);
-  assert.ok(lines[2].startsWith("agent-org: step 3 of 4 (starting the unit) failed: `starting the herdr unit` did not finish within 1s. Run `agent-org status herdr` and read "), lines[2]);
+  assert.ok(lines[2].startsWith("atomaut: step 3 of 4 (starting the unit) failed: `starting the herdr unit` did not finish within 1s. Run `atomaut status herdr` and read "), lines[2]);
 });
 
 test("HEY-20 scenario 5: the command changes nothing on the host: no spy is called, the host's home is as it was, and the scratch HOME is gone from the temp directory", () => {
@@ -162,7 +162,7 @@ test("HEY-20: no directory, a second one or an unknown flag exits 2 with the usa
   assert.deepEqual(readdirSync(machine.root).sort(), ["home", "spies", "spy-calls.log", "tmp"]);
 });
 
-test("HEY-20: the hook lets `agent-org herdr-move:transcript <dir>` through for a worker and for a verifier run", () => {
-  const verdicts = [{}, { writer: true }].map((options) => toolVerdict("Bash", { command: "agent-org herdr-move:transcript out" }, options).code);
+test("HEY-20: the hook lets `atomaut herdr-move:transcript <dir>` through for a worker and for a verifier run", () => {
+  const verdicts = [{}, { writer: true }].map((options) => toolVerdict("Bash", { command: "atomaut herdr-move:transcript out" }, options).code);
   assert.deepEqual(verdicts, [0, 0]);
 });

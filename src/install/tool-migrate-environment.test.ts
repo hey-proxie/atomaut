@@ -15,10 +15,10 @@ const SHELL_PATH = "/shell/bin:/usr/bin";
 const NAMES: readonly ServiceName[] = ["instance", "ui", "auto-update", "watchdog"];
 
 /**
- * A machine whose units were written for `unitEnv` (as `agent-org start` ran in it) through `current`, and an updater that runs with `updaterEnv`. The host file is `{}`; `declareHost` replaces it after the units were written.
+ * A machine whose units were written for `unitEnv` (as `atomaut start` ran in it) through `current`, and an updater that runs with `updaterEnv`. The host file is `{}`; `declareHost` replaces it after the units were written.
  * @param platform darwin or linux
  * @param environments the two environments
- * @param environments.unitEnv the environment `agent-org start` ran in
+ * @param environments.unitEnv the environment `atomaut start` ran in
  * @param environments.updaterEnv the environment the update runs in
  */
 function machine(platform: "darwin" | "linux", environments: { unitEnv?: Record<string, string>; updaterEnv?: Record<string, string> } = {}) {

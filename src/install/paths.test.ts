@@ -54,7 +54,7 @@ test("a ticket:* program is handed the resolved host file when AGENT_ORG_HOST is
 });
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin.ts");
-/** `agent-org ticket:remote-info` as a non-interactive ssh runs it: HOME and nothing else that names agent-org. */
+/** `atomaut ticket:remote-info` as a non-interactive ssh runs it: HOME and nothing else that names agent-org. */
 const remoteInfo = (home: string) => spawnSync(process.execPath, [BIN, "ticket:remote-info"], {
   encoding: "utf8", env: { HOME: home, PATH: dirname(process.execPath) }, stdio: ["ignore", "pipe", "pipe"],
 });

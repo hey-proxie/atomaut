@@ -39,7 +39,7 @@ export type ShellValue = Readonly<{
   retryConnections: () => void;
   /** `/api/queue`, polled every 5s: the Runs badge, the connection pill and the Runs and Run detail pages. */
   queue: LifecycleView<QueueView>;
-  /** Whether the page is in the middle of an `agent-org update` (A11-217): `updating` while the queue poll fails with a reason to think so, `back` once the instance answers on the new version, else `none`. */
+  /** Whether the page is in the middle of an `atomaut update` (A11-217): `updating` while the queue poll fails with a reason to think so, `back` once the instance answers on the new version, else `none`. */
   update: UpdateView;
   /** The backend's sentence while the connection is an SSH remote that cannot be reached (the queue poll, which drives the pill, or the tickets read is `unreachable`), else null. A local connection's failure is never this. */
   unreachable: string | null;

@@ -13,7 +13,7 @@
  *   - "a tag that appears between the check and the push is not moved and gets no Release" ... toolchain `release-parity.test.ts` G5 (the tag step, and "no step after the
  *     push runs when it failed, so a refused push cuts no Release");
  *   - "with no tag at all the job refuses rather than guessing a base" ... DIFFERENT AND MOOT, as #3958's parity table line 5 says: the shared script gives a package with no tag
- *     the version the merge has, where this file's job refused; agent-org has `v0.65.0` and every tag before it, so the case cannot arise here;
+ *     the version the merge has, where this file's job refused; atomaut has `v0.65.0` and every tag before it, so the case cannot arise here;
  *   - "the last tag may be the merge of a version pull request that consumed its changesets: that merge cuts nothing, and the next releases only what is new" ... by the
  *     shared script's design (its header: what a release commit, or the merge of a version pull request, DELETED is what was consumed, summed over every release tag), and
  *     NOT found under a test of that name at the pinned sha. The regime ended at #3175, so it is a history case, not a live one; said on a11ign/a11ign#3965;
@@ -73,7 +73,7 @@ function callProblems(workflow: Workflow): string[] {
 function inputProblems(workflow: Workflow): string[] {
   const inputs = inputsOf(workflow);
   const problems: string[] = [];
-  if (inputs["kind"] !== "tag") problems.push(`kind is '${inputs["kind"]}', not 'tag': agent-org publishes to no registry`);
+  if (inputs["kind"] !== "tag") problems.push(`kind is '${inputs["kind"]}', not 'tag': atomaut publishes to no registry`);
   if (inputs["gate-check"] !== "gate") problems.push(`gate-check is '${inputs["gate-check"]}', not the required check 'gate'`);
   if (inputs["node-version"] !== "22.22.1") problems.push(`node-version is '${inputs["node-version"]}', not the 22.22.1 the release has always run`);
   if (!/^\d+\.\d+\.\d+$/.test(String(inputs["pnpm-version"] ?? ""))) problems.push(`pnpm-version is '${inputs["pnpm-version"]}': with no packageManager the shared workflow refuses the run`);
@@ -89,7 +89,7 @@ interface PackageJson { packageManager?: string; scripts: Record<string, string>
 
 /**
  * What the shared workflow does with the pins depends on the repository, read at the pinned toolchain sha (`release-per-merge.yml` lines 33-36, `scripts/release-per-merge.mjs` `pnpmSetup` and `changesetVersionInCi`):
- *   - `pnpm-version` is read ONLY where package.json has no `packageManager`, and a repository with neither is refused. agent-org has a lockfile and still no `packageManager`, so the input is live;
+ *   - `pnpm-version` is read ONLY where package.json has no `packageManager`, and a repository with neither is refused. atomaut has a lockfile and still no `packageManager`, so the input is live;
  *   - `changesets-version` is read ONLY where there is no lockfile (`pnpm dlx @changesets/cli@<it>`). With a lockfile the workflow runs `pnpm install --frozen-lockfile` and the repository's own `pnpm exec changeset`, so
  *     the input is a fallback that does nothing today, and what must be true instead is that the CLI it would fetch is the one the repository installs: a dependency, at that version, in the lockfile.
  * `lockfile` is the text of pnpm-lock.yaml, or undefined where there is none.

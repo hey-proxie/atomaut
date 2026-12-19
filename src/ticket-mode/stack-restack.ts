@@ -80,7 +80,7 @@ export function restackNote({ url, defaultBranch, below, outcome }: { url: strin
         : outcome.round === "capped" ? `${lead}${CONFLICTS}${defaultBranch} ${after}, and the conflict rounds are used up: Respond to review starts another`
           : `${lead}${CONFLICTS}${defaultBranch} ${after}, and no conflict round starts on this run`;
     case "refused":
-      return `${lead}${COULD_NOT}${defaultBranch} ${after}: ${outcome.reason}; agent-org tries again`;
+      return `${lead}${COULD_NOT}${defaultBranch} ${after}: ${outcome.reason}; atomaut tries again`;
   }
 }
 
@@ -145,7 +145,7 @@ export function closeNote({ url, below, outcome }: { url: string; below: Restack
     case "closed":
       return `${lead} closed: everything it held merged with ${merged}`;
     case "refused":
-      return `${lead} has no changes of its own after ${merged} merged, and closing it failed: ${outcome.reason}; agent-org tries again`;
+      return `${lead} has no changes of its own after ${merged} merged, and closing it failed: ${outcome.reason}; atomaut tries again`;
     case "unsupported":
       return `${lead} has no changes of its own after ${merged} merged: close it, because this code host cannot`;
   }
@@ -153,7 +153,7 @@ export function closeNote({ url, below, outcome }: { url: string; below: Restack
 
 /** The comment the board closes an empty member with: the pull request, and the member whose merge left it with nothing. PURE. */
 export const closeComment = (url: string, below: RestackBelow): string =>
-  `Closed by agent-org: everything #${numberOf(url)} held merged with #${numberOf(below.url)}, so it has no changes of its own left.`;
+  `Closed by atomaut: everything #${numberOf(url)} held merged with #${numberOf(below.url)}, so it has no changes of its own left.`;
 
 /** Whether a changed file is scaffolding every worker's pull request carries (`.acceptance/`, `.changeset/`), which is not a change of the member's own. PURE. */
 const isScaffold = (file: string): boolean => SCAFFOLD_DIRS.some((dir) => file.startsWith(dir));

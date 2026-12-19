@@ -1,7 +1,7 @@
 // @ts-check
 // module: the local plugin's doctor checks (A11-162) -- the instance and the page answer on loopback, and the terminal address is this machine's own
 //
-// It never calls Tailscale. The entries a tailscale exposure served are taken off the tailnet when the switch to this plugin releases them (`agent-org plugin enable local`), and a
+// It never calls Tailscale. The entries a tailscale exposure served are taken off the tailnet when the switch to this plugin releases them (`atomaut plugin enable local`), and a
 // switch that cannot release them is refused, so there is nothing for this plugin to look for on the tailnet.
 import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
 
@@ -19,7 +19,7 @@ const portOf = (value: unknown, fallback: number): number => (typeof value === "
 type Service = "instance" | "ui";
 
 /**
- * The repair of a silent service (A11-500): `agent-org start <service>`, core's own repair of the service rows, so the two run it once. Core's row of the same service comes first and reads its state, so it decides
+ * The repair of a silent service (A11-500): `atomaut start <service>`, core's own repair of the service rows, so the two run it once. Core's row of the same service comes first and reads its state, so it decides
  * (`repairAll`). This row decides only where core's passes (a service answering on another port), and then holds the start as the strictest case: the instance's start is a restart of what live runs use, and waits
  * while one is; the page's is a start of a service that may have been stopped on purpose, which the update leaves.
  */
@@ -53,6 +53,6 @@ async function portsCheck(settings: PluginSettings, deps: PluginDeps): Promise<P
     if (await deps.probe({ host: "127.0.0.1", port: entry.port, tls: false, timeoutMs: ANSWER_MS }) === null) silent.push(entry);
   }
   if (silent.length === 0) return ok("local ports", ports.map(({ service, port }) => `${service} answers on 127.0.0.1:${port}`).join(", "));
-  const row = failed("local ports", `nothing answers on 127.0.0.1 for the ${silent.map(({ service, port }) => `${service} (port ${port})`).join(" and the ")}`, `run \`agent-org start ${silent[0].service}\``);
+  const row = failed("local ports", `nothing answers on 127.0.0.1 for the ${silent.map(({ service, port }) => `${service} (port ${port})`).join(" and the ")}`, `run \`atomaut start ${silent[0].service}\``);
   return deps.repairs === undefined ? row : { ...row, repair: startRepair(deps.repairs, silent[0].service) };
 }

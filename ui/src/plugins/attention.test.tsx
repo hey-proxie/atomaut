@@ -31,7 +31,7 @@ async function subNav(page: Page, { stand = NOTHING_WRONG, plugins = pluginsOf()
   return { fetchWith, link };
 }
 const asked = (fetchWith: { paths: string[] }) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins"));
-const FAILING = { linear: [failing("token", "no token", "run agent-org doctor")] };
+const FAILING = { linear: [failing("token", "no token", "run atomaut doctor")] };
 
 describe("the Plugins badge on the Settings sub-nav", () => {
   it("says the words of the boards for one plugin and for more", () => {
@@ -51,7 +51,7 @@ describe("the Plugins badge on the Settings sub-nav", () => {
     await waitFor(() => expect(link().textContent).toBe("Plugins 1 needs attention"));
   });
 
-  it("counts a Claude plugin that is not installed and one whose health is unknown with the agent-org plugin, and says 'need' for more than one", async () => {
+  it("counts a Claude plugin that is not installed and one whose health is unknown with the atomaut plugin, and says 'need' for more than one", async () => {
     const claude = { readable: true, plugins: [claudePlugin({ entry: "a@m", name: "a", loads: false, why: "a@m is not installed" }), claudePlugin({ entry: "b@m", name: "b", loads: null })] };
     const { link } = await subNav("workers", { plugins: pluginsOf({ answer: () => answerOf({ checks: FAILING, claude }) }) });
     await waitFor(() => expect(link().textContent).toBe("Plugins 3 need attention"));

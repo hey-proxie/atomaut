@@ -26,7 +26,7 @@ type Run = Readonly<{ ticket: string; model: string; effort: string; labels: rea
 const record = ({ ticket, model, effort, labels, prs, rounds, reviews }: Run): OutcomeRecord =>
   outcomeRecordOf({ ticket, model, effort, repos: ["agent-org"], labels, prs }, { since: rounds[0].endedAt - 1, rounds, ...(reviews === undefined ? {} : { reviews }) });
 
-/** Three runs on opus/high and one on sonnet/medium in agent-org this week, and one opus run of three weeks ago. */
+/** Three runs on opus/high and one on sonnet/medium in atomaut this week, and one opus run of three weeks ago. */
 const WEEK: readonly OutcomeRecord[] = [
   // opus/high, one pull request, approved at its first review, one round: $4 + $20 of Claude, $0.02 + $0.12 of the reviewer (gpt-5.6-luna is priced only up to a 272K prompt).
   record({ ticket: "A11-1", model: "opus", effort: "high", labels: ["Feature"], prs: ["pr/1"], rounds: [round(NOW - DAY, "ready-pr", spent(OPUS, 1, 1))],

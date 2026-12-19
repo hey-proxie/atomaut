@@ -62,7 +62,7 @@ const PR_SHAPE = /^(?:([a-z][a-z0-9-]*))?#?(\d+)$/;
 /** A row: `460`, `#460`, or the tracker spelled in front, by its key or its `owner/name`: `agent-org#460`, `a11ign/agent-org#460`. */
 const ROW_SHAPE = /^(?:([A-Za-z0-9._/-]+)?#)?(\d+)$/;
 
-const USAGE = "usage: agent-org worker:state waiting-ci <pr> | waiting-review <pr> | done | done <row> --met=<item>:<comment>,... | blocked <row> <reason...> [--on=<row it waits on>] [--session=<you>] [--to=<session that owes the answer>]";
+const USAGE = "usage: atomaut worker:state waiting-ci <pr> | waiting-review <pr> | done | done <row> --met=<item>:<comment>,... | blocked <row> <reason...> [--on=<row it waits on>] [--session=<you>] [--to=<session that owes the answer>]";
 
 // --- THE STORE
 
@@ -284,7 +284,7 @@ export function blockedToTell(roster: { label: string; status: string }[], told:
 export function blockedInstruction(label: string): string {
   return `${label}: YOU ARE STOPPED ON A QUESTION NOBODY IS GOING TO ANSWER (nobody reads this terminal).\n`
     + "DECIDE IT YOURSELF and record why on the row, then continue; or, if the answer is not yours to give, DECLARE IT AS A FIELD, once: "
-    + "`agent-org worker:state blocked <row> <reason>` (it labels the row for the first reader, `" + DEFAULT_ANSWERER + "`, and posts your reason, and the gate stops "
+    + "`atomaut worker:state blocked <row> <reason>` (it labels the row for the first reader, `" + DEFAULT_ANSWERER + "`, and posts your reason, and the gate stops "
     + "reading you as stalled while the label stands). Do not leave the question on this screen: it is read by no one.";
 }
 

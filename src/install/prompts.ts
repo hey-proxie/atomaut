@@ -38,7 +38,7 @@ const WINDOW = 10;
 
 type Streams = Readonly<{ input?: Readable; output?: Writable }>;
 
-/** The prompts: lists of agent-org's own, and clack's yes or no and prefilled line, on this process's terminal unless `streams` name others (a test drives them with key bytes). */
+/** The prompts: lists of atomaut's own, and clack's yes or no and prefilled line, on this process's terminal unless `streams` name others (a test drives them with key bytes). */
 export function clackPrompts(streams: Streams = {}): Prompts {
   const common = { ...streams, withGuide: false };
   return {

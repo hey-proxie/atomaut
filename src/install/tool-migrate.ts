@@ -1,7 +1,7 @@
 // @ts-check
 // module: the one-time move of an install from a git checkout to version folders (A11-169) -- the units, the launcher and the host file's `tool` are rewritten to run through `<tool>/current`
 //
-// WHAT RUNS THE TOOL NAMES THE CHECKOUT: each service's unit, the `agent-org` launcher, and the host file's `tool`. The first `update` that runs from a checkout (its root is not under `versions/`)
+// WHAT RUNS THE TOOL NAMES THE CHECKOUT: each service's unit, the `atomaut` launcher, and the host file's `tool`. The first `update` that runs from a checkout (its root is not under `versions/`)
 // builds the first version folder, points `current` at it, and then calls this, so none of the three needs writing again for a move: they name `current`, and an update moves the link. A unit whose text a release changes is rewritten by `rewriteUnits` on every update (HEY-179: by the new release's own code, see `update-units.ts`).
 // IT IS IDEMPOTENT, judged by the files and not by what is loaded: a unit already equal to the one it would write is left alone, so a second run, such as the old checkout's own timer firing
 // again before the timer was re-armed, rewrites and restarts nothing. The checkout is left untouched: runs that started on it keep calling it.
@@ -32,7 +32,7 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
   // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares
   // a project is an org host (any host file that is not ticket-only): its `tool` is the git checkout `update-tool` moves, and stays one.
   if (versionNameOf(oldRoot) !== null || isOrgHost(hostPath)) return lines;
-  const launcher = join(binDir, "agent-org");
+  const launcher = join(binDir, "atomaut");
   if (rewriteFile(launcher, oldRoot, entry, (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755))) lines.push(`pointed ${launcher} at ${entry}`);
   if (rewriteHostTool(hostPath, oldRoot, entry)) lines.push(`set the host file's tool to ${entry} (${hostPath})`);
   rmSync(join(agentOrgHome(env, home), "plugins-deferred.json"), { force: true });
@@ -60,14 +60,14 @@ function reloadSystemd(changed: readonly Rewritten[], services: ServiceDeps): vo
 /**
  * A launchd job holds the plist it was loaded with, so each rewritten job that is loaded is loaded again from the new one (A11-266): left alone, it would keep running the checkout or the folder it was
  * loaded for, and an auto-update job on old code does the updates. The auto-update job that is running THIS update is not booted out, because that kills the update in flight: it is said on `warn`
- * instead, and `agent-org start auto-update` loads it. A job launchd refuses to load again is said on `warn` too, and the others go on. @returns the lines to say
+ * instead, and `atomaut start auto-update` loads it. A job launchd refuses to load again is said on `warn` too, and the others go on. @returns the lines to say
  */
 function reloadLaunchdJobs(changed: readonly Rewritten[], { env, services, warn }: { env: NodeJS.ProcessEnv; services: ServiceDeps; warn: (line: string) => void }): string[] {
   const lines: string[] = [];
   for (const { name, unit } of changed) {
     if (unit.id === env.XPC_SERVICE_NAME) {
-      // The plist on disk is now current, so a later update finds nothing to rewrite and loads nothing: only `agent-org start` loads this job again.
-      warn(`agent-org update: ${unit.id} is the job running this update, so it was not loaded again and still runs the code it was loaded with. Run \`agent-org start ${name}\` to load the plist just written.`);
+      // The plist on disk is now current, so a later update finds nothing to rewrite and loads nothing: only `atomaut start` loads this job again.
+      warn(`atomaut update: ${unit.id} is the job running this update, so it was not loaded again and still runs the code it was loaded with. Run \`atomaut start ${name}\` to load the plist just written.`);
       continue;
     }
     if (reloadJob({ name, unit }, services, warn)) lines.push(`loaded ${unit.id} again from its new plist`);
@@ -81,7 +81,7 @@ function reloadLaunchdJobs(changed: readonly Rewritten[], { env, services, warn 
  */
 function reloadJob({ name, unit }: Rewritten, services: ServiceDeps, warn: (line: string) => void): boolean {
   const reloaded = attempt(() => reloadRewrittenLaunchd(name, unit, services));
-  if (!reloaded.ok) warn(`agent-org update: ${unit.id} was not loaded again: ${(reloaded.error as Error).message}`);
+  if (!reloaded.ok) warn(`atomaut update: ${unit.id} was not loaded again: ${(reloaded.error as Error).message}`);
   return reloaded.ok && reloaded.value;
 }
 
@@ -100,7 +100,7 @@ function rewriteUnits(services: ServiceDeps, warn: (line: string) => void): Rewr
   for (const name of SERVICE_NAMES) {
     const unit = wanted(name, services);
     // herdr's unit is registered here too (written, not enabled or started): the instance's unit `Want=`s it and `ensureSession` starts it, so a herdr that dies or a machine that reboots never has the
-    // instance spawn a server inside its own cgroup. Starting it is `agent-org start herdr`'s, which refuses to start beside a server that runs outside it.
+    // instance spawn a server inside its own cgroup. Starting it is `atomaut start herdr`'s, which refuses to start beside a server that runs outside it.
     if (unit !== null && (services.exists(unit.path) || name === "herdr") && rewriteUnit(unit, services, warn)) changed.push({ name, unit });
   }
   return changed;
@@ -115,7 +115,7 @@ const rewriteUnit = (unit: Unit, services: ServiceDeps, warn: (line: string) => 
  */
 function tryPrepare(unit: Unit, services: ServiceDeps, warn: (line: string) => void): boolean {
   const ready = attempt(() => prepareUnit(unit, services));
-  if (!ready.ok && !(ready.error instanceof ServiceRefusal)) warn(`agent-org update: ${unit.id} was not rewritten: ${(ready.error as Error).message}`);
+  if (!ready.ok && !(ready.error instanceof ServiceRefusal)) warn(`atomaut update: ${unit.id} was not rewritten: ${(ready.error as Error).message}`);
   return ready.ok;
 }
 
@@ -129,7 +129,7 @@ function writeStaleFiles(unit: Unit, services: ServiceDeps): boolean {
 
 /**
  * The unit `name` would be written as through `services`, or null when this version or machine cannot run it. A unit already on disk keeps its own `PATH` and `GH_CONFIG_DIR` (HEY-179): they are what
- * `agent-org start` was given, and the updater's may be a shell's. The host file's `GH_CONFIG_DIR` still wins over both (`toolEnvironment`), and a unit not on disk takes the updater's environment.
+ * `atomaut start` was given, and the updater's may be a shell's. The host file's `GH_CONFIG_DIR` still wins over both (`toolEnvironment`), and a unit not on disk takes the updater's environment.
  * @param name the service
  * @param services the machine, whose `env` is the updater's
  */

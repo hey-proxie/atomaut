@@ -155,7 +155,7 @@ test("(7) a keyed repository's order names its pull requests by key, and a wait 
   assert.match(order.prompt, /agent-org#149 changes files that another open pull request also changes:/);
   assert.match(order.prompt, /--repo-key=agent-org/);
   const held = { labels: [{ name: "session:worker-3419" }, HOLD], body: WAIT };
-  assert.deepEqual(ordersOf([keyed(148, BUTTONS_FILES), keyed(149, INCIDENT_FILES, held)]), [], "a bare #148 on an agent-org pull request is agent-org's #148");
+  assert.deepEqual(ordersOf([keyed(148, BUTTONS_FILES), keyed(149, INCIDENT_FILES, held)]), [], "a bare #148 on an atomaut pull request is agent-org's #148");
   assert.equal(ordersOf([keyed(148, BUTTONS_FILES), keyed(149, INCIDENT_FILES, { ...held, body: "Waiting-for: merged a11ign/a11ign#148" })]).length, 1, "another repository's #148 is no sequence");
 });
 

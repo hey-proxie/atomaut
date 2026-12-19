@@ -97,7 +97,7 @@ item_list_limit_ok() { # argv
   [ "$seen" = 1 ] && [ "$bad" = 0 ] && [ -z "$want" ]
 }
 if [ "$1 $2" = "project item-list" ] && ! item_list_limit_ok "$@"; then
-  echo "gh: refusing 'gh project item-list' without '--limit' of 50 or less: listing a whole board spends the GraphQL pool every manager shares. For one row run 'agent-org row-file --promote=<n>'; for the whole board, the gate's 'board-snapshot'." >&2
+  echo "gh: refusing 'gh project item-list' without '--limit' of 50 or less: listing a whole board spends the GraphQL pool every manager shares. For one row run 'atomaut row-file --promote=<n>'; for the whole board, the gate's 'board-snapshot'." >&2
   exit 1
 fi
 # (agent-org#1510) A caller's `GH_DEBUG` other than `api` would print a debug head `pool_debug` cannot read, so the listing could not be priced: refused here, before the call.
@@ -609,7 +609,7 @@ read_cache_store() { # the stdout copy, the generation read BEFORE the call ran
 #     is the one way in, and its config directory still names no role. Declared `github-apps`, the call goes out on the reviewer App's token;
 #     declared nothing (the default), `reviewer` is not in `@@appRoles@@` and the call is the config's account, exactly as before.
 #   - AN EXPLICIT `GH_TOKEN` OR `GITHUB_TOKEN` WINS, as an explicit `GH_CONFIG_DIR` does: a runner or a person who named a credential is not re-routed.
-#   - THE TOKEN is read from the cache file `agent-org`'s minter writes (`<expiry epoch> <token>`), in shell and with no process, while it has
+#   - THE TOKEN is read from the cache file `atomaut`'s minter writes (`<expiry epoch> <token>`), in shell and with no process, while it has
 #     more than 5 minutes left; only a stale one starts `app-token.ts`, once an hour per role.
 #   - A MINT THAT FAILS FALLS BACK TO TODAY'S ACCOUNT, and the call goes through as it always did, EXCEPT FOR THE REVIEWER, WHEN ITS SWITCH IS ON
 #     (`AGENT_ORG_REVIEWER_REFUSAL=1`, agent-org#1399, which ships OFF): its call is REFUSED (agent-org#1347), non-zero, nothing sent, the reason on
@@ -743,7 +743,7 @@ author_token() {
 # The gate reads the open pull requests, the rows by label and the board once a tick and keeps them on this host. A manager's `pr list` or
 # `issue list` read the same lists through the API again, and a heavy field (`statusCheckRollup`, `body`, `comments`...) or a long list costs
 # hundreds of points of the GraphQL pool every manager shares. For a MANAGER role (`app_role`) such a call is refused, BEFORE the token, gh-real and
-# the ledger, when `--json` names a heavy field, or `--limit` is over 50 or absent. The refusal names `agent-org gate-snapshot-read`, which prints
+# the ledger, when `--json` names a heavy field, or `--limit` is over 50 or absent. The refusal names `atomaut gate-snapshot-read`, which prints
 # the stored list and its age with no call. An allowed call is priced off the pool's counter as `project item-list` is (#1510): a caller's GH_DEBUG
 # other than `api` is refused, as there, because it would hide the head the price is read from. A worker's or the gate's call is not a manager's
 # and is not touched here: it is neither refused nor priced (`manager_list` stays 0).
@@ -768,11 +768,11 @@ manager_list=0
 if { [ "$1 $2" = "pr list" ] || [ "$1 $2" = "issue list" ]; } && [ "$(app_role)" = managers ]; then
   heavy=$(json_heavy "$@") || heavy=
   if [ -n "$heavy" ]; then
-    echo "gh: refusing '$1 $2' for a manager with '--json $heavy': a manager's list is read from the gate's snapshot, not the API, and that field costs hundreds of GraphQL points. Run 'agent-org gate-snapshot-read prs --repo <owner/name>' (or 'rows', or 'board'), which prints the stored list and its age with no call." >&2
+    echo "gh: refusing '$1 $2' for a manager with '--json $heavy': a manager's list is read from the gate's snapshot, not the API, and that field costs hundreds of GraphQL points. Run 'atomaut gate-snapshot-read prs --repo <owner/name>' (or 'rows', or 'board'), which prints the stored list and its age with no call." >&2
     exit 1
   fi
   if ! item_list_limit_ok "$@"; then
-    echo "gh: refusing '$1 $2' for a manager without '--limit' of 50 or less: a manager's list is read from the gate's snapshot, not the API. Run 'agent-org gate-snapshot-read prs --repo <owner/name>' (or 'rows', or 'board') for the stored list and its age." >&2
+    echo "gh: refusing '$1 $2' for a manager without '--limit' of 50 or less: a manager's list is read from the gate's snapshot, not the API. Run 'atomaut gate-snapshot-read prs --repo <owner/name>' (or 'rows', or 'board') for the stored list and its age." >&2
     exit 1
   fi
   if [ -n "${GH_DEBUG:-}" ] && [ "$GH_DEBUG" != api ]; then

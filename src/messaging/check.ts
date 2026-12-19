@@ -20,7 +20,7 @@ import { MilestonesRefusal, readMilestonesFile } from "./sources/milestones.ts";
 type Verdict = { exitCode: number; lines: string[] };
 
 function printCheck(argv: string[]): number {
-  refuseUnknownFlags(["--root="], { entry: import.meta.url, argv, command: "agent-org messaging:check" });
+  refuseUnknownFlags(["--root="], { entry: import.meta.url, argv, command: "atomaut messaging:check" });
   const { exitCode, lines } = runMessagingCheck(checkedPlace(argv));
   process.stdout.write(`${lines.join("\n")}\n`);
   return exitCode;

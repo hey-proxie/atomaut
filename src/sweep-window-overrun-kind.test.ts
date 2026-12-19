@@ -62,7 +62,7 @@ const readBack = (path: string) => { try { return readFileSync(path, "utf8"); } 
 const linesOf = (text: string, kind: string) => text.split("\n").filter((line) => line.startsWith(`${kind}\t`));
 
 // A sweep whose box is spent: claimed 200 minutes ago, no pull request, so the box started at the deadline for opening one (15 minutes after the claim).
-const overrunSweep = (number: number) => ({ number, session: "worker-4389", files: ["agent-org:src/"], claimedAt: NOW - 200 * MIN, prOpenedAt: null, reported: { stalled: false, overrun: false } });
+const overrunSweep = (number: number) => ({ number, session: "worker-4389", files: ["atomaut:src/"], claimedAt: NOW - 200 * MIN, prOpenedAt: null, reported: { stalled: false, overrun: false } });
 
 // --- the release: `reportSweepWindows` writes `sweep-window-released`, never `sweep-overrun`
 
@@ -106,12 +106,12 @@ const claimRecord = (minutesAgo: number, session = "worker-4389") => ({
 });
 
 /** The fake code host a claim reads: the sweep row, its comments, and the asker's Region. No pull request, so the sweep's Region is counted by its claim, as B4 does. */
-function claimWorld({ comments, asker = ["agent-org:src/b.ts"] }: { comments: { body: string; createdAt: string; author?: { login: string } }[]; asker?: string[] }) {
+function claimWorld({ comments, asker = ["atomaut:src/b.ts"] }: { comments: { body: string; createdAt: string; author?: { login: string } }[]; asker?: string[] }) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = TRACKER;
   world.rows.set(ASKER, fakeRow(world, ASKER, { title: "A row", body: plainBody(...asker) }));
-  world.rows.set(SWEEP, fakeRow(world, SWEEP, { body: rowBody("agent-org:src/"), labels: ["in-progress", "session:worker-4389"],
+  world.rows.set(SWEEP, fakeRow(world, SWEEP, { body: rowBody("atomaut:src/"), labels: ["in-progress", "session:worker-4389"],
     comments: comments.map((comment, i) => ({ id: i + 1, body: comment.body, createdAt: comment.createdAt, author: comment.author?.login })) }));
   substituteCodeHost(host);
   return world;
@@ -190,8 +190,8 @@ function claimGhWorld(comments: { body: string; createdAt: string; author?: { lo
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = TRACKER;
-  world.rows.set(ASKER, fakeRow(world, ASKER, { title: "A row", body: plainBody("agent-org:src/b.ts") + TEMPLATE, labels: chairman ? ["ready", "priority:chairman"] : ["ready"] }));
-  world.rows.set(SWEEP, fakeRow(world, SWEEP, { body: rowBody("agent-org:src/"), labels: ["in-progress", "session:worker-4389"],
+  world.rows.set(ASKER, fakeRow(world, ASKER, { title: "A row", body: plainBody("atomaut:src/b.ts") + TEMPLATE, labels: chairman ? ["ready", "priority:chairman"] : ["ready"] }));
+  world.rows.set(SWEEP, fakeRow(world, SWEEP, { body: rowBody("atomaut:src/"), labels: ["in-progress", "session:worker-4389"],
     comments: comments.map((comment, i) => ({ id: i + 1, body: comment.body, createdAt: comment.createdAt, author: comment.author?.login })) }));
   if (chairman) world.gate.events.set(ASKER, [{ event: "labeled", label: "priority:chairman", actor: CHAIRMAN_LOGINS[0], at: live(600) }]);
   substituteCodeHost(host);

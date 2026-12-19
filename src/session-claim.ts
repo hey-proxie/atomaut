@@ -34,7 +34,7 @@ export type ClaimDeps = Readonly<{
 export type ClaimResult = Readonly<{ ok: boolean; message: string }>;
 
 function main() {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "agent-org session:claim" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut session:claim" });
   const tree = process.cwd();
     const result = sessionClaim({ env: process.env, tree, git: gitIn(tree), code: homeProjectDeclaration().code, owner: worktreeOwner, stamp: stampWorktree });
   (result.ok ? process.stdout : process.stderr).write(`${result.message}\n`);

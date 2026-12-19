@@ -120,7 +120,7 @@ test("A11-245: a working outcome may declare the events it waits on, each kind i
 });
 
 test("A11-275: a working outcome may declare an ask for the person's session, and the ask is held to the shape check", () => {
-  const ask = "On the person's machine, run `agent-org update` and quote its last line; a pass reads 'installed 0.312.0'";
+  const ask = "On the person's machine, run `atomaut update` and quote its last line; a pass reads 'installed 0.312.0'";
   assert.deepEqual(exact(declared([{ session: `  ${ask}  ` }], { until: "2026-10-25T12:00:00Z" })), { kind: "working", reason: "r", until: Date.parse("2026-10-25T12:00:00Z"), waits: [{ kind: "session", ask }] }, "the ask is kept trimmed");
   assert.equal(refusal(declared([{ session: "   " }])), "working waitingOn[0] session needs the exact ask for the person's session, you wrote an empty string");
   assert.match(refusal(declared([{ session: "x".repeat(1001) }])), /^working waitingOn\[0\] session takes an ask of up to 1000 characters, you wrote 1001$/);

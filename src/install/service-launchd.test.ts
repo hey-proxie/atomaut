@@ -132,7 +132,7 @@ test("a bootout that fails for another reason stops the registration, saying whi
   assert.equal(calls.some((call) => call.startsWith("launchctl bootstrap")), false);
 });
 
-test("`agent-org start instance` run twice in a row exits 0 both times: registers, then restarts what it just registered", async () => {
+test("`atomaut start instance` run twice in a row exits 0 both times: registers, then restarts what it just registered", async () => {
   const { services, calls, plist } = mac({ lag: 1 });
   const out = { log: () => {}, error: (line: string) => assert.fail(line) };
   assert.equal(await main(["start", "instance"], services, out), 0);
@@ -143,7 +143,7 @@ test("`agent-org start instance` run twice in a row exits 0 both times: register
   assert.ok(plist.endsWith(`${LABEL}.plist`));
 });
 
-test("`agent-org start instance` after the plist changed replaces the loaded service and exits 0", async () => {
+test("`atomaut start instance` after the plist changed replaces the loaded service and exits 0", async () => {
   const { services, files, plist } = mac({ loaded: true, lag: 2 });
   files.set(plist, "an older plist");
   assert.equal(await main(["start", "instance"], services, { log: () => {}, error: (line: string) => assert.fail(line) }), 0);
@@ -163,7 +163,7 @@ test("update's restart of a registered service that is not loaded bootstraps it,
   restartService("instance", registered.services);
   assert.deepEqual(registered.calls, [`launchctl print ${TARGET}`, `launchctl bootstrap gui/501 ${registered.plist}`]);
   const never = mac();
-  assert.throws(() => restartService("instance", never.services), (err: Error) => err instanceof ServiceRefusal && /the instance service is not registered\. `agent-org start instance` registers and starts it\./.test(err.message));
+  assert.throws(() => restartService("instance", never.services), (err: Error) => err instanceof ServiceRefusal && /the instance service is not registered\. `atomaut start instance` registers and starts it\./.test(err.message));
   assert.deepEqual(never.calls, [`launchctl print ${TARGET}`], "nothing is bootstrapped from a plist that is not there");
 });
 

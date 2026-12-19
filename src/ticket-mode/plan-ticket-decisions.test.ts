@@ -12,7 +12,7 @@ import type { TicketSource } from "./source.ts";
 import { ticketDir } from "./ticket-paths.ts";
 
 const DECIDED = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-10-25)\n\n* **Round cap:** keep the current wording.\n";
-const plan = (decisions: string | null) => `# Plan\n\n## Approach\n\nChange the cap.\n\n${decisions === null ? "" : `## Ticket decisions\n\n${decisions}\n\n`}## Paths\n\n- \`agent-org:src/a.ts\`\n`;
+const plan = (decisions: string | null) => `# Plan\n\n## Approach\n\nChange the cap.\n\n${decisions === null ? "" : `## Ticket decisions\n\n${decisions}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 
 test("A11-250: a plan for a ticket with Decisions must have a Ticket decisions section, and a Conflicts bullet in it is the defect", () => {
   assert.match(ticketDecisionsDefect([plan(null)], DECIDED) ?? "", /^the plan has no `## Ticket decisions` section, which the ticket's Decisions require/);

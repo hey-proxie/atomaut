@@ -162,7 +162,7 @@ test("A11-445: the place is the plugin's: a request never names a path, and the 
   assert.deepEqual(secretPlace(linear, "key.keychain", report, "darwin"), { kind: "keychain", place: "x", held: true });
   assert.deepEqual(secretPlace(linear, "workingState", report, "darwin"), { why: "linear has no secret named workingState" });
   const telegram = catalog.plugins.find(({ name }) => name === "telegram")!;
-  assert.match((secretPlace(telegram, "chairmanFile", report, "linux") as { why: string }).why, /^chairmanFile of telegram is not typed on this page: set it with `agent-org messaging:pair`$/);
+  assert.match((secretPlace(telegram, "chairmanFile", report, "linux") as { why: string }).why, /^chairmanFile of telegram is not typed on this page: set it with `atomaut messaging:pair`$/);
 });
 
 test("A11-445: a store whose setting cannot then be pointed at the place says the secret is stored and the setting is not", async () => {

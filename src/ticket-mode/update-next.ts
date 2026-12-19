@@ -1,5 +1,5 @@
 // @ts-check
-// module: the version an `agent-org update` is moving this instance to, while it is moving (A11-217) -- read from the update's own lock and folders, never written
+// module: the version an `atomaut update` is moving this instance to, while it is moving (A11-217) -- read from the update's own lock and folders, never written
 //
 // A NORMAL UPDATE LEAVES NO DRAIN RECORD, so nothing else names its target before the restart. `update` holds `<tool>/update.lock` from the build to the restarts (`withUpdateLock`): it spends
 // minutes building `versions/<name>.partial`, renames that to `versions/<name>`, swaps `current`, and only then restarts the services. So while the lock names a live process, the target is

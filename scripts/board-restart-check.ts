@@ -178,7 +178,7 @@ function freePort(): Promise<number> {
   });
 }
 
-const dir = mkdtempSync(join(tmpdir(), "agent-org-restart-check-"));
+const dir = mkdtempSync(join(tmpdir(), "atomaut-restart-check-"));
 try {
   await main(dir);
   process.stdout.write(`${checks.join("\n")}\n`);

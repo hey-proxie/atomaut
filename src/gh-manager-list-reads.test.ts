@@ -3,7 +3,7 @@
 //
 // (#1517) A MANAGER'S LIST IS READ FROM THE GATE'S SNAPSHOT, AND ITS ALLOWED FORM IS PRICED. Five claims, each with its positive control beside it:
 //   a. `pr list --json` naming a heavy field (`statusCheckRollup`, `body`, ...) from a manager's workspace is refused by the wrapper: exit 1, the
-//      message names `agent-org gate-snapshot-read`, the stub is never reached and no ledger line is written;
+//      message names `atomaut gate-snapshot-read`, the stub is never reached and no ledger line is written;
 //   b. `pr list --json number,title --limit 30` from a manager reaches the stub, and its ledger line is priced off the pool's counter: resource
 //      `graphql` (not `graphql?`, not 0) with the counter after the call, so `settle` reads the points one call cost,
 //   c. `pr list` and `issue list` with no `--limit`, or with `--limit 51`, are refused the same way, and so is a heavy `issue list`;
@@ -30,7 +30,7 @@ const WRAPPER = (() => {
 const RESET = 1792096579;
 const PIN = "2026-10-15T20:01:00Z";
 const HEAVY = ["statusCheckRollup", "body", "comments", "reviews", "files", "commits", "timelineItems"];
-const SNAPSHOT = "agent-org gate-snapshot-read";
+const SNAPSHOT = "atomaut gate-snapshot-read";
 
 /** The debug head `GH_DEBUG=api` prints for a list: two requests, the last one's counter `used`. */
 const debugHead = (used: number) => [

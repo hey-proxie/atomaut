@@ -52,7 +52,7 @@ export type ViewEntry = Readonly<{
   blockersFailure?: Readonly<{ error: string; retryAt: number }>;
   /** Set on a queued run whose repository the board holds (HEY-109): the clone key and the hold's sentence. The board sends it with the list; it is not kept on the run. The run reads Blocked, with the sentence as its note. */
   repoHold?: Readonly<{ repo: string; reason: string }>;
-  /** The version of agent-org the run was started on, and, when a breaking update stopped it and queued it again, when and for which release (A11-169). */
+  /** The version of atomaut the run was started on, and, when a breaking update stopped it and queued it again, when and for which release (A11-169). */
   toolVersion?: string;
   stoppedForUpdate?: Readonly<{ at: number; target: string }>;
   /** Set when its worker declared a wait on other tickets and the board stopped the run and queued it again behind them (A11-272): the tickets, and the state last read of each the tracker does not list as a blocker yet. */
@@ -179,7 +179,7 @@ export type ViewEntry = Readonly<{
   decisionsPending?: Readonly<{ at: number }>;
   /** Set while a stacked pull request of the run needs its base said: by URL, what is needed (A11-106). */
   retargets?: Readonly<Record<string, string>>;
-  /** The blocker branch a run was branched from, and what agent-org has done to keep it on that branch (A11-116). */
+  /** The blocker branch a run was branched from, and what atomaut has done to keep it on that branch (A11-116). */
   stackBase?: StackBaseRecord;
   /** What the board did about the red checks of each open pull request, by URL: the head it was at, and the line the card shows when the checks were rerun or are named for a person (A11-154). */
   checkHeads?: Readonly<Record<string, CheckHead>>;
@@ -240,7 +240,7 @@ export type CheckHead = Readonly<{
 
 /**
  * The branch a run was branched from: the blocker's key, the repository and branch, the commit it has the blocker's branch merged in up to (`sha`), and what
- * agent-org did since. `seen` is the head the blocker's branch moved to, while it is not merged in yet; `merged` is the last merge (from the old head to the
+ * atomaut did since. `seen` is the head the blocker's branch moved to, while it is not merged in yet; `merged` is the last merge (from the old head to the
  * new); `conflict` is a merge that conflicted against that head, and its files: nothing is merged against that head again, and `capped` is the board's round cap
  * when the board's rounds were used up before the conflict was resolved. `rebased` and `failed` are what the rebase this replaced wrote: a record that holds
  * them is read as a merge, and is written as one the next time it changes.

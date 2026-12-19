@@ -1,4 +1,4 @@
-// VoiceHelper: the one native piece of agent-org's voice plugin (HEY-72).
+// VoiceHelper: the one native piece of atomaut's voice plugin (HEY-72).
 //
 // WHY IT EXISTS. On speakers the plugin hears its own replies, and only AVAudioEngine voice processing removes that echo. It removes only what the SAME engine plays, so this app records the
 // microphone AND plays every sound the plugin makes. It is started through LaunchServices (`open -g -j -a VoiceHelper.app --args --socket <path>`), so macOS charges the microphone to this app's
@@ -13,7 +13,7 @@
 //   {"op":"stop"}                                    -> {"ok":true} once all playback has stopped
 // `protocolVersion` is the same number as HELPER_PROTOCOL_VERSION in plugins/voice/helper-client.ts: a mismatch is refused there, with a message that says to rebuild.
 //
-// THE MICROPHONE IS OPEN ONLY WHILE A CAPTURE CLIENT IS CONNECTED, so `agent-org stop listener` is the hard mute. The app quits after 60 s with no connection at all.
+// THE MICROPHONE IS OPEN ONLY WHILE A CAPTURE CLIENT IS CONNECTED, so `atomaut stop listener` is the hard mute. The app quits after 60 s with no connection at all.
 // A MICROPHONE THAT IS NOT GRANTED IS NOT AN ERROR: the capture stream then carries zeros, which the plugin's silence check names (HEY-71).
 
 import AppKit

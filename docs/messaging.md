@@ -28,15 +28,15 @@ A provider is an **agent-org plugin** of the messaging concern: a code module be
 plugin's `create(settings, deps)`, with the secret helpers the plugin cannot import (`deps.messaging`), and `src/plugins/boundary.test.ts` refuses `api.telegram.org` anywhere else. A provider brings
 its own keys (HEY-70). Core's are `provider`, `enabled` (absent is true; `false` reads as OFF and keeps every setting), `summary`, `milestones` and `liveDelivery`. Beside them the project's `messaging`
 key takes what the named plugin's manifest declares under `agentOrg.settings`, and any other key is refused by name (an underscore-prefixed one is prose). Telegram's are `tokenFile`, `chairmanFile` and
-`announcementsFile`. `tokenFile` and `chairmanFile` are required only of a provider that declares them. `agent-org plugin install|enable|disable|uninstall|config <provider>` writes that key through the
-Settings page's own path, and `agent-org doctor` shows the plugin's own rows. Telegram's say whether the token file is readable by no one else and whether the chairman has paired (NOT YET PAIRED is not a
-failure; the row names `agent-org messaging:pair`). The 1.1 contract adds what a provider that listens needs: `listen` (the inbound loop, given the core's `inbound`, the offset file the core keeps,
+`announcementsFile`. `tokenFile` and `chairmanFile` are required only of a provider that declares them. `atomaut plugin install|enable|disable|uninstall|config <provider>` writes that key through the
+Settings page's own path, and `atomaut doctor` shows the plugin's own rows. Telegram's say whether the token file is readable by no one else and whether the chairman has paired (NOT YET PAIRED is not a
+failure; the row names `atomaut messaging:pair`). The 1.1 contract adds what a provider that listens needs: `listen` (the inbound loop, given the core's `inbound`, the offset file the core keeps,
 the chairman's ids, the clock and a signal) and `clearKeyboard`, and an error with `refusal: true` is a failure restarting cannot mend (two pollers on one bot). `messaging:pair` is the core's command;
 the step that talks to Telegram is the plugin's `pair`. A further provider is a new directory in `plugins/`, passing `runMessagingConformance`.
 
 **`voice`** is the second provider (`plugins/voice`, contract 1.2, spoken). Turn it on with `"messaging": { "provider": "voice", "liveDelivery": ["liaison"] }`, or with
-`agent-org plugin install voice --replace` over a Telegram project, which drops Telegram's files and keeps `summary`, `milestones` and `liveDelivery`. It declares no `tokenFile` and no `chairmanFile`,
-so there is nothing to pair. Its `identity` names the room and no person, and it needs no chairman file: `agent-org messaging:check`, run in the project, reads
+`atomaut plugin install voice --replace` over a Telegram project, which drops Telegram's files and keeps `summary`, `milestones` and `liveDelivery`. It declares no `tokenFile` and no `chairmanFile`,
+so there is nothing to pair. Its `identity` names the room and no person, and it needs no chairman file: `atomaut messaging:check`, run in the project, reads
 `chairman file: none (the provider voice declares its identity)`. A provider with an `identity` keeps its own offset file, `offset-<provider>.json` (here `offset-voice.json`), apart from Telegram's
 `offset.json`. Voice numbers its events from the clock, far above Telegram's update ids, so Telegram, asked from such an offset, would skip every update.
 [`plugins/voice/README.md`](../plugins/voice/README.md) has its settings, what it needs on the machine and how to talk to it. A message from a spoken provider (one whose capabilities say `spoken`) reaches the liaison with the spoken-persona lines (`SPOKEN_PERSONA` in `src/messaging/spoken.ts`) in its order, telling it the reply will be heard: short, with no tables, paths or time stamps; a Telegram message is unchanged. [Moving to the voice plugin](guide/voice-cut-over.md) is the order to switch a Mac over in.
@@ -52,13 +52,13 @@ whether the key is present: a host with a project reads only its `project.json`,
 "tickets": { "messaging": { "provider": "voice", "liveDelivery": ["liaison"] } }
 ```
 
-- `agent-org plugin install voice` writes it (there is no separate ticket-mode command), with `host.json.bak` beside the file; `enable`, `disable`, `config` and `uninstall` change it the same way,
+- `atomaut plugin install voice` writes it (there is no separate ticket-mode command), with `host.json.bak` beside the file; `enable`, `disable`, `config` and `uninstall` change it the same way,
   and a value the reader refuses is not written. The Settings page shows the key and does not edit it.
-- `agent-org messaging:listen` reads it. A ticket-only host with **no** `tickets.messaging` refuses (exit 2) and says where messaging is set, because the listener runs on such a host only when someone
+- `atomaut messaging:listen` reads it. A ticket-only host with **no** `tickets.messaging` refuses (exit 2) and says where messaging is set, because the listener runs on such a host only when someone
   asked for messaging; under launchd the refusal exits 0, as every refusal of the listener does. `enabled: false` is OFF, exit 0.
-- `agent-org doctor` runs the plugin's rows there: for voice, `voice Whisper`, `voice Kokoro`, `voice microphone` and `voice listener microphone` (and the ffmpeg and player rows), each failing by name
-  as on a project host. Their fix lines name `agent-org plugin config voice <setting>=<value>`, which writes whichever place the host uses.
-- The board starts the `liaison` there: a host with `tickets.messaging` on has the seat opened in `tickets.herdrSession` within a minute, started again if it dies and closed when messaging is off (HEY-104). It has the board's tools through `agent-org mcp`. How to check it is in [the guide's section for a ticket-only host](guide/voice-cut-over.md#on-a-ticket-only-host).
+- `atomaut doctor` runs the plugin's rows there: for voice, `voice Whisper`, `voice Kokoro`, `voice microphone` and `voice listener microphone` (and the ffmpeg and player rows), each failing by name
+  as on a project host. Their fix lines name `atomaut plugin config voice <setting>=<value>`, which writes whichever place the host uses.
+- The board starts the `liaison` there: a host with `tickets.messaging` on has the seat opened in `tickets.herdrSession` within a minute, started again if it dies and closed when messaging is off (HEY-104). It has the board's tools through `atomaut mcp`. How to check it is in [the guide's section for a ticket-only host](guide/voice-cut-over.md#on-a-ticket-only-host).
 - Every messaging command reads it there (HEY-175): `messaging:check`, `messaging:pair`, `chairman:queue`, `chairman:watch` and `chairman:reply` find the host file the way the listener does (`$AGENT_ORG_HOST`, the recorded pointer, the instance unit, `<home>/host.json`) and read `tickets.messaging`, never a `.agent-org/project.json` under the current directory. Off, they say where messaging is set (`no tickets.messaging key, or enabled is false, in <host file>`). An explicit `messaging:check --root=<dir>` still reads that project. `chairman:watch` there reads no tracker, so a thing that needs one is refused by name at `add`. `chairman:record` writes onto tracker rows, which that host has none of, so it refuses (exit 2, nothing written); `route-guard.ts --post` and `decision-confidence-post.ts` refuse as well (no tracker epic to post on).
 - A ticket-only host has no project to hold a milestones file, so `tickets.messaging.milestones` is refused by name. `summary` is accepted, but the daily summary is not sent there: `messaging:watch`,
   which sends it, stays off on a ticket-only host (HEY-101).
@@ -98,7 +98,7 @@ A spoken correction is no use minutes late, and before HEY-69 a message for a wo
 
 **The fallback.** When a message for the liaison is queued (live delivery off, or not usable), the listener waits for the seat with `herdr agent wait` (`idle` or `done`, for at most 10 minutes, without blocking its loop) and then runs the tick's own delivery over the liaison's queued orders: the same batching, keep-or-clear and drop. An account or a seat out of its usage allowance is left queued, as the tick leaves it. A wait that times out or a herdr that fails is one line in the journal, and the tick delivers as it always did; a listener that stops ends its waits. A tick that delivers the same entry at the same moment can make the liaison read it twice, and the second copy, sent on what the tick read before the first, can land in the running turn even with live delivery off. That is accepted rather than locked against.
 
-**`interrupt:session liaison`** (`pnpm run interrupt:session liaison`, or `agent-org interrupt:session liaison`) sends Escape to the liaison, and takes no other name. It prints what it did:
+**`interrupt:session liaison`** (`pnpm run interrupt:session liaison`, or `atomaut interrupt:session liaison`) sends Escape to the liaison, and takes no other name. It prints what it did:
 
 | Outcome | When | Exit |
 | --- | --- | --- |

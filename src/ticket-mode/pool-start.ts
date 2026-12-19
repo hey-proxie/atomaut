@@ -752,7 +752,7 @@ async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || ctx.fillState.isStopping()) return;
   if (queued.batch !== undefined) update(ctx, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
-  // The copy of agent-org this start writes its hooks and commands for is recorded as the start is, before any file names it (A11-169).
+  // The copy of atomaut this start writes its hooks and commands for is recorded as the start is, before any file names it (A11-169).
   update(ctx, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, now(), workerOf(ctx)), [entry.ticket.key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   try {

@@ -3056,7 +3056,7 @@ test("#2971: no other timer is excused -- one that names no record reads NOT ENA
   assert.match(shippedText("a11ign-shadow-window.service"), /--record=\S+diff-record\.jsonl/, "and the service is where the record is named");
 });
 
-// --- #3443: THE HOST RUNS ONE AGENT-ORG VERSION -- `toolVersion` pins it, and every unit that runs agent-org code runs the one tool checkout
+// --- #3443: THE HOST RUNS ONE AGENT-ORG VERSION -- `toolVersion` pins it, and every unit that runs atomaut code runs the one tool checkout
 // The tool checkout follows release TAGS (`update-tool.test.ts` is that half). This half is the host's declaration of which one, and the units: the chairman
 // listener and watcher ran `pnpm run messaging:*` from the PROJECT's checkout, which is the version its lockfile pins, so the host ran two versions at once.
 
@@ -3120,10 +3120,10 @@ const IN_PROJECT_CHECKOUT = (command: string) => command.replace(/^\/usr\/bin\/e
 /** The bound the prune's tool pass runs under (#1067): `timeout` runs the program after it and nothing of its own, so the walk checks that program. */
 const UNDER_TIMEOUT = (command: string) => command.replace(/^\/usr\/bin\/timeout --kill-after=\d+ \d+ /, "");
 
-test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs agent-org code from the one tool checkout, and NOTHING is exempt", () => {
+test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs atomaut code from the one tool checkout, and NOTHING is exempt", () => {
   const units = readUnitsDeclaration();
   const { beforeTick } = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/project.json"), "utf8")) as { beforeTick: string };
-  assert.equal(beforeTick, "agent-org primary:update", "POSITIVE CONTROL: the project declares a TOOL command, not `pnpm run`, so there is a beforeTick for the walk to reach");
+  assert.equal(beforeTick, "atomaut primary:update", "POSITIVE CONTROL: the project declares a TOOL command, not `pnpm run`, so there is a beforeTick for the walk to reach");
   const templates = readdirSync(SHIPPED_DIR).filter((name: string) => name.endsWith(".service.in"));
   assert.ok(templates.includes("chairman-listen.service.in") && templates.includes("work-tick.service.in") && templates.includes("event-receiver.service.in"), `POSITIVE CONTROL: the walk sees the services (${templates.join(", ")})`);
   for (const template of templates) {
@@ -3148,12 +3148,12 @@ test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs age
 test("#3464: a `beforeTick` naming a tool command runs it from the tool, one that does not is the project's own, and an unknown or foreign one REFUSES", () => {
   const rendered = renderTemplate(readFileSync(join(SHIPPED_DIR, "work-tick.service.in"), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), "work-tick");
   const pre = (command: string) => workTickToolForm(rendered, TOOL_3443, [{ checkout: PROJECT_ROOT, command }]).split("\n").filter((line) => line.startsWith("ExecStartPre=")).slice(1);
-  assert.deepEqual(pre("agent-org primary:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts`]);
-  assert.deepEqual(pre("agent-org primary:update --drift"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts --drift`], "arguments follow");
-  assert.deepEqual(pre("agent-org host:install"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/host-units.ts --install`], "the table's own fixed arguments come first, as in bin.ts");
+  assert.deepEqual(pre("atomaut primary:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts`]);
+  assert.deepEqual(pre("atomaut primary:update --drift"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts --drift`], "arguments follow");
+  assert.deepEqual(pre("atomaut host:install"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/host-units.ts --install`], "the table's own fixed arguments come first, as in bin.ts");
   assert.deepEqual(pre("npm run widgets:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} npm run widgets:update`], "a command of the project's own is run as written");
-  assert.throws(() => pre("agent-org no:such-command"), HostConfigRefusal, "an unknown tool command refuses");
-  assert.throws(() => pre("agent-org"), HostConfigRefusal, "and so does a bare `agent-org`");
+  assert.throws(() => pre("atomaut no:such-command"), HostConfigRefusal, "an unknown tool command refuses");
+  assert.throws(() => pre("atomaut"), HostConfigRefusal, "and so does a bare `atomaut`");
 });
 
 test("#920: the work-tick unit weighs more than the default CPUWeight and the three maintenance units keep their Nice=", () => {
@@ -3171,13 +3171,13 @@ test("#3464: a tool command is the same command however its words are separated 
   const rendered = renderTemplate(readFileSync(join(SHIPPED_DIR, "work-tick.service.in"), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), "work-tick");
   const pre = (command: string) => workTickToolForm(rendered, TOOL_3443, [{ checkout: PROJECT_ROOT, command }]).split("\n").filter((line) => line.startsWith("ExecStartPre=")).slice(1);
   const viaTool = [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} %h/.local/bin/node ${TOOL_3443}/src/update-primary.ts`];
-  for (const spelling of ["agent-org\tprimary:update", "agent-org  primary:update", "agent-org \t primary:update"]) {
+  for (const spelling of ["atomaut\tprimary:update", "atomaut  primary:update", "atomaut \t primary:update"]) {
     const declared = JSON.stringify({ schema: 1, beforeTick: spelling });
     assert.equal(parseBeforeTick(declared), spelling, `POSITIVE CONTROL: parseBeforeTick ACCEPTS ${JSON.stringify(spelling)}, so the rendering below is what decides`);
     assert.deepEqual(pre(spelling), viaTool, `${JSON.stringify(spelling)} runs from the tool`);
   }
-  assert.deepEqual(pre("agent-org  primary:update   --drift"), [`${viaTool[0]} --drift`], "arguments are split the same way, and joined by one space");
-  assert.throws(() => pre("agent-org\tno:such-command"), HostConfigRefusal, "an unknown tool command refuses however it is spelt");
+  assert.deepEqual(pre("atomaut  primary:update   --drift"), [`${viaTool[0]} --drift`], "arguments are split the same way, and joined by one space");
+  assert.throws(() => pre("atomaut\tno:such-command"), HostConfigRefusal, "an unknown tool command refuses however it is spelt");
   assert.deepEqual(pre("npm\trun widgets:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} npm\trun widgets:update`], "a project's own command is still run as written");
 });
 

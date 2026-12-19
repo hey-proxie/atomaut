@@ -118,7 +118,7 @@ test("HEY-159: at 10 minutes the reader alone gets SIGTERM, SIGKILL 10 s later w
   assert.ok(host.stops[0]!.body.heldMs >= 10 * 60_000);
   assert.match(host.stops[0]!.body.figure, /^\d+\.\d GB$/);
   assert.equal(host.told.length, 1);
-  assert.equal(host.told[0], `${FIRST}: The board stopped your command \`ugrep -rli foresay .\` (pid 13): it held the host's disk for 10 minutes while other runs waited to start. Search inside your own worktree, and run heavy reads through \`agent-org budget run\`.`);
+  assert.equal(host.told[0], `${FIRST}: The board stopped your command \`ugrep -rli foresay .\` (pid 13): it held the host's disk for 10 minutes while other runs waited to start. Search inside your own worktree, and run heavy reads through \`atomaut budget run\`.`);
   assert.match(host.signals()[0]!.reason, /the board stopped it$/);
   await host.looks(1, grow, IO_FULL);
   assert.deepEqual(host.sent, ["SIGTERM 13"], "10 s have not passed");

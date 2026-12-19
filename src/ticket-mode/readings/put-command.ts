@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `agent-org reading:put --file=<path>`: hand the board a reading built on this host (A11-548).
+ * `atomaut reading:put --file=<path>`: hand the board a reading built on this host (A11-548).
  *
  * A project's reading that is not built in Actions (a11ign's calls-and-dollars figures are read from this host's transcripts) cannot be an artifact the board fetches, and a project cannot import this tool's code or know its state
  * directory (ADR 0045). So it hands the reading over here: the file is checked against the contract (`reading.ts`) and copied, whole and atomically, to `<stateDir>/readings/<name>.json`, where the board reads it at its next read
@@ -35,7 +35,7 @@ export const realPutFiles: PutFiles = {
 
 /** Run the command on this process's arguments and host: print its line and exit with its code. */
 function main(): never {
-  refuseUnknownFlags(["--file="], { entry: import.meta.url, command: "agent-org reading:put" });
+  refuseUnknownFlags(["--file="], { entry: import.meta.url, command: "atomaut reading:put" });
   const { code, out } = putReading(flagValue(process.argv, "file"), readTicketSettings(process.env).stateDir);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);
   return process.exit(code);

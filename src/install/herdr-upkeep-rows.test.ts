@@ -19,7 +19,7 @@ const AFTER = "herdr-plugin-row-after.txt";
 const RUN = "herdr-upkeep-run.txt";
 const SPIED = ["herdr", "git", "bun", "systemctl", "launchctl"] as const;
 const CHILD_LIMIT_MS = 30_000;
-const USAGE = "usage: agent-org herdr-upkeep:rows <dir>";
+const USAGE = "usage: atomaut herdr-upkeep:rows <dir>";
 const WEB = "herdr plugin devswha/herdr-web-ui";
 
 /** The lines of each of the three files a run with the Mac's recorded state writes. */
@@ -92,7 +92,7 @@ test("HEY-29 scenario 1: the command, run as the tool runs it, writes the Mac's 
 test("HEY-29 scenario 2: the row for the Mac's starting state is a warning at @57d1f327 with v0.4.18 the newest release", () => {
   const { before } = writtenByMain();
   assert.equal(before[0], `WARN  ${WEB}: at @57d1f327, the newest release is v0.4.18`);
-  assert.equal(before[1], "      fix: run `agent-org update`, which moves it, or `herdr plugin install devswha/herdr-web-ui --ref v0.4.18 -y`");
+  assert.equal(before[1], "      fix: run `atomaut update`, which moves it, or `herdr plugin install devswha/herdr-web-ui --ref v0.4.18 -y`");
 });
 
 test("HEY-29 scenario 3: after upkeep the row is ok at v0.4.18, the old id was uninstalled after the install, and one entry is listed", () => {
@@ -121,7 +121,7 @@ test("HEY-29 scenario 5: the docs name the installed tool's doctor as the one to
   assert.ok(section.includes("node ~/.agent-org/tool/current/src/bin.ts doctor"), section);
   assert.match(section, /older checkout[^.]*prints none/);
   assert.match(section, /A11-310[^.]*until a host has had it/);
-  assert.ok(section.includes("agent-org herdr-upkeep:rows <dir>"), section);
+  assert.ok(section.includes("atomaut herdr-upkeep:rows <dir>"), section);
   assert.match(section, /when `herdr` is on `PATH`/);
   assert.match(section, /reads no Mac[^.]*recorded/);
   assert.match(section, /exits 0 when[^.]*upkeep reports no failure/);
@@ -197,8 +197,8 @@ test("HEY-29: no directory, a second one or an unknown flag exits 2 with the usa
   assert.deepEqual(readdirSync(machine.root).sort(), before);
 });
 
-test("HEY-29: the hook lets `agent-org herdr-upkeep:rows <dir>` through for a worker and for a verifier run, by name and through `current`", () => {
-  const commands = ["agent-org herdr-upkeep:rows out", "node ~/.agent-org/tool/current/src/bin.ts herdr-upkeep:rows out"];
+test("HEY-29: the hook lets `atomaut herdr-upkeep:rows <dir>` through for a worker and for a verifier run, by name and through `current`", () => {
+  const commands = ["atomaut herdr-upkeep:rows out", "node ~/.agent-org/tool/current/src/bin.ts herdr-upkeep:rows out"];
   const verdicts = commands.flatMap((command) => [{}, { writer: true }].map((options) => toolVerdict("Bash", { command }, options).code));
   assert.deepEqual(verdicts, [0, 0, 0, 0]);
 });

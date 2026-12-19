@@ -49,7 +49,7 @@ export type SettingsPage = "models" | "workers" | "machine";
 /**
  * A row: what the key says in words, and, for a key the page may change, the kind of input that changes it (`input`) and its value as that input takes it (`raw`).
  * `editable` says the page changes the key in place; `why` says, for a key that is not, why not (null when it is editable). `alias` replaces the value text of
- * an old key that is set: where its new key is, and that `agent-org doctor --fix` moves it there. `page` is the page of the split the row is drawn on.
+ * an old key that is set: where its new key is, and that `atomaut doctor --fix` moves it there. `page` is the page of the split the row is drawn on.
  */
 export type Row = Unplaced & Readonly<{ page: SettingsPage }>;
 export type PluginLine = Readonly<{ plugin: string; installed: string; loads: string }>;
@@ -206,7 +206,7 @@ function aliasText(entry: SchemaEntry, key: string): string | null {
   const shown = key.split(".");
   const names = entry.key.split(".");
   const target = entry.aliasOf.split(".").map((segment) => (/^<[a-z]+>$/.test(segment) ? shown[names.indexOf(segment)] : segment)).join(".");
-  return `Alias of ${target}: run agent-org doctor --fix`;
+  return `Alias of ${target}: run atomaut doctor --fix`;
 }
 
 /** The row a key sits inside: a role's keys inside the role, and the routing gh's keys inside `gh`. Null for a key that sits at the top of its section. */

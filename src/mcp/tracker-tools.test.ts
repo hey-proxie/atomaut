@@ -141,5 +141,5 @@ test("file_ticket goes MCP to HTTP to the board's route to the tracker: the tick
   assert.deepEqual(answer, { text: "filed FAKE-1 \"chore(mcp): file_ticket check\" in A11 with label Ticket mode: https://tracker.example.invalid/FAKE-1" });
   const filed = tracker.ticketOf("FAKE-1");
   assert.deepEqual([filed?.team, filed?.parent, filed?.labels?.map(({ name }) => name)], ["A11", "A11-475", ["Ticket mode"]]);
-  assert.match(filed?.description ?? "", /\n## Decisions \(Fake Person, 2026-12-04\)\n\n\* \*\*Decision:\*\* filed this ticket through agent-org mcp\n$/);
+  assert.match(filed?.description ?? "", /\n## Decisions \(Fake Person, 2026-12-04\)\n\n\* \*\*Decision:\*\* filed this ticket through atomaut mcp\n$/);
 });

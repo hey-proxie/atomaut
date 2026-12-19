@@ -1,5 +1,5 @@
 // @ts-check
-// module: what an agent-org plugin declares, and what the registry knows of one (A11-158)
+// module: what an atomaut plugin declares, and what the registry knows of one (A11-158)
 //
 // A MANIFEST HAS TWO HALVES. The DATA half is JSON, the `agentOrg` field of the plugin package's `package.json`: its concern, contract version, description, entry
 // module, settings (each in `config-schema.ts`'s `SchemaEntry` shape, so the Settings page can draw the section) and agent tooling. It is read synchronously, because
@@ -29,12 +29,12 @@ export type RepairResult = Readonly<{ ok: boolean; line: string }>;
 /** The items of the escalation list a row's fix can need a person for (A11-500): a person's login or a secret (`access`), or a pinned tool or machine setup (`frozen`). */
 export type PersonItem = Extract<EscalationId, "access" | "frozen">;
 
-/** What a repair runs that the runner holds back in some places (A11-500): `agent-org update`, a plugin install, a restart of what live runs use, or a start of a service that is not running. */
+/** What a repair runs that the runner holds back in some places (A11-500): `atomaut update`, a plugin install, a restart of what live runs use, or a start of a service that is not running. */
 export type RepairRuns = "update" | "install" | "restart" | "start";
 
 /**
  * What a failing or warning row's fix does when no person runs it (A11-500): `doctor --fix` and the update service run it through `repairAll` (`install/doctor-repair.ts`). `says` is the one line printed before it
- * runs. A repair whose fix only a person may make names the escalation item instead, and has nothing to run. `runs` marks a repair the runner holds back in some places: one that runs `agent-org update` is not
+ * runs. A repair whose fix only a person may make names the escalation item instead, and has nothing to run. `runs` marks a repair the runner holds back in some places: one that runs `atomaut update` is not
  * run by the update itself, one that restarts what live runs use (the herdr move, a running instance) is not run while a run is live, and one that starts a service that is not running (`start`) is not run
  * by the update, since a stopped or unregistered service may be a person's choice. `preview` is what `--dry-run` prints in place of `says`, for a repair that can say exactly what it would change.
  * It never throws: a repair that cannot finish answers `ok: false` with the reason.
@@ -50,7 +50,7 @@ export type RunnableRepair = Readonly<{ item?: undefined; says: string; runs?: R
 
 /**
  * What a plugin's doctor rows build their repairs with (A11-500), since a plugin imports core's types only (ADR 0001): core's own repairs, so a plugin's repair runs as a core row's does and two rows with the same fix run
- * it once. `agentOrg` is the repair that runs `agent-org <args>` with this copy of the tool; `guarded` makes a repair of work that may throw, its throw the failed line; `moveAside` renames a file to
+ * it once. `agentOrg` is the repair that runs `atomaut <args>` with this copy of the tool; `guarded` makes a repair of work that may throw, its throw the failed line; `moveAside` renames a file to
  * `<path>.unreadable-<UTC time>` and answers the new path; `editHostFile` makes the edits asked of the host file as it reads now, keeping the old file beside it, and answers that backup's path (null when it asks
  * none). `editProjectFile` (HEY-8) does the same to the project's declaration, checked by its reader. The last three THROW with the reason, inside `guarded`.
  */
@@ -110,7 +110,7 @@ export type CatalogPlugin = ManifestData & Readonly<{ name: string; where: Where
 /** A plugin the registry refused, by name, and why. It is not in the catalog's plugins. */
 export type CatalogRefusal = Readonly<{ plugin: string; why: string }>;
 
-/** Every plugin agent-org knows, and what it refused. */
+/** Every plugin atomaut knows, and what it refused. */
 export type Catalog = Readonly<{ plugins: readonly CatalogPlugin[]; refusals: readonly CatalogRefusal[] }>;
 
 /** The value of a setting as the plugin is given it. A setting the host file does not hold is absent, and the plugin applies its default. */
@@ -376,7 +376,7 @@ export type PluginDeps = Readonly<{
   dependencyEpic?: string | null;
   /**
    * The project's declaration as it reads now (HEY-8), which a code host's doctor rows check against the code host, or null where it cannot be read (doctor's own row says why). Read on each call, so a
-   * repair's write is seen. Given only by `agent-org doctor` on a host that declares a project: absent, a code host checks nothing of it.
+   * repair's write is seen. Given only by `atomaut doctor` on a host that declares a project: absent, a code host checks nothing of it.
    */
   declaredProject?: () => Promise<DeclaredProject | null>;
   /** The host's checkouts by repository name (`host.json`'s `clones`), which a code host asks the remote of. Empty on a host that names none. */
@@ -394,7 +394,7 @@ export type PluginDeps = Readonly<{
   /** Where the machine keeps what a code host's wrapper is rendered from (A11-160), asked only by the code host's doctor rows. */
   place: () => Promise<HostPlaceReading>;
   /**
-   * What a doctor row's repair runs with (A11-500), given only where repairs run: `agent-org doctor` and the update. Absent (the board's page, a test that names none), a plugin's rows carry no repair to run, only one
+   * What a doctor row's repair runs with (A11-500), given only where repairs run: `atomaut doctor` and the update. Absent (the board's page, a test that names none), a plugin's rows carry no repair to run, only one
    * that names an escalation item.
    */
   repairs?: PluginRepairs;
@@ -433,10 +433,10 @@ export type StepResult = Readonly<{ ok: boolean; detail: string; settings?: Plug
 export type OnboardStep = Readonly<{ name: string; explain: string; run(settings: PluginSettings, deps: OnboardStepDeps): Promise<StepResult> }>;
 
 /**
- * The code half: what a bundled plugin's entry module exports. `create` returns the concern's contract implementation. `keep` is optional: what `agent-org update` keeps true for the
+ * The code half: what a bundled plugin's entry module exports. `create` returns the concern's contract implementation. `keep` is optional: what `atomaut update` keeps true for the
  * plugin on this machine, each result said as it is (an empty `detail` says nothing, and `ok: false` is said as an error). It runs at every update, so it must be safe to repeat, and
  * must neither prompt nor throw (A11-160: the code host keeps its stacking extension present). `release` is optional too (A11-162): what the plugin must take off the machine before it stops
- * being the enabled plugin of its concern (the Tailscale exposure removes this board's entries from the tailnet). `agent-org plugin` calls it while the plugin is still enabled, before
+ * being the enabled plugin of its concern (the Tailscale exposure removes this board's entries from the tailnet). `atomaut plugin` calls it while the plugin is still enabled, before
  * the host file changes, on a switch to another plugin, on `disable` and on `uninstall`; `ok: false` refuses the change with `detail` as the reason, and nothing is written. It is
  * safe to repeat, and never prompts.
  */

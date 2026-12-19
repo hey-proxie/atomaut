@@ -44,9 +44,9 @@ describe("Lifecycle, driven by the polling hook's state", () => {
   });
 
   it("shows the error banner with the backend's sentence verbatim, above the last good data", () => {
-    const view = viewOf("error", ["A11-1"], "No answer within 30 seconds. Is `agent-org ticket:serve` running there?");
+    const view = viewOf("error", ["A11-1"], "No answer within 30 seconds. Is `atomaut ticket:serve` running there?");
     lifecycleOf(view);
-    expect(textOf(screen.getByRole("alert"))).toContain("No answer within 30 seconds. Is `agent-org ticket:serve` running there?");
+    expect(textOf(screen.getByRole("alert"))).toContain("No answer within 30 seconds. Is `atomaut ticket:serve` running there?");
     expect(screen.getAllByRole("listitem").map(textOf)).toEqual(["A11-1"]);
   });
 

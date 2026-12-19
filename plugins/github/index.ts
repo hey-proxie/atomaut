@@ -3,7 +3,7 @@
 //
 // A BUNDLED AGENT-ORG PLUGIN (`plugins/README.md`). `package.json`'s `agentOrg` field is the manifest's data half, which the registry reads without importing this file: the settings the
 // Settings page draws (`identity`, `gh`, `stack`). This is the code half, imported only when a host enables the plugin: `create` builds the code host, `doctorChecks` are the rows doctor
-// shows, `onboardSteps` are what onboard runs for it, and `keep` is what `agent-org update` keeps true. THE `gh` PROCESS IS STARTED IN THIS FOLDER AND NOWHERE ELSE (`gh.ts`).
+// shows, `onboardSteps` are what onboard runs for it, and `keep` is what `atomaut update` keeps true. THE `gh` PROCESS IS STARTED IN THIS FOLDER AND NOWHERE ELSE (`gh.ts`).
 //
 // IT IMPORTS CORE'S TYPES ONLY (ADR 0001). `gh` and `git` are run through `deps.exec`, so core's tests and the contract suite run it with no GitHub.
 import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";

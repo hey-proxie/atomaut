@@ -297,7 +297,7 @@ export const propertiesOf = (entry: RunEntry, queue: QueueView): Properties => (
   repos: repoLabel(entry), model: `${entry.model}/${entry.effort}`, plan: planOf(entry), worker: workerOf(entry), tokens: tokensOf(entry), version: versionOf(entry, queue),
 });
 
-/** A run that holds its copy of agent-org and was started on a version that is not the instance's says which, as `updateLines` decides it. */
+/** A run that holds its copy of atomaut and was started on a version that is not the instance's says which, as `updateLines` decides it. */
 function versionOf(entry: RunEntry, queue: QueueView): string | null {
   const instance = queue.update?.version ?? null;
   const own = otherVersion(entry, instance);

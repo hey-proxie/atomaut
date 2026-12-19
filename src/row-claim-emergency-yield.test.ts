@@ -49,7 +49,7 @@ const AGENT = "a11ign-ai-workers";
 const ASKER = 4764;
 const HOLDER = 4738;
 const INCIDENT = 889;
-const SHARED = "agent-org:src/row-claim.ts";
+const SHARED = "atomaut:src/row-claim.ts";
 const TEMPLATE = "\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\n```\n$ true\n```\n";
 const bodyOf = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n${TEMPLATE}`;
 /** A row's body, with the `Incident:` line that names the incident it fixes (or none). */
@@ -237,7 +237,7 @@ test("(d) the control: the same claim with the option unset is NOT claimed, and 
 
 test("(d) with no overlap the claim reads no emergency label at all", () => {
   const calls: WatchedCall[][] = [];
-  const { reason } = verdict({ ...honoured(), claimed: [{ number: HOLDER, files: ["agent-org:src/elsewhere.ts"] }] }, calls);
+  const { reason } = verdict({ ...honoured(), claimed: [{ number: HOLDER, files: ["atomaut:src/elsewhere.ts"] }] }, calls);
   assert.equal(reason, null);
   assert.deepEqual(readsEmergencyLabel(calls[0]), [], "a claim that overlaps nothing asks nothing new");
   const overlapping: WatchedCall[][] = [];

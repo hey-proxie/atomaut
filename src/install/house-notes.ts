@@ -1,7 +1,7 @@
 // module: the house notes every worker and reviewer is briefed with, written beside the host file and named under `tickets.brief` and `tickets.review` (A11-145)
 //
 // THE SHIPPED TEXT IS MACHINE-INDEPENDENT. It says the outcome-file shapes, proof before merge, and how a pull request is opened, and nothing about any
-// organisation's repositories, fleet, decision records, accounts or conventions plugin: agent-org is public (A11-143 Decision 2). An organisation's own rules
+// organisation's repositories, fleet, decision records, accounts or conventions plugin: atomaut is public (A11-143 Decision 2). An organisation's own rules
 // travel in its profile, as `notes.worker` and `notes.review`, and the file those name is copied instead. The shipped text does not claim a GitHub App
 // identity: on a laptop the workers act as the person (A11-143 Decision 9).
 //

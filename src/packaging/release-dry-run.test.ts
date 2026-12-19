@@ -6,7 +6,7 @@
  * agent-org#871 changed the install, passed CI, and the first sign was five failed releases on `main`: the shared `release-per-merge.yml` switched to the repository's own `changeset` once
  * a lockfile existed, and the lockfile named none. Nothing on the pull request ran the release's path. `ci.yml`'s `release-dry-run` job now does, when the change touches `package.json`,
  * `pnpm-lock.yaml`, `.npmrc` or `.github/workflows/`, and its second step is the install a11ign's `scripts/agent-org-newest-tag.ts` makes of a tag (`pnpm install --frozen-lockfile
- * --ignore-scripts` when the tree has a lockfile): agent-org must not publish a tag its consumer cannot install.
+ * --ignore-scripts` when the tree has a lockfile): atomaut must not publish a tag its consumer cannot install.
  *
  * Two kinds of check, because a workflow that reads right and does the wrong thing is the expensive shape here:
  *   - STRUCTURE, as functions over the parsed workflow returning what is wrong, each also run on a copy with exactly that thing broken (an emptiness assertion passes on an empty population);

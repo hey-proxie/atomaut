@@ -756,7 +756,7 @@ async function startFreshReviewer(ctx: PoolContext, cycle: VerdictCycle, record:
   else record(before);
 }
 
-/** Puts what herdr's refusals say of the run that holds `url` on its card, or takes it off once none is refused twice. A pull request no run holds has no card: `agent-org doctor` is where it is read. Writes the queue only when the card changes. */
+/** Puts what herdr's refusals say of the run that holds `url` on its card, or takes it off once none is refused twice. A pull request no run holds has no card: `atomaut doctor` is where it is read. Writes the queue only when the card changes. */
 export function showStartRefusals(ctx: PoolContext, url: string): void {
   const held = heldBy(ctx, url);
   if (held === undefined) return;
@@ -1364,7 +1364,7 @@ export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
   }
 }
 
-/** Forgets the refusals of pull requests that are no longer open (A11-241), so a merged or closed pull request does not keep a run at Needs you, or `agent-org doctor` failing. */
+/** Forgets the refusals of pull requests that are no longer open (A11-241), so a merged or closed pull request does not keep a run at Needs you, or `atomaut doctor` failing. */
 function forgetClosedRefusals(ctx: PoolContext, open: ReadonlySet<string>): void {
   const { refusals } = ctx.reviewerMemory;
   const gone = [...refusals.keys()].filter((key) => !open.has(splitHeadKey(key).url));

@@ -55,7 +55,7 @@ test("a board served only on loopback answers its loopback page, and says so", a
 });
 
 test("a board that cannot name its page is refused with the board's why, and no code is minted", async () => {
-  const why = "the exposure serves the board's page but cannot name this machine (is it running?): run agent-org doctor";
+  const why = "the exposure serves the board's page but cannot name this machine (is it running?): run atomaut doctor";
   const { text, isError, pageCalls } = await call({}, { page: null, reach: "tailnet", why });
   assert.equal(isError, true);
   assert.equal(text, `no code was made: ${why}`);
@@ -63,7 +63,7 @@ test("a board that cannot name its page is refused with the board's why, and no 
 });
 
 test("a page that refuses answers its own sentence", async () => {
-  const refusal = "a pairing code is made with the board key: run agent-org ticket:pair";
+  const refusal = "a pairing code is made with the board key: run atomaut ticket:pair";
   const { text, isError } = await call({}, { page: PAGE, reach: "tailnet" }, () => [403, { error: refusal }]);
   assert.equal(isError, true);
   assert.equal(text, refusal);
@@ -74,7 +74,7 @@ test("a page that is not running is unreachable, and the sentence names its port
   const [tool] = pairTools({ board, page: boardClientOf(1, KEY, { service: PAGE_SERVICE }), now: () => NOW });
   const { text, isError } = await tool.call({});
   assert.equal(isError, true);
-  assert.match(text, /^the board's page at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is agent-org ticket:ui running\?$/);
+  assert.match(text, /^the board's page at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:ui running\?$/);
 });
 
 test("boardTools hands pair_code the page client it is given, and a caller that gives none is refused, minting nothing", async () => {

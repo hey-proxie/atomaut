@@ -2,9 +2,9 @@
 // @ts-check
 // command: mcp -- a stdio MCP server over this machine's board: its status, what needs attention, and its actions, as tools for any AI agent (A11-467)
 //
-// A PERSON'S TOOL, REACHED OVER SSH. A person adds it from a laptop with `claude mcp add agent-org -- ssh <host> agent-org mcp`: it opens no port, keeps no state, and every tool is a call to the running instance's own API
+// A PERSON'S TOOL, REACHED OVER SSH. A person adds it from a laptop with `claude mcp add atomaut -- ssh <host> atomaut mcp`: it opens no port, keeps no state, and every tool is a call to the running instance's own API
 // with the instance's key (`board-client.ts`). It acts as the person, so a run must never reach it. Three locks keep it from runs, each tested: it refuses to start under `AGENT_ORG_TICKET`, which the pool sets for
-// every run; the ticket hook refuses a Bash command that starts it; and the hook refuses every tool of a server registered as `agent-org`, and this server's own tool names under any server name,
+// every run; the ticket hook refuses a Bash command that starts it; and the hook refuses every tool of a server registered as `atomaut`, and this server's own tool names under any server name,
 // whatever `tickets.connectors` allows (`tool-names.ts`).
 //
 // stdout is the protocol's; every log line goes to stderr.
@@ -50,9 +50,9 @@ export const boardTools = (board: BoardClient, now: () => number = Date.now, pag
   [...readTools({ board, now }), ...logTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
     ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board }), ...filingTools({ board, now })];
 
-/** `agent-org mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start. */
+/** `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start. */
 async function serveFromCommandLine(): Promise<void> {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "agent-org mcp" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut mcp" });
   const refusal = startRefusal(process.env);
   if (refusal !== null) exitSaying(refusal);
   const clients = boardClientsOrExit();
@@ -63,7 +63,7 @@ async function serveFromCommandLine(): Promise<void> {
 export function startRefusal(env: Record<string, string | undefined>): string | null {
   const ticket = env.AGENT_ORG_TICKET;
   return ticket === undefined || ticket === "" ? null
-    : `refused: agent-org mcp acts with the person's board key, and this is the run of ticket ${ticket} (AGENT_ORG_TICKET is set): a run never drives the board`;
+    : `refused: atomaut mcp acts with the person's board key, and this is the run of ticket ${ticket} (AGENT_ORG_TICKET is set): a run never drives the board`;
 }
 
 /** This machine's board clients, or the exit with the reader's own sentence when they cannot be read. */
@@ -77,7 +77,7 @@ function boardClientsOrExit(): BoardClients {
 
 /** Say `why` on stderr and exit 1: stdout stays the protocol's. */
 function exitSaying(why: string): never {
-  process.stderr.write(`agent-org mcp: ${why}\n`);
+  process.stderr.write(`atomaut mcp: ${why}\n`);
   process.exit(1);
 }
 

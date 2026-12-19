@@ -1,5 +1,5 @@
 // @ts-check
-// module: the branch a stacked run was built on -- where it is recorded, when agent-org merges the blocker's branch into the run, and how the merge is made
+// module: the branch a stacked run was built on -- where it is recorded, when atomaut merges the blocker's branch into the run, and how the merge is made
 //
 // A RUN STACKED ON A BLOCKER'S BRANCH HAS THE BLOCKER'S BRANCH MERGED IN BY AGENT-ORG, NEVER BY A REBASE AND NEVER BY A FORCE-PUSH (A11-150). The worker is
 // told not to rebase, merge the base in on its own initiative or force-push while it works (`worker-files.ts`). So when the blocker's branch moves, the pool
@@ -188,7 +188,7 @@ export function afterMerge(record: StackBaseRecord, head: string, result: MergeR
     return { ...rest, seen: head, conflict: { head, files: result.conflict, ...(capped === undefined ? {} : { capped }) } };
   }
   const kept = withoutKeys(rest, "seen", "conflict");
-  // A merge that brought nothing in (the worker already merged the head) is not a merge agent-org made: the run is branched from the head, and nothing is claimed.
+  // A merge that brought nothing in (the worker already merged the head) is not a merge atomaut made: the run is branched from the head, and nothing is claimed.
   return result.moved ? { ...kept, sha: result.to, merged: { from: result.from, to: result.to, at: now } } : { ...kept, sha: result.to };
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
-// command: onboard -- set this machine up to run agent-org: its host file, its repositories, its services and its conventions plugin, from a profile (`--profile`) and the secrets it asks for
+// command: onboard -- set this machine up to run atomaut: its host file, its repositories, its services and its conventions plugin, from a profile (`--profile`) and the secrets it asks for
 //
 // IT ASKS FOR WHAT NO PROFILE OR FLAG GAVE, and only at a terminal. With `--profile <name>` (A11-145), onboard reads `<AGENT_ORG_HOME>/profiles/<name>.json` (or
 // the path it names): a saved answer file that holds no secret. A profile that is absent is asked for at a terminal and written there, mode 600, so a copy
@@ -25,7 +25,7 @@
 //     `herdr plugin install devswha/herdr-web-ui --ref <tag> --yes` (A11-184: never the default branch), writes the exposure block's `terminal` when it is absent, and starts the `terminal` service. A step
 //     that fails is said with its reason and leaves `terminal` unwritten, so the board never links to a terminal nothing serves.
 //   - HERDR'S AGENT INTEGRATIONS (A11-184): `herdr integration install claude`, `codex` and `opencode`, on every machine from the first run, `--no-terminal` or not. They are how herdr knows each agent's
-//     state and resumes its session. `agent-org update` keeps them current afterwards (`herdr-upkeep.ts`).
+//     state and resumes its session. `atomaut update` keeps them current afterwards (`herdr-upkeep.ts`).
 //   - LINEAR FOR THE WORKERS (A11-71). With a readable key and no `linear` MCP yet, onboard registers Linear's for Claude Code at user scope, authenticated by
 //     that key, and lets the workers call its read and comment tools (`LINEAR_CONNECTORS`, in the tracker block). The key goes to `claude` as an argument and
 //     is never printed: a message that would carry it carries `<key>` instead.
@@ -34,14 +34,14 @@
 //   - THE HOUSE NOTES (A11-145): the worker's and the review's, written only where absent (`house-notes.ts`).
 //   - THE REVIEWER'S APP (A11-145): its private key is copied to `<AGENT_ORG_HOME>/apps/<slug>.pem`, mode 600, and named in the host file.
 //   - THE HOST FILE'S PATH, in `<home>/host-file` (A11-68), so a shell with no `AGENT_ORG_HOST` finds it.
-//   - HERDR'S OWN SERVICE (A11-169) is started first, as `agent-org start herdr` starts it; a herdr server that runs outside it is said, with the `--move` that moves it.
-//   - AUTO-UPDATE: the `auto-update` service runs `agent-org update` every ten minutes. `--no-auto-update` leaves it unregistered, and `--update-channel main` makes it follow `main`.
+//   - HERDR'S OWN SERVICE (A11-169) is started first, as `atomaut start herdr` starts it; a herdr server that runs outside it is said, with the `--move` that moves it.
+//   - AUTO-UPDATE: the `auto-update` service runs `atomaut update` every ten minutes. `--no-auto-update` leaves it unregistered, and `--update-channel main` makes it follow `main`.
 //
 // IT NEVER ECHOES A KEY. A plugin's step stores one only when none is readable and a person is at the terminal (the Linear plugin: into the Keychain by `security`'s own prompt,
 // which does not echo, or into a mode-600 file from a prompt that does not echo), then reads it back to check it is there, and says WHERE it is, never what it is. The reviewer
 // App's key is copied and never printed.
 //
-// IT ENDS BY DIAGNOSING: the same checks `agent-org doctor` runs are printed, so the person sees whether the machine is ready.
+// IT ENDS BY DIAGNOSING: the same checks `atomaut doctor` runs are printed, so the person sees whether the machine is ready.
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
@@ -157,9 +157,9 @@ export type OnboardDeps = Readonly<{
   which: (name: string) => string | null;
   /** The GitHub CLI as `account` (A11-106): the gh stack extension is listed and installed through it. */
   ghAs: (account: Account) => ProgramRunner;
-  /** What the person's login shell runs for `agent-org`, and the copy it ends in (A11-285). A test injects one, so no shell is started. */
+  /** What the person's login shell runs for `atomaut`, and the copy it ends in (A11-285). A test injects one, so no shell is started. */
   shell: ShellDeps;
-  /** The checks `agent-org doctor` runs, read now: printed as onboard's last report (A11-145). */
+  /** The checks `atomaut doctor` runs, read now: printed as onboard's last report (A11-145). */
   diagnose: () => Promise<Check[]>;
   /** The Chromium builds this machine has, read now: onboard installs what is missing, and says what it cannot (A11-151). */
   chromium: () => ChromiumReport;
@@ -221,7 +221,7 @@ function commandOptions(args: string[]): OnboardOptions {
 function machineDeps(home: string, services: ServiceDeps): OnboardDeps {
   return {
     ...processDeps(home), ...diskDeps(), ...promptingDeps(), ...installDeps(home), ...programDeps(home),
-    // herdr is started the way `agent-org start herdr` starts it: a server that runs outside its unit is refused, and said, never started beside (`--move` moves it, at a quiet moment).
+    // herdr is started the way `atomaut start herdr` starts it: a server that runs outside its unit is refused, and said, never started beside (`--move` moves it, at a quiet moment).
     startServices: (names) => startEach(names, async (name) => (name === "herdr" ? startHerdr({ move: false }, defaultMoveDeps(services)) : startService(name, services))),
     out: console,
   };
@@ -311,7 +311,7 @@ const joinWords = (words: readonly string[]): string =>
 
 type PlannedBlocks = ReturnType<typeof providerBlocksOf>;
 
-/** A block that names a plugin, written enabled as `agent-org plugin install` writes it. `none` is no plugin, so a publisher or reviewer that is none is left as it is. */
+/** A block that names a plugin, written enabled as `atomaut plugin install` writes it. `none` is no plugin, so a publisher or reviewer that is none is left as it is. */
 const installed = (block: Record<string, unknown>): Record<string, unknown> => (block.provider === "none" ? block : { ...block, enabled: true });
 
 /**
@@ -370,7 +370,7 @@ export async function onboard(options: OnboardOptions, injected: OnboardDeps): P
 }
 
 /**
- * What onboard does once the host file holds `host`: what doctor offers to create, the services `options` and `terminal` call for, the `agent-org` command, doctor's checks, and the ending, all through `deps`:
+ * What onboard does once the host file holds `host`: what doctor offers to create, the services `options` and `terminal` call for, the `atomaut` command, doctor's checks, and the ending, all through `deps`:
  * whether this machine is set up, and what to run next. WHAT IS CREATED IS CREATED BEFORE ANY SERVICE STARTS (HEY-8): it may be written to the host file, which a board reads only as it starts, and a board
  * restarted here would be checked while it came up.
  */
@@ -389,8 +389,8 @@ async function finishOnboard({ options, terminal, host }: Readonly<{ options: On
 function sayEnding(services: readonly ServiceOutcome[], deps: Session): void {
   const problems = deps.say.failures();
   deps.say.note("");
-  if (problems === 0) deps.say.succeeded("agent-org is set up on this machine.");
-  else deps.say.incomplete(`agent-org is not fully set up: ${problems === 1 ? "1 step above needs" : `${problems} steps above need`} fixing.`);
+  if (problems === 0) deps.say.succeeded("atomaut is set up on this machine.");
+  else deps.say.incomplete(`atomaut is not fully set up: ${problems === 1 ? "1 step above needs" : `${problems} steps above need`} fixing.`);
   sayNext(services.find(({ name }) => name === "ui")?.address ?? null, deps.say);
 }
 
@@ -465,13 +465,13 @@ function sayServices(outcomes: readonly ServiceOutcome[], say: OnboardOutput): v
  */
 function refuseWithoutHerdr(why: string, stopped: string, deps: Pick<HerdrStepDeps, "platform" | "arch" | "env" | "say">): never {
   const command = handInstallCommand(deps.platform, deps.arch, deps.env);
-  deps.say.failed(`herdr was not installed: ${why}`, `Run this, then run \`agent-org onboard\` again:\n${command}`);
+  deps.say.failed(`herdr was not installed: ${why}`, `Run this, then run \`atomaut onboard\` again:\n${command}`);
   throw new OnboardRefusal(`stopped at herdr, ${stopped}`);
 }
 
 /**
  * Says each doctor check that failed (doctor's own rule: a check passes when `ok`), as a ✗ line with its fix. The whole report is for `--verbose`.
- * @param said the names of checks a step already said, and counted (`setUpCommand` says `agent-org command`): a failing row of one points at that line and is not counted twice
+ * @param said the names of checks a step already said, and counted (`setUpCommand` says `atomaut command`): a failing row of one points at that line and is not counted twice
  */
 function sayChecks(checks: readonly Check[], say: OnboardOutput, said: ReadonlySet<string>): void {
   for (const check of checks.filter(({ ok }) => !ok)) {
@@ -488,15 +488,15 @@ function sayNext(board: string | null, say: OnboardOutput): void {
   const row = (command: string, words: string): string => `  ${command.padEnd(22)}${words}`;
   say.note("\nNext:");
   if (board !== null) say.note(row("open the board", board));
-  say.note(row("agent-org ticket:pair", "pair a browser with the board (add --terminal for the worker terminal)"));
-  say.note(row("agent-org doctor", "check everything works"));
+  say.note(row("atomaut ticket:pair", "pair a browser with the board (add --terminal for the worker terminal)"));
+  say.note(row("atomaut doctor", "check everything works"));
 }
 
 /**
- * The `agent-org` command (A11-285): on a ticket-only host (`hasTicketOnlyShape`), the shim that always runs `<tool>/current` is written when there is none; then the same check and fix `install.sh` ends with
+ * The `atomaut` command (A11-285): on a ticket-only host (`hasTicketOnlyShape`), the shim that always runs `<tool>/current` is written when there is none; then the same check and fix `install.sh` ends with
  * runs, and says what it replaced and where the backup is. An org host's launcher belongs to `host:install`, so it is not written here. Nothing is done where there is no installed tool: the shim would
  * run nothing. A person at a terminal is asked before a definition is replaced; unattended, it is replaced and said.
- * @returns whether the shell's `agent-org` still runs another copy, said as a ✗ here
+ * @returns whether the shell's `atomaut` still runs another copy, said as a ✗ here
  */
 async function setUpCommand(host: Readonly<Record<string, unknown>>, deps: Session): Promise<boolean> {
   const context = shellContext(deps.env, deps.home, JSON.stringify(host));
@@ -504,7 +504,7 @@ async function setUpCommand(host: Readonly<Record<string, unknown>>, deps: Sessi
   if (hasTicketOnlyShape(host)) installShim(context, deps);
   const confirm = () => deps.prompts.confirm({ message: "Replace it with the installed command? A backup is kept.", initial: true });
   const outcome = await checkCommand({ fix: true, ask: deps.interactive }, { shell: deps.shell, context, fix: fixDepsFor(context, deps.env, deps.now), confirm });
-  for (const line of outcome.fixed) deps.say.done(`agent-org command: ${line}`);
+  for (const line of outcome.fixed) deps.say.done(`atomaut command: ${line}`);
   if (outcome.after.ok) return false;
   deps.say.failed(`${outcome.after.name}: ${outcome.after.detail}${outcome.refused === null ? "" : ` (${outcome.refused})`}`, outcome.after.fix ?? "");
   return true;
@@ -512,10 +512,10 @@ async function setUpCommand(host: Readonly<Record<string, unknown>>, deps: Sessi
 
 /** Writes the shim into `binDir` when there is none there, and says so. */
 function installShim({ binDir, tool }: ShellContext, deps: Session): void {
-  const shim = join(binDir, "agent-org");
+  const shim = join(binDir, "atomaut");
   if (deps.exists(shim)) return;
   writeLauncher(shim, shimTextFor(tool));
-  deps.say.done("The agent-org command installed", inHome(shim, deps.home));
+  deps.say.done("The atomaut command installed", inHome(shim, deps.home));
 }
 
 /** `block` with each of `values` it does not hold yet: a key the block already holds is kept as it is (A11-145). */
@@ -637,7 +637,7 @@ function sayPlugin({ plugin, answers, installed }: Readonly<{ plugin: CatalogPlu
   if (failing.length === 0) return say.done(words);
   const unsaid = failing.filter(({ summary }) => summary === undefined);
   if (unsaid.length === 0) return say.failedAbove(words);
-  say.failed(words, unsaid.map(({ detail }) => detail).filter((detail) => detail !== "").join("\n") || "Run `agent-org doctor` to see what is missing.");
+  say.failed(words, unsaid.map(({ detail }) => detail).filter((detail) => detail !== "").join("\n") || "Run `atomaut doctor` to see what is missing.");
 }
 
 /** The host file, its pointer and, when one is given, the update channel: each written whole, and the repositories it offers said. */
@@ -650,7 +650,7 @@ function writeHostFiles({ hostFile, next, updateChannel }: Readonly<{ hostFile: 
 }
 
 /**
- * The provider blocks onboard fills (A11-163): each plugin the machine uses is INSTALLED AND ENABLED, as `agent-org plugin install` would write it: `provider` and `enabled: true`, beside
+ * The provider blocks onboard fills (A11-163): each plugin the machine uses is INSTALLED AND ENABLED, as `atomaut plugin install` would write it: `provider` and `enabled: true`, beside
  * the profile's settings. The tracker and the code host always, so a fresh machine ends with a `linear` and a `github` block that `plugin list`, `disable` and `config` and the Settings page
  * read; each optional concern whose choice is not `none` too. The profile's reviewer identity and the terminal the exposure takes are added. The tracker's own settings are its plugin's
  * steps' (`runPluginSteps`).
@@ -865,7 +865,7 @@ function setUpHerdrIntegrations(deps: Session): void {
 /** What installing one integration did: the sentence for `--verbose` when it installed, or why it did not and the command to run. */
 function installIntegration(name: HerdrIntegration, deps: Session): Readonly<{ done: string; failure: string | null }> {
   const command = integrationInstallCommand(name);
-  if (deps.which("herdr") === null) return { done: "", failure: `herdr is not on PATH. Run \`agent-org onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, then run \`${command}\`.` };
+  if (deps.which("herdr") === null) return { done: "", failure: `herdr is not on PATH. Run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, then run \`${command}\`.` };
   const result = deps.run("herdr", ["integration", "install", name]);
   return result.status === 0 ? { done: `installed herdr's ${name} integration`, failure: null } : { done: "", failure: `${firstLine(result)}. Run \`${command}\`.` };
 }
@@ -879,7 +879,7 @@ async function setUpTerminal(deps: Session): Promise<boolean> {
     deps.say.done("Worker terminal installed", ...await installTerminal(deps));
     return true;
   } catch (err) {
-    deps.say.failed("Worker terminal not set up", `${(err as Error).message}. The board shows no terminal link until it is; fix that, then run \`agent-org onboard\` again.`);
+    deps.say.failed("Worker terminal not set up", `${(err as Error).message}. The board shows no terminal link until it is; fix that, then run \`atomaut onboard\` again.`);
     return false;
   }
 }
@@ -952,7 +952,7 @@ async function profileFor(options: OnboardOptions, held: Readonly<Record<string,
     }
   }
   if (!deps.interactive) {
-    throw new OnboardRefusal(`there is no profile at ${path}. A profile is the answers onboard asks, saved as JSON with no secret in it; run \`agent-org onboard --profile ${options.profile}\` at a terminal to answer them and write it there, or copy one from another machine to ${path}.`);
+    throw new OnboardRefusal(`there is no profile at ${path}. A profile is the answers onboard asks, saved as JSON with no secret in it; run \`atomaut onboard --profile ${options.profile}\` at a terminal to answer them and write it there, or copy one from another machine to ${path}.`);
   }
   const profile = await askProfile({ ask: deps.ask }, await profileRepos(options, held, deps), deps.catalog());
   deps.writeFile(path, profileText(profile));
@@ -1035,7 +1035,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   try {
     await onboardFromCommandLine();
   } catch (err) {
-    console.error(`agent-org onboard: ${(err as Error).message}`);
+    console.error(`atomaut onboard: ${(err as Error).message}`);
     process.exitCode = 2;
   }
 }

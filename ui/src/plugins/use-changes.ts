@@ -60,7 +60,7 @@ type Inputs = Readonly<{
 }>;
 
 /**
- * The page's changes, over the backend as it is: an agent-org plugin's action (`POST /api/plugins/action`, the plans of `agent-org plugin`) and a key of the host file (`/api/settings/preview` and
+ * The page's changes, over the backend as it is: an atomaut plugin's action (`POST /api/plugins/action`, the plans of `atomaut plugin`) and a key of the host file (`/api/settings/preview` and
  * `/save`, for the Claude plugins). Both end in the same banner, and both read the plugins again, which also updates the badge. A confirmation is the backend's sentence in a dialog; Cancel sends nothing.
  */
 export function useChanges({ client, read, held, started }: Inputs): Changes {

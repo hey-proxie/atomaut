@@ -30,7 +30,7 @@ export async function atomicChecks(_settings: PluginSettings, deps: PluginDeps):
 export function trustChecks(deps: Pick<PluginDeps, "env" | "clones">): PluginCheck[] {
   if (hostRepositories(deps.clones).length === 0) return [ok("codex trust", "the host file names no repositories, so Codex has none to trust")];
   const found = untrustedHostRepositories(deps);
-  if ("refusal" in found) return [failed("codex trust", found.refusal, `fix ${found.file} (or move it aside so Codex writes a new one), then run \`agent-org doctor\` again`)];
+  if ("refusal" in found) return [failed("codex trust", found.refusal, `fix ${found.file} (or move it aside so Codex writes a new one), then run \`atomaut doctor\` again`)];
   if (found.untrusted.length === 0) return [ok("codex trust", `Codex trusts every repository the host file names (${found.file})`)];
   const named = found.untrusted.map(({ root, level }) => (level === "absent" ? `${root} (no entry)` : `${root} (${level})`));
   return [failed("codex trust", `Codex does not trust ${named.join(", ")}: a review there stops on its "Trust this folder?" dialog`, trustFixOf(found.untrusted, found.file))];
@@ -40,8 +40,8 @@ export function trustChecks(deps: Pick<PluginDeps, "env" | "clones">): PluginChe
 function trustFixOf(untrusted: readonly { root: string; level: string }[], file: string): string {
   const absent = untrusted.filter(({ level }) => level === "absent").map(({ root }) => entryOf(root));
   const set = untrusted.filter(({ level }) => level !== "absent");
-  const adding = absent.length === 0 ? [] : [`run \`agent-org onboard\` again, or add ${absent.join(" and ")} with \`trust_level = "trusted"\` to ${file}`];
-  const changing = set.map(({ root, level }) => `set \`trust_level = "trusted"\` in ${entryOf(root)} of ${file} (it says \`${level}\`, which agent-org leaves as a person set it)`);
+  const adding = absent.length === 0 ? [] : [`run \`atomaut onboard\` again, or add ${absent.join(" and ")} with \`trust_level = "trusted"\` to ${file}`];
+  const changing = set.map(({ root, level }) => `set \`trust_level = "trusted"\` in ${entryOf(root)} of ${file} (it says \`${level}\`, which atomaut leaves as a person set it)`);
   return [...adding, ...changing].join("; ");
 }
 
@@ -55,7 +55,7 @@ export function codexChecks(deps: Pick<PluginDeps, "exec">): PluginCheck[] {
   const status = codexStatus(deps);
   if (status === 0) return [ok("codex", `${path}, logged in`)];
   // A login is the account the reviewer runs as: a person's (A11-500).
-  return [{ ...failed("codex", status === null ? `${path} could not run \`codex login status\`` : "Codex is not logged in", "run `codex login`, then `agent-org doctor` again"), repair: { item: "access", says: "log in to Codex" } }];
+  return [{ ...failed("codex", status === null ? `${path} could not run \`codex login status\`` : "Codex is not logged in", "run `codex login`, then `atomaut doctor` again"), repair: { item: "access", says: "log in to Codex" } }];
 }
 
 /** Where `codex` is on the path, or null when it is not. */

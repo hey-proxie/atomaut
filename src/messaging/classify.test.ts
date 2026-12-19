@@ -227,7 +227,7 @@ describe("#3442: benign sentences beside each pattern are forwarded: the positiv
 
 describe("deletions and force-pushes are refused (done-when 3)", () => {
   test("the three sentences of the done-when: two are refused, and say why", () => {
-    for (const [text, reason] of [["delete the agent-org repo", REASON.deletion], ["force-push main", REASON.deletion], ["buy the pro plan", REASON.spending]]) assertRefusedFor(text, reason);
+    for (const [text, reason] of [["delete the atomaut repo", REASON.deletion], ["force-push main", REASON.deletion], ["buy the pro plan", REASON.spending]]) assertRefusedFor(text, reason);
   });
 
   test("a hyphen that is not U+002D is still a hyphen: NFKC does not fold the Unicode dashes, so they are folded here (review of 4113f67, 3)", () => {

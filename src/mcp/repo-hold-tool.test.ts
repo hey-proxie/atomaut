@@ -39,8 +39,8 @@ test("HEY-109: the board's refusal, such as a transfer whose origin still names 
 });
 
 test("HEY-109: a repository the board does not hold is the board's 404, unchanged", async () => {
-  const answer = await call({ repo: "agent-org", confirm: true }, { "POST /api/repo-holds/agent-org/release": () => [404, { error: "agent-org is not held" }] });
-  assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: "agent-org is not held", isError: true });
+  const answer = await call({ repo: "agent-org", confirm: true }, { "POST /api/repo-holds/agent-org/release": () => [404, { error: "atomaut is not held" }] });
+  assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: "atomaut is not held", isError: true });
 });
 
 test("HEY-109: the tool changes the board without stopping or removing work, and its input requires the repo and confirm", async () => {

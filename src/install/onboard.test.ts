@@ -243,9 +243,9 @@ async function assertEndsWithNext(services: { start: boolean }, boardRows: reado
   const { deps: onboardDeps, repo, stored, printed } = deps();
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", ...services }), onboardDeps);
-  const end = printed.slice(printed.indexOf("agent-org is set up on this machine."));
-  assert.deepEqual(end, ["agent-org is set up on this machine.", "\nNext:", ...boardRows,
-    "  agent-org ticket:pair pair a browser with the board (add --terminal for the worker terminal)", "  agent-org doctor      check everything works"], `start ${services.start}`);
+  const end = printed.slice(printed.indexOf("atomaut is set up on this machine."));
+  assert.deepEqual(end, ["atomaut is set up on this machine.", "\nNext:", ...boardRows,
+    "  atomaut ticket:pair   pair a browser with the board (add --terminal for the worker terminal)", "  atomaut doctor        check everything works"], `start ${services.start}`);
   assert.ok(!printed.some((line) => line.includes("to pair a new device")), "the old sentence is replaced by the Next: block");
 }
 
@@ -255,7 +255,7 @@ test("a doctor check that only warns is drawn as a ! line with its fix, and does
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDeps);
   assert.ok(printed.includes("  ! ui build: no build is installed") && printed.includes("    run `pnpm ui:build`"), printed.join("\n"));
-  assert.ok(printed.includes("agent-org is set up on this machine."));
+  assert.ok(printed.includes("atomaut is set up on this machine."));
 });
 
 test("browsers that start but whose install reported a problem are ready, with the problem drawn as a warning", async () => {
@@ -264,7 +264,7 @@ test("browsers that start but whose install reported a problem are ready, with t
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDeps);
   assert.ok(printed.includes("  ✓ Browsers for page captures installed"));
   assert.ok(printed.includes("  ! Installing the browsers reported a problem") && printed.includes("    the Chromium browsers did not install: download interrupted"), printed.join("\n"));
-  assert.ok(printed.includes("agent-org is set up on this machine."), "a warning does not count");
+  assert.ok(printed.includes("atomaut is set up on this machine."), "a warning does not count");
 });
 
 test("an unattended onboard whose profile names a reviewer App with no key says so as a ✗, and does not call the machine set up", async () => {
@@ -274,7 +274,7 @@ test("an unattended onboard whose profile names a reviewer App with no key says 
   await onboard(options({ profile: "example-laptop", keychain: "agent-org-linear", start: false }), onboardDeps);
   assert.ok(printed.includes("  ✗ Reviewer App key is not set"), printed.join("\n"));
   assert.ok(printed.some((line) => line.includes("NO reviewer App key is set for example-reviewer")));
-  assert.ok(printed.includes("agent-org is not fully set up: 1 step above needs fixing.") || printed.some((line) => line.startsWith("agent-org is not fully set up")));
+  assert.ok(printed.includes("atomaut is not fully set up: 1 step above needs fixing.") || printed.some((line) => line.startsWith("atomaut is not fully set up")));
 });
 
 test("a doctor check that fails ends onboard with its ✗ line and fix, and says the machine is not fully set up; the full report is for --verbose", async () => {
@@ -286,13 +286,13 @@ test("a doctor check that fails ends onboard with its ✗ line and fix, and says
 
 /** Onboards a machine with one failing check, printing as `output` says, and asserts how the failure is said. @returns everything printed */
 async function assertFailedCheckSaid(output: { verbose: boolean }): Promise<string[]> {
-  const failing: Check[] = [{ name: "instance", ok: true, detail: "running", fix: null }, { name: "board key", ok: false, detail: "no key is set", fix: "run `agent-org ticket:pair`" }];
+  const failing: Check[] = [{ name: "instance", ok: true, detail: "running", fix: null }, { name: "board key", ok: false, detail: "no key is set", fix: "run `atomaut ticket:pair`" }];
   const { deps: onboardDeps, repo, stored, printed } = deps({ diagnose: async () => failing });
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", ...output }), onboardDeps);
-  assert.ok(printed.includes("  ✗ board key: no key is set") && printed.includes("    run `agent-org ticket:pair`"), printed.join("\n"));
-  assert.ok(printed.includes("agent-org is not fully set up: 1 step above needs fixing."));
-  assert.ok(!printed.includes("agent-org is set up on this machine."));
+  assert.ok(printed.includes("  ✗ board key: no key is set") && printed.includes("    run `atomaut ticket:pair`"), printed.join("\n"));
+  assert.ok(printed.includes("atomaut is not fully set up: 1 step above needs fixing."));
+  assert.ok(!printed.includes("atomaut is set up on this machine."));
   return printed;
 }
 
@@ -361,10 +361,10 @@ test("onboard starts the terminal only once it is set up and auto-update unless 
   assert.equal(lines, "started the instance service (systemd instance)\ndid not start the terminal service: no bun");
   await assert.rejects(startServices(["instance"], async () => { throw new ServiceRefusal("port in use"); }), /port in use/);
   const moved = await startServices(["herdr", "instance"], async (name) => {
-    if (name === "herdr") throw new ServiceRefusal("the herdr server for session tickets runs outside agent-org-herdr.service. Run `agent-org start herdr --move` at a quiet moment");
+    if (name === "herdr") throw new ServiceRefusal("the herdr server for session tickets runs outside agent-org-herdr.service. Run `atomaut start herdr --move` at a quiet moment");
     return unit(name);
   });
-  assert.equal(moved, "did not start the herdr service: the herdr server for session tickets runs outside agent-org-herdr.service. Run `agent-org start herdr --move` at a quiet moment\nstarted the instance service (systemd instance)",
+  assert.equal(moved, "did not start the herdr service: the herdr server for session tickets runs outside agent-org-herdr.service. Run `atomaut start herdr --move` at a quiet moment\nstarted the instance service (systemd instance)",
     "a herdr server outside its unit is said, with the move, and onboard goes on: it never starts a second server beside it");
 });
 
@@ -599,7 +599,7 @@ test("A11-160: a stacking extension that fails to install is said with its reaso
   const { deps: onboardDeps, repo, printed, workers } = stackDeps({ status: 1, stdout: "", stderr: "could not reach github.com\nmore" });
   const hostFile = await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start: false }), onboardDeps);
   assert.ok(printed.includes("  ✗ GitHub stacked pull requests are not set up"));
-  assert.ok(trimmed(printed).includes(`could not install the github/gh-stack extension: could not reach github.com. Run \`GH_CONFIG_DIR=${join(workers, "gh")} gh extension install github/gh-stack\` by hand, then \`agent-org doctor\`.`));
+  assert.ok(trimmed(printed).includes(`could not install the github/gh-stack extension: could not reach github.com. Run \`GH_CONFIG_DIR=${join(workers, "gh")} gh extension install github/gh-stack\` by hand, then \`atomaut doctor\`.`));
   assert.ok(existsSync(hostFile), "the host file is written all the same");
 });
 
@@ -619,7 +619,7 @@ test("A11-145: a host that sets codeHost.stack to false is not asked for the sta
 
 // A11-145: the profile path. Onboard asks only for the secrets, and writes what the profile names, with the App's key copied beside the host file.
 /**
- * The doctor's readings of the fake `home`, each green: what `agent-org doctor` asks, answered for a machine with every secret and install in place. Linear is a stub workspace whose one team is set up and has the
+ * The doctor's readings of the fake `home`, each green: what `atomaut doctor` asks, answered for a machine with every secret and install in place. Linear is a stub workspace whose one team is set up and has the
  * label Ticket mode, so nothing reaches the network.
  */
 function greenDoctor(home: string): DoctorDeps {
@@ -810,7 +810,7 @@ test("A11-162: onboarding a tailscale exposure with no Tailscale installed says 
   seedExposure(base.home, { provider: "tailscale" });
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
   assert.ok(base.printed.includes("  ✗ Tailscale is not installed"));
-  assert.ok(trimmed(base.printed).includes("tailscale is not on PATH: the board and the terminal are served on the tailnet once Tailscale is installed and `tailscale up` has run. `agent-org doctor` says what is missing"));
+  assert.ok(trimmed(base.printed).includes("tailscale is not on PATH: the board and the terminal are served on the tailnet once Tailscale is installed and `tailscale up` has run. `atomaut doctor` says what is missing"));
   assert.ok(base.printed.includes("  ✗ Board served on the tailnet"), "the plugin's line fails, and points at the step above rather than saying it twice");
   assert.deepEqual(hostOf(base.home).tickets.providers.exposure, { provider: "tailscale", enabled: true, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal" },
     "an interactive onboard writes no ports (a profile's get the plugin's defaults, as they always did); the terminal's address is onboard's, as before");
@@ -874,7 +874,7 @@ test("A11-159: onboard runs a plugin's steps in order, each given the settings t
   assert.ok(printed.includes("step one says this") && printed.includes("step three saw token t1"));
   assert.equal(printed.indexOf("step one says this") + 1, printed.indexOf("step three saw token t1"), "the second step's empty detail is not printed between them");
   assert.ok(printed.includes("  ✗ A tracker that steps."), "the plugin that has no setup words is said by its description, and fails because a step did");
-  assert.ok(printed.includes("    Run `agent-org doctor` to see what is missing."), "a failing step that said nothing leaves the fix doctor gives");
+  assert.ok(printed.includes("    Run `atomaut doctor` to see what is missing."), "a failing step that said nothing leaves the fix doctor gives");
   assert.deepEqual(hostOf(home).tickets.providers.tracker, { provider: "stepped", enabled: true, mode: "fast", token: "t1" }, "a step replaces the setting it returns, and one it returns undefined for keeps the block's");
 });
 
@@ -943,7 +943,7 @@ test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub
   assert.match(list.said, /code host: github \(from tickets\.providers\.codeHost\)\n {2}github +enabled/);
   const disable = await run("disable", "github");
   assert.equal(disable.status, 1);
-  assert.equal(disable.said, "agent-org plugin: github is the only code host, and exactly one code host must be enabled: it cannot be disabled");
+  assert.equal(disable.said, "atomaut plugin: github is the only code host, and exactly one code host must be enabled: it cannot be disabled");
   assert.equal((await run("config", "github")).status, 0, "config reads an installed plugin");
 });
 
@@ -994,16 +994,16 @@ test("A11-184: with herdr gone after the first step every integration line says 
   const harness = deps({ which: (name) => (name === "herdr" ? (asked++ === 0 ? "/usr/local/bin/herdr" : null) : "/usr/local/bin/tool") });
   await assert.rejects(onboard(options({ repos: [harness.repo], terminal: false }), harness.deps), OnboardRefusal);
   assert.deepEqual(harness.printed.filter((line) => line.includes("integration")), [
-    "    herdr is not on PATH. Run `agent-org onboard`, which installs herdr 0.9.3, then run `herdr integration install claude`.",
-    "    herdr is not on PATH. Run `agent-org onboard`, which installs herdr 0.9.3, then run `herdr integration install codex`.",
-    "    herdr is not on PATH. Run `agent-org onboard`, which installs herdr 0.9.3, then run `herdr integration install opencode`.",
+    "    herdr is not on PATH. Run `atomaut onboard`, which installs herdr 0.9.3, then run `herdr integration install claude`.",
+    "    herdr is not on PATH. Run `atomaut onboard`, which installs herdr 0.9.3, then run `herdr integration install codex`.",
+    "    herdr is not on PATH. Run `atomaut onboard`, which installs herdr 0.9.3, then run `herdr integration install opencode`.",
   ]);
   assert.deepEqual(harness.printed.filter((line) => line.startsWith("  ✗ herdr does not know")), ["  ✗ herdr does not know Claude yet", "  ✗ herdr does not know Codex yet", "  ✗ herdr does not know OpenCode yet"]);
   assert.deepEqual(harness.ran.filter((line) => line.startsWith("herdr")), []);
 });
 
 test("A11-184: a web UI release tag that cannot be read fails the terminal step, installs nothing, and never falls back to the default branch", async () => {
-  const harness = deps({ newestPluginTag: () => { throw new Error("devswha/herdr-web-ui has no release tag, and agent-org installs a plugin only at a release tag, never a branch"); } });
+  const harness = deps({ newestPluginTag: () => { throw new Error("devswha/herdr-web-ui has no release tag, and atomaut installs a plugin only at a release tag, never a branch"); } });
   await onboard(options({ repos: [harness.repo] }), harness.deps);
   assert.ok(!harness.ran.some((line) => line.startsWith("herdr plugin")), "no install at all, with or without a ref");
   assert.ok(harness.printed.includes("  ✗ Worker terminal not set up"));
@@ -1137,16 +1137,16 @@ test("A11-222: the whole flow reads as a setup wizard: Space ticks in both lists
   assert.deepEqual(Object.keys(hostOf(world.home).clones).sort(), ["agent-org", "plugin", "toolchain"], "and space unticked documents in the plain one");
   const transcript = screen.lines();
   const at = (line: string) => transcript.indexOf(line);
-  for (const line of ["Connect to Linear", "agent-org keeps your Linear key in a private file, ~/.agent-org/linear.key, readable only by you.",
+  for (const line of ["Connect to Linear", "atomaut keeps your Linear key in a private file, ~/.agent-org/linear.key, readable only by you.",
     "Create a personal API key at Linear → Settings → Security & access → Personal API keys, with Read and Write access.", "Paste your Linear API key (it is not shown):",
-    "  ✓ Linear key works: signed in as Casey Chairman", "  ✓ Linear connected as the tracker", "  ✓ GitHub connected as the code host", "  ✓ Board served on this machine", "agent-org is set up on this machine."]) {
+    "  ✓ Linear key works: signed in as Casey Chairman", "  ✓ Linear connected as the tracker", "  ✓ GitHub connected as the code host", "  ✓ Board served on this machine", "atomaut is set up on this machine."]) {
     assert.ok(at(line) >= 0, `${line}\n${transcript.join("\n")}`);
   }
   assert.ok(at("  ✓ a11ign/plugin  ~/repos/plugin") >= 0 && at("  ✓ a11ign/toolchain  ~/repos/toolchain") >= 0, "one progress line for each clone");
   assert.equal(transcript.filter((line) => line === "Repositories").length, 1, "and the summary table once, after them");
   assert.ok(at("Repositories") > at("  ✓ a11ign/toolchain  ~/repos/toolchain"));
   assert.ok(at("Connect to Linear") < at("  ✓ Linear key works: signed in as Casey Chairman") && at("  ✓ Linear key works: signed in as Casey Chairman") < at("  ✓ Linear connected as the tracker"));
-  assert.ok(at("  ✓ Linear connected as the tracker") < at("agent-org is set up on this machine.") && at("agent-org is set up on this machine.") < at("Next:"));
+  assert.ok(at("  ✓ Linear connected as the tracker") < at("atomaut is set up on this machine.") && at("atomaut is set up on this machine.") < at("Next:"));
   assert.ok(!transcript.some((line) => /gh repo clone|installed linear as|Cloning|gh-stack/.test(line)), "none of the internal words");
   assert.ok(!transcript.join("\n").includes(KEY), "and never the key");
   const path = process.env.ONBOARD_FLOW_TRANSCRIPT;
@@ -1245,7 +1245,7 @@ test("A11-223: a failed install stops onboard at that step with ✗ and the comm
   await assert.rejects(onboard(options({ repos: [harness.repo] }), harness.deps), (error: unknown) => error instanceof OnboardRefusal && error.message === "stopped at herdr, before anything was written or started");
   assert.deepEqual(harness.printed, [
     "  ✗ herdr was not installed: https://herdr.dev/latest.json could not be read: getaddrinfo ENOTFOUND herdr.dev",
-    "    Run this, then run `agent-org onboard` again:",
+    "    Run this, then run `atomaut onboard` again:",
     "    mkdir -p ~/.local/bin && curl -fsSL https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-macos-aarch64 -o ~/.local/bin/herdr.download && chmod +x ~/.local/bin/herdr.download && mv ~/.local/bin/herdr.download ~/.local/bin/herdr",
   ]);
   assert.deepEqual(harness.started, [], "no service is started: not herdr, the instance, the ui or the terminal");
@@ -1301,8 +1301,8 @@ test("A11-223: an install that fails to write is a refusal with the hand command
   assert.ok(harness.printed.includes("  ✗ herdr was not installed: /h/.local/bin/herdr could not be written: EACCES"));
 });
 
-// A11-285: onboard installs the `agent-org` command as the shim and runs the same check install.sh ends with, before its closing doctor pass.
-/** An installed tool at v0.304.1 in the fake home, and a shell that answers `type agent-org` from what the home holds: the alias in `.zshrc` while it is live, else the file in `~/.local/bin`. */
+// A11-285: onboard installs the `atomaut` command as the shim and runs the same check install.sh ends with, before its closing doctor pass.
+/** An installed tool at v0.304.1 in the fake home, and a shell that answers `type atomaut` from what the home holds: the alias in `.zshrc` while it is live, else the file in `~/.local/bin`. */
 function commandWorld(host: Record<string, unknown> = {}, over: Partial<OnboardDeps> = {}) {
   const base = deps({ platform: "linux", ...over });
   const tool = join(base.home, ".agent-org", "tool");
@@ -1310,13 +1310,13 @@ function commandWorld(host: Record<string, unknown> = {}, over: Partial<OnboardD
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
   symlinkSync("versions/v0.304.1", join(tool, "current"));
   if (Object.keys(host).length > 0) writeFileSync(join(base.home, ".agent-org", "host.json"), JSON.stringify(host));
-  const shim = join(base.home, ".local", "bin", "agent-org");
+  const shim = join(base.home, ".local", "bin", "atomaut");
   const zshrc = join(base.home, ".zshrc");
   const type = (): string | null => {
     const rc = existsSync(zshrc) ? readFileSync(zshrc, "utf8") : "";
-    const alias = /^alias agent-org='(.*)'$/m.exec(rc);
-    if (alias !== null) return `agent-org is an alias for ${alias[1]}\n`;
-    return existsSync(shim) ? `agent-org is ${shim}\n` : "agent-org not found\n";
+    const alias = /^alias atomaut='(.*)'$/m.exec(rc);
+    if (alias !== null) return `atomaut is an alias for ${alias[1]}\n`;
+    return existsSync(shim) ? `atomaut is ${shim}\n` : "atomaut not found\n";
   };
   const shell = { ...realShellDeps({ SHELL: "/bin/zsh" }, base.home, tool), type, compare: (root: string): CopyComparison => (root === join(tool, "current") ? { kind: "installed" } : { kind: "older", copy: "v0.276.0", installed: "v0.304.1" }) };
   const context = shellContext({}, base.home, null);
@@ -1326,7 +1326,7 @@ function commandWorld(host: Record<string, unknown> = {}, over: Partial<OnboardD
   return { ...base, tool, shim, zshrc, shell, doctorRow, run };
 }
 
-const ALIAS = "alias agent-org='node ~/old/agent-org/src/bin.ts'\n";
+const ALIAS = "alias atomaut='node ~/old/agent-org/src/bin.ts'\n";
 
 test("A11-285: on a host that declares no project, onboard writes the shim and runs the check before the doctor pass", async () => {
   const world = commandWorld();
@@ -1336,18 +1336,18 @@ test("A11-285: on a host that declares no project, onboard writes the shim and r
   assert.deepEqual(seen, ["no shim", "shim there"], "the reading onboard reports is made with the shim written; the one before it only asks what to create (HEY-8)");
   assert.equal(readFileSync(world.shim, "utf8"), shimTextFor(world.tool));
   assert.equal(statSync(world.shim).mode & 0o777, 0o755);
-  assert.ok(world.printed.some((line) => line.includes("The agent-org command installed")), world.printed.join("\n"));
-  assert.ok(world.printed.includes("agent-org is set up on this machine."));
+  assert.ok(world.printed.some((line) => line.includes("The atomaut command installed")), world.printed.join("\n"));
+  assert.ok(world.printed.includes("atomaut is set up on this machine."));
 });
 
 test("A11-285: unattended, onboard replaces an alias to an old checkout without asking, says so, and keeps the file", async () => {
   const world = commandWorld();
   writeFileSync(world.zshrc, `export A=1\n${ALIAS}`);
   await world.run({ interactive: false, diagnose: world.doctorRow });
-  assert.equal(readFileSync(world.zshrc, "utf8").includes("\n# alias agent-org='node ~/old/agent-org/src/bin.ts'\n"), true);
-  assert.equal(readdirSync(world.home).filter((name) => name.startsWith(".zshrc.before-agent-org-")).length, 1);
-  assert.ok(world.printed.some((line) => line.includes("agent-org command: commented out ~/.zshrc:2")), world.printed.join("\n"));
-  assert.ok(world.printed.includes("agent-org is set up on this machine."), world.printed.join("\n"));
+  assert.equal(readFileSync(world.zshrc, "utf8").includes("\n# alias atomaut='node ~/old/agent-org/src/bin.ts'\n"), true);
+  assert.equal(readdirSync(world.home).filter((name) => name.startsWith(".zshrc.before-atomaut-")).length, 1);
+  assert.ok(world.printed.some((line) => line.includes("atomaut command: commented out ~/.zshrc:2")), world.printed.join("\n"));
+  assert.ok(world.printed.includes("atomaut is set up on this machine."), world.printed.join("\n"));
 });
 
 test("A11-285: at a terminal onboard asks first; a no leaves the alias, and onboard ends not fully set up", async () => {
@@ -1358,20 +1358,20 @@ test("A11-285: at a terminal onboard asks first; a no leaves the alias, and onbo
   await world.run({ diagnose: world.doctorRow });
   assert.deepEqual(asked, ["Replace it with the installed command? A backup is kept."]);
   assert.equal(readFileSync(world.zshrc, "utf8"), ALIAS);
-  assert.ok(world.printed.includes("agent-org is not fully set up: 1 step above needs fixing."), world.printed.join("\n"));
+  assert.ok(world.printed.includes("atomaut is not fully set up: 1 step above needs fixing."), world.printed.join("\n"));
 });
 
 test("A11-285: an alias onboard cannot fix ends it not fully set up, with one ✗ for the command and its doctor row pointing at it", async () => {
   const world = commandWorld();
   // The alias is in no start-up file the shell reads, so there is no line to comment out.
   writeFileSync(join(world.home, "elsewhere"), ALIAS);
-  const shell = { ...world.shell, type: () => "agent-org is an alias for node ~/old/agent-org/src/bin.ts\n" };
+  const shell = { ...world.shell, type: () => "atomaut is an alias for node ~/old/agent-org/src/bin.ts\n" };
   const printed = world.printed;
   await world.run({ shell, diagnose: async () => [judgeShellCommand(readShellCommand(shell), shellContext({}, world.home, null))] });
-  assert.equal(printed.filter((line) => line.startsWith("  ✗ agent-org command:")).length, 2, "the ✗ and the doctor row's pointer to it");
-  assert.ok(printed.some((line) => line.includes("I could not find where `agent-org` is defined")), printed.join("\n"));
-  assert.ok(printed.includes("agent-org is not fully set up: 1 step above needs fixing."), printed.join("\n"));
-  assert.ok(!printed.includes("agent-org is set up on this machine."));
+  assert.equal(printed.filter((line) => line.startsWith("  ✗ atomaut command:")).length, 2, "the ✗ and the doctor row's pointer to it");
+  assert.ok(printed.some((line) => line.includes("I could not find where `atomaut` is defined")), printed.join("\n"));
+  assert.ok(printed.includes("atomaut is not fully set up: 1 step above needs fixing."), printed.join("\n"));
+  assert.ok(!printed.includes("atomaut is set up on this machine."));
 });
 
 test("A11-285: on an org host, whose launcher host:install owns, onboard writes none; and with no installed tool it writes none either", async () => {
@@ -1411,7 +1411,7 @@ test("HEY-8: a declined offer makes nothing and leaves its row failing, with its
   assert.deepEqual(run.offered, OFFERS);
   assert.deepEqual(run.world.mutations(), []);
   assert.deepEqual(run.tracker(), [["tracker states", false, false], ["ticket label", false, false], ["dependency epic", true, true]]);
-  assert.ok(run.printed.some((line) => line.includes("run `agent-org doctor --fix`, which creates what is missing")), run.printed.join("\n"));
+  assert.ok(run.printed.some((line) => line.includes("run `atomaut doctor --fix`, which creates what is missing")), run.printed.join("\n"));
   assert.deepEqual(run.startedOn, [null]);
 });
 
@@ -1420,7 +1420,7 @@ test("HEY-8: a stopped question asks nothing more, and onboarding still ends wit
   await onboard(byFlags(run.repo), run.deps);
   assert.equal(run.offered.length, 1);
   assert.deepEqual(run.world.mutations(), []);
-  assert.ok(run.printed.some((line) => line.startsWith("agent-org is not fully set up")), run.printed.join("\n"));
+  assert.ok(run.printed.some((line) => line.startsWith("atomaut is not fully set up")), run.printed.join("\n"));
 });
 
 test("HEY-8: without a terminal or a profile nothing is created, since nobody consented", async () => {

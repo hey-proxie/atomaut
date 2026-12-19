@@ -24,5 +24,5 @@ agent-org was installed as one git checkout. `update` moved that checkout in pla
 - The tool directory is no longer a git checkout. `update` fetches into a bare mirror beside the versions, and anything that ran `git` in `TOOL_ROOT` reads the mirror instead.
 - Disk use grows by one tree with its `node_modules` for each version a live run still holds.
 - Rolling back means swapping `current` to an older folder, built again if it was pruned.
-- The first move of a running host is done once, at a quiet moment: `agent-org start herdr --move`.
+- The first move of a running host is done once, at a quiet moment: `atomaut start herdr --move`.
 - Org-host mode (`host-units`, the work tick's `updateTool`, `update-primary.ts`) keeps the checkout layout; it is not the ticket-mode update.

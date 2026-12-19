@@ -2,7 +2,7 @@
  * The span record (HEY-48): for one check, each stretch of time a condition held (a span), and the times the board was watching (its coverage). PURE.
  *
  * A note the board draws, such as "has no run on the board", is built each time it is drawn and kept nowhere, so how long it stood cannot be read afterwards. `file.ts` keeps this record, `checks.ts` says what each check
- * records, and `agent-org doctor` decides a check from it (`doctor-spans.ts`) with no board key.
+ * records, and `atomaut doctor` decides a check from it (`doctor-spans.ts`) with no board key.
  */
 
 const DAY_MS = 86_400_000;

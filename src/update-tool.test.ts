@@ -48,7 +48,7 @@ const MIXED_TAGS = ["v0.7.9", "v0.7.10", "v0.8.0-rc1", "latest", "v0.7.8"];
 test("#3443 (1): `latest` selects the newest release by NUMERIC order, ignoring a pre-release and a name that is no version", () => {
   withPrimaryDirectory((root: any) => {
     const git = fakeGit({ tags: MIXED_TAGS });
-    assert.equal(updateTool(root, git.run, "latest"), "agent-org v0.7.10 (0123abc)", "it prints and returns the version and the commit");
+    assert.equal(updateTool(root, git.run, "latest"), "atomaut v0.7.10 (0123abc)", "it prints and returns the version and the commit");
     assert.deepEqual(git.checkouts(), [["checkout", "--detach", "refs/tags/v0.7.10", "--quiet"]],
       "v0.7.10 beats v0.7.9 (a lexical sort picks v0.7.9), v0.8.0-rc1 is no release, `latest` is no version");
   });
@@ -65,7 +65,7 @@ test("#3443 (1) control: with the pre-release alone, `latest` still refuses -- t
 test("#3443 (2): a pin selects exactly that tag; an absent pin refuses BY NAME and moves nothing", () => {
   withPrimaryDirectory((root: any) => {
     const pinned = fakeGit({ tags: MIXED_TAGS });
-    assert.match(updateTool(root, pinned.run, "v0.7.8"), /^agent-org v0\.7\.8 \(/);
+    assert.match(updateTool(root, pinned.run, "v0.7.8"), /^atomaut v0\.7\.8 \(/);
     assert.deepEqual(pinned.checkouts(), [["checkout", "--detach", "refs/tags/v0.7.8", "--quiet"]], "the pin is chosen although v0.7.10 is newer");
     const absent = fakeGit({ tags: MIXED_TAGS });
     assert.throws(() => updateTool(root, absent.run, "v0.7.7"), /pins v0\.7\.7 and no such release tag exists/);
@@ -103,9 +103,9 @@ test("#3443: the live version is READ off the checkout -- the newest release poi
   const at = (answer: any) => (args: any) => (args[0] === "tag" ? answer : "9f8e7d6\n");
   assert.equal(liveToolVersion(at("v0.7.9\nv0.7.10\nsnapshot\n")), "v0.7.10");
   assert.equal(liveToolVersion(at("snapshot\n")), null, "a tag that is no release names no version");
-  assert.equal(toolVersionLine(at("v0.8.3\n")), "agent-org v0.8.3");
-  assert.equal(toolVersionLine(at("")), "agent-org (at no release tag: 9f8e7d6)");
-  assert.match(toolVersionLine(() => { throw new Error("not a git repository"); }), /^agent-org \(version unreadable: not a git repository\)$/);
+  assert.equal(toolVersionLine(at("v0.8.3\n")), "atomaut v0.8.3");
+  assert.equal(toolVersionLine(at("")), "atomaut (at no release tag: 9f8e7d6)");
+  assert.match(toolVersionLine(() => { throw new Error("not a git repository"); }), /^atomaut \(version unreadable: not a git repository\)$/);
 });
 
 test("#3443: a move restarts each long-running unit with `try-restart`; an uninstalled one is a line, and a failure is SAID and does not stop the rest", () => {
@@ -122,7 +122,7 @@ test("#3443: a move restarts each long-running unit with `try-restart`; an unins
   assert.deepEqual(asked.map((call) => call.at(-1)), ["listen.service", "gone.service", "broken.service", "after.service"]);
   assert.deepEqual(lines.log.map((line) => (line as any).split(" ")[0] + " " + (line as any).split(" ")[1]), ["restarted listen.service", "gone.service is", "restarted after.service"]);
   assert.equal(lines.error.length, 1, "exactly the unit that failed is reported as a failure");
-  assert.match(lines.error[0], /COULD NOT RESTART broken\.service.*PREVIOUS agent-org version/);
+  assert.match(lines.error[0], /COULD NOT RESTART broken\.service.*PREVIOUS atomaut version/);
 });
 
 /** git in a directory with every `GIT_*` variable stripped. */
@@ -156,12 +156,12 @@ test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged,
       assert.equal(git(["tag", "--list"]).trim(), "", "POSITIVE CONTROL: a plain `git fetch origin` brings no tag down, the release commits being on no branch");
       assert.throws(() => git(["cat-file", "-e", `${ten}^{commit}`]), "and the release commit itself is not in the clone");
 
-      assert.equal(updateTool(tool, git), `agent-org v1.2.10 (${ten})`);
+      assert.equal(updateTool(tool, git), `atomaut v1.2.10 (${ten})`);
       assert.equal(git(["rev-parse", "HEAD"]).trim(), ten, "the tool is at the newest release, not at origin/main");
       assert.notEqual(git(["rev-parse", "HEAD"]).trim(), git(["rev-parse", "origin/main"]).trim());
       assert.equal(liveToolVersion(git), "v1.2.10", "and the reader says so from the checkout");
 
-      assert.equal(updateTool(tool, git, "v1.2.9"), `agent-org v1.2.9 (${nine})`, "pinning the previous tag is the whole rollback");
+      assert.equal(updateTool(tool, git, "v1.2.9"), `atomaut v1.2.9 (${nine})`, "pinning the previous tag is the whole rollback");
       assert.equal(git(["rev-parse", "HEAD"]).trim(), nine);
       assert.throws(() => updateTool(tool, git, "v1.2.8"), /pins v1\.2\.8/);
       assert.equal(git(["rev-parse", "HEAD"]).trim(), nine, "an absent pin moved nothing");
@@ -173,12 +173,12 @@ test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged,
   });
 });
 
-test("#3443: the listener's journal opens with the agent-org version it loaded, and a project with no `messaging` key still prints its OFF line after it", () => {
+test("#3443: the listener's journal opens with the atomaut version it loaded, and a project with no `messaging` key still prints its OFF line after it", () => {
   const listener = fileURLToPath(new URL("./messaging/listen.ts", import.meta.url));
   const ran = spawnSync(process.execPath, [listener], { encoding: "utf8", cwd: PROJECT_ROOT, env: { ...process.env, HOME: realpathSync(tmpdir()) } });
   assert.equal(ran.status, 0, `${ran.stdout}${ran.stderr}`);
   const [first, second] = ran.stdout.split("\n");
-  assert.match(first, /^agent-org (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, "the version is the first line");
+  assert.match(first, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, "the version is the first line");
   assert.match(second, /^messaging: OFF/, "POSITIVE CONTROL: the listener ran to its own first line after it, so the version line did not replace anything");
 });
 
@@ -188,7 +188,7 @@ const writeFile = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 };
-const writePackage = (dir: string, dependencies: Record<string, string>) => writeFile(join(dir, "package.json"), JSON.stringify({ name: "agent-org", version: "0.0.0", dependencies }));
+const writePackage = (dir: string, dependencies: Record<string, string>) => writeFile(join(dir, "package.json"), JSON.stringify({ name: "atomaut", version: "0.0.0", dependencies }));
 
 /** The toolchain the host's checkout holds, and what v1.0.0 asked of it (the release before agent-org#522). */
 const OLD_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.1.0" };
@@ -274,7 +274,7 @@ test("#714 (D1): a release that adds a dependency is installed in a fresh tree B
     assert.deepEqual(dependencyDrift({ root: host.tool, tag: "v1.0.1", run: host.git }).map(({ name, wanted, installed }) => [name, wanted, installed]),
       [["@hey-proxie/toolchain", "^0.7.0", "0.1.2"], ["added-dep", "^1.0.0", null]], "THE PREMISE: the installed toolchain is OLDER than the one named, and the other is absent");
 
-    assert.equal(moveWith(host, pnpm), `agent-org v1.0.1 (${host.v101})`);
+    assert.equal(moveWith(host, pnpm), `atomaut v1.0.1 (${host.v101})`);
 
     assert.equal(pnpm.calls.length, 1, "exactly one install");
     const [call] = pnpm.calls;
@@ -305,7 +305,7 @@ test("#714 (D2): a FAILING install leaves the checkout and node_modules where th
     const said = moveWith(host, pnpm);
 
     assert.equal(pnpm.calls.length, 1, "the install was tried");
-    assert.match(said, new RegExp(`^agent-org HELD at ${host.v100}, NOT moved to v1\\.0\\.1 \\(host-install-pending\\)`));
+    assert.match(said, new RegExp(`^atomaut HELD at ${host.v100}, NOT moved to v1\\.0\\.1 \\(host-install-pending\\)`));
     assert.match(said, /@hey-proxie\/toolchain, added-dep/, "naming what is missing");
     assert.match(said, /ENOTFOUND/, "and why pnpm said it failed");
     assert.ok(said.includes("pnpm install --prod --no-frozen-lockfile --ignore-scripts --ignore-workspace"), `naming the command: ${said}`);
@@ -327,7 +327,7 @@ test("#714 (D2): a FAILING install leaves the checkout and node_modules where th
 test("#714 (D3) negative control: a release whose dependencies are unchanged advances with NO install and raises no finding", () => {
   withDependencyHost(changesCodeOnly, (host) => {
     const pnpm = stubbedPnpm(host, { fails: true });
-    assert.equal(moveWith(host, pnpm), `agent-org v1.0.1 (${host.v101})`, "advanced although an install would have failed: none was asked for");
+    assert.equal(moveWith(host, pnpm), `atomaut v1.0.1 (${host.v101})`, "advanced although an install would have failed: none was asked for");
     assert.equal(pnpm.calls.length, 0, "pnpm was never run");
     assert.equal(host.git(["rev-parse", "HEAD"]).trim(), host.v101);
     assert.deepEqual(worktrees(host), [`worktree ${host.tool}`], "and no fresh tree was made");
@@ -339,7 +339,7 @@ test("#714 (D4): a checkout ALREADY at a release whose dependencies it lacks (an
   withDependencyHost(addsDependencies, (host) => {
     host.git(["checkout", "--detach", "refs/tags/v1.0.1", "--quiet"]);
     const pnpm = stubbedPnpm(host);
-    assert.equal(moveWith(host, pnpm), `agent-org v1.0.1 (${host.v101})`);
+    assert.equal(moveWith(host, pnpm), `atomaut v1.0.1 (${host.v101})`);
     assert.equal(pnpm.calls.length, 1, "it installed although there was no move to make");
     assert.equal(pnpm.calls[0].toolHead, host.v101);
     assert.equal(installedVersionIn(host, "@hey-proxie/toolchain"), "0.7.0");

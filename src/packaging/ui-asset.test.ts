@@ -5,7 +5,7 @@
  * `scripts/ui-asset.ts` has two commands, and this file runs both:
  *   - `released-tag <sha>`: the shared per-merge workflow declares no output, so the release job finds its tag as the `vX.Y.Z` tag whose commit has `<sha>` as its FIRST PARENT (a git fixture: the tag
  *     cut on top of the merge, a tag on another parent, a pre-release, a push that released nothing, and two tags that make the Release a guess);
- *   - `pack <dist> <tag> <out>`: `agent-org-ui-<tag>.tar.gz` with the build's files at the archive root, entries sorted, owner 0 and mtime 0, the same bytes for the same build, and its `.sha256` in
+ *   - `pack <dist> <tag> <out>`: `atomaut-ui-<tag>.tar.gz` with the build's files at the archive root, entries sorted, owner 0 and mtime 0, the same bytes for the same build, and its `.sha256` in
  *     `sha256sum` format.
  * And two properties of the workflows, each also run on a copy with exactly that thing broken: `ci.yml`'s `ui` job runs the SAME install, build and pack commands as `release.yml`'s `ui-build` (so the
  * dry run on a pull request is the release's build step), and uploads nothing to a Release; and `release.yml`'s `ui-attach` uploads the tarball then the checksum, never with `--clobber`.
@@ -127,19 +127,19 @@ function builtUi(root: string, label = "one"): string {
   return dist;
 }
 
-test("pack writes agent-org-ui-<tag>.tar.gz with the build at the archive root, and its checksum in sha256sum format", () => {
+test("pack writes atomaut-ui-<tag>.tar.gz with the build at the archive root, and its checksum in sha256sum format", () => {
   const root = tmpDir("ui-asset-pack-");
   const out = join(root, "out");
   const files = pack(builtUi(root), "v0.5.0", out);
-  assert.equal(files.tarball, join(out, "agent-org-ui-v0.5.0.tar.gz"));
+  assert.equal(files.tarball, join(out, "atomaut-ui-v0.5.0.tar.gz"));
   assert.equal(files.tarball, join(out, assetName("v0.5.0")));
   assert.equal(files.checksum, `${files.tarball}.sha256`);
   const entries = execFileSync("tar", ["-tzf", files.tarball], { encoding: "utf8" }).split("\n").filter((line) => line !== "");
   assert.deepEqual(entries, ["./", "./_astro/", "./_astro/a.456.css", "./_astro/b.123.js", "./index.html", "./settings/", "./settings/index.html"], "index.html at the root, the entries sorted");
   const digest = createHash("sha256").update(readFileSync(files.tarball)).digest("hex");
-  assert.equal(readFileSync(files.checksum, "utf8"), `${digest}  agent-org-ui-v0.5.0.tar.gz\n`);
-  assert.equal(readFileSync(files.checksum, "utf8"), checksumLine(readFileSync(files.tarball), "agent-org-ui-v0.5.0.tar.gz"));
-  assert.equal(execFileSync("sha256sum", ["-c", "agent-org-ui-v0.5.0.tar.gz.sha256"], { cwd: out, encoding: "utf8" }).trim(), "agent-org-ui-v0.5.0.tar.gz: OK", "the checksum file is what sha256sum -c reads");
+  assert.equal(readFileSync(files.checksum, "utf8"), `${digest}  atomaut-ui-v0.5.0.tar.gz\n`);
+  assert.equal(readFileSync(files.checksum, "utf8"), checksumLine(readFileSync(files.tarball), "atomaut-ui-v0.5.0.tar.gz"));
+  assert.equal(execFileSync("sha256sum", ["-c", "atomaut-ui-v0.5.0.tar.gz.sha256"], { cwd: out, encoding: "utf8" }).trim(), "atomaut-ui-v0.5.0.tar.gz: OK", "the checksum file is what sha256sum -c reads");
 });
 
 test("pack's tarball has owner 0 and mtime 0 and is the same bytes for the same build, whatever the files' times and the second it is made", () => {
@@ -164,7 +164,7 @@ test("pack refuses a folder with no index.html, a tag that is not a release, and
   assert.throws(() => pack(empty, "v0.5.0", join(root, "out")), /holds no index\.html, so it is not a build of the board UI/);
   assert.throws(() => pack(builtUi(root), "0.5.0", join(root, "out")), /0\.5\.0 is not a release tag/);
   assert.throws(() => pack(builtUi(root), "v0.5.0-rc1", join(root, "out")), /not a release tag/);
-  assert.equal(pack(builtUi(root), "dry-run", join(root, "out")).tarball, join(root, "out", "agent-org-ui-dry-run.tar.gz"));
+  assert.equal(pack(builtUi(root), "dry-run", join(root, "out")).tarball, join(root, "out", "atomaut-ui-dry-run.tar.gz"));
   const cli = spawnSync(process.execPath, [SCRIPT, "pack", empty, "v0.5.0", join(root, "out")], { encoding: "utf8" });
   assert.equal(cli.status, 1);
   assert.match(cli.stderr, /^ui-asset: .* holds no index\.html/);
@@ -198,7 +198,7 @@ function dryRunProblems(ci: Workflow, release: Workflow): string[] {
   if (dry.env?.PNPM_VERSION !== real.env?.PNPM_VERSION) problems.push(`the two jobs install different pnpm versions (${dry.env?.PNPM_VERSION} and ${real.env?.PNPM_VERSION})`);
   const node = (job: Job): unknown => job.steps?.find((step) => step.uses?.startsWith("actions/setup-node@"))?.with?.["node-version"];
   if (node(dry) !== node(real)) problems.push(`the two jobs run different Node versions (${node(dry)} and ${node(real)})`);
-  if (!(dry.steps ?? []).some((step) => step.uses?.startsWith("actions/upload-artifact@") && step.with?.name === "agent-org-ui-dry-run")) problems.push("ci.yml's ui job archives no `agent-org-ui-dry-run` artifact");
+  if (!(dry.steps ?? []).some((step) => step.uses?.startsWith("actions/upload-artifact@") && step.with?.name === "atomaut-ui-dry-run")) problems.push("ci.yml's ui job archives no `atomaut-ui-dry-run` artifact");
   if (JSON.stringify(dry).includes("gh release") || JSON.stringify(dry).includes("contents\":\"write")) problems.push("ci.yml's ui job writes to a Release");
   return problems;
 }
@@ -223,7 +223,7 @@ test("positive control: each copy with ONE thing broken is refused by the dry-ru
     ["the dry run packing for a release tag", "ci", (ci) => withSteps(ci, "ui", replacing((step) => step.run === PACK, { env: { ASSET_TAG: "v0.1.0" } }))],
     ["another pnpm", "ci", (ci) => withFieldAt(ci, "jobs.ui.env", { ...ci.jobs["ui"].env, PNPM_VERSION: "10.0.0" })],
     ["another node", "ci", (ci) => withSteps(ci, "ui", replacing((step) => step.uses?.startsWith("actions/setup-node@") ?? false, { with: { "node-version": "22" } }))],
-    ["no dry-run artifact", "ci", (ci) => withSteps(ci, "ui", (steps) => steps.filter((step) => step.with?.name !== "agent-org-ui-dry-run"))],
+    ["no dry-run artifact", "ci", (ci) => withSteps(ci, "ui", (steps) => steps.filter((step) => step.with?.name !== "atomaut-ui-dry-run"))],
     ["an upload to a Release from the pull request", "ci", (ci) => withSteps(ci, "ui", (steps) => [...steps, { run: 'gh release upload v1 "$RUNNER_TEMP/ui-asset/x"' }])],
   ];
   for (const [what, broken, mutate] of mutants) {

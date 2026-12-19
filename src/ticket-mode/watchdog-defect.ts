@@ -39,7 +39,7 @@ export function defectRequest(hourStart: number, restarts: readonly WatchdogRest
 
 ## The restarts
 
-The watchdog (\`agent-org ticket:watchdog\`) restarted the instance ${restarts.length} times in the hour from ${when(hourStart)} UTC. More than ${DEFECT_RESTARTS} an hour is a defect: a restart is meant to be rare, and the board should heal after one.
+The watchdog (\`atomaut ticket:watchdog\`) restarted the instance ${restarts.length} times in the hour from ${when(hourStart)} UTC. More than ${DEFECT_RESTARTS} an hour is a defect: a restart is meant to be rare, and the board should heal after one.
 
 ${lines}
 

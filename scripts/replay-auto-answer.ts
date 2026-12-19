@@ -2,7 +2,7 @@
 // A11-438, step 2: `node scripts/replay-auto-answer.ts` replays the past Needs-you questions a person answered through the answerer, and stores the score. The logic is `src/ticket-mode/auto-answer-replay.ts`; the
 // real model calls live here.
 //
-// THE SET IS THE HOST'S, NOT THE REPOSITORY'S. agent-org is public and the questions, answers and tickets are the organisation's own, so the set is read from `<stateDir>/evals/auto-answer/answered.json` (or `--set`),
+// THE SET IS THE HOST'S, NOT THE REPOSITORY'S. atomaut is public and the questions, answers and tickets are the organisation's own, so the set is read from `<stateDir>/evals/auto-answer/answered.json` (or `--set`),
 // the full result is written beside it, and only the public result (`publicResultOf`: keys, outcomes, confidence, agreement and the score) is written to `evals/auto-answer/result.json` in this checkout.
 //
 // OFFLINE BUT FOR THE MODEL. The set holds each question's sources as they stood before the person answered, so nothing reads the tracker, the code host or a run. The answerer and the judge are

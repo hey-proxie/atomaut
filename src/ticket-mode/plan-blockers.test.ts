@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { plannedBlockers } from "./plan-blockers.ts";
 
-const plan = (middle: string) => `# Step 2 waits on a ticket\n\n${middle}## Paths\n\n- \`agent-org:src/fit.ts\`\n`;
+const plan = (middle: string) => `# Step 2 waits on a ticket\n\n${middle}## Paths\n\n- \`atomaut:src/fit.ts\`\n`;
 
 test("A11-272: a plan's `## Blocked by` section names the tickets its work waits on, other than its own, each once; a `Blocked-by:` line anywhere else is not read", () => {
   assert.deepEqual(plannedBlockers([plan(`## Blocked by\n\nBlocked-by: A11-229\nneeds A11-229's step 3, and A11-300 is no blocker\n\nBlocked-by: A11-229\nBlocked-by: A11-231\nBlocked-by: A11-230, A11-240\n\n`)], "A11-231"), ["A11-229", "A11-230", "A11-240"],

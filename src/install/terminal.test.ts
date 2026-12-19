@@ -106,8 +106,8 @@ test("ticket:pair's plugin command runs under the service's own environment, so 
 });
 
 test("the pairing steps name both codes, the board's and the terminal's, and the flag that prints the terminal's", () => {
-  assert.match(PAIRING_STEPS, /agent-org ticket:pair`/);
-  assert.match(PAIRING_STEPS, /agent-org ticket:pair --terminal`/);
+  assert.match(PAIRING_STEPS, /atomaut ticket:pair`/);
+  assert.match(PAIRING_STEPS, /atomaut ticket:pair --terminal`/);
 });
 
 test("the worker terminal on this machine is its loopback port, or its own tailnet address's default port, and another machine's address is none", () => {

@@ -31,7 +31,7 @@
 // connectors the host file's `tickets.providers.publish.connectors` names: the pool leaves `publish-run` beside its outcome file naming them, which no worker may
 // write either, and merging, reviewing, force-pushing and running a workflow stay refused.
 //
-// THE HOST'S OWN PROGRAMS (A11-84): a worker may not write the routing `gh` or the launcher `agent-org` in the host's bin directory, which the pool names in
+// THE HOST'S OWN PROGRAMS (A11-84): a worker may not write the routing `gh` or the launcher `atomaut` in the host's bin directory, which the pool names in
 // `protected-paths.json` beside the outcome file, and may not run `host:install` or any other command that installs them. The hook cannot see a TEST that writes
 // the file, so this is defence in depth: the guarded writer (`writeGhWrapper`) is what keeps a test from writing it.
 //
@@ -192,14 +192,14 @@ const BOARD_REPO_FILE_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("repo-file
 const BOARD_FILINGS_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("filings(?:\\/(?:release|dismiss|merge))?"),
   why: "the board's held filings routes are the person's: a run never lists, releases, dismisses or merges them, and the board files its findings for it" };
 /**
- * `agent-org mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`agent-org mcp`, also behind `env`, `exec`, `npx`, `pnpm exec`, `timeout` or `ssh <host>`),
+ * `atomaut mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`atomaut mcp`, also behind `env`, `exec`, `npx`, `pnpm exec`, `timeout` or `ssh <host>`),
  * `bin.ts mcp`, or its file run by node or tsx, each where a command begins (the start of a line, or after `;`, `&`, `|`, `(`, a backquote or `$(`). A command that only NAMES it (a commit message, a pull request title, a
  * grep of the README, `git add src/mcp/server.ts`) is let through. Nor may a run call its tools ({@link isBoardMcpTool}). The server also refuses to start under `AGENT_ORG_TICKET`; these are the hook's two locks of three.
  */
-const BOARD_MCP_WHY = "agent-org mcp acts with the person's board key, so a run never starts it or calls its tools";
+const BOARD_MCP_WHY = "atomaut mcp acts with the person's board key, so a run never starts it or calls its tools";
 const COMMAND_START = String.raw`(?:^|[;&|(\x60]|\$\()\s*`;
 const WRAPPERS = String.raw`(?:(?:env(?:\s+(?:-u\s+\S+|-\S+|\w+=\S*))*|exec|nohup|command|time|npx|pnpm\s+exec|timeout\s+\S+)\s+)*`;
-const LAUNCHER = String.raw`(?:ssh(?:\s+\S+)*?\s+)?(?:\S*\/)?agent-org\s+mcp`;
+const LAUNCHER = String.raw`(?:ssh(?:\s+\S+)*?\s+)?(?:\S*\/)?atomaut\s+mcp`;
 const NODE_ENTRY = String.raw`(?:\S*\b(?:node|tsx)\s+(?:-\S+\s+)*)?\S*(?:\bbin\.ts\s+mcp|\bmcp\/server\.ts)`;
 const BOARD_MCP_COMMAND_REFUSAL: Refusal = { pattern: new RegExp(`${COMMAND_START}${WRAPPERS}(?:${LAUNCHER}|${NODE_ENTRY})(?=$|[\\s;&|)])`, "m"), why: BOARD_MCP_WHY };
 /** The tools that open a file by its path, and the input that names it: a run may not open the board's key with any of them. */
@@ -234,7 +234,7 @@ const filingRefusal = (label: string): string => `workers file no tickets (${lab
 const FILE_TOOLS: ReadonlySet<string> = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 /** The commands that install the host's programs, which write its `gh` wrapper and launcher: the host's to run (A11-84). */
-const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|agent-org)\s+(?:run\s+)?|^\s*)host:install\b|\bhost:check\b[^\n;&|]*--install\b|\bhost-units\.ts\b[^\n;&|]*--install\b|\bhost(?:Identity|Units)Install\s*\(/,
+const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|atomaut)\s+(?:run\s+)?|^\s*)host:install\b|\bhost:check\b[^\n;&|]*--install\b|\bhost-units\.ts\b[^\n;&|]*--install\b|\bhost(?:Identity|Units)Install\s*\(/,
   why: "installing the host's programs is the host's: `host:install` writes its gh wrapper and launcher" };
 
 /**

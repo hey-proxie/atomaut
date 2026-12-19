@@ -76,7 +76,7 @@ function fakeMac(faults: Faults = {}) {
     startCount += 1;
     startEnvs.push(env);
     const failure = faults.startFails?.[startCount];
-    if (failure !== undefined) return exited(failure, "agent-org: launchctl bootstrap gui/501 failed: Bootstrap failed: 5: Input/output error");
+    if (failure !== undefined) return exited(failure, "atomaut: launchctl bootstrap gui/501 failed: Bootstrap failed: 5: Input/output error");
     if (faults.startDoesNothing === startCount) return ok("started the instance service");
     loadPlistAsLoadLaunchdDoes(faults.ignoresToolRoot ? ROOT : bin.replace(/\/src\/bin\.ts$/, ""));
     return ok(`started the instance service (launchd ${LABEL})`);
@@ -92,7 +92,7 @@ function fakeMac(faults: Faults = {}) {
   }
 
   function stopInstance(): RunResult {
-    if (faults.stopExit !== undefined) return exited(faults.stopExit, "agent-org: launchctl disable failed");
+    if (faults.stopExit !== undefined) return exited(faults.stopExit, "atomaut: launchctl disable failed");
     if (faults.stopLeavesLoadedFor !== undefined) lingering = faults.stopLeavesLoadedFor;
     else loaded.delete(LABEL);
     return ok("stopped the instance service");
@@ -142,7 +142,7 @@ test("HEY-21: a first registration succeeds on real launchd: start instance exit
   const mac = fakeMac();
   assert.equal(runLaunchdCheck(mac.deps), 0);
   assert.equal(mac.launchd[0], "bootstrap", "the first registration is a bootstrap of a label that was not loaded");
-  assert.ok(mac.said.includes(`launchd-macos: run 1 of 3 (first registration): agent-org start instance exited 0; ${LABEL} is loaded in ${GUI}`), mac.said.join("\n"));
+  assert.ok(mac.said.includes(`launchd-macos: run 1 of 3 (first registration): atomaut start instance exited 0; ${LABEL} is loaded in ${GUI}`), mac.said.join("\n"));
   assert.equal(mac.calls[0], `launchctl print ${GUI}`, "the domain is asked about before anything is registered");
   assert.equal(starts(mac.calls)[0], `node ${ROOT}/src/bin.ts start instance`);
 });
@@ -166,7 +166,7 @@ test("HEY-21: a repeat with the same plist succeeds: start instance exits 0, the
   const mac = fakeMac();
   assert.equal(runLaunchdCheck(mac.deps), 0);
   assert.equal(mac.launchd[1], "kickstart -k", "the second run is the same-plist path");
-  assert.ok(mac.said.includes("launchd-macos: run 2 of 3 (same plist): agent-org start instance exited 0; the label is still loaded"), mac.said.join("\n"));
+  assert.ok(mac.said.includes("launchd-macos: run 2 of 3 (same plist): atomaut start instance exited 0; the label is still loaded"), mac.said.join("\n"));
   assert.equal(starts(mac.calls)[1], `node ${ROOT}/src/bin.ts start instance`);
 });
 
@@ -177,7 +177,7 @@ test("HEY-21: a repeat with a changed plist succeeds: it is made from a copy of 
   assert.equal(starts(mac.calls)[2], `node ${MOVED}/src/bin.ts start instance`);
   assert.deepEqual(mac.launchd.slice(2), ["bootout", "bootstrap"], "the third run is the changed-plist path");
   assert.ok(mac.files.get(PLIST)?.includes(`${MOVED}/src/bin.ts`), "the plist names the copy's program");
-  assert.ok(mac.said.includes(`launchd-macos: run 3 of 3 (changed plist): agent-org start instance exited 0; the label is loaded from the new plist (${MOVED})`), mac.said.join("\n"));
+  assert.ok(mac.said.includes(`launchd-macos: run 3 of 3 (changed plist): atomaut start instance exited 0; the label is loaded from the new plist (${MOVED})`), mac.said.join("\n"));
 });
 
 test("HEY-21: the service is removed at the end: stop instance runs after the registrations and launchctl print no longer finds the label", () => {
@@ -186,7 +186,7 @@ test("HEY-21: the service is removed at the end: stop instance runs after the re
   assert.equal(mac.calls.findLast((call) => call.endsWith("stop instance")), `node ${ROOT}/src/bin.ts stop instance`);
   assert.ok(mac.calls.findIndex((call) => call.endsWith("stop instance")) > mac.calls.findLastIndex((call) => call.endsWith("start instance")));
   assert.equal(mac.loaded.has(LABEL), false);
-  assert.ok(mac.said.includes(`launchd-macos: cleanup: agent-org stop instance exited 0; launchctl print no longer finds ${LABEL}`), mac.said.join("\n"));
+  assert.ok(mac.said.includes(`launchd-macos: cleanup: atomaut stop instance exited 0; launchctl print no longer finds ${LABEL}`), mac.said.join("\n"));
   assert.equal(mac.said.at(-1), "launchd-macos: passed", "the verdict is the last line");
 });
 
@@ -196,8 +196,8 @@ test("HEY-21: the service is removed even when a registration failed: run 2 fail
   assert.equal(starts(mac.calls).length, 2, "no third registration after a failed second");
   assert.ok(mac.calls.some((call) => call.endsWith("stop instance")), "the cleanup ran");
   assert.equal(mac.loaded.has(LABEL), false);
-  assert.equal(mac.said.at(-1), "launchd-macos: failed: run 2 of 3 (same plist): agent-org start instance exited 1");
-  assert.ok(mac.said.some((line) => line.startsWith("    ") && line.includes("Bootstrap failed: 5")), "a failing agent-org call has its stderr printed under its step");
+  assert.equal(mac.said.at(-1), "launchd-macos: failed: run 2 of 3 (same plist): atomaut start instance exited 1");
+  assert.ok(mac.said.some((line) => line.startsWith("    ") && line.includes("Bootstrap failed: 5")), "a failing atomaut call has its stderr printed under its step");
 });
 
 test("HEY-21: a runner with no gui domain fails the job and names the domain, and runs no registration", () => {
@@ -211,13 +211,13 @@ test("HEY-21: a runner with no gui domain fails the job and names the domain, an
 test("HEY-21: control: a start instance that exits 0 and loads nothing fails run 1", () => {
   const mac = fakeMac({ startDoesNothing: 1 });
   assert.equal(runLaunchdCheck(mac.deps), 1);
-  assert.match(mac.said.at(-1) ?? "", /^launchd-macos: failed: run 1 of 3 \(first registration\): agent-org start instance exited 0 but launchctl print does not find io\.github\.agent-org\.instance in gui\/501$/);
+  assert.match(mac.said.at(-1) ?? "", /^launchd-macos: failed: run 1 of 3 \(first registration\): atomaut start instance exited 0 but launchctl print does not find io\.github\.agent-org\.instance in gui\/501$/);
 });
 
 test("HEY-21: control: a start instance that exits non-zero fails run 1, whatever launchd says", () => {
   const mac = fakeMac({ startFails: { 1: 5 } });
   assert.equal(runLaunchdCheck(mac.deps), 1);
-  assert.equal(mac.said.at(-1), "launchd-macos: failed: run 1 of 3 (first registration): agent-org start instance exited 5");
+  assert.equal(mac.said.at(-1), "launchd-macos: failed: run 1 of 3 (first registration): atomaut start instance exited 5");
   assert.equal(starts(mac.calls).length, 1);
 });
 
@@ -253,21 +253,21 @@ test("HEY-21: control: a label still loaded 30 s after stop instance fails the r
   assert.equal(runLaunchdCheck(mac.deps), 1);
   assert.equal(mac.pauses(), UNLOAD_POLLS);
   assert.equal(UNLOAD_POLLS * UNLOAD_POLL_MS, 30_000);
-  assert.equal(mac.said.at(-1), `launchd-macos: failed: cleanup: ${LABEL} is still loaded in ${GUI} 30 s after agent-org stop instance`);
+  assert.equal(mac.said.at(-1), `launchd-macos: failed: cleanup: ${LABEL} is still loaded in ${GUI} 30 s after atomaut stop instance`);
 });
 
 test("HEY-21: control: a stop instance that exits non-zero fails the run, with its output under the cleanup line", () => {
   const mac = fakeMac({ stopExit: 1 });
   assert.equal(runLaunchdCheck(mac.deps), 1);
-  assert.equal(mac.said.at(-1), "launchd-macos: failed: cleanup: agent-org stop instance exited 1");
+  assert.equal(mac.said.at(-1), "launchd-macos: failed: cleanup: atomaut stop instance exited 1");
   assert.ok(lineWith(mac.said, "launchctl disable failed")?.startsWith("    "));
 });
 
 test("HEY-21: the first failure is the verdict, and a later one does not replace it", () => {
   const mac = fakeMac({ startFails: { 1: 2 }, stopExit: 1 });
   assert.equal(runLaunchdCheck(mac.deps), 1);
-  assert.equal(mac.said.at(-1), "launchd-macos: failed: run 1 of 3 (first registration): agent-org start instance exited 2");
-  assert.ok(mac.said.some((line) => line.startsWith("launchd-macos: cleanup: agent-org stop instance exited 1")));
+  assert.equal(mac.said.at(-1), "launchd-macos: failed: run 1 of 3 (first registration): atomaut start instance exited 2");
+  assert.ok(mac.said.some((line) => line.startsWith("launchd-macos: cleanup: atomaut stop instance exited 1")));
 });
 
 /** Runs `fn` with an empty scratch folder, and removes the folder after. */

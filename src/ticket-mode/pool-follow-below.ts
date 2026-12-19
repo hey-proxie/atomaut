@@ -164,7 +164,7 @@ function conflicted(entry: Entry, { member, below, roundOf }: Omit<Ask, "own">):
 }
 
 /** The note for the pull request at `url` that the code host refused (`reason`) to bring up to date with the branch of the one at `belowUrl`. PURE. */
-const refusedNote = (url: string, belowUrl: string, reason: string): string => `#${numberOf(url)} could not be brought up to date with #${numberOf(belowUrl)}'s branch: ${reason}; agent-org tries again`;
+const refusedNote = (url: string, belowUrl: string, reason: string): string => `#${numberOf(url)} could not be brought up to date with #${numberOf(belowUrl)}'s branch: ${reason}; atomaut tries again`;
 
 /** The note for the pull request at `url` that conflicts with the branch of the one at `belowUrl`, by what `round` says the conflict earns. PURE. */
 function conflictNote(url: string, belowUrl: string, round: ConflictRound): string {

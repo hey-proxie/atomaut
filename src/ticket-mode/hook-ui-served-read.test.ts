@@ -17,7 +17,7 @@ const REFUSED = [
 
 test("HEY-17: `ticket:ui-served` is let through", () => {
   for (const { name, options } of RUNS) {
-    for (const command of ["agent-org ticket:ui-served", "agent-org ticket:ui-served --json"]) {
+    for (const command of ["atomaut ticket:ui-served", "atomaut ticket:ui-served --json"]) {
       assert.equal(toolVerdict("Bash", { command }, options).code, 0, `${name}: ${command}`);
     }
   }

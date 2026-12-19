@@ -1,7 +1,7 @@
-// module: when the open page is in the middle of an `agent-org update`, and what it shows -- the Updating, Slow and Back screens and the pill (PURE, no React)
+// module: when the open page is in the middle of an `atomaut update`, and what it shows -- the Updating, Slow and Back screens and the pill (PURE, no React)
 //
 // THE DETECTION RULE (A11-217). The page shows Updating when the shell's queue poll is `reconnecting` (A11-211's restart classification: no answer, or a proxy's 502 or 503) AND the last good queue
-// read showed an update underway: a drain note (a breaking release waiting on live runs) or `update.next` (the version a normal update is moving to while `agent-org update` holds its lock). Without
+// read showed an update underway: a drain note (a breaking release waiting on live runs) or `update.next` (the version a normal update is moving to while `atomaut update` holds its lock). Without
 // that reason the restart keeps A11-211's quiet "Reconnecting..." line; a server-answered error and an SSH connection that cannot be reached are never Updating.
 //
 // THE OUTAGE is a run of `reconnecting` polls. Updating is Slow once it has lasted SLOW_AFTER_MS. The first good read after it shows Back when the version it reports is not the one the page knew;

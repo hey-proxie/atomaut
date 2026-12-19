@@ -2,7 +2,7 @@
 // #4078 (row 1 of #4056): WHICH TRACKER A ROW IS FILED IN, decided by where its WORK sits and not by where its pull request opens.
 //
 // `row-file` filed every row into the repository the project's first `code` entry names. The chairman's direction on #4056 is that
-// agent-org work has its own tracker and board, so product and org time can be read apart. The classification is `ceo`'s rule on
+// atomaut work has its own tracker and board, so product and org time can be read apart. The classification is `ceo`'s rule on
 // #4056, which reuses #3820 unchanged: a PRODUCT row has a Region entry under a `releasablePaths` entry of a `dora` repository other
 // than the tool's; every other row, an empty or unreadable Region included, is an ORG row. `rowKind` already answers that, so this
 // file CALLS it rather than restating it, and adds the one thing missing: the answer as a tracker of the declared `tracker` list.

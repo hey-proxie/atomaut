@@ -28,9 +28,9 @@ It takes every `gh` argument list and every parse of GitHub's answer out of five
 
 ## Paths
 
-- `agent-org:plugins/github/rows/`
-- `agent-org:src/plugins/`
-- `agent-org:src/arm-pr.ts`
-- `agent-org:src/auto-arm-sweep.ts`
-- `agent-org:src/merge-guard.ts`
-- `agent-org:src/merge-queue.ts`
+- `atomaut:plugins/github/rows/`
+- `atomaut:src/plugins/`
+- `atomaut:src/arm-pr.ts`
+- `atomaut:src/auto-arm-sweep.ts`
+- `atomaut:src/merge-guard.ts`
+- `atomaut:src/merge-queue.ts`

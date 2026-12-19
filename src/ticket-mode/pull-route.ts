@@ -1,7 +1,7 @@
 // @ts-check
 // module: a person's pull request reads and closes through the board (A11-477) -- `GET /api/pulls/record?pull=<ref>` and `POST /api/pulls/close`, and `POST /api/pulls/review` (HEY-5, `pull-review-route.ts`)
 //
-// THE BOARD'S CODE HOST, NEVER A `gh` OF ITS OWN. `agent-org mcp`'s `pr` and `close_pr` send here, and each route reads and closes through the enabled code host plugin (`CodeHost`, contract 4.4), whose `gh` runs through the host's
+// THE BOARD'S CODE HOST, NEVER A `gh` OF ITS OWN. `atomaut mcp`'s `pr` and `close_pr` send here, and each route reads and closes through the enabled code host plugin (`CodeHost`, contract 4.4), whose `gh` runs through the host's
 // wrapper as the workers' GitHub App: every call is the workers' identity, never a person's login. The ticket is read and written through the enabled tracker's source.
 //
 // A CLOSE IS SALVAGED FIRST, AND ONLY A DECIDED ONE IS MADE. In this order, each step stopping everything after it when it fails: `confirm: true`; the ticket read; a line of its Decisions that names the pull request and says to close it
@@ -144,7 +144,7 @@ function carryOverWith(work: ClosedWork, pull: PullRef, shown: Readonly<{ commit
 export function closeComment(said: Readonly<{ key: string; decision: string; heading: string; work: ClosedWork; successor: PullRef | null }>): string {
   const { key, decision, heading, work, successor } = said;
   const continues = successor === null ? "" : `, and continues in ${successor.url}`;
-  return `Closed unmerged by agent-org, as decided in ${key}: "${quotedDecision(decision)}". The work only this branch held (${work.commits.length} commits, ${work.files.length} files) is carried over in ${key}'s Decisions under "${heading}"${continues}. `
+  return `Closed unmerged by atomaut, as decided in ${key}: "${quotedDecision(decision)}". The work only this branch held (${work.commits.length} commits, ${work.files.length} files) is carried over in ${key}'s Decisions under "${heading}"${continues}. `
     + `The branch \`${work.branch}\` is left in place.`;
 }
 

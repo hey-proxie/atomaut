@@ -124,7 +124,7 @@ describe("Updating: a normal update", () => {
     expect(stepStates()).toEqual(["done: New version v0.280 is ready", "now: Restarting the board", "next: Reconnecting this page"]);
     expect(cardText()).toContain("Runs already working keep going. Each stays on the version it started on, and new runs start on v0.280.");
     expect(document.querySelector(".updating-card .spin")).toBeTruthy();
-    expect(cardText()).not.toContain("agent-org doctor");
+    expect(cardText()).not.toContain("atomaut doctor");
     expect(screen.queryByRole("link", { name: "Back to Tickets" })).toBeNull();
   });
 
@@ -174,7 +174,7 @@ describe("the page behind the card", () => {
 });
 
 describe("Slow", () => {
-  it("adds the note that points at agent-org doctor once the polls have failed for 60 s, and not before", async () => {
+  it("adds the note that points at atomaut doctor once the polls have failed for 60 s, and not before", async () => {
     const { link, stand } = instance(NORMAL);
     await pageLeftOpen(stand);
     link.stop();
@@ -184,8 +184,8 @@ describe("Slow", () => {
     expect(cardText()).not.toContain("Taking longer than usual.");
     await advance(1_000);
     expect(titleOf()).toBe("Still updating");
-    expect(cardText()).toContain("Taking longer than usual. This page keeps trying every few seconds. If it does not come back, run agent-org doctor on the host.");
-    expect(document.querySelector(".updating-code")?.textContent).toBe("agent-org doctor");
+    expect(cardText()).toContain("Taking longer than usual. This page keeps trying every few seconds. If it does not come back, run atomaut doctor on the host.");
+    expect(document.querySelector(".updating-code")?.textContent).toBe("atomaut doctor");
     expect(cardText()).toContain("Moving this instance from v0.273 to v0.280.");
     expect(stepStates()[1]).toBe("now: Restarting the board");
     expect(pill().textContent).toBe("Updating");

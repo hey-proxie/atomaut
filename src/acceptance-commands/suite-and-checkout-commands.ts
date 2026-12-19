@@ -735,7 +735,7 @@ function readableScripts() {
  * is exactly this shape; a script that chains further commands, or does not invoke `node` at all, resolves
  * to `null` -- this only ever ADDS a file to check, never guesses one where the shape is ambiguous.
  *
- * #3063: `agent-org <command> [flags]` (also `pnpm exec agent-org`) is the one exception to "the
+ * #3063: `atomaut <command> [flags]` (also `pnpm exec atomaut`) is the one exception to "the
  * file named is the file run": the project runs the tool through its `bin`, so the file is the PROGRAM the tool's
  * command table names for `<command>`, under the tool's `src/`. `commands` is that table (`commandTable`); a
  * command it does not name, or no table, resolves to `null`.
@@ -762,7 +762,7 @@ function programFile(program: unknown): string | null {
 /**
  * The tool's command table: `COMMANDS` exported by `./commands.ts`, which a11ign/a11ign#3068 adds. NULL while
  * that file does not exist -- the one state this reads as "no table" -- and a THROW when it exists without a
- * `COMMANDS` object, because a table this cannot read would resolve every `agent-org <command>` to nothing,
+ * `COMMANDS` object, because a table this cannot read would resolve every `atomaut <command>` to nothing,
  * which is the silent weakening this exists to prevent. Read with `require`, which loads an ES module
  * synchronously, since the classifier is synchronous all the way up.
  */
@@ -772,7 +772,7 @@ export function commandTable(): CommandTable | null {
   const { loaded } = required;
   if (loaded === null || typeof loaded.COMMANDS !== "object" || loaded.COMMANDS === null) {
     throw new Error("src/commands.ts exists but exports no `COMMANDS` object (command name -> program file under "
-      + "src/), which is what the acceptance classifier reads `agent-org <command>` through (" + homeProjectDeclaration().tracker[0].repo + "#3063)");
+      + "src/), which is what the acceptance classifier reads `atomaut <command>` through (" + homeProjectDeclaration().tracker[0].repo + "#3063)");
   }
   return loaded.COMMANDS;
 }
@@ -791,13 +791,13 @@ function isCommandsModuleAbsent(cause: unknown): boolean {
 }
 
 /**
- * The command name when `tokens` run the tool through its `bin` (`agent-org <command>`, `pnpm exec agent-org
- * <command>`, `pnpm exec agent-org <command>`), else null. A flag where the command should be is no command.
+ * The command name when `tokens` run the tool through its `bin` (`atomaut <command>`, `pnpm exec atomaut <command>`),
+ * else null. A flag where the command should be is no command.
  */
 export function agentOrgCommand(tokens: string[]): string | null {
-  const at = tokens[0] === "agent-org" ? 0
-    : tokens[0] === "npx" && tokens[1] === "agent-org" ? 1
-      : tokens[0] === "pnpm" && tokens[1] === "exec" && tokens[2] === "agent-org" ? 2 : -1;
+  const at = tokens[0] === "atomaut" ? 0
+    : tokens[0] === "npx" && tokens[1] === "atomaut" ? 1
+      : tokens[0] === "pnpm" && tokens[1] === "exec" && tokens[2] === "atomaut" ? 2 : -1;
   const command = tokens[at + 1];
   return at === -1 || command === undefined || command.startsWith("-") ? null : command;
 }

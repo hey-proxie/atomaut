@@ -1,5 +1,5 @@
 // @ts-check
-// module: this host's doctor for a person (A11-504) -- `GET /api/doctor`: every check `agent-org doctor` makes, with whether it is only a warning and its fix
+// module: this host's doctor for a person (A11-504) -- `GET /api/doctor`: every check `atomaut doctor` makes, with whether it is only a warning and its fix
 //
 // THE AFTER-MERGE SWEEP'S CHILD, NOT THE BOARD'S THREAD. The doctor's checks spawn synchronously and take minutes, so the route runs it as the After-merge sweep does (`hostDoctorLines`, A11-377): in a child of
 // its own, which the board waits for without holding its loop. Calls that come while one is running wait for that one, so a person asking twice starts one doctor. A child that fails is a 503 with its reason.

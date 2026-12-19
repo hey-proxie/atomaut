@@ -34,11 +34,11 @@ afterEach(() => forgetActivation());
 
 const GOOD = [
   "files:",
-  "  - agent-org:src/spec-lint.ts",
-  "  - path: agent-org:src/spec-lint.test.ts",
+  "  - atomaut:src/spec-lint.ts",
+  "  - path: atomaut:src/spec-lint.test.ts",
   "    new: true",
   "tests:",
-  "  path: agent-org:src/spec-lint.test.ts",
+  "  path: atomaut:src/spec-lint.test.ts",
   "  new: true",
   "  cases:",
   "    - given: \"a spec whose case says `then: it works`\"",
@@ -49,7 +49,7 @@ const GOOD = [
   "  - wiring the lint into row-file",
 ].join("\n");
 
-const PRESENT = new Set(["agent-org:src/spec-lint.ts", "agent-org:src/org-retro.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
+const PRESENT = new Set(["atomaut:src/spec-lint.ts", "atomaut:src/org-retro.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
 const EXECUTABLES = new Set(["bash", "npx", "node", "pnpm"]);
 const deps = (over: Partial<LintDeps> = {}): LintDeps => ({
   fileExists: (path) => PRESENT.has(path),
@@ -102,8 +102,8 @@ test("the reader reads mappings, lists, `- key:` items, quoted values, booleans,
 });
 
 test("a Region-style `repo:path` value is a scalar, not a `key: value` pair", () => {
-  assert.deepEqual(JSON.parse(JSON.stringify(parsed("files:\n  - agent-org:src/x.ts\n  - path: agent-org:src/y.ts\n    new: true"))),
-    { files: ["agent-org:src/x.ts", { path: "agent-org:src/y.ts", new: true }] });
+  assert.deepEqual(JSON.parse(JSON.stringify(parsed("files:\n  - atomaut:src/x.ts\n  - path: atomaut:src/y.ts\n    new: true"))),
+    { files: ["atomaut:src/x.ts", { path: "atomaut:src/y.ts", new: true }] });
 });
 
 test("the reader REFUSES what it cannot read, naming the line, and never guesses", () => {
@@ -132,21 +132,21 @@ test("`spec` blocks are found by their fence, and only a fence named exactly `sp
 // --- THE SIX REFUSALS, each naming its field
 
 test("a listed file that does not exist and is not `new: true` is refused, naming its entry", () => {
-  const result = lintWith("agent-org:src/spec-lint.ts", "agent-org:src/ghost.ts");
+  const result = lintWith("atomaut:src/spec-lint.ts", "atomaut:src/ghost.ts");
   assert.deepEqual(fieldsOf(result), ["files[0]"]);
   assert.deepEqual(rulesOf(result), ["file-absent"]);
   assert.match(result.findings[0].message, /ghost\.ts/);
 });
 
 test("the same absent file marked `new: true` is clean (the twin), and an unreadable checkout is UNCHECKED, never a refusal", () => {
-  assert.deepEqual(lintWith("  - agent-org:src/spec-lint.ts", "  - path: agent-org:src/ghost.ts\n    new: true").findings, []);
-  const unknown = lintWith("agent-org:src/spec-lint.ts", "agent-org:src/ghost.ts", { fileExists: () => null });
+  assert.deepEqual(lintWith("  - atomaut:src/spec-lint.ts", "  - path: atomaut:src/ghost.ts\n    new: true").findings, []);
+  const unknown = lintWith("atomaut:src/spec-lint.ts", "atomaut:src/ghost.ts", { fileExists: () => null });
   assert.deepEqual(unknown.findings, []);
   assert.deepEqual(unknown.unchecked.map((one) => one.field), ["files[0]"]);
 });
 
 test("an existing test path is not required to be `new`, and an absent one that is not new is refused as `tests.path`", () => {
-  const result = lintWith("  path: agent-org:src/spec-lint.test.ts\n  new: true", "  path: agent-org:src/no-such.test.ts");
+  const result = lintWith("  path: atomaut:src/spec-lint.test.ts\n  new: true", "  path: atomaut:src/no-such.test.ts");
   assert.deepEqual(fieldsOf(result).filter((field) => field === "tests.path"), ["tests.path"]);
 });
 
@@ -218,14 +218,14 @@ test("more than six files is refused, six is clean (the twin), and the finding n
 
 test("more than one subsystem is refused: a repository boundary, or two top directories; a test beside its source is one", () => {
   assert.equal(subsystemOf("src/x.ts"), "src");
-  assert.equal(subsystemOf("agent-org:src/packaging/x.test.ts"), "agent-org:src");
+  assert.equal(subsystemOf("atomaut:src/packaging/x.test.ts"), "atomaut:src");
   assert.equal(subsystemOf(".agent-org/roles/product-manager.md"), ".agent-org");
   assert.equal(subsystemOf("packages/lab/src/x.ts"), "packages/lab");
   assert.equal(subsystemOf("README.md"), ".");
-  const split = lintWith("  - agent-org:src/spec-lint.ts", "  - agent-org:src/spec-lint.ts\n  - .agent-org/roles/product-manager.md",
+  const split = lintWith("  - atomaut:src/spec-lint.ts", "  - atomaut:src/spec-lint.ts\n  - .agent-org/roles/product-manager.md",
     { fileExists: () => true });
   assert.deepEqual([fieldsOf(split), rulesOf(split)], [["files"], ["too-many-subsystems"]]);
-  assert.deepEqual(lintWith("  - agent-org:src/spec-lint.ts", "  - agent-org:src/spec-lint.ts\n  - agent-org:src/packaging/y.test.ts", { fileExists: () => true }).findings, []);
+  assert.deepEqual(lintWith("  - atomaut:src/spec-lint.ts", "  - atomaut:src/spec-lint.ts\n  - atomaut:src/packaging/y.test.ts", { fileExists: () => true }).findings, []);
 });
 
 test("an empty `out_of_scope` is refused in each shape of empty, and a non-empty one is clean (the twin)", () => {

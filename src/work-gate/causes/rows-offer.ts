@@ -310,7 +310,7 @@ function offeredByFloor(offerable: any[], { starts, declaration, shareLog = (lin
 
 /**
  * The `{ key, paths }` a Region entry is judged against: each `dora` repository but the tool's and those declared `adopterFacing: false`, under the key `code` gives it.
- * The tool's is the one `code` declares under its key: releasable, and not product (agent-org is the org's, not the thing the org ships). Where `code` declares none, no repository is left out for it.
+ * The tool's is the one `code` declares under its key: releasable, and not product (atomaut is the org's, not the thing the org ships). Where `code` declares none, no repository is left out for it.
  * THE ONE PLACE `adopterFacing` IS READ FOR THE SHARE (#4399, `ceo` on #4378): a repository whose releasable change reaches no outside adopter contributes no product path, so a row whose every Region
  * entry sits under one reads `org`, while ONE entry under an adopter-facing repository keeps it `product` (`rowKind` reads `some`). An entry that omits the key is adopter-facing, as before.
  * A `dora` repository `code` does not declare has no key a Region entry could carry, so it is left out rather than guessed.
@@ -520,7 +520,7 @@ function replacementSentence(row: { number: number; repoKey?: string; repo?: str
     + `DO NOT delete or rename it, and read on the row why the pull request was closed before you build.\n`
     + `A plain claim is refused for as long as the branch is on \`origin\` (#2014), so take the previous holder's worktree in place, from your own linked worktree: `
     + `\`node packages/agent-org/src/row-claim.ts claim ${row.number} --session=<you> --branch=${branches[0].branch} `
-    + "--worktree=<its path, from `git worktree list`> --adopt=<the session in its `.a11y-owner`>`, then open the pull request with `agent-org pr:open`."
+    + "--worktree=<its path, from `git worktree list`> --adopt=<the session in its `.a11y-owner`>`, then open the pull request with `atomaut pr:open`."
     + (row.repoKey === undefined || row.repoKey === "" ? "" : `\n${claimSentence(row)}`);
 }
 

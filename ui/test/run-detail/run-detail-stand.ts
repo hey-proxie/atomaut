@@ -60,7 +60,7 @@ export const RUNS_OF: Readonly<Record<State, StateRuns>> = {
   awaiting: { key: "A11-63", runs: [finishedRun({ key: "A11-63", title: "The screen loop's observation names an unnamed alert from the text beneath it, as the CLI's screenOf already does", repos: ["a11ign"], tookMinutes: 11, startedAgo: 18 * MINUTE, outcome: { kind: "draft-pr", prs: [A11IGN_PULL] } })] },
   ready: {
     key: "A11-180",
-    runs: [finishedRun({ key: "A11-180", title: "lab's cross-repo leg runs old-org tests against agent-org's internals and goes red on every agent-org release", repos: ["lab"], outcome: { kind: "reviewed", prs: [LAB_PULL] },
+    runs: [finishedRun({ key: "A11-180", title: "lab's cross-repo leg runs old-org tests against agent-org's internals and goes red on every atomaut release", repos: ["lab"], outcome: { kind: "reviewed", prs: [LAB_PULL] },
       pullHeads: { [LAB_PULL.url]: { head: "1f6009d3a5c0", approved: true, review: "approved", red: [], pending: [] } }, tokens: { input: 74_200_000, output: 189_000 } })],
   },
   done: {

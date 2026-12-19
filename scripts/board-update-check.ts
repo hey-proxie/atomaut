@@ -1,4 +1,4 @@
-// A11-217: the update-in-progress screens, in a real browser, over a real throwaway install updated by `agent-org update`'s own steps.
+// A11-217: the update-in-progress screens, in a real browser, over a real throwaway install updated by `atomaut update`'s own steps.
 //
 //   node scripts/board-update-check.ts
 //
@@ -240,7 +240,7 @@ async function normalUpdate(layout: Layout, page: Page, release: (version: strin
   expectThat("and the pill is amber Updating, the sidebar kept, and the runs sentence is the normal one", [await textOf(page, ".pill"), await page.locator(".sidebar").count(), await textOf(page, ".updating-runs")], ([pill, sidebar, runs]) => pill === "Updating" && sidebar === 1 && runs === "Runs already working keep going. Each stays on the version it started on, and new runs start on v0.280.");
   expectThat("the worker's process is alive while the board is down", paneAlive(layout), Boolean);
   await page.getByRole("heading", { name: "Still updating" }).waitFor({ timeout: SLOW_DOWN_MS });
-  expectThat("after a minute of failed polls it is Still updating, with the agent-org doctor note", await textOf(page, ".updating-slow"), (note) => note.includes("agent-org doctor"));
+  expectThat("after a minute of failed polls it is Still updating, with the atomaut doctor note", await textOf(page, ".updating-slow"), (note) => note.includes("atomaut doctor"));
   await page.getByRole("heading", { name: "Updated to v0.280" }).waitFor({ timeout: SLOW_DOWN_MS });
   expectThat("when the board answers on v0.280 the page shows Updated to v0.280 with Back to Tickets, and the pill is Connected", [await page.getByRole("link", { name: "Back to Tickets" }).getAttribute("href"), await textOf(page, ".pill")], ([href, pill]) => href === "/tickets" && pill === "Connected");
   const report = await reportedBy(layout, 1);
@@ -349,11 +349,11 @@ function makeRemote(layout: Layout): (version: string, summary?: "Breaking: ") =
   // The UI build is linked in by the install stand-in below, not fetched from a GitHub Release.
   const manifest = join(layout.remote, "package.json");
   const shipped = JSON.parse(readFileSync(manifest, "utf8")) as Record<string, unknown>;
-  writeFileSync(manifest, `${JSON.stringify(withoutKeys(shipped, "agentOrg"), null, 2)}\n`);
+  writeFileSync(manifest, `${JSON.stringify(withoutKeys(shipped, "atomaut"), null, 2)}\n`);
   const commit = (message: string) => { git(["add", "-A"]); git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", message]); };
   const release = (version: string, summary = "") => {
     const changelog = join(layout.remote, "CHANGELOG.md");
-    writeFileSync(changelog, readFileSync(changelog, "utf8").replace("# agent-org\n", `# agent-org\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}release ${version}\n`));
+    writeFileSync(changelog, readFileSync(changelog, "utf8").replace("# atomaut\n", `# atomaut\n\n## ${version}\n\n### Minor Changes\n\n- 1a2b3c4: ${summary}release ${version}\n`));
     writeFileSync(join(layout.remote, "RELEASE"), `${version}\n`);
     commit(`v${version}`);
     git(["tag", `v${version}`]);

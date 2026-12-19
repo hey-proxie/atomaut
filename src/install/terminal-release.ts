@@ -3,7 +3,7 @@
  * herdr web ui's prebuilt release: what counts as a built plugin, and the copy of its release the terminal service runs (HEY-78).
  *
  * Since 0.5.x the plugin's source is not built. Its install step downloads a signed server into `<root>/.ovis/server/releases/<name>` and points `<root>/.ovis/server/bin` at the one that runs, so a root
- * with no `node_modules` and no `dist` is whole. The release that runs is read through that link, never picked from `releases/`, so agent-org cannot disagree with the plugin about which it is. A
+ * with no `node_modules` and no `dist` is whole. The release that runs is read through that link, never picked from `releases/`, so atomaut cannot disagree with the plugin about which it is. A
  * `from-source` file beside the link is the plugin's record that it was told to run its source instead, and then no release counts.
  *
  * The terminal runs a copy under the agent-org home: a plugin update deletes the plugin's folder, and it did so under a running server.

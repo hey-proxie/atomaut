@@ -40,7 +40,7 @@ const NEWEST_OLD = NOW - 30 * MINUTE;
 const NEWEST_FRESH = NOW - 5 * MINUTE;
 
 type Fact = Parameters<typeof agreement>[0]["runners"][number];
-const tool = (version: string | null, extra: object = {}): Fact => ({ kind: "tool", runner: "tool checkout /host/agent-org", version, ...extra });
+const tool = (version: string | null, extra: object = {}): Fact => ({ kind: "tool", runner: "tool checkout /host/atomaut", version, ...extra });
 const worktree = (path: string, resolved: string | null, { declared = true }: { declared?: boolean } = {}): Fact => ({ kind: "worktree", runner: path, resolved, declared });
 const ci = (version: string | null): Fact => ({ kind: "ci", runner: "last completed ci.yml run on main (#1)", version });
 const read = (runners: Fact[], over: { tags?: string[] | null; newestCutAt?: number | null } = {}) =>
@@ -67,7 +67,7 @@ test("(2) the tool checkout at v0.21.3 with v0.22.0 cut more than one cycle ago 
   const result = read([tool("v0.21.3"), ci("v0.22.0")]);
   assert.equal(result.signals.length, 1, "POSITIVE CONTROL: the case (1) and (3) are read against");
   const [signal] = result.signals;
-  assert.equal(signal.runner, "tool checkout /host/agent-org");
+  assert.equal(signal.runner, "tool checkout /host/atomaut");
   assert.equal(signal.version, "v0.21.3");
   assert.equal(signal.newest, "v0.22.0");
   assert.match(signal.detail, /v0\.21\.3/);
@@ -145,7 +145,7 @@ test("(6) host:check and org-health print the same reading for the same facts --
   assert.equal(reading.status, "tripped");
   assert.equal(reading.signal, SIGNALS.TOOL_VERSION);
   assert.equal(reading.discriminator, `${SIGNALS.TOOL_VERSION}@v0.22.0`);
-  for (const runner of ["tool checkout /host/agent-org", "/home/agent/repos/wt-1127"]) assert.ok(reading.detail.includes(runner), `the tick names ${runner}`);
+  for (const runner of ["tool checkout /host/atomaut", "/home/agent/repos/wt-1127"]) assert.ok(reading.detail.includes(runner), `the tick names ${runner}`);
 
   // host:check's finding is `agreementReport` of the SAME result. `host-units.ts` is run in a CHILD (it calls `git log --all`, so importing it would derive a `history` requirement, #2174).
   const script = join(SCRATCH, "findings.mjs");

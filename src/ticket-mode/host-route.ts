@@ -1,8 +1,8 @@
 // @ts-check
-// module: the host's health for a person (A11-478) -- `GET /api/host`: its load against its cores, each agent-org service's state, what the last auto-update saw, and its pressure with what waits to fit it and what is frozen (HEY-143)
+// module: the host's health for a person (A11-478) -- `GET /api/host`: its load against its cores, each atomaut service's state, what the last auto-update saw, and its pressure with what waits to fit it and what is frozen (HEY-143)
 //
 // READ ONLY, AND APART FROM `/api/health`. `/api/health` is the watchdog's probe, and a `systemctl` call per service there would slow the probe that decides restarts; `board_status` reads this route beside it. The load and
-// cores are the figures `fill` judges a hold by (`pool-start.ts`), each service's state is `serviceState`'s (`agent-org service status`), and the update is the status file `doctor`'s `update lag` reads. A service whose
+// cores are the figures `fill` judges a hold by (`pool-start.ts`), each service's state is `serviceState`'s (`atomaut service status`), and the update is the status file `doctor`'s `update lag` reads. A service whose
 // state cannot be read is `unknown`, with why, so one bad unit does not lose the others.
 //
 // THE BOARD THREAD ANSWERS IT, SO NO CALL HERE IS SYNCHRONOUS. Each service's `launchctl` or `systemctl` call is made asynchronously (`serviceStateAsync`), together, each within {@link STATE_MS}: six `spawnSync`

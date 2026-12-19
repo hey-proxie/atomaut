@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the files are in a temporary directory; the one real process is `node` running `bin.ts ticket:checks`, which reads them
-/** HEY-42: a run without the board key reads how a ticket's After-merge checks stand, `agent-org ticket:checks <KEY>`. */
+/** HEY-42: a run without the board key reads how a ticket's After-merge checks stand, `atomaut ticket:checks <KEY>`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -90,9 +90,9 @@ test("a ticket with no check, no ticket key given, and a host or file that canno
   assert.match(broken.out, /^ticket:checks: /);
 });
 
-test("`agent-org ticket:checks` runs, and a worker's and a verifier run's hook let it through", () => {
+test("`atomaut ticket:checks` runs, and a worker's and a verifier run's hook let it through", () => {
   const { host } = instance([closed]);
   const ran = spawnSync(process.execPath, [BIN, "ticket:checks", "A11-282"], { encoding: "utf8", env: { ...process.env, AGENT_ORG_TICKET_HOST: host } });
   assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, `A11-282#1: passed, run by board\nclosed by board: ${EVIDENCE}\n`, ""]);
-  for (const options of [{}, { writer: true }]) assert.equal(toolVerdict("Bash", { command: "agent-org ticket:checks A11-282 --json" }, options).code, 0);
+  for (const options of [{}, { writer: true }]) assert.equal(toolVerdict("Bash", { command: "atomaut ticket:checks A11-282 --json" }, options).code, 0);
 });

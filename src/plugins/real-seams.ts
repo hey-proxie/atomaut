@@ -77,7 +77,7 @@ function envOf(options: ExecOptions): NodeJS.ProcessEnv {
 
 /**
  * Why `file` must not run in an environment of `env`, or null when it may: `tailscale` is refused while the test runner's run root is set (only rstest's globalSetup sets `A11Y_PRIVATE_TMP_RUN`),
- * unless the test opted in. The run root and not the base is the marker, because a base may be set in any shell, where `agent-org doctor` must still read the machine's real serves.
+ * unless the test opted in. The run root and not the base is the marker, because a base may be set in any shell, where `atomaut doctor` must still read the machine's real serves.
  */
 export function refuseUnderTests(file: string, env: Readonly<Record<string, string | undefined>>): string | null {
   if (basename(file) !== "tailscale" || !env[RUN_ROOT_ENV] || env[TAILSCALE_OPT_IN_ENV] === "1") return null;

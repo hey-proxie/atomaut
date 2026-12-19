@@ -25,7 +25,7 @@ testEach("a repository's own api/pair-code file, and a command that only names t
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
 
-test("a run may not call pair_code under the agent-org server, nor under another server's name", () => {
-  assert.equal(toolVerdict("mcp__agent-org__pair_code", {}, { connectors: [/^mcp__.*/] }).code, 2);
+test("a run may not call pair_code under the atomaut server, nor under another server's name", () => {
+  assert.equal(toolVerdict("mcp__atomaut__pair_code", {}, { connectors: [/^mcp__.*/] }).code, 2);
   assert.equal(toolVerdict("mcp__board__pair_code", {}, { connectors: [/^mcp__.*/] }).code, 2);
 });

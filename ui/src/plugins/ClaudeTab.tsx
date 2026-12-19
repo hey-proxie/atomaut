@@ -8,8 +8,8 @@ import {
 } from "./claude-model.ts";
 
 /**
- * The Claude plugins tab: the plugins `tickets.plugins` lists and loads into every worker's session, kept apart from the agent-org plugins by its own intro and its own cards. A change is a key
- * of the host file, previewed and saved through the Settings routes; it never touches an agent-org plugin.
+ * The Claude plugins tab: the plugins `tickets.plugins` lists and loads into every worker's session, kept apart from the atomaut plugins by its own intro and its own cards. A change is a key
+ * of the host file, previewed and saved through the Settings routes; it never touches an atomaut plugin.
  */
 export function ClaudeTab() {
   const { answer, controls } = usePage();

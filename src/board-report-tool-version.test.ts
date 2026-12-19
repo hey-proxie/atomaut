@@ -21,7 +21,7 @@ const FACTS = {
   flow: flowReadings({ rows: [], events: new Map(), now: Date.parse("2026-10-04T12:00:00Z") }),
 };
 
-const LIVE_LINE = "agent-org v0.8.5 (68d863f)";
+const LIVE_LINE = "atomaut v0.8.5 (68d863f)";
 const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
 const lines = (text: string) => text.split("\n");
 
@@ -35,18 +35,18 @@ test("#3468 (1): a reader that answers puts its line in the report once, before 
 
 test("#3468 (2): a reader that cannot answer says so with the cause, never a version and never a blank", () => {
   const thrown = render(FACTS, NOW, () => { throw new Error("no release tag points at HEAD\nsecond line of git noise"); });
-  assert.ok(lines(thrown).includes("agent-org version not read: no release tag points at HEAD"), "the cause is the first line of the error");
-  assert.doesNotMatch(thrown, /agent-org v\d/, "no version is printed when none was read");
+  assert.ok(lines(thrown).includes("atomaut version not read: no release tag points at HEAD"), "the cause is the first line of the error");
+  assert.doesNotMatch(thrown, /atomaut v\d/, "no version is printed when none was read");
   const silent = render(FACTS, NOW, () => "  ");
-  assert.match(silent, /^agent-org version not read: .+$/m, "a blank answer is reported as not read, not rendered as a blank line");
+  assert.match(silent, /^atomaut version not read: .+$/m, "a blank answer is reported as not read, not rendered as a blank line");
 });
 
 test("#3468 (3): the line is the reader's, not package.json's, which names another version", () => {
   const packaged = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version as string;
   assert.notEqual(packaged, "0.8.5", "the fixture needs a package.json that disagrees with the reader");
-  const out = render(FACTS, NOW, () => "agent-org v0.8.5");
-  assert.ok(lines(out).includes("agent-org v0.8.5"));
-  assert.ok(!out.includes(`agent-org v${packaged}`) && !out.includes(`agent-org ${packaged}`), "package.json's version is not the one printed");
+  const out = render(FACTS, NOW, () => "atomaut v0.8.5");
+  assert.ok(lines(out).includes("atomaut v0.8.5"));
+  assert.ok(!out.includes(`atomaut v${packaged}`) && !out.includes(`atomaut ${packaged}`), "package.json's version is not the one printed");
 });
 
 test("#3468: the default reader names the newest release tag at HEAD, and refuses when none points there", () => {
@@ -54,8 +54,8 @@ test("#3468: the default reader names the newest release tag at HEAD, and refuse
     assert.deepEqual(args, ["tag", "--points-at", "HEAD"]);
     return tags;
   };
-  assert.equal(readToolVersionLine(git("v0.8.4\nv0.8.5\nnot-a-release\n")), "agent-org v0.8.5");
+  assert.equal(readToolVersionLine(git("v0.8.4\nv0.8.5\nnot-a-release\n")), "atomaut v0.8.5");
   assert.throws(() => readToolVersionLine(git("not-a-release\n")), /no release tag points at the tool checkout's HEAD/);
   const rendered = render(FACTS, NOW, () => readToolVersionLine(git("")));
-  assert.match(rendered, /^agent-org version not read: no release tag points at the tool checkout's HEAD$/m);
+  assert.match(rendered, /^atomaut version not read: no release tag points at the tool checkout's HEAD$/m);
 });

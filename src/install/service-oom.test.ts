@@ -149,7 +149,7 @@ test("HEY-141: the update writes the slice and says so, and a refused reload is 
   const stub = stubServices(rig.home);
   stub.files.set(serviceFile(rig.home, "agent-org-herdr.service"), "[Service]\n");
   update({ version: undefined, channel: "release" }, rig.deps({ ...runsSliceWiring(stub.services) }));
-  assert.ok(rig.said.some((line) => line.startsWith("agent-org update: wrote the slice the runs are accounted in: ")), rig.said.join("\n"));
+  assert.ok(rig.said.some((line) => line.startsWith("atomaut update: wrote the slice the runs are accounted in: ")), rig.said.join("\n"));
   assert.ok(stub.files.has(serviceFile(rig.home, "agent-org-runs.slice")));
 
   const refused = installed(["herdr"]);

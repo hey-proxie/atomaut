@@ -40,11 +40,11 @@ export async function stackChecks(settings: PluginSettings, deps: PluginDeps): P
   if (listing.status !== 0) {
     const why = listing.stderr.trim().split("\n")[0] || `exit ${listing.status}`;
     return [failed(name, `\`gh\` could not list its extensions, so the extension a worker links a stacked pull request with is not checked: ${why}`,
-      "install the GitHub CLI and put `gh` on PATH, then run `agent-org onboard`")];
+      "install the GitHub CLI and put `gh` on PATH, then run `atomaut onboard`")];
   }
   const found = stackExtensionIn(listing.stdout);
   if (found === null) {
-    const missing = failed(name, "`gh stack` is not installed, so a worker cannot link a stacked pull request", `${installCommand(account)}, or run \`agent-org onboard\``);
+    const missing = failed(name, "`gh stack` is not installed, so a worker cannot link a stacked pull request", `${installCommand(account)}, or run \`atomaut onboard\``);
     return [deps.repairs === undefined ? missing : { ...missing, repair: stackRepair(settings, deps, deps.repairs) }];
   }
   const scope = account.GH_CONFIG_DIR === undefined ? "this machine's gh account" : `GH_CONFIG_DIR=${account.GH_CONFIG_DIR}`;

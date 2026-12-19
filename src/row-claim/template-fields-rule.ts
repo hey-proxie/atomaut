@@ -109,7 +109,7 @@ export function bareRstestRunReason(body: string, tool: string): string | null {
   const region = declaredRegionFiles(body, { rootFiles: new Set() }) ?? [];
   const corrected = section.commands.flatMap((command) => correctionOf(command, region) ?? []);
   if (corrected.length === 0) return null;
-  return `${tool}: REFUSING -- the Acceptance section runs \`rstest run\` against agent-org without \`--config ${AGENT_ORG_RSTEST_CONFIG}\`: `
+  return `${tool}: REFUSING -- the Acceptance section runs \`rstest run\` against atomaut without \`--config ${AGENT_ORG_RSTEST_CONFIG}\`: `
     + corrected.map(({ command }) => `\`${command}\``).join(", ")
     + `. The \`node:test\` shim lives only in that config (\`package.json\`'s \`test\` passes it), so the bare form prints "No test suites found" `
     + "for every test file there and the row can never pass; a worker cannot amend a row under its own claim, so the literal command would "
@@ -127,7 +127,7 @@ function correctionOf(command: string, region: string[]): { command: string; fix
   return null;
 }
 
-/** `command` with the config flag added to `run`, one of its `rstest run`s, or null when that one has a config or runs elsewhere than agent-org by `region`. */
+/** `command` with the config flag added to `run`, one of its `rstest run`s, or null when that one has a config or runs elsewhere than atomaut by `region`. */
 function withConfig(command: string, run: RegExpExecArray, region: string[]): string | null {
   const at = run.index ?? 0;
   const end = at + run[0].length;
@@ -137,8 +137,8 @@ function withConfig(command: string, run: RegExpExecArray, region: string[]): st
 }
 
 /**
- * #775: DOES THE ROW'S OWN REGION PUT A COMMAND THAT HAS NO `cd` IN AGENT-ORG? The `agent-org:` key is the row saying so, and it is
- * read two ways: a test file the command names that an `agent-org:` entry covers, or a Region every entry of which is `agent-org:`.
+ * #775: DOES THE ROW'S OWN REGION PUT A COMMAND THAT HAS NO `cd` IN AGENT-ORG? The `atomaut:` key is the row saying so, and it is
+ * read two ways: a test file the command names that an `atomaut:` entry covers, or a Region every entry of which is `atomaut:`.
  * A Region of both repositories whose command names no file is not read: either could be where it runs.
  * @param {string} command @param {string[]} region the Region's entries, keys kept
  */

@@ -448,7 +448,7 @@ test("#4080: with ONE declared tracker the reading is exactly the one it was: no
   assert.equal(everyTracker.readClaims([{ row: 3390 }], [TRACKERS[0]], () => 99).unreadClaims.length, 0);
 });
 
-// ---- agent-org#804: an agent-org worker's bare recorded row is read in ITS tracker
+// ---- agent-org#804: an atomaut worker's bare recorded row is read in ITS tracker
 test("agent-org#804: merged rows of BOTH trackers with one instance each are measured, and a row with no instance is still UNMEASURED", () => {
   const pull = (repo: string, number: number, closes: string) => ({ repo, number, createdAt: "2026-10-04T11:06:00Z", mergedAt: "2026-10-04T11:19:39Z", body: `Closes ${closes}\n` });
   const pulls = [

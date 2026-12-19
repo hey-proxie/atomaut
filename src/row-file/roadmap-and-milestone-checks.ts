@@ -36,7 +36,7 @@ const FILE_ROW_CALL_MS = 600_000;
 
 /**
  * #4078: A TRACKER'S MILESTONES ARE THE HOME TRACKER'S ALONE (the declaration's first). The release the milestone names is the product's, and an org row's release is
- * `--label out-of-release` and nothing else: the agent-org tracker has no "Out of release" milestone, so asking `gh` for one fails the
+ * `--label out-of-release` and nothing else: the atomaut tracker has no "Out of release" milestone, so asking `gh` for one fails the
  * filing. So the home tracker keeps the milestone rule exactly as it was and any other tracker NEITHER reads its milestones NOR writes one.
  * @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @returns {boolean}
  */

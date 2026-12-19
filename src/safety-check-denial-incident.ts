@@ -1,7 +1,7 @@
 // @ts-check
 // module: a removal Claude Code's safety check DENIED is a LEDGER INCIDENT, class `safety-check-denied` (a11ign/a11ign#4957 sixth class, chairman 2026-10-11)
 //
-// CHAIRMAN, 2026-10-11 (#4957): 12 agent-org workers sat idle on claimed rows for up to 10 hours, three of them on a denied removal (`wt-4947`, `wt-4899` and one more), found by hand.
+// CHAIRMAN, 2026-10-11 (#4957): 12 atomaut workers sat idle on claimed rows for up to 10 hours, three of them on a denied removal (`wt-4947`, `wt-4899` and one more), found by hand.
 // Claude Code's critical-path removal check is deliberate and is NOT auto-allowed, so the control is the engineer brief (a11ign#4966); this leaf is the detector that says whether
 // the brief is enough: a count above zero names the session and the command shape, so the brief's rule can be tightened.
 //

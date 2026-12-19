@@ -81,7 +81,7 @@ test("A11-248: an empty member is closed with a comment, the card says so, and a
   emptied();
   await sawEmpty();
   await pool.retargetStacked();
-  assert.deepEqual(host.closes.closed, [{ url: NEXT, comment: "Closed by agent-org: everything #2 held merged with #1, so it has no changes of its own left." }]);
+  assert.deepEqual(host.closes.closed, [{ url: NEXT, comment: "Closed by atomaut: everything #2 held merged with #1, so it has no changes of its own left." }]);
   assert.equal(await host.readPullState(NEXT), "CLOSED");
   assert.equal(next().retargets![NEXT], CLOSED);
   await pool.retargetStacked();
@@ -134,7 +134,7 @@ test("A11-248: a refused close keeps GitHub's reason on the card and is tried ag
   await emptyOnce();
   host.closes.refusals.set(NEXT, "Resource not accessible by integration");
   await pool.retargetStacked();
-  assert.equal(next().retargets![NEXT], "#2 has no changes of its own after #1 merged, and closing it failed: Resource not accessible by integration; agent-org tries again");
+  assert.equal(next().retargets![NEXT], "#2 has no changes of its own after #1 merged, and closing it failed: Resource not accessible by integration; atomaut tries again");
   assert.equal(await host.readPullState(NEXT), "OPEN");
   host.closes.refusals.clear();
   await pool.retargetStacked();

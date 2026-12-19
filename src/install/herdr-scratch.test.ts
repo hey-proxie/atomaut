@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the manifest and the binary are served by a stub `download`; nothing reaches herdr.dev or GitHub, and the only programs run are the stub herdr scripts and the spies
-/** HEY-19: `agent-org onboard:herdr-check <dir>` puts the pinned herdr on a scratch machine with onboard's own step, reads doctor's herdr rows there, and leaves the host as it was. */
+/** HEY-19: `atomaut onboard:herdr-check <dir>` puts the pinned herdr on a scratch machine with onboard's own step, reads doctor's herdr rows there, and leaves the host as it was. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -138,7 +138,7 @@ test("HEY-19: herdrRows is the herdr row and the version row, and a herdr that i
   assert.deepEqual(behind.map(({ name, ok, warning }) => [name, ok, warning]), [["herdr", true, undefined], ["herdr version", true, true]]);
   const missing = read(null, null);
   assert.deepEqual(missing.map(({ name, ok }) => [name, ok]), [["herdr", false]]);
-  assert.equal(missing[0].fix, `run \`agent-org onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, or by hand: \`${handInstallCommand("linux", "x64", {})}\``);
+  assert.equal(missing[0].fix, `run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, or by hand: \`${handInstallCommand("linux", "x64", {})}\``);
 });
 
 test("HEY-19: the host is left as it was: no spy is called, its herdr is the same file at the same version, and nothing is written outside out", async () => {
@@ -209,14 +209,14 @@ test("HEY-19: an empty directory is the scratch machine's directory", async () =
 test("HEY-19: no directory, two, an empty name and a flag are exit 2 with the usage", async () => {
   for (const argv of [[], ["a", "b"], [""], ["--out"]]) {
     const result = await main(argv, { download: serving().download });
-    assert.deepEqual([result.code, result.out, result.err?.startsWith("usage: agent-org onboard:herdr-check <dir>")], [2, "", true], JSON.stringify(argv));
+    assert.deepEqual([result.code, result.out, result.err?.startsWith("usage: atomaut onboard:herdr-check <dir>")], [2, "", true], JSON.stringify(argv));
   }
 });
 
 test("HEY-19: through the launcher, `onboard:herdr-check` with no directory prints the usage on standard error and exits 2", () => {
   const host = hostMachine();
   const ran = spawnSync(process.execPath, [BIN, "onboard:herdr-check"], { env: { HOME: host.home, PATH: process.env.PATH ?? "" }, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
-  assert.deepEqual([ran.status, ran.stdout, ran.stderr.startsWith("usage: agent-org onboard:herdr-check <dir>")], [2, "", true], ran.stderr);
+  assert.deepEqual([ran.status, ran.stdout, ran.stderr.startsWith("usage: atomaut onboard:herdr-check <dir>")], [2, "", true], ran.stderr);
 });
 
 test("HEY-19: the scratch binary runs with the scratch PATH and none of the host's HERDR_* variables", async () => {

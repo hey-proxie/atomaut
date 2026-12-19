@@ -1,7 +1,7 @@
 // @ts-check
 // module: the board's own log lines, read by the board (A11-478) -- the instance's and the watchdog's, from the user journal under systemd and from the unit log files under launchd
 //
-// THE BOARD READS ITS OWN LOG, NOT THE MCP SERVER. `agent-org mcp` is a client of the board's API with no host access of its own, so `board_log` calls `GET /api/board-log` (`board-log-route.ts`), and the instance reads its
+// THE BOARD READS ITS OWN LOG, NOT THE MCP SERVER. `atomaut mcp` is a client of the board's API with no host access of its own, so `board_log` calls `GET /api/board-log` (`board-log-route.ts`), and the instance reads its
 // journal as the user its units run as, as a person did over ssh. One `journalctl` call reads both units, asynchronously, so the board thread waits on no program.
 //
 // UNDER SYSTEMD a line's time and unit are journal fields, never parsed out of its text: `USER_UNIT` names the unit of systemd's own lines about it (`_SYSTEMD_USER_UNIT` is then `init.scope`), else `_SYSTEMD_USER_UNIT`

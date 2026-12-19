@@ -212,7 +212,7 @@ export function improvementBody(row: ConfidenceRow, reading: ConfidenceReading):
     "4. **Trimmed, structured `state`:** only the fields the criteria name, under `MAX_STATE_BYTES`, never an agent-written body.",
     "5. **Tests:** every option has `what`, `not_for` and two examples naming a real row, with a control that fails on an example naming a row that is not in the closed-row list.", "",
     "## Acceptance", "", "```bash",
-    `cd ~/repos/agent-org && pnpm exec rstest run --config scripts/rstest/rstest.config.* ${unit.join(" ")}`, "```", "",
+    `cd ~/repos/atomaut && pnpm exec rstest run --config scripts/rstest/rstest.config.* ${unit.join(" ")}`, "```", "",
     "## Done-when", "",
     "1. The Acceptance passes and the pull request is merged.",
     `2. After a release carrying the merge and at least ${MIN_DECISIONS} decisions of \`${row.use}\` made on it, \`node src/provider-low-confidence.ts --question=${key}\` run with \`--since\` `

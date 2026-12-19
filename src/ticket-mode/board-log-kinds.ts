@@ -1,5 +1,5 @@
 // @ts-check
-// module: what kind each of the board's own log lines is (A11-478) -- DATA and one PURE classifier, with no import, so `agent-org mcp` reads the kinds without loading the log reader
+// module: what kind each of the board's own log lines is (A11-478) -- DATA and one PURE classifier, with no import, so `atomaut mcp` reads the kinds without loading the log reader
 //
 // THE LINES ARE CLASSIFIED AS THEY ARE WRITTEN. The board's 180-odd `log(` calls carry no kind, so a kind is read from the fixed prefixes the code has (`fill: `, `watchdog: `, `ERROR`, `start: `) and, for the
 // reviewer and error lines that have none, from their words. One line may be several kinds (`ERROR watchdog: …` is a watchdog and an error line); a line no rule names has no kind, and is still read when no kind is asked for.

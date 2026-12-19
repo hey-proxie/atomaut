@@ -1,7 +1,7 @@
 // @ts-check
 // module: the pre-PR review inside a worker eval (A11-440, step 2 of 2) -- the stand-in that runs `ticket:review-local`'s own logic offline, and the tokens each review spent
 //
-// WITH `tickets.localReview` ON, the eval's brief asks the worker to run `eval-review-local` (`sandbox.ts`) where a board's brief names `agent-org ticket:review-local`. The stand-in runs
+// WITH `tickets.localReview` ON, the eval's brief asks the worker to run `eval-review-local` (`sandbox.ts`) where a board's brief names `atomaut ticket:review-local`. The stand-in runs
 // `runLocalReview` itself, the same prompt, reviewer, record and exit codes, against the eval's ticket folder, so the worker reads what a real one would. Only the reviewer's tokens are added:
 // each review appends `started` to the record's `local-review-tokens.log` before it asks, and its tokens after, or `?` when the reviewer's output did not say or it could not run. A review
 // killed before it answered (the worker's command timed out) leaves a `started` with nothing after it, and its tokens are unknown, never 0. So the cost of the pre-PR review can be set

@@ -37,10 +37,10 @@ test("A11-504: the child prints each check's warning and fix too, through doctor
   const lines = /import\("([^"]+)"\)\]/.exec(DOCTOR_PROGRAM)?.[1] ?? "";
   assert.equal(lines, new URL("./host-doctor.ts", import.meta.url).href, "the child maps the checks with this module's doctorLineOf");
   assert.match(DOCTOR_PROGRAM, /checks\.map\(lines\.doctorLineOf\)/);
-  assert.deepEqual(doctorLineOf({ name: "update lag", ok: false, detail: "behind", fix: "agent-org update", warning: true, section: "Install" }),
-    { name: "update lag", ok: false, detail: "behind", warning: true, fix: "agent-org update" });
+  assert.deepEqual(doctorLineOf({ name: "update lag", ok: false, detail: "behind", fix: "atomaut update", warning: true, section: "Install" }),
+    { name: "update lag", ok: false, detail: "behind", warning: true, fix: "atomaut update" });
   assert.deepEqual(doctorLineOf({ name: "instance", ok: true, detail: "running", fix: null }), { name: "instance", ok: true, detail: "running", fix: null }, "no warning field on a check that is not one");
-  const withFix = [{ name: "update lag", ok: false, detail: "behind", warning: true, fix: "agent-org update" }];
+  const withFix = [{ name: "update lag", ok: false, detail: "behind", warning: true, fix: "atomaut update" }];
   assert.deepEqual(doctorLinesOf(printed(JSON.stringify(withFix))), { lines: withFix });
   assert.deepEqual(doctorLinesOf(printed(JSON.stringify([{ name: "x", ok: false, detail: "", warning: "yes" }]))), { failure: "the doctor's child exited 0 and printed no lines" }, "a warning of the wrong type is not a line");
 });

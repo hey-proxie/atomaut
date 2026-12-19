@@ -58,7 +58,7 @@ test("a docs-only Region is `org` with no adopterDocs (CONTROL) and `adopter` wi
 });
 
 test("ONE entry under adopterDocs is enough, and the key is the repository's: a docs entry of another repository does not count", () => {
-  assert.equal(adopterRowKind(["agent-org:docs/messaging.md", "a11ign:README.md"], WITH).kind, "adopter", "one of two entries");
+  assert.equal(adopterRowKind(["atomaut:docs/messaging.md", "a11ign:README.md"], WITH).kind, "adopter", "one of two entries");
   assert.equal(adopterRowKind(["toolchain:README.md"], WITH).kind, "org", "README.md under toolchain is not a11ign's README.md");
   assert.equal(adopterRowKind(["a11ign:README.md"], declared(DOCS, "a11ign/toolchain")).kind, "org", "adopterDocs on the toolchain entry says nothing about a11ign's");
   assert.equal(adopterRowKind(["a11ign:README.md"], { ...WITH, code: CODE.filter((code) => code.key !== "a11ign") }).kind, "org", "a repository `code` does not key is left out, never guessed");
@@ -69,7 +69,7 @@ test("the same Region under an adopterFacing: false repository stays org, and de
   const onTooling = declared(["README.md"], "a11ign/lab"); // built by hand, past the parser
   assert.deepEqual(adopterRowKind(["lab:README.md"], onTooling).kind, "org", "the list on a tooling repository is not read");
   assert.match(String(adopterRowKind(["lab:README.md"], onTooling).because), /lies under no releasable path of an adopter-facing repository|adopterFacing: false/);
-  assert.equal(adopterRowKind(["agent-org:README.md"], declared(["README.md"], "a11ign/agent-org")).kind, "org", "the tool's own entry is no adopter's either");
+  assert.equal(adopterRowKind(["atomaut:README.md"], declared(["README.md"], "a11ign/agent-org")).kind, "org", "the tool's own entry is no adopter's either");
   const refused = () => parseProjectDeclaration(withDora({ repo: "a11ign/lab", adopterFacing: false, adopterDocs: ["README.md"] }), "fixture");
   assert.throws(refused, ProjectDeclarationRefusal);
   assert.throws(refused, /dora\[0\]\.adopterDocs.*adopterFacing: false/);

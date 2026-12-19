@@ -151,6 +151,6 @@ test("(f) prs and board take no --json: the flag is refused with the usage line 
     const refused = spawnSync(process.execPath, [READER, ...args], { encoding: "utf8" });
     assert.equal(refused.status, 2, args.join(" "));
     assert.equal(refused.stdout, "");
-    assert.match(refused.stderr, /^gate-snapshot-read \w+: --json is for rows only\nusage: agent-org gate-snapshot-read /);
+    assert.match(refused.stderr, /^gate-snapshot-read \w+: --json is for rows only\nusage: atomaut gate-snapshot-read /);
   }
 });

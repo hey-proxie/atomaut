@@ -47,17 +47,17 @@ test("a server that never comes up in the unit refuses at step 4, naming the log
   assert.equal(await main(["start", "herdr", "--move"], services, said.console, deps), 2);
   assert.deepEqual(said.out.map((line) => line.slice(0, 11)), ["step 1 of 4", "step 2 of 4", "step 3 of 4"], "what was done stays on screen");
   assert.equal(said.err.length, 1);
-  assert.ok(said.err[0].startsWith("agent-org: step 4 of 4 (waiting for the server in the unit) failed: the herdr server for session work is not running in the unit 10s after it started."), said.err[0]);
-  assert.ok(said.err[0].includes(`Read ${unit.log}, then run \`agent-org start herdr\``), said.err[0]);
+  assert.ok(said.err[0].startsWith("atomaut: step 4 of 4 (waiting for the server in the unit) failed: the herdr server for session work is not running in the unit 10s after it started."), said.err[0]);
+  assert.ok(said.err[0].includes(`Read ${unit.log}, then run \`atomaut start herdr\``), said.err[0]);
 });
 
 test("a launchctl that refuses the unit fails step 3 with the fix, and a herdr that will not stop fails step 2 with its hand-run command", async () => {
   const started = mac({ from: { kind: "none" }, answers: { "launchctl bootstrap": { status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error" } } });
   await assert.rejects(() => startHerdr({ move: true }, started.deps), (err: Error) => err.message.startsWith("step 3 of 4 (starting the unit) failed: ")
-    && err.message.includes("Bootstrap failed: 5") && err.message.includes("Run `agent-org status herdr` and read "));
+    && err.message.includes("Bootstrap failed: 5") && err.message.includes("Run `atomaut status herdr` and read "));
   const stuck = mac({ from: { kind: "instance", where: "/i" }, answers: { "herdr --session": { status: 1, stdout: "", stderr: "boom" } } });
   await assert.rejects(() => startHerdr({ move: true }, stuck.deps), (err: Error) => err.message.startsWith("step 2 of 4 (stopping the outside server) failed: herdr would not stop its server for session work: boom. Nothing was started.")
-    && err.message.includes("Run `herdr --session work server stop` by hand, then `agent-org start herdr --move` again"));
+    && err.message.includes("Run `herdr --session work server stop` by hand, then `atomaut start herdr --move` again"));
 });
 
 test("a unit that cannot be written fails step 1 and says which folder to make writable", async () => {
@@ -85,7 +85,7 @@ test("HEY-20: a move whose deps carry no `start` bootstraps the unit through lau
 test("HEY-20: a `start` that never settles ends step 3 with the time-out, and launchctl is never asked to bootstrap", async () => {
   const { deps, calls } = mac({ from: { kind: "none" }, start: () => new Promise(() => undefined) });
   const said: string[] = [];
-  await assert.rejects(() => startHerdr({ move: true }, { ...deps, limitMs: 20 }, (line) => said.push(line)), (err: Error) => err.message.startsWith("step 3 of 4 (starting the unit) failed: `starting the herdr unit` did not finish within 0.02s. Run `agent-org status herdr` and read "));
+  await assert.rejects(() => startHerdr({ move: true }, { ...deps, limitMs: 20 }, (line) => said.push(line)), (err: Error) => err.message.startsWith("step 3 of 4 (starting the unit) failed: `starting the herdr unit` did not finish within 0.02s. Run `atomaut status herdr` and read "));
   assert.deepEqual(said.map((line) => line.slice(0, 11)), ["step 1 of 4", "step 2 of 4"]);
   assert.equal(calls.some((call) => call.startsWith("launchctl bootstrap")), false);
 });

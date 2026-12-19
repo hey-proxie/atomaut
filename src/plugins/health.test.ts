@@ -64,13 +64,13 @@ test("A11-163: a required concern with no plugin running says the board cannot r
   const providers = resolveProviders(FRESH, catalog);
   const off = { ...providers, blocks: { ...providers.blocks, tracker: { ...providers.blocks.tracker, enabled: false } } };
   const health = pluginHealth({ catalog, providers: off, messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, version: VERSION });
-  assert.deepEqual(concernOf(health, "tracker").empty, { text: "No tracker enabled: the board cannot run", commands: ["agent-org plugin enable linear", "agent-org plugin install github-issues"] });
+  assert.deepEqual(concernOf(health, "tracker").empty, { text: "No tracker enabled: the board cannot run", commands: ["atomaut plugin enable linear", "atomaut plugin install github-issues"] });
   assert.equal(concernOf(health, "codeHost").empty, null);
   const none = concernOf(healthOf(FRESH), "publisher").empty;
-  assert.deepEqual(none, { text: "None", commands: ["agent-org plugin install slack"] });
-  assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: ["agent-org plugin install telegram", "agent-org plugin install voice"] });
+  assert.deepEqual(none, { text: "None", commands: ["atomaut plugin install slack"] });
+  assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: ["atomaut plugin install telegram", "atomaut plugin install voice"] });
   const empty = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish: { provider: "slack", enabled: false, run: "post {prs} into {dir}" } } } });
-  assert.deepEqual(concernOf(empty, "publisher").empty, { text: "None", commands: ["agent-org plugin enable slack"] }, "a disabled plugin is enabled, not installed again");
+  assert.deepEqual(concernOf(empty, "publisher").empty, { text: "None", commands: ["atomaut plugin enable slack"] }, "a disabled plugin is enabled, not installed again");
 });
 
 test("A11-163: disabling the only tracker or code host is offered disabled, with the reason by name; an optional plugin may be disabled", () => {
@@ -109,10 +109,10 @@ test("A11-445: a plugin whose every secret is a command offers no Install button
   const health = healthOf(FRESH, { catalog: { ...base, plugins: base.plugins.map((plugin) => (plugin.name === "telegram" ? commandOnly : plugin)) } });
   const telegram = pluginOf(health, "telegram");
   assert.equal(telegram.controls.offered.includes("install"), false);
-  assert.equal(telegram.installCommand, "agent-org plugin install telegram");
+  assert.equal(telegram.installCommand, "atomaut plugin install telegram");
   assert.deepEqual(telegram.secrets.map(({ setting }) => setting), ["tokenFile", "chairmanFile", "announcementsFile"]);
   assert.match(telegram.secrets[0].command, /telegram-token/);
-  assert.equal(telegram.secrets[1].command, "agent-org messaging:pair");
+  assert.equal(telegram.secrets[1].command, "atomaut messaging:pair");
 });
 
 test("A11-445: a plugin whose every secret the page takes offers Install; one with a secret set only on the host does not, though its token is still a field", () => {
@@ -160,7 +160,7 @@ test("A11-163: a plugin the loader refused is failed, with doctor's reason and f
   const load = { ...NO_LOAD, refusals: [{ plugin: "tailscale", concern: "exposure" as const, why: "plugin tailscale: index.ts must export create, doctorChecks and onboardSteps" }] };
   const health = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, exposure: { provider: "tailscale" } } } }, { load });
   const tailscale = pluginOf(health, "tailscale");
-  assert.deepEqual([tailscale.state, tailscale.failure], ["failed", { why: "plugin tailscale: index.ts must export create, doctorChecks and onboardSteps", fix: "update agent-org, or the plugin" }]);
+  assert.deepEqual([tailscale.state, tailscale.failure], ["failed", { why: "plugin tailscale: index.ts must export create, doctorChecks and onboardSteps", fix: "update atomaut, or the plugin" }]);
   assert.deepEqual(["linear", "github"].map((name) => pluginOf(health, name).state), ["enabled", "enabled"]);
   assert.deepEqual(tailscale.controls.offered, ["disable", "uninstall", "configure"], "a failed plugin can still be switched off");
 });
@@ -171,18 +171,18 @@ test("A11-163: a plugin whose create threw is failed with its own failing check'
   const unbuilt = pluginOf(healthOf(FRESH, { load, checks: { linear: [down] } }), "linear");
   assert.deepEqual([unbuilt.state, unbuilt.failure], ["failed", { why: down.detail, fix: down.fix }]);
   const noCheck = pluginOf(healthOf(FRESH, { load, checks: { linear: [{ ...down, ok: true }] } }), "linear");
-  assert.deepEqual(noCheck.failure, { why: "create broke", fix: "update agent-org, or the plugin" }, "when no check says why, the loader's words do");
+  assert.deepEqual(noCheck.failure, { why: "create broke", fix: "update atomaut, or the plugin" }, "when no check says why, the loader's words do");
   const loaded = pluginOf(healthOf(FRESH, { checks: { github: [{ name: "gh", ok: false, detail: "not logged in", fix: "gh auth login" }] } }), "github");
   assert.deepEqual([loaded.state, loaded.failure, loaded.checks.map(({ detail }) => detail)], ["enabled", null, ["not logged in"]]);
 });
 
-test("A11-163: a plugin that implements a contract major this agent-org does not read is failed by name, and cannot be installed", () => {
+test("A11-163: a plugin that implements a contract major this atomaut does not read is failed by name, and cannot be installed", () => {
   const unread: CatalogPlugin = { ...defaultCatalog().plugins.find(({ name }) => name === "local")!, name: "far-future", contract: "2.0", dir: "/checkout/plugins/far-future", where: "bundled" };
   const base = defaultCatalog();
   const catalog = { ...base, plugins: [...base.plugins, unread] };
   const health = healthOf(FRESH, { catalog });
   const entry = pluginOf(health, "far-future");
-  assert.deepEqual([entry.state, entry.failure?.why, entry.failure?.fix], ["failed", "plugin far-future implements exposure contract 2.0; this agent-org reads exposure 1.x: update agent-org, or use a plugin of a major it reads", "update agent-org, or update the plugin to a contract major agent-org reads"]);
+  assert.deepEqual([entry.state, entry.failure?.why, entry.failure?.fix], ["failed", "plugin far-future implements exposure contract 2.0; this atomaut reads exposure 1.x: update atomaut, or use a plugin of a major it reads", "update atomaut, or update the plugin to a contract major atomaut reads"]);
   assert.match(entry.controls.refused.install ?? "", /implements exposure contract 2\.0/);
 });
 

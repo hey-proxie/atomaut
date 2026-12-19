@@ -35,7 +35,7 @@ function refuseRead(error: Error): void {
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-tracker-hint-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 
-// The project as agent-org declares it: the primary (the empty key) and agent-org.
+// The project as atomaut declares it: the primary (the empty key) and agent-org.
 const PROJECT = { tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }] };
 // A declaration whose owner is unique to one tracker, and one whose repository name is.
 const ONE_OWNER = { tracker: [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "acme/agent-org" }] };

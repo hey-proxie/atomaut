@@ -1,8 +1,8 @@
 import type { Row } from "../../../src/ticket-mode/settings-view.ts";
 import { baselineOf } from "./settings-model.ts";
 
-/** What a provider's row says of how it is changed: a provider is chosen by `agent-org onboard`, which may need secrets or installs, so it is changed from the Plugins page or the CLI. */
-export const PROVIDER_HINT = "Change the provider with the Plugins section or agent-org plugin.";
+/** What a provider's row says of how it is changed: a provider is chosen by `atomaut onboard`, which may need secrets or installs, so it is changed from the Plugins page or the CLI. */
+export const PROVIDER_HINT = "Change the provider with the Plugins section or atomaut plugin.";
 
 type Edit = Readonly<{ draft: string | undefined; onType: (text: string) => void; readOnly: boolean }>;
 

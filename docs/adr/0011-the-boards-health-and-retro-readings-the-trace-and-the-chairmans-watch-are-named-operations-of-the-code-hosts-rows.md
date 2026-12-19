@@ -25,9 +25,9 @@ It takes every `gh` argument list, every GraphQL document and every parse of Git
 
 ## Paths
 
-- `agent-org:plugins/github/rows/`
-- `agent-org:src/plugins/`
-- `agent-org:src/board-data.ts`
-- `agent-org:src/dora.ts`
-- `agent-org:src/trace/`
-- `agent-org:src/messaging/`
+- `atomaut:plugins/github/rows/`
+- `atomaut:src/plugins/`
+- `atomaut:src/board-data.ts`
+- `atomaut:src/dora.ts`
+- `atomaut:src/trace/`
+- `atomaut:src/messaging/`

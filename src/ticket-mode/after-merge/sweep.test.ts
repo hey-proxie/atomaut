@@ -166,12 +166,12 @@ test("A11-277: a sweep-ticket check records the dependency sweep's filed tickets
   board.plan("A11-255", `# Plan\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n- \`${line}\`\n  - Runner: board\n  - Observe: sweep-ticket\n  - Evidence: the ticket it files\n`);
   const store = join(board.path, "..", "dependency-tickets.json");
   const state = (tickets: object) => writeFileSync(store, JSON.stringify({ tickets, reruns: {} }));
-  state({ "a11ign/agent-org:typescript@6": { state: "filed", ticket: "A11-90", queue: true, queued: true } });
+  state({ "a11ign/atomaut:typescript@6": { state: "filed", ticket: "A11-90", queue: true, queued: true } });
   await board.sweep();
-  assert.deepEqual([board.checks()["A11-255#1"].state, board.checks()["A11-255#1"].observe?.filed], ["open", ["a11ign/agent-org:typescript@6"]], "a ticket filed already does not pass it");
-  state({ "a11ign/agent-org:typescript@6": { state: "filed", ticket: "A11-90", queue: true, queued: true }, "a11ign/agent-org:typescript@7": { state: "filed", ticket: "A11-301", queue: true, queued: false } });
+  assert.deepEqual([board.checks()["A11-255#1"].state, board.checks()["A11-255#1"].observe?.filed], ["open", ["a11ign/atomaut:typescript@6"]], "a ticket filed already does not pass it");
+  state({ "a11ign/atomaut:typescript@6": { state: "filed", ticket: "A11-90", queue: true, queued: true }, "a11ign/atomaut:typescript@7": { state: "filed", ticket: "A11-301", queue: true, queued: false } });
   await board.sweep();
-  assert.deepEqual([board.checks()["A11-255#1"].state, board.checks()["A11-255#1"].result], ["passed", "A11-301 filed by the dependency sweep for a11ign/agent-org:typescript@7"]);
+  assert.deepEqual([board.checks()["A11-255#1"].state, board.checks()["A11-255#1"].result], ["passed", "A11-301 filed by the dependency sweep for a11ign/atomaut:typescript@7"]);
 });
 
 test("A11-302: the sweep hands a board check nobody saw pass for 7 days to an agent, keeping what it watched, and sends it to no session", async () => {

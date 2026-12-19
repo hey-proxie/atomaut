@@ -11,7 +11,7 @@ import { defaultCatalog } from "./registry.ts";
 const NO_LOAD: Pick<LoadResult, "loaded" | "unbuilt" | "refusals"> = { loaded: [], unbuilt: [], refusals: [] };
 const FRESH = { tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", enabled: true } } } };
 const PASS: PluginCheck = { name: "key", ok: true, detail: "found", fix: null };
-const FAIL: PluginCheck = { name: "token", ok: false, detail: "no token", fix: "run agent-org doctor" };
+const FAIL: PluginCheck = { name: "token", ok: false, detail: "no token", fix: "run atomaut doctor" };
 
 function healthOf(host: unknown, over: Partial<Parameters<typeof pluginHealth>[0]> = {}): PluginHealth {
   const catalog = over.catalog ?? defaultCatalog();
@@ -26,11 +26,11 @@ test("A11-201: a board whose plugins all pass needs no attention", () => {
   assert.equal(attentionOf(healthOf(FRESH, { checks: { linear: [PASS], github: [PASS] } }), claudeOf(claudePlugin())), 0);
 });
 
-test("A11-201: an agent-org plugin with a failing check counts once, however many of its checks fail", () => {
+test("A11-201: an atomaut plugin with a failing check counts once, however many of its checks fail", () => {
   assert.equal(attentionOf(healthOf(FRESH, { checks: { linear: [FAIL, { ...FAIL, name: "scope" }, PASS] } }), NO_CLAUDE), 1);
 });
 
-test("A11-201: an agent-org plugin the loader refused counts, and a failing check on it does not count it twice", () => {
+test("A11-201: an atomaut plugin the loader refused counts, and a failing check on it does not count it twice", () => {
   const load = { ...NO_LOAD, refusals: [{ plugin: "tailscale", concern: "exposure" as const, why: "plugin tailscale: index.ts must export create" }] };
   assert.equal(attentionOf(healthOf(FRESH, { load, checks: { tailscale: [FAIL] } }), NO_CLAUDE), 1);
 });
@@ -57,7 +57,7 @@ test("A11-201: a Claude plugin counts when a worker would not get it, when its h
   assert.equal(attentionOf(healthOf(FRESH), claudeOf(notLoaded, unknown, mismatch, claudePlugin({ entry: "d@m", name: "d" }))), 3, "a loading plugin with no row is not counted");
 });
 
-test("A11-201: a Claude plugin with two rows counts once, and the count spans agent-org and Claude plugins", () => {
+test("A11-201: a Claude plugin with two rows counts once, and the count spans atomaut and Claude plugins", () => {
   const rows = [{ plugin: "c@m", kind: "command-need" as const, why: "one" }, { plugin: "c@m", kind: "connector-need" as const, why: "two" }];
   assert.equal(attentionOf(healthOf(FRESH, { checks: { linear: [FAIL] } }), claudeOf(claudePlugin({ entry: "c@m", name: "c", rows }))), 2);
 });

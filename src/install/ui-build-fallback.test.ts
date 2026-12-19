@@ -93,7 +93,7 @@ function tool(names: readonly string[], built: readonly string[], current: strin
 function addRelease(folder: string): void {
   mkdirSync(join(folder, "src"), { recursive: true });
   writeFileSync(join(folder, "src", "bin.ts"), "");
-  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "agent-org", agentOrg: { shipsUiBuild: true } })}\n`);
+  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "atomaut", atomaut: { shipsUiBuild: true } })}\n`);
 }
 
 function addUiBuild(folder: string, title: string): void {

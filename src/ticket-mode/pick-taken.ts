@@ -1,7 +1,7 @@
 // module: which tickets the Pick view shows as taken by another instance (A11-144, A11-143 Decision 10, A11-168) -- PURE
 //
 // A ticket is TAKEN when the tracker shows it in work (a state in `tickets.providers.tracker.takenStates`, or a state of the started type: In Progress and its kin)
-// AND its latest claim names another instance (ADR A11-168-0001: a run writes `agent-org: claimed by <claimant>` on its ticket as it starts). A taken ticket is shown with its
+// AND its latest claim names another instance (ADR A11-168-0001: a run writes `atomaut: claimed by <claimant>` on its ticket as it starts). A taken ticket is shown with its
 // state, cannot be selected, and a queue route refuses it, so two instances never start one ticket.
 //
 // A TICKET THIS INSTANCE RAN IS NEVER TAKEN, whatever its state: its own claim names this instance, so a ticket left In Progress after a finished or dismissed run can be queued

@@ -3,7 +3,7 @@
  * #3079: A RED `main` IN A DECLARED CODE REPOSITORY WAKES SOMEBODY.
  *
  * agent-org's `main` was red 20:06Z-21:03Z on 2026-10-02 with every session idle, because `readTrunkRed` read `trunk.yml` in the primary's repository
- * and agent-org has only `ci.yml`. The payload below is the real one (`f02ecda0` failed, `f187a167` passed, `1639620f` passed before it).
+ * and atomaut has only `ci.yml`. The payload below is the real one (`f02ecda0` failed, `f187a167` passed, `1639620f` passed before it).
  *
  * EVERY "NO ORDER" ASSERTION HERE HAS ITS POSITIVE CONTROL IN THE SAME FIXTURE WITH ONE FIELD CHANGED: a green newest run yields nothing only because
  * the same payload with `failure` yields an order, and a cancelled newest run is looked through only because the run behind it decides the answer.

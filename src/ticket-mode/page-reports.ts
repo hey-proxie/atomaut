@@ -4,7 +4,7 @@
  * `board-view/update-banner.ts`.
  *
  * A PAGE REPORTS WHAT IT SHOWED, ONCE, AT BACK. A verifier run cannot hold a page open and may not pair a browser, so the only witness of "Updating, then Back, on a page left open" is that page. It sends one complete
- * `PageReport` when it shows Back, to `ticket:ui` (`POST /api/page-reports`), which keeps the last few in a file that `agent-org ticket:page-reports` prints. A page closed while Updating sends nothing, so no half record exists.
+ * `PageReport` when it shows Back, to `ticket:ui` (`POST /api/page-reports`), which keeps the last few in a file that `atomaut ticket:page-reports` prints. A page closed while Updating sends nothing, so no half record exists.
  *
  * THE RECORD HOLDS VIEWS, NOT DATA. `pageReportOf` refuses any key outside the shape, so a page name, the view names, two versions, the connection's name and times are all a report can carry: no ticket text, no queue data, no key.
  */

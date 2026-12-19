@@ -93,17 +93,17 @@ test("a manifest with no name is malformed, since its skills cannot be told apar
   assert.match((read as { why: string }).why, /no name/);
 });
 
-test("a contract of a major this agent-org does not read is the only row", () => {
+test("a contract of a major this atomaut does not read is the only row", () => {
   const rows = rowsFor({ contract: "2.0", agentOrg: "<0.1.0", needs: { connectors: ["^mcp__nope__"], commands: ["nope"] } }, { commands: () => false });
   assert.deepEqual(kindsOf(rows), ["contract-major"]);
-  assert.match(rows[0].why, /declares contract 2\.0, a major this agent-org does not read: update agent-org, or the plugin/);
+  assert.match(rows[0].why, /declares contract 2\.0, a major this atomaut does not read: update atomaut, or the plugin/);
 });
 
-test("a version of agent-org outside the plugin's range is one row, and an unknown version is no mismatch", () => {
+test("a version of atomaut outside the plugin's range is one row, and an unknown version is no mismatch", () => {
   assert.deepEqual(kindsOf(rowsFor({}, { version: "0.257.9" })), ["agent-org-range"]);
   assert.deepEqual(kindsOf(rowsFor({}, { version: "1.0.0" })), ["agent-org-range"], "the upper bound is exclusive");
   assert.deepEqual(rowsFor({}, { version: null }), [], "a checkout at no release is not told apart: no row");
-  assert.match(rowsFor({}, { version: "0.257.9" })[0].why, /This agent-org is 0\.257\.9, outside the >=0\.258\.0 <1\.0\.0 that a11ign@a11ign-local works with/);
+  assert.match(rowsFor({}, { version: "0.257.9" })[0].why, /This atomaut is 0\.257\.9, outside the >=0\.258\.0 <1\.0\.0 that a11ign@a11ign-local works with/);
 });
 
 test("a range with an inclusive upper bound and an equality holds where it should", () => {

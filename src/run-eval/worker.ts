@@ -8,7 +8,7 @@
 // commands are the eval's stand-ins (`sandbox.ts`), no connector is listed, and no design tool or screenshot is offered. The ticket's comments are left out: read after the
 // merge, they name the merged pull request, which is the answer. So is the board's own run state (blockers, stacks, earlier steps), which a first run of a ticket has none of.
 //
-// THE SETTINGS ARE `workerSettings`' WITHOUT THE BOARD'S HOOKS: the ticket hook reads and writes the board's run state, which an eval has none of. The host's `gh` and `agent-org`
+// THE SETTINGS ARE `workerSettings`' WITHOUT THE BOARD'S HOOKS: the ticket hook reads and writes the board's run state, which an eval has none of. The host's `gh` and `atomaut`
 // are denied by their paths, as the hook's protected paths are for a real worker.
 import { type Keywords, type Ticket } from "../ticket-mode/source.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-read.ts";
@@ -61,7 +61,7 @@ export function evalBrief({ ticket, attachments, parent, place, host, repo, now 
   });
 }
 
-/** The folder's `.claude/settings.local.json`: a worker's settings, with no hooks, and the host's own `gh` and `agent-org` denied by their paths. PURE. */
+/** The folder's `.claude/settings.local.json`: a worker's settings, with no hooks, and the host's own `gh` and `atomaut` denied by their paths. PURE. */
 export function evalSettings({ model, place, host }: { model: string; place: Place; host: HostBrief }): Record<string, unknown> {
   const settings = withoutKeys(workerSettings({ model, ticketDir: place.ticketDir, readDirs: Object.values(place.clones), hook: { node: "node", bin: "none" }, plugins: host.plugins }), "hooks");
   const permissions = settings.permissions as Record<string, unknown>;

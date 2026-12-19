@@ -1,5 +1,5 @@
 // @ts-check
-// module: `agent-org start herdr [--move]` -- start herdr's own service, and the one-time move of a server that runs outside it (A11-169)
+// module: `atomaut start herdr [--move]` -- start herdr's own service, and the one-time move of a server that runs outside it (A11-169)
 //
 // A SERVER THAT RUNS OUTSIDE THE UNIT is one an older instance started inside its own cgroup, or in the transient scope the `systemd-run` branch made. Moving it ends every pane and agent in it
 // (herdr restores the workspaces and resumes each worker with `claude --resume`, but a worker mid-tool-call loses that call), so it is done once, on purpose, at a quiet moment:
@@ -44,11 +44,11 @@ export async function startHerdr({ move }: { move: boolean }, deps: MoveDeps, sa
   const place = deps.placeOf(session);
   const outside = place.kind === "instance" || place.kind === "elsewhere";
   if (place.kind === "unknown" && !move) {
-    throw new ServiceRefusal(`where the herdr server for session ${session} runs cannot be read (${place.why}), so it is not started. Run \`agent-org start herdr --move\` to stop whatever runs and start the unit`);
+    throw new ServiceRefusal(`where the herdr server for session ${session} runs cannot be read (${place.why}), so it is not started. Run \`atomaut start herdr --move\` to stop whatever runs and start the unit`);
   }
   if (outside && !move) {
     throw new ServiceRefusal(`the herdr server for session ${session} runs outside agent-org-herdr.service (${whereOf(place)}), and moving it ends every pane and agent in it: ${running(deps.liveRuns())}. `
-      + "Run `agent-org start herdr --move` at a quiet moment");
+      + "Run `atomaut start herdr --move` at a quiet moment");
   }
   if (!move) return bounded(limitMs, "starting the herdr unit", startUnit(deps));
   return moveHerdr({ session, place, outside }, deps, say);
@@ -67,12 +67,12 @@ async function moveHerdr({ session, place, outside }: { session: string; place: 
   const logHint = unit.log ?? `\`journalctl --user -u ${unit.id}\``;
   const report = (n: number, text: string): void => say(`step ${n} of ${MOVE_STEPS}: ${text}`);
   // Registered before anything is stopped: an instance that finds no server in between starts the unit, and never spawns one beside it.
-  await step(STEP.register, "registering the unit", `Make ${dirname(unit.path)} writable, then run \`agent-org start herdr --move\` again`, () => {
+  await step(STEP.register, "registering the unit", `Make ${dirname(unit.path)} writable, then run \`atomaut start herdr --move\` again`, () => {
     const registered = deps.services.exists(unit.path);
     if (!registered) deps.services.write(unit.path, unit.text);
     report(STEP.register, `registered the herdr unit (${unit.manager} ${unit.id}, ${registered ? `already registered at ${unit.path}` : unit.path})`);
   });
-  const stopByHand = `Run \`herdr --session ${session} server stop\` by hand, then \`agent-org start herdr --move\` again`;
+  const stopByHand = `Run \`herdr --session ${session} server stop\` by hand, then \`atomaut start herdr --move\` again`;
   await step(STEP.stop, "stopping the outside server", stopByHand, async () => {
     if (!(outside || place.kind === "unknown")) {
       report(STEP.stop, "no herdr server ran outside the unit, so none was stopped");
@@ -83,12 +83,12 @@ async function moveHerdr({ session, place, outside }: { session: string; place: 
     await goneOrRefuse(session, deps);
     report(STEP.stop, `stopped the herdr server that ran outside the unit (${whereOf(place)}); herdr restores its workspaces when the unit's server is up`);
   });
-  const started = await step(STEP.start, "starting the unit", `Run \`agent-org status herdr\` and read ${logHint}`, async () => {
+  const started = await step(STEP.start, "starting the unit", `Run \`atomaut status herdr\` and read ${logHint}`, async () => {
     const result = await bounded(limitMs, "starting the herdr unit", startUnit(deps));
     report(STEP.start, `started the herdr unit (${result.manager} ${result.id}), logging to ${logHint}`);
     return result;
   });
-  await step(STEP.answer, "waiting for the server in the unit", `Read ${logHint}, then run \`agent-org start herdr\``, async () => {
+  await step(STEP.answer, "waiting for the server in the unit", `Read ${logHint}, then run \`atomaut start herdr\``, async () => {
     report(STEP.answer, `the herdr server for session ${session} answers in the unit (${await answeringInUnit(session, deps)})`);
   });
   say(`moved herdr into its service: the server for session ${session} runs in ${started.id}, and herdr restores its workspaces in it`);
@@ -121,7 +121,7 @@ async function goneOrRefuse(session: string, deps: MoveDeps): Promise<void> {
   throw new ServiceRefusal(`the herdr server for session ${session} still runs after \`server stop\`. Nothing was started`);
 }
 
-/** Where the server runs once it reads as in the unit. agent-org has no call that asks herdr itself, so "answering" is the place check naming the unit's own process group or cgroup. */
+/** Where the server runs once it reads as in the unit. atomaut has no call that asks herdr itself, so "answering" is the place check naming the unit's own process group or cgroup. */
 async function answeringInUnit(session: string, deps: MoveDeps): Promise<string> {
   for (let attempt = 0; attempt < STOP_TRIES; attempt += 1) {
     const where = await unitPlaceOrWait(session, deps);

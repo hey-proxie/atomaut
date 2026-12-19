@@ -99,7 +99,7 @@ jobs:
   # BUILD AND ATTACH ARE TWO JOBS because the build RUNS THE REPOSITORY'S CODE (`pnpm install` of `ui/`) and so holds no write token, as the shared workflow's own `version` job holds none; the job that
   # holds `contents: write` runs none of the repository's code: it downloads two files and uploads them. `ui-build` hands them on as a run artifact.
   #
-  # THE DRY RUN IS `ci.yml`'s `ui` JOB: it runs the same install, build and `ui-asset.ts pack` on every pull request (`ASSET_TAG: dry-run`) and archives the two files as `agent-org-ui-dry-run`, uploading nothing to a
+  # THE DRY RUN IS `ci.yml`'s `ui` JOB: it runs the same install, build and `ui-asset.ts pack` on every pull request (`ASSET_TAG: dry-run`) and archives the two files as `atomaut-ui-dry-run`, uploading nothing to a
   # Release. `src/packaging/ui-asset.test.ts` holds the three commands of the two jobs equal.
   #
   # THE UPLOAD ADDS AND NEVER REPLACES: `gh release upload` with no `--clobber`, the tarball first and its checksum second, so a checksum that is there always has its tarball. A re-run that finds both already
@@ -146,7 +146,7 @@ jobs:
       - name: pnpm ui:build -- static files in ui/dist
         if: steps.released.outputs.tag != ''
         run: pnpm ui:build
-      - name: Pack the UI asset -- agent-org-ui-<tag>.tar.gz and its sha256
+      - name: Pack the UI asset -- atomaut-ui-<tag>.tar.gz and its sha256
         if: steps.released.outputs.tag != ''
         env:
           ASSET_TAG: ${{ steps.released.outputs.tag }}
@@ -155,7 +155,7 @@ jobs:
         if: steps.released.outputs.tag != ''
         uses: actions/upload-artifact@v7
         with:
-          name: agent-org-ui
+          name: atomaut-ui
           path: ${{ runner.temp }}/ui-asset/*
           if-no-files-found: error
           retention-days: 1
@@ -173,12 +173,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: agent-org-ui
+          name: atomaut-ui
           path: ${{ runner.temp }}/ui-asset
       - name: Attach the tarball, then its checksum, to the Release
         working-directory: ${{ runner.temp }}/ui-asset
         run: |
-          tarball="agent-org-ui-$ASSET_TAG.tar.gz"
+          tarball="atomaut-ui-$ASSET_TAG.tar.gz"
           checksum="$tarball.sha256"
           attached=$(gh release view "$ASSET_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           has_tarball=false

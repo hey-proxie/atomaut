@@ -139,7 +139,7 @@ function banBlock(text: string): string {
   return block.join("\n");
 }
 /** Every command family the block names: `fleet:*`, `training:capture*`, `evidence:check`, ... A family may be spelled as the command a
- * person types, `pnpm run worker:*` (a11ign#4961 wrote it that way so the ban cannot be read as covering `agent-org worker:state`), and
+ * person types, `pnpm run worker:*` (a11ign#4961 wrote it that way so the ban cannot be read as covering `atomaut worker:state`), and
  * the family is what follows the `pnpm run `. */
 const families = (block: string) => [...block.matchAll(/`(?:pnpm run )?([a-z]+:[a-z*][a-z:*-]*)`/g)].map((m) => m[1]);
 /** The one command #1828 lets a routed pool run; it is never copied into the shared brief (#1817). */

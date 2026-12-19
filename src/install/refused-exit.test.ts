@@ -13,7 +13,7 @@ test("the refusal is exit 2 and the variable is AGENT_ORG_REFUSED_EXIT, which pl
 });
 
 test("under launchd a refusal exits 0, with a line that says why", () => {
-  assert.deepEqual(launchdExit("ticket:ui", 2, UNDER_LAUNCHD), { code: 0, line: "agent-org ticket:ui: refused (exit 2); exiting 0 so launchd does not restart a refusal" });
+  assert.deepEqual(launchdExit("ticket:ui", 2, UNDER_LAUNCHD), { code: 0, line: "atomaut ticket:ui: refused (exit 2); exiting 0 so launchd does not restart a refusal" });
 });
 
 test("under launchd success, a failure and a signal pass through, so launchd restarts what a restart can mend", () => {

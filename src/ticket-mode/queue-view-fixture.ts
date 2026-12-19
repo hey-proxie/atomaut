@@ -22,7 +22,7 @@ const NOW = Date.UTC(2026, 9, 25, 20, 0, 0);
 const MINUTE = 60_000;
 
 /** The repository paths a plan lists for a ticket: a dozen files across `src/ticket-mode/` and the page. */
-const pathsOf = (n: number): string[] => Array.from({ length: 12 }, (_, i) => `agent-org:src/ticket-mode/part-${(n + i) % 40}/file-${i}.ts`);
+const pathsOf = (n: number): string[] => Array.from({ length: 12 }, (_, i) => `atomaut:src/ticket-mode/part-${(n + i) % 40}/file-${i}.ts`);
 const filesOf = (n: number): string[] => Array.from({ length: 30 }, (_, i) => `src/ticket-mode/part-${(n + i) % 40}/changed-${i}.ts`);
 
 const ticketOf = (ticketNumber: number, status: string, statusType: string) => ({

@@ -1,7 +1,7 @@
 // @ts-check
 // module: the board's and the terminal's serves are checked and put back by the instance, at its start and as it runs (A11-279)
 //
-// THE SERVES WERE SET ONLY BY `agent-org start`. After the 15:20Z crash tailscaled came back with only :443 and :8443, so the board's :9443 and the terminals' :9444 were dead until the chairman's session served them again by
+// THE SERVES WERE SET ONLY BY `atomaut start`. After the 15:20Z crash tailscaled came back with only :443 and :8443, so the board's :9443 and the terminals' :9444 were dead until the chairman's session served them again by
 // hand, and a second time at 16:18:42 when a test removed them. `reapplyServes` (install/service.ts) is the check: this module runs it on the instance's first pass (the instance starts after the host, tailscaled and herdr) and again
 // every {@link EXPOSURE_EVERY_MS} after that, and says each change once: a serve it put back, a port another entry holds (never touched), and a serve it could not make, with the sentence to act on. A pool made without
 // `deps.serveCheck` (every test; the instance passes the machine's) checks nothing. The last result is kept for the board's alert.

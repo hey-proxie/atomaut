@@ -113,8 +113,8 @@ test("POSITIVE CONTROL: a claimed worker with no open pull request and no declar
   const result = runHook(OFF, seams(dir));
   assert.equal(result.code, 2);
   const said = result.say.join("\n");
-  assert.match(said, /agent-org pr:open/, "the command for pushed work");
-  assert.match(said, /agent-org worker:state blocked agent-org#853 <reason>/, "the command for work that cannot go on, with the row spelt as worker:state reads it");
+  assert.match(said, /atomaut pr:open/, "the command for pushed work");
+  assert.match(said, /atomaut worker:state blocked agent-org#853 <reason>/, "the command for work that cannot go on, with the row spelt as worker:state reads it");
   assert.match(said, /STOP REFUSED \(1 of 2\)/);
   assert.equal(JSON.parse(readFileSync(countFile(dir), "utf8")).refusals, 1, "the refusal is counted");
 });
@@ -277,7 +277,7 @@ test("driven through the entry with the hook payload as stdin text: refused, the
   const live = async () => seams(dir);
   const refused = await main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false, session_id: "x" }), [], {}, live);
   assert.equal(refused.code, 2);
-  assert.match(refused.say.join("\n"), /agent-org pr:open/);
+  assert.match(refused.say.join("\n"), /atomaut pr:open/);
   const continuing = await main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true }), [], {}, async () => { throw new Error("must not be read"); });
   assert.deepEqual(continuing, { code: 0, say: [] });
 });

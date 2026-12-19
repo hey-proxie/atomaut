@@ -108,7 +108,7 @@ test("a bare #n is the pull request's own repository's row, not the tracker's (t
 /** The robot-face emoji (U+1F916) Claude Code's attribution line starts with, written by its code point so the body keeps its bytes. */
 const ROBOT_FACE = String.fromCodePoint(0x1f916);
 const ADR_0045_BODY = [
-  "ADR 0045 amended on the chairman's direction (a11ign#928, comment 6195402434): no registry publish of agent-org from this organisation, \"a declared version\" includes a pnpm git dependency pinned to a tag or commit, nothing hard-codes `@a11ign` as agent-org's scope, and the end state is that a11ign's CI needs no agent-org. Items 1 to 4 of the proposed section are marked superseded and kept; the cuts point at the re-scoped rows #5459 to #5462.",
+  "ADR 0045 amended on the chairman's direction (a11ign#928, comment 6195402434): no registry publish of atomaut from this organisation, \"a declared version\" includes a pnpm git dependency pinned to a tag or commit, nothing hard-codes `@a11ign` as agent-org's scope, and the end state is that a11ign's CI needs no agent-org. Items 1 to 4 of the proposed section are marked superseded and kept; the cuts point at the re-scoped rows #5459 to #5462.",
   "",
   "Closes: none — amends ADR 0045 on the chairman's direction; the rows that carry it out are #5459 to #5462, which stay open.",
   "",

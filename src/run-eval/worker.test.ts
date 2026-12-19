@@ -65,13 +65,13 @@ test("with tickets.localReview on, the brief asks for the review of the local di
   assert.doesNotMatch(brief({ localReview: false }), /^5b\. |eval-review-local/m);
 });
 
-test("the settings are a worker's without the board's hooks, with the host's own gh and agent-org denied by path", () => {
+test("the settings are a worker's without the board's hooks, with the host's own gh and atomaut denied by path", () => {
   const settings = evalSettings({ model: "opus", place: PLACE, host: HOST });
   assert.equal("hooks" in settings, false);
   assert.equal(settings.model, "opus");
   assert.deepEqual(settings.enabledPlugins, { "a11ign@a11ign": true });
   assert.deepEqual(settings.permissions, { defaultMode: "bypassPermissions", additionalDirectories: ["/eval/ticket", "/eval/clone"],
-    deny: ["Bash(/home/x/.local/bin/gh:*)", "Bash(/home/x/.local/bin/agent-org:*)"] });
+    deny: ["Bash(/home/x/.local/bin/gh:*)", "Bash(/home/x/.local/bin/atomaut:*)"] });
 });
 
 test("the command line is headless, with no MCP server, and ends with the board's own worker flags", () => {

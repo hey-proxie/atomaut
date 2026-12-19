@@ -1,5 +1,5 @@
 #!/bin/bash
-# a11ign/a11ign#4505 (manager redesign, Move 2/3), agent-org#912: runs `agent-org trace -- manager-spend` for YESTERDAY (UTC) and posts the
+# a11ign/a11ign#4505 (manager redesign, Move 2/3), agent-org#912: runs `atomaut trace -- manager-spend` for YESTERDAY (UTC) and posts the
 # rendered table on the project's record issue, every morning, from a timer. The reading has to be on the record issue every day, not run by hand.
 #
 # THE EXIT STATUS IS THE READING'S HEALTH, as trace-weekly-post.sh's is: a reading that cannot be run, a store that is absent, empty or stale, and a
@@ -70,9 +70,9 @@ read -r EVENTS NEWEST <<< "${FRESH}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT
 
-if ! agent-org trace -- manager-spend --day "${DAY}" --store "${STORE}" > "${WORK}/reading.md" 2> "${WORK}/trace.err"; then
+if ! atomaut trace -- manager-spend --day "${DAY}" --store "${STORE}" > "${WORK}/reading.md" 2> "${WORK}/trace.err"; then
   cat "${WORK}/trace.err" >&2
-  fail "agent-org trace -- manager-spend exited non-zero"
+  fail "atomaut trace -- manager-spend exited non-zero"
 fi
 [ -s "${WORK}/reading.md" ] || fail "the reading of ${DAY} is empty"
 

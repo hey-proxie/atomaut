@@ -32,11 +32,11 @@ const { orgHealthNow } = await import("./org-health.ts");
 /** A row the way the template writes one: prose, a fenced Region, an Acceptance command, and sections the hash must never read. */
 const BODY = [
   "## What it is", "", "Prose the hash does not read.", "",
-  "## Region", "", "```", "agent-org:src/work-gate/scope-added-orders.ts", "```", "",
+  "## Region", "", "```", "atomaut:src/work-gate/scope-added-orders.ts", "```", "",
   "## Acceptance", "", "```bash", "npx rstest run src/work-gate/scope-added-orders.test.ts", "```", "",
   "## Done-when", "", "1. merged", "",
 ].join("\n");
-const WIDER = BODY.replace("scope-added-orders.ts\n", "scope-added-orders.ts\nagent-org:src/row-claim.ts\n");
+const WIDER = BODY.replace("scope-added-orders.ts\n", "scope-added-orders.ts\natomaut:src/row-claim.ts\n");
 const NEW_ACCEPTANCE = BODY.replace("scope-added-orders.test.ts", "scope-added-orders.test.ts src/row-claim.test.ts");
 const PROSE_ONLY = BODY.replace("Prose the hash does not read.", "A different introduction.").replace("1. merged", "1. merged, and read back");
 
@@ -115,7 +115,7 @@ test("the same live hash is ordered once: the key is identical on every tick, an
   assert.equal(scopeAddedOrders([...duplicated, ...duplicated], { limit: LIMIT }).length, 1, "one reading listed twice is one order");
   const widerStill = scopeAddedOrders(readingsOf(claimed({ body: `${WIDER}\n## Open-check\n\nx\n` })), { limit: LIMIT });
   assert.equal(widerStill[0].causeKey, first[0].causeKey, "CONTROL: a change outside the sections is the same live hash and the same key");
-  const widerAgain = scopeAddedOrders(readingsOf(claimed({ body: WIDER.replace("agent-org:src/row-claim.ts", "agent-org:src/row-claim.ts\nagent-org:src/wake.ts") })), { limit: LIMIT });
+  const widerAgain = scopeAddedOrders(readingsOf(claimed({ body: WIDER.replace("atomaut:src/row-claim.ts", "atomaut:src/row-claim.ts\natomaut:src/wake.ts") })), { limit: LIMIT });
   assert.notEqual(widerAgain[0].causeKey, first[0].causeKey, "the row amended again is a new key");
 });
 

@@ -26,7 +26,7 @@ export const DEFAULT_TERMINAL_PORT = 7318;
 const withRepair = (check: PluginCheck, repair: Repair | undefined): PluginCheck => (check.ok || repair === undefined ? check : { ...check, repair });
 
 /**
- * The repair of a served service whose entry is gone or which does not answer (A11-500): `agent-org start <service>`, which starts it and serves its entry again, as core's service rows repair. `agent-org stop` takes a
+ * The repair of a served service whose entry is gone or which does not answer (A11-500): `atomaut start <service>`, which starts it and serves its entry again, as core's service rows repair. `atomaut stop` takes a
  * service's entry off on purpose, so the start is one the update leaves (`start`) and `doctor --fix` runs. A running service's lost entry is put back by the instance itself (`reapplyServes`). None where the deps give no
  * repairs.
  */
@@ -50,7 +50,7 @@ export async function tailnetChecks(settings: PluginSettings, deps: PluginDeps):
   const entries = serve.status === 0 ? parseServeStatus(serve.stdout) : null;
   if (entries === null) {
     return [ok("tailscale", `Running as ${self.name}`),
-      withRepair(failed("tailscale serve", "`tailscale serve status --json` did not answer", "run `sudo tailscale up`, then `agent-org doctor` again"), tailscaleAccess("log this machine in to Tailscale"))];
+      withRepair(failed("tailscale serve", "`tailscale serve status --json` did not answer", "run `sudo tailscale up`, then `atomaut doctor` again"), tailscaleAccess("log this machine in to Tailscale"))];
   }
   const uiPort = typeof settings.uiPort === "number" ? settings.uiPort : DEFAULT_UI_PORT;
   const terminalPort = loopbackPort(settings.terminal) ?? DEFAULT_TERMINAL_PORT;
@@ -87,8 +87,8 @@ async function servedChecks(served: { service: string; port: number; local: numb
   const setting = `tickets.providers.exposure.tailnetPorts.${service}`;
   // A port that serves another entry needs a port chosen for this board, which no command knows: that row has no repair.
   const entry = state.kind === "ours" ? ok(`${service} tailnet entry`, `${url} serves 127.0.0.1:${local}`)
-    : state.kind === "free" ? withRepair(failed(`${service} tailnet entry`, `nothing serves port ${port} on the tailnet`, `run \`agent-org start ${service}\``), startRepair(deps, service))
-      : failed(`${service} tailnet entry`, `port ${port} serves ${state.proxy ?? "another entry"} instead`, `set \`${setting}\` to a port nothing serves, then run \`agent-org start ${service}\``);
+    : state.kind === "free" ? withRepair(failed(`${service} tailnet entry`, `nothing serves port ${port} on the tailnet`, `run \`atomaut start ${service}\``), startRepair(deps, service))
+      : failed(`${service} tailnet entry`, `port ${port} serves ${state.proxy ?? "another entry"} instead`, `set \`${setting}\` to a port nothing serves, then run \`atomaut start ${service}\``);
   // Funnel decides who on the internet reaches the board: a security setting, so a person's (A11-500).
   const only = state.funnel
     ? withRepair(failed(`${service} tailnet only`, `Funnel is on for port ${port}, which makes it public`, `turn Funnel off for port ${port} with \`tailscale funnel --https=${port} off\`, which leaves the other entries alone`),
@@ -97,7 +97,7 @@ async function servedChecks(served: { service: string; port: number; local: numb
   const status = ip === null ? null : await deps.probe({ host: ip, port, tls: true, servername: name, hostHeader: tailnetHosts({ name, port })[0], timeoutMs: ANSWER_MS });
   // A port another entry holds is not this board's to serve, so a start is refused there: the entry row says the port to choose.
   const answering = status !== null && status < 500 ? ok(`${service} tailnet answering`, `${url} answers`)
-    : withRepair(failed(`${service} tailnet answering`, `nothing answers ${url}`, state.kind === "ours" ? `read the service's log, then run \`agent-org start ${service}\` to restart it` : `run \`agent-org start ${service}\``),
+    : withRepair(failed(`${service} tailnet answering`, `nothing answers ${url}`, state.kind === "ours" ? `read the service's log, then run \`atomaut start ${service}\` to restart it` : `run \`atomaut start ${service}\``),
       state.kind === "foreign" ? undefined : startRepair(deps, service));
   return [entry, only, answering];
 }

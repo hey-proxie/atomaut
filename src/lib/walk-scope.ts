@@ -660,7 +660,7 @@ export async function declareWalkScope(testUrl: string) {
     // and never ahead of the observer in a declarer's import order.
     const [{ sourceClosure, packageIndex }, { knownPackages }] = await Promise.all(
       [import("@hey-proxie/toolchain/lib/walk-scope-discovery"), import("@hey-proxie/toolchain/lib/ci-changed")]);
-    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT), { scope: "@agent-org", names: ["agent-org", "agent-org-ui"] });
+    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT), { scope: "@atomaut", names: ["atomaut", "atomaut-ui"] });
     const own = new Set([...sourceClosure(testPath, REPO_ROOT, packages)]
       .map((absolute) => relative(REPO_ROOT, absolute)));
     for (const path of runnerOwnedPaths(testPath)) own.add(path);

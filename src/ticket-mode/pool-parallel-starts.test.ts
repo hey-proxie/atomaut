@@ -30,7 +30,7 @@ const sha = (digit: string): string => digit.repeat(SHA_LENGTH);
 const turns = async (count = PASS_TURNS): Promise<void> => { for (let turn = 0; turn < count; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 /** A plan whose `## Paths` names `files`, as a batch's planner attaches it. */
-const planOf = (files: readonly string[]): string => `# Plan\n\n## Paths\n\n${files.map((file) => `- \`agent-org:${file}\``).join("\n")}\n`;
+const planOf = (files: readonly string[]): string => `# Plan\n\n## Paths\n\n${files.map((file) => `- \`atomaut:${file}\``).join("\n")}\n`;
 
 /**
  * A pool of four slots, one of them held by A11-499's run, over a tracker that holds a batch its planner has just settled: each ticket of `plans` queued again with its plan attached (its `## Paths` naming the files

@@ -1,7 +1,7 @@
 // no-token: none -- the plugin posts nothing: the registry reads its manifest, `create` builds the publisher over core's publish protocol, and its doctor rows and onboard step read settings
 //
 // THE PLUGIN AS CORE USES IT (A11-161): the registry finds it from its manifest, `create` builds the publisher with the block's run, connectors, model and effort, and its doctor rows and onboard step say what a
-// person must set, each with the exact `agent-org plugin config slack` command that sets it.
+// person must set, each with the exact `atomaut plugin config slack` command that sets it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -66,7 +66,7 @@ test("doctor: a run that does not name {prs} and {dir} fails its row, with the c
 function assertRunRowFails(run: string | undefined): void {
   const [row] = doctorChecks({ ...SETTINGS, run }, deps);
   assert.equal(row.ok, false, String(run));
-  assert.match(row.fix ?? "", /^agent-org plugin config slack run='.*\{prs\} and \{dir\}.*'$/, String(run));
+  assert.match(row.fix ?? "", /^atomaut plugin config slack run='.*\{prs\} and \{dir\}.*'$/, String(run));
 }
 
 test("doctor: no connectors, or one that is not anchored at ^mcp__ or does not compile, fails its row, with the command that sets them", () => {
@@ -78,7 +78,7 @@ test("doctor: no connectors, or one that is not anchored at ^mcp__ or does not c
 function assertConnectorsRowFails(connectors: unknown): void {
   const row = doctorChecks({ ...SETTINGS, connectors }, deps)[1];
   assert.equal(row.ok, false, JSON.stringify(connectors));
-  assert.match(row.fix ?? "", /^agent-org plugin config slack connectors='\["\^mcp__<server>__<send tool>"\]'$/);
+  assert.match(row.fix ?? "", /^atomaut plugin config slack connectors='\["\^mcp__<server>__<send tool>"\]'$/);
 }
 
 test("onboard: a publish block with a run and connectors asks nothing, and says nothing", async () => {
@@ -100,7 +100,7 @@ test("onboard: answers that are still no run or no connectors answer not ok with
   const answer = await step.run({}, stepDeps(["no placeholders", "^mcp__chat__send"], { interactive: true, answered: false }));
   assert.equal(answer.ok, false);
   assert.equal(answer.settings, undefined);
-  assert.match(answer.detail, /run `agent-org plugin config slack run='.*' connectors='.*'`/);
+  assert.match(answer.detail, /run `atomaut plugin config slack run='.*' connectors='.*'`/);
 });
 
 test("onboard: without a terminal, or when a profile answered, it asks nothing and answers not ok with the command that sets run and connectors (A11-145: a Slack publisher is the profile's by hand)", async () => {
@@ -112,7 +112,7 @@ async function assertNotAsked(flags: { interactive: boolean; answered: boolean }
   const given = stepDeps([], flags);
   const answer = await step.run({ run: SETTINGS.run }, given);
   assert.equal(answer.ok, false, JSON.stringify(flags));
-  assert.match(answer.detail, /^the Slack publisher has no run or no connectors: run `agent-org plugin config slack run=.* connectors=.*`$/);
+  assert.match(answer.detail, /^the Slack publisher has no run or no connectors: run `atomaut plugin config slack run=.* connectors=.*`$/);
   assert.deepEqual(given.asked, [], JSON.stringify(flags));
 }
 

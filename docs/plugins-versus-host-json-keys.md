@@ -32,7 +32,7 @@ The pre-PR gate matches a `Skill` call by its exact name (`hook.ts:385-388`) and
 
 **2.4 Prose read by code.** `src/install/doctor.ts` matches the writer's instruction text. `writerCheck` (`doctor.ts:180-193`) looks for a mode word in `tickets.writer.run` (`:173`, `quick` or `grill`) and for the word "draft" (`:192`). It also checks that `tickets.connectors` lets a worker read a Linear ticket (`:170`, `:183`). The writer skill's behaviour is matched by its text.
 
-**2.5 No plugin check in `agent-org doctor`.** `grep -n plugin src/install/doctor.ts` finds nothing.
+**2.5 No plugin check in `atomaut doctor`.** `grep -n plugin src/install/doctor.ts` finds nothing.
 
 **2.6 Names drift inside the plugin.** `plugins/a11ign/skills/create-ticket/SKILL.md:102` tells the reader to invoke `nbl-ui:domain-modeling` and `nbl-ui:grilling`. The plugin ships `a11ign:domain-modeling` and `a11ign:grilling`, and Claude Code namespaces every component under the plugin's name. The same `nbl-ui:` names appear in `workflow-visual-review/SKILL.md:3,69,92,102`, `tool-playwright-cli/SKILL.md:3,10` and `tool-screenshot/SKILL.md:25`. The plugin's description says it was copied from nbl-ui 0.21.0. A machine that also installs nbl-ui would satisfy these names, and nothing checks whether it does.
 
@@ -201,7 +201,7 @@ The run start calls the same function, so the page and `clearRunDir` cannot disa
 ## 8. Addendum (A11-144): the tracker and the code host are built in
 
 > **Superseded by A11-157 (2026-10-21).** The chairman's decisions there replace the one this section records: every external concern, the tracker and the code host included, is an
-> **agent-org plugin**, a code module behind a versioned contract that is installed, enabled, disabled, uninstalled and configured (`agent-org plugin`, A11-158). The question A11-143's
+> **agent-org plugin**, a code module behind a versioned contract that is installed, enabled, disabled, uninstalled and configured (`atomaut plugin`, A11-158). The question A11-143's
 > Decision 1 answered ("a plugin, as the conventions plugin is, or a provider built in?") confused two things: a *Claude plugin* (what `tickets.plugins` lists and what this record is
 > about) and an *agent-org plugin* (code the tool runs). The tracker and the code host are agent-org plugins; the conventions plugin stays a Claude plugin, and the "go, narrowly" of
 > section 7 for it stands. The text below is kept as the record of what A11-144 decided at the time.

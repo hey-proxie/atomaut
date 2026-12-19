@@ -34,7 +34,7 @@ export const SILENT_RETRY_MS = 30_000;
 /** Why a granted helper may hear zeros, and the fix: it records from the system's default input, which `inputDevice` does not change. */
 export const HELPER_NO_SOUND = "that input sends no sound (a Continuity iPhone microphone does): the helper records from the system's default input, so choose the Mac's own in System Settings › Sound › Input";
 
-export const NO_SOUND_DEVICE = "that device sends no sound (a Continuity iPhone microphone does): set inputDevice to the Mac's own, `agent-org plugin config voice inputDevice=default`";
+export const NO_SOUND_DEVICE = "that device sends no sound (a Continuity iPhone microphone does): set inputDevice to the Mac's own, `atomaut plugin config voice inputDevice=default`";
 /** A long rest is slept in pieces of this length, so that a stop does not wait on the whole of it: a timer outlives the signal, and launchd kills a process that is slow to end. */
 const REST_PIECE_MS = 1000;
 

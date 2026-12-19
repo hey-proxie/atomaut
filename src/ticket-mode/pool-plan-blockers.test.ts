@@ -23,7 +23,7 @@ const PLANNED = "NBF-1";
 const BLOCKER = "NBF-2";
 const START = Date.now() + 3_600_000;
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
-const plan = (middle: string) => `# Step 2 waits on ${BLOCKER}\n\n${middle}## Paths\n\n- \`agent-org:src/fit.ts\`\n`;
+const plan = (middle: string) => `# Step 2 waits on ${BLOCKER}\n\n${middle}## Paths\n\n- \`atomaut:src/fit.ts\`\n`;
 const BLOCKED_BY = `## Blocked by\n\nBlocked-by: ${BLOCKER}\nstep 2 needs ${BLOCKER}'s step 3\n\n`;
 
 /** A pool of one slot over a tracker that holds NBF-1, which is being planned, and NBF-2, which is queued behind it; the planner has left `text` as NBF-1's plan, and the next tick attaches it. */

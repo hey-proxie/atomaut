@@ -39,9 +39,9 @@ test("HEY-179: the update that moves current runs current's unit migration", () 
 });
 
 test("HEY-179: the warnings of a unit migration that succeeded are still said", () => {
-  const { lines, warned } = through(ok("rewrote x\n", "agent-org update: io.github.agent-org.auto-update is the job running this update\n"));
+  const { lines, warned } = through(ok("rewrote x\n", "atomaut update: io.github.agent-org.auto-update is the job running this update\n"));
   assert.deepEqual(lines, ["rewrote x"]);
-  assert.deepEqual(warned, ["agent-org update: io.github.agent-org.auto-update is the job running this update"]);
+  assert.deepEqual(warned, ["atomaut update: io.github.agent-org.auto-update is the job running this update"]);
 });
 
 test("HEY-179: a current older than this change migrates in-process", () => {

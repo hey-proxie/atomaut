@@ -10,7 +10,7 @@ import { buttonsOf, checkRowsOf, concernRows, hasChoice, lockReasons, pickOf, pu
 const NOTES: Readonly<Partial<Record<Concern["concern"], ReactNode>>> = {
   reviewer: "Starts the gate's codex reviewer once for each ready pull request head. It has no settings of its own. If reviews are required and this is off, no reviewer starts and the check above fails.",
   codeHost: (
-    <>Pull requests, reviews and checks all go through GitHub, as the identity the host file names. Every other part of agent-org asks this plugin; none calls <code>gh</code> itself.</>
+    <>Pull requests, reviews and checks all go through GitHub, as the identity the host file names. Every other part of atomaut asks this plugin; none calls <code>gh</code> itself.</>
   ),
 };
 
@@ -142,7 +142,7 @@ function ActivePlugin({ concern }: Readonly<{ concern: Concern }>) {
         })}
       </fieldset>
       {switched === null ? null : (
-        <div className="plugin-switched">Switching runs <code>agent-org plugin enable {switched.name}</code> and needs a restart.</div>
+        <div className="plugin-switched">Switching runs <code>atomaut plugin enable {switched.name}</code> and needs a restart.</div>
       )}
     </div>
   );
@@ -164,7 +164,7 @@ function Actions({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugi
         </button>
       ))}
       {reasons.map((reason) => <span key={reason} className="plugin-lock">{reason}</span>)}
-      {keepsSettings ? <span className="plugin-lock">Disabled plugins keep their settings, for <code>agent-org plugin enable {plugin.name}</code>.</span> : null}
+      {keepsSettings ? <span className="plugin-lock">Disabled plugins keep their settings, for <code>atomaut plugin enable {plugin.name}</code>.</span> : null}
     </div>
   );
 }

@@ -140,10 +140,10 @@ test("composeRoute: a score probably at most 3 with subsystems NOT probably yes 
 // --- the state ---
 
 test("routeState: title, Region entries, Acceptance text and Done-when items -- never the body -- and under the byte limit", () => {
-  const row = rowOf({ body: bodyOf({ extra: `${SECRET_BODY_TEXT}\n\n`, region: ["agent-org:src/a.ts", "- `src/b.ts`"], doneWhen: ["1. First.", "- Second."] }) });
+  const row = rowOf({ body: bodyOf({ extra: `${SECRET_BODY_TEXT}\n\n`, region: ["atomaut:src/a.ts", "- `src/b.ts`"], doneWhen: ["1. First.", "- Second."] }) });
   const state = routeState(row);
   assert.deepEqual(Object.keys(state).sort(), ["acceptance", "doneWhen", "region", "title"]);
-  assert.deepEqual(state.region, ["agent-org:src/a.ts", "src/b.ts"]);
+  assert.deepEqual(state.region, ["atomaut:src/a.ts", "src/b.ts"]);
   assert.deepEqual(state.doneWhen, ["First.", "Second."]);
   assert.equal(state.acceptance, "pnpm test");
   assert.ok(!JSON.stringify(state).includes(SECRET_BODY_TEXT));
@@ -503,7 +503,7 @@ test("a11ign/agent-org#756: another tracker's start order is routed too -- read 
   assert.deepEqual(routedIdsOf(dir), ["row-agent-org-756 route sonnet/medium"]);
 });
 
-test("a11ign/agent-org#756: an a11ign row and an agent-org row of the SAME number are two routes and two ledger ids, and neither takes the other's", async () => {
+test("a11ign/agent-org#756: an a11ign row and an atomaut row of the SAME number are two routes and two ledger ids, and neither takes the other's", async () => {
   const dir = tmpDir("engineer-route-collision-");
   const readRow = (row: number, key?: string) => ({ labels: ["ready"], body: key === "agent-org" ? WIDE_BODY : bodyOf(), title: `${key ?? "a11ign"} row ${row}` });
   const orders = [{ causeKey: "engineers/ready-row-unclaimed/659" }, { causeKey: "engineers/ready-row-unclaimed/agent-org#659" }];
@@ -928,10 +928,10 @@ test("fallbackWindow, one case per cut-off: files under LARGE_ROW_FILES keep 200
 });
 
 test("fallbackWindow, one case per repository cut-off: one repository keeps its size, two take 400k, three take 600k, and a bare path is the first repository", () => {
-  assert.equal(sizedBy(["agent-org:src/a.ts", "agent-org:src/b.ts"]), AUTOCOMPACT_WINDOW_TOKENS);
-  assert.equal(sizedBy(["src/a.ts", "agent-org:src/b.ts"]), LARGE_WINDOW_TOKENS);
-  assert.equal(sizedBy(["src/a.ts", "agent-org:src/b.ts", "nvda-worker:src/c.ts"]), LARGEST_WINDOW_TOKENS);
-  assert.equal(regionSize(bodyOf({ region: ["src/a.ts", "agent-org:src/b.ts"] })).repositories, 2);
+  assert.equal(sizedBy(["atomaut:src/a.ts", "atomaut:src/b.ts"]), AUTOCOMPACT_WINDOW_TOKENS);
+  assert.equal(sizedBy(["src/a.ts", "atomaut:src/b.ts"]), LARGE_WINDOW_TOKENS);
+  assert.equal(sizedBy(["src/a.ts", "atomaut:src/b.ts", "nvda-worker:src/c.ts"]), LARGEST_WINDOW_TOKENS);
+  assert.equal(regionSize(bodyOf({ region: ["src/a.ts", "atomaut:src/b.ts"] })).repositories, 2);
 });
 
 test("provider ABSENT: a large Region still gets its window, the route's profile carries it, and the outcome line says how it was sized", async () => {

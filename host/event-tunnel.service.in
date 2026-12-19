@@ -5,7 +5,7 @@
 # declaration THERE, so this text carries neither and cannot disagree with `host.json`.
 #
 # SHIPPED ONLY ON A HOST THAT ASKS FOR IT: listed, installed and checked only when the host's declaration says `"events": { "tunnel": "tailscale-funnel", ... }` (`HOST_OPTIONAL_UNITS`).
-# THE REVERT IS ONE WORD, `"tunnel": "none"`, and `agent-org host:install`: the unit becomes an orphan the install removes, which STOPS it, and `ExecStop` (`down`) takes the path off Funnel.
+# THE REVERT IS ONE WORD, `"tunnel": "none"`, and `atomaut host:install`: the unit becomes an orphan the install removes, which STOPS it, and `ExecStop` (`down`) takes the path off Funnel.
 #
 # A ONESHOT THAT STAYS ACTIVE (`RemainAfterExit`), so `systemctl --user is-active` answers "is the path served". No clock starts it: `enable --now` on the SERVICE is what runs it
 # (`LONG_RUNNING_TEMPLATES`). It is started AFTER the receiver and does not require it: a Funnel path with nothing behind it answers 502, which GitHub records as a failed delivery.

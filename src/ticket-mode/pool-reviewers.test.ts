@@ -71,7 +71,7 @@ test("A11-249: a ticket with no closed work gives a brief with no closedWork key
 });
 
 // A11-257: the plan's decisions reach the reviewer too, from the plan files the run holds, beside the ticket's own and with the escalation list.
-const PLAN = "# Plan\n\n## Approach\n\nDo it.\n\n## Decisions made without a person\n\n- Product: the pill says Held. Reason: the board's word for it.\n\n## Paths\n\n- `agent-org:src/a.ts`\n";
+const PLAN = "# Plan\n\n## Approach\n\nDo it.\n\n## Decisions made without a person\n\n- Product: the pill says Held. Reason: the board's word for it.\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
 
 /** A context whose run holds the pull request, on a machine that names its plan files, with the plan files `plans` (name to text) in the run's `paths` folder. */
 function holdingWithPlan(description: string, plans: Record<string, string>): PoolContext {

@@ -64,7 +64,7 @@ test("a plugin whose module the loader refuses is refused by name, with the load
   await assert.rejects(loadMessagingModule("telegram", { importModule: async () => ({ create: () => ({}) }) }), /the messaging plugin telegram was refused: plugin telegram: index\.ts must export create, doctorChecks and onboardSteps/);
   const unread = buildCatalog({ files: { directories: (path) => (path.endsWith("/plugins") ? ["telegram"] : []),
     text: (path) => (path.endsWith("/telegram/package.json") ? JSON.stringify({ agentOrg: { concern: "messaging", contract: "2.0", description: "A messaging.", entry: "index.ts" } }) : null), isFile: () => true } });
-  await assert.rejects(loadMessagingModule("telegram", { catalog: unread }), /the messaging plugin telegram was refused: plugin telegram implements messaging contract 2\.0; this agent-org reads messaging 1\.x/);
+  await assert.rejects(loadMessagingModule("telegram", { catalog: unread }), /the messaging plugin telegram was refused: plugin telegram implements messaging contract 2\.0; this atomaut reads messaging 1\.x/);
 });
 
 test("messagingProvider builds the provider the plugin gives, reading the token and the chairman's chat id then, and sends through the caller's fetch", async () => {

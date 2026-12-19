@@ -385,10 +385,10 @@ function absentCount(answer: ReturnType<typeof readFlagLedger>): number {
 test("(8) agent-org#1372 POSITIVE CONTROL: a flag whose only owed row is in another declared tracker is not counted, and both owed labels of that tracker are asked (break: read the home rows only -- this case goes red)", () => {
   const ready = otherLedger({ "a11ign/agent-org ready": [named(["ready"], "gate.graphqlPacing: switch it")] });
   assert.ok(!("unknown" in ready.answer), `the read is made: ${JSON.stringify(ready.answer)}`);
-  assert.equal(absentCount(ready.answer), 0, "a ready row in agent-org names the flag");
+  assert.equal(absentCount(ready.answer), 0, "a ready row in atomaut names the flag");
   assert.deepEqual(ready.asked, ["a11ign/agent-org ready", "a11ign/agent-org in-progress"], "the home repository is not asked again; the other tracker is asked for both owed labels");
   const claimed = otherLedger({ "a11ign/agent-org in-progress": [named(["in-progress"], "Pacing switch", "turns gate.graphqlPacing on")] });
-  assert.equal(absentCount(claimed.answer), 0, "an in-progress row in agent-org whose body names the flag");
+  assert.equal(absentCount(claimed.answer), 0, "an in-progress row in atomaut whose body names the flag");
 });
 
 test("(8) agent-org#1372 CONTROL: no owed row anywhere still counts; a row of another tracker in a state not owed its switch does not clear it", () => {

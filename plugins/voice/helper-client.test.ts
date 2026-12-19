@@ -37,7 +37,7 @@ const until = async (condition: () => boolean) => {
 };
 const PCM = Buffer.alloc(4800, 7);
 
-test("where the app and its socket are: the app in a folder an agent-org update does not change, the socket in the state's voice folder", () => {
+test("where the app and its socket are: the app in a folder an atomaut update does not change, the socket in the state's voice folder", () => {
   assert.equal(helperAppAt("/Users/me"), APP);
   assert.equal(helperSocketAt("/state"), "/state/voice/helper.sock");
 });

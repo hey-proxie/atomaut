@@ -2,17 +2,17 @@
 // module: the Slack plugin's doctor checks (A11-161) -- the publish run names {prs} and {dir}, and the connectors it may call are patterns anchored at ^mcp__
 //
 // The host-file reader refuses a run that does not name both placeholders (so the board never starts with one); these rows are what doctor and the Settings page say of the plugin when it is
-// enabled, and each failure names the exact `agent-org plugin config slack …` command that fixes it.
+// enabled, and each failure names the exact `atomaut plugin config slack …` command that fixes it.
 import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
 
 /** The command that sets the publish run, with the placeholders named. */
-export const RUN_FIX = "agent-org plugin config slack run='<the publish run\\'s instruction, naming {prs} and {dir}>'";
+export const RUN_FIX = "atomaut plugin config slack run='<the publish run\\'s instruction, naming {prs} and {dir}>'";
 
 /** The command that sets the connectors the publish run may call. */
-export const CONNECTORS_FIX = "agent-org plugin config slack connectors='[\"^mcp__<server>__<send tool>\"]'";
+export const CONNECTORS_FIX = "atomaut plugin config slack connectors='[\"^mcp__<server>__<send tool>\"]'";
 
 /** Whether the publish run's instruction names both places it is filled in. */
 export const isRun = (run: unknown): run is string => typeof run === "string" && run.includes("{prs}") && run.includes("{dir}");

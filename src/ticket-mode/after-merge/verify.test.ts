@@ -50,21 +50,21 @@ test("A11-302: the verifier's brief carries the check's ticket, its line quoted,
 
 test("HEY-15: the verifier's brief says how to read a ticket's card, and that the read changes nothing", () => {
   const brief = verifierBriefSections(check("A11-179#1", { runner: "agent", line: "The card of an unreviewed run does not read Ready to merge." }), "/d");
-  assert.ok(brief.includes("run `agent-org ticket:card <KEY>`"), "the command");
+  assert.ok(brief.includes("run `atomaut ticket:card <KEY>`"), "the command");
   assert.ok(brief.includes("It is read-only"), "and that it only reads");
 });
 
 test("HEY-17: the verifier's brief says how to ask which UI the board serves, and that the read changes nothing", () => {
   const brief = verifierBriefSections(check("A11-202#1", { runner: "agent", line: "The board's `/` is Atomaut after its auto-update." }), "/d");
-  const paragraph = brief.slice(brief.indexOf("run `agent-org ticket:ui-served`"));
-  assert.ok(brief.includes("run `agent-org ticket:ui-served`"), "the command");
+  const paragraph = brief.slice(brief.indexOf("run `atomaut ticket:ui-served`"));
+  assert.ok(brief.includes("run `atomaut ticket:ui-served`"), "the command");
   assert.ok(paragraph.split("\n\n")[0].includes("It is read-only"), "and that it only reads, in the same paragraph");
 });
 
 test("HEY-22: the verifier's brief says how to ask what a page left open showed through an update, that the read changes nothing, and that no page reported is not passed", () => {
   const brief = verifierBriefSections(check("A11-217#1", { runner: "agent", line: "The next auto-update shows Updating, then Back, on a page left open." }), "/d");
-  const paragraph = brief.slice(brief.indexOf("run `agent-org ticket:page-reports`")).split("\n\n")[0];
-  assert.ok(brief.includes("run `agent-org ticket:page-reports`"), "the command");
+  const paragraph = brief.slice(brief.indexOf("run `atomaut ticket:page-reports`")).split("\n\n")[0];
+  assert.ok(brief.includes("run `atomaut ticket:page-reports`"), "the command");
   assert.ok(paragraph.includes("It is read-only and needs no board key"), "and that it only reads, in the same paragraph");
   assert.ok(paragraph.includes("no page reported the update"), "what it says when none did");
   assert.ok(paragraph.includes("end on `cannot-run-here` with `needs: \"open-board-page\"`, never `passed`"), "which is not verified, and never passed");

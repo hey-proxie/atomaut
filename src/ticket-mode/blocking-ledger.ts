@@ -66,7 +66,7 @@ const ownStack = (): string => {
 const round = (ms: number): number => Math.round(ms * 10) / 10;
 
 /** A ledger of this process's synchronous spawns. `install` it once at start; `worst` reads it. */
-export function createBlockingLedger({ now = () => performance.now(), err = (line) => process.stderr.write(line), name = "agent-org", stack = ownStack, onCall }: LedgerDeps = {}): BlockingLedger {
+export function createBlockingLedger({ now = () => performance.now(), err = (line) => process.stderr.write(line), name = "atomaut", stack = ownStack, onCall }: LedgerDeps = {}): BlockingLedger {
   const sites = new Map<string, { site: string; program: string; count: number; totalMs: number; maxMs: number }>();
   let uninstall: (() => void) | null = null;
 

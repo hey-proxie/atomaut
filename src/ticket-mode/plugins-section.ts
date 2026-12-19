@@ -67,4 +67,4 @@ export const controlsOf = (offered: readonly ControlName[]): readonly ControlNam
 export const outcomeWords = (done: Readonly<{ said: string; inForce: readonly string[] }>): string => [done.said, ...done.inForce].join(". ").replace(/\.\./g, ".");
 
 /** The words over a plugin's secrets: where a field takes one, and that a saved one is never shown again; else the command that sets it. */
-export const SECRET_WORDS = "A secret saved here is stored on the instance's machine and never shown again. Where there is no field, set it with the command below, then run `agent-org doctor`.";
+export const SECRET_WORDS = "A secret saved here is stored on the instance's machine and never shown again. Where there is no field, set it with the command below, then run `atomaut doctor`.";

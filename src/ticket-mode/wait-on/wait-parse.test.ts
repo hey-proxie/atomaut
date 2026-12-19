@@ -87,7 +87,7 @@ test("A11-460: a session item may name the escalation id it needs, trimmed, as a
 });
 
 test("A11-275: a session item is read as the ask it names, trimmed, and an empty, overlong, non-string or until-bearing one is refused by name", () => {
-  const ask = "On the person's Mac run `agent-org update`; a pass prints the new version";
+  const ask = "On the person's Mac run `atomaut update`; a pass prints the new version";
   assert.deepEqual(parseWaits([{ session: `  ${ask}\n` }]), [{ kind: "session", ask }]);
   assert.deepEqual(parseWaits([{ session: ask }, { session: ask }]), [{ kind: "session", ask }], "the same ask twice is one item");
   assert.deepEqual(parseWaits([{ session: "x".repeat(1000) }]), [{ kind: "session", ask: "x".repeat(1000) }], "1,000 characters is the longest");

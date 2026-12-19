@@ -35,7 +35,7 @@ const feedback = (names: readonly string[], over: Partial<PullFeedback> = {}): P
 });
 /** A finished run of `key` with one open pull request at `url`, whose plan's paths are agent-org's `src/ticket-mode/`. */
 const run = (key: string, url: string, over: Partial<Entry> = {}) =>
-  ({ ticket: { key }, paths: ["agent-org:src/ticket-mode/"], phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" }, ...over }) as unknown as Entry;
+  ({ ticket: { key }, paths: ["atomaut:src/ticket-mode/"], phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" }, ...over }) as unknown as Entry;
 /** The fix ticket's own run, finished with its pull request in `state`. */
 const fixRun = (key: string, state: "open" | "merged") => {
   const url = `https://github.com/${REPO}/pull/1900`;

@@ -74,7 +74,7 @@ test("A11-175: partialStepOf reads the step from the body's Partial: line, in an
 
 test("A11-175: a run's current step is the step its partial names, else the one after the last merged, else step 1 of a plan whose sections list paths, else none", () => {
   const merged = [{ step: 1, of: 9, prs: [] }, { step: 2, of: 9, prs: [] }];
-  const stepPaths = { "3": ["agent-org:src/c/"], "4": ["agent-org:src/d/"] };
+  const stepPaths = { "3": ["atomaut:src/c/"], "4": ["atomaut:src/d/"] };
   assert.equal(currentStepOf({ partial: "step 3 of 9: reviews", steps: merged }), 3, "a finished run whose partial pull request is open");
   assert.equal(currentStepOf({ partial: "step 5 of 9", steps: merged }), 5, "the declaration is what the run finished");
   assert.equal(currentStepOf({ steps: merged }), 3, "a run queued or running for the next step");
@@ -83,7 +83,7 @@ test("A11-175: a run's current step is the step its partial names, else the one 
   assert.equal(currentStepOf({}), null, "a run that is no step of a plan");
   assert.equal(currentStepOf({ partial: "the settings page" }), null);
   assert.equal(currentStepOf({ stepPaths: {} }), null);
-  assert.deepEqual([currentStepPaths({ partial: "step 3 of 9", stepPaths }), currentStepPaths({ steps: merged, stepPaths })], [["agent-org:src/c/"], ["agent-org:src/c/"]]);
+  assert.deepEqual([currentStepPaths({ partial: "step 3 of 9", stepPaths }), currentStepPaths({ steps: merged, stepPaths })], [["atomaut:src/c/"], ["atomaut:src/c/"]]);
   assert.equal(currentStepPaths({ partial: "step 5 of 9", stepPaths }), null, "a step whose section lists no paths has none");
   assert.equal(currentStepPaths({ steps: merged }), null, "a run with no recorded step paths has none");
   assert.equal(currentStepPaths({ partial: "step 3 of 9", stepPaths: { "3": [] } }), null, "and an empty list is none");

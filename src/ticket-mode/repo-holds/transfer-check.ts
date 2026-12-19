@@ -2,7 +2,7 @@
 /**
  * Noticing that a clone's repository has moved (HEY-109): the board's own check, made in the background start reads, never a gate on a start.
  *
- * A TRANSFERRED REPOSITORY KEEPS ITS OLD NAME AS A REDIRECT, and a push to the old name is refused. After a11ign/agent-org moved to hey-proxie/atomaut the a11ign board kept starting agent-org tickets, and each did its hours of work and
+ * A TRANSFERRED REPOSITORY KEEPS ITS OLD NAME AS A REDIRECT, and a push to the old name is refused. After a11ign/agent-org moved to hey-proxie/atomaut the a11ign board kept starting atomaut tickets, and each did its hours of work and
  * failed its push. For each clone the board asks the code host what the repository named by the clone's origin is called now (`currentRepositoryName`, which follows the redirect). An answer that differs from the origin's own name
  * (ignoring case) is a transfer: the clone is held (`holds.ts`) with where it went, so a person can move its tickets to the board that owns it. An origin repointed at the new name releases the hold. A host that cannot be asked, or does
  * not answer, changes nothing. It is asked at most once an hour for each clone: a transfer is rare and the call is one REST read. THE ANSWER IS RECORDED, NEVER AWAITED BY A PASS (A11-364): `nextStarts` reads the hold from the queue.

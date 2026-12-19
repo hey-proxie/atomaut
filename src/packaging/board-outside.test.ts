@@ -248,7 +248,7 @@ test("#1574: the tool is the newest STABLE release tag, refuses when there is no
   assert.equal(project.with?.["fetch-depth"], 0, "the merge count reads the whole history");
   const toolCheckout = steps.find((s) => s.with?.path === "tool")!;
   assert.equal(toolCheckout.with?.["fetch-depth"], 0, "the tags");
-  for (const s of steps.filter((s) => (s.run ?? "").includes("agent-org board"))) assert.equal((s as { "working-directory"?: string })["working-directory"], "project", `${s.name}: the tool serves the project it is run in`);
+  for (const s of steps.filter((s) => (s.run ?? "").includes("atomaut board"))) assert.equal((s as { "working-directory"?: string })["working-directory"], "project", `${s.name}: the tool serves the project it is run in`);
 });
 
 test("#1574: the schedule is the pair of crons for each of the three runs, and a dispatch republishes or does nothing", () => {

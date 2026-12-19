@@ -106,7 +106,7 @@ function depthWorld() {
 // WHAT IS ASKED of GitHub (the three REST paths, the page size) and how the pull request's counts are read are the plugin's (`plugins/github/rows/readouts-rows.test.ts`).
 test("readDepthState: the paths, the lines and the Region of every row the pull request closes", () => {
   const { world, gh } = depthWorld();
-  world.foreignRows.set(`${REPO}#42`, fakeRow(world, 42, { body: "## Region\n\n```\nagent-org:.github/workflows/ci.yml\nsrc/x.ts\n```\n\n## Acceptance\n" }));
+  world.foreignRows.set(`${REPO}#42`, fakeRow(world, 42, { body: "## Region\n\n```\natomaut:.github/workflows/ci.yml\nsrc/x.ts\n```\n\n## Acceptance\n" }));
   world.tail.readouts.pulls.set(`${REPO}#5`, { title: "t", body: "Closes #42\nCloses: none -- also", additions: 9, deletions: 3, files: ["docs/a.md", "src/a.test.ts"] });
   const state = readDepthState({ repo: REPO, number: 5 }, gh)!;
   assert.deepEqual(state.paths, ["docs/a.md", "src/a.test.ts"]);
@@ -121,7 +121,7 @@ test("readDepthState: the paths, the lines and the Region of every row the pull 
 test("readDepthState: a row closed in the FULL form is read from the repository it names, which is what every pull request body carries", () => {
   const OTHER = "a11ign/agent-org";
   const { world, gh } = depthWorld();
-  world.foreignRows.set(`${REPO}#4888`, regionRow(world, 4888, "agent-org:src/wake.ts"));
+  world.foreignRows.set(`${REPO}#4888`, regionRow(world, 4888, "atomaut:src/wake.ts"));
   world.foreignRows.set(`${OTHER}#7`, regionRow(world, 7, "src/review-depth.ts"));
   world.tail.readouts.pulls.set(`${OTHER}#9`, { title: "t", body: "Closes a11ign/a11ign#4888\n\nCloses a11ign/agent-org#7\nCloses #7", additions: 1, deletions: 0, files: ["docs/a.md"] });
   const state = readDepthState({ repo: OTHER, number: 9 }, gh)!;

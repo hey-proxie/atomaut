@@ -34,8 +34,8 @@ test("A11-163: a setting only another plugin of the concern declares is not draw
 });
 
 test("A11-163: the empty state says what is missing and the command that adds it", () => {
-  assert.equal(emptyWords({ text: "No tracker enabled: the board cannot run", commands: ["agent-org plugin enable linear"] }), "No tracker enabled: the board cannot run. Run agent-org plugin enable linear.");
-  assert.equal(emptyWords({ text: "None", commands: ["agent-org plugin install slack", "agent-org plugin install atomic"] }), "None. Run agent-org plugin install slack or agent-org plugin install atomic.");
+  assert.equal(emptyWords({ text: "No tracker enabled: the board cannot run", commands: ["atomaut plugin enable linear"] }), "No tracker enabled: the board cannot run. Run atomaut plugin enable linear.");
+  assert.equal(emptyWords({ text: "None", commands: ["atomaut plugin install slack", "atomaut plugin install atomic"] }), "None. Run atomaut plugin install slack or atomaut plugin install atomic.");
 });
 
 test("A11-163: Configure is drawn last, and an action's outcome says what it did and when it is in force", () => {

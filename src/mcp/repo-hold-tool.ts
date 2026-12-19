@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * `agent-org mcp`'s release_repo (HEY-109): clear the board's hold on a repository, so its queued runs may start again.
+ * `atomaut mcp`'s release_repo (HEY-109): clear the board's hold on a repository, so its queued runs may start again.
  *
  * THE BOARD HOLDS A REPOSITORY WHEN WORK IN IT CANNOT BE PUSHED (`ticket-mode/repo-holds/`): a run's push was refused twice, or the clone's origin names a repository GitHub has moved. A passing push check clears the first by itself;
  * this tool is the person's way to clear either by hand, as the card has no button for it. The board's route refuses a hold that would only be set again, a transfer while the clone's origin still names the moved repository, in its own

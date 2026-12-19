@@ -185,7 +185,7 @@ async function fixHostFindings({ dryRun, asked }: Readonly<{ dryRun: boolean; as
 /** `--unattended` is a mode of the install: a run with it and without `--install` is refused. */
 function refuseUnattendedWithoutInstall(): void {
   const args = process.argv.slice(2);
-  if (args.includes("--unattended") && !args.includes("--install")) throw new Error("--unattended is a mode of the install: use `agent-org host:install --unattended`");
+  if (args.includes("--unattended") && !args.includes("--install")) throw new Error("--unattended is a mode of the install: use `atomaut host:install --unattended`");
 }
 
 /** A ticket-only host's whole run: say `why` in the form of the mode, and touch nothing. `--json` wins over the other modes, as it does on any host. */
@@ -195,7 +195,7 @@ function sayTicketOnlyHost(why: string): void {
 }
 
 /** Why a ticket-only host (HEY-101, HEY-150) runs none of the host check and the install: it has no units, host declaration or project for them to read. */
-const TICKET_ONLY_HOST_WHY = "this is a ticket-only host: its services are `agent-org start`'s, and it runs none of the units host:install ships";
+const TICKET_ONLY_HOST_WHY = "this is a ticket-only host: its services are `atomaut start`'s, and it runs none of the units host:install ships";
 
 /** {@link TICKET_ONLY_HOST_WHY} when this host is a ticket-only one, or `null`. */
 function ticketOnlyHostWhy(): string | null {
@@ -734,7 +734,7 @@ const cannotStart = (binary: string): string => `\`${binary}\` is started and ca
 
 /** The finding for a `binary` the install links a node at, naming the `units` that start it. */
 const linkedNodeFinding = (units: string, binary: string): Finding => ({ unit: units, problem: "NODE MISSING",
-  detail: `${cannotStart(binary)} \`agent-org host:install\` links the node it runs under there; something else in that place has to be moved aside first.` });
+  detail: `${cannotStart(binary)} \`atomaut host:install\` links the node it runs under there; something else in that place has to be moved aside first.` });
 
 /** The finding for a `binary` the install does not link, naming the `units` that start it: no run of it repairs this. */
 const unlinkedNodeFinding = (units: string, binary: string): Finding => ({ unit: units, problem: "NODE MISSING", manualFix: true,

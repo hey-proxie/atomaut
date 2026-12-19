@@ -208,7 +208,7 @@ export function adoptedNote(claimed: ClaimedRow): string {
   if (replaces) {
     return `\n\nTHIS WORKTREE IS NOT EMPTY, AND ITS PULL REQUEST WAS CLOSED UNMERGED (#3892). It is \`${from}\`'s, on \`${claimed.branch}\`, which \`origin\` already holds; it has ${dirty} changed `
       + `file(s) and ${unpushed} unpushed commit(s). READ THE ROW FIRST for why the pull request was closed, then \`git log origin/main..HEAD\`: the replacement is this work, `
-      + "brought up to date and opened with `agent-org pr:open` from this workspace. Do not delete or rename the branch.";
+      + "brought up to date and opened with `atomaut pr:open` from this workspace. Do not delete or rename the branch.";
   }
   return `\n\nTHIS WORKTREE IS NOT EMPTY. It is \`${from}\`'s, taken back when that claim stopped moving, and it holds ${dirty} changed `
     + `file(s) and ${unpushed} commit(s) that exist nowhere else. READ \`git status\` AND \`git log origin/main..HEAD\` FIRST and `

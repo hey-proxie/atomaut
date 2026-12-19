@@ -2,7 +2,7 @@
 // @ts-check
 // command: ticket:review-local -- the reviewer reviews a ticket worker's committed diff before its pull request opens, and the verdict is recorded for pr:open (A11-440)
 //
-// `agent-org ticket:review-local [--base <branch>]`, run by a ticket worker in its worktree after its last commit, on a machine with `tickets.localReview: true`. The reviewer is the M2
+// `atomaut ticket:review-local [--base <branch>]`, run by a ticket worker in its worktree after its last commit, on a machine with `tickets.localReview: true`. The reviewer is the M2
 // eval's (`codex exec`, read-only, no network, the `row-review` skill), the ticket is the run's brief, and the diff is `origin/<base>...HEAD` (the default branch when `--base` is not
 // given). It prints the review, ends with the verdict, and exits 0 convinced, 1 not convinced, 2 no verdict. The logic is `local-review.ts`; this file wires its real reads.
 import { execFile } from "node:child_process";
@@ -21,7 +21,7 @@ const BIG_BUFFER = 256 * 1024 * 1024;
 const runAsync = promisify(execFile);
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--base"], { entry: import.meta.url, command: "agent-org ticket:review-local [--base <branch>]" });
+  refuseUnknownFlags(["--base"], { entry: import.meta.url, command: "atomaut ticket:review-local [--base <branch>]" });
   const key = process.env[TICKET_ENV.key] ?? "";
   if (key === "") {
     process.stderr.write(`ticket:review-local: ${TICKET_ENV.key} is unset: run it from a ticket worker's worktree, where the board sets it.\n`);

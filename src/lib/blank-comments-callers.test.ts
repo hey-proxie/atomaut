@@ -18,7 +18,7 @@ test("the tree-wide guard discovery reads the marker's call after a /* in a stri
 });
 
 test("the installed tool's imports are read after a /* in a string", () => {
-  const specifier = "agent-org/src/reached.ts";
+  const specifier = "atomaut/src/reached.ts";
   const root = tree({ "entry.ts": afterGlobString(`import { reached } fr${"om"} "${specifier}";`), [`node_modules/${specifier}`]: "" });
   assert.deepEqual(toolImports(join(root, "entry.ts")), [{ target: join(root, "node_modules", specifier), names: ["reached"] }]);
 });

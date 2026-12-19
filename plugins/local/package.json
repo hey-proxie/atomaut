@@ -51,7 +51,7 @@
         "type": "http or https address naming {workspace} or {pane}",
         "absent": "unset",
         "default": null,
-        "explanation": "Where a run's live terminal opens in a browser, with {workspace}, {pane} and {key} filled in per run. Absent means no terminal link. agent-org onboard writes it when the key is absent, and its terminal service serves it.",
+        "explanation": "Where a run's live terminal opens in a browser, with {workspace}, {pane} and {key} filled in per run. Absent means no terminal link. atomaut onboard writes it when the key is absent, and its terminal service serves it.",
         "breaks": "Any other shape is refused by name, and a grill run has no terminal to open.",
         "edit": {
           "editable": true,

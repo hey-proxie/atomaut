@@ -61,7 +61,7 @@ function doctorOf(host: object) {
     plugins: () => ({ states: { readable: true, plugins: [] }, unreachable: [], rows: [], contracts: [] }), reviewing: { ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => null },
     declaredRepositories: async () => { asked.push("declared repositories"); return [{ key: "agent-org", repo: "a11ign/agent-org" }]; },
     reviewerRefusals: () => [], flakes: () => ({ limit: 3, days: 7, tests: [] }), chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(), now: () => Date.parse("2026-10-18T10:00:00.000Z"),
-    shellCommand: () => ({ kind: "file", said: "/home/me/.local/bin/agent-org", launcher: "/home/me/.local/bin/agent-org", copyRoot: "/home/me/.agent-org/tool/current", defined: { file: "/home/me/.local/bin/agent-org", line: null }, comparison: { kind: "installed" }, noInstall: false }),
+    shellCommand: () => ({ kind: "file", said: "/home/me/.local/bin/atomaut", launcher: "/home/me/.local/bin/atomaut", copyRoot: "/home/me/.agent-org/tool/current", defined: { file: "/home/me/.local/bin/atomaut", line: null }, comparison: { kind: "installed" }, noInstall: false }),
   };
   return { deps, asked };
 }
@@ -98,7 +98,7 @@ function checkoutInstall(host: object) {
   const tool = join(home, ".agent-org", "tool");
   const hostPath = join(home, ".agent-org", "host.json");
   const binDir = join(home, ".local", "bin");
-  const launcher = join(binDir, "agent-org");
+  const launcher = join(binDir, "atomaut");
   mkdirSync(binDir, { recursive: true });
   mkdirSync(join(home, ".agent-org"), { recursive: true });
   writeFileSync(launcher, `#!/bin/sh\nexec node ${OLD_CHECKOUT}/src/bin.ts "$@"\n`, { mode: 0o755 });
@@ -143,9 +143,9 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
   symlinkSync("versions/v0.304.1", join(tool, "current"));
   writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify(host));
-  const shim = join(home, ".local", "bin", "agent-org");
+  const shim = join(home, ".local", "bin", "atomaut");
   const stored = new Map<string, string>([["keychain:agent-org-linear", KEY]]);
-  const shell = { ...realShellDeps({ SHELL: "/bin/zsh" }, home, tool), type: () => (existsSync(shim) ? `agent-org is ${shim}\n` : "agent-org not found\n"), compare: () => ({ kind: "installed" as const }) };
+  const shell = { ...realShellDeps({ SHELL: "/bin/zsh" }, home, tool), type: () => (existsSync(shim) ? `atomaut is ${shim}\n` : "atomaut not found\n"), compare: () => ({ kind: "installed" as const }) };
   const deps: OnboardDeps = {
     env: {}, home, platform: "linux", arch: "x64", interactive: false, ask: async () => "", askHidden: async () => KEY,
     exec: (file, args) => {
@@ -171,7 +171,7 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
   return { shim, wrote: existsSync(shim) && readFileSync(shim, "utf8") === shimTextFor(tool) };
 }
 
-test("HEY-151: onboard writes the agent-org shim for a ticket-only host, and refuses a host with projects and no `primary` by name, writing none", async () => {
+test("HEY-151: onboard writes the atomaut shim for a ticket-only host, and refuses a host with projects and no `primary` by name, writing none", async () => {
   assert.equal((await onboardedWith({ tickets: {} })).wrote, true, "the host file onboard writes holds `tickets`, so a ticket-only host gets the shim");
   await assert.rejects(onboardedWith({ tickets: {}, projects: [{ id: "p" }] }), /declares projects and no `primary`/);
 });

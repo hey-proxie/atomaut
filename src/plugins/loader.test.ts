@@ -15,7 +15,7 @@ const ROOT = "/checkout";
 const DEPS: PluginDeps = fakePluginDeps();
 
 /** A checkout holding bundled plugins by directory name, each of the concern named, every entry present. */
-/** The contract major this agent-org reads of a concern, for a plugin whose test names no version of its own: the code host and the reviewer moved to 3.0 and 2.0 (A11-379). */
+/** The contract major this atomaut reads of a concern, for a plugin whose test names no version of its own: the code host and the reviewer moved to 3.0 and 2.0 (A11-379). */
 const READ_VERSION: Readonly<Record<string, string>> = { codeHost: "3.0", reviewer: "2.0" };
 
 /** The catalog of a checkout with no pins, so a bundled plugin may be enabled; and the imports a loader makes, recorded. */
@@ -83,7 +83,7 @@ test("the loader refuses an unsupported contract major by name, and imports noth
   const { urls, importModule } = recorder({ [urlOf("my-tracker")]: moduleOf() });
   const result = await loadEnabled(providers, unread, DEPS, importModule);
   assert.deepEqual(urls, []);
-  assert.deepEqual(result.refusals, [{ plugin: "my-tracker", concern: "tracker", why: "plugin my-tracker implements tracker contract 2.0; this agent-org reads tracker 1.x: update agent-org, or use a plugin of a major it reads", final: true }]);
+  assert.deepEqual(result.refusals, [{ plugin: "my-tracker", concern: "tracker", why: "plugin my-tracker implements tracker contract 2.0; this atomaut reads tracker 1.x: update atomaut, or use a plugin of a major it reads", final: true }]);
 });
 
 test("a plugin whose entry lacks create, doctorChecks or onboardSteps is refused by name, and the others still load", async () => {

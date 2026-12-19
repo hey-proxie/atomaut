@@ -2,7 +2,7 @@
  * The pull requests of a repository that are in a stack and were settled, as the board reads them to tell a stacked merge a bot made from one a person made (contract 4.11, HEY-23).
  *
  * THE SOURCE IS A PULL REQUEST'S ISSUE TIMELINE (`repos/<repo>/issues/<n>/timeline`), because only it says both that the pull request was in a stack (an `added_to_stack` event) and who queued it (each event's `actor.login` and
- * `actor.type`, `Bot` or `User`). Measured on 2026-12-15 on #1872 of a11ign/agent-org: `added_to_stack` by a bot, then `added_to_merge_queue` by a person, then `merged` by the same person. The list of pull requests does not carry `stack`
+ * `actor.type`, `Bot` or `User`). Measured on 2026-12-15 on #1872 of a11ign/atomaut: `added_to_stack` by a bot, then `added_to_merge_queue` by a person, then `merged` by the same person. The list of pull requests does not carry `stack`
  * (measured absent on `pulls?state=closed`), and the single read of one costs a call each, as the timeline does.
  *
  * A SETTLE IS THE EARLIEST OF THE PULL REQUEST'S `added_to_merge_queue`, `auto_merge_enabled` AND `merged` EVENTS, so a person who queued a pull request that GitHub's queue later merged (the `merged` event carries the queuer) is the settler,

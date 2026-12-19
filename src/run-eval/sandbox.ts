@@ -7,8 +7,8 @@
 //   has `GIT_ALLOW_PROTOCOL=file`, so a push or fetch to any URL that is not a local path is refused by git before it connects.
 // - THE CODE HOST: `gh` is a stand-in first on `PATH` that records `pr create` (its title and body) in the eval's record and answers with an `eval.invalid` URL, and refuses every
 //   other call. The worker's environment has no token and an empty `GH_CONFIG_DIR`, and the settings deny the host's own `gh` wrapper by its path.
-// - THE TRACKER: the worker is started with no MCP server (`--strict-mcp-config`, and claude.ai's connectors off), and `agent-org` is a stand-in that refuses, as is the host's
-//   own launcher by its path. Every `AGENT_ORG_*` variable is dropped and `AGENT_ORG_HOST` names a file that does not exist, so agent-org code the worker or its tests run (the
+// - THE TRACKER: the worker is started with no MCP server (`--strict-mcp-config`, and claude.ai's connectors off), and `atomaut` is a stand-in that refuses, as is the host's
+//   own launcher by its path. Every `AGENT_ORG_*` variable is dropped and `AGENT_ORG_HOST` names a file that does not exist, so atomaut code the worker or its tests run (the
 //   clone's own `src/bin.ts`) refuses for want of a host file instead of falling back to `~/.agent-org/host.json` and the tracker key it names.
 // - THE BRIEF'S OWN COMMANDS: the worktree and pull-request commands the brief names are stand-ins that make a worktree of the local clone and record the pull request, and the pre-PR
 //   review's (A11-440) runs `ticket:review-local`'s logic against the eval's ticket folder (`local-review.ts`), whose reviewer is the eval's own, read-only.
@@ -24,7 +24,7 @@ export const PULL_BODY_FILE = "pull-request.md";
 export const EVAL_PULL_URL = "https://eval.invalid/pull/1";
 
 /** The stand-ins' names: the brief's worktree and pull-request commands, and the programs that would reach a code host, the tracker or the board's network. */
-export const STAND_INS = Object.freeze({ worktree: "eval-worktree", prOpen: "eval-pr-open", reviewLocal: "eval-review-local", gh: "gh", agentOrg: "agent-org", tailscale: "tailscale" });
+export const STAND_INS = Object.freeze({ worktree: "eval-worktree", prOpen: "eval-pr-open", reviewLocal: "eval-review-local", gh: "gh", agentOrg: "atomaut", tailscale: "tailscale" });
 
 /** `text` as one single-quoted shell word. PURE. */
 export const shellWord = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`;

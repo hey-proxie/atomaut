@@ -152,7 +152,7 @@ export const FIXTURE_PREFIXES = [
   "verify-stamp-test-", "pr-review-verdict-", "host-units-", "ingest-state-", "closes-check-", "trace-weekly-", "prune-tmp-fixture-",
   "org-retro-", "watch-cli-", "gh-wrapper-render-", "gh-calls-", "trace-publish-", "close-rows-full-form-", "removal-log-",
   "review-removal-log-", "dora-resumes-",
-  // agent-org: `src/packaging/installed-layout.test.ts`, `src/engineer-route.test.ts`, `src/triage-route.test.ts`, `src/outside-nightly.test.ts`
+  // atomaut: `src/packaging/installed-layout.test.ts`, `src/engineer-route.test.ts`, `src/triage-route.test.ts`, `src/outside-nightly.test.ts`
   // (which makes `outside-nightly-${name}-`, and the two names on this host are `project` and `stub`)
   "installed-layout-", "engineer-route-", "triage-route-", "outside-nightly-project-", "outside-nightly-stub-",
   // control: `src/control-owned/patch-playbook.test.ts`, `src/control-host-install-checkout.test.ts`

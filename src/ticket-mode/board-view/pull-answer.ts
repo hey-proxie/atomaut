@@ -14,7 +14,7 @@ export type PullAnswer = "approved" | "answered" | "cleared";
 /**
  * Whether the pull requests of a finished `needs-human` run answer its question (A11-153), from the heads the pool read: `approved` when every open pull
  * request is approved at its current head, otherwise `answered` when any open pull request's head is not the one the run ended at, and null otherwise. The
- * heads are compared, not commit dates: agent-org's own merge of a blocker's branch moves the outcome head with it, and is no answer. A run whose outcome
+ * heads are compared, not commit dates: atomaut's own merge of a blocker's branch moves the outcome head with it, and is no answer. A run whose outcome
  * file could not be read (`unreadable`) is about that file, which a push to a pull request does not answer, and a run with no open pull request has
  * nothing to read. A pull request whose head or outcome head is not read yet answers nothing. PURE.
  */

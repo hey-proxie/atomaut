@@ -4,7 +4,7 @@ import { attentionShown } from "./AttentionBadge.tsx";
 import { card, head, pageOn } from "./plugins-harness.tsx";
 import { CHECKING_MS } from "./PluginsRead.tsx";
 
-const FAILING = { linear: [failing("token", "no token", "run agent-org doctor")] };
+const FAILING = { linear: [failing("token", "no token", "run atomaut doctor")] };
 const plugged = (fetchWith: { paths: string[] }) => fetchWith.paths.filter((path) => path.endsWith("/api/plugins"));
 
 describe("the age of the checks the page draws (A11-270)", () => {

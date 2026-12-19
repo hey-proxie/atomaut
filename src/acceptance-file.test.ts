@@ -233,10 +233,10 @@ test("HEY-2: a board capture committed under .acceptance/captures/ is not a seco
 });
 
 test("the reader is importable through the declared public interface, and not only through src/", async () => {
-  const specifier = "agent-org/acceptance-file";
+  const specifier = "atomaut/acceptance-file";
   const viaInterface = await import(specifier);
   assert.equal(typeof viaInterface.resolveAcceptanceSource, "function");
-  const viaCommands = await import("agent-org/acceptance-commands");
+  const viaCommands = await import("atomaut/acceptance-commands");
   assert.equal(typeof viaCommands.acceptanceSourceOfThisPullRequest, "function");
 });
 

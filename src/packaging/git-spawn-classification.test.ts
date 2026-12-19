@@ -249,7 +249,7 @@ const CAN_SPAWN = /from\s+["']node:child_process["']|require\(\s*["']node:child_
  * #1185: THE PER-SPAWN CHECK IS `local/git-spawn-scrubbed` IN a11ign, NOT IN THIS REPO. WHAT STAYS HERE, AND WHY.
  *
  * a11ign's rule asks, of each `execFileSync("git", …)`, whether its file imports AND calls a canonical helper,
- * and reports **at the spawn's line** on every lint run. agent-org has no such rule (ADR 0045 keeps the repos
+ * and reports **at the spawn's line** on every lint run. atomaut has no such rule (ADR 0045 keeps the repos
  * apart), so the per-spawn check here is the tests below, and the sweep runs once in the PR suite.
  *
  * **Two things it cannot do, and they are why this file is not deleted:**
@@ -453,7 +453,7 @@ test("the spawn census sees the unresolved commands -- vacuity guard for the cla
   const unresolved = trackedSourceFiles()
     .flatMap((f) => spawnCommands(stripComments(f.text)))
     .filter((command) => command.verdict === "unresolved");
-  // MEASURED on this change (agent-org src/, the walk this guard reads): 97 unresolved spawn commands, including the exempted ones. A lower
+  // MEASURED on this change (atomaut src/, the walk this guard reads): 97 unresolved spawn commands, including the exempted ones. A lower
   // bound, not a pin: a classifier that matches nothing drops to zero, and this is what fails it.
   assert.ok(unresolved.length >= 90, `only ${unresolved.length} unresolved spawn command(s) -- the classifier is probably matching nothing`);
 });

@@ -1,5 +1,5 @@
 {
-  "name": "agent-org",
+  "name": "atomaut",
   "version": "0.2.0",
   "type": "module",
   "license": "Apache-2.0",
@@ -9,9 +9,9 @@
     "url": "git+https://github.com/hey-proxie/atomaut.git"
   },
   "bin": {
-    "agent-org": "src/bin.ts"
+    "atomaut": "src/bin.ts"
   },
-  "agentOrg": {
+  "atomaut": {
     "shipsUiBuild": true
   },
   "exports": {

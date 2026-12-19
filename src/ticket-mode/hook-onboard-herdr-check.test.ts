@@ -10,7 +10,7 @@ const RUNS = [{ name: "a worker", options: {} }, { name: "a verifier run", optio
 
 test("HEY-19: `onboard:herdr-check <dir>` is let through", () => {
   for (const { name, options } of RUNS) {
-    for (const command of ["agent-org onboard:herdr-check /tmp/x/out", "~/.agent-org/tool/current/bin/agent-org onboard:herdr-check out"]) {
+    for (const command of ["atomaut onboard:herdr-check /tmp/x/out", "~/.agent-org/tool/current/bin/agent-org onboard:herdr-check out"]) {
       assert.equal(toolVerdict("Bash", { command }, options).code, 0, `${name}: ${command}`);
     }
   }

@@ -66,7 +66,7 @@ export const LISTEN_FAILED = 3;
 export type ToRequests = Readonly<{ kind: "snapshot"; snapshot: BoardSnapshot }> | Readonly<{ kind: "answer"; id: number; status: number; value: unknown; known: KnownCopies }> | Readonly<{ kind: "stop" }>;
 
 /** What a request thread's `workerData` says it is, so the module starts serving only in the worker `serve()` made. */
-export const REQUEST_THREAD = "agent-org request thread";
+export const REQUEST_THREAD = "atomaut request thread";
 
 /**
  * What the request thread starts with: the settings, the key, the files the reads open, the first snapshot, this instance's claimant, and the facts the Plugins and Settings reads

@@ -1,5 +1,5 @@
 // @ts-check
-// module: a plugin's declared agent-org contract, read from its install, and the rows that say where it and the host's keys disagree
+// module: a plugin's declared atomaut contract, read from its install, and the rows that say where it and the host's keys disagree
 //
 // THE CONTRACT IS DATA AND THE CHECK IS PURE. `readPluginContract` reads the `metadata.agentOrg` object of a plugin's `.claude-plugin/plugin.json` and
 // nothing else. `contractRows` compares it with the host's keys and returns one row per mismatch, each naming its fix in one sentence. Neither reads
@@ -14,10 +14,10 @@ import { liveToolVersion } from "../lib/tool-version.ts";
 import type { TicketSettings } from "./settings.ts";
 import { CONTRACT_VERSION, majorOf, readsMajor } from "../plugins/version.ts";
 
-/** The contract majors this agent-org reads. A plugin declaring any other major gets one row, and nothing else is checked. */
+/** The contract majors this atomaut reads. A plugin declaring any other major gets one row, and nothing else is checked. */
 export const READ_CONTRACT_MAJORS: readonly number[] = [1];
 
-/** Whether this agent-org reads `contract`, by its major. A contract it does not read is checked for nothing but its major. */
+/** Whether this atomaut reads `contract`, by its major. A contract it does not read is checked for nothing but its major. */
 export const readsContract = (contract: Contract): boolean => readsMajor(READ_CONTRACT_MAJORS, contract.contract);
 
 /** The extension points a contract may provide a skill for, each with the host key that names its skill. */
@@ -27,7 +27,7 @@ export type Point = "planner" | "writer" | "prReview";
 export type Contract = Readonly<{
   /** `<major>.<minor>`. */
   contract: string;
-  /** A version range of agent-org, bounded above, such as `>=0.258.0 <1.0.0`. */
+  /** A version range of atomaut, bounded above, such as `>=0.258.0 <1.0.0`. */
   agentOrg: string;
   provides: Readonly<Partial<Record<Point, Readonly<{ skill: string; planFile?: string }>>>>;
   needs: Readonly<{ connectors: readonly string[]; commands: readonly string[] }>;
@@ -77,7 +77,7 @@ export const onPathDefault = (command: string): boolean => {
   }
 };
 
-/** The release this agent-org is running, as `X.Y.Z`, or null when HEAD is no release or the version cannot be read. Never throws. */
+/** The release this atomaut is running, as `X.Y.Z`, or null when HEAD is no release or the version cannot be read. Never throws. */
 export const agentOrgVersionDefault = (): string | null => {
   try {
     return liveToolVersion()?.replace(/^v/, "") ?? null;
@@ -162,9 +162,9 @@ export function contractRows({ entry, name, contract, host, agentOrgVersion = ag
 }>): ContractRow[] {
   const major = majorOf(contract.contract);
   const row = (kind: RowKind, why: string): ContractRow => ({ plugin: entry, kind, why });
-  if (!READ_CONTRACT_MAJORS.includes(major)) return [row("contract-major", `${entry} declares contract ${contract.contract}, a major this agent-org does not read: update agent-org, or the plugin to a major agent-org reads.`)];
+  if (!READ_CONTRACT_MAJORS.includes(major)) return [row("contract-major", `${entry} declares contract ${contract.contract}, a major this atomaut does not read: update atomaut, or the plugin to a major atomaut reads.`)];
   const version = agentOrgVersion();
-  const rangeRows = version === null || satisfies(version, contract.agentOrg) ? [] : [row("agent-org-range", `This agent-org is ${version}, outside the ${contract.agentOrg} that ${entry} works with: update agent-org, or the plugin.`)];
+  const rangeRows = version === null || satisfies(version, contract.agentOrg) ? [] : [row("agent-org-range", `This atomaut is ${version}, outside the ${contract.agentOrg} that ${entry} works with: update agent-org, or the plugin.`)];
   const connectorRows = contract.needs.connectors.filter((pattern) => !host.connectors.includes(pattern))
     .map((pattern) => row("connector-need", `${entry} needs the connector tools matched by ${pattern}, which tickets.connectors does not allow: add the pattern to tickets.connectors.`));
   const commandRows = contract.needs.commands.filter((command) => !onPath(command)).map((command) => row("command-need", `${entry} needs ${command} on the path, and it is not there: install it.`));

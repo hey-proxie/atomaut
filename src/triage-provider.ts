@@ -1,4 +1,4 @@
-// #4384: THE TRIAGE SEAM. Jev (TypeSafe's System One model) is an OPTIONAL reader of a wake order: agent-org is a project-agnostic tool (ADR 0040), and a host
+// #4384: THE TRIAGE SEAM. Jev (TypeSafe's System One model) is an OPTIONAL reader of a wake order: atomaut is a project-agnostic tool (ADR 0040), and a host
 // that does not want a third-party model reading its orders declares `triage: { provider: "none" }` or no `triage` at all, and gets today's behaviour exactly.
 //
 // THIS MODULE ROUTES NOTHING. `triageOrder` returns `{ route, via, reason }` as DATA for the wake path to use (row B); nothing here edits, sends or labels, and Jev
@@ -179,7 +179,7 @@ function keyFor(keyPath: string, { readKey, diagnostic, state }: Required<Pick<T
     return key;
   };
   // The error is NOT carried into the line: a read error names the path, and the line is the only thing this module says about the key.
-  return state.keyOnce(read, () => diagnostic(`agent-org: ${TRIAGE_UNAVAILABLE}: the triage key could not be read, so every order wakes as it did before triage`));
+  return state.keyOnce(read, () => diagnostic(`atomaut: ${TRIAGE_UNAVAILABLE}: the triage key could not be read, so every order wakes as it did before triage`));
 }
 
 /** The answer to every question as the string it was, or its fallback: `decide` always returns a value per question. */

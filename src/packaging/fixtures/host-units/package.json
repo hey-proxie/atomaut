@@ -2,7 +2,7 @@
   "name": "fixture-project",
   "private": true,
   "scripts": {
-    "worktrees:prune": "agent-org worktrees:prune",
+    "worktrees:prune": "atomaut worktrees:prune",
     "corpus:release-nightly": "node scripts/release-nightly.ts",
     "corpus:release": "node scripts/release.ts"
   }

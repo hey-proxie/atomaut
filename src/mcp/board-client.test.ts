@@ -41,12 +41,12 @@ test("HEY-5: a write is given up after the time it names, as a read is", async (
 
 test("a board that is not running is unreachable, with its address and what to check", async () => {
   await assert.rejects(boardClientOf(1, KEY).read("/api/queue"), (error: unknown) =>
-    error instanceof BoardUnreachable && /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is agent-org ticket:serve running\?$/.test(error.message));
+    error instanceof BoardUnreachable && /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:serve running\?$/.test(error.message));
 });
 
 test("A11-480: a page client that is not answering names the page and the command that runs it, not the board's", async () => {
   await assert.rejects(boardClientOf(1, KEY, { service: PAGE_SERVICE }).send("/api/pair-code", {}), (error: unknown) =>
-    error instanceof BoardUnreachable && /^the board's page at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is agent-org ticket:ui running\?$/.test(error.message));
+    error instanceof BoardUnreachable && /^the board's page at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:ui running\?$/.test(error.message));
 });
 
 test("capText cuts on a character boundary and says what it cut; fitLines keeps the newest lines when asked", () => {

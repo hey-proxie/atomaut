@@ -19,7 +19,7 @@ const PULL = "https://github.com/a11ign/agent-org/pull/2090";
 const queueOf = (...entries: object[]) => ({ ...emptyQueue(2), entries: entries as unknown as Entry[] });
 const only = (entries: object[]): WaitCase[] => unroutedWaits(queueOf(...entries), []);
 /** A queued ticket that has waited 35 min on the files of A11-14, which holds `src/a.ts`. */
-const waiterOnA11_14 = { ticket: { key: "A11-13" }, phase: "queued", paths: ["agent-org:src/a.ts"], waitSince: { on: "A11-14", since: NOW - 35 * MIN } };
+const waiterOnA11_14 = { ticket: { key: "A11-13" }, phase: "queued", paths: ["atomaut:src/a.ts"], waitSince: { on: "A11-14", since: NOW - 35 * MIN } };
 
 test("A11-461: the signal has one name, `unrouted-human-wait`, and fires after more than thirty minutes", () => {
   assert.equal(UNROUTED_WAIT_SIGNAL, "unrouted-human-wait");
@@ -106,7 +106,7 @@ test("A11-461: an approved pull request that is armed and about to be queued is 
 });
 
 test("A11-461: a queued ticket held for the files of a run that has no pushed branch and cannot move is a wait from when it began; one held by a run that pushed is not", () => {
-  const stuck = { ticket: { key: "A11-14" }, phase: "running", waiting: true, paths: ["agent-org:src/a.ts"] };
+  const stuck = { ticket: { key: "A11-14" }, phase: "running", waiting: true, paths: ["atomaut:src/a.ts"] };
   assert.deepEqual(only([waiterOnA11_14, stuck]).map(({ kind, id, since, why }) => [kind, id, since, why]),
     [["held-by-unpushed-run", "held-by-unpushed-run:A11-13:A11-14", NOW - 35 * MIN, "A11-14's run holds the files and has no pushed branch: A11-14 is Needs you, so it cannot move by itself"]]);
   const pushed = { ...stuck, pushed: { repo: "agent-org", head: "b".repeat(40) } };
@@ -114,8 +114,8 @@ test("A11-461: a queued ticket held for the files of a run that has no pushed br
 });
 
 test("A11-486: a queued ticket held for 35 min by the files of an In progress run with no pushed branch is no wait: the holder's worker owns it", () => {
-  const waiter = { ticket: { key: "A11-484" }, phase: "queued", paths: ["agent-org:src/a.ts"], waitSince: { on: "A11-482", since: NOW - 35 * MIN } };
-  const running = { ticket: { key: "A11-482" }, phase: "running", paths: ["agent-org:src/a.ts"] };
+  const waiter = { ticket: { key: "A11-484" }, phase: "queued", paths: ["atomaut:src/a.ts"], waitSince: { on: "A11-482", since: NOW - 35 * MIN } };
+  const running = { ticket: { key: "A11-482" }, phase: "running", paths: ["atomaut:src/a.ts"] };
   const cases = only([waiter, running]);
   assert.deepEqual(cases, []);
   assert.deepEqual(firingWaits(cases, {}, NOW), [], "the signal does not fire for it");
@@ -123,7 +123,7 @@ test("A11-486: a queued ticket held for 35 min by the files of an In progress ru
 
 test("A11-510: a queued ticket held 35 min by the files of a run with no pushed branch that is Waiting on background work it declared is no wait: the pool wakes its worker", () => {
   // As the board held A11-508, A11-497, A11-498 and A11-501 behind A11-491 on 2026-12-05.
-  const parked = { ticket: { key: "A11-14" }, phase: "running", working: { kind: "working", reason: "comparing test files", waiting: true, waitingOn: "base-vs-branch test comparison", at: NOW - 40 * MIN, until: NOW + 30 * MIN }, paths: ["agent-org:src/a.ts"] };
+  const parked = { ticket: { key: "A11-14" }, phase: "running", working: { kind: "working", reason: "comparing test files", waiting: true, waitingOn: "base-vs-branch test comparison", at: NOW - 40 * MIN, until: NOW + 30 * MIN }, paths: ["atomaut:src/a.ts"] };
   const cases = only([waiterOnA11_14, parked]);
   assert.deepEqual(cases, []);
   assert.deepEqual(firingWaits(cases, {}, NOW), [], "the signal does not fire for it");
@@ -132,8 +132,8 @@ test("A11-510: a queued ticket held 35 min by the files of a run with no pushed 
 test("A11-516: A11-503 queued more than thirty minutes behind the files of A11-501, whose run has no pushed branch and waits on background work it declared, does not fire on a board that runs A11-510's fix", () => {
   // As the board held A11-503 behind A11-501 on 2026-12-05 from 11:04:48 UTC, read at 11:40 with A11-501's wait until 14:30.
   const at = Date.parse("2026-12-05T11:40:00Z");
-  const a11_503 = { ticket: { key: "A11-503" }, phase: "queued", paths: ["agent-org:src/a.ts"], waitSince: { on: "A11-501", since: Date.parse("2026-12-05T11:04:48Z") } };
-  const a11_501 = { ticket: { key: "A11-501" }, phase: "running", paths: ["agent-org:src/a.ts"],
+  const a11_503 = { ticket: { key: "A11-503" }, phase: "queued", paths: ["atomaut:src/a.ts"], waitSince: { on: "A11-501", since: Date.parse("2026-12-05T11:04:48Z") } };
+  const a11_501 = { ticket: { key: "A11-501" }, phase: "running", paths: ["atomaut:src/a.ts"],
     working: { kind: "working", reason: "npm run check:changed is running", waiting: true, waitingOn: "check:changed background shell", at: Date.parse("2026-12-05T11:10:00Z"), until: Date.parse("2026-12-05T14:30:00Z") } };
   const cases = only([a11_503, a11_501]);
   assert.deepEqual(cases, []);
@@ -141,15 +141,15 @@ test("A11-516: A11-503 queued more than thirty minutes behind the files of A11-5
 });
 
 test("A11-510: a queued ticket held 35 min by the files of a run with no pushed branch that is Waiting for its Claude allowance is no wait: it resumes at the reset", () => {
-  const out = { ticket: { key: "A11-14" }, phase: "running", allowance: { text: "You've hit your limit", until: NOW + 60 * MIN, since: NOW - 40 * MIN }, paths: ["agent-org:src/a.ts"] };
+  const out = { ticket: { key: "A11-14" }, phase: "running", allowance: { text: "You've hit your limit", until: NOW + 60 * MIN, since: NOW - 40 * MIN }, paths: ["atomaut:src/a.ts"] };
   assert.deepEqual(firingWaits(only([waiterOnA11_14, out]), {}, NOW), []);
 });
 
 test("A11-510: a queued ticket held 35 min by the files of a run with no pushed branch that is Waiting on another ticket is still a wait, naming that ticket", () => {
-  const behind = { ticket: { key: "A11-14" }, phase: "running", working: { kind: "working", reason: "r", waiting: true, waits: [{ kind: "ticket", key: "A11-9" }] }, paths: ["agent-org:src/a.ts"] };
+  const behind = { ticket: { key: "A11-14" }, phase: "running", working: { kind: "working", reason: "r", waiting: true, waits: [{ kind: "ticket", key: "A11-9" }] }, paths: ["atomaut:src/a.ts"] };
   assert.deepEqual(firingWaits(only([waiterOnA11_14, behind]), {}, NOW).map(({ id, why }) => [id, why]),
     [["held-by-unpushed-run:A11-13:A11-14", "A11-14's run holds the files and has no pushed branch: A11-14 is Waiting on A11-9, so it cannot move by itself"]]);
-  const marked = { ticket: { key: "A11-14" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, pullStates: { [PULL]: "open" }, paths: ["agent-org:src/a.ts"],
+  const marked = { ticket: { key: "A11-14" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, pullStates: { [PULL]: "open" }, paths: ["atomaut:src/a.ts"],
     waitingOnTicket: { key: "A11-9", reason: "its pull request changes the same module", since: NOW - 40 * MIN } };
   assert.deepEqual(firingWaits(only([waiterOnA11_14, marked]), {}, NOW).map(({ why }) => why),
     ["A11-14's run holds the files and has no pushed branch: A11-14 is Waiting on A11-9, so it cannot move by itself"], "and so is one the planner marked as waiting on that ticket");
@@ -157,8 +157,8 @@ test("A11-510: a queued ticket held 35 min by the files of a run with no pushed 
 
 /** A11-493, queued 41 min on the files of A11-508, whose run has no pushed branch and is `holder`, as the board held them on 2026-12-05 from 12:11:44 UTC. */
 function heldBehindA11_508(holder: object): Queue {
-  const waiter = { ticket: { key: "A11-493", url: "https://linear.app/a11ign/issue/A11-493" }, phase: "queued", paths: ["agent-org:src/a.ts"], waitSince: { on: "A11-508", since: NOW - 41 * MIN } };
-  return queueOf(waiter, { ticket: { key: "A11-508", url: "https://linear.app/a11ign/issue/A11-508" }, paths: ["agent-org:src/a.ts"], ...holder });
+  const waiter = { ticket: { key: "A11-493", url: "https://linear.app/a11ign/issue/A11-493" }, phase: "queued", paths: ["atomaut:src/a.ts"], waitSince: { on: "A11-508", since: NOW - 41 * MIN } };
+  return queueOf(waiter, { ticket: { key: "A11-508", url: "https://linear.app/a11ign/issue/A11-508" }, paths: ["atomaut:src/a.ts"], ...holder });
 }
 
 /** A11-508 working on a wait on the person's session that names `escalation` (none when undefined), declared 41 minutes ago with `until` a day ahead. */
@@ -186,7 +186,7 @@ test("A11-521: a queued ticket held 41 min on the files of a run with no pushed 
   assert.deepEqual(firedFor(queue), [], "the holder's stop names `access`: the card routes it");
   assert.deepEqual(holderMove("A11-508", queue.entries), { moves: false, words: "A11-508 is Needs you, so it cannot move by itself" }, "the long-wait list and `doctor` still say the holder cannot move");
   assert.deepEqual([undefined, "frobnicate"].map((escalation) => firedFor(heldBehindA11_508(onNeedsYou(escalation))).includes(HELD)), [true, true], "a stop that names no item, or an id not on the list, still fires");
-  const earlier = { ticket: { key: "A11-508" }, paths: ["agent-org:src/a.ts"], ...onNeedsYou("access") };
+  const earlier = { ticket: { key: "A11-508" }, paths: ["atomaut:src/a.ts"], ...onNeedsYou("access") };
   const behind = heldBehindA11_508({ phase: "running", working: { kind: "working", reason: "r", waiting: true, waits: [{ kind: "ticket", key: "A11-9" }] } });
   assert.deepEqual(firedFor({ ...behind, entries: [behind.entries[0], earlier as unknown as Entry, behind.entries[1]] }), [HELD],
     "an earlier routed stop does not route a current run that waits on another ticket: the run the long-wait list reads is the one that counts");

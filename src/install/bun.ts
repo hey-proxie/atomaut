@@ -4,7 +4,7 @@
 // NO `unzip`, NO `sudo`, NO INSTALL SCRIPT. bun's own installer (`curl https://bun.sh/install | bash`) needs `unzip`, which a minimal Linux image
 // lacks, and the agents host had none on 2026-10-17: bun was put there by hand, from the release zip, extracted with python. So onboard does the
 // same in code: it downloads `bun-<os>-<arch>.zip` from bun's newest GitHub release and reads the one `bun` binary out of it with node's own
-// `zlib`, which every machine that runs agent-org has. The zip is read by its central directory, and an entry whose CRC does not match is refused,
+// `zlib`, which every machine that runs atomaut has. The zip is read by its central directory, and an entry whose CRC does not match is refused,
 // so a truncated download never becomes a `bun` that crashes at its first start.
 //
 // It writes only `~/.bun/bin/bun`, the place bun's installer uses, so a later `bun upgrade` finds it where it expects.

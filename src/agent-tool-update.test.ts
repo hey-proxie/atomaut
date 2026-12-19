@@ -491,6 +491,6 @@ test("host:check's CODEX CLIENT AND DAEMON DISAGREE finding names agent-tool:upd
     run: (_program, args) => (args.join(" ") === "app-server daemon version" ? version : "shell_tool  stable  true\n") });
   const finding = findings.find((f) => f.problem === "CODEX CLIENT AND DAEMON DISAGREE");
   assert.ok(finding, "the existing finding still fires");
-  assert.match(finding.detail, /`agent-org agent-tool:update` is the one owner of a version move/);
+  assert.match(finding.detail, /`atomaut agent-tool:update` is the one owner of a version move/);
   assert.equal(findings.filter((f) => f.problem === "CODEX CLIENT AND DAEMON DISAGREE").length, 1, "one finding, not a second one from this row");
 });
