@@ -5,7 +5,7 @@ import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as 
 import { close, end, restoreWorkingState } from "./pool-settle.ts";
 import { stopWriter, writerOf } from "./queue.ts";
 import { filedOf } from "./pool-board-runs.ts";
-import { forgetRun, messageOf, update, writerPlace } from "./pool-state.ts";
+import { forgetRun, log, messageOf, update, writerPlace } from "./pool-state.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { isBeingPublished, isParked } from "./board-view/pull-status-and-notes.ts";
 import { respond as respondQueued, unpark } from "./queue/queue-transitions.ts";
@@ -13,6 +13,8 @@ import { retryRefusal } from "./queue/queue-retry-refusal.ts";
 import { cloneOnDemand, organisationRepoNamed } from "./pool-org-repos.ts";
 import type { HostRepository } from "../plugins/contracts/code-host.ts";
 import { type PoolContext } from "./pool-context.ts";
+import { attemptAsync } from "../lib/attempt.ts";
+import { syncRepoMoves } from "./repo-holds/moved-signals.ts";
 import { openPullsFound } from "./opened-pulls.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
 
@@ -165,4 +167,11 @@ export async function remove(ctx: PoolContext, key: string): Promise<void> {
     finally { removing.delete(key); }
   }
   update(ctx, (queue) => removeQueued(queue, key, ctx.now()));
+  await listAgain(ctx, key);
+}
+
+/** Write `ctx`'s board's repo-moves list again after `key` left the queue, so its item goes with it and not at the next sweep (HEY-211). A list that cannot be written is said and does not fail the Remove: the run is gone, and the next sweep writes it. */
+async function listAgain(ctx: PoolContext, key: string): Promise<void> {
+  const listed = await attemptAsync(() => syncRepoMoves(ctx));
+  if (!listed.ok) log(`${key}: its run is off the queue, but the list of held runs could not be written again (${messageOf(listed.error)}); the next sweep writes it`);
 }

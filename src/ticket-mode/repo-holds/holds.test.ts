@@ -111,3 +111,9 @@ test("HEY-188: releaseSettledPushHolds keeps a hold whose ticket is open with an
   const doneTransfer = { ...open, entries: open.entries.map((entry) => ({ ...entry, trackerState: "completed" })) };
   assert.deepEqual(Object.keys(releaseSettledPushHolds(doneTransfer).repoHolds ?? {}).sort(), ["b", "c", "d"], "only the hold NBF-1 set is released; a transfer hold is never");
 });
+
+test("HEY-211: heldRepoOf holds a work run of a held repository, and not a planning run of it", () => {
+  const work = { ...queueOf(["NBF-1"]).entries[0], projectRepo: "b" } as Entry;
+  assert.deepEqual(heldRepoOf(work, { repoHolds: { b: TRANSFER } }), { repo: "b", hold: TRANSFER });
+  assert.equal(heldRepoOf({ ...work, plan: { dir: "/plan" } } as unknown as Entry, { repoHolds: { b: TRANSFER } }), undefined);
+});
