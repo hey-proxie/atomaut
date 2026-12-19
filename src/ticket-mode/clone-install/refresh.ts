@@ -13,7 +13,7 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { checkReleaseAge, verdictLines, type PublishedAt } from "../../release-age/release-age.ts";
+import { checkReleaseAge, verdictLines, type PublishedAt, type Verdict } from "../../release-age/release-age.ts";
 import { parseDefaultBranch, type Git } from "../worktree.ts";
 
 /** The stamp's path in `clone`: the blob of the lockfile installed, the commit it came from, and when. */
@@ -96,8 +96,16 @@ async function held(ctx: Ctx, target: Target): Promise<Refresh | null> {
   const { clone, deps } = ctx;
   const installed = await readFile(join(clone, "node_modules", ".pnpm", "lock.yaml"), "utf8").catch(() => deps.git(clone, ["show", "HEAD:pnpm-lock.yaml"]).catch(() => ""));
   const verdict = await checkReleaseAge({ base: installed, head: await deps.git(clone, ["show", `${target.ref}:pnpm-lock.yaml`]), published: deps.published, now: deps.now() });
-  const lines = verdictLines(verdict).filter((line) => !line.startsWith("not checked") && !/^\d+ held/.test(line));
-  return verdict.kind === "clear" ? null : say("held", ctx, `nothing is installed, and the next sweep tries again: ${lines.join("; ")}`);
+  return verdict.kind === "clear" ? null : say("held", ctx, `nothing is installed, and the next sweep tries again: ${reasonOf(verdict)}`);
+}
+
+/**
+ * Why a verdict that is not clear holds the install: each held entry and when it passes, or that the registry could not be read.
+ * @param verdict the release-age verdict
+ */
+function reasonOf(verdict: Verdict): string {
+  if (verdict.kind === "unreadable") return verdictLines(verdict)[0];
+  return verdict.held.map((entry) => `${entry.key} was published ${entry.published} and passes at ${entry.passesAt}`).join("; ");
 }
 
 /**
