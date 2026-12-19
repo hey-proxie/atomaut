@@ -426,6 +426,20 @@ test("A11-86: the options git takes before its subcommand do not hide a commit o
   assert.equal(gateBash(reviewDir(), "git --work-tree /w push origin b").code, 2, "a push with an option before it is refused before any review");
 });
 
+test("HEY-197: the review gate reads what the shell runs: a command that only mentions a push or a commit is not held or logged", () => {
+  const skill = "a11ign:clean-code-review";
+  const dir = reviewDir();
+  assert.equal(gateBash(dir, 'grep -rn "git push" docs').code, 0, "a search for a push is not a push");
+  assert.equal(gateBash(dir, "cat > notes.md <<'EOF'\nrun git push when done\nEOF").code, 0, "a heredoc body that says push is not a push");
+  assert.equal(prReviewEvent("Bash", { command: 'grep -rn "git commit" .' }, skill), null);
+  review(dir);
+  assert.equal(gateBash(dir, 'git commit -m "fix: hold git push"').code, 0, "a commit message that says push is a commit");
+  assert.equal(gateBash(dir, "git push origin b").code, 2, "POSITIVE CONTROL: the commit was logged, so the push is refused");
+  review(dir);
+  assert.equal(gateBash(dir, 'gh pr create --draft --title t --body "ran git commit"').code, 0, "a pull request body that mentions a commit commits nothing");
+  assert.equal(gateBash(reviewDir(), '"git" push origin b').code, 2, "a quoted git word is still a push");
+});
+
 test("an unreadable payload or a bad call fails open, out loud", () => {
   const unreadable = main("{not json", ["pre-tool-use", "/x"]);
   assert.equal(unreadable.code, 0);
