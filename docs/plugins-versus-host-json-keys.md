@@ -2,7 +2,7 @@
 
 Status: **Proposed**, 2026-10-20. Decides, and builds nothing.
 
-The record decides how far agent-org goes into plugins, and for each of the ten ticket-mode keys whether it stays in `host.json` or a plugin provides it. It is the decision input for the Plugins section of the Settings page (A11-131) and the follow-ups in section 7. It changes no code: no contract reader, no check, no page change, and no change to the a11ign plugin. The line numbers below are from agent-org's ticket-mode code as of v0.258.4.
+The record decides how far atomaut goes into plugins, and for each of the ten ticket-mode keys whether it stays in `host.json` or a plugin provides it. It is the decision input for the Plugins section of the Settings page (A11-131) and the follow-ups in section 7. It changes no code: no contract reader, no check, no page change, and no change to the a11ign plugin. The line numbers below are from agent-org's ticket-mode code as of v0.258.4.
 
 ## 1. Status and scope
 
@@ -126,11 +126,11 @@ Section 7 decides go, so the contract is stated here in full.
 **Where it lives.** The contract is the `metadata.agentOrg` object in the plugin's `.claude-plugin/plugin.json`. The Claude Code manifest reference says an unrecognized top-level key "is stripped and the plugin loads", and `claude plugin validate` warns about it. It also documents `metadata` as "A free-form object for your own data" that "Claude Code doesn't read", from v2.1.222. So the contract goes in `metadata`, not as a top-level key. agent-org reads the same object from the file at the install's `installPath` (`plugins.ts:15`), so the reader does not depend on how Claude Code loads the manifest. On a Claude Code older than v2.1.222 the contract's `metadata` may be stripped, and the reader still finds it in the file.
 
 **Versions.**
-- `contract`: `"<major>.<minor>"`. A major bump breaks: removing or renaming an extension point or its skill, changing what `planFile` means, or changing what an existing field means. A minor may add: an optional extension point, an optional field, or an optional `needs` entry. agent-org names the majors it reads in one constant, and a major it does not read is a mismatch row on the page (section 6).
+- `contract`: `"<major>.<minor>"`. A major bump breaks: removing or renaming an extension point or its skill, changing what `planFile` means, or changing what an existing field means. A minor may add: an optional extension point, an optional field, or an optional `needs` entry. atomaut names the majors it reads in one constant, and a major it does not read is a mismatch row on the page (section 6).
 - `agentOrg`: a range of agent-org versions the plugin works with, bounded as VS Code requires, for example `">=0.258.0 <1.0.0"`.
 
 **What it needs.**
-- Other plugins: the `dependencies` field, which the Claude Code manifest documents as "Plugins that must be enabled for this one to work", and which Claude Code enforces. agent-org only checks that the plugin appears in `tickets.plugins`.
+- Other plugins: the `dependencies` field, which the Claude Code manifest documents as "Plugins that must be enabled for this one to work", and which Claude Code enforces. atomaut only checks that the plugin appears in `tickets.plugins`.
 - Connectors: `needs.connectors`, as `^mcp__` patterns, the same rule as `settings.ts:247-256`. A pattern the host does not allow is a page row.
 - Commands on the path: `needs.commands`, checked with `command -v` on the page. This check is new.
 
@@ -168,7 +168,7 @@ Existing rows, already in A11-131's scope and produced by `whyUnreachable`:
 - *Files missing from Claude Code's plugin cache.* Fix: update the plugin with `/plugin`.
 
 New rows:
-- *Contract major not read by this agent-org.* Fix: update agent-org, or the plugin to a major agent-org reads.
+- *Contract major not read by this atomaut.* Fix: update atomaut, or the plugin to a major atomaut reads.
 - *This agent-org version is outside the plugin's `agentOrg` range.* Fix: update agent-org, or the plugin.
 - *A declared connector need that `tickets.connectors` does not allow.* Fix: add the pattern to `tickets.connectors`.
 - *A declared command that is not on the path.* Fix: install it.
@@ -201,18 +201,18 @@ The run start calls the same function, so the page and `clearRunDir` cannot disa
 ## 8. Addendum (A11-144): the tracker and the code host are built in
 
 > **Superseded by A11-157 (2026-10-21).** The chairman's decisions there replace the one this section records: every external concern, the tracker and the code host included, is an
-> **agent-org plugin**, a code module behind a versioned contract that is installed, enabled, disabled, uninstalled and configured (`atomaut plugin`, A11-158). The question A11-143's
+> **atomaut plugin**, a code module behind a versioned contract that is installed, enabled, disabled, uninstalled and configured (`atomaut plugin`, A11-158). The question A11-143's
 > Decision 1 answered ("a plugin, as the conventions plugin is, or a provider built in?") confused two things: a *Claude plugin* (what `tickets.plugins` lists and what this record is
-> about) and an *agent-org plugin* (code the tool runs). The tracker and the code host are agent-org plugins; the conventions plugin stays a Claude plugin, and the "go, narrowly" of
+> about) and an *atomaut plugin* (code the tool runs). The tracker and the code host are atomaut plugins; the conventions plugin stays a Claude plugin, and the "go, narrowly" of
 > section 7 for it stands. The text below is kept as the record of what A11-144 decided at the time.
 >
-> **Rule 3 (a plugin may narrow, never widen) still holds for a Claude plugin, and says nothing against an agent-org plugin's `tooling` (A11-159).** An agent-org plugin is trusted code like core
+> **Rule 3 (a plugin may narrow, never widen) still holds for a Claude plugin, and says nothing against an atomaut plugin's `tooling` (A11-159).** An agent-org plugin is trusted code like core
 > (Decision 4 of A11-157), and its manifest's `tooling` (its MCP servers, its read-only connector patterns, the tools a new-ticket run files with) declares what its own workers need. It does not
 > widen a connector allow-list by itself: `tickets.providers.tracker.connectors` is still the host file's key, onboard adds the plugin's read-only patterns to it, and the PreToolUse hook still
 > refuses every filing tool to a build worker.
 >
 > **A11-161 finished the move: no concern is built into core.** The publisher (`slack`, in `plugins/slack`) and the reviewer (`atomic`, in `plugins/atomic-reviewer`, whose name stays `atomic` through its manifest's
-> `agentOrg.name`) are bundled agent-org plugins like the rest. The `publish` row of the table below still stands for the KEY: `tickets.providers.publish` (and its old `tickets.publish`) is the host file's, and
+> `agentOrg.name`) are bundled atomaut plugins like the rest. The `publish` row of the table below still stands for the KEY: `tickets.providers.publish` (and its old `tickets.publish`) is the host file's, and
 > `settings.ts` still validates it, but the settings it holds (`run`, `model`, `effort`, `connectors`) are the Slack plugin's, declared in its manifest and drawn from it by the Settings page. The built-in rows and
 > the pin that kept core on them (`CORE_RUNS`, until A11-161) are gone: `none` is the absence of an enabled plugin.
 

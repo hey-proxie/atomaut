@@ -1,16 +1,16 @@
 # Installing and updating: the `atomaut` command
 
-The `agent-org` a person types must be the installed tool. On 2026-10-25 it was not: `agent-org` in the shell was an alias in `~/.zshrc` to an old checkout (v0.276.0) while the installed tool was v0.304.1. `atomaut update`, typed by hand, ran that stale code, moved `current` to v0.306.0 without the board's UI build, and the board showed "The UI build is missing". Nothing warned that the command was not the installed tool (A11-285). This page says what the command is, who writes it, and what checks it.
+The `atomaut` a person types must be the installed tool. On 2026-10-25 it was not: `agent-org` in the shell was an alias in `~/.zshrc` to an old checkout (v0.276.0) while the installed tool was v0.304.1. `atomaut update`, typed by hand, ran that stale code, moved `current` to v0.306.0 without the board's UI build, and the board showed "The UI build is missing". Nothing warned that the command was not the installed tool (A11-285). This page says what the command is, who writes it, and what checks it.
 
 ## What the command is
 
 The installed tool is `<agent-org home>/tool/current` (`~/.agent-org/tool/current`, or under `$ATOMAUT_HOME`), a link to the newest folder under `tool/versions/`. An update moves the link; every service runs through it.
 
-The `agent-org` command is a **shim**: a small script that runs `<agent-org home>/tool/current/src/bin.ts`. It names `current` and never a version folder, so an update changes what it runs and the shim is never rewritten.
+The `atomaut` command is a **shim**: a small script that runs `<agent-org home>/tool/current/src/bin.ts`. It names `current` and never a version folder, so an update changes what it runs and the shim is never rewritten.
 
 | Who | Where it writes the shim |
 |---|---|
-| `install.sh` | `~/.local/bin/agent-org` (`$ATOMAUT_BIN_DIR`), at the end of every install and update. |
+| `install.sh` | `~/.local/bin/atomaut` (`$ATOMAUT_BIN_DIR`), at the end of every install and update. |
 | `atomaut onboard` | `binDir` (the host file's, else `~/.local/bin`), when there is none, on a host that declares no project. |
 | `atomaut host:install` | `binDir`, on an org host (one that declares a `primary` project): the shipped `host/atomaut`, rendered to run `current` when the machine has one, else host.json's `tool`. A host file with no `tool` is given none, and only a launcher known to run another copy is brought onto `current`. |
 
@@ -76,7 +76,7 @@ At a terminal, `install.sh` asks `Replace it with the installed command? A backu
 `update`, `host:install` and `start` change the install or the services, so they refuse to run from a copy of the tool that is not the installed one and is older than it (or whose age cannot be told). Exit status 2, and the message says which copy ran and how to run the right one:
 
 ```
-agent-org update: refused: this ran ~/old/agent-org (v0.276.0), which is not the installed tool and is older than it (v0.304.1). Run `~/.local/bin/agent-org update`, or `node ~/.agent-org/tool/current/src/bin.ts update`; `atomaut doctor` shows what your `agent-org` runs. `--allow-older-copy` runs it from this copy anyway.
+atomaut update: refused: this ran ~/old/agent-org (v0.276.0), which is not the installed tool and is older than it (v0.304.1). Run `~/.local/bin/atomaut update`, or `node ~/.agent-org/tool/current/src/bin.ts update`; `atomaut doctor` shows what your `atomaut` runs. `--allow-older-copy` runs it from this copy anyway.
 ```
 
 `--allow-older-copy`, anywhere in the arguments, runs the command from that copy anyway, for development. The bin removes it, so the command never sees it. The installed tool, a newer copy, and a machine with no `current` yet (an install that has not migrated) run as they always did. Every other command starts without any comparison.

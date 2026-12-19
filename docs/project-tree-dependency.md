@@ -107,7 +107,7 @@ Per-file table for configuration 3 (76 files, 378 failing tests). "What it reads
 | `src/packaging/board-reported-data-integrity.test.ts` | 1 / 2 | `docs/board/reported` | project content |
 | `src/packaging/deferred-order-relane.test.ts` | 1 / 6 | `<roster/order fields>` | declaration |
 | `src/packaging/fyi-does-not-wake-a-seat.test.ts` | 1 / 14 | not identified | unresolved (read the test body) |
-| `src/packaging/host-install-agent-org-launcher.test.ts` | 1 / 6 | not identified | unresolved (read the test body) |
+| `src/packaging/host-install-atomaut-launcher.test.ts` | 1 / 6 | not identified | unresolved (read the test body) |
 | `src/packaging/late-edition.test.ts` | 1 / 11 | `packages/cli/package.json` | tests the project |
 | `src/packaging/multi-board-gate.test.ts` | 1 / 15 | not identified | unresolved (read the test body) |
 | `src/packaging/persistent-seat-running.test.ts` | 1 / 15 | not identified | unresolved (read the test body) |
@@ -399,7 +399,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/packaging/fyi-does-not-wake-a-seat.test.ts` | roster must know `ceo` and `liaison` | declaration | Not skipped; open |
 | `src/packaging/worktree-owner.test.ts` | `HOME_CHECKOUT` as a git repo with a HEAD commit | project-content | Not guarded; open |
 | `src/duplicate-row.test.ts` | tracked `docs/` (the 1603 section's record) | project-content | Classified pure by keyword pass; corrected here. Passes once the copy is committed |
-| `src/packaging/host-install-agent-org-launcher.test.ts` | its own `host-units` fixture | pure | None needed |
+| `src/packaging/host-install-atomaut-launcher.test.ts` | its own `host-units` fixture | pure | None needed |
 | `src/packaging/acceptance-exit-code.test.ts` | tmp dirs; inert path strings | pure | None needed |
 | `src/packaging/acceptance-prose.test.ts` | literals, injected `commandExists` | pure | None needed |
 | `src/packaging/release-tag-on-merge.test.ts` | the tool's own checkout | pure | None needed |

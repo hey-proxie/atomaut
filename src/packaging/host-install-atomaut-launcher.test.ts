@@ -51,7 +51,7 @@ function stubTool(name: string): string {
   return tool;
 }
 function scratch(): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "agent-org-launcher-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "atomaut-launcher-")));
   scratchDirs.push(dir);
   return dir;
 }
