@@ -52,6 +52,6 @@ pnpm exec rstest run --config scripts/rstest/rstest.config.ts \
 pnpm ui:test
 ```
 
-Mutation: remove `npx atomaut <command>` from the doc comment of `agentOrgCommand`, and `remedies-say-pnpm.test.ts` fails on its npm count (the exemption is pinned to 2 lines); remove the `atomaut primary:update` alternative from `src/repeating-lines.allowlist.json`, and `repeating-lines-primary-update-echo.test.ts` fails.
+Mutation: put `npx atomaut <command>` back in the doc comment of `agentOrgCommand`, and `remedies-say-pnpm.test.ts` fails on its npm count (the exemption is pinned to 1 line); remove the `atomaut primary:update` alternative from `src/repeating-lines.allowlist.json`, and `repeating-lines-primary-update-echo.test.ts` fails.
 
 Consumer-declaration: none -- no host file key or contract changes.
