@@ -122,6 +122,17 @@ test("HEY-209: a host with no fleet client lists nothing and says so once per bo
   assert.deepEqual(board.said, ["fleet boxes: this host has no fleet client, so no box is listed"]);
 });
 
+test("HEY-209: a client that goes absent after a good read clears the boxes it listed, and says so once", async () => {
+  const board = boardOver();
+  await board.sweep();
+  assert.equal(board.listed().length, 2);
+  board.board.answer = new FleetClientAbsent("fleet is not on this host");
+  board.clock.ms += READ_EVERY_MS;
+  await board.sweep();
+  assert.deepEqual(board.listed(), []);
+  assert.deepEqual(board.said, ["fleet boxes: this host has no fleet client, so no box is listed"]);
+});
+
 test("HEY-209: another source's signals are kept beside the fleet boxes'", async () => {
   const board = boardOver();
   const other: BoardSignal = { kind: "tracker-full", key: null, reason: "the tracker is full", since: 1, act: "archive" };
