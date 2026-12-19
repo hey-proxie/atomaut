@@ -5,8 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { type ServiceDeps } from "./service.ts";
 import { migrateStateDirs } from "./state-dir-migration.ts";
+import { migrateInstall } from "./tool-migrate.ts";
 
 /**
  * A temporary home with a host file and the lines `migrateStateDirs` says on `warn`. `putState` lays a marker file under one of the two state
@@ -25,6 +28,26 @@ function machine(host: Record<string, unknown> | null = {}) {
     writeFileSync(join(cacheDir(name), "marker"), name);
   };
   return { home, hostPath, seams, warned, cacheDir, putState };
+}
+
+/**
+ * The machine `migrateInstall` runs over: the fixture's real home, a service manager whose every call succeeds and is recorded, and the host
+ * file at `hostPath`. `migrateInstall` needs a full `ServiceDeps` even to reach the state-dir move, so the choke-point tests stand one up.
+ * @param home the fixture's home
+ * @param hostPath the host file the migration's gate reads
+ */
+function serviceManager(home: string, hostPath: string): ServiceDeps {
+  const binDir = join(home, "bin");
+  mkdirSync(binDir, { recursive: true });
+  mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
+  return {
+    platform: "linux", env: { PATH: `${binDir}:/usr/bin`, ATOMAUT_HOST: hostPath }, home, uid: 1000, node: "/opt/node/bin/node",
+    toolRoot: join(home, ".agent-org", "tool", "current"), commands: COMMANDS, user: "alice",
+    exists: existsSync,
+    read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+    write: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); },
+    run: () => ({ status: 0, stdout: "", stderr: "" }),
+  };
 }
 
 test("a host that declares no stateDir has its old directory moved into the new one", () => {
@@ -92,4 +115,29 @@ test("a move the filesystem refuses is said on warn and leaves the old directory
   assert.equal(host.warned.length, 1);
   assert.match(host.warned[0] ?? "", /was not moved to/);
   assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old directory stands under a refusal");
+});
+
+test("the update that carries the move runs it: migrateInstall moves the directory for a host that declares no stateDir", () => {
+  const host = machine({});
+  host.putState("a11ign");
+  const tool = join(host.home, ".agent-org", "tool");
+  const lines = migrateInstall({
+    oldRoot: join(tool, "versions", "v0.1.0"), tool, home: host.home, env: {}, services: serviceManager(host.home, host.hostPath),
+    hostPath: host.hostPath, binDir: join(host.home, "bin"), warn: (line) => { host.warned.push(line); },
+  });
+  assert.ok(lines.includes(`moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`), "the update says the directory moved");
+  assert.equal(existsSync(host.cacheDir("a11ign")), false, "the old directory is gone after the update");
+  assert.equal(readFileSync(join(host.cacheDir("atomaut"), "marker"), "utf8"), "a11ign", "the state came with it");
+});
+
+test("the update leaves a host that declares a stateDir's directories untouched", () => {
+  const host = machine({ stateDir: "/srv/acme/state" });
+  host.putState("a11ign");
+  const tool = join(host.home, ".agent-org", "tool");
+  migrateInstall({
+    oldRoot: join(tool, "versions", "v0.1.0"), tool, home: host.home, env: {}, services: serviceManager(host.home, host.hostPath),
+    hostPath: host.hostPath, binDir: join(host.home, "bin"), warn: (line) => { host.warned.push(line); },
+  });
+  assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old directory stands for a host that reads its own");
+  assert.equal(existsSync(host.cacheDir("atomaut")), false, "and no new one is made beside it");
 });
