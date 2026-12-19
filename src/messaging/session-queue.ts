@@ -289,7 +289,7 @@ function exitCodeFor(error: Error): number {
 
 /** Where the queue lives: beside the delivery log, in the same 0700 directory. */
 export function defaultQueuePath(home: string): string {
-  return join(home, ".local", "state", "agent-org", "messaging", QUEUE_FILE);
+  return join(home, ".local", "state", "atomaut", "messaging", QUEUE_FILE);
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -21,8 +21,8 @@ testEach("a run may not call a held filings route from Bash", [
 });
 
 testEach("a run may not name the files the pass and the routes keep the held filings and the marks in", [
-  { name: "the marks", command: "echo '{\"dismissed\":{}}' > ~/.local/state/agent-org/filing-marks.json" },
-  { name: "the held filings", command: "cat /home/ai/.local/state/agent-org/held-filings.json" },
+  { name: "the marks", command: "echo '{\"dismissed\":{}}' > ~/.local/state/atomaut/filing-marks.json" },
+  { name: "the held filings", command: "cat /home/ai/.local/state/atomaut/held-filings.json" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);

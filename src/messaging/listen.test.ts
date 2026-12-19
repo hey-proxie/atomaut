@@ -700,7 +700,7 @@ function voiceInstallation() {
   writeFileSync(join(bin, "ffmpeg"), `#!/bin/sh\ncat '${join(bin, "audio.pcm")}'\nexec sleep 30\n`, { mode: 0o700 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:/bin`;
-  return { home, root, state: join(home, ".local", "state", "agent-org", "messaging"), restorePath: () => { process.env.PATH = path; } };
+  return { home, root, state: join(home, ".local", "state", "atomaut", "messaging"), restorePath: () => { process.env.PATH = path; } };
 }
 
 describe("HEY-70: a provider with an identity and no chairman file", () => {

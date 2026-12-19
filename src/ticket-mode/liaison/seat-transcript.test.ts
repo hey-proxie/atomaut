@@ -9,7 +9,7 @@ import { lastTurnIn, transcriptsOf } from "./seat-transcript.ts";
 const turn = (id: string, cacheRead: number): string => JSON.stringify({ type: "assistant", message: { id, model: "claude-sonnet-5-5", usage: { input_tokens: 1, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 1 } } });
 
 test("the seat's transcripts are where Claude Code keeps them for its folder", () => {
-  assert.equal(transcriptsOf("/Users/x/.local/state/agent-org/liaison", "/c"), join("/c", "projects", "-Users-x--local-state-agent-org-liaison"));
+  assert.equal(transcriptsOf("/Users/x/.local/state/atomaut/liaison", "/c"), join("/c", "projects", "-Users-x--local-state-atomaut-liaison"));
 });
 
 test("the seat's last turn is read from the newest transcript in its folder: its cache read and its model; none without one", () => {

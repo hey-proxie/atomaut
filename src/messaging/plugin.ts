@@ -74,7 +74,7 @@ export function pluginSettingsOf(config: MessagingOn, extra: PluginSettings = {}
 
 /** The deps a messaging plugin runs with: the real programs and files, the caller's `fetch`, clock and log, and the secret helpers. */
 export function messagingPluginDeps({ fetch: fetchImpl, sleep, log, env = process.env, home = homedir() }: MessagingContext = {}): PluginDeps {
-  const base = realPluginDeps({ reviewing: gateHelpers(), env, stateDir: join(home, ".local", "state", "agent-org"), pick: "assigned" });
+  const base = realPluginDeps({ reviewing: gateHelpers(), env, stateDir: join(home, ".local", "state", "atomaut"), pick: "assigned" });
   return { ...base, fetch: fetchImpl ?? base.fetch, log: log ?? base.log, messaging: messagingHelpers(sleep) };
 }
 

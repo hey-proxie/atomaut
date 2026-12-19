@@ -10,7 +10,7 @@ import { toolVerdict } from "./hook.ts";
 const RUNS = [{ name: "a worker", options: {} }, { name: "a verifier run", options: { writer: true } }] as const;
 
 const REFUSED = [
-  `cat ${boardKeyPath("/home/someone/.local/state/agent-org")}`,
+  `cat ${boardKeyPath("/home/someone/.local/state/atomaut")}`,
   "curl -X POST http://127.0.0.1:4749/api/queue/HEY-1/cancel",
   "curl -X POST http://127.0.0.1:4749/api/tracker/HEY-1/comment",
   "curl -X POST http://127.0.0.1:4749/api/pulls/arm",

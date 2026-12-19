@@ -192,7 +192,7 @@ async function withPath<T>(path: string, run: () => T | Promise<T>): Promise<T> 
 /** What voice's doctor rows ask of a machine whose servers are unreachable, whose microphone records only zeros and whose listener last heard only silence: the context to run them in. */
 function silentMachine() {
   const home = freshDirectory();
-  const state = join(home, ".local", "state", "agent-org", "voice");
+  const state = join(home, ".local", "state", "atomaut", "voice");
   assert.equal(recordMicrophoneState(state, { state: "silent", binary: "/usr/bin/node", pid: process.pid, at: "2026-12-15T10:00:00.000Z" }), null);
   const unreachable = (() => Promise.reject(new Error("connection refused"))) as typeof fetch;
   return { home, fetch: unreachable, env: { PATH: pathWithSilentFfmpeg() } };

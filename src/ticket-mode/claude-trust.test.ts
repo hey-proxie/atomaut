@@ -9,9 +9,9 @@ import { defectSentence, isDefectSentence, pretrustDefect } from "./trust-defect
 import { trustSentence, type PanePrompt } from "./safety-prompt.ts";
 import { claudeConfigPath, defaultTrustDirs, ensureTrusted, isTrusted, isUnder, recordsFor, trustDirs, trustRoots, withTrusted } from "./claude-trust.ts";
 
-const TICKET = "/home/agent/.local/state/agent-org/tickets/A11-1";
+const TICKET = "/home/agent/.local/state/atomaut/tickets/A11-1";
 const FOLDER = "/home/agent/repos/.tickets/A11-1";
-const STATE_ROOT = "/home/agent/.local/state/agent-org/tickets";
+const STATE_ROOT = "/home/agent/.local/state/atomaut/tickets";
 const WORKTREE_ROOT = "/home/agent/repos/.tickets";
 const ROOTS = [STATE_ROOT, WORKTREE_ROOT];
 const TRUSTED = { hasTrustDialogAccepted: true };

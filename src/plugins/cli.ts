@@ -212,7 +212,7 @@ export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettin
   if (plugin.where !== "bundled" || plugin.dir === null || plugin.entry === null) return { machineName: null, release: () => ({ ok: true, detail: "" }) };
   if (!readsConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
-  const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "agent-org"), pick: "assigned" });
+  const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "atomaut"), pick: "assigned" });
   // A plugin with nothing to release holds nothing on the machine, so it is not built (a messaging plugin would read its secret files for it) and has no name to give.
   let machineName: string | null = null;
   if (module.release !== undefined) {

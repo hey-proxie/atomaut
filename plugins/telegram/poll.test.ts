@@ -453,7 +453,7 @@ function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withK
   const errors: string[] = [];
   /** @type {string[]} */
   const outputs: string[] = [];
-  const state = join(home, ".local", "state", "agent-org", "messaging");
+  const state = join(home, ".local", "state", "atomaut", "messaging");
   /** What `converse` was handed: the real one queues for `ceo` on this machine, which a unit test must never do. */
   /** @type {number[]} */
   const consumed: number[] = [];

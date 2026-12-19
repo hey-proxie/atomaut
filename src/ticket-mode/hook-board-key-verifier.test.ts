@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { boardKeyPath } from "./board-key.ts";
 import { toolVerdict } from "./hook.ts";
 
-const KEY_FILE = boardKeyPath("/home/someone/.local/state/agent-org");
+const KEY_FILE = boardKeyPath("/home/someone/.local/state/atomaut");
 /** The board's own verifier run, which the hook holds as a writer run. */
 const VERIFIER = { writer: true };
 

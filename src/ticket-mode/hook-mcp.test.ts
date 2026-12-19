@@ -86,5 +86,5 @@ test("another connector the machine allows is still let through", () => {
 
 test("HEY-161: a run may not call write_tickets under any server name: it writes writer-request.json, and the board hands the request over", () => {
   for (const toolName of ["mcp__atomaut__write_tickets", "mcp__anything__write_tickets"]) assert.equal(toolVerdict(toolName, {}, { connectors: EVERY_CONNECTOR }).code, 2, toolName);
-  assert.deepEqual(toolVerdict("Write", { file_path: "/home/ai/.local/state/agent-org/tickets/HEY-9/writer-request.json" }), { code: 0, say: [] }, "the file is the run's to write, beside outcome.json");
+  assert.deepEqual(toolVerdict("Write", { file_path: "/home/ai/.local/state/atomaut/tickets/HEY-9/writer-request.json" }), { code: 0, say: [] }, "the file is the run's to write, beside outcome.json");
 });

@@ -390,7 +390,7 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
   const tickets = host.tickets ?? {};
   if (!isObject(tickets)) throw new TicketSettingsRefusal("tickets", "must be an object when present");
   refuseMessagingOfAHostWithAProject(host, tickets);
-  const stateDir = host.stateDir === undefined ? join(home, ".local", "state", "agent-org") : absolutePath(host.stateDir, "stateDir");
+  const stateDir = host.stateDir === undefined ? join(home, ".local", "state", "atomaut") : absolutePath(host.stateDir, "stateDir");
   const session = tickets.herdrSession ?? "tickets";
   if (typeof session !== "string" || !/^[A-Za-z0-9_-]+$/.test(session)) throw new TicketSettingsRefusal("tickets.herdrSession", "must be a herdr session name");
   const instance = instanceOf(tickets.instance, machine);

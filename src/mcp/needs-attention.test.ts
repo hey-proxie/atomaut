@@ -139,8 +139,8 @@ test("HEY-106: a finished run stalled with no step left, or with no stall, keeps
 
 test("A11-479: a running run that reads Needs you on a dialog names its pane, and points at pane for the text", () => {
   const item = needsYouItemOf({ ticket: { key: "A11-468", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR, workspace: "w8", pane: "w8-1", waiting: true,
-    prompt: "Claude Code is asking to trust /home/agent/.local/state/agent-org/tickets/A11-468: answer it in the terminal" });
-  assert.match(item.reason, /Claude Code is asking to trust \/home\/agent\/.local\/state\/agent-org\/tickets\/A11-468/);
+    prompt: "Claude Code is asking to trust /home/agent/.local/state/atomaut/tickets/A11-468: answer it in the terminal" });
+  assert.match(item.reason, /Claude Code is asking to trust \/home\/agent\/.local\/state\/atomaut\/tickets\/A11-468/);
   assert.match(item.reason, /; pane w8-1 in workspace w8$/);
   assert.equal(item.act, "pane(key: \"A11-468\") shows it; answer the dialog with pane_input(key: \"A11-468\", choice: \"<its words>\", confirm: true) or in the run's terminal");
 });
@@ -212,7 +212,7 @@ testEach("A11-481: a stamped pull request is not listed as not merging when the 
 });
 
 test("A11-511: a running run on a trust dialog for a folder the board made is listed once, as a trust defect, and not as Needs you", () => {
-  const dir = "/home/agent/.local/state/agent-org/tickets/A11-510";
+  const dir = "/home/agent/.local/state/atomaut/tickets/A11-510";
   const entry: ViewEntry = { ticket: { key: "A11-510", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR, workspace: "w8", pane: "w8-1", waiting: true, prompt: defectSentence(dir) };
   const items = attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW);
   assert.deepEqual(items.map(({ kind, key }) => `${kind} ${key}`), ["trust-defect A11-510"]);

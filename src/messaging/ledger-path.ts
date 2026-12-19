@@ -12,5 +12,5 @@ import { join } from "node:path";
  * @param home the account's home directory
  */
 export function defaultLedgerPath(home: string): string {
-  return join(home, ".local", "state", "agent-org", "messaging", "ledger.jsonl");
+  return join(home, ".local", "state", "atomaut", "messaging", "ledger.jsonl");
 }

@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { toolVerdict } from "./hook.ts";
 import { boardKeyPath } from "./board-key.ts";
 
-const KEY_PATH = boardKeyPath("/home/agent/.local/state/agent-org");
+const KEY_PATH = boardKeyPath("/home/agent/.local/state/atomaut");
 const bash = (command: string) => toolVerdict("Bash", { command }).code;
 
 test("A11-250: a run may not name the board's key file in a command, so it cannot call the board's API as the person", () => {
-  for (const refused of [`cat ${KEY_PATH}`, "cat ~/.local/state/agent-org/tickets/board.key", `curl -H "x-ticket-token: $(cat tickets/board.key)" http://127.0.0.1:7317/api/queue`, "KEY=$(< board.key)", "head -c 5 'board.key'"]) {
+  for (const refused of [`cat ${KEY_PATH}`, "cat ~/.local/state/atomaut/tickets/board.key", `curl -H "x-ticket-token: $(cat tickets/board.key)" http://127.0.0.1:7317/api/queue`, "KEY=$(< board.key)", "head -c 5 'board.key'"]) {
     assert.equal(bash(refused), 2, refused);
   }
   assert.match(toolVerdict("Bash", { command: `cat ${KEY_PATH}` }).say.join("\n"), /the board's key \(board\.key\) is the person's/);
@@ -45,7 +45,7 @@ test("A11-250: a run may not open the key with a file tool either, Read included
   }
   for (const [tool, input] of [
     ["Read", { file_path: "/home/agent/repos/x/README.md" }],
-    ["Read", { file_path: "/home/agent/.local/state/agent-org/tickets/board.keys.md" }],
+    ["Read", { file_path: "/home/agent/.local/state/atomaut/tickets/board.keys.md" }],
     ["Grep", { pattern: "key", path: "/home/agent/repos/x/src" }],
     ["Edit", { file_path: "/home/agent/repos/x/src/a.ts" }],
   ] as const) {

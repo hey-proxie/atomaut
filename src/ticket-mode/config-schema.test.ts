@@ -26,7 +26,7 @@ const HOST = {
   projects: [{ id: "app", checkout: "/home/a/projects/app" }],
   tool: "/home/a/tools/agent-org",
   toolVersion: "v0.7.8",
-  stateDir: "/home/a/.local/state/agent-org",
+  stateDir: "/home/a/.local/state/atomaut",
   clones: { "nbl-ui-netbox": "/home/a/repos/nbl-ui-netbox" },
   triage: { provider: "jev", keyPath: "/home/a/.config/jev.key", minConfidence: 0.8 },
   events: {

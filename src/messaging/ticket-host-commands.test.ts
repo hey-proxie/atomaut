@@ -193,7 +193,7 @@ test("chairman:record on a ticket-only host refuses by name", async () => {
   const refused = await ran((io) => record(["--row=3", "--message=1"], { ...io, root: on.cwd, env: on.env, home: on.home, stdin: async () => "words" }));
   assert.equal(refused.code, 2);
   assert.match(refused.err, /no tracker rows to record on; nothing was written/);
-  assert.throws(() => readFileSync(join(on.home, ".local", "state", "agent-org", "messaging", "ledger.ndjson")), "nothing was written to the ledger");
+  assert.throws(() => readFileSync(join(on.home, ".local", "state", "atomaut", "messaging", "ledger.ndjson")), "nothing was written to the ledger");
 });
 
 test("chairman:reply finds a ticket-only host without ATOMAUT_HOST", async () => {

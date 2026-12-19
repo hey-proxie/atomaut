@@ -15,9 +15,9 @@ afterAll(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true 
 
 test("a seat whose folder has a conversation is started with --continue, and a first start without one is not", () => {
   const config = fresh();
-  const folder = "/Users/x/.local/state/agent-org/liaison";
+  const folder = "/Users/x/.local/state/atomaut/liaison";
   const env = { CLAUDE_CONFIG_DIR: config };
-  assert.equal(conversationsOf(folder, env), join(config, "projects", "-Users-x--local-state-agent-org-liaison"));
+  assert.equal(conversationsOf(folder, env), join(config, "projects", "-Users-x--local-state-atomaut-liaison"));
   assert.deepEqual(continueFlags(folder, env), []);
   mkdirSync(conversationsOf(folder, env), { recursive: true });
   writeFileSync(join(conversationsOf(folder, env), "notes.txt"), "");
