@@ -76,15 +76,20 @@ test("HEY-201: a merged ticket the board never counted is not read", async () =>
   assert.equal(rig.fake.branchCi.asked.length, asked);
 });
 
-test("HEY-201: a closing read the code host could not answer is made again by the next sweep", async () => {
+test("HEY-201: a closing read the code host could not answer is made again after the quiet time, not every sweep", async () => {
   const rig = await board({ budget: 0, finished: true, runs: [run(1, [job(["ubuntu-latest"], 1)], { status: "in_progress" })] });
   await rig.sweep();
+  rig.advance(MINUTE);
   rig.merged();
   const answer = rig.fake.branchCi.runs.get(branchCiKey(REPOSITORY, BRANCH))!;
   rig.fake.branchCi.runs.delete(branchCiKey(REPOSITORY, BRANCH));
   await rig.sweep();
   assert.equal(rig.record()?.closedReadAt, undefined, "a failed read sets nothing");
-  rig.fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), answer);
+  const failed = rig.fake.branchCi.asked.length;
   await rig.sweep();
-  assert.ok(rig.record()?.closedReadAt !== undefined, "the next sweep asked again");
+  assert.equal(rig.fake.branchCi.asked.length, failed, "a read that fails is not asked again at once");
+  rig.fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), answer);
+  rig.advance(FINISHED_READ_MS);
+  await rig.sweep();
+  assert.ok(rig.record()?.closedReadAt !== undefined, "it is asked again after the quiet time");
 });

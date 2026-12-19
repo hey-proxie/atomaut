@@ -98,11 +98,12 @@ function closing(ctx: PoolContext, entry: Entry): boolean {
   return ctx.now() - record.closedReadAt < CLOSING_READS_MS && Object.values(record.runs).some((run) => run.status !== "completed");
 }
 
-/** The entries due to be read, with no more than {@link FIRST_READS_PER_SWEEP} of the tickets this board has not read in full since it started, the ones tried longest ago first. */
+/** The entries due to be read, with no more than {@link FIRST_READS_PER_SWEEP} of the tickets this board has not read in full since it started: runs that are budgeted before closing reads, then the ones tried longest ago first. */
 function firstReadsLimited(ctx: PoolContext, due: readonly Entry[]): Entry[] {
   const unread = (entry: Entry): boolean => lastRead.get(ctx)?.has(entry.ticket.key) !== true;
   const tried = (entry: Entry): number => lastTried.get(ctx)?.get(entry.ticket.key) ?? Number.NEGATIVE_INFINITY;
-  const allowed = new Set(due.filter(unread).sort((a, b) => tried(a) - tried(b)).slice(0, FIRST_READS_PER_SWEEP));
+  const closingOnly = (entry: Entry): number => (budgeted(entry) ? 0 : 1);
+  const allowed = new Set(due.filter(unread).sort((a, b) => closingOnly(a) - closingOnly(b) || tried(a) - tried(b)).slice(0, FIRST_READS_PER_SWEEP));
   return due.filter((entry) => !unread(entry) || allowed.has(entry));
 }
 
@@ -288,10 +289,11 @@ async function fullNameOf(ctx: PoolContext, repo: string): Promise<string | null
 
 /**
  * Whether the sweep reads this run's CI now. A live run is read every sweep: its pushes are what cost. A finished run is read when it has not been read since the board started, while any of its workflow runs is not completed, and otherwise once every
- * {@link FINISHED_READ_MS}, so the code host is not asked about every quiet pull request every three minutes. A run whose closing read is still to make is read at once, without the quiet time: a workflow run may have begun since the last read (HEY-201). It reads the queue and the clock and changes nothing.
+ * {@link FINISHED_READ_MS}, so the code host is not asked about every quiet pull request every three minutes. A run whose closing read is still to make is read at once, without the quiet time (a workflow run may have begun since the last read), and again after {@link FINISHED_READ_MS} when that read failed (HEY-201). It reads the queue and the clock and changes nothing.
  */
 function dueToRead(ctx: PoolContext, entry: Entry): boolean {
-  if (isLive(entry) || closingReadDue(ctx, entry)) return true;
+  if (isLive(entry)) return true;
+  if (closingReadDue(ctx, entry)) return closingReadRetryable(ctx, entry);
   const runs = runsOf(ctx.store.get(), entry.ticket.key);
   const read = lastRead.get(ctx)?.get(entry.ticket.key);
   return runs.some((run) => run.status !== "completed") || read === undefined || ctx.now() - read >= FINISHED_READ_MS;
@@ -299,3 +301,12 @@ function dueToRead(ctx: PoolContext, entry: Entry): boolean {
 
 /** Whether the closing read of `entry`'s ticket on `ctx`'s queue has not been made yet. */
 const closingReadDue = (ctx: PoolContext, entry: Entry): boolean => closing(ctx, entry) && ctx.store.get().ciSpend?.[entry.ticket.key]?.closedReadAt === undefined;
+
+/** Whether the last read of `entry`'s ticket on `ctx`'s queue did not fail, or failed {@link FINISHED_READ_MS} ago: a closing read that keeps failing is not asked again every sweep. */
+const closingReadRetryable = (ctx: PoolContext, entry: Entry): boolean => {
+  const key = entry.ticket.key;
+  const tried = lastTried.get(ctx)?.get(key);
+  const read = lastRead.get(ctx)?.get(key);
+  const failed = tried !== undefined && (read === undefined || read < tried);
+  return !failed || ctx.now() - tried >= FINISHED_READ_MS;
+};
