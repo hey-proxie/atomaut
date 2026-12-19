@@ -799,10 +799,10 @@ test("NAMED (#3688): a wake before the window names nothing to read", () => {
 });
 
 test("NAMED (#3688): what the store holds as SETTLED costs no call, and an OPEN subject is read again", () => {
-  const settled = [{ kind: "closed", source: "github", row: 12, pr: null, repo: null }, { kind: "merged", source: "github", row: null, pr: 5, repo: "agent-org" }];
+  const settled = [{ kind: "closed", source: "github", row: 12, pr: null, repo: null }, { kind: "merged", source: "github", row: null, pr: 5, repo: "agent-org" }, { kind: "closed", source: "github", row: null, pr: 6, repo: "agent-org" }];
   const gh = budgetedGh({ gh: namedGh(), budget: 100 });
-  const { events } = readNamed({ held: [...NAMING_WAKES, ...settled], gh });
-  assert.equal(gh.calls, 2, "row 12 (closed) and atomaut pull request 5 (merged) are settled and cost nothing; row 14 is open, so its record is read");
+  const { events } = readNamed({ held: [...NAMING_WAKES, ...repeated("worker-15/pr-review-blocked/pr-agent-org#6"), ...settled], gh });
+  assert.equal(gh.calls, 2, "row 12 (closed), atomaut pull request 5 (merged) and atomaut pull request 6 (closed) are settled and cost nothing; row 14 is open, so its record is read");
   assert.deepEqual([...new Set(events.map((event) => event.row))], [14]);
   const sameNumber = readNamed({ held: [...NAMING_WAKES, { kind: "merged", source: "github", row: null, pr: 5, repo: null }], gh: budgetedGh({ gh: namedGh(), budget: 100 }) });
   assert.ok(sameNumber.events.some((event) => event.pr === 5), "POSITIVE CONTROL: a merged pull request 5 of the PRIMARY repository does not settle agent-org's pull request 5");

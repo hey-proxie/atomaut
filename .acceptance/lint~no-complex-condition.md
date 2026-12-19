@@ -7,6 +7,6 @@ npm run typecheck
 npm run lint
 ```
 
-Mutation: make `settlesPull` in `src/trace/trace.ts` match only `merged` and `trace.test.ts` fails on the closed pull request whose row is no longer settled; make `newerThan` in `src/trace/freshness.ts` return false always and `freshness.test.ts`'s newest-turn read fails (the store's newest turn is never seen); make `replacesSeen` in `src/trace/waterfall.ts` return `held !== undefined` and `waterfall.test.ts`'s CI re-run case fails (the completed run of the pair is the one dropped).
+Mutation: make `settlesPull` in `src/trace/trace.ts` match only `merged` and `trace.test.ts`'s SETTLED case fails -- atomaut pull request 6 (closed) is no longer settled, so it is read again and the call count goes from 2 to 4; make `newerThan` in `src/trace/freshness.ts` return false always and `freshness.test.ts`'s newest-turn reads fail (the store's newest turn is never seen); make `replacesSeen` in `src/trace/waterfall.ts` return `held !== undefined` and `waterfall.test.ts`'s CI cases fail (no run is kept for its key).
 
 Consumer-declaration: none -- no host file key or contract changes; the tool's behaviour is unchanged, only the shape of its conditions.
