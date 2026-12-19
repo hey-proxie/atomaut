@@ -7,8 +7,8 @@ import { migrateInstall } from "./tool-migrate.ts";
 import { currentLink } from "./tool-versions.ts";
 
 const HOME = "/home/alice";
-const TOOL = join(HOME, ".agent-org", "tool");
-const HOST = join(HOME, ".agent-org", "host.json");
+const TOOL = join(HOME, ".atomaut", "tool");
+const HOST = join(HOME, ".atomaut", "host.json");
 const UNIT_PATH = "/units/bin:/usr/bin";
 const UNIT_GH = "/units/gh";
 const SHELL_PATH = "/shell/bin:/usr/bin";

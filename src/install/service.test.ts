@@ -20,11 +20,11 @@ const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find ser
 function withRelease(platform: NodeJS.Platform, answers: Record<string, Answer> = {}) {
   const made = withTerminal(platform, {}, answers);
   const root = tmpDir("service-plugin-");
-  const env = { PATH: "/opt/bin:/usr/bin", ATOMAUT_HOME: join(made.home, ".agent-org") };
+  const env = { PATH: "/opt/bin:/usr/bin", ATOMAUT_HOME: join(made.home, ".atomaut") };
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: root, source: { owner: "devswha", repo: "herdr-web-ui" } }]));
   addRelease(root, "0.5.16-aaaa");
   const serviceDeps: ServiceDeps = { ...made.deps, env, exists: (path) => made.files.has(path) || existsSync(path) };
-  return { ...made, deps: serviceDeps, root, staged: join(made.home, ".agent-org", "terminal", "releases", "0.5.16-aaaa") };
+  return { ...made, deps: serviceDeps, root, staged: join(made.home, ".atomaut", "terminal", "releases", "0.5.16-aaaa") };
 }
 
 test("HEY-78: the terminal unit of a plugin with a release runs the staged copy, and needs no bun", async () => {
@@ -80,7 +80,7 @@ test("the instance service's systemd unit runs ticket:serve with the host file, 
   const unit = unitFor("instance", serviceDeps);
   assert.equal(unit.path, join(home, ".config", "systemd", "user", "atomaut-instance.service"));
   assert.match(unit.text, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/agent-org\/src\/bin\.ts" "ticket:serve" "--no-open"$/m);
-  assert.match(unit.text, new RegExp(`^Environment="ATOMAUT_HOST=${join(home, ".agent-org", "host.json")}"$`, "m"));
+  assert.match(unit.text, new RegExp(`^Environment="ATOMAUT_HOST=${join(home, ".atomaut", "host.json")}"$`, "m"));
   assert.match(unit.text, /^Environment="PATH=\/opt\/bin:\/usr\/bin"$/m);
 });
 
@@ -89,7 +89,7 @@ test("the launchd agent carries the same command, and a path is escaped for XML"
   const unit = unitFor("instance", serviceDeps);
   assert.equal(unit.path, join(home, "Library", "LaunchAgents", "io.github.atomaut.instance.plist"));
   assert.match(unit.text, /<string>\/opt\/a&amp;b\/src\/bin\.ts<\/string>\n {4}<string>ticket:serve<\/string>/);
-  assert.equal(unit.log, join(home, ".agent-org", "logs", "instance.log"));
+  assert.equal(unit.log, join(home, ".atomaut", "logs", "instance.log"));
 });
 
 test("a service whose command the table lacks is refused by name, and is not registered", () => {
@@ -144,7 +144,7 @@ test("status tells registered-and-stopped from not registered, and exits 3 for b
 
 test("start refuses without a host file, and an unknown service or platform, with exit 2", async () => {
   const { deps: serviceDeps, files, home } = deps("linux");
-  files.delete(join(home, ".agent-org", "host.json"));
+  files.delete(join(home, ".atomaut", "host.json"));
   const errors: string[] = [];
   const out = { log: () => {}, error: (line: string) => errors.push(line) };
   assert.equal(await main(["start"], serviceDeps, out), 2);
@@ -211,9 +211,9 @@ test("the launchd plist of the instance, byte for byte: the linux unit's setting
   <key>EnvironmentVariables</key>
   <dict>
     <key>ATOMAUT_HOST</key>
-    <string>/home/tester/.agent-org/host.json</string>
+    <string>/home/tester/.atomaut/host.json</string>
     <key>ATOMAUT_HOME</key>
-    <string>/home/tester/.agent-org</string>
+    <string>/home/tester/.atomaut</string>
     <key>PATH</key>
     <string>/opt/bin:/usr/bin</string>
     <key>ATOMAUT_REFUSED_EXIT</key>
@@ -231,9 +231,9 @@ test("the launchd plist of the instance, byte for byte: the linux unit's setting
   <key>ThrottleInterval</key>
   <integer>10</integer>
   <key>StandardOutPath</key>
-  <string>/home/tester/.agent-org/logs/instance.log</string>
+  <string>/home/tester/.atomaut/logs/instance.log</string>
   <key>StandardErrorPath</key>
-  <string>/home/tester/.agent-org/logs/instance.log</string>
+  <string>/home/tester/.atomaut/logs/instance.log</string>
 </dict>
 </plist>
 `);
@@ -243,7 +243,7 @@ test("the launchd plist of the instance, byte for byte: the linux unit's setting
 const ROOT = "/u/.config/herdr/plugins/github/devswha.herdr-web-ui-210f619d6b7b";
 function withTerminal(platform: NodeJS.Platform, host: Record<string, unknown> = {}, answers: Record<string, Answer> = {}) {
   const made = deps(platform, answers);
-  made.files.set(join(made.home, ".agent-org", "host.json"), JSON.stringify({ clones: { a: "/src/a" }, ...host }));
+  made.files.set(join(made.home, ".atomaut", "host.json"), JSON.stringify({ clones: { a: "/src/a" }, ...host }));
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: ROOT }]));
   made.files.set(join(made.home, ".bun", "bin", "bun"), "");
   addSourceBuild(made.files, ROOT);
@@ -257,7 +257,7 @@ function addSourceBuild(files: Map<string, string>, root: string): void {
 
 function deps(platform: NodeJS.Platform, answers: Record<string, Answer> = {}, overrides: Partial<ServiceDeps> = {}) {
   const home = tmpDir("service-");
-  const files = new Map<string, string>([[join(home, ".agent-org", "host.json"), "{}"]]);
+  const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"]]);
   const calls: string[] = [];
   const value: ServiceDeps = {
     platform, env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: "/opt/agent-org", commands: COMMANDS, user: "alice",
@@ -370,10 +370,10 @@ test("auto-update on systemd: the timer names its oneshot service, which runs th
 
 test("auto-update follows main when the update-channel file says so, and on launchd runs every ten minutes, not at load", () => {
   const linux = deps("linux");
-  linux.files.set(join(linux.home, ".agent-org", "update-channel"), "main\n");
+  linux.files.set(join(linux.home, ".atomaut", "update-channel"), "main\n");
   assert.match(unitFor("auto-update", linux.deps).companion?.text ?? "", /"update" "--channel" "main"$/m);
   const { deps: serviceDeps, files, home } = deps("darwin", { "launchctl print": () => done("state = not running\n") });
-  files.set(join(home, ".agent-org", "update-channel"), "nonsense");
+  files.set(join(home, ".atomaut", "update-channel"), "nonsense");
   const plist = unitFor("auto-update", serviceDeps);
   assert.match(plist.text, /<key>StartInterval<\/key>\n {2}<integer>600<\/integer>\n {2}<key>RunAtLoad<\/key>\n {2}<false\/>/);
   assert.doesNotMatch(plist.text, /KeepAlive|--channel/);
@@ -453,7 +453,7 @@ test("the terminal refuses, naming the host file, one it cannot read or that is 
 });
 
 async function assertTerminalRefuses(made: ReturnType<typeof deps>, [text, reason]: readonly [string | null, RegExp]) {
-  const hostFile = join(made.home, ".agent-org", "host.json");
+  const hostFile = join(made.home, ".atomaut", "host.json");
   if (text === null) made.files.delete(hostFile);
   else made.files.set(hostFile, text);
   assert.throws(() => unitFor("terminal", made.deps), (err: Error) => reason.test(err.message) && err.message.includes(hostFile));
@@ -568,7 +568,7 @@ test("stop leaves an entry that is not this board's, and says so when its own re
 });
 
 test("a host file the tailnet cannot be checked from refuses before anything starts, and names the file", async () => {
-  const hostPath = (t: ReturnType<typeof onTailnet>) => join(t.home, ".agent-org", "host.json");
+  const hostPath = (t: ReturnType<typeof onTailnet>) => join(t.home, ".atomaut", "host.json");
   const notJson = onTailnet({});
   notJson.files.set(hostPath(notJson), "{ not json");
   await assert.rejects(startService("ui", notJson.deps), (err: unknown) => err instanceof ServiceRefusal && err.message.includes(`${hostPath(notJson)} is not valid JSON, so the exposure cannot be checked`));
@@ -586,7 +586,7 @@ test("a host file the tailnet cannot be checked from refuses before anything sta
 test("stop refuses, after it has stopped the unit, when the host file cannot be checked", async () => {
   const tailnet = onTailnet({});
   tailnet.files.set(unitFor("ui", tailnet.deps).path, "");
-  tailnet.files.set(join(tailnet.home, ".agent-org", "host.json"), "{ not json");
+  tailnet.files.set(join(tailnet.home, ".atomaut", "host.json"), "{ not json");
   await assert.rejects(stopService("ui", tailnet.deps), /is not valid JSON, so the exposure cannot be checked/);
   assert.ok(tailnet.calls.includes("systemctl --user disable --now atomaut-ui.service"), "the unit was stopped first");
 });
@@ -686,7 +686,7 @@ function onTailnet(tickets: Record<string, unknown>, answers: { status?: RunResu
     return answers.put ?? done();
   };
   const made = deps("linux", {}, { run });
-  made.files.set(join(made.home, ".agent-org", "host.json"), JSON.stringify({ clones: { a: "/src/a" }, tickets }));
+  made.files.set(join(made.home, ".atomaut", "host.json"), JSON.stringify({ clones: { a: "/src/a" }, tickets }));
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: ROOT }]));
   made.files.set(join(made.home, ".bun", "bin", "bun"), "");
   addSourceBuild(made.files, ROOT);
@@ -751,7 +751,7 @@ test("A11-279: a serve tailscale refuses is a refused check that says how to all
   assert.equal(refusedUi.state, "refused");
   assert.match(refusedUi.why ?? "", /tailscale set --operator=alice/);
   const unreadable = registered(serveConfig({}));
-  unreadable.files.set(join(unreadable.home, ".agent-org", "host.json"), "{ not json");
+  unreadable.files.set(join(unreadable.home, ".atomaut", "host.json"), "{ not json");
   assert.deepEqual((await reapplyServes(unreadable.deps)).map(({ service, state }) => `${service} ${state}`), ["ui refused"], "the terminal's unit cannot even be worked out from it, so it counts as not registered");
 });
 

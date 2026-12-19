@@ -405,7 +405,7 @@ function releasedTerminal() {
 test("HEY-78: two updates in a row on a machine with a current release make no new plugin copy and do not rewrite the terminal's unit", () => {
   const { rig, run, seen } = releasedTerminal();
   run();
-  const staged = join(rig.home, ".agent-org", "terminal", "releases", "0.5.16-aaaa");
+  const staged = join(rig.home, ".atomaut", "terminal", "releases", "0.5.16-aaaa");
   assert.equal(seen.unitWrites.length, 1, "the first run moves the unit off the source supervisor");
   assert.ok(seen.unitWrites[0].includes(`ExecStart="${staged}/bin/ovis-launcher" "${staged}/ovis-server" "launch-plan"`), seen.unitWrites[0]);
   assert.equal(existsSync(join(staged, "ovis-server")), true, "the release it names is there");
@@ -422,8 +422,8 @@ test("HEY-78: two updates in a row on a machine with a current release make no n
 
 test("HEY-78: a release that cannot be copied is said, and leaves the terminal's unit naming what is there", () => {
   const { rig, run, seen, unitPath } = releasedTerminal();
-  mkdirSync(join(rig.home, ".agent-org", "terminal"), { recursive: true });
-  writeFileSync(join(rig.home, ".agent-org", "terminal", "releases"), "a file where the copies go");
+  mkdirSync(join(rig.home, ".atomaut", "terminal"), { recursive: true });
+  writeFileSync(join(rig.home, ".atomaut", "terminal", "releases"), "a file where the copies go");
   run();
   assert.equal(rig.files.get(unitPath), "the unit that ran server/supervisor.ts");
   assert.deepEqual(seen.unitWrites, []);
@@ -881,7 +881,7 @@ function keepingHistory(stdout = HOST_CHECK_SAYS, status = 0) {
   rig.runFromVersion("v0.327.2");
   rig.release("0.327.3");
   rig.said.length = 0;
-  const path = join(rig.home, ".agent-org", "host-check-history.jsonl");
+  const path = join(rig.home, ".atomaut", "host-check-history.jsonl");
   const order: string[] = [];
   const run = () => { order.push(`host:check of ${currentVersionName(rig.tool)}`); return { status, stdout, stderr: "" }; };
   const deps = (over: Parameters<typeof rig.deps>[0] = {}) => rig.deps({

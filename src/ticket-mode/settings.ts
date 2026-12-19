@@ -358,7 +358,7 @@ const INSTANCE_NAME_LIMIT = 40;
  */
 export const DEFAULT_EVAL_TOKEN_CAP = 300_000_000;
 
-/** The settings from the file `$ATOMAUT_HOST` names, or from `~/.agent-org/host.json` when it is unset or empty. REFUSES naming the file when it cannot be read. */
+/** The settings from the file `$ATOMAUT_HOST` names, or from `~/.atomaut/host.json` when it is unset or empty. REFUSES naming the file when it cannot be read. */
 export function readTicketSettings(env: Record<string, string | undefined> = process.env, read: (path: string) => string = (path) => readFileSync(path, "utf8"), home: string = homedir()): TicketSettings {
   const path = hostFilePath(env, home);
   let text: string;
@@ -375,9 +375,9 @@ export function readTicketSettings(env: Record<string, string | undefined> = pro
   }
 }
 
-/** The host file the settings are read from: the one `$ATOMAUT_HOST` names, or `~/.agent-org/host.json` when it is unset or empty. */
+/** The host file the settings are read from: the one `$ATOMAUT_HOST` names, or `~/.atomaut/host.json` when it is unset or empty. */
 export function hostFilePath(env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
-  return env[HOST_FILE_ENV] || join(home, ".agent-org", "host.json");
+  return env[HOST_FILE_ENV] || join(home, ".atomaut", "host.json");
 }
 
 export function parseTicketSettings(host: unknown, home: string = homedir(), machine: string = hostname(), catalog: Catalog = defaultCatalog()): TicketSettings {

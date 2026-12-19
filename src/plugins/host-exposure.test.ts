@@ -12,14 +12,14 @@ const TAILSCALE = { providers: { exposure: { provider: "tailscale" } } };
 const LOCAL = { providers: { exposure: { provider: "local" } } };
 const hostText = (tickets: Record<string, unknown>): string => JSON.stringify({ clones: { a: "/src/a" }, tickets });
 
-/** A home with the instance's host file (`<home>/.agent-org/host.json`) and a project host file elsewhere, each holding `tickets` when it is given. */
+/** A home with the instance's host file (`<home>/.atomaut/host.json`) and a project host file elsewhere, each holding `tickets` when it is given. */
 function machine(project: Record<string, unknown> | null, instance: Record<string, unknown> | null) {
   const home = tmpDir("host-exposure-");
   const projectFile = join(home, "project", ".agent-org", "host.json");
   mkdirSync(join(home, "project", ".agent-org"), { recursive: true });
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(projectFile, hostText(project ?? {}));
-  if (instance !== null) writeFileSync(join(home, ".agent-org", "host.json"), hostText(instance));
+  if (instance !== null) writeFileSync(join(home, ".atomaut", "host.json"), hostText(instance));
   return { home, env: { ATOMAUT_HOST: projectFile, HOME: home } };
 }
 
@@ -52,13 +52,13 @@ test("A11-279: the instance's host file is the one the instance resolves without
   const { env, home } = machine({}, LOCAL);
   const recorded = join(home, "recorded.json");
   writeFileSync(recorded, hostText(TAILSCALE));
-  writeFileSync(join(home, ".agent-org", "host-file"), recorded);
+  writeFileSync(join(home, ".atomaut", "host-file"), recorded);
   assert.deepEqual(await portsOf(env, home), { ui: 9443, terminal: 9444 });
 });
 
 test("A11-279: an instance host file that is there and is not valid refuses, naming it, instead of reading as one that names no exposure", async () => {
   const { env, home } = machine({}, TAILSCALE);
-  const instanceFile = join(home, ".agent-org", "host.json");
+  const instanceFile = join(home, ".atomaut", "host.json");
   const rewrite = (text: string): void => {
     writeFileSync(instanceFile, text);
     forgetActivation();

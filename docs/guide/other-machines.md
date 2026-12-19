@@ -12,7 +12,7 @@ shows its reason without affecting the others. The connections file is `~/.confi
 {
   "work": { "local": true },
   "personal": { "ssh": "agents" },
-  "lab": { "https": "https://agents.example.ts.net", "keyFile": "~/.agent-org/keys/lab" }
+  "lab": { "https": "https://agents.example.ts.net", "keyFile": "~/.atomaut/keys/lab" }
 }
 ```
 

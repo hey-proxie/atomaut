@@ -9,7 +9,7 @@ import type { HistoryEntry, Reading } from "./host-check-history.ts";
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 11, 20, 15, 0);
-const PATH = "/home/me/.agent-org/host-check-history.jsonl";
+const PATH = "/home/me/.atomaut/host-check-history.jsonl";
 const UNIT = "a11ign-tmp-prune.service";
 
 const found = (...pairs: [string, string][]): Reading => ({ ok: true, findings: pairs.map(([unit, problem]) => ({ unit, problem })) });

@@ -40,7 +40,7 @@ function launchdDomain(): Answer {
 function machine(platform: "linux" | "darwin" = "linux", answer: Answer = SUCCEEDED) {
   const home = tmpDir("rename-migration-");
   const binDir = join(home, "bin");
-  const hostFile = join(home, ".agent-org", "host.json");
+  const hostFile = join(home, ".atomaut", "host.json");
   mkdirSync(binDir, { recursive: true });
   mkdirSync(dirname(hostFile), { recursive: true });
   mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
@@ -49,7 +49,7 @@ function machine(platform: "linux" | "darwin" = "linux", answer: Answer = SUCCEE
   const calls: string[] = [];
   const services: ServiceDeps = {
     platform, env: { PATH: `${binDir}:/usr/bin`, ATOMAUT_HOST: hostFile }, home, uid: 1000, node: "/opt/node/bin/node",
-    toolRoot: join(home, ".agent-org", "tool", "current"), commands: COMMANDS, user: "alice",
+    toolRoot: join(home, ".atomaut", "tool", "current"), commands: COMMANDS, user: "alice",
     exists: existsSync,
     read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
     write: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); },
@@ -176,11 +176,11 @@ test("a start tears an old-named unit down, so a start on a machine that has not
 
 test("an update that carries the rename migrates the old-named unit and the new one runs through `current` with its settings", () => {
   const host = machine();
-  const tool = join(host.home, ".agent-org", "tool");
+  const tool = join(host.home, ".atomaut", "tool");
   writeFileSync(host.unitFile("agent-org-instance.service"), "[Service]\n");
   const lines = migrateInstall({
     oldRoot: join(tool, "versions", "v0.1.0"), tool, home: host.home, env: host.services.env, services: host.services,
-    hostPath: join(host.home, ".agent-org", "host.json"), binDir: join(host.home, "bin"),
+    hostPath: join(host.home, ".atomaut", "host.json"), binDir: join(host.home, "bin"),
   });
   assert.deepEqual(lines, ["moved instance from its old unit (agent-org-instance.service, io.github.agent-org.instance) to the new name, enabled and started"]);
   assert.equal(existsSync(host.unitFile("agent-org-instance.service")), false);

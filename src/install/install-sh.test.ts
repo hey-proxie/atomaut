@@ -66,7 +66,7 @@ const launch = (home: string, path: string, args: string[] = []) =>
   execFileSync(join(home, ".local", "bin", "atomaut"), args, { encoding: "utf8", env: { HOME: home, PATH: path } }).trim();
 
 /** The folder `current` names, by its name under `versions/`. */
-const currentOf = (home: string, agentOrgHome = join(home, ".agent-org")) => readlinkSync(join(agentOrgHome, "tool", "current"));
+const currentOf = (home: string, agentOrgHome = join(home, ".atomaut")) => readlinkSync(join(agentOrgHome, "tool", "current"));
 
 const lastLine = (text: string) => text.trimEnd().split("\n").at(-1) ?? "";
 const ESCAPE = "\u001b[";
@@ -87,14 +87,14 @@ test("install.sh installs the newest release by numeric order into its own folde
   const { home, repo, path } = fixture();
   const result = install(home, path, repo);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.equal(launch(home, path, ["doctor"]), `fixture v0.10.0 ${join(home, ".agent-org")} doctor`);
-  const tool = join(home, ".agent-org", "tool");
+  assert.equal(launch(home, path, ["doctor"]), `fixture v0.10.0 ${join(home, ".atomaut")} doctor`);
+  const tool = join(home, ".atomaut", "tool");
   assert.equal(currentOf(home), join("versions", "v0.10.0"));
   assert.equal(lstatSync(join(tool, "current")).isSymbolicLink(), true);
   assert.deepEqual(readdirSync(join(tool, "versions")), ["v0.10.0"], "one folder, built whole: no .partial is left");
   assert.equal(existsSync(join(tool, "repo.git", "HEAD")), true, "the bare mirror update fetches into");
   assert.equal(statSync(join(home, ".local", "bin", "atomaut")).mode & 0o777, 0o755);
-  assert.equal(statSync(join(home, ".agent-org")).mode & 0o777, 0o700);
+  assert.equal(statSync(join(home, ".atomaut")).mode & 0o777, 0o700);
   assert.match(readFileSync(join(home, ".local", "bin", "atomaut"), "utf8"), new RegExp(`exec node '${join(tool, "current", "src", "bin.ts").replace(/[.]/g, "\\.")}'`));
   assert.match(result.stdout, /is not on your PATH/);
   assert.match(result.stdout, new RegExp(`export PATH="${join(home, ".local", "bin")}:\\$PATH"`));
@@ -103,12 +103,12 @@ test("install.sh installs the newest release by numeric order into its own folde
 test("install.sh --version installs that release, and running it again builds the newest beside it and moves current", () => {
   const { home, repo, path } = fixture();
   assert.equal(install(home, path, repo, ["--version", "v0.2.0"]).status, 0);
-  assert.equal(launch(home, path), `fixture v0.2.0 ${join(home, ".agent-org")}`);
+  assert.equal(launch(home, path), `fixture v0.2.0 ${join(home, ".atomaut")}`);
   const again = install(home, path, repo, ["--verbose"]);
   assert.equal(again.status, 0, again.stdout + again.stderr);
-  assert.match(again.stdout, /updated ~\/\.agent-org\/tool\/repo\.git/);
-  assert.equal(launch(home, path), `fixture v0.10.0 ${join(home, ".agent-org")}`);
-  assert.deepEqual(readdirSync(join(home, ".agent-org", "tool", "versions")).toSorted(), ["v0.10.0", "v0.2.0"], "the older folder stays: a run that started on it keeps calling it, and update prunes it");
+  assert.match(again.stdout, /updated ~\/\.atomaut\/tool\/repo\.git/);
+  assert.equal(launch(home, path), `fixture v0.10.0 ${join(home, ".atomaut")}`);
+  assert.deepEqual(readdirSync(join(home, ".atomaut", "tool", "versions")).toSorted(), ["v0.10.0", "v0.2.0"], "the older folder stays: a run that started on it keeps calling it, and update prunes it");
   const third = install(home, path, repo, ["--verbose"]);
   assert.match(third.stdout, /v0\.10\.0 was built already/);
 });
@@ -122,7 +122,7 @@ test("install.sh refuses a --version that is not a release, and one the reposito
   const absent = install(home, path, repo, ["--version", "v9.9.9"]);
   assert.equal(absent.status, 1);
   assert.match(absent.stdout, /there is no release v9\.9\.9/);
-  assert.equal(lastLine(absent.stdout), "atomaut install FAILED: there is no release v9.9.9. Its download was kept in ~/.agent-org/tool, so the next run is faster. Nothing is installed yet.");
+  assert.equal(lastLine(absent.stdout), "atomaut install FAILED: there is no release v9.9.9. Its download was kept in ~/.atomaut/tool, so the next run is faster. Nothing is installed yet.");
   assert.equal(existsSync(join(home, ".local", "bin", "atomaut")), false);
 });
 
@@ -153,18 +153,18 @@ test("install.sh refuses without Node, and with a Node older than 24, ends with 
   const tooOld = install(home, `${oldNodeDir(root)}:${toolsDir(root)}`, repo);
   assert.equal(tooOld.status, 1);
   assert.match(tooOld.stdout, /node is v22\.11\.0/);
-  assert.equal(existsSync(join(home, ".agent-org")), false);
+  assert.equal(existsSync(join(home, ".atomaut")), false);
 });
 
 test("install.sh leaves an earlier install's checkout alone, and says atomaut update moves its services onto this install", () => {
   const { home, repo, path } = fixture();
-  const checkout = join(home, ".agent-org", "agent-org");
+  const checkout = join(home, ".atomaut", "agent-org");
   mkdirSync(join(checkout, ".git"), { recursive: true });
   writeFileSync(join(checkout, "marker"), "an earlier checkout\n");
   const result = install(home, path, repo);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(readFileSync(join(checkout, "marker"), "utf8"), "an earlier checkout\n");
-  assert.match(result.stdout, /An earlier install's checkout at ~\/\.agent-org\/agent-org is left as it is\. atomaut update moves its services onto this install\./);
+  assert.match(result.stdout, /An earlier install's checkout at ~\/\.atomaut\/agent-org is left as it is\. atomaut update moves its services onto this install\./);
 });
 
 test("install.sh installs a release's dependencies with the pinned pnpm through the corepack beside node, not the pnpm on PATH, and leaves current where it was when that install fails", () => {
@@ -176,9 +176,9 @@ test("install.sh installs a release's dependencies with the pinned pnpm through 
   assert.equal(failed.status, 1);
   assert.match(failed.stdout, /installing the dependencies failed/);
   assert.match(failed.stdout, /^ {2}FAILED Install its dependencies$/m);
-  assert.equal(lastLine(failed.stdout), "atomaut install FAILED: installing the dependencies failed, so current stays where it was. Fix what pnpm printed above, then run this again. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.10.0, still works.");
+  assert.equal(lastLine(failed.stdout), "atomaut install FAILED: installing the dependencies failed, so current stays where it was. Fix what pnpm printed above, then run this again. Its download was kept in ~/.atomaut/tool, so the next run is faster. Your earlier install, v0.10.0, still works.");
   assert.match(launch(home, path), /^fixture v0\.10\.0 /);
-  assert.deepEqual(readdirSync(join(home, ".agent-org", "tool", "versions")), ["v0.10.0"], "no half folder is left for the failed release");
+  assert.deepEqual(readdirSync(join(home, ".atomaut", "tool", "versions")), ["v0.10.0"], "no half folder is left for the failed release");
   const passing = join(stub(root, "passing-pnpm", "corepack"), "corepack");
   const passed = install(home, path, repo, [], { ATOMAUT_COREPACK: passing });
   assert.equal(passed.status, 0, passed.stdout + passed.stderr);
@@ -218,7 +218,7 @@ test("with neither corepack nor npm, install.sh fails in preflight with both com
   assert.match(result.stdout, /^ {2}pnpm 10\.34\.5 cannot run: there is no corepack beside node or on PATH, and no npm to run `npm exec` with\. To fix it, run one of:$/m);
   for (const fix of ["brew install corepack", "npm install -g corepack"]) assert.ok(result.stdout.includes(`\n    ${fix}\n`), `${fix} on its own indented line`);
   assert.equal(lastLine(result.stdout), "atomaut install FAILED: pnpm 10.34.5 cannot run: there is no corepack beside node or on PATH, and no npm to run `npm exec` with. Nothing was changed.");
-  assert.equal(existsSync(join(home, ".agent-org")), false, "no clone, no folder");
+  assert.equal(existsSync(join(home, ".atomaut")), false, "no clone, no folder");
   assert.equal(existsSync(join(home, ".local")), false);
   assert.equal(result.stdout.includes(ESCAPE), false, "no colour when stdout is not a terminal");
 });
@@ -229,7 +229,7 @@ test("an ATOMAUT_COREPACK that is not an executable file is refused by name in p
   assert.equal(result.status, 1);
   assert.match(result.stdout, /ATOMAUT_COREPACK names \/nonexistent\/corepack, which is not an executable file/);
   assert.equal(lastLine(result.stdout), "atomaut install FAILED: ATOMAUT_COREPACK names /nonexistent/corepack, which is not an executable file. Nothing was changed.");
-  assert.equal(existsSync(join(home, ".agent-org")), false);
+  assert.equal(existsSync(join(home, ".atomaut")), false);
 });
 
 test("a Node older than 24 fails in preflight, before any clone, and lists the Node problem and the missing runner together", () => {
@@ -238,8 +238,8 @@ test("a Node older than 24 fails in preflight, before any clone, and lists the N
   assert.equal(result.status, 1);
   for (const line of [/^ {2}Node\.js 24 or newer is needed, and node is v22\.11\.0\./m, /^ {2}pnpm 10\.34\.5 cannot run/m, /^ {2}FAILED Check what atomaut needs$/m]) assert.match(result.stdout, line);
   assert.equal(lastLine(result.stdout), "atomaut install FAILED: 2 things atomaut needs are missing (listed above). Nothing was changed.");
-  assert.equal(existsSync(join(home, ".agent-org")), false, "preflight ran before the first mkdir, so no clone ran");
-  assert.equal(existsSync(join(root, "agent-org.git")), true);
+  assert.equal(existsSync(join(home, ".atomaut")), false, "preflight ran before the first mkdir, so no clone ran");
+  assert.equal(existsSync(join(root, "atomaut.git")), true);
 });
 
 test("the Node fix is the command for how node was installed: Homebrew, nvm, fnm, or a plain download", () => {
@@ -310,7 +310,7 @@ test("on a terminal the report is the ticket's example, in colour, and NO_COLOR 
   assert.equal(coloured.status, 0, coloured.stdout);
   assert.equal(shown(coloured.stdout), expected);
   assert.equal(coloured.stdout.includes(`${ESCAPE}32m`), true, "green marks and outcome");
-  rmSync(join(home, ".agent-org"), { recursive: true, force: true });
+  rmSync(join(home, ".atomaut"), { recursive: true, force: true });
   const plainColour = installOnTerminal(home, withBin, repo, { ATOMAUT_COREPACK: corepack, NO_COLOR: "1" });
   assert.equal(plainColour.status, 0, plainColour.stdout);
   assert.equal(plainColour.stdout.includes(ESCAPE), false, "NO_COLOR removes every colour code");
@@ -343,10 +343,10 @@ test("the mirror, the versions folder and the current link appear only with --ve
   assert.equal(quiet.status, 0, quiet.stdout + quiet.stderr);
   for (const internal of ["repo.git", "versions/", "/current"]) assert.equal(quiet.stdout.includes(internal), false, `${internal} is an internal`);
   assert.equal(quiet.stdout.includes(home), false, "every path under the home is written with ~");
-  rmSync(join(home, ".agent-org"), { recursive: true, force: true });
+  rmSync(join(home, ".atomaut"), { recursive: true, force: true });
   const loud = install(home, `${join(home, ".local", "bin")}:${path}`, repo, ["--verbose"]);
   assert.equal(loud.status, 0, loud.stdout + loud.stderr);
-  const internals = [/cloned .* into ~\/\.agent-org\/tool\/repo\.git/, /built into ~\/\.agent-org\/tool\/versions\/v0\.10\.0/, /~\/\.agent-org\/tool\/current names versions\/v0\.10\.0/, /^ {2}ok Checked what atomaut needs$/m];
+  const internals = [/cloned .* into ~\/\.atomaut\/tool\/repo\.git/, /built into ~\/\.atomaut\/tool\/versions\/v0\.10\.0/, /~\/\.atomaut\/tool\/current names versions\/v0\.10\.0/, /^ {2}ok Checked what atomaut needs$/m];
   for (const internal of internals) assert.match(loud.stdout, internal);
 });
 
@@ -438,7 +438,7 @@ function toolsDir(root: string): string {
 /** A bare repository holding one commit per tag. */
 function releaseRepo(root: string): string {
   const work = join(root, "work");
-  const bare = join(root, "agent-org.git");
+  const bare = join(root, "atomaut.git");
   mkdirSync(join(work, "src"), { recursive: true });
   gitIn(work)(["init", "--quiet", "--initial-branch=main"]);
   for (const tag of TAGS) commitRelease(work, tag, {}, `console.log("fixture ${tag}", process.env.ATOMAUT_HOME, process.argv.slice(2).join(" "));\n`);
@@ -453,7 +453,7 @@ function install(home: string, path: string, repo: string, args: string[] = [], 
   });
 }
 
-const versionsOf = (home: string) => readdirSync(join(home, ".agent-org", "tool", "versions")).toSorted();
+const versionsOf = (home: string) => readdirSync(join(home, ".atomaut", "tool", "versions")).toSorted();
 const LAUNCHER_AT = "~/.local/bin/atomaut";
 
 test("a release that ships a UI build has it downloaded, checked and unpacked into its folder before current moves, and the report has the step", async () => {
@@ -475,7 +475,7 @@ test("a release that ships a UI build has it downloaded, checked and unpacked in
     "  atomaut doctor        check everything works",
     "",
   ].join("\n"));
-  const folder = join(home, ".agent-org", "tool", "versions", "v0.13.0");
+  const folder = join(home, ".atomaut", "tool", "versions", "v0.13.0");
   assert.equal(readFileSync(join(folder, "ui-build", "index.html"), "utf8"), "<title>thirteen</title>\n");
   assert.equal(readFileSync(join(folder, "ui-build", "_astro", "app.js"), "utf8"), "console.log(\"thirteen\");\n");
   assert.equal(currentOf(home), join("versions", "v0.13.0"));
@@ -500,7 +500,7 @@ test("a release before the marker installs exactly as it did: no UI step, and no
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.doesNotMatch(result.stdout, /UI build/);
   assert.deepEqual(server.requests(), []);
-  assert.equal(existsSync(join(home, ".agent-org", "tool", "versions", "v0.10.0", "ui-build")), false);
+  assert.equal(existsSync(join(home, ".atomaut", "tool", "versions", "v0.10.0", "ui-build")), false);
 });
 
 test("a release whose UI build is not attached yet fails with the FAILED line, says to try again in a few minutes, and leaves current where it was", async () => {
@@ -508,7 +508,7 @@ test("a release whose UI build is not attached yet fails with the FAILED line, s
   const result = install(home, path, repo, [], env);
   assert.equal(result.status, 1);
   assert.match(result.stdout, /^ {2}FAILED Download its UI build$/m);
-  assert.equal(lastLine(result.stdout), "atomaut install FAILED: v0.13.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so current stays where it was. Run this again in a few minutes. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.2.0, still works.");
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: v0.13.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so current stays where it was. Run this again in a few minutes. Its download was kept in ~/.atomaut/tool, so the next run is faster. Your earlier install, v0.2.0, still works.");
   assert.equal(currentOf(home), join("versions", "v0.2.0"));
   assert.match(launch(home, path), /^fixture v0\.2\.0 /);
   assert.deepEqual(versionsOf(home), ["v0.2.0"], "no folder for v0.13.0, finished or half");
@@ -520,7 +520,7 @@ test("a checksum that does not match fails the install, names it, and leaves cur
   writeFileSync(checksum, `${"0".repeat(64)}  atomaut-ui-v0.13.0.tar.gz\n`);
   const result = install(home, path, repo, [], env);
   assert.equal(result.status, 1);
-  assert.equal(lastLine(result.stdout), "atomaut install FAILED: the UI build of v0.13.0 did not match its checksum, so current stays where it was. Run this again in a few minutes. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.2.0, still works.");
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: the UI build of v0.13.0 did not match its checksum, so current stays where it was. Run this again in a few minutes. Its download was kept in ~/.atomaut/tool, so the next run is faster. Your earlier install, v0.2.0, still works.");
   assert.equal(currentOf(home), join("versions", "v0.2.0"));
   assert.deepEqual(versionsOf(home), ["v0.2.0"]);
   publishUiAsset(server.root, "v0.13.0", uiDist(root, "thirteen"));
@@ -537,7 +537,7 @@ test("a tarball changed after its checksum was made fails the install", async ()
   const result = install(home, path, repo, ["--version", "v0.13.0"], env);
   assert.equal(result.status, 1);
   assert.match(result.stdout, /the UI build of v0\.13\.0 did not match its checksum/);
-  assert.equal(existsSync(join(home, ".agent-org", "tool", "current")), false, "nothing was ever current");
+  assert.equal(existsSync(join(home, ".atomaut", "tool", "current")), false, "nothing was ever current");
   assert.deepEqual(versionsOf(home), []);
 });
 
@@ -555,7 +555,7 @@ test("a download that cannot reach the server fails the install naming curl's wo
 
 test("a folder that was built already, and is not current, is given its build, and a failure there stops the move", async () => {
   const { root, home, repo, path, server, env } = await withEarlierInstall();
-  const folder = join(home, ".agent-org", "tool", "versions", "v0.13.0");
+  const folder = join(home, ".atomaut", "tool", "versions", "v0.13.0");
   mkdirSync(join(folder, "src"), { recursive: true });
   writeFileSync(join(folder, "src", "bin.ts"), "console.log(\"fixture v0.13.0\");\n");
   writeFileSync(join(folder, "package.json"), JSON.stringify({ atomaut: { shipsUiBuild: true } }));
@@ -576,7 +576,7 @@ test("running it again on the release that is current completes a missing build,
   uiRelease(root, repo);
   publishUiAsset(server.root, "v0.13.0", uiDist(root, "thirteen"));
   assert.equal(install(home, path, repo, ["--version", "v0.13.0"], env).status, 0);
-  const folder = join(home, ".agent-org", "tool", "versions", "v0.13.0");
+  const folder = join(home, ".atomaut", "tool", "versions", "v0.13.0");
   rmSync(join(folder, "ui-build"), { recursive: true });
   const completed = install(home, path, repo, ["--version", "v0.13.0"], env);
   assert.equal(completed.status, 0, completed.stdout + completed.stderr);
@@ -603,7 +603,7 @@ test("curl is checked in preflight with the other tools, before anything is writ
   assert.equal(result.status, 1);
   assert.match(result.stdout, /^ {2}curl is not installed, and a release's UI build is downloaded with it\./m);
   assert.match(result.stdout, /^ {2}FAILED Check what atomaut needs$/m);
-  assert.equal(existsSync(join(home, ".agent-org")), false, "preflight ran before the first mkdir");
+  assert.equal(existsSync(join(home, ".atomaut")), false, "preflight ran before the first mkdir");
 });
 
 test("on a terminal the UI step has the mark and the colour of the others", { skip: !SCRIPT_IS_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, async () => {

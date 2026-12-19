@@ -95,12 +95,12 @@ const OLD_CHECKOUT = "/old/checkout";
 /** An install run from a checkout: a launcher that names it, and a host file of `host` whose `tool` names it too. `migrate` moves the install to `<tool>/current`. */
 function checkoutInstall(host: object) {
   const home = tmpDir("shape-readers-migrate-");
-  const tool = join(home, ".agent-org", "tool");
-  const hostPath = join(home, ".agent-org", "host.json");
+  const tool = join(home, ".atomaut", "tool");
+  const hostPath = join(home, ".atomaut", "host.json");
   const binDir = join(home, ".local", "bin");
   const launcher = join(binDir, "atomaut");
   mkdirSync(binDir, { recursive: true });
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(launcher, `#!/bin/sh\nexec node ${OLD_CHECKOUT}/src/bin.ts "$@"\n`, { mode: 0o755 });
   writeFileSync(hostPath, JSON.stringify({ ...host, tool: OLD_CHECKOUT }));
   const files = new Map<string, string>();
@@ -138,11 +138,11 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
   const home = tmpDir("shape-readers-onboard-");
   const repo = join(home, "src", "netbox");
   mkdirSync(repo, { recursive: true });
-  const tool = join(home, ".agent-org", "tool");
+  const tool = join(home, ".atomaut", "tool");
   mkdirSync(join(tool, "versions", "v0.304.1", "src"), { recursive: true });
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
   symlinkSync("versions/v0.304.1", join(tool, "current"));
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify(host));
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify(host));
   const shim = join(home, ".local", "bin", "atomaut");
   const stored = new Map<string, string>([["keychain:agent-org-linear", KEY]]);
   const shell = { ...realShellDeps({ SHELL: "/bin/zsh" }, home, tool), type: () => (existsSync(shim) ? `atomaut is ${shim}\n` : "atomaut not found\n"), compare: () => ({ kind: "installed" as const }) };

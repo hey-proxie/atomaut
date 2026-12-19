@@ -16,8 +16,8 @@ const label = (name: ServiceName) => `io.github.atomaut.${name}`;
 /** A Mac whose plists name an old checkout, with `loaded` of them in the `gui/501` domain. `migrate` runs the migration to `<tool>/current` as the job `runningAs` (XPC_SERVICE_NAME), if any. */
 function oldMac(loaded: readonly ServiceName[], names: readonly ServiceName[] = ["instance", "ui", "auto-update"], { exited = [], refuses = [] }: { exited?: readonly ServiceName[]; refuses?: readonly ServiceName[] } = {}) {
   const home = tmpDir("tool-migrate-launchd-");
-  const tool = join(home, ".agent-org", "tool");
-  const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".agent-org", "host.json"), "{}"]]);
+  const tool = join(home, ".atomaut", "tool");
+  const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".atomaut", "host.json"), "{}"]]);
   const calls: string[] = [];
   const inDomain = new Set(loaded.map(label));
   const launchctl = (args: string[]): RunResult => {
@@ -47,7 +47,7 @@ function oldMac(loaded: readonly ServiceName[], names: readonly ServiceName[] = 
   const warnings: string[] = [];
   const migrate = (runningAs?: ServiceName) => migrateInstall({
     oldRoot: OLD_CHECKOUT, tool, home, env: runningAs === undefined ? {} : { XPC_SERVICE_NAME: label(runningAs) }, services,
-    hostPath: join(home, ".agent-org", "host.json"), binDir: join(home, ".local", "bin"), warn: (line) => { warnings.push(line); },
+    hostPath: join(home, ".atomaut", "host.json"), binDir: join(home, ".local", "bin"), warn: (line) => { warnings.push(line); },
   });
   const plistOf = (name: ServiceName) => files.get(unitFor(name, services).path) ?? "";
   const pathOf = (name: ServiceName) => unitFor(name, services).path;

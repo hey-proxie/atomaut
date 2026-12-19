@@ -38,9 +38,9 @@ function scratchMachine() {
   const root = tmpDir("herdr-upkeep-rows-");
   const [home, tmp, spies] = ["home", "tmp", "spies"].map((name) => join(root, name));
   const [spyLog, preload] = [join(root, "spy-calls.log"), join(root, "network-spy.mjs")];
-  for (const dir of [home, tmp, spies, join(home, ".config", "herdr"), join(home, ".agent-org")]) mkdirSync(dir, { recursive: true });
+  for (const dir of [home, tmp, spies, join(home, ".config", "herdr"), join(home, ".atomaut")]) mkdirSync(dir, { recursive: true });
   writeFileSync(join(home, ".config", "herdr", "plugins.json"), pluginsJson("v0.4.18"));
-  writeFileSync(join(home, ".agent-org", "host.json"), "{}\n");
+  writeFileSync(join(home, ".atomaut", "host.json"), "{}\n");
   writeFileSync(spyLog, "");
   writeFileSync(preload, networkSpy(spyLog));
   for (const name of SPIED) writeSpy(join(spies, name), name, spyLog);
@@ -118,7 +118,7 @@ test("HEY-29 scenario 4: the command changes nothing on the host: no program or 
 test("HEY-29 scenario 5: the docs name the installed tool's doctor as the one to read, and say why the `agent-org` on PATH showed no herdr rows and until when", () => {
   const docs = readFileSync(new URL("../../docs/installing-and-updating.md", import.meta.url), "utf8");
   const section = docs.split("\n## ").find((part) => part.startsWith("Reading the herdr plugin row\n")) ?? "";
-  assert.ok(section.includes("node ~/.agent-org/tool/current/src/bin.ts doctor"), section);
+  assert.ok(section.includes("node ~/.atomaut/tool/current/src/bin.ts doctor"), section);
   assert.match(section, /older checkout[^.]*prints none/);
   assert.match(section, /A11-310[^.]*until a host has had it/);
   assert.ok(section.includes("atomaut herdr-upkeep:rows <dir>"), section);

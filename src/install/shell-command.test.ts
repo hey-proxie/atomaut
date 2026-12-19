@@ -30,8 +30,8 @@ test("an alias to an old checkout fails doctor and names the line, both versions
   assert.equal(row.name, "atomaut command");
   assert.match(row.detail, /an alias, defined at ~\/\.zshrc:42/);
   assert.match(row.detail, new RegExp(`runs ~/old/agent-org \\(v0\\.276\\.0, against the installed v0\\.304\\.1\\)`));
-  assert.match(row.detail, /not the installed tool \(~\/\.agent-org\/tool\/current\)/);
-  assert.equal(row.fix, "run `node ~/.agent-org/tool/current/src/bin.ts command:check --fix`, which comments out that definition (a backup of the file is kept) and installs ~/.local/bin/atomaut, the shim that always runs ~/.agent-org/tool/current");
+  assert.match(row.detail, /not the installed tool \(~\/\.atomaut\/tool\/current\)/);
+  assert.equal(row.fix, "run `node ~/.atomaut/tool/current/src/bin.ts command:check --fix`, which comments out that definition (a backup of the file is kept) and installs ~/.local/bin/atomaut, the shim that always runs ~/.atomaut/tool/current");
 });
 
 test("the shim passes: a file on PATH whose text is the installed shim runs the tool through current", () => {
@@ -40,7 +40,7 @@ test("the shim passes: a file on PATH whose text is the installed shim runs the 
   writeFileSync(shim, shimTextFor(sandbox.tool), { mode: 0o755 });
   const row = judgeShellCommand(readShellCommand(sandbox.shell(`atomaut is ${shim}\n`, () => ({ kind: "installed" }))), sandbox.context);
   assert.equal(row.ok, true, row.detail);
-  assert.match(row.detail, /runs the installed tool through ~\/\.agent-org\/tool\/current/);
+  assert.match(row.detail, /runs the installed tool through ~\/\.atomaut\/tool\/current/);
 });
 
 test("an alias to the current link passes, which is how the chairman's alias was fixed by hand", () => {
@@ -153,9 +153,9 @@ test("a symlink to bin.ts is followed one link at a time: one to current passes,
 
 test("shellContext reads binDir and devTool from the host file, and binDir from ATOMAUT_BIN_DIR first", () => {
   const host = JSON.stringify({ binDir: "/srv/bin", devTool: "/src/agent-org" });
-  assert.deepEqual(shellContext({}, "/h", host), { tool: "/h/.agent-org/tool", binDir: "/srv/bin", devTool: "/src/agent-org", home: "/h", orgHost: false });
+  assert.deepEqual(shellContext({}, "/h", host), { tool: "/h/.atomaut/tool", binDir: "/srv/bin", devTool: "/src/agent-org", home: "/h", orgHost: false });
   assert.equal(shellContext({ ATOMAUT_BIN_DIR: "/mine" }, "/h", host).binDir, "/mine");
-  assert.deepEqual(shellContext({}, "/h", "not json"), { tool: "/h/.agent-org/tool", binDir: "/h/.local/bin", devTool: null, home: "/h", orgHost: false });
+  assert.deepEqual(shellContext({}, "/h", "not json"), { tool: "/h/.atomaut/tool", binDir: "/h/.local/bin", devTool: null, home: "/h", orgHost: false });
   assert.equal(shellContext({}, "/h", JSON.stringify({ primary: "p" })).orgHost, true, "a host that declares a project is an org host");
   assert.equal(shellContext({}, "/h", JSON.stringify({ devTool: "relative" })).devTool, null, "a relative devTool is no setting");
 });
@@ -236,7 +236,7 @@ const checkOver = (sandbox: ReturnType<typeof world>, confirm: () => boolean | n
 /** A home with an install at v0.304.1 (`current` names its folder), the shim's directory, and no start-up file yet. */
 function world() {
   const home = tmpDir("shell-command-");
-  const tool = join(home, ".agent-org", "tool");
+  const tool = join(home, ".atomaut", "tool");
   const binDir = join(home, ".local", "bin");
   mkdirSync(join(tool, "versions", "v0.304.1", "src"), { recursive: true });
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
@@ -349,7 +349,7 @@ test("on an org host the launcher host:install owns is not rewritten by the fix:
   const reading = readShellCommand(sandbox.shell(`atomaut is ${stale}\n`));
   const row = judgeShellCommand(reading, { ...sandbox.context, orgHost: true });
   assert.equal(row.ok, false);
-  assert.match(row.fix ?? "", /^run `node ~\/\.agent-org\/tool\/current\/src\/bin\.ts host:install`/);
+  assert.match(row.fix ?? "", /^run `node ~\/\.atomaut\/tool\/current\/src\/bin\.ts host:install`/);
   const result = fixShellCommand(reading, { ...sandbox.fix, orgHost: true });
   assert.match(result.refused ?? "", /is the launcher `atomaut host:install` owns on this host/);
   assert.equal(readFileSync(stale, "utf8"), text);

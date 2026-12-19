@@ -35,7 +35,7 @@ Turn the plugin on with its replies written to the log and not spoken, and leave
 
 **"Hey Claude" now reaches the liaison twice in this step, once by each path.** The plugin's copy is answered in the log and not aloud, and the old path answers as it always did. That is what the week compares: whether the plugin heard what you said, and whether the liaison's reply to it would have been fit to hear. With `speak: false` the listener does not wait for Kokoro, so this step works even when Kokoro is down.
 
-**Check:** `atomaut doctor` passes `voice microphone` and `voice listener microphone`. The `Bottle` sound played once when the listener started. After you say "hey Claude" and a question, `~/.agent-org/logs/listener.log` shows the liaison's reply to it.
+**Check:** `atomaut doctor` passes `voice microphone` and `voice listener microphone`. The `Bottle` sound played once when the listener started. After you say "hey Claude" and a question, `~/.atomaut/logs/listener.log` shows the liaison's reply to it.
 
 **Go back:** run `atomaut stop listener`, which closes the microphone and keeps the listener from returning at login. Then put the earlier provider back with the way back in [`plugins/voice/README.md`](../../plugins/voice/README.md) ("Turning it on"), or, if the project had none, run `atomaut plugin uninstall voice`. `project.json.bak` is the file as it was.
 
@@ -86,7 +86,7 @@ A ticket-only host is a host file with a `tickets` block, no `primary` and no pr
 
 - `herdr --session <tickets.herdrSession> agent list` lists the `liaison` within a minute of `atomaut plugin install voice`, with the board running.
 - The board's log has a `liaison: started` line (and `liaison: started again` after a restart of the seat). The `board_log` tool of `atomaut mcp` reads it.
-- Run `atomaut start listener`, say "hey Claude" and a question such as "what is the board doing", and hear the answer. `~/.agent-org/logs/listener.log` shows the question forwarded to the liaison and its reply.
+- Run `atomaut start listener`, say "hey Claude" and a question such as "what is the board doing", and hear the answer. `~/.atomaut/logs/listener.log` shows the question forwarded to the liaison and its reply.
 - With the liaison working, `atomaut interrupt:session liaison` prints `interrupt:session liaison: interrupted`. The plugin's stop phrase runs the same command.
 
 **How to go back.** Run `atomaut plugin disable voice` and `atomaut stop listener`. The board closes the `liaison` workspace on its next sweep, within a minute. `atomaut plugin uninstall voice` removes the key.

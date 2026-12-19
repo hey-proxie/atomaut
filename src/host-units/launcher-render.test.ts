@@ -17,14 +17,14 @@ const { shippedScriptText } = await import("./shipped-unit-texts-and-declaration
 const { homeHostConfig } = await import("../host-config.ts");
 const { launcherText } = await import("../install/launcher.ts");
 
-/** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `ATOMAUT_HOME`, so the install is `<home>/.agent-org`. */
+/** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `ATOMAUT_HOME`, so the install is `<home>/.atomaut`. */
 const rendered = (home: string, checkout: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: checkout }, env: {} } as never);
 
 test("@@tool@@ renders as the current link when this machine has an installed tool", () => {
   const home = tmpDir("launcher-render-");
-  const current = join(home, ".agent-org", "tool", "current");
-  mkdirSync(join(home, ".agent-org", "tool", "versions", "v0.306.0", "src"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "tool", "versions", "v0.306.0", "src", "bin.ts"), "");
+  const current = join(home, ".atomaut", "tool", "current");
+  mkdirSync(join(home, ".atomaut", "tool", "versions", "v0.306.0", "src"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "tool", "versions", "v0.306.0", "src", "bin.ts"), "");
   symlinkSync("versions/v0.306.0", current);
   const text = rendered(home, "/home/agent/repos/agent-org");
   assert.ok(text?.includes(`exec node '${current}/src/bin.ts' "$@"`), text ?? "no text");
@@ -35,7 +35,7 @@ test("@@tool@@ renders as host.json's tool when there is no installed tool, as i
   const home = tmpDir("launcher-render-");
   const text = rendered(home, "/home/agent/repos/agent-org");
   assert.ok(text?.includes(`exec node '/home/agent/repos/agent-org/src/bin.ts' "$@"`), text ?? "no text");
-  assert.ok(!text?.includes(`${home}/.agent-org/tool/current`));
+  assert.ok(!text?.includes(`${home}/.atomaut/tool/current`));
 });
 
 /**
@@ -52,7 +52,7 @@ function installTool(agentOrgHome: string): string {
   return current;
 }
 
-/** The launcher for a host whose agent-org home is `agentOrgHome` (named by `ATOMAUT_HOME`, as an org host that is not at `~/.agent-org` does). */
+/** The launcher for a host whose agent-org home is `agentOrgHome` (named by `ATOMAUT_HOME`, as an org host that is not at `~/.atomaut` does). */
 const renderedIn = (agentOrgHome: string): string => {
   const text = shippedScriptText("atomaut", { host: { ...homeHostConfig(), home: tmpDir("launcher-render-home-"), tool: "/checkout" }, env: { ATOMAUT_HOME: agentOrgHome } } as never);
   assert.ok(text !== null, "the launcher is rendered");

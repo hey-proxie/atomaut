@@ -13,10 +13,10 @@ import { type SecretDeps, SecretRefusal, secretRequestOf, storeSecret } from "./
 const TOKEN = "lin_api_9f8e7d6c5b4a3210SECRET";
 const GITHUB = { provider: "github", enabled: true };
 
-/** A scratch home with the agent-org home in it and a host file whose tracker block is `tracker`; the Keychain is a stand-in that records what it was given. */
+/** A scratch home with the atomaut home in it and a host file whose tracker block is `tracker`; the Keychain is a stand-in that records what it was given. */
 function machine(tracker: Record<string, unknown>, over: Partial<SecretDeps> = {}) {
   const home = tmpDir("secrets-home-");
-  const agentOrgHome = join(home, ".agent-org");
+  const agentOrgHome = join(home, ".atomaut");
   mkdirSync(agentOrgHome, { recursive: true });
   const hostPath = join(agentOrgHome, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: join(home, "state"), tickets: { providers: { tracker: { provider: "linear", enabled: true, ...tracker }, codeHost: GITHUB } } }, null, 2));
@@ -42,7 +42,7 @@ async function refusalOf(work: Promise<unknown>): Promise<SecretRefusal> {
 }
 
 test("A11-445: a token is written to the file the setting holds, as a mode-600 file holding only it, and the answer names the file and never the token", async () => {
-  const { agentOrgHome, hostPath, deps } = machine({ key: { path: "~/.agent-org/linear.key" } });
+  const { agentOrgHome, hostPath, deps } = machine({ key: { path: "~/.atomaut/linear.key" } });
   const before = readFileSync(hostPath, "utf8");
   const stored = await storeSecret(requestOf({ value: `  ${TOKEN}\n` }), deps);
   const file = join(agentOrgHome, "linear.key");
@@ -79,9 +79,9 @@ test("A11-445: the page writes only a secret-named file directly in the secret f
   const cases: Readonly<Record<string, RegExp>> = {
     [join(outside, "linear.key")]: /is not directly in .* the only folders this page writes a secret to/,
     "~/.config/agent-org/apps/reviewer.key": /is not directly in/,
-    "~/.agent-org/host.json": /is not named as a secret file/,
+    "~/.atomaut/host.json": /is not named as a secret file/,
     "~/.config/agent-org/connections.json": /is not named as a secret file/,
-    "~/.agent-org/../.agent-org/../linear.key": /is not directly in/,
+    "~/.atomaut/../.atomaut/../linear.key": /is not directly in/,
   };
   for (const [path, why] of Object.entries(cases)) {
     const { hostPath, deps } = machine({ key: { path } });
@@ -93,7 +93,7 @@ test("A11-445: the page writes only a secret-named file directly in the secret f
 });
 
 test("A11-445: a file already there is replaced only when it is this user's mode-600 regular file, never through a symbolic link", async () => {
-  const { agentOrgHome, deps } = machine({ key: { path: "~/.agent-org/linear.key" } });
+  const { agentOrgHome, deps } = machine({ key: { path: "~/.atomaut/linear.key" } });
   const file = join(agentOrgHome, "linear.key");
   const elsewhere = join(tmpDir("secrets-target-"), "victim");
   writeFileSync(elsewhere, "keep me");
@@ -101,17 +101,17 @@ test("A11-445: a file already there is replaced only when it is this user's mode
   assert.match((await refusalOf(storeSecret(requestOf({}), deps))).message, /is a symbolic link/);
   assert.equal(readFileSync(elsewhere, "utf8"), "keep me");
 
-  const { agentOrgHome: wide, deps: wideDeps } = machine({ key: { path: "~/.agent-org/linear.key" } });
+  const { agentOrgHome: wide, deps: wideDeps } = machine({ key: { path: "~/.atomaut/linear.key" } });
   writeFileSync(join(wide, "linear.key"), "old\n", { mode: 0o644 });
   chmodSync(join(wide, "linear.key"), 0o644);
   assert.match((await refusalOf(storeSecret(requestOf({}), wideDeps))).message, /has mode 0644, not 0600, so it is not replaced/);
   assert.equal(readFileSync(join(wide, "linear.key"), "utf8"), "old\n");
 
-  const { agentOrgHome: other, deps: otherDeps } = machine({ key: { path: "~/.agent-org/linear.key" } }, { uid: 4242 });
+  const { agentOrgHome: other, deps: otherDeps } = machine({ key: { path: "~/.atomaut/linear.key" } }, { uid: 4242 });
   writeFileSync(join(other, "linear.key"), "old\n", { mode: 0o600 });
   assert.match((await refusalOf(storeSecret(requestOf({}), otherDeps))).message, /is owned by uid \d+, not the running user \(uid 4242\)/);
 
-  const { agentOrgHome: own, deps: ownDeps } = machine({ key: { path: "~/.agent-org/linear.key" } });
+  const { agentOrgHome: own, deps: ownDeps } = machine({ key: { path: "~/.atomaut/linear.key" } });
   writeFileSync(join(own, "linear.key"), "old\n", { mode: 0o600 });
   await storeSecret(requestOf({}), ownDeps);
   assert.equal(readFileSync(join(own, "linear.key"), "utf8"), `${TOKEN}\n`, "a key rotated: the old file is replaced");

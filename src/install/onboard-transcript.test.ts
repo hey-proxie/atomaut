@@ -13,7 +13,7 @@ import { FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const MACHINE_WIDE = ["tailscale", "systemctl", "launchctl", "herdr", "security"] as const;
 const KEYCHAIN_LINE = "atomaut keeps your Linear key in the macOS Keychain.";
-const PRIVATE_FILE_LINE = "atomaut keeps your Linear key in a private file, ~/.agent-org/linear.key, readable only by you.";
+const PRIVATE_FILE_LINE = "atomaut keeps your Linear key in a private file, ~/.atomaut/linear.key, readable only by you.";
 const SIGNED_IN = "  ✓ Linear key works: signed in as Casey Chairman";
 const SET_UP = "atomaut is set up on this machine.";
 const NEXT = ["", "Next:", "  open the board        http://127.0.0.1:4748/",
@@ -221,9 +221,9 @@ test("HEY-18: a flow that does not end after its last answer fails the command a
 
 test("HEY-18: the flow's writes are private files inside its scratch home, and a path outside it, by `..` or absolute, is refused with nothing written", () => {
   const [home, elsewhere] = [tmpDir("onboard-transcript-home-"), tmpDir("onboard-transcript-elsewhere-")];
-  writeWithin(home, join(home, ".agent-org", "host.json"), "{}");
-  assert.equal(readFileSync(join(home, ".agent-org", "host.json"), "utf8"), "{}");
-  assert.equal(statSync(join(home, ".agent-org", "host.json")).mode & 0o777, 0o600);
+  writeWithin(home, join(home, ".atomaut", "host.json"), "{}");
+  assert.equal(readFileSync(join(home, ".atomaut", "host.json"), "utf8"), "{}");
+  assert.equal(statSync(join(home, ".atomaut", "host.json")).mode & 0o777, 0o600);
   for (const path of [join(home, "..", "escaped.txt"), join(elsewhere, "x.txt")]) assert.throws(() => writeWithin(home, path, "no"), /would write outside its scratch home/);
   assert.deepEqual(readdirSync(elsewhere), []);
   assert.equal(existsSync(join(home, "..", "escaped.txt")), false);
