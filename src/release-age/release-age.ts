@@ -1,0 +1,172 @@
+/**
+ * The release-age check (HEY-203): which entries a pnpm lockfile adds that the hosts' release-age rule would refuse to install.
+ *
+ * pnpm 11 and later refuse a lockfile entry published less than `minimumReleaseAge` ago, and pnpm 12's built-in default is 1440 minutes. The hosts run pnpm 12 with no override, so
+ * that is their rule. CI installs with pnpm 10, which has no such rule, so nothing at merge time asked. This module asks, the same way the hosts do: for each entry the head lockfile
+ * has and the base lockfile has not, when did the registry publish that version.
+ *
+ * ONLY NEW ENTRIES ARE ASKED ABOUT. An entry the base already holds was old enough when it merged, and it only gets older.
+ * "COULD NOT ASK" IS NEVER "OLD ENOUGH": a registry that cannot answer makes the whole verdict `unreadable`.
+ *
+ * SELF-CONTAINED ON PURPOSE. The CI job runs `release-age-cli.ts` after installing `yaml` alone, so this file imports `yaml` and nothing of this repository.
+ */
+import { parse } from "yaml";
+
+/** pnpm 11+'s built-in `minimumReleaseAge`, in minutes. The hosts apply it, and this repository does not override it. */
+export const RELEASE_AGE_MINUTES = 1440;
+
+const MINUTE_MS = 60_000;
+
+/** One `packages:` entry of a lockfile: its key (`name@version`), its name and version, and whether the registry can date it. */
+export type LockEntry = Readonly<{ key: string; name: string; version: string; source: "registry" | "elsewhere" }>;
+
+/** An entry the registry dates, with its publish time and the time the window ends for it, as ISO strings. */
+export type Dated = Readonly<{ key: string; published: string; passesAt: string }>;
+
+/** A registry that could not answer: why, and the network code of the error under it when it had one. */
+export type Unreadable = Readonly<{ kind: "unreadable"; reason: string; code?: string }>;
+
+/** What the check found: the entries held, the ones old enough, the ones the registry does not date, or that the registry could not be read. */
+export type Verdict = Unreadable | Readonly<{ kind: "clear" | "held"; held: readonly Dated[]; old: readonly Dated[]; notChecked: readonly string[] }>;
+
+/** The registry's answer for one version: its ISO publish time, or `null` when it names none. Rejects when the registry cannot be read. */
+export type PublishedAt = (name: string, version: string) => Promise<string | null>;
+
+type Answer = Readonly<{ kind: "answer"; key: string; when: string | null }>;
+
+/**
+ * Check `head`'s lockfile against `base`'s at `now`: every new registry entry published less than `windowMinutes` ago is held. `base` and `head` are the lockfiles' texts, and `published` answers for the registry.
+ * An entry the registry names no time for is not checked and never held, as pnpm reads no publish time for it either.
+ * @param args the lockfile texts, the registry, the clock in milliseconds, and the window in minutes (the hosts' rule when absent)
+ * @param args.base the base lockfile's text
+ * @param args.head the head lockfile's text
+ * @param args.published the registry
+ * @param args.now the clock, in milliseconds
+ * @param args.windowMinutes the window, in minutes
+ * @returns the verdict
+ */
+export async function checkReleaseAge(args: { base: string; head: string; published: PublishedAt; now: number; windowMinutes?: number }): Promise<Verdict> {
+  const { base, head, published, now, windowMinutes = RELEASE_AGE_MINUTES } = args;
+  const added = newEntries(lockEntriesOf(base), lockEntriesOf(head));
+  const answers = await askAll(added.filter((entry) => entry.source === "registry"), published);
+  if ("kind" in answers) return answers;
+  const dated = answers.flatMap(({ key, when }) => datedOf(key, when, windowMinutes));
+  const held = dated.filter((entry) => Date.parse(entry.passesAt) > now);
+  const undated = answers.filter(({ when }) => Number.isNaN(Date.parse(when ?? ""))).map(({ key }) => key);
+  const elsewhere = added.filter((entry) => entry.source === "elsewhere").map((entry) => entry.key);
+  return { kind: held.length > 0 ? "held" : "clear", held, old: dated.filter((entry) => !held.includes(entry)), notChecked: [...elsewhere, ...undated] };
+}
+
+/**
+ * The answers for `entries`, asked one after the other, or the first registry failure.
+ * @param entries the entries still to ask about
+ * @param published the registry
+ * @param done the answers so far
+ */
+async function askAll(entries: readonly LockEntry[], published: PublishedAt, done: readonly Answer[] = []): Promise<readonly Answer[] | Unreadable> {
+  if (entries.length === 0) return done;
+  const answer = await answerFor(entries[0], published);
+  return answer.kind === "unreadable" ? answer : askAll(entries.slice(1), published, [...done, answer]);
+}
+
+/**
+ * The registry's answer for `entry`, or the failure that says it could not be read.
+ * @param entry the lockfile entry to ask the registry about
+ * @param published the registry
+ */
+async function answerFor(entry: LockEntry, published: PublishedAt): Promise<Answer | Unreadable> {
+  try {
+    return { kind: "answer", key: entry.key, when: await published(entry.name, entry.version) };
+  } catch (error) {
+    return { kind: "unreadable", reason: `${entry.key}: ${errorText(error)}`, ...codeOf(error) };
+  }
+}
+
+/**
+ * The dated entry for `key` published `when`, or none when the registry names no valid time: such an entry is not checked.
+ * @param key the entry's key
+ * @param when its publish time, as the registry gave it
+ * @param windowMinutes the window, in minutes
+ */
+function datedOf(key: string, when: string | null, windowMinutes: number): Dated[] {
+  const time = Date.parse(when ?? "");
+  return Number.isNaN(time) ? [] : [{ key, published: new Date(time).toISOString(), passesAt: new Date(time + windowMinutes * MINUTE_MS).toISOString() }];
+}
+
+/** The entries of `head` whose key `base` does not hold. PURE. */
+export function newEntries(base: readonly LockEntry[], head: readonly LockEntry[]): readonly LockEntry[] {
+  const had = new Set(base.map((entry) => entry.key));
+  return head.filter((entry) => !had.has(entry.key));
+}
+
+/**
+ * The entries of the `packages:` map of the lockfile `text`, in the file's order. An empty or absent map gives none.
+ * An entry is the registry's when its resolution carries an `integrity` and no `tarball`, `directory` or `repo`, and its scope is not `@jsr`.
+ * @param text the lockfile's YAML
+ * @returns its entries
+ */
+export function lockEntriesOf(text: string): readonly LockEntry[] {
+  const lock: unknown = parse(text);
+  const packages = (lock as { packages?: Record<string, { resolution?: Record<string, unknown> }> } | null)?.packages ?? {};
+  return Object.entries(packages).map(([key, value]) => entryOf(key, value?.resolution ?? {}));
+}
+
+/** The entry for the `packages:` `key` whose `resolution` is given. */
+function entryOf(key: string, resolution: Record<string, unknown>): LockEntry {
+  const at = key.lastIndexOf("@");
+  const notRegistry = ["tarball", "directory", "repo"].some((field) => resolution[field] !== undefined) || /^@jsr\/|@(file|link|https?):/.test(key);
+  const fromRegistry = typeof resolution.integrity === "string" && !notRegistry;
+  return { key, name: key.slice(0, at), version: key.slice(at + 1), source: fromRegistry ? "registry" : "elsewhere" };
+}
+
+/**
+ * The lines that say a verdict: each held entry with its publish time, and the time from which a rerun passes.
+ * @param verdict what the check found
+ * @param windowMinutes the window the lines name, the hosts' rule when absent
+ * @returns the lines, one for each held entry, then the rerun time, the entries not checked and a count
+ */
+export function verdictLines(verdict: Verdict, windowMinutes: number = RELEASE_AGE_MINUTES): readonly string[] {
+  if (verdict.kind === "unreadable") return [`could not read the registry (${verdict.code ?? "no code"}): ${verdict.reason}`];
+  const lines = verdict.held.map((entry) => `held: ${entry.key} was published ${entry.published}, inside the ${windowMinutes}-minute release-age window; it passes at ${entry.passesAt}`);
+  const rerun = verdict.held.map((entry) => entry.passesAt).sort().at(-1);
+  const unchecked = verdict.notChecked.map((key) => `not checked: ${key} does not come from registry.npmjs.org, or the registry names no publish time for it`);
+  const count = `${verdict.held.length} held, ${verdict.old.length} old enough, ${verdict.notChecked.length} not checked`;
+  return [...lines, ...(rerun === undefined ? [] : [`a rerun passes from ${rerun}`]), ...unchecked, count];
+}
+
+/**
+ * The registry's `time[<version>]`, from the full packument of the package, one request for each name.
+ * @param fetchJson the network, a seam for a test: the parsed JSON at a URL, rejecting when it cannot be read
+ * @param registry the registry's address
+ * @returns the lookup
+ */
+export function registryPublishedAt(fetchJson: (url: string) => Promise<unknown> = fetchRegistryJson, registry = "https://registry.npmjs.org"): PublishedAt {
+  const packuments = new Map<string, Promise<unknown>>();
+  return async (name, version) => {
+    if (!packuments.has(name)) packuments.set(name, fetchJson(`${registry}/${name.replace("/", "%2F")}`));
+    const time = ((await packuments.get(name)) as { time?: Record<string, string> } | null)?.time;
+    return time?.[version] ?? null;
+  };
+}
+
+/** The JSON at `url`, rejecting on a status that is not 2xx or after 30 seconds. */
+async function fetchRegistryJson(url: string): Promise<unknown> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  return response.json();
+}
+
+/** The message of `error`, whatever was thrown. */
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The network code of `error`, as `ETIMEDOUT`, which `fetch` keeps on `cause`, so `dependabot-auto`'s infrastructure rerun can read an outage from the log.
+ * @param error what a registry read threw
+ * @returns the code, or none
+ */
+function codeOf(error: unknown): { code?: string } {
+  const code = (error as { code?: unknown; cause?: { code?: unknown } } | null)?.code ?? (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return typeof code === "string" ? { code } : {};
+}
