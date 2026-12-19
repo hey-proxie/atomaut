@@ -275,8 +275,8 @@ test("A11-365: the REST reads the host repeats are conditional: the second is se
     if (args.some((arg) => arg.startsWith("If-None-Match: "))) return { status: 1, stdout: "HTTP/2.0 304 Not Modified\r\nEtag: \"runs\"\r\n\r\n", stderr: "gh: HTTP 304\n" };
     return { status: 0, stdout: `HTTP/2.0 200 OK\r\nEtag: "runs"\r\n\r\n${body}`, stderr: "" };
   } }));
-  const first = await host.readBranchCi?.("a11ign/agent-org", "admin/a11-365", new Set());
-  const second = await host.readBranchCi?.("a11ign/agent-org", "admin/a11-365", new Set());
+  const first = await host.readBranchCi?.("a11ign/agent-org", "admin/a11-365", new Map());
+  const second = await host.readBranchCi?.("a11ign/agent-org", "admin/a11-365", new Map());
   assert.deepEqual([first, second], [[], []]);
   assert.equal(calls.length, 2);
   assert.ok(calls[1].includes("If-None-Match: \"runs\"") && calls[1].includes("-i"));

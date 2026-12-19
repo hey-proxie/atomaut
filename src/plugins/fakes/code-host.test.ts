@@ -33,8 +33,8 @@ function seeded() {
   host.ciRuns.runs.set("owner/repo#31", { status: "in_progress", conclusion: null, url: "https://github.com/owner/repo/actions/runs/31", name: "ci", jobs: { done: 1, total: 3 } });
   // The workflow runs on a branch: one finished with two jobs (a macOS one among them) and one still going (contract 1.22).
   host.branchCi.runs.set(branchCiKey("owner/repo", "admin/a11-1-x"), [
-    { id: 41, headSha: "a".repeat(40), createdAt: "2026-10-25T10:00:00Z", status: "in_progress", jobs: [{ labels: ["ubuntu-latest"], startedAt: "2026-10-25T10:00:05Z", completedAt: null }] },
-    { id: 40, headSha: "9".repeat(40), createdAt: "2026-10-25T09:00:00Z", status: "completed", jobs: [{ labels: ["macos-latest"], startedAt: "2026-10-25T09:00:05Z", completedAt: "2026-10-25T09:03:00Z" }, { labels: ["ubuntu-latest"], startedAt: "2026-10-25T09:00:05Z", completedAt: "2026-10-25T09:01:00Z" }] },
+    { id: 41, headSha: "a".repeat(40), createdAt: "2026-10-25T10:00:00Z", status: "in_progress", attempt: 1, jobs: [{ labels: ["ubuntu-latest"], startedAt: "2026-10-25T10:00:05Z", completedAt: null }] },
+    { id: 40, headSha: "9".repeat(40), createdAt: "2026-10-25T09:00:00Z", status: "completed", attempt: 2, jobs: [{ labels: ["macos-latest"], startedAt: "2026-10-25T09:00:05Z", completedAt: "2026-10-25T09:03:00Z" }, { labels: ["ubuntu-latest"], startedAt: "2026-10-25T09:00:05Z", completedAt: "2026-10-25T09:01:00Z" }] },
   ]);
   // A pull request whose body names a ticket (contract 1.18), and one that does not.
   const named = host.seedPull("owner/repo", 10, { state: "merged", body: "Refs A11-240\n\nPartial: step 1 of 2: the first half" });
@@ -85,7 +85,7 @@ test("the fake code host passes the code host contract suite, and the checks tha
     ...ROWS_PASSED,
     "readCheckLog reads the log behind a failing check", "a claim written on a head is read back from it", "the verdict door is a file the plugin ships, with the program that installs it",
     "readMergedFindings reads what a merged pull request found, and answers null for one it cannot read or that has not merged", "readPullMerge answers null for a pull request it cannot read, and how a pull request ended otherwise", "readClosedWork answers null for a pull request it cannot read or that is open, and reads what a closed one still held",
-    "readDefaultBranchRed answers the checks failing on a default branch's head, and null for a repository it cannot read", "readQueueFailure answers null for what it cannot read, and reads the failing job behind a removal", "holdFromQueue puts the hold on a pull request and takes it off, and throws for one it cannot read", "updateBranch refuses an address that is no pull request, and never throws", "closePull throws for an address that is no pull request, so no caller reads a refusal as a close", "commentOnPull throws for an address that is no pull request, so no caller reads a refusal as a post", "stackMergeFactsOf answers null for a pull request it cannot read, and says a pull request in no stack is not stacked", "stackMergeFactsOf reads the refusal of the stack merge that the arm bot left on a stacked pull request", "requestStackMerge throws when the request is refused, so no caller reads it as made", "readEqualPatchApproval answers an approval, \"none\" or null, and null for a pull request it cannot read", "readPullRecord answers null for a pull request it cannot read, and a record with every field for one it holds", "readPullRecord's labels, when given, are the names of the pull request's labels", "readRepoPath answers missing for a path the host has none of, a file's text, and a directory's entries", "readOpenWork answers null for what it cannot read and for a pull request that is not open, and reads what an open one holds", "readCiRun answers null for a run it cannot read", "readCiRun reads a workflow run's status, conclusion, address, name and jobs", "readBranchCi answers null for a repository it cannot read", "readBranchCi reads a branch's workflow runs with each job's runner labels and times", "pullsNaming answers null for a repository it cannot read", "pullsNaming lists the pull requests that name a key, with their state", "openDependencyPulls answers null for a repository it cannot read", "openDependencyPulls lists the pull requests the dependency bot opened, and no one else's", "readOwners lists the account first, and readRepositories answers null for an owner it cannot ask about", "repositoryOfRemote names the repository of its own remote URLs, and of no other host's", "readChange reads a change, and answers null for one it cannot", "armMerge arms the merge and says it is armed",
+    "readDefaultBranchRed answers the checks failing on a default branch's head, and null for a repository it cannot read", "readQueueFailure answers null for what it cannot read, and reads the failing job behind a removal", "holdFromQueue puts the hold on a pull request and takes it off, and throws for one it cannot read", "updateBranch refuses an address that is no pull request, and never throws", "closePull throws for an address that is no pull request, so no caller reads a refusal as a close", "commentOnPull throws for an address that is no pull request, so no caller reads a refusal as a post", "stackMergeFactsOf answers null for a pull request it cannot read, and says a pull request in no stack is not stacked", "stackMergeFactsOf reads the refusal of the stack merge that the arm bot left on a stacked pull request", "requestStackMerge throws when the request is refused, so no caller reads it as made", "readEqualPatchApproval answers an approval, \"none\" or null, and null for a pull request it cannot read", "readPullRecord answers null for a pull request it cannot read, and a record with every field for one it holds", "readPullRecord's labels, when given, are the names of the pull request's labels", "readRepoPath answers missing for a path the host has none of, a file's text, and a directory's entries", "readOpenWork answers null for what it cannot read and for a pull request that is not open, and reads what an open one holds", "readCiRun answers null for a run it cannot read", "readCiRun reads a workflow run's status, conclusion, address, name and jobs", "readBranchCi answers null for a repository it cannot read", "readBranchCi reads a branch's workflow runs with each job's runner labels and times", "readBranchCi reads again a run whose listed attempt is newer than the one the caller holds", "pullsNaming answers null for a repository it cannot read", "pullsNaming lists the pull requests that name a key, with their state", "openDependencyPulls answers null for a repository it cannot read", "openDependencyPulls lists the pull requests the dependency bot opened, and no one else's", "readOwners lists the account first, and readRepositories answers null for an owner it cannot ask about", "repositoryOfRemote names the repository of its own remote URLs, and of no other host's", "readChange reads a change, and answers null for one it cannot", "armMerge arms the merge and says it is armed",
     "the wrapper is an owned file its own text agrees with", "the wrapper keeps its own text, and writes it", "the wrapper answers whether each declared role mints",
   ]);
   assert.deepEqual(skipped.map(({ check }) => check), ROWS_CHECKS, "the fake's rows act on its own state, so a refused run is nothing to them");
@@ -452,7 +452,7 @@ test("a code host of contract 1.19, with no readClosedWork, still passes the sui
   assert.match(ran.skipped.find(({ check }) => check === name)?.reason ?? "", /the code host has no readClosedWork/);
 });
 
-const BRANCH_CI_CHECKS = ["readBranchCi answers null for a repository it cannot read", "readBranchCi reads a branch's workflow runs with each job's runner labels and times"];
+const BRANCH_CI_CHECKS = ["readBranchCi answers null for a repository it cannot read", "readBranchCi reads a branch's workflow runs with each job's runner labels and times", "readBranchCi reads again a run whose listed attempt is newer than the one the caller holds"];
 
 /** The branch checks of a conformance run: which passed, and which were skipped with their reasons. */
 async function branchChecksOf(host: CodeHost, probe: Parameters<typeof runCodeHostConformance>[1]) {
@@ -463,7 +463,7 @@ async function branchChecksOf(host: CodeHost, probe: Parameters<typeof runCodeHo
 test("without a branch in the probe the read of a branch's runs is skipped with the reason, not passed (contract 1.22)", async () => {
   const { host, probe } = seeded();
   const { passed, skipped } = await branchChecksOf(host, { ...probe, branchCi: undefined });
-  assert.deepEqual([passed, skipped.map(({ check }) => check)], [[BRANCH_CI_CHECKS[0]], [BRANCH_CI_CHECKS[1]]]);
+  assert.deepEqual([passed, skipped.map(({ check }) => check)], [[BRANCH_CI_CHECKS[0]], [BRANCH_CI_CHECKS[1], BRANCH_CI_CHECKS[2]]]);
   assert.match(skipped[0]!.reason, /the probe names no branch with runs/);
 });
 
@@ -476,18 +476,19 @@ test("a code host that reads a branch it cannot read as one that ran nothing, or
   const failing = (change: Parameters<typeof readsOr>[0]) => failures({ ...host, readBranchCi: readsOr(change) });
   assert.deepEqual(await failures({ ...host, readBranchCi: async (repository, branch, settled) => (await reads(repository, branch, settled)) ?? [] }), [BRANCH_CI_CHECKS[0]], "a repository it cannot read answered as no runs");
   assert.deepEqual(await failing(() => []), [BRANCH_CI_CHECKS[1]], "a branch that ran something answered with no runs");
-  assert.deepEqual(await failing((runs) => runs.map((run) => ({ ...run, status: "stalled" }))), [BRANCH_CI_CHECKS[1]], "a status the board does not know");
+  for (const [bad, why] of [[{ status: "stalled" }, "a status the board does not know"], [{ attempt: 0 }, "an attempt that is no positive integer"]] as const) assert.deepEqual(await failing((runs) => runs.map((run) => ({ ...run, ...bad }))), [BRANCH_CI_CHECKS[1]], why);
   assert.deepEqual(await failing((runs) => runs.map((run) => ({ ...run, jobs: run.jobs.map((job) => ({ ...job, labels: "ubuntu-latest" })) }))), [BRANCH_CI_CHECKS[1]], "labels that are no list");
   assert.deepEqual(await failing((runs) => runs.map((run) => ({ ...run, jobs: run.jobs.map((job) => ({ ...job, startedAt: "last Tuesday" })) }))), [BRANCH_CI_CHECKS[1]], "a time that is no time");
-  assert.deepEqual(await failures({ ...host, readBranchCi: async (repository, branch) => reads(repository, branch, new Set()) }), [BRANCH_CI_CHECKS[1]], "a settled run answered with its jobs again");
+  assert.deepEqual(await failures({ ...host, readBranchCi: async (repository, branch) => reads(repository, branch, new Map()) }), [BRANCH_CI_CHECKS[1]], "a settled run answered with its jobs again");
+  assert.deepEqual(await failures({ ...host, readBranchCi: async (repository, branch, settled) => (await reads(repository, branch, new Map()))?.map((run) => (settled.has(run.id) ? { ...run, jobs: [] } : run)) ?? null }), [BRANCH_CI_CHECKS[2]], "a host that reads a settled run by its id alone, as a 4.12 host does, answers a newer attempt with no jobs");
 });
 
 test("the fake says which branches it was asked about and which runs it was told were settled, and answers null for one it was given none for", async () => {
   const { host } = seeded();
-  const jobsOf = async (settled: number[], id: number) => (await host.readBranchCi!("owner/repo", "admin/a11-1-x", new Set(settled)))?.find((run) => run.id === id)?.jobs.length;
-  assert.deepEqual([await jobsOf([40], 40), await jobsOf([], 40)], [0, 2], "a settled run has no jobs");
-  assert.equal(await host.readBranchCi!("owner/repo", "elsewhere", new Set()), null);
-  assert.deepEqual(host.branchCi.asked.map(({ branch, settled }) => [branch, settled]), [["admin/a11-1-x", [40]], ["admin/a11-1-x", []], ["elsewhere", []]]);
+  const jobsOf = async (settled: [number, number][], id: number) => (await host.readBranchCi!("owner/repo", "admin/a11-1-x", new Map(settled)))?.find((run) => run.id === id)?.jobs.length;
+  assert.deepEqual([await jobsOf([[40, 2]], 40), await jobsOf([], 40), await jobsOf([[40, 1]], 40)], [0, 2, 2], "a settled run has no jobs, unless the host lists a newer attempt of it");
+  assert.equal(await host.readBranchCi!("owner/repo", "elsewhere", new Map()), null);
+  assert.deepEqual(host.branchCi.asked.map(({ branch, settled }) => [branch, settled]), [["admin/a11-1-x", [[40, 2]]], ["admin/a11-1-x", []], ["admin/a11-1-x", [[40, 1]]], ["elsewhere", []]]);
 });
 
 test("a code host of contract 1.21, with no readBranchCi, still passes the suite: both of the branch's checks are skipped with the reason", async () => {

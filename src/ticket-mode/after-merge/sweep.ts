@@ -200,7 +200,7 @@ async function branchRuns(ctx: PoolContext, repository: string, branch: string):
   const key = `${repository}@${branch}`;
   const held = kept.get(key);
   if (held !== undefined && ctx.now() - held.at < BRANCH_RUNS_EVERY_MS) return held.runs;
-  const runs = (await ctx.codeHost.readBranchCi?.(repository, branch, new Set())) ?? null;
+  const runs = (await ctx.codeHost.readBranchCi?.(repository, branch, new Map())) ?? null;
   if (runs !== null) kept.set(key, { at: ctx.now(), runs });
   return runs;
 }
