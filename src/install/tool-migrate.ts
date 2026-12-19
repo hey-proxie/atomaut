@@ -9,7 +9,7 @@ import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:f
 import { join } from "node:path";
 import { migrateRenamedUnits, prepareUnit, reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
 import { migrateStateDirs } from "./state-dir-migration.ts";
-import { migrateToolHome } from "./tool-home-migration.ts";
+import { envAfterHomeMove, migrateToolHome, pathAfterHomeMove } from "./tool-home-migration.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
@@ -22,7 +22,8 @@ type Rewritten = Readonly<{ name: ServiceName; unit: Unit }>;
 
 /**
  * Point the units, the launcher and the host file's `tool` at `<tool>/current`, after tearing each service's old-named unit down and writing its new-named one (`migrateRenamedUnits`). @returns one line per thing rewritten; none when everything already names `current`. A systemd manager is told to reload,
- * and the auto-update timer is restarted to take its new cadence; a launchd job's plist is rewritten and the job, when it is loaded, is loaded again from it (A11-266).
+ * and the auto-update timer is restarted to take its new cadence; a launchd job's plist is rewritten and the job, when it is loaded, is loaded again from it (A11-266). The tool-home move runs beside the
+ * state-dir moves, and everything after it names where the tool stands after the move, so an install whose environment still names the old home is not pointed at the home that is gone.
  */
 export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, binDir, warn = console.error }: {
   oldRoot: string; tool: string; home: string; env: NodeJS.ProcessEnv; services: ServiceDeps; hostPath: string; binDir: string; warn?: (line: string) => void;
@@ -32,15 +33,18 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
   lines.push(...migrateRenamedUnits({ ...services, toolRoot: entry }, { warn }));
   lines.push(...migrateStateDirs({ home, hostPath, warn }));
   lines.push(...migrateToolHome({ home, binDir, warn }));
-  const changed = rewriteUnits({ ...services, toolRoot: entry }, warn);
-  if (changed.length > 0) lines.push(...reloadRewrittenUnits(changed, { entry, env, services, warn }));
+  const envAfter = envAfterHomeMove(services.env, home);
+  const entryAfter = currentLink(pathAfterHomeMove(tool, home));
+  const hostPathAfter = pathAfterHomeMove(hostPath, home);
+  const changed = rewriteUnits({ ...services, toolRoot: entryAfter, env: envAfter }, warn);
+  if (changed.length > 0) lines.push(...reloadRewrittenUnits(changed, { entry: entryAfter, env, services, warn }));
   // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares
   // a project is an org host (any host file that is not ticket-only): its `tool` is the git checkout `update-tool` moves, and stays one.
-  if (versionNameOf(oldRoot) !== null || isOrgHost(hostPath)) return lines;
+  if (versionNameOf(oldRoot) !== null || isOrgHost(hostPathAfter)) return lines;
   const launcher = join(binDir, "atomaut");
-  if (rewriteFile(launcher, oldRoot, entry, (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755))) lines.push(`pointed ${launcher} at ${entry}`);
-  if (rewriteHostTool(hostPath, oldRoot, entry)) lines.push(`set the host file's tool to ${entry} (${hostPath})`);
-  rmSync(join(agentOrgHome(env, home), "plugins-deferred.json"), { force: true });
+  if (rewriteFile(launcher, oldRoot, entryAfter, (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755))) lines.push(`pointed ${launcher} at ${entryAfter}`);
+  if (rewriteHostTool(hostPathAfter, oldRoot, entryAfter)) lines.push(`set the host file's tool to ${entryAfter} (${hostPathAfter})`);
+  rmSync(join(agentOrgHome(envAfter, home), "plugins-deferred.json"), { force: true });
   return lines;
 }
 

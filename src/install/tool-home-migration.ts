@@ -22,6 +22,50 @@ const OLD_HOME = ".agent-org";
 const NEW_HOME = ".atomaut";
 const SHIM_NAME = "atomaut";
 const POINTER_NAME = "host-file";
+const RE_ROOTED_NAMES = ["ATOMAUT_HOME", "ATOMAUT_HOST"] as const;
+
+/**
+ * The environment as it stands after the home move: when its `ATOMAUT_HOME` or `ATOMAUT_HOST` named the old home or a path inside it by an
+ * absolute path and that home is now gone, the named path stands under the new home, so the units an update writes from it name where the
+ * tool and its host file stand and not the home that is no longer there.
+ * @param env the environment the install runs under
+ * @param home the machine's home the tool homes sit under
+ * @returns the environment as it stands now
+ */
+export function envAfterHomeMove(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
+  const rooted: Record<string, string> = {};
+  for (const name of RE_ROOTED_NAMES) {
+    const stood = stoodUnderNewHome(env[name], home);
+    if (stood !== null) rooted[name] = stood;
+  }
+  return Object.keys(rooted).length === 0 ? env : { ...env, ...rooted };
+}
+
+/**
+ * A name's value as it stands under the new home when it named the old home or a path inside it and that home is now gone.
+ * @param named the value the environment holds for the name, when it holds one
+ * @param home the machine's home the tool homes sit under
+ * @returns the value under the new home, or null when the name held no path into the old home
+ */
+function stoodUnderNewHome(named: string | undefined, home: string): string | null {
+  if (named === undefined) return null;
+  const stood = pathAfterHomeMove(named, home);
+  return stood === named ? null : stood;
+}
+
+/**
+ * A path as it stands after the home move: when it sits inside the old home -- or is the old home -- and that home is now gone, the move
+ * carried it, so it stands at the same place under the new home. A path outside the old home never moved, and one a refused move left
+ * standing in the old home is still where it was, so it is what it is.
+ * @param path the path the install names
+ * @param home the machine's home the tool homes sit under
+ * @returns the path as it stands now
+ */
+export function pathAfterHomeMove(path: string, home: string): string {
+  const oldDir = join(home, OLD_HOME);
+  if (path !== oldDir && !path.startsWith(`${oldDir}${sep}`)) return path;
+  return existsSync(oldDir) ? path : join(home, NEW_HOME, path.slice(oldDir.length + 1));
+}
 
 /**
  * Move the tool's old home into the new one, following the references that name the old one.
