@@ -182,9 +182,9 @@ function cli(label: string) {
     writeFileSync(git, "#!/bin/sh\nexit 1\n");
     chmodSync(git, STUB_MODE);
     const res = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(dir, "ledger")], {
-      // The host declaration is found through $AGENT_ORG_HOST, and HOME is a scratch dir with none beside it: without it the
+      // The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch dir with none beside it: without it the
       // child dies on a ProjectDeclarationRefusal before it reaches herdr, and this test asserts on herdr's calls.
-      encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir() },
+      encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
     });
     return { out: res.stdout, err: res.stderr, status: res.status,
       calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };

@@ -81,7 +81,7 @@ class LaunchdCheck {
     this.plistPath = join(deps.home, "Library", "LaunchAgents", `${LABEL}.plist`);
     const agentOrgHome = join(deps.tempDir, "agent-org-home");
     this.hostFile = join(agentOrgHome, "host.json");
-    this.env = { AGENT_ORG_HOST: this.hostFile, AGENT_ORG_HOME: agentOrgHome };
+    this.env = { ATOMAUT_HOST: this.hostFile, ATOMAUT_HOME: agentOrgHome };
   }
 
   run(): number {

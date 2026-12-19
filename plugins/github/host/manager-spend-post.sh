@@ -7,7 +7,7 @@
 set -euo pipefail
 
 # THE REPOSITORY AND THE ISSUE ARE THE PROJECT'S, read from its declaration as trace-weekly-post.sh reads them. A missing or malformed field FAILS.
-DECLARATION="${AGENT_ORG_PROJECT:-.agent-org/project.json}"
+DECLARATION="${ATOMAUT_PROJECT:-.agent-org/project.json}"
 declared() {
   node -e '
     const d = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));

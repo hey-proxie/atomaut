@@ -55,12 +55,12 @@ test("the command turns the hold on: its listing keeps an unsettled ticket's idl
   writeQueue(join(made.scratch, "state", "tickets"), [{ key: "HEY-1", phase: "queued" }]);
   idle(made.tree);
   const out = execFileSync(process.execPath, [new URL("./prune-worktrees.ts", import.meta.url).pathname, made.primary],
-    { cwd: made.primary, env: { ...sandboxGitEnv(), AGENT_ORG_HOST: hostFileFor(made) }, encoding: "utf8" });
+    { cwd: made.primary, env: { ...sandboxGitEnv(), ATOMAUT_HOST: hostFileFor(made) }, encoding: "utf8" });
   assert.match(out, /is kept: ticket HEY-1 is on the board's queue/);
 });
 
 test("ticket settings that cannot be read turn the hold off, and say so in one line", async () => {
-  const { hold, notice } = await ticketHoldFrom({ AGENT_ORG_HOST: join(BASE, "no-such-host.json") });
+  const { hold, notice } = await ticketHoldFrom({ ATOMAUT_HOST: join(BASE, "no-such-host.json") });
   assert.equal(hold(join(BASE, "anything")), null);
   assert.match(notice ?? "", /^ticket worktrees: not held \(ticket settings unreadable: .*no-such-host\.json/);
   assert.ok(!(notice ?? "").includes("\n"));
@@ -109,7 +109,7 @@ function idle(tree: string) {
 
 /** The runner's fixture host, with a case's state directory under `scratch`, its `primary` clone and its worktree `root` laid over it, so the CLI reads that case's queue. */
 function hostFileFor({ scratch, primary, root }: ReturnType<typeof ticketTree>) {
-  const fixture = JSON.parse(readFileSync(process.env.AGENT_ORG_HOST as string, "utf8"));
+  const fixture = JSON.parse(readFileSync(process.env.ATOMAUT_HOST as string, "utf8"));
   const host = join(scratch, "host.json");
   writeFileSync(host, JSON.stringify({ ...fixture, stateDir: join(scratch, "state"), clones: { "repo-a": primary }, tickets: { worktreeRoot: root } }));
   return host;

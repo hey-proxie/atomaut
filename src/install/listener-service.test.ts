@@ -79,13 +79,13 @@ test("a crash is restarted after ten seconds, and a clean exit is not: KeepAlive
 });
 
 test("a refusal exits 0 under the plist's variable, which is how launchd is told not to restart it", () => {
-  assert.equal(environmentOf(unitFor("listener", mac().services).text).AGENT_ORG_REFUSED_EXIT, "0");
-  assert.equal(environmentOf(unitFor("instance", mac().services).text).AGENT_ORG_REFUSED_EXIT, "0", "the board's own daemons carry it too (HEY-123)");
+  assert.equal(environmentOf(unitFor("listener", mac().services).text).ATOMAUT_REFUSED_EXIT, "0");
+  assert.equal(environmentOf(unitFor("instance", mac().services).text).ATOMAUT_REFUSED_EXIT, "0", "the board's own daemons carry it too (HEY-123)");
 });
 
 test("the environment is the host file, the home, the gh account and PATH, and the refusal variable: no secret", () => {
   const environment = environmentOf(unitFor("listener", mac().services).text);
-  assert.deepEqual(Object.keys(environment).toSorted(), ["AGENT_ORG_HOME", "AGENT_ORG_HOST", "AGENT_ORG_REFUSED_EXIT", "GH_CONFIG_DIR", "PATH"]);
+  assert.deepEqual(Object.keys(environment).toSorted(), ["ATOMAUT_HOME", "ATOMAUT_HOST", "ATOMAUT_REFUSED_EXIT", "GH_CONFIG_DIR", "PATH"]);
   for (const [key, value] of Object.entries(environment)) {
     assert.doesNotMatch(`${key}=${value}`, /token|secret|password|ghp_|github_pat_|sk-|xox[bp]-|\d{6,}:[\w-]{20,}/i, `${key} looks like a secret`);
   }

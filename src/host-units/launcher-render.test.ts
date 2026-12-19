@@ -17,7 +17,7 @@ const { shippedScriptText } = await import("./shipped-unit-texts-and-declaration
 const { homeHostConfig } = await import("../host-config.ts");
 const { launcherText } = await import("../install/launcher.ts");
 
-/** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `AGENT_ORG_HOME`, so the install is `<home>/.agent-org`. */
+/** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `ATOMAUT_HOME`, so the install is `<home>/.agent-org`. */
 const rendered = (home: string, checkout: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: checkout }, env: {} } as never);
 
 test("@@tool@@ renders as the current link when this machine has an installed tool", () => {
@@ -52,9 +52,9 @@ function installTool(agentOrgHome: string): string {
   return current;
 }
 
-/** The launcher for a host whose agent-org home is `agentOrgHome` (named by `AGENT_ORG_HOME`, as an org host that is not at `~/.agent-org` does). */
+/** The launcher for a host whose agent-org home is `agentOrgHome` (named by `ATOMAUT_HOME`, as an org host that is not at `~/.agent-org` does). */
 const renderedIn = (agentOrgHome: string): string => {
-  const text = shippedScriptText("atomaut", { host: { ...homeHostConfig(), home: tmpDir("launcher-render-home-"), tool: "/checkout" }, env: { AGENT_ORG_HOME: agentOrgHome } } as never);
+  const text = shippedScriptText("atomaut", { host: { ...homeHostConfig(), home: tmpDir("launcher-render-home-"), tool: "/checkout" }, env: { ATOMAUT_HOME: agentOrgHome } } as never);
   assert.ok(text !== null, "the launcher is rendered");
   return text;
 };
@@ -68,7 +68,7 @@ const renderedIn = (agentOrgHome: string): string => {
 function runLauncher(text: string, env: Record<string, string>): string[] {
   const dir = tmpDir("launcher-run-");
   mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin", "node"), '#!/bin/sh\nprintf \'%s\\n\' "$1" "${AGENT_ORG_HOME-unset}" "${AGENT_ORG_HOST-unset}"\n');
+  writeFileSync(join(dir, "bin", "node"), '#!/bin/sh\nprintf \'%s\\n\' "$1" "${ATOMAUT_HOME-unset}" "${ATOMAUT_HOST-unset}"\n');
   chmodSync(join(dir, "bin", "node"), 0o755);
   writeFileSync(join(dir, "launcher"), text);
   const run = spawnSync("/bin/sh", [join(dir, "launcher")], { cwd: dir, encoding: "utf8", env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, ...env } });
@@ -95,10 +95,10 @@ test("a home or host file the shell already sets is kept", () => {
   const home = join(tmpDir("launcher-render-"), "custom-home");
   const current = installTool(home);
   writeFileSync(join(home, "host.json"), "{}");
-  assert.deepEqual(runLauncher(renderedIn(home), { AGENT_ORG_HOME: "/set/home", AGENT_ORG_HOST: "/set/host.json" }), [`${current}/src/bin.ts`, "/set/home", "/set/host.json"]);
+  assert.deepEqual(runLauncher(renderedIn(home), { ATOMAUT_HOME: "/set/home", ATOMAUT_HOST: "/set/host.json" }), [`${current}/src/bin.ts`, "/set/home", "/set/host.json"]);
 });
 
-test("a home with no host.json leaves AGENT_ORG_HOST unset", () => {
+test("a home with no host.json leaves ATOMAUT_HOST unset", () => {
   const home = join(tmpDir("launcher-render-"), "custom-home");
   const current = installTool(home);
   assert.deepEqual(runLauncher(renderedIn(home), {}), [`${current}/src/bin.ts`, home, "unset"]);

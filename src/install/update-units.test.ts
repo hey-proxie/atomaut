@@ -24,7 +24,7 @@ function through(result: RunResult, options: { hasProgram?: boolean } = {}) {
   const warned: string[] = [];
   let inProcessCalls = 0;
   const lines = migrateThroughCurrent({
-    tool: TOOL, oldRoot: OLD_ROOT, inProcess: () => { inProcessCalls += 1; return ["in-process line"]; }, node: "/opt/node", env: { AGENT_ORG_HOST: "/h/host.json" },
+    tool: TOOL, oldRoot: OLD_ROOT, inProcess: () => { inProcessCalls += 1; return ["in-process line"]; }, node: "/opt/node", env: { ATOMAUT_HOST: "/h/host.json" },
     run: (file, args, env) => { ran.push({ file, args, env }); return result; }, exists: (path) => hasProgram && path === PROGRAM, warn: (line) => { warned.push(line); },
   });
   return { lines, ran, warned, inProcessCalls: () => inProcessCalls };
@@ -33,7 +33,7 @@ function through(result: RunResult, options: { hasProgram?: boolean } = {}) {
 test("HEY-179: the update that moves current runs current's unit migration", () => {
   const { lines, ran, inProcessCalls } = through(ok("rewrote io.github.agent-org.instance to run through x\nloaded io.github.agent-org.instance again from its new plist\n"));
   assert.deepEqual(ran.map(({ file, args }) => [file, ...args]), [["/opt/node", PROGRAM, "--from", OLD_ROOT]]);
-  assert.equal(ran[0]?.env?.AGENT_ORG_HOST, "/h/host.json");
+  assert.equal(ran[0]?.env?.ATOMAUT_HOST, "/h/host.json");
   assert.deepEqual(lines, ["rewrote io.github.agent-org.instance to run through x", "loaded io.github.agent-org.instance again from its new plist"]);
   assert.equal(inProcessCalls(), 0);
 });
@@ -84,7 +84,7 @@ function stale(platform: "darwin" | "linux") {
     pause: () => undefined,
   };
   const unit = unitFor("instance", services);
-  files.set(unit.path, unit.text.replace(REFUSED_EXIT_ENV, "AGENT_ORG_OLD_RELEASE").replace("EnvironmentFile=-%h/.config/agent-org/claude.env\n", ""));
+  files.set(unit.path, unit.text.replace(REFUSED_EXIT_ENV, "ATOMAUT_OLD_RELEASE").replace("EnvironmentFile=-%h/.config/agent-org/claude.env\n", ""));
   const out: string[] = [];
   const err: string[] = [];
   const code = () => main(["--from", OLD_ROOT], { log: (line: string) => out.push(line), error: (line: string) => err.push(line) }, {

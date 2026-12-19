@@ -6,7 +6,7 @@
  * GitHub App: this server runs no program and holds no token. A refusal is the route's own sentence, unchanged: a closed pull request, no failed required check, a run still going at the head (a rerun would cancel it), or an author
  * that is no dependency bot.
  *
- * A RUN NEVER REACHES THEM: the server refuses to start under `AGENT_ORG_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and the `/api/pulls/` routes.
+ * A RUN NEVER REACHES THEM: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and the `/api/pulls/` routes.
  */
 import { actionTool } from "./action-tools.ts";
 import { type Args, objectSchema, textArg } from "./args.ts";

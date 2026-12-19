@@ -138,7 +138,7 @@ export function outsideReviewArgs(args: readonly string[]): string[] {
 
 /**
  * THE ENVIRONMENT OF AN OUTSIDE REVIEWER'S PANE: the session name and the repository, and NOTHING that names a `gh` account. No
- * `GH_CONFIG_DIR`, no `GH_TOKEN`, no `AGENT_ORG_GH_ROLE` (which selects the reviewer's App), no npm cache, since nothing is installed
+ * `GH_CONFIG_DIR`, no `GH_TOKEN`, no `ATOMAUT_GH_ROLE` (which selects the reviewer's App), no npm cache, since nothing is installed
  * for it. The override is not taken: a caller's variables are how a credential would reach a stranger's review.
  */
 export function outsideReviewerEnvironment(session: string, repo: string | null): Record<string, string> {

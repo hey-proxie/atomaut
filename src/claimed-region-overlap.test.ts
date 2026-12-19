@@ -26,7 +26,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
 // THE PROJECT THIS RUNS AGAINST IS A RECORDED ONE (#3233's shape, `packaging/row-claim-file-overlap-rule.test.ts`): the host file is set FIRST and
-// the tool imported AFTER it, so the acceptance command as written -- no `$AGENT_ORG_HOST` -- runs, and a project changing its declaration
+// the tool imported AFTER it, so the acceptance command as written -- no `$ATOMAUT_HOST` -- runs, and a project changing its declaration
 // cannot move this file's verdict. The fixture declares the two code repositories this file's Regions are keyed for (`""` and `agent-org`).
 const SCRATCH = mkdtempSync(join(tmpdir(), "claimed-region-overlap-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -36,7 +36,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 for (const dir of ["packages", "scripts", "docs", ".github", ".claude"]) {
   mkdirSync(join(PROJECT, dir), { recursive: true });
   writeFileSync(join(PROJECT, dir, "tracked"), "");

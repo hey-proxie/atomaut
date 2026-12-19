@@ -38,7 +38,7 @@ const fresh = (name: string): string => {
 };
 
 /** The environment of a ticket's run on this host that shares the slot directory `dir`: no `CI`, and not already inside a slot. */
-const env = (dir: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, AGENT_ORG_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: dir });
+const env = (dir: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: dir });
 
 const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 

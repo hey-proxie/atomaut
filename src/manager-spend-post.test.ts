@@ -59,7 +59,7 @@ const stateDirOf = (dir: string) => (existsSync(join(dir, "declared-state")) ? j
 function execute(dir: string, host: string = hostFileOf(dir)): Run {
   const result = spawnSync("bash", [SCRIPT], {
     encoding: "utf8", cwd: dir,
-    env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, HOME: dir, TZ: "UTC", AGENT_ORG_PROJECT: join(dir, "project.json"), AGENT_ORG_HOST: host },
+    env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, HOME: dir, TZ: "UTC", ATOMAUT_PROJECT: join(dir, "project.json"), ATOMAUT_HOST: host },
   });
   const lines = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean) : []);
   const comments = readdirSync(join(dir, "comments")).sort().map((name) => readFileSync(join(dir, "comments", name), "utf8"));
@@ -67,7 +67,7 @@ function execute(dir: string, host: string = hostFileOf(dir)): Run {
   return { dir, status: result.status, stderr: result.stderr, stdout: result.stdout, comments, trace: lines("trace.log"), gh: lines("gh.log"), marker };
 }
 
-/** The host file the unit's `AGENT_ORG_HOST` names for the case in `dir`: the run's laid one, with no `stateDir` or with the case's own. */
+/** The host file the unit's `ATOMAUT_HOST` names for the case in `dir`: the run's laid one, with no `stateDir` or with the case's own. */
 function hostFileOf(dir: string): string {
   const path = hostFileWithoutStateDir();
   if (!existsSync(join(dir, "declared-state"))) return path;

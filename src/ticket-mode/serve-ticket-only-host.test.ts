@@ -115,7 +115,7 @@ type Outcome = { code: number | null; stdout: string; stderr: string; started: b
 const outsideATicketRun = (): Record<string, string | undefined> => withoutKeys(process.env, TICKET_ENV.key, TICKET_ENV.branch);
 
 /**
- * Runs `ticket:serve` as the CLI does and waits for it to start (then stops it) or to exit. `host` null leaves `AGENT_ORG_HOST` unset. `options.home` is
+ * Runs `ticket:serve` as the CLI does and waits for it to start (then stops it) or to exit. `host` null leaves `ATOMAUT_HOST` unset. `options.home` is
  * HOME, `options.preload` a module loaded before the entry, `options.gh` the script of the stand-in gh, and `options.stopWhen` what ends it instead of the start line.
  * Refuses after a timeout, so a hang fails the test.
  */
@@ -209,11 +209,11 @@ test("ticket:serve with tickets.reviewer set on a host file with only clones and
   }
 });
 
-/** Runs `code` as an ES module in a child with `AGENT_ORG_HOST` set to `host`, after `preload` if given. */
+/** Runs `code` as an ES module in a child with `ATOMAUT_HOST` set to `host`, after `preload` if given. */
 function runModule(code: string, root: string, host: string, preload?: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   const args = [...(preload === undefined ? [] : ["--import", pathToFileURL(preload).href]), "--input-type=module", "-e", code];
   return new Promise((done) => {
-    const child = spawn(process.execPath, args, { env: { ...outsideATicketRun(), AGENT_ORG_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, args, { env: { ...outsideATicketRun(), ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -282,7 +282,7 @@ test("ticket:serve with tickets.reviewer on and drafts off loads the gate's modu
   assert.deepEqual(gateLoads(recorder.loads), [...GATE_FILES].sort(), "an instance that starts reviewers loads the gate");
 });
 
-test("ticket:serve with AGENT_ORG_HOST unset reads ~/.agent-org/host.json and starts on it", async () => {
+test("ticket:serve with ATOMAUT_HOST unset reads ~/.agent-org/host.json and starts on it", async () => {
   const home = tmpDir("serve-home-");
   const root = tmpDir("serve-home-state-");
   mkdirSync(join(home, ".agent-org"), { recursive: true });

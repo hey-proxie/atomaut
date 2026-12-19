@@ -14,9 +14,9 @@ const NO_PROJECT = /declares no project/;
 test("a project the readers cannot resolve is a refusal of the project, not the note that no project is declared", async () => {
   const dir = tmpDir("settings-read-unresolved-");
   const view = await readSettingsView(options(dir, primaryHost(dir), {
-    loadProject: async () => { throw new Error("ticket mode: `AGENT_ORG_HOST` REFUSED: the project cannot be resolved"); },
+    loadProject: async () => { throw new Error("ticket mode: `ATOMAUT_HOST` REFUSED: the project cannot be resolved"); },
   }));
-  assert.deepEqual(view.refusals.filter((r) => r.file === "project.json").map((r) => r.message), ["ticket mode: `AGENT_ORG_HOST` REFUSED: the project cannot be resolved"]);
+  assert.deepEqual(view.refusals.filter((r) => r.file === "project.json").map((r) => r.message), ["ticket mode: `ATOMAUT_HOST` REFUSED: the project cannot be resolved"]);
   assert.equal(view.notes.some((note) => NO_PROJECT.test(note)), false, "the failure is not reported as a machine with no project");
 });
 

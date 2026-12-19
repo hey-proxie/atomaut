@@ -44,9 +44,9 @@ let loadedForRows: CodeHost | null = null;
 let rowsReadSource: (() => RowsReadHelpers) | null = null;
 let rowsProjectSource: (() => RowsProjectHelpers) | null = null;
 
-/** Reads the host file where `$AGENT_ORG_HOST` names it, and nothing else: a host file with no such variable is the defaults. Row mode registers the full reader (`registerHostFileReader`). */
+/** Reads the host file where `$ATOMAUT_HOST` names it, and nothing else: a host file with no such variable is the defaults. Row mode registers the full reader (`registerHostFileReader`). */
 const envOnlyHostFile = (env: NodeJS.ProcessEnv): string | null => {
-  const path = env.AGENT_ORG_HOST;
+  const path = env.ATOMAUT_HOST;
   if (path === undefined || path === "") return null;
   const read = attempt(() => readFileSync(path, "utf8"));
   return read.ok ? read.value : null;
@@ -54,7 +54,7 @@ const envOnlyHostFile = (env: NodeJS.ProcessEnv): string | null => {
 let hostFileReader: (env: NodeJS.ProcessEnv) => string | null = envOnlyHostFile;
 
 /**
- * Registers how the host file is found when `$AGENT_ORG_HOST` names none (the file of the checkout the tool runs from), which reads the project's declaration and so is row mode's alone to import
+ * Registers how the host file is found when `$ATOMAUT_HOST` names none (the file of the checkout the tool runs from), which reads the project's declaration and so is row mode's alone to import
  * (`row-mode.ts`). Without it, the host file is the one the variable names.
  */
 export function registerHostFileReader(read: (env: NodeJS.ProcessEnv) => string | null): void {

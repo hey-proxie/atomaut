@@ -262,20 +262,20 @@ test("#817: an explicit GH_CONFIG_DIR that is neither the workers' nor the leads
   assert.deepEqual(reviewerLines.map((line) => parseLine(line)?.account), ["a11ign-bot"], "the ledger names the account the call went out as, and no `app:` role");
 });
 
-test("#817: `AGENT_ORG_GH_ROLE` still wins over a config of its own, and a unit's own config with no workspace is no app either", () => {
+test("#817: `ATOMAUT_GH_ROLE` still wins over a config of its own, and a unit's own config with no workspace is no app either", () => {
   const ghHost = seededHost(["scheduler", "ghs_scheduler"], ["workers", "ghs_workers"]);
   const own = reviewerConfig(ghHost);
-  assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", GH_CONFIG_DIR: own, AGENT_ORG_GH_ROLE: "scheduler" }, "pr", "list").stdout), "ghs_scheduler",
+  assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", GH_CONFIG_DIR: own, ATOMAUT_GH_ROLE: "scheduler" }, "pr", "list").stdout), "ghs_scheduler",
     "a caller that declares its role is not second-guessed by its directory");
   assert.equal(tokenOf(ghHost.run({ GH_CONFIG_DIR: own }, "pr", "list").stdout), "none", "no workspace and a directory of its own: the account the directory names");
   assert.equal(tokenOf(ghHost.run({ GH_CONFIG_DIR: WORKERS_CFG(ghHost) }, "pr", "list").stdout), "ghs_scheduler", "no workspace and the workers' directory is still the scheduler");
 });
 
-test("#4900: a role a caller declares (`AGENT_ORG_GH_ROLE`) outranks the workspace, and an unknown value is ignored", () => {
+test("#4900: a role a caller declares (`ATOMAUT_GH_ROLE`) outranks the workspace, and an unknown value is ignored", () => {
   const ghHost = host();
   ghHost.seed("scheduler", "ghs_scheduler"); ghHost.seed("workers", "ghs_workers");
-  assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", AGENT_ORG_GH_ROLE: "scheduler" }, "pr", "list").stdout), "ghs_scheduler");
-  assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", AGENT_ORG_GH_ROLE: "root" }, "pr", "list").stdout), "ghs_workers");
+  assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", ATOMAUT_GH_ROLE: "scheduler" }, "pr", "list").stdout), "ghs_scheduler");
+  assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", ATOMAUT_GH_ROLE: "root" }, "pr", "list").stdout), "ghs_workers");
 });
 
 test("#4900: THE DEFAULT IS TODAY'S: no app roles, or a role without one, reaches `gh-real` with no token and the account in the ledger", () => {
@@ -330,14 +330,14 @@ test("#4900: FALLBACK: a mint that fails sends the call through as the account, 
 
 // #1347: THE REVIEWER IS REFUSED, NOT FALLEN BACK. A reviewer's call sent as the account counts as the account's approval on `main` (agent-org#1242),
 // so when its App's token cannot be minted the call is refused: non-zero, nothing sent, the reason on stderr. Every other role keeps the fallback.
-// #1399: the refusal is behind `AGENT_ORG_REVIEWER_REFUSAL=1`, OFF by default; this test runs with it ON.
+// #1399: the refusal is behind `ATOMAUT_REVIEWER_REFUSAL=1`, OFF by default; this test runs with it ON.
 test("#1347 (switch on by #1399): a reviewer whose App token cannot be minted is REFUSED: nothing is sent, the reason is on stderr; another role still falls back", () => {
   const reviewerApp = { mode: "github-apps", appId: "id-reviewer", keyPath: "/nonexistent-4900/reviewer.pem" };
   const ghHost = host(wrapperFor({ ...THREE_APPS, reviewer: reviewerApp }));
   const roles = "scheduler workers managers reviewer";
   const cause = "app token: key: /keys/reviewer.pem cannot be read";
   const reviewerDir = reviewerConfig(ghHost);
-  const asReviewer = { AGENT_ORG_GH_ROLE: "reviewer", GH_CONFIG_DIR: reviewerDir, A11Y_APP_ROLES: roles, MINT_FAIL: cause, TMPDIR: ghHost.root, AGENT_ORG_REVIEWER_REFUSAL: "1" };
+  const asReviewer = { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: reviewerDir, A11Y_APP_ROLES: roles, MINT_FAIL: cause, TMPDIR: ghHost.root, ATOMAUT_REVIEWER_REFUSAL: "1" };
   const refused = ghHost.run(asReviewer, "pr", "review", "42", "--approve");
   assert.deepEqual([refused.status, refused.stdout], [1, ""], "REFUSED: non-zero, and the stub that would have sent the call never ran");
   assert.match(refused.stderr, /^gh: refused: the reviewer call is NOT sent as the account\. app-token reviewer failed for App id-reviewer: app token: key: \/keys\/reviewer\.pem cannot be read \(exit 1\)\n$/,

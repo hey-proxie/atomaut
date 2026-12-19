@@ -20,7 +20,7 @@ function machine(project: Record<string, unknown> | null, instance: Record<strin
   mkdirSync(join(home, ".agent-org"), { recursive: true });
   writeFileSync(projectFile, hostText(project ?? {}));
   if (instance !== null) writeFileSync(join(home, ".agent-org", "host.json"), hostText(instance));
-  return { home, env: { AGENT_ORG_HOST: projectFile, HOME: home } };
+  return { home, env: { ATOMAUT_HOST: projectFile, HOME: home } };
 }
 
 /** The ports the exposure resolved for `env` serves the board on, or null for one that serves nothing. Activation is once per process, so each case starts from none. */
@@ -48,7 +48,7 @@ test("A11-279: a host that names no exposure in either file, or has no instance 
   assert.equal(await portsOf(alone.env, alone.home), null);
 });
 
-test("A11-279: the instance's host file is the one the instance resolves without AGENT_ORG_HOST: the path onboard recorded, before <home>/host.json", async () => {
+test("A11-279: the instance's host file is the one the instance resolves without ATOMAUT_HOST: the path onboard recorded, before <home>/host.json", async () => {
   const { env, home } = machine({}, LOCAL);
   const recorded = join(home, "recorded.json");
   writeFileSync(recorded, hostText(TAILSCALE));

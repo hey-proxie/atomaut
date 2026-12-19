@@ -250,7 +250,7 @@ test("scenario 3: the stop intent, `interrupt:session liaison`, reaches the seat
   const log = join(dir, "calls");
   writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
   chmodSync(join(dir, "herdr"), 0o755);
-  const env = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, AGENT_ORG_HOST: board.hostFile };
+  const env = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ATOMAUT_HOST: board.hostFile };
   const ran = spawnSync(process.execPath, [INTERRUPT, LIAISON_SEAT], { env, encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout.trim(), "interrupt:session liaison: interrupted");
@@ -298,7 +298,7 @@ test("scenario 5: the seat is started with the board's tools: an `atomaut` serve
   const board = boardSeat();
   await board.sweep();
   const mcp = join(board.folder, "mcp.json");
-  assert.deepEqual(JSON.parse(readFileSync(mcp, "utf8")), { mcpServers: { atomaut: { command: "atomaut", args: ["mcp"], env: { AGENT_ORG_HOST: board.hostFile } } } });
+  assert.deepEqual(JSON.parse(readFileSync(mcp, "utf8")), { mcpServers: { atomaut: { command: "atomaut", args: ["mcp"], env: { ATOMAUT_HOST: board.hostFile } } } });
   assert.equal(MCP_SERVER_NAME, "atomaut");
   const start = startOf(board.calls());
   const tail = start.slice(start.indexOf("--") + 1);
@@ -325,14 +325,14 @@ test("scenario 5: the pane carries the host file and no ticket variable, so `ato
   await board.sweep();
   const create = createOf(board.calls());
   const env = envOf(create);
-  assert.equal(env.AGENT_ORG_HOST, board.hostFile);
-  assert.equal(env.AGENT_ORG_TICKET, undefined);
-  assert.equal(env.AGENT_ORG_TICKET_HOST, undefined);
+  assert.equal(env.ATOMAUT_HOST, board.hostFile);
+  assert.equal(env.ATOMAUT_TICKET, undefined);
+  assert.equal(env.ATOMAUT_TICKET_HOST, undefined);
   assert.equal(startRefusal(env), null);
   const cwd = create[create.indexOf("--cwd") + 1];
   assert.ok(!cwd.startsWith(`${board.settings.worktreeRoot}/`) && !cwd.startsWith(join(board.settings.stateDir, "tickets")), `${cwd} is not under a ticket's worktree`);
-  assert.deepEqual(liaisonPaneEnv("/h/host.json", { GH_CONFIG_DIR: "/gh" }), { AGENT_ORG_HOST: "/h/host.json", GH_CONFIG_DIR: "/gh" }, "the board's GitHub account goes with it, which `chairman:reply` asks for");
-  assert.deepEqual(liaisonPaneEnv("/h/host.json", {}), { AGENT_ORG_HOST: "/h/host.json" });
+  assert.deepEqual(liaisonPaneEnv("/h/host.json", { GH_CONFIG_DIR: "/gh" }), { ATOMAUT_HOST: "/h/host.json", GH_CONFIG_DIR: "/gh" }, "the board's GitHub account goes with it, which `chairman:reply` asks for");
+  assert.deepEqual(liaisonPaneEnv("/h/host.json", {}), { ATOMAUT_HOST: "/h/host.json" });
 });
 
 /** The backticked names that begin each bullet of the brief's read list, and those in its list of the tools that change something. */

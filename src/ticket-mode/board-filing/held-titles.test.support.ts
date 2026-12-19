@@ -57,7 +57,7 @@ export const REAL_HELD: readonly HeldEntry[] = [
   held("HEY-33", "A verifier run cannot say an After-merge check is to be read again later", "cap"),
   held("HEY-42", "fix(agent-org): request-thread-repeat fails when its test instance does not start", "cap"),
   held("HEY-143", "fix(pr-open): a later step on the same branch is told to create the .acceptance file an earlier step already merged", "cap"),
-  held("HEY-143", "feat(a11ign): dev-loop and round readers take their worker count from $AGENT_ORG_BUDGET_JOBS", "cap"),
+  held("HEY-143", "feat(a11ign): dev-loop and round readers take their worker count from $ATOMAUT_BUDGET_JOBS", "cap"),
   held("HEY-143", "test(agent-org): suite-slot-hold reads the stub's `proceeded` file before the slot is written in it, and fails CI", "cap"),
   held("HEY-144", "Voice helper: check whether music or video, no longer ducked, is heard as speech or barges in over a reply", "cap"),
   held("HEY-144", "The voice-helper macOS build has never completed: re-run it on a macOS runner", "cap"),

@@ -26,7 +26,7 @@ import { blankComments } from "../lib/blank-comments.ts";
 // --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
 //
 // The gate decides who owns a PR from the project's roster (`session:worker-7` is an owner only if the roster has that address) and reads its git and its
-// declaration, and `work-gate.ts` run as a process does the same from its working directory. With no `$AGENT_ORG_HOST` the layout answers a11ign's live
+// declaration, and `work-gate.ts` run as a process does the same from its working directory. With no `$ATOMAUT_HOST` the layout answers a11ign's live
 // checkout, so a11ign editing its roster or its tree changed this file's verdict (agent-org #77 and #79). The host file is set FIRST and the tool imported AFTER
 // it, dynamically; the project is `fixtures/org-health/project`, copied to a temp directory that is made a git repository with no commit, and it is the
 // working directory of this process and of the gates it spawns, which inherit both.
@@ -38,7 +38,7 @@ const HOST_FILE = join(PROJECT_SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: PROJECT_SCRATCH, binDir: join(PROJECT_SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(PROJECT_SCRATCH, "workers"), leads: join(PROJECT_SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
 process.chdir(PROJECT);
 
@@ -449,7 +449,7 @@ test("#2956: org-health does NOT offer a held PR whose only red is the hold's; i
 
 // --- #2956: one decider, found from the TREE, with its own positive controls
 
-const AGENT_ORG_SRC = fileURLToPath(new URL("../", import.meta.url));
+const ATOMAUT_SRC = fileURLToPath(new URL("../", import.meta.url));
 /** The decider, which defines red and so cannot be asked to import itself -- excluded in CODE, with the reason beside it. */
 const SELF = "red-pr.ts";
 /**
@@ -493,8 +493,8 @@ function redOffence(file: string, source: string): string | null {
 }
 
 function agentOrgModules(): { file: string; source: string }[] {
-  const listed = readdirSync(AGENT_ORG_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !f.includes("node_modules"));
-  return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(AGENT_ORG_SRC, file), "utf8") }));
+  const listed = readdirSync(ATOMAUT_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !f.includes("node_modules"));
+  return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(ATOMAUT_SRC, file), "utf8") }));
 }
 
 test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {

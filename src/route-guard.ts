@@ -121,7 +121,7 @@ export const markerFor = (day: string): string => `<!-- route-guard-post: ${day}
 // --- the CLI ---
 //
 // `node src/route-guard.ts [--log=<decisions>] [--store=<events.ndjson>] [--since=7d] [--record] [--post]` prints both readings. `--record` files the guard's incidents beside the decision log;
-// `--post` posts the day's announcement. Everything the host knows is imported when it is needed, so the readings above and their test refuse on no machine for want of `AGENT_ORG_HOST`.
+// `--post` posts the day's announcement. Everything the host knows is imported when it is needed, so the readings above and their test refuse on no machine for want of `ATOMAUT_HOST`.
 const EXIT = { OK: 0, NOT_SENT: 1, CANNOT: 2 };
 const GH_TIMEOUT_MS = 60_000;
 /** What `execFileSync` let a program print before it cut it off (1 MiB), which the post has always been held to. */

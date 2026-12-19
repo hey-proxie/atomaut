@@ -10,7 +10,7 @@
  *  2. The launcher's `@@tool@@` and a service's `WorkingDirectory` name the same path, in both cases.
  *  3. A host that names no `tool` keeps its plain rendering, whether or not a `current` link exists.
  *  4. The work-tick unit run from `current` has no `update-tool` step (a version folder is not a git checkout) and keeps each project's `beforeTick`; run from a checkout it keeps the step.
- *  5. A `current` unit with no `AGENT_ORG_HOST` is still a "WOULD NOT START" finding.
+ *  5. A `current` unit with no `ATOMAUT_HOST` is still a "WOULD NOT START" finding.
  *
  * `host-units-project.ts` is imported first: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
  */
@@ -27,11 +27,11 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 const UNITS = { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] as string[] };
 const CHECKOUT_TOOL = "/srv/acme/tools/agent-org";
 
-/** A temporary root and a host whose `tool` is `tool` (none for null), the agent-org home under the root (named by `AGENT_ORG_HOME`), and `installTool` to give that home an installed tool. */
+/** A temporary root and a host whose `tool` is `tool` (none for null), the agent-org home under the root (named by `ATOMAUT_HOME`), and `installTool` to give that home an installed tool. */
 function rig(tool: string | null = CHECKOUT_TOOL) {
   const root = realpathSync(tmpDir("units-run-installed-tool-"));
   const agentOrgHome = join(root, "agent-org-home");
-  const env = { ...process.env, AGENT_ORG_HOME: agentOrgHome };
+  const env = { ...process.env, ATOMAUT_HOME: agentOrgHome };
   const current = join(agentOrgHome, "tool", "current");
   const installTool = () => {
     const version = join(agentOrgHome, "tool", "versions", "v0.392.8");
@@ -117,19 +117,19 @@ test("HEY-110: a work-tick unit whose update step cannot be placed exactly once 
   assert.throws(() => withoutWorkTickUpdate(`${text}${text}`), HostConfigRefusal);
 });
 
-test("HEY-110: a unit that runs current with no AGENT_ORG_HOST is a finding, and one that names it is not", () => {
+test("HEY-110: a unit that runs current with no ATOMAUT_HOST is a finding, and one that names it is not", () => {
   const { host, env, current, installTool, root } = rig();
   installTool();
   const installedDir = join(root, "installed");
   mkdirSync(installedDir);
   const unit = (extra: string) => `[Service]\nWorkingDirectory=${current}\n${extra}ExecStart=/bin/true\n`;
   writeFileSync(join(installedDir, "acme-bare.service"), unit(""));
-  writeFileSync(join(installedDir, "acme-told.service"), unit("Environment=AGENT_ORG_HOST=/x/.agent-org/host.json\n"));
+  writeFileSync(join(installedDir, "acme-told.service"), unit("Environment=ATOMAUT_HOST=/x/.agent-org/host.json\n"));
   const findings = unitsWithoutHostEnv({ host, units: UNITS, env, installedDir });
-  assert.deepEqual(findings.map((finding) => [finding.unit, finding.problem]), [["acme-bare.service", "WOULD NOT START: AGENT_ORG_HOST IS UNSET"]]);
+  assert.deepEqual(findings.map((finding) => [finding.unit, finding.problem]), [["acme-bare.service", "WOULD NOT START: ATOMAUT_HOST IS UNSET"]]);
 });
 
-test("HEY-110: a unit installed before this change, which still runs host.json's tool with no AGENT_ORG_HOST, is still a finding", () => {
+test("HEY-110: a unit installed before this change, which still runs host.json's tool with no ATOMAUT_HOST, is still a finding", () => {
   const { host, env, installTool, root } = rig();
   installTool();
   const installedDir = join(root, "installed");

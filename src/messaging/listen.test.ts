@@ -1,7 +1,7 @@
 // no-token: clearBeforeOrder -- every consumer here is injected (a recording `converse`, a recording queue port, a recording `answers`); the real queue is never reached, so nothing here clears or prompts a session
 // @ts-check
 // THE LISTENER'S `onForward` (a11ign/a11ign#3064 done-whens 1 to 4): an accepted MESSAGE that is not an answer reaches `converse`, a BUTTON PRESS and a
-// REPLY TO A REQUEST reach `answers` and never `converse`; a queue that cannot load is TOLD to the chairman and ledgered; the unit sets `AGENT_ORG_HOST`;
+// REPLY TO A REQUEST reach `answers` and never `converse`; a queue that cannot load is TOLD to the chairman and ledgered; the unit sets `ATOMAUT_HOST`;
 // and the "no consumer yet" line is gone. (`github-writer.test.ts` drives the real `answers` through the same forwarder against a fixture `gh`.)
 //
 // EVERY ACCEPTED VALUE IS MINTED by the real `createInbound` over a real ledger file (never built by hand), and the consumers are recorders: the real
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 
 // The listener's own imports reach the project's declaration, so it must be findable BEFORE the first import of it, once, for this process.
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
-if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
+if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE, ROOM_CHAIRMAN, roomChairman } = await import("./listen.ts");
 const { RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE } = await import("./release-watch.ts");
@@ -110,7 +110,7 @@ describe("routing (done-when 1)", () => {
 });
 
 describe("a queue that cannot load is told, not dropped (done-when 2)", () => {
-  const refusal = new Error("the declaration cannot be read: set AGENT_ORG_HOST");
+  const refusal = new Error("the declaration cannot be read: set ATOMAUT_HOST");
   const unqueueable = async () => { throw refusal; };
 
   test("a message: the chairman is told in plain words (never the error's text), and the ledger line says refused and keeps the error", async () => {
@@ -121,13 +121,13 @@ describe("a queue that cannot load is told, not dropped (done-when 2)", () => {
     await assert.rejects(forward(accepted), /queue could not be reached/);
     assert.equal(provider.sent.length, 1);
     assert.equal(provider.sent[0].text, notReached());
-    assert.ok(!/AGENT_ORG_HOST|Error|declaration/.test(provider.sent[0].text), "no error text reaches the chairman (a11ign/a11ign#3538)");
+    assert.ok(!/ATOMAUT_HOST|Error|declaration/.test(provider.sent[0].text), "no error text reaches the chairman (a11ign/a11ign#3538)");
     assert.equal(provider.sent[0].replyTo, String(accepted.messageId));
     const line = readLedgerLines(ledger.path).find((entry) => entry.origin === "converse");
     assert.ok(line, "no converse line was ledgered");
     assert.equal(line.verdict, "refused");
     assert.equal(line.handoff, null);
-    assert.match(line.error, /AGENT_ORG_HOST/);
+    assert.match(line.error, /ATOMAUT_HOST/);
     assert.ok(!JSON.stringify(line).includes("are you there"), "the chairman's words are never in the ledger");
   });
 
@@ -392,7 +392,7 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
     const { home, root } = installation();
     const wire = telegram([messageUpdate(20, "first"), pressUpdate(21)]);
     /** @type {string[]} */ const lines: string[] = [];
-    const converse = async () => { throw new Error("the declaration cannot be read: set AGENT_ORG_HOST"); };
+    const converse = async () => { throw new Error("the declaration cannot be read: set ATOMAUT_HOST"); };
     await main({ root, home, env, github, converse, fetch: wire.fetch, signal: wire.signal, sleep: async () => {}, err: (line) => lines.push(line) });
     assert.equal(wire.said[0], notReached());
     assert.match(wire.said[1], /not a request I can resolve/, "the press after the refused message was still handled");
@@ -501,9 +501,9 @@ function assertNoFragmentIn(result: CredentialRun, label: string) {
 }
 
 describe("the unit and the source", () => {
-  test("the chairman-listen unit sets AGENT_ORG_HOST to the project's host.json (done-when 3)", () => {
-    const lines = UNIT.split("\n").filter((line) => /^Environment=AGENT_ORG_HOST=/.test(line));
-    assert.deepEqual(lines, ["Environment=AGENT_ORG_HOST=@@checkout@@/.agent-org/host.json"]);
+  test("the chairman-listen unit sets ATOMAUT_HOST to the project's host.json (done-when 3)", () => {
+    const lines = UNIT.split("\n").filter((line) => /^Environment=ATOMAUT_HOST=/.test(line));
+    assert.deepEqual(lines, ["Environment=ATOMAUT_HOST=@@checkout@@/.agent-org/host.json"]);
   });
 
   test("the default onForward no longer says nothing consumes the update (done-when 4)", () => {

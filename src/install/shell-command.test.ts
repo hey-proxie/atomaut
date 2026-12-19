@@ -151,10 +151,10 @@ test("a symlink to bin.ts is followed one link at a time: one to current passes,
   assert.match(row.detail, /the file is ~\/other-bin\/atomaut; it runs ~\/old\/agent-org \(v0\.276\.0/);
 });
 
-test("shellContext reads binDir and devTool from the host file, and binDir from AGENT_ORG_BIN_DIR first", () => {
+test("shellContext reads binDir and devTool from the host file, and binDir from ATOMAUT_BIN_DIR first", () => {
   const host = JSON.stringify({ binDir: "/srv/bin", devTool: "/src/agent-org" });
   assert.deepEqual(shellContext({}, "/h", host), { tool: "/h/.agent-org/tool", binDir: "/srv/bin", devTool: "/src/agent-org", home: "/h", orgHost: false });
-  assert.equal(shellContext({ AGENT_ORG_BIN_DIR: "/mine" }, "/h", host).binDir, "/mine");
+  assert.equal(shellContext({ ATOMAUT_BIN_DIR: "/mine" }, "/h", host).binDir, "/mine");
   assert.deepEqual(shellContext({}, "/h", "not json"), { tool: "/h/.agent-org/tool", binDir: "/h/.local/bin", devTool: null, home: "/h", orgHost: false });
   assert.equal(shellContext({}, "/h", JSON.stringify({ primary: "p" })).orgHost, true, "a host that declares a project is an org host");
   assert.equal(shellContext({}, "/h", JSON.stringify({ devTool: "relative" })).devTool, null, "a relative devTool is no setting");
@@ -332,9 +332,9 @@ test("a machine with no installed tool has nothing to compare atomaut with, so t
   assert.match(row.detail, /no installed tool yet/);
 });
 
-test("an alias or a wrapper that names the install through $AGENT_ORG_HOME, or runs node through a variable, is the installed tool", () => {
+test("an alias or a wrapper that names the install through $ATOMAUT_HOME, or runs node through a variable, is the installed tool", () => {
   const sandbox = world();
-  const viaHomeAlias = judgeShellCommand(readShellCommand({ ...sandbox.shell("atomaut is an alias for node $AGENT_ORG_HOME/tool/current/src/bin.ts\n"), env: { SHELL: "/bin/zsh" } }), sandbox.context);
+  const viaHomeAlias = judgeShellCommand(readShellCommand({ ...sandbox.shell("atomaut is an alias for node $ATOMAUT_HOME/tool/current/src/bin.ts\n"), env: { SHELL: "/bin/zsh" } }), sandbox.context);
   assert.equal(viaHomeAlias.ok, true, viaHomeAlias.detail);
   const wrapper = join(sandbox.binDir, "atomaut");
   writeFileSync(wrapper, `#!/bin/sh\nexec "$NODE" '${sandbox.tool}/current/src/bin.ts' "$@"\n`, { mode: 0o755 });

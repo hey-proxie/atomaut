@@ -1,6 +1,6 @@
 // agent-org#724: the route readings and the first-pass guard over FIXTURE decision-log lines and fixture rows. No network, no live log, no `gh`, no trace store: the lines are written here in
 // the shape `engineer-route.ts`'s `recordOutcome` writes, and the rows' results are handed in. `engineer-route.ts` and `haiku-tier-report.ts` are NOT imported (they resolve the host's checkout
-// on import and this file must pass with `AGENT_ORG_HOST` unset): the one thing read from the former is its source text, to pin the constants a breach names.
+// on import and this file must pass with `ATOMAUT_HOST` unset): the one thing read from the former is its source text, to pin the constants a breach names.
 // no-token: none -- the token is a fixture string and no process is started
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

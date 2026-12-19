@@ -4,7 +4,7 @@
  *
  * The three process-form sweep tests (`arm-refuses-an-ejected-pr`, `arm-refuses-open-blocker`, `pipeline-lane-authorship`) spawn the whole
  * sweep against a fake `gh` that never changes its answer, so every re-read exhausted its retries in real time: 33 waits of 2 s, measured,
- * about 65 s. They now set `AGENT_ORG_SWEEP_WAIT_MS=0` in the spawned sweep's environment. What keeps that honest is here:
+ * about 65 s. They now set `ATOMAUT_SWEEP_WAIT_MS=0` in the spawned sweep's environment. What keeps that honest is here:
  *
  *  1. THE DEFAULT IS REAL, driven through both re-reads: with the variable unset the sweep sleeps `CONFIRM_ARMED_WAIT_MS` and
  *     `MERGED_MEANWHILE_WAIT_MS` between reads, and both are still `2_000`. A default that quietly became zero would make every

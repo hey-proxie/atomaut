@@ -4,7 +4,7 @@
  * HEY-150: ON A TICKET-ONLY HOST, `host:check` IN EVERY MODE SAYS SO AND STOPS.
  *
  * HEY-101 made a host file with `tickets` and no `primary` valid for every command, so `host:check` loaded and then died on the blank project (`HostConfigRefusal: ... projects it is missing`),
- * and the interactive install had nothing to stop it writing. Each test runs the real program with `AGENT_ORG_TICKET` out of its environment and `HOME` in a temporary directory.
+ * and the interactive install had nothing to stop it writing. Each test runs the real program with `ATOMAUT_TICKET` out of its environment and `HOME` in a temporary directory.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -51,7 +51,7 @@ function hostCheck(host: object, args: string[]) {
   writeFileSync(hostPath, JSON.stringify(host));
   const home = freshDir();
   const run = spawnSync(process.execPath, [HOST_UNITS, ...args], {
-    encoding: "utf8", env: { ...withoutKeys(process.env, "AGENT_ORG_TICKET"), AGENT_ORG_HOST: hostPath, HOME: home }, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000,
+    encoding: "utf8", env: { ...withoutKeys(process.env, "ATOMAUT_TICKET"), ATOMAUT_HOST: hostPath, HOME: home }, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000,
   });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr, home };
 }

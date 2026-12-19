@@ -426,8 +426,8 @@ test("A11-279: herdr restarts under two live runs and restores both panes withou
   for (const key of restarted) {
     const entry = run.entry(key);
     assert.notEqual(entry.pane, PANES[key], `${key} is in a new pane`);
-    // The decision's test: AGENT_ORG_TICKET inside the resumed pane is the run's own, with its branch and the host file.
-    assert.deepEqual(run.herdr.envs.get(entry.pane ?? ""), { AGENT_ORG_TICKET: key, AGENT_ORG_TICKET_BRANCH: key.toLowerCase(), AGENT_ORG_TICKET_HOST: "/work/.agent-org/host.json" }, `${key}: the environment inside the resumed pane`);
+    // The decision's test: ATOMAUT_TICKET inside the resumed pane is the run's own, with its branch and the host file.
+    assert.deepEqual(run.herdr.envs.get(entry.pane ?? ""), { ATOMAUT_TICKET: key, ATOMAUT_TICKET_BRANCH: key.toLowerCase(), ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" }, `${key}: the environment inside the resumed pane`);
     assert.equal(run.herdr.envs.has(PANES[key]), false, `${key}: its old pane is gone`);
     assert.deepEqual(run.entry(key).resume, { at: T0 + 30_000, after: "restart", environment: "restored" });
     assert.equal(resumeLine(run.entry(key)), `Resumed after a restart at ${clockOf(T0 + 30_000)}; its environment was restored`);
@@ -646,7 +646,7 @@ test("A11-279: a run that is working when herdr restores its pane without the en
   // Its turn ends with its working note and no newer outcome.
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);
-  assert.deepEqual(run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.AGENT_ORG_TICKET, "NBF-1");
+  assert.deepEqual(run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.ATOMAUT_TICKET, "NBF-1");
   assert.deepEqual([createdWith(run.herdr.calls).length - before, run.entry("NBF-1").resume?.environment], [1, "restored"]);
 });
 
@@ -655,7 +655,7 @@ test("A11-279: the environment start() gives a run's workspace is runEnvOf's, fo
   const entry = run.entry("NBF-1");
   const [opened] = createdWith(run.herdr.calls);
   assert.deepEqual(opened, runEnvOf({ hostFile: "/work/.agent-org/host.json" }, entry));
-  assert.deepEqual(runEnvOf({ hostFile: "/work/.agent-org/host.json" }, { ...entry, batch: "b-1" }), { AGENT_ORG_TICKET_HOST: "/work/.agent-org/host.json" });
+  assert.deepEqual(runEnvOf({ hostFile: "/work/.agent-org/host.json" }, { ...entry, batch: "b-1" }), { ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
   assert.deepEqual(runEnvOf({ hostFile: undefined }, { ...entry, batch: "b-1" }), {});
 });
 
@@ -708,7 +708,7 @@ test("HEY-126: a run lacking its environment that is stopped while its backgroun
 });
 
 test("A11-279: a pane that kept its environment under a moved host file is resumed where it is: the host file's path only has to be there", async () => {
-  const { run, opened } = await restartedHolding({ AGENT_ORG_TICKET: "NBF-1", AGENT_ORG_TICKET_BRANCH: "nbf-1", AGENT_ORG_TICKET_HOST: "/old/host.json" });
+  const { run, opened } = await restartedHolding({ ATOMAUT_TICKET: "NBF-1", ATOMAUT_TICKET_BRANCH: "nbf-1", ATOMAUT_TICKET_HOST: "/old/host.json" });
   assert.deepEqual([run.resumes("w1:p1").length, opened], [1, 0]);
 });
 
@@ -729,9 +729,9 @@ test("A11-279: a card whose prompt herdr refused still says the environment is m
 });
 
 test("A11-279: a pane that holds another run's ticket is started again with its own: the environment is checked by value, as the board set it at start", async () => {
-  const { run, opened } = await restartedHolding({ AGENT_ORG_TICKET: "NBF-9", AGENT_ORG_TICKET_BRANCH: "nbf-1", AGENT_ORG_TICKET_HOST: "/work/.agent-org/host.json" });
+  const { run, opened } = await restartedHolding({ ATOMAUT_TICKET: "NBF-9", ATOMAUT_TICKET_BRANCH: "nbf-1", ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
   assert.equal(opened, 1);
-  assert.equal(run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.AGENT_ORG_TICKET, "NBF-1");
+  assert.equal(run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.ATOMAUT_TICKET, "NBF-1");
 });
 
 test("HEY-143: a run frozen for the host's memory is not idle-resumed, and its idle clock starts again once it is thawed", async () => {

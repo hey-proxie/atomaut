@@ -90,7 +90,7 @@ cat "$f"
   if (declaration !== null) writeFileSync(declarationPath, JSON.stringify(declaration));
   const result = spawnSync("bash", [SCRIPT], {
     encoding: "utf8", cwd: dir,
-    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: dir, AGENT_ORG_PROJECT: declarationPath, ...env },
+    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: dir, ATOMAUT_PROJECT: declarationPath, ...env },
   });
   const lines = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean) : []);
   const comments = readdirSync(join(dir, "comments")).sort().map((name) => readFileSync(join(dir, "comments", name), "utf8"));

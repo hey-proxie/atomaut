@@ -40,7 +40,7 @@ test("HEY-141: a run's shell is in its own scope before its agent starts, and ca
   await made.capped().tick();
   assert.deepEqual(made.order, ["workspace create", "busctl", "agent start"]);
   assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
-  assert.ok(created(made).includes("AGENT_ORG_RUN_UNIT=agent-org-run-NBF_1"), created(made).join(" "));
+  assert.ok(created(made).includes("ATOMAUT_RUN_UNIT=agent-org-run-NBF_1"), created(made).join(" "));
 });
 
 test("HEY-141: a host that refuses the scope still starts the run, and the log says once that it is not in a scope", async () => {
@@ -54,7 +54,7 @@ test("HEY-141: a host that refuses the scope still starts the run, and the log s
 test("HEY-141: a pool given no runScopes asks herdr for no shell and names no unit", async () => {
   const made = poolFixture();
   await made.pool.tick();
-  assert.deepEqual(made.herdr.calls.filter((args) => args.includes("process-info") || args.some((arg) => arg.startsWith("AGENT_ORG_RUN_UNIT="))), []);
+  assert.deepEqual(made.herdr.calls.filter((args) => args.includes("process-info") || args.some((arg) => arg.startsWith("ATOMAUT_RUN_UNIT="))), []);
 });
 
 test("HEY-141: a run already open when the instance starts is moved into its scope", async () => {

@@ -336,7 +336,7 @@ test("A11-74: a ticket that cannot be read refuses the create, and its Region is
       for (const [name, text] of Object.entries(files)) tracker.attach(KEY, name, text);
       return { ...tracker, ...extra };
     };
-    const env = { AGENT_ORG_TICKET: KEY, AGENT_ORG_TICKET_BRANCH: BRANCH };
+    const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
 
     const read = await readTicketContext(env, { settings, git: gitFor(), exists: () => false,
       source: () => planned({ [`attachment-1-${KEY}-0001-plan-x.md`]: `${REGION.replace("src/x.ts", "src/plan.ts")}`, "attachment-2-notes.md": "## Region\n\n```\nsrc/notes.ts\n```\n" }) });
@@ -367,7 +367,7 @@ test("A11-125: a plan with only a Paths section is the Region pr:open checks, re
       for (const [name, text] of Object.entries(files)) tracker.attach(KEY, name, text);
       return tracker;
     };
-    const env = { AGENT_ORG_TICKET: KEY, AGENT_ORG_TICKET_BRANCH: BRANCH };
+    const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
     const pathsPlan = "## Paths\n\n- `agent-org:src/from-paths.ts`\n";
     const both = `${pathsPlan}\n## Region\n\n\`\`\`\nagent-org:src/from-region.ts\n\`\`\`\n`;
 
@@ -393,13 +393,13 @@ test("A11-125: pr:open's pass line says which section the Region came from", () 
   assert.match(result.said, /REGION: 1 changed path\(s\) against A11-74's Region .* 1 inside.* The Region is read from the plan's `## Paths`\./);
 });
 
-test("A11-74: the run's folder and drafts setting come from the host file named by AGENT_ORG_TICKET_HOST, and the ready mark beside its outcome", async () => {
+test("A11-74: the run's folder and drafts setting come from the host file named by ATOMAUT_TICKET_HOST, and the ready mark beside its outcome", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-host-"));
   try {
     const host = join(dir, "host.json");
     writeFileSync(host, JSON.stringify({ clones: { "agent-org": TREE }, stateDir: join(dir, "state"), tickets: { worktreeRoot: "/wt", linearKey: { path: "/keys/linear" } } }));
     const tracker: TicketSource = createFakeTracker();
-    const env = { AGENT_ORG_TICKET: KEY, AGENT_ORG_TICKET_BRANCH: BRANCH, AGENT_ORG_TICKET_HOST: host };
+    const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH, ATOMAUT_TICKET_HOST: host };
     const onReadyMark = (path: string) => path === join(dir, "state", "tickets", KEY, READY_FILE);
     const placed = await readTicketContext(env, { git: gitFor(), source: () => ({ ...tracker, read: async () => ({ key: KEY, title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null }), download: async () => [] }), exists: onReadyMark });
     assert.equal(placed.folder, `/wt/${KEY}`, "the worktrees are made under the host file's worktreeRoot");
@@ -435,7 +435,7 @@ test("A11-86: the body reports are CI's own unless the machine names a pre-PR re
 
 test("A11-86: the run's context carries the machine's pre-PR review skill, and none when the host file names none", async () => {
   const tracker: TicketSource = createFakeTracker([fakeTicket(KEY, { title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", priority: 3 })]);
-  const env = { AGENT_ORG_TICKET: KEY, AGENT_ORG_TICKET_BRANCH: BRANCH };
+  const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
   const context = (tickets: Record<string, unknown>) => readTicketContext(env, { settings: () => parseTicketSettings({ clones: { "agent-org": TREE }, tickets }),
     source: () => tracker, git: gitFor(), exists: () => false });
   assert.equal((await context({ prReview: SKILL })).prReview, SKILL);
@@ -444,7 +444,7 @@ test("A11-86: the run's context carries the machine's pre-PR review skill, and n
 
 test("A11-92: the run's context carries the tracker's keywords, and the defaults when the tracker names none", async () => {
   const read = async () => ({ key: KEY, title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null });
-  const env = { AGENT_ORG_TICKET: KEY, AGENT_ORG_TICKET_BRANCH: BRANCH };
+  const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
   const context = (tracker: TicketSource) => readTicketContext(env, { settings: () => parseTicketSettings({ clones: { "agent-org": TREE } }),
     source: () => tracker, git: gitFor(), exists: () => false });
   const named = { closing: "Resolves", nonClosing: "Relates" };
@@ -464,7 +464,7 @@ test("A11-74: a create that is held without an arm says nothing about an arm, be
 });
 
 test("A11-74: a ticket run whose host file cannot be read is refused by the CLI before anything is sent", async () => {
-  const code = await runFromCli({ AGENT_ORG_TICKET: KEY, AGENT_ORG_TICKET_BRANCH: BRANCH, AGENT_ORG_TICKET_HOST: "/nonexistent/pr-open-ticket/host.json" });
+  const code = await runFromCli({ ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH, ATOMAUT_TICKET_HOST: "/nonexistent/pr-open-ticket/host.json" });
   assert.equal(code, EXIT_NOTHING_SENT);
 });
 
@@ -553,7 +553,7 @@ test("A11-440: a create reviewed at its current commit is sent and says so; one 
 
 test("A11-440: the run's context carries the local review only when the pool marked the run, with the record of this tree and not another's", async () => {
   const tracker: TicketSource = createFakeTracker([fakeTicket(KEY, { title: "t", description: "", url: "", branch: BRANCH, status: "", statusOrder: 0, team: "A11", priority: 3 })]);
-  const env = { AGENT_ORG_TICKET: KEY, AGENT_ORG_TICKET_BRANCH: BRANCH };
+  const env = { ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH };
   const settings = () => parseTicketSettings({ clones: { "agent-org": TREE }, stateDir: "/state" });
   const runDir = join("/state", "tickets", KEY);
   const records = JSON.stringify({ [TREE]: localReviewAt("abc1234").record, "/elsewhere": localReviewAt("ffff").record });

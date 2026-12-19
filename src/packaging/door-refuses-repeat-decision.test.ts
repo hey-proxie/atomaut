@@ -54,7 +54,7 @@ interface Scenario {
   file: string;
   reviews?: Review[];
   failingReviews?: true;
-  /** The reviewer instance the door runs for (`AGENT_ORG_INSTANCE`), whose claim on the head it finishes. */
+  /** The reviewer instance the door runs for (`ATOMAUT_INSTANCE`), whose claim on the head it finishes. */
   instance?: string;
 }
 
@@ -95,8 +95,8 @@ function runIn(dir: string, scenario: Scenario): Run {
   layOut(dir, scenario);
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
   delete env.GH_REPO;
-  delete env.AGENT_ORG_INSTANCE;
-  if (scenario.instance !== undefined) env.AGENT_ORG_INSTANCE = scenario.instance;
+  delete env.ATOMAUT_INSTANCE;
+  if (scenario.instance !== undefined) env.ATOMAUT_INSTANCE = scenario.instance;
   const run = spawnSync("bash", [DOOR, "7", scenario.verdict, join(dir, "verdict.md")], { env, encoding: "utf8" });
   const log = join(dir, "log");
   return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr };

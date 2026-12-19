@@ -54,8 +54,8 @@ case "$a" in
 esac
 `, { mode: 0o755 });
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", GH_REPO: REPO };
-    delete env.AGENT_ORG_INSTANCE;
-    if (instance !== undefined) env.AGENT_ORG_INSTANCE = instance;
+    delete env.ATOMAUT_INSTANCE;
+    if (instance !== undefined) env.ATOMAUT_INSTANCE = instance;
     const run = spawnSync("bash", [DOOR, "7", verdict, join(dir, "verdict.md")], { env, encoding: "utf8" });
     const log = join(dir, "log");
     return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr };

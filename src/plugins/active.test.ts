@@ -91,22 +91,22 @@ test("the real seams: a program that runs answers its status and output, one tha
 });
 
 test("A11-160: a program runs with the environment it is given laid over this process's, for that run only, and a long answer is not cut off as a failure", () => {
-  const seen = realExec("node", ["-e", "process.stdout.write(process.env.AGENT_ORG_EXEC_PROBE ?? 'unset')"], { env: { AGENT_ORG_EXEC_PROBE: "set-for-the-run" } });
+  const seen = realExec("node", ["-e", "process.stdout.write(process.env.ATOMAUT_EXEC_PROBE ?? 'unset')"], { env: { ATOMAUT_EXEC_PROBE: "set-for-the-run" } });
   assert.deepEqual([seen.status, seen.stdout], [0, "set-for-the-run"]);
-  assert.equal(process.env.AGENT_ORG_EXEC_PROBE, undefined, "this process's environment is untouched");
-  assert.equal(realExec("node", ["-e", "process.stdout.write(process.env.AGENT_ORG_EXEC_PROBE ?? 'unset')"]).stdout, "unset");
+  assert.equal(process.env.ATOMAUT_EXEC_PROBE, undefined, "this process's environment is untouched");
+  assert.equal(realExec("node", ["-e", "process.stdout.write(process.env.ATOMAUT_EXEC_PROBE ?? 'unset')"]).stdout, "unset");
   const long = realExec("node", ["-e", "process.stdout.write('x'.repeat(5 * 1024 * 1024))"]);
   assert.deepEqual([long.status, long.stdout.length], [0, 5 * 1024 * 1024], "five megabytes is more than the default buffer of one, and a listing that long is an answer");
 });
 
-const PROBE_VARIABLES = ["AGENT_ORG_EXEC_GONE", "AGENT_ORG_EXEC_KEPT"];
+const PROBE_VARIABLES = ["ATOMAUT_EXEC_GONE", "ATOMAUT_EXEC_KEPT"];
 
 test("A11-160 (step 5): the variables a program is told to run without are taken off its environment for that run, and only those", () => {
-  const probe = ["-e", "process.stdout.write(`${process.env.AGENT_ORG_EXEC_GONE ?? 'unset'}/${process.env.AGENT_ORG_EXEC_KEPT ?? 'unset'}`)"];
+  const probe = ["-e", "process.stdout.write(`${process.env.ATOMAUT_EXEC_GONE ?? 'unset'}/${process.env.ATOMAUT_EXEC_KEPT ?? 'unset'}`)"];
   withBothPresent(() => {
-    assert.equal(realExec("node", probe, { withoutEnv: ["AGENT_ORG_EXEC_GONE"] }).stdout, "unset/present", "the merge queue's gh runs without the git variables a hook sets, and with the rest");
+    assert.equal(realExec("node", probe, { withoutEnv: ["ATOMAUT_EXEC_GONE"] }).stdout, "unset/present", "the merge queue's gh runs without the git variables a hook sets, and with the rest");
     assert.equal(realExec("node", probe).stdout, "present/present", "and a run that names none keeps them all");
-    assert.equal(process.env.AGENT_ORG_EXEC_GONE, "present", "this process's environment is untouched");
+    assert.equal(process.env.ATOMAUT_EXEC_GONE, "present", "this process's environment is untouched");
   });
 });
 

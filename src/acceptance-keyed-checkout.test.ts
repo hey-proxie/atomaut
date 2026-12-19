@@ -141,7 +141,7 @@ function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string;
     const bodies = ${JSON.stringify(bodies)};
     console.log(JSON.stringify(Object.fromEntries(Object.entries(bodies).map(([name, body]) => [name, r(body, "row-file", { builtInCheckout: builtInCheckoutOf(body) })]))));`;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
-    cwd: HERE, encoding: "utf8", env: sandboxGitEnv({ AGENT_ORG_HOST: hostFile }),
+    cwd: HERE, encoding: "utf8", env: sandboxGitEnv({ ATOMAUT_HOST: hostFile }),
   });
   // stdout only for the verdicts: git writes its own noise to stderr, and that line is not a verdict.
   const verdicts = run.status === 0 ? JSON.parse(run.stdout.trim().split("\n").pop() ?? "{}") : null;

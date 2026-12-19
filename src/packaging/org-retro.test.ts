@@ -184,7 +184,7 @@ test("the hand-fix line is the ledger's own: one human-authored change prints 1,
 
 // --- THE CLASS: every file the report reads from the state directory is a file somebody writes
 
-const AGENT_ORG_SRC = new URL("../", import.meta.url);
+const ATOMAUT_SRC = new URL("../", import.meta.url);
 /** The scan's own subject: it reads files and is not the writer it looks for. Excluded in CODE, here, and not by an entry in a list it also matches. */
 const SELF = "org-retro.ts";
 const WRITE_CALL = /\b(writeFileSync|appendFileSync|renameSync)\(/;
@@ -206,8 +206,8 @@ function readButNeverWritten(names: string[], writers: { text: string }[]): stri
 }
 
 test("every file org-retro.ts reads from the state directory is written by some module in agent-org (#2954)", () => {
-  const source = readFileSync(new URL(SELF, AGENT_ORG_SRC), "utf8");
-  const writers = sourceFiles(AGENT_ORG_SRC);
+  const source = readFileSync(new URL(SELF, ATOMAUT_SRC), "utf8");
+  const writers = sourceFiles(ATOMAUT_SRC);
   const read = stateFilesRead(source);
   assert.ok(read.includes("wake-ledger"), "POSITIVE CONTROL: the scan finds the wake ledger, so the population is not empty");
   assert.deepEqual(readButNeverWritten(["wake-ledger"], writers), [], "POSITIVE CONTROL: and the writer search finds wake.ts writing it");
@@ -215,8 +215,8 @@ test("every file org-retro.ts reads from the state directory is written by some 
 });
 
 test("the scan notices the fault it exists for, and stops complaining when it is remedied", () => {
-  const source = readFileSync(new URL(SELF, AGENT_ORG_SRC), "utf8");
-  const writers = sourceFiles(AGENT_ORG_SRC);
+  const source = readFileSync(new URL(SELF, ATOMAUT_SRC), "utf8");
+  const writers = sourceFiles(ATOMAUT_SRC);
   const restored = `${source}\nconst x = readText(\`\${stateDir}/hand-fix-ledger\`);\n`;
   assert.deepEqual(readButNeverWritten(stateFilesRead(restored), writers), ["hand-fix-ledger"], "the read #2954 removed, restored, goes red");
   const written = [...writers, { name: "fixture.mjs", text: 'appendFileSync(`${dir}/hand-fix-ledger`, "x");' }];
@@ -534,7 +534,7 @@ test("a manual run of the CLI reads the previous line and writes nothing", () =>
   // PATH is empty so `gh`, `journalctl` and `git` cannot be found: every read is refused, which is `unknown`, and nothing real is reached.
   // The child finds the project the way this file does: through the host file, which a stripped environment would otherwise lose.
   const out = execFileSync(process.execPath, [new URL("../org-retro.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
-    { encoding: "utf8", env: { HOME: home, PATH: "", AGENT_ORG_HOST: hostFileWithoutStateDir() } });
+    { encoding: "utf8", env: { HOME: home, PATH: "", ATOMAUT_HOST: hostFileWithoutStateDir() } });
   assert.match(out, /Against the previous reading, 2026-10-01:/, "it compared against the line");
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");
   assert.deepEqual(readdirSync(stateDir), [READINGS_FILE], "not even another file");

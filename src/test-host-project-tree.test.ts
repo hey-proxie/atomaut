@@ -90,7 +90,7 @@ test("layTestHost's host names a clone of the named checkout, beside the fixture
   const checkout = checkoutWithOneCommit();
   const env: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: relative(process.cwd(), checkout) };
   const remove = layTestHost(env);
-  const hostFile = env.AGENT_ORG_HOST ?? "";
+  const hostFile = env.ATOMAUT_HOST ?? "";
   const scratch = dirname(dirname(dirname(hostFile)));
   const { primary, projects } = JSON.parse(readFileSync(hostFile, "utf8")) as { primary: string; projects: Array<{ id: string; checkout: string }> };
   assert.deepEqual(projects, [{ id: primary, checkout: join(scratch, "project-tree") }], "only the checkout moved: the host file is still the fixture's");
@@ -104,10 +104,10 @@ test("layTestHost's host names a clone of the named checkout, beside the fixture
 test("a refused checkout leaves no scratch directory behind and the environment untouched", () => {
   const temp = tmpDir("named-tree-temp-");
   const path = tmpDir("named-tree-refused-");
-  const env: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: path, AGENT_ORG_HOST: "/live/host.json" };
+  const env: NodeJS.ProcessEnv = { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" };
   withEnv({ TMPDIR: temp }, () => assert.throws(() => layTestHost(env), ProjectTreeRefusal));
   assert.deepEqual(readdirSync(temp), []);
-  assert.deepEqual(env, { [PROJECT_TREE_ENV]: path, AGENT_ORG_HOST: "/live/host.json" });
+  assert.deepEqual(env, { [PROJECT_TREE_ENV]: path, ATOMAUT_HOST: "/live/host.json" });
 });
 
 test("the named checkout's project.json and host.json are watched, and nothing is when none is named", () => {

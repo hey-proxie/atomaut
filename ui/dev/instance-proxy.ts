@@ -1,6 +1,6 @@
 // module: the dev server's `/api/*`, passed on to this machine's instance, so a page can be built against live data
 //
-// THE KEY STAYS IN THIS PROCESS. The instance's port and key come from the checkout's own `ticket:remote-info`, which reads the host file (`$AGENT_ORG_HOST`,
+// THE KEY STAYS IN THIS PROCESS. The instance's port and key come from the checkout's own `ticket:remote-info`, which reads the host file (`$ATOMAUT_HOST`,
 // else the default) and the key file, and is how a remote board reaches an instance over ssh. The key is held in memory and sent as `x-ticket-token`: it is
 // never written to a file, a URL, a log line or a response, and an error says what failed without printing what `remote-info` answered.
 //
@@ -137,7 +137,7 @@ function jsonOf(stdout: string): unknown {
   }
 }
 
-/** Runs `node <checkout>/src/ticket-mode/remote-info-command.ts`, with the environment as it is, so `$AGENT_ORG_HOST` reaches it. Its stderr is the rejection. */
+/** Runs `node <checkout>/src/ticket-mode/remote-info-command.ts`, with the environment as it is, so `$ATOMAUT_HOST` reaches it. Its stderr is the rejection. */
 export function runRemoteInfo(checkout: string, env: NodeJS.ProcessEnv = process.env): ReadRemoteInfo {
   return () => new Promise((done, fail) => {
     const child = spawn(process.execPath, [`${checkout}/src/ticket-mode/remote-info-command.ts`], { env, stdio: ["ignore", "pipe", "pipe"] });

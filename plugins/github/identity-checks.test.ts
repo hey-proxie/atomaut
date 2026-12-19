@@ -98,8 +98,8 @@ test("a template that cannot be rendered is said by its refusal, and is not thro
 // ---- A11-172: the identities the review claim uses, each asked whether it can write (or list) a commit status ----
 
 const REVIEW_CLAIM: CodeHostPolicy["claimIdentities"] = [
-  { role: "reviewer", access: "write", env: { AGENT_ORG_GH_ROLE: "reviewer", GH_CONFIG_DIR: "/home/agent/reviewer/gh" } },
-  { role: "scheduler", access: "read", env: { AGENT_ORG_GH_ROLE: "scheduler" } },
+  { role: "reviewer", access: "write", env: { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: "/home/agent/reviewer/gh" } },
+  { role: "scheduler", access: "read", env: { ATOMAUT_GH_ROLE: "scheduler" } },
 ];
 
 /** What an App's installation prints through the minter's `permissions` mode: the permissions it holds, its slug, and its page. */
@@ -195,7 +195,7 @@ test("A11-172: a role that is a user account is asked for its access to the firs
     } });
   const passing = await byName(settingsOf(), accountDeps({ pull: true, push: true }));
   assert.deepEqual([passing["commit statuses reviewer"].ok, passing["commit statuses scheduler"].ok], [true, true]);
-  const reviewerCall = calls.find((call) => call.file === "gh" && call.env?.AGENT_ORG_GH_ROLE === "reviewer");
+  const reviewerCall = calls.find((call) => call.file === "gh" && call.env?.ATOMAUT_GH_ROLE === "reviewer");
   assert.deepEqual(reviewerCall?.args, ["api", "repos/a11ign/agent-org", "--jq", ".permissions"]);
   assert.equal(reviewerCall?.env?.GH_CONFIG_DIR, "/home/agent/reviewer/gh", "asked as the reviewer's own account");
   const pullOnly = await byName(settingsOf(), accountDeps({ pull: true, push: false }));

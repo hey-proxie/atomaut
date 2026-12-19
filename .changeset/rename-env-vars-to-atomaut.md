@@ -1,0 +1,5 @@
+---
+"atomaut": patch
+---
+
+Every `AGENT_ORG_*` environment variable takes the package's name: the prefix is `ATOMAUT_` now, all 56 of them, and the old spelling is no longer read anywhere. The rename is mechanical and covers every reader and setter in the tree: the source and its tests, the scripts, the plugins (the reviewer and the GitHub wrapper pass them through), the host's launcher and its service unit templates, `install.sh`, the UI's dev proxy, the CI workflows, and the guide pages. A host that sets an `AGENT_ORG_*` variable in its environment has it ignored from this release on: the unit files this repository ships carry the new spelling, but anything a person set by hand moves with them. What the rename leaves, as the package rename's changeset said it would: the `~/.agent-org`, `.agent-org/` and `~/.cache/a11ign` state directories (a migration step), the systemd and launchd unit names, the connections file's `agentOrg` field and the plugin manifests' `agentOrg` contract keys, and the historical records -- the acceptance runs keep the environment they ran under, and two test-local constants named after the repository keep their spelling.

@@ -39,7 +39,7 @@ function instance(records: readonly CheckRecord[] = [], readings: LoopReadings =
   return { host, state };
 }
 
-const ask = (host: string, ...args: string[]) => main(args, { AGENT_ORG_TICKET_HOST: host }, NOW);
+const ask = (host: string, ...args: string[]) => main(args, { ATOMAUT_TICKET_HOST: host }, NOW);
 
 /** Every file under `dir`, with its bytes and its modification time. */
 const snapshot = (dir: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" }).sort().flatMap((name) => {
@@ -92,7 +92,7 @@ test("a ticket with no check, no ticket key given, and a host or file that canno
 
 test("`atomaut ticket:checks` runs, and a worker's and a verifier run's hook let it through", () => {
   const { host } = instance([closed]);
-  const ran = spawnSync(process.execPath, [BIN, "ticket:checks", "A11-282"], { encoding: "utf8", env: { ...process.env, AGENT_ORG_TICKET_HOST: host } });
+  const ran = spawnSync(process.execPath, [BIN, "ticket:checks", "A11-282"], { encoding: "utf8", env: { ...process.env, ATOMAUT_TICKET_HOST: host } });
   assert.deepEqual([ran.status, ran.stdout, ran.stderr], [0, `A11-282#1: passed, run by board\nclosed by board: ${EVIDENCE}\n`, ""]);
   for (const options of [{}, { writer: true }]) assert.equal(toolVerdict("Bash", { command: "atomaut ticket:checks A11-282 --json" }, options).code, 0);
 });

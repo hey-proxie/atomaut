@@ -50,7 +50,7 @@ cpSync(join(FIXTURES, "project"), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SHIPPED_DIR, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, TOOL_ENTRIES, HOST_DATA_ENTRIES, leadsListText, shippedUnitText, shippedUnits } = await import("../host-units/shipped-unit-texts-and-declarations.ts");
 const { hostUnitDrift, unclassifiedEntries } = await import("../host-units.ts");
@@ -150,14 +150,14 @@ const TODAYS_TEXT = {
 // a11ign/a11ign#4148 residual (agent-org#741) MOVED IT AGAIN, deliberately: the caller is cut to 160 characters AFTER its `--import` preload is taken out, and the hourly rollup gains a seventh field, the caller's script. Same staleness, same remedy.
 // agent-org#791 MOVED IT AGAIN, deliberately: `gh api user` (bare, or `--jq .login`) under a role whose App declares a `slug` is answered `<slug>[bot]` from the declaration and not sent to GitHub, which refuses an installation token `GET /user`; `app_declared()` gains `app_slug`. For the recorded host, which declares no app, the new block is inert. Same staleness, same remedy.
 // agent-org#742 MOVED IT AGAIN, deliberately: each read the wrapper makes is ledgered with a tenth field, the cache verdict (`hit-`/`miss-<why>:<argv digest>:<key digest>:<repo>`), so a read that missed can be told from one that could never hit. Same staleness, same remedy.
-// a11ign/a11ign#5044 step 1 (agent-org#955) MOVED IT AGAIN, deliberately: `AGENT_ORG_GH_ROLE=reviewer` is a role `app_role` names, so a host that declares the reviewer
+// a11ign/a11ign#5044 step 1 (agent-org#955) MOVED IT AGAIN, deliberately: `ATOMAUT_GH_ROLE=reviewer` is a role `app_role` names, so a host that declares the reviewer
 // a `github-apps` identity sends a reviewer instance's call out on that App; for the recorded host, which declares none, `reviewer` is not in `@@appRoles@@` and the call is unchanged. Same staleness, same remedy.
 // a11ign/agent-org#1006 (a11ign#4777) MOVED IT, deliberately: the token check accepts a dotted installation token (GitHub's contain `.`), and an incident names the first stderr line and the exit status. Same staleness, same remedy.
 // a11ign/agent-org#1347 MOVED IT AGAIN, deliberately: a reviewer's call whose App token cannot be minted is REFUSED (exit 1, the incident on stderr) and no longer
 // falls back to the account; the recorded host declares no reviewer app, so the refusal is inert here. Same staleness, same remedy.
 // agent-org#1395 (a11ign#928) MOVED IT AGAIN, deliberately: an `api graphql` call is asked with `-i` and the pool's own counter (`X-Ratelimit-Used`/`-Reset`) is read off the
 // response head and written as the ledger line's 11th and 12th fields; the head is taken out of the copy before the caller reads it. Same staleness, same remedy.
-// agent-org#1399 MOVED IT AGAIN, deliberately: the reviewer's refusal sits behind `AGENT_ORG_REVIEWER_REFUSAL`, which ships OFF, so a failed mint falls back to the account
+// agent-org#1399 MOVED IT AGAIN, deliberately: the reviewer's refusal sits behind `ATOMAUT_REVIEWER_REFUSAL`, which ships OFF, so a failed mint falls back to the account
 // unless a reviewer instance sets it; the recorded host declares no reviewer app, so the switch is inert here. Same staleness, same remedy.
 // agent-org#1482 MOVED IT AGAIN, deliberately: the ledger's trim (`rollup_dropped`) settles a counter-less graphql line between two readings of its reset window the way `settle` does,
 // instead of flooring it at one point. Same staleness, same remedy.
@@ -169,11 +169,11 @@ const TODAYS_TEXT = {
 // agent-org#1518 MOVED IT AGAIN, deliberately: an installation refused while its hourly pool has calls left is SECONDARY (queued two minutes, not an hour), and every real call takes an in-flight slot and a start under a per-minute bound, per role. Same staleness, same remedy.
 // agent-org#1618 (a11ign#928) MOVED IT AGAIN, deliberately: an `api graphql` call's ledger line names the read in its command field (`api graphql <name>`), taken from the query text the call carries. Same staleness, same remedy.
 // agent-org#1666 MOVED IT AGAIN, deliberately: the wrapper gained the author-refusal block (`app_authoring`, `author_refusal_on`, `author_token`) and the mint retry, behind `gh.refuseFallbackAuthor`. Same staleness, same remedy.
-// A11-75 MOVED IT AGAIN, deliberately: the `pr:open`-only refusal of `gh pr create` skips a ticket-mode worker (`AGENT_ORG_TICKET` set), whose own
+// A11-75 MOVED IT AGAIN, deliberately: the `pr:open`-only refusal of `gh pr create` skips a ticket-mode worker (`ATOMAUT_TICKET` set), whose own
 // ticket hook decides the create. Same staleness, re-pinned.
 // A11-424 MOVED IT AGAIN, deliberately: the pacing clock uses monotonic uptime where available, with a portable millisecond date fallback, and drops future starts from a prior clock. Same staleness, re-pinned.
 // A11-482 MOVED IT AGAIN, deliberately: the read-cache store redirects stderr before its output file, so a cache folder the caller cannot write is skipped without a "cannot create" line. Same staleness, re-pinned.
-const TODAYS_GH_WRAPPER = "7c4ac86f074477441f81f5ed5dbc944772bf927b378ddf2a2be68051ee04907c";
+const TODAYS_GH_WRAPPER = "d2dd3a27c2a7a294f2cb60627e12423c5c5d656ba2f44c7c2c08e3dfb5dcfd45";
 // #2896 MOVED THIS ONE, deliberately: the recorded host's header says `pnpm run host:install` / `pnpm run host:check` where it said `npm run`.
 const TODAYS_LEADS_LIST = "dbca070c4bb7934ff1e9cdc9505f9edee638d98fcff10963b18d5d3a743770a2";
 
@@ -357,8 +357,8 @@ test("#2620: host.json REFUSES, naming the field, and never defaults", () => {
   assert.throws(() => renderTemplate("@@nowhere@@", templateValues(host, units)), /placeholder no value fills/);
 });
 
-test("#2620: the declaration is found through $AGENT_ORG_HOST, else beside the project's own", () => {
-  assert.equal(hostConfigPath({ env: { AGENT_ORG_HOST: "/etc/agent-org/host.json" }, root: "/r" }), "/etc/agent-org/host.json");
+test("#2620: the declaration is found through $ATOMAUT_HOST, else beside the project's own", () => {
+  assert.equal(hostConfigPath({ env: { ATOMAUT_HOST: "/etc/agent-org/host.json" }, root: "/r" }), "/etc/agent-org/host.json");
   assert.equal(hostConfigPath({ env: {}, root: "/r" }), "/r/.agent-org/host.json");
   assert.equal(renderedName("work-tick.service.in", "acme-"), "acme-work-tick.service");
 });

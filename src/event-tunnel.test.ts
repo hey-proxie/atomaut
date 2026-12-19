@@ -8,7 +8,7 @@
 //      EXPOSURE PLUGIN'S (A11-162): this file asks it for the one path, and a host on `local` is refused by name;
 //   3. THE SECRET: created once at mode 600, never replaced, never in an output or a failure;
 //   4. THE REGISTRATION and THE DELIVERY READ: exactly the call GitHub documents, by an App JWT, and a refusal that does not echo a secret;
-//   5. THE LIVE HOST: when `AGENT_ORG_HOST` names the real declaration (the row's Acceptance does), that declaration is flagged and its unit renders.
+//   5. THE LIVE HOST: when `ATOMAUT_HOST` names the real declaration (the row's Acceptance does), that declaration is flagged and its unit renders.
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -17,9 +17,9 @@ import { test } from "node:test";
 import type { Fetch } from "./event-tunnel.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
-// THE LIVE DECLARATION'S PATH IS READ FIRST, because `host-units-project.ts` replaces `$AGENT_ORG_HOST` with its fixture's when it is imported; the tool is imported after it, and so are
+// THE LIVE DECLARATION'S PATH IS READ FIRST, because `host-units-project.ts` replaces `$ATOMAUT_HOST` with its fixture's when it is imported; the tool is imported after it, and so are
 // the modules that resolve their project from that variable, which is why they are dynamic imports and not static ones.
-const LIVE = process.env.AGENT_ORG_HOST;
+const LIVE = process.env.ATOMAUT_HOST;
 const { PROJECT_ROOT } = await import("./packaging/host-units-project.ts");
 const { HOST_OPTIONAL_UNITS, SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText, shippedUnits } = await import("./host-units/shipped-unit-texts-and-declarations.ts");
 const { LONG_RUNNING_TEMPLATES } = await import("./host-config.ts");
@@ -327,7 +327,7 @@ test("#5197: the chairman's subscription list is the ten the row names", () => {
   assert.deepEqual([...SUBSCRIBED_EVENTS], ["Pull request", "Pull request review", "Check run", "Check suite", "Workflow run", "Status", "Issues", "Issue comment", "Merge group", "Push"]);
 });
 
-// THE LIVE HOST. `AGENT_ORG_HOST` is the declaration the row's Acceptance names; in the tool's own CI it is unset (the other tests use a fixture project), and that is the one reason
+// THE LIVE HOST. `ATOMAUT_HOST` is the declaration the row's Acceptance names; in the tool's own CI it is unset (the other tests use a fixture project), and that is the one reason
 // this test is skipped. The tests above always run, so the skip hides the live reading only, and the Acceptance command is where it is made.
 /** #1650: the fixture's host.json is a recorded copy with no `events` block, so the live reading has nothing to open there. A declaration that cannot be read is NOT skipped: the test runs and reports the parse error. */
 const DECLARES_FUNNEL = (() => {
@@ -338,7 +338,7 @@ const DECLARES_FUNNEL = (() => {
   }
 })();
 
-test("#5197: the REAL host declaration opens the funnel and its unit renders", { skip: LIVE === undefined || !existsSync(LIVE) ? "AGENT_ORG_HOST does not name a host declaration: the live reading is the row's Acceptance" : DECLARES_FUNNEL ? false : "#1650: the host AGENT_ORG_HOST names declares no `events.tunnel` (the fixture's host.json has no events block): the live reading is a11ign's own declaration, and the row's Acceptance on a host that declares one" }, () => {
+test("#5197: the REAL host declaration opens the funnel and its unit renders", { skip: LIVE === undefined || !existsSync(LIVE) ? "ATOMAUT_HOST does not name a host declaration: the live reading is the row's Acceptance" : DECLARES_FUNNEL ? false : "#1650: the host ATOMAUT_HOST names declares no `events.tunnel` (the fixture's host.json has no events block): the live reading is a11ign's own declaration, and the row's Acceptance on a host that declares one" }, () => {
   const real = parseHostConfig(readFileSync(LIVE as string, "utf8"), LIVE as string);
   assert.equal(real.events?.tunnel, "tailscale-funnel", "the host declares `events.tunnel: tailscale-funnel`");
   assert.ok(real.events?.publicUrl?.startsWith("https://") && real.events.publicUrl.endsWith(".ts.net" + new URL(real.events.publicUrl).pathname));
@@ -415,10 +415,10 @@ test("A11-279: a host whose exposure serves nothing to the internet is refused b
   const local = createFakeExposure();
   const { slept, sleep } = noSleep();
   const refusal = (env: NodeJS.ProcessEnv) => changeTunnel("up", MOUNT, { out: () => undefined, sleep, exposure: local, env, home });
-  await assert.rejects(refusal({ AGENT_ORG_HOST: "/work/project/.agent-org/host.json", AGENT_ORG_HOME: home }),
+  await assert.rejects(refusal({ ATOMAUT_HOST: "/work/project/.agent-org/host.json", ATOMAUT_HOME: home }),
     (error: unknown) => error instanceof EventTunnelFailure && error.message.startsWith("event-tunnel: the events tunnel needs an exposure that serves to the internet: /work/project/.agent-org/host.json and the instance's ")
       && error.message.includes(`${home}/host.json name no exposure but local, which serves on loopback only`));
-  await assert.rejects(refusal({ AGENT_ORG_HOME: home }), (error: unknown) => error instanceof EventTunnelFailure && error.message.includes(`serves to the internet: ${home}/host.json name no exposure`) && !error.message.includes("and the instance's"));
+  await assert.rejects(refusal({ ATOMAUT_HOME: home }), (error: unknown) => error instanceof EventTunnelFailure && error.message.includes(`serves to the internet: ${home}/host.json name no exposure`) && !error.message.includes("and the instance's"));
   assert.deepEqual(slept, [], "nothing was waited for");
 });
 

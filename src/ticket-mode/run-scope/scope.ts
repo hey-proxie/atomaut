@@ -10,7 +10,7 @@ import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service-memory.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */
-export const RUN_UNIT_ENV = "AGENT_ORG_RUN_UNIT";
+export const RUN_UNIT_ENV = "ATOMAUT_RUN_UNIT";
 
 /** A pane's processes, a run's among them, are killed before the board's services (100) and before any other user process (200). */
 const PANE_OOM_SCORE = 500;

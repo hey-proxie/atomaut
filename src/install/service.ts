@@ -390,8 +390,8 @@ function toolEnvironment(deps: ServiceDeps): Record<string, string> {
   const host = hostFilePath(deps.env, deps.home, deps.read);
   const gh = hostGhConfigDir(deps.read(host)) ?? (deps.env.GH_CONFIG_DIR || null);
   return {
-    AGENT_ORG_HOST: host,
-    AGENT_ORG_HOME: agentOrgHome(deps.env, deps.home),
+    ATOMAUT_HOST: host,
+    ATOMAUT_HOME: agentOrgHome(deps.env, deps.home),
     ...(gh === null ? {} : { GH_CONFIG_DIR: gh }),
     PATH: servicePath(deps.env.PATH),
   };

@@ -12,7 +12,7 @@
 export const REFUSED_EXIT = 2;
 
 /** The variable a tool daemon's plist sets to `0`. The systemd units, the interval jobs and a hand run do not set it. */
-export const REFUSED_EXIT_ENV = "AGENT_ORG_REFUSED_EXIT";
+export const REFUSED_EXIT_ENV = "ATOMAUT_REFUSED_EXIT";
 
 const isUnderLaunchd = (env: NodeJS.ProcessEnv): boolean => env[REFUSED_EXIT_ENV] === "0";
 

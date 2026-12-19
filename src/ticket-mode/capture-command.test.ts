@@ -52,7 +52,7 @@ function harness(over: Partial<CaptureDeps> = {}, start: () => Child = () => chi
     spawn: (file, args, env) => {
       spawned.push({ file, args, env });
       // The host file is removed when the capture ends, so the instance's is kept as it is when the instance starts.
-      if (args.includes("ticket:serve")) hosts.push(readFileSync(env.AGENT_ORG_HOST, "utf8"));
+      if (args.includes("ticket:serve")) hosts.push(readFileSync(env.ATOMAUT_HOST, "utf8"));
       if (args.includes("ticket:ui")) boardKey(boardKeyPath(join(dir, "state")));
       const running = start();
       children.push(running);
@@ -103,7 +103,7 @@ test("a capture starts the throwaway instance and board, pairs, shoots the route
     assert.equal(call.file, process.execPath);
     assert.equal(call.args[0], "/work/agent-org/src/bin.ts", "the checkout the command runs from");
     assert.equal(call.env.XDG_CONFIG_HOME, join(rig.dir, "xdg"), "no real connections file is read");
-    assert.equal(call.env.AGENT_ORG_HOST, join(rig.dir, "host.json"), "the throwaway host file");
+    assert.equal(call.env.ATOMAUT_HOST, join(rig.dir, "host.json"), "the throwaway host file");
     assert.equal(call.env.PATH, `${join(rig.dir, "stub")}:/usr/bin:/bin`, "the stub herdr is first, and the rest of PATH is kept");
     assert.equal(call.env.HOME, "/home/me", "the rest of the environment is kept");
   }

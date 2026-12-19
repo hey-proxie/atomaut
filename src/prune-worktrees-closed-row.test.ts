@@ -46,7 +46,7 @@ const HOST = (() => {
   return host;
 })();
 // The tool's modules resolve their project when IMPORTED, so the host is named BEFORE they are, and only when the caller named none.
-if (!process.env.AGENT_ORG_HOST) process.env.AGENT_ORG_HOST = HOST;
+if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const { pruneWorktrees, formatAppliedReport, CLOSED_ROW_RELEASE_AGE_MS, ACTIVITY_WINDOW_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } =
   await import("./prune-worktrees.ts");
 const { stampWorktree } = await import("./worktree-owner.ts");
@@ -213,7 +213,7 @@ test("#3850: THE CLI is the run -- `--apply` removes MAX_REMOVALS_PER_RUN, pause
   }
   const started = Date.now();
   const stdout = execFileSync(process.execPath, [PRUNE_CLI, primary.root, "--apply"],
-    { env: { ...sandboxGitEnv(), AGENT_ORG_HOST: process.env.AGENT_ORG_HOST }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    { env: { ...sandboxGitEnv(), ATOMAUT_HOST: process.env.ATOMAUT_HOST }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const elapsed = Date.now() - started;
   assert.match(stdout, new RegExp(`^removed ${MAX_REMOVALS_PER_RUN} worktree\\(s\\):`));
   assert.match(stdout, /1 worktree\(s\) not examined/);

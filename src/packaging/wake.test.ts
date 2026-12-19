@@ -369,7 +369,7 @@ test("#1952 ACCEPTANCE: deliver STARTS a process when no engineer exists, and th
   const got = deliver([ROW_ORDER], NOBODY, ROSTER, { run: herdr.run, record: (k) => recorded.push(k) });
 
   assert.deepEqual(herdr.said("workspace create"),
-    [`--session org workspace create --label worker-capture --no-focus --env GH_CONFIG_DIR=/home/agent/workers/gh --env AGENT_ORG_HOST=${hostConfigPath()}`],
+    [`--session org workspace create --label worker-capture --no-focus --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`],
     "the pane comes from a workspace created for the role, and `--no-focus` keeps the tick off the display");
   assert.deepEqual(herdr.said("agent start"),
     ["--session org agent start worker-capture --kind claude --pane wB:p1 -- --model sonnet --effort high "
@@ -530,7 +530,7 @@ test("#2279 ACCEPTANCE: with all three standing engineers WORKING, `deliver` STA
   const got = deliver([ROW_ORDER], standingBusy, REAL_ROSTER, { run: herdr.run });
 
   assert.deepEqual(herdr.said("workspace create"),
-    [`--session org workspace create --label worker-2131 --no-focus --env GH_CONFIG_DIR=/home/agent/workers/gh --env AGENT_ORG_HOST=${hostConfigPath()}`]);
+    [`--session org workspace create --label worker-2131 --no-focus --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`]);
   assert.equal(herdr.said("agent start").length, 1);
   assert.ok(herdr.said("agent start")[0].startsWith("--session org agent start worker-2131 --kind claude "));
   assert.deepEqual(got.sent, ["worker-2131 <- engineers/ready-row-unclaimed/2131 (STARTED sonnet/high)"]);
@@ -1878,7 +1878,7 @@ function runTick({ queued, stdin = "", herdr = "working" as string | null }:
     writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + "\n");
     return spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: stdin, encoding: "utf8",
-      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
+      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -2137,7 +2137,7 @@ function runPoolTick({ cycles = FAILED_CYCLE as string | null, drainedRoster = f
     const order = JSON.stringify({ ...ROW_ORDER, session: "engineers" });
     const ran = spawnSync(process.execPath, [entry, `--ledger=${ledger}`, "--roster=worker-judge"], {
       input: `${order}\n`, encoding: "utf8",
-      env: { ...process.env, AGENT_ORG_HOST: hostFileWithoutStateDir(), ...copyEnv, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
+      env: { ...process.env, ATOMAUT_HOST: hostFileWithoutStateDir(), ...copyEnv, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
     });
     let written = "";
     try { written = readFileSync(ledger, "utf8"); } catch { written = ""; }

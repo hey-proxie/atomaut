@@ -17,11 +17,11 @@ import { join } from "node:path";
 import { parseLine } from "./gh-ledger.ts";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 
-// `host-config.ts` resolves the project's checkout from `$AGENT_ORG_HOST` or the working directory AT IMPORT, so the host file is named first and the
+// `host-config.ts` resolves the project's checkout from `$ATOMAUT_HOST` or the working directory AT IMPORT, so the host file is named first and the
 // module imported after it (`plugins/github/app-token.test.ts` does the same); `??=` leaves a host a caller already named alone.
 const SETUP = tmpDirForFile("gh-identity-791-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
-process.env.AGENT_ORG_HOST ??= join(SETUP, "host.json");
+process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("./host-config.ts");
 const { wrapperInputsOf } = await import("./plugins/host-place.ts");
 const { renderWrapper } = await import("../plugins/github/wrapper.ts");
@@ -155,7 +155,7 @@ test("#791: each role is answered with ITS OWN App's login: the gate's scheduler
   const asked = (extra: Record<string, string>) => rig.run(extra, "api", "user", "--jq", ".login").stdout;
   assert.deepEqual([
     asked({ GH_CONFIG_DIR: join(rig.root, "workers", "gh") }), asked(WORKER), asked({ HERDR_WORKSPACE_ID: "w6" }),
-    asked({ HERDR_WORKSPACE_ID: "w9", GH_CONFIG_DIR: join(rig.root, "leads", "gh") }), asked({ ...WORKER, AGENT_ORG_GH_ROLE: "scheduler" }),
+    asked({ HERDR_WORKSPACE_ID: "w9", GH_CONFIG_DIR: join(rig.root, "leads", "gh") }), asked({ ...WORKER, ATOMAUT_GH_ROLE: "scheduler" }),
   ], ["a11ign-scheduler[bot]\n", "a11ign-workers[bot]\n", "a11ign-managers[bot]\n", "a11ign-managers[bot]\n", "a11ign-scheduler[bot]\n"]);
   assert.equal(rig.calls().length, 0);
 });

@@ -20,7 +20,7 @@ let counter = 0;
 const fresh = (name: string): string => { counter += 1; const dir = join(scratch, `${name}-${counter}`); mkdirSync(dir, { recursive: true }); return dir; };
 const quick = { pollMs: 15, write: () => {}, output: "ignore" as const };
 /** The environment of a run on this host: no `CI`, and not already inside a slot (the suite entry sets `SLOT_ENV` for the tests it runs). */
-const env = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, AGENT_ORG_TICKET: undefined, ...extra });
+const env = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: undefined, ...extra });
 const until = async (what: string, test: () => boolean, ms = 5000): Promise<void> => {
   const stop = Date.now() + ms;
   while (!test()) {

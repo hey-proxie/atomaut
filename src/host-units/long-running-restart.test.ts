@@ -54,7 +54,7 @@ function rig({ tool = OLD_CHECKOUT, linked = true, installed = [RECEIVER, OTEL, 
   const [reads, changes, said, warned, cwdReads]: [string[][], string[][], string[], string[], number[]] = [[], [], [], [], []];
   const pass = ({ mainPid = {}, cwdOf = () => "" }: { mainPid?: Record<string, number>; cwdOf?: (pid: number) => string } = {}, units = [RECEIVER, OTEL, TICK, TIMER]) =>
     restartStaleLongRunning(units, {
-      host, env: { ...process.env, AGENT_ORG_HOME: agentOrgHome }, prefix: "acme-", installedDir,
+      host, env: { ...process.env, ATOMAUT_HOME: agentOrgHome }, prefix: "acme-", installedDir,
       systemctl: (args) => { changes.push(args); return ""; },
       systemctlRead: (args) => {
         reads.push(args);

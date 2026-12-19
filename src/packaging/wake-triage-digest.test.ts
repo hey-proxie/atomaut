@@ -36,7 +36,7 @@ function tick(ageMs: number) {
     writeFileSync(git, "#!/bin/sh\nexit 1\n");
     chmodSync(git, STUB_MODE);
     const res = spawnSync(process.execPath, [WAKE, `--ledger=${ledger}`], {
-      input: "", encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir() },
+      input: "", encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
     });
     const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
     return { status: res.status, err: res.stderr, calls: read(log), ledger: read(ledger), digest: read(join(state, "triage-digest")) };

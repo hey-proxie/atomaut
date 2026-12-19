@@ -55,7 +55,7 @@ function fakeGate(listed: Map<string, string>): ReviewerGate {
     identity: { REPO },
     orders: { awaitingVerdictPrompt: () => "the verdict prompt", reviewHeadsOf: () => [], reviewerRoleFile: () => ".agent-org/roles/reviewer.md" },
     doorPath: { reviewerDoorPath: () => "/nowhere/door" },
-    host: { HOST_CONFIG_ENV: "AGENT_ORG_HOST", hostConfigPath: () => "/nowhere/host.json" },
+    host: { HOST_CONFIG_ENV: "ATOMAUT_HOST", hostConfigPath: () => "/nowhere/host.json" },
   } as unknown as ReviewerGate;
 }
 

@@ -101,7 +101,7 @@ async function runScenario(mode: "start" | "calls" | "control"): Promise<{ scena
   const treesRoot = join(root, "reviews");
   const config = { mode, root, mint, treesRoot, clone, dir, pr: PR, head: HEAD, label: LABEL, owner: OWNER, cloneName: CLONE_NAME };
   // `npm_execpath` is the real pnpm when the suite runs under `pnpm exec`, and the install would run it: emptied, the install is `pnpm` on PATH, which is the stub.
-  const env = { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME ?? "", AGENT_ORG_HOST: process.env.AGENT_ORG_HOST ?? "", STUB_LOG: log, STUB_DIR: dir, STUB_CLONE: clone, npm_execpath: "" };
+  const env = { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME ?? "", ATOMAUT_HOST: process.env.ATOMAUT_HOST ?? "", STUB_LOG: log, STUB_DIR: dir, STUB_CLONE: clone, npm_execpath: "" };
   const ran = await realExecAsync(process.execPath, [script, JSON.stringify(config)], { env, withoutEnv: Object.keys(process.env).filter((name) => !(name in env)), timeoutMs: 60_000 });
   assert.equal(ran.status, 0, `the scenario ran: ${ran.stderr}`);
   const printed = ran.stdout.trim().split("\n").at(-1) ?? "";

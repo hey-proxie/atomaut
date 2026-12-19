@@ -49,7 +49,7 @@ function promptLiaison(...flags: string[]): Ran {
   const listing = JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: "idle" }], panes: [] } });
   writeFileSync(join(bin, "herdr"), `#!/bin/sh\nprintf '%s\\t' "$@" >> "${log}"\nprintf '${CALL_END.replaceAll("\n", "\\n")}' >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
   chmodSync(join(bin, "herdr"), 0o755);
-  const env = { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: home, AGENT_ORG_HOST: hostPath, GH_CONFIG_DIR: join(home, "gh") };
+  const env = { PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: home, ATOMAUT_HOST: hostPath, GH_CONFIG_DIR: join(home, "gh") };
   const ran = spawnSync(process.execPath, [PROMPT_SESSION, "liaison", "hello", ...flags], { env, cwd: dir, encoding: "utf8", timeout: 60_000 });
   const calls = existsSync(log) ? readFileSync(log, "utf8").split(CALL_END).filter(Boolean).map((call) => call.replace(/\t$/, "").split("\t")) : [];
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr, calls };

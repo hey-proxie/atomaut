@@ -31,7 +31,7 @@ const { hostUnitDrift } = await import("../host-units.ts");
 const { shippedScriptText } = await import("../host-units/shipped-unit-texts-and-declarations.ts");
 const { homeHostConfig } = await import("../host-config.ts");
 
-const HOST_ENV = "AGENT_ORG_HOST";
+const HOST_ENV = "ATOMAUT_HOST";
 const NO_SYSTEMD_USER_LINES = "LANG=C\n";
 const UNKNOWN_COMMAND_EXIT = 2;
 const NODE_DIR = fileURLToPath(new URL(".", `file://${process.execPath}`));
@@ -74,7 +74,7 @@ function hostWith(binDir: string, tool?: string) {
   return { ...homeHostConfig(), home: scratch(), binDir, ...(tool === undefined ? {} : { tool }) };
 }
 
-/** What the launcher printed and exited with, run from a directory that is no repository and with no `AGENT_ORG_HOST`. */
+/** What the launcher printed and exited with, run from a directory that is no repository and with no `ATOMAUT_HOST`. */
 function runFromElsewhere(launcher: string, args: string[]) {
   const env = { ...sandboxGitEnv(), PATH: `${NODE_DIR}:/usr/bin:/bin` } as NodeJS.ProcessEnv;
   delete env[HOST_ENV];
@@ -206,12 +206,12 @@ function git(cwd: string, ...args: string[]): string {
  * #3532 POINT 4: FROM A LINKED WORKTREE THE LAUNCHER RESOLVES THE PROJECT THE WAY `pnpm run <alias>` DID, AND THE RULE IT ANSWERS BY IS NAMED HERE.
  *
  * Measured 2026-10-04 before `resolveHomeCheckout` gave the standalone layout the installed layout's rule, the launcher refused (unset) or answered the
- * main checkout (`AGENT_ORG_HOST` set), and the row's ruling (`product-manager`, option (a)) widened the Region to close it. The three readings now:
+ * main checkout (`ATOMAUT_HOST` set), and the row's ruling (`product-manager`, option (a)) widened the Region to close it. The three readings now:
  *
  *   - the project's own bin (the tool in `node_modules`): the INSTALLED layout, the git repository of the working directory, the LINKED worktree;
- *   - the launcher, `AGENT_ORG_HOST` unset: the STANDALONE layout, which now answers by THE SAME RULE: the working directory's repository, when it holds
+ *   - the launcher, `ATOMAUT_HOST` unset: the STANDALONE layout, which now answers by THE SAME RULE: the working directory's repository, when it holds
  *     the declaration (and still refuses by name when it does not: `installed-layout.test.ts` and `home-checkout-refusal.test.ts` pin that);
- *   - the launcher, `AGENT_ORG_HOST` set: the OTHER rule, that host file's PRIMARY project's checkout, the main checkout and not the worktree. It is
+ *   - the launcher, `ATOMAUT_HOST` set: the OTHER rule, that host file's PRIMARY project's checkout, the main checkout and not the worktree. It is
  *     the explicit override and it wins; no value of it can name a linked worktree, so it is not what `atomaut <cmd>` is run with from one.
  */
 test("4. from a linked worktree the launcher and the project's own bin resolve the same project root, by the working directory's repository", () => {
@@ -223,7 +223,7 @@ test("4. from a linked worktree the launcher and the project's own bin resolve t
   const unset = resolvedRoot(project, [launcher, command]);
   const declared = resolvedRoot(project, [launcher, command], { [HOST_ENV]: project.hostFile });
   assert.equal(own, `ROOT ${project.linked}`, "the rule `pnpm run` answered by: the working directory's repository");
-  assert.equal(unset, own, "the launcher with no AGENT_ORG_HOST: the same rule, so the same root");
-  assert.equal(declared, `ROOT ${project.main}`, "POSITIVE CONTROL: the other rule, AGENT_ORG_HOST's primary, is a different root, so the equality above is not vacuous");
+  assert.equal(unset, own, "the launcher with no ATOMAUT_HOST: the same rule, so the same root");
+  assert.equal(declared, `ROOT ${project.main}`, "POSITIVE CONTROL: the other rule, ATOMAUT_HOST's primary, is a different root, so the equality above is not vacuous");
   assert.notEqual(declared, unset, "the two rules are told apart by this reading");
 });

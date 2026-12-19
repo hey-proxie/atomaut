@@ -59,7 +59,7 @@ test("while a synchronous call holds the board thread, every read the request th
 
     // A second instance on the same host file finds the port taken: it refuses with 2 and says why, and runs no second pool. Under launchd it exits 0, so neither service manager restarts it (HEY-123).
     await assertSecondInstanceRefused(instance.env, 2);
-    await assertSecondInstanceRefused({ ...instance.env, AGENT_ORG_REFUSED_EXIT: "0" }, 0);
+    await assertSecondInstanceRefused({ ...instance.env, ATOMAUT_REFUSED_EXIT: "0" }, 0);
   } finally {
     await instance.stop();
   }

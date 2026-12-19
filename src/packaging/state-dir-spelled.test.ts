@@ -94,7 +94,7 @@ function hostFile(extra: Record<string, unknown> = {}): string {
   return path;
 }
 
-const defaultsUnder = (host: string) => JSON.parse(child(READER, { AGENT_ORG_HOST: host, HOME: FIXTURE_HOME })) as Defaults;
+const defaultsUnder = (host: string) => JSON.parse(child(READER, { ATOMAUT_HOST: host, HOME: FIXTURE_HOME })) as Defaults;
 const entriesUnder = (directory: string) => Object.fromEntries(Object.entries(ENTRIES).map(([name, entry]) => [name, `${directory}/${entry}`]));
 
 /** Run `script` as a child in `cwd` with `env` over this process's (a variable set to `undefined` is unset), and return what it printed. */
@@ -127,7 +127,7 @@ test("HEY-127: a project with no `host.json` at all keeps the default paths, so 
     const receiver = await import(${moduleAt("trace/otel-receiver.ts")});
     const publish = await import(${moduleAt("trace/publish.ts")});
     process.stdout.write(JSON.stringify([removal.removalLogPath({}), receiver.defaultStore(), publish.defaultOut()]));`;
-  const printed = child(script, { AGENT_ORG_HOST: undefined, HOME: FIXTURE_HOME }, projectWithoutHostFile());
+  const printed = child(script, { ATOMAUT_HOST: undefined, HOME: FIXTURE_HOME }, projectWithoutHostFile());
   assert.deepEqual(JSON.parse(printed), [ENTRIES.defaultRemovalLog, ENTRIES.defaultStore, ENTRIES.defaultOut].map((entry) => `${DEFAULT_STATE}/${entry}`));
 });
 
@@ -145,7 +145,7 @@ test("HEY-127: importing the crash recovery or the wake parsers reads no declara
   const unreadable = join(tmpDir("state-dir-spelled-cut-"), "host.json");
   writeFileSync(unreadable, "");
   const script = `await import(${moduleAt("crash-recover.ts")}); await import(${moduleAt("wakes-per-row.ts")}); process.stdout.write("imported");`;
-  assert.equal(child(script, { AGENT_ORG_HOST: unreadable, HOME: FIXTURE_HOME }), "imported");
+  assert.equal(child(script, { ATOMAUT_HOST: unreadable, HOME: FIXTURE_HOME }), "imported");
 });
 
 const DIRECTORY = `const { stateEntryPath } = await import(${moduleAt("host-config.ts")}); process.stdout.write(stateEntryPath(""));`;
@@ -153,10 +153,10 @@ const DIRECTORY = `const { stateEntryPath } = await import(${moduleAt("host-conf
 test("HEY-127: with `HOME` unset, a host with no `stateDir` resolves under the run's state directory in a test run", () => {
   const { stateDir } = homeHostConfig();
   assert.ok(stateDir, "POSITIVE CONTROL: the laid host declares the run's own");
-  assert.equal(child(DIRECTORY, { AGENT_ORG_HOST: hostFile(), HOME: undefined }), stateDir);
+  assert.equal(child(DIRECTORY, { ATOMAUT_HOST: hostFile(), HOME: undefined }), stateDir);
 });
 
 test("HEY-127: with `HOME` unset outside a test run, the default is under the account's home, never `undefined/`", () => {
-  const outside = { AGENT_ORG_HOST: hostFile(), HOME: undefined, [TEST_STATE_DIR_ENV]: undefined };
+  const outside = { ATOMAUT_HOST: hostFile(), HOME: undefined, [TEST_STATE_DIR_ENV]: undefined };
   assert.equal(child(DIRECTORY, outside), `${userInfo().homedir}/.cache/a11ign`);
 });

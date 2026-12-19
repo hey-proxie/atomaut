@@ -25,8 +25,8 @@ function runner(result: { status: number | null; stdout?: string; stderr?: strin
 
 test("A11-354: the install is the installed release's own command, run with the update's node and host file", () => {
   const { calls, run } = runner({ status: 0, stdout: "installed a11ign-tmp-prune.service\n\nrestarted a11ign-tmp-prune.timer if it was running\n" });
-  const upkeep = hostInstallUpkeep(TOOL, { run, exists: (path) => path === BIN, node: "/opt/node/bin/node", env: { AGENT_ORG_HOST: "/home/agent/.agent-org/host.json" } });
-  assert.deepEqual(calls, [{ file: "/opt/node/bin/node", args: [BIN, "host:install", "--unattended"], env: { AGENT_ORG_HOST: "/home/agent/.agent-org/host.json" } }]);
+  const upkeep = hostInstallUpkeep(TOOL, { run, exists: (path) => path === BIN, node: "/opt/node/bin/node", env: { ATOMAUT_HOST: "/home/agent/.agent-org/host.json" } });
+  assert.deepEqual(calls, [{ file: "/opt/node/bin/node", args: [BIN, "host:install", "--unattended"], env: { ATOMAUT_HOST: "/home/agent/.agent-org/host.json" } }]);
   assert.deepEqual(upkeep, { said: ["installed a11ign-tmp-prune.service", "restarted a11ign-tmp-prune.timer if it was running"], failed: [] });
   assert.ok(calls.every(({ args }) => args.every((arg) => !arg.includes("/repos/"))), "no checkout is named");
 });

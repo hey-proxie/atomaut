@@ -112,20 +112,20 @@ test("a dead seat resumes with the seat flags, a dead worker with the worker fla
   assert.equal((actions[1] as typeof ceo).role, "worker");
 });
 
-test("a resumed seat and a resumed worker both type AGENT_ORG_HOST in front of the resume, so a pane started after a crash has the host declaration (#1484)", () => {
+test("a resumed seat and a resumed worker both type ATOMAUT_HOST in front of the resume, so a pane started after a crash has the host declaration (#1484)", () => {
   const actions = planPaneActions({
     agents: [agent("ceo"), agent("worker-5127")], seatProfiles: new Map([["ceo", { model: "opus" }]]), traced: new Map(),
   });
   const [seat, worker] = actions as Extract<(typeof actions)[number], { kind: "resume" }>[];
   assert.equal(resumeCommand(seat, ["--model", "opus"], "/home/agent/repos/a11y-witness/.agent-org/host.json"),
-    "AGENT_ORG_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json claude --resume 11111111-2222-3333-4444-555555555555 --model opus");
+    "ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json claude --resume 11111111-2222-3333-4444-555555555555 --model opus");
   assert.equal(resumeCommand(worker, ["--worker-flags"], "/home/agent/repos/a11y-witness/.agent-org/host.json"),
-    "AGENT_ORG_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json claude --resume 11111111-2222-3333-4444-555555555555 --worker-flags");
+    "ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json claude --resume 11111111-2222-3333-4444-555555555555 --worker-flags");
   assert.equal(resumeCommand(worker, ["--worker-flags"], "/srv/my host/host.json"),
-    "AGENT_ORG_HOST='/srv/my host/host.json' claude --resume 11111111-2222-3333-4444-555555555555 --worker-flags", "a path with a space is quoted, not split");
+    "ATOMAUT_HOST='/srv/my host/host.json' claude --resume 11111111-2222-3333-4444-555555555555 --worker-flags", "a path with a space is quoted, not split");
 });
 
-test("the production launch wiring takes the host path from host-config.ts, so a resumed pane is never typed without AGENT_ORG_HOST (#1484)", async () => {
+test("the production launch wiring takes the host path from host-config.ts, so a resumed pane is never typed without ATOMAUT_HOST (#1484)", async () => {
   const tool = mkdtempSync(join(tmpdir(), "crash-tool-"));
   made.push(tool);
   mkdirSync(join(tool, "src"), { recursive: true });
@@ -148,7 +148,7 @@ test("recover on an unclean boot restores, resumes with role flags, closes revie
   assert.deepEqual(calls.map((c) => c.slice(0, 2).join(" ")), ["pane run", "pane run", "pane close", "reset-failed"]);
   assert.match(calls[0][3], /--seat-flags$/);
   assert.match(calls[1][3], /--worker-flags$/);
-  assert.match(calls[0][3], /^AGENT_ORG_HOST=\/fixture\/host\.json claude --resume /);
+  assert.match(calls[0][3], /^ATOMAUT_HOST=\/fixture\/host\.json claude --resume /);
   assert.equal(said.length, 1);
   assert.match(said[0], /Restored 1 truncated/);
 });

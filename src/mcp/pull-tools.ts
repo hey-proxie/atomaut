@@ -7,7 +7,7 @@
 // `pr` IS CONCISE BY DEFAULT: a few lines of at most 2 KB (`cap.ts`), the head, merge state, checks, reviews, comments, files, overlapping pull requests and the body's first lines; `detail: true` answers the whole record as JSON of at most
 // 200 KB. `close_pr` AND `review` NEED `confirm: true` (`confirmRefusal`), and their routes check again; a close is refused unless the ticket's Decisions already hold the person's decision to close, and records the carry-over first.
 //
-// A RUN NEVER REACHES THEM: the server refuses to start under `AGENT_ORG_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and these `/api/pulls/` routes.
+// A RUN NEVER REACHES THEM: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and these `/api/pulls/` routes.
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";

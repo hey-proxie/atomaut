@@ -29,7 +29,7 @@ import { delimiter, join, relative } from "node:path";
 import { RUN_ROOT_ENV } from "./private-tmp.ts";
 
 /** The directory of the run's guard: it holds the shim (`gh`), the ledger and the empty config directory. The shim's directory is first on `PATH` while this names it. */
-export const TEST_GH_GUARD_ENV = "AGENT_ORG_TEST_GH_GUARD";
+export const TEST_GH_GUARD_ENV = "ATOMAUT_TEST_GH_GUARD";
 /** The variables `gh` takes a credential from. The run carries none of them. */
 export const GH_CREDENTIAL_ENV = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"] as const;
 

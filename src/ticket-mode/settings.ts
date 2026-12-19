@@ -39,7 +39,7 @@ import { dirname, isAbsolute, join } from "node:path";
 export { TicketSettingsRefusal };
 
 /** The variable that names the host file, as `project-config.ts` (`HOST_ENV`) spells it; restated so this module resolves nothing at import. */
-export const HOST_FILE_ENV = "AGENT_ORG_HOST";
+export const HOST_FILE_ENV = "ATOMAUT_HOST";
 
 /** A command this machine's workers may not run: a regular expression matched against the whole Bash command, and the reason the worker is told. */
 export type DenyRule = Readonly<{ pattern: string; reason: string }>;
@@ -358,7 +358,7 @@ const INSTANCE_NAME_LIMIT = 40;
  */
 export const DEFAULT_EVAL_TOKEN_CAP = 300_000_000;
 
-/** The settings from the file `$AGENT_ORG_HOST` names, or from `~/.agent-org/host.json` when it is unset or empty. REFUSES naming the file when it cannot be read. */
+/** The settings from the file `$ATOMAUT_HOST` names, or from `~/.agent-org/host.json` when it is unset or empty. REFUSES naming the file when it cannot be read. */
 export function readTicketSettings(env: Record<string, string | undefined> = process.env, read: (path: string) => string = (path) => readFileSync(path, "utf8"), home: string = homedir()): TicketSettings {
   const path = hostFilePath(env, home);
   let text: string;
@@ -375,7 +375,7 @@ export function readTicketSettings(env: Record<string, string | undefined> = pro
   }
 }
 
-/** The host file the settings are read from: the one `$AGENT_ORG_HOST` names, or `~/.agent-org/host.json` when it is unset or empty. */
+/** The host file the settings are read from: the one `$ATOMAUT_HOST` names, or `~/.agent-org/host.json` when it is unset or empty. */
 export function hostFilePath(env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
   return env[HOST_FILE_ENV] || join(home, ".agent-org", "host.json");
 }

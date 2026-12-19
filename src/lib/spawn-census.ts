@@ -20,7 +20,7 @@ const CLOCK_TICKS_PER_SECOND = 100;
 const MS_PER_SECOND = 1000;
 
 /** Where each process of the tick appends its lines. Set by the tick, inherited by every child it starts. */
-export const CENSUS_ENV = "AGENT_ORG_TICK_CENSUS";
+export const CENSUS_ENV = "ATOMAUT_TICK_CENSUS";
 
 /** How many of the slowest (and the hottest) command lines one reading keeps: the row asks for the top 5 by wall, and by CPU. */
 export const SLOWEST_KEPT = 5;
@@ -306,7 +306,7 @@ function summarisePhases(records: { cmd: string; sub?: string; ms: number | null
 // steps is unattributed.
 
 /** Where the tick names the file the gate appends its spans to, in the gate's environment only. Unset (the gate run by hand), the gate writes nothing. */
-export const GATE_SPANS_ENV = "AGENT_ORG_GATE_SPANS";
+export const GATE_SPANS_ENV = "ATOMAUT_GATE_SPANS";
 
 /** How many spans the cost line keeps, largest wall first: the row asks for the five largest. */
 export const GATE_SPANS_KEPT = 5;

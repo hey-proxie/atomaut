@@ -34,7 +34,7 @@ const BARE_REGION = `packages/lab/src/packaging/x.ts\npackages/lab/src/packaging
 /** Is this the rule's own refusal? Asked of the whole `fileRefusalReason`, so a refusal of another rule is not mistaken for it, nor for its absence. */
 const bare = (reason: string | null) => /runs `rstest run` against atomaut without/.test(String(reason));
 
-const AGENT_ORG_COMMANDS = {
+const ATOMAUT_COMMANDS = {
   "cd ~/repos/agent-org": [BARE_REGION, `cd ~/repos/agent-org && npx rstest run ${FILE}`],
   "cd /home/agent/repos/agent-org": [BARE_REGION, `cd /home/agent/repos/agent-org && npx rstest run ${FILE}`],
   "the agent-org: Region prefix": [KEYED, `npx rstest run ${FILE}`],
@@ -51,7 +51,7 @@ test("0. CONTROL FOR THE MATCHER: another rule's refusal, and no refusal, are no
 });
 
 test("1. THE FAILING CASE: the bare form against an agent-org path is refused in each of the three spellings, with the corrected command", () => {
-  for (const [spelling, [region, command]] of Object.entries(AGENT_ORG_COMMANDS)) {
+  for (const [spelling, [region, command]] of Object.entries(ATOMAUT_COMMANDS)) {
     const reason = String(fileRefusalReason(row(region, command)));
     assert.ok(bare(reason), `${spelling}: ${reason}`);
     assert.ok(reason.includes(`--config scripts/rstest/rstest.config.ts`), `${spelling}: names the missing flag: ${reason}`);
@@ -63,7 +63,7 @@ test("1. THE FAILING CASE: the bare form against an agent-org path is refused in
 });
 
 test("2. NEGATIVE CONTROL: the same command with the config is accepted, in each spelling and in each way of passing the flag", () => {
-  for (const [spelling, [region, command]] of Object.entries(AGENT_ORG_COMMANDS)) {
+  for (const [spelling, [region, command]] of Object.entries(ATOMAUT_COMMANDS)) {
     const fixed = command.replace("rstest run", `rstest run ${CONFIG}`);
     assert.equal(bare(fileRefusalReason(row(region, fixed))), false, spelling);
   }

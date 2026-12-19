@@ -316,7 +316,7 @@ test("a bad field is refused by its name", () => {
   assert.equal(field({ clones }), "accepted", "POSITIVE CONTROL: a valid file is not refused");
 });
 
-test("with $AGENT_ORG_HOST unset or empty, the host file is ~/.agent-org/host.json", () => {
+test("with $ATOMAUT_HOST unset or empty, the host file is ~/.agent-org/host.json", () => {
   const home = "/home/me";
   for (const env of [{}, { [HOST_FILE_ENV]: "" }]) {
     const seen: string[] = [];
@@ -327,7 +327,7 @@ test("with $AGENT_ORG_HOST unset or empty, the host file is ~/.agent-org/host.js
   assert.throws(() => readTicketSettings({}, () => { throw new Error("ENOENT"); }, home), (err: TicketSettingsRefusal) => err.field === HOST_FILE_ENV && /\.agent-org\/host\.json, which cannot be read/.test(err.message));
 });
 
-test("a set $AGENT_ORG_HOST is the file it names, and an unreadable one is refused by name and never falls back to ~/.agent-org", () => {
+test("a set $ATOMAUT_HOST is the file it names, and an unreadable one is refused by name and never falls back to ~/.agent-org", () => {
   const seen: string[] = [];
   assert.throws(() => readTicketSettings({ [HOST_FILE_ENV]: "/nope" }, (path) => { seen.push(path); throw new Error("ENOENT"); }, "/home/me"), /cannot be read/);
   assert.deepEqual(seen, ["/nope"]);

@@ -116,7 +116,7 @@ export function writeOwnedFile({ target, mode, text, mkdir, write, chmod, rename
 // call went out as the account or unauthenticated (agent-org#1738's two verdicts did not post). The rendering came from a host declaration that named no App, and the
 // tick wrote it over a wrapper that named four, because `rerenderGhWrapper` rewrites any identity block that differs. So every path that puts this file on the host
 // goes through `writeGhWrapper`, which asks the code host plugin's wrapper whether the write may happen (`refusal`: A11-160 moved the rules there, with the text), and
-// refuses, writes nothing and says why. A test run may not write the real home's bin directory at all (`AGENT_ORG_UNDER_TEST`, set by the rstest config).
+// refuses, writes nothing and says why. A test run may not write the real home's bin directory at all (`ATOMAUT_UNDER_TEST`, set by the rstest config).
 
 /**
  * THE ONE WRITER OF `gh`: write the routing wrapper `text` to `target`, ATOMICALLY, or refuse and write nothing. The wrapper of the activated code host says whether it may (`refusal`: the text names no App

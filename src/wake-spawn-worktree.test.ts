@@ -37,7 +37,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }], clones: { "agent-org": "/clones/agent-org" },
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { deliver, spawnedPrompt, HOST_REPOS, PRIMARY_CHECKOUT } = await import("./wake/fyi-queue.ts");
 const { spawnClaimer, slugOf, spawnClaimability } = await import("./wake/release-line-and-seats.ts");
@@ -341,7 +341,7 @@ const KEYED = { session: "engineers", cause: "ready-row-unclaimed", causeKey: "e
 const PRIMARY_ORDER = { ...KEYED, causeKey: "engineers/ready-row-unclaimed/4568", title: "A row of the first tracker" };
 const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
 const heldBy = (labels: string[]) => labels.map((label) => ({ label, status: "working" }));
-const AGENT_ORG_REPO = homeProjectDeclaration().tracker.find((t) => t.key === "agent-org")?.repo ?? "";
+const ATOMAUT_REPO = homeProjectDeclaration().tracker.find((t) => t.key === "agent-org")?.repo ?? "";
 const KEYED_DIR = `${HOST_REPOS}/wt-agent-org-481`;
 const KEYED_ROLE = "worker-agent-org-481";
 const CLONE = "/clones/agent-org";
@@ -349,7 +349,7 @@ const CLONE = "/clones/agent-org";
 test("#4685 (a) ACCEPTANCE: with every roster address held, an agent-org#481 order is given a spare named for the KEYED row", () => {
   const got = spawnableRole(KEYED, heldBy(STANDING), STANDING);
   assert.deepEqual(got, { role: KEYED_ROLE });
-  assert.equal(AGENT_ORG_REPO, "a11ign/agent-org", "the fixture reads the declaration it claims to: the key IS declared");
+  assert.equal(ATOMAUT_REPO, "a11ign/agent-org", "the fixture reads the declaration it claims to: the key IS declared");
   assert.deepEqual(rowRefOfOrder(KEYED), { key: "agent-org", number: 481 });
 });
 
@@ -379,16 +379,16 @@ test("#4685 (d) ACCEPTANCE: a keyed row is checked against ITS tracker's blocked
   const mine = fakeRow(world, 481, { body: "no region here\n" });
   const keyedRow = fakeRow(world, 481, { body: "no region here\n" });
   world.rows.set(481, mine);
-  world.foreignRows.set(`${AGENT_ORG_REPO}#481`, keyedRow);
+  world.foreignRows.set(`${ATOMAUT_REPO}#481`, keyedRow);
   substituteCodeHost(host);
   const check = spawnClaimability({ warn: () => {} });
   const calls = world.calls;
-  assert.notEqual(FIRST, AGENT_ORG_REPO, "POSITIVE CONTROL: the two trackers are two repositories, or the cases below could not tell them apart");
+  assert.notEqual(FIRST, ATOMAUT_REPO, "POSITIVE CONTROL: the two trackers are two repositories, or the cases below could not tell them apart");
 
   keyedRow.blockedBy = [600];
   const refused = check({ causeKey: KEYED.causeKey });
   assert.match(String(refused), /agent-org#481 in a11ign\/agent-org would be refused at the claim by the `blockedBy` check \(#1886\): blocked by still-open #600/);
-  assert.ok(calls.includes(`blockedByOf ${AGENT_ORG_REPO}#481`), calls.join(" | "));
+  assert.ok(calls.includes(`blockedByOf ${ATOMAUT_REPO}#481`), calls.join(" | "));
   assert.deepEqual(calls.filter((call) => call.includes(FIRST)), [], "the first tracker's row 481 was never read for the keyed order");
 
   // The first tracker's row 481 has an open edge and agent-org's has none: the keyed order is NOT refused for it.
@@ -443,8 +443,8 @@ test("#4685 SPAWN: a keyed row is claimed from ITS clone with --tracker, in a ke
   const [create] = herdr.said("workspace create");
   assert.match(create, new RegExp(`--cwd ${KEYED_DIR}( |$)`));
   const prompt = herdr.calls.find((c) => c[2] === "agent" && c[3] === "prompt")?.at(-1) ?? "";
-  assert.ok(prompt.includes(`row of the \`agent-org\` tracker (\`${AGENT_ORG_REPO}\`)`), prompt);
-  assert.ok(prompt.includes(`gh issue view 481 --repo ${AGENT_ORG_REPO}`), prompt);
+  assert.ok(prompt.includes(`row of the \`agent-org\` tracker (\`${ATOMAUT_REPO}\`)`), prompt);
+  assert.ok(prompt.includes(`gh issue view 481 --repo ${ATOMAUT_REPO}`), prompt);
   assert.match(prompt, /agent-org#481/);
   assert.deepEqual(registered, [KEYED_ROLE]);
   assert.equal(host.board.held, true, "POSITIVE CONTROL: the keyed row IS held after the spawn");

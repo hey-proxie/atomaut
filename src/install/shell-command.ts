@@ -138,11 +138,11 @@ export function runsAnotherCopy(path: string, current: string, reads: Omit<Launc
   return bin !== null && resolve(bin) !== join(current, "src", "bin.ts");
 }
 
-/** `~`, `$HOME` and `$AGENT_ORG_HOME` at the start of a path word, as the shell would expand them; other words are returned as they are. */
+/** `~`, `$HOME` and `$ATOMAUT_HOME` at the start of a path word, as the shell would expand them; other words are returned as they are. */
 export function expandHome(word: string, { home, env }: Pick<ShellDeps, "home" | "env">): string {
   const stripped = word.replace(/^["']|["']$/g, "");
   if (stripped === "~" || stripped.startsWith("~/")) return home + stripped.slice(1);
-  const variable = /^\$\{?(HOME|AGENT_ORG_HOME)\}?(\/.*)?$/.exec(stripped);
+  const variable = /^\$\{?(HOME|ATOMAUT_HOME)\}?(\/.*)?$/.exec(stripped);
   if (variable === null) return stripped;
   return (variable[1] === "HOME" ? home : agentOrgHome(env, home)) + (variable[2] ?? "");
 }
@@ -261,12 +261,12 @@ function versionsOf(comparison: CopyComparison | null): string {
 
 /**
  * The context for the judgement from the host file's text (null when there is none) and the environment: `devTool` is the host file's setting (an absolute path to a checkout used for
- * development), and `binDir` is `$AGENT_ORG_BIN_DIR`, else the host file's `binDir`, else `~/.local/bin`. A host file that does not parse sets neither.
+ * development), and `binDir` is `$ATOMAUT_BIN_DIR`, else the host file's `binDir`, else `~/.local/bin`. A host file that does not parse sets neither.
  */
 export function shellContext(env: Env, home: string, hostText: string | null): ShellContext {
   const host = hostRecordIn(hostText);
   const absolute = (value: unknown): string | null => (typeof value === "string" && isAbsolute(value) ? value : null);
-  return { tool: toolDir(env, home), binDir: absolute(env.AGENT_ORG_BIN_DIR) ?? absolute(host.binDir) ?? join(home, ".local", "bin"), devTool: absolute(host.devTool), home, orgHost: hostInstallOwnsLauncher(host) };
+  return { tool: toolDir(env, home), binDir: absolute(env.ATOMAUT_BIN_DIR) ?? absolute(host.binDir) ?? join(home, ".local", "bin"), devTool: absolute(host.devTool), home, orgHost: hostInstallOwnsLauncher(host) };
 }
 
 /** Whether `host:install` owns the launcher of the host file `host`: it has a `primary`, or a `tickets` block and is not ticket-only (it declares projects). A file with neither, such as none yet, is not. */

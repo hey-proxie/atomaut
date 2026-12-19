@@ -156,7 +156,7 @@ function assertRefusedWithUsage(host: string, args: readonly string[]): void {
 
 /** `atomaut ticket:card` with the arguments `args`, for a run whose ticket host is `host`; `env` overrides what its shell holds. */
 function ticketCard(host: string, args: readonly string[], env: Record<string, string> = {}) {
-  const ran = spawnSync(process.execPath, [BIN, "ticket:card", ...args], { encoding: "utf8", env: { ...process.env, AGENT_ORG_TICKET_HOST: host, ...env } });
+  const ran = spawnSync(process.execPath, [BIN, "ticket:card", ...args], { encoding: "utf8", env: { ...process.env, ATOMAUT_TICKET_HOST: host, ...env } });
   return { code: ran.status, out: ran.stdout, err: ran.stderr };
 }
 
@@ -200,7 +200,7 @@ test("HEY-15: a queue or a host file that cannot be read is said to be that, and
 test("HEY-15: the command reads the board's own host file over the one the shell's profile names", () => {
   const board = instance(QUEUE);
   const profile = instance(queueOf([]));
-  assert.deepEqual(ticketCard(board.host, ["HEY-1"], { AGENT_ORG_HOST: profile.host }), { code: 0, out: `HEY-1: Awaiting review\nreview: none yet at ${AT}\n`, err: "" });
+  assert.deepEqual(ticketCard(board.host, ["HEY-1"], { ATOMAUT_HOST: profile.host }), { code: 0, out: `HEY-1: Awaiting review\nreview: none yet at ${AT}\n`, err: "" });
 });
 
 test("HEY-15: a missing key, a second key and an unknown flag are refused, naming what the command takes", () => {

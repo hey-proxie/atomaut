@@ -24,7 +24,7 @@ cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)),
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const lib = await import("../lib/tool-version-agreement.ts");
 const { SIGNALS } = await import("../org-health/thresholds.ts");
@@ -154,7 +154,7 @@ const { toolVersionFindings } = await import(process.argv[3]);
 const reading = JSON.parse(process.argv[4]);
 process.stdout.write(JSON.stringify({ findings: toolVersionFindings(reading), notes: toolVersionNotes(reading) }));`);
   const asHost = (r: typeof result) => JSON.parse(spawnSync(process.execPath, [script, pathToFileURL(fileURLToPath(new URL("../host-units/gh-wrapper-and-notes.ts", import.meta.url))).href, pathToFileURL(fileURLToPath(new URL("../host-units/host-drift-findings-and-notes.ts", import.meta.url))).href, JSON.stringify({ now: NOW, result: r })],
-    { env: { AGENT_ORG_HOST: HOST_FILE }, encoding: "utf8", timeout: 60_000 }).stdout);
+    { env: { ATOMAUT_HOST: HOST_FILE }, encoding: "utf8", timeout: 60_000 }).stdout);
   const host = asHost(result);
   assert.equal(host.findings.length, 1);
   assert.equal(host.findings[0].detail, agreementReport(result, NOW));
@@ -255,10 +255,10 @@ test("A11-160: the gh this module reads GitHub through is the code host's runner
   const answers: string[][] = [];
   substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: (request) => { asked.push(request); return (args) => { answers.push([...args]); return "out"; }; } } });
   try {
-    assert.equal(lib.ghWith({ AGENT_ORG_GH_ROLE: "reviewer" })(["api", "x"]), "out");
+    assert.equal(lib.ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"]), "out");
     assert.equal(lib.defaultGh(["run", "view", "1"]), "out");
     assert.deepEqual(asked, [
-      { env: { AGENT_ORG_GH_ROLE: "reviewer" }, timeoutMs: 30_000, maxBuffer: 64 * 1024 * 1024, echo: false },
+      { env: { ATOMAUT_GH_ROLE: "reviewer" }, timeoutMs: 30_000, maxBuffer: 64 * 1024 * 1024, echo: false },
       { env: {}, timeoutMs: 30_000, maxBuffer: 64 * 1024 * 1024, echo: false },
     ], "the policy this module asks the code host for: the cut, the buffer, the overlay, and nothing let through to the terminal");
     assert.deepEqual(answers, [["api", "x"], ["run", "view", "1"]], "and the arguments are the caller's, whole");

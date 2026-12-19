@@ -27,7 +27,7 @@ import { resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
-/** The tree judged: the checkout `AGENT_ORG_TOOL_REPO` names where it is set, as `gh-call-inventory.ts` reads it (not imported: it walks the tree), else this one. */
+/** The tree judged: the checkout `ATOMAUT_TOOL_REPO` names where it is set, as `gh-call-inventory.ts` reads it (not imported: it walks the tree), else this one. */
 const ROOT = process.env[TOOL_REPO_ENV] || fileURLToPath(new URL("../../", import.meta.url));
 const BASELINE_FILE = "blocking-calls.baseline.json";
 /** ESLint loads the whole config (TypeScript, Astro, the Clean Code plugin) once per process: a few seconds on a loaded runner. */

@@ -257,12 +257,12 @@ test("systemd keeps its own way: a start there never reaches launchctl", async (
 });
 
 test("HEY-123: the plists of the tool's daemons ask for exit 0 on a refusal, and no interval job's or other program's plist does", () => {
-  const carrying = unitsOf("darwin").filter(({ text }) => /<key>AGENT_ORG_REFUSED_EXIT<\/key>\s*<string>0<\/string>/.test(text)).map(({ name }) => name);
+  const carrying = unitsOf("darwin").filter(({ text }) => /<key>ATOMAUT_REFUSED_EXIT<\/key>\s*<string>0<\/string>/.test(text)).map(({ name }) => name);
   assert.deepEqual(carrying, ["instance", "ui", "listener"]);
 });
 
 test("HEY-123: no systemd unit or timer carries the variable, and the instance and ui still stop on exit 2", () => {
   const units = unitsOf("linux");
-  assert.deepEqual(units.filter(({ text }) => text.includes("AGENT_ORG_REFUSED_EXIT")), []);
+  assert.deepEqual(units.filter(({ text }) => text.includes("ATOMAUT_REFUSED_EXIT")), []);
   for (const daemon of ["instance", "ui"]) assert.match(units.find(({ name }) => name === daemon)?.text ?? "", /^RestartPreventExitStatus=2$/m);
 });

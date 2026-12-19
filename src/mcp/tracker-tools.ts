@@ -7,7 +7,7 @@
 // EACH NEEDS `confirm: true`, refused here with the sentence every action tool uses (`confirmRefusal`), and checked again by the route. `set_state`, `link` and `unlink` take the person's `reason`, which the route records in the
 // ticket's Decisions before it acts; `file_ticket` puts its entry in the new ticket's own description. Every answer is one line.
 //
-// A RUN NEVER REACHES THEM: the server refuses to start under `AGENT_ORG_TICKET`, the hook refuses this server's tools (`tool-names.ts`) and the `/api/tracker/` routes.
+// A RUN NEVER REACHES THEM: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses this server's tools (`tool-names.ts`) and the `/api/tracker/` routes.
 import { LINK_KINDS, PRIORITIES } from "../ticket-mode/source.ts";
 import { LINK_WORDS } from "../ticket-mode/tracker-write-route.ts";
 import { actionTool } from "./action-tools.ts";

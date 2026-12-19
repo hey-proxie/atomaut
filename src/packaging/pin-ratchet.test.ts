@@ -16,7 +16,7 @@
  *     the strict form wearing its name;
  *   - (#3549) `changedSince` names the paths a change touches so a scan of the base can re-read only those, and says `null` (scan it all) where a deletion
  *     or a rename would make "nothing I read was touched" prove nothing; `judgePin` hands the scan that answer.
- *   - (#3245) `ci.yml`'s `gate` lays the tool out WITHOUT its `.git`: `AGENT_ORG_TOOL_REPO` names the checkout it came from, and the ratchet runs
+ *   - (#3245) `ci.yml`'s `gate` lays the tool out WITHOUT its `.git`: `ATOMAUT_TOOL_REPO` names the checkout it came from, and the ratchet runs
  *     there. Unset, empty, absent or not a repository of its own, the strict form runs. The last test reads the variable `gate` really sets.
  */
 import { test } from "node:test";
@@ -231,7 +231,7 @@ function judgedFromLaidOutCopy(box: GitSandbox, env: NodeJS.ProcessEnv) {
   return judgePin({ repo: laidOut, paths: ["pop"], scan, current: scan(box.dir), declared: declarationsIn(box.dir), env: { ...QUEUE, ...env } });
 }
 
-test("#3245: where AGENT_ORG_TOOL_REPO names the checkout, a laid-out copy is judged as a ratchet and the base grandfathers what it held", () => {
+test("#3245: where ATOMAUT_TOOL_REPO names the checkout, a laid-out copy is judged as a ratchet and the base grandfathers what it held", () => {
   withGitSandbox((box) => {
     legacyEntryHeldAtBase(box);
     const ratchet = judgedFromLaidOutCopy(box, { [TOOL_REPO_ENV]: box.dir });

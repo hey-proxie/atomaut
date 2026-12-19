@@ -27,7 +27,7 @@ const HOST = {
 };
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify(HOST));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 const WORKERS_DIR = join(SCRATCH, "workers", "gh");
 const LEADS_DIR = join(SCRATCH, "leads", "gh");
 process.env.GH_CONFIG_DIR = WORKERS_DIR; // what a11ign-work-tick.service declares: the gate's own directory IS the workers'

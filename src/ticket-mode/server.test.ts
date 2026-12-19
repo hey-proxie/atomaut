@@ -1479,7 +1479,7 @@ test("/api/settings says a host file that cannot be read by its path, and is ref
   const served = board(4747, {}, { hostPath });
   const [status, view] = await served.api("GET", "/api/settings", {}) as [number, View];
   assert.equal(status, 200);
-  assert.deepEqual(view.refusals.map((r) => r.message), [`ticket mode: \`AGENT_ORG_HOST\` names ${hostPath}, which cannot be read`]);
+  assert.deepEqual(view.refusals.map((r) => r.message), [`ticket mode: \`ATOMAUT_HOST\` names ${hostPath}, which cannot be read`]);
   const [posted] = await served.api("POST", "/api/settings", { drafts: false });
   assert.equal(posted, 404, "the settings page is read-only: no route takes a POST");
 });
@@ -1506,8 +1506,8 @@ test("A11-132: the Settings edit routes preview, save and restore one file throu
   assert.equal(posted, 404, "the read-only route takes no POST, and the edits have their own paths");
 });
 
-test("/api/settings reads the project of the host file the suite runs against, through the real project reader, and draws its keys", { skip: process.env.AGENT_ORG_HOST ? false : "needs AGENT_ORG_HOST, as the suite sets it" }, async () => {
-  const served = board(4747, {}, { hostPath: process.env.AGENT_ORG_HOST! });
+test("/api/settings reads the project of the host file the suite runs against, through the real project reader, and draws its keys", { skip: process.env.ATOMAUT_HOST ? false : "needs ATOMAUT_HOST, as the suite sets it" }, async () => {
+  const served = board(4747, {}, { hostPath: process.env.ATOMAUT_HOST! });
   const [status, view] = await served.api("GET", "/api/settings", {}) as [number, View];
   assert.equal(status, 200);
   assert.equal(view.notes.some((note) => /declares no project/.test(note)), false, "a machine with a project declared is not a board-only one");

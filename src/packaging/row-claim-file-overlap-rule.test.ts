@@ -18,7 +18,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 // --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
 //
 // The rule's defaults -- which tracker a row's `Closes` is read against, which repository `lookupBlockersOf` asks -- come from the project the tool serves,
-// and `declaredRegionFiles` asks that project's git for its root files. With no `$AGENT_ORG_HOST` the layout answers a11ign's live checkout, so a11ign
+// and `declaredRegionFiles` asks that project's git for its root files. With no `$ATOMAUT_HOST` the layout answers a11ign's live checkout, so a11ign
 // changing its declaration or its root changed this file's verdict. The host file is set FIRST and the tool imported AFTER it, dynamically; the project is
 // `fixtures/row-claim-file-overlap-rule/project`, copied to a temp directory that is made a git repository with no commit (so the root files read as none, whatever
 // a11ign holds). `trackedTopLevelDirs` asks `git ls-files` of the PROCESS'S working directory, which under CI was a11ign's root and is now the project: the
@@ -32,7 +32,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 for (const dir of TRACKED_DIRS) {
   mkdirSync(join(PROJECT, dir), { recursive: true });
   writeFileSync(join(PROJECT, dir, "tracked"), "");

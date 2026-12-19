@@ -8,7 +8,7 @@
 // - THE CODE HOST: `gh` is a stand-in first on `PATH` that records `pr create` (its title and body) in the eval's record and answers with an `eval.invalid` URL, and refuses every
 //   other call. The worker's environment has no token and an empty `GH_CONFIG_DIR`, and the settings deny the host's own `gh` wrapper by its path.
 // - THE TRACKER: the worker is started with no MCP server (`--strict-mcp-config`, and claude.ai's connectors off), and `atomaut` is a stand-in that refuses, as is the host's
-//   own launcher by its path. Every `AGENT_ORG_*` variable is dropped and `AGENT_ORG_HOST` names a file that does not exist, so atomaut code the worker or its tests run (the
+//   own launcher by its path. Every `ATOMAUT_*` variable is dropped and `ATOMAUT_HOST` names a file that does not exist, so atomaut code the worker or its tests run (the
 //   clone's own `src/bin.ts`) refuses for want of a host file instead of falling back to `~/.agent-org/host.json` and the tracker key it names.
 // - THE BRIEF'S OWN COMMANDS: the worktree and pull-request commands the brief names are stand-ins that make a worktree of the local clone and record the pull request, and the pre-PR
 //   review's (A11-440) runs `ticket:review-local`'s logic against the eval's ticket folder (`local-review.ts`), whose reviewer is the eval's own, read-only.
@@ -90,21 +90,21 @@ function worktreeStandIn(record: string, clones: Readonly<Record<string, string>
 const isCredential = (name: string): boolean => /TOKEN|SECRET|PASSWORD|API_KEY|CREDENTIAL/i.test(name) && !/^(ANTHROPIC|CLAUDE)_/.test(name);
 
 /** The prefixes of the variables the worker never inherits: git's redirects (`lib/git-env.ts`), the board's own, and `gh`'s host and configuration. */
-const DROPPED_PREFIXES = ["GIT_", "AGENT_ORG_", "GH_"];
+const DROPPED_PREFIXES = ["GIT_", "ATOMAUT_", "GH_"];
 
 /** Whether a variable of the eval's own environment reaches the worker. PURE. */
 const isKept = (name: string): boolean => !DROPPED_PREFIXES.some((prefix) => name.startsWith(prefix)) && !isCredential(name);
 
 /**
- * The environment the worker and its tests run in: `base` without credentials, `GIT_*` redirects (`lib/git-env.ts`) or `AGENT_ORG_*`, with the stand-ins first on `PATH`, git
- * limited to local paths, `gh` given an empty configuration, claude.ai's connectors off, and `AGENT_ORG_HOST` naming `noHost`, a file that does not exist. PURE.
+ * The environment the worker and its tests run in: `base` without credentials, `GIT_*` redirects (`lib/git-env.ts`) or `ATOMAUT_*`, with the stand-ins first on `PATH`, git
+ * limited to local paths, `gh` given an empty configuration, claude.ai's connectors off, and `ATOMAUT_HOST` naming `noHost`, a file that does not exist. PURE.
  */
 export function offlineEnv(base: Readonly<Record<string, string | undefined>>, { standIns, ghConfig, noHost }: { standIns: string; ghConfig: string; noHost: string }): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(base)) {
     if (value !== undefined && isKept(name)) env[name] = value;
   }
-  return { ...env, PATH: `${standIns}:${base.PATH ?? ""}`, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GH_CONFIG_DIR: ghConfig, GH_PROMPT_DISABLED: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", AGENT_ORG_HOST: noHost };
+  return { ...env, PATH: `${standIns}:${base.PATH ?? ""}`, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GH_CONFIG_DIR: ghConfig, GH_PROMPT_DISABLED: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", ATOMAUT_HOST: noHost };
 }
 
 /** Runs `git` with `args` in `cwd`, throwing on a non-zero exit; the script's is `execFileSync`, a test's the same against a local repository. */

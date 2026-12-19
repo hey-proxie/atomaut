@@ -6,7 +6,7 @@
  * A project's reading that is not built in Actions (a11ign's calls-and-dollars figures are read from this host's transcripts) cannot be an artifact the board fetches, and a project cannot import this tool's code or know its state
  * directory (ADR 0045). So it hands the reading over here: the file is checked against the contract (`reading.ts`) and copied, whole and atomically, to `<stateDir>/readings/<name>.json`, where the board reads it at its next read
  * (within the hour) and tells the chairman once for its period. A newer file of the same name replaces the older. Exit 0 and `reading <name> <period> queued for the board`; exit 2, with the validator's reason on stderr and nothing
- * written, for a file that is not a reading or cannot be read; exit 1 when the host's settings cannot be read. The state directory is the host's (`$AGENT_ORG_HOST`).
+ * written, for a file that is not a reading or cannot be read; exit 1 when the host's settings cannot be read. The state directory is the host's (`$ATOMAUT_HOST`).
  */
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

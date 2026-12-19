@@ -68,7 +68,7 @@ export const NODE_FS: FileSystem = {
 };
 
 export type EditOptions = Readonly<{
-  /** The host file `AGENT_ORG_HOST` names. */
+  /** The host file `ATOMAUT_HOST` names. */
   hostPath: string;
   /** The project's declaration, when it is not the primary's (a test's). */
   projectPath?: string;

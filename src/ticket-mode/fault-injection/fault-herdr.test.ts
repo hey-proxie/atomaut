@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { faultyHerdr, INTERRUPTED_SCREEN, SERVER_GONE } from "./fault-herdr.ts";
 
-const create = (label: string) => ["--session", "tickets", "workspace", "create", "--label", label, "--env", "AGENT_ORG_TICKET=FIX-1"];
+const create = (label: string) => ["--session", "tickets", "workspace", "create", "--label", label, "--env", "ATOMAUT_TICKET=FIX-1"];
 
 test("a killed herdr refuses every call as its CLI does with no server, naming the command, until it is restarted", () => {
   const herdr = faultyHerdr();
@@ -20,7 +20,7 @@ test("a restart is read as one, and restores each pane idle, interrupted and wit
   const herdr = faultyHerdr();
   herdr.run(create("t-fix-1"));
   herdr.status.set("t-fix-1", "working");
-  assert.deepEqual(herdr.envs.get("w1:p1"), { AGENT_ORG_TICKET: "FIX-1" });
+  assert.deepEqual(herdr.envs.get("w1:p1"), { ATOMAUT_TICKET: "FIX-1" });
   const before = herdr.restartReads.herdrStart();
   herdr.kill();
   herdr.restart(new Map([["t-fix-1", "w1:p1"]]));

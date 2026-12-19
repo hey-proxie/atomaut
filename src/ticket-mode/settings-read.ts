@@ -26,7 +26,7 @@ export const MODELS = ["opus", "sonnet", "haiku"];
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 export type SettingsReadOptions = Readonly<{
-  /** The host file `AGENT_ORG_HOST` names, read now. */
+  /** The host file `ATOMAUT_HOST` names, read now. */
   hostPath: string;
   /** The project's declaration, when it is not the one this process serves (a test's); else the declaration under `HOME_SETTINGS`. */
   projectPath?: string;

@@ -22,7 +22,7 @@ import { parseChairmanOptions } from "./sources/requests.ts";
 // The scan of the module graph below imports modules that reach the project's declaration when they load, so it must be findable: the same fallback
 // `listen.test.ts` makes, because the Acceptance of this row runs the two files in separate processes and only that one set it.
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
-if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
+if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const STRANGER_ID = 9001;

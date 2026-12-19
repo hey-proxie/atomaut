@@ -4,7 +4,7 @@
  * HEY-159, ON THE HOST: a run doing heavy reads while another starts. The first run's scope holds a stand-in tree (a shell, an agent, a tool's shell and a reader that reads a 1 GiB file again and again, dropping it from
  * the page cache before each pass so that every byte comes from the disk); the second run's scope starts while it reads. The pressure watch, with 3 s and 6 s windows, names the first run and its reader, stops that reader
  * alone, and leaves both runs' shells alive. (The reader is a `python3` script and not `dd iflag=direct`, which this host's `dd`, uutils', refuses with "Invalid input".) Run with
- * AGENT_ORG_HOST_TESTS=1 on a Linux host with a user systemd bus, as `atomaut budget run --name=hey-159-host-test -- <command>`: it is a heavy read.
+ * ATOMAUT_HOST_TESTS=1 on a Linux host with a user systemd bus, as `atomaut budget run --name=hey-159-host-test -- <command>`: it is a heavy read.
  *
  * THE WATCH UNDER TEST TOUCHES NO REAL RUN: the scopes are in a slice of the test's own, outside the runs' slice, and the watch reads that slice alone. THE PRESSURE FIGURES ARE MADE UP from whether the reader lives (86% io full while it
  * reads, none after), because the host's own are what other work on it decides; every other figure (the scopes, `/proc/<pid>/io`, the start times and the signals) is the machine's.
@@ -31,7 +31,7 @@ const GIB = 1024 ** 3;
 
 /** Why this test cannot run here, or false. */
 function whyNot(): string | false {
-  if (process.env.AGENT_ORG_HOST_TESTS !== "1") return "it makes real systemd scopes and reads a gigabyte from the disk: set AGENT_ORG_HOST_TESTS=1, and run it through `atomaut budget run`";
+  if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd scopes and reads a gigabyte from the disk: set ATOMAUT_HOST_TESTS=1, and run it through `atomaut budget run`";
   if (process.platform !== "linux") return "it needs systemd and /proc";
   return hasUserBus() ? false : "this machine has no user bus that busctl reaches";
 }
@@ -101,7 +101,7 @@ const pidsOf = (dir: string): number[] => readFileSync(join(dir, "cgroup.procs")
 const commandOf = (pid: number): string => readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ").trim();
 
 test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at 6 s while another run starts, and both runs' shells go on", { skip: whyNot(), timeout: 120_000 }, async (context: TestContext) => {
-  const dataDir = process.env.AGENT_ORG_HOSTTEST_DIR ?? join(process.cwd(), "node_modules", ".cache", "hosttest");
+  const dataDir = process.env.ATOMAUT_HOSTTEST_DIR ?? join(process.cwd(), "node_modules", ".cache", "hosttest");
   mkdirSync(dataDir, { recursive: true });
   const work = mkdtempSync(join(dataDir, "watch-"));
   const file = join(work, "big");

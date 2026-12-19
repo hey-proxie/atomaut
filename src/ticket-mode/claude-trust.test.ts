@@ -106,8 +106,8 @@ test("A11-468: a symlinked config is written through its link, which stays a lin
 
 test("A11-468, A11-511: in a test run the pool's default writes nothing; outside one it trusts the roots in the config `CLAUDE_CONFIG_DIR` names", () => {
   const dir = tmpDir("claude-trust-");
-  defaultTrustDirs({ AGENT_ORG_UNDER_TEST: "1", CLAUDE_CONFIG_DIR: dir }, ROOTS)([TICKET]);
-  defaultTrustDirs({ AGENT_ORG_UNDER_TEST: "", CLAUDE_CONFIG_DIR: dir }, ROOTS)([TICKET]);
+  defaultTrustDirs({ ATOMAUT_UNDER_TEST: "1", CLAUDE_CONFIG_DIR: dir }, ROOTS)([TICKET]);
+  defaultTrustDirs({ ATOMAUT_UNDER_TEST: "", CLAUDE_CONFIG_DIR: dir }, ROOTS)([TICKET]);
   assert.equal(existsSync(join(dir, ".claude.json")), false);
   defaultTrustDirs({ CLAUDE_CONFIG_DIR: dir }, ROOTS)([TICKET, FOLDER]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, ".claude.json"), "utf8")), { projects: { [STATE_ROOT]: TRUSTED, [WORKTREE_ROOT]: TRUSTED } });

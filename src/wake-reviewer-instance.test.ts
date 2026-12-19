@@ -175,7 +175,7 @@ test("#2401 (1b): the reviewer's own account is `/home/agent/reviewer/gh`, never
   + "override wins key by key", () => {
   assert.equal(REVIEWER_GH_CONFIG_DIR, "/home/agent/reviewer/gh");
   assert.notEqual(REVIEWER_GH_CONFIG_DIR, spawnEnvironment().GH_CONFIG_DIR);
-  assert.deepEqual(reviewerEnvironment("reviewer-7", {}, "/r/reviewer-7"), { GH_CONFIG_DIR: "/home/agent/reviewer/gh", AGENT_ORG_GH_ROLE: "reviewer",
+  assert.deepEqual(reviewerEnvironment("reviewer-7", {}, "/r/reviewer-7"), { GH_CONFIG_DIR: "/home/agent/reviewer/gh", ATOMAUT_GH_ROLE: "reviewer",
     A11Y_REVIEWER_SESSION: "reviewer-7", npm_config_cache: "/r/reviewer-7/node_modules/.cache/npm",
     A11Y_APP_TOKEN_DIR: "/r/reviewer-7/node_modules/.cache/app-tokens" });
   assert.equal(reviewerEnvironment("reviewer-7").npm_config_cache, `${reviewCheckoutPath("reviewer-7")}/node_modules/.cache/npm`,
@@ -978,7 +978,7 @@ test("#2401 THE TICK: a QUIET gate still ends a finished reviewer instance, and 
     mkdirSync(tree, { recursive: true });
     writeFileSync(reviewerPathsFrom(ledger).registry, JSON.stringify({ "reviewer-9001": { spawnedAt: T0 } }));
     const ran = spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
+      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
 
     const calls = readFileSync(log, "utf8");
     assert.match(calls, /workspace close wR/, `the tick closed the finished instance; got ${ran.stderr}`);
@@ -1021,7 +1021,7 @@ test("#2401 THE WAKE ENTRY: a started reviewer instance is REGISTERED with its s
     const ran = spawnSync(process.execPath, [TICK_ENTRY.replace("work-tick.ts", "wake.ts"), `--ledger=${ledger}`,
       "--roster=worker-4"], { input: `${JSON.stringify(reviewOrder(2398))}\n`, encoding: "utf8",
       // The memory gate (#2508) reads the HOST unless told a file: this test is about the registry, so it is handed an idle host.
-      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: idleMeminfo(dir) } });
+      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: idleMeminfo(dir) } });
     assert.match(ran.stdout, /WOKE reviewer-2398 <- reviewer-2398\/draft-awaiting-verdict\/pr-2398\/abc12345 \(STARTED gpt-5\.6-luna\/medium\)/, ran.stderr);
     const registry = JSON.parse(readFileSync(reviewerPathsFrom(ledger).registry, "utf8"));
     assert.deepEqual(Object.keys(registry), ["reviewer-2398"]);

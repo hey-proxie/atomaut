@@ -3,9 +3,9 @@
 /**
  * HEY-101: A TICKET-ONLY HOST IS VALID FOR EVERY COMMAND, NOT ONLY FOR A TICKET RUN.
  *
- * A host file with a `tickets` block, no `primary` and no projects used to be valid only while `AGENT_ORG_TICKET` was set, so `update`'s host install step
+ * A host file with a `tickets` block, no `primary` and no projects used to be valid only while `ATOMAUT_TICKET` was set, so `update`'s host install step
  * (`host:install --unattended`) and `messaging:listen` died at import with `field primary REFUSED: it is missing`. Each test runs the real program with
- * `AGENT_ORG_TICKET` out of its environment and `HOME` in a temporary directory:
+ * `ATOMAUT_TICKET` out of its environment and `HOME` in a temporary directory:
  *
  *  1. update's host install step passes on a ticket-only host, and says it installed nothing.
  *  2. `messaging:listen` never shows the `primary` refusal (HEY-102: with no `tickets.messaging` it refuses by name, saying where messaging is set), and neither do `start` and `status`.
@@ -50,7 +50,7 @@ function hostInstallStep(host: string) {
   const tool = join(scratch, `tool-${written++}`);
   mkdirSync(tool);
   symlinkSync(CHECKOUT, join(tool, "current"));
-  return withEnv({ AGENT_ORG_TICKET: undefined, HOME: freshHome() }, () => hostInstallUpkeep(tool, { env: { AGENT_ORG_HOST: host } }));
+  return withEnv({ ATOMAUT_TICKET: undefined, HOME: freshHome() }, () => hostInstallUpkeep(tool, { env: { ATOMAUT_HOST: host } }));
 }
 
 /** Runs `run` with `vars` set in this process's environment (`undefined` removes one), then puts every one back: `runProgram` adds its env to this process's. */
@@ -88,7 +88,7 @@ function directoryHoldingAProjectFile(): string {
  * @param host the host file's path
  */
 function childEnv(host: string): NodeJS.ProcessEnv {
-  return { ...withoutKeys(process.env, "AGENT_ORG_TICKET"), AGENT_ORG_HOST: host, HOME: freshHome() };
+  return { ...withoutKeys(process.env, "ATOMAUT_TICKET"), ATOMAUT_HOST: host, HOME: freshHome() };
 }
 
 /** A new empty directory in the scratch directory, for a child's `HOME`. */
@@ -140,8 +140,8 @@ test("HEY-101: a row-mode host with no primary still refuses, in the host instal
   assert.match(listen.stderr, PRIMARY_REFUSAL);
 });
 
-test("isTicketOnlyHost: the host file's shape alone, with no AGENT_ORG_TICKET in sight", () => {
-  withEnv({ AGENT_ORG_TICKET: undefined }, () => {
+test("isTicketOnlyHost: the host file's shape alone, with no ATOMAUT_TICKET in sight", () => {
+  withEnv({ ATOMAUT_TICKET: undefined }, () => {
     assert.equal(isTicketOnlyHost(hostFile({ tickets: {}, clones: {} })), true);
     assert.equal(isTicketOnlyHost(hostFile({ tickets: {}, projects: [] })), true);
     assert.equal(isTicketOnlyHost(hostFile({ primary: "p", projects: [], tickets: {} })), false);

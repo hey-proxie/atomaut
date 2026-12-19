@@ -9,7 +9,7 @@ import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
 /** Set in the environment of a command that is running in a slot, to the slot's number: how a script that re-runs itself under a slot knows it already is. */
-export const SLOT_ENV = "AGENT_ORG_SUITE_SLOT";
+export const SLOT_ENV = "ATOMAUT_SUITE_SLOT";
 /** The record of runs that had to wait, inside the slot directory: one tab-separated line per wait, appended when the waiter gets its slot. */
 export const WAITS_LOG = "waits.log";
 /** The record of every run that took a slot: ISO time, slot, pid, slots held then, suites running outside a slot then, label. */
@@ -33,9 +33,9 @@ const TSC_SCRIPT = /\/tsc$/;
 /** The lock file of slot `index` in `dir`. */
 export const lockFileOf = (dir: string, index: number): string => join(dir, `slot-${index}.lock`);
 
-/** `label` with the ticket of the run in front of it (`AGENT_ORG_TICKET` of `env`), so that a waiter reads who holds the slot. */
+/** `label` with the ticket of the run in front of it (`ATOMAUT_TICKET` of `env`), so that a waiter reads who holds the slot. */
 export function labelWithTicket(label: string, env: Record<string, string | undefined>): string {
-  const ticket = env.AGENT_ORG_TICKET;
+  const ticket = env.ATOMAUT_TICKET;
   return `${ticket ? `ticket ${ticket}` : "no ticket"} · ${label}`;
 }
 

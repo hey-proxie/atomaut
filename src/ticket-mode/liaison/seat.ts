@@ -13,7 +13,7 @@
  * - a host with a project: nothing, and no herdr call. The row-mode tick owns the liaison there.
  *
  * The seat has the board's tools through `atomaut mcp`, a stdio server the board describes in `<stateDir>/liaison/mcp.json` before each start. The server acts with the person's board key and refuses to start under
- * `AGENT_ORG_TICKET` (`startRefusal`), so the seat has no ticket variable, and it works in a folder of its own outside every ticket worktree, where no ticket hook is installed.
+ * `ATOMAUT_TICKET` (`startRefusal`), so the seat has no ticket variable, and it works in a folder of its own outside every ticket worktree, where no ticket hook is installed.
  *
  * A listing that shows no `ceo` is not partial here. Row mode's `listingIsComplete` asks for the org's two standing panes, which a ticket host's session never holds, so this sweep asks for what it can have: herdr
  * answered, twice (the second reading is the write's own, as `startSeat`'s is), and shows no liaison that is alive.
@@ -488,7 +488,7 @@ function shippedSeat(): { entry: RosterEntry; brief: string } {
  */
 export function liaisonPaneEnv(hostFile: string, env: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
   const account = env.GH_CONFIG_DIR;
-  return { AGENT_ORG_HOST: hostFile, ...(account === undefined || account === "" ? {} : { GH_CONFIG_DIR: account }) };
+  return { ATOMAUT_HOST: hostFile, ...(account === undefined || account === "" ? {} : { GH_CONFIG_DIR: account }) };
 }
 
 /**
@@ -496,5 +496,5 @@ export function liaisonPaneEnv(hostFile: string, env: Readonly<Record<string, st
  * @param hostFile the host file the board runs on
  */
 export function liaisonMcpConfig(hostFile: string): { mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }> } {
-  return { mcpServers: { [MCP_SERVER_NAME]: { command: "atomaut", args: ["mcp"], env: { AGENT_ORG_HOST: hostFile } } } };
+  return { mcpServers: { [MCP_SERVER_NAME]: { command: "atomaut", args: ["mcp"], env: { ATOMAUT_HOST: hostFile } } } };
 }

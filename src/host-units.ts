@@ -392,7 +392,7 @@ export function unclassifiedEntries(deps: ShippedDeps & { units?: UnitsDeclarati
   return [...strays, ...foreign];
 }
 
-/** An install REFUSES a unit that would start without `AGENT_ORG_HOST` (#3039), before anything is written. @param {Parameters<typeof shippedUnitsWithoutHostVariable>[0]} deps */
+/** An install REFUSES a unit that would start without `ATOMAUT_HOST` (#3039), before anything is written. @param {Parameters<typeof shippedUnitsWithoutHostVariable>[0]} deps */
 function refuseUnitsWithoutHostVariable(deps: Parameters<typeof shippedUnitsWithoutHostVariable>[0]) {
   const refused = shippedUnitsWithoutHostVariable(deps);
   if (refused.length === 0) return;
@@ -425,7 +425,7 @@ function unitToolDirectories(deps: ShippedDeps): string[] {
 
 /**
  * #3039: A UNIT THAT WOULD START THE TOOL WITHOUT SAYING WHICH PROJECT IT SERVES. A unit whose `WorkingDirectory` is the declared `tool`
- * checkout runs the tool outside the monorepo layout, where `resolveHomeCheckout` REFUSES an unset `AGENT_ORG_HOST` by name -- every tick
+ * checkout runs the tool outside the monorepo layout, where `resolveHomeCheckout` REFUSES an unset `ATOMAUT_HOST` by name -- every tick
  * of it, from the first, as the 63 on 2026-10-02 were. `host:check` said only `STALE` of that unit and never asked "would this start?".
  * The question is asked of the unit AS IT WOULD RUN (`hostVariableAsRun`), and a unit whose working directory is anything else is not
  * this check's: the monorepo form resolves its project from the tree it sits in.
@@ -459,10 +459,10 @@ export function workingDirectoryOf(unitText: string): string | null {
 }
 
 /**
- * The value `AGENT_ORG_HOST` has when a service manager starts the unit, or `null` when it has none: the unit's own `Environment=` lines
+ * The value `ATOMAUT_HOST` has when a service manager starts the unit, or `null` when it has none: the unit's own `Environment=` lines
  * and then its drop-ins', IN ORDER, because that is the order systemd applies them. LAST WINS for a repeated variable, and a bare
  * `Environment=` RESETS the list, both systemd's rules and not ours. An EMPTY value is `null` too: `resolveHomeCheckout` reads empty as
- * unset, so a unit that starts the tool with `AGENT_ORG_HOST=` starts it the way an unset one does.
+ * unset, so a unit that starts the tool with `ATOMAUT_HOST=` starts it the way an unset one does.
  * @param {string[]} texts the unit file, then each `<unit>.d/*.conf` in name order @returns {string | null}
  */
 export function hostVariableAsRun(texts: string[]): string | null {
@@ -667,7 +667,7 @@ Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & 
 }
 
 /**
- * Every INSTALLED unit that would start without `AGENT_ORG_HOST`, read as the service manager would run it (#3039). An unreadable unit is
+ * Every INSTALLED unit that would start without `ATOMAUT_HOST`, read as the service manager would run it (#3039). An unreadable unit is
  * `unitDrift`'s finding and is skipped here, and a host that names no `tool` has no unit this applies to.
  * @param {ShippedDeps & { installedDir?: string }} [deps] @returns {Finding[]}
  */
@@ -908,7 +908,7 @@ export function emptyProjectUnitsFinding(deps: ShippedDeps & { installedDir?: st
   return [{ unit: dir, problem: "PROJECT UNITS EMPTY", noProjectUnits: true,
     detail: `it holds no \`${prefix}*\` unit, but ${installed.length} are installed (${installed.join(", ")}). \`host:install\` would REMOVE every installed `
       + "unit the tool does not ship, and those are this project's: the checkout these units were read from is not the one this host serves "
-      + "(`AGENT_ORG_HOST`), or its units were deleted. Settle which before anything is installed or removed." }];
+      + "(`ATOMAUT_HOST`), or its units were deleted. Settle which before anything is installed or removed." }];
 }
 
 /**

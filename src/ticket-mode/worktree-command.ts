@@ -16,12 +16,12 @@ import { addWorktree, reuseWorktree, worktreePath, type Git, type Prepared } fro
 
 /**
  * The variables the pool starts a worker with: its ticket, the ticket's branch, and the host file. The host file has its own name rather than
- * `AGENT_ORG_HOST`, because the worker's shell reads the person's profile, which may set that one (measured 2026-10-13: a profile's
- * `export AGENT_ORG_HOST=...` replaced the value the pool gave the pane).
+ * `ATOMAUT_HOST`, because the worker's shell reads the person's profile, which may set that one (measured 2026-10-13: a profile's
+ * `export ATOMAUT_HOST=...` replaced the value the pool gave the pane).
  */
-export const TICKET_ENV = Object.freeze({ key: "AGENT_ORG_TICKET", branch: "AGENT_ORG_TICKET_BRANCH", host: "AGENT_ORG_TICKET_HOST" });
+export const TICKET_ENV = Object.freeze({ key: "ATOMAUT_TICKET", branch: "ATOMAUT_TICKET_BRANCH", host: "ATOMAUT_TICKET_HOST" });
 
-/** The settings of the host file the variables `env` of a run name: the pool gives it as `AGENT_ORG_TICKET_HOST`, else the host's own `AGENT_ORG_HOST`. */
+/** The settings of the host file the variables `env` of a run name: the pool gives it as `ATOMAUT_TICKET_HOST`, else the host's own `ATOMAUT_HOST`. */
 export const hostSettingsOf = (env: Readonly<Record<string, string | undefined>>): TicketSettings => readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] });
 
 /** A branch name `--from` takes: no leading `-`, which git would read as an option, and no characters a branch name never has. */

@@ -31,7 +31,7 @@ export function hostInstallUpkeep(tool: string, { run = runProgram, exists = exi
 } = {}): ConventionsUpdate {
   const bin = join(currentLink(tool), "src", "bin.ts");
   if (!exists(bin)) return { said: [`host install: ${tool} has no current release, so nothing was installed`], failed: [] };
-  const result = run(node, [bin, "host:install", "--unattended"], { AGENT_ORG_HOST: hostFilePath(env) });
+  const result = run(node, [bin, "host:install", "--unattended"], { ATOMAUT_HOST: hostFilePath(env) });
   if (result.status === 0) return { said: linesOf(result.stdout), failed: [] };
   const why = result.status === null ? "it could not start" : `it exited ${result.status}`;
   return { said: linesOf(result.stdout), failed: [`host install FAILED (${why}), so the host may still run an earlier copy of what ${bin} ships:`, ...linesOf(result.stderr)] };

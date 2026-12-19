@@ -65,7 +65,7 @@ const figure = (value: number | undefined): string => (value === undefined ? "-"
 
 const markerFor = (day: string): string => `<!-- decision-confidence-post: ${day} -->`;
 
-// THE CLI. Everything the host knows is imported when it is needed, as `provider-confidence.ts` does: the reading and its test refuse on no machine for want of `AGENT_ORG_HOST`.
+// THE CLI. Everything the host knows is imported when it is needed, as `provider-confidence.ts` does: the reading and its test refuse on no machine for want of `ATOMAUT_HOST`.
 const EXIT = { POSTED_OR_NOTHING_TO_DO: 0, NOT_SENT: 1, CANNOT_POST: 2 };
 
 async function main(): Promise<void> {

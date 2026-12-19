@@ -42,7 +42,7 @@ function apart(declaration: Record<string, unknown> = {}) {
   write(join(settings, ".agent-org/project.json"), JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "acme/widgets", board: { owner: "acme", number: 1 } }],
     code: [{ key: "", repo: "acme/widgets" }], roles: { dir: ".agent-org/roles" }, ...declaration }));
   write(host, JSON.stringify({ schema: 1, primary: "widgets", projects: [{ id: "widgets", checkout, settings }] }));
-  return { settings, checkout, host, env: { AGENT_ORG_HOST: host } };
+  return { settings, checkout, host, env: { ATOMAUT_HOST: host } };
 }
 
 test("HEY-2: a host file that names `settings` resolves the project's two folders apart; one that does not keeps them one folder, as before", () => {
@@ -53,7 +53,7 @@ test("HEY-2: a host file that names `settings` resolves the project's two folder
   const together = scratch("together");
   const host = join(scratch("host"), "host.json");
   write(host, JSON.stringify({ schema: 1, primary: "widgets", projects: [{ id: "widgets", checkout: together }] }));
-  assert.deepEqual(resolveHomeProject({ env: { AGENT_ORG_HOST: host } }), { checkout: together, settings: together }, "CONTROL: no `settings` is one folder");
+  assert.deepEqual(resolveHomeProject({ env: { ATOMAUT_HOST: host } }), { checkout: together, settings: together }, "CONTROL: no `settings` is one folder");
 });
 
 test("HEY-2: a `settings` that is not an absolute path is REFUSED naming the field, never resolved against where the tool runs", () => {
@@ -64,7 +64,7 @@ test("HEY-2: a `settings` that is not an absolute path is REFUSED naming the fie
   };
   for (const [what, settings] of [["relative", "projects/widgets"], ["a number", 3]] as const) {
     const host = hostNaming(settings);
-    assert.throws(() => resolveHomeProject({ env: { AGENT_ORG_HOST: host } }), (error: unknown) => {
+    assert.throws(() => resolveHomeProject({ env: { ATOMAUT_HOST: host } }), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal, what);
       assert.match(error.field, /settings$/, `${what}: the refusal names \`settings\``);
       return true;
@@ -121,7 +121,7 @@ test("HEY-2: a messaging reader handed the CHECKOUT (the working directory, `--r
   assert.equal(settingsRootOf(fixture.checkout, { env: fixture.env }), fixture.settings);
   assert.equal(settingsRootOf(scratch("other"), { env: fixture.env }).startsWith(fixture.settings), false, "CONTROL: another checkout is not this project's");
   assert.equal(settingsRootOf(fixture.checkout, { env: {} }), fixture.checkout, "CONTROL: no host file, one folder");
-  assert.equal(settingsRootOf(fixture.checkout, { env: { AGENT_ORG_HOST: join(fixture.checkout, "absent.json") } }), fixture.checkout, "an unreadable host file moves nothing");
+  assert.equal(settingsRootOf(fixture.checkout, { env: { ATOMAUT_HOST: join(fixture.checkout, "absent.json") } }), fixture.checkout, "an unreadable host file moves nothing");
 
   const config = readMessagingConfig(fixture.checkout, { home: "/home/x", env: fixture.env });
   assert.equal(config.enabled, true, "the settings folder's `messaging` key is read, though the checkout holds no declaration");
@@ -133,14 +133,14 @@ test("HEY-2: a messaging reader handed the CHECKOUT (the working directory, `--r
   assert.equal(settingsConfig.enabled && settingsConfig.milestones, join(inSettings.settings, ".agent-org/milestones.json"), "one under `.agent-org/` is read in the settings folder");
 });
 
-/** Runs `read` with `$AGENT_ORG_HOST` naming `host`, and puts the variable back as it was (`before`) whatever `read` does. */
-function underHost<T>(host: string, read: () => T, before = process.env.AGENT_ORG_HOST): T {
+/** Runs `read` with `$ATOMAUT_HOST` naming `host`, and puts the variable back as it was (`before`) whatever `read` does. */
+function underHost<T>(host: string, read: () => T, before = process.env.ATOMAUT_HOST): T {
   try {
-    process.env.AGENT_ORG_HOST = host;
+    process.env.ATOMAUT_HOST = host;
     return read();
   } finally {
-    if (before === undefined) delete process.env.AGENT_ORG_HOST;
-    else process.env.AGENT_ORG_HOST = before;
+    if (before === undefined) delete process.env.ATOMAUT_HOST;
+    else process.env.ATOMAUT_HOST = before;
   }
 }
 
@@ -189,7 +189,7 @@ test("HEY-2 DONE-WHEN 3: `primary:update` moves the CHECKOUT to origin/main, and
   const { git, origin, checkout, settings } = checkoutBehindOrigin();
   const host = join(scratch("host"), "host.json");
   write(host, JSON.stringify({ schema: 1, primary: "widgets", projects: [{ id: "widgets", checkout, settings }] }));
-  const root = resolveHomeProject({ env: { AGENT_ORG_HOST: host } }).checkout;
+  const root = resolveHomeProject({ env: { ATOMAUT_HOST: host } }).checkout;
   const built: string[] = [];
   const sha = updatePrimary(root, undefined, (at, argv) => { built.push(`${at} ${argv.join(" ")}`); }, () => []);
   assert.equal(sha, git(origin, ["rev-parse", "HEAD"]), "the checkout is at origin/main's newest commit");

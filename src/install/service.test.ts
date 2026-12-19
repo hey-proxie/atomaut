@@ -20,7 +20,7 @@ const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find ser
 function withRelease(platform: NodeJS.Platform, answers: Record<string, Answer> = {}) {
   const made = withTerminal(platform, {}, answers);
   const root = tmpDir("service-plugin-");
-  const env = { PATH: "/opt/bin:/usr/bin", AGENT_ORG_HOME: join(made.home, ".agent-org") };
+  const env = { PATH: "/opt/bin:/usr/bin", ATOMAUT_HOME: join(made.home, ".agent-org") };
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: root, source: { owner: "devswha", repo: "herdr-web-ui" } }]));
   addRelease(root, "0.5.16-aaaa");
   const serviceDeps: ServiceDeps = { ...made.deps, env, exists: (path) => made.files.has(path) || existsSync(path) };
@@ -80,7 +80,7 @@ test("the instance service's systemd unit runs ticket:serve with the host file, 
   const unit = unitFor("instance", serviceDeps);
   assert.equal(unit.path, join(home, ".config", "systemd", "user", "agent-org-instance.service"));
   assert.match(unit.text, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/agent-org\/src\/bin\.ts" "ticket:serve" "--no-open"$/m);
-  assert.match(unit.text, new RegExp(`^Environment="AGENT_ORG_HOST=${join(home, ".agent-org", "host.json")}"$`, "m"));
+  assert.match(unit.text, new RegExp(`^Environment="ATOMAUT_HOST=${join(home, ".agent-org", "host.json")}"$`, "m"));
   assert.match(unit.text, /^Environment="PATH=\/opt\/bin:\/usr\/bin"$/m);
 });
 
@@ -158,7 +158,7 @@ test("start refuses without a host file, and an unknown service or platform, wit
 test("a unit escapes $ and % for systemd, and refuses a line break in any value it carries", () => {
   const { deps: serviceDeps } = deps("linux", {}, { toolRoot: "/opt/a$b%c" });
   assert.match(unitFor("instance", serviceDeps).text, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/a\$\$b%%c\/src\/bin\.ts"/m);
-  const broken = deps("linux", {}, { env: { AGENT_ORG_HOME: "/x\n[Service]\nExecStartPre=/bin/false" } }).deps;
+  const broken = deps("linux", {}, { env: { ATOMAUT_HOME: "/x\n[Service]\nExecStartPre=/bin/false" } }).deps;
   assert.throws(() => unitFor("instance", broken), /line break/);
 });
 
@@ -210,13 +210,13 @@ test("the launchd plist of the instance, byte for byte: the linux unit's setting
   </array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>AGENT_ORG_HOST</key>
+    <key>ATOMAUT_HOST</key>
     <string>/home/tester/.agent-org/host.json</string>
-    <key>AGENT_ORG_HOME</key>
+    <key>ATOMAUT_HOME</key>
     <string>/home/tester/.agent-org</string>
     <key>PATH</key>
     <string>/opt/bin:/usr/bin</string>
-    <key>AGENT_ORG_REFUSED_EXIT</key>
+    <key>ATOMAUT_REFUSED_EXIT</key>
     <string>0</string>
   </dict>
   <key>WorkingDirectory</key>
@@ -365,7 +365,7 @@ test("auto-update on systemd: the timer names its oneshot service, which runs th
   const service = files.get(join(home, ".config", "systemd", "user", "agent-org-auto-update.service")) ?? "";
   assert.match(service, /^Type=oneshot$/m);
   assert.match(service, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/agent-org\/src\/bin\.ts" "update"$/m);
-  assert.match(service, /^Environment="AGENT_ORG_HOST=/m);
+  assert.match(service, /^Environment="ATOMAUT_HOST=/m);
 });
 
 test("auto-update follows main when the update-channel file says so, and on launchd runs every ten minutes, not at load", () => {
@@ -389,7 +389,7 @@ test("the watchdog on systemd is a timer that fires every minute, on the minute,
   for (const line of [/^OnCalendar=minutely$/m, /^Persistent=false$/m, /^Unit=agent-org-watchdog\.service$/m]) assert.match(unit.text, line);
   assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable agent-org-watchdog.timer", "systemctl --user restart agent-org-watchdog.timer"]);
   const service = files.get(join(home, ".config", "systemd", "user", "agent-org-watchdog.service")) ?? "";
-  const wanted = [/^Type=oneshot$/m, /^TimeoutStartSec=90$/m, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/agent-org\/src\/bin\.ts" "ticket:watchdog"$/m, /^Environment="AGENT_ORG_HOST=/m];
+  const wanted = [/^Type=oneshot$/m, /^TimeoutStartSec=90$/m, /^ExecStart="\/opt\/node\/bin\/node" "\/opt\/agent-org\/src\/bin\.ts" "ticket:watchdog"$/m, /^Environment="ATOMAUT_HOST=/m];
   for (const line of wanted) assert.match(service, line);
 });
 

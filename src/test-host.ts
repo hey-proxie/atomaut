@@ -1,16 +1,16 @@
 /**
- * library + rstest globalSetup: every test run gets a FIXTURE HOST, whatever `AGENT_ORG_HOST` the shell carries (HEY-74)
+ * library + rstest globalSetup: every test run gets a FIXTURE HOST, whatever `ATOMAUT_HOST` the shell carries (HEY-74)
  *
  * THE INCIDENT (HEY-74, 2026-12-13): a worker's shell names the machine's live host file, a test run inherited it, and atomaut's real `project.json` was
  * replaced whole with a one-line test fixture. Nothing noticed until `host:install` rendered 14 units for `acme/widgets` a day later.
  *
  * TWO LAYERS, AND BOTH RUN EVERY TIME, ON A WORKER'S MACHINE AS IN CI:
- *   - THE OVERRIDE: the run lays its own copy of the fixture project and points `AGENT_ORG_HOST` at it. SET AND NOT UNSET: unset, `install/paths.ts`
- *     goes looking for the live host again. `AGENT_ORG_HOME` is a directory of the run's whose `host-file` names the fixture too, so code that drops
- *     `AGENT_ORG_HOST` on purpose finds the fixture before it reaches the instance service's unit. The host declares a `stateDir` of the run's too,
+ *   - THE OVERRIDE: the run lays its own copy of the fixture project and points `ATOMAUT_HOST` at it. SET AND NOT UNSET: unset, `install/paths.ts`
+ *     goes looking for the live host again. `ATOMAUT_HOME` is a directory of the run's whose `host-file` names the fixture too, so code that drops
+ *     `ATOMAUT_HOST` on purpose finds the fixture before it reaches the instance service's unit. The host declares a `stateDir` of the run's too,
  *     and the environment names it for a host a test writes itself (`lib/test-run-state.ts`): with none, every reader of the org's state resolves to
  *     the machine's `~/.cache/a11ign` (HEY-96).
- *   - THE HOME (A11-587): `HOME` is an empty directory of the run's too, and a ticket run's variables (`AGENT_ORG_TICKET`, `GH_CONFIG_DIR`) are taken out. On the
+ *   - THE HOME (A11-587): `HOME` is an empty directory of the run's too, and a ticket run's variables (`ATOMAUT_TICKET`, `GH_CONFIG_DIR`) are taken out. On the
  *     agents host a test run otherwise read the machine's `~/.cache/a11ign` (its canary turns the gate's flags ON) and ran as the ticket worker; CI has neither.
  *     So are the variables the host's `gh` wrapper routes by (`GH_ROUTING_ENV`, HEY-133), so that the wrapper refuses a `gh` call that inherits the run's environment, and sends nothing.
  *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
@@ -21,7 +21,7 @@
  *
  * `test-host-setup.ts` IS THE OTHER ENTRY, for `node --test` and for any worker the globalSetup did not reach.
  *
- * NOTHING HERE MAY IMPORT `project-config.ts` OR WHAT REACHES IT: that module resolves the project from `AGENT_ORG_HOST` AS IT LOADS, before the override.
+ * NOTHING HERE MAY IMPORT `project-config.ts` OR WHAT REACHES IT: that module resolves the project from `ATOMAUT_HOST` AS IT LOADS, before the override.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -35,21 +35,21 @@ import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "./lib
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "./lib/test-run-state.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 
-/** The host file the run laid. A process whose `AGENT_ORG_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
-export const TEST_HOST_LAID_ENV = "AGENT_ORG_TEST_HOST_LAID";
+/** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
+export const TEST_HOST_LAID_ENV = "ATOMAUT_TEST_HOST_LAID";
 /** A ticket worker's other name for the live host file (`ticket-mode/worktree-command.ts`): taken out of a test run, not replaced. */
-const TICKET_HOST_ENV = "AGENT_ORG_TICKET_HOST";
+const TICKET_HOST_ENV = "ATOMAUT_TICKET_HOST";
 /**
  * A TICKET RUN'S VARIABLES THAT NEVER REACH A TEST (A11-587), taken out of the run's environment and never replaced. CI has none of them. A test that finds
- * `AGENT_ORG_TICKET` runs `project-config.ts` in ticket-only mode, and one that finds `GH_CONFIG_DIR` runs its `gh` as the workers' account.
+ * `ATOMAUT_TICKET` runs `project-config.ts` in ticket-only mode, and one that finds `GH_CONFIG_DIR` runs its `gh` as the workers' account.
  */
-const TICKET_RUN_ENV = [TICKET_HOST_ENV, "AGENT_ORG_TICKET", "GH_CONFIG_DIR"] as const;
+const TICKET_RUN_ENV = [TICKET_HOST_ENV, "ATOMAUT_TICKET", "GH_CONFIG_DIR"] as const;
 /**
  * WHAT THE `gh` WRAPPER ROUTES BY BESIDES `GH_CONFIG_DIR` (HEY-133), taken out of the run's environment the same way. On the agents host the `gh` first on `PATH` is
- * `plugins/github/wrapper/gh`: a call with no `GH_CONFIG_DIR` goes to the workers' App when `HERDR_WORKSPACE_ID` is set, and `AGENT_ORG_GH_ROLE` names a role's App
+ * `plugins/github/wrapper/gh`: a call with no `GH_CONFIG_DIR` goes to the workers' App when `HERDR_WORKSPACE_ID` is set, and `ATOMAUT_GH_ROLE` names a role's App
  * outright. With `GH_CONFIG_DIR` and the workspace id both gone the wrapper refuses before `gh-real` and before its ledger. CI has neither variable.
  */
-const GH_ROUTING_ENV = ["HERDR_WORKSPACE_ID", "AGENT_ORG_GH_ROLE"] as const;
+const GH_ROUTING_ENV = ["HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"] as const;
 /**
  * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
  * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its
@@ -88,7 +88,7 @@ export default async function setup(): Promise<() => void> {
 
 /** The `node --import` entry: unless `env` already names the laid host, watch the live one, lay a fixture, and check and remove it when the process exits. */
 export async function preloadTestHost(env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  if (env[TEST_HOST_LAID_ENV] && env[TEST_HOST_LAID_ENV] === env.AGENT_ORG_HOST) {
+  if (env[TEST_HOST_LAID_ENV] && env[TEST_HOST_LAID_ENV] === env.ATOMAUT_HOST) {
     dropAgentRunVariables(env);
     return;
   }
@@ -131,7 +131,7 @@ function failOn(paths: readonly string[]): void {
 }
 
 /**
- * Fingerprint the files of the live host `env` leads to: the host file the tool would read (`AGENT_ORG_HOST`, or when unset its fallbacks under
+ * Fingerprint the files of the live host `env` leads to: the host file the tool would read (`ATOMAUT_HOST`, or when unset its fallbacks under
  * `home`), the one a ticket run is given, and each one's project declarations. Returns what names the files that differ now. The host a run laid is
  * not live and is not watched. `install/paths.ts` is imported here and not above: it reaches the plugin registry, which a worker that is already laid
  * must not load ahead of its test file.
@@ -203,7 +203,7 @@ function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv): void {
   const home = join(scratch, "home");
   mkdirSync(home);
   writeFileSync(join(home, "host-file"), `${hostFile}\n`);
-  Object.assign(env, { AGENT_ORG_HOST: hostFile, AGENT_ORG_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, AGENT_ORG_UNDER_TEST: "1" });
+  Object.assign(env, { ATOMAUT_HOST: hostFile, ATOMAUT_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, ATOMAUT_UNDER_TEST: "1" });
   giveRunHome(env, join(scratch, "user-home"));
   giveRunStateDir(env, hostFile, join(scratch, "state"));
   dropAgentRunVariables(env);

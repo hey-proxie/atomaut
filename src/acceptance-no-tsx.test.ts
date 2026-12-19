@@ -28,7 +28,7 @@ const REFUSED = [
   "pnpm exec tsx a.ts",
   "pnpm exec node --import tsx --test src/app-token.test.ts",
   "tsx a.ts",
-  "AGENT_ORG_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json node --import tsx --test src/x.test.ts",
+  "ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json node --import tsx --test src/x.test.ts",
   "cd /home/agent/repos/agent-org-wt-1 && GH_REPO=a11ign/agent-org node --import tsx -e 'import(\"./src/work-gate.ts\")'",
   "FOO=1 tsx a.ts",
   "true && tsx a.ts",

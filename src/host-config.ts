@@ -12,7 +12,7 @@
 // IT REFUSES, IT NEVER DEFAULTS, like `project-config.ts` and for the same reason: a reader that answered a11ign's home
 // directory when the file was absent would make "the tool names no a11ign host path" true of the SOURCE and false of the
 // BEHAVIOUR. There is deliberately no `DEFAULT_*` constant here. The one thing that is not a value is WHERE the file is:
-// `$AGENT_ORG_HOST`, else the file beside the project's declaration in the checkout this tool runs from. No unit sets that
+// `$ATOMAUT_HOST`, else the file beside the project's declaration in the checkout this tool runs from. No unit sets that
 // variable yet (rows 4 and 5 install it), and the running units are untouched.
 //
 // A LEAF, like `project-config.ts`: `node:fs`, `node:os`, `node:path`, that module and the small helpers imported below.
@@ -25,8 +25,8 @@ import { testRunStateDir } from "./lib/test-run-state.ts";
 import { resolveProviders, type Setting } from "./ticket-mode/providers.ts";
 import { TicketSettingsRefusal } from "./ticket-mode/settings-refusal.ts";
 
-export const HOST_CONFIG_ENV = "AGENT_ORG_HOST";
-/** Where the host's declaration is, relative to a checkout, when `$AGENT_ORG_HOST` does not say. */
+export const HOST_CONFIG_ENV = "ATOMAUT_HOST";
+/** Where the host's declaration is, relative to a checkout, when `$ATOMAUT_HOST` does not say. */
 export const HOST_DECLARATION_PATH = ".agent-org/host.json";
 /**
  * SERVICES NO CLOCK STARTS (#3025): templates whose unit is a LONG-RUNNING `Type=simple` process, so `enable --now` on the SERVICE is the only thing
@@ -715,7 +715,7 @@ function checkToolForm(tool: string, projects: HostProject[], source: string) {
 }
 
 /**
- * Where the host's declaration is: `$AGENT_ORG_HOST`, else the file in the checkout this tool runs from.
+ * Where the host's declaration is: `$ATOMAUT_HOST`, else the file in the checkout this tool runs from.
  * @param {{ env?: Record<string, string | undefined>, root?: string }} [where]
  */
 export function hostConfigPath({ env = process.env, root = HOME_CHECKOUT }: { env?: Record<string, string | undefined>; root?: string; } = {}) {

@@ -42,23 +42,23 @@ test("anything that is not a host file's object keeps `org`", () => {
   for (const host of [null, undefined, "x", 3, [], {}]) assert.equal(seatSessionOf(host), "org", JSON.stringify(host));
 });
 
-test("homeSeatSession reads the file $AGENT_ORG_HOST names", () => {
+test("homeSeatSession reads the file $ATOMAUT_HOST names", () => {
   const files: Record<string, string> = { "/h/ticket.json": JSON.stringify(TICKET_HOST), "/h/project.json": JSON.stringify(PROJECT_HOST) };
   const read = (path: string) => files[path] ?? (() => { throw new Error(`ENOENT ${path}`); })();
-  assert.equal(homeSeatSession({ env: { AGENT_ORG_HOST: "/h/ticket.json" }, read }), "board-x");
-  assert.equal(homeSeatSession({ env: { AGENT_ORG_HOST: "/h/project.json" }, read }), "org");
+  assert.equal(homeSeatSession({ env: { ATOMAUT_HOST: "/h/ticket.json" }, read }), "board-x");
+  assert.equal(homeSeatSession({ env: { ATOMAUT_HOST: "/h/project.json" }, read }), "org");
 });
 
-test("with $AGENT_ORG_HOST unset or empty the answer is `org`, and nothing is read", () => {
+test("with $ATOMAUT_HOST unset or empty the answer is `org`, and nothing is read", () => {
   const read = () => { throw new Error("must not read"); };
   assert.equal(homeSeatSession({ env: {}, read }), "org");
-  assert.equal(homeSeatSession({ env: { AGENT_ORG_HOST: "" }, read }), "org");
+  assert.equal(homeSeatSession({ env: { ATOMAUT_HOST: "" }, read }), "org");
 });
 
 test("a host file that is set and cannot be read or parsed is refused, naming the path, never guessed as `org`", () => {
   const missing = () => { throw new Error("ENOENT"); };
-  assert.throws(() => homeSeatSession({ env: { AGENT_ORG_HOST: "/h/gone.json" }, read: missing }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/gone.json"));
-  assert.throws(() => homeSeatSession({ env: { AGENT_ORG_HOST: "/h/bad.json" }, read: () => "{not json" }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/bad.json"));
+  assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/gone.json" }, read: missing }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/gone.json"));
+  assert.throws(() => homeSeatSession({ env: { ATOMAUT_HOST: "/h/bad.json" }, read: () => "{not json" }), (error: unknown) => error instanceof SeatSessionRefusal && error.message.includes("/h/bad.json"));
 });
 
 test("the process's own answer, from the test run's fixture host, is `org` and is the same every time", () => {
@@ -68,7 +68,7 @@ test("the process's own answer, from the test run's fixture host, is `org` and i
 
 test("a ticket host's liaison transcripts are the Claude Code project folder of its own folder, and nowhere else", () => {
   const ticketHost = JSON.stringify({ clones: {}, tickets: { herdrSession: "work" } });
-  const env = { AGENT_ORG_HOST: "/h/host.json", HOME: "/Users/dan" };
+  const env = { ATOMAUT_HOST: "/h/host.json", HOME: "/Users/dan" };
   assert.equal(liaisonTranscripts({ env, read: () => ticketHost }), "/Users/dan/.claude/projects/-Users-dan--local-state-agent-org-liaison");
   assert.equal(liaisonTranscripts({ env: { ...env, CLAUDE_CONFIG_DIR: "/Users/dan/.claude-work" }, read: () => ticketHost }),
     "/Users/dan/.claude-work/projects/-Users-dan--local-state-agent-org-liaison");
@@ -77,7 +77,7 @@ test("a ticket host's liaison transcripts are the Claude Code project folder of 
 });
 
 test("a host with a project, or no host file, keeps the machine-wide transcript search", () => {
-  assert.equal(liaisonTranscripts({ env: { AGENT_ORG_HOST: "/h/host.json", HOME: "/Users/dan" }, read: () => JSON.stringify({ primary: "app", clones: {}, tickets: {} }) }), undefined);
+  assert.equal(liaisonTranscripts({ env: { ATOMAUT_HOST: "/h/host.json", HOME: "/Users/dan" }, read: () => JSON.stringify({ primary: "app", clones: {}, tickets: {} }) }), undefined);
   assert.equal(liaisonTranscripts({ env: {} }), undefined);
   assert.equal(claudeProjectFolder("/Users/dan/.local/state/agent-org/liaison"), "-Users-dan--local-state-agent-org-liaison");
 });

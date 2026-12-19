@@ -1,5 +1,5 @@
 // no-token: none -- the hook's verdict is pure; nothing is run
-// A run never starts or calls `atomaut mcp` (A11-467): it acts with the person's board key. The server refuses to start under AGENT_ORG_TICKET (`src/mcp/server.test.ts`); these are the hook's two locks.
+// A run never starts or calls `atomaut mcp` (A11-467): it acts with the person's board key. The server refuses to start under ATOMAUT_TICKET (`src/mcp/server.test.ts`); these are the hook's two locks.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
@@ -11,7 +11,7 @@ const EVERY_CONNECTOR = [/^mcp__.*/];
 testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "the launcher", command: "atomaut mcp" },
   { name: "the launcher by its path", command: "/home/agent/.local/bin/atomaut mcp" },
-  { name: "through env, unsetting the run's mark", command: "env -u AGENT_ORG_TICKET atomaut mcp" },
+  { name: "through env, unsetting the run's mark", command: "env -u ATOMAUT_TICKET atomaut mcp" },
   { name: "over ssh", command: "ssh agents-ts atomaut mcp" },
   { name: "through pnpm exec", command: "pnpm exec atomaut mcp" },
   { name: "bin.ts", command: "node /home/agent/.agent-org/tool/versions/v0.360.0/src/bin.ts mcp" },

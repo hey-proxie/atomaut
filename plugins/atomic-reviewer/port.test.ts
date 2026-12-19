@@ -674,7 +674,7 @@ test("the atomic reviewer starts a reviewer for a repository the host clones and
   const made = clonedPort(new Map());
   assert.deepEqual(await made.port.start({ pr: PLUGIN_URL, head: "h1" }), { label: "reviewer-plugin-7" });
   assert.deepEqual(made.checkouts, [{ pr: 7, session: "reviewer-plugin-7", trust: INSIDE, repoRoot: "/repos/plugin" }], "the checkout is made in the clone");
-  assert.deepEqual(made.spawned[0].env, { GH_REPO: `${OWNER}/plugin`, [HOST_CONFIG_ENV]: hostConfigPath(), AGENT_ORG_INSTANCE: "work" }, "the reviewer's door posts to the clone's repository");
+  assert.deepEqual(made.spawned[0].env, { GH_REPO: `${OWNER}/plugin`, [HOST_CONFIG_ENV]: hostConfigPath(), ATOMAUT_INSTANCE: "work" }, "the reviewer's door posts to the clone's repository");
   const prompt = made.herd.calls.find((args) => args.includes("prompt"))!;
   assert.equal(prompt[4], "reviewer-plugin-7", "the gate's prompt goes to the clone's seat");
 });
@@ -730,7 +730,7 @@ test("a declared repository whose name is also a clone keeps its declared key, w
   const made = clonedPort(new Map(), { [declared.key]: "/repos/elsewhere" });
   assert.deepEqual(await made.port.start({ pr: `https://github.com/${declared.repo}/pull/7`, head: "h1" }), { label: `reviewer-${declared.key}-7` });
   assert.equal("repoRoot" in made.checkouts[0], false, "the gate takes the declared clone, as it does now");
-  assert.deepEqual(made.spawned[0].env, { AGENT_ORG_INSTANCE: "work" }, "the spawn names this instance for the door's claim, and no repository, as it did not before");
+  assert.deepEqual(made.spawned[0].env, { ATOMAUT_INSTANCE: "work" }, "the spawn names this instance for the door's claim, and no repository, as it did not before");
 });
 
 test("clonedSeatOf takes a clone only of the primary's owner, gives it the key `cloneKeys` made, and refuses a clone named as a declared key, which is that repository's checkout", () => {

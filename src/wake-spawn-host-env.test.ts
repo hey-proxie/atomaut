@@ -1,6 +1,6 @@
 // no-token: gh -- `spawnEnvironment` and the brief sentences only build values and the fixture roles directories are temp dirs; nothing here reaches `gh` or `herdr`
 /**
- * a11ign/agent-org#850 (chairman a11ign#4957, cause 1): A SPAWNED ENGINEER'S PANE STARTS WITH `AGENT_ORG_HOST`, AND IS SENT ITS BRIEF BY AN
+ * a11ign/agent-org#850 (chairman a11ign#4957, cause 1): A SPAWNED ENGINEER'S PANE STARTS WITH `ATOMAUT_HOST`, AND IS SENT ITS BRIEF BY AN
  * ABSOLUTE PATH.
  *
  * Twelve workers sat idle for up to ten hours: the variable is not in the pane (read through `/proc/<pid>/environ`), so `pr:open`,
@@ -24,7 +24,7 @@ import { HOME_CHECKOUT } from "./project-config.ts";
 import { engineerBriefSentence, briefRoleSentence } from "./spawn-role-brief.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 
-/** Run `body` with `AGENT_ORG_HOST` set to `value`, or ABSENT when `value` is `undefined`; the caller's own value is put back. */
+/** Run `body` with `ATOMAUT_HOST` set to `value`, or ABSENT when `value` is `undefined`; the caller's own value is put back. */
 function withHostVariable<T>(value: string | undefined, body: () => T): T {
   const had = Object.hasOwn(process.env, HOST_CONFIG_ENV);
   const before = process.env[HOST_CONFIG_ENV];
@@ -48,7 +48,7 @@ function fixtureRoot(files: string[]): string {
   return root;
 }
 
-test("POSITIVE CONTROL: the spawn environment holds AGENT_ORG_HOST equal to hostConfigPath(), the variable set in the caller's environment", () => {
+test("POSITIVE CONTROL: the spawn environment holds ATOMAUT_HOST equal to hostConfigPath(), the variable set in the caller's environment", () => {
   const named = "/somewhere/host.json";
   const env = withHostVariable(named, () => ({ spawned: spawnEnvironment(), resolved: hostConfigPath() }));
   assert.equal(env.resolved, named, "the control's fixture: the resolution is the variable's value");
@@ -63,7 +63,7 @@ test("the variable ABSENT from the caller's environment still gives the pane the
   assert.ok(isAbsolute(spawned[HOST_CONFIG_ENV] ?? ""), "an absolute path, so a pane in any worktree reads the one file");
 });
 
-test("an override of AGENT_ORG_HOST wins, and an override of another key leaves it in place", () => {
+test("an override of ATOMAUT_HOST wins, and an override of another key leaves it in place", () => {
   const overridden = withHostVariable("/gate/host.json", () => spawnEnvironment({ [HOST_CONFIG_ENV]: "/caller/host.json" }));
   assert.equal(overridden[HOST_CONFIG_ENV], "/caller/host.json");
   const other = withHostVariable("/gate/host.json", () => spawnEnvironment({ GH_CONFIG_DIR: "/home/agent/leads/gh" }));
@@ -120,7 +120,7 @@ function spawnProblems(source: string): string[] {
   const problems: string[] = [];
   const start = source.indexOf("export function spawnEnvironment(");
   const body = start === -1 ? "" : source.slice(start, source.indexOf("\n}\n", start));
-  if (!/\[HOST_CONFIG_ENV\]: hostConfigPath\(\)/.test(body)) problems.push("spawnEnvironment no longer lays AGENT_ORG_HOST from hostConfigPath()");
+  if (!/\[HOST_CONFIG_ENV\]: hostConfigPath\(\)/.test(body)) problems.push("spawnEnvironment no longer lays ATOMAUT_HOST from hostConfigPath()");
   if (body.indexOf("...override") === -1 || body.indexOf("...override") < body.indexOf("hostConfigPath()")) problems.push("an override no longer wins over the host");
   const worker = source.slice(source.indexOf("function spawnWorker("));
   const refused = worker.indexOf("whyNoHost(env");
@@ -133,7 +133,7 @@ test("MUTATION: a wake.ts that drops the key, lets the host win over an override
   assert.deepEqual(spawnProblems(source), [], "the real text holds");
   const dropped = source.replace("[HOST_CONFIG_ENV]: hostConfigPath(), ", "");
   assert.notEqual(dropped, source, "the key-dropping fixture really differs");
-  assert.deepEqual(spawnProblems(dropped), ["spawnEnvironment no longer lays AGENT_ORG_HOST from hostConfigPath()"]);
+  assert.deepEqual(spawnProblems(dropped), ["spawnEnvironment no longer lays ATOMAUT_HOST from hostConfigPath()"]);
   const flipped = source.replace("{ GH_CONFIG_DIR: WORKERS_GH_CONFIG_DIR, [HOST_CONFIG_ENV]: hostConfigPath(), ...override }",
     "{ GH_CONFIG_DIR: WORKERS_GH_CONFIG_DIR, ...override, [HOST_CONFIG_ENV]: hostConfigPath() }");
   assert.notEqual(flipped, source, "the override-flipping fixture really differs");

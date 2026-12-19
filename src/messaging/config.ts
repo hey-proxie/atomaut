@@ -95,7 +95,7 @@ const refusalAt = (place: Place, field: string, reason: string): MessagingConfig
  * THE ONE CHOICE OF WHERE THIS HOST HOLDS ITS MESSAGING (HEY-104), for the commands that run on a host and read what it set: `messaging:listen` and `chairman:reply`.
  * A ticket-only host (its `root` is the blank {@link TICKET_ONLY_CHECKOUT}) has no project, so it reads `tickets.messaging` of the host file at `hostPath`; any other reads its project's
  * `messaging` key. An absent key is off in both places. `home` anchors the secret directory.
- * `hostPath` is a parameter and not read here, because this module is a leaf: the caller says which host file it means (`listen.ts` through `hostFilePath`, `reply-cli.ts` through `$AGENT_ORG_HOST`).
+ * `hostPath` is a parameter and not read here, because this module is a leaf: the caller says which host file it means (`listen.ts` through `hostFilePath`, `reply-cli.ts` through `$ATOMAUT_HOST`).
  */
 export function hostMessagingConfig({ root, hostPath, home }: { root: string; hostPath: string; home?: string; }): MessagingOff | MessagingOn {
   return root === TICKET_ONLY_CHECKOUT ? readTicketHostMessagingConfig(hostPath, { home }) : readMessagingConfig(root, { home });

@@ -10,7 +10,7 @@
  * file, so the flatten that moves this test edits nothing. It is a test file the existing `test` command already runs: no workflow file is touched.
  *
  * WHICH TREE IS READ. Three things the old test earned are kept:
- *   - It reads the same in a checkout and in the copy `ci.yml`'s `gate` lays under a project: where `AGENT_ORG_TOOL_REPO` names the checkout the copy came
+ *   - It reads the same in a checkout and in the copy `ci.yml`'s `gate` lays under a project: where `ATOMAUT_TOOL_REPO` names the checkout the copy came
  *     from, THAT checkout is judged. The copy has no `.git` and no baseline (`cp -r` lists no JSON), and it also holds the project's helpers under
  *     `src/packaging/` (an `rsync --ignore-existing`), which are not the tool's and must never be counted. The checkout holds only the tool.
  *   - It never counts a project's helpers there, for the reason above.

@@ -169,7 +169,7 @@ function pipelineLane(): { owner: string; paths: string[]; except?: string[]; } 
  * The environment variable that puts `pipelineCodeownerReviewMissing` back to counting an `APPROVED` review only. SET TO `1` it is
  * the revert; unset (the ordinary case) a refusal on the pull request's current head settles the cause too.
  */
-export const CODEOWNER_REVIEW_APPROVED_ONLY_ENV = "AGENT_ORG_CODEOWNER_REVIEW_APPROVED_ONLY";
+export const CODEOWNER_REVIEW_APPROVED_ONLY_ENV = "ATOMAUT_CODEOWNER_REVIEW_APPROVED_ONLY";
 
 /**
  * Has the code owner already given this pull request the review CODEOWNERS asks for? `APPROVED` or `CHANGES_REQUESTED` on the head the

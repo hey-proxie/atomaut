@@ -4,16 +4,16 @@
 #   curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash -s -- --version v0.3.0
 #
-# It keeps a bare mirror of the repository in $AGENT_ORG_HOME/tool/repo.git (default ~/.agent-org/tool/repo.git), builds the newest release tag (or --version)
-# into its own folder, $AGENT_ORG_HOME/tool/versions/<tag>, with the release's dependencies, points $AGENT_ORG_HOME/tool/current at it, and writes an
+# It keeps a bare mirror of the repository in $ATOMAUT_HOME/tool/repo.git (default ~/.agent-org/tool/repo.git), builds the newest release tag (or --version)
+# into its own folder, $ATOMAUT_HOME/tool/versions/<tag>, with the release's dependencies, points $ATOMAUT_HOME/tool/current at it, and writes an
 # `atomaut` launcher into ~/.local/bin that runs through `current`. Each release is a folder of its own, so a run that started on one keeps calling that
 # folder while a newer one is built beside it (A11-169). It changes nothing else: no sudo, no system package, no shell rc file. Running it again fetches the
-# tags and builds the newest into a new folder. An earlier install's checkout, $AGENT_ORG_HOME/agent-org, is left as it is.
+# tags and builds the newest into a new folder. An earlier install's checkout, $ATOMAUT_HOME/agent-org, is left as it is.
 #
 # A release that ships a UI build (its package.json says `atomaut.shipsUiBuild`, A11-191) is given it too: CI builds the board UI into each release and attaches
 # `atomaut-ui-<tag>.tar.gz` and its `.sha256` to the GitHub Release, and this downloads both, checks the one against the other, and unpacks the build into
 # the version folder as `ui-build/` before `current` moves. A release without the marker installs as it always did, with no download. The releases are fetched
-# from https://github.com/<owner>/<repo>/releases/download (the repository AGENT_ORG_REPO names), or from AGENT_ORG_RELEASES_URL when that is set.
+# from https://github.com/<owner>/<repo>/releases/download (the repository ATOMAUT_REPO names), or from ATOMAUT_RELEASES_URL when that is set.
 #
 # It ends by checking that the `atomaut` the person's shell runs is the one it just installed (A11-285): an alias, a function or a file on PATH that runs another copy is shown with its
 # file and line and, after asking on the terminal (or without asking, when there is none), replaced by the installed command, keeping a backup of the file. It does not report success while
@@ -34,16 +34,16 @@ PNPM_VERSION=10.34.5
 # The herdr that `atomaut onboard` installs when the machine has none (A11-223): the version the agents host runs, the same on every machine of this release. `src/install/herdr-install.ts`
 # holds the same value, and a test holds the two to one. herdr is not needed to install atomaut, so install.sh only says onboard installs it.
 HERDR_VERSION=0.9.3
-REPO_URL="${AGENT_ORG_REPO:-https://github.com/hey-proxie/atomaut.git}"
+REPO_URL="${ATOMAUT_REPO:-https://github.com/hey-proxie/atomaut.git}"
 # Where a release's assets are downloaded from, when it is not the repository's GitHub releases (a test, a mirror).
-RELEASES_OVERRIDE="${AGENT_ORG_RELEASES_URL:-}"
-AGENT_ORG_HOME="${AGENT_ORG_HOME:-$HOME/.agent-org}"
-BIN_DIR="${AGENT_ORG_BIN_DIR:-$HOME/.local/bin}"
-TOOL="$AGENT_ORG_HOME/tool"
+RELEASES_OVERRIDE="${ATOMAUT_RELEASES_URL:-}"
+ATOMAUT_HOME="${ATOMAUT_HOME:-$HOME/.agent-org}"
+BIN_DIR="${ATOMAUT_BIN_DIR:-$HOME/.local/bin}"
+TOOL="$ATOMAUT_HOME/tool"
 MIRROR="$TOOL/repo.git"
 VERSIONS="$TOOL/versions"
 CURRENT="$TOOL/current"
-LEGACY_CHECKOUT="$AGENT_ORG_HOME/agent-org"
+LEGACY_CHECKOUT="$ATOMAUT_HOME/agent-org"
 RELEASE_TAG='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 
 # The report. Everything it prints goes to stdout, in one of two forms chosen once: marks and colour on a terminal, plain `ok` / `FAILED` otherwise.
@@ -181,10 +181,10 @@ usage() {
   cat <<'EOF'
 Usage: install.sh [--version vX.Y.Z] [--verbose]
 
-Installs the newest atomaut release, or the one --version names, into its own folder under $AGENT_ORG_HOME/tool/versions
-(default ~/.agent-org/tool/versions), points $AGENT_ORG_HOME/tool/current at it, and writes the `atomaut` launcher into ~/.local/bin.
+Installs the newest atomaut release, or the one --version names, into its own folder under $ATOMAUT_HOME/tool/versions
+(default ~/.agent-org/tool/versions), points $ATOMAUT_HOME/tool/current at it, and writes the `atomaut` launcher into ~/.local/bin.
 It checks git, tar, gzip, curl, Node and a way to run pnpm first, and changes nothing when one is missing.
-A release that ships a UI build also has it downloaded from its GitHub Release (or from $AGENT_ORG_RELEASES_URL), checked against its checksum, and unpacked into the version folder.
+A release that ships a UI build also has it downloaded from its GitHub Release (or from $ATOMAUT_RELEASES_URL), checked against its checksum, and unpacked into the version folder.
 --verbose also says where the mirror, the version folder and `current` are.
 EOF
 }
@@ -247,8 +247,8 @@ tool_problem() {
   else problem "$2. Install $1 with your system's package manager"; fi
 }
 
-# The corepack beside node: $AGENT_ORG_COREPACK when set (a test), else the one in node's own folder.
-corepack_beside_node() { printf '%s' "${AGENT_ORG_COREPACK:-$(dirname "$(command -v node)")/corepack}"; }
+# The corepack beside node: $ATOMAUT_COREPACK when set (a test), else the one in node's own folder.
+corepack_beside_node() { printf '%s' "${ATOMAUT_COREPACK:-$(dirname "$(command -v node)")/corepack}"; }
 
 # The first of: the corepack beside node, a corepack on PATH, npm exec. Sets RUNNER_VIA, and RUNNER_NOTE for one that is not the usual. Returns 1 when there is none.
 find_runner() {
@@ -307,9 +307,9 @@ preflight() {
         detail "node $node_version"
       fi ;;
   esac
-  if [ -n "${AGENT_ORG_COREPACK:-}" ] && [ ! -x "$AGENT_ORG_COREPACK" ]; then
+  if [ -n "${ATOMAUT_COREPACK:-}" ] && [ ! -x "$ATOMAUT_COREPACK" ]; then
     # Named on purpose, so a mistyped path is said and not quietly replaced by a download.
-    problem "AGENT_ORG_COREPACK names $AGENT_ORG_COREPACK, which is not an executable file" "To fix it, run" "unset AGENT_ORG_COREPACK"
+    problem "ATOMAUT_COREPACK names $ATOMAUT_COREPACK, which is not an executable file" "To fix it, run" "unset ATOMAUT_COREPACK"
   elif find_runner; then
     detail "pnpm $PNPM_VERSION runs through $RUNNER_VIA"
   else
@@ -349,11 +349,11 @@ parse_arguments() {
 
 check_paths() {
   # The launcher holds these paths in single quotes, and the PATH line it prints holds BIN_DIR in double quotes.
-  case "$AGENT_ORG_HOME$BIN_DIR" in
-    *"'"*|*'"'*|*'$'*|*'`'*|*\\*|*$'\n'*) fail "AGENT_ORG_HOME and AGENT_ORG_BIN_DIR must not hold a quote, \$, a backquote, a backslash or a line break" ;;
+  case "$ATOMAUT_HOME$BIN_DIR" in
+    *"'"*|*'"'*|*'$'*|*'`'*|*\\*|*$'\n'*) fail "ATOMAUT_HOME and ATOMAUT_BIN_DIR must not hold a quote, \$, a backquote, a backslash or a line break" ;;
   esac
-  case "$AGENT_ORG_HOME" in /*) ;; *) fail "AGENT_ORG_HOME must be an absolute path, and it is $AGENT_ORG_HOME" ;; esac
-  case "$BIN_DIR" in /*) ;; *) fail "AGENT_ORG_BIN_DIR must be an absolute path, and it is $BIN_DIR" ;; esac
+  case "$ATOMAUT_HOME" in /*) ;; *) fail "ATOMAUT_HOME must be an absolute path, and it is $ATOMAUT_HOME" ;; esac
+  case "$BIN_DIR" in /*) ;; *) fail "ATOMAUT_BIN_DIR must be an absolute path, and it is $BIN_DIR" ;; esac
 }
 
 preflight_step() {
@@ -368,8 +368,8 @@ fetch_mirror() {
   local earlier=""
   if [ -L "$CURRENT" ]; then earlier="$(readlink "$CURRENT")"; earlier="${earlier#versions/}"; fi
   if [ -n "$earlier" ]; then EARLIER_CLAUSE="Your earlier install, $earlier, still works."; else EARLIER_CLAUSE="Nothing is installed yet."; fi
-  if [ ! -d "$AGENT_ORG_HOME" ]; then
-    (umask 077 && mkdir -p "$AGENT_ORG_HOME")
+  if [ ! -d "$ATOMAUT_HOME" ]; then
+    (umask 077 && mkdir -p "$ATOMAUT_HOME")
   fi
   mkdir -p "$TOOL" "$VERSIONS"
   CHANGED="$EARLIER_CLAUSE"
@@ -436,7 +436,7 @@ declares_ui_build() {
   [ "$status" -eq 10 ]
 }
 
-# Where releases are downloaded from: AGENT_ORG_RELEASES_URL, else the GitHub releases of the repository (https://github.com/<owner>/<repo>[.git], git@github.com:<owner>/<repo>.git
+# Where releases are downloaded from: ATOMAUT_RELEASES_URL, else the GitHub releases of the repository (https://github.com/<owner>/<repo>[.git], git@github.com:<owner>/<repo>.git
 # or ssh://git@github.com/<owner>/<repo>.git). Returns 1 for any other repository. src/install/ui-asset.ts holds the same rule.
 releases_url() {
   local rest
@@ -511,7 +511,7 @@ fetch_ui_build() {
   UI_INTO="$1"
   rm -rf "$staging" "$1/ui-build.partial"
   if ! releases="$(releases_url)"; then
-    ui_failed "the UI build of $TAG cannot be fetched: $REPO_URL is not a GitHub URL" "Set AGENT_ORG_RELEASES_URL to where its releases are downloaded from, then run this again"
+    ui_failed "the UI build of $TAG cannot be fetched: $REPO_URL is not a GitHub URL" "Set ATOMAUT_RELEASES_URL to where its releases are downloaded from, then run this again"
     return 1
   fi
   if ! mkdir -p "$staging"; then ui_failed "the UI build of $TAG cannot be downloaded: $staging cannot be made"; return 1; fi
@@ -592,11 +592,11 @@ write_launcher() {
   cat >"$TEMPORARY" <<EOF
 #!/bin/sh
 # The atomaut command, written by atomaut's install.sh. Running install.sh again rewrites it.
-if [ -z "\${AGENT_ORG_HOME:-}" ]; then AGENT_ORG_HOME='$AGENT_ORG_HOME'; fi
-export AGENT_ORG_HOME
-if [ -z "\${AGENT_ORG_HOST:-}" ] && [ -f "\$AGENT_ORG_HOME/host.json" ]; then
-  AGENT_ORG_HOST="\$AGENT_ORG_HOME/host.json"
-  export AGENT_ORG_HOST
+if [ -z "\${ATOMAUT_HOME:-}" ]; then ATOMAUT_HOME='$ATOMAUT_HOME'; fi
+export ATOMAUT_HOME
+if [ -z "\${ATOMAUT_HOST:-}" ] && [ -f "\$ATOMAUT_HOME/host.json" ]; then
+  ATOMAUT_HOST="\$ATOMAUT_HOME/host.json"
+  export ATOMAUT_HOST
 fi
 exec node '$CURRENT/src/bin.ts' "\$@"
 EOF
@@ -627,7 +627,7 @@ check_command_step() {
     return 0
   fi
   local output="" status=0 line="" problem_line="" fix_line="" refused_line=""
-  output="$(AGENT_ORG_HOME="$AGENT_ORG_HOME" AGENT_ORG_BIN_DIR="$BIN_DIR" node "$CURRENT/src/bin.ts" command:check --fix --ask)" || status=$?
+  output="$(ATOMAUT_HOME="$ATOMAUT_HOME" ATOMAUT_BIN_DIR="$BIN_DIR" node "$CURRENT/src/bin.ts" command:check --fix --ask)" || status=$?
   while IFS= read -r line; do
     detail "${line#  }"
     case "$line" in

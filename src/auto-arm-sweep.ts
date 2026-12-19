@@ -107,7 +107,7 @@ export { armedFromApi };
 export const EXIT = { DRAINED: 0, COULD_NOT_ARM: 1, CANNOT_ASK: 2 };
 
 /** The variable `waitBetweenReads` honours; only the tests that spawn the sweep set it. */
-export const SWEEP_WAIT_ENV = "AGENT_ORG_SWEEP_WAIT_MS";
+export const SWEEP_WAIT_ENV = "ATOMAUT_SWEEP_WAIT_MS";
 
 /**
  * THE BOUND ON THAT RE-READ (#1306), named because neither number explains itself. The measured failures sat

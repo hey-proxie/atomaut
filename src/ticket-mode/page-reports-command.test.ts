@@ -32,7 +32,7 @@ function board(file: PageReportsFile | string | null) {
   if (file !== null) writeFileSync(pageReportsPath(state), typeof file === "string" ? file : JSON.stringify(file));
   const host = join(dir, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { atomaut: dir }, stateDir: state }));
-  return { host, state, env: { AGENT_ORG_TICKET_HOST: host } };
+  return { host, state, env: { ATOMAUT_TICKET_HOST: host } };
 }
 
 /** A release folder of the tool, named by its tag `tag`, which is the version this host runs. */
@@ -109,7 +109,7 @@ test("HEY-22: a file that is damaged is said to be that and exits 1, and is neve
     assert.deepEqual([answer.code, answer.refused], [1, true]);
     assert.match(answer.out, /^ticket:page-reports: .*page-reports\.json/);
   }
-  const unknown = main([], { AGENT_ORG_TICKET_HOST: "/nonexistent/host.json" }, release("v0.324.0"));
+  const unknown = main([], { ATOMAUT_TICKET_HOST: "/nonexistent/host.json" }, release("v0.324.0"));
   assert.deepEqual([unknown.code, unknown.refused], [1, true]);
 });
 

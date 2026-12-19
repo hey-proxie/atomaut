@@ -245,13 +245,13 @@ describe("declaredCodeRepos", () => {
   });
 });
 
-/** `read`'s answer with `AGENT_ORG_HOST` naming `host`, the variable restored to `before` (its value now) afterwards. */
-function underHost<T>(host: string, read: () => T, before = process.env.AGENT_ORG_HOST): T {
+/** `read`'s answer with `ATOMAUT_HOST` naming `host`, the variable restored to `before` (its value now) afterwards. */
+function underHost<T>(host: string, read: () => T, before = process.env.ATOMAUT_HOST): T {
   try {
-    process.env.AGENT_ORG_HOST = host;
+    process.env.ATOMAUT_HOST = host;
     return read();
   } finally {
-    if (before === undefined) delete process.env.AGENT_ORG_HOST;
-    else process.env.AGENT_ORG_HOST = before;
+    if (before === undefined) delete process.env.ATOMAUT_HOST;
+    else process.env.ATOMAUT_HOST = before;
   }
 }

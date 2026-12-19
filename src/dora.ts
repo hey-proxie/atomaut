@@ -1215,13 +1215,13 @@ export function readRepository({ repository, readers = githubReaders, now, limit
 }
 
 /**
- * The host's declaration of where each repository is cloned: the `clones` map of the file `$AGENT_ORG_HOST` names. Read HERE and not through `host-config.ts`, because that module
+ * The host's declaration of where each repository is cloned: the `clones` map of the file `$ATOMAUT_HOST` names. Read HERE and not through `host-config.ts`, because that module
  * resolves the home checkout when it is LOADED and throws where nothing is declared, which would make this leaf unimportable by a test or a shell with no host. A declaration
  * that is unset or cannot be read is NAMED and reads as no clone: the `compare` read it falls back to is the answer the tool always gave.
  */
 function declaredClones(env: Record<string, string | undefined> = process.env): DeclaredClones {
-  const path = env.AGENT_ORG_HOST;
-  if (path === undefined || path === "") return { clones: {}, unreadable: "no host declaration is set (AGENT_ORG_HOST)" };
+  const path = env.ATOMAUT_HOST;
+  if (path === undefined || path === "") return { clones: {}, unreadable: "no host declaration is set (ATOMAUT_HOST)" };
   try {
     const clones = JSON.parse(readFileSync(path, "utf8")).clones;
     return { clones: clones !== null && typeof clones === "object" ? clones : {} };

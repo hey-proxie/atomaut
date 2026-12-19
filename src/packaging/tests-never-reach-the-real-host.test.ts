@@ -25,7 +25,7 @@ const scratch = mkdtempSync(join(tmpdir(), "real-host-guard-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /**
- * Prints where the three resolvers lead, to the file `HEY74_OUT` names: as the run stands, and as code that drops `AGENT_ORG_HOST` sees it (the
+ * Prints where the three resolvers lead, to the file `HEY74_OUT` names: as the run stands, and as code that drops `ATOMAUT_HOST` sees it (the
  * shell's `HOME` has an instance unit that names the sentinel).
  */
 const RESOLVER = `const { writeFileSync } = await import("node:fs");
@@ -34,9 +34,9 @@ const RESOLVER = `const { writeFileSync } = await import("node:fs");
   const { resolveHomeProject } = await import(${JSON.stringify(join(REPO, "src/project-config.ts"))});
   const { hostFilePath } = await import(${JSON.stringify(join(REPO, "src/install/paths.ts"))});
   writeFileSync(process.env.HEY74_OUT, JSON.stringify({
-    hosts: [hostConfigPath(), hostFilePath(), hostFilePath({ ...process.env, AGENT_ORG_HOST: undefined })],
+    hosts: [hostConfigPath(), hostFilePath(), hostFilePath({ ...process.env, ATOMAUT_HOST: undefined })],
     declaration: join(resolveHomeProject().settings, ".agent-org", "project.json"),
-    ticketHost: process.env.AGENT_ORG_TICKET_HOST ?? null,
+    ticketHost: process.env.ATOMAUT_TICKET_HOST ?? null,
   }));`;
 
 /** A leak past the override: it writes to the sentinel's own files, by paths handed to it. */
@@ -53,14 +53,14 @@ function liveShell(label: string) {
   const sentinel = plantSentinel(join(dir, "sentinel"));
   const machine = join(dir, "home");
   mkdirSync(join(machine, ".config", "systemd", "user"), { recursive: true });
-  writeFileSync(join(machine, ".config", "systemd", "user", "agent-org-instance.service"), `Environment="AGENT_ORG_HOST=${sentinel.host}"\n`);
+  writeFileSync(join(machine, ".config", "systemd", "user", "agent-org-instance.service"), `Environment="ATOMAUT_HOST=${sentinel.host}"\n`);
   const out = join(dir, "resolved.json");
   const env: NodeJS.ProcessEnv = {
     ...process.env, HOME: machine, TMPDIR: temp, A11Y_PRIVATE_TMP_BASE: join(dir, "base"), RSTEST_NO_AGENT: "1",
-    AGENT_ORG_HOST: sentinel.host, AGENT_ORG_TICKET_HOST: sentinel.host, AGENT_ORG_HOME: sentinel.dir,
+    ATOMAUT_HOST: sentinel.host, ATOMAUT_TICKET_HOST: sentinel.host, ATOMAUT_HOME: sentinel.dir,
     HEY74_OUT: out, HEY74_SENTINEL_HOST: sentinel.host, HEY74_SENTINEL_DECLARATION: sentinel.declaration,
   };
-  for (const name of ["A11Y_PRIVATE_TMP_RUN", "AGENT_ORG_TEST_HOST_LAID", "AGENT_ORG_TICKET", "NODE_TEST_CONTEXT"]) delete env[name];
+  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "ATOMAUT_TICKET", "NODE_TEST_CONTEXT"]) delete env[name];
   return { dir, temp, sentinel, out, env };
 }
 

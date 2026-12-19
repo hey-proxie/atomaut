@@ -187,20 +187,20 @@ test("A11-294: the starting runs are read from the queue file: a batch is one ru
   const { root, host, stateDir, entry } = queueDirectory("update-starting-");
   const queue = { max: 3, paused: false, entries: [entry("A-1", "running"), entry("A-2", "starting"), entry("A-3", "queued"), entry("A-4", "starting", "b1"), entry("A-5", "starting", "b1")] };
   const write = (extra: object) => writeFileSync(join(stateDir, "tickets", "queue.json"), JSON.stringify({ ...queue, ...extra }));
-  const env = { AGENT_ORG_HOST: host, HOME: root };
+  const env = { ATOMAUT_HOST: host, HOME: root };
   write({});
   assert.equal(readStartingRuns(env), 2, "one run and one batch's run; running and queued are not starting");
   write({ publish: { id: "p1", keys: [], prs: [], phase: "starting", queuedAt: 0 } });
   assert.equal(readStartingRuns(env), 3, "the publish run counts");
-  assert.equal(readStartingRuns({ AGENT_ORG_HOST: join(root, "none.json"), HOME: root }), null);
+  assert.equal(readStartingRuns({ ATOMAUT_HOST: join(root, "none.json"), HOME: root }), null);
 });
 
 test("the live runs are read from the queue file in the state directory the host file names, and none is null without a host file", () => {
   const { root, host, stateDir, entry } = queueDirectory("update-live-");
   writeFileSync(join(stateDir, "tickets", "queue.json"), JSON.stringify({ max: 3, paused: false,
     entries: [entry("A-1", "running"), entry("A-2", "starting"), entry("A-3", "queued"), entry("A-4", "finished"), entry("A-5", "running", "b1"), entry("A-6", "running", "b1")] }));
-  assert.equal(readLiveRuns({ AGENT_ORG_HOST: host, HOME: root }), 3, "two runs and one batch's run; queued and finished are not live");
-  assert.equal(readLiveRuns({ AGENT_ORG_HOST: join(root, "none.json"), HOME: root }), null);
+  assert.equal(readLiveRuns({ ATOMAUT_HOST: host, HOME: root }), 3, "two runs and one batch's run; queued and finished are not live");
+  assert.equal(readLiveRuns({ ATOMAUT_HOST: join(root, "none.json"), HOME: root }), null);
 });
 
 test("A11-106: update keeps what the plugins keep true, the stacking extension among it, whether `current` moved or did not, with runs live or none", () => {
@@ -382,7 +382,7 @@ function releasedTerminal() {
   rig.release("0.1.0");
   const plugin = tmpDir("update-plugin-");
   addRelease(plugin, "0.5.16-aaaa");
-  const env = { ...rig.services.env, AGENT_ORG_HOME: rig.env.AGENT_ORG_HOME };
+  const env = { ...rig.services.env, ATOMAUT_HOME: rig.env.ATOMAUT_HOME };
   rig.files.set("/opt/bin/bun", "");
   rig.files.set(join(herdrConfigDir(env, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
   const seen = { herdr: [] as string[], actions: [] as string[], manager: [] as string[], unitWrites: [] as string[] };

@@ -48,15 +48,15 @@ test("layFixtureProject's host file names the copy, which is a committed reposit
 });
 
 test("layTestHost points the environment at a fixture under the temp directory and away from the live host, and removes it", () => {
-  const env: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/live/host.json", AGENT_ORG_HOME: "/live", [TICKET_ENV.host]: "/live/host.json" };
+  const env: NodeJS.ProcessEnv = { ATOMAUT_HOST: "/live/host.json", ATOMAUT_HOME: "/live", [TICKET_ENV.host]: "/live/host.json" };
   const remove = layTestHost(env);
-  const hostFile = env.AGENT_ORG_HOST ?? "";
+  const hostFile = env.ATOMAUT_HOST ?? "";
   assert.notEqual(hostFile, "/live/host.json");
   assert.ok(existsSync(hostFile), "the variable names a host file that is there");
   assert.equal(env[TEST_HOST_LAID_ENV], hostFile);
-  assert.equal(env.AGENT_ORG_UNDER_TEST, "1");
+  assert.equal(env.ATOMAUT_UNDER_TEST, "1");
   assert.equal(TICKET_ENV.host in env, false, "the name a ticket run is given its live host by is gone");
-  const home = env.AGENT_ORG_HOME ?? "";
+  const home = env.ATOMAUT_HOME ?? "";
   assert.ok(existsSync(home) && !existsSync(join(home, "host.json")), "the home is the run's own directory, not the live one");
   remove();
   assert.equal(existsSync(hostFile) || existsSync(home), false);
@@ -68,7 +68,7 @@ test("A11-587: the run's HOME is an empty directory of its own, which goes with 
   assert.equal(env.HOME, machine, "the control: the machine's home is what the run starts with");
   const remove = layTestHost(env);
   const home = env.HOME ?? "";
-  const scratch = dirname(env.AGENT_ORG_HOME ?? "");
+  const scratch = dirname(env.ATOMAUT_HOME ?? "");
   assert.notEqual(home, machine);
   assert.ok(home.startsWith(`${scratch}${sep}`), `${home} is inside the laid scratch directory ${scratch}`);
   assert.deepEqual(readdirSync(home), [], "and it holds nothing, as CI's runner home holds no a11ign state");
@@ -130,13 +130,13 @@ test("HEY-177: an empty PLAYWRIGHT_BROWSERS_PATH stops the chain, so an npm spel
 
 test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by are taken out of the run's environment, by the laid host and by a preload that finds one laid", async () => {
   const agentRun = {
-    AGENT_ORG_TICKET: "A11-1", GH_CONFIG_DIR: "/workers/gh", AGENT_ORG_TICKET_HOST: "/live/host.json", HERDR_WORKSPACE_ID: "w1", AGENT_ORG_GH_ROLE: "workers",
+    ATOMAUT_TICKET: "A11-1", GH_CONFIG_DIR: "/workers/gh", ATOMAUT_TICKET_HOST: "/live/host.json", HERDR_WORKSPACE_ID: "w1", ATOMAUT_GH_ROLE: "workers",
   };
   const laying: NodeJS.ProcessEnv = { ...agentRun };
   assert.deepEqual(Object.keys(agentRun).filter((name) => laying[name] === undefined), [], "the control: each is set before the call");
   layTestHost(laying)();
   assert.deepEqual(Object.keys(agentRun).filter((name) => name in laying), []);
-  const laid: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ...agentRun };
+  const laid: NodeJS.ProcessEnv = { ATOMAUT_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ...agentRun };
   await preloadTestHost(laid);
   assert.deepEqual(Object.keys(agentRun).filter((name) => name in laid), []);
 });
@@ -144,8 +144,8 @@ test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by
 test("HEY-96: the laid host declares a state directory of the run's own, which is there until the host is removed", () => {
   const env: NodeJS.ProcessEnv = {};
   const remove = layTestHost(env);
-  const stateDir = stateDirOf(env.AGENT_ORG_HOST ?? "");
-  const scratch = dirname(env.AGENT_ORG_HOME ?? "");
+  const stateDir = stateDirOf(env.ATOMAUT_HOST ?? "");
+  const scratch = dirname(env.ATOMAUT_HOME ?? "");
   assert.ok(stateDir.startsWith(`${scratch}${sep}`), `${stateDir} is inside the laid scratch directory ${scratch}`);
   assert.ok(existsSync(stateDir), "the declared directory is there, so no reader finds it missing");
   assert.notEqual(stateDir, join(homedir(), ".cache", "a11ign"), "it is not the live directory, though the temp directory itself may sit under it");
@@ -174,22 +174,22 @@ test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's 
   const reader = `process.stdout.write((await import(${vocabulary})).REVIEWER_STATE_DIR);`;
   const ownHost = hostFileWithoutStateDir();
   const reviewerStateWith = (env: NodeJS.ProcessEnv): string => {
-    const run = spawnSync(process.execPath, ["--input-type=module", "-e", reader], { env: { ...process.env, ...env, AGENT_ORG_HOST: ownHost }, encoding: "utf8" });
+    const run = spawnSync(process.execPath, ["--input-type=module", "-e", reader], { env: { ...process.env, ...env, ATOMAUT_HOST: ownHost }, encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
     return run.stdout;
   };
   const madeUp = tmpDir("test-host-made-up-home-");
-  assert.equal(reviewerStateWith({}), stateDirOf(process.env.AGENT_ORG_HOST ?? ""));
+  assert.equal(reviewerStateWith({}), stateDirOf(process.env.ATOMAUT_HOST ?? ""));
   assert.equal(reviewerStateWith({ HOME: madeUp }), join(madeUp, ".cache", "a11ign"));
 });
 
-test("code that drops AGENT_ORG_HOST finds the laid host, not the one the machine's instance service names", () => {
+test("code that drops ATOMAUT_HOST finds the laid host, not the one the machine's instance service names", () => {
   const machine = tmpDir("test-host-unit-");
-  write(join(machine, ".config", "systemd", "user", "agent-org-instance.service"), "[Service]\nEnvironment=\"AGENT_ORG_HOST=/live/host.json\"\n");
+  write(join(machine, ".config", "systemd", "user", "agent-org-instance.service"), "[Service]\nEnvironment=\"ATOMAUT_HOST=/live/host.json\"\n");
   assert.equal(hostFilePath({}, machine), "/live/host.json", "the premise: with no variable, the unit names the live file");
   const env: NodeJS.ProcessEnv = {};
   const remove = layTestHost(env);
-  assert.equal(hostFilePath({ ...env, AGENT_ORG_HOST: undefined }, machine), env.AGENT_ORG_HOST);
+  assert.equal(hostFilePath({ ...env, ATOMAUT_HOST: undefined }, machine), env.ATOMAUT_HOST);
   remove();
 });
 
@@ -214,9 +214,9 @@ test("the fixture's commit starts no detached `git maintenance`, which would wri
 });
 
 test("a preload that finds the laid host named lays nothing, and still drops the ticket run's host", async () => {
-  const env: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", AGENT_ORG_TICKET_HOST: "/live/host.json" };
+  const env: NodeJS.ProcessEnv = { ATOMAUT_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ATOMAUT_TICKET_HOST: "/live/host.json" };
   await preloadTestHost(env);
-  assert.deepEqual(env, { AGENT_ORG_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json" });
+  assert.deepEqual(env, { ATOMAUT_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json" });
 });
 
 test("the sentinel watches the settings folder's project.json when a project names one, and the checkout's when it does not", async () => {
@@ -226,7 +226,7 @@ test("the sentinel watches the settings folder's project.json when a project nam
   const inCheckout = join(dir, "only-checkout");
   for (const root of [settings, checkout, inCheckout]) write(declarationIn(root), "{}");
   const host = hostNaming(dir, [{ id: "a", checkout, settings }, { id: "b", checkout: inCheckout }]);
-  const changed = await watchLiveHost({ AGENT_ORG_HOST: host }, dir);
+  const changed = await watchLiveHost({ ATOMAUT_HOST: host }, dir);
   assert.deepEqual(changed(), [], "nothing written, nothing named");
   write(declarationIn(checkout), "{\"not\":\"watched\"}");
   assert.deepEqual(changed(), [], "a project with `settings` is not read from its checkout");
@@ -245,7 +245,7 @@ test("the sentinel names a changed host file, a declaration that appears, one th
   mkdirSync(dirname(declarationIn(linked)), { recursive: true });
   symlinkSync(target, declarationIn(linked));
   const host = hostNaming(dir, [appears, goes, linked].map((checkout) => ({ checkout })));
-  const changed = await watchLiveHost({ AGENT_ORG_HOST: host }, dir);
+  const changed = await watchLiveHost({ ATOMAUT_HOST: host }, dir);
   write(declarationIn(appears), "{}");
   rmSync(declarationIn(goes));
   writeFileSync(target, "{\"rewritten\":true}");
@@ -256,17 +256,17 @@ test("the sentinel names a changed host file, a declaration that appears, one th
 test("a host file that cannot be read as one names no declaration to watch", async () => {
   const dir = tmpDir("test-host-unreadable-");
   const host = write(join(dir, "host.json"), "not json");
-  const changed = await watchLiveHost({ AGENT_ORG_HOST: host }, dir);
+  const changed = await watchLiveHost({ ATOMAUT_HOST: host }, dir);
   write(declarationIn(dir), "{}");
   assert.deepEqual(changed(), []);
 });
 
-test("the sentinel follows the ticket run's host, and the tool's fallback when AGENT_ORG_HOST is unset, but never the host a run laid", async () => {
+test("the sentinel follows the ticket run's host, and the tool's fallback when ATOMAUT_HOST is unset, but never the host a run laid", async () => {
   const dir = tmpDir("test-host-sources-");
   const ticket = hostNaming(join(dir, "ticket"), []);
   const fallback = hostNaming(join(dir, "home", ".agent-org"), []);
   const laid = hostNaming(join(dir, "laid"), []);
-  const ofTicket = await watchLiveHost({ AGENT_ORG_HOST: laid, [TEST_HOST_LAID_ENV]: laid, AGENT_ORG_TICKET_HOST: ticket }, dir);
+  const ofTicket = await watchLiveHost({ ATOMAUT_HOST: laid, [TEST_HOST_LAID_ENV]: laid, ATOMAUT_TICKET_HOST: ticket }, dir);
   const ofFallback = await watchLiveHost({}, join(dir, "home"));
   for (const host of [ticket, fallback, laid]) writeFileSync(host, "{}");
   assert.deepEqual(ofTicket(), [ticket]);

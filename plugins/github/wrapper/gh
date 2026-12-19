@@ -63,10 +63,10 @@ fi
 #
 # A TICKET-MODE WORKER IS NOT HELD TO IT (A11-75). `pr:open` reads its row from a GitHub issue and its owner from the gate's claim, and a ticket's
 # row is in the tracker with no gate, so a ticket worker sent to `pr:open` could open no pull request at all. The ticket pool starts every worker
-# with `AGENT_ORG_TICKET` set to its run, and that worker's own PreToolUse hook (`src/ticket-mode/hook.ts`) already decides which `gh pr create`
+# with `ATOMAUT_TICKET` set to its run, and that worker's own PreToolUse hook (`src/ticket-mode/hook.ts`) already decides which `gh pr create`
 # it may run (draft or ready, by `tickets.drafts`), so the wrapper leaves the create to it. The atomic reviewer checks the Acceptance, the
 # changeset and the Region on the pull request either way.
-if [ "$1 $2" = "pr create" ] && [ -z "${A11Y_PR_OPEN:-}" ] && [ -z "${AGENT_ORG_TICKET:-}" ]; then
+if [ "$1 $2" = "pr create" ] && [ -z "${A11Y_PR_OPEN:-}" ] && [ -z "${ATOMAUT_TICKET:-}" ]; then
   echo "gh: refusing 'gh pr create': a pull request is opened with 'pnpm run pr:open', which labels it with your session and checks its Acceptance and Closes lines, and a raw create does neither." >&2
   exit 1
 fi
@@ -599,20 +599,20 @@ read_cache_store() { # the stdout copy, the generation read BEFORE the call ran
 #
 #   - THE DEFAULT IS TODAY'S BEHAVIOUR, BYTE FOR BYTE. `@@appRoles@@` renders empty on a host that declares no app, and this block then
 #     does nothing: no token file is read, no process is started. `A11Y_APP_ROLES` overrides it, as `A11Y_GH_REAL` overrides the exec.
-#   - THE ROLE is read off the same facts the routing above used: `AGENT_ORG_GH_ROLE` when a caller declares one (a unit may), else
+#   - THE ROLE is read off the same facts the routing above used: `ATOMAUT_GH_ROLE` when a caller declares one (a unit may), else
 #     no workspace id (a unit or script outside any agent workspace: the gate, the tick, `host:*`) is `scheduler`, the leads config
 #     is `managers`, anything else is `workers`. (#817) A role is named ONLY for a config that is the role's own, `$WORKERS_DIR/gh` or
 #     `$LEADS_DIR/gh` (a call with `GH_CONFIG_DIR` unset was given one of the two above): any other explicit `GH_CONFIG_DIR`, the
 #     reviewer's `a11ign-bot` or a unit's own, has NO app role and goes out as that config's account, as rule 1 says. Without it the
 #     reviewer was handed the workers App's token, was the author of the PR it reviewed, and GitHub refused the approval.
-#     THE REVIEWER IS AN APP ROLE ONLY BY NAME (a11ign/a11ign#5044): `AGENT_ORG_GH_ROLE=reviewer`, which `reviewerEnvironment` (`wake.ts`) sets,
+#     THE REVIEWER IS AN APP ROLE ONLY BY NAME (a11ign/a11ign#5044): `ATOMAUT_GH_ROLE=reviewer`, which `reviewerEnvironment` (`wake.ts`) sets,
 #     is the one way in, and its config directory still names no role. Declared `github-apps`, the call goes out on the reviewer App's token;
 #     declared nothing (the default), `reviewer` is not in `@@appRoles@@` and the call is the config's account, exactly as before.
 #   - AN EXPLICIT `GH_TOKEN` OR `GITHUB_TOKEN` WINS, as an explicit `GH_CONFIG_DIR` does: a runner or a person who named a credential is not re-routed.
 #   - THE TOKEN is read from the cache file `atomaut`'s minter writes (`<expiry epoch> <token>`), in shell and with no process, while it has
 #     more than 5 minutes left; only a stale one starts `app-token.ts`, once an hour per role.
 #   - A MINT THAT FAILS FALLS BACK TO TODAY'S ACCOUNT, and the call goes through as it always did, EXCEPT FOR THE REVIEWER, WHEN ITS SWITCH IS ON
-#     (`AGENT_ORG_REVIEWER_REFUSAL=1`, agent-org#1399, which ships OFF): its call is REFUSED (agent-org#1347), non-zero, nothing sent, the reason on
+#     (`ATOMAUT_REVIEWER_REFUSAL=1`, agent-org#1399, which ships OFF): its call is REFUSED (agent-org#1347), non-zero, nothing sent, the reason on
 #     stderr, because a reviewer's approval sent as the account counts as the account's on `main`. Nothing widens that refusal to another role without
 #     a ruling. A failed mint is recorded as ONE ledger line with
 #     resource `incident`, status 1, the command `app-token <role>` and the minter's first stderr line and exit status in the caller field (`gh-ledger.ts`
@@ -627,7 +627,7 @@ read_cache_store() { # the stdout copy, the generation read BEFORE the call ran
 #     charged to a name it did not spend.
 app_account=
 app_role() {
-  case "${AGENT_ORG_GH_ROLE:-}" in scheduler|workers|managers|reviewer) printf %s "$AGENT_ORG_GH_ROLE"; return 0 ;; esac
+  case "${ATOMAUT_GH_ROLE:-}" in scheduler|workers|managers|reviewer) printf %s "$ATOMAUT_GH_ROLE"; return 0 ;; esac
   # A config of its own (the reviewer's `a11ign-bot`, a unit's) names no role: printing none sends the call out as that account.
   case "$GH_CONFIG_DIR" in "$WORKERS_DIR/gh"|"$LEADS_DIR/gh") ;; *) return 0 ;; esac
   if [ -z "${HERDR_WORKSPACE_ID:-}" ]; then printf scheduler
@@ -706,9 +706,9 @@ app_token() {
 }
 
 # THE REVIEWER'S REFUSAL IS BEHIND A SWITCH THAT SHIPS OFF (agent-org#1399). Until the reviewer's token cache is writable in its sandbox (agent-org#1342),
-# every mint fails there, and a refusal stops every review; the fallback is the account the call went out as before #1347. `AGENT_ORG_REVIEWER_REFUSAL=1`,
+# every mint fails there, and a refusal stops every review; the fallback is the account the call went out as before #1347. `ATOMAUT_REVIEWER_REFUSAL=1`,
 # in the reviewer instance's environment, turns the refusal on; any other value, or none, is the fallback. The incident line says which one happened.
-reviewer_refusal_on() { [ "${AGENT_ORG_REVIEWER_REFUSAL:-}" = 1 ]; }
+reviewer_refusal_on() { [ "${ATOMAUT_REVIEWER_REFUSAL:-}" = 1 ]; }
 
 # `$1` the reviewer, whose App's token could not be minted (agent-org#1347): with the switch on, the call is REFUSED, never sent as the account, because the
 # account's approval counts as the human's on `main`. The reason goes to stderr, where the caller reads it, and `app_token` has already written the ledger line.

@@ -1,14 +1,14 @@
 // @ts-check
 // module: where an install made by `install.sh` keeps its files -- the tool's checkout, the host file and the services' logs
 //
-// ONE HOME, `~/.agent-org`, or `$AGENT_ORG_HOME` when it is set. `install.sh` clones the tool into `<home>/agent-org` and writes a launcher that exports
-// `AGENT_ORG_HOME`, so every command it runs agrees with the installer on where the home is. The host file is `$AGENT_ORG_HOST` when that is set,
+// ONE HOME, `~/.agent-org`, or `$ATOMAUT_HOME` when it is set. `install.sh` clones the tool into `<home>/agent-org` and writes a launcher that exports
+// `ATOMAUT_HOME`, so every command it runs agrees with the installer on where the home is. The host file is `$ATOMAUT_HOST` when that is set,
 // because every other reader of the host file names it that way, and `<home>/host.json` otherwise.
 //
-// A SHELL WITH NO `AGENT_ORG_HOST` STILL FINDS THE HOST FILE ONBOARD WROTE (A11-68). `ssh <machine> atomaut ticket:remote-info`
+// A SHELL WITH NO `ATOMAUT_HOST` STILL FINDS THE HOST FILE ONBOARD WROTE (A11-68). `ssh <machine> atomaut ticket:remote-info`
 // runs in a non-interactive shell, which reads no profile, so a machine whose host file is not `<home>/host.json` answered "cannot be read" while
 // its instance service, which names the file in its unit, ran fine (measured on the agents host, 2026-10-17). So the host file is, in order:
-// `$AGENT_ORG_HOST`; the path in `<home>/host-file`, which onboard writes; the `AGENT_ORG_HOST` the instance service's unit carries, which
+// `$ATOMAUT_HOST`; the path in `<home>/host-file`, which onboard writes; the `ATOMAUT_HOST` the instance service's unit carries, which
 // `atomaut start` wrote from the shell that started it; and `<home>/host.json`. A pointer or unit that cannot be read, or that names a relative
 // path, is passed over, never guessed from.
 //
@@ -24,12 +24,12 @@ export type Env = Readonly<Record<string, string | undefined>>;
 /** The checkout this module runs from: `update` moves it, and the services run its `src/bin.ts`. */
 export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 
-/** The file onboard writes the host file's path into, so a shell with no `AGENT_ORG_HOST` finds the same one. */
+/** The file onboard writes the host file's path into, so a shell with no `ATOMAUT_HOST` finds the same one. */
 export const hostPointerPath = (env: Env = process.env, home: string = homedir()) => join(agentOrgHome(env, home), "host-file");
 
-/** `$AGENT_ORG_HOME` when it is an absolute path, `~/.agent-org` otherwise. */
+/** `$ATOMAUT_HOME` when it is an absolute path, `~/.agent-org` otherwise. */
 export function agentOrgHome(env: Env = process.env, home: string = homedir()): string {
-  const named = env.AGENT_ORG_HOME;
+  const named = env.ATOMAUT_HOME;
   return named !== undefined && isAbsolute(named) ? named : join(home, ".agent-org");
 }
 
@@ -52,11 +52,11 @@ export const instanceUnitPaths = (home: string) => [
 const unescapeXml = (text: string) => text.replace(/&quot;/g, "\"").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 /**
- * The host file: `$AGENT_ORG_HOST` when set; else the path onboard recorded in `<home>/host-file`; else the `AGENT_ORG_HOST` of the instance
+ * The host file: `$ATOMAUT_HOST` when set; else the path onboard recorded in `<home>/host-file`; else the `ATOMAUT_HOST` of the instance
  * service's unit; else `<home>/host.json`. A recorded path that is not absolute is passed over.
  */
 export function hostFilePath(env: Env = process.env, home: string = homedir(), read: ReadOrNull = readOrNull): string {
-  const named = env.AGENT_ORG_HOST;
+  const named = env.ATOMAUT_HOST;
   if (named !== undefined && named !== "") return named;
   const recorded = read(hostPointerPath(env, home))?.trim();
   if (recorded && isAbsolute(recorded)) return recorded;
@@ -72,11 +72,11 @@ function unitHostFileAt(unit: string, read: ReadOrNull): string | null {
   return text === null ? null : unitHostFile(text);
 }
 
-/** The `AGENT_ORG_HOST` a unit `service.ts` wrote carries, or null. It reads both spellings: systemd's quoted `Environment=` and a plist's key. */
+/** The `ATOMAUT_HOST` a unit `service.ts` wrote carries, or null. It reads both spellings: systemd's quoted `Environment=` and a plist's key. */
 export function unitHostFile(text: string): string | null {
-  const systemd = /^Environment="AGENT_ORG_HOST=((?:[^"\\]|\\.)*)"$/m.exec(text);
+  const systemd = /^Environment="ATOMAUT_HOST=((?:[^"\\]|\\.)*)"$/m.exec(text);
   if (systemd) return systemd[1].replace(/\\(.)/g, "$1").replace(/%%/g, "%").replace(/\$\$/g, "$");
-  const launchd = /<key>AGENT_ORG_HOST<\/key>\s*<string>([^<]*)<\/string>/.exec(text);
+  const launchd = /<key>ATOMAUT_HOST<\/key>\s*<string>([^<]*)<\/string>/.exec(text);
   return launchd ? unescapeXml(launchd[1]) : null;
 }
 

@@ -60,7 +60,7 @@ export const MAX_HOLD_MS = 3_600_000;
 export const END_GRACE_MS = 30_000;
 export { SLOT_ENV, WAITS_LOG };
 /** Names the directory holding the slots, for a test or an operator; by default a directory under `/tmp` (see {@link slotDirectory}). */
-export const SLOT_DIR_ENV = "AGENT_ORG_SUITE_SLOT_DIR";
+export const SLOT_DIR_ENV = "ATOMAUT_SUITE_SLOT_DIR";
 /**
  * The one place every caller on the host can write, which is why the slots live there: a reviewer's `codex sandbox` with `writable_roots = ["/tmp"]` has a read-only home, so slots under
  * `~/.cache` refused it (`Read-only file system`, a11ign/a11ign#3935, found on #3932). A LITERAL `/tmp`, never `os.tmpdir()`: that honours `TMPDIR`, and a caller that points `TMPDIR` at a private

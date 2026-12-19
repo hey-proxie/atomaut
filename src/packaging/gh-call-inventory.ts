@@ -31,7 +31,7 @@
 //
 // WHICH TREE IS SCANNED: this repository's own. The gate lays the tool under a project and then rsyncs the project's helpers INTO `src/packaging/`
 // (`ci.yml`, `--ignore-existing`), so a walk of the laid-out copy counts files that are not this repository's and the committed file would differ
-// between a checkout and the gate. `AGENT_ORG_TOOL_REPO` names the checkout the copy came from (`mjs-ratchet.test.ts` judges it for the same reason),
+// between a checkout and the gate. `ATOMAUT_TOOL_REPO` names the checkout the copy came from (`mjs-ratchet.test.ts` judges it for the same reason),
 // and `judgedRoot` is that tree where it is set. It is NOT a list of names to skip: the helpers' set moves with the pinned layer.
 //
 // THE DETECTOR THAT FILES A ROW WHEN A NEW DIRECT CALL APPEARS OUTSIDE THE ADAPTER IS NOT HERE: "outside the adapter" needs the adapter (D1b).
@@ -135,7 +135,7 @@ const CLOSES_FIELD = "CLOSES_FIELD";
 /** A file makes `gh` calls when a spawn site names `gh`, or when it holds a shape: a runner injected from another file does the spawning there. */
 const makesGhCalls = (entry: FileEntry): boolean => entry.spawns > 0 || Object.keys(entry.calls).length > 0;
 
-/** Writes the (ignored, uncommitted) file from the tree this file sits in: a developer's action, in a checkout, so `AGENT_ORG_TOOL_REPO` is not read. */
+/** Writes the (ignored, uncommitted) file from the tree this file sits in: a developer's action, in a checkout, so `ATOMAUT_TOOL_REPO` is not read. */
 function main(): void {
   const inventory = buildInventory(REPO_ROOT);
   writeFileSync(join(REPO_ROOT, INVENTORY_PATH), render(inventory));

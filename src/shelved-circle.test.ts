@@ -27,7 +27,7 @@ execFileSync("git", ["init", "-q", PROJECT], { env: sandboxGitEnv() });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 // A RECORDING `gh`: first on PATH, it logs every call and fails it, so a call the tick makes is COUNTED whatever seam it goes through.
 const GH_LOG = join(SCRATCH, "gh-calls.log");
 mkdirSync(join(SCRATCH, "fakebin"));

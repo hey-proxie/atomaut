@@ -56,10 +56,10 @@ test("a board made without health does not serve the route, as an instance from 
   assert.deepEqual(await boardWith().api("GET", "/api/health", {}), [404, { error: "no route GET /api/health" }]);
 });
 
-test("an interval override is a whole number of ms above 0 in AGENT_ORG_<name>, and anything else keeps the constant", () => {
-  assert.equal(intervalMs({ AGENT_ORG_TICK_MS: "1500" }, "TICK_MS", 30_000), 1_500);
-  for (const bad of [undefined, "", "0", "-5", "1.5", "soon"]) assert.equal(intervalMs({ AGENT_ORG_TICK_MS: bad }, "TICK_MS", 30_000), 30_000, String(bad));
-  assert.equal(intervalMs({ AGENT_ORG_TRACKER_MS: "900" }, "TICK_MS", 30_000), 30_000, "each override names its own interval");
+test("an interval override is a whole number of ms above 0 in ATOMAUT_<name>, and anything else keeps the constant", () => {
+  assert.equal(intervalMs({ ATOMAUT_TICK_MS: "1500" }, "TICK_MS", 30_000), 1_500);
+  for (const bad of [undefined, "", "0", "-5", "1.5", "soon"]) assert.equal(intervalMs({ ATOMAUT_TICK_MS: bad }, "TICK_MS", 30_000), 30_000, String(bad));
+  assert.equal(intervalMs({ ATOMAUT_TRACKER_MS: "900" }, "TICK_MS", 30_000), 30_000, "each override names its own interval");
 });
 
 test("the request thread's health is both loops, how old the board thread's snapshot is, the board thread's spawns, and the request thread's own count", () => {

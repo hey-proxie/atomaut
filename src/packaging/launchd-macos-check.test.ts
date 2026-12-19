@@ -152,7 +152,7 @@ test("HEY-21: the check starts from an empty host file and a home of its own, so
   runLaunchdCheck(mac.deps);
   assert.equal(mac.files.get(HOST_FILE), "{}\n");
   assert.equal(mac.startEnvs.length, 3);
-  for (const env of mac.startEnvs) assert.deepEqual(env, { AGENT_ORG_HOST: HOST_FILE, AGENT_ORG_HOME: `${TEMP}/agent-org-home` });
+  for (const env of mac.startEnvs) assert.deepEqual(env, { ATOMAUT_HOST: HOST_FILE, ATOMAUT_HOME: `${TEMP}/agent-org-home` });
 });
 
 test("HEY-21: a label an earlier run left loaded is booted out first, so the first registration is a first registration", () => {

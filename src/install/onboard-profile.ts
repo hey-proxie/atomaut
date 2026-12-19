@@ -2,7 +2,7 @@
 //
 // A PROFILE IS A SAVED ANSWER FILE (A11-143 Decision 2). It is plain JSON with NO SECRET in it: the Linear key and the reviewer App's key are asked for, or
 // read from where the OS keeps them. It is copyable to another machine, and it is never shipped in this repository: no company's or machine's profile
-// appears here, and the tests use invented names. `--profile <name>` names `<AGENT_ORG_HOME>/profiles/<name>.json`; a value with a `/` is a path.
+// appears here, and the tests use invented names. `--profile <name>` names `<ATOMAUT_HOME>/profiles/<name>.json`; a value with a `/` is a path.
 //
 // Each block of the profile names its provider, as `tickets.providers` does (A11-144), and carries that provider's settings beside it, so onboard copies
 // the block into the host file and the host reader checks it there. What onboard adds is what the profile cannot hold: the key's place, the App's key file.
@@ -53,7 +53,7 @@ const REPO_NAME = /^[A-Za-z0-9._-]+$/;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The profile's path: `<AGENT_ORG_HOME>/profiles/<name>.json` for a name, the path itself for one with a `/` (`~` expanded). */
+/** The profile's path: `<ATOMAUT_HOME>/profiles/<name>.json` for a name, the path itself for one with a `/` (`~` expanded). */
 export function profilePathOf(profile: string, env: Env, home: string): string {
   if (!profile.includes("/")) {
     if (!PROFILE_NAME.test(profile)) throw new ProfileRefusal(`--profile ${profile}: a profile's name is letters, digits, \`.\`, \`_\` and \`-\`, or a path with a \`/\` in it`);

@@ -409,7 +409,7 @@ export const WORKERS_GH_CONFIG_DIR = "/home/agent/workers/gh";
  * The environment a spawned workspace's shell starts with. An `override` wins, key by key, because a caller
  * that names its own account has decided something this default has no business second-guessing.
  *
- * `AGENT_ORG_HOST` IS THE FILE THE GATE ITSELF RESOLVED ({@link hostConfigPath}), WHETHER OR NOT THE GATE'S OWN ENVIRONMENT HAD IT
+ * `ATOMAUT_HOST` IS THE FILE THE GATE ITSELF RESOLVED ({@link hostConfigPath}), WHETHER OR NOT THE GATE'S OWN ENVIRONMENT HAD IT
  * (#850, chairman a11ign#4957 cause 1). A pane did not inherit it, so in a worktree with no `.agent-org/project.json` of its own
  * (an atomaut one) `pr:open`, `worker:state` and the tests refused and twelve workers sat idle for up to ten hours.
  */

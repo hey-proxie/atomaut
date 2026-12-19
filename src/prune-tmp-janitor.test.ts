@@ -52,7 +52,7 @@ const HOST = (() => {
   return host;
 })();
 // The tool's modules resolve their project when IMPORTED, so the host is named BEFORE they are, and only when the caller named none.
-if (!process.env.AGENT_ORG_HOST) process.env.AGENT_ORG_HOST = HOST;
+if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const {
   DOOMED_PREFIX, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS,
   agedFamilyOf, agedPaths, classifyEntry, cliFamilies, doomedPaths, familyOf, newestMtimeMs, processStrings, fixturePaths, formatDryRunReport, formatAppliedReport, pruneTmp: pruneTmpWithClaims, RemovalBudget, removeFromLeaves,
@@ -294,7 +294,7 @@ test("#3868: the CLI prints the count on its first line", () => {
   const root = fresh("cli-count");
   fixture(root, "watch-cli-cnt1", { hoursOld: 6 });
   mkdirSync(join(root, "other"));
-  const env = { ...process.env, AGENT_ORG_HOST: HOST };
+  const env = { ...process.env, ATOMAUT_HOST: HOST };
   const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env });
   assert.equal(listed.status, 0, listed.stderr);
   assert.equal(listed.stdout.split("\n")[0], "tmp-entries: 2");
@@ -387,7 +387,7 @@ test("#3849: --fixtures-only walks neither the review nor the scratchpad family"
 test("#3849: the CLI over a fixture root, dry by default and removing under --apply", () => {
   const root = fresh("cli");
   const dir = fixture(root, "watch-cli-cli1", { hoursOld: 6 });
-  const env = { ...process.env, AGENT_ORG_HOST: HOST };
+  const env = { ...process.env, ATOMAUT_HOST: HOST };
   const listed = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--fixtures-only"], { encoding: "utf8", env });
   assert.equal(listed.status, 0, listed.stderr);
   assert.match(listed.stdout, /WOULD REMOVE 1 of 1/);
@@ -615,7 +615,7 @@ test("A11-348: --timer is the fixtures, the unfinished trees and the aged entrie
   const review = fixture(root, "rv-2049-leftover", { hoursOld: 99 });
   const old = leftover(root, "agr.log", { hoursOld: 99 });
   const timer = (...flags: string[]) => {
-    const result = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--timer", ...flags], { encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: HOST } });
+    const result = spawnSync(process.execPath, [CLI, `--tmp=${root}`, "--timer", ...flags], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: HOST } });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };
@@ -658,7 +658,7 @@ test("#3849: installed as the tool, the janitor runs prune-tmp.ts from the tool,
   assert.match(rendered, /^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/prune-tmp\.ts --apply --timer$/m, "POSITIVE CONTROL: the shipped form is the one the tool form rewrites");
   const installed = toolForm("tmp-prune.service.in", rendered, { tool: "/tool", checkout: "/project", beforeTicks: [] });
   assert.match(installed, /^WorkingDirectory=\/tool$/m);
-  assert.match(installed, /^Environment=AGENT_ORG_HOST=\/project\/\.agent-org\/host\.json$/m);
+  assert.match(installed, /^Environment=ATOMAUT_HOST=\/project\/\.agent-org\/host\.json$/m);
   assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/prune-tmp\.ts --apply --timer$/m);
   assert.match(installed, /^Nice=19$/m);
 });

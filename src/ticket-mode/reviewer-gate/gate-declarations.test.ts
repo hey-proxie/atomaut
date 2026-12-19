@@ -37,7 +37,7 @@ function refusalOf(spoil: (checkout: string) => void, { host = primaryHost, tick
   spoil(checkout);
   const hostPath = join(root, "host.json");
   writeFileSync(hostPath, JSON.stringify(host(root, checkout)));
-  const env = { PATH: process.env.PATH, HOME: root, AGENT_ORG_HOST: hostPath, ...(ticket === undefined ? {} : { AGENT_ORG_TICKET: ticket }) };
+  const env = { PATH: process.env.PATH, HOME: root, ATOMAUT_HOST: hostPath, ...(ticket === undefined ? {} : { ATOMAUT_TICKET: ticket }) };
   const child = spawnSync(process.execPath, ["--input-type=module", "-e", LOAD], { env, cwd: root, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
   assert.equal(child.status, 0, child.stderr);
   return child.stdout.trim();

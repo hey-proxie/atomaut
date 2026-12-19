@@ -343,7 +343,7 @@ const receiverFixture = (staged: { root: string; calls: string[][]; upkeep: (ove
   symlinkSync("versions/v0.392.8", join(agentOrgHome, "tool", "current"));
   const stale = join(staged.root, "stale-checkout");
   mkdirSync(stale);
-  const place = { host: { ...hostWith(), home: join(staged.root, "home"), tool: stale } as never, env: { ...process.env, AGENT_ORG_HOME: agentOrgHome } };
+  const place = { host: { ...hostWith(), home: join(staged.root, "home"), tool: stale } as never, env: { ...process.env, ATOMAUT_HOME: agentOrgHome } };
   const processIn = (cwd: string): number => {
     const child = spawn("sleep", ["300"], { cwd, stdio: "ignore" });
     children.push(child);

@@ -9,9 +9,9 @@
  */
 
 /** The run's state directory, set by the runner. */
-export const TEST_STATE_DIR_ENV = "AGENT_ORG_TEST_STATE_DIR";
+export const TEST_STATE_DIR_ENV = "ATOMAUT_TEST_STATE_DIR";
 /** The `HOME` the run laid for itself (`test-host.ts`, A11-587). A host a test writes with no `stateDir` resolves to the run's state directory while `HOME` is this one. */
-export const TEST_RUN_HOME_ENV = "AGENT_ORG_TEST_RUN_HOME";
+export const TEST_RUN_HOME_ENV = "ATOMAUT_TEST_RUN_HOME";
 
 /** The state directory of the test run `env` belongs to, when `home` is the run's own or `HOME` is unset. Undefined outside a test run and for any other home. */
 export function testRunStateDir(home: string | undefined, env: Record<string, string | undefined>): string | undefined {

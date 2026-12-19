@@ -17,7 +17,7 @@
  │ #!/bin/sh
  │ cd "$R/\$1" || exit 1
  │ shift
- │ exec env -u AGENT_ORG_HOST -u AGENT_ORG_TICKET -u AGENT_ORG_TICKET_HOST -u AGENT_ORG_HOME -u GH_CONFIG_DIR -u
+ │ exec env -u ATOMAUT_HOST -u ATOMAUT_TICKET -u ATOMAUT_TICKET_HOST -u ATOMAUT_HOME -u GH_CONFIG_DIR -u
  │  CLAUDE_CODE_MESSAGING_TOKEN -u CLAUDE_CONFIG_DIR -u HERDR_WORKSPACE_ID -u HERDR_PANE_ID -u HERDR_SOCKET_PATH -u
  │  HERDR_SESSION -u HERDR_ENV \
  │   HOME="$R/fakehome" TMPDIR="$R/tmp" PATH="$R/stubs:\$PATH" nice -n 15 ls -l -a /dev/null --color=never

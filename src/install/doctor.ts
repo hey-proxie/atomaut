@@ -495,7 +495,7 @@ async function cloneKeyChecks(settings: TicketSettings | null, deps: DoctorDeps)
 async function repositoryCloneChecks(settings: TicketSettings | null, deps: DoctorDeps): Promise<Check[]> {
   if (settings === null) return [];
   const read = await declaredOrWhy(deps);
-  if ("why" in read) return [failed("repository clones", `the project's repositories cannot be read (${read.why})`, "fix project.json, or set AGENT_ORG_HOST to the host file of the project")];
+  if ("why" in read) return [failed("repository clones", `the project's repositories cannot be read (${read.why})`, "fix project.json, or set ATOMAUT_HOST to the host file of the project")];
   const { code } = read;
   return code.filter(({ key }) => key !== "").map((declared) => cloneCheckOf(declared, code, settings.clones, deps.repairs));
 }

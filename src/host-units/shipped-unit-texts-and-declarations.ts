@@ -31,7 +31,7 @@ export const shippedScriptDir = (dir: string, name: string): string => (dir === 
 /**
  * The checkout every shipped unit names as its `WorkingDirectory`, so an `ExecStart` path resolves. It is the PROJECT's (`HOME_CHECKOUT`), not
  * the tool's: the units, the `package.json` scripts and the git history it reads all live there, and they are where the tool is installed
- * beside the project it serves only when `$AGENT_ORG_HOST` says so (#2879).
+ * beside the project it serves only when `$ATOMAUT_HOST` says so (#2879).
  */
 export const REPO_ROOT = HOME_CHECKOUT;
 // The tool's own `src/`, where `commands.ts`'s programs live: known from where this module runs, never from the project's layout.
@@ -134,7 +134,7 @@ export type UnitsDeclaration = import("../host-config.ts").UnitsDeclaration;
 export type EventsDeclaration = import("../host-config.ts").EventsDeclaration;
 
 /**
- * `declaredKeys` stands in for the project's top-level keys, which decide `OPTIONAL_UNITS`; a fixture directory declares none. `projectUnitsDir` is the project's own units: the real one when `shippedDir` is left to default, and NONE when a test hands its own `shippedDir`, so a fixture directory is never silently joined by a11ign's eight units. `host` and `units` stand in for the two declarations a template is rendered from. `env` is where `@@tool@@` looks for the installed tool (`AGENT_ORG_HOME`): the process's own when left out.
+ * `declaredKeys` stands in for the project's top-level keys, which decide `OPTIONAL_UNITS`; a fixture directory declares none. `projectUnitsDir` is the project's own units: the real one when `shippedDir` is left to default, and NONE when a test hands its own `shippedDir`, so a fixture directory is never silently joined by a11ign's eight units. `host` and `units` stand in for the two declarations a template is rendered from. `env` is where `@@tool@@` looks for the installed tool (`ATOMAUT_HOME`): the process's own when left out.
  */
 export type ShippedDeps = { shippedDir?: string, projectUnitsDir?: string | null, readDir?: typeof readdirSync, read?: typeof readFileSync, host?: HostConfig, units?: UnitsDeclaration, declaredKeys?: ReadonlySet<string>, projectRoot?: string, env?: NodeJS.ProcessEnv };
 
@@ -164,7 +164,7 @@ const WORK_TICK_TEMPLATE = "work-tick.service.in";
 export const TOOL_UPDATE_EXEC = "%h/.local/bin/node --import=./src/lib/crash-exit.ts src/update-tool.ts";
 
 /** The variable a tool run from its own checkout reads to find the host's declaration, and from it the project (`project-config.ts`'s `HOST_ENV`). */
-export const HOST_ENV = "AGENT_ORG_HOST";
+export const HOST_ENV = "ATOMAUT_HOST";
 
 /**
  * THE REPOSITORY EVERY AMBIENT `gh` CALL ASKS ABOUT, stated by the unit because the tool no longer runs inside the project (#2974, measured
@@ -180,7 +180,7 @@ const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
  * THE OTHER SHIPPED SERVICES' TOOL FORM (#2974: cut-over 3 of 6, "every unit the tool ships names the `agent-org` checkout and no
  * `packages/agent-org` path"): template -> the anchored lines that change. Each is a one-line pattern that must match exactly once, and
  * `$CHECKOUT` stands for the primary project's checkout in the replacement, because `prune-worktrees.ts` takes the repository it
- * prunes as an argument (its cwd is now the tool's, not the project's) and the board dispatcher reads `$AGENT_ORG_PROJECT`.
+ * prunes as an argument (its cwd is now the tool's, not the project's) and the board dispatcher reads `$ATOMAUT_PROJECT`.
  * `WorkingDirectory` is handled for all of them, below; the work-tick unit has its own function (`workTickToolForm`).
  * @type {Readonly<Record<string, ReadonlyArray<readonly [RegExp, string]>>>}
  */
@@ -190,17 +190,17 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
   ],
   "board-report.service.in": [
     [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/board-report-dispatch\.sh$/m,
-      "Environment=AGENT_ORG_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/board-report-dispatch.sh"],
+      "Environment=ATOMAUT_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/board-report-dispatch.sh"],
   ],
-  // THE WEEKLY TOKEN-EFFICIENCY POST (a11ign/a11ign#3627): the same two lines as the board dispatcher, for the same reason (the script reads `$AGENT_ORG_PROJECT`).
+  // THE WEEKLY TOKEN-EFFICIENCY POST (a11ign/a11ign#3627): the same two lines as the board dispatcher, for the same reason (the script reads `$ATOMAUT_PROJECT`).
   "trace-weekly.service.in": [
     [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/trace-weekly-post\.sh$/m,
-      "Environment=AGENT_ORG_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/trace-weekly-post.sh"],
+      "Environment=ATOMAUT_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/trace-weekly-post.sh"],
   ],
-  // THE DAILY MANAGER-SPEND POST (a11ign/a11ign#4505, agent-org#912): the same two lines as the weekly report's, for the same reason (the script reads `$AGENT_ORG_PROJECT`).
+  // THE DAILY MANAGER-SPEND POST (a11ign/a11ign#4505, agent-org#912): the same two lines as the weekly report's, for the same reason (the script reads `$ATOMAUT_PROJECT`).
   "manager-spend-post.service.in": [
     [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/manager-spend-post\.sh$/m,
-      "Environment=AGENT_ORG_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/manager-spend-post.sh"],
+      "Environment=ATOMAUT_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/manager-spend-post.sh"],
   ],
   // THE /TMP FIXTURE JANITOR (a11ign/a11ign#3849): run from the tool's checkout, like the prune above it.
   "tmp-prune.service.in": [
@@ -244,7 +244,7 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
   "kernel-reboot.service.in": [
     [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/host-kernel\.ts --reboot$/m, "ExecStart=%h/.local/bin/node src/host-kernel.ts --reboot"],
   ],
-  // THE DAILY CONFIDENCE READING (a11ign#4879): run from the tool's checkout, like the receiver above; the template names `AGENT_ORG_HOST` itself, as the shadow window's does.
+  // THE DAILY CONFIDENCE READING (a11ign#4879): run from the tool's checkout, like the receiver above; the template names `ATOMAUT_HOST` itself, as the shadow window's does.
   "confidence-post.service.in": [
     [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/decision-confidence-post\.ts$/m, "ExecStart=%h/.local/bin/node src/decision-confidence-post.ts"],
   ],
@@ -394,7 +394,7 @@ function namingHostFile(text: string, checkout: string, hostFile: string): strin
 /**
  * THE UNIT AS IT IS INSTALLED WHEN `host.json` NAMES A `tool`: the template's rendering with decision 3's lines changed. Every service
  * runs from the tool's checkout and is told where the host's declaration is, because the tool resolves its project from that and
- * REFUSES without it, and which repository `gh` asks about (`GH_REPO`), because its working directory is no longer the project's (measured 2026-10-02: `node src/work-gate.ts` from the checkout, with no `AGENT_ORG_HOST`, died on
+ * REFUSES without it, and which repository `gh` asks about (`GH_REPO`), because its working directory is no longer the project's (measured 2026-10-02: `node src/work-gate.ts` from the checkout, with no `ATOMAUT_HOST`, died on
  * `<home>/.agent-org/project.json`). A template this does not know is returned as it rendered: a timer names no path of its own.
  * `settings` is the project's settings root, where its declaration is (its checkout unless the host keeps them apart, HEY-2).
  * @param {string} shipped the template's name @param {string} rendered @param {{ tool: string, checkout: string, beforeTicks: BeforeTick[], repo?: string | null }} where
@@ -459,7 +459,7 @@ export function withoutWorkTickUpdate(installed: string): string {
  * that quietly stayed in the old form.
  *
  * THESE THREE LINES ARE NOT SUFFICIENT ON THEIR OWN (#2974, found before the cut by running the tool from its own checkout): a tool
- * that lives in `<tool>/src` resolves its project from `$AGENT_ORG_HOST` and REFUSES without it, so `toolForm` adds that variable.
+ * that lives in `<tool>/src` resolves its project from `$ATOMAUT_HOST` and REFUSES without it, so `toolForm` adds that variable.
  * @param {string} rendered the unit as it renders for a host with no `tool` @param {string} tool @param {BeforeTick[]} beforeTicks
  */
 export function workTickToolForm(rendered: string, tool: string, beforeTicks: BeforeTick[]) {

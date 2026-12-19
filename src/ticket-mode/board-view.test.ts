@@ -1730,17 +1730,17 @@ test("A11-171: every card of a batch, and every press of Talk, names the same te
 });
 
 const PLUGIN_PR = "https://github.com/a11ign/plugin/pull/9";
-const AGENT_ORG_PR = "https://github.com/a11ign/agent-org/pull/1815";
+const ATOMAUT_PR = "https://github.com/a11ign/agent-org/pull/1815";
 
 test("A11-173: a Completed run's line says completed: a11ign/agent-org #1815, a11ign/plugin #9 merged", () => {
-  const both = run({ outcome: { kind: "ready-pr", prs: [{ url: AGENT_ORG_PR }, { url: PLUGIN_PR }] }, pullStates: { [AGENT_ORG_PR]: "merged", [PLUGIN_PR]: "merged" } });
+  const both = run({ outcome: { kind: "ready-pr", prs: [{ url: ATOMAUT_PR }, { url: PLUGIN_PR }] }, pullStates: { [ATOMAUT_PR]: "merged", [PLUGIN_PR]: "merged" } });
   assert.equal(runStatus(both), "completed");
   assert.deepEqual(reasonOf(both), { line: "completed: a11ign/agent-org #1815, a11ign/plugin #9 merged", question: null });
-  const reviewed = run({ outcome: { kind: "reviewed", prs: [{ url: AGENT_ORG_PR }] }, pullStates: { [AGENT_ORG_PR]: "merged" } });
+  const reviewed = run({ outcome: { kind: "reviewed", prs: [{ url: ATOMAUT_PR }] }, pullStates: { [ATOMAUT_PR]: "merged" } });
   assert.equal(reasonOf(reviewed).line, "completed: a11ign/agent-org #1815 merged", "a reviewed run too");
-  const closedOne = run({ outcome: { kind: "ready-pr", prs: [{ url: AGENT_ORG_PR }, { url: PLUGIN_PR }] }, pullStates: { [AGENT_ORG_PR]: "merged", [PLUGIN_PR]: "closed" } });
+  const closedOne = run({ outcome: { kind: "ready-pr", prs: [{ url: ATOMAUT_PR }, { url: PLUGIN_PR }] }, pullStates: { [ATOMAUT_PR]: "merged", [PLUGIN_PR]: "closed" } });
   assert.equal(reasonOf(closedOne).line, "completed: a11ign/agent-org #1815 merged", "only the pull requests that merged are named");
-  const doneAfterReview = run({ outcome: { kind: "done", reason: "PR #1815 is merged", evidence: ["e"] } as never, review: [{ url: AGENT_ORG_PR }], pullStates: { [AGENT_ORG_PR]: "merged" } });
+  const doneAfterReview = run({ outcome: { kind: "done", reason: "PR #1815 is merged", evidence: ["e"] } as never, review: [{ url: ATOMAUT_PR }], pullStates: { [ATOMAUT_PR]: "merged" } });
   assert.deepEqual(reasonOf(doneAfterReview), { line: "completed: a11ign/agent-org #1815 merged", question: "PR #1815 is merged" }, "a done's reason stays one click away");
   const doneAlone = run({ outcome: { kind: "done", reason: "nothing to build", evidence: ["e"] } as never });
   assert.deepEqual(reasonOf(doneAlone), { line: "nothing to build", question: null }, "a done with no merged pull request keeps its reason as the line");

@@ -9,16 +9,16 @@
  * (a) The package is committed and tagged `v0.1.0` in a scratch repository and INSTALLED THROUGH `pnpm add -D` as a git dependency
  *     (`git+file://...#semver:^0.1.0`; measured 2026-10-02 on pnpm 10.34.5: pnpm resolves `#semver:` against a `file://` URL, so no `#v0.1.0`
  *     fallback is needed) into an empty project that has its own `typescript` and a `.agent-org/project.json`. A command then runs from there
- *     with no `NODE_PATH` and no `AGENT_ORG_HOST`, and `typescript` resolves to the PROJECT's.
+ *     with no `NODE_PATH` and no `ATOMAUT_HOST`, and `typescript` resolves to the PROJECT's.
  * (b) The same installed tool, run from a directory with no declaration, REFUSES naming `.agent-org/project.json` and the directory it looked
  *     in. It is the positive control for (a): the refusal exists, so the pass is not vacuous.
- * One table says which LAYOUT answers what (monorepo, the tool's own checkout, installed), and `$AGENT_ORG_HOST` wins in all three.
+ * One table says which LAYOUT answers what (monorepo, the tool's own checkout, installed), and `$ATOMAUT_HOST` wins in all three.
  * The installed directory is read for what a project gets: `src/bin.ts`, `host/`, `LICENSE`, and no test file.
  *
  * #4389: THE PINNED COPY DOES NOT RUN IN PLACE, AND (a)-(c) RUN IT FROM OUTSIDE `node_modules`. Node 24 strips types from a `.ts` and refuses to under
  * `node_modules` (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`, measured on 24.21.0), and a git dependency is installed there as raw source. So the first
  * test below pins that refusal, which is also the positive control for the rest: the same package, copied to a directory that is no `node_modules`, runs.
- * That copy is the shipped mechanism's shape (the host's `atomaut` launcher and `AGENT_ORG_TOOL` run the tool from a checkout), not a loader.
+ * That copy is the shipped mechanism's shape (the host's `atomaut` launcher and `ATOMAUT_TOOL` run the tool from a checkout), not a loader.
  *
  * THE PROBE COMMAND IS `worktrees:prune`, NOT `row-file --help` (the row's wording): `row-file` refuses without `--session=`, and every program
  * refuses `--help` as an unknown flag on purpose (`lib/cli-flags.ts`: "an ignored flag runs the default and reports success"), so no command
@@ -41,7 +41,7 @@ const PNPM_TIMEOUT_MS = 120_000;
 const MIN_INSTALLED_SRC_ENTRIES = 50;
 const FIXTURE_TYPESCRIPT = "6.99.0";
 const PROJECT_FILE = ".agent-org/project.json";
-const HOST_ENV = "AGENT_ORG_HOST";
+const HOST_ENV = "ATOMAUT_HOST";
 
 const scratchDirs: string[] = [];
 test.after(() => {
@@ -189,7 +189,7 @@ test("(a) #4389 the pinned copy REFUSES where it is installed: Node 24 will not 
   assert.match(run.stderr, /ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING/);
 });
 
-test("(a) the same package outside node_modules runs a command with no NODE_PATH and no AGENT_ORG_HOST, serving the repository it is run in", () => {
+test("(a) the same package outside node_modules runs a command with no NODE_PATH and no ATOMAUT_HOST, serving the repository it is run in", () => {
   const run = runInstalled(installed.project, "worktrees:prune");
   assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
   assert.doesNotMatch(run.stderr, /REFUSED/);
@@ -261,7 +261,7 @@ const installedTool = join(installed.project, "node_modules", ".pnpm", "atomaut@
 const hostsProject = projectRepository();
 const standaloneProject = projectRepository();
 
-/** One row per layout and where the command is run: what answers when `$AGENT_ORG_HOST` is unset. */
+/** One row per layout and where the command is run: what answers when `$ATOMAUT_HOST` is unset. */
 const UNSET_TABLE = [
   { layout: "monorepo (packages/agent-org/src)", toolDir: monorepoTool, cwd: scratch(), answers: monorepo },
   { layout: "installed (node_modules/.pnpm/.../atomaut/src), run in the project", toolDir: installedTool, cwd: installed.project, answers: installed.project },

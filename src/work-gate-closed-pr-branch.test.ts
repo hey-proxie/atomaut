@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 
 // THE PROJECT THIS RUNS AGAINST IS A RECORDED ONE (`claimed-region-overlap.test.ts`'s shape): the host file is set FIRST and the tool imported AFTER it, so the
-// acceptance command as written -- no `$AGENT_ORG_HOST` -- runs.
+// acceptance command as written -- no `$ATOMAUT_HOST` -- runs.
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-pr-branch-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -31,7 +31,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 // A Region names a path under a top-level directory the project TRACKS, or it declares nothing (#3073): `docs/` is tracked here.
 mkdirSync(join(PROJECT, "docs"), { recursive: true });
 writeFileSync(join(PROJECT, "docs", "tracked"), "");

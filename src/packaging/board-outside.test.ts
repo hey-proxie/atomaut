@@ -154,7 +154,7 @@ else if (joined.includes("discussions(")) process.stdout.write(answers.editions)
 else { process.stderr.write("fake gh: unrouted " + joined.slice(0, 80) + "\\n"); process.exit(1); }
 `);
   chmodSync(join(bin, "gh"), 0o755);
-  const env: Record<string, string | undefined> = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_TOKEN: "none", AGENT_ORG_HOST: host };
+  const env: Record<string, string | undefined> = { ...process.env, PATH: `${bin}:${process.env.PATH}`, GH_TOKEN: "none", ATOMAUT_HOST: host };
   if (event === undefined) delete env.GITHUB_EVENT_NAME; else env.GITHUB_EVENT_NAME = event;
   const done = spawnSync(process.execPath, [join(SRC, program), ...args], { cwd: project, env: env as NodeJS.ProcessEnv, encoding: "utf8" });
   const calls = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];

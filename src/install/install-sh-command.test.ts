@@ -83,7 +83,7 @@ function world() {
   /** Runs install.sh with `args`, no terminal to ask on, the stand-in zsh as the login shell, and `extra` added to its environment. */
   const install = (extra: Record<string, string> = {}, args: string[] = []) => spawnSync("/bin/bash", [INSTALL_SH, ...args], {
     encoding: "utf8", ...NO_CONTROLLING_TERMINAL,
-    env: { ...GIT_ENV, NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "", HOME: home, PATH: bin, SHELL: join(zshDir, "zsh"), AGENT_ORG_REPO: join(root, "agent-org.git"), AGENT_ORG_HOME: "", AGENT_ORG_HOST: "", ...extra },
+    env: { ...GIT_ENV, NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "", HOME: home, PATH: bin, SHELL: join(zshDir, "zsh"), ATOMAUT_REPO: join(root, "agent-org.git"), ATOMAUT_HOME: "", ATOMAUT_HOST: "", ...extra },
   });
   return { root, home, install, shim: join(home, ".local", "bin", "atomaut"), agentOrgHome: join(home, ".agent-org") };
 }

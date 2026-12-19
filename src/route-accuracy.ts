@@ -21,7 +21,7 @@
 // THE PROVIDER IS OPTIONAL (chairman, #4627): with no log there are no decisions and the reading says so, quietly.
 //
 // THE CRITERIA ARE HANDED IN, NOT IMPORTED. `engineer-route.ts` resolves the host's checkout when it is imported, so a top-level import would make this reading, and its test, refuse on a machine with no
-// `AGENT_ORG_HOST` for a question that is only about lines it is handed. The CLI imports it when it runs and passes {@link criteriaOf}'s view of it.
+// `ATOMAUT_HOST` for a question that is only about lines it is handed. The CLI imports it when it runs and passes {@link criteriaOf}'s view of it.
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";

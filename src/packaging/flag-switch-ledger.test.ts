@@ -35,7 +35,7 @@ import { workGateSource } from "../lib/work-gate-source.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
 
 // THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health-fleet-build-fact.test.ts`'s rule): the host file is set FIRST and the tool imported AFTER it, dynamically, so
-// the Acceptance's `AGENT_ORG_HOST` (a11y-witness's live declaration) is never what a test below reads; every ledger read gets its own roots.
+// the Acceptance's `ATOMAUT_HOST` (a11y-witness's live declaration) is never what a test below reads; every ledger read gets its own roots.
 const SCRATCH = mkdtempSync(join(tmpdir(), "flag-switch-ledger-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -44,7 +44,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const ledger = await import("../flag-switch-ledger.ts");
 const { discoverFlags, declaresKey, unsetFlags, mergeOf, readFlagLedger, readFlagSwitchesFor, readCanaryState, canaryAbsentFlags, otherTrackerRepos, owedRowsOf, CANARY_ABSENT_MS, FLAGS_WITH_ANOTHER_HOME } = ledger;
@@ -149,7 +149,7 @@ test("(3) a declaration that cannot be read is UNKNOWN and never a list, and so 
   assert.ok("unknown" in bad && /decisions\.json is not valid JSON/.test(bad.unknown), `names the file: ${JSON.stringify(bad)}`);
   const noHost = project("nohost", { "project.json": "{}" });
   const missing = readFlagLedger({ ...DECIDED, toolRoot: TOOL, ...noHost, merge });
-  assert.ok("unknown" in missing && /host\.json could not be read/.test(missing.unknown), `a wrong $AGENT_ORG_HOST would otherwise name every flag: ${JSON.stringify(missing)}`);
+  assert.ok("unknown" in missing && /host\.json could not be read/.test(missing.unknown), `a wrong $ATOMAUT_HOST would otherwise name every flag: ${JSON.stringify(missing)}`);
   const noProject = project("noproject", { "host.json": "{}" });
   assert.ok("unknown" in readFlagLedger({ ...DECIDED, toolRoot: TOOL, ...noProject, merge }), "project.json is required too");
   const empty = readFlagLedger({ ...DECIDED, toolRoot: tree("empty", { "src/none.ts": "export const X = 1;\n" }), ...project("ok", { "project.json": "{}", "host.json": "{}" }), merge });

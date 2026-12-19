@@ -52,7 +52,7 @@ export const mainVersionName = (git: Git): string => `main-${git(["rev-parse", "
 /** What building a version folder did, and a line to say about its UI build when there is one (A11-191). A `failed` build leaves nothing behind but the reason. */
 export type Build = Readonly<{ state: "built" | "present"; folder: string; said?: string }> | Readonly<{ state: "failed"; folder: string; reason: string }>;
 
-/** Where the UI builds are fetched from: `AGENT_ORG_RELEASES_URL`, else the releases of the repository the mirror was cloned from (A11-191). */
+/** Where the UI builds are fetched from: `ATOMAUT_RELEASES_URL`, else the releases of the repository the mirror was cloned from (A11-191). */
 export const mirrorUiSource = (tool: string, env: NodeJS.ProcessEnv = process.env, exec: Exec = execFileSync): UiSource => ({ releases: () => releasesUrl(originOf(tool, exec), env), exec });
 
 /** The URL the mirror was cloned from, or null when it has none. */

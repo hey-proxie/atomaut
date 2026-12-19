@@ -64,7 +64,7 @@ function runnerCopy(root: string) {
 
 /** Import the four readers with `shadowDir` as the variable (or unset), and a host that declares `stateDir` only when `hostStateDir` is given. */
 function readFour(root: string, shadowDir: string | undefined, hostStateDir?: string) {
-  const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, AGENT_ORG_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDir };
+  const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: undefined, [SHADOW_STATE_DIR_ENV]: shadowDir };
   // Always a host: the tool finds its project through it (a standalone tool has no other way), `stateDir` only when the case declares one.
   const file = join(root, "host.json");
   writeFileSync(file, JSON.stringify({
@@ -72,7 +72,7 @@ function readFour(root: string, shadowDir: string | undefined, hostStateDir?: st
     projects: [{ id: "widgets", checkout: PRIMARY_CHECKOUT }],
     gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
   }));
-  env.AGENT_ORG_HOST = file;
+  env.ATOMAUT_HOST = file;
   return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: env as NodeJS.ProcessEnv, encoding: "utf8" });
 }
 

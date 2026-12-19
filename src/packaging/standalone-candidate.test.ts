@@ -3,15 +3,15 @@
  *
  * `HOME_CHECKOUT` was `packages/agent-org/src` up three, which holds only while the tool runs inside the product checkout. In the
  * standalone repository `src/` is at the root, up three is the home directory, and importing `project-vocabulary.ts` died with
- * `ProjectDeclarationRefusal: .../.agent-org/project.json ... ENOENT` (#2846's real run). With `$AGENT_ORG_HOST` set it is now the
+ * `ProjectDeclarationRefusal: .../.agent-org/project.json ... ENOENT` (#2846's real run). With `$ATOMAUT_HOST` set it is now the
  * `checkout` of the host file's `primary` project (ADR 0040, decision 3).
  *
  * Every reading is a CHILD `node` process importing a COPY of `src` laid out as the standalone repository (`<scratch>/tool/src`),
  * because the module resolves `HOME_CHECKOUT` at import and a second import in this process would be the cache's answer:
  *   1. a host file whose primary holds a fixture `project.json` gives THE FIXTURE's labels and none of a11ign's;
  *   2. a host path that does not exist, a file that is not JSON, and a primary naming no project each REFUSE naming the path;
- *   3. `$AGENT_ORG_HOST` unset, in the product tree, still gives a11ign's own labels (nothing moved for the live units).
- * Positive controls: the SAME scratch tree with the variable unset REFUSES naming `AGENT_ORG_HOST` (#3039; it was an `ENOENT` on a file
+ *   3. `$ATOMAUT_HOST` unset, in the product tree, still gives a11ign's own labels (nothing moved for the live units).
+ * Positive controls: the SAME scratch tree with the variable unset REFUSES naming `ATOMAUT_HOST` (#3039; it was an `ENOENT` on a file
  * nobody wrote -- the failure is reachable, not described), and a host file whose primary IS a11ign's checkout gives a11ign's labels from that tree (the green path is not a
  * fixture agreeing with itself).
  */
@@ -83,7 +83,7 @@ function fixtureProject(): string {
   return checkout;
 }
 
-/** Import `<src>/project-vocabulary.ts` in a child with `$AGENT_ORG_HOST` as given (`undefined` removes it, whatever this process holds). */
+/** Import `<src>/project-vocabulary.ts` in a child with `$ATOMAUT_HOST` as given (`undefined` removes it, whatever this process holds). */
 /** `cwd` is a scratch directory in no repository (#3532): a standalone tool answers the repository it is run in when that holds a declaration, and the suite runs from the project's root. */
 function readIn(src: string, host: string | undefined): Reading {
   const env = { ...process.env };
@@ -124,11 +124,11 @@ test("the scratch tree really is the standalone layout: nothing within three lev
   assert.equal(resolve(src, "../../.."), dirname(dirname(dirname(src))));
 });
 
-test("POSITIVE CONTROL: the same tree with $AGENT_ORG_HOST unset REFUSES naming the variable, not an ENOENT on a file nobody wrote (#3039)", () => {
+test("POSITIVE CONTROL: the same tree with $ATOMAUT_HOST unset REFUSES naming the variable, not an ENOENT on a file nobody wrote (#3039)", () => {
   const reading = readIn(standaloneTree(), undefined);
   assert.notEqual(reading.status, 0);
   assert.match(reading.stderr, /ProjectDeclarationRefusal/);
-  assert.match(reading.stderr, /AGENT_ORG_HOST/);
+  assert.match(reading.stderr, /ATOMAUT_HOST/);
   assert.doesNotMatch(reading.stderr, /ENOENT/);
 });
 
@@ -165,7 +165,7 @@ function productTree(): string {
   return src;
 }
 
-test("$AGENT_ORG_HOST unset, in the product tree, still gives a11ign's own labels", () => {
+test("$ATOMAUT_HOST unset, in the product tree, still gives a11ign's own labels", () => {
   assert.deepEqual(labelsOf(readIn(productTree(), undefined)), A11IGN_LABELS);
 });
 
@@ -211,7 +211,7 @@ for (const refusal of REFUSALS) {
   });
 }
 
-test("an EMPTY $AGENT_ORG_HOST is unset, as `hostConfigPath` reads it", () => {
+test("an EMPTY $ATOMAUT_HOST is unset, as `hostConfigPath` reads it", () => {
   const beside = fixtureProject();
   assert.equal(resolveHomeCheckout({ env: { [HOST_ENV]: "" }, beside }), beside);
   assert.equal(resolveHomeCheckout({ env: {}, beside }), beside);

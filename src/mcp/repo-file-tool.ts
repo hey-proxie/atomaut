@@ -9,7 +9,7 @@
  * diffed. A file over the cap is cut by whole lines, and its last line says which lines were left out and the `lines` that reads them; a line longer than the cap is named with its size, never cut. `lines` ("a-b", "a-" or "a", 1-based and inclusive) picks a range before the cap. A DIRECTORY'S
  * LISTING follows the usual rule: concise within 2 KB, `detail: true` as JSON. A binary file and a file over 10 MiB are named, never answered.
  *
- * A RUN NEVER REACHES IT: the server refuses to start under `AGENT_ORG_TICKET`, `repo_file` is one of `OWN_TOOL_NAMES`, and the hook refuses the route.
+ * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, `repo_file` is one of `OWN_TOOL_NAMES`, and the hook refuses the route.
  */
 import { REPO_FILE_MAX_BYTES, type RepoPathEntry, type RepoPathRead } from "../plugins/contracts/code-host-repo-path.ts";
 import { actionTool } from "./action-tools.ts";

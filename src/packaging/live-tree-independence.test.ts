@@ -138,11 +138,11 @@ async function verdictsOfAll(project: string, basenames: readonly string[]): Pro
   return all;
 }
 
-/** One `node --test` child per file, from the project's root, with no `AGENT_ORG_HOST`: the layout alone says where the project is. */
+/** One `node --test` child per file, from the project's root, with no `ATOMAUT_HOST`: the layout alone says where the project is. */
 async function verdictsOf(project: string, basename: string): Promise<Map<string, boolean>> {
   const file = join("packages/agent-org/src/packaging", `${basename}.test.ts`);
   // NODE_TEST_CONTEXT is how a `node --test` child learns it is nested and writes a binary stream instead of the TAP asked for.
-  const env = withoutKeys(process.env, "AGENT_ORG_HOST", "NODE_TEST_CONTEXT");
+  const env = withoutKeys(process.env, "ATOMAUT_HOST", "NODE_TEST_CONTEXT");
   const child = await run("node", ["--test", "--test-reporter=tap", file], { cwd: project, env, maxBuffer: 1 << 28 }).catch((failed: { stdout?: string }) => failed);
   return parseTap(basename, String((child as { stdout?: string }).stdout ?? ""));
 }

@@ -32,7 +32,7 @@ npm run lint      # ESLint over src/, scripts/, plugins/ and ui/
 npm run typecheck # the whole program
 ```
 
-**A test run never sees your machine's live host**: the runner copies a fixture project to a temporary directory, points `AGENT_ORG_HOST` at it, and puts a refusing `gh` shim first on `PATH`. Do not add a test that reaches a real repository, a real tracker or the live host.
+**A test run never sees your machine's live host**: the runner copies a fixture project to a temporary directory, points `ATOMAUT_HOST` at it, and puts a refusing `gh` shim first on `PATH`. Do not add a test that reaches a real repository, a real tracker or the live host.
 
 ## The rules that only shrink
 

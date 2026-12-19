@@ -2,7 +2,7 @@
 //
 //   node scripts/loop-watch.ts [--minutes 60] [--every 30] [--json]
 //
-// It reads the instance this machine's host file names (`readTicketSettings`, so `AGENT_ORG_HOST` points it at another, such as one started from a branch), with the key
+// It reads the instance this machine's host file names (`readTicketSettings`, so `ATOMAUT_HOST` points it at another, such as one started from a branch), with the key
 // `ticket:pair` reads, every `--every` seconds for `--minutes`. Each time it times one read each of `/api/config`, `/api/tickets` and `/api/queue`, and records `/api/health`.
 // At the end it prints the worst p99 the board's line showed (the request thread's reading, or the board loop's on an instance that has no request thread), the worst read,
 // and the five call sites that held the loop the longest. It exits 0 when the shown p99 never reached SHOWN_LIMIT_MS, and 1 otherwise, or when no reading came at all.

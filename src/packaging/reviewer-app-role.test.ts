@@ -3,7 +3,7 @@
 //
 // The reviewer's approvals are authored by the machine USER `a11ign-bot` because no code path let a role other than `scheduler`, `workers` and
 // `managers` be an App. This file pins the two halves of the row, each by RUNNING the thing:
-//   1. DECLARED: a host that names `reviewer` as `github-apps` makes a call carrying `AGENT_ORG_GH_ROLE=reviewer` (the value `reviewerEnvironment`
+//   1. DECLARED: a host that names `reviewer` as `github-apps` makes a call carrying `ATOMAUT_GH_ROLE=reviewer` (the value `reviewerEnvironment`
 //      sets, read from there and not retyped) go out on the stub minter's token.
 //   2. NOT DECLARED (the default, and the whole of the row's blast radius): the same call goes out as the reviewer's own config account, with no
 //      minter started and the ledger line the byte-for-byte one a call without the variable leaves.
@@ -21,7 +21,7 @@ import { APP_ROLE_LANE_OWNER } from "../lane-ownership.ts";
 import { parseLine } from "../gh-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
-// No `$AGENT_ORG_HOST` of this file's own: `wake.ts` reads the host through `work-gate.ts` at import, a host file this file wrote would have to be a
+// No `$ATOMAUT_HOST` of this file's own: `wake.ts` reads the host through `work-gate.ts` at import, a host file this file wrote would have to be a
 // whole valid one (CI, where the variable is unset and the project is found from the working directory, refused the bare one it first wrote), and
 // `wake-reviewer-instance.test.ts` imports the same modules as they are. The host here is what the run was given.
 import { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } from "../host-config.ts";
@@ -41,7 +41,7 @@ const refusalField = (extra: Record<string, unknown>) => {
 const renderedFor = (host: ReturnType<typeof parse>) => renderWrapper(wrapperInputsOf(host)) as string;
 const REVIEWER_APP = { mode: "github-apps", appId: "424242", keyPath: "/home/h/.config/agent-org/apps/a11ign-reviewer.pem", slug: "a11ign-reviewer" };
 /** The value the wake side puts in the reviewer instance's environment: the wrapper is driven with THIS, so the two halves cannot drift apart. */
-const REVIEWER_ROLE = reviewerEnvironment("reviewer-7").AGENT_ORG_GH_ROLE;
+const REVIEWER_ROLE = reviewerEnvironment("reviewer-7").ATOMAUT_GH_ROLE;
 
 // ---- 1. the declaration
 
@@ -130,7 +130,7 @@ function host(wrapper: string) {
   const handed = () => readFileSync(join(root, "handed"), "utf8").trim();
   return { root, run, mints, lines, handed };
 }
-const asReviewer = { AGENT_ORG_GH_ROLE: REVIEWER_ROLE };
+const asReviewer = { ATOMAUT_GH_ROLE: REVIEWER_ROLE };
 
 test("#955 POSITIVE CONTROL: a host that declares `reviewer` as `github-apps` sends a call carrying the role out on the reviewer App's minted token", () => {
   const declaredHost = host(DECLARED());
@@ -170,7 +170,7 @@ test("#955: an App declared for ANOTHER role never reaches the reviewer: no toke
   assert.match(worker.stdout, /^token=ghs_workers_minted /, "POSITIVE CONTROL: the workers' App is live in this host, so the reviewer's `none` is the rule and not a dead App");
 });
 
-test("#955: the reviewer config alone names no role: a declared reviewer App is reached by `AGENT_ORG_GH_ROLE`, never by the directory (#817)", () => {
+test("#955: the reviewer config alone names no role: a declared reviewer App is reached by `ATOMAUT_GH_ROLE`, never by the directory (#817)", () => {
   const declaredHost = host(DECLARED());
   const bare = declaredHost.run({}, "pr", "view", "955");
   assert.equal(bare.stdout, "token=none args=pr view 955\n", "an instance started without the role is the account, not an App");
@@ -180,8 +180,8 @@ test("#955: the reviewer config alone names no role: a declared reviewer App is 
 });
 
 // #1347 (ruling on agent-org#1343): the reviewer's call is REFUSED when its App's token cannot be minted, never sent as `a11ign-bot`.
-// #1399: that refusal ships behind `AGENT_ORG_REVIEWER_REFUSAL`, OFF; the two tests after this one are the two sides of the switch.
-const SWITCH_ON = { AGENT_ORG_REVIEWER_REFUSAL: "1" };
+// #1399: that refusal ships behind `ATOMAUT_REVIEWER_REFUSAL`, OFF; the two tests after this one are the two sides of the switch.
+const SWITCH_ON = { ATOMAUT_REVIEWER_REFUSAL: "1" };
 const MINT_401 = "app token: token: POST answered 401";
 
 test("#955 (ruled by #1347, switch on by #1399): a mint that fails REFUSES the reviewer's call: nothing goes out as `a11ign-bot`, the reason is on stderr, and ONE incident is recorded", () => {
@@ -214,7 +214,7 @@ test("#1399: with the switch OFF (the default) a mint that fails falls back: the
 test("#1399: only the value `1` turns the switch on: any other value, or an empty one, falls back as the default does", () => {
   for (const value of ["0", "true", "yes", ""]) {
     const declaredHost = host(DECLARED());
-    const call = declaredHost.run({ ...asReviewer, AGENT_ORG_REVIEWER_REFUSAL: value, MINT_FAIL: MINT_401 }, "pr", "view", "955");
-    assert.deepEqual([call.status, call.stdout], [0, "token=none args=pr view 955\n"], `AGENT_ORG_REVIEWER_REFUSAL=${JSON.stringify(value)} is not the switch`);
+    const call = declaredHost.run({ ...asReviewer, ATOMAUT_REVIEWER_REFUSAL: value, MINT_FAIL: MINT_401 }, "pr", "view", "955");
+    assert.deepEqual([call.status, call.stdout], [0, "token=none args=pr view 955\n"], `ATOMAUT_REVIEWER_REFUSAL=${JSON.stringify(value)} is not the switch`);
   }
 });

@@ -2,7 +2,7 @@
 // #5113 (the wake half of a11ign#5111): with `workers.haikuBrief` on, a spawned Haiku seat's first order carries the stop-early and run-the-check text, and no other seat's does.
 //
 // POSITIVE CONTROL: the Haiku-seat, flag-on case carries the three strings. NEGATIVE CONTROL: the Sonnet-seat, flag-on case does not. Every "byte-identical" claim is an `assert.equal` of
-// two orders built by the real `addressed` and the real flag reader (a temp host.json named by `$AGENT_ORG_HOST`), so a tail that fires for the wrong seat or with the flag off fails the
+// two orders built by the real `addressed` and the real flag reader (a temp host.json named by `$ATOMAUT_HOST`), so a tail that fires for the wrong seat or with the flag off fails the
 // test that names it. THE MUTATIONS (the PR lists them): make `haikuBriefTail` return "" -> the positive control and the fires-once tests go red; drop its `isHaiku` test -> the
 // Sonnet, standing, reviewer and follow-up tests go red; drop its flag test -> the flag-off tests go red; make the reader accept any truthy value -> the "not true" test goes red.
 import assert from "node:assert/strict";
@@ -152,7 +152,7 @@ function firstOrder(tier: TierProfile | null, declaration: unknown) {
   assert.equal(prompts.length, 1, `the started seat is prompted once (sent: ${JSON.stringify(got.sent)}, refused: ${JSON.stringify(got.refused)})`);
   return { sent: got.sent, text: prompts[0][5] };
 }
-/** Runs `body` with `$AGENT_ORG_HOST` naming a host file that says `declaration` (a string is written as is, `undefined` is a path with no file). */
+/** Runs `body` with `$ATOMAUT_HOST` naming a host file that says `declaration` (a string is written as is, `undefined` is a path with no file). */
 function withHost<T>(declaration: unknown, body: () => T): T {
   const previous = process.env[HOST_CONFIG_ENV];
   const path = declaration === undefined ? ABSENT_FILE : HOST_FILE;

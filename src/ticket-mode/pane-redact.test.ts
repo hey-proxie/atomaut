@@ -74,7 +74,7 @@ test("the instance's patterns are the project's leakPatterns(), the generic two 
 
 test("only the refusal of a process that serves no project falls back to the generic patterns: a wrong declaration is thrown on", () => {
   const refusal = (field: string) => Object.assign(new Error("REFUSED"), { name: "ProjectDeclarationRefusal", field });
-  assert.equal(servesNoProject(refusal("AGENT_ORG_HOST")), true);
+  assert.equal(servesNoProject(refusal("ATOMAUT_HOST")), true);
   assert.equal(servesNoProject(refusal("leakPatterns[0]")), false);
-  assert.equal(servesNoProject(new Error("AGENT_ORG_HOST")), false);
+  assert.equal(servesNoProject(new Error("ATOMAUT_HOST")), false);
 });

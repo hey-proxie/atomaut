@@ -82,9 +82,9 @@ test("the releases URL is the override, else the repository's GitHub releases; a
   assert.equal(releasesUrl("https://example.com/a11ign/agent-org.git", none), null);
   assert.equal(releasesUrl("https://github.com/a11ign", none), null);
   assert.equal(releasesUrl(null, none), null);
-  assert.equal(releasesUrl("/srv/git/agent-org.git", { AGENT_ORG_RELEASES_URL: "http://127.0.0.1:9/dl/" }), "http://127.0.0.1:9/dl");
-  assert.equal(releasesUrl("https://github.com/a11ign/agent-org.git", { AGENT_ORG_RELEASES_URL: "http://127.0.0.1:9/dl" }), "http://127.0.0.1:9/dl", "the override wins over a GitHub URL");
-  assert.equal(releasesUrl("https://github.com/a11ign/agent-org.git", { AGENT_ORG_RELEASES_URL: "" }), github, "an empty override is no override");
+  assert.equal(releasesUrl("/srv/git/agent-org.git", { ATOMAUT_RELEASES_URL: "http://127.0.0.1:9/dl/" }), "http://127.0.0.1:9/dl");
+  assert.equal(releasesUrl("https://github.com/a11ign/agent-org.git", { ATOMAUT_RELEASES_URL: "http://127.0.0.1:9/dl" }), "http://127.0.0.1:9/dl", "the override wins over a GitHub URL");
+  assert.equal(releasesUrl("https://github.com/a11ign/agent-org.git", { ATOMAUT_RELEASES_URL: "" }), github, "an empty override is no override");
 });
 
 test("a declared release with its asset gets ui-build/ unpacked whole, and the download leaves nothing beside it", async () => {
@@ -211,12 +211,12 @@ test("a tarball with no index.html is refused even when its checksum is right", 
   assert.equal(existsSync(join(folder, "ui-build")), false);
 });
 
-test("a repository that is not on GitHub, with no override, fails and names AGENT_ORG_RELEASES_URL", () => {
+test("a repository that is not on GitHub, with no override, fails and names ATOMAUT_RELEASES_URL", () => {
   const root = tmpDir("ui-asset-");
   const folder = versionFolder(root, "v0.5.0", { shipsUiBuild: true });
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: { releases: () => null, exec: () => { throw new Error("no request is made"); } } });
   assert.equal(step.state, "failed");
-  assert.match(step.state === "failed" ? step.reason : "", /^UI build download failed: .*AGENT_ORG_RELEASES_URL/);
+  assert.match(step.state === "failed" ? step.reason : "", /^UI build download failed: .*ATOMAUT_RELEASES_URL/);
 });
 
 test("the main channel's folder has no Release: it asks for nothing and says so", async () => {

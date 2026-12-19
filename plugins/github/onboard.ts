@@ -27,12 +27,12 @@ function heldReviewer(settings: PluginSettings, deps: Pick<PluginDeps, "mode">):
 }
 
 /**
- * The reviewer App's key: the identity the host file holds when its key is readable, else the App the profile names with its key copied to `<AGENT_ORG_HOME>/apps/<slug>.pem` (mode 600). The key's path is
+ * The reviewer App's key: the identity the host file holds when its key is readable, else the App the profile names with its key copied to `<ATOMAUT_HOME>/apps/<slug>.pem` (mode 600). The key's path is
  * asked for, and its text is never printed. A key that cannot be asked for or read is a refusal: the step THROWS, and onboard refuses by that sentence.
  */
 const APP_KEY_STEP: OnboardStep = {
   name: "App keys",
-  explain: "Copies the reviewer App's private key into <AGENT_ORG_HOME>/apps/<slug>.pem (mode 600), asking for the path of the downloaded .pem file, and names it in the host file's identity setting. Skipped where the host file's key is readable or the profile names no App.",
+  explain: "Copies the reviewer App's private key into <ATOMAUT_HOME>/apps/<slug>.pem (mode 600), asking for the path of the downloaded .pem file, and names it in the host file's identity setting. Skipped where the host file's key is readable or the profile names no App.",
   async run(settings, deps): Promise<StepResult> {
     const app = deps.flags.reviewerApp as ReviewerApp | undefined;
     if (heldReviewer(settings, deps) !== null || app === undefined) return { ok: true, detail: "" };

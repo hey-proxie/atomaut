@@ -130,7 +130,7 @@ export const TRACKER_MS = 120_000;
 export const FEEDBACK_MS = 180_000;
 /**
  * How often the open pull requests are looked at for a head whose checks have gone green and that has no review (A11-306). The first review starts at the first look that reads the head's checks green, so this is the longest
- * the board leaves a green head unreviewed: well inside the 2 minutes it is to start within (`REVIEW_START_LIMIT_MS`), where the feedback cadence above left up to 3 minutes. `AGENT_ORG_REVIEW_START_MS` shortens it for the load script, as `AGENT_ORG_FEEDBACK_MS` does the rest.
+ * the board leaves a green head unreviewed: well inside the 2 minutes it is to start within (`REVIEW_START_LIMIT_MS`), where the feedback cadence above left up to 3 minutes. `ATOMAUT_REVIEW_START_MS` shortens it for the load script, as `ATOMAUT_FEEDBACK_MS` does the rest.
  */
 export const REVIEW_START_MS = 60_000;
 
@@ -143,7 +143,7 @@ export type BoardDeps = Readonly<{
   /** The enabled code host plugin's implementation, which the pool reads every pull request through (A11-160). */
   codeHost: CodeHost;
   key: string;
-  /** The host file the Settings page reads, fresh on each request: `AGENT_ORG_HOST`'s file when unset. */
+  /** The host file the Settings page reads, fresh on each request: `ATOMAUT_HOST`'s file when unset. */
   hostPath?: string;
   queuePath: string;
   choicePath: string;
@@ -376,11 +376,11 @@ function heldStarts(board: () => ReturnType<typeof createBoard>): number {
 }
 
 /**
- * An interval the load script and its tests shorten (A11-282): `AGENT_ORG_<name>`, a whole number of ms, or `fallback` when it is absent or is not one. Not a host setting,
+ * An interval the load script and its tests shorten (A11-282): `ATOMAUT_<name>`, a whole number of ms, or `fallback` when it is absent or is not one. Not a host setting,
  * so the Settings page does not name it.
  */
 export function intervalMs(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
-  const value = Number(env[`AGENT_ORG_${name}`]);
+  const value = Number(env[`ATOMAUT_${name}`]);
   return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 

@@ -69,7 +69,7 @@ export type Ports = {
   /** Loads what the launch flags need (`wake.ts` reads the declarations), so it runs AFTER the files are restored and never on a clean boot. */
   prepare: () => Promise<void>;
   flagsFor: (action: Extract<PaneAction, { kind: "resume" }>) => string[];
-  /** The host declaration's path, which the resumed command names as `AGENT_ORG_HOST` (#1484). Loaded with the launch flags, for the same reason. */
+  /** The host declaration's path, which the resumed command names as `ATOMAUT_HOST` (#1484). Loaded with the launch flags, for the same reason. */
   hostPath: () => string | undefined;
   resetFailed: () => void;
   announce: (text: string) => void;
@@ -94,7 +94,7 @@ export async function main(): Promise<number> {
   // The default host path is the home checkout's, resolved here and only as a path (never parsed as a declaration), so the import stays out of the
   // top of the file: the boot this runs on may not have the declarations yet.
   const { HOST_DECLARATION, resolveHomeCheckout } = await import("./project-config.ts");
-  const host = readJson<HostFile>(process.env.AGENT_ORG_HOST ?? join(resolveHomeCheckout(), HOST_DECLARATION), {});
+  const host = readJson<HostFile>(process.env.ATOMAUT_HOST ?? join(resolveHomeCheckout(), HOST_DECLARATION), {});
   if (!crashRecoverEnabled(host)) { process.stderr.write("crash-recover: host.crashRecover is false; nothing done\n"); return 0; }
   const ports = await realPorts(host, home);
   const report = await recover(withLaunchFlags(ports, host.tool ?? ""));
@@ -404,11 +404,11 @@ function resumePanes(ports: Ports, report: Report): void {
 
 /**
  * The shell command typed into the pane: `claude --resume <id>` plus the org's own launch flags for the role. A pane started again after a crash
- * does not hold the variables the spawn gave the first one, so `AGENT_ORG_HOST` goes in front as a shell assignment (#1484); without a `hostPath`
+ * does not hold the variables the spawn gave the first one, so `ATOMAUT_HOST` goes in front as a shell assignment (#1484); without a `hostPath`
  * the command keeps its old form.
  */
 export function resumeCommand(action: Extract<PaneAction, { kind: "resume" }>, flags: string[], hostPath?: string): string {
-  const env = hostPath === undefined ? [] : [`AGENT_ORG_HOST=${shellWord(hostPath)}`];
+  const env = hostPath === undefined ? [] : [`ATOMAUT_HOST=${shellWord(hostPath)}`];
   return [...env, "claude", "--resume", action.sessionId, ...flags].join(" ");
 }
 

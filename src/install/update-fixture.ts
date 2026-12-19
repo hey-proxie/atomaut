@@ -40,7 +40,7 @@ export function updateFixture(options: { states?: Partial<Record<ServiceName, Se
   const statuses: UpdateStatus[] = [];
   const installs: string[] = [];
   const git = mirrorGit(tool);
-  const env = { AGENT_ORG_HOME: join(home, ".agent-org"), HOME: home } as NodeJS.ProcessEnv;
+  const env = { ATOMAUT_HOME: join(home, ".agent-org"), HOME: home } as NodeJS.ProcessEnv;
   const checkout = join(remote.root, "atomaut");
   const state = { ui: OFFLINE, failBuild: false, pauses: [] as number[], startingAfter: undefined as ((pauses: number) => number | null) | undefined, live: options.live ?? 0, restartsItself: [] as string[], starting: 0 as number | null, inUse: options.inUse === undefined ? [] as readonly string[] | null : options.inUse, now: NOW, root: checkout };
   const drainFile = drainPath(env, home);

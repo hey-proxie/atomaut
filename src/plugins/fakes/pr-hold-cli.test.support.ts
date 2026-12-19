@@ -53,7 +53,7 @@ function runChild(dir: string, { project, spec }: { project: HoldProject; spec: 
   writeFileSync(join(dir, "spec.json"), JSON.stringify({ ...spec, cli: CLI, out }));
   // The PATH holds no `gh`: a command that reached for one would fail where it stands instead of reaching GitHub.
   const result = spawnSync(process.execPath, [CHILD, ...argv], { encoding: "utf8",
-    env: { PATH: dir, HOME: dir, PR_HOLD_FAKE_SPEC: join(dir, "spec.json"), AGENT_ORG_HOST: declareProject(dir, project) } });
+    env: { PATH: dir, HOME: dir, PR_HOLD_FAKE_SPEC: join(dir, "spec.json"), ATOMAUT_HOST: declareProject(dir, project) } });
   const after = JSON.parse(readFileSync(out, "utf8")) as Pick<HoldRun, "asked" | "repos">;
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, ...after };
 }

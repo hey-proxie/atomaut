@@ -26,7 +26,7 @@ test("A11-464: the person's interactive session claims a checkout of a declared 
 
 test("A11-464: a ticket run, an undeclared repository and another session's tree are refused and stamp nothing", () => {
   for (const [why, over] of [
-    ["ticket run", { env: { AGENT_ORG_TICKET: "A11-1" } }],
+    ["ticket run", { env: { ATOMAUT_TICKET: "A11-1" } }],
     ["undeclared", { git: () => "https://github.com/someone/else.git" }],
     ["named session", { env: { A11Y_SESSION: "worker-3" } }],
     ["other owner", { owner: () => "worker-3" }],

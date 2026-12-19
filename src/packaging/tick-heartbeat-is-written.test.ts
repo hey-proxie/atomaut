@@ -201,7 +201,7 @@ test("#3880: the unit-level `writeHeartbeat` never throws, whatever the code hos
 function withRefusingGh(body: () => void): void {
   const bin = tmpDir("tick-heartbeat-refusing-gh-");
   writeFileSync(join(bin, "gh"), "#!/bin/sh\necho 'gh: refused by the test' >&2\nexit 1\n", { mode: 0o755 });
-  withEnv({ AGENT_ORG_HOST: "/nonexistent/host.json", PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, body);
+  withEnv({ ATOMAUT_HOST: "/nonexistent/host.json", PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, body);
 }
 
 test("#3880: a code host the tick cannot reach is a line on stderr like any refused write, never a throw (the heartbeat is the last thing a completed tick does)", () => {

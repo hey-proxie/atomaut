@@ -2,7 +2,7 @@
 // no-token: gh -- this machine's systemd, /proc and cgroup files, over processes this test starts and ends itself
 /**
  * HEY-143, ON THE HOST: memory ramped across three runs' scopes is slowed, then frozen and thawed, with nothing OOM-killed and the board up; and no run scope is capped, one an earlier release capped included.
- * Run with AGENT_ORG_HOST_TESTS=1 on a calm Linux host with PSI and a user systemd bus: it fills memory until about 4% is left.
+ * Run with ATOMAUT_HOST_TESTS=1 on a calm Linux host with PSI and a user systemd bus: it fills memory until about 4% is left.
  *
  * THE RELIEF UNDER TEST TOUCHES NO REAL RUN: the three scopes are in a slice of their own, outside the runs' slice, and that relief reads that slice alone. THE MEMORY IT FILLS IS THE HOST'S, so a board running on
  * the host reads the same pressure and may hold starts and freeze its own largest run meanwhile, and the pages pushed to swap stay there afterwards. Run it when that is acceptable, from outside the runs' slice,
@@ -72,7 +72,7 @@ setTimeout(() => process.exit(0), 360000);
 
 /** Why these tests cannot run here, or false. */
 function whyNot(): string | false {
-  if (process.env.AGENT_ORG_HOST_TESTS !== "1") return "it makes real systemd scopes and fills memory: set AGENT_ORG_HOST_TESTS=1 to run it";
+  if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd scopes and fills memory: set ATOMAUT_HOST_TESTS=1 to run it";
   return hasUserBus() && existsSync("/proc/pressure/memory") ? false : "this machine has no user bus that busctl reaches, or no PSI";
 }
 

@@ -76,10 +76,10 @@ test("A11-212: the file the card names for that hold is the narrower claim, and 
   assert.deepEqual(overlapWait(entries[1], entries)?.overlaps, [{ path: "ui/src/shell/App.tsx", folderOf: "A11-200", folder: "ui/src/shell/" }]);
 });
 
-const AGENT_ORG_PULL = "https://github.com/a11ign/agent-org/pull/12";
+const ATOMAUT_PULL = "https://github.com/a11ign/agent-org/pull/12";
 /** A finished run with a pull request open whose files are not read yet, and a queued run in its repository. */
 function unreadHold() {
-  const holder = { ticket: { key: "A11-196" }, phase: "finished", paths: [], outcome: { kind: "draft-pr", prs: [{ url: AGENT_ORG_PULL, repo: "agent-org" }] } } as unknown as ViewEntry;
+  const holder = { ticket: { key: "A11-196" }, phase: "finished", paths: [], outcome: { kind: "draft-pr", prs: [{ url: ATOMAUT_PULL, repo: "agent-org" }] } } as unknown as ViewEntry;
   const waiting = { ticket: { key: "A11-200" }, phase: "queued", paths: ["agent-org:ui/src/a.ts"] } as unknown as ViewEntry;
   return { holder, waiting, entries: [holder, waiting] };
 }

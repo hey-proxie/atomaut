@@ -29,7 +29,7 @@ const hostFile = (clones: Record<string, string>) => JSON.stringify({ schema: 1,
   projects: [{ id: "fixture", checkout: PROJECT }], gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, hostFile({ ".github": DOT_CLONE, "agent-org": "/repos/agent-org" }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { cloneOfKey } = await import("../claim-stall/stall-causes-and-claim-readings.ts");
 const { noReviewCheckoutFor, prepareReviewCheckout, removeReviewCheckout, reviewCloneOf } = await import("../wake/reviewer-tokens-and-checkouts.ts");

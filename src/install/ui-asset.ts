@@ -3,7 +3,7 @@
 //
 // CI BUILDS THE UI INTO EACH RELEASE (A11-187), so a machine never runs the UI's toolchain. `release.yml` attaches `atomaut-ui-<tag>.tar.gz` and its `.sha256` to the GitHub Release
 // (`scripts/ui-asset.ts pack`), and `install.sh` (in bash, the same rules) and `atomaut update` (here) fetch them: `<releases>/<tag>/atomaut-ui-<tag>.tar.gz`. `<releases>` is
-// `AGENT_ORG_RELEASES_URL` when set (the tests set it), else `https://github.com/<owner>/<repo>/releases/download` from the repository's GitHub URL.
+// `ATOMAUT_RELEASES_URL` when set (the tests set it), else `https://github.com/<owner>/<repo>/releases/download` from the repository's GitHub URL.
 //
 // WHICH RELEASES HAVE ONE: exactly those whose `package.json` says `"atomaut": { "shipsUiBuild": true }`. Every release before the marker installs as it always did, with no network call, and
 // `doctor` reads the same marker to know whether a build is missing. The `main` channel has no Release, so it has no asset.
@@ -31,11 +31,11 @@ const DOWNLOAD_TIMEOUT_MS = 120_000;
 export const hasUiBuild = (folder: string): boolean => existsSync(join(folder, UI_BUILD_DIR, "index.html"));
 
 /**
- * The address releases' downloads start at: `AGENT_ORG_RELEASES_URL` when it is set, else the one GitHub gives a repository (`https://github.com/<owner>/<repo>[.git]`, `git@github.com:<owner>/<repo>.git` or
+ * The address releases' downloads start at: `ATOMAUT_RELEASES_URL` when it is set, else the one GitHub gives a repository (`https://github.com/<owner>/<repo>[.git]`, `git@github.com:<owner>/<repo>.git` or
  * `ssh://git@github.com/<owner>/<repo>.git`). Null for any other repository. `install.sh`'s `releases_url` is the same rule.
  */
 export function releasesUrl(repoUrl: string | null, env: Readonly<Record<string, string | undefined>>): string | null {
-  const override = env.AGENT_ORG_RELEASES_URL?.replace(/\/+$/, "") ?? "";
+  const override = env.ATOMAUT_RELEASES_URL?.replace(/\/+$/, "") ?? "";
   if (override !== "") return override;
   const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec((repoUrl ?? "").trim());
   return match === null ? null : `https://github.com/${match[1]}/releases/download`;
@@ -107,7 +107,7 @@ export function ensureUiBuild({ folder, name, source }: { folder: string; name: 
  */
 function fetchUiBuild(source: UiSource, folder: string, tag: string): UiStep {
   const releases = source.releases();
-  if (releases === null) return failedAt("download", `this install's repository is not a GitHub URL, so the build of ${tag} cannot be fetched: set AGENT_ORG_RELEASES_URL to where its releases are downloaded from`);
+  if (releases === null) return failedAt("download", `this install's repository is not a GitHub URL, so the build of ${tag} cannot be fetched: set ATOMAUT_RELEASES_URL to where its releases are downloaded from`);
   return fetchStaged(source, { releases, folder, tag });
 }
 

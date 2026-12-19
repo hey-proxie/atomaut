@@ -1,7 +1,7 @@
 /**
  * library: the checkout a test run is pointed at ON PURPOSE, tested through a clone of it (HEY-76)
  *
- * Some tests read facts only a real project tree has, and skip against the runner's fixture (`test-host.ts`). `AGENT_ORG_TEST_PROJECT_TREE` names such a
+ * Some tests read facts only a real project tree has, and skip against the runner's fixture (`test-host.ts`). `ATOMAUT_TEST_PROJECT_TREE` names such a
  * checkout. THE RUN NEVER GETS THE CHECKOUT ITSELF: a test that writes a declaration would write its real `project.json`, which is the HEY-74 incident
  * again. The run gets a clone of its committed `HEAD`, so uncommitted changes are not seen, and the clone keeps no remote that leads back.
  *
@@ -13,7 +13,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 
 /** The opt-in: a path to a checkout of a project. Unset or empty, the run serves the fixture project. */
-export const PROJECT_TREE_ENV = "AGENT_ORG_TEST_PROJECT_TREE";
+export const PROJECT_TREE_ENV = "ATOMAUT_TEST_PROJECT_TREE";
 /** The clone is made as git makes it out of the box: a machine's hooks, remote name or shallow-clone rule would fail the run or act in it. */
 const NO_MACHINE_SETTINGS = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 /** How the entry of a committed symlink begins in `git ls-files --stage`: its file mode. */
