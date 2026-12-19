@@ -51,7 +51,7 @@ export function mergedRuns(held: Readonly<Record<string, BranchCiRun>>, read: re
   const merged = { ...held };
   for (const run of read) {
     const before = held[run.id];
-    const unread = before !== undefined && before.status === "completed" && run.jobs.length === 0;
+    const unread = before !== undefined && before.status === "completed" && run.jobs.length === 0 && (run.attempt ?? 1) <= (before.attempt ?? 1);
     merged[run.id] = unread ? { ...before, status: run.status } : run;
   }
   return merged;

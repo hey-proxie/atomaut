@@ -46,6 +46,12 @@ test("HEY-198: a completed run is settled at the attempt held, and a newer attem
   assert.deepEqual([...settledAttempts(again, "NBF-1")], [[1, 2]]);
 });
 
+test("HEY-198: a newer attempt that lists no jobs is recorded, so it is not read again at every sweep", () => {
+  const first = recordRuns(queued("NBF-1"), "NBF-1", [attempt(run(1, "completed", []), 1)], 10);
+  const again = recordRuns(first, "NBF-1", [attempt(run(1, "completed", []), 2)], 20);
+  assert.deepEqual([...settledAttempts(again, "NBF-1")], [[1, 2]]);
+});
+
 test("A11-261: a run the read no longer lists stays: the ticket's total never falls because the host's list was cut", () => {
   const queue = recordRuns(recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed"), run(2, "completed")], 10), "NBF-1", [run(2, "completed", [])], 20);
   assert.deepEqual(runsOf(queue, "NBF-1").map(({ id }) => id).sort(), [1, 2]);

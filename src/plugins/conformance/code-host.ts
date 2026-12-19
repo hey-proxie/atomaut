@@ -709,7 +709,7 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
       const runs = (await host.readBranchCi!(repository, branch, new Map()))!;
       if (!runs.some((run) => run.attempt !== undefined)) return;
       const behind = await host.readBranchCi!(repository, branch, new Map(runs.map((run) => [run.id, (run.attempt ?? 1) - 1])));
-      expect(Array.isArray(behind) && behind.length === runs.length && behind.every((run, at) => run.jobs.length === runs[at]!.jobs.length), "a run listed at an attempt newer than the one the caller holds comes back with its jobs again: a re-run keeps the run's id");
+      expect(Array.isArray(behind) && behind.length === runs.length && behind.every((run, at) => run.status !== "completed" || run.jobs.length === runs[at]!.jobs.length), "a run listed at an attempt newer than the one the caller holds comes back with its jobs again: a re-run keeps the run's id");
     },
   },
   "pullsNaming answers null for a repository it cannot read": {
