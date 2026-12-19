@@ -313,7 +313,7 @@ const agentOrgRow = (stated: string) => `The repository is **\`${stated}\`**; pa
 const CLOSES_STATED_ROW = prBody("Closes a11ign/a11ign#3083");
 const inAgentOrg = (body: string) => ["create", "--draft", "--repo", "a11ign/agent-org", "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`];
 
-test("#3083 done-when 1: a PR opened in atomaut whose diff is exactly the paths the row names reads them all INSIDE, with no Outside-Region line", () => {
+test("#3083 done-when 1: a PR opened in agent-org whose diff is exactly the paths the row names reads them all INSIDE, with no Outside-Region line", () => {
   const result = drive(inAgentOrg(CLOSES_STATED_ROW), { rows: { 3083: agentOrgRow("a11ign/agent-org") }, changed: AGENT_ORG_ROW_PATHS });
   assert.equal(result.code, 0, result.err);
   assert.match(result.out, /REGION: 2 changed path\(s\) .*2 inside, 0 exempt, 0 cleared by an Outside-Region line\./);
@@ -357,7 +357,7 @@ test("#3083 WIRING: the sentence is read by the one `statedRepository` in row-fi
 const CLOSES_QUALIFIED_ROW = prBody("Closes a11ign/agent-org#805");
 const BARE_REGION_ROW = regionBody(AGENT_ORG_ROW_PATHS);
 
-test("#1182 done-when 1: a PR opened in atomaut for a row qualified to agent-org, with bare Region paths, reads them INSIDE with no Outside-Region line", () => {
+test("#1182 done-when 1: a PR opened in agent-org for a row qualified to agent-org, with bare Region paths, reads them INSIDE with no Outside-Region line", () => {
   const result = drive(inAgentOrg(CLOSES_QUALIFIED_ROW), { rows: { 805: BARE_REGION_ROW }, changed: AGENT_ORG_ROW_PATHS });
   assert.equal(result.code, 0, result.err);
   assert.match(result.out, /REGION: 2 changed path\(s\) .*2 inside, 0 exempt, 0 cleared by an Outside-Region line\./);
@@ -389,13 +389,13 @@ test("#1182: a row of the home repository is still the first repository's, so it
 // --- #3149: the refusal names `--repo` when this checkout is another repository of the project, and `(new)` is a note
 
 const AGENT_ORG_ORIGINS = ["https://github.com/a11ign/agent-org", "https://github.com/a11ign/agent-org.git", "git@github.com:a11ign/agent-org.git\n"];
-const PREFIXED_PATHS = ["atomaut:src/row-file.ts", "atomaut:src/packaging/pr-open-region.test.ts"];
+const PREFIXED_PATHS = ["agent-org:src/row-file.ts", "agent-org:src/packaging/pr-open-region.test.ts"];
 const PREFIXED_ROW = regionBody(PREFIXED_PATHS);
 const CLOSES_PREFIXED_ROW = prBody("Closes a11ign/a11ign#3149");
 const FILE_PATHS = ["src/row-file.ts", "src/packaging/pr-open-region.test.ts"];
 
 for (const origin of AGENT_ORG_ORIGINS) {
-  test(`#3149 done-when 1: from an atomaut checkout (origin ${JSON.stringify(origin)}) WITHOUT --repo, the refusal names \`--repo a11ign/agent-org\``, () => {
+  test(`#3149 done-when 1: from an agent-org checkout (origin ${JSON.stringify(origin)}) WITHOUT --repo, the refusal names \`--repo a11ign/agent-org\``, () => {
     const result = drive(create(CLOSES_PREFIXED_ROW), { rows: { 3149: PREFIXED_ROW }, changed: FILE_PATHS, origin });
     assert.equal(result.code, EXIT_NOTHING_SENT);
     assert.match(result.err, /--repo a11ign\/agent-org/);
@@ -424,15 +424,15 @@ test("#3149 done-when 1: no hint when origin is the project's own repository, is
 });
 
 test("#3149 done-when 2: a Region path written with a trailing `(new)` is read as the path, prefixed or bare, and a prose line still declares nothing", () => {
-  const body = regionBody(["atomaut:src/packaging/x.test.ts (new)", "- `packages/lab/src/y.ts` (new file)", "atomaut:src/z.mjs",
-    "atomaut:src/w.mjs is the file to change (new)"]);
+  const body = regionBody(["agent-org:src/packaging/x.test.ts (new)", "- `packages/lab/src/y.ts` (new file)", "agent-org:src/z.mjs",
+    "agent-org:src/w.mjs is the file to change (new)"]);
   const declared = declaredRegionFiles(body, { rootFiles: NO_ROOT_FILES }) ?? [];
-  assert.deepEqual([...declared].sort(), ["atomaut:src/packaging/x.test.ts", "atomaut:src/z.mjs", "packages/lab/src/y.ts"]);
+  assert.deepEqual([...declared].sort(), ["agent-org:src/packaging/x.test.ts", "agent-org:src/z.mjs", "packages/lab/src/y.ts"]);
 });
 
 test("#3149 done-when 2: the row #3134 was filed with is read whole -- its `(new)` path is INSIDE, not refused", () => {
-  const row = regionBody(["atomaut:.github/workflows/release.yml", "atomaut:src/packaging/release-safety.test.ts",
-    "atomaut:src/packaging/release-triggers-itself.test.ts (new)"]);
+  const row = regionBody(["agent-org:.github/workflows/release.yml", "agent-org:src/packaging/release-safety.test.ts",
+    "agent-org:src/packaging/release-triggers-itself.test.ts (new)"]);
   const changed = [".github/workflows/release.yml", "src/packaging/release-safety.test.ts", "src/packaging/release-triggers-itself.test.ts"];
   // release.yml IS machinery (a11ign#5100), so the body carries its three lines: this test is about the Region, and the declaration is whole.
   const declared = "Closes a11ign/a11ign#3134\n\nFlag: none -- a test of the Region, not of a flag\nHealth-signals: release-failures\nRevert: revert this pull request";

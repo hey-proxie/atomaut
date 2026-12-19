@@ -74,7 +74,7 @@ function assertUnreadable(unreadable: string): void {
 function release(tool: string, tag: string, { files = {}, ships = false }: { files?: Readonly<Record<string, string>>; ships?: boolean } = {}): string {
   const folder = join(tool, "versions", tag);
   mkdirSync(folder, { recursive: true });
-  if (ships) writeFileSync(join(folder, "package.json"), JSON.stringify({ name: "agent-org", agentOrg: { shipsUiBuild: true } }));
+  if (ships) writeFileSync(join(folder, "package.json"), JSON.stringify({ name: "atomaut", atomaut: { shipsUiBuild: true } }));
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(join(folder, name, ".."), { recursive: true });
     writeFileSync(join(folder, name), text);

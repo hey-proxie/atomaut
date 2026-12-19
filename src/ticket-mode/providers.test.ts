@@ -222,7 +222,7 @@ test("A11-158: a plugin that implements a contract major this atomaut does not r
   const unread = { ...catalog, plugins: catalog.plugins.map((plugin) => (plugin.name === "fake-tracker" ? { ...plugin, contract: "2.0" } : plugin)) };
   const refused = refusalOf({ tickets: { providers: { tracker: { provider: "fake-tracker" } } } }, unread);
   assert.equal(refused.field, "tickets.providers.tracker.provider");
-  assert.match(refused.message, /is refused: plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x: update agent-org, or use a plugin of a major it reads/);
+  assert.match(refused.message, /is refused: plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x: update atomaut, or use a plugin of a major it reads/);
   const disabled = resolveProviders({ tickets: { providers: { publish: { provider: "fake-publisher", enabled: false } } } }, unread);
   assert.equal(disabled.blocks.publish.enabled, false);
   assert.equal(resolveProviders({ tickets: { providers: { tracker: { provider: "fake-tracker", enabled: true } } } }, unpinned()).blocks.tracker.provider, "fake-tracker", "the same plugin at a major it reads is accepted");

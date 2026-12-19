@@ -21,9 +21,9 @@ const MINUTE = 60_000;
 /** When T1 is first found waiting on overlap. */
 const T0 = Date.UTC(2026, 11, 5, 23, 0);
 
-const FILE_A = "atomaut:src/a.ts";
-const FILE_B = "atomaut:src/b.ts";
-const FILE_C = "atomaut:src/c.ts";
+const FILE_A = "agent-org:src/a.ts";
+const FILE_B = "agent-org:src/b.ts";
+const FILE_C = "agent-org:src/c.ts";
 
 /** R running on a.ts, T1 (a.ts, b.ts) waiting on it, T2 (b.ts) queued after T1 and T3 (c.ts) after T2, the passes up to `minutes` after T0 run. */
 function waiting(minutes: number): Queue {
@@ -156,7 +156,7 @@ test("A11-556: Start anyway passes a reservation: T2 records an override naming 
 });
 
 test("A11-556: a file the repository declares generated is not held by a reservation", () => {
-  const SUPPRESSIONS = "atomaut:eslint-suppressions.json";
+  const SUPPRESSIONS = "agent-org:eslint-suppressions.json";
   const stamp = (queue: Queue, generated: string[]): Queue => ({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, generated })) });
   const sharing = queued({ T1: [FILE_A, SUPPRESSIONS], T2: [SUPPRESSIONS] });
   const reserve = (queue: Queue): Queue => ({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "T1" ? { ...entry, reservedSince: 500 } : entry)) });

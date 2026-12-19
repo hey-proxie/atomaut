@@ -102,7 +102,7 @@ test("agent-org#4893 (4): the line that leaves a session running names the sessi
     unreadBecause: () => `${AGENT_ORG}: GraphQL: API rate limit already exceeded`, rowState: () => null, worktrees: () => [],
     record: () => {}, warn: (line: string) => warned.push(line) } as never);
   assert.equal(warned.length, 1);
-  assert.match(warned[0], /could not read the rows "worker-agent-org-522" holds -- leaving it running \(a11ign\/atomaut: GraphQL: API rate limit already exceeded\)\./);
+  assert.match(warned[0], /could not read the rows "worker-agent-org-522" holds -- leaving it running \(a11ign\/agent-org: GraphQL: API rate limit already exceeded\)\./);
 });
 
 test("agent-org#4893 (3): a keyed session whose row is CLOSED is ended and its ledger line is written", () => {
@@ -122,7 +122,7 @@ test("agent-org#4893 (3): a keyed session whose row is CLOSED is ended and its l
   assert.equal(cycles[0].clean, true);
 });
 
-test("agent-org#4893 (2): a red atomaut pull request with no label is OWNED by the keyed session holding the row it closes", () => {
+test("agent-org#4893 (2): a red agent-org pull request with no label is OWNED by the keyed session holding the row it closes", () => {
   const rows = [{ number: 522, labels: [{ name: "in-progress" }, { name: `session:${KEYED}` }] }];
   const pr = { number: 713, repo: AGENT_ORG, headRefName: "agent/agent-org-deletes-its-agent-org-522", labels: [], closingIssuesReferences: [] };
   const [owned] = withScopedPrOwners([{ ...pr, body: "Closes agent-org#522" }], rows, { rowsRepo: AGENT_ORG });

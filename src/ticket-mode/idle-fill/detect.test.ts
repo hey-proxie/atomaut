@@ -39,7 +39,7 @@ test("A11-559: tickets are taken by priority (urgent, high, medium, low, none), 
   assert.deepEqual(order.map(({ key }) => key), ["A11-1", "A11-2", "A11-3", "A11-6", "A11-7", "A11-4", "A11-5"]);
 });
 
-const regionOf = (key: string, file: string): Ticket => ready(key, { description: `## Region\n\n\`atomaut:${file}\`\n\n${SECTIONS}` });
+const regionOf = (key: string, file: string): Ticket => ready(key, { description: `## Region\n\n\`agent-org:${file}\`\n\n${SECTIONS}` });
 const request = (tickets: Ticket[], room: number, queue = resumeQueue(emptyQueue(5))) => ({ ready: tickets, room, queue, clones: ["agent-org"], choice, now: 1 });
 
 test("A11-559: two tickets whose files overlap are not both taken as disjoint: the second comes after a disjoint third", () => {
@@ -50,7 +50,7 @@ test("A11-559: two tickets whose files overlap are not both taken as disjoint: t
 });
 
 test("A11-559: a ticket whose Region overlaps a run at work comes after one that does not, and a ticket with no Region overlaps a run in its project's repository", () => {
-  const busy = markRunning(markStarting(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-90")], choice, 0)), new Map([["A11-90", ["atomaut:src/a.ts"]]])), "A11-90", 1), "A11-90", "w", "w:p");
+  const busy = markRunning(markStarting(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-90")], choice, 0)), new Map([["A11-90", ["agent-org:src/a.ts"]]])), "A11-90", 1), "A11-90", "w", "w:p");
   assert.deepEqual(chooseFill(request([regionOf("A11-1", "src/a.ts"), regionOf("A11-2", "src/b.ts")], 1, busy)).map(({ key }) => key), ["A11-2"]);
   const wide = ready("A11-3", { projectSummary: "github.com/a11ign/agent-org" });
   assert.deepEqual(chooseFill(request([wide, regionOf("A11-4", "docs/x.md")], 1, busy)).map(({ key }) => key), ["A11-4"]);

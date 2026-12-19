@@ -34,7 +34,7 @@ testEach("a repository's own api/host or api/board-log file is let through: only
 });
 
 testEach("a run may not call board_log, under atomaut or any server name", [
-  { name: "under agent-org", toolName: "mcp__agent-org__board_log" },
+  { name: "under agent-org", toolName: "mcp__atomaut__board_log" },
   { name: "under another name", toolName: "mcp__board__board_log" },
 ], ({ toolName }) => {
   assert.equal(toolVerdict(toolName, {}, { connectors: EVERY_CONNECTOR }).code, 2, toolName);

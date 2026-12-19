@@ -13,7 +13,7 @@ test("A11-558: a valid declaration parses into one entry per file, with its comm
     { path: "eslint-suppressions.json", regenerate: "npx eslint --prune-suppressions src" },
     { path: "pnpm-lock.yaml", regenerate: "pnpm install --lockfile-only" },
   ] });
-  assert.deepEqual(prefixedGenerated("agent-org", [{ path: "pnpm-lock.yaml", regenerate: "x" }]), ["atomaut:pnpm-lock.yaml"]);
+  assert.deepEqual(prefixedGenerated("agent-org", [{ path: "pnpm-lock.yaml", regenerate: "x" }]), ["agent-org:pnpm-lock.yaml"]);
 });
 
 test("A11-558: a path in a subfolder and one written with a leading ./ are files inside the repository", () => {

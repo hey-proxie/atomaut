@@ -94,7 +94,7 @@ function installedProject({ withTypescript }: { withTypescript: boolean }) {
   const project = projectRepository();
   writeOverridingManifest(project);
   const typescript = withTypescript ? [`typescript@file:${fixtureTypescript()}`] : [];
-  const added = pnpm(project, "add", "--offline", "-D", ...typescript, `agent-org@git+file://${taggedTool()}#semver:^0.1.0`);
+  const added = pnpm(project, "add", "--offline", "-D", ...typescript, `atomaut@git+file://${taggedTool()}#semver:^0.1.0`);
   return { project, added };
 }
 
@@ -154,7 +154,7 @@ if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") {
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project-config.ts");
 
 const installed = installedProject({ withTypescript: true });
-const toolDir = (project: string) => join(project, "node_modules", "agent-org");
+const toolDir = (project: string) => join(project, "node_modules", "atomaut");
 
 /** The installed package copied to a directory that is no `node_modules`: the one place Node 24 will strip its types, and where the tool is run from (#4389). */
 function outsideNodeModules(project: string): string {
@@ -184,7 +184,7 @@ test("(a) POSITIVE CONTROL: the project's lockfile carries every runtime overrid
 const NO_DEPENDENCY_CHECK = "--config.verify-deps-before-run=false";
 
 test("(a) #4389 the pinned copy REFUSES where it is installed: Node 24 will not strip types under node_modules, and the package is raw source (the positive control for the runs below)", () => {
-  const run = pnpm(installed.project, NO_DEPENDENCY_CHECK, "exec", "agent-org", "worktrees:prune");
+  const run = pnpm(installed.project, NO_DEPENDENCY_CHECK, "exec", "atomaut", "worktrees:prune");
   assert.notEqual(run.status, 0, "the pinned copy ran in place, so the trap this row measured is gone and the copy below is no longer needed");
   assert.match(run.stderr, /ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING/);
 });
@@ -257,7 +257,7 @@ const monorepo = projectRepository();
 const monorepoTool = join(monorepo, "packages", "agent-org", "src");
 const standaloneParent = scratch();
 const standaloneTool = join(standaloneParent, "agent-org", "src");
-const installedTool = join(installed.project, "node_modules", ".pnpm", "agent-org@git+file+x", "node_modules", "agent-org", "src");
+const installedTool = join(installed.project, "node_modules", ".pnpm", "atomaut@git+file+x", "node_modules", "atomaut", "src");
 const hostsProject = projectRepository();
 const standaloneProject = projectRepository();
 

@@ -97,7 +97,7 @@ test("1. the positive control: the owned list HAS the launcher for a host with a
   const withTool = ownedIdentityFiles(where("/nonexistent-bin", "/nonexistent-tool") as never).map((f) => f.label);
   const without = ownedIdentityFiles(where("/nonexistent-bin") as never).map((f) => f.label);
   assert.ok(withTool.includes("atomaut launcher"), `the launcher is owned on a host that names a tool: ${withTool}`);
-  assert.deepEqual(without.filter((label) => /agent-org/.test(label)), [], "a host with no tool has no checkout to launch, so it owns no launcher");
+  assert.deepEqual(without.filter((label) => /atomaut/.test(label)), [], "a host with no tool has no checkout to launch, so it owns no launcher");
   assert.ok(without.includes("gh"), "and the list is the same list otherwise: the control reads the gh wrapper in both");
 });
 
@@ -217,7 +217,7 @@ function git(cwd: string, ...args: string[]): string {
 test("4. from a linked worktree the launcher and the project's own bin resolve the same project root, by the working directory's repository", () => {
   const project = projectWithLinkedWorktree();
   hostIdentityInstall(where(join(project.root, "bin"), project.standalone) as never);
-  const launcher = join(project.root, "bin/agent-org");
+  const launcher = join(project.root, "bin/atomaut");
   const command = "worktrees:prune";
   const own = resolvedRoot(project, [process.execPath, project.ownBin, command]);
   const unset = resolvedRoot(project, [launcher, command]);

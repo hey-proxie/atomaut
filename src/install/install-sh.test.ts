@@ -613,7 +613,7 @@ test("on a terminal the UI step has the mark and the colour of the others", { sk
   const result = installOnTerminal(home, `${join(home, ".local", "bin")}:${path}`, repo, env);
   assert.equal(result.status, 0, result.stdout);
   assert.equal(shown(result.stdout), ["Installing atomaut", "", "  ✓ Downloaded atomaut v0.13.0", "  ✓ Downloaded its UI build", `  ✓ Added the atomaut command  (${LAUNCHER_AT})`, "", "atomaut v0.13.0 is installed.", "", "Next:",
-    "  atomaut onboard     set up this machine", "  atomaut doctor      check everything works", ""].join("\n"));
+    "  atomaut onboard       set up this machine", "  atomaut doctor        check everything works", ""].join("\n"));
   assert.equal(result.stdout.includes(`${ESCAPE}32m`), true);
 });
 

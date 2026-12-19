@@ -791,8 +791,8 @@ function isCommandsModuleAbsent(cause: unknown): boolean {
 }
 
 /**
- * The command name when `tokens` run the tool through its `bin` (`atomaut <command>`, `npx atomaut
- * <command>`, `pnpm exec atomaut <command>`), else null. A flag where the command should be is no command.
+ * The command name when `tokens` run the tool through its `bin` (`atomaut <command>`, `pnpm exec atomaut <command>`),
+ * else null. A flag where the command should be is no command.
  */
 export function agentOrgCommand(tokens: string[]): string | null {
   const at = tokens[0] === "atomaut" ? 0

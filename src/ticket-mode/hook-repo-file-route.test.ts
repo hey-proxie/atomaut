@@ -28,6 +28,6 @@ testEach("a repository's own api/repo-file file, and a command that only names t
 });
 
 test("a run may not call repo_file, under the atomaut server or under another server's name", () => {
-  assert.equal(toolVerdict("mcp__agent-org__repo_file", {}, { connectors: [/^mcp__.*/] }).code, 2);
+  assert.equal(toolVerdict("mcp__atomaut__repo_file", {}, { connectors: [/^mcp__.*/] }).code, 2);
   assert.equal(toolVerdict("mcp__board__repo_file", {}, { connectors: [/^mcp__.*/] }).code, 2);
 });

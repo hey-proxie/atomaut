@@ -104,8 +104,8 @@ test("#3443: the live version is READ off the checkout -- the newest release poi
   assert.equal(liveToolVersion(at("v0.7.9\nv0.7.10\nsnapshot\n")), "v0.7.10");
   assert.equal(liveToolVersion(at("snapshot\n")), null, "a tag that is no release names no version");
   assert.equal(toolVersionLine(at("v0.8.3\n")), "atomaut v0.8.3");
-  assert.equal(toolVersionLine(at("")), "agent-org (at no release tag: 9f8e7d6)");
-  assert.match(toolVersionLine(() => { throw new Error("not a git repository"); }), /^agent-org \(version unreadable: not a git repository\)$/);
+  assert.equal(toolVersionLine(at("")), "atomaut (at no release tag: 9f8e7d6)");
+  assert.match(toolVersionLine(() => { throw new Error("not a git repository"); }), /^atomaut \(version unreadable: not a git repository\)$/);
 });
 
 test("#3443: a move restarts each long-running unit with `try-restart`; an uninstalled one is a line, and a failure is SAID and does not stop the rest", () => {
@@ -178,7 +178,7 @@ test("#3443: the listener's journal opens with the atomaut version it loaded, an
   const ran = spawnSync(process.execPath, [listener], { encoding: "utf8", cwd: PROJECT_ROOT, env: { ...process.env, HOME: realpathSync(tmpdir()) } });
   assert.equal(ran.status, 0, `${ran.stdout}${ran.stderr}`);
   const [first, second] = ran.stdout.split("\n");
-  assert.match(first, /^agent-org (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, "the version is the first line");
+  assert.match(first, /^atomaut (v\d+\.\d+\.\d+|\(at no release tag: \w+\)|\(version unreadable: .+\))$/, "the version is the first line");
   assert.match(second, /^messaging: OFF/, "POSITIVE CONTROL: the listener ran to its own first line after it, so the version line did not replace anything");
 });
 
@@ -188,7 +188,7 @@ const writeFile = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 };
-const writePackage = (dir: string, dependencies: Record<string, string>) => writeFile(join(dir, "package.json"), JSON.stringify({ name: "agent-org", version: "0.0.0", dependencies }));
+const writePackage = (dir: string, dependencies: Record<string, string>) => writeFile(join(dir, "package.json"), JSON.stringify({ name: "atomaut", version: "0.0.0", dependencies }));
 
 /** The toolchain the host's checkout holds, and what v1.0.0 asked of it (the release before agent-org#522). */
 const OLD_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.1.0" };
@@ -305,7 +305,7 @@ test("#714 (D2): a FAILING install leaves the checkout and node_modules where th
     const said = moveWith(host, pnpm);
 
     assert.equal(pnpm.calls.length, 1, "the install was tried");
-    assert.match(said, new RegExp(`^agent-org HELD at ${host.v100}, NOT moved to v1\\.0\\.1 \\(host-install-pending\\)`));
+    assert.match(said, new RegExp(`^atomaut HELD at ${host.v100}, NOT moved to v1\\.0\\.1 \\(host-install-pending\\)`));
     assert.match(said, /@hey-proxie\/toolchain, added-dep/, "naming what is missing");
     assert.match(said, /ENOTFOUND/, "and why pnpm said it failed");
     assert.ok(said.includes("pnpm install --prod --no-frozen-lockfile --ignore-scripts --ignore-workspace"), `naming the command: ${said}`);

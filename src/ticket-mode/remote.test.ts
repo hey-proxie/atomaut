@@ -70,7 +70,7 @@ test("a remote is reached by reading its port, key and terminal over ssh once, t
   const harness = remotes();
   const link = await harness.remotes.reach("personal");
   assert.deepEqual(link, { port: 4747, key: KEY, terminal: TERMINAL, socket: "/private/s1/board.sock", terminalLocal: 50001 });
-  assert.deepEqual(harness.runs, [["ssh", ...SSH, "-o", "ClearAllForwardings=yes", "--", "agents", "atomaut ticket:remote-info"]]);
+  assert.deepEqual(harness.runs, [["ssh", ...SSH, "-o", "ClearAllForwardings=yes", "--", "agents", "agent-org ticket:remote-info"]]);
   assert.deepEqual(harness.tunnels.map((t) => t.argv), [[
     "ssh", "-N", ...SSH, "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "StreamLocalBindMask=0177",
     "-L", "/private/s1/board.sock:127.0.0.1:4747", "-L", "127.0.0.1:50001:127.0.0.1:7318", "--", "agents",
