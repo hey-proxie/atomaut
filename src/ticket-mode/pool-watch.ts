@@ -6,7 +6,7 @@ import { herdrRefusal } from "./pool-herdr.ts";
 import { log, messageOf, missedAgain, publishPlace, runMembers, runPlace, sameRun, update, updateEach, writerPlace } from "./pool-state.ts";
 import { close, end, headCommitsOf, pullFilesOf, pullHeadsOf, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "./pool-settle.ts";
 import { worktreesIn } from "./pool-paths.ts";
-import { checkRound, conflictRound, feedbackRound, markResumed, observe, observePublish, recordCheckHeads, recordPullFiles, recordRepos, recordStackBase, roundsLeft, unpark, watchWorking } from "./queue/queue-transitions.ts";
+import { checkRound, conflictRound, feedbackRound, markResumed, keepCheckHeads, observe, observePublish, recordCheckHeads, recordPullFiles, recordRepos, recordStackBase, roundsLeft, unpark, watchWorking } from "./queue/queue-transitions.ts";
 import { conflictRoundLeft, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
 import { standingFindings } from "./pool-feedback-round-end.ts";
 import { answerStartDialog, fill } from "./pool-start.ts";
@@ -68,7 +68,7 @@ import { readoptCrashed } from "./pool-readopt.ts";
 import { answerChecks, type CheckAnswer } from "./pool-checks.ts";
 import type { RoundOptions } from "./queue/queue-cap.ts";
 import { answerQueue, type QueueAnswer } from "./pool-merge-queue.ts";
-import { recordQueueHeads } from "./queue/queue-merge-queue.ts";
+import { keepQueueHeads, recordQueueHeads } from "./queue/queue-merge-queue.ts";
 import { foreignRedsOf } from "./pool-foreign-checks.ts";
 import { reseatRuns } from "./pool-reseat.ts";
 import { reconcileExposure } from "./pool-exposure.ts";
@@ -188,7 +188,7 @@ async function watchEach(ctx: PoolContext): Promise<void> {
   const recorded: string[] = [];
   const ended = new Map<string, EndedPull>();
   for (const { entry: read, reads: pulls } of reads) {
-    // Each run is looked at as the queue holds it when its turn comes, and again after the reads that take time below: a run that was stopped, dismissed or handed a round meanwhile is not acted on from the copy this watch began with (A11-356).
+    // Each run is looked at as the queue holds it when its turn comes, and again after the reads that take time below: a run that was stopped, dismissed or handed a round meanwhile is not acted on from the copy this watch began with (A11-356); what a pass already did on the code host for a run that moved on is still kept (HEY-194).
     const first = finishedNow(ctx, read);
     if (first === undefined) continue;
     let entry: Entry = first;
@@ -215,13 +215,19 @@ async function watchEach(ctx: PoolContext): Promise<void> {
     }
     const checks = await answerChecks(ctx, entry, open, foreign);
     const afterChecks = finishedNow(ctx, entry);
-    if (afterChecks === undefined) continue;
+    if (afterChecks === undefined) {
+      keepPassRecord(ctx, entry, checks);
+      continue;
+    }
     entry = afterChecks;
     const removals = await answerQueue(ctx, entry, open);
     // A reviewer's verdict is read by `reviewerLines`, which asks for a round only on requested changes; its reviews are not feedback here.
     const reviewer = isWatched(entry) ? await reviewerLines(ctx, entry, openPulls(entry).map((pr) => pr.url)) : [];
     const afterReviewer = finishedNow(ctx, entry);
-    if (afterReviewer === undefined) continue;
+    if (afterReviewer === undefined) {
+      keepPassRecord(ctx, entry, checks, removals);
+      continue;
+    }
     entry = afterReviewer;
     // A review that has requested changes for longer than the stale-block limit with no push and no round is answered by a round of the board's own (A11-352), as Respond would: no person has to press it.
     const blocks = blocksToAskNow(ctx, entry.ticket.key, reviewer);
@@ -229,7 +235,10 @@ async function watchEach(ctx: PoolContext): Promise<void> {
     // A pull request that conflicts or is behind has the base merged into it before a worker is asked (A11-286), unless a round starts in this pass for something else: its worker then finds the branch where it left it, and is told of the conflict.
     if (!startsAnotherRound(entry, readable, [checks.feedback, removals.feedback, removals.conflict, ...reviewer, ...unanswered])) {
       const afterMerge = await mergeBaseOf(ctx, entry, open);
-      if (afterMerge === undefined) continue;
+      if (afterMerge === undefined) {
+        keepPassRecord(ctx, entry, checks, removals);
+        continue;
+      }
       entry = afterMerge;
     }
     if (isWatched(entry)) {
@@ -892,7 +901,10 @@ type RoundToQueue = Readonly<{
  */
 async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines, blocks, reviewer, checks, removals, readable }: RoundToQueue): Promise<boolean> {
   const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
-  if (finishedNow(ctx, entry) === undefined) return false;
+  if (finishedNow(ctx, entry) === undefined) {
+    keepPassRecord(ctx, entry, checks, removals);
+    return false;
+  }
   recordQueueAnswer(ctx, entry, removals.heads);
   if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
   // A round that answers only checks which count toward no cap (A11-343) is not one of the board's own rounds, and a run that has used them goes to the planner and not to a person.
@@ -955,14 +967,35 @@ function startsAnotherRound(entry: Entry, readable: readonly { url: string; read
   return newFeedback || lines.some((line) => line !== null);
 }
 
-/** Record what the board did about a run's merge queue removals (`heads`, {@link QueueAnswer.heads}) before the round that answers them is queued. Written only when it changed. */
+/**
+ * Record what the board did about a run's merge queue removals (`heads`, {@link QueueAnswer.heads}) before the round that answers them is queued. Written only when it changed, and only while the run is finished: a pass that finds the run
+ * handed a round keeps what it made through {@link keepPassRecord} instead (HEY-194).
+ */
 function recordQueueAnswer(ctx: PoolContext, entry: Entry, heads: QueueAnswer["heads"]): void {
   if (JSON.stringify(heads) !== JSON.stringify(entry.queueHeads ?? {})) update(ctx, (queue) => recordQueueHeads(queue, entry.ticket.key, heads));
 }
 
+/** The URLs of `after` whose record is not the one `before` holds: what a pass made, as the file compares records. PURE. */
+const madeThisPass = <T>(before: Readonly<Record<string, T>> | undefined, after: Readonly<Record<string, T>>): Record<string, T> =>
+  Object.fromEntries(Object.entries(after).filter(([url, record]) => JSON.stringify(record) !== JSON.stringify(before?.[url])));
+
+/**
+ * Keep what a pass already did on the code host for a run that is no longer finished (HEY-194): the reruns and the names of `checks`, and, when `removals` is given, the arm bot asks, holds and named removals of the merge queue, written into
+ * the run as it is now, so the round it was handed carries them and the next watch does not make them again at the same head. Only what the pass made without a round ({@link CheckAnswer.withoutRound}, {@link QueueAnswer.withoutRound}) is
+ * kept: a head the pass would have answered with a round stays unanswered. `entry` is the run as the pass read it, whose records are what the pass compared with.
+ */
+function keepPassRecord(ctx: PoolContext, entry: Entry, checks: CheckAnswer, removals?: QueueAnswer): void {
+  const key = entry.ticket.key;
+  const madeChecks = madeThisPass(entry.checkHeads, checks.withoutRound);
+  if (Object.keys(madeChecks).length > 0) update(ctx, (queue) => keepCheckHeads(queue, key, madeChecks));
+  if (removals === undefined) return;
+  const madeQueue = madeThisPass(entry.queueHeads, removals.withoutRound);
+  if (Object.keys(madeQueue).length > 0) update(ctx, (queue) => keepQueueHeads(queue, key, madeQueue));
+}
+
 /**
  * Record the reruns and the names the pass over a run's red checks made when it queued no round ({@link CheckAnswer.withoutRound}), and the removals from the merge queue it named or held ({@link QueueAnswer.withoutRound}). Written only when
- * they changed, and only while the run is finished: a pass that routes a stand-off records first, since that round queues the run (HEY-132).
+ * they changed, and only while the run is finished: a pass that routes a stand-off records first, since that round queues the run (HEY-132). A run that moved on keeps them through {@link keepPassRecord} (HEY-194).
  */
 function recordWithoutRound(ctx: PoolContext, entry: Entry, checks: CheckAnswer, removals: QueueAnswer): void {
   if (JSON.stringify(checks.withoutRound) !== JSON.stringify(entry.checkHeads ?? {})) update(ctx, (queue) => recordCheckHeads(queue, entry.ticket.key, checks.withoutRound));
@@ -1175,7 +1208,10 @@ async function resumeUnwatched(ctx: PoolContext, entry: Entry, readable: readonl
   try {
     await close(ctx, key);
     // The run is read again once herdr has closed the workspace: it may have been dismissed or retried meanwhile, and then there is no round to start.
-    if (ctx.store.get().entries.find((e) => e.ticket.key === key)?.phase !== "finished") return false;
+    if (finishedNow(ctx, entry) === undefined) {
+      keepPassRecord(ctx, entry, checks, removals);
+      return false;
+    }
   } catch (err) {
     log(`${key}: its workspace could not be closed, so the ${red.length === 0 ? "conflict" : "red checks"} round was not started (${err instanceof Error ? err.message : String(err)})`);
     recordWithoutRound(ctx, entry, checks, removals);

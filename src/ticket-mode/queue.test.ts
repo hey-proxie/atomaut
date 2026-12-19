@@ -8,13 +8,14 @@ import { isParked, runActions, runStatus, waitNote, workingNote } from "./board-
 import { recordBlockerDeclared, replan } from "./queue/queue-ticket-text.ts";
 import { liveRunCount } from "./queue/live-runs.ts";
 import { amend, byIdentifier, childOrder, refuseParents, dismiss, enqueue, isLive, leaveBatch, BACKGROUND_GONE, BACKGROUND_GONE_MS, clearEdit, clearMove, recordMove, PLAN_BATCH_MAX, remove, retry, talkRound, type Outcome, type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
-import { approve, checkRound, conflictRound, holdForSession, recordCheckHeads, respond, batchPlanDone, recordPathsFailure, startAnyway, feedbackRound, MAX_FEEDBACK_ROUNDS, markPublishRunning, markPublishStarting, publishDone, publishFailed, publishStarts, queuePublish, finish, markResumed, markRunning, markStarting, observe, park, noteWorking, recordBlockers, recordRepos, planDone, watchWorking, recordPullStates, recordTrackerStates, setMax, pauseQueue, resumeQueue, unpark, unreadBlockerKeys, unsettledKeys, pathsUnread, recordPaths, recordPullFiles, recordRetargets, recordVerdictNotPosted, unreadPaths, completableRuns } from "./queue/queue-transitions.ts";
+import { approve, checkRound, conflictRound, holdForSession, keepCheckHeads, recordCheckHeads, respond, batchPlanDone, recordPathsFailure, startAnyway, feedbackRound, MAX_FEEDBACK_ROUNDS, markPublishRunning, markPublishStarting, publishDone, publishFailed, publishStarts, queuePublish, finish, markResumed, markRunning, markStarting, observe, park, noteWorking, recordBlockers, recordRepos, planDone, watchWorking, recordPullStates, recordTrackerStates, setMax, pauseQueue, resumeQueue, unpark, unreadBlockerKeys, unsettledKeys, pathsUnread, recordPaths, recordPullFiles, recordRetargets, recordVerdictNotPosted, unreadPaths, completableRuns } from "./queue/queue-transitions.ts";
 import { clearPartial, nextStepRuns, planStepsUnread, queueNextStep, recordPlanSteps } from "./queue/queue-next-step.ts";
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "./queue/queue-after-merge.ts";
 import { talk } from "./queue/talk.ts";
 import { requeueForUpdate } from "./queue/queue-pins.ts";
 import { declinedPrompt, toldDeclined } from "./queue/queue-declined.ts";
 import { emptyQueue, loadQueue, nextStarts, saveQueue, dismissFinishedWriters, dismissWriter, LEGACY_CREATING_FAILURE, LEGACY_REVIEW_FAILURE, markWriterRunning, markWriterStarting, queueWriter, stopWriter, writerEnded, writerFailed, writerOf, writerResumed, writerToStart, writerWaiting } from "./queue.ts";
+import { keepQueueHeads } from "./queue/queue-merge-queue.ts";
 import { moveOutcomeHeads, recordOutcomeBlocks, recordOutcomeHeads, recordPullHeads } from "./queue/queue-pull-heads.ts";
 import type { Blocker, Ticket } from "./source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
@@ -1248,6 +1249,29 @@ test("A11-154: what a rerun or a name for a person records is kept for the finis
   assert.deepEqual(entryOfA(recordCheckHeads(readyToMerge(), "A", heads)).checkHeads, heads);
   const running = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1");
   assert.deepEqual(recordCheckHeads(running, "A", heads), running, "a run that is not finished records none");
+});
+
+test("HEY-194: what a pass made is merged into a finished run and into a queued review round, and nothing else", () => {
+  const other = "https://github.com/o/r/pull/9";
+  const kept = { head: "h0", step: "rerun" as const, note: "kept" };
+  const made = { head: "h1", step: "rerun" as const, note: "made" };
+  const keptQueue = { head: "h0", step: "asked" as const, removals: 0, armAskedAt: 5 };
+  const madeQueue = { head: "h1", step: "asked" as const, removals: 0, armAskedAt: 9 };
+  const holding = (fields: Record<string, unknown>) => readyToMerge({ checkHeads: { [other]: kept }, queueHeads: { [other]: keptQueue }, ...fields });
+  const finished = holding({});
+  const round = respond(finished, "A", 9);
+  assert.equal(entryOfA(round).phase, "queued", "POSITIVE CONTROL: Respond hands the finished run a round");
+  for (const [name, queue] of [["a finished run", finished], ["a queued review round", round]] as const) {
+    assert.deepEqual(entryOfA(keepCheckHeads(queue, "A", { [pr.url]: made })).checkHeads, { [other]: kept, [pr.url]: made }, `${name}: checks merged, the URL it held kept`);
+    assert.deepEqual(entryOfA(keepQueueHeads(queue, "A", { [pr.url]: madeQueue })).queueHeads, { [other]: keptQueue, [pr.url]: madeQueue }, `${name}: queue heads merged, the URL it held kept`);
+  }
+  assert.deepEqual(entryOfA(keepCheckHeads(finished, "A", { [other]: made })).checkHeads, { [other]: made }, "a URL the pass made replaces the one the entry held");
+  const fresh = enqueue(emptyQueue(3), [ticket("A")], choice, 1);
+  assert.equal(entryOfA(fresh).review, undefined);
+  assert.deepEqual(keepCheckHeads(fresh, "A", { [pr.url]: made }), fresh, "a queued entry that is no review round is left as it is");
+  assert.deepEqual(keepQueueHeads(fresh, "A", { [pr.url]: madeQueue }), fresh, "and so are its queue heads");
+  const running = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1");
+  assert.deepEqual(keepCheckHeads(running, "A", { [pr.url]: made }), running, "a run that is working holds none");
 });
 
 test("A11-154: a queued round a working Talk session holds back is not started and holds no slot, and is started once the hold is lifted", () => {
