@@ -272,7 +272,7 @@ test("HEY-138: a ticket for a moved repository is filed on the board that owns i
 
 testEach("a ticket for a moved repository that no board takes is refused with where it went, and is not filed here", [
   { name: "no connection owns it", answer: { refused: "no connection", unowned: true }, body: MOVED_FILE, status: 409,
-    said: /^atomaut moved to hey-proxie\/atomaut: this board does not file its tickets; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
+    said: /^agent-org moved to hey-proxie\/atomaut: this board does not file its tickets; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
   { name: "the owning board refuses", answer: { refused: "atomaut did not file it: no label", unowned: false }, body: MOVED_FILE, status: 502, said: /this board does not file its tickets, and atomaut did not file it: no label$/ },
   { name: "it names a parent of this board", answer: { refused: "unused", unowned: false }, body: { ...MOVED_FILE, parent: "A11-475" }, status: 409, said: /A11-475 is a ticket of this board's tracker: file it without a parent$/ },
   { name: "repo is a path", answer: { refused: "unused", unowned: false }, body: { ...MOVED_FILE, repo: "a11ign/agent-org" }, status: 400, said: /^repo must be a clone key, such as agent-org$/ },

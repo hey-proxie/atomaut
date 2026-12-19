@@ -12,7 +12,7 @@ import { armedNodeOf, armedQueryArgs, type ArmedNode } from "./rows/armed-state.
 export const STACK_API_VERSION = "2026-03-10";
 
 /** What the first line of the arm bot's refusal comment begins with: the comment is found, and its head read, by it. `auto-arm.yml` writes it. */
-export const REFUSAL_MARKER = "<!-- atomaut:stack-merge ";
+export const REFUSAL_MARKER = "<!-- agent-org:stack-merge ";
 
 /** The workflow whose `arm-approved` job merges, and the branch it runs from (the one its token policy admits). */
 const ARM_WORKFLOW = "auto-arm.yml";
@@ -98,7 +98,7 @@ function newestRefusalIn(printed: string): { head: string; reason: string } | nu
 /** The head and the reason of one refusal comment, as `auto-arm.yml` writes it: the marker line with the head, then the sentence with GitHub's reason. Null for a comment that carries no head. PURE. */
 export function refusalOf(body: string): { head: string; reason: string } | null {
   const [marker, ...rest] = body.split("\n");
-  const head = /^<!-- atomaut:stack-merge head=([0-9a-f]+) -->\s*$/.exec(marker)?.[1];
+  const head = /^<!-- agent-org:stack-merge head=([0-9a-f]+) -->\s*$/.exec(marker)?.[1];
   if (head === undefined) return null;
   const reason = rest.join("\n").trim().replace(REFUSAL_LEAD, "").trim();
   return { head, reason: reason === "" ? "no reason given" : reason };

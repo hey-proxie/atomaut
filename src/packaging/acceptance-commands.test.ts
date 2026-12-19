@@ -1468,9 +1468,9 @@ test("#621 anyCommandUsesHistory (via acceptanceReport): a closure-derived histo
   }
 });
 
-// --- a11ign/a11ign#3103: a project test reaches the tool as `agent-org/src/<module>.mjs`, a bare specifier the relative walk cannot see, so
+// --- a11ign/a11ign#3103: a project test reaches the tool as `atomaut/src/<module>.mjs`, a bare specifier the relative walk cannot see, so
 // a test whose only route to a reader was through the tool was derived as needing NOTHING. The fixture is built by the test: a reader module under
-// an installed `node_modules/agent-org`, and the same reader beside the test for the relative control. ---
+// an installed `node_modules/atomaut`, and the same reader beside the test for the relative control. ---
 
 /** A project tree with `reader.mjs` asking the history question, installed as the tool AND sitting beside the entry; returns both entries. */
 function toolReachFixture(dir: string, importLine: (relative: string, bare: string) => string): { viaTool: string; viaRelative: string } {

@@ -362,7 +362,7 @@ test("--help prints the usage and no report", () => {
 // GitHub is a static server on 127.0.0.1 (`fixtures/release-server.ts`); AGENT_ORG_RELEASES_URL points the script at it.
 
 /** A release, v0.13.0, whose package.json declares a UI build, pushed to the bare repository. */
-const uiRelease = (root: string, repo: string): void => pushRelease(root, repo, "v0.13.0", { agentOrg: { shipsUiBuild: true } });
+const uiRelease = (root: string, repo: string): void => pushRelease(root, repo, "v0.13.0", { atomaut: { shipsUiBuild: true } });
 
 /** A built UI whose page says `label`. */
 function uiDist(root: string, label: string): string {
@@ -558,7 +558,7 @@ test("a folder that was built already, and is not current, is given its build, a
   const folder = join(home, ".agent-org", "tool", "versions", "v0.13.0");
   mkdirSync(join(folder, "src"), { recursive: true });
   writeFileSync(join(folder, "src", "bin.ts"), "console.log(\"fixture v0.13.0\");\n");
-  writeFileSync(join(folder, "package.json"), JSON.stringify({ agentOrg: { shipsUiBuild: true } }));
+  writeFileSync(join(folder, "package.json"), JSON.stringify({ atomaut: { shipsUiBuild: true } }));
   const refused = install(home, path, repo, ["--version", "v0.13.0"], env);
   assert.equal(refused.status, 1);
   assert.match(refused.stdout, /v0\.13\.0 has not attached its UI build yet/);

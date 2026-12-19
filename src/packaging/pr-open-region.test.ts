@@ -389,7 +389,7 @@ test("#1182: a row of the home repository is still the first repository's, so it
 // --- #3149: the refusal names `--repo` when this checkout is another repository of the project, and `(new)` is a note
 
 const AGENT_ORG_ORIGINS = ["https://github.com/a11ign/agent-org", "https://github.com/a11ign/agent-org.git", "git@github.com:a11ign/agent-org.git\n"];
-const PREFIXED_PATHS = ["atomaut:src/row-file.ts", "atomaut:src/packaging/pr-open-region.test.ts"];
+const PREFIXED_PATHS = ["agent-org:src/row-file.ts", "agent-org:src/packaging/pr-open-region.test.ts"];
 const PREFIXED_ROW = regionBody(PREFIXED_PATHS);
 const CLOSES_PREFIXED_ROW = prBody("Closes a11ign/a11ign#3149");
 const FILE_PATHS = ["src/row-file.ts", "src/packaging/pr-open-region.test.ts"];
@@ -424,15 +424,15 @@ test("#3149 done-when 1: no hint when origin is the project's own repository, is
 });
 
 test("#3149 done-when 2: a Region path written with a trailing `(new)` is read as the path, prefixed or bare, and a prose line still declares nothing", () => {
-  const body = regionBody(["atomaut:src/packaging/x.test.ts (new)", "- `packages/lab/src/y.ts` (new file)", "atomaut:src/z.mjs",
-    "atomaut:src/w.mjs is the file to change (new)"]);
+  const body = regionBody(["agent-org:src/packaging/x.test.ts (new)", "- `packages/lab/src/y.ts` (new file)", "agent-org:src/z.mjs",
+    "agent-org:src/w.mjs is the file to change (new)"]);
   const declared = declaredRegionFiles(body, { rootFiles: NO_ROOT_FILES }) ?? [];
-  assert.deepEqual([...declared].sort(), ["atomaut:src/packaging/x.test.ts", "atomaut:src/z.mjs", "packages/lab/src/y.ts"]);
+  assert.deepEqual([...declared].sort(), ["agent-org:src/packaging/x.test.ts", "agent-org:src/z.mjs", "packages/lab/src/y.ts"]);
 });
 
 test("#3149 done-when 2: the row #3134 was filed with is read whole -- its `(new)` path is INSIDE, not refused", () => {
-  const row = regionBody(["atomaut:.github/workflows/release.yml", "atomaut:src/packaging/release-safety.test.ts",
-    "atomaut:src/packaging/release-triggers-itself.test.ts (new)"]);
+  const row = regionBody(["agent-org:.github/workflows/release.yml", "agent-org:src/packaging/release-safety.test.ts",
+    "agent-org:src/packaging/release-triggers-itself.test.ts (new)"]);
   const changed = [".github/workflows/release.yml", "src/packaging/release-safety.test.ts", "src/packaging/release-triggers-itself.test.ts"];
   // release.yml IS machinery (a11ign#5100), so the body carries its three lines: this test is about the Region, and the declaration is whole.
   const declared = "Closes a11ign/a11ign#3134\n\nFlag: none -- a test of the Region, not of a flag\nHealth-signals: release-failures\nRevert: revert this pull request";

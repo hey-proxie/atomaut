@@ -25,7 +25,7 @@ testEach("a repository's own api/pane file, and a command that only names the ro
 });
 
 test("a run may not call pane under the atomaut server", () => {
-  assert.equal(toolVerdict("mcp__agent-org__pane", {}, { connectors: [/^mcp__.*/] }).code, 2);
+  assert.equal(toolVerdict("mcp__atomaut__pane", {}, { connectors: [/^mcp__.*/] }).code, 2);
 });
 
 testEach("HEY-5: a run may not type into another run's pane through the board", [
@@ -37,10 +37,10 @@ testEach("HEY-5: a run may not type into another run's pane through the board", 
   assert.match(verdict.say[0], /the board's queue actions and tracker writes are the person's/);
 });
 
-testEach("HEY-5: a run may not call pane_input under any server name, or close under agent-org", [
-  { name: "atomaut pane_input", toolName: "mcp__agent-org__pane_input" },
+testEach("HEY-5: a run may not call pane_input under any server name, or close under atomaut", [
+  { name: "atomaut pane_input", toolName: "mcp__atomaut__pane_input" },
   { name: "pane_input under another name", toolName: "mcp__board__pane_input" },
-  { name: "atomaut close", toolName: "mcp__agent-org__close" },
+  { name: "atomaut close", toolName: "mcp__atomaut__close" },
 ], ({ toolName }) => {
   assert.equal(toolVerdict(toolName, {}, { connectors: [/^mcp__.*/] }).code, 2);
 });

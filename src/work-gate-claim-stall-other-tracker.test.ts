@@ -296,7 +296,7 @@ test("THE GATE'S OWN WIRING: `claimStallsWithFacts` evaluates the declared track
   const stubs = { tick, merged: () => [], elsewhere: () => ({ open: [], merged: [] }), log: () => undefined, run };
   const lanes = [scopeOf("agent-org", "a11ign/agent-org", [rowOf(476, "worker-agent-org-476")])] as never;
   claimStallsWithFacts([], [], [], lanes, stubs);
-  assert.deepEqual(evaluated, ["atomaut:1:1"], "the tracker's rows and the comments of its claimed one reach the pass");
+  assert.deepEqual(evaluated, ["agent-org:1:1"], "the tracker's rows and the comments of its claimed one reach the pass");
   evaluated.length = 0;
   claimStallsWithFacts([], [], [], [] as never, stubs);
   assert.deepEqual(evaluated, [], "twin: no declared second tracker, nothing more than there was");

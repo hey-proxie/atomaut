@@ -249,7 +249,7 @@ test("A11-395: pullsNamingAsync answers null where pullsNaming does: a refusal, 
 // stack-merge.ts
 
 const STACK_PULL = (over: Record<string, unknown> = {}) => JSON.stringify({ stack: { number: 3 }, base: { ref: "feature/base", repo: { default_branch: "main" } }, head: { sha: SHA }, ...over });
-const REFUSAL_COMMENT = JSON.stringify(`<!-- atomaut:stack-merge head=${SHA} -->\nGitHub refused the stack merge of #7: not mergeable`);
+const REFUSAL_COMMENT = JSON.stringify(`<!-- agent-org:stack-merge head=${SHA} -->\nGitHub refused the stack merge of #7: not mergeable`);
 
 function stackScript(pull: Say, armed: Say = JSON.stringify({ merged: false, autoMergeRequest: null, mergeQueueEntry: null }), comments: Say = `${REFUSAL_COMMENT}\n`): Script {
   return (args) => (args.includes("graphql") ? armed : args.some((arg) => arg.endsWith("/comments")) ? comments : pull);

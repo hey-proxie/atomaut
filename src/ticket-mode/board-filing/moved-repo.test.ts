@@ -98,7 +98,7 @@ test("HEY-138: with a connection that owns it, the finding is filed there once, 
   assert.deepEqual(Object.values(board.ledger().perDay), [0]);
   assert.deepEqual(board.filedHere(), []);
   assert.deepEqual(board.held(), []);
-  assert.deepEqual(board.said, [`board filing: filed B-9 on atomaut for ${ID}: atomaut moved to ${MOVED_TO}`]);
+  assert.deepEqual(board.said, [`board filing: filed B-9 on atomaut for ${ID}: agent-org moved to ${MOVED_TO}`]);
 });
 
 test("HEY-138: the daily cap of this board's tracker does not hold a finding bound for another board", async () => {

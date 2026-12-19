@@ -173,7 +173,7 @@ test("#3497: the tick's version banner repeating 30 ticks is NOT offered, in bot
   const banner = (i: number) => [`atomaut v0.17.${i < 15 ? 1 : 2} (051edcc71f622bb3c2b4bbed3055fd4add32ed59)`, `atomaut v0.17.${i < 15 ? 1 : 2}`];
   assert.equal(repeatingLines({ ticks: ticksOf(run(30, banner)), allow: [] }).length, 1, "POSITIVE CONTROL: unlisted, the same 30 ticks ARE offered");
   assert.deepEqual(repeatingLines({ ticks: ticksOf(run(30, banner)), allow }), [], "listed, they are not");
-  for (const fault of ["agent-org (version unreadable: boom)", "agent-org (at no release tag: 9f8e7d6)"]) {
+  for (const fault of ["atomaut (version unreadable: boom)", "atomaut (at no release tag: 9f8e7d6)"]) {
     assert.equal(repeatingLines({ ticks: ticksOf(run(30, () => [fault])), allow }).length, 1, `${fault} still offered`);
   }
 });

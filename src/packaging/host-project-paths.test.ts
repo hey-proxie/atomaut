@@ -173,7 +173,7 @@ const TODAYS_TEXT = {
 // ticket hook decides the create. Same staleness, re-pinned.
 // A11-424 MOVED IT AGAIN, deliberately: the pacing clock uses monotonic uptime where available, with a portable millisecond date fallback, and drops future starts from a prior clock. Same staleness, re-pinned.
 // A11-482 MOVED IT AGAIN, deliberately: the read-cache store redirects stderr before its output file, so a cache folder the caller cannot write is skipped without a "cannot create" line. Same staleness, re-pinned.
-const TODAYS_GH_WRAPPER = "ab7e60a8973b3e9d6c89f90960a13324a794c786b95ad33e84247265be704a93";
+const TODAYS_GH_WRAPPER = "7c4ac86f074477441f81f5ed5dbc944772bf927b378ddf2a2be68051ee04907c";
 // #2896 MOVED THIS ONE, deliberately: the recorded host's header says `pnpm run host:install` / `pnpm run host:check` where it said `npm run`.
 const TODAYS_LEADS_LIST = "dbca070c4bb7934ff1e9cdc9505f9edee638d98fcff10963b18d5d3a743770a2";
 
@@ -219,7 +219,7 @@ const CLASSIFIED_BEYOND_THE_EIGHT: { name: string; matches: (name: string) => bo
   { name: "shadow-window pair", matches: (name) => name.startsWith("shadow-window."), count: 2, message: "POSITIVE CONTROL: #2867's pair is two of them, so the 8 below is the original eight and the pair" },
   { name: "chairman-watch pair", matches: (name) => name.startsWith("chairman-watch."), count: 2, message: "POSITIVE CONTROL: #2901's optional pair is two more, so the 8 below is still the original eight" },
   { name: "chairman listener", matches: (name) => name === "chairman-listen.service.in", count: 1, message: "POSITIVE CONTROL: #2907's listener service is one more, with no timer, so the 8 below is still the original eight" },
-  { name: "atomaut launcher", matches: (name) => name === "agent-org", count: 1, message: "POSITIVE CONTROL: #3532's launcher is one more, copied to binDir, so the 8 below is still the original eight" },
+  { name: "atomaut launcher", matches: (name) => name === "atomaut", count: 1, message: "POSITIVE CONTROL: #3532's launcher is one more, copied to binDir, so the 8 below is still the original eight" },
   { name: "trace-weekly pair", matches: (name) => name.startsWith("trace-weekly"), count: 2, message: "POSITIVE CONTROL: a11ign/a11ign#3627's pair is two more (its script is the GitHub plugin's since A11-160), so the 8 below is still the original eight" },
   { name: "manager-spend pair", matches: (name) => name.startsWith("manager-spend-post"), count: 2, message: "POSITIVE CONTROL: agent-org#912's pair is two more (its script is the GitHub plugin's since A11-160), so the 8 below is still the original eight" },
   { name: "trace-ingest pair", matches: (name) => name.startsWith("trace-ingest"), count: 2, message: "POSITIVE CONTROL: a11ign/agent-org#498's pair is two more, so the 8 below is still the original eight" },

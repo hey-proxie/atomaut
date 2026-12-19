@@ -49,13 +49,13 @@ test("A11-476's tracker routes are still refused", () => {
 });
 
 testEach("a run may not call the pull request tools, under atomaut or, for close_pr, any server name", [
-  { name: "pr under agent-org", toolName: "mcp__agent-org__pr" },
-  { name: "close_pr under agent-org", toolName: "mcp__agent-org__close_pr" },
+  { name: "pr under atomaut", toolName: "mcp__atomaut__pr" },
+  { name: "close_pr under atomaut", toolName: "mcp__atomaut__close_pr" },
   { name: "close_pr under another name", toolName: "mcp__board__close_pr" },
-  { name: "arm under agent-org (A11-506)", toolName: "mcp__agent-org__arm" },
-  { name: "review under agent-org (HEY-5)", toolName: "mcp__agent-org__review" },
-  { name: "rerun_checks under agent-org (A11-555)", toolName: "mcp__agent-org__rerun_checks" },
-  { name: "ask_rebase under agent-org (A11-555)", toolName: "mcp__agent-org__ask_rebase" },
+  { name: "arm under atomaut (A11-506)", toolName: "mcp__atomaut__arm" },
+  { name: "review under atomaut (HEY-5)", toolName: "mcp__atomaut__review" },
+  { name: "rerun_checks under atomaut (A11-555)", toolName: "mcp__atomaut__rerun_checks" },
+  { name: "ask_rebase under atomaut (A11-555)", toolName: "mcp__atomaut__ask_rebase" },
 ], ({ toolName }) => {
   assert.equal(toolVerdict(toolName, {}, { connectors: EVERY_CONNECTOR }).code, 2, toolName);
 });

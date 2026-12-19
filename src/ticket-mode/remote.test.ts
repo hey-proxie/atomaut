@@ -7,7 +7,7 @@ import type { SshConnection } from "./connections.ts";
 import { createRemotes, localTerminal, parseRemoteInfo, processRunner, redact, terminalPort, tunnelArgv, type Exit, type Runner } from "./remote.ts";
 
 const KEY = "b".repeat(48);
-const PERSONAL: SshConnection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" };
+const PERSONAL: SshConnection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "atomaut" };
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 const INFO = JSON.stringify({ port: 4747, key: KEY, terminal: TERMINAL });
 const SSH = ["-T", "-a", "-x", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ControlMaster=no", "-o", "ControlPath=none"];

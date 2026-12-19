@@ -74,7 +74,7 @@ test("A11-534: a run on the stuck trigger that started clears it, and a trigger 
 
 test("A11-554: a stuck workflow's target is its repository and its workflow file, whatever its event, so one ticket covers it", () => {
   const [stuck] = stuckWorkflows(THREE_FAILED);
-  assert.equal(workflowTarget("a11ign/agent-org", stuck), `a11ign/atomaut:${WORKFLOW}`);
+  assert.equal(workflowTarget("a11ign/agent-org", stuck), `a11ign/agent-org:${WORKFLOW}`);
   const [onAnotherEvent] = stuckWorkflows(THREE_FAILED.map((each) => ({ ...each, event: "workflow_run" })));
   assert.equal(onAnotherEvent.event, "workflow_run");
   assert.equal(workflowTarget("a11ign/agent-org", onAnotherEvent), workflowTarget("a11ign/agent-org", stuck));

@@ -217,7 +217,7 @@ function git(cwd: string, ...args: string[]): string {
 test("4. from a linked worktree the launcher and the project's own bin resolve the same project root, by the working directory's repository", () => {
   const project = projectWithLinkedWorktree();
   hostIdentityInstall(where(join(project.root, "bin"), project.standalone) as never);
-  const launcher = join(project.root, "bin/agent-org");
+  const launcher = join(project.root, "bin/atomaut");
   const command = "worktrees:prune";
   const own = resolvedRoot(project, [process.execPath, project.ownBin, command]);
   const unset = resolvedRoot(project, [launcher, command]);

@@ -455,7 +455,7 @@ test("A11-191: update downloads the UI build of the release it moves to, verifie
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.equal(readFileSync(join(versionDir(rig, "v0.2.0"), "ui-build", "index.html"), "utf8"), "<title>v0.2.0</title>\n");
   assert.ok(rig.said.includes("atomaut update: ✓ UI build for v0.2.0 installed (2 files)"), rig.said.join("\n"));
-  assert.deepEqual(server.requests(), ["/v0.2.0/agent-org-ui-v0.2.0.tar.gz.sha256", "/v0.2.0/agent-org-ui-v0.2.0.tar.gz.sha256", "/v0.2.0/agent-org-ui-v0.2.0.tar.gz"], "the checksum is asked for once to see the release is released, then fetched with its tarball");
+  assert.deepEqual(server.requests(), ["/v0.2.0/atomaut-ui-v0.2.0.tar.gz.sha256", "/v0.2.0/atomaut-ui-v0.2.0.tar.gz.sha256", "/v0.2.0/atomaut-ui-v0.2.0.tar.gz"], "the checksum is asked for once to see the release is released, then fetched with its tarball");
 });
 
 test("A11-191: a release before the marker installs as it always did: no request is made and no ui-build is made", async () => {
@@ -525,7 +525,7 @@ test("A11-284: a release whose declared build is not attached yet is not release
   assert.ok(rig.said.includes("atomaut update: v0.2.0 has not attached its UI build yet, so it is not released until it has; atomaut stays at v0.1.0 and the next update tries again"), rig.said.join("\n"));
   assert.deepEqual(rig.errors, []);
   assert.deepEqual(rig.statuses.map(({ installed, latest }) => [installed, latest]), [["v0.1.0", "v0.1.0"]], "the status reports no release newer than the installed one");
-  assert.deepEqual(server.requests(), ["/v0.2.0/agent-org-ui-v0.2.0.tar.gz.sha256"], "one probe, and no download");
+  assert.deepEqual(server.requests(), ["/v0.2.0/atomaut-ui-v0.2.0.tar.gz.sha256"], "one probe, and no download");
   attach("v0.2.0");
   rig.said.length = 0;
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
@@ -550,7 +550,7 @@ test("A11-284: the walk stops at the installed version and never asks about it, 
   const before = server.requests().length;
   rig.release("0.2.0", "a fix", SHIPS);
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
-  assert.deepEqual(server.requests().slice(before), ["/v0.2.0/agent-org-ui-v0.2.0.tar.gz.sha256"], "v0.2.0 is asked about, and the installed v0.1.0 is not");
+  assert.deepEqual(server.requests().slice(before), ["/v0.2.0/atomaut-ui-v0.2.0.tar.gz.sha256"], "v0.2.0 is asked about, and the installed v0.1.0 is not");
   rig.release("0.3.0");
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.3.0");
@@ -615,8 +615,8 @@ test("A11-191: a checksum that does not match fails the move, leaves current whe
   const { rig, attach } = await shippingInstalledAt("0.1.0");
   rig.release("0.2.0", "a fix", SHIPS);
   const { checksum } = attach("v0.2.0");
-  writeFileSync(checksum, `${"0".repeat(64)}  agent-org-ui-v0.2.0.tar.gz\n`);
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), /because building it failed: UI build checksum failed: agent-org-ui-v0\.2\.0\.tar\.gz did not match its checksum, so it was not installed/);
+  writeFileSync(checksum, `${"0".repeat(64)}  atomaut-ui-v0.2.0.tar.gz\n`);
+  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), /because building it failed: UI build checksum failed: atomaut-ui-v0\.2\.0\.tar\.gz did not match its checksum, so it was not installed/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual(versionNames(rig), ["v0.1.0"]);
 });
@@ -658,8 +658,8 @@ test("A11-266: a build that cannot be fetched for the folder that is already cur
 
 // A11-266: a declared build that cannot be fetched fails the update, naming the step and the error, and leaves current where it was.
 const DOWNLOADS: readonly (readonly [string, (shipped: Awaited<ReturnType<typeof shipping>>) => void, RegExp])[] = [
-  ["a 503", ({ rig, server }) => rig.fetchUiFrom(server.url, () => "503"), /because building it failed: UI build download failed: .*agent-org-ui-v0\.2\.0\.tar\.gz\.sha256 could not be downloaded \(HTTP 503\)/],
-  ["no server", ({ rig }) => rig.fetchUiFrom("http://127.0.0.1:1/dl"), /because building it failed: UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.2\.0\/agent-org-ui-v0\.2\.0\.tar\.gz\.sha256 could not be downloaded \(.*[Cc]onnect/],
+  ["a 503", ({ rig, server }) => rig.fetchUiFrom(server.url, () => "503"), /because building it failed: UI build download failed: .*atomaut-ui-v0\.2\.0\.tar\.gz\.sha256 could not be downloaded \(HTTP 503\)/],
+  ["no server", ({ rig }) => rig.fetchUiFrom("http://127.0.0.1:1/dl"), /because building it failed: UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.2\.0\/atomaut-ui-v0\.2\.0\.tar\.gz\.sha256 could not be downloaded \(.*[Cc]onnect/],
 ];
 
 for (const [label, breakServer, message] of DOWNLOADS) {
@@ -688,8 +688,8 @@ test("A11-266: a folder that is built and in place, but declares a UI build and 
   rig.release("0.2.0", "a fix", SHIPS);
   const folder = versionDir(rig, "v0.2.0");
   mkdirSync(join(folder, "src"), { recursive: true });
-  writeFileSync(join(folder, "src", "bin.ts"), "// agent-org 0.2.0\n");
-  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "agent-org", version: "0.2.0", agentOrg: SHIPS })}\n`);
+  writeFileSync(join(folder, "src", "bin.ts"), "// atomaut 0.2.0\n");
+  writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: "atomaut", version: "0.2.0", atomaut: SHIPS })}\n`);
   assert.throws(() => swapCurrent(rig.tool, "v0.2.0"), /^Error: versions\/v0\.2\.0 declares a UI build and has none, so current stays where it is$/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });

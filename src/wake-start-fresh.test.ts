@@ -142,7 +142,7 @@ test("#4524: the field survives the gate-to-wake hand-off (`parseOrders`)", () =
 // asserted is the comment the row ends up holding, not what a helper returned.
 
 const REPOS = [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }];
-const WAKE_TS = "atomaut:src/wake.ts";
+const WAKE_TS = "agent-org:src/wake.ts";
 const CHAIRMAN_ROW = 4524;
 
 type OpenPr = { number: number; repo: string; files: string[]; };
@@ -180,7 +180,7 @@ const WAKE_PR: OpenPr = { number: 545, repo: "a11ign/agent-org", files: ["src/wa
 const asChairman = orderFor(CHAIRMAN_ROW, { startFresh: true });
 
 test("#4524 MIXED BATCH: a chairman row B4 refuses is NOT skipped silently -- its refusal names the PR and is written on the row; the plain rows are untouched", () => {
-  const gh = github({ prs: [WAKE_PR], regions: { [CHAIRMAN_ROW]: [WAKE_TS], 4563: ["atomaut:src/wakes-per-row.ts"], 4443: ["atomaut:src/work-gate.ts"], 4644: ["atomaut:src/herdr-agents.ts"], 4570: [WAKE_TS] } });
+  const gh = github({ prs: [WAKE_PR], regions: { [CHAIRMAN_ROW]: [WAKE_TS], 4563: ["agent-org:src/wakes-per-row.ts"], 4443: ["agent-org:src/work-gate.ts"], 4644: ["agent-org:src/herdr-agents.ts"], 4570: [WAKE_TS] } });
   const herdr = recordingHerdr();
   // 4570 is a PLAIN row on the same file: it is asked BEFORE 4563 spends the tick's one allowance, so its refusal is the claim's and not the allowance's.
   const batch = [asChairman, orderFor(4570), orderFor(4563), orderFor(4443), orderFor(4644)];
@@ -267,7 +267,7 @@ test("#4524: a row write that fails is SAID and does not change the claim's answ
 // suspect was the cause: `startFresh` lifts the allowance and the pool, and the refusal is the claim's, B4's second half, which no open pull request carries and so
 // `spawnClaimability` could not say. These drive the same `deliver` -> `targetFor` -> `spawnWorker` path with the claim as a seam answering in the claim's own words.
 
-const HELD_BY_4738 = "NOT CLAIMED: overlaps the Region of #4738, a row already claimed (`in-progress`) that has no open pull request declaring `Closes #4738` yet, and which declares: atomaut:src/engineer-route.ts";
+const HELD_BY_4738 = "NOT CLAIMED: overlaps the Region of #4738, a row already claimed (`in-progress`) that has no open pull request declaring `Closes #4738` yet, and which declares: agent-org:src/engineer-route.ts";
 const claimRefusing = (why: string): SpawnClaimer => ({ claim: (order, role) => ({ refusal: `the claim of ${order.causeKey.split("/").pop()} as ${role} did not hold (${why})` }), release: () => "" });
 const row4764 = orderFor(4764, { startFresh: true });
 
@@ -286,7 +286,7 @@ test("#4524 MIXED BATCH, EVERY ENGINEER HOLDING A ROW: the chairman row is the f
 });
 
 test("#4524: a chairman row the CLAIM refuses is written on the row, once -- the refusal names the row it overlaps", () => {
-  const gh = github({ prs: [], regions: { 4764: ["atomaut:src/engineer-route.ts"] } });
+  const gh = github({ prs: [], regions: { 4764: ["agent-org:src/engineer-route.ts"] } });
   const claimRefused = sayClaimRefusal({ warn: () => {} });
   let got = deliver([row4764], BUSY, [], { run: recordingHerdr().run, claimable: claimable(), claimer: claimRefusing(HELD_BY_4738), claimRefused });
   for (let tick = 0; tick < 2; tick++) got = deliver([row4764], BUSY, [], { run: recordingHerdr().run, claimable: claimable(), claimer: claimRefusing(HELD_BY_4738), claimRefused });

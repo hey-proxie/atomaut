@@ -10,7 +10,7 @@
 # folder while a newer one is built beside it (A11-169). It changes nothing else: no sudo, no system package, no shell rc file. Running it again fetches the
 # tags and builds the newest into a new folder. An earlier install's checkout, $AGENT_ORG_HOME/agent-org, is left as it is.
 #
-# A release that ships a UI build (its package.json says `agentOrg.shipsUiBuild`, A11-191) is given it too: CI builds the board UI into each release and attaches
+# A release that ships a UI build (its package.json says `atomaut.shipsUiBuild`, A11-191) is given it too: CI builds the board UI into each release and attaches
 # `atomaut-ui-<tag>.tar.gz` and its `.sha256` to the GitHub Release, and this downloads both, checks the one against the other, and unpacks the build into
 # the version folder as `ui-build/` before `current` moves. A release without the marker installs as it always did, with no download. The releases are fetched
 # from https://github.com/<owner>/<repo>/releases/download (the repository AGENT_ORG_REPO names), or from AGENT_ORG_RELEASES_URL when that is set.
@@ -429,10 +429,10 @@ install_dependencies() {
   esac
 }
 
-# Whether the release in $1 declares a UI build: `agentOrg.shipsUiBuild` in its package.json. Node exits 10 for yes.
+# Whether the release in $1 declares a UI build: `atomaut.shipsUiBuild` in its package.json. Node exits 10 for yes.
 declares_ui_build() {
   local status=0
-  (cd "$1" && node -e 'process.exit(require("./package.json").agentOrg?.shipsUiBuild === true ? 10 : 0)') || status=$?
+  (cd "$1" && node -e 'process.exit(require("./package.json").atomaut?.shipsUiBuild === true ? 10 : 0)') || status=$?
   [ "$status" -eq 10 ]
 }
 

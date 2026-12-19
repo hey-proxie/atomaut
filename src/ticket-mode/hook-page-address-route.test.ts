@@ -26,6 +26,6 @@ testEach("a repository's own api/pair-code file, and a command that only names t
 });
 
 test("a run may not call pair_code under the atomaut server, nor under another server's name", () => {
-  assert.equal(toolVerdict("mcp__agent-org__pair_code", {}, { connectors: [/^mcp__.*/] }).code, 2);
+  assert.equal(toolVerdict("mcp__atomaut__pair_code", {}, { connectors: [/^mcp__.*/] }).code, 2);
   assert.equal(toolVerdict("mcp__board__pair_code", {}, { connectors: [/^mcp__.*/] }).code, 2);
 });

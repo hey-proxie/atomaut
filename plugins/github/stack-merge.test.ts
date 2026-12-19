@@ -19,7 +19,7 @@ type World = {
   failing?: RegExp;
 };
 
-const marker = (head: string, reason: string, number = 1872) => `<!-- atomaut:stack-merge head=${head} -->\nGitHub refused the stack merge of #${number}: ${reason}`;
+const marker = (head: string, reason: string, number = 1872) => `<!-- agent-org:stack-merge head=${head} -->\nGitHub refused the stack merge of #${number}: ${reason}`;
 
 /** A `gh` that answers from `world` and records each call, as the three reads of the stack merge and the dispatch make them. */
 function fakeGh(world: World = {}) {
@@ -30,7 +30,7 @@ function fakeGh(world: World = {}) {
     if (world.failing?.test(text)) throw new GhFailure(args, { status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)\n" });
     if (args[0] === "api" && args[1] === "graphql") return JSON.stringify(world.node === undefined ? { merged: false, autoMergeRequest: null, mergeQueueEntry: null } : world.node);
     if (args[0] === "api" && args.includes("--paginate")) {
-      const marked = (world.comments ?? []).filter((body) => body.startsWith("<!-- atomaut:stack-merge "));
+      const marked = (world.comments ?? []).filter((body) => body.startsWith("<!-- agent-org:stack-merge "));
       return marked.map((body) => JSON.stringify(body)).join("\n") + (marked.length > 0 ? "\n" : "");
     }
     if (args[0] === "api") {
@@ -60,13 +60,13 @@ test("A11-238: the newest refusal comment is the one that stands", () => {
 
 test("A11-238: a pull request with no refusal comment has none, and a comment whose marker carries no head is no refusal", () => {
   assert.equal(stackMergeFactsOf(URL, fakeGh().gh)?.refusal, null);
-  assert.equal(stackMergeFactsOf(URL, fakeGh({ comments: ["<!-- atomaut:stack-merge -->\nGitHub refused the stack merge of #1872: no head"] }).gh)?.refusal, null);
+  assert.equal(stackMergeFactsOf(URL, fakeGh({ comments: ["<!-- agent-org:stack-merge -->\nGitHub refused the stack merge of #1872: no head"] }).gh)?.refusal, null);
 });
 
 test("A11-238: the marker comment is parsed as the arm bot writes it: the head, then GitHub's reason with its lead words left out, a reason of many lines whole", () => {
   assert.deepEqual(refusalOf(marker(HEAD, "Pull request is not mergeable")), { head: HEAD, reason: "Pull request is not mergeable" });
-  assert.deepEqual(refusalOf(`<!-- atomaut:stack-merge head=${HEAD} -->\nGitHub refused the stack merge of #9: Required status check "gate" is expected.\nA second line.`), { head: HEAD, reason: 'Required status check "gate" is expected.\nA second line.' });
-  assert.deepEqual(refusalOf(`<!-- atomaut:stack-merge head=${HEAD} -->`), { head: HEAD, reason: "no reason given" });
+  assert.deepEqual(refusalOf(`<!-- agent-org:stack-merge head=${HEAD} -->\nGitHub refused the stack merge of #9: Required status check "gate" is expected.\nA second line.`), { head: HEAD, reason: 'Required status check "gate" is expected.\nA second line.' });
+  assert.deepEqual(refusalOf(`<!-- agent-org:stack-merge head=${HEAD} -->`), { head: HEAD, reason: "no reason given" });
   assert.equal(refusalOf("GitHub refused the stack merge of #9: no marker"), null);
 });
 

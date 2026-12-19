@@ -741,19 +741,19 @@ test("A11-85: the stop payload's transcript_path is what the hook reads, through
   assert.equal(main(JSON.stringify({ hook_event_name: "Stop", transcript_path: join(nothing, "transcript.jsonl") }), ["stop", nothing]).code, 2, "an empty transcript: nothing will wake it");
 });
 
-// A11-84: THE HOST'S OWN PROGRAMS. A worker may not write the routing `gh` or the launcher `agent-org` in the host's bin directory, by a file tool or a command,
+// A11-84: THE HOST'S OWN PROGRAMS. A worker may not write the routing `gh` or the launcher `atomaut` in the host's bin directory, by a file tool or a command,
 // and may not run the commands that install them. The reading is the pool's copy, `protected-paths.json`, beside the outcome file.
 const HOME_BIN = join(homedir(), ".local", "bin");
-const PROTECTED = [`${HOME_BIN}/gh`, `${HOME_BIN}/agent-org`];
+const PROTECTED = [`${HOME_BIN}/gh`, `${HOME_BIN}/atomaut`];
 const toolWrites = (file_path: string, tool = "Write") => toolVerdict(tool, { file_path }, { hostPrograms: PROTECTED }).code;
 const commandWrites = (command: string) => toolVerdict("Bash", { command }, { hostPrograms: PROTECTED }).code;
 
 test("A11-84 POSITIVE: a file tool may not write the host's gh wrapper or launcher, and a command may not write them either", () => {
   assert.equal(toolWrites(`${HOME_BIN}/gh`), 2, "a Write to the wrapper");
   assert.equal(toolWrites(`${HOME_BIN}/gh`, "Edit"), 2, "an Edit to the wrapper");
-  assert.equal(toolWrites(`${HOME_BIN}/agent-org`, "MultiEdit"), 2, "a MultiEdit to the launcher");
+  assert.equal(toolWrites(`${HOME_BIN}/atomaut`, "MultiEdit"), 2, "a MultiEdit to the launcher");
   for (const written of [
-    `cp /tmp/gh ${HOME_BIN}/gh`, `cat x > ${HOME_BIN}/gh`, `echo x >> ~/.local/bin/agent-org`, `mv new $HOME/.local/bin/gh`,
+    `cp /tmp/gh ${HOME_BIN}/gh`, `cat x > ${HOME_BIN}/gh`, `echo x >> ~/.local/bin/atomaut`, `mv new $HOME/.local/bin/gh`,
     `sed -i 's/a/b/' ${HOME_BIN}/gh`, "rm -f ~/.local/bin/gh", `chmod 755 ${HOME_BIN}/gh`, `dd if=x of=${HOME_BIN}/gh`,
     "pnpm run host:install", "pnpm run host:check --install", "node src/host-units.ts --install --allow-no-apps",
   ]) {

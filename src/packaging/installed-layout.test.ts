@@ -18,7 +18,7 @@
  * #4389: THE PINNED COPY DOES NOT RUN IN PLACE, AND (a)-(c) RUN IT FROM OUTSIDE `node_modules`. Node 24 strips types from a `.ts` and refuses to under
  * `node_modules` (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`, measured on 24.21.0), and a git dependency is installed there as raw source. So the first
  * test below pins that refusal, which is also the positive control for the rest: the same package, copied to a directory that is no `node_modules`, runs.
- * That copy is the shipped mechanism's shape (the host's `agent-org` launcher and `AGENT_ORG_TOOL` run the tool from a checkout), not a loader.
+ * That copy is the shipped mechanism's shape (the host's `atomaut` launcher and `AGENT_ORG_TOOL` run the tool from a checkout), not a loader.
  *
  * THE PROBE COMMAND IS `worktrees:prune`, NOT `row-file --help` (the row's wording): `row-file` refuses without `--session=`, and every program
  * refuses `--help` as an unknown flag on purpose (`lib/cli-flags.ts`: "an ignored flag runs the default and reports success"), so no command
@@ -89,12 +89,12 @@ function cleanEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/** An empty project, with or without its own `typescript`, that has `agent-org` installed from the tagged repository. */
+/** An empty project, with or without its own `typescript`, that has `atomaut` installed from the tagged repository. */
 function installedProject({ withTypescript }: { withTypescript: boolean }) {
   const project = projectRepository();
   writeOverridingManifest(project);
   const typescript = withTypescript ? [`typescript@file:${fixtureTypescript()}`] : [];
-  const added = pnpm(project, "add", "--offline", "-D", ...typescript, `agent-org@git+file://${taggedTool()}#semver:^0.1.0`);
+  const added = pnpm(project, "add", "--offline", "-D", ...typescript, `atomaut@git+file://${taggedTool()}#semver:^0.1.0`);
   return { project, added };
 }
 
@@ -154,11 +154,11 @@ if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") {
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project-config.ts");
 
 const installed = installedProject({ withTypescript: true });
-const toolDir = (project: string) => join(project, "node_modules", "agent-org");
+const toolDir = (project: string) => join(project, "node_modules", "atomaut");
 
 /** The installed package copied to a directory that is no `node_modules`: the one place Node 24 will strip its types, and where the tool is run from (#4389). */
 function outsideNodeModules(project: string): string {
-  const copy = join(scratch(), "agent-org");
+  const copy = join(scratch(), "atomaut");
   cpSync(realpathSync(toolDir(project)), copy, { recursive: true });
   linkToolchain(copy); // the package alone is copied, not the project's `node_modules` its dependency sits in (a11ign/agent-org#522)
   return copy;
@@ -184,7 +184,7 @@ test("(a) POSITIVE CONTROL: the project's lockfile carries every runtime overrid
 const NO_DEPENDENCY_CHECK = "--config.verify-deps-before-run=false";
 
 test("(a) #4389 the pinned copy REFUSES where it is installed: Node 24 will not strip types under node_modules, and the package is raw source (the positive control for the runs below)", () => {
-  const run = pnpm(installed.project, NO_DEPENDENCY_CHECK, "exec", "agent-org", "worktrees:prune");
+  const run = pnpm(installed.project, NO_DEPENDENCY_CHECK, "exec", "atomaut", "worktrees:prune");
   assert.notEqual(run.status, 0, "the pinned copy ran in place, so the trap this row measured is gone and the copy below is no longer needed");
   assert.match(run.stderr, /ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING/);
 });
@@ -256,15 +256,15 @@ const upThree = (toolDir: string) => resolve(toolDir, "../../..");
 const monorepo = projectRepository();
 const monorepoTool = join(monorepo, "packages", "agent-org", "src");
 const standaloneParent = scratch();
-const standaloneTool = join(standaloneParent, "agent-org", "src");
-const installedTool = join(installed.project, "node_modules", ".pnpm", "agent-org@git+file+x", "node_modules", "agent-org", "src");
+const standaloneTool = join(standaloneParent, "atomaut", "src");
+const installedTool = join(installed.project, "node_modules", ".pnpm", "atomaut@git+file+x", "node_modules", "atomaut", "src");
 const hostsProject = projectRepository();
 const standaloneProject = projectRepository();
 
 /** One row per layout and where the command is run: what answers when `$AGENT_ORG_HOST` is unset. */
 const UNSET_TABLE = [
   { layout: "monorepo (packages/agent-org/src)", toolDir: monorepoTool, cwd: scratch(), answers: monorepo },
-  { layout: "installed (node_modules/.pnpm/.../agent-org/src), run in the project", toolDir: installedTool, cwd: installed.project, answers: installed.project },
+  { layout: "installed (node_modules/.pnpm/.../atomaut/src), run in the project", toolDir: installedTool, cwd: installed.project, answers: installed.project },
   { layout: "installed, run in a subdirectory of the project", toolDir: installedTool, cwd: join(installed.project, "docs"), answers: installed.project },
   { layout: "installed, run in a repository that declares another project", toolDir: installedTool, cwd: monorepo, answers: monorepo },
   // #3532: the installed layout's rule given to the standalone layout, so `atomaut <cmd>` serves the repository it is run in.

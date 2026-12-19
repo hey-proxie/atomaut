@@ -219,7 +219,7 @@ const ONE_TRACKER = { tracker: [HOME_TRACKER], code: CODE, dora: DORA };
 
 const rowBody = (region: string) => `## Region\n\n\`\`\`\n${region}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnode --test src/x.test.mjs\n\`\`\`\n\n`
   + "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
-const ORG_ROW = rowBody("atomaut:src/row-tracker.ts");
+const ORG_ROW = rowBody("agent-org:src/row-tracker.ts");
 const PRODUCT_ROW = rowBody("packages/cli/src/index.ts");
 const OUT_OF_RELEASE_FLAGS = ["--label", "out-of-release"];
 const CI_RESET = ["--milestone", "CI reset"];
@@ -324,7 +324,7 @@ test("#4078 ACCEPTANCE: an ORG row (a Region of only atomaut paths) is filed in 
 
 test("#4078 ACCEPTANCE: a PRODUCT row (one entry under a product releasable path, the others agent-org's) is filed in the product tracker, "
   + "and gh is not told a repository -- the home tracker runs as it always did", () => {
-  const outcome = fileRow(filing(rowBody("atomaut:src/row-file.ts\npackages/cli/src/index.ts"), ...CI_RESET), TWO_TRACKERS);
+  const outcome = fileRow(filing(rowBody("agent-org:src/row-file.ts\npackages/cli/src/index.ts"), ...CI_RESET), TWO_TRACKERS);
   assert.equal(outcome.code, 0, outcome.err);
   assert.ok(!outcome.gh.spawned[0].includes("--repo"));
   assert.match(outcome.out, /a11ign\/a11ign\/issues\/900/);
@@ -351,7 +351,7 @@ test("#4078 ACCEPTANCE: a read-back of the OTHER board does not satisfy it -- an
 test("#4078 ACCEPTANCE: the labels the filing writes (out-of-release, backlog/ready, lane:*) are ensured on the TARGET repository, and not on the first", () => {
   const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
   assert.equal(outcome.code, 0, outcome.err);
-  assert.deepEqual(outcome.gh.ensured, ["a11ign/atomaut:out-of-release", "a11ign/atomaut:backlog", "a11ign/atomaut:lane:any"],
+  assert.deepEqual(outcome.gh.ensured, ["a11ign/agent-org:out-of-release", "a11ign/agent-org:backlog", "a11ign/agent-org:lane:any"],
     "out-of-release first: `gh issue create` refuses a label its repository does not have");
   assert.deepEqual(outcome.labelsIn(ORG_TRACKER.repo), ["out-of-release", "backlog", "lane:any"]);
   assert.deepEqual(outcome.labelsIn(HOME_TRACKER.repo), []);
@@ -412,7 +412,7 @@ test("#4078 ACCEPTANCE: a Region that could not be read goes to the org tracker 
 });
 
 test("#4078 ACCEPTANCE: with ONE declared tracker every Region files exactly as before -- the home repository, board 1, no `--repo`, a milestone read", () => {
-  for (const region of ["atomaut:src/row-tracker.ts", "packages/cli/src/index.ts"]) {
+  for (const region of ["agent-org:src/row-tracker.ts", "packages/cli/src/index.ts"]) {
     const outcome = fileRow(filing(rowBody(region), ...OUT_OF_RELEASE_FLAGS), ONE_TRACKER);
     assert.equal(outcome.code, 0, `${region}: ${outcome.err}`);
     assert.ok(!outcome.gh.spawned[0].includes("--repo"), region);
