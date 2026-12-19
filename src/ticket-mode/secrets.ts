@@ -8,7 +8,7 @@
 // WHERE IT GOES IS THE PLUGIN'S, NOT THE REQUEST'S. The request names the plugin and the setting; the place is `secretPlace`'s, decided again here on the files as they are now: the value
 // the setting holds, else the place the manifest's command names. The request never names a path.
 //
-//   a file       directly in `~/.config/agent-org/` or the agent-org home (`~/.agent-org/`), named `*.key`, `*.token` or `*-token`; a file already there is replaced only when it is a
+//   a file       directly in `~/.config/agent-org/` or the atomaut home (`~/.atomaut/`), named `*.key`, `*.token` or `*-token`; a file already there is replaced only when it is a
 //                regular file of this user's with mode 600, never through a symbolic link. The value is written to a new mode-600 file beside it, synced, then renamed over it, so a reader
 //                never sees half a token and the mode is never wider for a moment.
 //   a Keychain   macOS only, through `security -i` with the command on its standard input, so the value is never an argument in a process list (the Linear plugin's onboard does the
@@ -59,7 +59,7 @@ export type SecurityRun = (input: string) => Promise<Readonly<{ status: number |
 
 export type SecretDeps = Pick<PluginCliDeps, "hostPath" | "projectPath" | "catalog" | "outgoing"> & Readonly<{
   home: string;
-  /** `~/.agent-org`, or `ATOMAUT_HOME`. */
+  /** `~/.atomaut`, or `ATOMAUT_HOME`. */
   agentOrgHome: string;
   platform: string;
   /** The account name a Keychain item is filed under. */

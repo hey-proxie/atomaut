@@ -35,7 +35,7 @@ function recorded(platform: NodeJS.Platform, journal: string | Error = JOURNAL, 
   return { deps, runs };
 }
 
-const LAUNCHD_FILES = { "/home/user/.agent-org/logs/instance.log": fixture("instance.log"), "/home/user/.agent-org/logs/watchdog.log": fixture("watchdog.log") };
+const LAUNCHD_FILES = { "/home/user/.atomaut/logs/instance.log": fixture("instance.log"), "/home/user/.atomaut/logs/watchdog.log": fixture("watchdog.log") };
 
 testEach("kindsOf names each kind by its rule", [
   { name: "fill: the reason fill starts nothing", unit: "instance", text: "fill: 4 queued, and the host's load is past its 16 cores", kinds: ["fill"] },
@@ -146,7 +146,7 @@ test("under launchd the unit log files are read: a watchdog line by its own time
   const { deps, runs } = recorded("darwin", JOURNAL, LAUNCHD_FILES);
   const read = await readBoardLog({ sinceMs: at("2026-12-04T20:30:00Z") }, deps);
   assert.deepEqual(runs, [], "no journalctl");
-  assert.equal(read.source, "/home/user/.agent-org/logs/instance.log and watchdog.log (the last 5000 lines of each)");
+  assert.equal(read.source, "/home/user/.atomaut/logs/instance.log and watchdog.log (the last 5000 lines of each)");
   const watchdog = read.lines.filter(({ unit }) => unit === "watchdog");
   assert.deepEqual(watchdog.map(({ at: time }) => time), [at("2026-12-04T20:59:01.113Z"), at("2026-12-04T20:59:03.300Z")], "the 20:01Z line is before since");
   const instance = read.lines.filter(({ unit }) => unit === "instance");
@@ -166,6 +166,6 @@ test("a launchd log file that is not there has no lines, and one that cannot be 
   const { read } = defaultLogDeps();
   assert.equal(read(`${dir}/instance.log`), null);
   assert.throws(() => read(dir), (err: unknown) => err instanceof LogReadFailure && err.message.startsWith(`${dir}: `) && /EISDIR/.test(err.message));
-  mkdirSync(`${dir}/.agent-org/logs/instance.log`, { recursive: true });
+  mkdirSync(`${dir}/.atomaut/logs/instance.log`, { recursive: true });
   await assert.rejects(readBoardLog({ sinceMs: WINDOW }, { ...recorded("darwin").deps, home: dir, read }), LogReadFailure);
 });

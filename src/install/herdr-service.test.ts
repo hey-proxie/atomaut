@@ -28,7 +28,7 @@ test("the herdr unit runs `herdr --session <s> server` with the instance's envir
   const instance = unitFor("instance", services);
   assert.equal(herdr.id, "atomaut-herdr.service");
   assert.match(herdr.text, /^ExecStart="\/opt\/bin\/herdr" "--session" "work" "server"$/m, "an absolute path: a unit gets no login shell's PATH");
-  assert.match(herdr.text, new RegExp(`^WorkingDirectory=${join(home, ".agent-org").replace(/[.]/g, "\\.")}$`, "m"), "never a tool folder: a version folder can be pruned under it");
+  assert.match(herdr.text, new RegExp(`^WorkingDirectory=${join(home, ".atomaut").replace(/[.]/g, "\\.")}$`, "m"), "never a tool folder: a version folder can be pruned under it");
   const environment = (text: string) => lines(text).filter((line) => line.startsWith("Environment=")).toSorted();
   assert.deepEqual(environment(herdr.text), environment(instance.text), "every pane's shell inherits the server's environment, which was the instance's");
   assert.match(herdr.text, /^Restart=on-failure$/m);
@@ -196,10 +196,10 @@ function mover(place: HerdrPlace, options: { live?: number | null } = {}) {
 
 function setup(platform: NodeJS.Platform = "linux", host: Record<string, unknown> = { tickets: { herdrSession: "work" } }) {
   const home = tmpDir("svc-");
-  const files = new Map<string, string>([[join(home, ".agent-org", "host.json"), JSON.stringify(host)], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
+  const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), JSON.stringify(host)], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const calls: string[] = [];
   const services: ServiceDeps = {
-    platform, env: { PATH: "/opt/bin:/usr/bin", GH_CONFIG_DIR: "/gh" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: join(home, ".agent-org", "tool", "current"), commands: COMMANDS, user: "alice",
+    platform, env: { PATH: "/opt/bin:/usr/bin", GH_CONFIG_DIR: "/gh" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: join(home, ".atomaut", "tool", "current"), commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
     run: (file, args) => { calls.push([file, ...args].join(" ")); return done(); },
   };

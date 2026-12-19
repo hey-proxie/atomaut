@@ -1,9 +1,9 @@
 // @ts-check
 // module: where an install made by `install.sh` keeps its files -- the tool's checkout, the host file and the services' logs
 //
-// ONE HOME, `~/.agent-org`, or `$ATOMAUT_HOME` when it is set. `install.sh` clones the tool into `<home>/agent-org` and writes a launcher that exports
-// `ATOMAUT_HOME`, so every command it runs agrees with the installer on where the home is. The host file is `$ATOMAUT_HOST` when that is set,
-// because every other reader of the host file names it that way, and `<home>/host.json` otherwise.
+// ONE HOME, `~/.atomaut`, or `$ATOMAUT_HOME` when it is set. `install.sh` keeps the repository's mirror and each release under `<home>/tool` and
+// writes a launcher that exports `ATOMAUT_HOME`, so every command it runs agrees with the installer on where the home is. The host file is
+// `$ATOMAUT_HOST` when that is set, because every other reader of the host file names it that way, and `<home>/host.json` otherwise.
 //
 // A SHELL WITH NO `ATOMAUT_HOST` STILL FINDS THE HOST FILE ONBOARD WROTE (A11-68). `ssh <machine> atomaut ticket:remote-info`
 // runs in a non-interactive shell, which reads no profile, so a machine whose host file is not `<home>/host.json` answered "cannot be read" while
@@ -27,10 +27,10 @@ export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))
 /** The file onboard writes the host file's path into, so a shell with no `ATOMAUT_HOST` finds the same one. */
 export const hostPointerPath = (env: Env = process.env, home: string = homedir()) => join(agentOrgHome(env, home), "host-file");
 
-/** `$ATOMAUT_HOME` when it is an absolute path, `~/.agent-org` otherwise. */
+/** `$ATOMAUT_HOME` when it is an absolute path, `~/.atomaut` otherwise. */
 export function agentOrgHome(env: Env = process.env, home: string = homedir()): string {
   const named = env.ATOMAUT_HOME;
-  return named !== undefined && isAbsolute(named) ? named : join(home, ".agent-org");
+  return named !== undefined && isAbsolute(named) ? named : join(home, ".atomaut");
 }
 
 /** A file's text, or null when it cannot be read: the reader the host file's fallbacks are asked through. */

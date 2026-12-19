@@ -85,7 +85,7 @@ function world() {
     encoding: "utf8", ...NO_CONTROLLING_TERMINAL,
     env: { ...GIT_ENV, NVM_DIR: "", FNM_DIR: "", FNM_MULTISHELL_PATH: "", HOME: home, PATH: bin, SHELL: join(zshDir, "zsh"), ATOMAUT_REPO: join(root, "agent-org.git"), ATOMAUT_HOME: "", ATOMAUT_HOST: "", ...extra },
   });
-  return { root, home, install, shim: join(home, ".local", "bin", "atomaut"), agentOrgHome: join(home, ".agent-org") };
+  return { root, home, install, shim: join(home, ".local", "bin", "atomaut"), agentOrgHome: join(home, ".atomaut") };
 }
 
 test("an install on a machine with an alias to an old checkout ends with the shim in place, and the alias line replaced and backed up", () => {
@@ -128,7 +128,7 @@ test("an alias the install cannot replace (its file is outside the home folder) 
   assert.equal(existsSync(join(sandbox.agentOrgHome, "tool", "current")), true, "atomaut itself is installed; only the shell's command is wrong");
 });
 
-test("a release that has no command check is installed as it always was, without comparing the shell's agent-org", () => {
+test("a release that has no command check is installed as it always was, without comparing the shell's atomaut", () => {
   const sandbox = world();
   const old = sandbox.install({}, ["--version", "v0.2.0"]);
   assert.equal(old.status, 0, old.stdout + old.stderr);

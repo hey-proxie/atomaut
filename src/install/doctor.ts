@@ -1055,7 +1055,7 @@ function drawChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] 
 const HEALTH_FIXES: Readonly<Record<HealthFlag["figure"], string>> = {
   loop: "`GET /api/health` names the calls that held the loop (`blocking`); a synchronous `gh` or `git` on the board's thread is the usual one",
   calls: "a service that fails one call in a hundred is sick or unreachable from this machine; `ticket:serve` says each failure in its log",
-  watchdog: "the watchdog's record is `tickets/watchdog.json` in the state directory; each restart is a line of the watchdog's log (`journalctl --user -u atomaut-watchdog` on Linux, `~/.agent-org/logs/watchdog.log` on macOS) with the figure that tripped it",
+  watchdog: "the watchdog's record is `tickets/watchdog.json` in the state directory; each restart is a line of the watchdog's log (`journalctl --user -u atomaut-watchdog` on Linux, `~/.atomaut/logs/watchdog.log` on macOS) with the figure that tripped it",
   reviewers: "each restart is a line of the board's reviewer log (`board_log kind=reviewer`) that says a fresh reviewer was started; a restart followed by a review from the first reviewer is a false end (A11-519)",
 };
 
@@ -1311,7 +1311,7 @@ async function terminalChecks(settings: TicketSettings | null, deps: DoctorDeps)
     registered.ok ? registered : { ...registered, fix: `${registered.fix}; if it refuses, ${onboard}` },
     answering
       ? ok("terminal answering", `http://127.0.0.1:${port}/api/health answers`)
-      : withRepair(failed("terminal answering", `nothing answers http://127.0.0.1:${port}/api/health`, "read the terminal service's log (`journalctl --user -u agent-org-terminal` on Linux, `~/.agent-org/logs/terminal.log` on macOS), then run `atomaut start terminal`"),
+      : withRepair(failed("terminal answering", `nothing answers http://127.0.0.1:${port}/api/health`, "read the terminal service's log (`journalctl --user -u agent-org-terminal` on Linux, `~/.atomaut/logs/terminal.log` on macOS), then run `atomaut start terminal`"),
         startRepair(deps, "terminal", state)),
   ];
 }

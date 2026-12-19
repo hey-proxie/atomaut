@@ -291,10 +291,10 @@ test("doctor tells a running service that does not answer, and names the log to 
 });
 
 test("doctor fails a key file other users can read, and names the chmod", async () => {
-  const host = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { linearKey: { path: "/home/me/.agent-org/linear.key" } } });
+  const host = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { linearKey: { path: "/home/me/.atomaut/linear.key" } } });
   const checks = byName(await diagnose(deps({ readFile: () => host, mode: () => 0o644 })));
   assert.equal(checks["tracker key"].ok, false);
-  assert.equal(checks["tracker key"].fix, "chmod 600 /home/me/.agent-org/linear.key");
+  assert.equal(checks["tracker key"].fix, "chmod 600 /home/me/.atomaut/linear.key");
 });
 
 test("doctor asks each service's state by its own name, and a running instance answers", async () => {
@@ -400,7 +400,7 @@ const lagOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps({ 
 
 function deps(over: Partial<DoctorDeps> = {}): DoctorDeps {
   return withoutCallsCount({
-    env: { ATOMAUT_HOST: "/home/me/.agent-org/host.json", HOME: "/home/me", CODEX_HOME }, home: "/home/me",
+    env: { ATOMAUT_HOST: "/home/me/.atomaut/host.json", HOME: "/home/me", CODEX_HOME }, home: "/home/me",
     nodeVersion: () => "v24.7.0", which: (name) => `/home/me/.local/bin/${name}`,
     readFile: () => HOST, exec: execOf(), mode: () => 0o600, serviceState: () => "running", answers: async (port) => port === 4800 || port === 4801,
     pnpmVersion: () => ({ version: "10.34.5", via: "npm exec" as const }),
@@ -409,11 +409,11 @@ function deps(over: Partial<DoctorDeps> = {}): DoctorDeps {
     hostPlace: async () => ({ kind: "unreadable", reason: "this test reads no host place" }),
     platform: "linux", arch: "x64", herdrPlace: () => UNIT_PLACE, updateStatus: () => ({ kind: "absent" }), drain: () => ({ kind: "none" }),
     herdrIntegrations: integrationsSaying(INTEGRATIONS), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
-    uiBuild: () => ({ found: "/home/me/.agent-org/tool/versions/v0.280.0/ui-build", declared: true, looked: "/home/me/.agent-org/tool/versions/v0.280.0/ui-build", version: "v0.280.0" }),
+    uiBuild: () => ({ found: "/home/me/.atomaut/tool/versions/v0.280.0/ui-build", declared: true, looked: "/home/me/.atomaut/tool/versions/v0.280.0/ui-build", version: "v0.280.0" }),
     runs: () => [], longWaits: () => [], boardFigures: async () => null, reliabilityWatches: () => null, watchdog: () => null, instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],
     plugins: () => ({ states: { readable: true, plugins: [] }, unreachable: [], rows: [], contracts: [] }), reviewing: gateLoads(),
     declaredRepositories: async () => [], reviewerRefusals: () => [], flakes: () => ({ limit: 3, days: 7, tests: [] }), chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(), now: () => NOW,
-    shellCommand: () => ({ kind: "file", said: SHIM, launcher: SHIM, copyRoot: "/home/me/.agent-org/tool/current", defined: { file: SHIM, line: null }, comparison: { kind: "installed" }, noInstall: false }),
+    shellCommand: () => ({ kind: "file", said: SHIM, launcher: SHIM, copyRoot: "/home/me/.atomaut/tool/current", defined: { file: SHIM, line: null }, comparison: { kind: "installed" }, noInstall: false }),
     ...over,
   });
 }
@@ -1429,7 +1429,7 @@ test("A11-184: a herdr status file that cannot be read fails one row, with the c
 });
 
 // A11-191: the running version should have the UI build its release ships, and doctor FAILS when it does not (A11-266).
-const LOOKED = "/home/me/.agent-org/tool/versions/v0.290.0/ui-build";
+const LOOKED = "/home/me/.atomaut/tool/versions/v0.290.0/ui-build";
 const uiBuildOf = (reading: Partial<ReturnType<DoctorDeps["uiBuild"]>>): DoctorDeps["uiBuild"] => () => ({ found: null, declared: true, looked: LOOKED, version: "v0.290.0", ...reading });
 
 test("A11-191: doctor's ui build row is ok, naming the folder / is served from, when the build is there", async () => {
@@ -1533,7 +1533,7 @@ test("A11-285: doctor's `atomaut command` row comes straight after the launcher 
   const at = checks.findIndex((check) => check.name === "launcher");
   assert.equal(checks[at + 1].name, "atomaut command");
   assert.equal(checks[at + 1].ok, true);
-  assert.match(checks[at + 1].detail, /runs the installed tool through ~\/\.agent-org\/tool\/current/);
+  assert.match(checks[at + 1].detail, /runs the installed tool through ~\/\.atomaut\/tool\/current/);
 });
 
 /** Doctor's `atomaut command` row for a shell that answers `reading`. */
@@ -1543,7 +1543,7 @@ test("A11-285: an alias to an old checkout fails doctor, naming the line, both v
   const row = await commandRow(OLD_ALIAS);
   assert.equal(row.ok, false);
   assert.match(row.detail, /an alias, defined at ~\/\.zshrc:42; it runs ~\/old\/agent-org \(v0\.276\.0, against the installed v0\.304\.1\)/);
-  assert.match(row.fix ?? "", /^run `node ~\/\.agent-org\/tool\/current\/src\/bin\.ts command:check --fix`/);
+  assert.match(row.fix ?? "", /^run `node ~\/\.atomaut\/tool\/current\/src\/bin\.ts command:check --fix`/);
 });
 
 test("A11-285: a shell that cannot be asked is a warning row that passes, with the command that shows what it runs", async () => {
@@ -1705,7 +1705,7 @@ test("HEY-28: doctor reads its event loop and page reads rows from the minutes i
 test("HEY-37: doctor reads its host-check history row from the history in agent-org's home, and warns when there is none", async () => {
   const entry = (at: number, from: string, to: string) => JSON.stringify({ at, from, to, reading: { ok: true, findings: [{ unit: "gh", problem: "DIVERGED" }] } });
   const history = `${entry(NOW - 2, "v0.1.0", "v0.2.0")}\n${entry(NOW - 1, "v0.2.0", "v0.3.0")}\n`;
-  const readFile = (path: string) => (path === "/home/me/.agent-org/host-check-history.jsonl" ? history : HOST);
+  const readFile = (path: string) => (path === "/home/me/.atomaut/host-check-history.jsonl" ? history : HOST);
   const rows = byName(await diagnose(deps({ readFile })));
   assert.deepEqual([rows["host-check history"]?.ok, rows["update readings"]], [false, undefined]);
   assert.match(rows["host-check history"].detail, /gh was DIVERGED at /);

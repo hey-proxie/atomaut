@@ -9,7 +9,7 @@
 //   other call. The worker's environment has no token and an empty `GH_CONFIG_DIR`, and the settings deny the host's own `gh` wrapper by its path.
 // - THE TRACKER: the worker is started with no MCP server (`--strict-mcp-config`, and claude.ai's connectors off), and `atomaut` is a stand-in that refuses, as is the host's
 //   own launcher by its path. Every `ATOMAUT_*` variable is dropped and `ATOMAUT_HOST` names a file that does not exist, so atomaut code the worker or its tests run (the
-//   clone's own `src/bin.ts`) refuses for want of a host file instead of falling back to `~/.agent-org/host.json` and the tracker key it names.
+//   clone's own `src/bin.ts`) refuses for want of a host file instead of falling back to `~/.atomaut/host.json` and the tracker key it names.
 // - THE BRIEF'S OWN COMMANDS: the worktree and pull-request commands the brief names are stand-ins that make a worktree of the local clone and record the pull request, and the pre-PR
 //   review's (A11-440) runs `ticket:review-local`'s logic against the eval's ticket folder (`local-review.ts`), whose reviewer is the eval's own, read-only.
 // A stand-in `tailscale` is first on `PATH` too: a test in agent-org's suite runs the real one and switches the board's serves off (the house rules, until A11-279).

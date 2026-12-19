@@ -44,18 +44,18 @@ function projectHost(messaging: unknown): Host {
 
 /**
  * A ticket-only host whose `tickets.messaging` is `messaging` (none when undefined), run from a directory holding the decoy. `named` puts the host file in `$ATOMAUT_HOST`; otherwise
- * the pointer file `<home>/.agent-org/host-file` names it, as onboarding records it.
+ * the pointer file `<home>/.atomaut/host-file` names it, as onboarding records it.
  */
 function ticketHost(messaging: unknown, { named }: { named: boolean } = { named: true }): Host {
   const dir = freshDirectory();
   const cwd = join(dir, "cwd");
   const home = join(dir, "home");
   mkdirSync(join(cwd, ".agent-org"), { recursive: true });
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
   writeFileSync(join(cwd, ".agent-org", "project.json"), JSON.stringify(DECOY));
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, ...(messaging === undefined ? {} : { messaging }) } }));
-  if (!named) writeFileSync(join(home, ".agent-org", "host-file"), hostPath);
+  if (!named) writeFileSync(join(home, ".atomaut", "host-file"), hostPath);
   return { cwd, hostPath, home, env: named ? { ATOMAUT_HOST: hostPath } : {} };
 }
 

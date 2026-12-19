@@ -36,7 +36,7 @@ function unitsOf(platform: NodeJS.Platform) {
 /** A Mac whose launchd keeps the `gui/501` domain: `bootstrap` of a loaded label fails with 5, `kickstart` of an absent one with 113, and a bootout takes `lag` prints to finish. */
 function mac({ loaded = false, lag = 0, answers = {} }: Launchd = {}, platform: NodeJS.Platform = "darwin") {
   const home = tmpDir("service-launchd-");
-  const files = new Map<string, string>([[join(home, ".agent-org", "host.json"), "{}"], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
+  const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const calls: string[] = [];
   const pauses: number[] = [];
   const domain = { loaded, closing: 0 };

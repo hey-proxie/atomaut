@@ -83,7 +83,7 @@ function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse, mach
   };
   const keyOrFile = (path: string): string => (path.endsWith("linear.key") ? KEY : readFileSync(path, "utf8"));
   const realDoctor = async (): Promise<Check[]> => {
-    const seams = { editHostFile: (edits) => editHostFile(join(home, ".agent-org", "host.json"), edits, new Date()) } as Pick<RepairSeams, "editHostFile"> as RepairSeams;
+    const seams = { editHostFile: (edits) => editHostFile(join(home, ".atomaut", "host.json"), edits, new Date()) } as Pick<RepairSeams, "editHostFile"> as RepairSeams;
     const doctor = green();
     const { seams: more = {}, ...seen } = machine(home, doctor);
     rows.push(await diagnose({ ...doctor, readFile: keyOrFile, fetch: world.fetch, repairs: { ...seams, ...more }, ...seen }));
@@ -101,8 +101,8 @@ function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse, mach
   writeFileSync(pem, PEM);
   answers.push(pem);
   base.stored.set("keychain:agent-org-linear", KEY);
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { pick: { team: "ZZ" }, providers: { tracker: { provider: "linear", workingState: "In Progress", plannedState: "Planned" } } } }));
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { pick: { team: "ZZ" }, providers: { tracker: { provider: "linear", workingState: "In Progress", plannedState: "Planned" } } } }));
   const tracker = () => rows.at(-1)!.filter(({ name }) => TRACKER_ROWS.includes(name)).map(({ name, ok: passed, warning }) => [name, passed, warning ?? false]);
   const startedOn: unknown[] = [];
   const watched: OnboardDeps = { ...base.deps, startServices: (names) => {
@@ -158,13 +158,13 @@ const NO_PROMPTS: Prompts = {
 };
 
 /** The host file as onboard leaves it, parsed. */
-const hostOf = (home: string) => JSON.parse(readFileSync(join(home, ".agent-org", "host.json"), "utf8")) as Record<string, any>;
+const hostOf = (home: string) => JSON.parse(readFileSync(join(home, ".atomaut", "host.json"), "utf8")) as Record<string, any>;
 
 test("onboard writes clones and the key source from flags, keeps the host file's other keys in their blocks, and starts the instance service", async () => {
   const { deps: onboardDeps, home, repo, stored, printed, started } = deps();
   stored.set("keychain:agent-org-linear", KEY);
-  const hostFile = join(home, ".agent-org", "host.json");
-  mkdirSync(join(home, ".agent-org"));
+  const hostFile = join(home, ".atomaut", "host.json");
+  mkdirSync(join(home, ".atomaut"));
   writeFileSync(hostFile, JSON.stringify({ stateDir: "/var/agent-org", tickets: { max: 5 } }));
   await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDeps);
   assert.deepEqual(JSON.parse(readFileSync(hostFile, "utf8")), {
@@ -226,8 +226,8 @@ test("onboard installs a missing library without sudo when it runs as root", asy
 test("a Linear key flag replaces the key the host file holds, as it always has; without a flag the host file's key is kept", async () => {
   const { deps: onboardDeps, home, repo, stored } = deps();
   stored.set("keychain:new-service", KEY);
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { providers: { tracker: { provider: "linear", key: { path: "/old/key" } } } } }));
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { providers: { tracker: { provider: "linear", key: { path: "/old/key" } } } } }));
   await onboard(options({ repos: [repo], keychain: "new-service", start: false }), onboardDeps);
   assert.deepEqual(hostOf(home).tickets.providers.tracker.key, { keychain: "new-service" });
   await onboard(options({ repos: [repo], start: false }), onboardDeps);
@@ -297,7 +297,7 @@ async function assertFailedCheckSaid(output: { verbose: boolean }): Promise<stri
 }
 
 test("onboard never prints the key: not when it reads one, and not when it stores one from a hidden prompt", async () => {
-  for (const source of [{ keychain: undefined, keyFile: undefined }, { keychain: undefined, keyFile: "~/.agent-org/linear.key" }]) await assertKeyNeverPrinted(source);
+  for (const source of [{ keychain: undefined, keyFile: undefined }, { keychain: undefined, keyFile: "~/.atomaut/linear.key" }]) await assertKeyNeverPrinted(source);
 });
 
 async function assertKeyNeverPrinted(source: { keychain: string | undefined; keyFile: string | undefined }): Promise<void> {
@@ -314,7 +314,7 @@ test("onboard asks for repositories at a terminal, names a bare path after its d
   answers.push(repo, "");
   stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ start: false }), onboardDeps);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, ".agent-org", "host.json"), "utf8")).clones, { "nbl-ui-netbox": repo });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, ".atomaut", "host.json"), "utf8")).clones, { "nbl-ui-netbox": repo });
   assert.deepEqual(started, []);
 });
 
@@ -330,8 +330,8 @@ test("onboard refuses no repository, a relative one and a missing one, and says 
 
 test("onboard refuses to write over a host file that is not JSON", async () => {
   const { deps: onboardDeps, home, repo } = deps();
-  mkdirSync(join(home, ".agent-org"));
-  writeFileSync(join(home, ".agent-org", "host.json"), "{ not json");
+  mkdirSync(join(home, ".atomaut"));
+  writeFileSync(join(home, ".atomaut", "host.json"), "{ not json");
   await assert.rejects(onboard(options({ repos: [repo] }), onboardDeps), /is not valid JSON, so onboard will not write over it/);
 });
 
@@ -385,14 +385,14 @@ test("onboard installs herdr web ui when herdr lists it not, with bun's director
 test("onboard keeps an existing terminal address, moving the old key into its block with a backup, and does not reinstall an installed plugin", async () => {
   const { deps: onboardDeps, home, repo, ran, setPlugins } = deps();
   setPlugins(PLUGINS);
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
   const mine = "http://127.0.0.1:9000/?ws={workspace}";
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { terminal: mine } }));
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { terminal: mine } }));
   await onboard(options({ repos: [repo] }), onboardDeps);
   assert.ok(!ran.some((line) => line.startsWith("herdr plugin install")));
   assert.equal(hostOf(home).tickets.providers.exposure.terminal, mine);
   assert.equal(hostOf(home).tickets.terminal, undefined, "the old key is moved, not kept beside its block");
-  assert.ok(readdirSync(join(home, ".agent-org")).some((name) => name.startsWith("host.json.before-providers-")), "the old file is kept as a backup");
+  assert.ok(readdirSync(join(home, ".atomaut")).some((name) => name.startsWith("host.json.before-providers-")), "the old file is kept as a backup");
 });
 
 test("a terminal that cannot be set up is said, writes no terminal address and starts no terminal service; --no-terminal does not try", async () => {
@@ -442,9 +442,9 @@ test("onboard leaves an existing linear MCP alone, scrubs the key from a failed 
 test("onboard adds Linear's read and comment tools to the tracker block, and keeps the person's own tickets.connectors", async () => {
   const { deps: onboardDeps, home, repo, stored } = deps();
   stored.set("keychain:agent-org-linear", KEY);
-  mkdirSync(join(home, ".agent-org"));
+  mkdirSync(join(home, ".atomaut"));
   const own = ["^mcp__slack__read_", "^mcp__linear__save_comment$"];
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { connectors: own } }));
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { connectors: own } }));
   await onboard(options({ repos: [repo] }), onboardDeps);
   // The Linear pattern the host held moves to the tracker, which then gains the read tool; the person's own pattern stays where it was.
   assert.deepEqual(hostOf(home).tickets.connectors, ["^mcp__slack__read_"]);
@@ -457,8 +457,8 @@ test("onboard records the host file's path for shells with no ATOMAUT_HOST, and 
   const writes = new Map<string, string>();
   const write = onboardDeps.writeFile;
   await onboard(options({ repos: [repo], updateChannel: "main" }), { ...onboardDeps, writeFile: (path, text) => { writes.set(path, text); if (!path.startsWith("/elsewhere")) write(path, text); } });
-  assert.equal(writes.get(join(home, ".agent-org", "host-file")), "/elsewhere/host.json\n");
-  assert.equal(writes.get(join(home, ".agent-org", "update-channel")), "main\n");
+  assert.equal(writes.get(join(home, ".atomaut", "host-file")), "/elsewhere/host.json\n");
+  assert.equal(writes.get(join(home, ".atomaut", "update-channel")), "main\n");
   assert.ok(writes.has("/elsewhere/host.json"));
 });
 
@@ -494,8 +494,8 @@ function stackDeps(install: Program) {
     return { status: 0, stdout: listed ? STACK_LISTED : "", stderr: "" };
   };
   const workers = join(base.home, "workers");
-  mkdirSync(join(base.home, ".agent-org"), { recursive: true });
-  writeFileSync(join(base.home, ".agent-org", "host.json"), JSON.stringify({ clones: { netbox: base.repo }, tickets: {}, gh: { workers } }));
+  mkdirSync(join(base.home, ".atomaut"), { recursive: true });
+  writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify({ clones: { netbox: base.repo }, tickets: {}, gh: { workers } }));
   return { ...base, deps: { ...base.deps, exec }, calls, workers };
 }
 
@@ -610,8 +610,8 @@ test("A11-145: a host that sets codeHost.stack to false is not asked for the sta
     if (file === "gh") asked.push(args.join(" "));
     return base.deps.exec(file, args, options);
   };
-  mkdirSync(join(base.home, ".agent-org"), { recursive: true });
-  writeFileSync(join(base.home, ".agent-org", "host.json"), JSON.stringify({ tickets: { providers: { codeHost: { provider: "github", stack: false } } } }));
+  mkdirSync(join(base.home, ".atomaut"), { recursive: true });
+  writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: { codeHost: { provider: "github", stack: false } } } }));
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), { ...base.deps, exec });
   assert.deepEqual(asked, [], "gh is not asked at all");
   assert.ok(!base.printed.some((line) => line.includes("gh-stack")));
@@ -654,7 +654,7 @@ function greenDoctor(home: string): DoctorDeps {
 /** The `agent-org` command a green fake home finds: a file on PATH whose copy is the installed tool (A11-285). */
 function installedShell(home: string): ShellReading {
   const command = join(home, "bin", "agent-org");
-  return { kind: "file", said: command, launcher: command, copyRoot: join(home, ".agent-org", "tool", "current"), defined: { file: command, line: null }, comparison: { kind: "installed" }, noInstall: false };
+  return { kind: "file", said: command, launcher: command, copyRoot: join(home, ".atomaut", "tool", "current"), defined: { file: command, line: null }, comparison: { kind: "installed" }, noInstall: false };
 }
 
 /** Every file under `dir`, with its text: what a second run must leave exactly as it was. */
@@ -684,20 +684,20 @@ test("A11-145: a complete profile sets everything but the secrets: asks for the 
   assert.deepEqual(asked, ["Path to the downloaded private key (.pem) of the reviewer App example-reviewer, or an empty line to add it later: "]);
   assert.equal(hidden.length, 1, "the Linear key is asked for once, hidden");
   assert.deepEqual(written.map((path) => path.slice(home.length + 1)).sort(), [
-    ".agent-org/apps/example-reviewer.pem",
-    ".agent-org/host-file",
-    ".agent-org/host.json",
-    ".agent-org/linear.key",
-    ".agent-org/review-notes.md",
-    ".agent-org/worker-notes.md",
+    ".atomaut/apps/example-reviewer.pem",
+    ".atomaut/host-file",
+    ".atomaut/host.json",
+    ".atomaut/linear.key",
+    ".atomaut/review-notes.md",
+    ".atomaut/worker-notes.md",
   ]);
   for (const path of written) assert.equal(statSync(path).mode & 0o777, 0o600, `${path} is mode 600`);
 
   const host = hostOf(home);
   assert.deepEqual(host.clones, { "example-app": repo });
   assert.deepEqual(host.tickets.providers, {
-    tracker: { provider: "linear", enabled: true, workingState: "In Progress", plannedState: "Planned", key: { path: join(home, ".agent-org", "linear.key") }, connectors: [...LINEAR_CONNECTORS] },
-    codeHost: { provider: "github", enabled: true, identity: { reviewer: { mode: "github-apps", slug: "example-reviewer", appId: 111, installationId: 222, keyPath: join(home, ".agent-org", "apps", "example-reviewer.pem") } } },
+    tracker: { provider: "linear", enabled: true, workingState: "In Progress", plannedState: "Planned", key: { path: join(home, ".atomaut", "linear.key") }, connectors: [...LINEAR_CONNECTORS] },
+    codeHost: { provider: "github", enabled: true, identity: { reviewer: { mode: "github-apps", slug: "example-reviewer", appId: 111, installationId: 222, keyPath: join(home, ".atomaut", "apps", "example-reviewer.pem") } } },
     publish: { provider: "none" }, reviewer: { provider: "atomic", enabled: true }, exposure: { provider: "local", enabled: true, terminal: TERMINAL },
   });
   assert.deepEqual(host.tickets.pick, { team: "ZZ" });
@@ -705,8 +705,8 @@ test("A11-145: a complete profile sets everything but the secrets: asks for the 
   assert.equal(host.tickets.plan, "-plan-[^/]*\\.md$");
   assert.deepEqual(host.tickets.planner, { run: "Run the example:create-ticket skill with this request: unattended: plan {keys} into {dir}" });
   assert.deepEqual(host.tickets.writer, { run: "Run the example:create-ticket skill for this request: {request}. Write each draft under {dir}/drafts." });
-  assert.equal(host.tickets.brief, join(home, ".agent-org", "worker-notes.md"));
-  assert.equal(host.tickets.review, join(home, ".agent-org", "review-notes.md"));
+  assert.equal(host.tickets.brief, join(home, ".atomaut", "worker-notes.md"));
+  assert.equal(host.tickets.review, join(home, ".atomaut", "review-notes.md"));
 
   assert.ok(!printed.join("\n").includes(KEY) && !printed.join("\n").includes("SECRETPEMSECRET"), "no secret is printed");
   assert.ok(printed.includes("  ✓ Conventions plugin ready: example@example-marketplace"), "the plugin was installed for every folder");
@@ -725,10 +725,10 @@ test("A11-145: a second run on the same home changes no file and runs no marketp
   answers.push(pem);
   seedProfile(home, repo);
   await onboard(options({ profile: "example-laptop", start: false }), onboardDeps.deps);
-  const before = snapshot(join(home, ".agent-org"));
+  const before = snapshot(join(home, ".atomaut"));
   const callsBefore = plugin.calls.length;
   await onboard(options({ profile: "example-laptop", start: false }), onboardDeps.deps);
-  assert.deepEqual(snapshot(join(home, ".agent-org")), before, "every file is byte-identical");
+  assert.deepEqual(snapshot(join(home, ".atomaut")), before, "every file is byte-identical");
   const second = plugin.calls.slice(callsBefore);
   assert.ok(!second.some((line) => line.includes("marketplace add") || line.includes("plugin install")), `second run: ${second.join(", ")}`);
 });
@@ -736,7 +736,7 @@ test("A11-145: a second run on the same home changes no file and runs no marketp
 test("A11-145: a profile that is absent, with no terminal, is refused by name, with the file it would be written to and what it holds", async () => {
   const { deps: onboardDeps, home, repo } = deps();
   await assert.rejects(onboard(options({ profile: "absent-laptop", repos: [repo] }), onboardDeps), (err: Error) => {
-    assert.ok(err.message.includes(join(home, ".agent-org", "profiles", "absent-laptop.json")), err.message);
+    assert.ok(err.message.includes(join(home, ".atomaut", "profiles", "absent-laptop.json")), err.message);
     assert.match(err.message, /copy one from another machine/);
     assert.match(err.message, /no secret/);
     return true;
@@ -749,33 +749,33 @@ test("A11-145: a profile that is absent, at a terminal, is asked for and written
   const { deps: onboardDeps, home, repo, asked, printed } = deps({ interactive: true, platform: "linux" }, answers);
   await onboard(options({ profile: "new-laptop", repos: [repo], start: false }), onboardDeps);
   assert.equal(asked.length, 5, `asked: ${asked.join(" | ")}`);
-  const profilePath = join(home, ".agent-org", "profiles", "new-laptop.json");
+  const profilePath = join(home, ".atomaut", "profiles", "new-laptop.json");
   assert.equal(statSync(profilePath).mode & 0o777, 0o600);
   const saved = JSON.parse(readFileSync(profilePath, "utf8"));
   assert.deepEqual(saved.tracker, { provider: "linear", pick: { team: "ZZ" } });
   assert.deepEqual(saved.repos, [{ name: "nbl-ui-netbox", path: repo }]);
-  assert.ok(printed.includes("  ✓ Answers saved to ~/.agent-org/profiles/new-laptop.json: copy it to set up another machine; it holds no secret"), printed.join("\n"));
+  assert.ok(printed.includes("  ✓ Answers saved to ~/.atomaut/profiles/new-laptop.json: copy it to set up another machine; it holds no secret"), printed.join("\n"));
   assert.ok(!readFileSync(profilePath, "utf8").includes(KEY), "the profile holds no secret");
 });
 
 test("A11-145: an old host file is moved to its provider blocks with a backup, as doctor --fix moves it, and its key is read from the moved place", async () => {
   const { deps: onboardDeps, home, repo, stored } = deps();
   stored.set("keychain:agent-org-linear", KEY);
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { linearKey: { keychain: "agent-org-linear" }, terminal: TERMINAL } }));
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ clones: { netbox: repo }, tickets: { linearKey: { keychain: "agent-org-linear" }, terminal: TERMINAL } }));
   await onboard(options({ repos: [repo], start: false }), onboardDeps);
   const host = hostOf(home);
   assert.deepEqual(host.tickets.providers.tracker.key, { keychain: "agent-org-linear" });
   assert.equal(host.tickets.providers.exposure.terminal, TERMINAL);
   assert.equal(host.tickets.linearKey, undefined);
-  const backups = readdirSync(join(home, ".agent-org")).filter((name) => name.startsWith("host.json.before-providers-"));
+  const backups = readdirSync(join(home, ".atomaut")).filter((name) => name.startsWith("host.json.before-providers-"));
   assert.equal(backups.length, 1, "the old file is kept once");
 });
 
 /** A profile for the example laptop in `home`, naming `repo` as its one checkout. */
 function seedProfile(home: string, repo: string): void {
-  mkdirSync(join(home, ".agent-org", "profiles"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "profiles", "example-laptop.json"), JSON.stringify(profileOf({ name: "example-app", path: repo })));
+  mkdirSync(join(home, ".atomaut", "profiles"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "profiles", "example-laptop.json"), JSON.stringify(profileOf({ name: "example-app", path: repo })));
 }
 
 test("--no-start: onboard writes the host file and starts no service", async () => {
@@ -788,8 +788,8 @@ test("--no-start: onboard writes the host file and starts no service", async () 
 // A11-158: a plugin the host file disables is not run, so onboard does not prompt for what it needs.
 test("A11-158: a disabled tailscale exposure and a disabled atomic reviewer ask for neither Tailscale nor Codex", async () => {
   const base = deps({ which: (name) => (name === "herdr" ? "/usr/local/bin/herdr" : null) });
-  mkdirSync(join(base.home, ".agent-org"), { recursive: true });
-  writeFileSync(join(base.home, ".agent-org", "host.json"), JSON.stringify({ tickets: { providers: {
+  mkdirSync(join(base.home, ".atomaut"), { recursive: true });
+  writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: {
     exposure: { provider: "tailscale", enabled: false }, reviewer: { provider: "atomic", enabled: false } } } }));
   await onboard(options({ repos: [base.repo], keychain: "agent-org-linear", start: false }), base.deps);
   assert.ok(!base.printed.some((line) => line.includes("tailscale is not on PATH")), "a disabled exposure serves nothing on the tailnet");
@@ -801,8 +801,8 @@ test("A11-158: a disabled tailscale exposure and a disabled atomic reviewer ask 
 // ---- A11-162: the Tailscale plugin's onboard steps run when the host will enable it, and the exposure `local` asks nothing of Tailscale
 
 const seedExposure = (home: string, exposure: Record<string, unknown>) => {
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { providers: { exposure } } }));
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: { exposure } } }));
 };
 
 test("A11-162: onboarding a tailscale exposure with no Tailscale installed says so in the words it always did, and leaves the block's ports alone", async () => {
@@ -852,8 +852,8 @@ const plugged = (steps: readonly OnboardStep[], { create = (): unknown => ({}) }
   return { plugin, module, load: async (): Promise<LoadResult> => ({ loaded: [{ plugin, implementation: {}, module }], unbuilt: [], refusals: [] }) };
 };
 const seedHost = (home: string, tracker: Record<string, unknown>) => {
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { providers: { tracker: { provider: "stepped", ...tracker } } } }));
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: { tracker: { provider: "stepped", ...tracker } } } }));
 };
 
 test("A11-159: onboard runs a plugin's steps in order, each given the settings the one before chose, prints what each says but the empty, and writes what they chose into the plugin's block", async () => {
@@ -887,9 +887,9 @@ test("A11-159: a plugin whose create threw (a key not stored yet) still has its 
   assert.deepEqual(ran, ["store"]);
   const refused = deps({ catalog: steppedCatalog, loadPlugins: async () => ({ loaded: [], unbuilt: [], refusals: [{ plugin: "stepped", concern: "tracker" as const, why: "plugin stepped: index.ts must export create, doctorChecks and onboardSteps" }] }) });
   seedHost(refused.home, {});
-  const before = readFileSync(join(refused.home, ".agent-org", "host.json"), "utf8");
+  const before = readFileSync(join(refused.home, ".atomaut", "host.json"), "utf8");
   await assert.rejects(onboard(options({ repos: [`netbox=${refused.repo}`], start: false }), refused.deps), /the tracker plugin stepped was refused: plugin stepped: index\.ts must export create, doctorChecks and onboardSteps/);
-  assert.equal(readFileSync(join(refused.home, ".agent-org", "host.json"), "utf8"), before, "the host file is as it was");
+  assert.equal(readFileSync(join(refused.home, ".atomaut", "host.json"), "utf8"), before, "the host file is as it was");
   assert.deepEqual(refused.started, []);
 });
 
@@ -921,21 +921,21 @@ test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub
   const base = deps({ platform: "linux" });
   const quiet = deps({ platform: "linux" });
   for (const home of [quiet.home, base.home]) {
-    mkdirSync(join(home, ".agent-org"), { recursive: true });
-    writeFileSync(join(home, ".agent-org", "linear.key"), `${KEY}\n`, { mode: 0o600 });
+    mkdirSync(join(home, ".atomaut"), { recursive: true });
+    writeFileSync(join(home, ".atomaut", "linear.key"), `${KEY}\n`, { mode: 0o600 });
   }
-  await onboard(options({ repos: [`netbox=${quiet.repo}`], keyFile: join(quiet.home, ".agent-org", "linear.key"), start: false }), quiet.deps);
+  await onboard(options({ repos: [`netbox=${quiet.repo}`], keyFile: join(quiet.home, ".atomaut", "linear.key"), start: false }), quiet.deps);
   assert.deepEqual(quiet.printed.filter((line) => /installed .* as the/.test(line)), [], "the internal names are for --verbose");
   assert.deepEqual(quiet.printed.filter((line) => /^ {2}✓ (?:Linear connected|GitHub connected|Board served)/.test(line)),
     ["  ✓ Linear connected as the tracker", "  ✓ GitHub connected as the code host", "  ✓ Board served on this machine"], "each plugin is one line in setup words, after its steps ran");
-  await onboard(options({ repos: [`netbox=${base.repo}`], keyFile: join(base.home, ".agent-org", "linear.key"), start: false, verbose: true }), base.deps);
+  await onboard(options({ repos: [`netbox=${base.repo}`], keyFile: join(base.home, ".atomaut", "linear.key"), start: false, verbose: true }), base.deps);
   const providers = hostOf(base.home).tickets.providers;
   assert.deepEqual([providers.tracker.provider, providers.tracker.enabled, providers.codeHost.provider, providers.codeHost.enabled], ["linear", true, "github", true]);
   const lines = base.printed.filter((line) => PLUGIN_STATE_LINES.test(line));
   assert.deepEqual(lines, ["installed linear as the tracker", "installed github as the code host", "installed local as the exposure"]);
   assert.ok(base.printed.indexOf("installed linear as the tracker") < base.printed.indexOf("  ✓ Linear connected as the tracker"), "each comes before its own plugin's line");
   // The CLI reads them as installed and enabled: `list` shows both, and `disable github` is refused as the only code host, not as "not installed".
-  const hostPath = join(base.home, ".agent-org", "host.json");
+  const hostPath = join(base.home, ".atomaut", "host.json");
   const said: string[] = [];
   const run = async (...argv: string[]) => ({ status: await runPlugin(argv, { hostPath, catalog: defaultCatalog(), log: (line) => said.push(line), error: (line) => said.push(line) }), said: said.splice(0).join("\n") });
   const list = await run("list");
@@ -949,11 +949,11 @@ test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub
 
 test("A11-163: a profile's optional plugins other than none are installed and enabled too, each with its line; none has no line, and a block the host file already holds is said to be", async () => {
   const base = deps({ platform: "linux", interactive: false });
-  mkdirSync(join(base.home, ".agent-org", "profiles"), { recursive: true });
+  mkdirSync(join(base.home, ".atomaut", "profiles"), { recursive: true });
   const profile = { ...profileOf({ name: "example-app", path: base.repo }), reviewer: { provider: "atomic" }, exposure: { provider: "tailscale" } };
-  writeFileSync(join(base.home, ".agent-org", "profiles", "example-laptop.json"), JSON.stringify(profile));
-  writeFileSync(join(base.home, ".agent-org", "host.json"), JSON.stringify({ tickets: { providers: { tracker: { provider: "linear", enabled: true } } } }));
-  await onboard(options({ profile: "example-laptop", keyFile: join(base.home, ".agent-org", "linear.key"), start: false, verbose: true }), base.deps);
+  writeFileSync(join(base.home, ".atomaut", "profiles", "example-laptop.json"), JSON.stringify(profile));
+  writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: { tracker: { provider: "linear", enabled: true } } } }));
+  await onboard(options({ profile: "example-laptop", keyFile: join(base.home, ".atomaut", "linear.key"), start: false, verbose: true }), base.deps);
   assert.deepEqual(base.printed.filter((line) => PLUGIN_STATE_LINES.test(line)), ["linear is already the tracker", "installed github as the code host", "installed atomic as the reviewer", "installed tailscale as the exposure"]);
   const providers = hostOf(base.home).tickets.providers;
   assert.deepEqual([providers.publish, providers.reviewer.enabled, providers.exposure.enabled], [{ provider: "none" }, true, true], "none is left as it is");
@@ -962,7 +962,7 @@ test("A11-163: a profile's optional plugins other than none are installed and en
 test("A11-163: a host file that switched a plugin off keeps it off: onboard writes only the keys that are absent", async () => {
   const base = deps({ platform: "linux" });
   seedExposure(base.home, { provider: "tailscale", enabled: false });
-  await onboard(options({ repos: [base.repo], keyFile: join(base.home, ".agent-org", "linear.key"), start: false }), base.deps);
+  await onboard(options({ repos: [base.repo], keyFile: join(base.home, ".atomaut", "linear.key"), start: false }), base.deps);
   assert.equal(hostOf(base.home).tickets.providers.exposure.enabled, false);
 });
 
@@ -1017,12 +1017,12 @@ test("A11-184: a web UI release tag that cannot be read fails the terminal step,
 async function assertRefusedBeforeAsking(text: string, said: RegExp): Promise<void> {
   const answers = ["ZZ", "none", "none", "none", "local"];
   const { deps: onboardDeps, home, asked, written } = laptop({}, answers);
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host.json"), text);
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), text);
   await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDeps), (error: unknown) => error instanceof OnboardRefusal && said.test(error.message));
   assert.deepEqual(asked, [], "no profile question was asked");
   assert.deepEqual(written, []);
-  assert.ok(!existsSync(join(home, ".agent-org", "profiles", "new-laptop.json")));
+  assert.ok(!existsSync(join(home, ".atomaut", "profiles", "new-laptop.json")));
 }
 
 /** The folder onboard runs in, with two checkouts the code host knows. */
@@ -1057,17 +1057,17 @@ test("A11-186: at a terminal with no --repo onboard picks the repositories in th
 
 test("A11-186: a held path is written as it was, not normalised, when the picker lists the same repository", async () => {
   const { deps: onboardDeps, home } = laptop();
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
   const trailing = `${join(home, "repos", "agent-org")}/`;
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ clones: { "agent-org": trailing } }));
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ clones: { "agent-org": trailing } }));
   await onboard(options({ start: false }), onboardDeps);
   assert.equal(hostOf(home).clones["agent-org"], trailing);
 });
 
 test("A11-186: a repository the host file already holds is kept at its path, whatever the picker lists", async () => {
   const { deps: onboardDeps, home } = laptop();
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ clones: { documents: join(home, "src", "nbl-ui-netbox"), legacy: join(home, "src") } }));
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ clones: { documents: join(home, "src", "nbl-ui-netbox"), legacy: join(home, "src") } }));
   await onboard(options({ start: false }), onboardDeps);
   assert.deepEqual(hostOf(home).clones, { documents: join(home, "src", "nbl-ui-netbox"), legacy: join(home, "src"), "agent-org": join(home, "repos", "agent-org") });
 });
@@ -1076,7 +1076,7 @@ test("A11-186: an absent profile at a terminal records the picked repositories w
   const answers = ["ZZ", "none", "none", "none", "local"];
   const { deps: onboardDeps, home } = laptop({}, answers);
   await onboard(options({ profile: "new-laptop", start: false }), onboardDeps);
-  const saved = JSON.parse(readFileSync(join(home, ".agent-org", "profiles", "new-laptop.json"), "utf8"));
+  const saved = JSON.parse(readFileSync(join(home, ".atomaut", "profiles", "new-laptop.json"), "utf8"));
   assert.deepEqual(saved.repos, [{ name: "agent-org", remote: "a11ign/agent-org", path: "~/repos/agent-org" }, { name: "documents", remote: "a11ign/documents", path: "~/repos/docs-site" }]);
   assert.deepEqual(hostOf(home).clones, { "agent-org": join(home, "repos", "agent-org"), documents: join(home, "repos", "docs-site") });
 });
@@ -1137,7 +1137,7 @@ test("A11-222: the whole flow reads as a setup wizard: Space ticks in both lists
   assert.deepEqual(Object.keys(hostOf(world.home).clones).sort(), ["agent-org", "plugin", "toolchain"], "and space unticked documents in the plain one");
   const transcript = screen.lines();
   const at = (line: string) => transcript.indexOf(line);
-  for (const line of ["Connect to Linear", "atomaut keeps your Linear key in a private file, ~/.agent-org/linear.key, readable only by you.",
+  for (const line of ["Connect to Linear", "atomaut keeps your Linear key in a private file, ~/.atomaut/linear.key, readable only by you.",
     "Create a personal API key at Linear → Settings → Security & access → Personal API keys, with Read and Write access.", "Paste your Linear API key (it is not shown):",
     "  ✓ Linear key works: signed in as Casey Chairman", "  ✓ Linear connected as the tracker", "  ✓ GitHub connected as the code host", "  ✓ Board served on this machine", "atomaut is set up on this machine."]) {
     assert.ok(at(line) >= 0, `${line}\n${transcript.join("\n")}`);
@@ -1158,7 +1158,7 @@ test("A11-186: stopping a prompt refuses onboard by its sentence and writes noth
   const { deps: onboardDeps, home, written } = laptop({ prompts });
   await assert.rejects(onboard(options({ start: false }), onboardDeps), (error: unknown) => error instanceof OnboardRefusal && error.message === "onboard was stopped at the repositories, and its other steps did not run");
   assert.deepEqual(written, []);
-  assert.ok(!existsSync(join(home, ".agent-org", "host.json")));
+  assert.ok(!existsSync(join(home, ".atomaut", "host.json")));
 });
 
 test("A11-186: a code host without the repositories group is asked for paths, as it always was", async () => {
@@ -1191,8 +1191,8 @@ test("A11-186: a host file that is not JSON, or cannot be read, refuses an absen
     await assertRefusedBeforeAsking(text, said);
   }
   const { deps: onboardDeps, home, written } = laptop({ readFile: (path) => { if (path.endsWith("host.json")) throw new Error("EACCES: permission denied"); return readFileSync(path, "utf8"); } });
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host.json"), "{}");
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), "{}");
   await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDeps), (error: unknown) => error instanceof OnboardRefusal && /cannot be read \(EACCES: permission denied\), so onboard will not write over it/.test(error.message));
   assert.deepEqual(written, []);
 });
@@ -1252,7 +1252,7 @@ test("A11-223: a failed install stops onboard at that step with ✗ and the comm
   assert.deepEqual(harness.written, [], "no file is written");
   assert.deepEqual(harness.ran, [], "no program is run: no plugin, no integration");
   assert.deepEqual(harness.calls, ["install"], "and the PATH is not touched");
-  assert.ok(!existsSync(join(harness.home, ".agent-org", "host.json")));
+  assert.ok(!existsSync(join(harness.home, ".atomaut", "host.json")));
 });
 
 test("A11-223: an install that is not a refusal (a bug, not a network) is not hidden as one", async () => {
@@ -1305,11 +1305,11 @@ test("A11-223: an install that fails to write is a refusal with the hand command
 /** An installed tool at v0.304.1 in the fake home, and a shell that answers `type atomaut` from what the home holds: the alias in `.zshrc` while it is live, else the file in `~/.local/bin`. */
 function commandWorld(host: Record<string, unknown> = {}, over: Partial<OnboardDeps> = {}) {
   const base = deps({ platform: "linux", ...over });
-  const tool = join(base.home, ".agent-org", "tool");
+  const tool = join(base.home, ".atomaut", "tool");
   mkdirSync(join(tool, "versions", "v0.304.1", "src"), { recursive: true });
   writeFileSync(join(tool, "versions", "v0.304.1", "src", "bin.ts"), "");
   symlinkSync("versions/v0.304.1", join(tool, "current"));
-  if (Object.keys(host).length > 0) writeFileSync(join(base.home, ".agent-org", "host.json"), JSON.stringify(host));
+  if (Object.keys(host).length > 0) writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify(host));
   const shim = join(base.home, ".local", "bin", "atomaut");
   const zshrc = join(base.home, ".zshrc");
   const type = (): string | null => {
@@ -1431,9 +1431,9 @@ test("HEY-8: without a terminal or a profile nothing is created, since nobody co
 
 /** What a profile run does not ask for, put in the new machine's `home`: the tracker's key and the App's. */
 function seedNewMachine(home: string): void {
-  writeFileSync(join(home, ".agent-org", "linear.key"), KEY, { mode: 0o600 });
-  mkdirSync(join(home, ".agent-org", "apps"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "apps", "example-reviewer.pem"), PEM, { mode: 0o600 });
+  writeFileSync(join(home, ".atomaut", "linear.key"), KEY, { mode: 0o600 });
+  mkdirSync(join(home, ".atomaut", "apps"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "apps", "example-reviewer.pem"), PEM, { mode: 0o600 });
 }
 
 test("HEY-8: a profile run creates what an empty team lacks without asking, and no doctor row is left failing", async () => {
@@ -1475,7 +1475,7 @@ function projectWithoutABoard() {
         if (file === "node" && args[1] === "installed") return { status: 0, stdout: JSON.stringify({ appSlug: "example-reviewer", missing: [] }), stderr: "" };
         return doctor.exec(file, args, options);
       }) as DoctorDeps["exec"],
-      seams: { editProjectFile: (edits: Parameters<RepairSeams["editProjectFile"]>[0]) => editProjectDeclaration({ hostPath: join(home, ".agent-org", "host.json"), projectPath }, edits) },
+      seams: { editProjectFile: (edits: Parameters<RepairSeams["editProjectFile"]>[0]) => editProjectDeclaration({ hostPath: join(home, ".atomaut", "host.json"), projectPath }, edits) },
     };
   };
   return { boards, machine, declaredBoard: () => JSON.parse(readFileSync(projectPath, "utf8")).tracker[0].board };
@@ -1486,7 +1486,7 @@ test("HEY-8: a profile run on an empty team and an organisation with no project 
   const run = newTrackerTeam({ machine: github.machine });
   seedNewMachine(run.home);
   seedProfile(run.home, run.repo);
-  const hostFile = join(run.home, ".agent-org", "host.json");
+  const hostFile = join(run.home, ".atomaut", "host.json");
   const host = hostOf(run.home);
   host.tickets.providers.codeHost = { provider: "github", identity: { reviewer: { mode: "github-apps", slug: "example-reviewer", appId: "111", keyPath: join(run.home, "example-reviewer.pem") } } };
   writeFileSync(hostFile, JSON.stringify({ ...host, primary: "app", projects: [{ id: "app", checkout: run.repo }] }));

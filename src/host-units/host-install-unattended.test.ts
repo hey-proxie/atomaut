@@ -169,8 +169,8 @@ test("A11-354: a copy of the same text is not kept twice, and a file that is alr
 function pendingFixture({ installedTool }: { installedTool: boolean }) {
   const home = realpathSync(tmpDir("pending-354-"));
   if (installedTool) {
-    mkdirSync(join(home, ".agent-org/tool/current/src"), { recursive: true });
-    writeFileSync(join(home, ".agent-org/tool/current/src/bin.ts"), "");
+    mkdirSync(join(home, ".atomaut/tool/current/src"), { recursive: true });
+    writeFileSync(join(home, ".atomaut/tool/current/src/bin.ts"), "");
   }
   const asked: string[][] = [];
   const run = (args: string[]) => { asked.push(args); return ""; };

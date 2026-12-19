@@ -24,18 +24,18 @@ function heredocOutput(agentOrgHome: string, current: string): string {
 }
 
 test("launcherText equals what install.sh's write_launcher writes, byte for byte", () => {
-  const agentOrgHome = "/home/me/.agent-org";
+  const agentOrgHome = "/home/me/.atomaut";
   assert.equal(launcherText({ agentOrgHome, current: `${agentOrgHome}/tool/current` }), heredocOutput(agentOrgHome, `${agentOrgHome}/tool/current`));
   assert.equal(shimTextFor(`${agentOrgHome}/tool`), heredocOutput(agentOrgHome, `${agentOrgHome}/tool/current`));
 });
 
 test("the shim runs through current, so an update that moves current changes what it runs", () => {
-  assert.match(shimTextFor("/h/.agent-org/tool"), /^exec node '\/h\/\.agent-org\/tool\/current\/src\/bin\.ts' "\$@"$/m);
+  assert.match(shimTextFor("/h/.atomaut/tool"), /^exec node '\/h\/\.atomaut\/tool\/current\/src\/bin\.ts' "\$@"$/m);
 });
 
 test("writeLauncher writes the text executable, atomically", () => {
-  const path = join(tmpDir("launcher-"), "bin", "agent-org");
-  writeLauncher(path, shimTextFor("/h/.agent-org/tool"));
-  assert.equal(readFileSync(path, "utf8"), shimTextFor("/h/.agent-org/tool"));
+  const path = join(tmpDir("launcher-"), "bin", "atomaut");
+  writeLauncher(path, shimTextFor("/h/.atomaut/tool"));
+  assert.equal(readFileSync(path, "utf8"), shimTextFor("/h/.atomaut/tool"));
   assert.equal(statSync(path).mode & 0o777, 0o755);
 });

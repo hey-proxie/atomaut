@@ -36,7 +36,7 @@ const LAUNCHD_STARTS = new Set(["bootstrap", "kickstart"]);
  */
 export function macStandIn(options: MacStandIn) {
   const { home, from, start } = options;
-  const files = new Map<string, string>([[join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
+  const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const { run, calls, placeOf } = recordingRun(from, options);
   const services = servicesOf(home, files, run);
   const deps: MoveDeps = { services, liveRuns: () => 0, placeOf, wait: async () => undefined, ...(start === undefined ? {} : { start }) };
@@ -92,7 +92,7 @@ function placeAfter({ file, args }: Readonly<{ file: string; args: readonly stri
  */
 function servicesOf(home: string, files: Map<string, string>, run: Run): ServiceDeps {
   return {
-    platform: "darwin", env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: join(home, ".agent-org", "tool", "current"), commands: COMMANDS, user: "alice",
+    platform: "darwin", env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: join(home, ".atomaut", "tool", "current"), commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); }, run,
   };
 }

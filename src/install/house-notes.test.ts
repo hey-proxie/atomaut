@@ -14,18 +14,18 @@ const NOTHING = () => {
 test("the house notes are written where absent, beside the host file, and named under tickets.brief and tickets.review", () => {
   const notes = houseNotes({ env: {}, home: HOME, keys: {}, exists: EXISTS(), read: NOTHING });
   assert.deepEqual(notes.writes, [
-    { path: "/home/me/.agent-org/worker-notes.md", text: WORKER_NOTES },
-    { path: "/home/me/.agent-org/review-notes.md", text: REVIEW_NOTES },
+    { path: "/home/me/.atomaut/worker-notes.md", text: WORKER_NOTES },
+    { path: "/home/me/.atomaut/review-notes.md", text: REVIEW_NOTES },
   ]);
-  assert.deepEqual(notes.keys, { brief: "/home/me/.agent-org/worker-notes.md", review: "/home/me/.agent-org/review-notes.md" });
+  assert.deepEqual(notes.keys, { brief: "/home/me/.atomaut/worker-notes.md", review: "/home/me/.atomaut/review-notes.md" });
 });
 
 test("a note already named, or a file already there, is kept and not overwritten, and its key is not set", () => {
   const named = houseNotes({ env: {}, home: HOME, keys: { brief: "/elsewhere/brief.md" }, exists: EXISTS(), read: NOTHING });
-  assert.deepEqual(named.keys, { review: "/home/me/.agent-org/review-notes.md" }, "the named brief is left alone");
-  const present = houseNotes({ env: {}, home: HOME, keys: {}, exists: EXISTS("/home/me/.agent-org/worker-notes.md"), read: NOTHING });
-  assert.deepEqual(present.writes.map(({ path }) => path), ["/home/me/.agent-org/review-notes.md"]);
-  assert.ok(present.lines.includes("/home/me/.agent-org/worker-notes.md exists, so it is kept and not overwritten, and tickets.brief is not set"));
+  assert.deepEqual(named.keys, { review: "/home/me/.atomaut/review-notes.md" }, "the named brief is left alone");
+  const present = houseNotes({ env: {}, home: HOME, keys: {}, exists: EXISTS("/home/me/.atomaut/worker-notes.md"), read: NOTHING });
+  assert.deepEqual(present.writes.map(({ path }) => path), ["/home/me/.atomaut/review-notes.md"]);
+  assert.ok(present.lines.includes("/home/me/.atomaut/worker-notes.md exists, so it is kept and not overwritten, and tickets.brief is not set"));
 });
 
 test("an organisation's own notes travel in the profile: the file it names is copied instead of the shipped text", () => {

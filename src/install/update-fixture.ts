@@ -31,8 +31,8 @@ export const HOUR = 3600e3;
 export function updateFixture(options: { states?: Partial<Record<ServiceName, ServiceState>>; live?: number | null; inUse?: readonly string[] | null; platform?: "linux" | "darwin" } = {}) {
   const remote = releaseRemote();
   const home = join(remote.root, "home");
-  const tool = join(home, ".agent-org", "tool");
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  const tool = join(home, ".atomaut", "tool");
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
   const stub = stubServices(home, options.states, options.platform);
   const restarted: ServiceName[] = [];
   const said: string[] = [];
@@ -40,11 +40,11 @@ export function updateFixture(options: { states?: Partial<Record<ServiceName, Se
   const statuses: UpdateStatus[] = [];
   const installs: string[] = [];
   const git = mirrorGit(tool);
-  const env = { ATOMAUT_HOME: join(home, ".agent-org"), HOME: home } as NodeJS.ProcessEnv;
+  const env = { ATOMAUT_HOME: join(home, ".atomaut"), HOME: home } as NodeJS.ProcessEnv;
   const checkout = join(remote.root, "atomaut");
   const state = { ui: OFFLINE, failBuild: false, pauses: [] as number[], startingAfter: undefined as ((pauses: number) => number | null) | undefined, live: options.live ?? 0, restartsItself: [] as string[], starting: 0 as number | null, inUse: options.inUse === undefined ? [] as readonly string[] | null : options.inUse, now: NOW, root: checkout };
   const drainFile = drainPath(env, home);
-  const hostPath = join(home, ".agent-org", "host.json");
+  const hostPath = join(home, ".atomaut", "host.json");
   const binDir = join(home, ".local", "bin");
   const uiSource = (): { ui: UiSource } => ({ ui: state.ui });
   /** Fetch UI builds from `releases`, a stand-in for GitHub's downloads (`fixtures/release-server.ts`), with the real `curl` and `tar` unless a test passes its own `exec`. */
@@ -95,7 +95,7 @@ export function updateFixture(options: { states?: Partial<Record<ServiceName, Se
 
 /** The services as a machine has them: units on disk (a map), `systemctl` recorded, and a state for each service. */
 export function stubServices(home: string, states: Partial<Record<ServiceName, ServiceState>> = {}, platform: "linux" | "darwin" = "linux") {
-  const files = new Map<string, string>([[join(home, ".agent-org", "host.json"), "{}"], ["/opt/bin/herdr", ""]]);
+  const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"], ["/opt/bin/herdr", ""]]);
   const calls: string[] = [];
   const services: ServiceDeps = {
     platform, env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 1000, node: "/opt/node/bin/node", toolRoot: "/unset", commands: COMMANDS, user: "alice",

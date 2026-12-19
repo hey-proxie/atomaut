@@ -15,20 +15,20 @@ import { unitFor, type ServiceDeps } from "./service.ts";
 const HOME = "/home/me";
 const files = (entries: Record<string, string>) => (path: string) => entries[path] ?? null;
 const SYSTEMD_UNIT = join(HOME, ".config", "systemd", "user", "atomaut-instance.service");
-const POINTER = join(HOME, ".agent-org", "host-file");
+const POINTER = join(HOME, ".atomaut", "host-file");
 
 // A11-68: a shell with no ATOMAUT_HOST finds the host file the services use.
-test("the host file is ATOMAUT_HOST, then onboard's record, then the instance unit's, then ~/.agent-org/host.json", () => {
+test("the host file is ATOMAUT_HOST, then onboard's record, then the instance unit's, then ~/.atomaut/host.json", () => {
   const unit = `[Service]\nEnvironment="ATOMAUT_HOST=/srv/from-unit.json"\n`;
   assert.equal(hostFilePath({ ATOMAUT_HOST: "/srv/env.json" }, HOME, files({ [POINTER]: "/srv/pointer.json\n", [SYSTEMD_UNIT]: unit })), "/srv/env.json");
   assert.equal(hostFilePath({}, HOME, files({ [POINTER]: "/srv/pointer.json\n", [SYSTEMD_UNIT]: unit })), "/srv/pointer.json");
   assert.equal(hostFilePath({}, HOME, files({ [SYSTEMD_UNIT]: unit })), "/srv/from-unit.json");
-  assert.equal(hostFilePath({}, HOME, files({})), join(HOME, ".agent-org", "host.json"));
-  assert.equal(hostFilePath({ ATOMAUT_HOST: "" }, HOME, files({})), join(HOME, ".agent-org", "host.json"), "an empty variable is unset");
+  assert.equal(hostFilePath({}, HOME, files({})), join(HOME, ".atomaut", "host.json"));
+  assert.equal(hostFilePath({ ATOMAUT_HOST: "" }, HOME, files({})), join(HOME, ".atomaut", "host.json"), "an empty variable is unset");
 });
 
 test("a recorded path that is not absolute is passed over, and ATOMAUT_HOME moves the record and the default", () => {
-  assert.equal(hostFilePath({}, HOME, files({ [POINTER]: "relative/host.json" })), join(HOME, ".agent-org", "host.json"));
+  assert.equal(hostFilePath({}, HOME, files({ [POINTER]: "relative/host.json" })), join(HOME, ".atomaut", "host.json"));
   assert.equal(hostFilePath({ ATOMAUT_HOME: "/opt/ao" }, HOME, files({ "/opt/ao/host-file": "/srv/h.json" })), "/srv/h.json");
   assert.equal(hostFilePath({ ATOMAUT_HOME: "/opt/ao" }, HOME, files({})), "/opt/ao/host.json");
 });
@@ -54,12 +54,12 @@ test("a ticket:* program is handed the resolved host file when ATOMAUT_HOST is u
 });
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin.ts");
-/** `atomaut ticket:remote-info` as a non-interactive ssh runs it: HOME and nothing else that names agent-org. */
+/** `atomaut ticket:remote-info` as a non-interactive ssh runs it: HOME and nothing else that names atomaut. */
 const remoteInfo = (home: string) => spawnSync(process.execPath, [BIN, "ticket:remote-info"], {
   encoding: "utf8", env: { HOME: home, PATH: dirname(process.execPath) }, stdio: ["ignore", "pipe", "pipe"],
 });
 
-test("ticket:remote-info with an empty environment reads the host file onboard recorded, not ~/.agent-org/host.json", () => {
+test("ticket:remote-info with an empty environment reads the host file onboard recorded, not ~/.atomaut/host.json", () => {
   const home = tmpDir("host-file-");
   const stateDir = join(home, "state");
   const hostFile = join(home, "repos", "witness", ".agent-org", "host.json");
@@ -68,9 +68,9 @@ test("ticket:remote-info with an empty environment reads the host file onboard r
   boardKey(boardKeyPath(stateDir));
   const before = remoteInfo(home);
   assert.equal(before.status, 1, "positive control: with no record, it reads the default and refuses");
-  assert.match(before.stderr, /\.agent-org\/host\.json, which cannot be read/);
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
-  writeFileSync(join(home, ".agent-org", "host-file"), `${hostFile}\n`);
+  assert.match(before.stderr, /\.atomaut\/host\.json, which cannot be read/);
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host-file"), `${hostFile}\n`);
   const after = remoteInfo(home);
   assert.equal(after.status, 0, after.stderr);
   assert.equal(JSON.parse(after.stdout).port, 4999);

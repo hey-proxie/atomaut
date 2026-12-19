@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash
 #   curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash -s -- --version v0.3.0
 #
-# It keeps a bare mirror of the repository in $ATOMAUT_HOME/tool/repo.git (default ~/.agent-org/tool/repo.git), builds the newest release tag (or --version)
+# It keeps a bare mirror of the repository in $ATOMAUT_HOME/tool/repo.git (default ~/.atomaut/tool/repo.git), builds the newest release tag (or --version)
 # into its own folder, $ATOMAUT_HOME/tool/versions/<tag>, with the release's dependencies, points $ATOMAUT_HOME/tool/current at it, and writes an
 # `atomaut` launcher into ~/.local/bin that runs through `current`. Each release is a folder of its own, so a run that started on one keeps calling that
 # folder while a newer one is built beside it (A11-169). It changes nothing else: no sudo, no system package, no shell rc file. Running it again fetches the
@@ -37,7 +37,7 @@ HERDR_VERSION=0.9.3
 REPO_URL="${ATOMAUT_REPO:-https://github.com/hey-proxie/atomaut.git}"
 # Where a release's assets are downloaded from, when it is not the repository's GitHub releases (a test, a mirror).
 RELEASES_OVERRIDE="${ATOMAUT_RELEASES_URL:-}"
-ATOMAUT_HOME="${ATOMAUT_HOME:-$HOME/.agent-org}"
+ATOMAUT_HOME="${ATOMAUT_HOME:-$HOME/.atomaut}"
 BIN_DIR="${ATOMAUT_BIN_DIR:-$HOME/.local/bin}"
 TOOL="$ATOMAUT_HOME/tool"
 MIRROR="$TOOL/repo.git"
@@ -182,7 +182,7 @@ usage() {
 Usage: install.sh [--version vX.Y.Z] [--verbose]
 
 Installs the newest atomaut release, or the one --version names, into its own folder under $ATOMAUT_HOME/tool/versions
-(default ~/.agent-org/tool/versions), points $ATOMAUT_HOME/tool/current at it, and writes the `atomaut` launcher into ~/.local/bin.
+(default ~/.atomaut/tool/versions), points $ATOMAUT_HOME/tool/current at it, and writes the `atomaut` launcher into ~/.local/bin.
 It checks git, tar, gzip, curl, Node and a way to run pnpm first, and changes nothing when one is missing.
 A release that ships a UI build also has it downloaded from its GitHub Release (or from $ATOMAUT_RELEASES_URL), checked against its checksum, and unpacked into the version folder.
 --verbose also says where the mirror, the version folder and `current` are.
@@ -588,7 +588,7 @@ download_step() {
 write_launcher() {
   mkdir -p "$BIN_DIR"
   LAUNCHER="$BIN_DIR/atomaut"
-  TEMPORARY="$(mktemp "$BIN_DIR/.agent-org.XXXXXX")"
+  TEMPORARY="$(mktemp "$BIN_DIR/.atomaut.XXXXXX")"
   cat >"$TEMPORARY" <<EOF
 #!/bin/sh
 # The atomaut command, written by atomaut's install.sh. Running install.sh again rewrites it.

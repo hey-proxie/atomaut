@@ -264,7 +264,7 @@ test("a host file that cannot be read as one names no declaration to watch", asy
 test("the sentinel follows the ticket run's host, and the tool's fallback when ATOMAUT_HOST is unset, but never the host a run laid", async () => {
   const dir = tmpDir("test-host-sources-");
   const ticket = hostNaming(join(dir, "ticket"), []);
-  const fallback = hostNaming(join(dir, "home", ".agent-org"), []);
+  const fallback = hostNaming(join(dir, "home", ".atomaut"), []);
   const laid = hostNaming(join(dir, "laid"), []);
   const ofTicket = await watchLiveHost({ ATOMAUT_HOST: laid, [TEST_HOST_LAID_ENV]: laid, ATOMAUT_TICKET_HOST: ticket }, dir);
   const ofFallback = await watchLiveHost({}, join(dir, "home"));

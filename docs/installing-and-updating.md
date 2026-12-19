@@ -4,9 +4,9 @@ The `atomaut` a person types must be the installed tool. On 2026-10-25 it was no
 
 ## What the command is
 
-The installed tool is `<agent-org home>/tool/current` (`~/.agent-org/tool/current`, or under `$ATOMAUT_HOME`), a link to the newest folder under `tool/versions/`. An update moves the link; every service runs through it.
+The installed tool is `<atomaut home>/tool/current` (`~/.atomaut/tool/current`, or under `$ATOMAUT_HOME`), a link to the newest folder under `tool/versions/`. An update moves the link; every service runs through it.
 
-The `atomaut` command is a **shim**: a small script that runs `<agent-org home>/tool/current/src/bin.ts`. It names `current` and never a version folder, so an update changes what it runs and the shim is never rewritten.
+The `atomaut` command is a **shim**: a small script that runs `<atomaut home>/tool/current/src/bin.ts`. It names `current` and never a version folder, so an update changes what it runs and the shim is never rewritten.
 
 | Who | Where it writes the shim |
 |---|---|
@@ -16,7 +16,7 @@ The `atomaut` command is a **shim**: a small script that runs `<agent-org home>/
 
 `install.sh` and `onboard` write the same bytes: a test holds `install.sh`'s text and `src/install/launcher.ts` to each other. An org host's launcher is `host/atomaut`, which runs the same `current` in different words.
 
-On an org host, `atomaut update` runs `host:install --unattended` after it, so a launcher that differs from the one the release ships is rewritten, and the copy it replaced is kept beside it as `agent-org.bak-<stamp>`. When that launcher is known to have run something other than `current` (a checkout, say), the update also says `pointed <binDir>/agent-org at <agent-org home>/tool/current`. A launcher already equal to the shipped one is not written. This needs a systemd user manager, which an org host has.
+On an org host, `atomaut update` runs `host:install --unattended` after it, so a launcher that differs from the one the release ships is rewritten, and the copy it replaced is kept beside it as `agent-org.bak-<stamp>`. When that launcher is known to have run something other than `current` (a checkout, say), the update also says `pointed <binDir>/agent-org at <atomaut home>/tool/current`. A launcher already equal to the shipped one is not written. This needs a systemd user manager, which an org host has.
 
 ## The `node` the units start
 
@@ -26,7 +26,7 @@ Every shipped unit that runs the tool's own code starts `%h/.local/bin/node`, an
 
 `atomaut doctor` has an `atomaut command` row, straight after `launcher`. It asks the person's login shell what `atomaut` is (`$SHELL -lic 'type atomaut'`: an alias, a function or a file on `PATH`), follows it to the copy of the tool it runs, and compares that with the installed tool.
 
-- **ok**: it reaches the installed tool through `current`: the shim, or an alias or function naming `~/.agent-org/tool/current/src/bin.ts`.
+- **ok**: it reaches the installed tool through `current`: the shim, or an alias or function naming `~/.atomaut/tool/current/src/bin.ts`.
 - **ok (development)**: it runs the checkout host.json names as `devTool` (an absolute path), and that checkout is at least as new as the installed tool.
 - **fail**: it runs anything else. The row says what it is (an alias, a function or a file), where it is defined (`~/.zshrc:42`), which copy it runs and that copy's version against the installed one, and the exact fix. A path that names a version folder directly (`tool/versions/v0.306.0`) fails even while `current` names that folder, because the next update leaves it behind.
 - **ok** (nothing to compare): this machine has no installed tool yet (no `current`), as on an install that has not migrated. There is nothing for the command to be compared with.
@@ -35,7 +35,7 @@ Every shipped unit that runs the tool's own code starts `%h/.local/bin/node`, an
 To read a fail, take the file and line it names, and run the fix it prints:
 
 ```
-node ~/.agent-org/tool/current/src/bin.ts command:check --fix
+node ~/.atomaut/tool/current/src/bin.ts command:check --fix
 ```
 
 It is run through `current` on purpose: the `atomaut` you type may be the thing that is wrong.
@@ -76,7 +76,7 @@ At a terminal, `install.sh` asks `Replace it with the installed command? A backu
 `update`, `host:install` and `start` change the install or the services, so they refuse to run from a copy of the tool that is not the installed one and is older than it (or whose age cannot be told). Exit status 2, and the message says which copy ran and how to run the right one:
 
 ```
-atomaut update: refused: this ran ~/old/agent-org (v0.276.0), which is not the installed tool and is older than it (v0.304.1). Run `~/.local/bin/atomaut update`, or `node ~/.agent-org/tool/current/src/bin.ts update`; `atomaut doctor` shows what your `atomaut` runs. `--allow-older-copy` runs it from this copy anyway.
+atomaut update: refused: this ran ~/old/agent-org (v0.276.0), which is not the installed tool and is older than it (v0.304.1). Run `~/.local/bin/atomaut update`, or `node ~/.atomaut/tool/current/src/bin.ts update`; `atomaut doctor` shows what your `atomaut` runs. `--allow-older-copy` runs it from this copy anyway.
 ```
 
 `--allow-older-copy`, anywhere in the arguments, runs the command from that copy anyway, for development. The bin removes it, so the command never sees it. The installed tool, a newer copy, and a machine with no `current` yet (an install that has not migrated) run as they always did. Every other command starts without any comparison.
@@ -88,7 +88,7 @@ A copy older than this change has no guard; the doctor row and the end-of-instal
 `atomaut doctor` has a `herdr plugin <owner/repo>` row for each herdr plugin atomaut installs and herdr lists, when `herdr` is on `PATH`: whether it is at the newest release the last `atomaut update` saw. Read a host's row from the installed tool's doctor:
 
 ```
-node ~/.agent-org/tool/current/src/bin.ts doctor
+node ~/.atomaut/tool/current/src/bin.ts doctor
 ```
 
 The `atomaut` on `PATH` can run an older checkout, and a checkout from before these rows prints none. On the agents host it ran `/home/agent/repos/agent-org` at v0.277.0, which predates them (A11-184), so its doctor had no herdr rows at all. A missing row there says nothing about the plugin. The update that carries A11-310 points an org host's launcher at `current`; until a host has had it, and whenever doctor's `atomaut command` row fails, read the herdr rows through `current`.

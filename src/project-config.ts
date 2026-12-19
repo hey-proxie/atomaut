@@ -154,7 +154,7 @@ export function resolveHomeCheckout(where: { env?: Record<string, string | undef
 /**
  * The two folders of the project the tool serves (HEY-2): `checkout`, the repository its work is done in, and `settings`, the root its `.agent-org/`
  * settings are read from. They are one folder unless the host file's primary project names `settings` apart from its `checkout` (settings kept on
- * the person's machine, `~/.agent-org/projects/<id>/` by convention); every layout without a host file has one folder, as before.
+ * the person's machine, `~/.atomaut/projects/<id>/` by convention); every layout without a host file has one folder, as before.
  */
 export type HomeProject = { checkout: string, settings: string };
 

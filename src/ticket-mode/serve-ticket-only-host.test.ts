@@ -282,12 +282,12 @@ test("ticket:serve with tickets.reviewer on and drafts off loads the gate's modu
   assert.deepEqual(gateLoads(recorder.loads), [...GATE_FILES].sort(), "an instance that starts reviewers loads the gate");
 });
 
-test("ticket:serve with ATOMAUT_HOST unset reads ~/.agent-org/host.json and starts on it", async () => {
+test("ticket:serve with ATOMAUT_HOST unset reads ~/.atomaut/host.json and starts on it", async () => {
   const home = tmpDir("serve-home-");
   const root = tmpDir("serve-home-state-");
-  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
   const host = await hostFile(root, {});
-  writeFileSync(join(home, ".agent-org", "host.json"), readFileSync(host, "utf8"));
+  writeFileSync(join(home, ".atomaut", "host.json"), readFileSync(host, "utf8"));
   const outcome = await runServe(null, root, { home });
   assert.equal(outcome.started, true, outcome.stderr);
   assert.doesNotMatch(outcome.stderr, STACK);

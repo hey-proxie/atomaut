@@ -18,7 +18,7 @@ const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 /** A Mac (`platform`) whose `node` is in Homebrew's Cellar, with `existing` files on disk besides the host file and `commands` in its command table. */
 function mac({ node = CELLAR_NODE, existing = [STABLE_NODE], platform = "darwin" as NodeJS.Platform, commands = COMMANDS as Readonly<Record<string, string>> } = {}) {
   const home = tmpDir("listener-");
-  const files = new Map<string, string>([[join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ...existing.map((path): [string, string] => [path, ""])]);
+  const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ...existing.map((path): [string, string] => [path, ""])]);
   const calls: string[] = [];
   let isLoaded = false;
   const launchctl = (args: string[]): RunResult => {
@@ -27,7 +27,7 @@ function mac({ node = CELLAR_NODE, existing = [STABLE_NODE], platform = "darwin"
     return args[0] === "print" && !isLoaded ? { status: 113, stdout: "", stderr: "" } : done();
   };
   const services: ServiceDeps = {
-    platform, env: { PATH: "/opt/homebrew/bin:/usr/bin", GH_CONFIG_DIR: "/gh" }, home, uid: 501, node, toolRoot: join(home, ".agent-org", "tool", "current"), commands, user: "alice",
+    platform, env: { PATH: "/opt/homebrew/bin:/usr/bin", GH_CONFIG_DIR: "/gh" }, home, uid: 501, node, toolRoot: join(home, ".atomaut", "tool", "current"), commands, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
     run: (file, args) => { calls.push([file, ...args].join(" ")); return launchctl(args); },
   };
@@ -52,7 +52,7 @@ test("the plist runs node itself, at Homebrew's stable path, on messaging:listen
   assert.equal(unit.manager, "launchd");
   assert.equal(unit.id, "io.github.atomaut.listener");
   assert.equal(unit.path, join(home, "Library", "LaunchAgents", "io.github.atomaut.listener.plist"));
-  assert.deepEqual(arrayOf(unit.text, "ProgramArguments"), [STABLE_NODE, join(home, ".agent-org", "tool", "current", "src", "bin.ts"), "messaging:listen"]);
+  assert.deepEqual(arrayOf(unit.text, "ProgramArguments"), [STABLE_NODE, join(home, ".atomaut", "tool", "current", "src", "bin.ts"), "messaging:listen"]);
 });
 
 test("a node that is not in the Cellar, or whose stable path is missing, keeps its own path", () => {
