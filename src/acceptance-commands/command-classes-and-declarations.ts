@@ -804,10 +804,20 @@ const CLOSURE_REQUIREMENT_PATTERNS =
 // and a file's SECOND header line (enumeration-completeness.test.ts, queue-table.test.ts) was never read. Both
 // were harmless where they stood and neither said so, so the next file written that way would have been refused
 // with the remedy "declare `// no-token:`", which its author would read as done. Now every line that starts like
-// a declaration (`NO_TOKEN_CANDIDATE`, any case, any indent) must match `NO_TOKEN_DECLARATION` -- the name, then
+// a declaration (`NO_TOKEN_CANDIDATE`, any case, any indent) must match `NO_TOKEN_LINE_DECLARATION` or `NO_TOKEN_BLOCK_DECLARATION` -- the name, then
 // optionally ` -- <reason>` -- or it is refused at its own line; and every declaration read must hold.
-const NO_TOKEN_CANDIDATE = /^[ \t]*\/\/[ \t]*no-token\b/i;
-const NO_TOKEN_DECLARATION = /^\/\/[ \t]*no-token:[ \t]*(\S+)(?:[ \t]+--[ \t].*)?[ \t]*$/;
+
+/**
+ * HEY-193: THE BLOCK-COMMENT FORMS ARE READ TOO. The JSDoc header (` * no-token: none -- <reason>`, or
+ * `/** no-token: <name> *\/`) became this repository's habit and was silently ignored: the candidate only knew `//`,
+ * so a file that declared in a block comment was neither read nor refused, and was still charged `token`. The
+ * candidate now starts at `//`, `/*`, `/**` or `*`; a block declaration is read at column 0 (an opener) or as the
+ * column-0 JSDoc continuation (one space, then `*`), and a deeper ` *` sits in a nested comment and is refused.
+ */
+const NO_TOKEN_CANDIDATE = /^[ \t]*(?:\/\/|\/\*+|\*)[ \t]*no-token\b/i;
+const NO_TOKEN_LINE_DECLARATION = /^\/\/[ \t]*no-token:[ \t]*(\S+)(?:[ \t]+--[ \t].*)?[ \t]*$/;
+/** The block forms: the name stops before a closing `*\/`, which may follow the name or the reason and ends the line. */
+const NO_TOKEN_BLOCK_DECLARATION = /^(?:\/\*\*?| \*)[ \t]*no-token:[ \t]*((?:(?!\*\/)\S)+)(?:[ \t]+--[ \t](?:(?!\*\/).)*)?(?:[ \t]*\*\/)?[ \t]*$/;
 
 export type ClosureHit = { requirement: "token" | "corpus" | "history", file: string, line: number, chain: string[], wrongDeclaration?: boolean, malformedDeclaration?: boolean,
   /** #1340: set on a `corpus` hit found by the fallback full-text scan: why there was no parser. The hit may be a sentence in a string, not a read. */
@@ -955,13 +965,14 @@ function withoutStringContent({ codeOnly, fileName }: EntryCode, memo: ClosureMe
 }
 
 /**
- * Every line of `text` that starts like a `// no-token:` declaration, with the name it declares -- `fn: null`
+ * Every line of `text` that starts like a `// no-token:` declaration (or its block-comment form, HEY-193), with the name it declares -- `fn: null`
  * when the line cannot be read as one.
  */
 function noTokenHeaders(text: string): { line: number; fn: string | null; }[] {
   return text.split("\n").flatMap((raw, lineIndex) => {
     if (!NO_TOKEN_CANDIDATE.test(raw)) return [];
-    const match = NO_TOKEN_DECLARATION.exec(raw.replace(/\r$/, ""));
+    const line = raw.replace(/\r$/, "");
+    const match = NO_TOKEN_LINE_DECLARATION.exec(line) ?? NO_TOKEN_BLOCK_DECLARATION.exec(line);
     return [{ line: lineIndex + 1, fn: match ? match[1] : null }];
   });
 }
@@ -990,7 +1001,7 @@ function noParserNote(rejected: string | undefined): string {
  * own text does not bear it out is still recorded as `corpus`, flagged `wrongDeclaration: true` -- named as
  * a bad declaration, never silently trusted and never silently overridden.
  *
- * #827: `token`'s mirror, checked once against `entry` itself before the walk begins -- see `NO_TOKEN_DECLARATION`'s
+ * #827: `token`'s mirror, checked once against `entry` itself before the walk begins -- see `NO_TOKEN_LINE_DECLARATION`'s
  * own header for why the declaration cannot live beside the risky call the way `// writes:` does.
  * @param entry absolute path to the entry file
  * @param [memo] (#3549) shared across entries by a caller scanning a tree that is not changing under it; see `createClosureMemo`
@@ -1006,7 +1017,7 @@ export function deriveClosureRequirements(entry: string, memo: ClosureMemo = cre
   // exists to remove, one hop further down the same chain. `exemptCorpus` records that the closure has
   // already answered "corpus" honestly and nothing further in this walk may reopen it.
   let exemptCorpus = false;
-  // #827: the `token` counterpart, decided ONCE before the walk starts (see `NO_TOKEN_DECLARATION`'s header for
+  // #827: the `token` counterpart, decided ONCE before the walk starts (see `NO_TOKEN_LINE_DECLARATION`'s header for
   // why token's declaration is checked at the entry rather than incrementally like `// writes:` is).
   const { exemptToken, refused } = entryTokenDeclaration(entry, memo);
   if (refused) found.set("token", refused);
