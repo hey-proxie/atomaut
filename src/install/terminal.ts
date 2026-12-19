@@ -72,7 +72,8 @@ export function loopbackPort(template: unknown): number | null {
  * the tailnet's address, and another machine's address is kept. The stored value itself stays as it is: `terminalTarget` reads the port from it.
  */
 export function effectiveTerminal(stored: string | null, tailnetAddress: string | null): string | null {
-  if (tailnetAddress === null || (stored !== null && loopbackPort(stored) === null)) return stored;
+  const keepStored = tailnetAddress === null || (stored !== null && loopbackPort(stored) === null);
+  if (keepStored) return stored;
   return tailnetAddress;
 }
 

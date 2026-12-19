@@ -347,7 +347,8 @@ function whole(text: string, end: number): number {
  * A malformed action is refused whole, before any part is sent: a keyboard missing the button the chairman meant to press is a quieter wrong than none.
  */
 function keyboardOf(actions: unknown): { text: string; callback_data: string; }[][] | undefined {
-  if (actions === undefined || (Array.isArray(actions) && actions.length === 0)) return undefined;
+  const noActions = actions === undefined || (Array.isArray(actions) && actions.length === 0);
+  if (noActions) return undefined;
   if (!Array.isArray(actions) || actions.length > MAX_BUTTONS) throw new RangeError(`telegram: actions must be a list of at most ${MAX_BUTTONS}`);
   return actions.map((action) => {
     const { label, data } = action ?? {};

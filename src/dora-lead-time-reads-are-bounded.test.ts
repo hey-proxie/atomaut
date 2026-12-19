@@ -70,7 +70,8 @@ function fixtureReaders({ refused = new Set<string>(), shipped = releases, merge
         if (refused.has(head)) return null;
         const cutFrom = parentOfSide.get(head);
         const [from, to] = [chain.indexOf(base), chain.indexOf(cutFrom ?? head)];
-        const status = to > from || (to === from && cutFrom !== undefined) ? "ahead" : to === from ? "identical" : "behind";
+        const ahead = to > from || (to === from && cutFrom !== undefined);
+        const status = ahead ? "ahead" : to === from ? "identical" : "behind";
         return { status, commits: status === "ahead" ? [...chain.slice(from + 1, to + 1), ...(cutFrom === undefined ? [] : [head])] : [] };
       },
     } as Any,

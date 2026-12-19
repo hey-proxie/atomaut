@@ -145,7 +145,7 @@ function instanceOrigin(name: string, value: unknown): string {
   } catch {
     url = null;
   }
-  if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
+  if (!httpsUrl(url)) {
     throw new Error(`connection ${name}: https must be the instance's address, such as "https://agents.example.com"`);
   }
   const hasExtraParts = url.username !== "" || url.password !== "" || url.pathname !== "/" || url.search !== "" || url.hash !== "";
@@ -156,6 +156,15 @@ function instanceOrigin(name: string, value: unknown): string {
     throw new Error(`connection ${name}: plain http to ${url.host} is refused, because it would send the instance's key in the clear: use https`);
   }
   return url.origin;
+}
+
+/**
+ * Whether `url` is an instance's address that can be reached at: an https or http URL, and not null.
+ * @param url the connection's address as it was parsed, when it parsed
+ * @returns whether the URL is one a connection may be reached at
+ */
+function httpsUrl(url: URL | null): url is URL {
+  return url !== null && (url.protocol === "https:" || url.protocol === "http:");
 }
 
 /** The directory agent-org's config files are in: under `$XDG_CONFIG_HOME` when it is an absolute path, as the XDG rule says, and `~/.config` otherwise. */

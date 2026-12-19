@@ -261,6 +261,8 @@ function emptyTally(use: string, question: string): Tally {
 
 /** `tally` with one more `answer`, given at `at`, counted in. PURE. */
 function withAnswer(tally: Tally, answer: AnswerReading, at: number): Tally {
+  const floor = answer.floor;
+  const floorNewer = floor !== undefined && (tally.floor === undefined || at >= tally.floor.at);
   return {
     ...tally,
     asked: tally.asked + 1,
@@ -268,7 +270,7 @@ function withAnswer(tally: Tally, answer: AnswerReading, at: number): Tally {
     underFloor: answer.underFloor ? tally.underFloor + 1 : tally.underFloor,
     otherFallback: !answer.underFloor && answer.fellBack ? tally.otherFallback + 1 : tally.otherFallback,
     // The latest floor wins: a floor that was moved is the one now in force.
-    floor: answer.floor !== undefined && (tally.floor === undefined || at >= tally.floor.at) ? { value: answer.floor, at } : tally.floor,
+    floor: floorNewer ? { value: floor, at } : tally.floor,
   };
 }
 

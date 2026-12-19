@@ -631,7 +631,8 @@ function specProblemsOf(source: string): { problems: string[] } | { unreadable: 
 export function parseSpecYaml(source: string): SpecValue {
   const lines: SpecLine[] = specLinesOf(source);
   let at = 0;
-  const skipBlank = (): void => { while (at < lines.length && (lines[at]!.text === "" || lines[at]!.text.startsWith("#"))) at += 1; };
+  const atIsBlank = (): boolean => at < lines.length && (lines[at]!.text === "" || lines[at]!.text.startsWith("#"));
+  const skipBlank = (): void => { while (atIsBlank()) at += 1; };
   const nextDeeper = (than: number): SpecLine | null => { skipBlank(); const line = lines[at]; return line && line.indent > than ? line : null; };
 
   const blockScalar = (parentIndent: number, header: string): string => {
@@ -808,8 +809,10 @@ function specFieldProblems(spec: SpecValue): string[] {
     }
     else problems.push("tests: must be a map with `path` and `cases`");
   }
-  if (need("run", root.run) && (typeof root.run !== "string" || /\n/.test(root.run.trim()))) problems.push("run: must be ONE command on one line");
-  if (need("out_of_scope", root.out_of_scope) && !(typeof root.out_of_scope === "string" || asList(root.out_of_scope))) problems.push("out_of_scope: must be a sentence or a list");
+  const runRefused = need("run", root.run) && (typeof root.run !== "string" || /\n/.test(root.run.trim()));
+  if (runRefused) problems.push("run: must be ONE command on one line");
+  const scopeRefused = need("out_of_scope", root.out_of_scope) && !(typeof root.out_of_scope === "string" || asList(root.out_of_scope));
+  if (scopeRefused) problems.push("out_of_scope: must be a sentence or a list");
   for (const optional of ["errors", "examples"] as const) {
     if (root[optional] !== undefined && isBlank(root[optional])) problems.push(`${optional}: present but empty (omit it, or fill it)`);
   }

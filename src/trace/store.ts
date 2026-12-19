@@ -100,7 +100,8 @@ export type ToolCall = { tools: string[]; commands: string[] };
  */
 export function repriceEvents(events: TraceEvent[]): TraceEvent[] {
   return events.map((event) => {
-    if ((event.kind !== "turn" && event.kind !== "compaction") || !event.tokens) return event;
+    if (event.kind !== "turn" && event.kind !== "compaction") return event;
+    if (!event.tokens) return event;
     const costUsd = costOf(event.model, event.tokens);
     return costUsd === event.costUsd ? event : { ...event, costUsd };
   });

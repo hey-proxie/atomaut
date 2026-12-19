@@ -217,7 +217,8 @@ function settle(question: Question, raw: unknown, calibrated: number | undefined
  */
 function readAnswer(question: Question, raw: unknown): { value: Value; confidence: number; probabilities?: Record<string, number> } | undefined {
   const { choice, score, confidence, probabilities } = (isRecord(raw) ? raw : {}) as { choice?: unknown; score?: unknown; confidence?: unknown; probabilities?: unknown };
-  if (typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1)) return undefined;
+  const confidenceRefused = typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1);
+  if (confidenceRefused) return undefined;
   const distribution = readProbabilities(question, probabilities);
   const kept = distribution === undefined ? {} : { probabilities: distribution };
   if (question.type === "choice") return typeof choice === "string" && Object.hasOwn(question.criteria, choice) ? { value: choice, confidence, ...kept } : undefined;

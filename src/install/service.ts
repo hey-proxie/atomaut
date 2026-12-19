@@ -264,7 +264,10 @@ function stateProbe(name: ServiceName, deps: ServiceDeps): StateProbe {
   if (unit.manager === "launchd") {
     // An interval job is between runs nearly always: loaded is as running as it gets.
     return { file: "launchctl", args: ["print", launchdTarget(unit, deps)],
-      stateOf: (printed) => (printed.status === 0 && (unit.interval || /^\s*state = running\s*$/m.test(printed.stdout)) ? "running" : "stopped") };
+      stateOf: (printed) => {
+        const running = printed.status === 0 && (unit.interval || /^\s*state = running\s*$/m.test(printed.stdout));
+        return running ? "running" : "stopped";
+      } };
   }
   return { file: "systemctl", args: ["--user", "is-active", unit.id], stateOf: (result) => (result.stdout.trim() === "active" ? "running" : "stopped") };
 }

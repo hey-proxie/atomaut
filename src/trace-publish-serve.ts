@@ -72,7 +72,8 @@ export function fileFor(root: string, url: string | undefined): string | null {
   try {
     const { pathname } = new URL(url ?? "/", "http://localhost");
     const decoded = decodeURIComponent(pathname);
-    if (decoded.includes("\0") || (decoded !== "/" && decoded.endsWith("/"))) return null;
+    const refused = decoded.includes("\0") || (decoded !== "/" && decoded.endsWith("/"));
+    if (refused) return null;
     const realRoot = realpathSync(root);
     const real = realpathSync(join(realRoot, decoded === "/" ? "index.html" : decoded));
     if (!real.startsWith(realRoot + sep) || !statSync(real).isFile()) return null;

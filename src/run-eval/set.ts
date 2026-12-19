@@ -61,7 +61,8 @@ function entryOf(value: unknown, at: number): EvalEntry {
   for (const [field, { valid, wants }] of Object.entries(FIELDS)) {
     if (!valid(record[field])) throw new Error(`entry ${at + 1}'s ${field} is ${JSON.stringify(record[field])}, and wants ${wants}`);
   }
-  if (record.test !== undefined && (typeof record.test !== "string" || record.test.trim() === "")) throw new Error(`entry ${at + 1}'s test is not a command`);
+  const testRefused = record.test !== undefined && (typeof record.test !== "string" || record.test.trim() === "");
+  if (testRefused) throw new Error(`entry ${at + 1}'s test is not a command`);
   const { repo, ticket, baseSha, mergedPr, test } = record as EvalEntry;
   return { repo, ticket, baseSha, mergedPr, ...(test === undefined ? {} : { test }) };
 }

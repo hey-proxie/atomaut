@@ -81,7 +81,8 @@ export const FILING_GRACE_MS = 5 * 60 * 1000;
 export function stateLabelFindings(openRows: { number: number; state?: string; createdAt?: string; labels?: (string | { name?: string; })[]; }[], { now }: { now?: number; } = {}): { number: number; labels: string[]; kind: "NONE" | "MANY"; }[] {
   return openRows.filter((row) => row.state !== "CLOSED").flatMap((row) => {
     const held = heldStatesOf(row);
-    if (held.length === 1 || (held.length === 0 && isBeingFiled(row, now))) return [];
+    const nothingToReport = held.length === 1 || (held.length === 0 && isBeingFiled(row, now));
+    if (nothingToReport) return [];
     return [{ number: row.number, labels: held, kind: held.length === 0 ? ("NONE" as const) : ("MANY" as const) }];
   });
 }

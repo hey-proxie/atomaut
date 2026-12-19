@@ -346,7 +346,8 @@ export function observe(queue: Queue, key: string, status: string, prompt?: stri
  */
 export function noteWorking(queue: Queue, key: string, reason: string, at: number, now: number, wait: Readonly<{ waitingOn?: string; waits?: readonly Wait[]; until?: number }> = {}): Queue {
   return replace(queue, key, (entry) => {
-    if (entry.phase !== "running" || (entry.working !== undefined && at <= entry.working.at)) return entry;
+    const nothingNoted = entry.phase !== "running" || (entry.working !== undefined && at <= entry.working.at);
+    if (nothingNoted) return entry;
     const { waitingOn, waits, until } = wait;
     return {
       ...entry,
@@ -447,7 +448,8 @@ function ended(entry: Entry, outcome: Outcome, now: number, { tokens, session, o
  */
 function loggedEnd(before: Queue, finished: Queue, key: string, outcome: Outcome, now: number): Queue {
   const was = find(before, key);
-  if (was === undefined || (was.phase === "finished" && JSON.stringify(was.outcome) === JSON.stringify(outcome))) return finished;
+  const nothingToLog = was === undefined || (was.phase === "finished" && JSON.stringify(was.outcome) === JSON.stringify(outcome));
+  if (nothingToLog) return finished;
   const opened = ("prs" in outcome ? outcome.prs : []).filter(({ url }) => !logHas(finished, key, (event) => event.kind === "pr-opened" && event.url === url));
   const withPulls = opened.reduce<Queue>((next, { url }) => logEvent(next, key, now, { kind: "pr-opened", url }), finished);
   const reason = "reason" in outcome ? shortReason(outcome.reason) : null;

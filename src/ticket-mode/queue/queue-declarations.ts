@@ -43,7 +43,18 @@ export function runPullUrls(entry: Entry): string[] {
 
 /** The `Partial:` words of a declaration that makes the run partial: they name a plan step, or the run has exactly one pull request. Sibling pull requests' free words make none (see {@link declare}). PURE. */
 const remainsOf = (declaration: Declaration | null, pullCount: number): string | null =>
-  declaration?.kind === "partial" && (pullCount === 1 || stepNamed(declaration.remains) !== null) ? declaration.remains : null;
+  declaration?.kind === "partial" && partialWordsStand(declaration, pullCount) ? declaration.remains : null;
+
+/**
+ * Whether a partial declaration's `Partial:` words make the run partial: the run has exactly one pull request, or
+ * the words name a plan step. PURE.
+ * @param declaration the declaration, narrowed to a partial one
+ * @param pullCount how many pull requests the run has
+ * @returns whether the words make the run partial
+ */
+function partialWordsStand(declaration: Extract<Declaration, { kind: "partial" }>, pullCount: number): boolean {
+  return pullCount === 1 || stepNamed(declaration.remains) !== null;
+}
 
 /** The `Partial:` words of `declaration` when it is a pass of a repeating step, or null. PURE. */
 const passOf = (declaration: Declaration | null): string | null => (declaration?.kind === "partial" && repeatingStepOf(declaration.remains) !== null ? declaration.remains : null);

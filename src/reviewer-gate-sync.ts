@@ -131,7 +131,7 @@ function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
  */
 export function repointedForReviewer(order: { session: string; prompt: string; }, checkout: CheckoutDeps = {}): { prompt: string; } {
   const instance = reviewerInstance(order.session);
-  if (instance === null || (instance.key !== "" && codeRepositoryOf(instance.key) === null)) return { prompt: order.prompt };
+  if (notRepointedFor(instance)) return { prompt: order.prompt };
   const pr = instance.number;
   const prepared = prepareReviewCheckout({ pr, session: order.session, ...checkout });
   if ("refusal" in prepared) {
@@ -140,6 +140,16 @@ export function repointedForReviewer(order: { session: string; prompt: string; }
   }
   return { prompt: `${order.prompt}\n\nYour checkout of #${pr}, \`${prepared.path}\`, has just been re-pointed to the pull request's `
     + `current head \`${prepared.head.slice(0, 8)}\`.` };
+}
+
+/**
+ * Whether the session names no instance of a repository the project declares, so that no tree is re-pointed for
+ * it: no instance at all, or a keyed instance whose clone the host does not name.
+ * @param instance the session's reviewer instance, when it names one
+ * @returns whether no re-pointing is owed
+ */
+function notRepointedFor(instance: { key: string; number: number; } | null): instance is null {
+  return instance === null || (instance.key !== "" && codeRepositoryOf(instance.key) === null);
 }
 
 /**

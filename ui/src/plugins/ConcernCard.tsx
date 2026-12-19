@@ -154,7 +154,8 @@ function Actions({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugi
   const buttons = buttonsOf(plugin);
   const reasons = lockReasons(plugin);
   const keepsSettings = plugin.controls.offered.includes("disable") && plugin.controls.refused.disable === undefined;
-  if (!controls || (buttons.length === 0 && reasons.length === 0)) return null;
+  const nothingToAct = !controls || (buttons.length === 0 && reasons.length === 0);
+  if (nothingToAct) return null;
   return (
     <div className="plugin-actions">
       {buttons.map((name) => (

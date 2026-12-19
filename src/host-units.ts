@@ -531,7 +531,8 @@ function writeShippedUnits(units: string[], deps: ShippedDeps & { installedDir?:
     const text = shippedUnitText(unit, deps);
     if (text === null) throw new Error(`cannot install ${unit}: the shipped copy could not be read`);
     const previous = textIfThere(join(installedDir, unit), read);
-    if (onlyChanged && (previous === text || isLink(join(installedDir, unit)))) continue;
+    const skipUnchanged = onlyChanged && (previous === text || isLink(join(installedDir, unit)));
+    if (skipUnchanged) continue;
     (previous === null ? writes.fresh : writes.changed).push(unit);
     writes.before.set(unit, previous);
     keepPrevious(join(installedDir, unit), { previous, next: text }, keepDeps(deps, out));
@@ -1099,7 +1100,8 @@ function workerInstance(name: string, trackerKeys: () => readonly string[]): { k
   const found = /^worker-(?:([a-z0-9-]+)-)?([1-9][0-9]*)$/.exec(name);
   if (found === null) return null;
   const key = found[1] ?? "";
-  if (key !== "" && (/-[0-9]+$/.test(key) || !trackerKeys().includes(key))) return null;
+  const keyUnusable = key !== "" && (/-[0-9]+$/.test(key) || !trackerKeys().includes(key));
+  if (keyUnusable) return null;
   return { key, number: Number(found[2]) };
 }
 

@@ -179,7 +179,8 @@ function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext
 
 function controlsOf(plugin: CatalogPlugin, flags: Flags, context: PlanContext): Controls {
   const drawn = changingControls(plugin, flags, context);
-  if ((flags.installed || flags.enabled) && Object.keys(plugin.settings).length > 0) drawn.offered.push("configure");
+  const configurable = (flags.installed || flags.enabled) && Object.keys(plugin.settings).length > 0;
+  if (configurable) drawn.offered.push("configure");
   return drawn;
 }
 

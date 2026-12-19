@@ -88,7 +88,8 @@ export function appRoleSilent(ledgers: readonly LedgerSource[], declaredRoles: r
     .map((role) => {
       const last = lastApp.get(role) ?? null;
       const mint = newestMint.get(role) ?? null;
-      return { role, calls: calls.get(role) ?? 0, lastApp: last, mint: mint !== null && (last === null || mint.at >= last) ? mint : null };
+      const mintCounts = mint !== null && (last === null || mint.at >= last);
+      return { role, calls: calls.get(role) ?? 0, lastApp: last, mint: mintCounts ? mint : null };
     });
 }
 

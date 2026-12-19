@@ -137,7 +137,8 @@ function placeByGroup(pid: number, { herdrJob, herdrGroup, instanceGroup }: Jobs
   const group = reads.groupOf(pid);
   if (group === null) return { kind: "unknown", why: `the process group of pid ${pid} cannot be read` };
   const where = `process group ${group}`;
-  if (pid === herdrJob || (herdrGroup !== null && group === herdrGroup)) return { kind: "unit", where };
+  const isHerdr = pid === herdrJob || (herdrGroup !== null && group === herdrGroup);
+  if (isHerdr) return { kind: "unit", where };
   if (instanceGroup !== null && group === instanceGroup) return { kind: "instance", where };
   return { kind: "elsewhere", where };
 }

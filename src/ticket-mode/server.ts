@@ -828,7 +828,8 @@ function validChange<P extends keyof SavedChoice>(body: Json, parts: readonly P[
  * carry the value, and nothing on this route logs the body.
  */
 async function pluginActionRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
-  if (method !== "POST" || (path !== "/api/plugins/action" && path !== "/api/plugins/secret")) return undefined;
+  const notAPluginAction = method !== "POST" || (path !== "/api/plugins/action" && path !== "/api/plugins/secret");
+  if (notAPluginAction) return undefined;
   try {
     return [200, path === "/api/plugins/secret" ? await board.plugins.secret(body) : await board.plugins.act(body)];
   } catch (error) {

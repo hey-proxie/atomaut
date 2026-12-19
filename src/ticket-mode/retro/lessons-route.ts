@@ -25,7 +25,8 @@ export const LESSON_DELETE_PATH = "/api/lessons/delete";
 /** The Lessons routes, or undefined when the request names none of them. */
 export function lessonsRoute(board: LessonsBoard, method: string, path: string, body: Json): [number, unknown] | undefined {
   if (method === "GET" && path === LESSONS_PATH) return [200, lessonsView(board)];
-  if (method !== "POST" || (path !== LESSON_EDIT_PATH && path !== LESSON_DELETE_PATH)) return undefined;
+  const notALessonRoute = method !== "POST" || (path !== LESSON_EDIT_PATH && path !== LESSON_DELETE_PATH);
+  if (notALessonRoute) return undefined;
   try {
     const repo = named(body, "repo");
     const id = named(body, "id");

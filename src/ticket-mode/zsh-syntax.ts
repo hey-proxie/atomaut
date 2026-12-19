@@ -93,7 +93,8 @@ class CommandReader {
     let depth = 0;
     while (this.at < this.text.length) {
       const char = this.text[this.at];
-      if (char === closer && (closer === "`" || depth === 0)) {
+      const closesHere = char === closer && (closer === "`" || depth === 0);
+      if (closesHere) {
         this.at += 1;
         return;
       }

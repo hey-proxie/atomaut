@@ -22,8 +22,19 @@ export function recordRegionPaths(queue: Queue, key: string, paths: readonly str
 export function recordPushedHeads(queue: Queue, pushed: ReadonlyMap<string, Readonly<{ repo: string; head: string }>>): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
     const found = pushed.get(entry.ticket.key);
-    return found === undefined || (entry.pushed?.repo === found.repo && entry.pushed.head === found.head) ? entry : { ...entry, pushed: found };
+    return found === undefined || samePush(entry.pushed, found) ? entry : { ...entry, pushed: found };
   }) };
+}
+
+/**
+ * Whether the entry already records this push: the pushed repository and head it holds are the ones herdr
+ * recorded. PURE.
+ * @param pushed the pushed head the entry records, when it records one
+ * @param found the push herdr recorded for the run
+ * @returns whether the entry already records the push
+ */
+function samePush(pushed: Readonly<{ repo: string; head: string }> | undefined, found: Readonly<{ repo: string; head: string }>): boolean {
+  return pushed?.repo === found.repo && pushed.head === found.head;
 }
 
 /**

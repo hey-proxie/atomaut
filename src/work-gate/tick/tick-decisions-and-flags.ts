@@ -1020,7 +1020,8 @@ export function gateUnarmedOnAcceptance(unarmed: number[], { openPrs, scope, env
   const familyOf = (family: string, deferredWhy: string, produce: (pr: any) => OrgSideVerdict) => (pr: any): OrgSideVerdict => {
     const key = `${scope}#${pr.number}@${pr.headRefOid}${family === "" ? "" : `:${family}`}`;
     const known = remembered[key];
-    if (known !== undefined && (known.kind === "pass" || known.kind === "fail")) return known;
+    const knownVerdict = known !== undefined && (known.kind === "pass" || known.kind === "fail");
+    if (knownVerdict) return known;
     if (ran >= MAX_ACCEPTANCE_RUNS_PER_TICK) return { kind: "not-run", head: String(pr.headRefOid), lines: [], why: deferredWhy };
     if (allSlotsHeld(env)) return { kind: "not-run", head: String(pr.headRefOid), lines: [], why: "deferred to a later tick (every test suite slot on this host is held)" };
     ran++;

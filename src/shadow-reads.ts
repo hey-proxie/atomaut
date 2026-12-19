@@ -97,7 +97,10 @@ export function reviveShadowValue(_key: string, value: unknown) {
   const isPair = (entry: unknown): boolean => Array.isArray(entry) && entry.length === 2;
   if (value[TYPE_TAG] === "Map" && Array.isArray(value.entries) && value.entries.every(isPair)) return new Map(value.entries);
   if (value[TYPE_TAG] === "Set" && Array.isArray(value.values)) return new Set(value.values);
-  if (value[TYPE_TAG] === "Date" && (typeof value.iso === "string" || value.iso === null)) return new Date(value.iso ?? Number.NaN);
+  if (value[TYPE_TAG] === "Date") {
+    const iso = value.iso;
+    if (typeof iso === "string" || iso === null) return new Date(iso ?? Number.NaN);
+  }
   return value;
 }
 

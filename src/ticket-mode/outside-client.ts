@@ -74,7 +74,8 @@ function kindOfOne(err: unknown): FailureKind {
   const { name, code, status, exit } = (err ?? {}) as { name?: unknown; code?: unknown; status?: unknown; exit?: unknown };
   if (isProgramExit(exit)) return programKindOf(exit) ?? "refused";
   if (typeof name === "string" && NETWORK_ERROR_NAMES.has(name)) return "network";
-  if (typeof code === "string" && (NETWORK_ERROR_CODES.has(code) || code.startsWith(UNDICI_CODE_PREFIX))) return "network";
+  const networkCode = typeof code === "string" && (NETWORK_ERROR_CODES.has(code) || code.startsWith(UNDICI_CODE_PREFIX));
+  if (networkCode) return "network";
   if (status === TOO_MANY_REQUESTS) return "rate-limit";
   if (typeof status === "number" && status >= SERVER_ERRORS.from && status <= SERVER_ERRORS.to) return "server";
   return "refused";

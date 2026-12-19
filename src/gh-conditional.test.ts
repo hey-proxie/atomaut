@@ -407,14 +407,15 @@ test("(d) THE PRODUCTION PATH: readTrackerLanes reads the open rows conditionall
 test("(d) THE PRODUCTION PATH: a keyed scope's lanes are read conditionally through the aim, and a test's run is not given a REST read", () => withStore((dir) => {
   const scope = { key: "other", code: { repo: REPO }, tracker: { repo: REPO } };
   const world = github(worldOf(5), [[10, "2026-10-12T04:00:00Z"]]);
-  const gh = standingFor(defaultRun, (args: string[]) => (args[0] === "pr" || args[0] === "issue" && args[3] !== "--label" ? world.run(args) : "[]"));
+  const readsRows = (args: string[]) => args[0] === "pr" || (args[0] === "issue" && args[3] !== "--label");
+  const gh = standingFor(defaultRun, (args: string[]) => (readsRows(args) ? world.run(args) : "[]"));
 
   const lanes = withGateOn(world, dir, () => readLanes(scope, gh as never));
   assert.equal(lanes.prs?.length, 5);
   assert.deepEqual(world.asked.map(({ path }) => path.split("?")[0]).sort(), [`repos/${REPO}/issues`, `repos/${REPO}/pulls`], "both lanes asked REST, once each, of the scope's own repository");
 
   const other = github(worldOf(5), [[10, "2026-10-12T04:00:00Z"]]);
-  withGateOn(other, dir, () => readLanes(scope, (args: string[]) => (args[0] === "pr" || args[0] === "issue" && args[3] !== "--label" ? other.run(args) : "[]") as never));
+  withGateOn(other, dir, () => readLanes(scope, (args: string[]) => (readsRows(args) ? other.run(args) : "[]") as never));
   assert.equal(other.asked.length, 0);
 }));
 

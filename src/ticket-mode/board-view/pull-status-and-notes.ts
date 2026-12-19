@@ -403,7 +403,8 @@ export function statusCounts(entries: readonly ViewEntry[], publish?: ViewPublis
  */
 export function shownStatus(entry: ViewEntry, publish: ViewPublish | undefined, entries: readonly ViewEntry[] = []): RunStatus {
   const status = runStatus(entry, entries);
-  return (status === "ready-to-merge" || awaitsReviewOutOfDraft(entry, status)) && isBeingPublished(entry, publish) ? "publishing" : status;
+  const publishing = (status === "ready-to-merge" || awaitsReviewOutOfDraft(entry, status)) && isBeingPublished(entry, publish);
+  return publishing ? "publishing" : status;
 }
 
 /**

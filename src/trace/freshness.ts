@@ -237,7 +237,7 @@ export function newestTurnAt(storePath: string, now: number = Date.now()): numbe
       if (!line.includes(TURN_KIND)) continue;
       try {
         const { at } = JSON.parse(line);
-        if (typeof at === "number" && (newest === null || at > newest)) newest = at;
+        if (typeof at === "number" && newerThan(newest, at)) newest = at;
       } catch {
         // the line being written
       }
@@ -245,6 +245,16 @@ export function newestTurnAt(storePath: string, now: number = Date.now()): numbe
     if (newest !== null && newest >= inWindow) return newest;
   }
   return newest;
+}
+
+/**
+ * Whether `at` is newer than the newest turn seen so far: there is none yet, or `at` is past it. PURE.
+ * @param newest the newest turn time seen so far, when there is one
+ * @param at the turn time just read
+ * @returns whether `at` is the newest
+ */
+function newerThan(newest: number | null, at: number): boolean {
+  return newest === null || at > newest;
 }
 
 /**

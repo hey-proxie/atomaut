@@ -112,7 +112,8 @@ function gateGitHub() {
   const calls: string[][] = [];
   const run = (args: string[]): string => {
     calls.push(args);
-    if (args.includes("--label") || args.includes("--search") && args[0] !== "label") throw new Error(LIMIT_TEXT);
+    const searchAsked = args.includes("--label") || (args.includes("--search") && args[0] !== "label");
+    if (searchAsked) throw new Error(LIMIT_TEXT);
     if (args[0] === "label") return JSON.stringify([{ name: "answer:ceo" }]);
     if (readsRowsByLabel(args) !== null) return connectionOf([claimed(7, "src/a.ts", ["ready", "backlog", "needs:chairman", "in-progress"])]);
     if (readsClosedAnswerRows(args) !== null) return closedAnswerConnection([]);

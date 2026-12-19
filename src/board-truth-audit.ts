@@ -285,7 +285,8 @@ function claimantOf(row: BoardRow, { now, liveSessions }: BoardFacts): Finding[]
   if (liveSessions === null) return [];
   const holders = labels.filter((label) => label.startsWith(SESSION_PREFIX)).map((label) => label.slice(SESSION_PREFIX.length));
   const recordAt = newestClaimRecord(row);
-  if (holders.some((h) => liveSessions.includes(h)) || (recordAt !== null && now - recordAt < CLAIM_FRESH_MS)) return [];
+  const claimHeld = holders.some((h) => liveSessions.includes(h)) || (recordAt !== null && now - recordAt < CLAIM_FRESH_MS);
+  if (claimHeld) return [];
   return [finding(row, QUESTIONS.NO_CLAIMANT, `label \`${CLAIM_LABEL}\``,
     `claimed by ${holders.length === 0 ? `no \`${SESSION_PREFIX}\` label` : holders.join(", ")}, not live, and no claim record inside ${CLAIM_FRESH_MS / 60000} min`, ownerOf(row))];
 }

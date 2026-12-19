@@ -97,7 +97,8 @@ function world(scenario: World = {}) {
       if (!args.includes("--disable-auto")) state.armed = true;
       return recorded(line);
     }
-    if (args[0] === "pr" && (args[1] === "ready" || args[1] === "comment")) return recorded(line);
+    const readyOrComment = args[0] === "pr" && (args[1] === "ready" || args[1] === "comment");
+    if (readyOrComment) return recorded(line);
     if (args[0] === "api" && args[2]?.endsWith("/files")) return (scenario.files ?? []).join("\n");
     if (args[0] === "api" && args[1] === `repos/${repo}/pulls/7`) {
       return JSON.stringify({ state: view.state.toLowerCase(), user: { login: view.author }, labels: view.labels.map((name) => ({ name })), body: view.body,

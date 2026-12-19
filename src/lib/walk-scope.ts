@@ -438,10 +438,20 @@ function absoluteOf(target: unknown, base: string): string | null {
   // bundled source-map support calls `fs.existsSync` on each stack frame's file name, and a Node internal frame's
   // is `node:internal/...`: resolved against the working directory, that string landed inside the repository, and
   // all five WALK_SCOPE consumers failed on four of them. Checked before `fileURLToPath`, which throws on a `node:` URL.
-  if ((typeof path === "string" && path.startsWith("node:")) || (path instanceof URL && path.protocol === "node:")) return null;
-  if (path instanceof URL || (typeof path === "string" && path.startsWith("file:"))) path = fileURLToPath(path);
+  const nodeSpecifier = (typeof path === "string" && path.startsWith("node:")) || (path instanceof URL && path.protocol === "node:");
+  if (nodeSpecifier) return null;
+  if (isFileUrl(path)) path = fileURLToPath(path);
   if (typeof path !== "string" && !Buffer.isBuffer(path)) return null; // a file descriptor: its open was seen
   return resolve(base, String(path));
+}
+
+/**
+ * Whether `path` is a `file:` URL or a string naming one: either reads as a path through `fileURLToPath`.
+ * @param path the target as it arrived
+ * @returns whether the target is a file URL
+ */
+function isFileUrl(path: unknown): path is string | URL {
+  return path instanceof URL || (typeof path === "string" && path.startsWith("file:"));
 }
 
 /**

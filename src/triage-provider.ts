@@ -211,7 +211,8 @@ const readingsOf = (decision: Decision): Record<QuestionName, number | null> =>
 function pYes({ probabilities, confidence, value, asked }: Answer): number | null {
   if (probabilities !== undefined) return probabilities.yes ?? 0;
   const choice = asked ?? (confidence === undefined ? undefined : value);
-  if (confidence === undefined || (choice !== "yes" && choice !== "no")) return null;
+  const noReadableChoice = confidence === undefined || (choice !== "yes" && choice !== "no");
+  if (noReadableChoice) return null;
   const pMax = 0.5 + confidence / 2;
   return choice === "yes" ? pMax : 1 - pMax;
 }

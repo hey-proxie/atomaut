@@ -298,7 +298,8 @@ function identityDrop({ sender, chat, message, payload, kind, chairman }: { send
   if (wrongChat !== null) return wrongChat;
   if (!isObject(message)) return DROP_REASON.malformed;
   if (FORWARD_FIELDS.some((field) => field in message)) return DROP_REASON.forwarded;
-  if (kind === "message" && (typeof message.text !== "string" || message.text === "")) return DROP_REASON.notText;
+  const notText = kind === "message" && (typeof message.text !== "string" || message.text === "");
+  if (notText) return DROP_REASON.notText;
   // A button's data and query id are what row 9 acts on and answers, so a press whose either is not a string (`{evil: 1}`) is not one.
   const isMalformedButton = kind === "button" && (typeof payload.data !== "string" || payload.data === "" || typeof payload.id !== "string");
   if (isMalformedButton) return DROP_REASON.malformed;

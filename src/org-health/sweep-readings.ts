@@ -177,7 +177,8 @@ function judgePair(pair: CopyPair): { verdict: "same" | "drifted" | "unknown"; w
   const originalLines = pair.originalText.split("\n");
   const extra = linesWithoutCounterpart(copyLines, originalLines);
   const missing = linesWithoutCounterpart(originalLines, copyLines);
-  if (missing <= pair.allowedLines && (extra === 0 || pair.allowedLines > 0)) return { verdict: "same", why: "" };
+  const sameCopy = missing <= pair.allowedLines && (extra === 0 || pair.allowedLines > 0);
+  if (sameCopy) return { verdict: "same", why: "" };
   return { verdict: "drifted", why: `${extra} line(s) only in the copy, ${missing} only in the original, and its header names ${pair.allowedLines}` };
 }
 
@@ -331,9 +332,22 @@ export function readLatestMerge(run: (args: string[]) => string, repos: readonly
   let latest: { at: number; repo: string; } | null = null;
   for (const { repo, merge } of asked) {
     const at = merge?.at ?? null;
-    if (at !== null && (latest === null || at > latest.at)) latest = { at, repo };
+    latest = newerMerge(latest, at, repo);
   }
   return latest;
+}
+
+/**
+ * The newest merge seen so far after `at` and the repo it names: `at` when it is a merge newer than the newest
+ * seen, the newest otherwise, so a repo with no merge leaves the newest standing.
+ * @param latest the newest merge seen so far, with its repo
+ * @param at the merge time just read, when there is one
+ * @param repo the repository the merge time names
+ * @returns the newest merge seen so far
+ */
+function newerMerge(latest: { at: number; repo: string; } | null, at: number | null, repo: string): { at: number; repo: string; } | null {
+  const newer = at !== null && (latest === null || at > latest.at);
+  return newer ? { at, repo } : latest;
 }
 
 /** How many of the newest `release.yml` runs on `main` the release read looks at: the `status` runs it skips on every commit crowd the list, so the window is wide. */

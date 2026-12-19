@@ -33,7 +33,8 @@ export function ticketChangeOf(entry: TicketChangeView): Readonly<{ line: string
   if (entry.phase === "finished") return null;
   if (entry.ticketChange !== undefined) return { line: entry.plan === undefined ? STALE_PLAN_LINE : REPLANNING_LINE, change: entry.ticketChange };
   const sent = entry.ticketChanges?.at(-1);
-  if (sent === undefined || (entry.phase !== "running" && entry.phase !== "starting")) return null;
+  const noChangeToShow = sent === undefined || (entry.phase !== "running" && entry.phase !== "starting");
+  if (noChangeToShow) return null;
   return { line: `ticket changed: sent to the worker at ${clockOf(sent.at)}`, change: sent };
 }
 

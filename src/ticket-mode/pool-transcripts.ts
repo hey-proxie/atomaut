@@ -37,9 +37,19 @@ export function findFolderSession(root: string, folder: string): string | null {
   for (const name of readdirSync(dir).filter((n) => n.endsWith(".jsonl"))) {
     const file = join(dir, name);
     const at = statSync(file).mtimeMs;
-    if ((newest === null || at > newest.at) && headOf(file).includes(cwd)) newest = { id: name.slice(0, -".jsonl".length), at };
+    if (newerThan(newest, at) && headOf(file).includes(cwd)) newest = { id: name.slice(0, -".jsonl".length), at };
   }
   return newest?.id ?? null;
+}
+
+/**
+ * Whether `at` is newer than the newest mtime seen so far: there is none yet, or `at` is past it. PURE.
+ * @param newest the newest mtime seen so far, when there is one
+ * @param at the mtime just read
+ * @returns whether `at` is the newest
+ */
+function newerThan(newest: { id: string; at: number } | null, at: number): boolean {
+  return newest === null || at > newest.at;
 }
 
 function headOf(file: string): string {

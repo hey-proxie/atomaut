@@ -101,9 +101,20 @@ function bounded(comments: readonly TicketComment[]): { shown: TicketComment[]; 
   let chars = 0;
   for (const comment of [...people].reverse()) {
     const size = Math.min(comment.body.length, MAX_COMMENT_CHARS);
-    if (shown.length > 0 && (shown.length === MAX_COMMENTS || chars + size > MAX_COMMENTS_CHARS)) break;
+    if (full(shown.length, chars, size)) break;
     shown.unshift(comment);
     chars += size;
   }
   return { shown, dropped: people.slice(0, people.length - shown.length) };
+}
+
+/**
+ * Whether the shown comments are full: the cap is reached, or the next comment would pass the character budget.
+ * @param shown how many comments are shown
+ * @param chars the characters shown so far
+ * @param size the characters the next comment would add
+ * @returns whether the list is full
+ */
+function full(shown: number, chars: number, size: number): boolean {
+  return shown > 0 && (shown === MAX_COMMENTS || chars + size > MAX_COMMENTS_CHARS);
 }

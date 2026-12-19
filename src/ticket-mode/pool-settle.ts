@@ -1005,7 +1005,8 @@ async function attachBatch(ctx: PoolContext, entry: Entry): Promise<void> {
     // A member whose plan the board refuses for a reason the planner can fix sends the whole run back before any member is attached, so the planner's next `planned` does not attach a plan twice (A11-288, A11-484).
     const back = canSendBack(entry) ? toSendBack(ctx, entry, members.flatMap((member) => formatRefusalIn(ctx, member, join(planDir, member.ticket.key)) ?? [])) : [];
     // Awaited inside the `attaching` hold, as in `attachPlan`. A send herdr refused that ends the run goes on to the attach below, which hands each refused member to a person as before.
-    if (back.length > 0 && ((await sendBack(ctx, entry, back)) === null || !endsWhenUnsent(back))) return;
+    const promptedOrAfterMerge = back.length > 0 && ((await sendBack(ctx, entry, back)) === null || !endsWhenUnsent(back));
+    if (promptedOrAfterMerge) return;
     for (const { ticket: { key } } of members) {
       const handBack = await planOneOfBatch(ctx, key, join(planDir, key));
       if (handBack === null) attached.add(key);

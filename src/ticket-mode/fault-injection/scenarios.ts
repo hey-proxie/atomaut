@@ -174,11 +174,12 @@ async function settle(fixture: FixtureInstance, crew: Crew): Promise<void> {
 function crewOf(fixture: FixtureInstance): Crew {
   const states = new Map<string, WorkerState>();
   const outcomes = new Map<string, Readonly<Record<string, unknown>>>();
+  const needsWorking = (key: string, state: WorkerState, prompted: ReadonlySet<string>): boolean => state === "fresh" || (state === "interrupted" && prompted.has(key));
   const stepOne = (key: string, prompted: ReadonlySet<string>): void => {
     const entry = fixture.entry(key);
     if (entry?.pane === undefined || entry.phase === "finished") return;
     const state = states.get(entry.pane) ?? "fresh";
-    if (state === "fresh" || (state === "interrupted" && prompted.has(key))) {
+    if (needsWorking(key, state, prompted)) {
       fixture.working(key);
       states.set(entry.pane, "working");
     } else if (state === "working") {

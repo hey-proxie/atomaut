@@ -319,7 +319,8 @@ function unscrubbedCommands(file: string, executable: string): string[] {
   const problems: string[] = [];
   for (const { argument, verdict } of spawnCommands(executable)) {
     if (verdict === "not-git") continue;
-    if (verdict === "unresolved" && (file in COMMAND_IS_NOT_GIT || file in COMMAND_SUPPLIED_BY_OPERATOR)) continue;
+    const exempt = verdict === "unresolved" && (file in COMMAND_IS_NOT_GIT || file in COMMAND_SUPPLIED_BY_OPERATOR);
+    if (exempt) continue;
     problems.push(`${file}: spawn(${argument}, ...) ${REASON[verdict]}`);
   }
   return problems;

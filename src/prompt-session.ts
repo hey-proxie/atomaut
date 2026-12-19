@@ -258,7 +258,8 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
   allowance = allowanceRead(run, dirname(path), { session }) }: PromptOrder): number {
   // BEFORE `promptable`, because an FYI is held for an IDLE seat too: waking it is the cost this declaration exists to refuse (#3562). A name the org does
   // not know is still refused first, inside `holdFyi`, as for any queued order.
-  if ((stance === STANCE.FYI || stance === STANCE.UNDECLARED) && isLeadSeat(label)) return holdFyi({ label, text, agents, path, stance, sender });
+  const leadFyi = (stance === STANCE.FYI || stance === STANCE.UNDECLARED) && isLeadSeat(label);
+  if (leadFyi) return holdFyi({ label, text, agents, path, stance, sender });
   const typedLive = live && takesChatWhileBusy(label, agents);
   const why = typingRefusal({ label, agents, typedLive, allowance });
   if (why) return queueOrLose({ label, text, why, agents, path, stance, sender });

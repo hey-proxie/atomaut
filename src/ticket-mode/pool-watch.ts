@@ -400,7 +400,8 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
     const sitting = !["working", "idle", "done"].includes(seen);
     // A worker out of Claude allowance waits for the reset (A11-434): its limit menu is no dialog for a person, and its idle agent has not stopped.
     const outOfAllowance = await watchAllowance(ctx, entry, seen);
-    if (!stillRunning(ctx, key) || (outOfAllowance && sitting)) continue;
+    const waitingForReset = outOfAllowance && sitting;
+    if (!stillRunning(ctx, key) || waitingForReset) continue;
     const atLogin = await watchLogin(ctx, entry, seen);
     if (!stillRunning(ctx, key) || atLogin) continue;
     if (sitting && await answerStartDialog(ctx, runPlace(ctx, entry))) {
@@ -423,7 +424,7 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
     const outcomePath = join(dir, OUTCOME_FILE);
     // The step the worker says it is on is read while it works, so the page shows it as the worker moves on (A11-219).
     recordWrittenStep(ctx, current);
-    if ((seen === "idle" || seen === "done") && outcomeWritten(dir)) {
+    if (stoppedWorking(seen) && outcomeWritten(dir)) {
       settle(ctx, current, parseOutcome(readFileSync(outcomePath, "utf8"), { talk: current.talk === true }));
       // A run still running after its outcome was read wrote `working`: its idle clock runs, and may mark it stalled. A decline it was not yet told of is told now, not to a run that just ended.
       if (sameRun(ctx, current) && !isRoundBeingChecked(ctx, current)) {
@@ -450,6 +451,15 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
   // What was read of a wait belongs to a run that is still running: a run that ended or was stopped leaves nothing behind.
   for (const name of ctx.waitPolls.keys()) if (!watched.has(name)) ctx.waitPolls.delete(name);
   for (const name of ctx.pullReadAt.keys()) if (!watched.has(name)) ctx.pullReadAt.delete(name);
+}
+
+/**
+ * Whether the run's agent has stopped working: its pane reads idle, or it reads done. PURE.
+ * @param seen the pane's status as it was read
+ * @returns whether the agent has stopped working
+ */
+function stoppedWorking(seen: string): boolean {
+  return seen === "idle" || seen === "done";
 }
 
 /**
@@ -512,7 +522,7 @@ async function watchStall(ctx: PoolContext, entry: Entry, seen: string): Promise
   const before = find();
   const wasResumed = before?.resumed === true;
   const background = seen === "working" || before?.waits !== undefined ? null : await runBackground(ctx, entry);
-  if (before !== undefined && (seen === "idle" || seen === "done")) pollWhenDue(waitPolls, name, before, now, waitSeamsOf(ctx, entry, before), (wait, why) => log(unreadableLine({ who: entry.batch ?? entry.ticket.key, wait, why, until: deadlineOf(before) })));
+  if (before !== undefined && stoppedWorking(seen)) pollWhenDue(waitPolls, name, before, now, waitSeamsOf(ctx, entry, before), (wait, why) => log(unreadableLine({ who: entry.batch ?? entry.ticket.key, wait, why, until: deadlineOf(before) })));
   const judged = before === undefined ? null : judgedWait(waitPolls, name, before);
   // One time for every ticket of a batch, so a wake they share carries the same `at` on each.
   const at = now();
@@ -655,7 +665,7 @@ function watchParked(ctx: PoolContext, status: ReadonlyMap<string, string>): voi
       if (fresh === null) resume(ctx, entry);
       else markLive(ctx, entry);
     }
-    else if (fresh !== null && (seen === "idle" || seen === "done")) {
+    else if (fresh !== null && stoppedWorking(seen)) {
       markLive(ctx, entry);
       settle(ctx, store.get().entries.find((e) => e.ticket.key === entry.ticket.key) ?? entry, fresh);
     }
@@ -750,9 +760,9 @@ async function watchWriters(ctx: PoolContext, status: ReadonlyMap<string, string
       continue;
     }
     const outcomePath = join(place.dir, OUTCOME_FILE);
-    if ((seen === "idle" || seen === "done") && existsSync(outcomePath)) {
+    if (stoppedWorking(seen) && existsSync(outcomePath)) {
       if (!finishing.has(run.id)) void (isCheckRun(run.mode) ? finishCheckRun(ctx, run, readFileSync(outcomePath, "utf8")) : finishWriter(ctx, run, place, readFileSync(outcomePath, "utf8")));
-    } else if (run.mode === "grill" && (seen === "idle" || seen === "done")) {
+    } else if (run.mode === "grill" && stoppedWorking(seen)) {
       update(ctx, (queue) => writerWaiting(queue, run.id, questionOnFile(place.dir), now()));
     } else if (stoppedWithoutOutcome(run, seen)) endWriter(ctx, run, "it stopped without writing an outcome");
   }
@@ -819,8 +829,20 @@ async function watchPublish(ctx: PoolContext, status: ReadonlyMap<string, string
   if (store.get().publish?.phase !== "running") return;
   update(ctx, (queue) => observePublish(queue, seen));
   const outcomePath = join(place.dir, OUTCOME_FILE);
-  if ((seen === "idle" || seen === "done") && existsSync(outcomePath)) endPublish(ctx, publish, readPublishResult(ctx, readFileSync(outcomePath, "utf8"), place.dir));
-  else if (seen === "done" || (seen === "idle" && store.get().publish?.seenWorking === true)) endPublish(ctx, publish, { failure: "it stopped without writing an outcome" });
+  const sawWorking = store.get().publish?.seenWorking === true;
+  if (stoppedWorking(seen) && existsSync(outcomePath)) endPublish(ctx, publish, readPublishResult(ctx, readFileSync(outcomePath, "utf8"), place.dir));
+  else if (publishStopped({ seen, sawWorking })) endPublish(ctx, publish, { failure: "it stopped without writing an outcome" });
+}
+
+/**
+ * Whether the publish run has stopped with no outcome to read: it reads done, or it went idle after it was seen working. PURE.
+ * @param seams the pane's status as it was read (`seen`), and whether the run was seen working (`sawWorking`)
+ * @param seams.seen the pane's status as it was read
+ * @param seams.sawWorking whether the publish run was seen working since it started
+ * @returns whether the publish run stopped with no outcome
+ */
+function publishStopped(seams: { seen: string, sawWorking: boolean }): boolean {
+  return seams.seen === "done" || (seams.seen === "idle" && seams.sawWorking);
 }
 
 /** One pass of the board has gone by for the runs held for their CI spend (A11-261). Written only when a hold changed. */

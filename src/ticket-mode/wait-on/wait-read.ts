@@ -64,8 +64,17 @@ const PASSING = new Set(["success", "skipped", "neutral"]);
 export function readWaits(waits: readonly Wait[], earlier: ReadonlyMap<string, Reading>, seams: WaitSeams): Promise<Reading[]> {
   return Promise.all(waits.map((wait) => {
     const kept = earlier.get(waitKey(wait));
-    return kept !== undefined && (kept.status === "finished" || kept.status === "failed") ? Promise.resolve(kept) : readWait(wait, seams);
+    return kept !== undefined && keepsReading(kept) ? Promise.resolve(kept) : readWait(wait, seams);
   }));
+}
+
+/**
+ * Whether an earlier reading is kept as it stands: its wait finished, or it failed and the wait it fails is over.
+ * @param kept the earlier reading of the item
+ * @returns whether the reading is kept
+ */
+function keepsReading(kept: Reading): boolean {
+  return kept.status === "finished" || kept.status === "failed";
 }
 
 /** One item, read once. Never throws: a host that answers in a shape the contract does not allow is an item that could not be read. */

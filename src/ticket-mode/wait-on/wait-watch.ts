@@ -47,7 +47,8 @@ export function pollWhenDue(polls: WaitPolls, name: string, note: WorkingNote, c
   if (!needsReading(note)) return;
   const poll = pollFor(polls, name, note);
   const now = clock();
-  if (poll.running || (poll.startedAt !== null && now - poll.startedAt < POLL_EVERY_MS)) return;
+  const pollNotDue = poll.running || (poll.startedAt !== null && now - poll.startedAt < POLL_EVERY_MS);
+  if (pollNotDue) return;
   poll.running = true;
   poll.startedAt = now;
   // `readWaits` never rejects (an item it cannot read is `unreadable`); the catch keeps a defect in this folder's own code from becoming an unhandled rejection that stops the board.

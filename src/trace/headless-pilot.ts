@@ -207,7 +207,8 @@ export function assertGhRead(args: string[]) {
   const [group, verb] = args;
   const isView = group === "issue" && verb === "view";
   const writes = args.some((a, i) => /^(-X|--method)$/.test(a) && args[i + 1]?.toUpperCase() !== "GET" || /^(-f|-F|--field|--raw-field|--input)$/.test(a));
-  if (isView || (group === "api" && !writes)) return;
+  const allowed = isView || (group === "api" && !writes);
+  if (allowed) return;
   throw new Error(`headless-pilot is read-only against the org: refused \`gh ${args.join(" ")}\``);
 }
 

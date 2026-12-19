@@ -71,6 +71,7 @@ function requestRefusal(body: Readonly<Record<string, unknown>>): string | null 
   const { text, who } = body;
   if (typeof text !== "string" || text.trim() === "") return "text must be the decision, and it is empty";
   if (text.trim().length > ANSWER_CHARS) return `the decision is over ${ANSWER_CHARS} characters`;
-  if (who !== undefined && (typeof who !== "string" || badName(who))) return `who is one line of at most ${WHO_CHARS} characters`;
+  const whoRefused = who !== undefined && (typeof who !== "string" || badName(who));
+  if (whoRefused) return `who is one line of at most ${WHO_CHARS} characters`;
   return null;
 }

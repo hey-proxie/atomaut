@@ -1015,7 +1015,8 @@ function otherRepositoryHeadRefusal(head: string, repo: string, local: string | 
  * @param {string} mode @param {string | null} owner
  */
 export function unstampableRefusal(mode: string, owner: string | null): string | null {
-  if (mode !== "create" || (owner !== null && isOwnerSession(owner))) return null;
+  const notRefusable = mode !== "create" || (owner !== null && isOwnerSession(owner));
+  if (notRefusable) return null;
   const why = owner === null ? "no session could be named as its owner" : `\`${owner}\` is not a live session`;
   return `pr-open: REFUSED -- ${why}, so the pull request would carry no \`${SESSION_PREFIX}*\` label and every order about it would go to \`ceo\` `
     + "(#4386). Either stamp this worktree (`.a11y-owner`, which `row-claim claim` writes, or `atomaut session:claim` in the person's own interactive session) or put `Closes <owner/repo>#<n>` in the body, "

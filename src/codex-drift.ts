@@ -109,10 +109,23 @@ export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig
   const undeclared = differing.filter(({ flag }) => !declared.has(flag));
   const skew = cliVersion !== appServerVersion;
   if (configFinding !== null) findings.push(configFinding);
-  if (skew || (configFinding === null && undeclared.length > 0)) {
+  if (owesDisagreement({ skew, configFinding, undeclared })) {
     findings.unshift(disagreementFinding({ unit, config, configNote, skew, cliVersion, appServerVersion, undeclared, configReadable: configFinding === null }));
   }
   return findings;
+}
+
+/**
+ * Whether the drift check owes its disagreement finding: the CLI's and the app-server daemon's versions skew, or
+ * the config was readable and holds disagreeing features that were never declared.
+ * @param seams the two versions, the config's finding and the undeclared features the condition judges
+ * @param seams.skew whether the CLI's and the app-server's versions differ
+ * @param seams.configFinding the config's finding, when reading the config found one
+ * @param seams.undeclared the disagreeing features that were never declared
+ * @returns whether the disagreement finding is owed
+ */
+function owesDisagreement(seams: { skew: boolean, configFinding: Finding | null, undeclared: { flag: string }[] }): boolean {
+  return seams.skew || (seams.configFinding === null && seams.undeclared.length > 0);
 }
 
 /**

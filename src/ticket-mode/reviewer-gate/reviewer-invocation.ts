@@ -102,7 +102,8 @@ export function startInvocation(order: { cause?: string; reviewDepth?: Depth; se
   if ("refusal" in invocation) return invocation;
   const sandboxed = invocation.args.some((arg) => arg.startsWith("sandbox_mode="));
   const outside = order.trust === OUTSIDE;
-  if (outside && (invocation.profile.kind !== "codex" || !sandboxed)) {
+  const cannotReadOnly = invocation.profile.kind !== "codex" || !sandboxed;
+  if (outside && cannotReadOnly) {
     return { refusal: `no outside reviewer for "${session}": its profile (${invocation.profile.kind}) cannot be started read-only` };
   }
   return { args: outside ? outsideReviewArgs(invocation.args) : invocation.args, profile: invocation.profile };

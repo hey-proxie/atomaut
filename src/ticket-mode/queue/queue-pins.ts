@@ -23,9 +23,18 @@ export type StoppedForUpdate = Readonly<{ at: number; target: string }>;
  */
 export function toolRootsInUse(queue: Queue): string[] {
   const held = queue.entries.filter((entry) => isLive(entry) || entry.workspace !== undefined).map((entry) => entry.toolRoot);
-  const publish = queue.publish !== undefined && (LIVE.has(queue.publish.phase) || queue.publish.workspace !== undefined) ? [queue.publish.toolRoot] : [];
+  const publish = queue.publish !== undefined && keepsToolRoot(queue.publish) ? [queue.publish.toolRoot] : [];
   const writers = (queue.writers ?? []).filter((run) => writerLive(run) || run.workspace !== undefined).map((run) => run.toolRoot);
   return [...new Set([...held, ...publish, ...writers].filter((root): root is string => root !== undefined))];
+}
+
+/**
+ * Whether the publish run still holds its version folder: it is live, or it still has a workspace. PURE.
+ * @param publish the queue's publish run
+ * @returns whether the run holds a version folder
+ */
+function keepsToolRoot(publish: NonNullable<Queue["publish"]>): boolean {
+  return LIVE.has(publish.phase) || publish.workspace !== undefined;
 }
 
 /** A run `doctor` lists with the copy of atomaut it was started on. */

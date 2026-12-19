@@ -310,7 +310,8 @@ function sectionOf(entry: SchemaEntry, input: ViewInput): Section {
  * Project) because each sits beside Conventions plugin or Machine in `PAGE_ORDER`.
  */
 export function settingsPageOf({ key, file, group }: Pick<Unplaced, "key" | "file" | "group">): SettingsPage {
-  if (file === "choice.json" || (file === "host.json" && namesModelOrEffort(key))) return "models";
+  const onModelsPage = file === "choice.json" || (file === "host.json" && namesModelOrEffort(key));
+  if (onModelsPage) return "models";
   return group === "Workers" ? "workers" : "machine";
 }
 
