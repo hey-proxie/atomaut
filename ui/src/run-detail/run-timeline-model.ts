@@ -96,6 +96,9 @@ function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, 
     case "planned": return { text: "Plan written", when: joined(ago, note), tone: "grey" };
     case "started": return { text: "Started", when: joined(ago, choiceOf(event.model, event.effort, planned ? "unattended plan" : null), note), tone: newest && going ? "amber" : "grey" };
     case "round": return { text: ROUND_WORDS[event.cause], when: joined(ago, event.reason, note), tone: "amber" };
+    case "round-dropped": return event.cause === "decisions"
+      ? { text: "Decisions round dropped before it started: the change to the ticket's Decisions went unanswered", when: joined(ROUND_WORDS.decisions, event.reason, ago, note), tone: "amber" }
+      : { text: "Queued round dropped before it started: its pull requests merged or closed", when: joined(event.cause === null ? null : ROUND_WORDS[event.cause], event.reason, ago, note), tone: "grey" };
     case "pr-opened": return { text: "Pull request opened", when: joined(pullLabel(event.url), ago, note), tone: "violet" };
     case "verdict": return event.review === "approved"
       ? { text: `Approved at ${event.head.slice(0, SHORT_HEAD)}`, when: joined(pullLabel(event.url), ago), tone: "green" }
