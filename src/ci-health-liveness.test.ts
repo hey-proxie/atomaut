@@ -235,11 +235,12 @@ const SCRIPT = (() => {
 
 const HOW_TO_RUN_THE_PIN = `run the pin with ${PROJECT_TREE_ENV}=<a checkout of the project> (docs/project-tree-dependency.md)`;
 
-test("the heading, the seven-day window and the already-posted rule are still the script's", { skip: SCRIPT === null ? `the host names no primary checkout with scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}` : false }, () => {
+test("the heading, the seven-day window and the reading contract are still the script's", { skip: SCRIPT === null ? `the host names no primary checkout with scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}` : false }, () => {
   assert.ok(SCRIPT);
   assert.match(SCRIPT.text, /commentHeading = \(\{ date \}(?:: \{[^}]*\})?\) => `## CI health, week of \$\{date\}`/);
   assert.match(SCRIPT.text, /const WINDOW_DAYS = 7;/);
-  assert.match(SCRIPT.text, /alreadyPosted = \(commentBodies(?:: [^,)]+)?, heading(?:: string)?\) => commentBodies\.some\(\(body\) => body\.startsWith\(heading\)\)/);
+  assert.match(SCRIPT.text, /export const READING_NAME = "ci-health";/);
+  assert.match(SCRIPT.text, /const READING_SCHEMA = 1;/);
   assert.match(SCRIPT.text, /const date = window\.since\.slice\(0, "YYYY-MM-DD"\.length\);/);
 });
 
