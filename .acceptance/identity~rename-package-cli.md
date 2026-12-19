@@ -1,4 +1,4 @@
-The package and the CLI take the name `atomaut` end to end, and every check is green on the branch (HEY-210). The rename applies to the tool's own identity (the package, the command, the launcher, the UI asset, the manifest marker, the MCP server name, and a sentence the tool says about itself). It leaves what the PR defers as it was: repository keys and slugs, fixture project names, tracker rows, the `AGENT_ORG_*` env, state directories, unit names and the `agentOrg` contract keys. The tests that the rename broke follow that rule; in the source, the `agentOrgCommand` doc comment keeps the `npx atomaut <command>` spelling the code recognises with its `remedies-say-pnpm` exemption count pinned to it, and the `primary:update` echo's allowlist entry covers the renamed command.
+The package and the CLI take the name `atomaut` end to end, and every check is green on the branch (HEY-210). The rename applies to the tool's own identity (the package, the command, the launcher, the UI asset, the manifest marker, the MCP server name, and a sentence the tool says about itself). It leaves what the PR defers as it was: repository keys and slugs, fixture project names, tracker rows, the `AGENT_ORG_*` env, state directories, unit names and the `agentOrg` contract keys. The tests that the rename broke follow that rule, and the `npx` slip in a doc comment and the `primary:update` echo's allowlist entry are fixed in the source.
 
 Acceptance:
 ```bash
@@ -52,6 +52,6 @@ pnpm exec rstest run --config scripts/rstest/rstest.config.ts \
 pnpm ui:test
 ```
 
-Mutation: put `npx atomaut <command>` back in the doc comment of `agentOrgCommand`, and `remedies-say-pnpm.test.ts` fails on its npm count (the exemption is pinned to 1 line); remove the `atomaut primary:update` alternative from `src/repeating-lines.allowlist.json`, and `repeating-lines-primary-update-echo.test.ts` fails.
+Mutation: put `npx atomaut <command>` back in the doc comment of `agentOrgCommand`, and `remedies-say-pnpm.test.ts` fails on its npm count; remove the `atomaut primary:update` alternative from `src/repeating-lines.allowlist.json`, and `repeating-lines-primary-update-echo.test.ts` fails.
 
 Consumer-declaration: none -- no host file key or contract changes.
