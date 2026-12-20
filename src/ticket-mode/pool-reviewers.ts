@@ -288,63 +288,135 @@ function reviewPull(ctx: PoolContext, reviewer: ReviewerPort, url: string, given
   return oneLookAtATime(ctx, url, (waited) => lookAt(ctx, reviewer, url, waited ? { ...given, state: undefined } : given));
 }
 
-/** {@link reviewPull}, with no other look at the pull request under way. A head with no review gets its first review's verdict seen to, and one with a review posted gets its re-review's (HEY-145). */
+/** {@link reviewPull}, with no other look at the pull request under way. A head with no review gets its first review's verdict seen to, and one with a review posted gets its re-review's (HEY-145). `ctx` is the pool, `reviewer` the reviewer port it starts, `url` the pull request, and `given` the state the last look read, with `early` saying whether its start may be early. */
 async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, given: Readonly<{ state?: ReviewState; early?: boolean }>): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
-  const { codeHost, pullReads, reviewerRereviewed, reviewerStarted } = ctx;
+  const { pullReads } = ctx;
   const state = await readForLook(ctx, reviewer, url, given.state);
   if (state === null) return null;
-  const { head } = state;
+  const on: ReviewedHead = { ctx, reviewer, url, state };
+  const head = state.head;
   const key = `${url}@${head}`;
   const ref = { pr: url, head };
   ctx.fit.waits.delete(reviewLabel(url));
-  // An approval that stands at an equal patch of this head (a rebase onto main after the pull request below merged) is the head's verdict (A11-482): it is posted for every rule below, so no reviewer starts and none is owed a verdict.
-  const carried = await carryEqualPatchApproval(ctx, url, state, () => rememberReviewers(ctx));
-  const posted = carried || reviewPostedAt(state.reviews, head);
-  // A refusal of an earlier head is over (A11-241), and so is one of a head whose review is posted, unless the reviewer blocked it or asks a decision on it: a re-review may yet be asked for, and its refusals count.
-  const needsNoStart = posted && !mayBeAnswered(reviewVerdict(state.reviews, head));
-  if (forgetRefusalsExcept(ctx, url, needsNoStart ? null : key)) rememberReviewers(ctx);
-  let unposted: string | null = null;
-  if (posted) {
-    unposted = await rereviewUnpostedLine({ ctx, reviewer, url, state });
-  } else if (reviewerStarted.has(key) && !awaitsAnswer(ctx, url, key)) {
-    unposted = await unpostedVerdict(ctx, firstReviewCycle({ ctx, reviewer, url, state }));
-  }
+  const { carried, posted } = await refusalsOf(on);
+  const unposted = await unpostedOf(on, { posted });
   // A head whose checks have not settled green gets no reviewer yet: this look passes it by, and the next one asks again. Nor does a pull request GitHub
   // does not show open: a merged one's memory is forgotten once it is retired (`releaseReviewers`), and a tracker that still reads it open must not start a
   // reviewer for it again. A new head after requested changes has no posted review, so it is started here.
-  const startable = !posted && !reviewerStarted.has(key) && (state.settled || await onlyApprovalRed(ctx, state));
-  if (startable && state.settled) noteGreen(ctx, key);
-  else forgetGreen(ctx, url, posted || !state.settled ? null : key);
-  const first = startable && (await codeHost.readPullState(url)) === "OPEN" ? await (given.early === true ? startEarlyFor : startFor)(ctx, reviewer, url, state) : null;
-  if (first !== null && !state.settled && reviewerStarted.has(key)) log(startedOnApprovalRedWords(url, head));
+  const startable = !posted && !ctx.reviewerStarted.has(key) && (state.settled || await onlyApprovalRed(ctx, state));
+  greenSeenOf(on, { posted, startable });
+  const first = await firstStartOf(on, { startable, early: given.early });
   await closeAnsweredReviewer(ctx, reviewer, url, state);
   // A re-review the verdict door refused leaves its result on the run and on the pull request (A11-290), before another look at the head is asked for.
   await recordRefusedRereview(ctx, reviewer, url, state, { repliesSince: (since) => repliesAfter(ctx, url, key, since), keepAsk: (text) => keepRefusedAsk(ctx, key, text) });
-  // The reply to a block asks for one more look at the same head, once the first reviewer has gone.
-  const rereview = first === null ? await owedRereview({ ctx, reviewer, url, state }) ?? await rereviewFor(ctx, reviewer, url, state) : null;
-  const started = first ?? rereview;
+  const started = await startedOf(on, first);
   const tookOver = tookOverOf(started, pullReads.get(url), head);
   const reviewing = await reviewer.live(ref);
   const unclaimed = unclaimedNoteOf(started, reviewing ? ctx.reviewerMemory.unclaimed.get(key) : undefined);
-  // A reviewer started for this head with no review posted on it yet, or one re-reviewing a head its block stands on, may be stopped on a dialog (A11-221).
-  // A reviewer started before its head's approval was carried has no review of its own posted, so it is still helped past a dialog (A11-482).
-  const mayShowDialog = reviewerStarted.has(key) && (!reviewPostedAt(state.reviews, head) || reviewerRereviewed.has(key));
-  const stuck = reviewing && mayShowDialog ? await stoppedDialog(ctx, reviewer, url, ref) : null;
-  const dialog = stuck === null ? null : await freshReviewerOnce(ctx, reviewer, { url, state, stuck, owed: !posted });
+  const dialog = await dialogOf(on, { reviewing, posted });
   keepFirstDecisions(ctx, url, state);
-  const read: PullRead = {
-    head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
-    earlier: earlierReviewWord(state.reviews, head), refusal: started?.refusal ?? null, unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
-    ...(dialog === null ? {} : { dialog }),
-    ...(reviewing && reviewerRereviewed.has(key) && mayBeAnswered(reviewVerdict(state.reviews, head)) ? { rereview: true } : {}),
-    ...decisionOwed(ctx, { url, state, reviewing }),
-  };
-  pullReads.set(url, read);
+  pullReads.set(url, pullReadOf(on, { reviewing, carried, started, unposted, tookOver, unclaimed, dialog }));
   if (unclaimed !== undefined) sayClaimProblem(ctx, unclaimed);
   // Whatever this look did to the refusals, the card follows it (A11-241). Asked on every look, so a run that was not finished when its refusal came or went is brought into line once it is.
   showStartRefusals(ctx, url);
   await rerunCoveredRefusal(ctx, url, state);
   return { state, unposted };
+}
+
+/**
+ * The refusals bookkeeping a look of the head of `on` does before anything else: an equal-patch approval carried for the head stands as its verdict, and a
+ * refusal of an earlier head, or of a head whose review is posted unless the reviewer may answer it, is over (HEY-152, HEY-241).
+ */
+async function refusalsOf(on: ReviewedHead): Promise<Readonly<{ carried: boolean; posted: boolean }>> {
+  const { ctx, url, state } = on;
+  const head = state.head;
+  // An approval that stands at an equal patch of this head (a rebase onto main after the pull request below merged) is the head's verdict (A11-482): it is posted for every rule below, so no reviewer starts and none is owed a verdict.
+  const carried = await carryEqualPatchApproval(ctx, url, state, () => rememberReviewers(ctx));
+  const posted = carried || reviewPostedAt(state.reviews, head);
+  // A refusal of an earlier head is over (A11-241), and so is one of a head whose review is posted, unless the reviewer blocked it or asks a decision on it: a re-review may yet be asked for, and its refusals count.
+  const needsNoStart = posted && !mayBeAnswered(reviewVerdict(state.reviews, head));
+  if (forgetRefusalsExcept(ctx, url, needsNoStart ? null : `${url}@${head}`)) rememberReviewers(ctx);
+  return { carried, posted };
+}
+
+/**
+ * The verdict line a look of the head of `on` leaves unposted: the re-review's own verdict when `posted` says a review stands at the head (HEY-145), and the
+ * first review's, started but not yet seen to, when none is and no person's answer is waited on (HEY-82).
+ */
+async function unpostedOf(on: ReviewedHead, { posted }: Readonly<{ posted: boolean }>): Promise<string | null> {
+  const { ctx, url, state } = on;
+  if (posted) return rereviewUnpostedLine(on);
+  const key = `${url}@${state.head}`;
+  if (ctx.reviewerStarted.has(key) && !awaitsAnswer(ctx, url, key)) return unpostedVerdict(ctx, firstReviewCycle(on));
+  return null;
+}
+
+/**
+ * The green bookkeeping of a look of the head of `on`: a head `startable` says a reviewer may be started for, once its checks have settled, is noted green,
+ * and every other look forgets the head's green unless `posted` says its review is up.
+ */
+function greenSeenOf(on: ReviewedHead, { posted, startable }: Readonly<{ posted: boolean; startable: boolean }>): void {
+  const { ctx, url, state } = on;
+  const key = `${url}@${state.head}`;
+  if (startable && state.settled) noteGreen(ctx, key);
+  else forgetGreen(ctx, url, posted || !state.settled ? null : key);
+}
+
+/**
+ * The first start a look of the head of `on` makes: a reviewer for a head `startable` says no review has been seen to yet, and only while the pull request
+ * still reads open -- early when `early` says so -- and the line that a head started while its checks are still red was started.
+ */
+async function firstStartOf(on: ReviewedHead, { startable, early }: Readonly<{ startable: boolean; early?: boolean }>): Promise<StartAnswer | null> {
+  const { ctx, reviewer, url, state } = on;
+  const key = `${url}@${state.head}`;
+  if (!startable || (await ctx.codeHost.readPullState(url)) !== "OPEN") return null;
+  const first = await (early === true ? startEarlyFor : startFor)(ctx, reviewer, url, state);
+  if (first !== null && !state.settled && ctx.reviewerStarted.has(key)) log(startedOnApprovalRedWords(url, state.head));
+  return first;
+}
+
+/**
+ * The reviewer a look of the head of `on` has started by now: `first` when the look started one, and otherwise a re-review the head is owed or that the next
+ * look asks for.
+ */
+async function startedOf(on: ReviewedHead, first: StartAnswer | null): Promise<StartAnswer | null> {
+  const { ctx, reviewer, url, state } = on;
+  if (first !== null) return first;
+  // The reply to a block asks for one more look at the same head, once the first reviewer has gone.
+  return await owedRereview(on) ?? await rereviewFor(ctx, reviewer, url, state);
+}
+
+/**
+ * The dialog a reviewer is stuck on at the head of `on`, as the pool's read carries it (A11-221): a reviewer started for the head with no review posted on it
+ * yet, or one re-reviewing a head its block stands on, is helped past a dialog once, when `reviewing` says a reviewer is live for the head and `posted` says
+ * its verdict is owed.
+ */
+async function dialogOf(on: ReviewedHead, { reviewing, posted }: Readonly<{ reviewing: boolean; posted: boolean }>): Promise<string | null> {
+  const { ctx, reviewer, url, state } = on;
+  const head = state.head;
+  const key = `${url}@${head}`;
+  // A reviewer started for this head with no review posted on it yet, or one re-reviewing a head its block stands on, may be stopped on a dialog (A11-221).
+  // A reviewer started before its head's approval was carried has no review of its own posted, so it is still helped past a dialog (A11-482).
+  const mayShowDialog = ctx.reviewerStarted.has(key) && (!reviewPostedAt(state.reviews, head) || ctx.reviewerRereviewed.has(key));
+  const stuck = reviewing && mayShowDialog ? await stoppedDialog(ctx, reviewer, url, { pr: url, head }) : null;
+  return stuck === null ? null : await freshReviewerOnce(ctx, reviewer, { url, state, stuck, owed: !posted });
+}
+
+/**
+ * The pool's read of the head of `on`, as the board shows it: the head's word, verdict and refusals, the carried approval, the unposted verdict line, and
+ * what `found` carries from the look -- whether a reviewer is live, what was started, the took-over and unclaimed notes, and the dialog.
+ */
+function pullReadOf(on: ReviewedHead, found: Readonly<{ reviewing: boolean; carried: boolean; started: StartAnswer | null; unposted: string | null; tookOver: string | undefined; unclaimed: PullRead["unclaimed"]; dialog: string | null }>): PullRead {
+  const { ctx, url, state } = on;
+  const head = state.head;
+  const { reviewing, carried, started, unposted, tookOver, unclaimed, dialog } = found;
+  const key = `${url}@${head}`;
+  const rereviewed = reviewing && ctx.reviewerRereviewed.has(key) && mayBeAnswered(reviewVerdict(state.reviews, head));
+  return {
+    head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
+    earlier: earlierReviewWord(state.reviews, head), refusal: started?.refusal ?? null, unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
+    ...(dialog === null ? {} : { dialog }), ...(rereviewed ? { rereview: true } : {}), ...decisionOwed(ctx, { url, state, reviewing }),
+  };
 }
 
 /**
