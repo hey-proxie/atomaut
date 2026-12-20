@@ -807,33 +807,42 @@ async function verdictGivenUp(ctx: PoolContext, cycle: VerdictCycle): Promise<st
   const fresh = await ctx.codeHost.readReviewState(url, { fresh: true });
   if (fresh !== null && fresh.head === head && cycle.posted(fresh.reviews)) return null;
   const file = cycle.fileOf();
-  if (file === null) {
-    // Nothing to post. The reviewer is prompted once, as a reviewer that has just started is. A second look with no file means the prompt failed or wrote none (a board restart took the pane, say): one FRESH reviewer
-    // is started for the head (A11-459), and a fresh reviewer that also ends with no file ends the cycle.
-    if (repost.fresh === true) return NO_VERDICT_FILE;
-    if (repost.attempts > 0) {
-      if (repost.reason !== NO_VERDICT_FILE) return NO_VERDICT_FILE;
-      await startFreshReviewer(ctx, cycle, recordRepost);
-      return null;
-    }
-    recordRepost({ attempts: 1, reason: NO_VERDICT_FILE });
-    const prompted = await port.reprompt(ref, await cycle.brief());
-    if ("refusal" in prompted) log(`${url}: ${prompted.refusal}`);
-    return null;
-  }
-  const answer = await port.repostVerdict(ref, file);
-  if ("posted" in answer) {
-    // Counted until a review at this head is on the pull request: the next watch clears the count, and a repost is not made again meanwhile.
-    recordRepost({ attempts: repost.attempts + 1 });
-    log(`${url}: posted the verdict file ${file} for ${head.slice(0, 8)} through the verdict door`);
-    return null;
-  }
+  if (file === null) return noFileGivenUp(ctx, { cycle, ref, repost, record: recordRepost });
+  return repostedGivenUp(ctx, { cycle, ref, file, repost, record: recordRepost });
+}
+
+/**
+ * What the pool `ctx` does when a head's verdict `cycle` has no file to post: a second look with no file ends the cycle, a first look prompts the reviewer
+ * once, and a fresh reviewer ended with no file starts one more (A11-459). `ref` is the head the reviewer was for, `repost` the record of attempts so far,
+ * and `record` writes the record's next.
+ */
+async function noFileGivenUp(ctx: PoolContext, { cycle, ref, repost, record }: Readonly<{ cycle: VerdictCycle; ref: ReviewerRef; repost: Repost; record: (next: Repost) => void }>): Promise<string | null> {
+  const { url } = cycle;
+  // Nothing to post. The reviewer is prompted once, as a reviewer that has just started is. A second look with no file means the prompt failed or wrote none (a board restart took the pane, say): one FRESH reviewer
+  // is started for the head (A11-459), and a fresh reviewer that also ends with no file ends the cycle.
+  if (repost.fresh === true) return NO_VERDICT_FILE;
+  if (repost.attempts > 0) { if (repost.reason !== NO_VERDICT_FILE) return NO_VERDICT_FILE; await startFreshReviewer(ctx, cycle, record); return null; }
+  record({ attempts: 1, reason: NO_VERDICT_FILE });
+  const prompted = await cycle.port.reprompt(ref, await cycle.brief());
+  if ("refusal" in prompted) log(`${url}: ${prompted.refusal}`);
+  return null;
+}
+
+/**
+ * What the pool `ctx` does when a head's verdict `cycle` has a file `file` to repost through the verdict door: the count is kept until a review at the head
+ * is on the pull request, and a final refusal keeps the refused verdict for the planner (A11-290). `ref` is the head the reviewer was for, `repost` the
+ * record of attempts so far, and `record` writes the record's next.
+ */
+async function repostedGivenUp(ctx: PoolContext, { cycle, ref, file, repost, record }: Readonly<{ cycle: VerdictCycle; ref: ReviewerRef; file: string; repost: Repost; record: (next: Repost) => void }>): Promise<string | null> {
+  const { url, state } = cycle;
+  const head = state.head;
+  const key = `${url}@${head}`;
+  const answer = await cycle.port.repostVerdict(ref, file);
+  // Counted until a review at this head is on the pull request: the next watch clears the count, and a repost is not made again meanwhile.
+  if ("posted" in answer) { record({ attempts: repost.attempts + 1 }); log(`${url}: posted the verdict file ${file} for ${head.slice(0, 8)} through the verdict door`); return null; }
   const attempts = answer.final ? MAX_REPOST_ATTEMPTS : repost.attempts + 1;
-  recordRepost({ attempts, reason: answer.refusal });
-  if (attempts >= MAX_REPOST_ATTEMPTS) {
-    const written = attempt(() => readFileSync(file, "utf8"));
-    if (written.ok) keepRefusedAsk(ctx, key, written.value);
-  }
+  record({ attempts, reason: answer.refusal });
+  if (attempts >= MAX_REPOST_ATTEMPTS) { const written = attempt(() => readFileSync(file, "utf8")); if (written.ok) keepRefusedAsk(ctx, key, written.value); }
   log(`${url}: the verdict at ${head.slice(0, 8)} is not posted (${answer.final ? "not retried" : `attempt ${attempts} of ${MAX_REPOST_ATTEMPTS}`}): ${answer.refusal}`);
   return attempts >= MAX_REPOST_ATTEMPTS ? answer.refusal : null;
 }
