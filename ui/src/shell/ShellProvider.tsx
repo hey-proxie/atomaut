@@ -17,7 +17,7 @@ import {
   type GoalEntry,
 } from "./shell-model.ts";
 import { useReachability } from "./use-reachability.ts";
-import { useScopeReads } from "./use-scope-reads.ts";
+import { useScopeReads, type ScopeReads } from "./use-scope-reads.ts";
 import { NO_UPDATE, type UpdateView } from "../updating/update-model.ts";
 import { useUpdate } from "../updating/use-update.ts";
 import { browserStorage, CONNECTION_MEMORY, PROJECT_MEMORY, recalled, remembered } from "./storage.ts";
@@ -170,19 +170,14 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
   // A11-378: an instance that reads a project at a time offers the tracker's projects, and opens on the one this browser picked last, else on the person's own tickets.
   const projectsOn = config.data?.projects === true;
   const reads = useScopeReads(client, { listed: fresh(ticketsRead), onDemand: fresh(config) && config.data?.scopes === true, projects: fresh(config) && projectsOn });
-  const picked = projectsOn ? pickedProject(reads.projectNames, rememberedProject) : null;
-  const inAProject = picked !== null && picked !== MY_TICKETS;
   const [scopeChoice, setScopeChoice] = useState<string | null>(null);
-  // A project's list starts on Anyone, so it holds the project's tickets whoever has them; My tickets is the person's own.
-  const scope = scopeOf(config.data, scopeChoice ?? (inAProject ? ANYONE : null));
+  const { picked, inAProject, scope, refusalSentence } = picksOf({ projectsOn, projectNames: reads.projectNames, rememberedProject, configData: config.data, scopeChoice, refusal: reads.refusal });
   const { readProject } = reads;
   useEffect(() => {
-    if (inAProject) readProject(picked);
+    if (inAProject && picked !== null) readProject(picked);
   }, [inAProject, picked, readProject]);
-  const refused = reads.refusal !== null && (reads.refusal.scope === scope || (inAProject && reads.refusal.scope === projectRead(picked)));
-
   const tickets = {
-    ...ticketsView(ticketsRead, config, { scope, extra: reads.extra, reading: reads.reading, refusal: refused ? reads.refusal?.sentence ?? null : null }),
+    ...ticketsView(ticketsRead, config, { scope, extra: reads.extra, reading: reads.reading, refusal: refusalSentence }),
     refresh: () => {
       ticketsRead.refresh();
       config.refresh();
@@ -195,12 +190,7 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
     queue.refresh();
     for (const read of [config, ticketsRead]) if (!isLive(read.state)) read.refresh();
   };
-  const allTickets = mergedTickets(ticketsRead.data ?? [], reads.extra);
-  const counted = projectCounts(tickets.data ?? []);
-  const projects = picked === null ? counted : pickerEntries(reads.projectNames ?? [], tickets.data ?? [], ticketsInScope(ticketsRead.data ?? [], config.data, YOU).length, reads.read);
-  const project = picked ?? chosenProject(counted, rememberedProject);
-  const projectTickets = ofPicked(tickets.data ?? [], project);
-  const goals = goalEntries(projectTickets);
+  const { allTickets, projects, project, projectTickets, goals } = derivedOf({ ticketsData: tickets.data, ticketsReadData: ticketsRead.data, extra: reads.extra, configData: config.data, picked, projectNames: reads.projectNames, read: reads.read, rememberedProject });
   // The requests of an instance that writes tickets are polled for as long as the shell is, so the bell on every page has them; an instance that writes none is not asked.
   const writers = useWriterRuns({ client, connection, tickets, enabled: config.data?.writer === true });
   const value: ShellValue = {
@@ -221,6 +211,24 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
     goals, goal: goalShown(goals, goalChoice), chooseGoal: setGoalChoice, projectTickets, writers,
   };
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
+}
+
+function picksOf({ projectsOn, projectNames, rememberedProject, configData, scopeChoice, refusal }: Readonly<{ projectsOn: boolean; projectNames: readonly string[] | null; rememberedProject: string | null; configData: ConfigView | null; scopeChoice: string | null; refusal: ScopeReads["refusal"]; }>) {
+  const picked = projectsOn ? pickedProject(projectNames, rememberedProject) : null;
+  const inAProject = picked !== null && picked !== MY_TICKETS;
+  // A project's list starts on Anyone, so it holds the project's tickets whoever has them; My tickets is the person's own.
+  const scope = scopeOf(configData, scopeChoice ?? (inAProject ? ANYONE : null));
+  const refused = refusal !== null && (refusal.scope === scope || (inAProject && refusal.scope === projectRead(picked)));
+  return { picked, inAProject, scope, refusalSentence: refused ? refusal?.sentence ?? null : null };
+}
+
+function derivedOf({ ticketsData, ticketsReadData, extra, configData, picked, projectNames, read, rememberedProject }: Readonly<{ ticketsData: TicketView[] | null; ticketsReadData: TicketView[] | null; extra: readonly TicketView[]; configData: ConfigView | null; picked: string | null; projectNames: readonly string[] | null; read: ReadonlySet<string>; rememberedProject: string | null; }>) {
+  const allTickets = mergedTickets(ticketsReadData ?? [], extra);
+  const counted = projectCounts(ticketsData ?? []);
+  const projects = picked === null ? counted : pickerEntries(projectNames ?? [], ticketsData ?? [], ticketsInScope(ticketsReadData ?? [], configData, YOU).length, read);
+  const project = picked ?? chosenProject(counted, rememberedProject);
+  const projectTickets = ofPicked(ticketsData ?? [], project);
+  return { allTickets, projects, project, projectTickets, goals: goalEntries(projectTickets) };
 }
 
 /**
