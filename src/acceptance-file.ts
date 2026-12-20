@@ -31,29 +31,29 @@ export const ACCEPTANCE_DIR = ACCEPTANCE_SCAFFOLD;
 export const SOURCE_LABEL = "ACCEPTANCE-SOURCE";
 
 /**
+ * The file a branch's NEXT pull request adds when the branch's own file is already on the base: a ticket with numbered steps reuses one branch,
+ * so from step 2 on `acceptanceFileForBranch(branch)` is on the default branch and a run can only modify it, which is not an addition. It is the
+ * branch's own file when `onBase` does not hold it, else the first of `<stem>-2.md`, `<stem>-3.md`, ... that `onBase` does not hold. The base
+ * decides, never a step number: `pr-open` does not reliably know it, and whether a name is free is a fact of the base's tree.
+ * @param branch the branch whose pull request adds the file
+ * @param onBase the acceptance files the base already holds
+ */
+export function freeAcceptanceFile(branch: string, onBase: ReadonlySet<string>): string {
+  const own = acceptanceFileForBranch(branch);
+  if (!onBase.has(own)) return own;
+  const stem = own.slice(0, -".md".length);
+  let suffix = 2;
+  while (onBase.has(`${stem}-${suffix}.md`)) suffix += 1;
+  return `${stem}-${suffix}.md`;
+}
+
+/**
  * The file a branch's pull request adds: each `/` becomes `~`, so `agent/foo-4415` is `.acceptance/agent~foo-4415.md`. INJECTIVE because
  * `~` cannot appear in a git ref name (`git check-ref-format`), so two branches never share a file.
  * @param {string} branch
  */
 export function acceptanceFileForBranch(branch: string): string {
   return `${ACCEPTANCE_DIR}${branch.replaceAll("/", "~")}.md`;
-}
-
-/**
- * The file a branch's NEXT pull request adds when the branch's own file is already on the base: a ticket with numbered steps reuses one branch,
- * so from step 2 on `acceptanceFileForBranch(branch)` is on the default branch and a run can only modify it, which is not an addition. It is the
- * branch's own file when `onBase` does not hold it, else the first of `<stem>-2.md`, `<stem>-3.md`, ... that `onBase` does not hold. The base
- * decides, never a step number: `pr-open` does not reliably know it, and whether a name is free is a fact of the base's tree.
- * @param {string} branch
- * @param {ReadonlySet<string>} onBase the acceptance files the base already holds
- */
-export function freeAcceptanceFile(branch: string, onBase: ReadonlySet<string>): string {
-  const own = acceptanceFileForBranch(branch);
-  if (!onBase.has(own)) return own;
-  const stem = own.slice(0, -".md".length);
-  let n = 2;
-  while (onBase.has(`${stem}-${n}.md`)) n += 1;
-  return `${stem}-${n}.md`;
 }
 
 /**

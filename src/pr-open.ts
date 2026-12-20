@@ -1588,7 +1588,8 @@ function acceptanceFileStep(body: string, rest: string[], { git, write, err }: {
  * The acceptance files the base already holds, read once from its tree. A capture under `.acceptance/captures/` is not one (`isAcceptanceFile`).
  * AN UNREADABLE BASE IS EMPTY, not a refusal: a git hiccup is not the author's to fix (the rule `localDiffReading` follows), and the step then
  * names the branch's own file as it always did.
- * @param {string} base @param {(args: string[]) => string} git @returns {Set<string>}
+ * @param base the ref the pull request's diff is taken against
+ * @param git the seam that runs one git command
  */
 function acceptanceFilesOnBase(base: string, git: (args: string[]) => string): Set<string> {
   try {
