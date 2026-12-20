@@ -100,3 +100,8 @@ testEach("HEY-217: a repository an item is about is a moved one by the hold's co
 test("HEY-217: a queue with no holds holds no repository because it moved", () => {
   assert.equal(movedRepoOfRepository({}, MOVED_TO), undefined);
 });
+
+test("HEY-217: a move record that holds a mixed-case name still leads to the moved repository", () => {
+  const queue = { repoHolds: { "agent-org": TRANSFER }, repoMoves: { "z/y": "A11ign/Agent-Org" } };
+  assert.equal(movedRepoOfRepository(queue, "z/y")?.repo, "agent-org");
+});

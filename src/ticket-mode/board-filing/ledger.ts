@@ -156,7 +156,7 @@ export const isQuiet = (ledger: FilingLedger, id: string, now: number): boolean 
 export const quietedUntil = (ledger: FilingLedger, id: string, until: number): FilingLedger => ({ ...ledger, quiet: { ...ledger.quiet, [id]: until } });
 
 /**
- * `ledger` with the finding `id` sent and unanswered, told in `words`. PURE.
+ * `ledger` with the finding or detector item `id` sent and unanswered, told in `words`. PURE.
  * @param ledger the ledger as the pass holds it
  * @param id the finding's id
  * @param words what was said of the send

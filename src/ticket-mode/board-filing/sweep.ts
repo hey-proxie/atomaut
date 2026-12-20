@@ -206,7 +206,7 @@ class FilingPass {
 
   /** Send the due item `candidate` to the board that owns its repository, or hold it, when this board holds that repository because it moved (HEY-217): true when it did. */
   private sendIfMoved(candidate: Candidate): Promise<boolean> {
-    return fileMovedItem(this.movedPass(), this.ctx.store.get(), { id: candidate.id, runKey: null, title: titleOf(candidate), filing: filingOfCandidate(candidate), item: candidate, unconfirmed: this.ledger.unconfirmed?.[candidate.id] });
+    return fileMovedItem(this.movedPass(), this.ctx.store.get(), { id: candidate.id, runKey: null, title: titleOf(candidate), filing: this.withAlso(candidate.id, filingOfCandidate(candidate)), item: candidate, unconfirmed: this.ledger.unconfirmed?.[candidate.id] });
   }
 
   /**

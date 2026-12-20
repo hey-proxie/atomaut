@@ -334,3 +334,14 @@ test("HEY-217: a push hold on the repository does not stop the hand-off", async 
   await sync(ctx);
   assert.deepEqual([scene.filed.length, scene.queued.length], [1, 1]);
 });
+
+test("HEY-217: a hand-off already begun for a pull request carries on when its repository becomes held for a transfer", async () => {
+  const scene = world({ queue: "A11-9 is taken" });
+  const { ctx, stateDir } = boardOf(scene);
+  await sync(ctx);
+  const attempts = scene.queued.length;
+  scene.queue = null;
+  scene.holds = { a11ign: { kind: "transfer", reason: "moved", since: NOW, configured: REPOSITORY, movedTo: "hey-proxie/atomaut" } };
+  await sync(boardOf(scene, stateDir).ctx);
+  assert.deepEqual([scene.queued.length, scene.entries.length], [attempts + 1, 1]);
+});

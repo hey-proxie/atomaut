@@ -74,7 +74,7 @@ export const movedRepoOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): Move
  * @param repository the repository an item is about, as `owner/name`
  */
 export function movedRepoOfRepository(queue: Pick<Queue, "repoHolds" | "repoMoves">, repository: string): MovedRepo | undefined {
-  const names = [repository.toLowerCase(), currentSlug(queue.repoMoves, repository)];
+  const names = [repository.toLowerCase(), currentSlug(queue.repoMoves, repository).toLowerCase()];
   return Object.keys(queue.repoHolds ?? {}).map((repo) => movedRepoNamed(queue, repo)).find((moved) => moved !== undefined && names.some((name) => isNamedBy(moved, name)));
 }
 

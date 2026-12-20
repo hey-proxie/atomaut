@@ -89,10 +89,11 @@ export class HandOffs {
     return found === null ? "none" : this.dueCase(read, found);
   }
 
-  /** Whether the pull request at `url` is in a repository the board holds because it moved (HEY-217): it is not handed off here, since a ticket filed and queued on this board would be on the wrong one, and its `ticketless-pull` item is sent to the board that owns it. */
+  /** Whether the pull request at `url` is in a repository the board holds because it moved (HEY-217): it is not handed off here unless a hand-off of it has begun, which carries on, since a ticket filed and queued on this board would be on the wrong one, and its `ticketless-pull` item is sent to the board that owns it. */
   private isOfMovedRepository(url: string): boolean {
     const repository = repositorySlugOf(url);
-    return repository !== null && movedRepoOfRepository(this.ctx.store.get(), repository) !== undefined;
+    const begun = Object.keys(this.ledger).some((id) => id.startsWith(`${url}@`));
+    return !begun && repository !== null && movedRepoOfRepository(this.ctx.store.get(), repository) !== undefined;
   }
 
   /** Note the case `found` of the pull request `read`, and settle it when it is due. */
