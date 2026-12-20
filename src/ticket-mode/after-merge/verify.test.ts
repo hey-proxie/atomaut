@@ -20,7 +20,7 @@ test("A11-302: a verifier run's outcome is passed, failed or superseded with one
   assert.deepEqual(verifyOutcomeOf({ kind: "passed", evidence: "  the doctor shows 0.5.0  " }), { kind: "passed", evidence: "the doctor shows 0.5.0" });
   assert.deepEqual(verifyOutcomeOf({ kind: "failed", evidence: "still 0.4.1" }), { kind: "failed", evidence: "still 0.4.1" });
   assert.deepEqual(verifyOutcomeOf({ kind: "superseded", evidence: "that machine is retired" }), { kind: "superseded", evidence: "that machine is retired" });
-  assert.match(String(verifyOutcomeOf({ kind: "created" })), /ends on "passed", "failed", "superseded" or "cannot-run-here", not "created"/);
+  assert.match(String(verifyOutcomeOf({ kind: "created" })), /ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not "created"/);
   assert.match(String(verifyOutcomeOf({ kind: "passed" })), /gives no evidence/);
   assert.match(String(verifyOutcomeOf({ kind: "passed", evidence: "one\ntwo" })), /evidence must be one line/);
   assert.match(String(verifyOutcomeOf({ kind: "passed", evidence: "x".repeat(301) })), /at most 300 characters/);
@@ -166,4 +166,16 @@ test("A11-302: the 33 session checks of the board's list are each given a runner
   assert.equal(auditChecks(after, NOW + 4 * DAY).stale.length, 12, "four days on, the 12 agent checks nobody has settled are counted, as the pool bar counts them; the 14 board checks are inside their week");
   assert.equal(auditChecks(after, NOW + 8 * DAY).stale.length, 26, "and once the board's week is out, those it did not settle are counted too");
   assert.equal(closeCheck(after, "A11-233#1", { result: "passed", evidence: "the person chose", by: "person" }, NOW).ok, true);
+});
+
+test("HEY-220: a verifier run may end read-again, naming the ISO time to read the check again, and the brief says never to pass on part of the data", () => {
+  assert.deepEqual(verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27T00:00:00Z", evidence: " the log covers 3 of 7 days " }), { kind: "read-again", readAgainAt: Date.parse("2026-12-27T00:00:00Z"), evidence: "the log covers 3 of 7 days" });
+  assert.match(String(verifyOutcomeOf({ kind: "read-again", evidence: "3 of 7 days" })), /names no `readAgainAt`/);
+  assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: "next week", evidence: "3 of 7 days" })), /names no `readAgainAt`/);
+  for (const loose of ["12/27/2026", "Dec 27, 2026", "2026-12-27 00:00:00", "2026-13-45", "1800000000000"]) assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: loose, evidence: "3 of 7 days" })), /names no `readAgainAt`/, loose);
+  assert.equal((verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27", evidence: "3 of 7 days" }) as { readAgainAt: number }).readAgainAt, Date.parse("2026-12-27"));
+  assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: 1_800_000_000_000, evidence: "3 of 7 days" })), /names no `readAgainAt`/);
+  assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27T00:00:00Z" })), /gives no evidence/);
+  const brief = verifierBriefSections(check("A11-314#1", { runner: "agent" }), "/d");
+  assert.ok(brief.includes("Then end on one of five outcomes") && brief.includes('"readAgainAt": "2026-12-27T00:00:00Z"') && brief.includes("Never `passed` on part of the data"), "the brief offers the outcome with its shape");
 });

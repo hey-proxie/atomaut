@@ -13,6 +13,7 @@ import { withoutKeys } from "../lib/without-keys.ts";
 import { applyMigration, giveToAgent, isCheckRun, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, migrationBriefSections, migrationRequest, MIGRATION_BATCH, unmigratedChecks, verifierBriefSections, verifierRequest, VERIFIER_EFFORT, VERIFIER_MODEL, type MigrationEntry, type VerifyOutcome } from "./after-merge/verify.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "./after-merge/store.ts";
 import { capabilityRequest, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked } from "./after-merge/capability.ts";
+import { readAgain } from "./after-merge/read-again.ts";
 import { awaitsWindow, reopenClosedTooSoon, scheduleWindows } from "./after-merge/window.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -39,7 +40,7 @@ export function checkRunBrief(ctx: PoolContext, run: WriterRun, dir: string): st
 }
 
 /**
- * A check run's outcome, read once its agent is idle (A11-302). A verifier run's `passed`, `failed` or `superseded` closes its check, and its `cannot-run-here` parks it (A11-361); a migration pass's answers rewrite the checks it was given (`applyMigration`). An outcome the contract
+ * A check run's outcome, read once its agent is idle (A11-302). A verifier run's `passed`, `failed` or `superseded` closes its check, and its `cannot-run-here` parks it (A11-361) and its `read-again` sets a new `dueAt` (HEY-220); a migration pass's answers rewrite the checks it was given (`applyMigration`). An outcome the contract
  * refuses, or a run that could not decide (`needs-human`), ends the run failed with that reason: the sweep then tries the check again, or settles it without the run.
  */
 export async function finishCheckRun(ctx: PoolContext, run: WriterRun, text: string): Promise<void> {
@@ -74,10 +75,14 @@ function closeCheckRun(ctx: PoolContext, run: WriterRun): void {
   forgetRun(ctx, name);
 }
 
-/** Close a check a verifier run decided, through the route a person's close uses. A refusal (the check was closed meanwhile) is logged and changes nothing. A `cannot-run-here` closes nothing: the check is parked on what it needs (A11-361). */
+/** Close a check a verifier run decided, through the route a person's close uses. A refusal (the check was closed meanwhile) is logged and changes nothing. A `cannot-run-here` closes nothing: the check is parked on what it needs (A11-361). A `read-again` closes nothing either: the check is due again later (HEY-220). */
 function closeVerified(ctx: PoolContext, id: string, verdict: VerifyOutcome): void {
   if (verdict.kind === "cannot-run-here") {
     changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => parkCheck(file, id, verdict.needs, verdict.evidence));
+    return;
+  }
+  if (verdict.kind === "read-again") {
+    changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => readAgain(file, { id, ...verdict }, ctx.now()));
     return;
   }
   const [status, body] = afterMergeRoute({ stateDir: ctx.settings.stateDir, now: ctx.now }, "POST", `/api/after-merge/${id.replace("#", "/")}`, { result: verdict.kind, evidence: verdict.evidence, by: "agent" }) ?? [500, "no route"];

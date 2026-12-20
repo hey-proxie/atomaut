@@ -52,8 +52,10 @@ export type CheckRecord = Readonly<{
   verifier?: Readonly<{ run: string | null; tries: number }>;
   /** How long after its release the check may first be run (A11-361), in milliseconds: the plan's `Window:` for an `agent` check. Absent when the plan gave none, and the line's own words are read instead (`window.ts`). */
   windowMs?: number;
-  /** When the check is due (A11-361): its delay after the change was first read as installed. Until then it is shown as due and given to no verifier run. Absent while the change is not installed, or when the check has no delay. */
+  /** When the check is due (A11-361): its delay after the change was first read as installed. Until then it is shown as due and given to no verifier run. Absent while the change is not installed, or when the check has no delay. Also set when a verifier run said to read the check again (HEY-220). */
   dueAt?: number;
+  /** How many times a verifier run said to read the check again, and why the last did (HEY-220). Absent until one does. */
+  readAgain?: Readonly<{ times: number; why: string }>;
   /** What a verifier run said this host lacks (A11-361): the capability, in the run's words, a check that cannot run here parks on. It stays open, fails nothing and files no ticket of its own: one ticket is filed for each capability (`request`, the writer run, or null for none), and a runner that has it takes the check (`routedTo`). */
   needs?: Readonly<{ capability: string; why: string; request?: string | null; routedTo?: string }>;
   /** How many migration passes (A11-302) have been queued for a check still on the retired runner: after two, the board gives it to an agent. */

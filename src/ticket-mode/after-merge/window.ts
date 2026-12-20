@@ -37,8 +37,8 @@ export function delayInLine(line: string): number | null {
   return ms > 0 && ms <= WINDOW_MAX_MS ? ms : null;
 }
 
-/** Whether an open check is held back by its delay at `now`: it has one, and its window has not ended (or has not begun, because the change is not installed yet). PURE. */
-export const awaitsWindow = (check: CheckRecord, now: number): boolean => delayOf(check) !== null && (check.dueAt === undefined || now < check.dueAt);
+/** Whether an open check is held back at `now`: its `dueAt` has not come (a window, or a verifier run's read-again, HEY-220), or it has a delay and no `dueAt` yet (the change is not installed). PURE. */
+export const awaitsWindow = (check: CheckRecord, now: number): boolean => check.dueAt === undefined ? delayOf(check) !== null : now < check.dueAt;
 
 /** Whether an open `agent` check is one the board schedules: it has a delay and no due time yet. */
 const toSchedule = (check: CheckRecord): boolean => check.state === "open" && check.runner === "agent" && check.dueAt === undefined && delayOf(check) !== null;
@@ -54,12 +54,12 @@ export function scheduleWindows(file: ChecksFile, installed: (check: CheckRecord
 const NOT_YET = /re-?run on or after|(?:window|week|days?)[^.]{0,40}\b(?:has|have|had) not (?:yet )?(?:elapsed|ended|passed|closed)|not (?:yet )?(?:elapsed|ended)\b|cannot be observed yet|too early/i;
 
 /**
- * Whether a check was closed failed by the board or a verifier run before its delay could have passed: it is an `agent` check (one the board watched has no delay of its own, `delayOf`), its evidence says its window had not ended, and it closed less than its delay after
+ * Whether a check was closed failed by the board or a verifier run before its delay could have passed: it is an `agent` check (one the board watched has no delay of its own, `delayOf`), its evidence says its window had not ended, it was never read again (the board closed one that was, HEY-220, on purpose), and it closed less than its delay after
  * its run merged, and a release is never earlier than the merge.
  */
 const closedTooSoon = (check: CheckRecord): boolean => {
   const delay = delayOf(check);
-  return check.state === "failed" && NOT_YET.test(check.result ?? "") && (check.closedBy === "board" || check.closedBy === "agent") && delay !== null && check.closedAt !== undefined && check.closedAt < check.listedAt + delay;
+  return check.state === "failed" && check.readAgain === undefined && NOT_YET.test(check.result ?? "") && (check.closedBy === "board" || check.closedBy === "agent") && delay !== null && check.closedAt !== undefined && check.closedAt < check.listedAt + delay;
 };
 
 /**

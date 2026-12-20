@@ -12,6 +12,7 @@ import { plannedFrom, PLANNED_EVIDENCE_CHARS } from "./plan-section.ts";
 import { ESCALATION_IDS } from "../escalation.ts";
 import { OBSERVE_FORMS } from "./observe.ts";
 import { capabilityOf, CAPABILITY_CHARS } from "./capability.ts";
+import { MAX_READS_AGAIN } from "./read-again.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** The model and effort a verifier run, and the migration pass, run on: a short, bounded job. */
@@ -41,13 +42,13 @@ export const isCheckRun = (mode: string): boolean => CHECK_RUN_MODES.includes(mo
 
 /**
  * What a verifier run ends on: it saw the line hold, saw it not hold, found it no longer applies, or found this host lacks something the check needs (A11-361, `cannot-run-here`, naming the capability in `needs`). The last is
- * a routing problem: it closes nothing, fails nothing and files no ticket of its own.
+ * a routing problem: it closes nothing, fails nothing and files no ticket of its own. A `read-again` (HEY-220) says the data does not cover enough yet: it closes nothing either, and names when to look again (`readAgainAt`, in milliseconds).
  */
-export type VerifyOutcome = Readonly<{ kind: "passed" | "failed" | "superseded"; evidence: string } | { kind: "cannot-run-here"; needs: string; evidence: string }>;
+export type VerifyOutcome = Readonly<{ kind: "passed" | "failed" | "superseded"; evidence: string } | { kind: "cannot-run-here"; needs: string; evidence: string } | { kind: "read-again"; readAgainAt: number; evidence: string }>;
 
-const VERIFY_KINDS: readonly unknown[] = ["passed", "failed", "superseded", "cannot-run-here"] satisfies readonly VerifyOutcome["kind"][];
+const VERIFY_KINDS: readonly unknown[] = ["passed", "failed", "superseded", "cannot-run-here", "read-again"] satisfies readonly VerifyOutcome["kind"][];
 
-/** Whether a verifier run's outcome kind is one of the four it may end on. */
+/** Whether a verifier run's outcome kind is one of the five it may end on. */
 const isVerifyKind = (kind: unknown): kind is VerifyOutcome["kind"] => VERIFY_KINDS.includes(kind);
 
 /** The request a verifier run is queued with: the check's id and line, which is all a person sees of it. PURE. */
@@ -56,13 +57,23 @@ export const verifierRequest = (check: Pick<CheckRecord, "id" | "line">): string
 /** A verifier run's outcome read from its parsed file: its kind and one line of evidence (or the reason, for superseded), or why it is not one. PURE. */
 export function verifyOutcomeOf(outcome: Readonly<Record<string, unknown>>): VerifyOutcome | string {
   const { kind, evidence } = outcome;
-  if (!isVerifyKind(kind)) return `a verifier run ends on "passed", "failed", "superseded" or "cannot-run-here", not ${JSON.stringify(kind)}`;
+  if (!isVerifyKind(kind)) return `a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not ${JSON.stringify(kind)}`;
   if (typeof evidence !== "string") return `its ${kind} outcome gives no evidence: one line saying what was seen, why the check is superseded, or what this host lacks`;
   const refusal = evidenceRefusal(evidence);
   if (refusal !== null) return `its evidence is refused: ${refusal}`;
+  if (kind === "read-again") return readAgainOutcome(outcome.readAgainAt, evidence.trim());
   if (kind !== "cannot-run-here") return { kind, evidence: evidence.trim() };
   const needs = capabilityOf(outcome.needs);
   return needs === null ? `its cannot-run-here outcome names no \`needs\`: the one thing this host lacks, in lower case words joined by hyphens (at most ${CAPABILITY_CHARS} characters), such as "chairman-mac" or "board-key"` : { kind, needs, evidence: evidence.trim() };
+}
+
+/** An ISO 8601 date or date and time (`2026-12-27`, `2026-12-27T00:00:00Z`, `2026-12-27T00:00+01:00`): what `Date.parse` alone would also stretch to "12/27/2026" or "Dec 27". */
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** A `read-again` outcome: when to read the check again, as the ISO time `at` the run wrote, with its `evidence`, or why it is not one. PURE. */
+function readAgainOutcome(at: unknown, evidence: string): VerifyOutcome | string {
+  const readAgainAt = typeof at === "string" && ISO_TIME.test(at.trim()) ? Date.parse(at.trim()) : Number.NaN;
+  return Number.isFinite(readAgainAt) ? { kind: "read-again", readAgainAt, evidence } : "its read-again outcome names no `readAgainAt`: the ISO time to read the check again, such as \"2026-12-27T00:00:00Z\"";
 }
 
 /** The check a verifier run is for, as its brief quotes it: the ticket, the line, the plan's `Evidence:` and when the check was listed. PURE. */
@@ -95,11 +106,12 @@ To see which UI the board serves at \`/\`, run \`atomaut ticket:ui-served\` (add
 
 To see what a page left open on the board showed through an update, run \`atomaut ticket:page-reports\` (add \`--json\` for the fields). It is read-only and needs no board key. It prints, for the update to the version this host runs, each page that reported: its name, the versions, and when it showed Updating, Slow and Back. A page reports only once it is Back, so a page closed while Updating is not in it, and a page that says \`Back only\` did not show Updating. If it says no page reported the update, the check is not verified: end on \`cannot-run-here\` with \`needs: "open-board-page"\`, never \`passed\`.
 
-Then end on one of four outcomes:
+Then end on one of five outcomes:
 
 - \`passed\`: you saw what the line says is true. The evidence is one line of at most 300 characters saying what you saw and where.
 - \`failed\`: you looked, and the line does not hold. The evidence is one line saying what you saw instead. Only a check you really ran can fail.
-- \`cannot-run-here\`: the check needs something this machine does not have (the chairman's Mac, a publishing machine, the board key, ...). Name it in \`needs\`: one thing, in lower case words joined by hyphens. The board routes the check to a runner that has it, or files one ticket for that missing thing; this is not a failure and files no ticket for this check.
+- \`cannot-run-here\`: the check needs something this machine does not have (the chairman's Mac, a publishing machine, the board key, ...). Name it in \`needs\`: one thing, in lower case words joined by hyphens. The board routes the check to a runner that has it, or files one ticket for that missing thing; this is not a failure and files no ticket for this check. It is not for data that is only too young: that is \`read-again\`.
+- \`read-again\`: the line can only be answered over more data than there is yet (it asks for 7 days and the log covers 3). Give \`readAgainAt\`, the ISO time by which there will be enough, and the evidence: what you saw and how much it covers. Never \`passed\` on part of the data. The board reads it again then, at least an hour and at most 7 days on, and after ${MAX_READS_AGAIN} reads again closes the check failed.
 - \`superseded\`: the check no longer applies (a machine is retired or frozen, the thing it checks was replaced). The evidence is the reason, in one line.
 
 ## The outcome file
@@ -111,6 +123,7 @@ Write \`${dir}/outcome.json\` as the last thing you do, with exactly one of:
 { "kind": "failed", "evidence": "the doctor on the second host still reports 0.4.1, not the newest release" }
 { "kind": "superseded", "evidence": "that machine is no longer in use, so its onboarding is not run" }
 { "kind": "cannot-run-here", "needs": "chairman-mac", "evidence": "the check opens the app on the chairman's Mac, and this host has no Mac" }
+{ "kind": "read-again", "readAgainAt": "2026-12-27T00:00:00Z", "evidence": "the run log covers 3 of the 7 days the line asks for (from 2026-12-17)" }
 \`\`\`
 
 The evidence is one line, with no line break.`;

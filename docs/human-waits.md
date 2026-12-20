@@ -104,6 +104,7 @@ Each Needs-you card for a `needs-human`, a `handedBack`, a `mergeNote`, a `revie
 | `after-merge/dispatch.ts:15`, `after-merge/board-view.ts:165-171` | An open check with runner `person` | its own `escalation` field, one of the seven (`after-merge/plan-section.ts:148-150` refuses a `person` check with none) | `markOverdue` flags it after 7 days | on the list |
 | `after-merge/checks.ts:258-261`, `after-merge/verify.ts:159` | A legacy `session` or unlisted `person` check | none | migrated once by a planner pass; the rest go to an agent | none |
 | `after-merge/capability.ts:86`, `verify.ts:93` | A verifier ended `cannot-run-here` | none | parked; one ticket per missing capability | none |
+| `after-merge/read-again.ts` | A verifier ended `read-again` | none | held until `dueAt`; failed after 3 | none |
 | `after-merge/dispatch.ts` (`handOverdueToAgent`) | A `board` check unseen for 7 days | none | handed to an agent | none |
 | `session-asks.ts:36`, `session-answers.ts:91`, `:114`, `wait-on/wait-read.ts:167`, `mcp/needs-attention.ts:37-126` | A worker declared a `session` wait; `needs-attention` lists Needs you, crashed, not-merging, not-starting, conflicts and red checks | none | woken at `until`, declares again | the waitingOn-a-session ticket filed with this one |
 
