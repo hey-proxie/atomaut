@@ -99,14 +99,19 @@ export async function proxy(connections: Connections, name: string, request: For
   // A remote instance's files are edited on that machine, so nothing this page forwards changes them there.
   if (SETTINGS_EDITS.has(pathname) && connection.kind !== "local") return [403, { error: `${name}'s settings are not changed from here: its files are edited on that machine, and this connection is ${how}` }];
   // A page of a scope read on demand (`?assignee=&after=`) is a cursor, not a state to come back to: only a read with no query is kept.
-  const remembers = lastKnown !== undefined && connection.kind === "ssh" && request.method === "GET" && !request.path.includes("?") && !NEVER_KEPT.has(pathname) && !RUN_READ.test(pathname);
+  const remembersOf = (): boolean => lastKnown !== undefined && connection.kind === "ssh" && request.method === "GET" && !request.path.includes("?") && !NEVER_KEPT.has(pathname) && !RUN_READ.test(pathname);
+  const remembers = remembersOf();
   const identity = connection.kind === "ssh" ? connection.ssh : "";
   /** The 502 for a connection that cannot be reached: its sentence, and the last good answer to this path when one was kept. */
   const cannotReach = (error: string): [number, unknown] => {
-    const kept = remembers ? lastKnown.recall(name, identity, request.path) : undefined;
+    const kept = remembers ? lastKnown?.recall(name, identity, request.path) : undefined;
     return [502, kept === undefined ? { error } : { error, lastKnown: kept }];
   };
   const unreachable = (err: unknown) => cannotReach(`cannot reach ${name} ${how}: ${err instanceof Unreachable ? err.message : redact(String(err))}`);
+  const sendFailure = (err: unknown): [number, unknown] => {
+    if (err instanceof Unreachable) return unreachable(err);
+    return cannotReach(`cannot reach ${name}'s instance ${how}: ${redact(String((err as Error)?.message ?? err))}. Is atomaut ticket:serve running there?`);
+  };
   let reached: Target;
   try {
     reached = await connections.reach(name);
@@ -118,8 +123,7 @@ export async function proxy(connections: Connections, name: string, request: For
   try {
     ({ answer, target } = await sendOn(connections, name, reached, request, forward));
   } catch (err) {
-    if (err instanceof Unreachable) return unreachable(err);
-    return cannotReach(`cannot reach ${name}'s instance ${how}: ${redact(String((err as Error)?.message ?? err))}. Is atomaut ticket:serve running there?`);
+    return sendFailure(err);
   }
   connections.answered(name, target);
   if (answer.status === 401) {
@@ -132,12 +136,14 @@ export async function proxy(connections: Connections, name: string, request: For
   } catch {
     return [502, { error: `${name}'s instance answered with something that is not JSON` }];
   }
-  const isConfigAnswer = pathname === "/api/config" && answer.status === 200 && value !== null && typeof value === "object";
-  if (isConfigAnswer) {
+  const withTerminal = (): unknown => {
+    const isConfigAnswer = pathname === "/api/config" && answer.status === 200 && value !== null && typeof value === "object";
+    if (!isConfigAnswer) return value;
     const config = value as Record<string, unknown>;
-    value = { ...config, terminal: target.terminal(typeof config.terminal === "string" ? config.terminal : null) };
-  }
-  if (remembers && answer.status === 200) lastKnown.remember(name, identity, request.path, value);
+    return { ...config, terminal: target.terminal(typeof config.terminal === "string" ? config.terminal : null) };
+  };
+  value = withTerminal();
+  if (remembers && answer.status === 200) lastKnown?.remember(name, identity, request.path, value);
   return [answer.status, value];
 }
 
