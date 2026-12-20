@@ -563,19 +563,30 @@ function deferralIngestLines(report: DeferralsReport) {
  * `readEvents` is a parameter so a test can count the reads of the store.
  */
 export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: { root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers?: string[]; deferralLogs?: string[]; promptLogs?: string[]; servedLogs?: string[]; now?: number; light?: boolean; }, readEvents: (path: string) => TraceEvent[] = readStore) {
-  const statePath = stateFileFor(storePath);
-  const { state, coldStart } = loadState({ statePath, storePath, now, since });
-  const rekey = now - (state.lastRekeyAt ?? 0) >= REKEY_EVERY_MS;
+  return ingestRun({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers, deferralLogs, promptLogs, servedLogs, now, light, readEvents });
+}
+
+type IngestBound = Readonly<{ root: string; codexRoot: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers: string[]; deferralLogs: string[]; promptLogs: string[]; servedLogs: string[]; now: number; light: boolean; readEvents: (path: string) => TraceEvent[]; }>;
+
+function ingestRun(bound: IngestBound) {
+  const statePath = stateFileFor(bound.storePath);
+  const { state, coldStart } = loadState({ statePath, storePath: bound.storePath, now: bound.now, since: bound.since });
+  const rekey = bound.now - (state.lastRekeyAt ?? 0) >= REKEY_EVERY_MS;
   // A LIGHT run (the clock's `--ingest`, A11-514) between two re-keying runs reads the `gh_call` lines for their ids only; every other caller, and the hourly run, reads the whole store.
-  const lightRun = light && !rekey;
-  const store = lightRun ? openStoreLight(storePath) : openStore(storePath, readEvents);
-  const { state: afterTranscripts, ...report } = ingest({ root, codexRoot, since, ledger, rowRepo, store, state, coldStart, now });
-  const calls = ghLedgers.length > 0 ? ingestGhCalls({ ledgers: ghLedgers, store, state: rekey ? { ...afterTranscripts, lastRekeyAt: now } : afterTranscripts, now, rekey }) : null;
-  const deferrals = deferralLogs.length > 0 ? ingestDeferrals({ logs: deferralLogs, rowRepo, store, state: calls?.state ?? afterTranscripts, now }) : null;
-  // After the ledgers, because a wake's outcome is read from the calls just keyed; before the state is saved, so the one rewrite of the store is stamped with it.
-  const outcomes = ghLedgers.length > 0 || servedLogs.length > 0 ? settleWakeOutcomes({ store, ghLedgers, promptLogs, servedLogs, now, light: lightRun }) : null;
-  saveState(statePath, { ...(deferrals?.state ?? calls?.state ?? afterTranscripts), storeBytes: existsSync(storePath) ? statSync(storePath).size : 0 });
+  const lightRun = bound.light && !rekey;
+  const store = lightRun ? openStoreLight(bound.storePath) : openStore(bound.storePath, bound.readEvents);
+  const { state: afterTranscripts, ...report } = ingest({ root: bound.root, codexRoot: bound.codexRoot, since: bound.since, ledger: bound.ledger, rowRepo: bound.rowRepo, store, state, coldStart, now: bound.now });
+  const { calls, deferrals, outcomes } = ledgerReports({ bound, store, rekey, afterTranscripts, lightRun });
+  saveState(statePath, { ...(deferrals?.state ?? calls?.state ?? afterTranscripts), storeBytes: existsSync(bound.storePath) ? statSync(bound.storePath).size : 0 });
   return { store, report: { ...report, rekeyed: rekey, light: lightRun, ...(calls ? { ghCalls: calls.report } : {}), ...(deferrals ? { deferrals: deferrals.report } : {}), ...(outcomes ? { outcomes } : {}) } };
+}
+
+function ledgerReports({ bound, store, rekey, afterTranscripts, lightRun }: { bound: IngestBound; store: ReturnType<typeof openStore>; rekey: boolean; afterTranscripts: IngestState; lightRun: boolean; }) {
+  const calls = bound.ghLedgers.length > 0 ? ingestGhCalls({ ledgers: bound.ghLedgers, store, state: rekey ? { ...afterTranscripts, lastRekeyAt: bound.now } : afterTranscripts, now: bound.now, rekey }) : null;
+  const deferrals = bound.deferralLogs.length > 0 ? ingestDeferrals({ logs: bound.deferralLogs, rowRepo: bound.rowRepo, store, state: calls?.state ?? afterTranscripts, now: bound.now }) : null;
+  // After the ledgers, because a wake's outcome is read from the calls just keyed; before the state is saved, so the one rewrite of the store is stamped with it.
+  const outcomes = bound.ghLedgers.length > 0 || bound.servedLogs.length > 0 ? settleWakeOutcomes({ store, ghLedgers: bound.ghLedgers, promptLogs: bound.promptLogs, servedLogs: bound.servedLogs, now: bound.now, light: lightRun }) : null;
+  return { calls, deferrals, outcomes };
 }
 
 /**
