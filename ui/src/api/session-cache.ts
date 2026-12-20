@@ -16,8 +16,25 @@ export const cacheKey = (connection: ViewConnection | null, path: string): strin
 
 const isKept = (value: unknown): value is Kept<unknown> => typeof value === "object" && value !== null && "data" in value && typeof (value as { readAt?: unknown }).readAt === "number";
 
-/** The answer kept for `path` from `connection`, or null when there is none or it cannot be read. */
+/** Whether a read of this page load started with nothing kept (HEY-215). Module state is per page load, because every route is a page load. */
+let missed = false;
+
+/** Whether any read of this page load started with nothing kept for it: the page then drew something the tab had not held. */
+export const missedAtStart = (): boolean => missed;
+
+/** Forgets the misses, for a test that starts a page load of its own. */
+export function forgetMisses(): void {
+  missed = false;
+}
+
+/** The answer kept for `path` from `connection`, or null when there is none or it cannot be read. A null is noted as a miss (`missedAtStart`). */
 export function readCached<T>(connection: ViewConnection | null, path: string): Kept<T> | null {
+  const kept = keptOrNull<T>(connection, path);
+  if (kept === null) missed = true;
+  return kept;
+}
+
+function keptOrNull<T>(connection: ViewConnection | null, path: string): Kept<T> | null {
   try {
     return keptFrom<T>(tabStorage()?.getItem(cacheKey(connection, path)));
   } catch {

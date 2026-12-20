@@ -35,6 +35,8 @@ export type PollOptions<T> = Readonly<{
   maxWaitMs?: () => number;
   /** False for a read not made at all, as for a thing the instance does not have. True by default. */
   enabled?: boolean;
+  /** False for a read whose answer the tab does not keep: its kept answer is still looked up, so a start with none is still a miss. True by default. */
+  keep?: boolean;
 }>;
 
 const isEmptyList = (data: unknown): boolean => Array.isArray(data) && data.length === 0;
@@ -60,20 +62,20 @@ export const dataAfterFailure = <T,>(before: PollView<T>, answer: Extract<Answer
 
 /**
  * A page's data from one of the client's reads, polled (see `startPolling`) while the page is shown. It starts from the answer the tab kept for the read (`cached`), else from `loading`, and
- * keeps each good answer for the next page. A change of connection drops the read in flight and starts again from that connection's kept answer or `loading`, so one connection's data never lands on another's view. `refresh` is "Check now": it reads at once and starts the backoff over, so a failure it
+ * keeps each good answer for the next page. A change of connection drops the read in flight and starts again from that connection's kept answer or `loading`, so one connection's data never lands on another's view. `keep` false leaves the answers out of the tab (see `PollOptions`). `refresh` is "Check now": it reads at once and starts the backoff over, so a failure it
  * meets waits 2s before the next read. A page that has read nothing yet and finds its SSH connection unreachable shows the proxy's last known data, if it kept any. `current` is for a click on a link built from the data (a run's terminal): the held data while it was read no
  * more than one poll interval ago, else a read made now, resolving to its data, or to null when that read fails.
  */
-export function usePoll<T>(read: PollRead<T>, { connection, isEmpty = isEmptyList, repeat = true, maxWaitMs, enabled = true }: PollOptions<T>): Poll<T> {
+export function usePoll<T>(read: PollRead<T>, { connection, isEmpty = isEmptyList, repeat = true, maxWaitMs, enabled = true, keep = true }: PollOptions<T>): Poll<T> {
   const connectionKey = keyOf(connection);
   // The kept answer is looked up once per connection and path, not on every render: the queue's is large.
   // A read that is not made holds no kept answer: there is nothing to refresh it.
   const start = useMemo(() => startOf(connection, enabled ? read.path : undefined, isEmpty), [connectionKey, read.path, enabled]);
   const [held, setHeld] = useState<Held<T>>(start);
   const poller = useRef<Poller<T> | undefined>(undefined);
-  const latest = useRef({ read, isEmpty, connection, held, maxWaitMs, start });
+  const latest = useRef({ read, isEmpty, connection, held, maxWaitMs, start, keep });
   useEffect(() => {
-    latest.current = { read, isEmpty, connection, held, maxWaitMs, start };
+    latest.current = { read, isEmpty, connection, held, maxWaitMs, start, keep };
   });
 
   useEffect(() => {
@@ -83,8 +85,8 @@ export function usePoll<T>(read: PollRead<T>, { connection, isEmpty = isEmptyLis
       repeat,
       maxWaitMs: () => latest.current.maxWaitMs?.() ?? Infinity,
       onAnswer: (answer) => {
-        const { read: { path }, connection: answered } = latest.current;
-        if (answer.ok && path !== undefined) writeCached(answered, path, answer.data);
+        const { read: { path }, connection: answered, keep: kept } = latest.current;
+        if (answer.ok && kept && path !== undefined) writeCached(answered, path, answer.data);
         setHeld((before) => {
           const prior = before.connectionKey === connectionKey ? before : latest.current.start;
           return { connectionKey, view: viewAfter(prior.view, answer, latest.current.isEmpty, latest.current.connection), readAt: answer.ok ? Date.now() : prior.readAt };

@@ -6,6 +6,8 @@ import type { Browser, BrowserContext, Page } from "playwright-core";
 import { cacheKey } from "../../src/api/session-cache.ts";
 import { pageDrawOf, type PageDraw } from "../../../src/ticket-mode/page-draws.ts";
 import { PAGE_NAMES, type PageName } from "../../../src/ticket-mode/page-reports.ts";
+import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
+import { NOW, outcomesFiles } from "../outcomes/outcomes-stand.ts";
 import { DETAIL_KEY, serveResponsive } from "../responsive/responsive-stand.ts";
 import { launchBrowser, startSite, type Site } from "../site.ts";
 
@@ -29,6 +31,7 @@ const HELD_MS = 600;
 async function boardFor(route: string) {
   const context = await browser.newContext();
   await serveResponsive(context, route);
+  await answerLessonsAndOutcomes(context);
   const gate = heldReads();
   await context.route(/\/api\//, async (call) => {
     await gate.opened();
@@ -36,6 +39,17 @@ async function boardFor(route: string) {
   });
   const reports = await reportsOf(context);
   return { context, reports, hold: gate.hold, release: gate.release };
+}
+
+/** Answers, in `context`, the two reads the responsive stand has no route for, so that a visit to Lessons or Outcomes draws a kept answer, not a failure the tab does not keep (HEY-215). */
+async function answerLessonsAndOutcomes(context: BrowserContext): Promise<void> {
+  const files = outcomesFiles();
+  const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await context.route("**/api/lessons", (call) => call.fulfill(json({ repos: [], unreadable: [] })));
+  await context.route(/\/api\/outcomes/, (call) => {
+    const [, body] = outcomesAnswer({ stateDir: files.stateDir, hostPath: files.hostPath, now: NOW }, new URL(call.request().url()).searchParams);
+    return call.fulfill(json(body));
+  });
 }
 
 /** A gate the reads pass: open until `hold`, and again from `release`. */
@@ -102,6 +116,38 @@ describe("a page's report of its draw", () => {
     const report = await reportNumber(reports, 2, page);
     expect(report).toEqual({ page: "Plugins", kind: "navigation", ms: report.ms, skeleton: false });
     expect(report.ms).toBeLessThan(DRAW_MS);
+    await context.close();
+  });
+
+  it("names a first visit to a section the tab has not read a first load, and a second visit, with every read held, a navigation (HEY-215)", async () => {
+    const { context, reports, hold, release } = await boardFor("/tickets");
+    const page = await context.newPage();
+    await page.goto(`${site.origin}/tickets`);
+    expect(await reportNumber(reports, 1, page)).toMatchObject({ page: "Tickets", kind: "first-load" });
+    hold();
+    await page.goto(`${site.origin}/lessons`);
+    await visibleSkeleton(page);
+    release();
+    const first = await reportNumber(reports, 2, page);
+    expect(first).toEqual({ page: "Lessons", kind: "first-load", ms: first.ms, skeleton: true });
+    hold();
+    await page.goto(`${site.origin}/lessons`);
+    const second = await reportNumber(reports, 3, page);
+    expect(second).toEqual({ page: "Lessons", kind: "navigation", ms: second.ms, skeleton: false });
+    release();
+    await context.close();
+  });
+
+  it("names a second visit to Outcomes, with every read held, a navigation that showed no skeleton (HEY-215)", async () => {
+    const { context, reports, hold, release } = await boardFor("/outcomes");
+    const page = await context.newPage();
+    await page.goto(`${site.origin}/outcomes`);
+    expect(await reportNumber(reports, 1, page)).toMatchObject({ page: "Outcomes", kind: "first-load" });
+    hold();
+    await page.goto(`${site.origin}/outcomes`);
+    const second = await reportNumber(reports, 2, page);
+    expect(second).toEqual({ page: "Outcomes", kind: "navigation", ms: second.ms, skeleton: false });
+    release();
     await context.close();
   });
 

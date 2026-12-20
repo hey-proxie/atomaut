@@ -146,9 +146,20 @@ describe("the window", () => {
 });
 
 describe("the tab's storage", () => {
-  it("keeps no week's answer, so stepping through weeks never fills it", async () => {
+  it("keeps no chosen week's answer, so stepping through weeks never fills it", async () => {
     await pageOn();
     expect(Object.keys(sessionStorage).filter((key) => key.includes("/api/outcomes"))).toEqual([]);
+  });
+
+  it("keeps the default week, so a second visit in the tab draws it at once with no skeleton (HEY-215)", async () => {
+    history.replaceState(null, "", "/outcomes");
+    await pageOn();
+    expect(Object.keys(sessionStorage).filter((key) => key.includes("/api/outcomes"))).toHaveLength(1);
+    cleanup();
+    render(<OutcomesApp fetchWith={outcomesFetch(outcomesFiles())} />);
+    expect(screen.queryByLabelText("Loading outcomes")).toBeNull();
+    expect(screen.getByRole("heading", { name: "By model and effort" })).toBeTruthy();
+    expect(screen.getByText("3 runs")).toBeTruthy();
   });
 });
 

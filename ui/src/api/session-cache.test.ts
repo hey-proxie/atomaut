@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { draftsKey, useDrafts } from "../settings/use-drafts.ts";
-import { cacheKey, clearCached, readCached, writeCached } from "./session-cache.ts";
+import { cacheKey, clearCached, forgetMisses, missedAtStart, readCached, writeCached } from "./session-cache.ts";
 import type { ViewConnection } from "./types.ts";
 
 const HERE: ViewConnection = { name: "here", kind: "local" };
@@ -98,5 +98,23 @@ describe("what a person typed comes before the answers a tab kept (A11-270)", ()
       expect(JSON.parse(real.getItem(draftsKey("here")) ?? "{}")).toEqual({ "tickets.drafts": "typed" });
       expect(holdsAnswers()).toBe(false);
     });
+  });
+});
+
+describe("the reads a page load started with nothing kept (HEY-215)", () => {
+  beforeEach(forgetMisses);
+
+  it("is a miss when a read finds nothing kept, and no miss when it finds a kept answer", () => {
+    writeCached(HERE, "/api/queue", { entries: [] });
+    expect(readCached(HERE, "/api/queue")).not.toBeNull();
+    expect(missedAtStart()).toBe(false);
+    expect(readCached(HERE, "/api/lessons")).toBeNull();
+    expect(missedAtStart()).toBe(true);
+  });
+
+  it("is cleared by forgetMisses", () => {
+    readCached(HERE, "/api/lessons");
+    forgetMisses();
+    expect(missedAtStart()).toBe(false);
   });
 });
