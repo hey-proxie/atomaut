@@ -6,12 +6,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ticketWaits } from "../queue/queue-cap.ts";
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
-import { nextStepRuns, remainingStepRun } from "../queue/queue-next-step.ts";
+import { continuationOf, nextStepRuns } from "../queue/queue-next-step.ts";
 import { stackedStepRuns } from "../queue/queue-stacked-step.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { afterPartialMerge, currentStepOf, repeatingStepOf } from "./plan-steps.ts";
 import { runStatus, workStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
+
+/** The step a person's Queue starts on `entry`, or null when it starts none: what {@link continuationOf} says when it names a step. */
+const remainingStepRun = (entry: Parameters<typeof continuationOf>[0]) => {
+  const next = continuationOf(entry);
+  return next !== null && "step" in next ? next.step : null;
+};
+
 
 const URL = "https://github.com/a11ign/a/pull/8";
 const PULL = { repo: "a", url: URL };

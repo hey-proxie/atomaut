@@ -5,8 +5,10 @@
 // phase after it, or the route's error, unchanged, as a refusal. It adds only the guards the ticket asks for, each worded as the board words a refusal, what was refused and why: `confirm: true` on what stops or removes
 // work or pauses the board, `remove` and `dismiss` refused while the ticket has an open pull request, and an ask named when a run waits on more than one.
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
+import { pullNumberOf } from "../ticket-mode/board-view/plan-steps.ts";
 import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { DecisionWritten } from "../ticket-mode/decision-route.ts";
+import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, keysArg, objectSchema, optionalFlag, optionalText, textArg } from "./args.ts";
@@ -179,7 +181,8 @@ async function close(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const unconfirmed = confirmRefusal(args, `closing ${key}'s workspace`);
   if (unconfirmed !== null) return unconfirmed;
   const { entry } = await readEntry(deps.board, key);
-  if (!isParked(entry)) return refused(`refused: ${key} holds no finished run's workspace to close: its run is ${entry.phase}${entry.workspace === undefined ? ", with no workspace" : ""}`);
+  const queue = queueToContinue(entry);
+  if (!isParked(entry)) return refused(`refused: ${key} holds no finished run's workspace to close: its run is ${entry.phase}${entry.workspace === undefined ? ", with no workspace" : ""}${queue === null ? "" : `; ${queue}`}`);
   return runAction(deps, key, "close", "closed the workspace of");
 }
 
@@ -218,14 +221,21 @@ function phaseOf(answer: unknown, key: string): string | undefined {
 
 /** The sentence for one key that was already on the board, or none for a key `choice` says was added. `phase` is its run's phase after the request: "already queued" is said only of a run that is queued (HEY-106). PURE. */
 function queuedAgainWords(choice: QueuedChoice, phase: string | undefined): string[] {
-  const { key, outcome, model, effort, from, step, why } = choice;
+  const { key, outcome, model, effort, from, step, why, remains } = choice;
   const was = from === undefined ? "" : `${from.model} at ${from.effort} effort`;
   if (outcome === "changed") return [`${key} was queued on ${was}; now ${model} at ${effort}`];
   if (outcome === "next-round") return [`${key}'s current round is on ${was}; ${model} at ${effort} applies from its next round`];
+  if (outcome === "next-step" && step === undefined && remains !== undefined) return [`${key}: ${remainsQueuedWords(choice)}`];
   if (outcome === "next-step") return [`${key}: ${step === undefined ? "the step that remains" : `step ${step.step} of ${step.of}`} queued on ${model} at ${effort} effort`];
   if (outcome === "finished") return [`${key} is finished, not queued: ${why ?? "its run is finished; queue starts no finished run"}`];
   if (outcome !== "unchanged") return [];
   return [`${key} is already ${phase === undefined || phase === "queued" ? "queued" : phase} on ${model} at ${effort} effort; nothing changed`];
+}
+
+/** What the run `choice` queued for what remains of a merged partial run says, with no step to name (HEY-225): the model and effort, the pull requests that merged, and the words of what remains. PURE. */
+function remainsQueuedWords(choice: QueuedChoice): string {
+  const { model, effort, merged = [], remains } = choice;
+  return `what remains queued on ${model} at ${effort} effort${merged.length === 0 ? "" : ` (after ${merged.map(pullNumberOf).join(", ")})`}: ${remains}`;
 }
 
 /** The model and effort to queue on: each as named, else the person's saved choice, which is read only when one is not named. */

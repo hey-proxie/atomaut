@@ -5,7 +5,14 @@ import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { afterMergeOf, afterPartialMerge, remainingStepOf } from "../board-view/plan-steps.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { nextStepRuns, queueNextStep, remainingStepRun } from "./queue-next-step.ts";
+import { continuationOf, nextStepRuns, queueNextStep } from "./queue-next-step.ts";
+
+/** The step a person's Queue starts on `entry`, or null when it starts none: what {@link continuationOf} says when it names a step. */
+const remainingStepRun = (entry: Parameters<typeof continuationOf>[0]) => {
+  const next = continuationOf(entry);
+  return next !== null && "step" in next ? next.step : null;
+};
+
 
 const REPO = "a11ign";
 const STEP_ONE_PR = fakePullUrl(`a11ign/${REPO}`, 5776);

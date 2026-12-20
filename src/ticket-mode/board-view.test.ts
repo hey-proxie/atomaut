@@ -1608,7 +1608,7 @@ test("A11-168: a merged partial run the board did not queue a step for reads Nee
   const stalled = merged({ partial: "step 9 of 9: the docs" });
   assert.equal(runStatus(stalled), "needs-you");
   assert.equal(reasonOf(stalled).line, "Off the escalation list: Partial merged: step 9 of 9: the docs. It names step 9 of 9, the last, with Partial: the last step closes the ticket");
-  assert.equal(reasonOf(merged({ partial: "the docs" })).line, "Off the escalation list: Partial merged: the docs. It names no step, so nothing was queued: Dismiss it and queue the ticket");
+  assert.equal(reasonOf(merged({ partial: "the docs" })).line, "Off the escalation list: Partial merged: the docs. It names no step, so nothing was queued: queue it to start what remains");
   assert.equal(reasonOf(merged({ partial: "step 1 of 9", steps: [{ step: 1, of: 9, prs: [] }] })).line, "Off the escalation list: Partial merged: step 1 of 9. Step 1 is not after step 1: nothing was queued");
   const byPerson = merged({ partial: "the docs", trackerState: "completed", completedBy: "person" });
   assert.deepEqual([runStatus(byPerson), reasonOf(byPerson).line], ["completed", "completed: a11ign/agent-org #1811 merged"], "a ticket a person completed is completed, and the card says what completed it (A11-178)");

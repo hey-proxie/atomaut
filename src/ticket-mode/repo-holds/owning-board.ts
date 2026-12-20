@@ -98,6 +98,7 @@ export function startedWorkOf(entry: Entry): string | undefined {
   const base = entry.stepBase !== undefined && entry.stepBase.ended === undefined ? [entry.stepBase] : [];
   const open = [...openPulls(entry), ...base].map(({ url }) => url);
   if (open.length > 0) return `an open pull request (${open.join(", ")})`;
+  if (entry.continues !== undefined) return "pull requests already merged";
   return (entry.steps?.length ?? 0) > 0 ? "plan steps already merged" : undefined;
 }
 

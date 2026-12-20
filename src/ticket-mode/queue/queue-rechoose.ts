@@ -1,6 +1,6 @@
 import { stalledAfterMerge, type PlanStep } from "../board-view/plan-steps.ts";
 import { enqueue, find, replace, type Entry, type PlanFirst, type Queue, type RunChoice } from "./queue-entries-and-outcomes.ts";
-import { queueNextStep, remainingStepRun } from "./queue-next-step.ts";
+import { continuationOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
 import { logEvent } from "./run-log.ts";
 import type { Ticket } from "../source.ts";
 
@@ -28,9 +28,9 @@ export type Rechoice = Readonly<{ key: string; choice: RunChoice; now: number }>
 
 /**
  * What the board holds for one key after a queue request, read back from the stored record: `queued` for a ticket the request added, otherwise what `rechoose` did, or what queuing a finished run did (HEY-106). `from` is the choice the record held before, for `changed`,
- * `next-round` and a finished run whose choice the request changed. `step` is the plan step a `next-step` run is queued for, and `why` is why a `finished` run was not queued.
+ * `next-round` and a finished run whose choice the request changed. `step` is the plan step a `next-step` run is queued for, `remains` and `merged` are what a `next-step` run with no step is queued for (HEY-225: the declared words, and the pull requests that merged), and `why` is why a `finished` run was not queued.
  */
-export type QueuedChoice = Readonly<{ key: string; outcome: "queued" | RechooseOutcome | FinishedOutcome; model: string; effort: string; from?: RunChoice; step?: PlanStep; why?: string }>;
+export type QueuedChoice = Readonly<{ key: string; outcome: "queued" | RechooseOutcome | FinishedOutcome; model: string; effort: string; from?: RunChoice; step?: PlanStep; remains?: string; merged?: readonly string[]; why?: string }>;
 
 /**
  * The tickets a person's Queue sends, on `choice`, at `now`, and the plan-first choice the new ones are planned on, when they are. With `keepExisting`, a ticket already on
@@ -75,14 +75,15 @@ function queueFinished(queue: Queue, again: Rechoice, choose: Choosing): Readonl
   const from = changed === undefined ? {} : { from: changed.from };
   const stored = changed === undefined ? undefined : choice;
   const entry = find(rechosen.queue, key)!;
-  const step = remainingStepRun(entry);
-  if (step === null) return { queue: rechosen.queue, result: { outcome: "finished", ...from, why: notQueuedWhy(entry, stored) } };
-  return { queue: queueNextStep(rechosen.queue, key, step, now), result: { outcome: "next-step", ...from } };
+  const next = continuationOf(entry);
+  if (next === null || "refused" in next) return { queue: rechosen.queue, result: { outcome: "finished", ...from, why: notQueuedWhy(entry, stored, next?.refused) } };
+  if ("step" in next) return { queue: queueNextStep(rechosen.queue, key, next.step, now), result: { outcome: "next-step", ...from } };
+  return { queue: queueContinuation(rechosen.queue, { key, continues: { prs: next.prs, remains: next.remains }, now }), result: { outcome: "next-step", ...from } };
 }
 
-/** Why queuing the finished run `entry` queued nothing: the card's own sentence when its partial pull requests merged and left no step to queue, else that a finished run is not queued. `stored` is the choice the request stored, said to apply from the run's next round. PURE. */
-function notQueuedWhy(entry: Entry, stored: RunChoice | undefined): string {
-  const said = stalledAfterMerge(entry) ?? `its run is finished (${entry.outcome?.kind ?? "no outcome"}); queue starts no finished run`;
+/** Why queuing the finished run `entry` queued nothing: the `refused` sentence of a merged partial run Queue does not continue (HEY-225), else the card's own sentence when its partial pull requests merged and left no step to queue, else that a finished run is not queued. `stored` is the choice the request stored, said to apply from the run's next round. PURE. */
+function notQueuedWhy(entry: Entry, stored: RunChoice | undefined, refused: string | undefined): string {
+  const said = refused ?? stalledAfterMerge(entry) ?? `its run is finished (${entry.outcome?.kind ?? "no outcome"}); queue starts no finished run`;
   return stored === undefined ? said : `${said}; ${stored.model} at ${stored.effort} effort is stored and applies from its next round`;
 }
 
@@ -98,13 +99,19 @@ function choiceRead(queue: Queue, key: string, result: AgainResult | undefined):
   if (entry === undefined) return [];
   const { model, effort } = entry;
   const moved = result?.from !== undefined && result.outcome !== "unchanged";
-  const next = result?.outcome === "next-step" ? stepQueued(entry) : null;
-  return [{ key, outcome: result?.outcome ?? "queued", model, effort, ...(moved ? { from: result.from } : {}), ...(next === null ? {} : { step: next }), ...(result?.why === undefined ? {} : { why: result.why }) }];
+  return [{ key, outcome: result?.outcome ?? "queued", model, effort, ...(moved ? { from: result.from } : {}), ...(result?.outcome === "next-step" ? nextOf(entry) : {}), ...(result?.why === undefined ? {} : { why: result.why }) }];
 }
 
-/** The plan step the queued run `entry` is for: the one after the last recorded as finished. PURE. */
+/** What the queued run `entry` is for, as a `next-step` answer says it (HEY-225): its plan step, or, for a continuation of work no step names, what remains and the pull requests that merged. PURE. */
+function nextOf(entry: Entry): Pick<QueuedChoice, "step" | "remains" | "merged"> {
+  const step = stepQueued(entry);
+  if (step !== null) return { step };
+  return entry.continues === undefined ? {} : { remains: entry.continues.remains, merged: entry.continues.prs };
+}
+
+/** The plan step the queued run `entry` is for: the one after the last recorded as finished, or none for a continuation of work no step names (HEY-225). PURE. */
 function stepQueued(entry: Entry): PlanStep | null {
-  const last = entry.steps?.at(-1);
+  const last = entry.continues === undefined ? entry.steps?.at(-1) : undefined;
   return last === undefined ? null : { step: last.step + 1, of: last.of };
 }
 

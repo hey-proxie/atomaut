@@ -177,8 +177,6 @@ const MODULES: Module[] = [
     expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: snapshotDirFor(REPO) },
   { name: "host-units REPO_ROOT", file: "host-units/shipped-unit-texts-and-declarations.ts", answer: "m.REPO_ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
-  { name: "update-primary PRIMARY_CHECKOUT", file: "update-primary.ts", answer: "m.PRIMARY_CHECKOUT",
-    expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
 ];
 
 /** Import `<src>/<file>` in a child and print `answer` as JSON. `host` undefined removes `$ATOMAUT_HOST` whatever this process holds. */

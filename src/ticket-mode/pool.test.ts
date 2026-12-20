@@ -29,6 +29,7 @@ import { recordPullHeads } from "./queue/queue-pull-heads.ts";
 import { READ_RETRY_MS } from "./queue/start-reads.ts";
 import { liveRunCount } from "./queue/live-runs.ts";
 import { BACKGROUND_GONE_MS, enqueue, replace, retry, talkRound, writerStatus, type Outcome, type Queue, type WriterForm } from "./queue/queue-entries-and-outcomes.ts";
+import { queueOnChoice } from "./queue/queue-rechoose.ts";
 import type { PoolDeps, QueuedWritten } from "./pool-context.ts";
 import type { QueueAfter } from "./queue/queue-after-writing.ts";
 import { emptyQueue, queueWriter, writerOf } from "./queue.ts";
@@ -6713,7 +6714,7 @@ test("A11-168: step 2 of 2 merges with Closes and its run reads Completed; nothi
 
 test("A11-168: a partial pull request that merges naming no step, the last step, or a step not past the last merged queues nothing and needs a person, with the reason", async () => {
   const reasons: [string, string][] = [
-    ["the settings page", "Partial merged: the settings page. It names no step, so nothing was queued: Dismiss it and queue the ticket"],
+    ["the settings page", "Partial merged: the settings page. It names no step, so nothing was queued: queue it to start what remains"],
     ["step 2 of 2: the docs", "Partial merged: step 2 of 2: the docs. It names step 2 of 2, the last, with Partial: the last step closes the ticket"],
   ];
   for (const [partial, reason] of reasons) {
@@ -8187,4 +8188,78 @@ test("A11-511: a run whose pane shows the add-dir trust dialog for its own direc
   const defects = said.filter((line) => line.includes("pretrust defect (A11-511)"));
   assert.equal(defects.length, 1, said.join(""));
   assert.ok(defects[0].includes(`NBF-1: pretrust defect (A11-511): Claude Code asked to trust ${dir}, a folder the board made`), defects[0]);
+});
+
+const STEP_1_ONLY = [{ step: 1, of: 5, prs: ["https://github.com/netboxlabs/nbl-ui-platform-libs/pull/800"] }];
+const PARTIAL_RUN = { kind: "ready-pr", prs: [{ repo: "nbl-ui-platform-libs", url: STEP_1_PR }] };
+
+/**
+ * A person's Queue of NBF-1, which `made` holds finished, on the choice it has: what `/api/queue` does with `keepExisting`. Returns what the queue answers for the key.
+ */
+function queueAgain(made: Awaited<ReturnType<typeof finishedOn>>) {
+  const { store, entry } = made;
+  const { model, effort } = entry("NBF-1");
+  const queued = queueOnChoice(store.get(), { tickets: [ticket("NBF-1")], choice: { model, effort }, now: Date.now(), planFirst: null, keepExisting: true });
+  store.set(queued.queue);
+  return queued.choices[0];
+}
+
+/** NBF-1 ends on a partial pull request that says `partial`, with `record` as the steps merged before it, and the sweep reads the merge once: the entry it leaves. */
+async function sweptOnce(partial: string, record: typeof STEP_1_ONLY | []) {
+  const { tracker, source } = stepsTracker();
+  const { pool, entry, store } = await finishedOn({ ...PARTIAL_RUN, partial }, source);
+  if (record.length > 0) store.set(replace(store.get(), "NBF-1", (each) => ({ ...each, steps: record })));
+  tracker.linkPull("NBF-1", STEP_1_PR, "merged");
+  await pool.refreshTracker();
+  return entry("NBF-1");
+}
+
+test("HEY-225: a partial run that merges and says which steps remain is queued for the next one within one sweep", async () => {
+  const named = await sweptOnce("step 2 of 5 done; steps 3-5 remain", STEP_1_ONLY);
+  const ranged = await sweptOnce("steps 3-5 remain", STEP_1_ONLY);
+  const unrecorded = await sweptOnce("steps 3-5 remain", []);
+  assert.deepEqual([named.phase, ranged.phase, unrecorded.phase], ["queued", "queued", "queued"]);
+  assert.deepEqual([named.steps?.at(-1), ranged.steps?.at(-1), unrecorded.steps?.at(-1)], [{ step: 2, of: 5, prs: [STEP_1_PR] }, { step: 2, of: 5, prs: [STEP_1_PR] }, { step: 2, of: 5, prs: [STEP_1_PR] }]);
+});
+
+test("HEY-225: Queue continues a run whose integration-completed ticket could not be put back, and the ticket leaves Done as the run starts", async () => {
+  const { tracker, source } = stepsTracker();
+  let refusing = true;
+  const flaky: TicketSource = { ...source, undoAutomaticCompletion: async (key, comment) => { if (refusing) throw new Error("the tracker refused"); return source.undoAutomaticCompletion!(key, comment); } };
+  const made = await finishedOn({ ...PARTIAL_RUN, partial: "step 1 of 3" }, flaky);
+  tracker.linkPull("NBF-1", STEP_1_PR, "merged");
+  tracker.completeAs("NBF-1", "integration");
+  await made.pool.refreshTracker();
+  assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").trackerState], ["finished", "completed"], "the sweep left it finished, read Completed");
+  refusing = false;
+  assert.equal(queueAgain(made).outcome, "next-step");
+  assert.equal(made.entry("NBF-1").phase, "queued");
+  await made.pool.tick();
+  assert.equal(tracker.ticketOf("NBF-1")?.status, "Backlog", "the ticket is out of Done");
+});
+
+test("HEY-225: Queue continues a run whose merged bodies the sweep never read, because the tracker links another open pull request", async () => {
+  const { tracker, source } = stepsTracker();
+  const made = await finishedOn({ ...PARTIAL_RUN, partial: "step 1 of 3" }, source);
+  tracker.linkPull("NBF-1", STEP_1_PR, "merged");
+  tracker.linkPull("NBF-1", STEP_2_PR, "open");
+  await made.pool.refreshTracker();
+  assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").declared], ["finished", undefined], "the sweep waits on the other pull request");
+  assert.equal(queueAgain(made).outcome, "next-step");
+  assert.deepEqual(made.entry("NBF-1").steps?.at(-1), { step: 1, of: 3, prs: [STEP_1_PR] });
+});
+
+test("HEY-225: Queue continues a run whose words name no step, with what merged and what remains in its brief", async () => {
+  const { tracker, source } = stepsTracker();
+  const made = await finishedOn({ ...PARTIAL_RUN, partial: "the settings page" }, source);
+  tracker.linkPull("NBF-1", STEP_1_PR, "merged");
+  await made.pool.refreshTracker();
+  assert.equal(made.entry("NBF-1").phase, "finished", "the sweep leaves it to a person");
+  assert.equal(queueAgain(made).outcome, "next-step");
+  const queued = made.entry("NBF-1");
+  assert.deepEqual([queued.phase, queued.steps, queued.continues], ["queued", [], { prs: [STEP_1_PR], remains: "the settings page" }], "no step is invented");
+  await made.pool.tick();
+  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
+  assert.match(brief, /## What already merged/);
+  assert.ok(brief.includes(`- ${STEP_1_PR}`) && brief.includes("What remains, as the last run declared: the settings page."), "its brief names the merged pull request and what remains");
 });
