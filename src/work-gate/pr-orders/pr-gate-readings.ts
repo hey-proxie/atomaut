@@ -9,7 +9,7 @@ import { REPO } from "../../project-identity.ts";
 import { HOME_SETTINGS } from "../../project-config.ts";
 import { decisionSwitchesPath } from "../../decision-provider.ts";
 import { outsideArmPass, type OutsideArmPr, type OutsideArmResult } from "../../auto-arm-sweep.ts";
-import { deliberateRefusalVerdict, outsideRefusalsOn } from "../../deliberate-refusal.ts";
+import { deliberateRefusalVerdict, outsideRefusalsOn, type DeliberateRefusal } from "../../deliberate-refusal.ts";
 import { ORG_LOGINS } from "../../messaging/sources/readers.ts";
 import { VERIFY_STATE } from "../../verify-stamp.ts";
 import type { OrgSideVerdict } from "../../acceptance-commands.ts";
@@ -670,44 +670,88 @@ export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switche
   const result: { recorded: RefusalsShadow[]; } = { recorded: [] };
   if (!(on ?? outsideRefusalsOn(switchesPath))) return result;
   const file = join(stateDir, REFUSALS_SHADOW_FILE);
-  let seen: Set<string>;
-  try {
-    seen = new Set();
-    for (const line of readFileSync(file, "utf8").split("\n")) {
-      if (line === "") continue;
-      const entry = JSON.parse(line);
-      seen.add(`${entry.repo}#${entry.number}@${entry.head}`);
-    }
-  } catch (cause) {
-    if ((cause as { code?: string; })?.code !== "ENOENT") { log(`OUTSIDE-REFUSALS: COULD NOT READ ${file} (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 120)}), so nothing was recorded this tick.\n`); return result; }
-    seen = new Set();
-  }
+  const seen = readSeenHeads(file, log);
+  if (seen === null) return result;
   let asked = 0;
   for (const pr of openPrs) {
-    const head = String(pr?.headRefOid ?? "");
-    const author = pr?.author?.login;
-    const isExternalPull = head === "" || pr?.isCrossRepository !== false || typeof author !== "string" || !ORG_LOGINS.includes(author);
-    if (isExternalPull) continue;
+    const { head, author } = headAuthorOf(pr);
+    if (isExternalPull(pr, head, author)) continue;
     if (seen.has(`${scope}#${pr.number}@${head}`)) continue;
     const job = refusalsJobVerdict(pr);
     if (job === null) continue;
     if (asked >= MAX_REFUSAL_SHADOWS_PER_TICK) break;
     asked++;
     const verdict = verdictOf({ number: pr.number, repo: scope, run, author });
-    const home: "pass" | "refuse" = verdict.kind === "clear" ? "pass" : "refuse";
-    const reason = verdict.kind === "clear" ? "clear" : `${verdict.kind === "cannot-ask" ? "CANNOT ASK: " : ""}${verdict.why}`;
+    const { home, reason } = verdictWords(verdict);
     const record: RefusalsShadow = { repo: scope, number: Number(pr.number), head, at: now(), home, reason, job, agreement: home === job ? "agree" : "disagree" };
     try {
       mkdirSync(stateDir, { recursive: true });
       appendFileSync(file, `${JSON.stringify(record)}\n`);
     } catch (cause) {
-      log(`OUTSIDE-REFUSALS: COULD NOT RECORD #${pr.number} (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 120)}).\n`);
+      log(`OUTSIDE-REFUSALS: COULD NOT RECORD #${pr.number} (${errorLine(cause)}).\n`);
       continue;
     }
     result.recorded.push(record);
-    log(`OUTSIDE-REFUSALS: #${pr.number}@${head.slice(0, 8)} home=${home} job=${job} ${record.agreement.toUpperCase()}${home === "refuse" ? ` -- ${reason.split("\n")[0].slice(0, 200)}` : ""}\n`);
+    log(`OUTSIDE-REFUSALS: #${pr.number}@${head.slice(0, 8)} home=${home} job=${job} ${record.agreement.toUpperCase()}${refusalDetail(home, reason)}\n`);
   }
   return result;
+}
+
+/**
+ * The heads already in the refusals shadow file `file`, as `repo#number@head` keys, so a head is not asked again. Null when the file could not be read
+ * for a reason other than its absence -- the line is `log`ged and nothing is recorded. `file` is the shadow file's path and `log` where a read failure is said.
+ */
+function readSeenHeads(file: string, log: (line: string) => void): Set<string> | null {
+  const seen = new Set<string>();
+  try {
+    for (const line of readFileSync(file, "utf8").split("\n")) { if (line === "") continue; seen.add(seenKeyOf(line)); }
+    return seen;
+  } catch (cause) {
+    if ((cause as { code?: string; })?.code !== "ENOENT") { log(`OUTSIDE-REFUSALS: COULD NOT READ ${file} (${errorLine(cause)}), so nothing was recorded this tick.\n`); return null; }
+    return seen;
+  }
+}
+
+/** The `repo#number@head` key one line of the refusals shadow file records. `line` is the JSON line. */
+function seenKeyOf(line: string): string {
+  const entry = JSON.parse(line);
+  return `${entry.repo}#${entry.number}@${entry.head}`;
+}
+
+/** The pull request `pr`'s head oid and its author's login, each empty or undefined when the pull request does not say them. `pr` is the open pull request. */
+function headAuthorOf(pr: any): { head: string; author: string | undefined } {
+  return { head: String(pr?.headRefOid ?? ""), author: pr?.author?.login };
+}
+
+/**
+ * Whether the pull request `pr` is one the outside refusals never ask about: one with no head, one from a fork, or one whose `author` is not an org
+ * identity (`ORG_LOGINS`). `head` is its head oid and `author` its author's login.
+ */
+function isExternalPull(pr: any, head: string, author: string | undefined): boolean {
+  return head === "" || pr?.isCrossRepository !== false || typeof author !== "string" || !ORG_LOGINS.includes(author);
+}
+
+/**
+ * The home verdict's words for the shadow record: `home` is "pass" when the verdict is clear and "refuse" otherwise, and `reason` the verdict's why,
+ * marked "CANNOT ASK" when it could not be asked. `verdict` is what the arming doors said.
+ */
+function verdictWords(verdict: DeliberateRefusal): { home: "pass" | "refuse"; reason: string } {
+  const home = verdict.kind === "clear" ? "pass" : "refuse";
+  const reason = verdict.kind === "clear" ? "clear" : `${verdict.kind === "cannot-ask" ? "CANNOT ASK: " : ""}${verdict.why}`;
+  return { home, reason };
+}
+
+/** The first line of `cause`'s message, cut to 120 characters, for a log line. `cause` is whatever a read or a write threw. */
+function errorLine(cause: unknown): string {
+  return String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 120);
+}
+
+/**
+ * The detail a refusal's log line carries: the reason's first line when `home` is "refuse", and nothing otherwise. `home` is the home verdict and
+ * `reason` its why.
+ */
+function refusalDetail(home: "pass" | "refuse", reason: string): string {
+  return home === "refuse" ? ` -- ${reason.split("\n")[0].slice(0, 200)}` : "";
 }
 
 /**
