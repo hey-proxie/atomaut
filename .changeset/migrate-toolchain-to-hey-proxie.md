@@ -1,5 +1,0 @@
----
-"atomaut": patch
----
-
-The toolchain dependency moves to the name it publishes under -- `@a11ign/toolchain` becomes `@hey-proxie/toolchain` at `0.18.1`, the release whose tarball ships the `MIGRATION.md` recording what 0.18 changed -- and the tick's three copies that release changed re-sync to it: `local-import-closure` takes the `blankedOrNull` guard, `blank-comments` the stackless rewrite, `worktree-resolution` the caller-named `scope`. The runtime callers adapt to the named scope: `worktree:whose` names `@hey-proxie`, the one scoped dependency this project links, `declareWalkScope` names the project's own package family, and the suite-start override env is `TOOLCHAIN_ALLOW_FOREIGN_RESOLUTION`. `productHome` now reads the repository's root manifest, the generated Dependabot config carries this repository's four frozen entries and the owner its chainguard policies bind in `dependabot-extra.json`, and CI's exact pins move with the manifest.
