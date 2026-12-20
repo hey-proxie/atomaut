@@ -420,9 +420,9 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
     if (!stillRunning(ctx, key)) continue;
     if (restartOnDialog(ctx, entry, prompt)) continue;
     const promptLine = trustDefectLine(ctx, entry, prompt);
-    logUnreadBlock(ctx.store.get().entries.find((e) => e.ticket.key === key) ?? entry, seen, read);
-    updateEach(ctx, runMembers(ctx, entry), (queue, member) => observe(queue, member, seen, promptLine, ctx.now()));
     const latest = () => store.get().entries.find((e) => e.ticket.key === key) ?? entry;
+    logUnreadBlock(latest(), seen, read);
+    updateEach(ctx, runMembers(ctx, entry), (queue, member) => observe(queue, member, seen, promptLine, ctx.now()));
     const current = latest();
     const outcomePath = join(dir, OUTCOME_FILE);
     // The step the worker says it is on is read while it works, so the page shows it as the worker moves on (A11-219).
