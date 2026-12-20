@@ -324,19 +324,20 @@ Ticket mode is two services, both on `127.0.0.1`:
   of the plan, told to hold the pull request to the ratchets' direction (a baseline or allow-list only shrinks, a rule or check only
   tightens), and shown the ticket's Done-when as the last step's.
 - **Held back because its repository is held (HEY-109, HEY-138, HEY-188, HEY-211).** The board holds a repository for one of two reasons: a run's push to it was refused twice for the
-  access reason, or its clone's origin names a repository GitHub has moved (checked at most once an hour per clone). A push hold clears as the `release_repo` row of the README says. Every queued
-  run of a held repository stays queued and does not start, and its card and `board_status` say why; a run already running is not stopped, and neither a talk session nor a planning run is held
+  access reason, or its clone's origin names a repository GitHub has moved (checked at most once an hour per clone). A push hold clears as the `release_repo` row of the README says, and also when the ticket that set it is Done or its pull request merges. Every queued
+  run of a held repository stays queued and does not start, and its card and `board_status` say why; a run already running is not stopped, and neither a talk session, a planning run nor the planner's round for a wait cycle is held
   (a planning run commits and pushes nothing). `needs_attention` lists one `repo-held` item for each held repository, naming the queued runs it holds and what to do about them.
-  A held run never starts, so it cannot re-plan itself: when its ticket's text changes the board re-plans it at once, and the new plan drops the moved repository from a stale one (HEY-211).
-  A listed run whose ticket is Done, Canceled or a duplicate is taken off the queue.
+  A held run never starts, so it cannot re-plan itself: when its ticket's text changes, the board re-plans it at its next tracker refresh (a plan with no "Planned against" stamp is not re-planned, nor is a run already filed on another board), and the new plan drops the moved repository from a stale one (HEY-211).
+  A held run, or one filed on another board and not closed here, whose ticket is Done, Canceled or a duplicate is taken off the queue.
   **New tickets for a moved repository** are not filed on this board. A `file_ticket` call whose `repo` names it, and a finding of a worker in it, are filed on the board that owns where the
   repository moved: the connection in `connections.json` whose `repos` lists it (see [Other machines' instances](other-machines.md)). With no such connection, `file_ticket` is refused,
-  saying where the repository went, and a finding is held for a person.
+  saying where the repository went, and a finding is held for a person. A call that carries a `parent` is refused too, and an owning board that cannot be reached or refuses the ticket
+  leaves it unfiled with that board's answer.
   **To move a queued run, call `move_ticket`** (`key`, `confirm: true`, and optionally `state`, which is `Canceled` when left out, and `who`, the name its Decisions entry is headed with).
   It files the ticket on the owning board first, with its text and a line naming this board's ticket, then comments on the ticket here, records the move in its Decisions, leaves it in that
   state and removes the run from the queue. It is refused, and changes nothing, for a run that is not a queued run of a moved repository, a run with an open pull request or merged plan steps
   (cancelling it would drop the run that answers for that work), a ticket that is already closed, a tracker that cannot comment and set a state, and a repository no connection's `repos`
-  names. A move that filed the ticket and then failed here says which step failed; calling `move_ticket` again finishes it and files nothing twice. Only the person moves a ticket: the hook
+  names. A move that filed the ticket and then failed here says which step failed; calling `move_ticket` again finishes it and files nothing twice, except when the run started while the ticket was being filed: its answer then says to stop the run, cancel the ticket and remove the run by hand. Only the person moves a ticket: the hook
   refuses the tool, and its route, to every run. The other way out is to point the clone's origin at the repository's current name: a transfer hold clears then, and `release_repo` is
   refused for it before.
 - **Planned to run side by side (A11-212).** A planning brief lists the paths every other queued and running ticket holds, grouped by repository, and asks for the narrowest claim that
