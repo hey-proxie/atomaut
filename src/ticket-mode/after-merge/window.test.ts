@@ -76,3 +76,9 @@ test("HEY-220: a check with no delay is held until its dueAt (a verifier's read-
   const delayed = check("A11-352#1");
   assert.deepEqual([awaitsWindow(delayed, 0), awaitsWindow({ ...delayed, dueAt: 5_000 }, 4_999), awaitsWindow({ ...delayed, dueAt: 5_000 }, 5_000)], [true, true, false]);
 });
+
+test("HEY-220: a check the board closed failed after its reads again is not opened again, even when its evidence says the window had not ended", () => {
+  const spent = check("A11-352#1", { listedAt: 1_000, state: "failed", result: "still not enough to decide after 3 reads again: the 7-day window has not elapsed", closedBy: "board", closedAt: 2_000, readAgain: { times: 3, why: "x" } });
+  const file = fileOf(spent);
+  assert.equal(reopenClosedTooSoon(file), file);
+});

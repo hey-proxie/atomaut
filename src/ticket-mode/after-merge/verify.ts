@@ -61,13 +61,16 @@ export function verifyOutcomeOf(outcome: Readonly<Record<string, unknown>>): Ver
   if (typeof evidence !== "string") return `its ${kind} outcome gives no evidence: one line saying what was seen, why the check is superseded, or what this host lacks`;
   const refusal = evidenceRefusal(evidence);
   if (refusal !== null) return `its evidence is refused: ${refusal}`;
-  if (kind === "read-again") {
-    const readAgainAt = typeof outcome.readAgainAt === "string" ? Date.parse(outcome.readAgainAt) : Number.NaN;
-    return Number.isFinite(readAgainAt) ? { kind, readAgainAt, evidence: evidence.trim() } : "its read-again outcome names no `readAgainAt`: the ISO time to read the check again, such as \"2026-12-27T00:00:00Z\"";
-  }
+  if (kind === "read-again") return readAgainOutcome(outcome.readAgainAt, evidence.trim());
   if (kind !== "cannot-run-here") return { kind, evidence: evidence.trim() };
   const needs = capabilityOf(outcome.needs);
   return needs === null ? `its cannot-run-here outcome names no \`needs\`: the one thing this host lacks, in lower case words joined by hyphens (at most ${CAPABILITY_CHARS} characters), such as "chairman-mac" or "board-key"` : { kind, needs, evidence: evidence.trim() };
+}
+
+/** A `read-again` outcome: when to read the check again, as the ISO time `at` the run wrote, with its `evidence`, or why it is not one. PURE. */
+function readAgainOutcome(at: unknown, evidence: string): VerifyOutcome | string {
+  const readAgainAt = typeof at === "string" ? Date.parse(at) : Number.NaN;
+  return Number.isFinite(readAgainAt) ? { kind: "read-again", readAgainAt, evidence } : "its read-again outcome names no `readAgainAt`: the ISO time to read the check again, such as \"2026-12-27T00:00:00Z\"";
 }
 
 /** The check a verifier run is for, as its brief quotes it: the ticket, the line, the plan's `Evidence:` and when the check was listed. PURE. */

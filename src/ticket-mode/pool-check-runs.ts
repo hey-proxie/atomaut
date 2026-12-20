@@ -82,7 +82,7 @@ function closeVerified(ctx: PoolContext, id: string, verdict: VerifyOutcome): vo
     return;
   }
   if (verdict.kind === "read-again") {
-    changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => readAgain(file, id, verdict, ctx.now()));
+    changeChecks(afterMergeChecksPath(ctx.settings.stateDir), (file) => readAgain(file, { id, ...verdict }, ctx.now()));
     return;
   }
   const [status, body] = afterMergeRoute({ stateDir: ctx.settings.stateDir, now: ctx.now }, "POST", `/api/after-merge/${id.replace("#", "/")}`, { result: verdict.kind, evidence: verdict.evidence, by: "agent" }) ?? [500, "no route"];

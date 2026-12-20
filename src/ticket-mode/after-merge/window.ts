@@ -54,12 +54,12 @@ export function scheduleWindows(file: ChecksFile, installed: (check: CheckRecord
 const NOT_YET = /re-?run on or after|(?:window|week|days?)[^.]{0,40}\b(?:has|have|had) not (?:yet )?(?:elapsed|ended|passed|closed)|not (?:yet )?(?:elapsed|ended)\b|cannot be observed yet|too early/i;
 
 /**
- * Whether a check was closed failed by the board or a verifier run before its delay could have passed: it is an `agent` check (one the board watched has no delay of its own, `delayOf`), its evidence says its window had not ended, and it closed less than its delay after
+ * Whether a check was closed failed by the board or a verifier run before its delay could have passed: it is an `agent` check (one the board watched has no delay of its own, `delayOf`), its evidence says its window had not ended, it was never read again (the board closed one that was, HEY-220, on purpose), and it closed less than its delay after
  * its run merged, and a release is never earlier than the merge.
  */
 const closedTooSoon = (check: CheckRecord): boolean => {
   const delay = delayOf(check);
-  return check.state === "failed" && NOT_YET.test(check.result ?? "") && (check.closedBy === "board" || check.closedBy === "agent") && delay !== null && check.closedAt !== undefined && check.closedAt < check.listedAt + delay;
+  return check.state === "failed" && check.readAgain === undefined && NOT_YET.test(check.result ?? "") && (check.closedBy === "board" || check.closedBy === "agent") && delay !== null && check.closedAt !== undefined && check.closedAt < check.listedAt + delay;
 };
 
 /**
