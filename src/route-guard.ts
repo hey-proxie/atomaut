@@ -139,13 +139,7 @@ async function main(): Promise<void> {
   const window = { now, windowMs };
   const { MIN_RATE_ROWS } = await import("./trace/haiku-tier-report.ts");
   const routed = providerRoutedRows(lines, window);
-  let results: Map<number, RowResult> | undefined;
-  let unread: string | undefined;
-  try {
-    results = await readResults(routed, flagValue(process.argv, "store"));
-  } catch (error) {
-    unread = `the closed rows or the trace store could not be read (${(error as Error)?.message?.split("\n")[0] ?? "unknown error"}), so no first-pass figure is shown and the guard did not look`;
-  }
+  const { results, unread } = await resultsOrUnread(routed, flagValue(process.argv, "store"));
   const tiers = firstPassByRoute(routed, results ?? new Map(), MIN_RATE_ROWS);
   const verdicts = guardVerdicts(tiers, MIN_RATE_ROWS);
   const reading = { shares: routeShares(lines, window), tiers, verdicts, minRows: MIN_RATE_ROWS, unread };
@@ -153,16 +147,32 @@ async function main(): Promise<void> {
   // A first-pass read that failed is not a clean run: a scheduled `--record` must not look as though the guard looked.
   let exit = unread === undefined ? EXIT.OK : EXIT.CANNOT;
   if (process.argv.includes("--record") && unread === undefined) {
-    const filed: RecordResult = recordFailures({ logPath: join(dirname(logPath), FAILURE_LEDGER_FILE), events: guardEvents(verdicts), now });
-    process.stdout.write(`incidents: ${filed.appended} filed, ${filed.skipped} already filed${filed.refused === null ? "" : `, REFUSED: ${filed.refused}`}\n`);
-    if (filed.refused !== null) exit = EXIT.NOT_SENT;
+    if (recordFailuresOfDay({ logPath, verdicts, now }) === EXIT.NOT_SENT) exit = EXIT.NOT_SENT;
   }
   if (process.argv.includes("--post") && host.providerDeclared) {
-    const result = await postRouteGuard({ text: renderRouteGuardPost(reading), providerDeclared: true, delivery: await deliveryFromHost(now), now });
-    process.stdout.write(result.posted ? `posted: ${result.destination} ${result.ref}\n` : `not posted: ${result.why}${"detail" in result && result.detail !== undefined ? ` (${result.detail})` : ""}\n`);
-    if (!result.posted && result.why !== "already-posted") exit = EXIT.NOT_SENT;
+    if (await postOfDay({ reading, now })) exit = EXIT.NOT_SENT;
   }
   process.exit(exit);
+}
+
+async function resultsOrUnread(routed: ReturnType<typeof providerRoutedRows>, storePath: string | undefined): Promise<{ results: Map<number, RowResult> | undefined; unread: string | undefined }> {
+  try {
+    return { results: await readResults(routed, storePath), unread: undefined };
+  } catch (error) {
+    return { results: undefined, unread: `the closed rows or the trace store could not be read (${(error as Error)?.message?.split("\n")[0] ?? "unknown error"}), so no first-pass figure is shown and the guard did not look` };
+  }
+}
+
+function recordFailuresOfDay({ logPath, verdicts, now }: { logPath: string; verdicts: ReturnType<typeof guardVerdicts>; now: number }): number {
+  const filed: RecordResult = recordFailures({ logPath: join(dirname(logPath), FAILURE_LEDGER_FILE), events: guardEvents(verdicts), now });
+  process.stdout.write(`incidents: ${filed.appended} filed, ${filed.skipped} already filed${filed.refused === null ? "" : `, REFUSED: ${filed.refused}`}\n`);
+  return filed.refused === null ? EXIT.OK : EXIT.NOT_SENT;
+}
+
+async function postOfDay({ reading, now }: { reading: Parameters<typeof renderRouteGuardPost>[0]; now: number }): Promise<boolean> {
+  const result = await postRouteGuard({ text: renderRouteGuardPost(reading), providerDeclared: true, delivery: await deliveryFromHost(now), now });
+  process.stdout.write(result.posted ? `posted: ${result.destination} ${result.ref}\n` : `not posted: ${result.why}${"detail" in result && result.detail !== undefined ? ` (${result.detail})` : ""}\n`);
+  return !result.posted && result.why !== "already-posted";
 }
 
 function cannot(message: string): never {
