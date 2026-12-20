@@ -315,11 +315,10 @@ async function startReviewer(context: Context, ref: ReviewerRef, brief: ReviewBr
   const { pr, head } = ref;
   const { trust } = gateOf(context);
   const board = boardOf(context);
-  const state = codeHostOf(context).peekReviewState?.(pr) ?? null;
+  const state = peekedReviewState(context, pr);
   if (state === null) return { refusal: `no reviewer for ${pr}: the pull request could not be read` };
-  if (state.trust !== trust.INSIDE) return { refusal: `no reviewer for ${pr}: its author is outside the org, and the tickets' reviewer starts for the org's own pull requests only` };
-  if (state.head !== head) return { refusal: `no reviewer for ${pr}: its head moved to ${state.head}, so ${head} is no longer to be reviewed` };
-  if (!state.settled && brief?.approvalOnlyRed !== true) return { refusal: `no reviewer for ${pr}: its checks at ${head} have not settled green` };
+  const refused = startStateRefusal({ pr, head, trust, state, brief });
+  if (refused !== undefined) return { refusal: refused };
   const agents = await listedOf(context);
   if (agents === null) return { refusal: `no reviewer for ${pr}: herdr did not list the ${board.session} session` };
   // A reviewer still holding the label is one for an earlier head: its workspace is closed before the next one starts under the same label.
@@ -349,6 +348,21 @@ async function startReviewer(context: Context, ref: ReviewerRef, brief: ReviewBr
     return { refusal: `no reviewer for ${pr}: ${prompted.refusal}` };
   }
   board.heads.set(seat.label, head);
+  return startedDecision({ seat, claimed });
+}
+
+function peekedReviewState(context: Context, pr: string): ReviewState | null {
+  return codeHostOf(context).peekReviewState?.(pr) ?? null;
+}
+
+function startStateRefusal({ pr, head, trust, state, brief }: { pr: string; head: string; trust: ReviewerGate["trust"]; state: ReviewState; brief: ReviewBrief | undefined }): string | undefined {
+  if (state.trust !== trust.INSIDE) return `no reviewer for ${pr}: its author is outside the org, and the tickets' reviewer starts for the org's own pull requests only`;
+  if (state.head !== head) return `no reviewer for ${pr}: its head moved to ${state.head}, so ${head} is no longer to be reviewed`;
+  if (!state.settled && brief?.approvalOnlyRed !== true) return `no reviewer for ${pr}: its checks at ${head} have not settled green`;
+  return undefined;
+}
+
+function startedDecision({ seat, claimed }: { seat: Seat; claimed: Extract<Claimed, { tookOver: string | null }> }): { label: string; tookOver?: string; unclaimed?: string } {
   return { label: seat.label, ...(claimed.tookOver === null ? {} : { tookOver: claimed.tookOver }), ...(claimed.unclaimed === undefined ? {} : { unclaimed: claimed.unclaimed }) };
 }
 
