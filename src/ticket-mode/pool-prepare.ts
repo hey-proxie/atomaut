@@ -71,7 +71,7 @@ export function talkSession(ctx: PoolContext, entry: Entry): string | undefined 
  * its worktrees inside it with `ticket:worktree` once it has decided where the work lands. A fresh agent the board put in place of a stuck one (A11-490) resumes no session, not the run's nor the folder's last one, and its brief or its planner's feedback says why. Throws, with the reason, when any of it cannot be made, and before making any of it when a plugin the worker needs would not load in that folder.
  */
 export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder: string; dir: string; resume?: string }> {
-  const { settings, source } = ctx;
+  const { hook, settings, source, store } = ctx;
   const ticket = await current(ctx, entry.ticket);
   // The text this brief is written from, and the findings of the blockers' merged pull requests the run has learned from (A11-167).
   const read = ticketReadOf(ticket, ctx.now());
@@ -88,7 +88,6 @@ export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder:
   const replaced = replacedThisStart(entry);
   // A run the board stopped resumes its own Claude session, whatever kind of run it was: on the new version after an update (A11-169), or once the tickets its worker waited on are done (A11-272).
   let resume: string | undefined = resumesStoppedSession(entry) ? sessionToResume(ctx, entry) : undefined;
-  const pr: RoundPr = { ticket, folder, dir, read, notes, connectors, findings, closed, attachments, parent, replaced };
   if (entry.cycleRound !== undefined) {
     // The planner's round for a wait cycle of blockers alone is a planner of its own, and resumes no session (A11-497).
     resume = undefined;
