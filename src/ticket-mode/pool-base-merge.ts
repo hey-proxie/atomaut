@@ -18,13 +18,13 @@ import { baseMergeWords } from "./board-view/base-merge-words.ts";
 import { isRestackProblemNote } from "./stack-restack.ts";
 import { isParked, resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
 import { parsePull } from "./board-view/pull-url.ts";
-import { CONCLUDED, openPulls } from "./board-view/view-types-and-filters.ts";
+import { CONCLUDED, openPulls, type CheckHead } from "./board-view/view-types-and-filters.ts";
 import { unwatchedPullsOf } from "./kept-pulls.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
-import type { PullFeedback } from "../plugins/contracts/code-host.ts";
+import type { PullFeedback, UpdateBranchResult } from "../plugins/contracts/code-host.ts";
 import { find, replace, reviewRound, SETTLED, type Entry, type PullRequest, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
 import { isRoundBelow, onStepBelow } from "./queue/queue-stacked-step.ts";
@@ -180,33 +180,58 @@ export async function mergeBaseInto(ctx: PoolContext, entry: Entry, pull: OpenPu
   const { head } = read;
   const kind = needOf(read);
   if (kind === null || head === null || ctx.codeHost.updateBranch === undefined) return null;
-  const repo = parsePull(url)?.repo;
-  if (repo === undefined || entry.stackBase?.repo === repo || isRestackProblemNote(entry.retargets?.[url] ?? "")) return null;
+  if (skipStackedOrProblem(entry, url)) return null;
   const known = ctx.baseMerges.get(url);
   const unmoved = acceptedButUnmoved(ctx, known, head);
   if (unmoved && kind === "merging") return listingOf(ctx, entry, { url, read: { ...read, head } });
   if (!unmoved && triedAt(known, head, entry, { url, now: ctx.now() })) return null;
   // A pull request held red on main is brought up to date once main is green (A11-215), not before: merging a branch that is only behind would take the red in.
   const held = entry.checkHeads?.[url];
-  if (kind === "behind" && held?.step === "not-ours" && held.head === head) return null;
+  if (behindOnRed(kind, held, head)) return null;
   if (holdsWorkspace(entry)) {
     // The run's own pull request is answered by the watch (a parked run is woken on a conflict, A11-89): only another pull request of the ticket waits on the worker.
     if (!ownsPull(entry, url)) remember(ctx, entry, url, read.base, { head, step: "waiting" });
     return null;
   }
   const result = await askUpdate(ctx, url, head);
+  return settleUpdate({ ctx, entry, pull, head, known, kind, result });
+}
+
+/**
+ * Whether the pull request `url` is one the base merge skips: one whose repository is not known, the run's own stack base, or one whose restack could not
+ * be done, so a person is asked about it once (HEY-44). `entry` is the run and `url` the pull request's address.
+ */
+function skipStackedOrProblem(entry: Entry, url: string): boolean {
+  const repo = parsePull(url)?.repo;
+  return repo === undefined || entry.stackBase?.repo === repo || isRestackProblemNote(entry.retargets?.[url] ?? "");
+}
+
+/**
+ * Whether the pull request is behind and held red on main at a head that is not this run's, so it is not brought up to date until main is green (A11-215):
+ * merging a branch that is only behind would take the red in. `kind` is what the read needs, `held` the check head recorded for it and `head` its current head.
+ */
+function behindOnRed(kind: "merging" | "behind", held: CheckHead | undefined, head: string): boolean {
+  return kind === "behind" && held?.step === "not-ours" && held.head === head;
+}
+
+/** What the base merge settles an update answer with: the pool `ctx`, the run `entry`, its pull request `pull`, the head `head`, what is already recorded of the base merge `known`, the step needed `kind` and the host's answer `result`. */
+type BaseMergeSettle = Readonly<{ ctx: PoolContext; entry: Entry; pull: OpenPull; head: string; known: BaseMerge | undefined; kind: "merging" | "behind"; result: UpdateBranchResult }>;
+
+/**
+ * What the host's answer to the base merge settles to: `updated` records the step and is done, `up-to-date` records nothing (the read was stale and the
+ * next head is looked at), `refused` records the refusal and says it once, and `conflict` returns the listing of the files. `ctx` is the pool, `entry` the
+ * run, `pull` its pull request, `head` its current head, `known` what is recorded of the base merge, `kind` the step needed and `result` the host's answer.
+ */
+function settleUpdate({ ctx, entry, pull, head, known, kind, result }: BaseMergeSettle): ConflictListing | null {
+  const { url, read } = pull;
   switch (result.kind) {
-    case "updated":
-      remember(ctx, entry, url, read.base, { head, step: kind });
-      return null;
-    case "up-to-date":
-      return null;
+    case "updated": remember(ctx, entry, url, read.base, { head, step: kind }); return null;
+    case "up-to-date": return null;
     case "refused":
       if (!(known?.step === "refused" && known.head === head && known.reason === result.reason)) log(`${entry.ticket.key}: ${url} could not be brought up to date with ${read.base ?? "its base"} (${result.reason}); the next watch asks again`);
       ctx.baseMerges.set(url, { head, step: "refused", reason: result.reason, at: known?.step === "refused" && known.head === head ? known.at : ctx.now() });
       return null;
-    case "conflict":
-      return listingOf(ctx, entry, { url, read: { ...read, head } });
+    case "conflict": return listingOf(ctx, entry, { url, read: { ...read, head } });
   }
 }
 
