@@ -29,13 +29,19 @@ export const MAX_SAFETY_DECLINES = 3;
  */
 export const TELL_WINDOW_MS = 5 * 60_000;
 
-/** What the pane of the run's agent shows, or null when it cannot be read or shows no dialog. */
-export async function readPrompt(ctx: PoolContext, place: RunPlace): Promise<PanePrompt | null> {
+/** What the board got from the pane of the run's agent: herdr's refusal, or the text it returned and the dialog the board read in it (null when it shows none it knows). */
+export type PaneRead =
+  | { read: "failed"; why: string }
+  | { read: "shown"; pane: string; prompt: PanePrompt | null };
+
+/** Read the pane of the run's agent, saying which it was: a read herdr refused (with its reason), or a pane that was read (with its text and any dialog in it). */
+export async function readPane(ctx: PoolContext, place: RunPlace): Promise<PaneRead> {
   const { herdrCall, settings } = ctx;
   try {
-    return readSafetyPrompt(await herdrCall(["--session", settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], HERDR_CALL_MS));
-  } catch {
-    return null;
+    const pane = await herdrCall(["--session", settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], HERDR_CALL_MS);
+    return { read: "shown", pane, prompt: readSafetyPrompt(pane) };
+  } catch (err) {
+    return { read: "failed", why: herdrRefusal(err) };
   }
 }
 

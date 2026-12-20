@@ -17,6 +17,7 @@ export function fakeHerdr(status: Map<string, string>) {
   const calls: string[][] = [];
   /** Set to herdr's message to have it refuse every `workspace close` with it. */
   const closing: { refusal: string | null } = { refusal: null };
+  const reading: { refusal: string | null } = { refusal: null };
   const screens = new Map<string, string>();
   const envs = new Map<string, Record<string, string>>();
   /** Set `on` to have `agent list` report no Claude session for any agent, as herdr does for one it could not read the session of. */
@@ -33,6 +34,7 @@ export function fakeHerdr(status: Map<string, string>) {
   const run = (args: string[]): string => {
     calls.push(args);
     if (closing.refusal !== null && args.includes("workspace") && args.includes("close")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: closing.refusal } }) });
+    if (reading.refusal !== null && args.includes("agent") && args.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: reading.refusal } }) });
     const target = agentTargetOf(args);
     if (target !== undefined && !PANE_ID.test(target)) {
       throw Object.assign(new Error("herdr exited 1"), { stderr: `agent target ${target} not found\n`, stdout: JSON.stringify({ error: { code: "agent_not_found", message: `agent target ${target} not found` } }) });
@@ -67,7 +69,7 @@ export function fakeHerdr(status: Map<string, string>) {
   /** herdr's restore of every pane (a restart of its service, or of the host): each Claude is back, and none has the `--env` it was started with. */
   const restoreWithoutEnvironment = (): void => { for (const pane of envs.keys()) envs.set(pane, {}); };
   const loseSessions = (): void => { sessionless.on = true; };
-  return { run, calls, closing, screens, envs, sessionless, loseSessions, restoreWithoutEnvironment };
+  return { run, calls, closing, reading, screens, envs, sessionless, loseSessions, restoreWithoutEnvironment };
 }
 
 /** The pane a `herdr pane read <pane>` call names in `args`: the board reads a pane's status line this way, and an agent's screen is the same pane's. PURE. */
