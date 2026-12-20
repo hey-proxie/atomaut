@@ -810,11 +810,7 @@ export function reviewBriefText({ ticket, folder, ticketDir, prs, notes, reviewN
     ? "You wrote these pull requests earlier in this conversation."
     : "Another worker wrote these pull requests, and its conversation could not be found: read each pull request's diff and the ticket before you change anything.";
   const change = previous === undefined || read === undefined ? null : decisionsChange(previous.description, read.description);
-  const round = standoff && feedback !== undefined ? standoffWorkerRound(who, feedback, prReview)
-    : asked ? askedRound(who, conflict, feedback, prReview)
-    : feedback === undefined ? (decisions ? decisionsRound(who, prReview) : approvedRound(who, prReview))
-    : answerRound(who, `New feedback reached your pull requests after your last round, so the board started this round to answer it.\n\nThis started the round:\n\n${quoted(feedback)}`,
-      CONFLICT_LINE.test(feedback) ? MERGE_FIRST : null, prReview);
+  const round = reviewRoundOf({ who, standoff, feedback, asked, decisions, conflict, prReview });
   return `# ${ticket.key}: ${round.title} for ${ticket.title}
 
 ${change === null ? "" : `${decisionsChangedSection(change)}\n`}${heldText(held)}${replacedText(replaced)}${round.opening}
@@ -856,7 +852,7 @@ Never merge, approve, request a review, force-push, run a workflow, or post to S
 ${MISSING_SKILL}
 
 ${STALLING_COMMANDS}
-${connectorsText(connectors)}${reviewNotes?.trim() ? `\n## How this machine reviews\n\n${reviewNotes.trim()}\n` : ""}${notes?.trim() ? `\n## On this machine\n\n${notes.trim()}\n` : ""}
+${connectorsText(connectors)}${machineNotes(reviewNotes, notes)}
 ## The outcome file
 
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
@@ -867,6 +863,26 @@ ${round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-
 
 ${round.answersReview === true ? `${UNMEETABLE_FINDING}\n\n${PLAN_DEVIATION}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
 `;
+}
+
+/** What the review round dispatch reads: the `who` line, the round flags `standoff`, `asked` and `decisions`, the `feedback` and `conflict` the round answers and the `prReview` skill. */
+type ReviewRoundBound = Readonly<{ who: string; standoff: boolean; feedback: string | undefined; asked: boolean; decisions: boolean; conflict: string | undefined; prReview: string | null; }>;
+
+/**
+ * The review round the flags pick: a stand-off round when `standoff` and there is `feedback`, the round a person asked for when `asked`, the decisions or
+ * approved round when there is no `feedback`, and the feedback round otherwise. `who` is the worker line, `standoff`/`asked`/`decisions` the flags,
+ * `feedback`/`conflict` what the round answers and `prReview` the review skill.
+ */
+function reviewRoundOf({ who, standoff, feedback, asked, decisions, conflict, prReview }: ReviewRoundBound): Round {
+  if (standoff && feedback !== undefined) return standoffWorkerRound(who, feedback, prReview);
+  if (asked) return askedRound(who, conflict, feedback, prReview);
+  if (feedback === undefined) return decisions ? decisionsRound(who, prReview) : approvedRound(who, prReview);
+  return answerRound(who, `New feedback reached your pull requests after your last round, so the board started this round to answer it.\n\nThis started the round:\n\n${quoted(feedback)}`, CONFLICT_LINE.test(feedback) ? MERGE_FIRST : null, prReview);
+}
+
+/** The machine sections the review brief carries: the how-this-machine-reviews section when `reviewNotes` is set and the on-this-machine section when `notes` is set, each empty otherwise. `reviewNotes` and `notes` are the two machine notes. */
+function machineNotes(reviewNotes: string | undefined, notes: string | undefined): string {
+  return `${reviewNotes?.trim() ? `\n## How this machine reviews\n\n${reviewNotes.trim()}\n` : ""}${notes?.trim() ? `\n## On this machine\n\n${notes.trim()}\n` : ""}`;
 }
 
 /**
