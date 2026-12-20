@@ -67,6 +67,11 @@ describe("the Timeline's rows", () => {
     ]);
   });
 
+  it("HEY-225: word the requeue of what remains of a merged partial run", () => {
+    const rows = rowsOf([{ at: NOW - 2 * MINUTE, kind: "requeued", why: "continue" }], { phase: "queued" });
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([["Queued again", "2 min ago · what remains of a merged partial run", "grey"]]);
+  });
+
   it("HEY-82: a refused re-review that asks for a decision reads as one, not as an approval the door refused", () => {
     const refused = (verdict: "not-convinced" | "convinced" | "needs-decision"): RunEvent => ({ at: NOW - MINUTE, kind: "rereview", url: "https://github.com/o/r/pull/7", head: "a1b2c3d4", verdict, reasons: "why" });
     expect((["needs-decision", "convinced", "not-convinced"] as const).map((verdict) => rowsOf([refused(verdict)])[0]?.text)).toEqual(["rereview: needs a decision", "rereview: convinced, but the door refused it", "rereview: still not convinced"]);
