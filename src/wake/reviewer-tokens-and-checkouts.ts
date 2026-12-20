@@ -89,25 +89,11 @@ export function reviewerTarget(order: { session: string; cause?: string; causeKe
   const withoutTree = noReviewCheckoutFor(order.session);
   if (withoutTree !== null) return { refusal: withoutTree };
   const routed = route(order.session, live, []);
-  // A LIVE REVIEWER KEEPS THE TRUST IT WAS STARTED WITH. A prompt sent to an inside reviewer carries an outside pull request to a pane with the
-  // reviewer's credentials, and the reverse leaves an outside reviewer answering a pull request that was never its to read; so it is refused,
-  // and the reviewer that is there is left to finish or be ended. An entry with no trust is inside, which is what every entry before #1311 was.
-  const started = deps.registry?.()[order.session]?.trust ?? INSIDE;
-  if (!("refusal" in routed) && started !== order.trust) {
-    return { refusal: `reviewer "${order.session}" was started ${started === OUTSIDE ? "outside" : "inside"} the org, and this pull request is ${order.trust === OUTSIDE ? "outside" : "inside"}: not sent` };
-  }
+  const mismatch = trustMismatchRefusal(order, routed, deps);
+  if (mismatch !== null) return { refusal: mismatch };
   if ("refusal" in routed) {
-    const may = spawnableReviewer(order, live, deps.registry?.());
-    if ("refusal" in may) return { refusal: `${routed.refusal}; ${may.refusal}` };
-    // A NEW REVIEWER IS HELD FOR MEMORY TOO (#2508), and BEFORE its checkout: the fetch and the worktree are the first
-    // things it would cost. A `reviewer-<n>` that is live is not asked -- it adds no process. The cost of the hold is one
-    // tick of merge latency, since the order is offered again; a `claude`-sized process added to a host whose kernel is
-    // choosing victims can take `herdr.service` and every agent with it, so the two are not the same size.
-    const held = deps.memory?.() ?? null;
-    if (held !== null) return { refusal: `${routed.refusal}; no spawn: ${held}` };
-    // THE START BUDGET IS ASKED BEFORE THE CHECKOUT TOO (agent-org#1025): a deferred start must not cost a fetch and a worktree it will not use.
-    const spent = deps.startHold?.() ?? null;
-    if (spent !== null) return { refusal: `${routed.refusal}; ${spent}` };
+    const block = spawnBlockSuffix(order, live, deps);
+    if (block !== null) return { refusal: `${routed.refusal}; ${block}` };
   }
   // THE REF, NOT `orderPullRequest`: that answers `null` for another repository's pull request, and `Number(null)` is 0 (#2969).
   const pr = Number(orderPullRequestRef(order)?.number);
@@ -121,6 +107,39 @@ export function reviewerTarget(order: { session: string; cause?: string; causeKe
   // REGISTERED BEFORE THE PROMPT, as the engineer path does: a refused prompt leaves the process running.
   deps.registerReviewer?.(spawn.label, order.trust);
   return { label: spawn.label, profile: spawn.profile, reviewer: true, order: carried, workspace: spawn.workspace };
+}
+
+/**
+ * WHY the live reviewer's trust and this pull request's trust disagree, or `null` when they agree or `routed` already refused: the reviewer that is
+ * there keeps the trust `order` was started with, and a mismatch is refused by name rather than sent. `deps` answers for the registry.
+ */
+function trustMismatchRefusal(order: { session: string; trust?: ReviewTrust; }, routed: { label: string; } | { refusal: string; }, deps: ReviewerDeps): string | null {
+  // A LIVE REVIEWER KEEPS THE TRUST IT WAS STARTED WITH. A prompt sent to an inside reviewer carries an outside pull request to a pane with the
+  // reviewer's credentials, and the reverse leaves an outside reviewer answering a pull request that was never its to read; so it is refused,
+  // and the reviewer that is there is left to finish or be ended. An entry with no trust is inside, which is what every entry before #1311 was.
+  const started = deps.registry?.()[order.session]?.trust ?? INSIDE;
+  if ("refusal" in routed || started === order.trust) return null;
+  return `reviewer "${order.session}" was started ${started === OUTSIDE ? "outside" : "inside"} the org, and this pull request is ${order.trust === OUTSIDE ? "outside" : "inside"}: not sent`;
+}
+
+/**
+ * WHY a spawned reviewer's order is blocked before its checkout, as the suffix after the route's own refusal, or `null` when nothing blocks it: a
+ * reviewer `order` is not spawnable among the `live` ones, a memory hold, or a spent start budget each stop the spawn before it costs a fetch.
+ * `deps` answers for the registry, the memory hold and the start budget.
+ */
+function spawnBlockSuffix(order: { session: string; cause?: string; causeKey?: string; }, live: { label: string; status: string; }[], deps: ReviewerDeps): string | null {
+  const may = spawnableReviewer(order, live, deps.registry?.());
+  if ("refusal" in may) return may.refusal;
+  // A NEW REVIEWER IS HELD FOR MEMORY TOO (#2508), and BEFORE its checkout: the fetch and the worktree are the first
+  // things it would cost. A `reviewer-<n>` that is live is not asked -- it adds no process. The cost of the hold is one
+  // tick of merge latency, since the order is offered again; a `claude`-sized process added to a host whose kernel is
+  // choosing victims can take `herdr.service` and every agent with it, so the two are not the same size.
+  const held = deps.memory?.() ?? null;
+  if (held !== null) return `no spawn: ${held}`;
+  // THE START BUDGET IS ASKED BEFORE THE CHECKOUT TOO (agent-org#1025): a deferred start must not cost a fetch and a worktree it will not use.
+  const spent = deps.startHold?.() ?? null;
+  if (spent !== null) return spent;
+  return null;
 }
 
 /**
