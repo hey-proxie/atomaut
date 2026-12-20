@@ -1,0 +1,76 @@
+/** HEY-225: a person's Queue continues any merged partial run the board's sweep left, and retry, respond and close point at it. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { continuationOf, queueToContinue } from "./queue-next-step.ts";
+import { queueOnChoice } from "./queue-rechoose.ts";
+import { respondRefusal } from "./queue-respond-refusal.ts";
+import { retryRefusal } from "./queue-retry-refusal.ts";
+
+const PR = fakePullUrl("a11ign/agent-org", 172);
+const ENDED_STEP_2 = "steps 3-5 remain";
+
+/** A11-761 as the board held it after PR 172 merged: finished on a partial ready-pr, `over` set over it. */
+const merged = (over: Record<string, unknown> = {}): Entry => ({
+  ticket: { key: "A11-761", branch: "a11-761" }, repos: ["agent-org"], model: "opus", effort: "high", phase: "finished", finishedAt: 100,
+  outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: PR }], partial: ENDED_STEP_2 }, partial: ENDED_STEP_2, pullStates: { [PR]: "merged" }, ...over,
+}) as unknown as Entry;
+
+const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 3, paused: false }) as unknown as Queue;
+const NO_STEP = { partial: "the settings page", declared: { kind: "partial", remains: "the settings page", urls: [PR] } };
+
+test("HEY-225: a merged partial run whose words give a range continues as the step after the one before the range", () => {
+  assert.deepEqual(continuationOf(merged()), { step: { step: 2, of: 5, prs: [PR] } });
+});
+
+test("HEY-225: a merged partial run whose ticket the tracker completed, or whose bodies are unread, continues on Queue", () => {
+  assert.deepEqual(continuationOf(merged({ partial: "step 1 of 3", trackerState: "completed", completedBy: "person" })), { step: { step: 1, of: 3, prs: [PR] } }, "tracker Completed");
+  assert.deepEqual(continuationOf(merged({ partial: "step 1 of 3", declared: undefined })), { step: { step: 1, of: 3, prs: [PR] } }, "bodies unread");
+});
+
+test("HEY-225: a merged partial run with no countable step continues with what remains and what merged", () => {
+  assert.deepEqual(continuationOf(merged(NO_STEP)), { remains: "the settings page", prs: [PR] });
+  assert.deepEqual(continuationOf(merged({ ...NO_STEP, partial: "step 3 of 3: the docs" })), { remains: "step 3 of 3: the docs", prs: [PR] }, "the last step named");
+});
+
+test("HEY-225: Queue refuses a Closes merge, a canceled ticket, a duplicate, a repeating pass and a parked run, each with its sentence", () => {
+  const refused = (over: Record<string, unknown>) => (continuationOf(merged(over)) as { refused: string }).refused;
+  assert.equal(refused({ declared: { kind: "closes", urls: [PR] } }), "A11-761's merged pull requests declared Closes, so they were reviewed as the whole ticket: file what remains as its own ticket");
+  assert.equal(refused({ trackerState: "canceled" }), "A11-761's ticket is canceled in the tracker: reopen it first, then queue it");
+  assert.equal(refused({ trackerState: "duplicate" }), "A11-761's ticket is closed as a duplicate in the tracker: reopen it first, then queue it");
+  assert.equal(refused({ partial: "pass 2 of step 3 (repeats)" }), "A11-761's merged pull requests were a pass of a repeating step: the plan stays on its step, and the next pass is the worker's to start");
+  assert.equal(refused({ workspace: "w1", pane: "w1:p1" }), "A11-761 still holds its workspace: close it first, then queue it");
+});
+
+test("HEY-225: a run that is no merged partial run is not a continuation", () => {
+  assert.equal(continuationOf(merged({ phase: "queued" })), null, "not finished");
+  assert.equal(continuationOf(merged({ partial: undefined })), null, "no declaration");
+  assert.equal(continuationOf(merged({ outcome: { kind: "needs-human", reason: "x" } })), null, "not a pull request result");
+  assert.equal(continuationOf(merged({ pullStates: { [PR]: "open" } })), null, "its pull request is open");
+});
+
+test("HEY-225: queue on a merged partial run queues it, and on a continuation with no step stores what remains", () => {
+  const ticket = { key: "A11-761" } as never;
+  const choice = { model: "opus", effort: "high" };
+  const stepped = queueOnChoice(queueOf(merged()), { tickets: [ticket], choice, now: 200, planFirst: null, keepExisting: true });
+  assert.deepEqual([stepped.choices[0].outcome, stepped.choices[0].step, stepped.queue.entries[0].phase], ["next-step", { step: 3, of: 5 }, "queued"]);
+  const unnamed = queueOnChoice(queueOf(merged(NO_STEP)), { tickets: [ticket], choice, now: 200, planFirst: null, keepExisting: true });
+  const [answer] = unnamed.choices;
+  assert.deepEqual([answer.outcome, answer.step, answer.remains, answer.merged, unnamed.queue.entries[0].phase], ["next-step", undefined, "the settings page", [PR], "queued"]);
+  assert.deepEqual(unnamed.queue.entries[0].continues, { prs: [PR], remains: "the settings page" });
+  const closes = queueOnChoice(queueOf(merged({ declared: { kind: "closes", urls: [PR] } })), { tickets: [ticket], choice, now: 200, planFirst: null, keepExisting: true });
+  assert.deepEqual([closes.choices[0].outcome, closes.queue.entries[0].phase], ["finished", "finished"]);
+  assert.match(closes.choices[0].why ?? "", /declared Closes/);
+});
+
+test("HEY-225: retry and respond on a merged partial run say to queue it", () => {
+  const entry = merged();
+  const words = "A11-761's partial pull requests merged: queue it to start what remains (step 3 of 5)";
+  assert.equal(queueToContinue(entry), words);
+  assert.equal(retryRefusal(entry), words);
+  assert.equal(respondRefusal("A11-761", entry, []), words);
+  assert.equal(respondRefusal("A11-761", merged({ trackerState: "completed" }), []), words, "the tracker's Completed branch too");
+  assert.equal(retryRefusal(merged({ declared: { kind: "closes", urls: [PR] } })), "A11-761 ended with its result, ready-pr: retried, it would only make its pull requests again", "a Closes merge keeps its sentence");
+  assert.equal(respondRefusal("A11-761", merged({ trackerState: "canceled" }), []), "A11-761's ticket is closed in the tracker, so there is nothing to respond to");
+});

@@ -7,10 +7,10 @@
 // A TICKET THE TRACKER'S OWN INTEGRATION COMPLETED ON THAT MERGE (A11-178) is put back first, so the step is queued: {@link earlyCompletions} are the runs to ask the tracker about, and {@link earlyCompletionComment} is what the board posts when it puts one back.
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { completedEarly, settledByPulls } from "../board-view/pull-settled.ts";
-import { afterMergeOf, afterPartialMerge, mergedUrlsOf, remainingStepOf, stepBranchOf, stepNamed, type MergedStep, type PlanStep, type StepBase } from "../board-view/plan-steps.ts";
+import { afterMergeOf, afterPartialMerge, mergedUrlsOf, recordedBefore, rangeCounting, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed, type MergedStep, type PlanStep, type StepBase } from "../board-view/plan-steps.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { find, replace, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import { pullsOf, RESULT_KINDS, type ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { find, replace, SETTLED, type Continues, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
 
 /**
@@ -26,29 +26,70 @@ export function nextStepRuns(queue: Queue): { entry: Entry; step: MergedStep }[]
 }
 
 /** The step of `entry` that finished when its partial pull requests merged, given `next`, the step that follows it: the pull requests that merged, and `counted` and `cleared` as the card words them. PURE. */
-const mergedStepOf = (entry: Entry, next: PlanStep & Readonly<{ counted?: true }>): MergedStep => {
+const mergedStepOf = (entry: ViewEntry, next: PlanStep & Readonly<{ counted?: true }>): MergedStep => {
   const cleared = entry.outcome?.kind === "needs-human";
   return { step: next.step - 1, of: next.of, prs: mergedUrlsOf(entry), ...(next.counted ? { counted: true as const } : {}), ...(cleared ? { cleared: true as const } : {}) };
 };
 
-/**
- * The step a person's `queue` starts on `entry`, a finished run whose partial pull requests merged and left a step of the plan ({@link remainingStepOf}), paired with the step before it, which finished: what {@link nextStepRuns} gives for a run the board
- * queues itself, and also for one it stalled on, where a person's word is the override the stall waits for (HEY-106). Null for a parked run, whose workspace is released first (A11-258), and for a run with no step left. PURE.
- */
-export function remainingStepRun(entry: Entry): MergedStep | null {
-  const remaining = isParked(entry) ? null : remainingStepOf(entry);
-  return remaining === null ? null : mergedStepOf(entry, remaining);
+/** What a person's Queue does with a finished run whose partial pull requests merged (HEY-225): `step` is a numbered step of the plan left to queue; `remains` is work the declaration names with no step the board can count, which is queued with the words; `refused` is why nothing is queued. */
+export type Continuation = Readonly<{ step: MergedStep } | { remains: string; prs: readonly string[] } | { refused: string }>;
+
+/** The sentence that points a person at Queue for `entry`, a merged partial run it can continue ({@link continuationOf}), or null when Queue would not continue it. PURE. */
+export function queueToContinue(entry: ViewEntry): string | null {
+  const next = continuationOf(entry);
+  if (next === null || "refused" in next) return null;
+  return `${entry.ticket.key}'s partial pull requests merged: queue it to start what remains (${"step" in next ? `step ${next.step.step + 1} of ${next.step.of}` : next.remains})`;
 }
 
 /**
  * The finished runs whose plan's step count the board has to read (A11-173): declared partial (the merged bodies read, A11-181), not parked, whose pull requests merged and whose ticket the tracker has not
- * finished, whose declaration gives no `of <M>`, with no `of` in the record of steps already merged, and no count recorded yet. PURE.
+ * finished, whose declaration gives no `of <M>` and no range of remaining steps (HEY-225), with no `of` in the record of steps already merged, and no count recorded yet. PURE.
  */
 export const planStepsUnread = (queue: Queue): Entry[] => queue.entries.filter((entry) => entry.phase === "finished" && !isParked(entry) && !SETTLED.has(entry.trackerState ?? "")
-  && entry.partial !== undefined && entry.declared !== undefined && entry.planSteps === undefined && (entry.steps ?? []).length === 0 && stepNamed(entry.partial) === null && settledByPulls(entry) === "completed");
+  && entry.partial !== undefined && entry.declared !== undefined && entry.planSteps === undefined && (entry.steps ?? []).length === 0 && stepNamed(entry.partial) === null && rangeCounting(entry.partial) === null && settledByPulls(entry) === "completed");
 
 /** Record how many numbered steps `key`'s plan has, on its finished run; 0 is recorded too, so a plan with none is not read again. */
 export const recordPlanSteps = (queue: Queue, key: string, planSteps: number): Queue => replace(queue, key, (entry) => (entry.phase === "finished" ? { ...entry, planSteps } : entry));
+
+/**
+ * What a person's Queue does with `entry` (HEY-225), and the one answer queue, retry, respond and close read, so the four never disagree. Null when `entry` is no finished run whose own pull requests settled with one merged and whose outcome is a
+ * pull request result (RESULT_KINDS), or has no `Partial` words: such a run is not this case. A refusal when the merged bodies declared `closes` (reviewed as the whole ticket, A11-155), the tracker canceled the ticket or closed it as a duplicate, the
+ * declaration is a pass of a repeating step (HEY-140), or the run is parked (its workspace is closed first, A11-258). Otherwise the numbered step that remains (a declaration the board stalled on may still leave one after the record's last, HEY-106), read WITHOUT the gates the board's own sweep waits on (the tracker's Completed, the unread bodies), since a person's word is the override
+ * those gates wait for; or, where no step can be counted, the words of what remains and the pull requests that merged. PURE.
+ */
+export function continuationOf(entry: ViewEntry): Continuation | null {
+  const words = entry.partial;
+  if (words === undefined || !isMergedResult(entry)) return null;
+  const refused = refusalToContinue(entry, words);
+  if (refused !== null) return { refused };
+  const steps = entry.steps ?? [];
+  const after = afterPartialMerge(words, recordedBefore(words, steps, mergedUrlsOf(entry)), steps.at(-1)?.of ?? entry.planSteps);
+  const next = "next" in after ? after.next : stepAfterDeclaration(words, steps, entry.planSteps);
+  if (next !== null) return { step: mergedStepOf(entry, next) };
+  return { remains: words, prs: mergedUrlsOf(entry) };
+}
+
+/** Whether `entry` is a finished run whose outcome is a pull request result and whose own pull requests settled with one merged. PURE. */
+const isMergedResult = (entry: ViewEntry): boolean => entry.phase === "finished" && RESULT_KINDS.has(entry.outcome?.kind ?? "") && settledByPulls(entry) === "completed";
+
+/** Why a merged partial run `entry`, with the `Partial` words `words`, is not continued by a person's Queue, or null when it is. PURE. */
+function refusalToContinue(entry: ViewEntry, words: string): string | null {
+  const { key } = entry.ticket;
+  if (isParked(entry)) return `${key} still holds its workspace: close it first, then queue it`;
+  if (entry.declared?.kind === "closes") return `${key}'s merged pull requests declared Closes, so they were reviewed as the whole ticket: file what remains as its own ticket`;
+  if (entry.trackerState === "canceled" || entry.trackerState === "duplicate") return `${key}'s ticket is ${entry.trackerState === "canceled" ? "canceled" : "closed as a duplicate"} in the tracker: reopen it first, then queue it`;
+  if (repeatingStepOf(words) !== null) return `${key}'s merged pull requests were a pass of a repeating step: the plan stays on its step, and the next pass is the worker's to start`;
+  return null;
+}
+
+/**
+ * Queue what remains of the ticket of `queued`, which no numbered step names (HEY-225), on `queue`, in place of its finished run: the run {@link nextStepRun} makes, with `continues` naming the pull requests that merged and what the last run declared remained, for the brief. A run that is not finished is left as it is.
+ */
+export function queueContinuation(queue: Queue, queued: Readonly<{ key: string; continues: Continues; now: number }>): Queue {
+  const { key, continues, now } = queued;
+  const replaced = replace(queue, key, (entry) => (entry.phase === "finished" ? { ...nextStepRun(entry, { step: null, base: undefined }, now), continues } : entry));
+  return find(queue, key)?.phase === "finished" ? logEvent(replaced, key, now, { kind: "requeued", why: "continue" }) : replaced;
+}
 
 /**
  * Queue the next plan step of `key`'s run at `now`, in place of its finished run (A11-168): see {@link nextStepRun}. A run that is not finished is left as it is. With `base`, the step is stacked on the open pull request of the step before it
@@ -66,11 +107,11 @@ export function queueNextStep(queue: Queue, key: string, step: MergedStep, now: 
  * request must not put it back in Todo. PURE.
  * `next` is the step that finished and, for a step stacked on the open pull request of the one before it (`base`, A11-557), that base: the step works on a branch of its own, `<ticket branch>-step-<n>` ({@link stepBranchOf}), made from the lower step's branch, and records the lower pull request as its `stepBase`.
  */
-function nextStepRun(entry: Entry, next: Readonly<{ step: MergedStep; base: StepBase | undefined }>, now: number): Entry {
+function nextStepRun(entry: Entry, next: Readonly<{ step: MergedStep | null; base: StepBase | undefined }>, now: number): Entry {
   const { step, base } = next;
   const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, planSteps, brokenBlockers } = entry;
-  const steps = withStepRecorded(entry.steps ?? [], step);
-  const ticket = base === undefined ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
+  const steps = step === null ? (entry.steps ?? []) : withStepRecorded(entry.steps ?? [], step);
+  const ticket = base === undefined || step === null ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
   return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo !== undefined ? { plannedRepo } : {}),
     ...(projectRepo !== undefined ? { projectRepo } : {}), ...(planSteps !== undefined ? { planSteps } : {}), steps, phase: "queued", queuedAt: now };
 }
