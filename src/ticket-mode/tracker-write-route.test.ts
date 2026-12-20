@@ -290,3 +290,56 @@ test("HEY-138: a ticket naming a repository that has not moved is filed here", a
   assert.equal(tracker.ticketOf("FAKE-1")?.title, "t");
   assert.deepEqual(sent, []);
 });
+
+const COVERED = { title: "the board drops a note", description: "d", who: "the board", confirm: true };
+
+test("HEY-218: unlessCovered with an open ticket that names the title files nothing and answers that ticket", async () => {
+  const { post, tracker } = overTracker();
+  assert.equal((await post("/api/tracker/tickets", COVERED))[0], 200);
+  assert.deepEqual(await post("/api/tracker/tickets", { ...COVERED, unlessCovered: true }), [200, { key: "FAKE-1", covered: true }]);
+  assert.equal(tracker.ticketOf("FAKE-2"), undefined, "no second ticket");
+});
+
+test("HEY-218: unlessCovered with no ticket that names the title files it as before", async () => {
+  const { post, tracker } = overTracker();
+  const [status, answer] = await post("/api/tracker/tickets", { ...COVERED, unlessCovered: true });
+  assert.equal(status, 200);
+  assert.equal((answer as { key: string }).key, "FAKE-1");
+  assert.equal(tracker.ticketOf("FAKE-1")?.title, COVERED.title);
+});
+
+test("HEY-218: a body without unlessCovered files even when a ticket names the title", async () => {
+  const { post, tracker } = overTracker();
+  await post("/api/tracker/tickets", COVERED);
+  assert.equal((await post("/api/tracker/tickets", COVERED))[0], 200);
+  assert.equal(tracker.ticketOf("FAKE-2")?.title, COVERED.title);
+});
+
+test("HEY-218: a search that throws answers 503 and files nothing", async () => {
+  const { post, tracker } = overTracker(() => ({ search: async () => { throw new Error("tracker down"); } }));
+  const [status, refusal] = await post("/api/tracker/tickets", { ...COVERED, unlessCovered: true });
+  assert.equal(status, 503);
+  assert.match((refusal as { error: string }).error, /^the tracker could not be searched for the title, so nothing was filed/);
+  assert.equal(tracker.ticketOf("FAKE-1"), undefined);
+});
+
+test("HEY-218: a tracker with no search answers 400 and files nothing", async () => {
+  const { post, tracker } = overTracker(() => ({ search: undefined }));
+  const [status, refusal] = await post("/api/tracker/tickets", { ...COVERED, unlessCovered: true });
+  assert.equal(status, 400);
+  assert.equal((refusal as { error: string }).error, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
+  assert.equal(tracker.ticketOf("FAKE-1"), undefined);
+});
+
+test("HEY-218: unlessCovered that is not true or false is a 400", async () => {
+  const { post } = overTracker();
+  const [status, refusal] = await post("/api/tracker/tickets", { ...COVERED, unlessCovered: "yes" });
+  assert.equal(status, 400);
+  assert.equal((refusal as { error: string }).error, "unlessCovered must be true or false");
+});
+
+test("HEY-218: a person's filing for a moved repository is not searched for, and a covered answer of the owning board is passed on", async () => {
+  const { post, sent } = overMovedRepo({ covered: { key: "B-3", board: "atomaut" } });
+  assert.deepEqual(await post(MOVED_FILE), [200, { key: "B-3", board: "atomaut", movedTo: MOVED_TO, covered: true }]);
+  assert.equal(JSON.stringify(sent).includes("unlessCovered"), false);
+});

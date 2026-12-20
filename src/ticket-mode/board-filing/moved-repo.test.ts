@@ -19,6 +19,7 @@ import { ticketDir } from "../ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
+import { trackerWriteRoute } from "../tracker-write-route.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 
 const T0 = Date.UTC(2026, 11, 16, 8);
@@ -31,7 +32,7 @@ const ID = `found:X-1:${findingHash(FINDING.title)}`;
 const FILED = { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tracker.example.invalid/B-9" }) };
 
 /** What a test changes of its board: the connections it has, what the owning board answers, the run's repositories, the holds and the daily cap. */
-type Options = Readonly<{ connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; repos?: readonly string[]; holds?: Queue["repoHolds"]; dailyCap?: number }>;
+type Options = Readonly<{ connections?: readonly Connection[]; answer?: (request: ForwardRequest) => Promise<ForwardAnswer>; repos?: readonly string[]; holds?: Queue["repoHolds"]; dailyCap?: number }>;
 
 /**
  * A board holding the run X-1, finished, which worked in `repos`, with `findings` in its ticket's folder.
@@ -54,7 +55,7 @@ function boardOf(findings: unknown, options: Options = {}) {
     connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
     forward: async (_target, request) => {
       sent.push(request);
-      return (options.answer ?? (async () => FILED))();
+      return (options.answer ?? (async () => FILED))(request);
     },
   };
   mkdirSync(ticketDir(settings as never, "X-1"), { recursive: true });
@@ -93,12 +94,30 @@ test("HEY-138: with a connection that owns it, the finding is filed there once, 
   await board.pass();
   await board.pass();
   assert.deepEqual(board.sent.map(({ method, path }) => `${method} ${path}`), ["POST /api/tracker/tickets"]);
-  assert.deepEqual(JSON.parse(board.sent[0].body ?? ""), { title: FINDING.title, description: `${FINDING.description}\n\nFound by X-1's worker outside its ticket's Region.\n`, who: "X-1's worker", priority: "none", confirm: true });
+  assert.deepEqual(JSON.parse(board.sent[0].body ?? ""), { title: FINDING.title, description: `${FINDING.description}\n\nFound by X-1's worker outside its ticket's Region.\n`, who: "X-1's worker", priority: "none", unlessCovered: true, confirm: true });
   assert.equal(board.ledger().filed[ID]?.key, "B-9");
   assert.deepEqual(Object.values(board.ledger().perDay), [0]);
   assert.deepEqual(board.filedHere(), []);
   assert.deepEqual(board.held(), []);
   assert.deepEqual(board.said, [`board filing: filed B-9 on atomaut for ${ID}: agent-org moved to ${MOVED_TO}`]);
+});
+
+test("HEY-218: a finding whose title an open ticket of the owning board names creates no second ticket there, and is recorded against that ticket, once", async () => {
+  const owningTracker = createFakeTracker([fakeTicket("B-1", { team: "B", title: FINDING.title })]);
+  owningTracker.setFiling({ teams: ["B"], labels: { B: ["Ticket mode"] } });
+  const owningBoard = async (request: ForwardRequest): Promise<ForwardAnswer> => {
+    const [status, body] = (await trackerWriteRoute({ source: owningTracker, now: () => T0 }, "POST", request.path, JSON.parse(request.body ?? "{}"))) ?? [404, {}];
+    return { status, body: JSON.stringify(body) };
+  };
+  const board = boardOf([FINDING], { connections: [OWNER], answer: owningBoard });
+  await board.pass();
+  await board.pass();
+  assert.deepEqual(board.sent.map(({ path }) => path), ["/api/tracker/tickets"]);
+  assert.equal(JSON.parse(board.sent[0].body ?? "").unlessCovered, true);
+  assert.equal(owningTracker.ticketOf("FAKE-1"), undefined, "the owning board filed nothing");
+  assert.equal(board.ledger().filed[ID]?.key, "B-1");
+  assert.deepEqual(Object.values(board.ledger().perDay), [0]);
+  assert.deepEqual(board.said,[`board filing: ${ID} is covered by B-1 on atomaut, so nothing was filed: agent-org moved to ${MOVED_TO}`]);
 });
 
 test("HEY-138: the daily cap of this board's tracker does not hold a finding bound for another board", async () => {

@@ -3,12 +3,15 @@
  * A worker's finding, or the board's own detector item (HEY-217), about a repository that moved (HEY-138), as one pass of the board's filing (`sweep.ts`) handles it: filed on the board that owns the repository (`../repo-holds/owning-board.ts`), or held. It is never filed or related
  * on this board, and spends neither this board's daily cap nor its tracker's room.
  *
+ * THE OWNING BOARD SEARCHES ITS OWN TRACKER (HEY-218). The send asks `unlessCovered`, so that board files nothing when one of its open tickets, or one closed in the last 7 days, already names the title, and answers that ticket, which the ledger
+ * records as it does a filed one. Only that board can read that tracker, and one request leaves no gap between the search and the filing.
+ *
  * A SEND THAT GOT NO ANSWER IS NOT REPEATED. The owning board may have filed it, and nothing here can search that board for it, so it is recorded as unconfirmed and held for a person. A board that could not be reached, or that
  * refused, was not given the finding, and it is tried again as a tracker refusal is.
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
-import { fileOnOwningBoard, type MovedRepo, movedRepoOfRepository, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
+import { type CoveredElsewhere, fileOnOwningBoard, type MovedRepo, movedRepoOfRepository, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
 import type { HeldMeta } from "./held.ts";
 import { type FilingLedger, unconfirmedAs, withFiled } from "./ledger.ts";
 
@@ -68,10 +71,23 @@ export async function fileMovedFinding(pass: MovedPass, moved: MovedRepo, findin
  */
 async function sendToOwner(pass: MovedPass, moved: MovedRepo, finding: MovedFiling): Promise<void> {
   const { id, filing: { title, description, who } } = finding;
-  const answer = await fileOnOwningBoard(pass.owning, moved.movedTo, { title, description, who, priority: "none" });
+  const answer = await fileOnOwningBoard(pass.owning, moved.movedTo, { title, description, who, priority: "none", unlessCovered: true });
   if ("refused" in answer) return answer.unanswered === true ? leaveUnconfirmed(pass, finding, answer.refused) : pass.notFiled(id, answer.refused);
+  if ("covered" in answer) return recordCovered(pass, { id, moved, covering: answer.covered });
   pass.record((ledger) => withFiled(ledger, id, { key: answer.filed.key, now: pass.at, counted: false }));
   pass.say(`board filing: filed ${answer.filed.key} on ${answer.filed.board} for ${id}: ${moved.repo} moved to ${moved.movedTo}`);
+}
+
+/**
+ * Record the ticket of the owning board that already names the finding, so that nothing more is sent for it and none of this board's cap is spent.
+ *
+ * @param pass what the board's pass lends
+ * @param covered the finding's id in the ledger, the run's repository and where it went, and the covering ticket's key and the board it is on
+ */
+function recordCovered(pass: MovedPass, covered: Readonly<{ id: string; moved: MovedRepo; covering: CoveredElsewhere }>): void {
+  const { id, moved, covering } = covered;
+  pass.record((ledger) => withFiled(ledger, id, { key: covering.key, now: pass.at, counted: false }));
+  pass.say(`board filing: ${id} is covered by ${covering.key} on ${covering.board}, so nothing was filed: ${moved.repo} moved to ${moved.movedTo}`);
 }
 
 /**

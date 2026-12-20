@@ -53,6 +53,17 @@ test("HEY-138: a filing the owning board takes answers its key, its address and 
   assert.deepEqual(closed, [true]);
 });
 
+test("HEY-218: a 200 that says the title is covered reads as the covering ticket, not a filing", async () => {
+  const { deps } = depsOf({ forward: async () => ({ status: 200, body: JSON.stringify({ key: "B-3", covered: true }) }) });
+  assert.deepEqual(await fileOnOwningBoard(deps, MOVED_TO, { ...FILING, unlessCovered: true }), { covered: { key: "B-3", board: "atomaut" } });
+});
+
+test("HEY-218: a 503 from a search that failed is a refusal that was answered, never an unanswered send", async () => {
+  const { deps } = depsOf({ forward: async () => ({ status: 503, body: JSON.stringify({ error: "the tracker could not be searched for the title, so nothing was filed: down" }) }) });
+  assert.deepEqual(await fileOnOwningBoard(deps, MOVED_TO, { ...FILING, unlessCovered: true }),
+    { refused: "atomaut did not file it: the tracker could not be searched for the title, so nothing was filed: down", unowned: false });
+});
+
 testEach("a filing that does not come back as a ticket is refused with why", [
   { name: "the owning board cannot be reached", reach: async () => { throw new Unreachable("ssh: no route"); }, forward: async () => assert.fail("nothing is sent"), said: "cannot reach atomaut at https://atomaut.example: ssh: no route" },
   { name: "no answer came, so it may have been filed", reach: async () => {}, forward: async () => { throw new Error("no answer within 30 seconds"); }, said: "no answer from atomaut at https://atomaut.example (no answer within 30 seconds): check that board before filing it again" },
