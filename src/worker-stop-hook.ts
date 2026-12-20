@@ -181,58 +181,84 @@ export function runHook(payload: HookPayload, seams: Seams): HookResult {
   const declared = declarations.byClaimant.get(session);
   const countPath = `${stateDir}/${STOP_HOOK_DIR}/${session}.json`;
   const row = rowWord(claim.key, claim.row);
-  const satisfied = (): HookResult => {
-    // "in a row" ends at a satisfied turn. A clear that cannot be written leaves a count that errs toward allowing, so it is said and nothing more.
-    const before = readRefusals(countPath, row);
-    if (before !== null && before > 0) {
-      const failed = writeRefusals(countPath, { row, refusals: 0 });
-      if (failed !== null) return allow(`worker:stop-hook: the refusal count of ${session} could not be cleared (${failed}).`);
-    }
-    return allow();
-  };
-  if (declared !== undefined && declared.at >= turnStartedAt) return satisfied();
+  if (declared !== undefined && declared.at >= turnStartedAt) return satisfiedResult(session, countPath, row);
 
   let prs: StopPr[];
   try {
     prs = seams.prs(claim.repo);
   } catch (err: any) {
-    return allow(`worker:stop-hook: the pull requests of ${claim.repo} could not be read (${String(err?.stderr ?? err?.message ?? err).split("\n")[0]}), so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
+    return allow(`worker:stop-hook: the pull requests of ${claim.repo} could not be read (${errText(err)}), so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
   }
   const mine = { row: claim.row, branch: null, session, trackerRepo: claim.repo, soleHolder: true } as const;
   const ownedByRow = (pr: StopPr): boolean => (pr.state === "OPEN" || pr.state === "MERGED") && seams.owns(mine, pr);
-  if (prs.some(ownedByRow)) return satisfied();
+  if (prs.some(ownedByRow)) return satisfiedResult(session, countPath, row);
 
   // agent-org#1713: a deliverable whose `## Region` names a file of another code repository is a pull request THERE. Only the repositories the Region names are asked.
   let elsewhere: string[];
   try {
     elsewhere = seams.regionRepos(claim).filter((repo) => repo !== claim.repo);
   } catch (err: any) {
-    return allow(`worker:stop-hook: the \`## Region\` of ${claim.repo}#${claim.row} could not be read (${String(err?.stderr ?? err?.message ?? err).split("\n")[0]}), so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
+    return allow(`worker:stop-hook: the \`## Region\` of ${claim.repo}#${claim.row} could not be read (${errText(err)}), so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
   }
+  const scan = scanElsewhere(elsewhere, seams, ownedByRow);
+  if (scan.owned) return satisfiedResult(session, countPath, row);
+  if (scan.unread.length > 0) return allow(`worker:stop-hook: the pull requests of ${scan.unread.join(", ")} could not be read, so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
+
+  return decideRefusalStop({ session, stateDir, claim, seams, countPath, row });
+}
+
+/**
+ * The repositories the row's `## Region` names that are not the row's own, each asked for its open pull requests: `owned` is true the moment one of them
+ * holds a pull request the row owns, and `unread` names the repositories whose pull requests could not be read. `elsewhere` are the other repositories,
+ * `seams` the host's answers and `ownedByRow` the test a pull request is the row's deliverable.
+ */
+function scanElsewhere(elsewhere: string[], seams: Seams, ownedByRow: (pr: StopPr) => boolean): { owned: boolean; unread: string[] } {
   const unread: string[] = [];
   for (const repo of elsewhere) {
     let listed: StopPr[];
-    try {
-      listed = seams.prs(repo);
-    } catch (err: any) {
-      unread.push(`${repo} (${String(err?.stderr ?? err?.message ?? err).split("\n")[0]})`);
-      continue;
-    }
-    if (listed.some(ownedByRow)) return satisfied();
+    try { listed = seams.prs(repo); } catch (err: any) { unread.push(`${repo} (${errText(err)})`); continue; }
+    if (listed.some(ownedByRow)) return { owned: true, unread };
   }
-  if (unread.length > 0) return allow(`worker:stop-hook: the pull requests of ${unread.join(", ")} could not be read, so the stop of ${session} is ALLOWED (UNREAD, which is not "no pull request").`);
+  return { owned: false, unread };
+}
 
+/** What the refusal bound settles on: the stopped session `session`, the state directory `stateDir`, the row's claim `claim`, the host's answers `seams`, the count file `countPath` and the row's count word `row`. */
+type RefusalStopBound = Readonly<{ session: string; stateDir: string; claim: { key: string; row: number; repo: string }; seams: Seams; countPath: string; row: string; }>;
+
+/**
+ * What the refusal count decides when no pull request and no declaration satisfied the turn: the allowance a refused turn gets. `session` is the stopped
+ * session, `stateDir` the state directory, `claim` the row's claim, `seams` the host's answers, `countPath` the count file and `row` the row's count word.
+ */
+function decideRefusalStop({ session, stateDir, claim, seams, countPath, row }: RefusalStopBound): HookResult {
   const refusals = readRefusals(countPath, row);
-  if (refusals === null) return allow(`worker:stop-hook: ${countPath} could not be read, so the stop of ${session} is ALLOWED: a refusal that cannot be counted would not be bounded.`);
+  if (refusals === null) return { code: 0, say: [`worker:stop-hook: ${countPath} could not be read, so the stop of ${session} is ALLOWED: a refusal that cannot be counted would not be bounded.`] };
   if (refusals >= MAX_REFUSALS) {
-    const ledger = `${stateDir}/${FAILURE_LEDGER_FILE}`;
-    const recorded = recordFailure({ logPath: ledger, classKey: STOP_HOOK_BOUND_KIND, ref: `${claim.repo}#${claim.row}`, now: seams.now, report: () => undefined });
+    const recorded = recordFailure({ logPath: `${stateDir}/${FAILURE_LEDGER_FILE}`, classKey: STOP_HOOK_BOUND_KIND, ref: `${claim.repo}#${claim.row}`, now: seams.now, report: () => undefined });
     const declared = declareAtBound(session, claim, seams);
-    return allow(`worker:stop-hook: ${session} was refused ${refusals} times for ${claim.repo}#${claim.row} and ended its turn on no pull request and no declaration anyway; the stop is ALLOWED${recorded.refused === null ? ` and ${STOP_HOOK_BOUND_KIND} is on the failure ledger` : ` (NOT RECORDED: ${recorded.refused})`}, and ${declared === null ? `the row is declared blocked and routed to ${DEFAULT_ANSWERER}` : `NOT DECLARED (${declared}): the row is not routed by this hook`}.`);
+    return { code: 0, say: [`worker:stop-hook: ${session} was refused ${refusals} times for ${claim.repo}#${claim.row} and ended its turn on no pull request and no declaration anyway; the stop is ALLOWED${recorded.refused === null ? ` and ${STOP_HOOK_BOUND_KIND} is on the failure ledger` : ` (NOT RECORDED: ${recorded.refused})`}, and ${declared === null ? `the row is declared blocked and routed to ${DEFAULT_ANSWERER}` : `NOT DECLARED (${declared}): the row is not routed by this hook`}.`] };
   }
   const failed = writeRefusals(countPath, { row, refusals: refusals + 1 });
-  if (failed !== null) return allow(`worker:stop-hook: ${countPath} could not be written (${failed}), so the stop of ${session} is ALLOWED: a refusal that cannot be counted would not be bounded.`);
+  if (failed !== null) return { code: 0, say: [`worker:stop-hook: ${countPath} could not be written (${failed}), so the stop of ${session} is ALLOWED: a refusal that cannot be counted would not be bounded.`] };
   return { code: 2, say: [refusal(claim.key, claim.row, claim.repo, refusals + 1)] };
+}
+
+/** The first line of `err`'s stderr or message, for an allowance that says a read failed. `err` is whatever a seam threw. */
+function errText(err: any): string {
+  return String(err?.stderr ?? err?.message ?? err).split("\n")[0];
+}
+
+/**
+ * The allowance a satisfied turn returns, clearing the refusal count for `row` unless the count could not be read or written, in which case that is said and
+ * nothing more ("in a row" ends at a satisfied turn; a clear that cannot be written leaves a count that errs toward allowing). `session` is the stopped
+ * session, `countPath` the count file and `row` the row's count word.
+ */
+function satisfiedResult(session: string, countPath: string, row: string): HookResult {
+  const before = readRefusals(countPath, row);
+  if (before !== null && before > 0) {
+    const failed = writeRefusals(countPath, { row, refusals: 0 });
+    if (failed !== null) return { code: 0, say: [`worker:stop-hook: the refusal count of ${session} could not be cleared (${failed}).`] };
+  }
+  return { code: 0, say: [] };
 }
 
 /**
