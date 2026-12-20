@@ -659,25 +659,15 @@ async function noRestartFor(ctx: PoolContext, port: ReviewerPort, { ref, posted,
  * starts it again for this head; a refusal un-records it. A first review adopts one herdr already lists for this head, where a re-review has none to adopt. The port claims the head for
  * this instance first (A11-149), so a head another instance holds is refused here. A refusal is said once per `url@head`, so a sweep every few minutes does
  * not repeat it for a pull request that stays red. Each start that went ahead is counted for the restart figure, a restart when `kind` says so (A11-519), and written with the memory, so a restart of the board keeps the hour's count.
- * A reviewer herdr already lists for the head is adopted, and takes nothing more of the host; one to be started waits until it fits it, and is then not recorded as started (HEY-143).
+ * A reviewer herdr already lists for the head is adopted, and takes nothing more of the host; one to be started waits until it fits it, and is then not recorded as started (HEY-143). `ctx` is the pool and `reviewer` the port it starts it for.
  */
 async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, head: string, kind: StartKind): Promise<StartAnswer> {
-  const { refusedHeads, reviewerDropped } = ctx;
+  const { reviewerDropped } = ctx;
   const key = `${url}@${head}`;
   const dropped = kind.droppedKey(key);
-  const { looks } = ctx.reviewerMemory;
   const adopted = kind.adopts && await reviewer.live({ pr: url, head });
   if (!adopted && reviewerWait(ctx, url, head) !== null) return { refusal: null, tookOver: null, skipped: "fit" };
-  // A head can be started more than once (a re-review): what an earlier start recorded is put back when this one is refused, so the body it saw is still the one a later look compares with.
-  const recordedBefore = kind.recorded.has(key);
-  const earlierLook = looks.get(key);
-  kind.recorded.add(key);
-  // The decisions a start was briefed with are known only when a run holds the pull request: with none, the brief carries no ticket, and a later change cannot be told from the first sight of them.
-  const decisions = heldBy(ctx, url) === undefined ? {} : { decisions: kind.brief.decisions ?? "", plan: kind.brief.planDecisions ?? "" };
-  // The lines of the ticket's Decisions that summoned this re-review, kept so that a re-review that stays not convinced after them can be shown to the planner (A11-290).
-  const decided = (kind.brief.rereview?.decisions ?? []).filter(({ kind: change }) => change === "added").map(({ text }) => text).join("\n");
-  const stoodIn = kind.standsIn === true ? earlierLook : undefined;
-  looks.set(key, stoodIn === undefined ? { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) } : standInLook(stoodIn, ctx.now()));
+  const { recordedBefore, earlierLook } = recordedStartOf(ctx, { url, head, kind });
   reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
   const started = adopted ? null : await reviewer.start({ pr: url, head }, kind.brief);
@@ -688,30 +678,67 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
     if (counted) rememberReviewers(ctx);
     return { refusal: null, tookOver: null };
   }
-  if (!("refusal" in started)) {
-    // Why this reviewer has no claim is kept with the start, so the board keeps saying so while it runs, across a restart (A11-172).
-    if (started.unclaimed === undefined) ctx.reviewerMemory.unclaimed.delete(key);
-    else ctx.reviewerMemory.unclaimed.set(key, started.unclaimed);
-    // The port recorded the head its seat's reviewer was started for: written now, so a restart reads that reviewer as live.
-    recordStart(ctx.reviewerMemory.starts, { key, at: ctx.now(), restart: kind.restarts === true });
-    ctx.fit.reviewerKeys.set(runUnitName(started.label), reviewerKeys(ctx, url));
-    rememberReviewers(ctx);
-    log(`${url}: started ${started.label} ${kind.says} ${head.slice(0, 8)}`);
-    if (kind.recorded === ctx.reviewerStarted) sayGreenGap(ctx, url, head, key);
-    if (started.tookOver !== undefined) log(`${url}: ${started.tookOver}`);
-    return { refusal: null, tookOver: started.tookOver ?? null, label: started.label, ...withUnclaimed(started.unclaimed) };
-  }
-  if (!recordedBefore) {
-    kind.recorded.delete(key);
-    reviewerDropped.add(dropped);
-  }
+  if (!("refusal" in started)) return startedCleanOf(ctx, { url, head, started, kind });
+  return refusedStartOf(ctx, { url, head, kind, started, recordedBefore, earlierLook });
+}
+
+/**
+ * The look a start of `head` of `url` records in the pool `ctx` before it starts the reviewer, and what an earlier start left: whether the head was recorded before this one,
+ * the look that recorded it, and the look this start writes -- the brief's decisions when a run holds the pull request, the lines of the ticket's Decisions
+ * that summoned a re-review (A11-290), and the stand-in a `kind` stands in for (HEY-145).
+ */
+function recordedStartOf(ctx: PoolContext, { url, head, kind }: Readonly<{ url: string; head: string; kind: StartKind }>): Readonly<{ recordedBefore: boolean; earlierLook: Look | undefined }> {
+  const key = `${url}@${head}`;
+  const { looks } = ctx.reviewerMemory;
+  const recordedBefore = kind.recorded.has(key);
+  const earlierLook = looks.get(key);
+  kind.recorded.add(key);
+  // The decisions a start was briefed with are known only when a run holds the pull request: with none, the brief carries no ticket, and a later change cannot be told from the first sight of them.
+  const decisions = heldBy(ctx, url) === undefined ? {} : { decisions: kind.brief.decisions ?? "", plan: kind.brief.planDecisions ?? "" };
+  // The lines of the ticket's Decisions that summoned this re-review, kept so that a re-review that stays not convinced after them can be shown to the planner (A11-290).
+  const decided = (kind.brief.rereview?.decisions ?? []).filter(({ kind: change }) => change === "added").map(({ text }) => text).join("\n");
+  const stoodIn = kind.standsIn === true ? earlierLook : undefined;
+  looks.set(key, stoodIn === undefined ? { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) } : standInLook(stoodIn, ctx.now()));
+  return { recordedBefore, earlierLook };
+}
+
+/**
+ * What a start of `head` of `url` the port started with no refusal records in the pool `ctx`, and the answer the look carries: why the reviewer has no claim,
+ * kept with the start so the board keeps saying so across a restart (A11-172), the head its seat's reviewer was started for, the seat's keys on the fit,
+ * the line the start said, the green gap a fresh head's start asks for, and the taken-over claim (A11-149). `kind` says what was started and how, and
+ * `started` is what the port answered for it.
+ */
+function startedCleanOf(ctx: PoolContext, { url, head, started, kind }: Readonly<{ url: string; head: string; started: Readonly<{ label: string; tookOver?: string; unclaimed?: string }>; kind: StartKind }>): StartAnswer {
+  const key = `${url}@${head}`;
+  // Why this reviewer has no claim is kept with the start, so the board keeps saying so while it runs, across a restart (A11-172).
+  if (started.unclaimed === undefined) ctx.reviewerMemory.unclaimed.delete(key);
+  else ctx.reviewerMemory.unclaimed.set(key, started.unclaimed);
+  // The port recorded the head its seat's reviewer was started for: written now, so a restart reads that reviewer as live.
+  recordStart(ctx.reviewerMemory.starts, { key, at: ctx.now(), restart: kind.restarts === true });
+  ctx.fit.reviewerKeys.set(runUnitName(started.label), reviewerKeys(ctx, url));
+  rememberReviewers(ctx);
+  log(`${url}: started ${started.label} ${kind.says} ${head.slice(0, 8)}`);
+  if (kind.recorded === ctx.reviewerStarted) sayGreenGap(ctx, url, head, key);
+  if (started.tookOver !== undefined) log(`${url}: ${started.tookOver}`);
+  return { refusal: null, tookOver: started.tookOver ?? null, label: started.label, ...withUnclaimed(started.unclaimed) };
+}
+
+/**
+ * What a start of `head` of `url` the port refused says and rolls back in the pool `ctx`: what an earlier start recorded is put back when this one is
+ * refused, so the body it saw is still the one a later look compares with, and the refusal is said once per `url@head`, so a sweep every few minutes does
+ * not repeat it for a pull request that stays red (A11-149). `kind` says what was started and how, `started` is the refusal the port answered, and
+ * `recordedBefore` and `earlierLook` are what the start recorded before it was refused.
+ */
+function refusedStartOf(ctx: PoolContext, { url, head, kind, started, recordedBefore, earlierLook }: Readonly<{ url: string; head: string; kind: StartKind; started: Readonly<{ refusal: string; unclaimed?: string }>; recordedBefore: boolean; earlierLook: Look | undefined }>): StartAnswer {
+  const { refusedHeads, reviewerDropped } = ctx;
+  const { looks } = ctx.reviewerMemory;
+  const key = `${url}@${head}`;
+  const dropped = kind.droppedKey(key);
+  if (!recordedBefore) { kind.recorded.delete(key); reviewerDropped.add(dropped); }
   if (earlierLook === undefined) looks.delete(key);
   else looks.set(key, earlierLook);
   rememberReviewers(ctx);
-  if (!refusedHeads.has(dropped)) {
-    refusedHeads.add(dropped);
-    log(started.refusal);
-  }
+  if (!refusedHeads.has(dropped)) { refusedHeads.add(dropped); log(started.refusal); }
   return { refusal: started.refusal, tookOver: null, ...withUnclaimed(started.unclaimed) };
 }
 
