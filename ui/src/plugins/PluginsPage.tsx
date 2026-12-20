@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { connectionLabel } from "../../../src/ticket-mode/board-view.ts";
-import type { EditFile, PluginsAnswer, SettingsView } from "../api/types.ts";
+import type { EditFile, PluginsAnswer, SettingsView, ViewConnection } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { OutcomeBanner } from "../settings/Banners.tsx";
@@ -16,7 +16,7 @@ import { ConcernCard, RefusedPackage } from "./ConcernCard.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { PageProvider } from "./PageContext.ts";
 import { HostNote, NoticeBanner, UnknownBanner } from "./PluginBanners.tsx";
-import { NOT_READ_YET, useProvidedPluginsRead } from "./PluginsRead.tsx";
+import { NOT_READ_YET, useProvidedPluginsRead, type PluginsReadValue } from "./PluginsRead.tsx";
 import { PluginsSkeleton } from "./PluginsSkeleton.tsx";
 import { panelId, PluginTabs, tabId, type Tab } from "./PluginTabs.tsx";
 import { checkedWords, isLocal, NOT_CHECKED_YET, notChecked } from "./plugins-model.ts";
@@ -81,8 +81,7 @@ function Content() {
   const [tab, setTab] = useState<Tab>("integrations");
   const [open, setOpen] = useState<string | null>("tracker");
   const local = isLocal(connection);
-  // The queue the shell polls is what notices the instance has gone: the plugins are read again by themselves only while the instance runs their checks.
-  const unknown = plugins.data !== null && (queue.state === "unreachable" || plugins.state === "unreachable");
+  const unknown = unreachableRead(plugins, queue);
   const bars = local ? filesStaged(flow.staging.staged).map((file) => ({ file, count: stagedIn(flow.staging.staged, file).length })) : [];
   const discard = (file: EditFile) => state.discard(rows.filter((row) => row.file === file && state.drafts[idOf(row)] !== undefined).map(idOf));
   const retry = () => {
@@ -112,10 +111,10 @@ function Content() {
 /** The page once the plugins are read: the banners that say how the last change went, the two tabs, and the tab chosen. */
 function Loaded({ answer, unknown, view, viewWords, changes, editing, onRetry, onReadAgain, flowBanner, tab, setTab, open, setOpen }: LoadedProps) {
   const { connection } = useShell();
-  const remote = connection === null || isLocal(connection) ? null : remoteNote(connectionLabel(connection));
+  const remote = remoteNoteOf(connection);
   const controls = remote === null && answer.note === null;
   const instance = unknown ? (connection?.name ?? "") : null;
-  const unchecked = instance !== null ? notChecked(instance) : answer.checkedAt === null ? NOT_CHECKED_YET : null;
+  const unchecked = uncheckedWords(answer, instance);
   const page = { answer, instance, unchecked, controls, changes, view, viewWords, editing: { ...editing, remote: controls ? null : (remote ?? answer.note) } };
   const age = checkedWords(answer, Date.now());
   return (
@@ -132,6 +131,35 @@ function Loaded({ answer, unknown, view, viewWords, changes, editing, onRetry, o
       </div>
     </PageProvider>
   );
+}
+
+/**
+ * Whether the instance cannot be reached: the queue the shell polls is what notices the instance has gone, and the plugins are read again by
+ * themselves only while the instance runs their checks.
+ * @param plugins the plugins read the shell shares
+ * @param queue the queue the shell polls
+ * @param queue.state the state of the queue the shell polls
+ */
+function unreachableRead(plugins: PluginsReadValue, queue: { state: string }): boolean {
+  return plugins.data !== null && (queue.state === "unreachable" || plugins.state === "unreachable");
+}
+
+/**
+ * The note of the instance this page is not local to, or null when the connection is local or absent.
+ * @param connection the shell's connection, or null
+ */
+function remoteNoteOf(connection: ViewConnection | null): string | null {
+  return connection === null || isLocal(connection) ? null : remoteNote(connectionLabel(connection));
+}
+
+/**
+ * The words that say whether the plugins were checked on this instance, or that they were not checked yet.
+ * @param answer the plugins answer
+ * @param instance the instance whose checks are unknown, or null
+ */
+function uncheckedWords(answer: PluginsAnswer, instance: string | null): string | null {
+  if (instance !== null) return notChecked(instance);
+  return answer.checkedAt === null ? NOT_CHECKED_YET : null;
 }
 
 /** The Integrations tab: a card for each concern, then the packages the registry refused. */

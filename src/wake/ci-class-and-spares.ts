@@ -893,11 +893,7 @@ export function performRelease(request: ReleaseRequest, deps: ReleaseDeps): { re
   const launch = launchWorktree(request.session, { exec: deps.exec, exists: deps.host.exists,
     worktreesDir: deps.host.worktreesDir, primary: site.primary });
   if ("refusal" in launch) return { released: false, why: `no launch worktree for ${request.session} (${launch.refusal})` };
-  const ran = deps.exec("node", [ROW_CLAIM, "decline", String(request.row), `--session=${request.session}`,
-    ...(trackerKeyOf(request) === "" ? [] : [`--tracker=${trackerKeyOf(request)}`]),
-    ...(plan.keep ? ["--keep-worktree"] : []), ...(plan.keep && confirmedGone ? ["--predecessor-gone"] : []),
-    ...(request.answer === undefined ? [] : [`--answer=${request.answer}`])],
-  { cwd: launch.dir, env: deps.env });
+  const ran = deps.exec("node", declineArgs(request, { keep: plan.keep, confirmedGone }), { cwd: launch.dir, env: deps.env });
   if (!(/^DECLINED/m.test(ran.output) && CLAIM_LANDED.includes(Number(ran.status)))) {
     return { released: false, why: `decline of ${rowOf(request)} as ${request.session} did not land (${verdictLine(ran.output)})` };
   }
@@ -907,14 +903,30 @@ export function performRelease(request: ReleaseRequest, deps: ReleaseDeps): { re
     ? `worktree KEPT at ${request.worktree}` : "nothing kept"}` };
 }
 
+/** `#747` for the home tracker's row and `agent-org#747` for another's, the spelling a refusal and a line in the journal use for it. */
+function rowOf(request: ReleaseRequest): string {
+  return rowMention({ key: trackerKeyOf(request), number: request.row });
+}
+
 /** The tracker key of the request's row: the empty key is the home tracker's, whether `tracker` is absent or empty. */
 function trackerKeyOf(request: ReleaseRequest): string {
   return request.tracker ?? "";
 }
 
-/** `#747` for the home tracker's row and `agent-org#747` for another's, the spelling a refusal and a line in the journal use for it. */
-function rowOf(request: ReleaseRequest): string {
-  return rowMention({ key: trackerKeyOf(request), number: request.row });
+/**
+ * The arguments of the `decline` call that releases the claim: the row, the session, the tracker key when it is not the home one, the worktree hold,
+ * the predecessor's death and the answer.
+ * @param request the release request
+ * @param hold the worktree hold and the predecessor's death
+ * @param hold.keep whether the worktree is kept
+ * @param hold.confirmedGone whether the holder's death was confirmed
+ * @returns the arguments
+ */
+function declineArgs(request: ReleaseRequest, hold: { keep: boolean; confirmedGone: boolean; }): string[] {
+  return [ROW_CLAIM, "decline", String(request.row), `--session=${request.session}`,
+    ...(trackerKeyOf(request) === "" ? [] : [`--tracker=${trackerKeyOf(request)}`]),
+    ...(hold.keep ? ["--keep-worktree"] : []), ...(hold.keep && hold.confirmedGone ? ["--predecessor-gone"] : []),
+    ...(request.answer === undefined ? [] : [`--answer=${request.answer}`])];
 }
 
 /**

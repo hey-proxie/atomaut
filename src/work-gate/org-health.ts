@@ -511,10 +511,7 @@ function newestSince(readPage: (page: number) => unknown, { since }: { since: nu
  */
 export function orgHealthNow({ prsRead, keyedPrsRead = [], readyRead, openRowsRead, claimedComments, decideArgs, decided, held, pools }: { prsRead: any[] | null; keyedPrsRead?: any[]; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments?: any[] | null; decideArgs: any; decided: any[]; held?: { subject: string; }[]; pools?: import("../org-health/claim-and-tick-readings.ts").PoolReading[]; },
   io: OrgHealthIo = {}) {
-  const { now = Date.now(), lastMergedAt = () => readLatestMerge(defaultRun, mergeRepositories()), readCaptures = (at) => readFleetCaptures({ now: at }), log, readCopies, readRefusals, onBoardTruthOffers,
-    readLabJobs = dispatchedLabJobsOrSay, readWaits = waitTickFacts, release, readHolderAgents = readAgents, readToolAgreement = () => undefined, readNodeStrips = () => undefined, readReleaseRuns = () => undefined, readReleaseFailures = () => undefined, raiseReleaseIncidents = () => {}, readFleetBuildIncident = () => undefined, readReleaseBehind = () => undefined, readClassRepeat = () => undefined,
-    teamAccess = () => readTeamAccess(defaultRun), readBoardTruth = () => undefined, readFlagSwitches = () => undefined, readTickRecord = () => undefined, readTickHealth = () => undefined, readSweeps = () => undefined, readSessionPrOutside,
-    readMilestoneMoves: readMoves = io.lastMergedAt === undefined ? readMilestoneMoves : undefined } = io; // #4295: the real exact-start read exactly when the merge read is real
+  const { now, lastMergedAt, readCaptures, log, readCopies, readRefusals, onBoardTruthOffers, readLabJobs, readWaits, release, readHolderAgents, readToolAgreement, readNodeStrips, readReleaseRuns, readReleaseFailures, raiseReleaseIncidents, readFleetBuildIncident, readReleaseBehind, readClassRepeat, teamAccess, readBoardTruth, readFlagSwitches, readTickRecord, readTickHealth, readSweeps, readSessionPrOutside, readMoves } = ioSeamsOf(io);
   const { prs, required, primaryDrift, claimRefusals, claimFacts } = decideArgs;
   // #2996: THE WAITS ARE READ BEFORE THE READINGS, because a hold's excuse is now a question about its condition. `null` is a refused
   // list: the hold then keeps its label-only excuse (the old behaviour) and the two wait readings say unknown.
@@ -528,40 +525,193 @@ export function orgHealthNow({ prsRead, keyedPrsRead = [], readyRead, openRowsRe
   const facts = {
     now,
     ...lastMerge(lastMergedAt()),
+    ...landedFactsOf({ prs, prsRead, readyRead, openRowsRead, claimedComments, decideArgs, decided, held, holdStands, stale, required, claimFacts, readHolderAgents, now, primaryDrift, claimRefusals }),
+    ...rowsFactsOf({ prsRead, keyedPrsRead, readyRead, openRowsRead, pools, waits, now, readCaptures, readLabJobs, shelved, milestoneClock }),
+    ...accessFactsOf({ readToolAgreement, readNodeStrips, releaseRuns, releaseFailures, readFleetBuildIncident, readReleaseBehind, readClassRepeat }),
+    ...gateFactsOf({ teamAccess, readFlagSwitches, readTickRecord, readSweeps, readTickHealth, readSessionPrOutside, readBoardTruth, openRowsRead, claimedComments, waits, now }),
+  };
+  // #5157: the ledger is the HOST'S unless a caller hands over its own; the lab-jobs test passes `() => []`, so a busy host cannot trip it
+  const proxyReadings = orgHealthTick(facts, tickIoOf({ log, readCopies, readRefusals, onBoardTruthOffers }));
+  const readings = exactMilestoneClock({ orders: proxyReadings, fact: milestoneClock, now, merge: facts, readMoves, log });
+  return ordersOf({ readings, stale, waits, openRowsRead, claimedComments, prsRead, keyedPrsRead, now });
+}
+
+/** The seam readers that ask nothing: the default for every reader the io did not name (#3533 and friends). */
+const noRead = () => undefined;
+
+/** The real last-merge read: the proxy's own default, the same ONE search a tick has always made. */
+const latestMergeRead = () => readLatestMerge(defaultRun, mergeRepositories());
+
+/**
+ * The real captures read at an instant, the default for `readCaptures`.
+ * @param at the instant to read the fleet's captures at
+ */
+const capturesReadAt = (at: number) => readFleetCaptures({ now: at });
+
+/** The real team-level read, the default for `teamAccess` (#3634). */
+const teamAccessRead = () => readTeamAccess(defaultRun);
+
+/**
+ * The tick's seams with their defaults applied: every reader the io did not name falls to the real one, except the exact-start
+ * read, which is the real one exactly when the merge read is real (#4295).
+ *
+ * @param io the tick's injected readers, as the caller gave them
+ */
+function ioSeamsOf(io: OrgHealthIo) {
+  const { now = Date.now(), lastMergedAt = latestMergeRead, readCaptures = capturesReadAt, log, readCopies, readRefusals, onBoardTruthOffers,
+    readLabJobs = dispatchedLabJobsOrSay, readWaits = waitTickFacts, release, readHolderAgents = readAgents, readSessionPrOutside,
+    readMilestoneMoves: readMoves = io.lastMergedAt === undefined ? readMilestoneMoves : undefined } = io; // #4295: the real exact-start read exactly when the merge read is real
+  return { now, lastMergedAt, readCaptures, log, readCopies, readRefusals, onBoardTruthOffers, readLabJobs, readWaits, release, readHolderAgents, readSessionPrOutside, readMoves, ...accessSeamsOf(io), ...gateSeamsOf(io) };
+}
+
+/**
+ * The access and release readers with their defaults applied: the seam half `ioSeamsOf` spreads into the tick's seams.
+ *
+ * @param io the tick's injected readers, as the caller gave them
+ */
+function accessSeamsOf(io: OrgHealthIo) {
+  const { readToolAgreement = noRead, readNodeStrips = noRead, readReleaseRuns = noRead, readReleaseFailures = noRead, raiseReleaseIncidents = noRead, readFleetBuildIncident = noRead, readReleaseBehind = noRead } = io;
+  return { readToolAgreement, readNodeStrips, readReleaseRuns, readReleaseFailures, raiseReleaseIncidents, readFleetBuildIncident, readReleaseBehind };
+}
+
+/**
+ * The gate readers with their defaults applied: the seam half `ioSeamsOf` spreads into the tick's seams.
+ *
+ * @param io the tick's injected readers, as the caller gave them
+ */
+function gateSeamsOf(io: OrgHealthIo) {
+  const { readClassRepeat = noRead, teamAccess = teamAccessRead, readBoardTruth = noRead, readFlagSwitches = noRead, readTickRecord = noRead, readTickHealth = noRead, readSweeps = noRead } = io;
+  return { readClassRepeat, teamAccess, readBoardTruth, readFlagSwitches, readTickRecord, readTickHealth, readSweeps };
+}
+
+/** Every seam {@link ioSeamsOf} gives `orgHealthNow` after its defaults are applied. */
+type HealthSeams = ReturnType<typeof ioSeamsOf>;
+
+/** The landed facts' readings: the reads, the decision's args, and the waits' standing. */
+type LandedFactsSeams = Readonly<{
+  prs: any[]; prsRead: any[] | null; readyRead: any[] | null; openRowsRead: any[] | null; claimedComments: any[] | null | undefined; decideArgs: any; decided: any[];
+  held: { subject: string; }[] | undefined; holdStands: ((pr: any) => boolean) | undefined; stale: import("../wait-condition.ts").StaleWait[];
+  required: any; claimFacts: any; readHolderAgents: typeof readAgents; now: number; primaryDrift: any; claimRefusals: any;
+}>;
+
+/**
+ * The landed facts: what could land (#2996), the red PRs, the review-gated ones, the overdue rows, the claim refusals, the
+ * primary drift and when it has stood since. PURE.
+ *
+ * @param seams the reads, the decision's args, and the waits' standing
+ */
+function landedFactsOf(seams: LandedFactsSeams) {
+  const { prs, prsRead, readyRead, decideArgs, decided, held, holdStands, stale } = seams;
+  return {
     work: prsRead !== null && readyRead !== null ? workThatCouldLand(decideArgs, { holdStands, stale }) : null,
     redPrs: prsRead === null ? null : redPrFacts(withoutHeld(prs, held), decided, { holdStands }),
-    reviewGated: prsRead === null ? null : reviewGatedFacts(withoutHeld(prs, held), decided, required),
-    overdue: overdueFacts({ prsRead, openRowsRead, claimedComments, required, now,
-      holders: holdersForClock({ openRowsRead, claimFacts, now, readHolderAgents }) }),
-    refusals: claimRefusals ?? null,
-    drift: primaryDrift ?? null,
-    primarySince: primaryStandingSince(primaryDrift ?? null, { root: REPO_CHECKOUT }),
-    fleet: readCaptures(now),
-    waiting: fleetWaitingFacts(openRowsRead, readLabJobs()),
+    reviewGated: prsRead === null ? null : reviewGatedFacts(withoutHeld(prs, held), decided, seams.required),
+    overdue: overdueFacts({ prsRead, openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments, required: seams.required, now: seams.now, holders: holdersForClock({ openRowsRead: seams.openRowsRead, claimFacts: seams.claimFacts, now: seams.now, readHolderAgents: seams.readHolderAgents }) }),
+    refusals: seams.claimRefusals ?? null,
+    drift: seams.primaryDrift ?? null,
+    primarySince: primaryStandingSince(seams.primaryDrift ?? null, { root: REPO_CHECKOUT }),
+  };
+}
+
+/** The rows' facts' readings: the row reads, the waits and the shelving list. */
+type RowsFactsSeams = Readonly<Pick<HealthSeams, "readCaptures" | "readLabJobs" | "now"> & {
+  prsRead: any[] | null; keyedPrsRead: any[]; readyRead: any[] | null; openRowsRead: any[] | null;
+  pools: import("../org-health/claim-and-tick-readings.ts").PoolReading[] | undefined; waits: ReturnType<typeof liftedWaits>;
+  shelved: Map<number, string> | null; milestoneClock: ReturnType<typeof milestoneClockFact> | undefined;
+}>;
+
+/**
+ * The rows' facts: the fleet's captures and waits, the waits themselves, the rows this tick already read, the idle and
+ * shelved-circle facts, the milestone clock and the pools. PURE.
+ *
+ * @param seams the row reads, the waits and the shelving list
+ */
+function rowsFactsOf(seams: RowsFactsSeams) {
+  const { prsRead, keyedPrsRead, readyRead, openRowsRead, pools, waits, now, readCaptures, readLabJobs, shelved, milestoneClock } = seams;
+  return {
+    fleet: readCaptures(now), waiting: fleetWaitingFacts(openRowsRead, readLabJobs()),
     waits,
     ...(openRowsRead !== undefined && { stateRows: openRowsRead }), // #3942: the rows this tick already read, so the signal costs no call
     ...(openRowsRead !== undefined && { idle: idleFact({ openRowsRead, prsRead, readyRead, shelved, now }) }), // #3943: the same rows, and the gate's own shelving list
     ...(openRowsRead !== undefined && { shelvedCircle: shelvedCircleFact({ openRowsRead, prsRead, keyedPrsRead, shelved }) }), // #4401: the same rows, PRs and shelving list, and no call of its own
     ...(milestoneClock !== undefined && { milestoneClock }), // #4231: the same rows and PRs, and no call of its own
     ...(pools !== undefined && { pools: pools.length > 0 ? pools : null }),
-    ...toolAgreementFact(readToolAgreement()),
-    ...factOrNothing("nodeStrips", readNodeStrips()), // #4390
-    ...factOrNothing("releaseRuns", releaseRuns), // #4001
-    ...(releaseFailures !== undefined && { releaseFailures }), // agent-org#887: one reading per released repository, which replaces the one above
-    ...factOrNothing("fleetBuildIncident", readFleetBuildIncident()), // #4405
-    ...factOrNothing("releaseBehind", readReleaseBehind()), // #4128
-    ...factOrNothing("classRepeat", readClassRepeat()), // #4126
-    ...factOrNothing("teamAccess", teamAccess()), // #3634
-    ...factOrNothing("flagSwitches", readFlagSwitches()), // agent-org#1135
-    ...factOrNothing("tickRecord", readTickRecord()), // agent-org#1208
-    ...factOrNothing("sweeps", readSweeps()), // agent-org#1418
-    ...factOrNothing("tickHealth", readTickHealth()), // agent-org#1135
-    ...(readSessionPrOutside && { sessionPrOutside: readSessionPrOutside() }), // agent-org#1667
-    ...boardTruthFact({ openRowsRead, claimedComments, waitFacts: waits?.facts ?? null, now }, readBoardTruth), // #4045
   };
-  // #5157: the ledger is the HOST'S unless a caller hands over its own; the lab-jobs test passes `() => []`, so a busy host cannot trip it
-  const proxyReadings = orgHealthTick(facts, { ...(log && { log }), ...(readCopies && { readCopies }), ...(readRefusals && { readRefusals }), ...(onBoardTruthOffers && { onBoardTruthOffers }) });
-  const readings = exactMilestoneClock({ orders: proxyReadings, fact: milestoneClock, now, merge: facts, readMoves, log });
+}
+
+/** The access reads and the two release readings `accessFactsOf` turns into facts. */
+type AccessFactsSeams = Readonly<Pick<HealthSeams, "readToolAgreement" | "readNodeStrips" | "readFleetBuildIncident" | "readReleaseBehind" | "readClassRepeat"> & {
+  releaseRuns: ReturnType<NonNullable<HealthSeams["readReleaseRuns"]>>; releaseFailures: ReturnType<NonNullable<HealthSeams["readReleaseFailures"]>>;
+}>;
+
+/**
+ * The access and release facts: the tool agreement, the node strips, the release runs and their failures, the fleet build
+ * incident, the release behind and the class repeat. PURE.
+ *
+ * @param seams the access reads and the two release readings
+ */
+function accessFactsOf(seams: AccessFactsSeams) {
+  return {
+    ...toolAgreementFact(seams.readToolAgreement()),
+    ...factOrNothing("nodeStrips", seams.readNodeStrips()), // #4390
+    ...factOrNothing("releaseRuns", seams.releaseRuns), // #4001
+    ...(seams.releaseFailures !== undefined && { releaseFailures: seams.releaseFailures }), // agent-org#887: one reading per released repository, which replaces the one above
+    ...factOrNothing("fleetBuildIncident", seams.readFleetBuildIncident()), // #4405
+    ...factOrNothing("releaseBehind", seams.readReleaseBehind()), // #4128
+    ...factOrNothing("classRepeat", seams.readClassRepeat()), // #4126
+  };
+}
+
+/** The gate's reads and the rows and waits `gateFactsOf` folds into its facts. */
+type GateFactsSeams = Readonly<Pick<HealthSeams, "teamAccess" | "readFlagSwitches" | "readTickRecord" | "readSweeps" | "readTickHealth" | "readSessionPrOutside" | "readBoardTruth"> & {
+  openRowsRead: any[] | null; claimedComments: any[] | null | undefined; waits: ReturnType<typeof liftedWaits>; now: number;
+}>;
+
+/**
+ * The gate's facts: the team access, the flag switches, the tick record and health, the sweeps, the session PRs classed
+ * outside, and the board-truth audit (#4045). PURE.
+ *
+ * @param seams the gate's reads, the rows and the waits
+ */
+function gateFactsOf(seams: GateFactsSeams) {
+  return {
+    ...factOrNothing("teamAccess", seams.teamAccess()), // #3634
+    ...factOrNothing("flagSwitches", seams.readFlagSwitches()), // agent-org#1135
+    ...factOrNothing("tickRecord", seams.readTickRecord()), // agent-org#1208
+    ...factOrNothing("sweeps", seams.readSweeps()), // agent-org#1418
+    ...factOrNothing("tickHealth", seams.readTickHealth()), // agent-org#1135
+    ...(seams.readSessionPrOutside && { sessionPrOutside: seams.readSessionPrOutside() }), // agent-org#1667
+    ...boardTruthFact({ openRowsRead: seams.openRowsRead, claimedComments: seams.claimedComments, waitFacts: seams.waits?.facts ?? null, now: seams.now }, seams.readBoardTruth), // #4045
+  };
+}
+
+/** The ledger's seams `tickIoOf` hands to `orgHealthTick`, as the caller gave them. */
+type TickIoSeams = Readonly<Pick<HealthSeams, "log" | "readCopies" | "readRefusals" | "onBoardTruthOffers">>;
+
+/**
+ * The ledger's seams, each handed over only when the caller named it (#5157: the host's ledger stays the host's otherwise).
+ *
+ * @param seams the ledger's seams, as the caller gave them
+ */
+function tickIoOf(seams: TickIoSeams) {
+  const { log, readCopies, readRefusals, onBoardTruthOffers } = seams;
+  return { ...(log && { log }), ...(readCopies && { readCopies }), ...(readRefusals && { readRefusals }), ...(onBoardTruthOffers && { onBoardTruthOffers }) };
+}
+
+/** The readings, the waits and the rows `ordersOf` turns into the tick's orders. */
+type OrdersSeams = Readonly<{
+  readings: ReturnType<typeof exactMilestoneClock>; stale: import("../wait-condition.ts").StaleWait[]; waits: ReturnType<typeof liftedWaits>;
+  openRowsRead: any[] | null; claimedComments: any[] | null | undefined; prsRead: any[] | null; keyedPrsRead: any[]; now: number;
+}>;
+
+/**
+ * The tick's orders: the readings, the stale waits' orders, the held-on-satisfied ones, the umbrella edge, the scopes added
+ * and the idle holds. PURE.
+ *
+ * @param seams the readings, the waits and the rows
+ */
+function ordersOf(seams: OrdersSeams) {
+  const { readings, stale, waits, openRowsRead, claimedComments, prsRead, keyedPrsRead, now } = seams;
   const { held: heldOnSatisfied, rest } = splitHeldOnSatisfied(stale);
   const cap = { limit: MAX_ROW_ORDERS_PER_TICK };
   return [...readings, ...staleWaitOrders(rest), ...heldOnSatisfiedOrders(heldOnSatisfied, cap), ...umbrellaEdgeOrders(waits?.umbrella ?? [], cap),

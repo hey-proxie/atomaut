@@ -136,29 +136,52 @@ function fromTimeline(raw: any, { mergedAt }: { mergedAt: number | null; }): { k
   if (PLAIN.includes(raw.event)) return { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor } };
   switch (raw.event) {
     case "reviewed":
-      // The head is in the id: a review is AT a head, and the same review id at another head is another fact.
-      return { kind: "reviewed", key: `${raw.id}:${raw.commit_id}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? null,
-        state: String(raw.state).toUpperCase(), headSha: raw.commit_id } };
+      return reviewedRecord(raw);
     case "committed":
-      return { kind: "head_moved", key: raw.sha, fields: { at: timeOf(raw.committer?.date ?? raw.author?.date, `commit ${raw.sha}`), headSha: raw.sha } };
+      return committedRecord(raw);
     case "head_ref_force_pushed":
-      return { kind: "head_moved", key: `force:${raw.id}`, fields: { at: timeOf(raw.created_at, raw.event), actor, headSha: raw.commit_id } };
+      return forcePushRecord(raw, actor);
     case "merged":
-      return { kind: "merged", key: String(raw.id), fields: { at: timeOf(raw.created_at, "a merge"), actor, mergeSha: raw.commit_id } };
-    case "removed_from_merge_queue": {
-      const at = timeOf(raw.created_at, raw.event);
-      const outcome = mergedAt !== null && Math.abs(at - mergedAt) <= MERGE_REMOVAL_WINDOW_MS ? "merged" : "unmerged";
-      return { kind: raw.event, key: String(raw.id), fields: { at, actor, outcome } };
-    }
+      return mergedRecord(raw, actor);
+    case "removed_from_merge_queue":
+      return removedRecord(raw, mergedAt, actor);
     case "labeled":
     case "unlabeled":
-      return isWaitLabel(raw.label?.name ?? "")
-        ? { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor, name: raw.label.name } } : null;
+      return waitLabelRecord(raw, actor);
     case "commented":
       return fromComment(raw);
     default:
       return null;
   }
+}
+
+function reviewedRecord(raw: any) {
+  // The head is in the id: a review is AT a head, and the same review id at another head is another fact.
+  return { kind: "reviewed" as GithubKind, key: `${raw.id}:${raw.commit_id}`, fields: { at: timeOf(raw.submitted_at, "a review"), actor: raw.user?.login ?? null,
+    state: String(raw.state).toUpperCase(), headSha: raw.commit_id } };
+}
+
+function committedRecord(raw: any) {
+  return { kind: "head_moved" as GithubKind, key: raw.sha, fields: { at: timeOf(raw.committer?.date ?? raw.author?.date, `commit ${raw.sha}`), headSha: raw.sha } };
+}
+
+function forcePushRecord(raw: any, actor: string | null) {
+  return { kind: "head_moved" as GithubKind, key: `force:${raw.id}`, fields: { at: timeOf(raw.created_at, raw.event), actor, headSha: raw.commit_id } };
+}
+
+function mergedRecord(raw: any, actor: string | null) {
+  return { kind: "merged" as GithubKind, key: String(raw.id), fields: { at: timeOf(raw.created_at, "a merge"), actor, mergeSha: raw.commit_id } };
+}
+
+function removedRecord(raw: any, mergedAt: number | null, actor: string | null) {
+  const at = timeOf(raw.created_at, raw.event);
+  const outcome = mergedAt !== null && Math.abs(at - mergedAt) <= MERGE_REMOVAL_WINDOW_MS ? "merged" : "unmerged";
+  return { kind: raw.event, key: String(raw.id), fields: { at, actor, outcome } };
+}
+
+function waitLabelRecord(raw: any, actor: string | null) {
+  return isWaitLabel(raw.label?.name ?? "")
+    ? { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor, name: raw.label.name } } : null;
 }
 
 /** A claim-record comment is a claim or a release; any other comment is not this store's. */

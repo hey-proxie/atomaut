@@ -30,19 +30,32 @@ async function tabUntilRound(page: Page, within: string, stops: Stop[]): Promise
 /** Presses Tab once on `page` and reads where the focus went: the stop it made, `"left"` for no element, or `"round"` for an element already stopped on or the start of `within`. */
 async function pressTab(page: Page, within: string): Promise<Stop | "left" | "round"> {
   await page.keyboard.press("Tab");
-  return page.evaluate((scope) => {
-    const element = document.activeElement as HTMLElement | null;
-    if (element === null || element === document.body || element === document.documentElement) return "left" as const;
-    if (scope !== "body" && element === document.querySelector(scope)) return "round" as const;
-    if (element.dataset.kbSeen !== undefined) return "round" as const;
-    element.dataset.kbSeen = "1";
+  return page.evaluate(readStop, within);
+}
+
+/**
+ * Reads where the focus went after one Tab: the stop it made, `"left"` for no element, or `"round"` for an element already stopped on or the start of `within`.
+ * It runs in the page, so it reads only the page's own globals.
+ * @param scope where the walk starts and ends: a selector, or `"body"` for the whole page
+ * @returns the stop, `"left"`, or `"round"`
+ */
+function readStop(scope: string): Stop | "left" | "round" {
+  const nameOf = (element: HTMLElement): string => {
+    const words = (element.getAttribute("aria-label") ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? element.getAttribute("title") ?? element.tagName).trim().replace(/\s+/g, " ").slice(0, 60);
+    // An element with no words is named by what it is, so a failure says which.
+    return words !== "" ? words : `<${element.tagName.toLowerCase()}${(element as HTMLInputElement).type ? ` type=${(element as HTMLInputElement).type}` : ""}${element.id ? ` id=${element.id}` : ""}${element.className ? ` class=${element.className}` : ""}>`;
+  };
+  const ringed = (element: HTMLElement): boolean => {
     const style = getComputedStyle(element);
     const outlined = style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
-    const named = element.getAttribute("aria-label") ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? element.getAttribute("title") ?? element.tagName;
-    const words = named.trim().replace(/\s+/g, " ").slice(0, 60);
-    // An element with no words is named by what it is, so a failure says which.
-    return { name: words !== "" ? words : `<${element.tagName.toLowerCase()}${(element as HTMLInputElement).type ? ` type=${(element as HTMLInputElement).type}` : ""}${element.id ? ` id=${element.id}` : ""}${element.className ? ` class=${element.className}` : ""}>`, ringed: element.matches(":focus-visible") && (outlined || style.boxShadow !== "none") };
-  }, within);
+    return element.matches(":focus-visible") && (outlined || style.boxShadow !== "none");
+  };
+  const element = document.activeElement as HTMLElement | null;
+  if (element === null || element === document.body || element === document.documentElement) return "left" as const;
+  if (scope !== "body" && element === document.querySelector(scope)) return "round" as const;
+  if (element.dataset.kbSeen !== undefined) return "round" as const;
+  element.dataset.kbSeen = "1";
+  return { name: nameOf(element), ringed: ringed(element) };
 }
 
 /**
