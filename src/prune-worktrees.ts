@@ -544,36 +544,45 @@ export function formatAppliedReport(report: PruneReport) {
  *   holds a ticket-mode tree whose ticket the board still has; a caller that does not name it holds none.
  * @returns {PruneReport}
  */
-export function pruneWorktrees(repoRoot: string, deps: {
-    run?: typeof defaultRun; remove?: (path: string, deps: { run: typeof defaultRun; }) => void;
-    now?: number; dryRun?: boolean; hash?: (file: string) => string; claim?: typeof claimRefusal;
-    record?: typeof recordRemoval; rowsClosed?: typeof rowsClosed; maxRemovals?: number; pauseMs?: number;
-    pause?: (ms: number) => void; removeByRef?: boolean; holdOpenPr?: boolean; openPulls?: () => OpenPulls; ticketHold?: TicketHold;
-} = {}): PruneReport {
-  const { run = defaultRun, remove, now = Date.now(), maxRemovals = Infinity, pauseMs = 0, pause = sleep, removeByRef = false, holdOpenPr = false } = deps;
-  const porcelain = run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
-  const entries = parseWorktreeList(porcelain);
+export function pruneWorktrees(repoRoot: string, deps: PruneDeps = {}): PruneReport {
+  const { run = defaultRun, maxRemovals = Infinity } = deps;
+  const porcelain = run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot }); const entries = parseWorktreeList(porcelain);
   const primaryPath = entries.find((entry) => isPrimaryWorktree(entry.path))?.path ?? null;
-  const report: PruneReport = {
-    removed: [], records: [], held: [], dirty: [], cherryPicked: [], inconclusive: [], active: [],
-    skippedPrimary: null, unexamined: 0,
-  };
-  const ctx: PruneContext = {
-    repoRoot, run, now, dryRun: deps.dryRun ?? false, primaryPath, report, hash: deps.hash, claim: deps.claim,
+  const report: PruneReport = { removed: [], records: [], held: [], dirty: [], cherryPicked: [], inconclusive: [], active: [], skippedPrimary: null, unexamined: 0 };
+  const ctx = pruneContextOf(repoRoot, deps, { primaryPath, report });
+  for (const entry of entries) { if (isPrimaryWorktree(entry.path)) report.skippedPrimary = entry.path; else if (report.removed.length >= maxRemovals) report.unexamined += 1; else pruneEntry(entry, ctx); }
+  return report;
+}
+
+/** The run's seams: the git runner, the removal, the clock and the policies that decide what a dirty tree, an open PR or a ticket may hold. */
+type PruneDeps = {
+  run?: typeof defaultRun; remove?: (path: string, deps: { run: typeof defaultRun; }) => void;
+  now?: number; dryRun?: boolean; hash?: (file: string) => string; claim?: typeof claimRefusal;
+  record?: typeof recordRemoval; rowsClosed?: typeof rowsClosed; maxRemovals?: number; pauseMs?: number;
+  pause?: (ms: number) => void; removeByRef?: boolean; holdOpenPr?: boolean; openPulls?: () => OpenPulls; ticketHold?: TicketHold;
+};
+
+/** The report the run fills and the primary tree's path, both read once for the whole run. */
+type PruneStart = { primaryPath: string | null; report: PruneReport; };
+
+/**
+ * The run's context: the seams the entries are assessed and removed through, read once for the whole run -- the main line's commits (#2020) and the
+ * open PRs (#1167, the listing read only when the flag is on; a flag-off run never asks GitHub anything) are one walk each, not one per worktree.
+ * @param repoRoot the repository being pruned
+ * @param deps the run's seams
+ * @param start the report the run fills and the primary tree's path
+ * @returns the context every entry is assessed in
+ */
+function pruneContextOf(repoRoot: string, deps: PruneDeps, start: PruneStart): PruneContext {
+  const { run = defaultRun, remove, now = Date.now(), pauseMs = 0, pause = sleep, removeByRef = false, holdOpenPr = false } = deps;
+  return {
+    repoRoot, run, now, dryRun: deps.dryRun ?? false, primaryPath: start.primaryPath, report: start.report, hash: deps.hash, claim: deps.claim,
     record: deps.record, rowsClosed: deps.rowsClosed ?? rowsClosed, pause: () => pause(pauseMs), removeByRef,
-    // #2020: one walk for the whole run, not one per worktree -- it is the same answer for every tree.
     mainLine: mainLineCommits(repoRoot, { run }),
     remove: remove ?? ((path, { run: r }) => { r("git", ["worktree", "remove", path], { cwd: repoRoot }); }),
-    // #1167: the listing is read once, and only when the flag is on; a flag-off run never asks GitHub anything.
     openPulls: holdOpenPr ? (deps.openPulls ?? (() => listOpenPulls()))() : null,
     ticketHold: deps.ticketHold ?? (() => null),
   };
-  for (const entry of entries) {
-    if (isPrimaryWorktree(entry.path)) report.skippedPrimary = entry.path;
-    else if (report.removed.length >= maxRemovals) report.unexamined += 1;
-    else pruneEntry(entry, ctx);
-  }
-  return report;
 }
 
 /**
@@ -616,49 +625,11 @@ function pruneEntry(entry: WorktreeEntry, ctx: PruneContext) {
   const { report, run } = ctx;
   const reported: ReportedWorktree = { path: entry.path, branch: entry.branch };
   const assessment = assessWorktree(ctx.repoRoot, entry, { run, now: ctx.now, ignoreAuthority: ctx.primaryPath });
-  const verdict = classify(assessment);
-  // #4620: a DIRTY tree whose work is (or can be made) a ref goes on through every refusal below as a removable one does.
-  let recovery: Recovery | null = null;
-  if (verdict === "dirty" && ctx.removeByRef) {
-    const found = recoveryFor(ctx.repoRoot, entry, { run, now: ctx.now, ignoreAuthority: ctx.primaryPath });
-    if (found.into === "recoverable") recovery = found.recovery;
-    else {
-      if (found.into === "dirty") report.dirty.push({ ...reported, reason: found.reason });
-      else report[found.into].push(reported);
-      return;
-    }
-  } else if (verdict !== "remove") {
-    report[VERDICT_BUCKET[verdict]].push(reported);
-    return;
-  }
+  const { recovery, stop } = recoveryOrBucket(assessment, entry, ctx);
+  if (stop) return;
   const ignorable = recovery !== null ? recovery.ignorable : assessment.ignorable;
-  // #1167: an open PR of this tree's branch, or carrying its session, keeps it whatever git says about the work. `null` is the flag OFF.
-  if (ctx.openPulls !== null) {
-    const pr = openPrHold(entry, ctx.openPulls);
-    if (pr !== null) {
-      report.held.push({ ...reported, reason: pr });
-      return;
-    }
-  }
-  const ticket = ctx.ticketHold(entry.path);
-  if (ticket !== null) {
-    report.held.push({ ...reported, reason: ticket });
-    return;
-  }
-  // #2020 BEFORE #1373, and only because it is the cheaper question and the more actionable answer --
-  // a tree that is both held and holding records reports the owner who is standing in it. Either
-  // refusal removes nothing, so the order decides which reason is printed and nothing else.
-  const stillHeld = heldUnlessReleased(entry, ctx);
-  if (stillHeld.refused) {
-    report.held.push({ ...reported, reason: stillHeld.reason });
-    return;
-  }
-  // #1373: merged and clean is a fact about what GIT tracks; the gitignored records go with the directory.
-  const held = unverifiedRecords(entry.path, ctx.primaryPath, { hash: ctx.hash });
-  if (held.refused) {
-    report.records.push({ ...reported, reason: held.reason });
-    return;
-  }
+  if (heldByChecks(entry, reported, ctx)) return;
+  if (recordsRefuse(entry, reported, ctx)) return;
   // #3850: the pause sits BEFORE every removal but the run's first, so a run that removes one tree waits for nothing.
   if (!ctx.dryRun && report.removed.length > 0) ctx.pause();
   const outcome = claimThenRemove(reported, ignorable,
@@ -666,6 +637,71 @@ function pruneEntry(entry: WorktreeEntry, ctx: PruneContext) {
   if (outcome.into === "held") report.held.push({ ...reported, reason: outcome.reason });
   else if (outcome.into === "dirty") report.dirty.push(outcome.reason === undefined ? reported : { ...reported, reason: outcome.reason });
   else report.removed.push({ ...reported, cleared: ignorable, ...recoveryNote(recovery, ctx.dryRun ? undefined : outcome.salvaged) });
+}
+
+/**
+ * The dirty tree's recovery (#4620) and the bucketing of every verdict that is not removable: a DIRTY tree whose work is (or can be made) a ref goes on
+ * through every refusal below as a removable one does, and one that cannot be recovered -- or any verdict but `remove` -- is reported in the bucket the
+ * answer names and the tree ends here.
+ * @param assessment what `assessWorktree` found in the tree
+ * @param entry the tree to assess
+ * @param ctx the run's context
+ * @returns the recovery when the tree is recoverable, and whether the tree is bucketed and ends here
+ */
+function recoveryOrBucket(assessment: ReturnType<typeof assessWorktree>, entry: WorktreeEntry, ctx: PruneContext): { recovery: Recovery | null; stop: boolean; } {
+  const verdict = classify(assessment);
+  const reported: ReportedWorktree = { path: entry.path, branch: entry.branch };
+  if (verdict === "dirty" && ctx.removeByRef) return recoveryOfDirty(reported, entry, ctx);
+  if (verdict !== "remove") { ctx.report[VERDICT_BUCKET[verdict]].push(reported); return { recovery: null, stop: true }; }
+  return { recovery: null, stop: false };
+}
+
+/**
+ * A dirty tree whose work may be (or may yet be made into) a ref (#4620): a recoverable tree goes on through every refusal below as a removable one
+ * does, and one that cannot be recovered is reported in the bucket the answer names and the tree ends here.
+ * @param reported the tree as the report names it
+ * @param entry the tree to recover
+ * @param ctx the run's context
+ * @returns the recovery when the tree is recoverable, and the stop that ends a tree it is not
+ */
+function recoveryOfDirty(reported: ReportedWorktree, entry: WorktreeEntry, ctx: PruneContext): { recovery: Recovery | null; stop: boolean; } {
+  const found = recoveryFor(ctx.repoRoot, entry, { run: ctx.run, now: ctx.now, ignoreAuthority: ctx.primaryPath });
+  if (found.into === "recoverable") return { recovery: found.recovery, stop: false };
+  if (found.into === "dirty") ctx.report.dirty.push({ ...reported, reason: found.reason }); else ctx.report[found.into].push(reported);
+  return { recovery: null, stop: true };
+}
+
+/**
+ * The holds that keep a tree whatever git says about the work: an open PR of this tree's branch, or carrying its session (#1167), a ticket-mode tree
+ * whose ticket the board still has (HEY-84), and the owner standing in it (#2020 BEFORE #1373, and only because it is the cheaper question and the more
+ * actionable answer -- a tree that is both held and holding records reports the owner who is standing in it; either refusal removes nothing, so the
+ * order decides which reason is printed and nothing else).
+ * @param entry the tree to examine
+ * @param reported the tree as the report names it
+ * @param ctx the run's context
+ * @returns whether a hold refused the tree
+ */
+function heldByChecks(entry: WorktreeEntry, reported: ReportedWorktree, ctx: PruneContext): boolean {
+  const report = ctx.report;
+  if (ctx.openPulls !== null) { const pr = openPrHold(entry, ctx.openPulls); if (pr !== null) { report.held.push({ ...reported, reason: pr }); return true; } }
+  const ticket = ctx.ticketHold(entry.path);
+  if (ticket !== null) { report.held.push({ ...reported, reason: ticket }); return true; }
+  const stillHeld = heldUnlessReleased(entry, ctx);
+  if (stillHeld.refused) { report.held.push({ ...reported, reason: stillHeld.reason }); return true; }
+  return false;
+}
+
+/**
+ * The unverified gitignored records of one tree (#1373): merged and clean is a fact about what git tracks, and the gitignored records go with the directory.
+ * @param entry the tree to examine
+ * @param reported the tree as the report names it
+ * @param ctx the run's context
+ * @returns whether the records refused the tree
+ */
+function recordsRefuse(entry: WorktreeEntry, reported: ReportedWorktree, ctx: PruneContext): boolean {
+  const held = unverifiedRecords(entry.path, ctx.primaryPath, { hash: ctx.hash });
+  if (held.refused) { ctx.report.records.push({ ...reported, reason: held.reason }); return true; }
+  return false;
 }
 
 /**

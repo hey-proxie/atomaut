@@ -430,26 +430,67 @@ export function orgHealthReadings(facts: {
         /** agent-org#1667: the named classed-OUTSIDE pull requests. `enabled` is `reviews.outsideSessionPr`'s decision; OFF gives no reading, so the caller may always pass it. */
         sessionPrOutside?: SessionPrOutsideFact;
     }): Reading[] {
-  const readings = [noMergeReading(facts), redPrReading(facts), refusedRowReading(facts),
-    primaryReading({ now: facts.now, drift: facts.drift, since: facts.primarySince })];
+  return [noMergeReading(facts), redPrReading(facts), refusedRowReading(facts),
+    primaryReading({ now: facts.now, drift: facts.drift, since: facts.primarySince }),
+    ...askedReadings(facts), ...workReadings(facts), ...shapeReadings(facts), ...releaseReadings(facts), ...ledgerReadings(facts), ...approvedReadings(facts)];
+}
+
+/**
+ * The readings the caller asks for by handing the fact over: the fleet's idle time and waiting, the copies, the overdue rows, the review-gated red PRs
+ * and the waits. OMITTED is "does not ask", and an absent fact reads nothing -- a default read would put a signal into every tick test (agent-org#1073).
+ * @param facts the tick's read of the project, its repositories and its gate
+ * @returns the readings the asked facts carry, in the order the tick reads them
+ */
+function askedReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
+  const readings: Reading[] = [];
   if (facts.fleet !== undefined) readings.push(fleetIdleReading({ now: facts.now, fleet: facts.fleet, waiting: facts.waiting ?? null }));
   if (facts.copies !== undefined) readings.push(copyDriftReading({ pairs: facts.copies }));
   if (facts.overdue !== undefined) readings.push(overdueReading({ now: facts.now, ...facts.overdue }));
   if (facts.reviewGated !== undefined) readings.push(reviewGatedUnaskedReading({ now: facts.now, prs: facts.reviewGated }));
-  if (facts.waits !== undefined) {
-    readings.push(staleWaitReading({ now: facts.now, stale: facts.waits?.stale ?? null }),
-      waitWithoutReasonReading({ now: facts.now, bare: facts.waits?.bare ?? null, manual: facts.waits?.manual }));
-  }
+  if (facts.waits !== undefined) readings.push(staleWaitReading({ now: facts.now, stale: facts.waits?.stale ?? null }),
+    waitWithoutReasonReading({ now: facts.now, bare: facts.waits?.bare ?? null, manual: facts.waits?.manual }));
+  return readings;
+}
+
+/**
+ * The readings of the work's shape: the low pools, the tool agreements, the nodes that cannot strip, and the team access.
+ * @param facts the tick's read of the project, its repositories and its gate
+ * @returns the readings the asked facts carry, in the order the tick reads them
+ */
+function workReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
+  const readings: Reading[] = [];
   if (facts.pools !== undefined) readings.push(poolLowReading({ pools: facts.pools }));
   if (facts.toolAgreement !== undefined) readings.push(toolVersionReading({ agreement: facts.toolAgreement }));
   if (facts.nodeStrips !== undefined) readings.push(nodeCannotStripReading({ fact: facts.nodeStrips }));
   if (facts.teamAccess !== undefined) readings.push(teamAccessReading({ access: facts.teamAccess }));
+  return readings;
+}
+
+/**
+ * The readings of the fleet's shape: the overdue sweeps, the auto-off refusals, the state labels, the board truth, the idle rows with open work and
+ * the shelved circle.
+ * @param facts the tick's read of the project, its repositories and its gate
+ * @returns the readings the asked facts carry, in the order the tick reads them
+ */
+function shapeReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
+  const readings: Reading[] = [];
   if (facts.sweeps !== undefined) readings.push(sweepOverdueReading({ now: facts.now, sweeps: facts.sweeps }));
   if (facts.autoOff !== undefined) readings.push(autoOffRefusalReading({ now: facts.now, autoOff: facts.autoOff }));
   if (facts.stateRows !== undefined) readings.push(stateLabelReading({ rows: facts.stateRows, now: facts.now }));
   if (facts.boardTruth !== undefined) readings.push(...boardTruthReadings({ audit: facts.boardTruth, day: isoOf(facts.now).slice(0, 10), offers: facts.boardTruthOffers }));
   if (facts.idle !== undefined) readings.push(idleWithOpenRowsSignal({ idle: facts.idle }));
   if (facts.shelvedCircle !== undefined) readings.push(shelvedCircleReading({ circles: facts.shelvedCircle }));
+  return readings;
+}
+
+/**
+ * The readings of the releases: the release failures (which REPLACE the project-only release-run reading when the caller asks for them -- agent-org#887),
+ * the fleet-build incidents, the commits behind main, the class repeats and the milestone clock.
+ * @param facts the tick's read of the project, its repositories and its gate
+ * @returns the readings the asked facts carry, in the order the tick reads them
+ */
+function releaseReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
+  const readings: Reading[] = [];
   // agent-org#887: the per-repository reading REPLACES the project-only one when the caller asks for it (the gate does); a caller that gives only `releaseRuns` still gets the old reading
   if (facts.releaseFailures !== undefined) readings.push(...releaseFailureReadings({ failures: facts.releaseFailures }));
   else if (facts.releaseRuns !== undefined) readings.push(releaseFailedReading({ releaseRuns: facts.releaseRuns }));
@@ -457,12 +498,33 @@ export function orgHealthReadings(facts: {
   if (facts.releaseBehind !== undefined) readings.push(...releaseBehindReadings({ now: facts.now, behind: facts.releaseBehind }));
   if (facts.classRepeat !== undefined) readings.push(...classRepeatReadings({ now: facts.now, classRepeat: facts.classRepeat }));
   if (facts.milestoneClock !== undefined) readings.push(milestoneClockReading({ now: facts.now, fact: facts.milestoneClock === null ? null : { ...facts.milestoneClock, endedAt: facts.lastMergedAt } }));
+  return readings;
+}
+
+/**
+ * The readings of the ledgers and the wall: the claim-refusal storm, the required-red reruns on 5xx, the manual reruns, the flag switches, the tick
+ * record and the tick wall.
+ * @param facts the tick's read of the project, its repositories and its gate
+ * @returns the readings the asked facts carry, in the order the tick reads them
+ */
+function ledgerReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
+  const readings: Reading[] = [];
   if (facts.claimRefusals !== undefined) readings.push(claimRefusalStormReading({ now: facts.now, refusals: facts.claimRefusals }));
   if (facts.rerunsOn5xx !== undefined) readings.push(requiredRedOn5xxReading({ now: facts.now, reruns: facts.rerunsOn5xx }));
   if (facts.rerunsSeen !== undefined) readings.push(manualRerunsReading({ now: facts.now, seen: facts.rerunsSeen, ledger: facts.rerunsOn5xx ?? null }));
   if (facts.flagSwitches !== undefined) readings.push(flagSwitchReading({ day: isoOf(facts.now).slice(0, 10), ledger: facts.flagSwitches }));
   if (facts.tickRecord !== undefined) readings.push(tickRecordReading({ now: facts.now, state: facts.tickRecord }));
   if (facts.tickHealth !== undefined) readings.push(tickWallReading({ day: isoOf(facts.now).slice(0, 10), health: facts.tickHealth }));
+  return readings;
+}
+
+/**
+ * The readings of the approvals: the approved-DIRTY rows, the approved-REVIEW_REQUIRED rows and the named classed-OUTSIDE pull requests.
+ * @param facts the tick's read of the project, its repositories and its gate
+ * @returns the readings the asked facts carry, in the order the tick reads them
+ */
+function approvedReadings(facts: Parameters<typeof orgHealthReadings>[0]): Reading[] {
+  const readings: Reading[] = [];
   if (facts.approvedDirty !== undefined) readings.push(...approvedDirtyReadings({ now: facts.now, ...facts.approvedDirty }));
   if (facts.approvedRequired !== undefined) readings.push(...approvedRequiredReadings({ now: facts.now, ...facts.approvedRequired }));
   if (facts.sessionPrOutside !== undefined) readings.push(...sessionPrOutsideReadings({ now: facts.now, ...facts.sessionPrOutside }));

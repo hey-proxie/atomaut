@@ -232,36 +232,53 @@ export function spawnWorker(order: { session: string; causeKey: string; cause?: 
     claimRefused?.(order, claimed.refusal);
     return { refusal: `no spawn: ${claimed.refusal}` };
   }
+  return spawnAfterClaim(order, { role: role.role, env, claimed, run, claimer, toolchain });
+}
+
+/** Everything the post-claim spawn needs beyond the order: the roster role, the pane's environment, the claim, and the seams it runs through. */
+type AfterClaim = { role: string; env: Record<string, string>; claimed: ClaimedRow | undefined; run: (args: string[]) => string; claimer?: SpawnClaimer; toolchain?: ToolchainGate; };
+
+/**
+ * Everything after the claim: the toolchain gate (#1169), the pane, the invocation, and the start itself -- a refusal
+ * at any step is undone like every refusal after the claim, so the row is free again and the next tick asks once more.
+ * @param order the order to spawn for
+ * @param after the roster role, the environment, the claim and the seams
+ * @returns the started worker, or the refusal with the claim released and any workspace closed
+ */
+function spawnAfterClaim(order: Parameters<typeof spawnWorker>[0], after: AfterClaim): { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; } | { refusal: string; } {
+  const { role, env, claimed, run, claimer, toolchain } = after;
   /**
    * @param refusal the refusal the spawn returned, which this undoes
    * @param [workspace] a workspace this call opened, to close with it
    */
-  const unwound = (refusal: string, workspace?: string) => `${refusal}${workspace ? closedNote(run, workspace) : ""}`
-    + `${claimed && claimer ? claimer.release(claimed, role.role, env) : ""}`;
+  const unwound = (refusal: string, workspace?: string) => `${refusal}${workspace ? closedNote(run, workspace) : ""}` + `${claimed && claimer ? claimer.release(claimed, role, env) : ""}`;
   // agent-org#1169: A CLAIMED TREE IS NOT HANDED TO ITS WORKER UNTIL `typescript` RESOLVES FROM IT. Only a caller that passes a gate asks (`worktree.rebuildCheck`, ON);
   // a refusal here is undone like every refusal after the claim, so the row is free again and the next tick asks once more.
   const unready = toolchain !== undefined && claimed !== undefined ? toolchain.reason(claimed.worktree, claimed.install) : null;
-  if (toolchain !== undefined && unready !== null) {
-    toolchain.refused(order, unready);
-    return { refusal: unwound(`no spawn: ${unready}`) };
-  }
-  const pane = openPane(run, role.role, env, claimed?.worktree);
+  if (toolchain !== undefined && unready !== null) { toolchain.refused(order, unready); return { refusal: unwound(`no spawn: ${unready}`) }; }
   // `openPane` closes a workspace it opened and could not use, so only the claim is left to undo here.
-  if ("refusal" in pane) return { refusal: unwound(pane.refusal) };
+  const pane = openPane(run, role, env, claimed?.worktree); if ("refusal" in pane) return { refusal: unwound(pane.refusal) };
   // `spawnableRole` has already refused anything whose cause is not in `SPAWN_CAUSES` or the one-shot sibling, so by here the
   // cause is one of those strings -- narrowed for the type rather than re-checked.
-  const tier = claimed === undefined ? null : claimer?.tier?.(claimed) ?? null;
-  // #832: A ONE-SHOT RUN IS STARTED ON THE ENGINEER PILOT'S PROFILE (`ready-row-unclaimed`: sonnet/high, the row's `Tier: sonnet`). Its own cause is a spawn address and not a gate cause,
-  // so `cause-declaration.ts` (not this row's file) declares no profile for it, and a declaration there would also make the gate expect to emit it.
-  const profileCause = isOneShotOrder(order) || isCeoOneShotOrder(order) ? SPAWN_CAUSES[0] : String(order.cause);
-  const invocation = spawnInvocation({ ...order, cause: profileCause }, role.role, pane.pane, {}, tier, claimed?.worktree);
+  const seam = invocationSeamOf(order, claimed, claimer);
+  const invocation = spawnInvocation({ ...order, cause: seam.cause }, role, pane.pane, {}, seam.tier, claimed?.worktree);
   if ("refusal" in invocation) return { refusal: unwound(invocation.refusal, pane.workspace) };
-  try {
-    run(invocation.args);
-  } catch (err) {
-    return { refusal: unwound(`herdr refused to start "${role.role}" (${herdrReason(err)})`, pane.workspace) };
-  }
-  return { label: role.role, workspace: pane.workspace, profile: invocation.profile, claimed };
+  try { run(invocation.args); } catch (err) { return { refusal: unwound(`herdr refused to start "${role}" (${herdrReason(err)})`, pane.workspace) }; }
+  return { label: role, workspace: pane.workspace, profile: invocation.profile, claimed };
+}
+
+/**
+ * The cause and tier the invocation declares: a ONE-SHOT RUN IS STARTED ON THE ENGINEER PILOT'S PROFILE
+ * (`ready-row-unclaimed`: sonnet/high, the row's `Tier: sonnet`) -- a spawn address and not a gate cause, so
+ * `cause-declaration.ts` declares no profile for it. A claimed row runs under the tier's profile or `null`.
+ * @param order the order to spawn for
+ * @param claimed the row the claim took, or `undefined`
+ * @param claimer the claimer that took it, when the caller has one
+ * @returns the cause the invocation declares, and the tier's profile or `null`
+ */
+function invocationSeamOf(order: Parameters<typeof spawnWorker>[0], claimed: ClaimedRow | undefined, claimer?: SpawnClaimer): { cause: string; tier: TierProfile | null; } {
+  const oneShot = isOneShotOrder(order) || isCeoOneShotOrder(order);
+  return { cause: oneShot ? SPAWN_CAUSES[0] : String(order.cause), tier: claimed === undefined ? null : claimer?.tier?.(claimed) ?? null };
 }
 
 /** Is `path` a regular file (a symlink to one counts); a path that cannot be read is not. */
@@ -378,12 +395,11 @@ export function spawnableRole(order: { session: string; causeKey: string; cause?
   // agent-org#1520: A RED PULL REQUEST IS NAMED FOR ITSELF, never handed a standing role, so one pull request is one address however many ticks offer it.
   const pullRequest = isPullRequestSpawnOrder(order);
   if (!SPAWN_CAUSES.includes(String(order.cause)) && !oneShot && !pullRequest) {
-    return { refusal: `no spawn: "${order.cause ?? "an order carrying no cause"}" is not a pilot cause `
-      + `(${[...SPAWN_CAUSES, ...PULL_REQUEST_SPAWN_CAUSES].join(", ")})` };
+    return { refusal: `no spawn: "${order.cause ?? "an order carrying no cause"}" is not a pilot cause (${[...SPAWN_CAUSES, ...PULL_REQUEST_SPAWN_CAUSES].join(", ")})` };
   }
   // #832: A ONE-SHOT ORCHESTRATOR RUN IS NEVER GIVEN A STANDING ROLE'S ADDRESS, only the spare named for its row: that is the address `endFinishedSpares` ends when the row
   // closes, so "spawned for that row and ended when the row is" holds, and a standing `worker-*` seat is never briefed as the orchestrator.
-  const listed = oneShot || pullRequest ? undefined : roster.find((label) => !agents.some((a) => a.label === label) && !drained.includes(label));
+  const listed = listedRole(order, { roster, agents, drained });
   if (listed !== undefined) return { role: listed };
   const seen = roster.map((label) => `${label}=${agents.find((a) => a.label === label)?.status}`).join(", ");
   // A PULL REQUEST'S NUMBER NAMES ITS SPARE THE WAY A ROW'S DOES. The two share one family, so a row and a pull request with the same number name one address:
@@ -395,13 +411,43 @@ export function spawnableRole(order: { session: string; causeKey: string; cause?
       + "no row a spare could be named for, or `sessions.json` declares no spare family to name it in (#2469). A "
       + "busy, blocked or agentless one is not reused, and `spawnableRole` says why for each" };
   }
-  const holder = agents.find((a) => a.label === label);
-  if (holder !== undefined || drained.includes(label)) {
-    return { refusal: `no spawn: "${label}" is the address ${pullRequest ? "pull request" : "row"} ${ref === null ? "" : rowMention(ref)} would be named, and it `
+  return spareSeatOf({ order, label, ref }, agents, drained);
+}
+
+/** The roster as the drain leaves it: the labels in offer order, the agents running now, and the roles held back. */
+type RosterSeats = { roster: string[]; agents: { label: string; status: string; }[]; drained: readonly string[]; };
+
+/**
+ * The first ABSENT role in `roster` order, or `undefined` when none is offered: a one-shot orchestrator run is
+ * never given a standing role's address (#832), and a pull request is named for itself (#1520) -- both take a spare below.
+ * @param order the order to spawn for
+ * @param seats the roster, the agents running now, and the roles the drain holds back
+ * @returns the listed role, or `undefined` when none is offered
+ */
+function listedRole(order: Parameters<typeof spawnableRole>[0], seats: RosterSeats): string | undefined {
+  return ONE_SHOT_SPAWN_CAUSES.includes(String(order.cause)) || CEO_ONE_SHOT_SPAWN_CAUSES.includes(String(order.cause)) || isPullRequestSpawnOrder(order) ? undefined : seats.roster.find((label) => !seats.agents.some((a) => a.label === label) && !seats.drained.includes(label));
+}
+
+/** The order's spare seat as the roster leaves it: the label the spare family names for it, and the row or pull request that name comes from. */
+type SpareSeat = { order: { session: string; causeKey: string; cause?: string; }; label: string; ref: RowRef | null; };
+
+/**
+ * The spare seat an order takes when no standing role is listed: refused when the address already holds a process or
+ * is drained (#2469) -- a second process under one address would share one B2 budget, so the order waits.
+ * @param seat the order, the label named for it, and the row or pull request that name comes from
+ * @param agents the agents running now, by label and status
+ * @param drained the roles the drain holds back now
+ * @returns the role, or the refusal when the address is held
+ */
+function spareSeatOf(seat: SpareSeat, agents: { label: string; status: string; }[], drained: readonly string[]): { role: string; } | { refusal: string; } {
+  const holder = agents.find((a) => a.label === seat.label);
+  if (holder !== undefined || drained.includes(seat.label)) {
+    const pullRequest = isPullRequestSpawnOrder(seat.order);
+    return { refusal: `no spawn: "${seat.label}" is the address ${pullRequest ? "pull request" : "row"} ${seat.ref === null ? "" : rowMention(seat.ref)} would be named, and it `
       + `${holder === undefined ? "is drained" : `already holds a process (${holder.status})`} -- a second process `
       + "under one address would share one B2 budget, so the order waits for that process to end (#2469)" };
   }
-  return { role: label };
+  return { role: seat.label };
 }
 
 // --- #2323: A SPAWNED INSTANCE ENDS WHEN ITS ROW DOES, AND EVERY ENDING IS A LEDGER LINE ---

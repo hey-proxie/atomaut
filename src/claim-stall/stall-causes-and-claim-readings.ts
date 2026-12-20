@@ -234,19 +234,52 @@ function overlayReading(facts: ClaimFacts, ctx: {
   // #458: THE STOPPED CLOCK is for a claim that names a branch; a `Claimed-nothing:` claim keeps N (it is idle at its prompt by design).
   // #460: `declared` is what the worker's last turn ended on, read by the gate for a claim that names a branch. Its presence turns the DECLARATION REGIME on, in
   // which an idle holder with no fresh and still-true declaration is stalled at M, a young pull request of its own no excuse (it should have declared `waiting-ci`).
-  const regime = facts.declared !== undefined && facts.nothing !== true;
-  const idle = idleClaimantReading({ session: facts.session, prs: withRedChecks(facts.ownPrs), built: facts.nothing !== true,
-    ...(regime ? { declared: facts.declared } : {}),
-    waitKinds: [...(facts.waitKind ? [facts.waitKind] : []), ...(facts.blockedBy.length > 0 ? ["blocked-by"] : [])] }, ctx);
+  const idle = idleClaimantReading(idleArgsOf(facts), ctx);
   if (idle.kind === "waiting") return base;
   // (agent-org#743) A HOLDER WITH A PULL REQUEST OPEN IS COUNTED, one without it is the second reading's (below): the two paths do not meet. Only a red one reaches here (above).
   const counted = facts.openPrs > 0 && facts.nothing !== true;
-  const held = ctx.nudge === null ? null : counted ? unansweredNudges(facts, idle, ctx) : rememberedNudge(facts, ctx);
+  const held = heldNudgeOf(facts, idle, ctx);
   if (held !== null) return held.kind === "nudged" && !counted ? idleAgainReading(held, idle, facts, ctx) : held;
+  return idleTailOf(idle, ctx) ?? base;
+}
+
+/**
+ * The idle-claimant reading's argument: the session, the holder's pull requests with their red checks, whether anything is built, the declaration when the
+ * regime is on (#460), and the wait kinds the claim names.
+ * @param facts what the claim record, the row and the holder's pull requests say
+ * @returns the first argument of `idleClaimantReading`
+ */
+function idleArgsOf(facts: ClaimFacts): Parameters<typeof idleClaimantReading>[0] {
+  const regime = facts.declared !== undefined && facts.nothing !== true;
+  return { session: facts.session, prs: withRedChecks(facts.ownPrs), built: facts.nothing !== true,
+    ...(regime ? { declared: facts.declared } : {}),
+    waitKinds: [...(facts.waitKind ? [facts.waitKind] : []), ...(facts.blockedBy.length > 0 ? ["blocked-by"] : [])] };
+}
+
+/**
+ * The nudge a claim holds, if any: a counted holder's is answered per stall (a11ign#4437), one held without a counted holder is the remembered nudge's second reading.
+ * @param facts what the claim record and the row say
+ * @param idle the idle reading the overlay took
+ * @param ctx the reading's context: the clock, the nudge and the tick's time
+ * @returns the held reading, or `null` when no nudge is outstanding
+ */
+function heldNudgeOf(facts: ClaimFacts, idle: IdleReading, ctx: Parameters<typeof claimReading>[1]): Reading | null {
+  const counted = facts.openPrs > 0 && facts.nothing !== true;
+  return ctx.nudge === null ? null : counted ? unansweredNudges(facts, idle, ctx) : rememberedNudge(facts, ctx);
+}
+
+/**
+ * The reading an idle claim takes when no nudge is outstanding: a stalled claim is nudged once more, a watching one keeps its watch, and an unknown
+ * one watches from the remembered idle time (#743).
+ * @param idle the idle reading the overlay took
+ * @param ctx the reading's context: the clock and the remembered idle time
+ * @returns the reading, or `null` when the clock's base reading stands
+ */
+function idleTailOf(idle: IdleReading, ctx: Parameters<typeof claimReading>[1]): Reading | null {
   if (idle.kind === "stall") return { kind: "nudge", idle: true, lastMoveAt: ctx.now - idle.idleMs, idleMs: idle.idleMs };
   if (idle.kind === "watching") return { kind: "idle-watch", since: idle.since };
   if (idle.kind === "unknown" && ctx.idleSince !== null && ctx.idleSince !== undefined) return { kind: "idle-watch", since: ctx.idleSince };
-  return base;
+  return null;
 }
 
 /**
@@ -579,21 +612,44 @@ export function claimFactsFrom(input: ClaimInput, io: HostReads): ClaimFacts | {
   const labelledAt = (): number | null => (labelled ??= { at: sessionLabelAddedAt(io.labelEvents?.(claimant.row) ?? null, claimant.session) }).at;
   const { merged, held } = landedWork({ merged: prs.merged ?? [], claimant, record, io, labelledAt });
   const clock = claimClock({ record, input, io, labelledAt });
+  const { commit, push } = moveReadersOf(branch, io, dir);
   return { row: input.row, session: input.session, claimedAt: clock.at, branch, worktree,
     ...(input.title === undefined ? {} : { title: input.title }),
     comment: commentMove(input.comments, record, input.session),
-    commit: branch === null ? () => null : once(() => newestOwnCommit(io.git, dir, branch)),
-    push: branch === null ? () => null : once(() => newestOwnCommit(io.git, dir, `origin/${branch}`)),
+    commit, push,
     file: once(() => (worktree !== null && io.exists(worktree) ? fileMove(io, worktree) : null)),
     work: once(() => holderWorkAtRisk(io, { worktree, branch, repo: input.repo,
       ...(merged?.repoKey ? { merged: { repoKey: merged.repoKey, head: merged.headRefName, claimant } } : {}) })),
     openPrs: ownPrs.length,
-    mergedPr: merged === null ? null : { number: merged.number, mergedAt: Date.parse(String(merged.mergedAt)), ...(merged.repoKey ? { repoKey: merged.repoKey } : {}),
-      ...(merged.headRefName ? { head: merged.headRefName } : {}) },
+    mergedPr: mergedPrOf(merged),
     waiting: input.waiting, blockedBy: input.blockedBy,
     ...(input.waitKind === undefined ? {} : { waitKind: input.waitKind }),
     ownPrs, ...(record.nothing ? { nothing: true } : {}), ...(held === null ? {} : { mergedHeld: held }),
     ...(clock.held === null ? {} : { clockHeld: clock.held }) };
+}
+
+/**
+ * The commit and push readers of one claim: the newest commit on the branch and on its remote, each read at most once (`once`), and both `null` for a
+ * claim that names no branch.
+ * @param branch the claim record's branch, or `null` when it names none
+ * @param io the host's reads
+ * @param dir the directory the reads run in
+ * @returns the two readers
+ */
+function moveReadersOf(branch: string | null, io: HostReads, dir: string): { commit: ClaimFacts["commit"]; push: ClaimFacts["push"]; } {
+  return { commit: branch === null ? () => null : once(() => newestOwnCommit(io.git, dir, branch)),
+    push: branch === null ? () => null : once(() => newestOwnCommit(io.git, dir, `origin/${branch}`)) };
+}
+
+/**
+ * The merged pull request as the facts record it: its number and the time it merged, with the repository and head it came in when it had them.
+ * @param merged the merged pull request landedWork found, or `null` when none landed
+ * @returns the record's mergedPr, or `null`
+ */
+function mergedPrOf(merged: ReturnType<typeof landedWork>["merged"]): ClaimFacts["mergedPr"] {
+  if (merged === null) return null;
+  return { number: merged.number, mergedAt: Date.parse(String(merged.mergedAt)), ...(merged.repoKey ? { repoKey: merged.repoKey } : {}),
+    ...(merged.headRefName ? { head: merged.headRefName } : {}) };
 }
 
 /**

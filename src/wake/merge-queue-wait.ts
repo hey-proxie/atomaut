@@ -277,44 +277,128 @@ export function escalateStuck(stuck: string[], run: (args: string[]) => string =
       ask?: Asker | null; boardOf?: () => Board | null;
   } = {}) {
   const labelled = [];
-  for (const line of stuck ?? []) {
-    const key = String(line).split(":")[0];
-    const target = escalationTargetOf(key, { repoOf, boardOf });
-    if (target === null) {
-      log(`STUCK ${line} -- names no row of a repository this project declares, so it cannot be escalated; read the key\n`);
-      continue;
-    }
-    const ref = target.ref;
-    if (escalated.has(key)) {
-      log(`ALREADY ESCALATED ${ref} (${key}) -- a removed label is an answer; it stays off until the cause changes\n`);
-      if (ask !== null && target.row !== null) reaskCleared({ row: target.row, key }, { run, log, ask });
-      if (target.title !== null) {
-        closeAnsweredRow({ title: target.title, key }, { run, log });
-        if (ask !== null) {
-          const again = reaskFiledRow({ title: target.title, key, place: target.place }, { run, log, ask });
-          if (again !== null) labelled.push(again);
-        }
-      }
-      continue;
-    }
-    const outage = outageOf(key, unavailable);
-    if (outage !== null) {
-      log(`NOT ESCALATED ${ref} (${key}) -- ${outage}; a session that cannot answer is not a stuck row\n`);
-      continue;
-    }
-    try {
-      if (ask !== null && target.row !== null) askOnce({ row: target.row, key }, { run, ask });
-      const row = target.place(run);
-      if (row !== null) labelled.push(row);
-      log(`ESCALATED ${ref} -> ${ESCALATION_LABEL} (cause offered ${MAX_DELIVERIES}+ times, still true)\n`);
-    } catch (err: any) {
-      log(`COULD NOT ESCALATE ${ref}: ${String(err?.message ?? err).split("\n")[0].slice(0, 90)}\n`);
-      continue;
-    }
-    recordEscalation(key, ref, record, log);
-  }
+  for (const line of stuck ?? []) labelled.push(...escalateOneLine(line, { run, log, escalated, record, unavailable, repoOf, ask, boardOf }));
   return labelled;
 }
+
+/** The seams one stuck line is escalated through, and the memory the escalations are recorded in. */
+type EscalationSeams = {
+  run: (args: string[]) => string; log: (line: string) => void; escalated: Set<string>; record: (key: string) => void;
+  unavailable: (label: string) => string | null; repoOf: (repoKey: string) => string | null; ask: Asker | null; boardOf: () => Board | null;
+};
+
+/**
+ * One stuck line, taken from its key to its escalation: the target is found, the already-escalated and the outage exits are taken, and the row is labelled or filed.
+ * @param line the stuck line
+ * @param seams the seams the line is escalated through
+ * @returns the rows this line labelled
+ */
+function escalateOneLine(line: string, seams: EscalationSeams): number[] {
+  const key = String(line).split(":")[0];
+  const target = escalationTargetOf(key, { repoOf: seams.repoOf, boardOf: seams.boardOf });
+  if (target === null) { seams.log(`STUCK ${line} -- names no row of a repository this project declares, so it cannot be escalated; read the key\n`); return []; }
+  const ref = target.ref;
+  if (seams.escalated.has(key)) { seams.log(`ALREADY ESCALATED ${ref} (${key}) -- a removed label is an answer; it stays off until the cause changes\n`); return reaskAfterRemoval({ key, target, ask: seams.ask, run: seams.run, log: seams.log }); }
+  const outage = outageOf(key, seams.unavailable);
+  if (outage !== null) { seams.log(`NOT ESCALATED ${ref} (${key}) -- ${outage}; a session that cannot answer is not a stuck row\n`); return []; }
+  const row = escalateOne({ key, ref, target, ask: seams.ask, run: seams.run, log: seams.log, record: seams.record });
+  return row === null ? [] : [row];
+}
+
+/** The pieces a cleared key's re-asks need: the key, where it lands, the asker, and the seams they are said through. */
+type ClearedReask = { key: string; target: EscalationTarget; ask: Asker | null; run: (args: string[]) => string; log: (line: string) => void; };
+
+/**
+ * A key already escalated: the cause offered once more when the session can answer, and a filed row closed and asked again when it is answered.
+ * @param reask the key, where it lands, the asker, and the seams
+ * @param reask.key the cause's dedupe key
+ * @param reask.target where the escalation lands
+ * @param reask.ask the asker, or `null` when the caller opts out
+ * @param reask.run the seam `gh` calls run through
+ * @param reask.log the seam a line is said through
+ * @returns the rows the re-asks labelled
+ */
+function reaskAfterRemoval({ key, target, ask, run, log }: ClearedReask): number[] {
+  if (ask !== null && target.row !== null) reaskCleared({ row: target.row, key }, { run, log, ask });
+  if (target.title === null) return [];
+  closeAnsweredRow({ title: target.title, key }, { run, log });
+  if (ask === null) return [];
+  const again = reaskFiledRow({ title: target.title, key, place: target.place }, { run, log, ask });
+  return again === null ? [] : [again];
+}
+
+/** The pieces one stuck line's escalation needs: its key and ref, where it lands, the asker, the seams, and the memory. */
+type StuckEscalation = { key: string; ref: string; target: EscalationTarget; ask: Asker | null; run: (args: string[]) => string; log: (line: string) => void; record: (key: string) => void; };
+
+/**
+ * One stuck line's escalation itself: the asker is offered the cause, the row is placed, and the escalation is recorded. A refusal is said and not recorded, so the next tick tries again.
+ * @param escalation the key and ref, where it lands, the asker, the seams, and the memory
+ * @param escalation.key the cause's dedupe key
+ * @param escalation.ref the row's ref
+ * @param escalation.target where the escalation lands
+ * @param escalation.ask the asker, or `null` when the caller opts out
+ * @param escalation.run the seam `gh` calls run through
+ * @param escalation.log the seam a line is said through
+ * @param escalation.record the memory the escalation is written to
+ * @returns the row it placed, or `null` when the escalation was refused
+ */
+function escalateOne({ key, ref, target, ask, run, log, record }: StuckEscalation): number | null {
+  const placed = tryPlace({ key, ref, target, ask, run, log });
+  if (placed === null) return null;
+  recordEscalation(key, ref, record, log);
+  return placed.row;
+}
+
+/**
+ * The cause offered to the asker and the row placed, or `null` when either was refused: the refusal is said, never thrown.
+ * @param place the key and ref, where it lands, the asker, and the seams
+ * @param place.key the cause's dedupe key
+ * @param place.ref the row's ref
+ * @param place.target where the escalation lands
+ * @param place.ask the asker, or `null` when the caller opts out
+ * @param place.run the seam `gh` calls run through
+ * @param place.log the seam a line is said through
+ * @returns the row placed (it may be unnumbered), or `null` when refused
+ */
+function tryPlace({ key, ref, target, ask, run, log }: { key: string; ref: string; target: EscalationTarget; ask: Asker | null; run: (args: string[]) => string; log: (line: string) => void; }): { row: number | null; } | null {
+  try {
+    if (ask !== null && target.row !== null) askOnce({ row: target.row, key }, { run, ask });
+    return sayPlaced({ ref, target, run, log });
+  } catch (err: any) {
+    return sayCouldNotEscalate({ ref, err, log });
+  }
+}
+
+/**
+ * The escalation's row placed -- the primary's row labelled, or a repository's row filed -- and the escalation said.
+ * @param place the ref, where the escalation lands, and the seams
+ * @param place.ref the row's ref
+ * @param place.target where the escalation lands
+ * @param place.run the seam `gh` calls run through
+ * @param place.log the seam a line is said through
+ * @returns the row placed, numbered or not
+ */
+function sayPlaced({ ref, target, run, log }: { ref: string; target: EscalationTarget; run: (args: string[]) => string; log: (line: string) => void; }): { row: number | null; } {
+  const row = target.place(run);
+  log(`ESCALATED ${ref} -> ${ESCALATION_LABEL} (cause offered ${MAX_DELIVERIES}+ times, still true)\n`);
+  return { row };
+}
+
+/**
+ * A refused escalation said: the row is not labelled and not recorded, so the next tick tries again.
+ * @param refusal the ref, what was thrown, and the seam the line is said through
+ * @param refusal.ref the row's ref
+ * @param refusal.err what the escalation threw
+ * @param refusal.log the seam a line is said through
+ * @returns `null`, so the caller ends the line without recording it
+ */
+function sayCouldNotEscalate({ ref, err, log }: { ref: string; err: any; log: (line: string) => void; }): null {
+  log(`COULD NOT ESCALATE ${ref}: ${String(err?.message ?? err).split("\n")[0].slice(0, 90)}\n`);
+  return null;
+}
+
+/** Where a stuck cause's escalation lands: the ref it is said by, the primary's row when it is a label, a filed row's title, and the call that places it. */
+type EscalationTarget = { ref: string; row: number | null; title: string | null; place: (run: (args: string[]) => string) => number | null; };
 
 /**
  * Where a stuck cause's escalation lands, or `null` when it cannot (#3086): the primary's row is LABELLED, and a declared code
@@ -325,7 +409,7 @@ export function escalateStuck(stuck: string[], run: (args: string[]) => string =
  * `row` is the primary's row number when the escalation is a LABEL on it, and `null` when it is a filed row (which carries its own body).
  * `title` is a filed row's title, the key {@link fileRepositoryRow} and {@link closeAnsweredRow} both find it by, and `null` for a label.
  */
-function escalationTargetOf(key: string, { repoOf, boardOf }: { repoOf: (repoKey: string) => string | null; boardOf: () => Board | null; }): { ref: string; row: number | null; title: string | null; place: (run: (args: string[]) => string) => number | null; } | null {
+function escalationTargetOf(key: string, { repoOf, boardOf }: { repoOf: (repoKey: string) => string | null; boardOf: () => Board | null; }): EscalationTarget | null {
   const subject = stuckSubjectOf(key);
   if (subject === null) return null;
   if (subject.repoKey === "") {

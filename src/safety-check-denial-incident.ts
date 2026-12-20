@@ -50,8 +50,8 @@ export function safetyCheckDenials({ text, file = "", since = Number.NEGATIVE_IN
   if (!text.includes(DENIAL_SENTENCE)) return [];
   const fileDir = basename(file.slice(0, Math.max(0, file.lastIndexOf("/"))));
   const fileSession = basename(file).replace(/\.jsonl$/, "");
-  const commands = new Map<string, string>();
-  const days = new Map<string, SafetyCheckDenialIncident & { latest: number }>();
+  const days: DenialDays = new Map();
+  const collect: DenialCollect = { commands: new Map(), fileDir, fileSession, days };
   for (const line of text.split("\n")) {
     if (line.trim() === "") continue;
     let record: any;
@@ -59,22 +59,59 @@ export function safetyCheckDenials({ text, file = "", since = Number.NEGATIVE_IN
     const content = record?.message?.content;
     if (!Array.isArray(content)) continue;
     for (const block of content as Block[]) {
-      if (block?.type === "tool_use" && typeof block.id === "string" && typeof block.input?.command === "string") commands.set(block.id, block.input.command);
-      if (block?.type !== "tool_result") continue;
-      if (!(resultText(block.content)?.startsWith(DENIAL_SENTENCE) ?? false)) continue;
-      const at = Date.parse(String(record.timestamp));
-      if (!Number.isFinite(at)) continue;
-      const cwdDir = (typeof record.cwd === "string" ? basename(record.cwd) : "") || fileDir || "unknown-dir";
-      const session = (typeof record.sessionId === "string" ? record.sessionId : "") || fileSession || "unknown-session";
-      const day = new Date(at).toISOString().slice(0, 10);
-      const key = `${cwdDir}/${session}@${day}`;
-      const seen = days.get(key);
-      if (seen !== undefined) { seen.denials += 1; seen.latest = Math.max(seen.latest, at); continue; }
-      const shape = denialShape(typeof block.tool_use_id === "string" ? commands.get(block.tool_use_id) ?? null : null);
-      days.set(key, { cwdDir, session, day, shape, denials: 1, ref: `${key} ${shape}`, latest: at });
+      rememberCommand(block, collect.commands);
+      collectDenial(block, record, collect);
     }
   }
   return [...days.values()].filter(({ latest }) => latest >= since).map(({ latest: _latest, ...incident }) => incident);
+}
+
+/** The days a transcript's denials are collected into: each day's incident and the latest denial's timestamp. */
+type DenialDays = Map<string, SafetyCheckDenialIncident & { latest: number; }>;
+
+/** What a transcript's denials are collected against: the commands its tool_use blocks named, the file's own dir and session, and the days seen so far. */
+type DenialCollect = { commands: Map<string, string>; fileDir: string; fileSession: string; days: DenialDays; };
+
+/**
+ * A `tool_use` block's command, remembered by its id so a later `tool_result` can say what was denied.
+ * @param block the block as the transcript's line holds it
+ * @param commands the commands remembered by block id
+ */
+function rememberCommand(block: Block, commands: Map<string, string>): void {
+  if (block?.type === "tool_use" && typeof block.id === "string" && typeof block.input?.command === "string") commands.set(block.id, block.input.command);
+}
+
+/**
+ * One block's denial, collected into its session-day: the day's count and latest timestamp move when the day is seen, and a new day is opened with the denied command's shape.
+ * @param block the block as the transcript's line holds it
+ * @param record the line's parsed JSON
+ * @param collect the commands, the file's dir and session, and the days
+ */
+function collectDenial(block: Block, record: any, collect: DenialCollect): void {
+  const denied = denialKeyOf(block, record, collect);
+  if (denied === null) return;
+  const seen = collect.days.get(denied.key);
+  if (seen !== undefined) { seen.denials += 1; seen.latest = Math.max(seen.latest, denied.at); return; }
+  const shape = denialShape(typeof block.tool_use_id === "string" ? collect.commands.get(block.tool_use_id) ?? null : null);
+  collect.days.set(denied.key, { cwdDir: denied.cwdDir, session: denied.session, day: denied.day, shape, denials: 1, ref: `${denied.key} ${shape}`, latest: denied.at });
+}
+
+/**
+ * A `tool_result` block that carries the denial sentence, as the day and session it was denied in: the record's own cwd and session when it names them, the file's when it does not.
+ * @param block the block as the transcript's line holds it
+ * @param record the line's parsed JSON
+ * @param collect the file's dir and session
+ * @returns the key and the pieces of it, with the denial's timestamp, or `null` when the block is not a denial
+ */
+function denialKeyOf(block: Block, record: any, collect: DenialCollect): { key: string; cwdDir: string; session: string; day: string; at: number; } | null {
+  if (block?.type !== "tool_result") return null;
+  if (!(resultText(block.content)?.startsWith(DENIAL_SENTENCE) ?? false)) return null;
+  const at = Date.parse(String(record.timestamp));
+  if (!Number.isFinite(at)) return null;
+  const cwdDir = (typeof record.cwd === "string" ? basename(record.cwd) : "") || collect.fileDir || "unknown-dir";
+  const session = (typeof record.sessionId === "string" ? record.sessionId : "") || collect.fileSession || "unknown-session";
+  const day = new Date(at).toISOString().slice(0, 10);
+  return { key: `${cwdDir}/${session}@${day}`, cwdDir, session, day, at };
 }
 
 /** The text a `tool_result` carries: its string content, or the first text block of a list. `null` for anything else. */
