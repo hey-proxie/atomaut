@@ -69,3 +69,10 @@ test("A11-361: a check closed failed before its window could end is opened again
   assert.equal(reopenClosedTooSoon(fileOf(real)).checks["A11-355#1"], real, "a failure that says what was seen stays failed, however early");
   assert.equal(reopenClosedTooSoon(reopened), reopened, "once");
 });
+
+test("HEY-220: a check with no delay is held until its dueAt (a verifier's read-again), and a delayed check answers as before", () => {
+  const noDelay = check("HEY-33#1", { line: "the doctor shows one version", dueAt: 5_000 });
+  assert.deepEqual([awaitsWindow(noDelay, 4_999), awaitsWindow(noDelay, 5_000), awaitsWindow(check("HEY-33#2", { line: "the doctor shows one version" }), 0)], [true, false, false]);
+  const delayed = check("A11-352#1");
+  assert.deepEqual([awaitsWindow(delayed, 0), awaitsWindow({ ...delayed, dueAt: 5_000 }, 4_999), awaitsWindow({ ...delayed, dueAt: 5_000 }, 5_000)], [true, true, false]);
+});

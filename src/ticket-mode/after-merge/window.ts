@@ -37,8 +37,8 @@ export function delayInLine(line: string): number | null {
   return ms > 0 && ms <= WINDOW_MAX_MS ? ms : null;
 }
 
-/** Whether an open check is held back by its delay at `now`: it has one, and its window has not ended (or has not begun, because the change is not installed yet). PURE. */
-export const awaitsWindow = (check: CheckRecord, now: number): boolean => delayOf(check) !== null && (check.dueAt === undefined || now < check.dueAt);
+/** Whether an open check is held back at `now`: its `dueAt` has not come (a window, or a verifier run's read-again, HEY-220), or it has a delay and no `dueAt` yet (the change is not installed). PURE. */
+export const awaitsWindow = (check: CheckRecord, now: number): boolean => check.dueAt === undefined ? delayOf(check) !== null : now < check.dueAt;
 
 /** Whether an open `agent` check is one the board schedules: it has a delay and no due time yet. */
 const toSchedule = (check: CheckRecord): boolean => check.state === "open" && check.runner === "agent" && check.dueAt === undefined && delayOf(check) !== null;

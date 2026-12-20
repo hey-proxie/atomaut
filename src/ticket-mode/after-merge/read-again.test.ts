@@ -1,0 +1,39 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { CheckRecord, ChecksFile } from "./checks.ts";
+import { MAX_READS_AGAIN, READ_AGAIN_MAX_MS, READ_AGAIN_MIN_MS, readAgain } from "./read-again.ts";
+
+const NOW = 1_000_000_000_000;
+const DAY = 24 * 60 * 60_000;
+const check = (over: Partial<CheckRecord> = {}): CheckRecord => ({ id: "HEY-33#1", key: "HEY-33", url: null, line: "x", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...over });
+const fileOf = (one: CheckRecord): ChecksFile => ({ checks: { [one.id]: one } });
+const verdict = (readAgainAt: number) => ({ readAgainAt, evidence: "the log covers 3 of 7 days" });
+
+test("HEY-220: a read-again leaves the check open, due at the time named, counts the read, resets the verifier and clears waitingFor", () => {
+  const open = check({ verifier: { run: "c1", tries: 2 }, waitingFor: "run" });
+  const next = readAgain(fileOf(open), open.id, verdict(NOW + 2 * DAY), NOW).checks[open.id];
+  assert.deepEqual([next.state, next.dueAt, next.readAgain, next.verifier, next.waitingFor], ["open", NOW + 2 * DAY, { times: 1, why: "the log covers 3 of 7 days" }, { run: null, tries: 0 }, undefined]);
+});
+
+test("HEY-220: a time earlier than an hour on, or later than 7 days on, is held to that range", () => {
+  const one = check();
+  assert.equal(readAgain(fileOf(one), one.id, verdict(NOW - DAY), NOW).checks[one.id].dueAt, NOW + READ_AGAIN_MIN_MS);
+  assert.equal(readAgain(fileOf(one), one.id, verdict(NOW + 30 * DAY), NOW).checks[one.id].dueAt, NOW + READ_AGAIN_MAX_MS);
+});
+
+test("HEY-220: after the reads again are spent, the next one closes the check failed by the board, with the evidence prefixed and cut to 300", () => {
+  const spent = check({ readAgain: { times: MAX_READS_AGAIN, why: "earlier" } });
+  const closed = readAgain(fileOf(spent), spent.id, { readAgainAt: NOW + DAY, evidence: "y".repeat(300) }, NOW).checks[spent.id];
+  assert.deepEqual([closed.state, closed.closedBy, closed.closedAt], ["failed", "board", NOW]);
+  assert.equal(closed.result?.length, 300);
+  assert.ok(closed.result?.startsWith("still not enough to decide after 3 reads again: yyy"));
+  const last = check({ readAgain: { times: MAX_READS_AGAIN - 1, why: "earlier" } });
+  assert.equal(readAgain(fileOf(last), last.id, verdict(NOW + DAY), NOW).checks[last.id].readAgain?.times, MAX_READS_AGAIN, "the third read again is still a wait");
+});
+
+test("HEY-220: a check that is missing or not open is left as it was", () => {
+  const closed = check({ state: "passed", result: "ok", closedBy: "agent", closedAt: 5 });
+  const file = fileOf(closed);
+  assert.equal(readAgain(file, closed.id, verdict(NOW + DAY), NOW), file);
+  assert.equal(readAgain(file, "HEY-9#1", verdict(NOW + DAY), NOW), file);
+});
