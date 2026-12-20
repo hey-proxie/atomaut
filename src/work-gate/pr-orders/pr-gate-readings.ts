@@ -239,6 +239,16 @@ export function stallReasonOf(pr: any, required: string[] | null = null, nowMs: 
   if (settled === false) return STALL_REASON.RED;
   if (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return STALL_REASON.CONFLICTED;
   if (settled !== true) return hungCheckOf(pr, required, nowMs) ? STALL_REASON.HUNG_CHECK : STALL_REASON.PROGRESSING;
+  return greenStallReason(pr);
+}
+
+/**
+ * The stall reason of a pull request whose blocking checks settled GREEN -- no longer held on purpose, not red, not conflicting, not hung. What
+ * remains is the pull request's own state: a DRAFT its author is still writing, a review the gate waits on, an EJECTED head, or an UNARMED one;
+ * with none of those it is PROGRESSING.
+ * @param pr the pull request whose blocking checks settled green
+ */
+function greenStallReason(pr: any): string {
   if (pr?.isDraft === true) return STALL_REASON.AWAITING_AUTHOR_DRAFT;
   if (BLOCKING_REVIEW_STATES.includes(reviewStateOf(pr).code)) return STALL_REASON.AWAITING_REVIEW;
   if (pr?.ejection) return STALL_REASON.EJECTED;
@@ -479,7 +489,7 @@ export function treeWideGuardVerdict(pr: any, { eligible, checkout, prepare = ()
 }): OrgSideVerdict {
   const refused = eligible(pr);
   if (!refused.eligible) return { kind: "not-run", head: null, lines: [], why: `tree-wide guards not run on the org side: ${refused.reason}` };
-  const head = typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
+  const head = prHeadOf(pr);
   const number = Number(pr?.number);
   if (head === null || !Number.isInteger(number)) return { kind: "not-run", head, lines: [], why: "tree-wide guards not run: the pull request's head or number was not read" };
   const short = head.slice(0, 8);
@@ -504,6 +514,14 @@ export function treeWideGuardVerdict(pr: any, { eligible, checkout, prepare = ()
   } finally {
     release(cwd);
   }
+}
+
+/**
+ * The pull request's head OID when it reads as a non-empty string, `null` otherwise -- the tree-wide guards need a head to check out.
+ * @param pr the pull request whose head OID is read
+ */
+function prHeadOf(pr: any): string | null {
+  return typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
 }
 
 /**
@@ -1144,10 +1162,21 @@ export function failingChecksOrder(pr: any, required: string[] | null = null, ba
   const conflicting = conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING;
   const refailed = sameHeadRefail ? earlierFailuresOnHead(pr.statusCheckRollup ?? [], blocking) : [];
   const refails = Math.max(0, ...refailed.map(({ earlier }) => earlier));
+  return failingChecksOrderOf({ session, pr, shortHead, blocking, baseTip, conflicting, refailed, refails });
+}
+
+/** What the `pr-checks-failing` order is built from: the owner, the pull request, its short head, the blocking checks, the base tip, whether it conflicts, the re-failed checks and the re-fail count. */
+type FailingChecksOrderBound = Readonly<{ session: string; pr: any; shortHead: string; blocking: any[]; baseTip: { sha: string; date: string; } | null; conflicting: boolean; refailed: { name: string; earlier: number }[]; refails: number; }>;
+
+/**
+ * The `pr-checks-failing` order for a red pull request that is nobody's answered wait. `session` is the owner the ladder named, `pr` the pull
+ * request, `shortHead` its first head characters, `blocking` the checks that can hold it, `baseTip` the base it last saw, `conflicting` whether it
+ * conflicts, `refailed` the checks that re-failed at the head and `refails` how many times; they feed the prompt and the key.
+ */
+function failingChecksOrderOf({ session, pr, shortHead, blocking, baseTip, conflicting, refailed, refails }: FailingChecksOrderBound) {
   return {
     session,
-    ...(session === DEAD_OWNER_FALLBACK ? {}
-      : { fallback: DEAD_OWNER_FALLBACK, fallbackOnlyIfAbsent: true, fallbackPrompt: deadOwnerPrompt({ pr, head8: shortHead, session, conflicting }) }),
+    ...(session === DEAD_OWNER_FALLBACK ? {} : { fallback: DEAD_OWNER_FALLBACK, fallbackOnlyIfAbsent: true, fallbackPrompt: deadOwnerPrompt({ pr, head8: shortHead, session, conflicting }) }),
     cause: "pr-checks-failing",
     subject: `pr-${subjectRef(pr.repoKey, pr.number)}`,
     discriminator: shortHead,
