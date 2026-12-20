@@ -17,10 +17,9 @@ import { fileURLToPath } from "node:url";
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { freeAcceptanceFile, acceptanceFileForBranch } from "./acceptance-file.ts";
 import { checkBody, main, standingAgainstRegion, EXIT_NOTHING_SENT } from "./pr-open.ts";
 import { runCiBodyReports } from "./acceptance-commands/acceptance-report-and-closure.ts";
-import { BODY_EXEMPT_AUTHORS, acceptanceFileForBranch, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
+import { BODY_EXEMPT_AUTHORS, acceptanceFileForBranch, freeAcceptanceFile, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
 import { isOwned } from "./owned-path-signoff.ts";
 import { fileOverlapReason } from "./row-claim/file-overlap-rule.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
