@@ -47,6 +47,9 @@ export const stepBranchOf = (branch: string, step: number): string => `${branch.
 /** `step <N> of <M>`, as the ticket's plan numbers its steps and the brief tells a worker to word the `Partial:` line. */
 const STEP_WORDS = /\bstep\s+(\d+)\s+of\s+(\d+)\b/i;
 
+/** `step <N> of`, with or without a total after it. */
+const STEP_OF = /\bstep\s+(\d+)\s+of\b/i;
+
 /** `pass <N> of step <S> (repeats)`, a pass of a step the plan repeats. It has no `of <M>` after the step number, so neither {@link STEP_WORDS} nor {@link stepNumberNamed} reads it as a numbered step. */
 const REPEAT_WORDS = /\bpass\s+(\d+)\s+of\s+step\s+(\d+)\s+\(repeats\)/i;
 
@@ -77,6 +80,32 @@ export function stepNamed(partial: string): PlanStep | null {
   if (found === null) return null;
   const [step, of] = [Number(found[1]), Number(found[2])];
   return step >= 1 && step <= of ? { step, of } : null;
+}
+
+/** `steps <N>-<M>`, `steps <N>–<M>`, `steps <N> to <M>` or `steps <N> through <M>`, optionally followed by `of <K>`: the steps a declaration says remain (HEY-225). */
+const RANGE = String.raw`\bsteps\s+(\d+)\s*(?:-|–|—|to|through)\s*(\d+)\b(?:\s+of\s+(\d+)\b)?`;
+
+/** A range with `remain` or `left` straight after it (`steps 3-5 remain`) or `remaining:` straight before it: a range that says steps are done (`steps 2-3 merged`) is not read as remaining. */
+const RANGE_WORDS = [new RegExp(`${RANGE}[\\s,:;()]*(?:still\\s+)?(?:remain\\w*|left)\\b`, "i"), new RegExp(`\\bremain\\w*\\s*:?\\s*${RANGE}`, "i")];
+
+/** The steps a declaration says remain: they run `from` through `to`, in a plan of `of` steps when the words give it. */
+export type RemainingRange = Readonly<{ from: number; to: number; of: number | null }>;
+
+/** The range of remaining steps the declaration `partial` is counted by (HEY-225), so a step read from it is named by the words and not counted: only one whose words name no step with `step <N> of`, which says the step it finished itself. PURE. */
+export const rangeCounting = (partial: string): RemainingRange | null => (STEP_OF.test(partial) ? null : remainingRangeOf(partial));
+
+/** Whether a range ending at `to` fits a plan of `of` steps, or one whose size the words do not give (`of` null). PURE. */
+const endsWithin = (of: number | null, to: number): boolean => of === null || of >= to;
+
+/**
+ * The range of steps a `partial` declaration says remain, `steps 3-5 remain`: the first such range in it, any case, or null when it has none or an impossible one (it starts before step 2, ends before it starts, or its `of <K>` is less than its end). A
+ * range says step `from - 1` finished, and that the plan has at least `of ?? to` steps (HEY-225). PURE.
+ */
+export function remainingRangeOf(partial: string): RemainingRange | null {
+  const found = RANGE_WORDS.map((words) => words.exec(partial)).find((each) => each !== null);
+  if (found === undefined || found === null) return null;
+  const [from, to, of] = [Number(found[1]), Number(found[2]), found[3] === undefined ? null : Number(found[3])];
+  return from >= 2 && to >= from && endsWithin(of, to) ? { from, to, of } : null;
 }
 
 /** The fields of a run that say which step of its plan it is on (A11-175): what it declared, the steps merged before it, and the paths the plan's step sections list. */
@@ -119,10 +148,19 @@ type RecordedStep = PlanStep & Partial<Pick<MergedStep, "prs" | "open">>;
  */
 export function remainingStepOf(entry: ViewEntry): PlanStep | null {
   const { partial, steps = [] } = entry;
-  if (partial === undefined || !mayLeaveStep(afterMergeOf(entry)) || namesImpossibleStep(partial)) return null;
+  if (partial === undefined || !mayLeaveStep(afterMergeOf(entry))) return null;
+  return stepAfterDeclaration(partial, steps, entry.planSteps);
+}
+
+/**
+ * The step of the plan that remains after a merged partial declaration `partial`, given the plan's record `steps` and the number of numbered steps its file has (`planSteps`): the step after the highest one the record or the declaration shows as done,
+ * or null when that is the plan's last or past it, or the declaration names an impossible step. It reads no gate on the run: {@link remainingStepOf} adds the board's, and a person's Queue reads none (HEY-225). PURE.
+ */
+export function stepAfterDeclaration(partial: string, steps: readonly PlanStep[], planSteps: number | undefined): PlanStep | null {
+  if (namesImpossibleStep(partial) || repeatingStepOf(partial) !== null) return null;
   const last = Math.max(0, ...steps.map(({ step }) => step));
-  const highest = Math.max(last, stepNamed(partial)?.step ?? stepNumberNamed(partial) ?? last + 1);
-  const size = planSizeOf(partial, steps, entry.planSteps);
+  const highest = Math.max(last, finishedStepOf(partial) ?? last + 1);
+  const size = planSizeOf(partial, steps, planSteps);
   return highest < size ? { step: highest + 1, of: size } : null;
 }
 
@@ -179,8 +217,8 @@ const isTrackerDone = (entry: ViewEntry): boolean => entry.trackerState === "com
 export const mergedUrlsOf = (entry: ViewEntry): string[] => pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] === "merged");
 
 /** The records of `steps` less the one of the step `partial` declares, when that is the step merging on `mergedPrs` ({@link isStepMerging}), which is not a step before it. PURE. */
-function recordedBefore(partial: string, steps: readonly RecordedStep[], mergedPrs: readonly string[]): readonly RecordedStep[] {
-  const declared = stepNamed(partial)?.step ?? stepNumberNamed(partial);
+export function recordedBefore(partial: string, steps: readonly RecordedStep[], mergedPrs: readonly string[]): readonly RecordedStep[] {
+  const declared = finishedStepOf(partial);
   return declared === null ? steps : steps.filter((recorded) => !isStepMerging(recorded, declared, mergedPrs));
 }
 
@@ -205,28 +243,37 @@ export function afterPartialMerge(partial: string, merged: readonly PlanStep[], 
   const last = Math.max(0, ...merged.map(({ step }) => step));
   const named = stepNamed(partial);
   // `step 3 of 2` names a step that is not in its own plan: that is a mistake for a person, not a step to count past.
-  if (named === null && STEP_WORDS.test(partial)) return { stalled: `${said} It names no step, so nothing was queued: Dismiss it and queue the ticket` };
-  const counted = named === null;
+  if (named === null && STEP_WORDS.test(partial)) return { stalled: `${said} It names no step, so nothing was queued: queue it to start what remains` };
   const size = planSizeOf(partial, merged, planSteps);
-  const step = named?.step ?? stepNumberNamed(partial) ?? last + 1;
+  const step = finishedStepOf(partial) ?? last + 1;
+  const counted = named === null && rangeCounting(partial) === null;
   if (counted && size === 0) {
     // A plan with no numbered steps has nothing to queue, and a ticket queued again would run finished work again (A11-181): the remainder is its own ticket.
     if (planSteps === 0) return { stalled: `${said} It names no step, and the plan has no numbered steps, so nothing was queued: close the ticket, and file what remains as its own ticket, starting from: "${partial}"` };
-    return { stalled: `${said} It names no step, so nothing was queued: Dismiss it and queue the ticket` };
+    return { stalled: `${said} It names no step, so nothing was queued: queue it to start what remains` };
   }
   if (step >= size) return { stalled: `${said} ${beyondPlan({ step, size, counted })}` };
   if (step <= last) return { stalled: `${said} Step ${step} is not after step ${last}: nothing was queued` };
   return { next: { step: step + 1, of: size, ...(counted ? { counted: true as const } : {}) } };
 }
 
-/** The number of steps the plan has, as the declaration `partial` and the record `steps` give it: the declaration's `of`, else the record's, else `planSteps`; 0 when none does. PURE. */
-const planSizeOf = (partial: string, steps: readonly PlanStep[], planSteps: number | undefined): number => stepNamed(partial)?.of ?? (steps.at(-1)?.of ?? planSteps ?? 0);
+/** The number of steps the plan has, as the declaration `partial` and the record `steps` give it: the declaration's `of`, else its range's, else the record's, else `planSteps`; 0 when none does. PURE. */
+const planSizeOf = (partial: string, steps: readonly PlanStep[], planSteps: number | undefined): number => {
+  const range = rangeCounting(partial);
+  return stepNamed(partial)?.of ?? range?.of ?? steps.at(-1)?.of ?? planSteps ?? range?.to ?? 0;
+};
+
+/** The step the declaration `partial` says finished, in the words it names it in: `step <N> of <M>`, `step <N> of`, or the step before a range of remaining ones (`steps 3-5 remain` finished step 2); null when it names none. PURE. */
+const finishedStepOf = (partial: string): number | null => {
+  const range = rangeCounting(partial);
+  return stepNamed(partial)?.step ?? stepNumberNamed(partial) ?? (range === null ? null : range.from - 1);
+};
 
 /**
  * The first `step <N> of` a declaration names without a total, such as `step 2 of the plan`: the words the brief tells a worker to write, cut short. A bare `step 2` is not read, since
  * `step 2 remains` and `step 2 done` say opposite things. Null when it names none. */
 const stepNumberNamed = (partial: string): number | null => {
-  const found = /\bstep\s+(\d+)\s+of\b/i.exec(partial);
+  const found = STEP_OF.exec(partial);
   return found === null ? null : Number(found[1]);
 };
 

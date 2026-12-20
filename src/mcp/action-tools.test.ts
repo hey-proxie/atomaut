@@ -282,3 +282,19 @@ testEach("HEY-5: close refuses a run that holds no parked workspace, which the b
   const answer = await act("close", { key: "A11-256", confirm: true }, { "GET /api/queue/A11-256": { entry, runLog: [] } });
   assert.deepEqual({ text: answer.text, isError: answer.isError, posted: posts(answer.calls) }, { text, isError: true, posted: [] });
 });
+
+const MERGED_PR = "https://github.com/a11ign/agent-org/pull/172";
+const MERGED_PARTIAL: ViewEntry = { ...STOPPED, outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: MERGED_PR }] }, partial: "steps 3-5 remain", pullStates: { [MERGED_PR]: "merged" } };
+
+test("HEY-225: close on a merged partial run says to queue it", async () => {
+  const answer = await act("close", { key: "A11-256", confirm: true }, { "GET /api/queue/A11-256": { entry: MERGED_PARTIAL, runLog: [] } });
+  assert.deepEqual({ text: answer.text, isError: answer.isError, posted: posts(answer.calls) }, {
+    text: "refused: A11-256 holds no finished run's workspace to close: its run is finished, with no workspace; A11-256's partial pull requests merged: queue it to start what remains (step 3 of 5)", isError: true, posted: [] });
+});
+
+test("HEY-225: queue words a run queued for what remains, with no step, by what merged", async () => {
+  const queued: ViewEntry = { ...FINISHED_589, phase: "queued", outcome: undefined, finishedAt: undefined };
+  const choice = { key: "A11-589", outcome: "next-step", model: "sonnet", effort: "high", remains: "the settings page", merged: [MERGED_PR] };
+  const { text } = await act("queue", { keys: ["A11-589"] }, queueAnsweringFor(queued, [choice]));
+  assert.match(text, /^A11-589: what remains queued on sonnet at high effort \(after #172\): the settings page; A11-589 is now queued/);
+});

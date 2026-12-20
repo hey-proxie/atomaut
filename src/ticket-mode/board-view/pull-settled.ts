@@ -17,7 +17,7 @@ export function completedEarly(entry: ViewEntry): boolean {
   const settled = settledByPulls(entry);
   // Only on a `partial` the merged pull requests' bodies have been read against (A11-181): the outcome's words alone put A11-155 back after a `Closes` merge.
   const partialMerged = entry.partial !== undefined && entry.declared !== undefined && settled === "completed";
-  const laterStepOpen = (entry.steps ?? []).length > 0 && pullsOf(entry).length > 0 && settled === null;
+  const laterStepOpen = ((entry.steps ?? []).length > 0 || entry.continues !== undefined) && pullsOf(entry).length > 0 && settled === null;
   return partialMerged || laterStepOpen;
 }
 

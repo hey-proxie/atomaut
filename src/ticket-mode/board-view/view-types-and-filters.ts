@@ -116,6 +116,8 @@ export type ViewEntry = Readonly<{
   partialOverruled?: PartialOverruled;
   /** The plan steps of this ticket whose pull requests merged, in order, with the pull requests that finished each: the run is the next step (A11-168). */
   steps?: readonly MergedStep[];
+  /** The work that merged before this run, for a run queued for what remains of a merged partial run (HEY-225). */
+  continues?: Readonly<{ prs: readonly string[]; remains: string }>;
   /** The open pull request of the step before this run's, which the run is stacked on (A11-557). */
   stepBase?: StepBase;
   /** Set when a person moved the ticket to its completed state while the run's work was partial: the person's move wins and the run reads Completed (A11-178). */
