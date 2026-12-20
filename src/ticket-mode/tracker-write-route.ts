@@ -11,6 +11,7 @@
 //
 // IT LIVES UNDER `/api/tracker/`, WHICH THE TICKET HOOK REFUSES TO EVERY RUN (`BOARD_ROUTE_REFUSAL`): runs never write the tracker this way, and workers never call these routes: the board files their findings through `fileWith` (A11-554).
 import { WHO_CHARS, withDecision } from "./answer-decision.ts";
+import { coveredBy } from "./board-filing/covering.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { badName, dateOf, nameOf } from "./pool-answer.ts";
 import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "./repo-holds/owning-board.ts";
@@ -19,11 +20,12 @@ import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority,
 /**
  * What the routes write through, and the clock a Decisions entry is dated by. `noteRefused` is told the tracker's words when it refuses a new ticket for its plan's limit, and `noteFiled` when it files one (A11-535), so
  * the board reports a full tracker at once and stops once it takes tickets again; a board that reports none passes neither. Each answers null once recorded, else the sentence why not, which the answer carries: the
- * answer is still the tracker's. `movedRepo` (HEY-138) says where the repository of a clone went when the board holds it for that, and `fileElsewhere` files on the board that owns it there; a caller that names no repository passes neither.
+ * answer is still the tracker's. `say` is where a search for a covering ticket logs that it failed (HEY-218), a no-op when absent. `movedRepo` (HEY-138) says where the repository of a clone went when the board holds it for that, and `fileElsewhere` files on the board that owns it there; a caller that names no repository passes neither.
  */
 export type TrackerWriteDeps = Readonly<{
   source: TicketSource; now: () => number; noteRefused?: (message: string) => string | null; noteFiled?: () => string | null;
   movedRepo?: (repo: string) => Readonly<{ movedTo: string }> | undefined;
+  say?: (line: string) => void;
   fileElsewhere?: (movedTo: string, filing: ElsewhereFiling) => Promise<OwnerAnswer>;
 }>;
 
@@ -179,12 +181,31 @@ async function commentOn(deps: TrackerWriteDeps, key: string, body: Body): Promi
   return [200, { key }];
 }
 
-/** `POST /api/tracker/tickets` with `{ title, description, priority?, parent?, repo?, who?, confirm }`: the ticket filed, its Decisions entry already in its description, or sent to the board that owns `repo` when it moved. */
+/**
+ * `POST /api/tracker/tickets` with `{ title, description, priority?, parent?, repo?, unlessCovered?, who?, confirm }`: the ticket filed, its Decisions entry already in its description, or sent to the board that owns `repo` when it moved.
+ * With `unlessCovered: true` (HEY-218: the board's own sweep sends it for a finding of a moved repository) a ticket filed here is filed only when this tracker has no open ticket, nor one closed in the last 7 days, that names the title: else nothing is
+ * filed and the answer is `[200, { key, covered: true }]`.
+ */
 async function fileTicket(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
   const refusal = commonRefusal(body, "filing a ticket") ?? ticketRefusal(body);
   if (refusal !== null) return refuse(400, refusal);
   const moved = movedRepositoryOf(deps, body);
-  return moved === undefined ? fileHere(deps, body) : fileOnOwner(deps, body, moved);
+  if (moved !== undefined) return fileOnOwner(deps, body, moved);
+  return body.unlessCovered === true ? fileUnlessCovered(deps, body) : fileHere(deps, body);
+}
+
+/**
+ * Filed through this board's tracker unless it already has a ticket that names the title: `[200, { key, covered: true }]` for the covering ticket, a 503 when the search failed and a 400 when the tracker cannot search, both filing nothing.
+ *
+ * @param deps what the routes write through
+ * @param body the request's checked body
+ */
+async function fileUnlessCovered(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
+  if (deps.source.search === undefined) return refuse(400, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
+  const covering = await coveredBy({ source: deps.source, at: deps.now() }, deps.say ?? (() => {}), (body.title as string).trim());
+  if (covering.state === "covered") return [200, { key: covering.key, covered: true }];
+  if (covering.state === "unknown") return refuse(503, "the tracker could not be searched for the title, so nothing was filed: see the board's log for why");
+  return fileHere(deps, body);
 }
 
 /**
@@ -241,6 +262,7 @@ async function fileOnOwner(deps: TrackerWriteDeps, body: Body, moved: Readonly<{
  */
 function elsewhereAnswer(answer: OwnerAnswer | undefined, movedTo: string, notHere: string): Answer {
   if (answer !== undefined && "filed" in answer) return [200, { ...answer.filed, movedTo }];
+  if (answer !== undefined && "covered" in answer) return [200, { ...answer.covered, movedTo, covered: true }];
   const unowned = answer === undefined || answer.unowned;
   return unowned ? refuse(409, `${notHere}; ${ownerWanted(movedTo)}`) : refuse(502, `${notHere}, and ${answer.refused}`);
 }
@@ -286,6 +308,7 @@ function ticketRefusal(body: Body): string | null {
   if (typeof body.description !== "string" || body.description.length > TEXT_CHARS) return `description must be text of at most ${TEXT_CHARS} characters`;
   if (body.priority !== undefined && !(PRIORITIES as readonly unknown[]).includes(body.priority)) return `priority must be one of ${PRIORITIES.join(", ")}`;
   if (!isKeyOrNone(body.parent)) return "parent must be a ticket's key, such as A11-475";
+  if (body.unlessCovered !== undefined && typeof body.unlessCovered !== "boolean") return "unlessCovered must be true or false";
   if (!isCloneKeyOrNone(body.repo)) return "repo must be a clone key, such as agent-org";
   return null;
 }

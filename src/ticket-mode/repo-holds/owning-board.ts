@@ -22,13 +22,16 @@ import { heldRepoOf, reposOfEntry } from "./holds.ts";
 export type MovedRepo = Readonly<{ repo: string; hold: RepoHold; movedTo: string }>;
 
 /** What another board is asked to file. */
-export type ElsewhereFiling = Readonly<{ title: string; description: string; priority: Priority; who: string }>;
+export type ElsewhereFiling = Readonly<{ title: string; description: string; priority: Priority; who: string; unlessCovered?: true }>;
 
 /** A ticket filed on another board: its key and address there, and the connection that names that board. */
 export type FiledElsewhere = Readonly<{ key: string; url: string; board: string }>;
 
-/** What a filing on the owning board came to: the ticket, or why there is none. `unowned` says no connection names the repository, so nothing was sent; `unanswered` that it was sent and no answer came, so it may have been filed. */
-export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ refused: string; unowned: boolean; unanswered?: true }>;
+/** A ticket of the owning board that already names the filing's title, so nothing was filed (HEY-218): its key and the connection that names that board. */
+export type CoveredElsewhere = Readonly<{ key: string; board: string }>;
+
+/** What a filing on the owning board came to: the ticket, the ticket that covers it, or why there is none. `unowned` says no connection names the repository, so nothing was sent; `unanswered` that it was sent and no answer came, so it may have been filed. */
+export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ covered: CoveredElsewhere }> | Readonly<{ refused: string; unowned: boolean; unanswered?: true }>;
 
 /** A filing that came to no ticket. */
 type NotFiled = Extract<OwnerAnswer, { refused: string }>;
@@ -212,7 +215,8 @@ const whyOf = (err: unknown): string => redact(String((err as Error)?.message ??
  * @param body the body it answered with
  */
 function answerOf(board: string, status: number, body: string): OwnerAnswer {
-  const { key, url, error } = parsedObject(body);
+  const { key, url, error, covered } = parsedObject(body);
+  if (status === 200 && typeof key === "string" && covered === true) return { covered: { key, board } };
   if (status === 200 && typeof key === "string" && typeof url === "string") return { filed: { key, url, board } };
   return notFiled(`${board} did not file it: ${typeof error === "string" ? error : `it answered ${status} with no ticket`}`);
 }

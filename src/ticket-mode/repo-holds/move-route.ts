@@ -193,6 +193,7 @@ async function sendCopy(asked: Asked, moved: MovedRepo, ticket: Ticket): Promise
   const answer = await fileOnOwningBoard(deps.owning, movedTo, { title: ticket.title, priority: priorityOf(ticket.priority), who: await nameOf(deps.source, whoOf(body).who),
     description: `Moved from this board's ${key} (${ticket.url}): ${repo} moved to ${movedTo}.\n\n${ticket.description}` });
   if ("refused" in answer) return { status: 502, error: `${answer.refused}; nothing was changed on ${key}` };
+  if ("covered" in answer) return { status: 502, error: `${answer.covered.board} answered that ${answer.covered.key} already covers it, so nothing was filed; nothing was changed on ${key}` };
   const refiled: Refiled = { ...answer.filed, repo, movedTo };
   const queue = deps.store.get();
   deps.store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, refiled } : entry)) });
