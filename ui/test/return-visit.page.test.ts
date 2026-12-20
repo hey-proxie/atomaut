@@ -29,7 +29,7 @@ async function watch(context: BrowserContext, page: Page): Promise<Seen> {
     const seen = { frames: 0 };
     (window as unknown as { skeletonFrames: typeof seen }).skeletonFrames = seen;
     const frame = () => {
-      if ([...document.querySelectorAll('[aria-busy="true"]')].some((element) => element.checkVisibility({ visibilityProperty: true }))) seen.frames += 1;
+      if ([...document.querySelectorAll('[aria-busy="true"]')].some((element) => element.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true }))) seen.frames += 1;
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -68,6 +68,21 @@ describe("a page the tab has drawn before", () => {
     await page.goto(`${site.origin}/runs`);
     await page.getByRole("status", { name: "Loading runs" }).waitFor({ timeout: DRAW_MS });
     expect(await seen.skeletonFrames()).toBeGreaterThan(0);
+    await context.close();
+  });
+
+  it("stops counting the skeleton's frames once it is visibility hidden", async () => {
+    const context = await browser.newContext();
+    await serveInstance(context, { stand: runsStand(), hold: true });
+    const page = await context.newPage();
+    const seen = await watch(context, page);
+    await page.goto(`${site.origin}/runs`);
+    await page.getByRole("status", { name: "Loading runs" }).waitFor({ timeout: DRAW_MS });
+    await page.addStyleTag({ content: '[aria-busy="true"] { visibility: hidden !important; }' });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const counted = await seen.skeletonFrames();
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+    expect(await seen.skeletonFrames()).toBe(counted);
     await context.close();
   });
 });
