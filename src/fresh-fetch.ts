@@ -42,21 +42,25 @@ export function freshFetchWith(timeoutMs: number = FRESH_FETCH_TIMEOUT_MS): Fetc
       const { response, body } = await once(url, call, timeoutMs);
       const status = response.statusCode ?? 0;
       const to = response.headers.location;
-      if (REDIRECTED.has(status) && to !== undefined && redirects < MAX_REDIRECTS) {
-        const next = new URL(to, url);
-        const headers = new Headers(call?.headers);
-        if (crossOrigin(url, next)) headers.delete("authorization");
-        const seeOther = status === 303 || ((status === 301 || status === 302) && call?.method === "POST");
-        call = { ...call, headers, ...(seeOther ? { method: "GET", body: undefined } : {}) };
-        url = next;
-        continue;
-      }
+      if (REDIRECTED.has(status) && to !== undefined && redirects < MAX_REDIRECTS) { ({ url, call } = redirectOf({ url, call, status, to })); continue; }
       if (REDIRECTED.has(status) && to !== undefined) throw failed(new Error(`more than ${MAX_REDIRECTS} redirects`));
-      const headers = new Headers();
-      for (const [name, value] of Object.entries(response.headers)) for (const each of [value ?? []].flat()) headers.append(name, each);
-      return new Response(NO_BODY.has(status) ? null : new Uint8Array(body), { status, statusText: response.statusMessage ?? "", headers });
+      return answerOf(response, body, status);
     }
   };
+}
+
+function redirectOf({ url, call, status, to }: { url: URL; call: RequestInit | undefined; status: number; to: string }): { url: URL; call: RequestInit | undefined } {
+  const next = new URL(to, url);
+  const headers = new Headers(call?.headers);
+  if (crossOrigin(url, next)) headers.delete("authorization");
+  const seeOther = status === 303 || ((status === 301 || status === 302) && call?.method === "POST");
+  return { url: next, call: { ...call, headers, ...(seeOther ? { method: "GET", body: undefined } : {}) } };
+}
+
+function answerOf(response: IncomingMessage, body: Buffer, status: number): Response {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(response.headers)) for (const each of [value ?? []].flat()) headers.append(name, each);
+  return new Response(NO_BODY.has(status) ? null : new Uint8Array(body), { status, statusText: response.statusMessage ?? "", headers });
 }
 
 /** One request on a connection of its own, answered whole. Rejects with `fetch failed` and the cause, or with the signal's reason. */
