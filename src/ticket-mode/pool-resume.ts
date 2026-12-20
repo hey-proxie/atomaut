@@ -64,13 +64,7 @@ type RestartRecord = Readonly<{ bootId: string | null; herdrStartedAt: string | 
 export type Restart = "boot" | "herdr" | "instance";
 
 /** This boot's id, from the kernel; null off Linux. */
-function readBootId(): string | null {
-  try {
-    return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() || null;
-  } catch {
-    return null;
-  }
-}
+function readBootId(): string | null { try { return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() || null; } catch { return null; } }
 
 /**
  * When `atomaut-herdr.service` last started, on the monotonic clock of this boot; null when it is not running under systemd, or the service manager cannot be asked. It is asked on every watch pass, and a
@@ -179,14 +173,7 @@ function restartBetween(before: RestartRecord | null, now: RestartRecord): Resta
 }
 
 /** What `restarts.json` held, or nothing when there is no readable record yet. */
-function readRestartRecord(path: string): RestartRecord | null {
-  try {
-    const held = JSON.parse(readFileSync(path, "utf8")) as Partial<RestartRecord>;
-    return { bootId: held.bootId ?? null, herdrStartedAt: held.herdrStartedAt ?? null };
-  } catch {
-    return null;
-  }
-}
+function readRestartRecord(path: string): RestartRecord | null { try { const held = JSON.parse(readFileSync(path, "utf8")) as Partial<RestartRecord>; return { bootId: held.bootId ?? null, herdrStartedAt: held.herdrStartedAt ?? null }; } catch { return null; } }
 
 async function promptAfter(ctx: PoolContext, status: ReadonlyMap<string, string>, restart: Restart): Promise<ReadonlySet<string>> {
   const prompted = new Set<string>();
@@ -241,23 +228,10 @@ async function atPrompt(pr: PromptAtPr): Promise<boolean> {
 }
 
 /** Whether a run has written no outcome but a `working` note: no outcome file since it was last marked stale, or one that says `working`. */
-function awaitsOutcome(entry: Entry, dir: string): boolean {
-  if (!outcomeWritten(dir)) return true;
-  try {
-    return parseOutcome(readFileSync(join(dir, OUTCOME_FILE), "utf8"), { talk: entry.talk === true }).kind === "working";
-  } catch {
-    return false;
-  }
-}
+function awaitsOutcome(entry: Entry, dir: string): boolean { if (!outcomeWritten(dir)) return true; try { return parseOutcome(readFileSync(join(dir, OUTCOME_FILE), "utf8"), { talk: entry.talk === true }).kind === "working"; } catch { return false; } }
 
 /** What a run's agent shows on screen now, or null when herdr cannot read it. */
-export async function readScreen(ctx: PoolContext, place: Pick<RunPlace, "name" | "pane">): Promise<string | null> {
-  try {
-    return await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], PROMPT_MS);
-  } catch {
-    return null;
-  }
-}
+export async function readScreen(ctx: PoolContext, place: Pick<RunPlace, "name" | "pane">): Promise<string | null> { try { return await ctx.herdrCall(["--session", ctx.settings.herdrSession, "agent", "read", await agentTargetAsync(ctx, place), "--source", "visible"], PROMPT_MS); } catch { return null; } }
 
 /**
  * The herdr target of a run's agent: its pane, or the root pane of the workspace herdr lists under the run's label, asked over `herdrCall` so the board thread's loop goes on while herdr answers (A11-282). Throws when
@@ -312,11 +286,7 @@ async function noteLostEnvironment(ctx: PoolContext, entry: Entry, place: RunPla
  */
 async function lostEnvironment(ctx: PoolContext, entry: Entry, place: RunPlace): Promise<readonly string[]> {
   let held: Readonly<Record<string, string>> | null = null;
-  try {
-    held = await ctx.paneEnv(await agentTargetAsync(ctx, place));
-  } catch {
-    held = null;
-  }
+  try { held = await ctx.paneEnv(await agentTargetAsync(ctx, place)); } catch { held = null; }
   if (held === null) log(`${entry.batch ?? entry.ticket.key}: the environment of its Claude process could not be read, so it was not checked`);
   return held === null ? [] : lostKeys(runEnvOf(ctx, entry), held);
 }
@@ -355,14 +325,7 @@ export function resumePrompt(entry: Entry): string {
  * Send `text` to a run's agent by its pane: null when herdr took it, or why it could not be sent. A prompt held the board thread for as long as herdr took, 300 ms and more, every time a worker was told of a pull request,
  * a budget or a wake (A11-282); the board's other work goes on while herdr answers.
  */
-export async function sendToAgentAsync(ctx: PoolContext, place: Pick<RunPlace, "name" | "pane">, text: string): Promise<string | null> {
-  try {
-    await ctx.herdrCall(promptArgs(ctx, await agentTargetAsync(ctx, place), text), PROMPT_MS);
-    return null;
-  } catch (err) {
-    return herdrReason(err);
-  }
-}
+export async function sendToAgentAsync(ctx: PoolContext, place: Pick<RunPlace, "name" | "pane">, text: string): Promise<string | null> { try { await ctx.herdrCall(promptArgs(ctx, await agentTargetAsync(ctx, place), text), PROMPT_MS); return null; } catch (err) { return herdrReason(err); } }
 
 /** How long the board waits before it tries again a resume prompt herdr refused. */
 const RETRY_REFUSED_MS = 60_000;
@@ -522,10 +485,7 @@ export function reseatMoved(ctx: PoolContext, agents: readonly ListedAgent[]): v
 const idleFrom = (since: number) => (queue: Queue, key: string): Queue => replace(queue, key, (entry) => ({ ...entry, idleSince: since }));
 
 /** A run seen working, waiting, or answered by a person (HEY-5), has no idle clock. Written only when it had one. PURE. */
-export const idleCleared = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
-  if (entry.idleSince === undefined) return entry;
-  return withoutKeys(entry, "idleSince", "idleBackground");
-});
+export const idleCleared = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => entry.idleSince === undefined ? entry : withoutKeys(entry, "idleSince", "idleBackground"));
 
 /** An idle run with background work running: kept on the run, so `needs_attention` does not list it as idle (HEY-5). Written only when it was not marked: `queue` with the run of `key` so marked. PURE. */
 const markBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? entry : { ...entry, idleBackground: true }));
@@ -534,6 +494,4 @@ const markBackground = (queue: Queue, key: string): Queue => replace(queue, key,
 const unmarkBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? withoutKeys(entry, "idleBackground") : entry));
 
 /** A run's resume is over ({@link resumeOver}): it is spent, and its card no longer says it. PURE. */
-const dropResume = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
-  return withoutKeys(entry, "resume");
-});
+const dropResume = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => withoutKeys(entry, "resume"));
