@@ -1023,18 +1023,39 @@ const capitalised = (clause: string) => clause.charAt(0).toUpperCase() + clause.
  * "Live" in rungs 2-5 is the same test #2912 made: the session still HOLDS A CLAIM on an open row. `isLiveSession`
  * is not asked, so a live session holding NO claim is answered by `ceo`, which can act.
  */
-export function ownerOfPr(pr: any): { session: string; source: "label" | "closing-row" | "branch-row" | "branch-name" | "stamp" | "dependency-bot" | "owner-gone" | "automation-writer" | "chairman-author" | "ceo"; } {
+export function ownerOfPr(pr: any): PrOwner {
+  return namedOwnerRung(pr) ?? unownedOwnerRung(pr) ?? { session: UNOWNED_PR_SESSION, source: "ceo" };
+}
+
+/**
+ * The rungs of the ladder that name a session ON the pull request, in order: the `label` it carries, then the `rowOwner`, `branchOwner` or
+ * `stampOwner` a live session left on it. Returns `undefined` when no rung names one, so the caller falls through to the rungs that say nobody.
+ * @param pr the pull request whose owner is being named
+ */
+function namedOwnerRung(pr: any): PrOwner | undefined {
   const label = sessionOf(pr);
   if (label && !pr?.labelEnded) return { session: label, source: "label" };
   if (pr?.rowOwner) return { session: pr.rowOwner.session, source: pr.rowOwner.source === "branch" ? "branch-row" : "closing-row" };
   if (pr?.branchOwner) return { session: pr.branchOwner.session, source: "branch-name" };
   if (pr?.stampOwner) return { session: pr.stampOwner.session, source: "stamp" };
+  return undefined;
+}
+
+/**
+ * The rungs of the ladder that say NOBODY owns the pull request, and why: a dependency bot opened it, its closing rows are gone, the writer app
+ * opened it on an `automation/` branch, or the chairman opened it. Returns `undefined` when no rung applies, so the caller falls through to `ceo`.
+ * @param pr the pull request that no rung above could name an owner for
+ */
+function unownedOwnerRung(pr: any): PrOwner | undefined {
   if (isDependencyBotPr(pr)) return { session: UNOWNED_PR_SESSION, source: "dependency-bot" };
   if (pr?.closingRowsClosed || pr?.closingRowsUnheld || pr?.closingRowsNone) return { session: DEAD_OWNER_FALLBACK, source: "owner-gone" };
   if (isAutomationWriterPr(pr)) return { session: UNOWNED_PR_SESSION, source: "automation-writer" };
   if (isChairmanAuthoredPr(pr)) return { session: UNOWNED_PR_SESSION, source: "chairman-author" };
-  return { session: UNOWNED_PR_SESSION, source: "ceo" };
+  return undefined;
 }
+
+/** Who owns a pull request: the session or seat named for it, and the rung of `ownerOfPr`'s ladder that named it. */
+type PrOwner = { session: string; source: "label" | "closing-row" | "branch-row" | "branch-name" | "stamp" | "dependency-bot" | "owner-gone" | "automation-writer" | "chairman-author" | "ceo"; };
 
 /**
  * Whether the chairman opened `pr` (agent-org#950). A chairman's pull request is no session's work, so no claim, label or stamp names one; `ceo` is
