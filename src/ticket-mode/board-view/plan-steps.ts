@@ -83,7 +83,10 @@ export function stepNamed(partial: string): PlanStep | null {
 }
 
 /** `steps <N>-<M>`, `steps <N>–<M>`, `steps <N> to <M>` or `steps <N> through <M>`, optionally followed by `of <K>`: the steps a declaration says remain (HEY-225). */
-const RANGE_WORDS = /\bsteps\s+(\d+)\s*(?:-|–|—|to|through)\s*(\d+)\b(?:\s+of\s+(\d+)\b)?/i;
+const RANGE = String.raw`\bsteps\s+(\d+)\s*(?:-|–|—|to|through)\s*(\d+)\b(?:\s+of\s+(\d+)\b)?`;
+
+/** A range with `remain` or `left` straight after it (`steps 3-5 remain`) or `remaining:` straight before it: a range that says steps are done (`steps 2-3 merged`) is not read as remaining. */
+const RANGE_WORDS = [new RegExp(`${RANGE}[\\s,:;()]*(?:still\\s+)?(?:remain\\w*|left)\\b`, "i"), new RegExp(`\\bremain\\w*\\s*:?\\s*${RANGE}`, "i")];
 
 /** The steps a declaration says remain: they run `from` through `to`, in a plan of `of` steps when the words give it. */
 export type RemainingRange = Readonly<{ from: number; to: number; of: number | null }>;
@@ -99,8 +102,8 @@ const endsWithin = (of: number | null, to: number): boolean => of === null || of
  * range says step `from - 1` finished, and that the plan has at least `of ?? to` steps (HEY-225). PURE.
  */
 export function remainingRangeOf(partial: string): RemainingRange | null {
-  const found = RANGE_WORDS.exec(partial);
-  if (found === null) return null;
+  const found = RANGE_WORDS.map((words) => words.exec(partial)).find((each) => each !== null);
+  if (found === undefined || found === null) return null;
   const [from, to, of] = [Number(found[1]), Number(found[2]), found[3] === undefined ? null : Number(found[3])];
   return from >= 2 && to >= from && endsWithin(of, to) ? { from, to, of } : null;
 }
@@ -257,7 +260,7 @@ export function afterPartialMerge(partial: string, merged: readonly PlanStep[], 
 /** The number of steps the plan has, as the declaration `partial` and the record `steps` give it: the declaration's `of`, else its range's, else the record's, else `planSteps`; 0 when none does. PURE. */
 const planSizeOf = (partial: string, steps: readonly PlanStep[], planSteps: number | undefined): number => {
   const range = rangeCounting(partial);
-  return stepNamed(partial)?.of ?? range?.of ?? range?.to ?? (steps.at(-1)?.of ?? planSteps ?? 0);
+  return stepNamed(partial)?.of ?? range?.of ?? steps.at(-1)?.of ?? planSteps ?? range?.to ?? 0;
 };
 
 /** The step the declaration `partial` says finished, in the words it names it in: `step <N> of <M>`, `step <N> of`, or the step before a range of remaining ones (`steps 3-5 remain` finished step 2); null when it names none. PURE. */

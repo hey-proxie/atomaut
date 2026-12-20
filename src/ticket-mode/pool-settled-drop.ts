@@ -20,8 +20,8 @@ export async function withoutSettled(ctx: PoolContext, entries: readonly Entry[]
   return entries.filter(({ ticket }) => !settled.has(ticket.key));
 }
 
-/** Whether `entry` is a run whose ticket's state decides whether it starts: not a talk session, and not a step of a partial run or a round that holds its next step. */
-const isChecked = (entry: Entry): boolean => entry.talk !== true && (entry.steps ?? []).length === 0 && entry.afterRound === undefined;
+/** Whether `entry` is a run whose ticket's state decides whether it starts: not a talk session, and not a step of a partial run, a continuation of one (HEY-225) or a round that holds its next step. */
+const isChecked = (entry: Entry): boolean => entry.talk !== true && (entry.steps ?? []).length === 0 && entry.continues === undefined && entry.afterRound === undefined;
 
 /** The state type of each of `keys`, or undefined, after saying why, when the tracker could not tell within `ctx.readMs`; `ctx` is the pool's context. */
 async function readTypes(ctx: PoolContext, keys: readonly string[]): Promise<StateTypes | undefined> {

@@ -52,8 +52,7 @@ export const planStepsUnread = (queue: Queue): Entry[] => queue.entries.filter((
 export const recordPlanSteps = (queue: Queue, key: string, planSteps: number): Queue => replace(queue, key, (entry) => (entry.phase === "finished" ? { ...entry, planSteps } : entry));
 
 /**
- * What a person's Queue does with `entry` (HEY-225), and the one answer queue, retry, respond and close read, so the four never disagree. Null when `entry` is no finished run whose own pull requests settled with one merged and whose outcome is a
- * pull request result (RESULT_KINDS), or has no `Partial` words: such a run is not this case. A refusal when the merged bodies declared `closes` (reviewed as the whole ticket, A11-155), the tracker canceled the ticket or closed it as a duplicate, the
+ * What a person's Queue does with `entry` (HEY-225), and the one answer queue, retry, respond and close read, so the four never disagree. Null when `entry` is no finished run whose own pull requests settled with one merged, or has no `Partial` words, or has no step left and its outcome is no pull request result (RESULT_KINDS): such a run is not this case. A refusal when the merged bodies declared `closes` (reviewed as the whole ticket, A11-155), the tracker canceled the ticket or closed it as a duplicate, the
  * declaration is a pass of a repeating step (HEY-140), or the run is parked (its workspace is closed first, A11-258). Otherwise the numbered step that remains (a declaration the board stalled on may still leave one after the record's last, HEY-106), read WITHOUT the gates the board's own sweep waits on (the tracker's Completed, the unread bodies), since a person's word is the override
  * those gates wait for; or, where no step can be counted, the words of what remains and the pull requests that merged. PURE.
  */
@@ -66,11 +65,11 @@ export function continuationOf(entry: ViewEntry): Continuation | null {
   const after = afterPartialMerge(words, recordedBefore(words, steps, mergedUrlsOf(entry)), steps.at(-1)?.of ?? entry.planSteps);
   const next = "next" in after ? after.next : stepAfterDeclaration(words, steps, entry.planSteps);
   if (next !== null) return { step: mergedStepOf(entry, next) };
-  return { remains: words, prs: mergedUrlsOf(entry) };
+  return RESULT_KINDS.has(entry.outcome?.kind ?? "") ? { remains: words, prs: mergedUrlsOf(entry) } : null;
 }
 
-/** Whether `entry` is a finished run whose outcome is a pull request result and whose own pull requests settled with one merged. PURE. */
-const isMergedResult = (entry: ViewEntry): boolean => entry.phase === "finished" && RESULT_KINDS.has(entry.outcome?.kind ?? "") && settledByPulls(entry) === "completed";
+/** Whether `entry` is a finished run whose own pull requests settled with one merged. PURE. */
+const isMergedResult = (entry: ViewEntry): boolean => entry.phase === "finished" && settledByPulls(entry) === "completed";
 
 /** Why a merged partial run `entry`, with the `Partial` words `words`, is not continued by a person's Queue, or null when it is. PURE. */
 function refusalToContinue(entry: ViewEntry, words: string): string | null {

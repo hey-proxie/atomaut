@@ -102,16 +102,20 @@ test("HEY-225: a declaration names the steps that remain as a range, in any of i
   assert.deepEqual(remainingRangeOf("steps 3-5 remain"), { from: 3, to: 5, of: null });
   assert.deepEqual(remainingRangeOf("Steps 3–5 of 7 remain"), { from: 3, to: 5, of: 7 });
   assert.deepEqual(remainingRangeOf("STEPS 2 to 4 left"), { from: 2, to: 4, of: null });
-  assert.deepEqual(remainingRangeOf("steps 3 through 5"), { from: 3, to: 5, of: null });
+  assert.deepEqual(remainingRangeOf("steps 3 through 5 left"), { from: 3, to: 5, of: null });
   assert.equal(remainingRangeOf("steps 1-5"), null, "it starts before step 2: no step finished before it");
   assert.equal(remainingRangeOf("steps 5-3"), null, "it ends before it starts");
   assert.equal(remainingRangeOf("steps 3-5 of 4"), null, "it ends past its plan");
   assert.equal(remainingRangeOf("step 3 remains"), null);
+  assert.deepEqual(remainingRangeOf("Remaining: steps 3-5"), { from: 3, to: 5, of: null });
+  assert.equal(remainingRangeOf("steps 2-3 of 6 merged"), null, "steps said done are not steps that remain");
+  assert.deepEqual(remainingRangeOf("steps 2-3 of 6 merged; steps 4-6 remain"), { from: 4, to: 6, of: null }, "the range the word remain follows");
 });
 
 test("HEY-225: a range of remaining steps moves the plan past the step before it, uncounted, and the words that name a step still win", () => {
   assert.deepEqual(afterPartialMerge("steps 3-5 remain", [{ step: 1, of: 5 }]), { next: { step: 3, of: 5 } }, "step 2 finished, and it is not counted: the words named it");
   assert.deepEqual(afterPartialMerge("steps 3-5 remain", []), { next: { step: 3, of: 5 } }, "no record needed");
+  assert.deepEqual(afterPartialMerge("steps 3-4 remain", [{ step: 1, of: 6 }]), { next: { step: 3, of: 6 } }, "the record's plan size wins over the end of the range");
   assert.deepEqual(afterPartialMerge("step 2 of 5 done; steps 3-5 remain", [{ step: 1, of: 5 }]), { next: { step: 3, of: 5 } });
   assert.deepEqual(afterPartialMerge("step 2 of 6; steps 3-5 remain", []), { next: { step: 3, of: 6 } }, "the named step's plan size wins");
   assert.deepEqual(afterPartialMerge("steps 3-5 remain", [{ step: 2, of: 5 }]), { stalled: "Partial merged: steps 3-5 remain. Step 2 is not after step 2: nothing was queued" }, "a step not past the record still stalls");

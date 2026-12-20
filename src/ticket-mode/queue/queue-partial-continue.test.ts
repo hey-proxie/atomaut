@@ -7,6 +7,8 @@ import { continuationOf, queueToContinue } from "./queue-next-step.ts";
 import { queueOnChoice } from "./queue-rechoose.ts";
 import { respondRefusal } from "./queue-respond-refusal.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
+import { planDone } from "./queue-transitions.ts";
+import { startedWorkOf } from "../repo-holds/owning-board.ts";
 
 const PR = fakePullUrl("a11ign/agent-org", 172);
 const ENDED_STEP_2 = "steps 3-5 remain";
@@ -73,4 +75,17 @@ test("HEY-225: retry and respond on a merged partial run say to queue it", () =>
   assert.equal(respondRefusal("A11-761", merged({ trackerState: "completed" }), []), words, "the tracker's Completed branch too");
   assert.equal(retryRefusal(merged({ declared: { kind: "closes", urls: [PR] } })), "A11-761 ended with its result, ready-pr: retried, it would only make its pull requests again", "a Closes merge keeps its sentence");
   assert.equal(respondRefusal("A11-761", merged({ trackerState: "canceled" }), []), "A11-761's ticket is closed in the tracker, so there is nothing to respond to");
+});
+
+test("HEY-225: a person's Queue still starts the step that remains for a finished run of any outcome kind, and starts no bare continuation for one that is no pull request result", () => {
+  const needsHuman = { outcome: { kind: "needs-human", reason: "x" }, opened: [{ repo: "a11ign/agent-org", url: PR }] };
+  assert.deepEqual(continuationOf(merged({ ...needsHuman, partial: "step 1 of 3" })), { step: { step: 1, of: 3, prs: [PR], cleared: true } }, "the step, as before");
+  assert.equal(continuationOf(merged({ ...needsHuman, ...NO_STEP })), null, "no step, and no result to continue");
+});
+
+test("HEY-225: a queued continuation survives a replan and counts as work already merged", () => {
+  const queued = queueOnChoice(queueOf(merged(NO_STEP)), { tickets: [{ key: "A11-761" } as never], choice: { model: "opus", effort: "high" }, now: 200, planFirst: null, keepExisting: true }).queue;
+  const replanned = planDone(queued, "A11-761");
+  assert.deepEqual(replanned.entries[0].continues, { prs: [PR], remains: "the settings page" });
+  assert.equal(startedWorkOf(replanned.entries[0]), "pull requests already merged");
 });
