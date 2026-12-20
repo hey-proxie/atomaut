@@ -693,6 +693,16 @@ function planFiles(planDir: string, { given = [], retried = [], claims = [], cla
   });
   if (odd !== undefined) return { refusal: `the plan folder ${planDir} holds ${odd}, which is not a markdown file of 1 MB or less, so nothing was attached` };
   const texts = names.map((name) => readFileSync(join(planDir, name), "utf8"));
+  const textRung = planTextRungs(texts, { screen, given, retried, closed });
+  if (textRung !== null) return textRung;
+  const movesRung = planMovesRungs(texts, { description, screen });
+  if ("refusal" in movesRung) return movesRung;
+  const claimsRung = planClaimsRungs(texts, { claims, claimsProblem, claimsRetried });
+  if (claimsRung !== null) return claimsRung;
+  return { files: names.map((name) => join(planDir, name)), moves: movesRung.moves };
+}
+
+function planTextRungs(texts: readonly string[], { screen, given, retried, closed }: { screen: PlanChecks["screen"]; given: readonly string[]; retried: readonly string[]; closed: readonly KeptClosedWork[]; }): Refused | null {
   // A screen's behaviour is settled by the planner, in the plan, when the ticket's own Grill did not (A11-257): a plan that does not say so is not attached.
   const behaviour = screen === undefined ? null : missingBehaviour(texts, screen);
   if (behaviour !== null) return fixableByPlanner(behaviour);
@@ -701,6 +711,10 @@ function planFiles(planDir: string, { given = [], retried = [], claims = [], cla
   // The work a closed pull request of this ticket held is carried over or dropped, item by item, in the plan (A11-249).
   const account = accountRefusal(texts, closed);
   if (account !== null) return fixableByPlanner(account);
+  return null;
+}
+
+function planMovesRungs(texts: readonly string[], { description, screen }: { description: string | undefined; screen: PlanChecks["screen"]; }): Refused | { moves: Move[] } {
   // A decision a person made overrides the plan: a plan that says it conflicts with one, or that does not say whether it follows them, is not attached (A11-250).
   const defect = description === undefined ? null : ticketDecisionsDefect(texts, description);
   // A plan that says it conflicts with a person's decision is the person's; one that leaves out the section is the planner's to add.
@@ -712,11 +726,15 @@ function planFiles(planDir: string, { given = [], retried = [], claims = [], cla
   // Each After-merge line that names nobody to run it is given a runner by the plan, and every runner the plan names is one the board can send a check to (A11-277).
   const checks = planned === undefined ? null : afterMergeChecksRefusal(texts, planned, moved.moves);
   if (checks !== null) return { refusal: checks, planner: { moves: moved.moves } };
+  return { moves: moved.moves };
+}
+
+function planClaimsRungs(texts: readonly string[], { claims, claimsProblem, claimsRetried }: { claims: readonly HeldClaim[]; claimsProblem: string | undefined; claimsRetried: boolean; }): Refused | null {
   // A claims file that is there and cannot be read is no list of nothing: the plan is not attached unchecked.
   if (claimsProblem !== undefined) return { refusal: claimsProblem };
   const folders = folderClaimMisses(texts.flatMap(planClaimPaths), claims);
   if (folders.length > 0) return fixableByPlanner(claimsRetried ? folderClaimRetriedRefusal(folders) : folderClaimRefusal(folders));
-  return { files: names.map((name) => join(planDir, name)), moves: moved.moves };
+  return null;
 }
 
 /** What {@link attachTaken} asks of its caller: whether the run is still the one whose plan is attached, and the record of the round that ends with it. */
