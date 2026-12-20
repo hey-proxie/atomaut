@@ -723,6 +723,16 @@ describe("usePoll from the answer the tab kept", () => {
     expect(result.current).toMatchObject({ state: "loading", data: null });
   });
 
+  it("keeps nothing of a read told not to keep it, and still looks up what the tab kept for it", async () => {
+    writeCached(LOCAL, "/api/queue", [1]);
+    const { read } = scripted([ok([5])]);
+    const { result } = renderHook(() => usePoll(named(read), { connection: LOCAL, keep: false }));
+    expect(result.current).toMatchObject({ state: "ready", data: [1], cached: true });
+    await advance(0);
+    expect(result.current).toMatchObject({ data: [5], cached: false });
+    expect(readCached(LOCAL, "/api/queue")?.data).toEqual([1]);
+  });
+
   it("keeps nothing for a read that names no path", async () => {
     const { read } = scripted([ok([4])]);
     renderHook(() => usePoll(read, { connection: LOCAL }));

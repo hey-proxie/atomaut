@@ -5,6 +5,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { PageDraw } from "../../../src/ticket-mode/page-draws.ts";
 import type { Client } from "../api/client.ts";
+import { forgetMisses, readCached } from "../api/session-cache.ts";
 import type { DrawWatch } from "./draw-report.ts";
 import { useDrawReport } from "./use-draw-report.ts";
 
@@ -58,6 +59,27 @@ describe("the page's report of its draw", () => {
     renderHook(() => useDrawReport("plugins", client));
     await frames(10 * FRAME_MS);
     expect(sent).toHaveLength(1);
+  });
+
+  it("is a first load for a navigation that showed a skeleton on a page load that missed a read (HEY-215)", async () => {
+    forgetMisses();
+    const { loading } = watching({ kind: "navigation" });
+    readCached(null, "/api/never-kept");
+    const { sent, client } = service();
+    renderHook(() => useDrawReport("lessons", client));
+    loading.now = false;
+    await frames(2 * FRAME_MS);
+    expect(sent).toEqual([{ page: "Lessons", kind: "first-load", ms: expect.any(Number), skeleton: true }]);
+  });
+
+  it("stays a navigation when the skeleton showed and every read was kept", async () => {
+    forgetMisses();
+    const { loading } = watching({ kind: "navigation" });
+    const { sent, client } = service();
+    renderHook(() => useDrawReport("lessons", client));
+    loading.now = false;
+    await frames(2 * FRAME_MS);
+    expect(sent).toEqual([{ page: "Lessons", kind: "navigation", ms: expect.any(Number), skeleton: true }]);
   });
 
   it("is sent at 30 s by a page that is still loading", async () => {

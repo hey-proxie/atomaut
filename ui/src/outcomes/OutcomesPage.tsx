@@ -17,12 +17,9 @@ import { countText, outcomesQueryOf, sameChoice, TABLES, weekAfter, weekBefore, 
 export function OutcomesPage() {
   const { client, connection, connectionsReady } = useShell();
   const query = useMemo(() => outcomesQueryOf(globalThis.location?.search ?? ""), []);
-  // The answer is not kept in the tab (a read with no `path`, `use-poll.ts`): each week is its own address, and keeping every week a person steps through would fill the tab's storage.
-  const read = useMemo(() => {
-    const outcomes = client.outcomes(query);
-    return (signal: AbortSignal) => outcomes(signal);
-  }, [client, query]);
-  const outcomes = usePoll(read, { connection, enabled: connectionsReady, isEmpty: (view) => view.runs.length === 0 });
+  // Only the default week is kept in the tab (HEY-215): each chosen week is its own address, and keeping every week a person steps through would fill the tab's storage.
+  const read = useMemo(() => client.outcomes(query), [client, query]);
+  const outcomes = usePoll(read, { connection, enabled: connectionsReady, keep: query === "", isEmpty: (view) => view.runs.length === 0 });
   return (
     <>
       <Header view={outcomes.data} loading={outcomes.state === "loading"} />

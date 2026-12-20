@@ -25,7 +25,7 @@ const keptList = cacheKey(null, "/api/connections");
       } catch {
         // Refused storage keeps nothing, so the skeleton is what the page draws first.
       }
-      /** How long the page takes to draw, watched from before its first paint and sent once it has drawn (HEY-30, `draw-report.ts`, `use-draw-report.ts`). A tab opened in the background is hidden from the start. */
+      /** `navigation` is only what the tab held at the start: `drawReportOf` reports one that showed a skeleton over a read the tab had not kept as a first load (HEY-215). How long the page takes to draw, watched from before its first paint and sent once it has drawn (HEY-30, `draw-report.ts`, `use-draw-report.ts`). A tab opened in the background is hidden from the start. */
       const draw = {
         kind: document.documentElement.dataset.kept === undefined ? "first-load" : "navigation",
         skeleton: false,

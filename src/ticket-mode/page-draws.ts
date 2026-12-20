@@ -10,7 +10,7 @@
  */
 import { PAGE_NAMES, isPageName, isRecord, otherKeyRefusal, type PageName } from "./page-reports.ts";
 
-/** A page the tab drew with nothing kept of the board (`first-load`), or one drawn after another in the same tab (`navigation`). */
+/** A page drawn with something on it the tab had not kept (`first-load`), or one drawn after another in the same tab from what the tab kept (`navigation`). */
 export type DrawKind = "first-load" | "navigation";
 
 /** The longest draw a report states: a page still loading this long after its navigation began reports this. */
