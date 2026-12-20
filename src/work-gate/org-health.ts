@@ -539,9 +539,6 @@ export function orgHealthNow({ prsRead, keyedPrsRead = [], readyRead, openRowsRe
 /** The seam readers that ask nothing: the default for every reader the io did not name (#3533 and friends). */
 const noRead = () => undefined;
 
-/** The real last-merge read: the proxy's own default, the same ONE search a tick has always made. */
-const latestMergeRead = () => readLatestMerge(defaultRun, mergeRepositories());
-
 /**
  * The real captures read at an instant, the default for `readCaptures`.
  * @param at the instant to read the fleet's captures at
@@ -558,7 +555,7 @@ const teamAccessRead = () => readTeamAccess(defaultRun);
  * @param io the tick's injected readers, as the caller gave them
  */
 function ioSeamsOf(io: OrgHealthIo) {
-  const { now = Date.now(), lastMergedAt = latestMergeRead, readCaptures = capturesReadAt, log, readCopies, readRefusals, onBoardTruthOffers,
+  const { now = Date.now(), lastMergedAt = () => readLatestMerge(defaultRun, mergeRepositories()), readCaptures = capturesReadAt, log, readCopies, readRefusals, onBoardTruthOffers,
     readLabJobs = dispatchedLabJobsOrSay, readWaits = waitTickFacts, release, readHolderAgents = readAgents, readSessionPrOutside,
     readMilestoneMoves: readMoves = io.lastMergedAt === undefined ? readMilestoneMoves : undefined } = io; // #4295: the real exact-start read exactly when the merge read is real
   return { now, lastMergedAt, readCaptures, log, readCopies, readRefusals, onBoardTruthOffers, readLabJobs, readWaits, release, readHolderAgents, readSessionPrOutside, readMoves, ...accessSeamsOf(io), ...gateSeamsOf(io) };
