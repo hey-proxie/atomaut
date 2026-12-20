@@ -17,13 +17,38 @@ import { pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { hostPrimaryCheckout, primaryToUpdate } from "./primary-to-update.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { changedFiles } from "./lib/changed-files.ts";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
 
-/** The checkout `primary:update` moves: the PROJECT's (`HOME_CHECKOUT`), which is the tool's own `src` up three only when `$ATOMAUT_HOST` is unset (#2879). */
-export const PRIMARY_CHECKOUT = HOME_CHECKOUT;
+export { primaryToUpdate };
+
+/** `--drift`: print where the host's primary stands against `origin/main`, and exit. */
+async function printDrift(): Promise<never> {
+  const drift = readPrimaryDrift(await hostPrimaryCheckout());
+  process.stdout.write(`${JSON.stringify({ asked: drift !== null, drift })}\n`);
+  return process.exit(0);
+}
+
+/** Move the primary `primaryToUpdate` names for this process, saying which one it was. */
+async function moveRequestedPrimary() {
+  const root = await primaryToUpdate({
+    argv: process.argv.slice(2), env: process.env, cwd: process.cwd(), readHost: readHostFile,
+    git: (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+  });
+  console.log(`primary:update: ${root}`);
+  console.log(`primary checkout detached at origin/main (${updatePrimary(root)})`);
+}
+
+/** The parsed JSON of the host file at `path`, or `null` when it is missing or does not parse. */
+function readHostFile(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The one lockfile of this workspace. Every package resolves through the root `node_modules` it describes.
@@ -33,12 +58,12 @@ export const PRIMARY_CHECKOUT = HOME_CHECKOUT;
 export const LOCKFILE = "pnpm-lock.yaml";
 
 /**
- * @param {string} [root]
+ * @param {string} root the primary checkout to move
  * @param {(args: string[]) => string} [run]
  * @param {(root: string, argv: string[]) => void} [runAt] runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
  * @param {(range: string[], pathspec: string[]) => string[]} [changed] the paths a range touched
  */
-export function updatePrimary(root: string = PRIMARY_CHECKOUT, run: (args: string[]) => string = (args) =>
+export function updatePrimary(root: string, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt: (root: string, argv: string[]) => void = runTool,
 changed: (range: string[], pathspec: string[]) => string[] = (range, pathspec) => changedFiles(range, { repoRoot: root, pathspec })) {
   projectRootOrRefuse(root, "`primary:update` (the primary checkout)");
@@ -146,11 +171,11 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  * `null` FOR EVERY UNASKABLE CASE, NEVER A CLEAN READING -- a linked worktree (CI, a reviewer's clone), a repository with no
  * `origin/main`, a git that failed, a blank `root` (a ticket-only host has no primary checkout: git would run with `cwd: ""`, HEY-149). "Could not look" and "looked and it is current" must not share a value.
  *
- * @param {string} [root]
+ * @param {string} root
  * @param {(args: string[]) => string} [run]
  * @returns {PrimaryDrift | null}
  */
-export function readPrimaryDrift(root: string = PRIMARY_CHECKOUT, run: (args: string[]) => string = (args) =>
+export function readPrimaryDrift(root: string, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
   if (root === "" || !isPrimaryWorktree(root)) return null;
   try {
@@ -225,9 +250,23 @@ const BUILD_STAMP = join(".git", "primary-build-stamp.json");
  * @param {string} root @param {(root: string, argv: string[]) => void} runAt @param {{ before: string, sha: string }} moved
  */
 function buildUnlessCurrent(root: string, runAt: (root: string, argv: string[]) => void, { before, sha }: { before: string; sha: string; }) {
+  if (!declaresBuildScript(root)) return;
   if (before === sha && buildIsCurrent(root, sha)) return;
   buildAt(root, runAt);
   writeFileSync(join(root, BUILD_STAMP), JSON.stringify({ sha, outputs: builtOutputs(root) }));
+}
+
+/**
+ * Does the root `package.json` of the checkout at `root` declare `scripts.build`? A missing or unreadable manifest answers no: there is nothing to build.
+ * A consumer's primary (control) may have none, and `pnpm run build` there fails with "Missing script" after a move that succeeded.
+ */
+function declaresBuildScript(root: string): boolean {
+  try {
+    const scripts = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))?.scripts;
+    return typeof scripts?.build === "string";
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -326,13 +365,6 @@ function runTool(root: string, argv: string[]) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  // Guarded per #164: `--drift` only READS (the gate spawns it, #2781); --detach/--quiet go to git.
-  refuseUnknownFlags(["--drift"], { entry: import.meta.url, command: "node packages/agent-org/src/update-primary.ts" });
-  if (process.argv.slice(2).includes("--drift")) {
-    const drift = readPrimaryDrift();
-    process.stdout.write(`${JSON.stringify({ asked: drift !== null, drift })}\n`);
-    process.exit(0);
-  }
-  const sha = updatePrimary();
-  console.log(`primary checkout detached at origin/main (${sha})`);
+  refuseUnknownFlags(["--drift", "--repo="], { entry: import.meta.url, command: "node packages/agent-org/src/update-primary.ts" });
+  await (process.argv.slice(2).includes("--drift") ? printDrift() : moveRequestedPrimary());
 }

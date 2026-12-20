@@ -37,6 +37,8 @@ test("the SHIPPED allowlist covers the tick's `primary:update` echo in BOTH runn
   assert.ok(allowed(PNPM_ECHO), "the form pnpm prints");
   assert.ok(allowed("> node packages/agent-org/src/update-primary.mjs"), "its second line");
   assert.ok(allowed("> node --import tsx packages/agent-org/src/update-primary.ts"), "its second line once the script is TypeScript (a11ign/a11ign#4272)");
+  assert.ok(allowed("primary:update: /home/agent/repos/control"), "the line naming the checkout it moved (HEY-224)");
+  assert.ok(!allowed("primary:update: /home/agent/repos/control refused"), "a refusal is still a line");
   assert.ok(allowed("> atomaut primary:update"), "its second line since a11ign/a11ign#3097's cut-over 4");
   assert.ok(!allowed("> atomaut release:gate"), "another atomaut command is not covered");
   assert.ok(!allowed("> a11ign-monorepo@0.0.0 release:gate /home/agent/repos/a11y-witness"), "another script is not covered");

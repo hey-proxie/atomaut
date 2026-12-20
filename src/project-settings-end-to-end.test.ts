@@ -28,10 +28,9 @@ const FIXTURE_PROJECT = join(TOOL_SRC, "packaging/fixtures/project-tree");
 function resolvedByProcess(host: string) {
   const script = `const config = await import(${JSON.stringify(join(TOOL_SRC, "project-config.ts"))});
     const { loadLanes } = await import(${JSON.stringify(join(TOOL_SRC, "lane-ownership.ts"))});
-    const { PRIMARY_CHECKOUT } = await import(${JSON.stringify(join(TOOL_SRC, "update-primary.ts"))});
     const { roleBriefPath } = await import(${JSON.stringify(join(TOOL_SRC, "project-roles.ts"))});
     console.log(JSON.stringify({ checkout: config.HOME_CHECKOUT, settings: config.HOME_SETTINGS, repo: config.homeProjectDeclaration().repo,
-      lanes: loadLanes()?.lanes.length ?? null, primaryUpdate: PRIMARY_CHECKOUT, engineerBrief: roleBriefPath("engineer.md").absolute }));`;
+      lanes: loadLanes()?.lanes.length ?? null, engineerBrief: roleBriefPath("engineer.md").absolute }));`;
   return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ATOMAUT_HOST: host } }));
 }
 
@@ -48,8 +47,8 @@ test("HEY-2 END TO END: the fixture project split into a settings folder and a c
 
   const resolved = resolvedByProcess(host);
 
-  assert.deepEqual({ ...resolved, lanes: resolved.lanes > 0 }, { checkout, settings, repo: "a11ign/a11ign", lanes: true, primaryUpdate: checkout,
-    engineerBrief: join(settings, ".agent-org/roles/engineer.md") }, "the declaration and roles from the settings folder, `docs/lane-ownership.json` and `primary:update` in the checkout");
+  assert.deepEqual({ ...resolved, lanes: resolved.lanes > 0 }, { checkout, settings, repo: "a11ign/a11ign", lanes: true,
+    engineerBrief: join(settings, ".agent-org/roles/engineer.md") }, "the declaration and roles from the settings folder, and `docs/lane-ownership.json` in the checkout");
   const together = join(scratch("e2e-together"), "host.json");
   write(together, JSON.stringify({ ...fixtureHost, projects: [{ id: fixtureHost.primary, checkout }] }));
   assert.throws(() => resolvedByProcess(together), /\.agent-org\/project\.json/, "CONTROL: the same host with no `settings` looks for the declaration in the checkout, which holds none");
