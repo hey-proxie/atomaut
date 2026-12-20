@@ -88,6 +88,36 @@ export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder:
   const replaced = replacedThisStart(entry);
   // A run the board stopped resumes its own Claude session, whatever kind of run it was: on the new version after an update (A11-169), or once the tickets its worker waited on are done (A11-272).
   let resume: string | undefined = resumesStoppedSession(entry) ? sessionToResume(ctx, entry) : undefined;
+  const reviewRound = async (): Promise<string | undefined> => {
+    const resumed = replaced === undefined ? sessionToResume(ctx, entry) : undefined;
+    writeFileSync(join(dir, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: dir, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
+      connectors, resumed: resumed !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, replaced }));
+    await writeDecisionsMark(ctx, entry, dir, { briefed: entry.briefedAgainst, read });
+    writeFileSync(join(dir, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
+    return resumed;
+  };
+  const plannerRound = async (planner: NonNullable<PoolContext["settings"]["planner"]>): Promise<void> => {
+    const planDir = emptyPlanDir(dir);
+    const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: entry.ticketChange } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
+    const claims = heldClaims(store.get().entries, [entry]);
+    writeFileSync(join(dir, BRIEF_FILE), planBriefText({ ticket, ticketDir: dir, planDir, attachments, parent, clones: settings.clones, uncloned: await unclonedNames(ctx), run: planner.run,
+      notes, connectors, read, comments: await readTicketComments(source, ticket.key), blockers: entry.blockers, findings, closed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(ctx, [repoOf(entry)]) }));
+    writeClaimsGiven(dir, claims);
+    const urls = findings.map(({ url }) => url);
+    writeFindingsGiven(dir, [{ key: ticket.key, planDir, urls }]);
+    update(ctx, (queue) => recordFindingsGiven(queue, ticket.key, urls));
+  };
+  const workerRound = async (): Promise<void> => {
+    const worktreeCommand = `${hook.node} ${hook.bin} ticket:worktree`;
+    const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
+    // The review of the worker's local diff before its pull request opens (A11-440): asked for only on a machine that turns it on.
+    const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
+    writeFileSync(join(dir, BRIEF_FILE), briefText({ ticket, folder, ticketDir: dir, attachments, parent, blockers: entry.blockers,
+      stackedOn: stackedOn(entry, store.get().entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repoOf(entry),
+      notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview, keywords: source.keywords ?? DEFAULT_KEYWORDS,
+      read, comments: await readTicketComments(source, ticket.key), findings, closed, numberedSteps: startedSteps(store.get().entries, entry), opened: await openedPullsOf(ctx, entry), held: entry.ciHold?.reason ?? entry.ciTold, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
+      lessons: lessonsFor(ctx, [repoOf(entry), ...entry.repos]) }));
+  };
   if (entry.cycleRound !== undefined) {
     // The planner's round for a wait cycle of blockers alone is a planner of its own, and resumes no session (A11-497).
     resume = undefined;
@@ -103,31 +133,11 @@ export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder:
     await writeStandoffPlanBrief(ctx, entry, { ticket, folder, dir, read, notes, connectors });
     writeFileSync(join(dir, REVIEW_FILE), `${JSON.stringify(entry.review)}\n`);
   } else if (entry.review !== undefined) {
-    resume = replaced === undefined ? sessionToResume(ctx, entry) : undefined;
-    writeFileSync(join(dir, BRIEF_FILE), reviewBriefText({ ticket, folder, ticketDir: dir, prs: openPulls(entry), notes, reviewNotes: notesFile(settings.review, "tickets.review"),
-      connectors, resumed: resume !== undefined, feedback: entry.feedback, asked: entry.asked === true, decisions: entry.decisions === true, standoff: entry.standoff?.stage === "worker", conflict: entry.conflict, prReview: settings.prReview, read, previous: entry.briefedAgainst, held: entry.ciHold?.reason ?? entry.ciTold, replaced }));
-    await writeDecisionsMark(ctx, entry, dir, { briefed: entry.briefedAgainst, read });
-    writeFileSync(join(dir, REVIEW_FILE), `${JSON.stringify(listedOpenPulls(entry))}\n`);
+    resume = await reviewRound();
   } else if (isPlanning(ctx, entry) && settings.planner) {
-    const planDir = emptyPlanDir(dir);
-    const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: entry.ticketChange } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
-    const claims = heldClaims(store.get().entries, [entry]);
-    writeFileSync(join(dir, BRIEF_FILE), planBriefText({ ticket, ticketDir: dir, planDir, attachments, parent, clones: settings.clones, uncloned: await unclonedNames(ctx), run: settings.planner.run,
-      notes, connectors, read, comments: await readTicketComments(source, ticket.key), blockers: entry.blockers, findings, closed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(ctx, [repoOf(entry)]) }));
-    writeClaimsGiven(dir, claims);
-    const urls = findings.map(({ url }) => url);
-    writeFindingsGiven(dir, [{ key: ticket.key, planDir, urls }]);
-    update(ctx, (queue) => recordFindingsGiven(queue, ticket.key, urls));
+    await plannerRound(settings.planner);
   } else {
-    const worktreeCommand = `${hook.node} ${hook.bin} ticket:worktree`;
-    const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
-    // The review of the worker's local diff before its pull request opens (A11-440): asked for only on a machine that turns it on.
-    const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
-    writeFileSync(join(dir, BRIEF_FILE), briefText({ ticket, folder, ticketDir: dir, attachments, parent, blockers: entry.blockers,
-      stackedOn: stackedOn(entry, store.get().entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repoOf(entry),
-      notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview, keywords: source.keywords ?? DEFAULT_KEYWORDS,
-      read, comments: await readTicketComments(source, ticket.key), findings, closed, numberedSteps: startedSteps(store.get().entries, entry), opened: await openedPullsOf(ctx, entry), held: entry.ciHold?.reason ?? entry.ciTold, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
-      lessons: lessonsFor(ctx, [repoOf(entry), ...entry.repos]) }));
+    await workerRound();
   }
   if (!isPlannersRound(entry)) update(ctx, (queue) => recordBriefed(queue, [ticket.key], read));
   await writeRunFiles(ctx, entry, folder, dir);
