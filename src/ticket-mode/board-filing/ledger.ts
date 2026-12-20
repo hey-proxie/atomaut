@@ -8,7 +8,8 @@
  * - `seen`: when a pass first saw a detector item, which is what an item is held for. An item no pass sees any more is dropped, so one that flaps starts again.
  * - `filed`: the ticket filed (or linked) for an id, and when. A detector's entry is kept for {@link WINDOW_MS}, the time a filed or closed ticket still counts as the item's ticket; a worker's finding's is kept, since its file stays
  *   in the run's folder and would be filed again.
- * - `unconfirmed`: the sentence for a finding sent to the board that owns a moved repository that got no answer (HEY-138). It may have been filed there, so it is never sent again: it is held for a person. Absent until there is one.
+ * - `unconfirmed`: the sentence for a finding or a detector item sent to the board that owns a moved repository that got no answer (HEY-138, HEY-217). It may have been filed there, so it is never sent again: it is held for a person. A detector's
+ *   entry is dropped once its detector stops seeing the item, a finding's is kept. Absent until there is one.
  * - `quiet`: until when a pass leaves an id alone, after a search found it covered or the tracker refused it, so a lasting duplicate is not searched for at every refresh.
  * - `perDay`: how many tickets were filed on each UTC date, for the last {@link WINDOW_DAYS} days.
  */
@@ -116,7 +117,8 @@ export function observed(ledger: FilingLedger, ids: readonly string[], now: numb
   const seen = Object.fromEntries(ids.map((id) => [id, ledger.seen[id] ?? now]));
   const quiet = Object.fromEntries(Object.entries(ledger.quiet).filter(([, until]) => until > now));
   const filed = Object.fromEntries(Object.entries(ledger.filed).filter(([id, { filedAt }]) => keptAlways(id) || within(filedAt, now)));
-  return { ...ledger, seen, quiet, filed };
+  const unconfirmed = Object.fromEntries(Object.entries(ledger.unconfirmed ?? {}).filter(([id]) => keptAlways(id) || id in seen));
+  return { ...ledger, seen, quiet, filed, ...(ledger.unconfirmed === undefined ? {} : { unconfirmed }) };
 }
 
 /**
@@ -154,7 +156,7 @@ export const isQuiet = (ledger: FilingLedger, id: string, now: number): boolean 
 export const quietedUntil = (ledger: FilingLedger, id: string, until: number): FilingLedger => ({ ...ledger, quiet: { ...ledger.quiet, [id]: until } });
 
 /**
- * `ledger` with the finding `id` sent and unanswered, told in `words`. PURE.
+ * `ledger` with the finding or detector item `id` sent and unanswered, told in `words`. PURE.
  * @param ledger the ledger as the pass holds it
  * @param id the finding's id
  * @param words what was said of the send
