@@ -360,16 +360,18 @@ export function holderStep({ holder, pr, agents, declaration }: { holder: string
   const status = agents.find((agent) => agent.label === holder)?.status ?? null;
   const gone = status === null;
   if (!gone && !IDLE_STATUSES.includes(status)) return { ...unchanged, memory: memory?.wokenAt === undefined ? null : memory };
+  return holderIdle({ memory, now, gone });
+}
+
+function holderIdle({ memory, now, gone }: { memory: HolderMemory | undefined; now: number; gone: boolean }): HolderStep {
   const idleSince = memory?.idleSince ?? now;
   const idleMinutes = Math.floor((now - idleSince) / MS_PER_HOLDER_MINUTE);
   const kept = { ...memory, idleSince };
   const result = { gone, idleMinutes };
-  if (memory?.escalatedAt !== undefined) return { ...unchanged, ...result, memory: kept };
-  if (memory?.wokenAt === undefined) {
-    if (idleMinutes < HOLDER_IDLE_MINUTES) return { ...unchanged, ...result, memory: kept };
-    return { step: "wake", ...result, memory: { ...kept, wokenAt: now, ...(gone ? { escalatedAt: now } : {}) } };
-  }
-  if ((now - memory.wokenAt) / MS_PER_HOLDER_MINUTE < HOLDER_ESCALATE_MINUTES) return { ...unchanged, ...result, memory: kept };
+  const none = { step: "none" as const, ...result, memory: kept };
+  if (memory?.escalatedAt !== undefined) return none;
+  if (memory?.wokenAt === undefined) { if (idleMinutes < HOLDER_IDLE_MINUTES) return none; return { step: "wake", ...result, memory: { ...kept, wokenAt: now, ...(gone ? { escalatedAt: now } : {}) } }; }
+  if ((now - memory.wokenAt) / MS_PER_HOLDER_MINUTE < HOLDER_ESCALATE_MINUTES) return none;
   return { step: "escalate", ...result, memory: { ...kept, escalatedAt: now } };
 }
 
