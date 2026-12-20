@@ -259,13 +259,7 @@ export function queueOf(pr: Record<string, any>): PullQueue | undefined {
 /** The feedback in one pull request as the query returns it, its files aside. Throws on an answer of another shape, which the caller reads as no reading. */
 function feedbackOf(pr: Record<string, any>, self: string, alsoIgnore: readonly string[], policy: CodeHostPolicy, flowRequires: readonly string[]): Omit<PullFeedback, "files" | "filesComplete"> {
   const others = (author: Login) => author?.login !== undefined && author.login !== self && !alsoIgnore.includes(author.login);
-  const items: { at: number | null; author: string }[] = [
-    ...(pr.reviews?.nodes ?? []).filter((r: { state: string; author: Login }) => FEEDBACK_REVIEWS.has(r.state) && others(r.author))
-      .map((r: { submittedAt: string; author: Login }) => ({ at: time(r.submittedAt), author: r.author?.login ?? "" })),
-    ...[...(pr.comments?.nodes ?? []), ...(pr.reviewThreads?.nodes ?? []).flatMap((t: { comments?: { nodes?: unknown[] } }) => t.comments?.nodes ?? [])]
-      .filter((c: { author: Login }) => others(c.author))
-      .map((c: { createdAt: string; author: Login }) => ({ at: time(c.createdAt), author: c.author?.login ?? "" })),
-  ];
+  const items = feedbackItems(pr, others);
   // The branch's own head, which a review's commit is compared with: the commits connection can lag the ref by a few seconds after a push.
   const head = typeof pr.headRefOid === "string" ? pr.headRefOid : null;
   const { checks: contexts, cut: rollupCut } = rollupOf(pr) as { checks: Check[]; cut: boolean };
@@ -277,7 +271,7 @@ function feedbackOf(pr: Record<string, any>, self: string, alsoIgnore: readonly 
     return newer ? at : max;
   }, null);
   return {
-    state: pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : "open",
+    state: stateOf(pr),
     feedbackAt: newest(items.map(({ at }) => at)),
     authors: [...new Set(items.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).map(({ author }) => author))],
     failing: failing.map(({ name }) => name),
@@ -291,16 +285,46 @@ function feedbackOf(pr: Record<string, any>, self: string, alsoIgnore: readonly 
     ...(pr.autoMergeRequest === undefined ? {} : { armed: pr.autoMergeRequest !== null }),
     mergeable: pr.mergeable === "MERGEABLE",
     head,
-    approvedAtHead: head !== null && verdictAt(pr.reviews?.nodes ?? [], head, others) === "approved",
+    approvedAtHead: approvedAtHeadOf(pr, head, others),
     base: typeof pr.baseRefName === "string" ? pr.baseRefName : null,
     // A decision GitHub does not give, or gives in words this does not know, is left out: absent is not the same as null, which is a branch that requires no review.
-    ...(pr.reviewDecision === null || Object.hasOwn(REVIEW_DECISIONS, String(pr.reviewDecision)) ? { reviewDecision: pr.reviewDecision === null ? null : REVIEW_DECISIONS[String(pr.reviewDecision)] } : {}),
+    ...reviewDecisionOf(pr),
     // The reviewer's own verdict counts for readiness, which is why this leaves out the workers' account alone.
-    verdictAtHead: head === null ? null : verdictAt(pr.reviews?.nodes ?? [], head, (author) => author?.login !== undefined && author.login !== self),
+    verdictAtHead: verdictAtHeadOf(pr, head, self),
     pendingRequired: pendingRequired(contexts, policy, flowRequires),
     body: typeof pr.body === "string" ? pr.body : "",
     ...queueFeedback(pr),
   };
+}
+
+/** The feedback items of `pr`: the reviews that ask for something and the conversation comments of the authors `others` lets, each with its time and its author's login. */
+function feedbackItems(pr: Record<string, any>, others: (author: Login) => boolean): { at: number | null; author: string }[] {
+  const reviews = (pr.reviews?.nodes ?? []).filter((r: { state: string; author: Login }) => FEEDBACK_REVIEWS.has(r.state) && others(r.author))
+    .map((r: { submittedAt: string; author: Login }) => ({ at: time(r.submittedAt), author: r.author?.login ?? "" }));
+  const comments = [...(pr.comments?.nodes ?? []), ...(pr.reviewThreads?.nodes ?? []).flatMap((t: { comments?: { nodes?: unknown[] } }) => t.comments?.nodes ?? [])]
+    .filter((c: { author: Login }) => others(c.author))
+    .map((c: { createdAt: string; author: Login }) => ({ at: time(c.createdAt), author: c.author?.login ?? "" }));
+  return [...reviews, ...comments];
+}
+
+/** The state of `pr` as the board words it: `merged`, `closed`, or `open`. */
+function stateOf(pr: Record<string, any>): "merged" | "closed" | "open" {
+  return pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : "open";
+}
+
+/** Whether the head of `pr` is approved: the newest review that rules on `head` says so, counting only the authors `others` lets. */
+function approvedAtHeadOf(pr: Record<string, any>, head: string | null, others: (author: Login) => boolean): boolean {
+  return head !== null && verdictAt(pr.reviews?.nodes ?? [], head, others) === "approved";
+}
+
+/** The review decision of `pr` as the board words it, or nothing when the answer carries none or names one this does not know: absent is not the same as null, which is a branch that requires no review. */
+function reviewDecisionOf(pr: Record<string, any>): { reviewDecision?: ReviewDecision } {
+  return pr.reviewDecision === null || Object.hasOwn(REVIEW_DECISIONS, String(pr.reviewDecision)) ? { reviewDecision: pr.reviewDecision === null ? null : REVIEW_DECISIONS[String(pr.reviewDecision)] } : {};
+}
+
+/** What the newest review that rules on `head` says of the head of `pr`, counting every author but the workers' own `self`, which does not count for readiness. */
+function verdictAtHeadOf(pr: Record<string, any>, head: string | null, self: string): "approved" | "changes-requested" | null {
+  return head === null ? null : verdictAt(pr.reviews?.nodes ?? [], head, (author) => author?.login !== undefined && author.login !== self);
 }
 
 /** What the newest review that {@link rulesOn} commit `head` says, or null when none does. */

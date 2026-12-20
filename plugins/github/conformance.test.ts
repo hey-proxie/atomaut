@@ -107,43 +107,119 @@ function github(calls: string[][] = []) {
     const text = args.join(" ");
     const ok = (stdout: string) => ({ status: 0, stdout, stderr: "" });
     if (text === "api user --jq .login") return ok("worker-bot\n");
-    // The stack merge's reads (contract 1.16): pull request 7 is in no stack and pull request 9 is in one, with the arm bot's refusal on it.
-    if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/pulls/7`)) return ok(JSON.stringify({ stack: null, merged: false, base: { ref: "main", repo: { default_branch: "main" } }, head: { sha: HEAD } }));
-    if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/pulls/9`)) return ok(JSON.stringify({ stack: { number: 12 }, merged: false, base: { ref: "main", repo: { default_branch: "main" } }, head: { sha: STACK_REFUSAL_HEAD } }));
-    if (args[0] === "api" && args[1] === "graphql" && args.includes("n=9")) return ok(JSON.stringify({ merged: false, autoMergeRequest: null, mergeQueueEntry: null }));
-    if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/issues/9/comments`)) return ok(`${JSON.stringify(`<!-- agent-org:stack-merge head=${STACK_REFUSAL_HEAD} -->\nGitHub refused the stack merge of #9: ${STACK_REFUSAL_REASON}`)}\n`);
+    const stack = stackCalls(args);
+    if (stack !== null) return stack;
     const branch = branchCalls(args);
     if (branch !== null) return branch;
-    if (args[0] === "run" && args[1] === "view") return args[2] === String(CI_RUN_ID) ? ok(JSON.stringify({ status: "in_progress", conclusion: "", url: `https://github.com/${REPOSITORY}/actions/runs/${CI_RUN_ID}`, name: "ci", jobs: [{ status: "completed" }, { status: "in_progress" }] })) : REFUSED;
+    const runView = runViewCalls(args);
+    if (runView !== null) return runView;
     const queued = queueCalls(args, labels);
     if (queued !== null) return queued;
-    if (args[0] === "search" && args[1] === "prs") return searchAnswer(args);
-    if (args[0] === "workflow" && args[1] === "run") return args.includes(REPOSITORY) ? ok("") : REFUSED;
-    if (args[0] === "api" && args[1] === "graphql") return snapshotAnswer(args);
-    if (args[0] === "pr" && args[1] === "view" && args.includes(PULL_MERGE_FIELDS)) return pullMergeAnswer(args[2]);
-    // A closed pull request's read (contract 1.20): the pull request (above), then the compare of its base with its head commit, one line per commit and file as the plugin's jq prints them.
-    if (args[0] === "pr" && args[1] === "view" && args[2] === CLOSED) return ok(JSON.stringify({ number: 13, state: "CLOSED", baseRefName: "main", headRefName: "admin/a11-229-x", headRefOid: CLOSED_HEAD }));
-    // An open pull request's work (contract 4.4): the same two reads, of pull request 7 and the compare of its base with its head.
-    if (args[0] === "pr" && args[1] === "view" && args[2] === PULL) return ok(JSON.stringify({ number: 7, state: "OPEN", baseRefName: "main", headRefName: "admin/x", headRefOid: HEAD }));
-    if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/compare/main...${HEAD}?per_page=100`)) return ok(["T 1", `C ${JSON.stringify({ sha: HEAD, subject: "feat: x" })}`, `F ${JSON.stringify("src/a.ts")}`, ""].join("\n"));
-    if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/compare/main...${CLOSED_HEAD}?per_page=100`)) {
-      return ok([`T ${CLOSED_COMMITS.length}`, ...CLOSED_COMMITS.map((commit) => `C ${JSON.stringify(commit)}`), `F ${JSON.stringify("src/check-report.ts")}`, ""].join("\n"));
-    }
-    if (text === `api -H Accept: application/vnd.github.object repos/${REPOSITORY}/contents/README.md`) return ok(JSON.stringify({ type: "file", name: "README.md", path: "README.md", sha: "1".repeat(40), size: 6, encoding: "base64", content: Buffer.from("# repo").toString("base64") }));
-    if (text === `api -H Accept: application/vnd.github.object repos/${REPOSITORY}/contents`) return ok(JSON.stringify([{ type: "file", name: "README.md", path: "README.md", size: 6, sha: "1".repeat(40) }, { type: "dir", name: "src", path: "src", size: 0, sha: "2".repeat(40) }]));
-    // A merged pull request's diff (contract 1.4): the REST read of the pull request, asked for a diff.
-    if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/pulls/8`)) return ok("diff --git a/docs/spike.md b/docs/spike.md\n--- a/docs/spike.md\n+++ b/docs/spike.md\n@@ -1 +1,3 @@\n+### Scripted replay\n+Cookie dialogs drop pages.\n");
-    if (args[0] === "pr" && args[1] === "list") return ok(JSON.stringify([{ number: 7, body: "" }]));
-    if (text === `api repos/${REPOSITORY}/actions/jobs/32/logs --allow-escape-sequences`) return ok(`2026-10-22T10:00:00Z ${CHECK_LOG}\n`);
-    if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/commits/${CLAIM_HEAD}/statuses?per_page=100`)) {
-      return ok(statuses.map((status) => [status.id, status.created_at, status.description].join("\t")).join("\n") + (statuses.length > 0 ? "\n" : ""));
-    }
-    if (args[0] === "api" && args.includes("POST") && args.includes(`repos/${REPOSITORY}/statuses/${CLAIM_HEAD}`)) {
-      recordStatus(args, statuses);
-      return ok("");
-    }
+    const query = queryCalls(args);
+    if (query !== null) return query;
+    const pullRead = pullReadCalls(args);
+    if (pullRead !== null) return pullRead;
+    const compare = compareCalls(args);
+    if (compare !== null) return compare;
+    const repoRead = repoReadCalls(args);
+    if (repoRead !== null) return repoRead;
+    const check = checkCalls(args, statuses);
+    if (check !== null) return check;
     return REFUSED;
   };
+}
+
+/**
+ * The stack merge's reads (contract 1.16), or null for any other: pull request 7 is in no stack and pull request 9 is in one, with the arm bot's refusal on it.
+ * @param args the gh call's arguments
+ */
+function stackCalls(args: readonly string[]): Answer | null {
+  const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
+  if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/pulls/7`)) return ok(JSON.stringify({ stack: null, merged: false, base: { ref: "main", repo: { default_branch: "main" } }, head: { sha: HEAD } }));
+  if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/pulls/9`)) return ok(JSON.stringify({ stack: { number: 12 }, merged: false, base: { ref: "main", repo: { default_branch: "main" } }, head: { sha: STACK_REFUSAL_HEAD } }));
+  if (args[0] === "api" && args[1] === "graphql" && args.includes("n=9")) return ok(JSON.stringify({ merged: false, autoMergeRequest: null, mergeQueueEntry: null }));
+  if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/issues/9/comments`)) return ok(`${JSON.stringify(`<!-- agent-org:stack-merge head=${STACK_REFUSAL_HEAD} -->\nGitHub refused the stack merge of #9: ${STACK_REFUSAL_REASON}`)}\n`);
+  return null;
+}
+
+/**
+ * The answer to `gh run view` (contract 1.17), or null for any other: the CI run GitHub holds halfway through, and a refusal for any other run.
+ * @param args the gh call's arguments
+ */
+function runViewCalls(args: readonly string[]): Answer | null {
+  const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
+  if (args[0] === "run" && args[1] === "view") return args[2] === String(CI_RUN_ID) ? ok(JSON.stringify({ status: "in_progress", conclusion: "", url: `https://github.com/${REPOSITORY}/actions/runs/${CI_RUN_ID}`, name: "ci", jobs: [{ status: "completed" }, { status: "in_progress" }] })) : REFUSED;
+  return null;
+}
+
+/**
+ * The gh calls of the suite's queries, or null for any other: the search of pull requests, the workflow dispatch, and the snapshot's query.
+ * @param args the gh call's arguments
+ */
+function queryCalls(args: readonly string[]): Answer | null {
+  const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
+  if (args[0] === "search" && args[1] === "prs") return searchAnswer(args);
+  if (args[0] === "workflow" && args[1] === "run") return args.includes(REPOSITORY) ? ok("") : REFUSED;
+  if (args[0] === "api" && args[1] === "graphql") return snapshotAnswer(args);
+  return null;
+}
+
+/**
+ * The reads of a pull request's own record, or null for any other: the merge fields' view, the closed pull request's (contract 1.20), and the open one's work (contract 4.4).
+ * @param args the gh call's arguments
+ */
+function pullReadCalls(args: readonly string[]): Answer | null {
+  const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
+  if (args[0] === "pr" && args[1] === "view" && args.includes(PULL_MERGE_FIELDS)) return pullMergeAnswer(args[2]);
+  if (args[0] === "pr" && args[1] === "view" && args[2] === CLOSED) return ok(JSON.stringify({ number: 13, state: "CLOSED", baseRefName: "main", headRefName: "admin/a11-229-x", headRefOid: CLOSED_HEAD }));
+  if (args[0] === "pr" && args[1] === "view" && args[2] === PULL) return ok(JSON.stringify({ number: 7, state: "OPEN", baseRefName: "main", headRefName: "admin/x", headRefOid: HEAD }));
+  return null;
+}
+
+/**
+ * The reads that compare a pull request's base with a head commit, one line per commit and file as the plugin's jq prints them, or null for any other (contracts 1.20 and 4.4).
+ * @param args the gh call's arguments
+ */
+function compareCalls(args: readonly string[]): Answer | null {
+  const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
+  if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/compare/main...${HEAD}?per_page=100`)) return ok(["T 1", `C ${JSON.stringify({ sha: HEAD, subject: "feat: x" })}`, `F ${JSON.stringify("src/a.ts")}`, ""].join("\n"));
+  if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/compare/main...${CLOSED_HEAD}?per_page=100`)) {
+    return ok([`T ${CLOSED_COMMITS.length}`, ...CLOSED_COMMITS.map((commit) => `C ${JSON.stringify(commit)}`), `F ${JSON.stringify("src/check-report.ts")}`, ""].join("\n"));
+  }
+  return null;
+}
+
+/**
+ * The reads of the repository's own files and list, or null for any other: the README's text and the tree's entries, the merged pull request's diff (contract 1.4, the REST read asked for a diff), and the open pull requests' list.
+ * @param args the gh call's arguments
+ */
+function repoReadCalls(args: readonly string[]): Answer | null {
+  const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
+  const text = args.join(" ");
+  if (text === `api -H Accept: application/vnd.github.object repos/${REPOSITORY}/contents/README.md`) return ok(JSON.stringify({ type: "file", name: "README.md", path: "README.md", sha: "1".repeat(40), size: 6, encoding: "base64", content: Buffer.from("# repo").toString("base64") }));
+  if (text === `api -H Accept: application/vnd.github.object repos/${REPOSITORY}/contents`) return ok(JSON.stringify([{ type: "file", name: "README.md", path: "README.md", size: 6, sha: "1".repeat(40) }, { type: "dir", name: "src", path: "src", size: 0, sha: "2".repeat(40) }]));
+  if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/pulls/8`)) return ok("diff --git a/docs/spike.md b/docs/spike.md\n--- a/docs/spike.md\n+++ b/docs/spike.md\n@@ -1 +1,3 @@\n+### Scripted replay\n+Cookie dialogs drop pages.\n");
+  if (args[0] === "pr" && args[1] === "list") return ok(JSON.stringify([{ number: 7, body: "" }]));
+  return null;
+}
+
+/**
+ * The reads and the one write of the checks on the claim head, or null for any other: the job's log, the statuses' list, and the POST that adds one.
+ * @param args the gh call's arguments
+ * @param statuses the statuses on the claim head, as GitHub keeps them
+ */
+function checkCalls(args: readonly string[], statuses: ClaimStatus[]): Answer | null {
+  const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
+  const text = args.join(" ");
+  if (text === `api repos/${REPOSITORY}/actions/jobs/32/logs --allow-escape-sequences`) return ok(`2026-10-22T10:00:00Z ${CHECK_LOG}\n`);
+  if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/commits/${CLAIM_HEAD}/statuses?per_page=100`)) {
+    return ok(statuses.map((status) => [status.id, status.created_at, status.description].join("\t")).join("\n") + (statuses.length > 0 ? "\n" : ""));
+  }
+  if (args[0] === "api" && args.includes("POST") && args.includes(`repos/${REPOSITORY}/statuses/${CLAIM_HEAD}`)) {
+    recordStatus(args, statuses);
+    return ok("");
+  }
+  return null;
 }
 
 /** The answer to a search of pull requests asked with `args`: the merged one the named ticket is in, for the repository, else a refusal. */
@@ -172,8 +248,17 @@ function recordStatus(args: readonly string[], statuses: ClaimStatus[]): void {
 
 /** The gh calls of the merge queue's failure read and the hold (contract 1.21), or null for any other: the `merge_group` run on the group's commit, its jobs, and the labels of pull request 7, which `labels` keeps. */
 function queueCalls(args: readonly string[], labels: string[]): Answer | null {
+  const runs = queueRunCalls(args);
+  if (runs !== null) return runs;
+  return holdLabelCalls(args, labels);
+}
+
+/**
+ * The gh calls of the merge queue's failing run read (contract 1.21), or null for any other: the `merge_group` runs on the group's commit, and the jobs of the queue's run.
+ * @param args the gh call's arguments
+ */
+function queueRunCalls(args: readonly string[]): Answer | null {
   const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
-  const labelPath = `repos/${REPOSITORY}/issues/7/labels`;
   if (args[0] === "api" && args.includes(`repos/${REPOSITORY}/actions/runs?event=merge_group&head_sha=${QUEUE_GROUP}&per_page=100`)) {
     return ok(JSON.stringify({ workflow_runs: [{ id: QUEUE_RUN_ID, html_url: `https://github.com/${REPOSITORY}/actions/runs/${QUEUE_RUN_ID}`, conclusion: "failure" }] }));
   }
@@ -184,6 +269,17 @@ function queueCalls(args: readonly string[], labels: string[]): Answer | null {
       { id: 57, name: "lint", conclusion: "success", steps: [] },
     ] }));
   }
+  return null;
+}
+
+/**
+ * The gh calls of the hold's labels on pull request 7 (contract 1.21), or null for any other: the label's making, its list, which `labels` keeps, the POST that puts the hold on, and the DELETE that takes it off.
+ * @param args the gh call's arguments
+ * @param labels the labels on pull request 7, as GitHub keeps them
+ */
+function holdLabelCalls(args: readonly string[], labels: string[]): Answer | null {
+  const ok = (stdout: string): Answer => ({ status: 0, stdout, stderr: "" });
+  const labelPath = `repos/${REPOSITORY}/issues/7/labels`;
   if (args[0] === "label" && args[1] === "create") return args.includes(REPOSITORY) ? ok("") : { status: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" };
   if (args[0] === "api" && args.includes(`${labelPath}?per_page=100`)) return ok(JSON.stringify(labels.map((name) => ({ name }))));
   if (args[0] === "api" && args.includes("POST") && args.includes(labelPath)) {

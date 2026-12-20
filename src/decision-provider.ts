@@ -175,21 +175,75 @@ export async function decide(use: DecisionUse, state: Readonly<Record<string, un
 
 async function decideAsked(use: DecisionUse, state: Readonly<Record<string, unknown>>, questions: Readonly<Record<string, Question>>, deps: DecisionDeps): Promise<Decision> {
   const { host, diagnostic = printDiagnostic, state: processLocal = processState, read = readFileSync, now = Date.now } = deps;
+  const early = earlyRefusal(use, questions, deps);
+  if (early !== null) return early;
+  const { switches, unusable } = switchesOf(deps, { diagnostic, state: processLocal, read });
+  if (switches[use] !== true) return unasked(use, questions, unusable ? "the use is switched off: the switches file could not be used" : "the use is switched off");
+  if (Buffer.byteLength(JSON.stringify(state)) > MAX_STATE_BYTES) return unasked(use, questions, "the state is too large to send");
+  const floors = floorsOf(deps.switchesPath, { diagnostic, state: processLocal, read });
+  const reply = await askProvider({ state, questions: Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, wire(q)])) }, deps);
+  const decision = "failed" in reply ? unasked(use, questions, reply.failed) : answered(use, questions, reply.answers, host.triage?.minConfidence ?? DEFAULT_TRIAGE_MIN_CONFIDENCE, floors);
+  // A key that cannot be read asked nobody, so there is nothing to log; every other outcome went out as a request.
+  writeIfAsked({ decision, state, deps, now, diagnostic, asked: !("failed" in reply) || reply.failed !== TRIAGE_UNAVAILABLE });
+  return decision;
+}
+
+/**
+ * The calibrated floors beside the switches file the caller named (both are in `.agent-org/`), so a
+ * caller that gives no switches path gets no calibrated floors.
+ *
+ * @param path the switches file the caller named, or undefined for none
+ * @param env the diagnostic, state and reader the floors file is read with
+ * @returns the calibrated floors, empty for no switches path
+ */
+function floorsOf(path: string | undefined, env: Env): Floors {
+  return path === undefined ? new Map<string, number>() : readFloors(join(dirname(path), FLOORS_NAME), env);
+}
+
+/**
+ * The decision's log line, when the provider was actually asked and a log path was given: a key that
+ * cannot be read asked nobody, so there is nothing to log; every other outcome went out as a request.
+ *
+ * @param seams the decision, the state it was made from and the caller's dependencies
+ * @param seams.decision the decision that was made
+ * @param seams.state the state the provider was asked about
+ * @param seams.deps the caller's dependencies, whose `logPath` the line goes to
+ * @param seams.now the clock the line is stamped with
+ * @param seams.diagnostic where a write failure is said
+ * @param seams.asked whether the provider was actually asked
+ */
+function writeIfAsked({ decision, state, deps, now, diagnostic, asked }: { decision: Decision; state: Readonly<Record<string, unknown>>; deps: DecisionDeps; now: () => number; diagnostic: (line: string) => void; asked: boolean; }): void {
+  if (asked && deps.logPath !== undefined) writeLine(deps.logPath, logged(decision, state, deps, now()), diagnostic);
+}
+
+/**
+ * The deterministic rule this use takes BEFORE the provider is asked: a use this tool does not know, no
+ * question asked, or no triage provider declared. `null` when the use is askable.
+ *
+ * @param use the routing being decided
+ * @param questions the questions asked of the provider
+ * @param deps the caller's dependencies, whose `host` names the triage provider
+ * @returns the deterministic rule's decision, or `null` when the provider may be asked
+ */
+function earlyRefusal(use: DecisionUse, questions: Readonly<Record<string, Question>>, deps: DecisionDeps): Decision | null {
   if (!DECISION_USES.includes(use)) return unasked(use, questions, "the use is not one this tool knows");
   if (Object.keys(questions).length === 0) return unasked(use, questions, "no question was asked");
-  if (host.triage?.provider !== "jev") return unasked(use, questions, "no triage provider is declared");
-  const file = deps.switches !== undefined || deps.switchesPath === undefined ? undefined : readSwitchesChecked(deps.switchesPath, { diagnostic, state: processLocal, read });
-  const switches = deps.switches ?? file?.switches ?? {};
-  if (switches[use] !== true) return unasked(use, questions, file?.unusable ? "the use is switched off: the switches file could not be used" : "the use is switched off");
-  if (Buffer.byteLength(JSON.stringify(state)) > MAX_STATE_BYTES) return unasked(use, questions, "the state is too large to send");
-  // The floors sit beside the switches file the caller named (both are in `.agent-org/`), so a caller that gives no switches path gets no calibrated floors.
-  const floors = deps.switchesPath === undefined ? new Map<string, number>() : readFloors(join(dirname(deps.switchesPath), FLOORS_NAME), { diagnostic, state: processLocal, read });
-  const reply = await askProvider({ state, questions: Object.fromEntries(Object.entries(questions).map(([name, q]) => [name, wire(q)])) }, deps);
-  const decision = "failed" in reply ? unasked(use, questions, reply.failed) : answered(use, questions, reply.answers, host.triage.minConfidence ?? DEFAULT_TRIAGE_MIN_CONFIDENCE, floors);
-  // A key that cannot be read asked nobody, so there is nothing to log; every other outcome went out as a request.
-  const wasAsked = !("failed" in reply) || reply.failed !== TRIAGE_UNAVAILABLE;
-  if (wasAsked && deps.logPath !== undefined) writeLine(deps.logPath, logged(decision, state, deps, now()), diagnostic);
-  return decision;
+  if (deps.host.triage?.provider !== "jev") return unasked(use, questions, "no triage provider is declared");
+  return null;
+}
+
+/**
+ * The switches this use is switched by: the ones the caller gave, else the ones in the switches file the
+ * caller named (read here, and only here), else none. `unusable` says the file was there and could not be
+ * used, which the switched-off reason names.
+ *
+ * @param deps the caller's dependencies, whose `switches` and `switchesPath` these are
+ * @param env the diagnostic, state and reader the switches file is read with
+ * @returns the switches and whether their file could not be used
+ */
+function switchesOf(deps: DecisionDeps, env: Env): { switches: Switches; unusable: boolean; } {
+  const file = deps.switches !== undefined || deps.switchesPath === undefined ? undefined : readSwitchesChecked(deps.switchesPath, env);
+  return { switches: deps.switches ?? file?.switches ?? {}, unusable: file?.unusable ?? false };
 }
 
 function answered(use: DecisionUse, questions: Readonly<Record<string, Question>>, raw: Record<string, unknown>, floorDefault: number, floors: Floors): Decision {
@@ -317,17 +371,47 @@ export function decisionsIn(lines: readonly unknown[]): LoggedDecision[] {
     const id = typeof line.id === "string" ? line.id : undefined;
     const key = `${line.use}\u0000${id ?? ""}`;
     if (isRecord(line.answers)) {
-      const request: LoggedDecision = { use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: true, outcome: OUTCOME_ASKED };
-      decisions.push(request);
-      if (id !== undefined) open.set(key, [...(open.get(key) ?? []), request]);
+      openRequestLine({ decisions, open, line, id, key });
       continue;
     }
-    const outcome = typeof line.outcome === "string" ? line.outcome : undefined;
-    if (outcome === undefined) continue;
-    const reason = typeof line.reason === "string" ? { reason: line.reason } : {};
-    const request = id === undefined ? undefined : open.get(key)?.shift();
-    if (request !== undefined) Object.assign(request, { outcome, ...reason });
-    else decisions.push({ use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: false, outcome, ...reason });
+    closeOutcomeLine({ decisions, open, line, id, key });
   }
   return decisions;
+}
+
+/**
+ * A REQUEST line opens an entry: it goes to `decisions`, and when it names an `id` it also goes on `open`'s
+ * list for its key, for the outcome line of the same `use` and `id` that closes it.
+ *
+ * @param seams the log being read and the line being read
+ * @param seams.decisions the entries collected so far, in file order
+ * @param seams.open the entries still open, by `use` and `id`
+ * @param seams.line the request line, already known to be a line and to carry `answers`
+ * @param seams.id the line's `id`, when it names one
+ * @param seams.key the line's pairing key, `use` and `id`
+ */
+function openRequestLine({ decisions, open, line, id, key }: { decisions: LoggedDecision[]; open: Map<string, LoggedDecision[]>; line: Record<string, unknown> & { use: string; at: number; }; id: string | undefined; key: string; }): void {
+  const request: LoggedDecision = { use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: true, outcome: OUTCOME_ASKED };
+  decisions.push(request);
+  if (id !== undefined) open.set(key, [...(open.get(key) ?? []), request]);
+}
+
+/**
+ * An OUTCOME line closes the open request of its `use` and `id` when one is open, and is an entry of its
+ * own when none is. A line with no `outcome` is not a routing and is skipped.
+ *
+ * @param seams the log being read and the line being read
+ * @param seams.decisions the entries collected so far, in file order
+ * @param seams.open the entries still open, by `use` and `id`
+ * @param seams.line the outcome line, already known to be a line and to carry no `answers`
+ * @param seams.id the line's `id`, when it names one
+ * @param seams.key the line's pairing key, `use` and `id`
+ */
+function closeOutcomeLine({ decisions, open, line, id, key }: { decisions: LoggedDecision[]; open: Map<string, LoggedDecision[]>; line: Record<string, unknown> & { use: string; at: number; }; id: string | undefined; key: string; }): void {
+  const outcome = typeof line.outcome === "string" ? line.outcome : undefined;
+  if (outcome === undefined) return;
+  const reason = typeof line.reason === "string" ? { reason: line.reason } : {};
+  const request = id === undefined ? undefined : open.get(key)?.shift();
+  if (request !== undefined) Object.assign(request, { outcome, ...reason });
+  else decisions.push({ use: line.use, ...(id === undefined ? {} : { id }), at: line.at, asked: false, outcome, ...reason });
 }

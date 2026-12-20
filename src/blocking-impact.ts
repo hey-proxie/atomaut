@@ -400,20 +400,23 @@ export function holdingsOf(blocked: Shelved[], resolve: (ref: Ref) => Held | nul
   const holdings = new Map<string, Holding>();
   let unattributed = 0;
   for (const shelving of blocked) {
-    const { number } = shelving;
     const ref = refOfShelving(shelving);
     const held = ref === null ? null : resolve(ref);
-    if (held === null) { if (ref !== null && !named.has(rowKey(number, shelving.repo))) unattributed += 1; continue; }
-    const prior = holdings.get(held.holder);
-    const heldIn = prior === undefined || prior.heldIn === held.repo ? held.repo : null;
-    const heldRows = prior?.heldRows ?? [];
-    holdings.set(held.holder, {
-      rows: [...(prior?.rows ?? []), number].sort((a, b) => a - b),
-      heldRows: held.row === null || heldRows.includes(held.row) ? heldRows : [...heldRows, held.row].sort((a, b) => a - b),
-      ...(heldIn === undefined ? {} : { heldIn }),
-    });
+    if (held === null) { if (ref !== null && !named.has(rowKey(shelving.number, shelving.repo))) unattributed += 1; continue; }
+    holdings.set(held.holder, holdingAfter(holdings.get(held.holder), shelving.number, held));
   }
   return { holdings, unattributed };
+}
+
+/** The holding `held`'s holder ends with after `number` is shelved onto `prior`: the holder's rows so far plus `number`, its held row once, and `heldIn` where the prior holding named no other repo. */
+function holdingAfter(prior: Holding | undefined, number: number, held: Held): Holding {
+  const heldIn = prior === undefined || prior.heldIn === held.repo ? held.repo : null;
+  const heldRows = prior?.heldRows ?? [];
+  return {
+    rows: [...(prior?.rows ?? []), number].sort((a, b) => a - b),
+    heldRows: held.row === null || heldRows.includes(held.row) ? heldRows : [...heldRows, held.row].sort((a, b) => a - b),
+    ...(heldIn === undefined ? {} : { heldIn }),
+  };
 }
 
 /**

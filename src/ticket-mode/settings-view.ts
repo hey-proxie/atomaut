@@ -180,24 +180,124 @@ function rowsOf(entry: SchemaEntry, input: ViewInput): Unplaced[] {
   for (const key of concreteKeys(entry.key, root)) {
     const path = key.split(".");
     const value = valueAt(root, path);
-    const parentKey = path.slice(0, -1).join(".");
-    const parent = input.entries.find((candidate) => candidate.file === entry.file && candidate.key === parentKey);
-    const parentAbsent = parent !== undefined && parent.absent === "unset" && valueAt(root, path.slice(0, -1)) === undefined;
     const set = value !== undefined;
     // A provider whose block is missing but whose old key is set is in force from the file, through that old key.
     const aliased = !set && setByAliases(entry, input);
     // A child of an absent parent that has no value of its own is not set, whatever the entry's own default says.
-    const state = set ? stateWhenSet(entry, value) : (aliased ? "enabled" : (parentAbsent ? "not set" : stateWhenAbsent(entry)));
-    const source = set || aliased ? fileOf(entry) : "built-in default";
-    const roleRow = /^(?:tickets\.providers\.codeHost|github)\.identity\.[^.]+$/.test(key);
-    const shown = set ? (roleRow ? roleValue(root, path) : showValue({ key, value }, entry, input.exists)) : (aliased ? ALIASED_VALUE : absentValue(entry, state));
+    const parentAbsent = parentAbsentOf({ entry, input, root, path });
+    const state = stateOf({ entry, value, set, aliased, parentAbsent });
+    const source = sourceOf({ entry, set, aliased });
+    const shown = shownOf({ entry, input, key, root, path, value, set, aliased, state });
     // An old key whose new key only a plugin the host does not name declares is not read (A11-447: Linear's `tickets.linearKey` on a GitHub Issues host), and doctor --fix has nothing to move it to.
-    const read = set && !(entry.aliasOf !== undefined && (input.otherPlugins?.has(entry.aliasOf) ?? false));
+    const read = readOf({ entry, input, set });
     rows.push({ key, file: entry.file, group: entry.group, value: shown, state, source, explanation: entry.explanation, breaks: entry.breaks, depth: path.length - 1, secret: entry.secret !== undefined,
-      ...editOf(entry), raw: set ? rawOf(value) : null, alias: read ? aliasText(entry, key) : null, inUse: read || (entry.aliasOf === undefined && !(input.otherPlugins?.has(entry.key) ?? false) && inUseOf(entry, key, root)), nest: nestOf(key) });
+      ...editOf(entry), raw: set ? rawOf(value) : null, alias: read ? aliasText(entry, key) : null, inUse: inUseOfRow({ entry, input, key, root, read }), nest: nestOf(key) });
     if (Array.isArray(value)) rows.push(...elementRows({ parent: entry, key, items: value, state }, input));
   }
   return rows;
+}
+
+/**
+ * Whether the entry's parent block is absent with no value of its own, so a child of it is not set
+ * whatever the entry's own default says.
+ *
+ * @param seams the entry, the page's input and the key's path in its file
+ * @param seams.entry the schema entry whose row is made
+ * @param seams.input the page's input, whose entries name the parents
+ * @param seams.root the object a key is read from in its file
+ * @param seams.path the key's segments in its file
+ * @returns whether the parent is absent and holds no value
+ */
+function parentAbsentOf({ entry, input, root, path }: { entry: SchemaEntry; input: ViewInput; root: Readonly<Record<string, unknown>>; path: string[]; }): boolean {
+  const parentKey = path.slice(0, -1).join(".");
+  const parent = input.entries.find((candidate) => candidate.file === entry.file && candidate.key === parentKey);
+  return parent !== undefined && parent.absent === "unset" && valueAt(root, path.slice(0, -1)) === undefined;
+}
+
+/**
+ * The state a key's row shows: from its value when the file holds it, else `enabled` for a key in force
+ * through an old one, else `not set` for a child of an absent parent, else the schema's word for absent.
+ *
+ * @param seams the entry, its value and the readings that decide the state
+ * @param seams.entry the schema entry whose row is made
+ * @param seams.value the value the file holds, when it holds one
+ * @param seams.set whether the file holds the key
+ * @param seams.aliased whether the key is in force through an old one
+ * @param seams.parentAbsent whether the key's parent block is absent
+ * @returns the state
+ */
+function stateOf({ entry, value, set, aliased, parentAbsent }: { entry: SchemaEntry; value: unknown; set: boolean; aliased: boolean; parentAbsent: boolean; }): State {
+  if (set) return stateWhenSet(entry, value);
+  if (aliased) return "enabled";
+  if (parentAbsent) return "not set";
+  return stateWhenAbsent(entry);
+}
+
+/**
+ * The source a key's row shows: the file the entry lives in for a key the file holds or holds through an
+ * old one, else the built-in default.
+ *
+ * @param seams the entry and the readings that decide the source
+ * @param seams.entry the schema entry whose row is made
+ * @param seams.set whether the file holds the key
+ * @param seams.aliased whether the key is in force through an old one
+ * @returns the source
+ */
+function sourceOf({ entry, set, aliased }: { entry: SchemaEntry; set: boolean; aliased: boolean; }): Source {
+  return set || aliased ? fileOf(entry) : "built-in default";
+}
+
+/**
+ * What a key's row shows as its value: the role's value for a role row, else the entry's value when the
+ * file holds it, else the alias or the absence.
+ *
+ * @param seams the entry, the input, the key and its readings
+ * @param seams.entry the schema entry whose row is made
+ * @param seams.input the page's input, whose `exists` a secret path is asked of
+ * @param seams.key the key the row is for
+ * @param seams.root the object a key is read from in its file
+ * @param seams.path the key's segments in its file
+ * @param seams.value the value the file holds, when it holds one
+ * @param seams.set whether the file holds the key
+ * @param seams.aliased whether the key is in force through an old one
+ * @param seams.state the state the row shows
+ * @returns the value the row shows
+ */
+function shownOf({ entry, input, key, root, path, value, set, aliased, state }: { entry: SchemaEntry; input: ViewInput; key: string; root: Readonly<Record<string, unknown>>; path: string[]; value: unknown; set: boolean; aliased: boolean; state: State; }): string {
+  if (!set) return aliased ? ALIASED_VALUE : absentValue(entry, state);
+  const roleRow = /^(?:tickets\.providers\.codeHost|github)\.identity\.[^.]+$/.test(key);
+  return roleRow ? roleValue(root, path) : showValue({ key, value }, entry, input.exists);
+}
+
+/**
+ * Whether an old key is read: it is set, and its new key is not declared only by a plugin the host does
+ * not name (A11-447: Linear's `tickets.linearKey` on a GitHub Issues host), and doctor --fix has nothing
+ * to move it to.
+ *
+ * @param seams the entry, the input and whether the old key is set
+ * @param seams.entry the schema entry whose row is made
+ * @param seams.input the page's input, whose `otherPlugins` name the plugins the host declares
+ * @param seams.set whether the file holds the key
+ * @returns whether the key is read
+ */
+function readOf({ entry, input, set }: { entry: SchemaEntry; input: ViewInput; set: boolean; }): boolean {
+  return set && !(entry.aliasOf !== undefined && (input.otherPlugins?.has(entry.aliasOf) ?? false));
+}
+
+/**
+ * Whether a key matters now in its row: a read key does, and so does a key no alias replaces and the host
+ * names, or one `inUseOf` says matters.
+ *
+ * @param seams the entry, the input, the key and whether it is read
+ * @param seams.entry the schema entry whose row is made
+ * @param seams.input the page's input, whose `otherPlugins` name the plugins the host declares
+ * @param seams.key the key the row is for
+ * @param seams.root the object a key is read from in its file
+ * @param seams.read whether the key is read
+ * @returns whether the key matters now
+ */
+function inUseOfRow({ entry, input, key, root, read }: { entry: SchemaEntry; input: ViewInput; key: string; root: Readonly<Record<string, unknown>>; read: boolean; }): boolean {
+  return read || (entry.aliasOf === undefined && !(input.otherPlugins?.has(entry.key) ?? false) && inUseOf(entry, key, root));
 }
 
 /** The text an old key shows in place of its value: its new key, with the names its `<name>` segments carry in this key, and the command that moves it. */
@@ -220,12 +320,38 @@ function nestOf(key: string): string | null {
 /** What a value says, in words. A secret path is shown as its path and whether the file is there, never what it holds. */
 function showValue(shown: Readonly<{ key: string; value: unknown }>, entry: SchemaEntry, exists: (path: string) => boolean): string {
   const { key, value } = shown;
+  const secret = secretWord({ key, value, entry, exists });
+  return secret ?? plainWord(value);
+}
+
+/**
+ * What a secret value says: its path and whether the file is there for a `path` secret, the service's name
+ * for a `keychain` one, and for Linear's key which of the two it names. `null` for a value no secret reads.
+ *
+ * @param seams the value, its entry and the reader of secret paths
+ * @param seams.key the key the value sits at
+ * @param seams.value the value the file holds
+ * @param seams.entry the schema entry whose row is shown
+ * @param seams.exists whether a secret path's file is there
+ * @returns the secret's word, or `null`
+ */
+function secretWord({ key, value, entry, exists }: { key: string; value: unknown; entry: SchemaEntry; exists: (path: string) => boolean; }): string | null {
   if (entry.secret === "path" && typeof value === "string") return `${value} (the file ${exists(value) ? "exists" : "is missing"})`;
   if (entry.secret === "keychain" && typeof value === "string") return `the Keychain service ${value}; this page does not read the key`;
   if (key === "tickets.linearKey" && isObject(value)) return "keychain" in value ? "a Keychain service, named below" : "a file, named below";
+  return null;
+}
+
+/**
+ * What a value that is no secret says, in words. An object's own values are its entries' rows, so it names
+ * only the keys it holds.
+ *
+ * @param value the value the file holds
+ * @returns the value in words
+ */
+function plainWord(value: unknown): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value)) return value.length === 0 ? "none" : plural(value.length, "item");
-  // An object's own values are its entries' rows, so it names only the keys it holds.
   return isObject(value) ? Object.keys(value).join(", ") || "none" : "not set";
 }
 

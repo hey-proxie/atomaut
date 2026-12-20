@@ -468,26 +468,41 @@ export function rowOrders(unclaimed: any[], replacing: Map<number, { branch: str
       // THE ROW IS THE DISCRIMINATOR NOW, not the queue depth. Keyed on the count, every claim rewrote
       // every remaining order's key and re-woke someone for rows already being offered.
       discriminator: subjectRef(row.repoKey, row.number),
-      prompt: `${emergency ? EMERGENCY_ROW_BANNER : chairman ? CHAIRMAN_ROW_BANNER : ""}Ready row ${subjectMention(row)} is unclaimed${row.title ? `: ${row.title}` : ""}. ${branches === undefined ? claimSentence(row) : replacementSentence(row, branches)}\n`
-        // BOTH FLAGS OR NEITHER, and the primary refuses the work entirely: `row-claim` creates the
-        // worktree from `--branch` AND `--worktree` together and refuses when given only one, and the
-        // tooling will not run from the primary checkout at all. The first engineer woken by this
-        // system (2026-09-17) stopped and asked a human for both facts, because the order named
-        // neither -- so they are named here rather than left to a role brief the session may not have
-        // read yet. `../wt-<n>` is the sibling convention every live worktree on the host follows.
-        // THE LAUNCH DIRECTORY IS NAMED, AND IT IS NOT THE PRIMARY (#2237) -- BUT NAMED AT DELIVERY, NOT HERE (#2405).
-        // This sentence named `/home/agent/repos/role-<you>` for nine days after `launchGate` (#1352) began
-        // refusing the primary, and `role-<you>` did not exist for six of the eight engineer addresses; the
-        // fallback it offered instead (whichever linked worktree `git worktree list` named) let an engineer BORROW one a peer was working in.
-        // The gate cannot know who takes a pool order, and so cannot know whether that address has a
-        // worktree, so `wake.ts` fills `LAUNCH_PLACEHOLDER` in when it knows the recipient (`addressed`).
-        + `The claim creates that worktree for you. ${LAUNCH_PLACEHOLDER}\n`
-        + "If the claim is refused because someone took it first, that is an answer: stop and say so.",
+      prompt: rowPrompt({ row, emergency, chairman, branches }),
       causeKey: `${owner ?? "engineers"}/ready-row-unclaimed/${subjectRef(row.repoKey, row.number)}`,
     });
   }
 
   return orders;
+}
+
+/**
+ * The order's prompt for one unclaimed row: the banner an emergency or chairman row carries, the row's title, and the claim sentence for it -- the plain claim, or the replacement's. PURE.
+ * @param prompt what the prompt is built from
+ * @param prompt.row the row on offer
+ * @param prompt.emergency whether the row is an emergency row
+ * @param prompt.chairman whether the row is the chairman's
+ * @param prompt.branches the branches a replacement names, when `replacing` holds any
+ */
+function rowPrompt({ row, emergency, chairman, branches }: { row: any; emergency: boolean; chairman: boolean; branches: { branch: string; head: string; prs: number[]; }[] | undefined; }): string {
+  const banner = emergency ? EMERGENCY_ROW_BANNER : chairman ? CHAIRMAN_ROW_BANNER : "";
+  const title = row.title ? `: ${row.title}` : "";
+  const claim = branches === undefined ? claimSentence(row) : replacementSentence(row, branches);
+  return `${banner}Ready row ${subjectMention(row)} is unclaimed${title}. ${claim}\n`
+    // BOTH FLAGS OR NEITHER, and the primary refuses the work entirely: `row-claim` creates the
+    // worktree from `--branch` AND `--worktree` together and refuses when given only one, and the
+    // tooling will not run from the primary checkout at all. The first engineer woken by this
+    // system (2026-09-17) stopped and asked a human for both facts, because the order named
+    // neither -- so they are named here rather than left to a role brief the session may not have
+    // read yet. `../wt-<n>` is the sibling convention every live worktree on the host follows.
+    // THE LAUNCH DIRECTORY IS NAMED, AND IT IS NOT THE PRIMARY (#2237) -- BUT NAMED AT DELIVERY, NOT HERE (#2405).
+    // This sentence named `/home/agent/repos/role-<you>` for nine days after `launchGate` (#1352) began
+    // refusing the primary, and `role-<you>` did not exist for six of the eight engineer addresses; the
+    // fallback it offered instead (whichever linked worktree `git worktree list` named) let an engineer BORROW one a peer was working in.
+    // The gate cannot know who takes a pool order, and so cannot know whether that address has a
+    // worktree, so `wake.ts` fills `LAUNCH_PLACEHOLDER` in when it knows the recipient (`addressed`).
+    + `The claim creates that worktree for you. ${LAUNCH_PLACEHOLDER}\n`
+    + "If the claim is refused because someone took it first, that is an answer: stop and say so.";
 }
 
 /**

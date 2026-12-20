@@ -24,25 +24,69 @@ export function judgeWaits(readings: readonly Reading[]): Verdict {
 export function lineOf(reading: Reading): string {
   const subject = subjectOf(reading.wait);
   if (reading.status === "unreadable") return `${subject}: the board could not read it (${reading.why})`;
-  if ("job" in reading) {
-    const { job } = reading;
-    if (reading.status === "finished") return `${subject} is done${job.results === null ? "" : `; its results are at ${job.results} (fleet job fetch ${reading.wait.id} --to <dir> copies them)`}`;
-    if (reading.status === "failed") return `${subject} ${job.state === "cancelled" ? "was cancelled" : "failed"}: ${job.reason}`;
-    return `${subject} is ${job.state}${job.progress === null ? "" : `, ${job.progress.done} of ${job.progress.total} pages`}`;
-  }
-  if ("run" in reading) {
-    const { run } = reading;
-    if (run.status === "completed") return `${subject} (${run.name}) concluded ${run.conclusion}: ${run.url}`;
-    return `${subject} (${run.name}) is ${run.status === "queued" ? "queued" : "running"}${run.jobs === null ? "" : `, ${run.jobs.done} of ${run.jobs.total} jobs done`}: ${run.url}`;
-  }
-  if ("pull" in reading) {
-    const { pull } = reading;
-    if (pull.state === "MERGED") return `${subject} was merged`;
-    if (pull.state === "CLOSED") return `${subject} was closed without merging`;
-    if (pull.review !== null) return `${subject} has ${pull.review === "APPROVED" ? "an approving review" : "a review asking for changes"} on its current head`;
-    return `${subject} is still open${reading.wait.until === "reviewed" ? " and has no review on its current head" : ""}`;
-  }
-  if ("result" in reading) return reading.result === null ? `${subject} has not answered yet` : `the person's session answered "${askCut(reading.wait.ask)}": ${oneLine(reading.result)}`;
+  if ("job" in reading) return jobLine(subject, reading);
+  if ("run" in reading) return runLine(subject, reading);
+  if ("pull" in reading) return pullLine(subject, reading);
+  if ("result" in reading) return resultLine(subject, reading);
+  return stateLine(subject, reading);
+}
+
+/**
+ * What a fleet job reading says: done with its results location, failed with its reason, or the state it is in with its pages. PURE.
+ * @param subject the wait's subject, as the sentence opens with it
+ * @param reading the job reading
+ * @returns the sentence
+ */
+function jobLine(subject: string, reading: Extract<Reading, { job: unknown }>): string {
+  const { job } = reading;
+  if (reading.status === "finished") return `${subject} is done${job.results === null ? "" : `; its results are at ${job.results} (fleet job fetch ${reading.wait.id} --to <dir> copies them)`}`;
+  if (reading.status === "failed") return `${subject} ${job.state === "cancelled" ? "was cancelled" : "failed"}: ${job.reason}`;
+  return `${subject} is ${job.state}${job.progress === null ? "" : `, ${job.progress.done} of ${job.progress.total} pages`}`;
+}
+
+/**
+ * What a CI run reading says: concluded with its conclusion, or the state it is in with its jobs done. PURE.
+ * @param subject the wait's subject, as the sentence opens with it
+ * @param reading the run reading
+ * @returns the sentence
+ */
+function runLine(subject: string, reading: Extract<Reading, { run: unknown }>): string {
+  const { run } = reading;
+  if (run.status === "completed") return `${subject} (${run.name}) concluded ${run.conclusion}: ${run.url}`;
+  return `${subject} (${run.name}) is ${run.status === "queued" ? "queued" : "running"}${run.jobs === null ? "" : `, ${run.jobs.done} of ${run.jobs.total} jobs done`}: ${run.url}`;
+}
+
+/**
+ * What a pull request reading says: merged, closed without merging, reviewed on its current head, or still open. PURE.
+ * @param subject the wait's subject, as the sentence opens with it
+ * @param reading the pull request reading
+ * @returns the sentence
+ */
+function pullLine(subject: string, reading: Extract<Reading, { pull: unknown }>): string {
+  const { pull } = reading;
+  if (pull.state === "MERGED") return `${subject} was merged`;
+  if (pull.state === "CLOSED") return `${subject} was closed without merging`;
+  if (pull.review !== null) return `${subject} has ${pull.review === "APPROVED" ? "an approving review" : "a review asking for changes"} on its current head`;
+  return `${subject} is still open${reading.wait.until === "reviewed" ? " and has no review on its current head" : ""}`;
+}
+
+/**
+ * What a session's answer reading says: not answered yet, or what the person's session answered. PURE.
+ * @param subject the wait's subject, as the sentence opens with it
+ * @param reading the answer reading
+ * @returns the sentence
+ */
+function resultLine(subject: string, reading: Extract<Reading, { result: unknown }>): string {
+  return reading.result === null ? `${subject} has not answered yet` : `the person's session answered "${askCut(reading.wait.ask)}": ${oneLine(reading.result)}`;
+}
+
+/**
+ * What a ticket's state reading says: done, failed with its state's word, or not done with the state named. PURE.
+ * @param subject the wait's subject, as the sentence opens with it
+ * @param reading the state reading
+ * @returns the sentence
+ */
+function stateLine(subject: string, reading: Extract<Reading, { stateType: string }>): string {
   return `${subject} is ${reading.status === "finished" ? "done" : reading.status === "failed" ? failedWord(reading.stateType) : `not done (${reading.stateType})`}`;
 }
 

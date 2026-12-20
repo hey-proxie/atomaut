@@ -185,39 +185,77 @@ export function readTrackerLanes(run: (args: string[], repo?: string) => string 
  * THREE ANSWERS, NEVER TWO: `null` is NOT ASKED (herdr listed no instance), `{ rows: null }` is ASKED OR NEEDED AND UNREAD (the call was refused, or herdr could not
  * be read, so whether an instance exists is unknown), and `{ rows }` is the closed rows read. The listing rides along because the interrupt is decided from it.
  * @param agents herdr's own listing, or `null` when herdr could not be asked
+ * @param run how a `gh` call is run
+ * @param log where a label that names an undeclared tracker, or a read that was NOT read, is said
  */
 export function closedClaimsWhenWorkerListed(agents: { label: string; status: string; }[] | null, run: (args: string[], repo?: string) => string = defaultRun,
   log: (line: string) => void = (line) => process.stderr.write(line)): { rows: KeyedClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; } | null {
   if (agents === null) return { rows: null, agents };
-  // agent-org#757: ONE READ PER TRACKER a listed instance is of. `familyMember` names a keyed label's row and tracker (`worker-agent-org-730` is row 730 of `agent-org`), where
-  // `familyNumber` is `null` for it BY DESIGN (730 alone would name the home tracker's row 730) and so asked about no row at all.
-  const asked = new Map<string, number[]>();
-  for (const { label } of agents) {
-    const member = familyMember(label);
-    if (member !== null) {
-      asked.set(member.key, [...(asked.get(member.key) ?? []), member.number]);
-      continue;
-    }
-    const undeclared = undeclaredFamilyKey(label);
-    if (undeclared !== null) log(`closed-claim: ${label} names tracker \`${undeclared}\`, which the project does not declare -- its row was NOT read (nothing says whose row it holds).\n`);
-  }
+  const asked = askedTrackersOf(agents, log);
   if (asked.size === 0) return null;
   const rows: KeyedClosedClaimedRow[] = [];
   let answered = 0;
   for (const [key, numbers] of asked) {
-    const tracker = key === "" ? undefined : homeProjectDeclaration().tracker.find((t) => t.key === key);
-    const read = tracker === undefined && key !== "" ? null : readClosedClaimedRows(numbers, run, tracker, log);
-    if (read === null) {
-      // #948: a refused read printed its own `closed-claim: the read of <repo> was refused:` line, and this one names the same repository so the pair reads together
-      const named = key === "" ? repoNow() : tracker?.repo;
-      if (asked.size > 1) log(`closed-claim: the closed rows of ${key === "" ? "the home tracker" : `tracker \`${key}\``} were NOT read this tick (UNREAD, which is not "no closed claim"${named === undefined ? "" : `; the cause is the \`closed-claim: the read of ${named}\` line`}).\n`);
-      continue;
-    }
+    const read = closedRowsOf({ key, numbers, many: asked.size > 1, run, log });
+    if (read === null) continue;
     answered++;
     rows.push(...read);
   }
   // `null` ONLY WHEN EVERY READ WAS REFUSED: one tracker's refusal must not hold another's closed rows, and is said above.
   return { rows: answered === 0 ? null : rows, agents };
+}
+
+/**
+ * agent-org#757: ONE READ PER TRACKER a listed instance is of. `familyMember` names a keyed label's row and tracker (`worker-agent-org-730` is row 730 of `agent-org`), where
+ * `familyNumber` is `null` for it BY DESIGN (730 alone would name the home tracker's row 730) and so asked about no row at all.
+ *
+ * @param agents herdr's listing of the instances
+ * @param log where a label that names an undeclared tracker is said
+ * @returns the rows each asked tracker holds, by tracker key
+ */
+function askedTrackersOf(agents: readonly { label: string; status: string; }[], log: (line: string) => void): Map<string, number[]> {
+  const asked = new Map<string, number[]>();
+  for (const { label } of agents) {
+    const member = familyMember(label);
+    if (member === null) { sayUndeclaredFamily(label, log); continue; }
+    asked.set(member.key, [...(asked.get(member.key) ?? []), member.number]);
+  }
+  return asked;
+}
+
+/**
+ * The line a label that names a tracker the project does not declare is said with: its row was NOT read,
+ * because nothing says whose row it holds.
+ *
+ * @param label the listed instance's label
+ * @param log where the line is said
+ */
+function sayUndeclaredFamily(label: string, log: (line: string) => void): void {
+  const undeclared = undeclaredFamilyKey(label);
+  if (undeclared !== null) log(`closed-claim: ${label} names tracker \`${undeclared}\`, which the project does not declare -- its row was NOT read (nothing says whose row it holds).\n`);
+}
+
+/**
+ * The closed rows one asked tracker holds, or `null` when the read was refused, which is said here when more than one tracker was asked.
+ * #948: a refused read printed its own `closed-claim: the read of <repo> was refused:` line, and this one names the same repository so the pair reads together.
+ *
+ * @param seams the tracker being read and the readings around it
+ * @param seams.key the tracker key, `""` for the home tracker
+ * @param seams.numbers the row numbers of the tracker's labelled instances
+ * @param seams.many whether more than one tracker was asked, and so the UNREAD line is said
+ * @param seams.run how a `gh` call is run
+ * @param seams.log where the UNREAD line is said
+ * @returns the rows read, or `null` when the read was refused
+ */
+function closedRowsOf({ key, numbers, many, run, log }: { key: string; numbers: number[]; many: boolean; run: (args: string[], repo?: string) => string; log: (line: string) => void; }): KeyedClosedClaimedRow[] | null {
+  const tracker = key === "" ? undefined : homeProjectDeclaration().tracker.find((t) => t.key === key);
+  const read = tracker === undefined && key !== "" ? null : readClosedClaimedRows(numbers, run, tracker, log);
+  if (read === null) {
+    const named = key === "" ? repoNow() : tracker?.repo;
+    if (many) log(`closed-claim: the closed rows of ${key === "" ? "the home tracker" : `tracker \`${key}\``} were NOT read this tick (UNREAD, which is not "no closed claim"${named === undefined ? "" : `; the cause is the \`closed-claim: the read of ${named}\` line`}).\n`);
+    return null;
+  }
+  return read;
 }
 
 /** #4524: `main`'s one call for the hierarchy -- the verified chairman rows (a read per labelled row, none when no row is) and the project's declared ranking. @param {any[]} rows @param {any[]} openRows #4800: the claimed rows are read too */
@@ -483,27 +521,85 @@ export function settleOffBoardRows(facts: BoardFacts[] | null, { openRows, portF
     const row = absent.has(fact.number) ? rows.get(fact.number) : undefined;
     const named = row === undefined ? null : statusNamedBy(row);
     if (row === undefined || named === null) { left.push(fact); continue; }
-    const ref = { tracker: TRACKER, scope, id: fact.number };
-    try {
-      // THE WRITE FIRST, THE RECORD AFTER: a comment for a row that was not boarded would say what is not so.
-      portFor(scope).changeState(ref, { state: named.state });
-    } catch (err) {
-      left.push(fact);
-      log(`row-off-board: COULD NOT BOARD #${fact.number} at ${named.status} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}) -- it stays in the order.\n`);
-      continue;
-    }
-    let recorded = "";
-    try {
-      portFor(scope).postDecision(ref, { role: "work-gate", runId: `tick-${now}`, kind: "row-off-board", text:
-        `**work-gate, row-off-board:** this row had no item on Project ${PROJECT_NUMBER}. It was added at **${named.status}**, the Status its state label says (agent-org#490). `
-        + "The gate declares no release: " + (declaresRelease(row) ? "this row already declares one." : "this row declares none, and `product-manager` is asked for it.") });
-    } catch (err) {
-      recorded = `, COULD NOT RECORD IT ON THE ROW (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)})`;
-    }
-    if (!declaresRelease(row)) left.push({ ...fact, boardedAs: named.status });
-    log(`row-off-board: boarded #${fact.number} at ${named.status}${recorded}${declaresRelease(row) ? " -- no order" : " -- no release declared, the order asks for it"}.\n`);
+    left.push(...boardedOrLeft({ fact, row, named, portFor, scope, log, now }));
   }
   return left;
+}
+
+/**
+ * ONE FACT'S BOARDING, the write first and the record after: a comment for a row that was not boarded would say what is not so. A refused write is said and the fact stays in the
+ * order; a boarded row that declares no release stays in the order with its boarding, and one that declares one leaves it.
+ *
+ * @param seams the fact, its row and the boarding's readings
+ * @param seams.fact the fact being boarded
+ * @param seams.row the open row the fact names
+ * @param seams.named the state and Status the row's labels name
+ * @param seams.portFor the ticket port of the tracker the boarding is made through
+ * @param seams.scope the tracker scope the port is asked for
+ * @param seams.log where a refusal or a boarding is said
+ * @param seams.now the clock the record's run id is stamped with
+ * @returns the fact(s) that stay in the order: the fact when the write was refused, the boarded fact when no release is declared, and none otherwise
+ */
+function boardedOrLeft({ fact, row, named, portFor, scope, log, now }: { fact: BoardFacts; row: any; named: BoardedState; portFor: (scope: string) => TicketPort; scope: string; log: (line: string) => void; now: number; }): BoardFacts[] {
+  const ref = { tracker: TRACKER, scope, id: fact.number };
+  const boarded = boardWrite({ ref, named, portFor, scope });
+  if (boarded.refused) {
+    const { err } = boarded;
+    log(`row-off-board: COULD NOT BOARD #${fact.number} at ${named.status} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}) -- it stays in the order.\n`);
+    return [fact];
+  }
+  const recorded = recordBoarding({ row, ref, status: named.status, portFor, scope, now });
+  log(`row-off-board: boarded #${fact.number} at ${named.status}${recorded}${declaresRelease(row) ? " -- no order" : " -- no release declared, the order asks for it"}.\n`);
+  return declaresRelease(row) ? [] : [{ ...fact, boardedAs: named.status }];
+}
+
+/**
+ * The write that boards the row: the row's state is set through the port, which adds it to the project first.
+ * THE WRITE FIRST, THE RECORD AFTER: a comment for a row that was not boarded would say what is not so.
+ *
+ * @param seams the row's reference, the state it is boarded at and the port the write is made through
+ * @param seams.ref the row's reference on the project
+ * @param seams.ref.tracker the tracker the reference names
+ * @param seams.ref.scope the tracker scope the reference names
+ * @param seams.ref.id the row's number on the project
+ * @param seams.named the state and Status the row's labels name
+ * @param seams.portFor the ticket port of the tracker the write is made through
+ * @param seams.scope the tracker scope the port is asked for
+ * @returns whether the write was refused, and the refusal when it was
+ */
+function boardWrite({ ref, named, portFor, scope }: { ref: { tracker: string; scope: string; id: number; }; named: BoardedState; portFor: (scope: string) => TicketPort; scope: string; }): { refused: false; } | { refused: true; err: unknown; } {
+  try {
+    portFor(scope).changeState(ref, { state: named.state });
+    return { refused: false };
+  } catch (err) {
+    return { refused: true, err };
+  }
+}
+
+/**
+ * The record comment of a boarded row: what the row had no item for and where it was added, and what is said when the comment could not be written.
+ *
+ * @param seams the row, its reference and the port the comment is posted through
+ * @param seams.row the open row the fact names
+ * @param seams.ref the row's reference on the project
+ * @param seams.ref.tracker the tracker the reference names
+ * @param seams.ref.scope the tracker scope the reference names
+ * @param seams.ref.id the row's number on the project
+ * @param seams.status the Status the row was added at
+ * @param seams.portFor the ticket port of the tracker the comment is posted through
+ * @param seams.scope the tracker scope the port is asked for
+ * @param seams.now the clock the record's run id is stamped with
+ * @returns what is said after the Status on the boarded line, empty when the record was written
+ */
+function recordBoarding({ row, ref, status, portFor, scope, now }: { row: any; ref: { tracker: string; scope: string; id: number; }; status: string; portFor: (scope: string) => TicketPort; scope: string; now: number; }): string {
+  try {
+    portFor(scope).postDecision(ref, { role: "work-gate", runId: `tick-${now}`, kind: "row-off-board", text:
+      `**work-gate, row-off-board:** this row had no item on Project ${PROJECT_NUMBER}. It was added at **${status}**, the Status its state label says (agent-org#490). `
+      + "The gate declares no release: " + (declaresRelease(row) ? "this row already declares one." : "this row declares none, and `product-manager` is asked for it.") });
+    return "";
+  } catch (err) {
+    return `, COULD NOT RECORD IT ON THE ROW (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)})`;
+  }
 }
 
 /** @returns the state and Status a row's labels name, or `null` for a row that is not a lookup: none, two, `parked` beside one, or an `epic` */

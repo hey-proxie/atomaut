@@ -77,11 +77,20 @@ function readFile(path: string): { repos: Stored; error?: undefined; } | { repos
     return { error: { reason: "unreadable", detail: `not a version ${VERSION} pr-list memory` } };
   }
   for (const [name, memory] of Object.entries<any>(repos)) {
-    if (!Number.isFinite(memory?.readAtMs) || !Array.isArray(memory.prs) || !memory.prs.every(isEntry)) {
+    if (malformedMemory(memory)) {
       return { error: { reason: "unreadable", detail: `malformed memory for ${name}` } };
     }
   }
   return { repos };
+}
+
+/**
+ * Whether one repository's memory is not a list read whole: an instant that is not finite, a `prs` that is not a list, or an entry that is not one.
+ * @param memory the memory as the file holds it
+ * @returns whether the memory is malformed
+ */
+function malformedMemory(memory: any): boolean {
+  return !Number.isFinite(memory?.readAtMs) || !Array.isArray(memory.prs) || !memory.prs.every(isEntry);
 }
 
 /**
@@ -139,18 +148,10 @@ export function narrowedPrList({ repo, memory, scopes, view }: {
   view: (number: number) => unknown;
 }): NarrowedPrList {
   if (!memory.ok) return { mode: "whole", reason: memory.reason, detail: memory.detail };
+  const namedPull = namedPullRequests(memory, repo, scopes);
+  if ("whole" in namedPull) return namedPull.whole;
+  const { named } = namedPull;
   const byNumber = new Map(memory.prs.map((pr) => [pr.number, pr]));
-  const named = new Set<number>();
-  for (const scope of scopes) {
-    if (scope.repo !== repo) continue;
-    if ("number" in scope) {
-      if (scope.kind === "pr" || byNumber.has(scope.number)) named.add(scope.number);
-    } else {
-      const head = scope.kind === "sha" ? memory.prs.find((pr) => pr.headRefOid === scope.sha) : undefined;
-      if (head === undefined) return { mode: "whole", reason: "unnamed-scope", detail: `${scope.kind} ${scope.sha} names no remembered pull request` };
-      named.add(head.number);
-    }
-  }
   const viewed: number[] = [];
   for (const number of named) {
     viewed.push(number);
@@ -168,4 +169,23 @@ export function narrowedPrList({ repo, memory, scopes, view }: {
   }
   const prs = [...byNumber.values()].sort((a, b) => b.number - a.number);
   return { mode: "narrowed", prs, readAtMs: memory.readAtMs, viewed, remembered: prs.map((pr) => pr.number).filter((number) => !named.has(number)) };
+}
+
+/**
+ * The numbers of the pull requests this tick's scopes name for `repo`, or the whole-list verdict when a scope names none this list can place.
+ * @param memory the remembered list, read whole
+ * @param repo the repository the scopes are for
+ * @param scopes the scopes this tick's events named
+ * @returns the named numbers, or the whole-list verdict
+ */
+function namedPullRequests(memory: Extract<PrListRead, { ok: true }>, repo: string, scopes: readonly Scope[]): { named: Set<number>; } | { whole: NarrowedPrList; } {
+  const named = new Set<number>();
+  for (const scope of scopes) {
+    if (scope.repo !== repo) continue;
+    if ("number" in scope) { if (scope.kind === "pr" || memory.prs.some((pr) => pr.number === scope.number)) named.add(scope.number); continue; }
+    const head = scope.kind === "sha" ? memory.prs.find((pr) => pr.headRefOid === scope.sha) : undefined;
+    if (head === undefined) return { whole: { mode: "whole", reason: "unnamed-scope", detail: `${scope.kind} ${scope.sha} names no remembered pull request` } };
+    named.add(head.number);
+  }
+  return { named };
 }

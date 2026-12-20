@@ -15,15 +15,65 @@ export type TimelineEvent = RunEvent & Readonly<{ rebuilt?: true }>;
  */
 export function runTimeline(entry: ViewEntry, logged: readonly RunEvent[]): readonly TimelineEvent[] {
   if (logged.length > 0) return logged;
-  const { queuedAt, startedAt, finishedAt, outcome, published } = entry;
-  const choice = entry.plan ?? entry;
-  const merged = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] === "merged");
   const rebuilt: TimelineEvent[] = [
-    ...(queuedAt === undefined ? [] : [{ at: queuedAt, kind: "queued" as const, model: choice.model ?? "", effort: choice.effort ?? "", planFirst: entry.plan !== undefined || entry.planned === true }]),
-    ...(startedAt === undefined ? [] : [{ at: startedAt, kind: "started" as const, model: entry.model ?? "", effort: entry.effort ?? "", instance: entry.worker?.instance ?? null }]),
-    ...(finishedAt === undefined || outcome === undefined ? [] : [{ at: finishedAt, kind: "finished" as const, outcome: outcome.kind, ...(outcome.reason === undefined ? {} : { reason: outcome.reason }) }]),
-    ...(finishedAt === undefined ? [] : merged.map(({ url }) => ({ at: finishedAt, kind: "merged" as const, url }))),
-    ...(published?.at === undefined ? [] : [{ at: published.at, kind: "published" as const, link: published.link }]),
+    ...queuedEvent(entry),
+    ...startedEvent(entry),
+    ...finishedEvent(entry),
+    ...mergedEvent(entry),
+    ...publishedEvent(entry),
   ].map((event) => ({ ...event, rebuilt: true as const }));
   return rebuilt.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * The queued event the entry's `queuedAt` rebuilds, or none when it lacks the time. PURE.
+ * @param entry the run's board entry
+ * @returns the event, or an empty list
+ */
+function queuedEvent(entry: ViewEntry): TimelineEvent[] {
+  const { queuedAt } = entry;
+  const choice = entry.plan ?? entry;
+  return queuedAt === undefined ? [] : [{ at: queuedAt, kind: "queued" as const, model: choice.model ?? "", effort: choice.effort ?? "", planFirst: entry.plan !== undefined || entry.planned === true }];
+}
+
+/**
+ * The started event the entry's `startedAt` rebuilds, or none when it lacks the time. PURE.
+ * @param entry the run's board entry
+ * @returns the event, or an empty list
+ */
+function startedEvent(entry: ViewEntry): TimelineEvent[] {
+  const { startedAt } = entry;
+  return startedAt === undefined ? [] : [{ at: startedAt, kind: "started" as const, model: entry.model ?? "", effort: entry.effort ?? "", instance: entry.worker?.instance ?? null }];
+}
+
+/**
+ * The finished event the entry's `finishedAt` and outcome rebuild, or none when it lacks either. PURE.
+ * @param entry the run's board entry
+ * @returns the event, or an empty list
+ */
+function finishedEvent(entry: ViewEntry): TimelineEvent[] {
+  const { finishedAt, outcome } = entry;
+  return finishedAt === undefined || outcome === undefined ? [] : [{ at: finishedAt, kind: "finished" as const, outcome: outcome.kind, ...(outcome.reason === undefined ? {} : { reason: outcome.reason }) }];
+}
+
+/**
+ * One merged event per pull request of the entry that merged, each at `finishedAt`, or none when it lacks the time. PURE.
+ * @param entry the run's board entry
+ * @returns the events, or an empty list
+ */
+function mergedEvent(entry: ViewEntry): TimelineEvent[] {
+  const { finishedAt } = entry;
+  if (finishedAt === undefined) return [];
+  const merged = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] === "merged");
+  return merged.map(({ url }) => ({ at: finishedAt, kind: "merged" as const, url }));
+}
+
+/**
+ * The published event the entry's `published` rebuilds, or none when it lacks the time. PURE.
+ * @param entry the run's board entry
+ * @returns the event, or an empty list
+ */
+function publishedEvent(entry: ViewEntry): TimelineEvent[] {
+  const { published } = entry;
+  return published?.at === undefined ? [] : [{ at: published.at, kind: "published" as const, link: published.link }];
 }

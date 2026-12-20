@@ -171,11 +171,11 @@ export function retroClasses({ now, stateDir, unit = "a11ign-work-tick.service",
   readHandFixes = (at) => readHandFixLedger({ read: gatherChanges(), now: new Date(at) }),
   readUnwaited = (at) => unwaitedStockRows({ reader: ghTrackerReader(homeProjectDeclaration().repo), now: at }),
   readUntiered = () => untieredReadyRows({ trackers: homeProjectDeclaration().tracker.map((tracker) => ghReadyReader(tracker)) }),
-  readDoraReport = readDeclaredDora, readAgentListing = () => readAgents(), readIdleHours = (at) => attemptDora(() => readIdleClaimedHours({ now: at, stateDir, memory })), readOpenRowIncidents = (at) => attemptDora(() => readMergedRowOpen({ now: at, memory })),
+  readDoraReport, readAgentListing = () => readAgents(), readIdleHours = (at) => attemptDora(() => readIdleClaimedHours({ now: at, stateDir, memory })), readOpenRowIncidents = (at) => attemptDora(() => readMergedRowOpen({ now: at, memory })),
   readInertOptionReading = (at, recorded) => attemptDora(() => readInertOptions({ now: at, recorded, memory })),
   readDenials = (at) => readSafetyCheckDenials({ since: at - WINDOW_MS }),
   readUnderspecifiedStops = (at) => attemptDora(() => readUnderspecified({ now: at })),
-  readSharedRows = readClosedSharedRows,
+  readSharedRows,
   readOpenPrs = () => ghJson(rows().openPullListArgs(100, "number,labels,statusCheckRollup,reviewDecision")) }: {
         now: number; stateDir: string; unit?: string; memory?: RetroReads; readHandFixes?: (now: number) => ReturnType<typeof readHandFixLedger>;
         readDoraReport?: (now: number) => ReturnType<typeof readDora> | null; readUnwaited?: (now: number) => ReturnType<typeof unwaitedStockRows>; readUntiered?: () => ReturnType<typeof untieredReadyRows>; readMergedRepositories?: (now: number) => ReturnType<typeof readMerged>;
@@ -200,7 +200,7 @@ export function retroClasses({ now, stateDir, unit = "a11ign-work-tick.service",
       return { failureLedger, inertOptions: readInertOptionReading(now, recordedRefs(failureLedger, CLOSED_ON_MERGE_NOT_OUTCOME)) };
     } },
     { name: "safety denials", read: () => ({ safetyDenials: readDenials(now) }) },
-    { name: "closed shared-failure rows", read: () => ({ closedSharedRows: readSharedRows() }) },
+    { name: "closed shared-failure rows", read: () => ({ closedSharedRows: (readSharedRows ?? readClosedSharedRows)() }) },
     { name: "underspecified stops", read: () => ({ underspecified: readUnderspecifiedStops(now) }) },
     { name: "journal", read: () => ({ journal: readJournal(unit) }) },
     { name: "transcripts", read: () => ({ turns: readTurns(since) }) },
@@ -215,7 +215,7 @@ export function retroClasses({ now, stateDir, unit = "a11ign-work-tick.service",
     // a declaration that will not parse is a refused read, like the DORA one
     { name: "unwaited", read: () => ({ unwaited: attemptDora(() => readUnwaited(now)) }) },
     { name: "untiered", read: () => ({ untiered: attemptDora(() => readUntiered()) }) },
-    { name: "dora", read: () => ({ dora: attemptDora(() => readDoraReport(now)) }) },
+    { name: "dora", read: () => ({ dora: attemptDora(() => (readDoraReport ?? readDeclaredDora)(now)) }) },
   ];
 }
 
@@ -281,6 +281,7 @@ export function buildReport(reads: {
   const pause = pauseOf(reads.accountLimitLog, now);
   const closed = reads.closedSharedRows ?? null;
   const across = reads.mergedRepositories === undefined ? undefined : mergedAcross(reads.mergedRepositories ?? [], window);
+  const stock = stockReads(reads);
   const report = {
     date: utcDate(now),
     window,
@@ -295,23 +296,36 @@ export function buildReport(reads: {
     tokens: tokenStats(reads.turns, window),
     handFixes: reads.handFixes,
     corrections: correctionsPerDay(parsedFailureLedger(reads.failureLedger), new Date(now)),
-    unwaited: reads.unwaited ?? null,
-    untiered: reads.untiered ?? null,
+    unwaited: stock.unwaited,
+    untiered: stock.untiered,
     blocking: topBlockerOf(reads.blockingRecord, now),
     circularWaits: circularWaitsOf(reads.blockingRecord, now),
     idleClaims: incidentSummary(reads.idleClaims),
-    idleClaimedHours: reads.idleClaimedHours ?? null,
+    idleClaimedHours: stock.idleClaimedHours,
     mergedRowOpen: mergedRowOpenSummary(reads.mergedRowOpen),
     inertOptions: inertOptionSummary(reads.inertOptions),
     safetyDenials: safetyCheckDenialSummary(reads.safetyDenials),
     sharedFailures: { wakes: lines === null ? null : sharedFailureWakes(lines), notSameFailure: closed === null ? null : notSameFailureClosures(closed, window) } satisfies SharedFailures,
-    underspecified: reads.underspecified ?? null, // a read nobody made or that was refused is `unknown` in the report, never `none`
+    underspecified: stock.underspecified,
     specLintRefused: specLintRefusalsOf(parsedFailureLedger(reads.failureLedger), window),
     emergencyPriority: emergencyPriorityOf(parsedFailureLedger(reads.failureLedger), window),
     dora: reads.dora,
   };
   // `readings` absent is a read nobody made, which says `unknown` and never `no baseline`: only a read that found no file may say that.
   return { ...report, numbers: { ...readingNumbers(report), ...doraNumbers(report.dora) }, previous: previousReading(reads.readings, report.date) };
+}
+
+/**
+ * The stock reads of the report, each `null` when nobody made the read or it was refused: `unknown` in the report, never `none` and never `0`.
+ * @param reads the report's raw reads
+ */
+function stockReads(reads: Parameters<typeof buildReport>[0]) {
+  return {
+    unwaited: reads.unwaited ?? null,
+    untiered: reads.untiered ?? null,
+    idleClaimedHours: reads.idleClaimedHours ?? null,
+    underspecified: reads.underspecified ?? null,
+  };
 }
 
 /** @returns `undefined` for a record nobody read or that does not parse (`unknown`), otherwise the cycles the daily pass counts (agent-org#930) */

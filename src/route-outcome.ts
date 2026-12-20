@@ -75,22 +75,11 @@ export function recordClosedRow(row: number, facts: RouteOutcomeFacts, deps: Clo
   if (switches[USE] !== true) return null;
   const before = readLog(logPath, read, diagnostic);
   if (before === null || !owed(before, row)) return null;
-  let outcome: RouteOutcome;
-  try {
-    outcome = routeOutcomeOf(facts);
-  } catch (err) {
-    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written: ${err instanceof Error ? err.message : String(err)}`);
-    return null;
-  }
+  const outcome = outcomeOrFault(row, facts, diagnostic);
+  if (outcome === null) return null;
   const lockPath = rowLockPath(logPath, row);
-  let lock: number;
-  try {
-    lock = openSync(lockPath, "wx");
-  } catch (err) {
-    const held = (err as { code?: string })?.code === "EEXIST";
-    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written by this close-out: ${held ? `another close-out holds ${lockPath} (remove it if none is running)` : `${lockPath} could not be taken`}`);
-    return null;
-  }
+  const lock = takeLock(lockPath, row, diagnostic);
+  if (lock === null) return null;
   try {
     writeSync(lock, `${process.pid}\n`);
     const inside = readLog(logPath, read, diagnostic);
@@ -104,6 +93,38 @@ export function recordClosedRow(row: number, facts: RouteOutcomeFacts, deps: Clo
     } catch {
       diagnostic(`atomaut: route-outcome: ${lockPath} could not be removed; the row's outcome is written, and a later close-out of it will find the lock held`);
     }
+  }
+}
+
+/**
+ * The outcome of the row's facts, or `null` with the fault said on `diagnostic` when the facts throw (a count that is not a whole number of reviews).
+ * @param row the closed row
+ * @param facts what is known of the closed row
+ * @param diagnostic where a fault is said
+ */
+function outcomeOrFault(row: number, facts: RouteOutcomeFacts, diagnostic: (line: string) => void): RouteOutcome | null {
+  try {
+    return routeOutcomeOf(facts);
+  } catch (err) {
+    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+/**
+ * The row's exclusive lock file, created with `wx` and held across the re-read and the append, or `null` with the reason said on `diagnostic` when it
+ * could not be taken (another close-out holds it, or the file system refused).
+ * @param lockPath the row's lock file
+ * @param row the closed row
+ * @param diagnostic where the refusal is said
+ */
+function takeLock(lockPath: string, row: number, diagnostic: (line: string) => void): number | null {
+  try {
+    return openSync(lockPath, "wx");
+  } catch (err) {
+    const held = (err as { code?: string })?.code === "EEXIST";
+    diagnostic(`atomaut: route-outcome: row ${row} has no outcome written by this close-out: ${held ? `another close-out holds ${lockPath} (remove it if none is running)` : `${lockPath} could not be taken`}`);
+    return null;
   }
 }
 

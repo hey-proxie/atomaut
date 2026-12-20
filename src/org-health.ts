@@ -276,10 +276,22 @@ export function signalReading({ signal, samples, onAt, now, options }: { signal:
   const limit = Math.max(baseline * options.degradeFactor, baseline + options.minRise);
   const status = after.sum >= limit ? "degraded" : now - onAt >= windowMs && after.coveredMs === 0 ? "unknown" : "ok";
   const why = status === "degraded" ? `reached ${oneDecimal(limit)} (${options.degradeFactor}x and +${options.minRise})` : status === "unknown" ? "was not read in the hour after" : `stayed under ${oneDecimal(limit)}`;
-  const hour = dayPerWindow !== null && dayPerWindow > perWindow ? `${oneDecimal(perWindow)} in the hour before; 24 h mean ${oneDecimal(dayPerWindow)}/h is the baseline`
-    : isNew ? `${oneDecimal(perWindow)} in the hour before (a new signal: ${minutes(before.coveredMs)} min recorded, the rest zero)`
-      : `${oneDecimal(perWindow)} in the hour before`;
+  const hour = hourText({ perWindow, dayPerWindow, isNew, coveredMs: before.coveredMs });
   return { signal, status, before: oneDecimal(perWindow), after: after.sum, detail: `${hour}, ${after.sum} since (${minutes(now - onAt)} min): ${why}` };
+}
+
+/**
+ * The hour-before line of a signal's reading detail: the per-window figure, with the day's hourly mean named when it is the baseline, and a new signal's recorded part. PURE.
+ * @param hour what the line is built from
+ * @param hour.perWindow the hour before's count scaled to one window
+ * @param hour.dayPerWindow the day's hourly mean per window, or `null` when the day was less than half recorded
+ * @param hour.isNew whether the signal is new, first recorded inside the hour before `onAt`
+ * @param hour.coveredMs how much of the hour before the samples recorded
+ */
+function hourText({ perWindow, dayPerWindow, isNew, coveredMs }: { perWindow: number; dayPerWindow: number | null; isNew: boolean; coveredMs: number; }): string {
+  if (dayPerWindow !== null && dayPerWindow > perWindow) return `${oneDecimal(perWindow)} in the hour before; 24 h mean ${oneDecimal(dayPerWindow)}/h is the baseline`;
+  if (isNew) return `${oneDecimal(perWindow)} in the hour before (a new signal: ${Math.round(coveredMs / MS_PER_MINUTE)} min recorded, the rest zero)`;
+  return `${oneDecimal(perWindow)} in the hour before`;
 }
 
 /** The recorded counts of `signal` over `(lo, hi]`, by the sample's end, and the span of that window the samples actually cover. */
@@ -294,7 +306,7 @@ function windowOf(samples: CanarySample[], signal: string, [lo, hi]: [number, nu
 /** The standard signals of one tick over `(since, now]`. A pull request counts as unqueued once the memo has seen it unarmed for `UNQUEUED_MINUTES`; the memo is returned with the departed dropped. */
 export function machineryValues({ facts, since, now, memo }: { facts: CanaryFacts; since: number; now: number; memo: Record<string, number>; }): { values: Record<string, number | null>; memo: Record<string, number>; } {
   const inSpan = (at: number) => at > since && at <= now;
-  const failedRuns = facts.releaseRuns?.runs.filter((run) => run.conclusion === "failure" && inSpan(Date.parse(run.updatedAt))).length ?? null;
+  const failedRuns = failedRunCount({ releaseRuns: facts.releaseRuns, since, now });
   // A refused read says nothing about the clocks (#1332): when `unarmed` is unread they are kept, not restarted.
   // agent-org#1649: a conflicting pull request's clock is kept the same way `unarmed:`'s is. A verdict's clock is the time it was written, on the record.
   const conflicting = facts.conflictingIdle ?? null;
@@ -304,37 +316,59 @@ export function machineryValues({ facts, since, now, memo }: { facts: CanaryFact
   const ejectedNetwork = facts.ejectedNetwork ?? null;
   const authorFallbacks = facts.authorFallbacks ?? null;
   const kept = Object.fromEntries(Object.entries(memo).filter(([key]) => !(facts.unarmed !== null && key.startsWith("unarmed:")) && !(ownerless !== null && key.startsWith("ownerless:")) && !(conflicting !== null && key.startsWith("conflict:")) && !(outside !== null && key.startsWith("outside:"))));
-  const clocks = (keys: string[]) => Object.fromEntries(keys.map((key) => [key, memo[key] ?? now]));
-  const seen = clocks((facts.unarmed ?? []).map((pr) => `unarmed:${pr}`));
-  const ownerlessSeen = clocks((facts.ownerless ?? []).map((pr) => `ownerless:${pr}`)); // agent-org#1648: its own clock, the same as `unarmed`'s
-  const idleSeen = conflicting === null ? null : clocks(conflicting.map((pr) => `conflict:${pr}`)); // agent-org#1649: its own clock, the same as `unarmed`'s
-  const outsideSeen = outside === null ? null : clocks(outside.map((pr) => `outside:${pr}`)); // agent-org#1667: its own clock
-  const aged = (clock: Record<string, number>, minutes = UNQUEUED_MINUTES) => Object.values(clock).filter((first) => now - first >= minutes * MS_PER_MINUTE).length;
-  const unqueued = facts.unarmed === null ? null : aged(seen);
-  const idleConflicts = idleSeen === null ? null : aged(idleSeen, CONFLICT_IDLE_MINUTES);
-  const classedOutside = outsideSeen === null ? null : aged(outsideSeen, SESSION_PR_OUTSIDE_MINUTES); // agent-org#1667
+  const unarmedFam = clockFamily({ numbers: facts.unarmed, prefix: "unarmed:", memo, now, minutes: UNQUEUED_MINUTES });
+  const ownerlessFam = clockFamily({ numbers: ownerless, prefix: "ownerless:", memo, now, minutes: UNQUEUED_MINUTES }); // agent-org#1648: its own clock, the same as `unarmed`'s
+  const conflictFam = clockFamily({ numbers: conflicting, prefix: "conflict:", memo, now, minutes: CONFLICT_IDLE_MINUTES }); // agent-org#1649: its own clock, the same as `unarmed`'s
+  const outsideFam = clockFamily({ numbers: outside, prefix: "outside:", memo, now, minutes: SESSION_PR_OUTSIDE_MINUTES }); // agent-org#1667: its own clock
   const undelivered = written === null ? null : written.filter((at) => now - at >= VERDICT_UNDELIVERED_MINUTES * MS_PER_MINUTE).length;
   return {
-    memo: { ...kept, ...seen, ...ownerlessSeen, ...idleSeen, ...outsideSeen },
+    memo: { ...kept, ...unarmedFam.seen, ...ownerlessFam.seen, ...conflictFam.seen, ...outsideFam.seen },
     values: {
       [MACHINERY_SIGNALS.VERDICT_WRITTEN_UNDELIVERED]: undelivered,
-      [MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE]: idleConflicts,
-      [MACHINERY_SIGNALS.SESSION_PR_CLASSED_OUTSIDE]: classedOutside,
+      [MACHINERY_SIGNALS.CONFLICTING_PR_WORKER_IDLE]: conflictFam.aged,
+      [MACHINERY_SIGNALS.SESSION_PR_CLASSED_OUTSIDE]: outsideFam.aged,
       [MACHINERY_SIGNALS.CLAIMS_REFUSED]: facts.claimRefusals === null ? null : facts.claimRefusals.filter((refusal) => inSpan(refusal.at)).length,
       [MACHINERY_SIGNALS.BLIND_TICKS]: facts.unread === null ? null : facts.unread.length > 0 ? 1 : 0,
       [MACHINERY_SIGNALS.WAKES_HELD]: facts.deferredWakes,
-      [MACHINERY_SIGNALS.APPROVED_UNQUEUED]: unqueued,
+      [MACHINERY_SIGNALS.APPROVED_UNQUEUED]: unarmedFam.aged,
       [MACHINERY_SIGNALS.INCIDENTS_NOT_REAL]: null,
       [MACHINERY_SIGNALS.BOARD_TRUTH]: facts.boardTruthOffers ?? null, // a11ign#5681: the offers the tick made; unread is unknown, never zero
       [MACHINERY_SIGNALS.RATE_LIMIT_REFUSALS]: null,
       [MACHINERY_SIGNALS.RELEASE_FAILURES]: failedRuns,
-      [MACHINERY_SIGNALS.OWNERLESS_PR_UNREACHED]: ownerless === null ? null : aged(ownerlessSeen),
+      [MACHINERY_SIGNALS.OWNERLESS_PR_UNREACHED]: ownerlessFam.aged,
       // agent-org#1666: counted in the tick whose window holds it, and only while it is at most ten minutes old (a call older than that is not this tick's)
       // agent-org#1647: counted in the tick whose window holds the removal, so a pull request that stays the owner's for hours is one reading and not one a tick
       [MACHINERY_SIGNALS.EJECTED_NETWORK_NOT_REQUEUED]: ejectedNetwork === null ? null : ejectedNetwork.filter(inSpan).length,
       [MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK]: authorFallbacks === null ? null : authorFallbacks.filter((at) => inSpan(at) && now - at <= AUTHOR_FALLBACK_MS).length,
     },
   };
+}
+
+/**
+ * How many release runs concluded failure inside `(since, now]`, or `null` when the tick did not read the runs. PURE.
+ * @param count what is counted
+ * @param count.releaseRuns the release runs as the tick read them
+ * @param count.since the window's start
+ * @param count.now the window's end
+ */
+function failedRunCount({ releaseRuns, since, now }: { releaseRuns: ReleaseRuns | null; since: number; now: number; }): number | null {
+  return releaseRuns?.runs.filter((run) => run.conclusion === "failure" && Date.parse(run.updatedAt) > since && Date.parse(run.updatedAt) <= now).length ?? null;
+}
+
+/**
+ * One clock family as the tick reads it: a memo key for each number the facts name, prefixed, with its clock (the memo's own time when it holds the key, else `now`, because a clock not seen before starts now),
+ * and how many of them have stood at least `minutes`, which is `null` when the facts did not read the family. The seen keys are returned even for an unread family, empty, so the memo drops none of them. PURE.
+ * @param family what is read
+ * @param family.numbers the numbers the facts name for the family, `null` when unread
+ * @param family.prefix the memo key prefix the family's keys carry
+ * @param family.memo the clocks as the state file holds them
+ * @param family.now the tick's instant
+ * @param family.minutes how long an entry must have stood to be counted
+ */
+function clockFamily({ numbers, prefix, memo, now, minutes }: { numbers: number[] | null; prefix: string; memo: Record<string, number>; now: number; minutes: number; }): { seen: Record<string, number>; aged: number | null; } {
+  const seen = Object.fromEntries((numbers ?? []).map((num) => [`${prefix}${num}`, memo[`${prefix}${num}`] ?? now]));
+  if (numbers === null) return { seen, aged: null };
+  return { seen, aged: Object.values(seen).filter((first) => now - first >= minutes * MS_PER_MINUTE).length };
 }
 
 /** The incident of a flag the gate turned off, once: `null` when it is filed already, the reference when it is filed now, `"unfiled"` when the filer refused (retried next tick). */

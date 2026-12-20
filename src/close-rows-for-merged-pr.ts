@@ -151,6 +151,12 @@ export type ClosesNonePlan =
   | { kind: "pull-request"; number: number; reason: string }
   | { kind: "plan"; plan: ReturnType<typeof closurePlan> & { unreadable?: number[]; }; leftover: { number: number; reason: string; }; unreadable: number[]; };
 
+/** The merged PR's facts a `Closes: none` reading is made on: when it merged, its body and branch, its repository and its number. */
+type ClosesNoneFacts = { prMergedAt: string | null; prBody: string | null | undefined; headRefName: string | null | undefined; repo: string; number: string; };
+
+/** What a `Closes: none` that names the PR's own row leaves to close: the plan, its leftover row, and the rows it could not read. */
+type ClosesNoneReading = { plan: Extract<ClosesNonePlan, { kind: "plan"; }>["plan"]; leftover: { number: number; reason: string; }; unreadable: number[]; };
+
 /**
  * The code host's runner for every call this file makes, with the leak guard (#1053) as its `guard`: guarded in the RUNNER, not per call site, so every call added tomorrow is covered too. Each answer is trimmed,
  * as the spawn this replaced trimmed it.
@@ -208,14 +214,10 @@ function main() {
   // agent-org#750: GitHub resolved nothing and the body lists no `Closes #N`; a `Closes: none` that names the PR's own row is the last reading.
   let leftover: { number: number; reason: string; } | undefined;
   if (plan.none && declared.length === 0) {
-    const own = planClosesNone({ prMergedAt, prBody, headRefName, prRepo: repo, rowsRepo: REPO }, (n) => liveLookupDeclaredRow(n, REPO), (n) => liveIsPullRequest(n, REPO));
-    if (own.kind === "pull-request") {
-      console.log(pullRequestNotRowLine("CLOSE-ROWS", own.number));
-      exitAfterSweep(EXIT.DONE);
-    } else if (own.kind === "unclaimed") {
-      console.log(`CLOSE-ROWS: #${number}'s \`Closes: none\` names #${own.number}, which is open and not claimed -- nobody holds it, so it is left (agent-org#750).`);
-    } else if (own.kind === "plan") {
-      ({ plan, unreadable } = own);
+    const own = readClosesNonePlan({ prMergedAt, prBody, headRefName, repo, number });
+    if (own !== undefined) {
+      plan = own.plan;
+      unreadable = own.unreadable;
       basis = "closes-none";
       declared = [own.leftover.number];
       leftover = own.leftover;
@@ -238,10 +240,46 @@ function main() {
   for (const line of lines) console.error(line);
   // #4641: the verify row of each build row that left the open population at this merge, filed in the same turn.
   const closedHere = [...plan.close, ...plan.already].map((row) => row.number).filter((n) => !result.failed.includes(n));
-  const lost = prMergedAt === null ? [] : fileVerifyRowsFor(closedHere, { prNumber: prRef, mergedAt: prMergedAt, ...(leftover ? { leftover } : {}) },
+  exitAfterSweep(verifyRowsExit({ closed: closedHere, prRef, mergedAt: prMergedAt, leftover, code }));
+}
+
+/**
+ * #4641: THE EXIT THE RUN TAKES AFTER A CLOSE: the verify rows of the rows this merge closed are filed, and
+ * a lost verify row turns a clean close into a named failure -- the job is idempotent, so a re-run files it.
+ * @param tail the close's tail: the rows closed, the PR's reference and merge instant, the leftover a `Closes: none` named, and the earned exit
+ * @param tail.closed the rows this merge closed
+ * @param tail.prRef the PR named as its repository sees it
+ * @param tail.mergedAt the PR's merge instant, `null` when it could not be read
+ * @param tail.leftover the row a `Closes: none` named as its own, when there was one
+ * @param tail.code the exit the closure outcome earned
+ * @returns the exit the run takes
+ */
+function verifyRowsExit(tail: { closed: number[]; prRef: string; mergedAt: string | null; leftover: { number: number; reason: string; } | undefined; code: number; }): number {
+  const lost = tail.mergedAt === null ? [] : fileVerifyRowsFor(tail.closed, { prNumber: tail.prRef, mergedAt: tail.mergedAt, ...(tail.leftover ? { leftover: tail.leftover } : {}) },
     { read: (n) => liveReadBuildRow(n, REPO), effects: liveVerifyEffects(REPO), say: (line) => console.log(`CLOSE-ROWS: ${line}`) });
   if (lost.length) console.error(`CLOSE-ROWS: no verify row for ${lost.length} closed build row(s): ${lost.map((n) => `#${n}`).join(" ")} -- the job is idempotent, so a re-run files it.`);
-  exitAfterSweep(code === EXIT.DONE && lost.length ? EXIT.COULD_NOT_CLOSE : code);
+  return tail.code === EXIT.DONE && lost.length ? EXIT.COULD_NOT_CLOSE : tail.code;
+}
+
+/**
+ * agent-org#750: GitHub resolved nothing and the body lists no `Closes #N`; a `Closes: none` that names the
+ * PR's own row is the last reading. Prints and exits when the reason names a pull request (its number is not
+ * a row), says the line for a row that is open and unclaimed (nobody holds it, so it is left), and returns
+ * the plan the `Closes: none` names -- the row closes as built, and what the reason left is its leftover.
+ * @param pr the merged PR's facts: when it merged, its body and branch, its repository and its number
+ * @returns the plan to carry on with, or `undefined` when the run keeps the plan it has
+ */
+function readClosesNonePlan(pr: ClosesNoneFacts): ClosesNoneReading | undefined {
+  const own = planClosesNone({ prMergedAt: pr.prMergedAt, prBody: pr.prBody, headRefName: pr.headRefName, prRepo: pr.repo, rowsRepo: REPO }, (n) => liveLookupDeclaredRow(n, REPO), (n) => liveIsPullRequest(n, REPO));
+  if (own.kind === "pull-request") {
+    console.log(pullRequestNotRowLine("CLOSE-ROWS", own.number));
+    exitAfterSweep(EXIT.DONE);
+  }
+  if (own.kind === "unclaimed") {
+    console.log(`CLOSE-ROWS: #${pr.number}'s \`Closes: none\` names #${own.number}, which is open and not claimed -- nobody holds it, so it is left (agent-org#750).`);
+    return undefined;
+  }
+  return own.kind === "plan" ? { plan: own.plan, leftover: own.leftover, unreadable: own.unreadable } : undefined;
 }
 
 /**

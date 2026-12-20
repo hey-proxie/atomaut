@@ -627,21 +627,8 @@ function releaseRow(issueNumber: number,
       landed: string[]; recordGone: typeof recordPredecessorGone; tracker?: Tracker;
   }): ReturnType<typeof declineRow> {
   const repo = tracker?.repo ?? REPO;
-  // #665: THE WORKTREE COMES OFF FIRST, before any label is touched -- a dirty one refuses the WHOLE
-  // decline (see this function's own header for why), so the claim record stays intact until an operator
-  // has dealt with the uncommitted work by hand.
-  if (recorded.worktree && keepWorktree) {
-    landed.push(`KEPT the recorded worktree ${recorded.worktree} (#2470: it holds the released instance's work)`);
-    // #2748 (reviewer-2754's second verdict): a --keep-worktree decline is NOT by itself proof the
-    // predecessor is gone -- a standing engineer's stalled release keeps its process running (#2470 (6)),
-    // so only an EXPLICIT --predecessor-gone assertion from a caller that actually knows writes the record.
-    if (predecessorGone) recordGone(mySession);
-  } else if (recorded.worktree) {
-    const removal = removeWorktree(recorded.worktree, { run, session: mySession, branch: recorded.branch });
-    if (!removal.removed) return { declined: false, reason: removal.reason };
-    landed.push(`removed the recorded worktree ${recorded.worktree}`);
-  }
-
+  const refusal = removeOrKeepWorktree({ recorded, keepWorktree, predecessorGone, mySession, run, landed, recordGone, removeWorktree });
+  if (refusal !== null) return refusal;
   const isClosed = before.state === "CLOSED";
   const wasReady = before.labels.includes(WAS_READY_LABEL);
   const keepsState = before.labels.some((label) => label !== CLAIM_LABEL && STATE_LABELS.includes(label));
@@ -662,26 +649,45 @@ function releaseRow(issueNumber: number,
     landed.push("posted the blocked reason");
   }
 
-  if (isClosed) {
-    // NO STATUS MOVE -- a closed row is off the board's lanes entirely, and `statusMoved: true` here
-    // means the identical "nothing needed moving" reading the other no-restore branch already uses.
-    return { declined: true, restoredReady: false, blocked: false, closed: true, statusMoved: true };
+  return declineVerdict({ issueNumber, isClosed, restoreReady, blockedReason, moveStatus, tracker });
+}
+
+function removeOrKeepWorktree({ recorded, keepWorktree, predecessorGone, mySession, run, landed, recordGone, removeWorktree }: { recorded: { branch: string | null; worktree: string | null; nothing?: true; }; keepWorktree: boolean; predecessorGone: boolean; mySession: string; run: typeof defaultRun; landed: string[]; recordGone: typeof recordPredecessorGone; removeWorktree: typeof removeClaimedWorktree; }): { declined: false; reason: string; } | null {
+  // #665: THE WORKTREE COMES OFF FIRST, before any label is touched -- a dirty one refuses the WHOLE
+  // decline (see this function's own header for why), so the claim record stays intact until an operator
+  // has dealt with the uncommitted work by hand.
+  if (!recorded.worktree) return null;
+  if (keepWorktree) {
+    landed.push(`KEPT the recorded worktree ${recorded.worktree} (#2470: it holds the released instance's work)`);
+    // #2748 (reviewer-2754's second verdict): a --keep-worktree decline is NOT by itself proof the
+    // predecessor is gone -- a standing engineer's stalled release keeps its process running (#2470 (6)),
+    // so only an EXPLICIT --predecessor-gone assertion from a caller that actually knows writes the record.
+    if (predecessorGone) recordGone(mySession);
+    return null;
   }
-  if (!restoreReady) {
-    // Neither a genuine restore (nothing to move to "Ready" for) nor a verified "Blocked" Status option
-    // exists to move to instead -- labels only, per this row's own stated Region. `statusMoved: true` here
-    // means "nothing needed moving", not "something moved"; it reads as a clean decline either way.
-    return { declined: true, restoredReady: false, blocked: Boolean(blockedReason), closed: false, statusMoved: true };
-  }
+  const removal = removeWorktree(recorded.worktree, { run, session: mySession, branch: recorded.branch });
+  if (!removal.removed) return { declined: false, reason: removal.reason };
+  landed.push(`removed the recorded worktree ${recorded.worktree}`);
+  return null;
+}
+
+function declineVerdict({ issueNumber, isClosed, restoreReady, blockedReason, moveStatus, tracker }: {
+  issueNumber: number; isClosed: boolean; restoreReady: boolean; blockedReason: string | undefined; moveStatus: typeof moveProjectStatus; tracker?: Tracker;
+}): ReturnType<typeof declineRow> {
+  // NO STATUS MOVE -- a closed row is off the board's lanes entirely, and `statusMoved: true` here
+  // means the identical "nothing needed moving" reading the other no-restore branch already uses.
+  if (isClosed) return { declined: true, restoredReady: false, blocked: false, closed: true, statusMoved: true };
+  // Neither a genuine restore (nothing to move to "Ready" for) nor a verified "Blocked" Status option
+  // exists to move to instead -- labels only, per this row's own stated Region. `statusMoved: true` here
+  // means "nothing needed moving", not "something moved"; it reads as a clean decline either way.
+  if (!restoreReady) return { declined: true, restoredReady: false, blocked: Boolean(blockedReason), closed: false, statusMoved: true };
   // #400: THE MATCHING MOVE ON RELEASE. "Genuinely unclaimed" and "Ready" are the same state in this
   // tracker's own model (`ready-label-audit.ts`'s definition: a row cannot be both "unclaimed, pickable"
   // and "claimed"), so a decline moves the view back the same way a claim moved it forward. Never throws;
   // see `moveProjectStatus`'s own comment for why an unexpected failure here is surfaced distinctly rather
   // than folded into a plain `declined: true`.
   const statusResult = moveStatus(issueNumber, "Ready", tracker ? { tracker } : {});
-  if (statusResult.moved) {
-    return { declined: true, restoredReady: true, blocked: false, closed: false, statusMoved: true };
-  }
+  if (statusResult.moved) return { declined: true, restoredReady: true, blocked: false, closed: false, statusMoved: true };
   return { declined: true, restoredReady: true, blocked: false, closed: false, statusMoved: false,
     notOnBoard: statusResult.notOnBoard, statusReason: statusResult.reason };
 }
@@ -1316,20 +1322,7 @@ function runDispatchOrClaim(mode: "dispatch" | "claim", issueNumber: number, res
     process.exitCode = 2;
     return;
   }
-  // #656/#665: `--branch=`/`--worktree=` ONLY MEAN ANYTHING FOR `claim` -- a dispatch precedes either
-  // existing, so `dispatchRow` never reads them (it does not accept those deps at all); silently ignoring
-  // them on `dispatch` rather than refusing here matches `wasReady`'s own "unused declaration is a
-  // warning, never a hard error" tolerance elsewhere in this file, not a new inconsistency.
-  const branchFlag = rest.find((a) => a.startsWith("--branch="));
-  const branch = branchFlag?.slice("--branch=".length);
-  const worktreeFlag = rest.find((a) => a.startsWith("--worktree="));
-  const worktree = worktreeFlag?.slice("--worktree=".length);
-  // #741: `--blocked-by=` ONLY MEANS ANYTHING FOR `claim`, for the identical reason `--branch=`/
-  // `--worktree=` do -- a dispatch precedes any of this session's own PR existing at all.
-  const blockedByFlag = rest.find((a) => a.startsWith("--blocked-by="));
-  const blockedBy = blockedByFlag?.slice("--blocked-by=".length);
-  // #2470: `--adopt=<session>` claims that session's EXISTING tree in place (the respawn of a released row starts in the work).
-  const adoptFlag = rest.find((a) => a.startsWith("--adopt="))?.slice("--adopt=".length);
+  const { branch, worktree, blockedBy, adoptFlag } = claimFlags(rest);
   const adopt = adoptFor(mode, mySession, { adoptFlag, branch, worktree });
   const flagsReason = mode === "claim" ? worktreeFlagsReason({ branch, worktree, adopt }) : null;
   if (flagsReason) {
@@ -1353,30 +1346,7 @@ function runDispatchOrClaim(mode: "dispatch" | "claim", issueNumber: number, res
     const result = claimOrDispatch(mode, issueNumber, mySession, { branch, worktree, blockedBy, adopt, tracker: trackerOfKey(key),
       ...(cloned === null ? {} : { clone: cloned.clone }) });
     if (result.claimed) {
-      // #4387: only a CLAIM is a row the instance holds. A dispatch is an offer ("DISPATCHED (not started)") the worker may decline, and
-      // recording it would leave an entry no release removes, refusing the worker's later legitimate claim.
-      if (mode === "claim") recordHeldRow(mySession, issueNumber);
-      const claimLine = claimLineFor(mode, issueNumber, mySession, { branch, worktree, adopt,
-        replacedTip: (result as { replacedTip?: string }).replacedTip, install: (result as { install?: string }).install,
-        ...(key === "" ? {} : { key }) });
-      if (result.statusMoved) {
-        process.stdout.write(`${claimLine}\n`);
-        process.exitCode = 0;
-      } else if (result.notOnBoard) {
-        // #400's own acceptance case: a row with no Project item at all is a known, permitted gap, not a
-        // failure -- the claim (the record) stands and this exits clean.
-        // a11ign/a11ign#4737: a tracker that declares no board says so, in the claim's own line, rather than the generic note.
-        const note = result.statusReason.startsWith(NO_BOARD_DECLARED) ? result.statusReason : "not on the Project board -- Status view not applicable";
-        process.stdout.write(`${claimLine} (${note})\n`);
-        process.exitCode = 0;
-      } else {
-        // ceo's ruling: a half-applied claim -- the label (the record) is written, but the board Status
-        // write genuinely failed -- must never look like the plain success above. Exit code 3, distinct
-        // from 0 (clean), 1 (not claimed) and 2 (could not determine at all).
-        process.stdout.write(`${claimLine}, BUT the Project Status could not be moved to match: `
-          + `${result.statusReason}\n`);
-        process.exitCode = 3;
-      }
+      claimedOutcome({ mode, issueNumber, mySession, result, branch, worktree, adopt, key });
     } else {
       refuseClaim(result.reason);
     }
@@ -1384,6 +1354,40 @@ function runDispatchOrClaim(mode: "dispatch" | "claim", issueNumber: number, res
     // #1399: a failure after a landed write exits LANDED_WRITE_EXIT and names the writes; otherwise exit 2.
     process.exitCode = reportFailure(error);
   }
+}
+
+function claimFlags(rest: string[]): { branch?: string; worktree?: string; blockedBy?: string; adoptFlag?: string; } {
+  // #656/#665: `--branch=`/`--worktree=` ONLY MEAN ANYTHING FOR `claim` -- a dispatch precedes either
+  // existing, so `dispatchRow` never reads them (it does not accept those deps at all); silently ignoring
+  // them on `dispatch` rather than refusing here matches `wasReady`'s own "unused declaration is a
+  // warning, never a hard error" tolerance elsewhere in this file, not a new inconsistency.
+  const branchFlag = rest.find((a) => a.startsWith("--branch="));
+  const branch = branchFlag?.slice("--branch=".length);
+  const worktreeFlag = rest.find((a) => a.startsWith("--worktree="));
+  const worktree = worktreeFlag?.slice("--worktree=".length);
+  // #741: `--blocked-by=` ONLY MEANS ANYTHING FOR `claim`, for the identical reason `--branch=`/
+  // `--worktree=` do -- a dispatch precedes any of this session's own PR existing at all.
+  const blockedByFlag = rest.find((a) => a.startsWith("--blocked-by="));
+  const blockedBy = blockedByFlag?.slice("--blocked-by=".length);
+  // #2470: `--adopt=<session>` claims that session's EXISTING tree in place (the respawn of a released row starts in the work).
+  const adoptFlag = rest.find((a) => a.startsWith("--adopt="))?.slice("--adopt=".length);
+  return { branch, worktree, blockedBy, adoptFlag };
+}
+
+function claimedOutcome({ mode, issueNumber, mySession, result, branch, worktree, adopt, key }: { mode: "dispatch" | "claim"; issueNumber: number; mySession: string; result: Extract<ReturnType<typeof claimOrDispatch>, { claimed: true; }>; branch: string | undefined; worktree: string | undefined; adopt: string | undefined; key: string; }): void {
+  // #4387: only a CLAIM is a row the instance holds. A dispatch is an offer ("DISPATCHED (not started)") the worker may decline, and
+  // recording it would leave an entry no release removes, refusing the worker's later legitimate claim.
+  if (mode === "claim") recordHeldRow(mySession, issueNumber);
+  const claimLine = claimLineFor(mode, issueNumber, mySession, { branch, worktree, adopt, replacedTip: (result as { replacedTip?: string }).replacedTip, install: (result as { install?: string }).install, ...(key === "" ? {} : { key }) });
+  if (result.statusMoved) { process.stdout.write(`${claimLine}\n`); process.exitCode = 0; }
+  // #400's own acceptance case: a row with no Project item at all is a known, permitted gap, not a
+  // failure -- the claim (the record) stands and this exits clean.
+  // a11ign/a11ign#4737: a tracker that declares no board says so, in the claim's own line, rather than the generic note.
+  else if (result.notOnBoard) { const note = result.statusReason.startsWith(NO_BOARD_DECLARED) ? result.statusReason : "not on the Project board -- Status view not applicable"; process.stdout.write(`${claimLine} (${note})\n`); process.exitCode = 0; }
+  // ceo's ruling: a half-applied claim -- the label (the record) is written, but the board Status
+  // write genuinely failed -- must never look like the plain success above. Exit code 3, distinct
+  // from 0 (clean), 1 (not claimed) and 2 (could not determine at all).
+  else { process.stdout.write(`${claimLine}, BUT the Project Status could not be moved to match: ${result.statusReason}\n`); process.exitCode = 3; }
 }
 
 /**
@@ -1582,26 +1586,23 @@ export function claimRow(issueNumber: number, mySession: string, deps: {
 function writeRowLabels(issueNumber: number, mySession: string, extraLabels: string[],
   { run = defaultRun, moveStatus = moveProjectStatus, branch, worktree, blockedBy, drained = [],
     instance = { spare: false, rows: [] }, adoptedBranch, persistent = false,
-    batch = run === defaultRun ? runBatch : undefined,
-    labelBatch = run === defaultRun ? runBatch : undefined, tracker, testsFirst = readTestsFirstFlag() }: {
+    batch = defaultBatchFor(run),
+    labelBatch = defaultBatchFor(run), tracker, testsFirst = readTestsFirstFlag() }: {
           run?: typeof defaultRun; moveStatus?: typeof moveProjectStatus; branch?: string;
           worktree?: string; blockedBy?: string; drained?: readonly string[];
           instance?: { spare: boolean; rows: readonly number[]; }; adoptedBranch?: string; persistent?: boolean;
           batch?: typeof runBatch; labelBatch?: typeof runBatch; tracker?: Tracker; testsFirst?: boolean;
       } = {}): { claimed: true; statusMoved: true; } | { claimed: true; statusMoved: false; notOnBoard: boolean; statusReason: string; } | { claimed: false; reason: string; } {
   const repo = tracker?.repo ?? REPO;
-  const before = fetchLabels(issueNumber, { repo });
-  const decision = decideClaim(before.labels, mySession, standInFor(issueNumber, before));
-  if (!decision.proceed) return { claimed: false, reason: decision.reason };
-  const notEngineer = persistentReason(mySession, { persistent });
-  if (notEngineer) return { claimed: false, reason: notEngineer };
+  const gate = claimGate({ issueNumber, mySession, persistent, repo });
+  if ("refusal" in gate) return gate.refusal;
 
   // #3566, slice 4: THE CHECKS BELOW ONLY READ, so the reads they can be seen to make FIRST go out together (`readWithFirstWaveTogether`, the gate's
   // seam): the claim waited for the SUM of a dozen `gh` round trips, and now waits for the slowest. The commands, their parsing and every verdict are
   // the checks' own; a read the rehearsal could not foresee (the claimed rows' Regions wait for a Region that names a file) runs on its own as before.
   // NOTHING FROM THE FIRST WRITE ON IS PART OF THIS: the labels above and the labels `applyClaimLabels` reads again stay fresh and sequential.
   const checked = readWithFirstWaveTogether(
-    (together) => preWriteChecks({ issueNumber, mySession, before, drained, instance, adoptedBranch, blockedBy, repo, testsFirst },
+    (together) => preWriteChecks({ issueNumber, mySession, before: gate.before, drained, instance, adoptedBranch, blockedBy, repo, testsFirst },
       readsOnce((args) => {
         assertNoLeakInArgv(CODE_HOST_COMMAND, args); // #1053: the batch is a spawn of its own, so the guard `claimGh` carries is asked here as well
         return together(args);
@@ -1620,6 +1621,19 @@ function writeRowLabels(issueNumber: number, mySession: string, extraLabels: str
     return completeClaim(issueNumber,
       { moveStatus, mySession, sessionLabel, extraLabels, blockedByNote, branch, worktree, scope, landed, tracker });
   });
+}
+
+function claimGate({ issueNumber, mySession, persistent, repo }: { issueNumber: number; mySession: string; persistent: boolean; repo: string; }): { refusal: { claimed: false; reason: string; }; } | { before: IssueClaim; } {
+  const before = fetchLabels(issueNumber, { repo });
+  const decision = decideClaim(before.labels, mySession, standInFor(issueNumber, before));
+  if (!decision.proceed) return { refusal: { claimed: false, reason: decision.reason } };
+  const notEngineer = persistentReason(mySession, { persistent });
+  if (notEngineer) return { refusal: { claimed: false, reason: notEngineer } };
+  return { before };
+}
+
+function defaultBatchFor(run: typeof defaultRun): typeof runBatch | undefined {
+  return run === defaultRun ? runBatch : undefined;
 }
 
 /**
@@ -3223,27 +3237,7 @@ function runDecline(issueNumber: number, rest: string[]) {
   try {
     const result = declineRow(issueNumber, mySession, { blockedReason, keepWorktree, predecessorGone, answer, ...(tracker ? { tracker } : {}) });
     if (result.declined) {
-      // #449/#752: WHAT CAME BACK, NOT JUST THAT SOMETHING DID -- the four shapes read differently to a
-      // human deciding what happens next: restored (pickable again), blocked (a finding, do not repick
-      // yet), closed (done -- "restored to ready" would be false on its face), or neither (was never
-      // `ready`, unclaimed and no more startable than that already implies).
-      const outcome = result.closed ? `; the row is CLOSED, so it is NOT returned to \`${READY_LABEL}\``
-        : answer ? `and labelled \`${ANSWER_PREFIX}${answer}\` (NOT returned to \`${READY_LABEL}\`)`
-        : result.blocked ? `and marked \`${BLOCKED_LABEL}\``
-        : result.restoredReady ? `and restored to \`${READY_LABEL}\``
-        : `(was not \`${READY_LABEL}\` before the claim -- not restored)`;
-      if (result.statusMoved) {
-        process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome}\n`);
-        process.exitCode = 0;
-      } else if (result.notOnBoard) {
-        process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome} (not on the Project `
-          + `board -- Status view not applicable)\n`);
-        process.exitCode = 0;
-      } else {
-        process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome}, BUT the Project `
-          + `Status could not be moved to match: ${result.statusReason}\n`);
-        process.exitCode = 3;
-      }
+      declineOutcome({ result, name, answer });
     } else {
       process.stdout.write(`NOT DECLINED: ${result.reason}\n`);
       process.exitCode = 1;
@@ -3252,6 +3246,21 @@ function runDecline(issueNumber: number, rest: string[]) {
     // #1399: a failure after a landed write exits LANDED_WRITE_EXIT and names the writes; otherwise exit 2.
     process.exitCode = reportFailure(error);
   }
+}
+
+function declineOutcome({ result, name, answer }: { result: Extract<ReturnType<typeof declineRow>, { declined: true; }>; name: string; answer?: string; }): void {
+  // #449/#752: WHAT CAME BACK, NOT JUST THAT SOMETHING DID -- the four shapes read differently to a
+  // human deciding what happens next: restored (pickable again), blocked (a finding, do not repick
+  // yet), closed (done -- "restored to ready" would be false on its face), or neither (was never
+  // `ready`, unclaimed and no more startable than that already implies).
+  const outcome = result.closed ? `; the row is CLOSED, so it is NOT returned to \`${READY_LABEL}\``
+    : answer ? `and labelled \`${ANSWER_PREFIX}${answer}\` (NOT returned to \`${READY_LABEL}\`)`
+    : result.blocked ? `and marked \`${BLOCKED_LABEL}\``
+    : result.restoredReady ? `and restored to \`${READY_LABEL}\``
+    : `(was not \`${READY_LABEL}\` before the claim -- not restored)`;
+  if (result.statusMoved) { process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome}\n`); process.exitCode = 0; }
+  else if (result.notOnBoard) { process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome} (not on the Project board -- Status view not applicable)\n`); process.exitCode = 0; }
+  else { process.stdout.write(`DECLINED -- ${name} is unclaimed again ${outcome}, BUT the Project Status could not be moved to match: ${result.statusReason}\n`); process.exitCode = 3; }
 }
 
 /**

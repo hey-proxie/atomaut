@@ -158,63 +158,199 @@ export function parseObserve(text: string, fields: ObserveFields = {}): ObserveS
   const unknown = `\`${text.trim()}\` is not one of ${OBSERVE_FORMS.map((form) => `\`${form}\``).join(", ")}`;
   if (WINDOWED_KINDS.includes(kind)) return windowedSpec(kind, args, fields);
   if (fields.pass !== undefined || fields.window !== undefined) return `\`${kind ?? ""}\` takes no Pass or Window: they belong to ${WINDOWED_KINDS.map((each) => `\`${each}\``).join(", ")}`;
-  const [argument] = args;
+  return firstFamilySpec(kind, args, unknown);
+}
+
+/**
+ * A spec of the first family -- an event that has to happen, taking neither Pass nor Window -- read from
+ * its kind and arguments, or why it is not one of them.
+ *
+ * @param kind the spec's first word, when the text had one
+ * @param args the words after the kind
+ * @param unknown why the text is not one of {@link OBSERVE_FORMS}
+ * @returns the spec, or why it is not one
+ */
+function firstFamilySpec(kind: string | undefined, args: readonly string[], unknown: string): ObserveSpec | string {
   switch (kind) {
-    case "sweep-ticket":
-      if (args.length === 0) return { kind };
-      return args.length === 1 && SCOPE.test(argument) ? { kind, scope: argument } : unknown;
-    case "review":
-      return args.length === 1 && PULL_URL.test(argument) ? { kind, url: argument } : unknown;
-    case "queue-merge":
-      return args.length === 1 && REPOSITORY.test(argument) ? { kind, repository: argument } : unknown;
-    case "wake":
-      if (args.length === 0) return { kind };
-      return args.length === 1 && WAIT_KINDS.includes(argument) ? { kind, wait: argument as Wait["kind"] } : unknown;
-    default:
-      return unknown;
+    case "sweep-ticket": return sweepTicketSpec(args, unknown);
+    case "review": return reviewSpec(args, unknown);
+    case "queue-merge": return queueMergeSpec(args, unknown);
+    case "wake": return wakeSpec(args, unknown);
+    default: return unknown;
   }
+}
+
+/**
+ * The `sweep-ticket` spec: no argument, or exactly one `owner:repo` scope.
+ *
+ * @param args the words after the kind
+ * @param unknown why the text is not one of {@link OBSERVE_FORMS}
+ * @returns the spec, or why it is not one
+ */
+function sweepTicketSpec(args: readonly string[], unknown: string): ObserveSpec | string {
+  const [argument] = args;
+  if (args.length === 0) return { kind: "sweep-ticket" };
+  return args.length === 1 && SCOPE.test(argument) ? { kind: "sweep-ticket", scope: argument } : unknown;
+}
+
+/**
+ * The `review` spec: exactly one pull request URL.
+ *
+ * @param args the words after the kind
+ * @param unknown why the text is not one of {@link OBSERVE_FORMS}
+ * @returns the spec, or why it is not one
+ */
+function reviewSpec(args: readonly string[], unknown: string): ObserveSpec | string {
+  const [argument] = args;
+  return args.length === 1 && PULL_URL.test(argument) ? { kind: "review", url: argument } : unknown;
+}
+
+/**
+ * The `queue-merge` spec: exactly one `owner/name` repository.
+ *
+ * @param args the words after the kind
+ * @param unknown why the text is not one of {@link OBSERVE_FORMS}
+ * @returns the spec, or why it is not one
+ */
+function queueMergeSpec(args: readonly string[], unknown: string): ObserveSpec | string {
+  const [argument] = args;
+  return args.length === 1 && REPOSITORY.test(argument) ? { kind: "queue-merge", repository: argument } : unknown;
+}
+
+/**
+ * The `wake` spec: no argument, or exactly one wait kind.
+ *
+ * @param args the words after the kind
+ * @param unknown why the text is not one of {@link OBSERVE_FORMS}
+ * @returns the spec, or why it is not one
+ */
+function wakeSpec(args: readonly string[], unknown: string): ObserveSpec | string {
+  const [argument] = args;
+  if (args.length === 0) return { kind: "wake" };
+  return args.length === 1 && WAIT_KINDS.includes(argument) ? { kind: "wake", wait: argument as Wait["kind"] } : unknown;
 }
 
 /** A spec of the second family read from its words, or why it is not one. PURE. */
 function windowedSpec(kind: string, args: readonly string[], fields: ObserveFields): WindowedSpec | string {
-  const [first, second, third] = args;
-  const form = OBSERVE_FORMS.find((each) => each.startsWith(kind)) ?? kind;
-  const unknown = `\`${[kind, ...args].join(" ")}\` is not \`${form}\``;
-  const rest = args.slice(1).join(" ");
+  const unknown = unknownSpecOf(kind, args);
   switch (kind) {
-    case "run-log": {
-      if (!RUN_EVENT_KINDS.includes(first as RunEventKind)) return `\`run-log\` names the event kind "${first ?? ""}", which is not one of ${RUN_EVENT_KINDS.join(", ")}`;
-      const window = windowedOf(fields, kind, ["absent", "present"]);
-      return typeof window === "string" ? window : { kind, event: first as RunEventKind, ...(rest === "" ? {} : { match: rest }), ...window };
-    }
-    case "merge-queue": {
-      if (first === undefined || !REPOSITORY.test(first)) return unknown;
-      const window = windowedOf(fields, kind, ["absent", "present"]);
-      return typeof window === "string" ? window : { kind, repository: first, ...(rest === "" ? {} : { match: rest }), ...window };
-    }
-    case "ci-history": {
-      if (!isRepository(first) || !hasArguments(args, 2, 3)) return unknown;
-      const window = windowedOf(fields, kind, ["absent", "present"]);
-      return typeof window === "string" ? window : { kind, repository: first, workflow: second, ...(third === undefined ? {} : { branch: third }), ...window };
-    }
-    case "doctor": {
-      if (!hasArguments(args, 2, 2)) return unknown;
-      const window = windowedOf(fields, kind, ["absent", "present"]);
-      return typeof window === "string" ? window : { kind, host: first, check: second, ...window };
-    }
-    case "stack-merge": {
-      if (!isRepository(first) || !hasArguments(args, 1, 1)) return unknown;
-      const window = windowedOf(fields, kind, ["present"]);
-      return typeof window === "string" ? window : { kind, repository: first, ...window };
-    }
-    case "ci-total": return args.length > 0 ? unknown : presentSpecWithWindow(kind, fields, { ms: CI_TOTAL_WINDOW_MIN_MS, words: "14d, the two weeks it compares" });
-    case "loop-hour": return args.length > 0 ? unknown : presentSpecWithWindow(kind, fields, { ms: LOOP_HOUR_WINDOW_MIN_MS, words: "1h, the hour it judges" });
-    default: {
-      if (!isRepository(first) || !hasArguments(args, 2, 3) || !isCount(third)) return unknown;
-      const window = windowedOf(fields, kind, ["present"]);
-      return typeof window === "string" ? window : { kind: "release-assets", repository: first, asset: second, count: Number(third ?? 1), ...window };
-    }
+    case "run-log": return runLogSpec(args, fields);
+    case "merge-queue": return mergeQueueSpec(args, fields, unknown);
+    case "ci-history": return ciHistorySpec(args, fields, unknown);
+    case "doctor": return doctorSpec(args, fields, unknown);
+    case "stack-merge": return stackMergeSpec(args, fields, unknown);
+    case "ci-total": return args.length > 0 ? unknown : presentSpecWithWindow("ci-total", fields, { ms: CI_TOTAL_WINDOW_MIN_MS, words: "14d, the two weeks it compares" });
+    case "loop-hour": return args.length > 0 ? unknown : presentSpecWithWindow("loop-hour", fields, { ms: LOOP_HOUR_WINDOW_MIN_MS, words: "1h, the hour it judges" });
+    default: return releaseAssetsSpec(args, fields, unknown);
   }
+}
+
+/**
+ * Why `[kind, ...args]` is not the form the spec is read as: the form is the declared one the kind starts
+ * with, else the kind itself.
+ *
+ * @param kind the spec's first word
+ * @param args the words after the kind
+ * @returns the refusal naming the form
+ */
+function unknownSpecOf(kind: string, args: readonly string[]): string {
+  const form = OBSERVE_FORMS.find((each) => each.startsWith(kind)) ?? kind;
+  return `\`${[kind, ...args].join(" ")}\` is not \`${form}\``;
+}
+
+/**
+ * The `run-log` spec: an event kind that has to happen, with an optional `match` text and a window of
+ * `absent` or `present`.
+ *
+ * @param args the words after the kind
+ * @param fields the plan's `Pass:` and `Window:` fields
+ * @returns the spec, or why it is not one
+ */
+function runLogSpec(args: readonly string[], fields: ObserveFields): WindowedSpec | string {
+  const [first] = args;
+  const rest = args.slice(1).join(" ");
+  if (!RUN_EVENT_KINDS.includes(first as RunEventKind)) return `\`run-log\` names the event kind "${first ?? ""}", which is not one of ${RUN_EVENT_KINDS.join(", ")}`;
+  const window = windowedOf(fields, "run-log", ["absent", "present"]);
+  return typeof window === "string" ? window : { kind: "run-log", event: first as RunEventKind, ...(rest === "" ? {} : { match: rest }), ...window };
+}
+
+/**
+ * The `merge-queue` spec: an `owner/name` repository, with an optional `match` text and a window of
+ * `absent` or `present`.
+ *
+ * @param args the words after the kind
+ * @param fields the plan's `Pass:` and `Window:` fields
+ * @param unknown why the words are not the spec
+ * @returns the spec, or why it is not one
+ */
+function mergeQueueSpec(args: readonly string[], fields: ObserveFields, unknown: string): WindowedSpec | string {
+  const [first] = args;
+  const rest = args.slice(1).join(" ");
+  if (first === undefined || !REPOSITORY.test(first)) return unknown;
+  const window = windowedOf(fields, "merge-queue", ["absent", "present"]);
+  return typeof window === "string" ? window : { kind: "merge-queue", repository: first, ...(rest === "" ? {} : { match: rest }), ...window };
+}
+
+/**
+ * The `ci-history` spec: an `owner/name` repository and a workflow, with an optional branch and a window
+ * of `absent` or `present`.
+ *
+ * @param args the words after the kind
+ * @param fields the plan's `Pass:` and `Window:` fields
+ * @param unknown why the words are not the spec
+ * @returns the spec, or why it is not one
+ */
+function ciHistorySpec(args: readonly string[], fields: ObserveFields, unknown: string): WindowedSpec | string {
+  const [first, second, third] = args;
+  if (!isRepository(first) || !hasArguments(args, 2, 3)) return unknown;
+  const window = windowedOf(fields, "ci-history", ["absent", "present"]);
+  return typeof window === "string" ? window : { kind: "ci-history", repository: first, workflow: second, ...(third === undefined ? {} : { branch: third }), ...window };
+}
+
+/**
+ * The `doctor` spec: a host and a check, with a window of `absent` or `present`.
+ *
+ * @param args the words after the kind
+ * @param fields the plan's `Pass:` and `Window:` fields
+ * @param unknown why the words are not the spec
+ * @returns the spec, or why it is not one
+ */
+function doctorSpec(args: readonly string[], fields: ObserveFields, unknown: string): WindowedSpec | string {
+  const [first, second] = args;
+  if (!hasArguments(args, 2, 2)) return unknown;
+  const window = windowedOf(fields, "doctor", ["absent", "present"]);
+  return typeof window === "string" ? window : { kind: "doctor", host: first, check: second, ...window };
+}
+
+/**
+ * The `stack-merge` spec: an `owner/name` repository, with a window that must be `present`.
+ *
+ * @param args the words after the kind
+ * @param fields the plan's `Pass:` and `Window:` fields
+ * @param unknown why the words are not the spec
+ * @returns the spec, or why it is not one
+ */
+function stackMergeSpec(args: readonly string[], fields: ObserveFields, unknown: string): WindowedSpec | string {
+  const [first] = args;
+  if (!isRepository(first) || !hasArguments(args, 1, 1)) return unknown;
+  const window = windowedOf(fields, "stack-merge", ["present"]);
+  return typeof window === "string" ? window : { kind: "stack-merge", repository: first, ...window };
+}
+
+/**
+ * The `release-assets` spec: an `owner/name` repository, an asset, an optional count and a window that
+ * must be `present`. It is the form the second family's kinds end at.
+ *
+ * @param args the words after the kind
+ * @param fields the plan's `Pass:` and `Window:` fields
+ * @param unknown why the words are not the spec
+ * @returns the spec, or why it is not one
+ */
+function releaseAssetsSpec(args: readonly string[], fields: ObserveFields, unknown: string): WindowedSpec | string {
+  const [first, second, third] = args;
+  if (!isRepository(first) || !hasArguments(args, 2, 3) || !isCount(third)) return unknown;
+  const window = windowedOf(fields, "release-assets", ["present"]);
+  return typeof window === "string" ? window : { kind: "release-assets", repository: first, asset: second, count: Number(third ?? 1), ...window };
 }
 
 /** The `kind` of spec that only passes on something happening and takes no argument, read from its `fields` with a window of at least `least`, its length and the words for it, or why they are not that. PURE. */

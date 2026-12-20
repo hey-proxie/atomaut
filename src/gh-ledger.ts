@@ -440,17 +440,47 @@ export function parseLine(line: string): LedgerEntry | null {
   const status = Number(fields[4]);
   if (!Number.isInteger(status)) return null;
   const sessionId = fields.length > FIELDS ? fields[FIELDS] : NO_SESSION;
-  // Everything after the 9th field is the 10th, so a tab inside it leaves a field `verdictOf` refuses rather than shifting the ones before it. A line of
-  // (agent-org#1395) twelve or more fields ends in the pool's counter, so those two are taken off the end first.
-  const COUNTER = /^(\d+|-)$/; // `-` is a call that could not say, and still marks the two fields as the counter's
-  const shaped = fields.length >= FIELDS + 4 && COUNTER.test(fields[fields.length - 2]) && COUNTER.test(fields[fields.length - 1]);
-  const counted = shaped && /^\d+$/.test(fields[fields.length - 2]) && /^\d+$/.test(fields[fields.length - 1]);
-  const cache = fields.length > FIELDS + 1 ? fields.slice(FIELDS + 1, shaped ? -2 : undefined).join("\t") : undefined;
+  const shaped = endsWithCounter(fields);
+  const cache = cacheText({ fields, shaped });
   const query = GRAPHQL_QUERY.exec(fields[5])?.[1];
+  const counter = countedTail({ fields, shaped });
   return { time: fields[0], account: fields[1], resource: fields[2], cost: fields[3] === "" ? null : Number(fields[3]), status,
     command: fields[5], ...(query === undefined ? {} : { query }), workspace: fields[6], caller: fields[FIELDS - 1], ...(sessionId === NO_SESSION || sessionId === "" ? {} : { sessionId }),
     ...(cache === undefined ? {} : { cache }),
-    ...(counted ? { used: Number(fields[fields.length - 2]), reset: Number(fields[fields.length - 1]) } : {}) };
+    ...(counter === null ? {} : counter) };
+}
+
+/**
+ * Whether a ledger line ends with the pool's counter: (agent-org#1395) a line of twelve or more fields ends in the pool's counter, so its last two fields are the counter's -- `-` is a call
+ * that could not say, and still marks the two fields as the counter's. PURE.
+ * @param fields the line's tab-separated fields
+ */
+function endsWithCounter(fields: string[]): boolean {
+  const counter = /^(\d+|-)$/;
+  return fields.length >= FIELDS + 4 && counter.test(fields[fields.length - 2]) && counter.test(fields[fields.length - 1]);
+}
+
+/**
+ * A line's cache text: everything after the 9th field is the 10th, so a tab inside it leaves a field `verdictOf` refuses rather than shifting the ones before it; the counter's two fields are
+ * taken off the end first when the line ends with them. `undefined` for a line with no tenth field. PURE.
+ * @param cache what is cached
+ * @param cache.fields the line's tab-separated fields
+ * @param cache.shaped whether the line ends with the pool's counter
+ */
+function cacheText({ fields, shaped }: { fields: string[]; shaped: boolean; }): string | undefined {
+  return fields.length > FIELDS + 1 ? fields.slice(FIELDS + 1, shaped ? -2 : undefined).join("\t") : undefined;
+}
+
+/**
+ * The pool's counter a ledger line ends with: its last two fields when both are digits, else `null`. PURE.
+ * @param counter what is counted
+ * @param counter.fields the line's tab-separated fields
+ * @param counter.shaped whether the line ends with the counter's two fields
+ */
+function countedTail({ fields, shaped }: { fields: string[]; shaped: boolean; }): { used: number; reset: number } | null {
+  if (!shaped) return null;
+  if (!/^\d+$/.test(fields[fields.length - 2]) || !/^\d+$/.test(fields[fields.length - 1])) return null;
+  return { used: Number(fields[fields.length - 2]), reset: Number(fields[fields.length - 1]) };
 }
 
 /**
@@ -666,39 +696,80 @@ export function alarmLine(alarm: PoolAlarm, nowMs: number): string {
  * @param {LedgerEntry[]} entries @param {{ nowMs?: number, limit?: number, windowMs?: number }} [where]
  */
 export function sessionAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit = SESSION_POINTS, windowMs = SESSION_WINDOW_MS }: { nowMs?: number; limit?: number; windowMs?: number; } = {}): SessionAlarm[] {
-  const sessions = new Map<string, { account: string; session: string; events: { at: number; caller: string; command: string; points: number }[] }>();
-  for (const entry of settle(entries)) {
+  const sessions = sessionsOf({ entries: settle(entries), nowMs });
+  const alarms: SessionAlarm[] = [];
+  for (const { account, session, events } of sessions.values()) {
+    events.sort((a, b) => a.at - b.at);
+    const worst = worstWindow({ account, session, events, limit, windowMs });
+    if (worst !== null) alarms.push(worst);
+  }
+  return alarms.sort((a, b) => `${a.account}/${a.session}`.localeCompare(`${b.account}/${b.session}`));
+}
+
+/** One settled line of a session's window: when it was, the caller's script, the command and the settled points. */
+type SessionEvent = { at: number; caller: string; command: string; points: number };
+
+/**
+ * The sessions of the ledger's last hour: each settled line with a session, inside the hour, is an event of its account's and session's. A line with no session (`-`, from before the
+ * session was kept) is no session and is counted nowhere here. PURE.
+ * @param grouped what is grouped
+ * @param grouped.entries the settled ledger lines
+ * @param grouped.nowMs the hour ends here
+ */
+function sessionsOf({ entries, nowMs }: { entries: LedgerEntry[]; nowMs: number; }): Map<string, { account: string; session: string; events: SessionEvent[] }> {
+  const sessions = new Map<string, { account: string; session: string; events: SessionEvent[] }>();
+  for (const entry of entries) {
     const at = Date.parse(entry.time);
-    const isWithinHour = at > nowMs - HOUR_MS && at <= nowMs;
-    if (!entry.sessionId || poolOf(entry) === null || !isWithinHour) continue;
+    if (!entry.sessionId || poolOf(entry) === null || !withinHour(at, nowMs)) continue;
     const key = `${entry.account}\t${entry.sessionId}`;
     const session = sessions.get(key) ?? { account: entry.account, session: entry.sessionId, events: [] };
     session.events.push({ at, caller: callerScript(entry.caller), command: entry.command, points: spend(entry) });
     sessions.set(key, session);
   }
-  const alarms: SessionAlarm[] = [];
-  for (const { account, session, events } of sessions.values()) {
-    events.sort((a, b) => a.at - b.at);
-    let first = 0;
-    let sum = 0;
-    let worst: SessionAlarm | null = null;
-    for (let last = 0; last < events.length; last += 1) {
-      sum += events[last].points;
-      while (events[first].at <= events[last].at - windowMs) sum -= events[first++].points;
-      const newWorst = sum > limit && (worst === null || sum > worst.used);
-      if (newWorst) {
-        const byCaller = new Map<string, { caller: string; command: string; points: number }>();
-        for (const entry of events.slice(first, last + 1)) {
-          const row = byCaller.get(`${entry.caller}\t${entry.command}`) ?? { caller: entry.caller, command: entry.command, points: 0 };
-          row.points += entry.points;
-          byCaller.set(`${entry.caller}\t${entry.command}`, row);
-        }
-        worst = { account, session, used: sum, endedAt: isoOf(events[last].at), top: [...byCaller.values()].sort((a, b) => b.points - a.points).slice(0, TOP_IN_ALARM) };
-      }
-    }
-    if (worst !== null) alarms.push(worst);
+  return sessions;
+}
+
+/** Whether `at` falls inside the hour ending `nowMs`. PURE. */
+function withinHour(at: number, nowMs: number): boolean {
+  return at > nowMs - HOUR_MS && at <= nowMs;
+}
+
+/**
+ * The worst window of one session's events: the window `(end - windowMs, end]` whose settled spend is MORE than `limit` and largest, with its top callers, or `null` when no window is
+ * over it (exactly `limit` is not over it). PURE.
+ * @param windowed what is windowed
+ * @param windowed.account the session's account
+ * @param windowed.session the session
+ * @param windowed.events the session's settled lines, oldest first
+ * @param windowed.limit what a window's spend must exceed to be over it
+ * @param windowed.windowMs the window's length, in ms
+ */
+function worstWindow({ account, session, events, limit, windowMs }: { account: string; session: string; events: SessionEvent[]; limit: number; windowMs: number; }): SessionAlarm | null {
+  let first = 0;
+  let sum = 0;
+  let worst: SessionAlarm | null = null;
+  for (let last = 0; last < events.length; last += 1) {
+    sum += events[last].points;
+    while (events[first].at <= events[last].at - windowMs) sum -= events[first++].points;
+    if (sum <= limit) continue;
+    if (worst !== null && sum <= worst.used) continue;
+    worst = { account, session, used: sum, endedAt: isoOf(events[last].at), top: topCallersOf(events.slice(first, last + 1)) };
   }
-  return alarms.sort((a, b) => `${a.account}/${a.session}`.localeCompare(`${b.account}/${b.session}`));
+  return worst;
+}
+
+/**
+ * The window's top callers: each caller's and command's settled spend in the window's events, most points first, at most {@link TOP_IN_ALARM}. PURE.
+ * @param events the window's events, each with its caller, command and settled points
+ */
+function topCallersOf(events: SessionEvent[]): { caller: string; command: string; points: number }[] {
+  const byCaller = new Map<string, { caller: string; command: string; points: number }>();
+  for (const entry of events) {
+    const row = byCaller.get(`${entry.caller}\t${entry.command}`) ?? { caller: entry.caller, command: entry.command, points: 0 };
+    row.points += entry.points;
+    byCaller.set(`${entry.caller}\t${entry.command}`, row);
+  }
+  return [...byCaller.values()].sort((a, b) => b.points - a.points).slice(0, TOP_IN_ALARM);
 }
 
 /** The session alarm as ONE ledger line: resource `incident`, the command names the rule, the session in the session column, and the callers in the caller field. */

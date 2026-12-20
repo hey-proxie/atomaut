@@ -74,18 +74,27 @@ export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionCla
   const promotable = item !== null && gap && head !== null && OPEN_CHECK_PATTERN.test(item.body) && edgesClosed(item, nowMs)
     && !item.flags.some((f) => f === "hold" || f.startsWith("answer-owed:"));
   read.set(order.causeKey, { ref, gap, head, promotable });
-  const why = promotable ? null
-    : gap && head === null ? "the order names no head to re-read the Open-check at."
-    : gap ? "the row's Open-check, an edge, a hold or a wait still stands in the way of a promotion."
+  const why = whyOf({ promotable, gap, head });
+  const allowed: readonly string[] = promotable ? ALLOWED : gap ? [HOLD, ESCALATE] : [ESCALATE];
+  return { text: questionText(order, why), default: HOLD, allowed };
+}
+
+/** Why the row cannot be promoted now, per `ask`: null when it can, else the one reason the question must say. */
+function whyOf(ask: { promotable: boolean; gap: boolean; head: string | null }): string | null {
+  return ask.promotable ? null
+    : ask.gap && ask.head === null ? "the order names no head to re-read the Open-check at."
+    : ask.gap ? "the row's Open-check, an edge, a hold or a wait still stands in the way of a promotion."
     : "the row is no longer unclaimed in the backlog, so there is nothing to decide.";
-  const text = [
+}
+
+/** The question `order`'s row is asked with: what it said, the three answers, the default, and `why` when the row cannot be promoted now. */
+function questionText(order: DecisionOrder, why: string | null): string {
+  return [
     `An unclaimed row's blocker closed. The order said: ${order.prompt ?? "(no text)"}`,
     `Promote it (\`promote\`, with the head you re-read its Open-check at in \`openCheckHead\`), hold it with the reason (\`hold\`), or return it to the standing seat (\`escalate\`).`,
     "The default is `hold`: promote only when you re-read the premise at the head you were given and it still holds.",
     ...(why === null ? [] : [`This row cannot be promoted now: ${why}`]),
   ].join("\n");
-  const allowed: readonly string[] = promotable ? ALLOWED : gap ? [HOLD, ESCALATE] : [ESCALATE];
-  return { text, default: HOLD, allowed };
 }
 
 /** Whether the item's edges are all closed. The adapter lists only OPEN `blockedBy`, so an entry there is an edge that holds. */
@@ -122,13 +131,18 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   const item = seen.ref;
   if (chosen === HOLD) return [{ type: "post", item, kind: "hold", text }];
   if (chosen !== PROMOTE) return []; // `escalate`, and any name outside `allowed`
-  if (!seen.promotable || seen.head === null) return [];
-  if (typeof openCheckHead !== "string" || !openCheckHead.trim()) return [];
-  const said = openCheckHead.trim().toLowerCase().replace(/`/g, "");
-  if (!seen.head.startsWith(said) && !said.startsWith(seen.head)) return [];
+  return promoteActions({ seen, openCheckHead, item, text });
+}
+
+/** What `ask`'s promote answer writes: the promote post and the row moved to `ready`. A row no longer promotable, a head the answer's `openCheckHead` does not match, or no head at all is no action. */
+function promoteActions(ask: { seen: Read; openCheckHead: unknown; item: ItemRef; text: string }): readonly DecisionAction[] {
+  if (!ask.seen.promotable || ask.seen.head === null) return [];
+  if (typeof ask.openCheckHead !== "string" || !ask.openCheckHead.trim()) return [];
+  const said = ask.openCheckHead.trim().toLowerCase().replace(/`/g, "");
+  if (!ask.seen.head.startsWith(said) && !said.startsWith(ask.seen.head)) return [];
   return [
-    { type: "post", item, kind: "promote", text },
-    { type: "change", item, change: { state: "ready" } },
+    { type: "post", item: ask.item, kind: "promote", text: ask.text },
+    { type: "change", item: ask.item, change: { state: "ready" } },
   ];
 }
 

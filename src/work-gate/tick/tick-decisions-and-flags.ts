@@ -139,40 +139,98 @@ export function blockerClearedReading(rows: any[], today: string = todayIso(), n
   const reading: ReturnType<typeof blockerClearedReading> = { orders: [], drops: [], log: [] };
   const resumed = rowsWithOpenPr(openPrs);
   for (const row of rows ?? []) {
-    const session = sessionOf(row);
-    const cleared = declaredBlockers(row);
-    if (!session || !labelsOf(row).includes(CLAIM_LABEL) || cleared === null) continue;
-    if (resumed(row)) continue;
-    // THE LINE THAT MAKES `cleared` MEAN CLEARED. `waitingOn` reports an OPEN `blockedBy` node before
-    // anything else, so passing here is what proves every number above is closed -- and it covers the
-    // other conditions in the same breath, which is why `declaredBlockers` does not re-ask.
-    if (holderWaitingOn(row, today, nowMs)) continue;
-    const window = clearingAskWindow(cleared, nowMs, closings);
-    if (!window) continue;
-    const key = cleared.join(".");
-    const causeKey = `${session}/blocker-cleared/row-${subjectRef(row.repoKey, row.number)}/${key}${window.suffix}`;
-    const verdict = staleClearing({ row, cleared, causeKey, closings, claimFacts, nowMs });
-    reading.log.push(...verdict.log);
-    if (verdict.drop !== null) {
-      reading.drops.push(verdict.drop);
+    const outcome = clearedOutcomeFor(row, { resumed, today, nowMs, closings, claimFacts });
+    if (outcome === null) continue;
+    reading.log.push(...outcome.log);
+    if (outcome.drop !== null) {
+      reading.drops.push(outcome.drop);
       continue;
     }
-    reading.orders.push({
-      session,
-      cause: "blocker-cleared",
-      subject: `row-${subjectRef(row.repoKey, row.number)}`,
-      discriminator: key,
-      prompt: `${subjectMention(row)} IS YOURS AND IS NO LONGER BLOCKED. Every row it declared a dependency on `
-        + `is now closed: ${cleared.map((n) => `#${n}`).join(", ")}.\n`
-        + "PICK IT BACK UP; you already hold the claim, so nothing else will offer it.\n"
-        + "IF IT IS STILL NOT RUNNABLE, say so in a FIELD, not a comment: "
-        + `\`gh issue edit ${row.number} --add-blocked-by <n>\`, a \`Not-before: YYYY-MM-DD\` line, or `
-        + `\`${ANSWER_PREFIX}<session>\` if you wait on a decision. Each clears itself.`,
-      causeKey,
-    });
+    reading.orders.push(outcome.order!);
     if (reading.orders.length >= MAX_ROW_ORDERS_PER_TICK) break;
   }
   return reading;
+}
+
+/** The per-row readings `blockerClearedReading` hands to `clearedOutcomeFor`. */
+type ClearedSeams = {
+  resumed: (row: any) => boolean;
+  today: string;
+  nowMs: number;
+  closings: Map<number, number> | null;
+  claimFacts?: import("../claim-stall-tick.ts").ClaimFactsOfTick | null;
+};
+
+/** What ONE row gives `blockerClearedReading`: the lines to print, the drop when the clearing is stale, the order when it is not. */
+type ClearedOutcome = {
+  log: string[];
+  drop: BlockerClearedDrop | null;
+  order: ReturnType<typeof blockerClearedReading>["orders"][number] | null;
+};
+
+/**
+ * What ONE row gives `blockerClearedReading`, or `null` when the row is not a claim holder this cause may
+ * order on: no session, no claim label, no declared blockers, resumed by an open pull request, still
+ * waiting on something else, or between ask windows.
+ *
+ * THE LINE THAT MAKES `cleared` MEAN CLEARED is `holderWaitingOn`: `waitingOn` reports an OPEN `blockedBy`
+ * node before anything else, so passing it is what proves every declared number above is closed -- and it
+ * covers the other conditions in the same breath, which is why `declaredBlockers` does not re-ask.
+ *
+ * @param row the open row
+ * @param seams the row's claim-holder readings: `resumed` from `rowsWithOpenPr`, the declared waits' `today` and `nowMs`, the clearing windows' `closings`, and the claim-stall tick's `claimFacts`
+ * @returns the lines, the drop and the order for the row, or `null` when the row is skipped
+ */
+function clearedOutcomeFor(row: any, seams: ClearedSeams): ClearedOutcome | null {
+  const session = sessionOf(row);
+  const cleared = declaredBlockers(row);
+  if (!session || !labelsOf(row).includes(CLAIM_LABEL) || cleared === null) return null;
+  if (seams.resumed(row)) return null;
+  if (holderWaitingOn(row, seams.today, seams.nowMs)) return null;
+  const window = clearingAskWindow(cleared, seams.nowMs, seams.closings);
+  if (!window) return null;
+  const causeKey = `${session}/blocker-cleared/row-${subjectRef(row.repoKey, row.number)}/${cleared.join(".")}${window.suffix}`;
+  const verdict = staleClearing({ row, cleared, causeKey, closings: seams.closings, claimFacts: seams.claimFacts, nowMs: seams.nowMs });
+  return verdict.drop === null ? { log: verdict.log, drop: null, order: blockerClearedOrderOf({ row, session, cleared, causeKey }) } : { log: verdict.log, drop: verdict.drop, order: null };
+}
+
+/**
+ * The `blocker-cleared` order for one row whose clearing passed every check: the holder is told the row is
+ * theirs again, and what to say in a FIELD if it is still not runnable.
+ *
+ * @param seams the row and its cleared reading
+ * @param seams.row the open row
+ * @param seams.session the row's session, from `sessionOf`
+ * @param seams.cleared the numbers of the blockers that closed
+ * @param seams.causeKey the dedup key `wake`'s ledger sees
+ * @returns the order
+ */
+function blockerClearedOrderOf({ row, session, cleared, causeKey }: { row: any; session: string; cleared: number[]; causeKey: string; }): ReturnType<typeof blockerClearedReading>["orders"][number] {
+  return {
+    session,
+    cause: "blocker-cleared",
+    subject: `row-${subjectRef(row.repoKey, row.number)}`,
+    discriminator: cleared.join("."),
+    prompt: blockerClearedPrompt(row, cleared),
+    causeKey,
+  };
+}
+
+/**
+ * The `blocker-cleared` order's prompt: the row is the holder's again and is no longer blocked, and what
+ * to say if it is still not runnable.
+ *
+ * @param row the open row
+ * @param cleared the numbers of the blockers that closed
+ * @returns the prompt
+ */
+function blockerClearedPrompt(row: any, cleared: number[]): string {
+  return `${subjectMention(row)} IS YOURS AND IS NO LONGER BLOCKED. Every row it declared a dependency on `
+    + `is now closed: ${cleared.map((n) => `#${n}`).join(", ")}.\n`
+    + "PICK IT BACK UP; you already hold the claim, so nothing else will offer it.\n"
+    + "IF IT IS STILL NOT RUNNABLE, say so in a FIELD, not a comment: "
+    + `\`gh issue edit ${row.number} --add-blocked-by <n>\`, a \`Not-before: YYYY-MM-DD\` line, or `
+    + `\`${ANSWER_PREFIX}<session>\` if you wait on a decision. Each clears itself.`;
 }
 
 /**
@@ -429,10 +487,6 @@ export function withEjections(prs: any[], ejections: Map<number, unknown> | unde
  */
 export function scopeTick(scope: Scope, { drain }: { drain: boolean; }, read: ReturnType<typeof readLanes> & { siblingPrs?: any[]; home?: HomeRows; } = readLanes(scope), readings: { code: typeof codeReadings; tracker: (lists: { allOpen: any[]; rows: any[]; }) => Omit<ReturnType<typeof trackerReadings>, "chairmanRows"> & { chairmanRows?: Set<number>; }; } = { code: codeReadings, tracker: trackerReadings }, identities?: DeclaredIdentities, { ownerlessAsk }: { ownerlessAsk?: boolean; } = {}): { orders: any[]; blocked: any[]; refused: string[]; defects: ResolverDefect[]; trunkRed: ReturnType<typeof readScopeTrunkRed>; repo: string | undefined; } {
   const { prs, readyRows, promotableRows, chairmanBlocked, openRows } = read;
-  const refused = [
-    ...(prs === null ? [`the pull-request list of ${scope.code?.repo}`] : []),
-    ...(readyRows === null ? [`the Ready rows of ${scope.tracker?.repo}`] : []),
-  ];
   const openPrs = prs ?? [];
   const rows = readyRows ?? [];
   const allOpen = openRows ?? [];
@@ -449,9 +503,38 @@ export function scopeTick(scope: Scope, { drain }: { drain: boolean; }, read: Re
     openRows: allOpen, claimedComments: tracker.claimedComments, unarmed: code.unarmed, closings: tracker.closings, trunkRed: code.trunkRed,
     // #1085: a keyed tracker's chairman rows are offered first, as a home row's are (#4524); a scope with no tracker has none to ask about
     offerHierarchy: tracker.chairmanRows === undefined ? undefined : { chairmanRows: tracker.chairmanRows },
-    key: scope.key, repo: scope.code?.repo ?? scope.tracker?.repo, identities, ownerlessAsk });
+    key: scope.key, repo: scopeRepoOf(scope), identities, ownerlessAsk });
   return { orders: orders.map((order) => ({ ...order, prompt: `${order.prompt}${repositoryNote(scope)}` })),
-    blocked: partitionUnclaimed(rows, prFiles, { rowBranches: null, openRows: allOpen }).blocked, refused, defects: owned.defects, trunkRed: code.trunkRed, repo: scope.code?.repo };
+    blocked: partitionUnclaimed(rows, prFiles, { rowBranches: null, openRows: allOpen }).blocked, refused: refusedListings({ prs, readyRows, scope }), defects: owned.defects, trunkRed: code.trunkRed, repo: scope.code?.repo };
+}
+
+/**
+ * The lane listings `scopeTick` could not read, named for the refusal report: the pull-request list of the
+ * scope's code repository and the Ready rows of its tracker repository, each only when that read was
+ * refused (`null`).
+ *
+ * @param lanes the scope's lanes as read
+ * @param lanes.prs the scope's open pull requests, or `null` for a refused read
+ * @param lanes.readyRows the scope's Ready rows, or `null` for a refused read
+ * @param lanes.scope the scope whose repositories are named
+ * @returns one line per refused listing
+ */
+function refusedListings({ prs, readyRows, scope }: { prs: any[] | null; readyRows: any[] | null; scope: Scope; }): string[] {
+  return [
+    ...(prs === null ? [`the pull-request list of ${scope.code?.repo}`] : []),
+    ...(readyRows === null ? [`the Ready rows of ${scope.tracker?.repo}`] : []),
+  ];
+}
+
+/**
+ * The repository `decide` is told the scope's readings under: its code repository, else its tracker's
+ * (#4386: a scope with no tracker of its own still has pull requests to route).
+ *
+ * @param scope the declared project being ticked
+ * @returns the code repository's name, or the tracker's when there is no code repository
+ */
+function scopeRepoOf(scope: Scope): string | undefined {
+  return scope.code?.repo ?? scope.tracker?.repo;
 }
 
 /**
@@ -583,10 +666,7 @@ export function decide({ prs, readyRows, promotableRows = [], chairmanBlocked = 
     session: string; cause: string; subject: string; discriminator: string;
     prompt: string; causeKey: string;
 }[] {
-  const ownerRouting = prOwnerRoutingFlagOn({ asked: prOwnerRouting }); // #1325: read ONCE, for the review-blocked set below and the last step
-  // agent-org#1667: read ONCE, with the routing it is withheld by, as the asks are. OFF keeps the empty set, so nothing is kept that was withheld.
-  const wakes = ownerRouting && outsideSessionPrFlagOn({ asked: outsideSessionPr }) ? sessionPrVerdictWakes(prs, identities ?? declaredIdentities()) : new Set<string>();
-  const asks = ownerRouting && ownerlessAskFlagOn({ asked: ownerlessAsk }) ? ownerlessAsks(prs, required, nowMs, identities ?? declaredIdentities()) : new Map(); // agent-org#1648, #1671: read ONCE, with the routing it is withheld by
+  const { ownerRouting, wakes, asks } = routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerlessAsk, outsideSessionPr });
   // FIRST, BEFORE EVERY OTHER CAUSE (#2356): a red `main` outranks even `answer-owed` -- see `trunkRedOrders`.
   // `answer-owed` says another session is ALREADY STOPPED waiting on them, which outranks any standing question.
   const orders = [...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift), ...answerOrders(answerOwed)]; // #2781: a stale primary next, every order below is given from its code
@@ -612,7 +692,7 @@ export function decide({ prs, readyRows, promotableRows = [], chairmanBlocked = 
   // causes above use: work that already EXISTS outranks work nobody has started.
   const { offerable, blocked, yielding } = partitionUnclaimed(readyRows, prFiles, { rowBranches, branchPrs, openRows, chairmanRows: chairmanRowsOf(offerHierarchy), waitFacts });
   orders.push(...rowBranchOrders(readyRows, rowBranches, prs, branchPrs), ...incompleteRowOrders(readyRows)); // #2791, #3010, #3892
-  orders.push(...rowOrders(offeredByShare(offerable, { starts: engineerStarts, declaration: projectDeclaration, shareLog, shareMemory, chairmanRows: chairmanRowsOf(offerHierarchy), emergencyRows: offerHierarchy?.emergencyRows, paced: primaryPaced }), branchesToReplace(rowBranches, branchPrs), offerHierarchy), ...unclaimableRowOrders(offerable, claimRefusals)); // #2845: the offer, and its refusal
+  orders.push(...rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals })); // #2845: the offer, and its refusal
   orders.push(...hierarchyOrders(offerHierarchy, { yielding, openRows, prs })); // #4524: what the hierarchy says to the chairman's reader and to the holders it was offered over
 
   // #2139: AHEAD OF BOTH BACKLOG SURVEYS AND BEHIND EVERY OFFER, because it is neither. It names ONE row
@@ -623,7 +703,7 @@ export function decide({ prs, readyRows, promotableRows = [], chairmanBlocked = 
   // on the shelf can be claimed this minute, while this one still needs promoting first.
   // #2286: `closings` LETS IT BACK OFF. Absent, it asks at the unstaged key on every TTL, as before.
   // #1129: `primaryDrift.originSha` IS THE `origin/main` HEAD THIS TICK READ; the class guards `promote` on a `Head:` line, so without it the class always holds.
-  orders.push(...unclaimedBlockerClearedOrders(openRows, undefined, { closings, head: primaryDrift?.originSha ?? null }));
+  orders.push(...unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }));
 
   // The backlog is counted the same way, or the order would report rows the pool equally cannot take.
   // `ownerOf`, not `laneOwnerOf`: routed rows reach `decide` now, and the POOL's count must be exactly
@@ -649,16 +729,14 @@ export function decide({ prs, readyRows, promotableRows = [], chairmanBlocked = 
   // #1969: AFTER the per-PR and per-row causes and BEFORE the chairman's. A green unarmed PR is finished
   // work that cannot land -- more urgent than a supply question, less urgent than a named red build,
   // and never withheld by a drain: a window stops the org TAKING ON work, not finishing what is in flight.
-  orders.push(...greenUnarmedOrders(unarmed, { key: key ?? "", repo: repo ?? REPO }));
+  orders.push(...greenUnarmedOrdersOf({ unarmed, key, repo }));
 
   // #2084: BESIDE `pr-green-unarmed` AND FOR ITS REASON, ONE SURFACE OVER. Both name finished work that
   // cannot land; that one is about the ARMING not having happened and this one about GitHub refusing to
   // complete it. Same population (`mergeCandidates`), same audience, same placement -- more urgent than a
   // supply question, less urgent than a named red build, and never withheld by a drain, because a drain
   // stops the org TAKING ON work rather than finishing what is in flight.
-  // #1325: with the flag on, an outside or chairman pull request leaves the set BEFORE its one order is built (see `reviewOnlyRefs`). Off, nothing is read.
-  const reviewOnly = ownerRouting ? reviewOnlyRefs(prs, identities ?? declaredIdentities()) : null;
-  orders.push(...reviewBlockedOrders(reviewBlocked(prs, required).filter((b: any) => reviewOnly === null || !reviewOnly.has(subjectRef(b.repoKey, b.number)))));
+  orders.push(...reviewBlockedAfterRouting({ prs, required, identities, ownerRouting }));
   // #2209: a conflicting PR is in no other cause's population, so it is told to its author here; a drain keeps it.
   // #2968: FED BY THE TOTAL CLASSIFIER, NOT BY "GREEN AND UNHELD": #2950, a conflicted draft, sat 7.5 h unheard.
   orders.push(...stalledPrOrders(prs, { required, reasons: STALL_REASONS_WITHOUT_A_CAUSE, nowMs }));
@@ -678,9 +756,140 @@ export function decide({ prs, readyRows, promotableRows = [], chairmanBlocked = 
   // without classifying it is caught by `work-gate.test.ts` rather than silently surviving a window.
   // #1325: LAST, over EVERY cause, because the PR causes come from six producers. With the flag on, an outside or chairman-authored pull request keeps its review.
   // #1370: the rejected review on a dead owner's pull request goes to a fresh worker, after the withholding (which never touches a worker's pull request).
-  const routed = ownerRouting ? routeDeadOwnerRefusals(withholdOutsideFollowUps(orders, prs, identities ?? declaredIdentities(), asks, wakes), prs) : orders;
+  const routed = routedOrdersOf({ orders, ownerRouting, prs, identities, asks, wakes });
   // agent-org#1671: AFTER the drain filter. An approved pull request out of the queue is the ask itself, and nothing about it is withheld.
-  return [...(drain ? routed.filter((o) => !START_CAUSES.includes(o.cause)) : routed), ...ownerlessUnarmedOrders(asks)];
+  return [...drainWithheldOrders({ routed, drain }), ...ownerlessUnarmedOrders(asks)];
+}
+
+/**
+ * The routing flag readings the asks are made with, read ONCE each: `PR_OWNER_ROUTING_FLAG` (#1325), and
+ * behind it -- agent-org#1667 -- `SESSION_PR_OUTSIDE_FLAG`'s wakes, and agent-org#1648, #1671 --
+ * `OWNERLESS_ASK_FLAG`'s asks, each read with the routing it is withheld by. OFF keeps the empty set and
+ * the empty map, so nothing is kept that was withheld.
+ *
+ * @param seams the pull requests, required checks, clock and declared identities the asks are made from
+ * @param seams.prs the open pull requests
+ * @param seams.required the checks that can block a merge
+ * @param seams.nowMs the clock the asks are windowed on
+ * @param seams.identities who the org declares, when the caller already has them
+ * @param seams.prOwnerRouting `PR_OWNER_ROUTING_FLAG`'s reading, when a caller already has one
+ * @param seams.ownerlessAsk `OWNERLESS_ASK_FLAG`'s reading, when a caller already has one
+ * @param seams.outsideSessionPr `SESSION_PR_OUTSIDE_FLAG`'s reading, when a caller already has one
+ * @returns `ownerRouting` for the review-blocked set and the last step, with `wakes` and `asks` for the orders
+ */
+function routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerlessAsk, outsideSessionPr }: {
+  prs: any[]; required: string[] | null; nowMs?: number; identities?: DeclaredIdentities;
+  prOwnerRouting?: boolean; ownerlessAsk?: boolean; outsideSessionPr?: boolean;
+}): { ownerRouting: boolean; wakes: Set<string>; asks: ReturnType<typeof ownerlessAsks>; } {
+  const ownerRouting = prOwnerRoutingFlagOn({ asked: prOwnerRouting });
+  const wakes = ownerRouting && outsideSessionPrFlagOn({ asked: outsideSessionPr }) ? sessionPrVerdictWakes(prs, identities ?? declaredIdentities()) : new Set<string>();
+  const asks = ownerRouting && ownerlessAskFlagOn({ asked: ownerlessAsk }) ? ownerlessAsks(prs, required, nowMs, identities ?? declaredIdentities()) : new Map();
+  return { ownerRouting, wakes, asks };
+}
+
+/**
+ * The offer and its refusal: the product-share-filtered rows the pool is offered, and the rows whose
+ * consecutive refusals make them unclaimable (#2845).
+ *
+ * @param seams the offerable rows and every reading the offer and its refusal are made from
+ * @param seams.offerable the rows `partitionUnclaimed` left to offer
+ * @param seams.offerHierarchy the chairman's verified rows and milestone ranking, when read
+ * @param seams.engineerStarts the last engineer starts, when read
+ * @param seams.projectDeclaration the declaration that says which rows are product, when read
+ * @param seams.shareLog where a share line is said, when a caller named one
+ * @param seams.shareMemory the share memory's state directory, when a caller named one
+ * @param seams.shareMemory.stateDir the share memory's state directory
+ * @param seams.shareMemory.now the share memory's clock, when it has one
+ * @param seams.primaryPaced whether the primary's tracker lanes were skipped by pacing this tick
+ * @param seams.rowBranches every branch on `origin` whose name ends `-<digits>`, or null
+ * @param seams.branchPrs the pull requests on those branches, or null
+ * @param seams.claimRefusals each offered row's consecutive-refusal streak, when read
+ * @returns the offer orders and the unclaimable-row orders
+ */
+function rowOfferOrders({ offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }: {
+  offerable: any[]; offerHierarchy?: OfferHierarchy; engineerStarts?: { at: number; kind: string; }[];
+  projectDeclaration?: Parameters<typeof productRegionsOf>[0]; shareLog?: (line: string) => void;
+  shareMemory?: { stateDir: string; now?: number; }; primaryPaced: boolean;
+  rowBranches?: { branch: string; head: string; row: number; }[] | null; branchPrs?: { branch: string; number: number; state: string; }[] | null;
+  claimRefusals?: Record<string, { reason: string; ticks: number; }>;
+}): ReturnType<typeof decide> {
+  return [...rowOrders(offeredByShare(offerable, { starts: engineerStarts, declaration: projectDeclaration, shareLog, shareMemory, chairmanRows: chairmanRowsOf(offerHierarchy), emergencyRows: offerHierarchy?.emergencyRows, paced: primaryPaced }), branchesToReplace(rowBranches, branchPrs), offerHierarchy), ...unclaimableRowOrders(offerable, claimRefusals)];
+}
+
+/**
+ * The `unclaimed-blocker-cleared` orders (#2139): the clearings of rows nobody holds, backing off on
+ * `closings` (#2286) and guarded on the `origin/main` head this tick read (#1129).
+ *
+ * @param seams the open rows and the two readings the backoff and the guard are made from
+ * @param seams.openRows every open row's Project 1 membership source, or the all-open list
+ * @param seams.closings when each blocker closed, or null for "not asked or refused"
+ * @param seams.primaryDrift where the primary stands against `origin/main`, or null for "not asked"
+ * @returns the orders
+ */
+function unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }: { openRows: any[]; closings?: Map<number, number> | null; primaryDrift?: import("../../update-primary.ts").PrimaryDrift | null; }): ReturnType<typeof decide> {
+  return unclaimedBlockerClearedOrders(openRows, undefined, { closings, head: primaryDrift?.originSha ?? null });
+}
+
+/**
+ * The `pr-green-unarmed` orders (#1969): the green, unheld pull requests the API says nothing has armed.
+ *
+ * @param seams the unarmed facts and the scope they are read for
+ * @param seams.unarmed the green, unheld pull requests, or the facts `settleUnarmedPrs` returned
+ * @param seams.key the cause key's scope, when a caller has one
+ * @param seams.repo the repository the pull requests belong to, when a caller has one
+ * @returns the orders
+ */
+function greenUnarmedOrdersOf({ unarmed, key, repo }: { unarmed: number[] | UnarmedFacts | null; key?: string; repo?: string; }): ReturnType<typeof decide> {
+  return greenUnarmedOrders(unarmed, { key: key ?? "", repo: repo ?? REPO });
+}
+
+/**
+ * The review-blocked orders with the routing the flag asks apply (#1325): with the flag on, an outside or
+ * chairman pull request leaves the set BEFORE its one order is built (see `reviewOnlyRefs`); off, nothing
+ * is read.
+ *
+ * @param seams the pull requests, required checks, declared identities and routing reading
+ * @param seams.prs the open pull requests
+ * @param seams.required the checks that can block a merge
+ * @param seams.identities who the org declares, when the caller already has them
+ * @param seams.ownerRouting `PR_OWNER_ROUTING_FLAG`'s reading, from `routingReads`
+ * @returns the orders
+ */
+function reviewBlockedAfterRouting({ prs, required, identities, ownerRouting }: { prs: any[]; required: string[] | null; identities?: DeclaredIdentities; ownerRouting: boolean; }): ReturnType<typeof decide> {
+  const reviewOnly = ownerRouting ? reviewOnlyRefs(prs, identities ?? declaredIdentities()) : null;
+  return reviewBlockedOrders(reviewBlocked(prs, required).filter((b: any) => reviewOnly === null || !reviewOnly.has(subjectRef(b.repoKey, b.number))));
+}
+
+/**
+ * The withholding and routing over EVERY cause, last (#1325, #1370): with the flag on, an outside or
+ * chairman-authored pull request keeps its review, and the rejected review on a dead owner's pull request
+ * goes to a fresh worker, after the withholding (which never touches a worker's pull request).
+ *
+ * @param seams the orders so far and the readings the withholding and routing are made from
+ * @param seams.orders every order decided so far
+ * @param seams.ownerRouting `PR_OWNER_ROUTING_FLAG`'s reading, from `routingReads`
+ * @param seams.prs the open pull requests
+ * @param seams.identities who the org declares, when the caller already has them
+ * @param seams.asks the ownerless asks, from `routingReads`
+ * @param seams.wakes the outside-session verdict wakes, from `routingReads`
+ * @returns the routed orders
+ */
+function routedOrdersOf({ orders, ownerRouting, prs, identities, asks, wakes }: { orders: ReturnType<typeof decide>; ownerRouting: boolean; prs: any[]; identities?: DeclaredIdentities; asks: ReturnType<typeof ownerlessAsks>; wakes: Set<string>; }): ReturnType<typeof decide> {
+  return ownerRouting ? routeDeadOwnerRefusals(withholdOutsideFollowUps(orders, prs, identities ?? declaredIdentities(), asks, wakes), prs) : orders;
+}
+
+/**
+ * The drain withholding: a window stops the org TAKING ON work (`START_CAUSES` is the whole statement of
+ * what that means), not finishing what is in flight, so the withheld orders are dropped HERE and at no
+ * producer.
+ *
+ * @param seams the routed orders and whether the org is draining
+ * @param seams.routed the orders after the routing
+ * @param seams.drain whether the org is draining
+ * @returns the orders that survive a drain, or all of them when it is not
+ */
+function drainWithheldOrders({ routed, drain }: { routed: ReturnType<typeof decide>; drain: boolean; }): ReturnType<typeof decide> {
+  return drain ? routed.filter((o) => !START_CAUSES.includes(o.cause)) : routed;
 }
 
 /**
@@ -895,17 +1104,44 @@ export function readArmingOf(openPrs: any[], required: string[] | null, { scope 
   settleOutsideArm(openPrs, { scope, run, log: say });
   // agent-org#1578: THE OUTSIDE HOME OF THE DELIBERATE REFUSALS, behind `outside.refusals` (absent = off). SHADOW: it records beside the project's job and returns nothing this function acts on.
   settleOutsideRefusals(openPrs, { scope, run, log: say, stateDir: REVIEWER_STATE_DIR, ...refusals });
+  const armed = armedReadingOf(openPrs, required, run);
+  if (armed === null) return null;
+  // a11ign#5125: BEFORE the orders -- an ejection that was not the PR's own is armed here and leaves `ejections`, so no owner is woken for it; the rest are today's `ejected` orders.
+  const requeued = requeueEjected(armed.split.ejections, { prs: openPrs, scope, run, portFor, state: state ?? readReenqueueState(), now, log: say, evidence: armed.split.evidence });
+  // agent-org#1502: the org-side acceptance verdict decides WHICH of the unarmed the gate may arm; the ones it withholds are named in the order, never armed.
+  const gated = gateUnarmedOnAcceptance(armed.split.unarmed, { openPrs, scope, env, ...logSeam(log) });
+  const settled = settleUnarmedPrs(gated.armable, { armed: armed.reading.armed.length, of: armed.candidates.length, portFor, scope, env, ...logSeam(log) });
+  const unarmed = gated.withheld.length === 0 ? settled : withWithheld(settled, gated.withheld, { armed: armed.reading.armed.length, of: armed.candidates.length });
+  return { unarmed, ejections: requeued.remaining, stranded: requeued.stranded, networkNotRequeued: requeued.networkNotRequeued };
+}
+
+/**
+ * The candidates, the arming read and the ejection split of one tick, or `null` when either read was
+ * refused. The candidates are what `shouldBeMerging` says could merge, the read is `readArming`'s answer
+ * for them, and the split is `readEjections`'s answer for the unarmed ones.
+ *
+ * @param openPrs the scope's open pull requests
+ * @param required the checks that can block a merge, or null for "could not be read"
+ * @param run the gate's runner
+ * @returns the three readings, or `null` for a refused read
+ */
+function armedReadingOf(openPrs: any[], required: string[] | null, run: (args: string[]) => string): { candidates: number[]; reading: NonNullable<ReturnType<typeof readArming>>; split: NonNullable<ReturnType<typeof readEjections>>; } | null {
   const candidates = shouldBeMerging(openPrs, required);
   const reading = readArming(candidates, run);
   const split = readEjections(reading === null ? null : reading.unarmed, run);
   if (reading === null || split === null) return null;
-  // a11ign#5125: BEFORE the orders -- an ejection that was not the PR's own is armed here and leaves `ejections`, so no owner is woken for it; the rest are today's `ejected` orders.
-  const requeued = requeueEjected(split.ejections, { prs: openPrs, scope, run, portFor, state: state ?? readReenqueueState(), now, log: say, evidence: split.evidence });
-  // agent-org#1502: the org-side acceptance verdict decides WHICH of the unarmed the gate may arm; the ones it withholds are named in the order, never armed.
-  const gated = gateUnarmedOnAcceptance(split.unarmed, { openPrs, scope, env, ...(log === undefined ? {} : { log }) });
-  const settled = settleUnarmedPrs(gated.armable, { armed: reading.armed.length, of: candidates.length, portFor, scope, env, ...(log === undefined ? {} : { log }) });
-  const unarmed = gated.withheld.length === 0 ? settled : withWithheld(settled, gated.withheld, { armed: reading.armed.length, of: candidates.length });
-  return { unarmed, ejections: requeued.remaining, stranded: requeued.stranded, networkNotRequeued: requeued.networkNotRequeued };
+  return { candidates, reading, split };
+}
+
+/**
+ * The log seam the arming settles take: present only when a caller said where to log, so the settle's own
+ * `log === undefined` reading does not fire and stderr stays the default.
+ *
+ * @param log where a line about arming is said, when a caller named one
+ * @returns the seam to spread into the settle's options
+ */
+function logSeam(log: ((line: string) => void) | undefined): { log?: (line: string) => void; } {
+  return log === undefined ? {} : { log };
 }
 
 /** agent-org#1502: the unarmed list `settleUnarmedPrs` returned, with the ones acceptance withheld added back as `withheld` so the order names them. */
@@ -1021,8 +1257,7 @@ export function gateUnarmedOnAcceptance(unarmed: number[], { openPrs, scope, env
   const shadowGuards = !guardsOn && outsideGuardsOn(switches);
   const shadowAcceptance = !acceptanceOn && outsideAcceptanceOn(switches);
   const shadowOwned = outsideOwnedPathsOn(switches);
-  const isAllOff = !acceptanceOn && !guardsOn && !shadowGuards && !shadowAcceptance && !shadowOwned;
-  if (isAllOff) return { armable: unarmed, withheld: [] };
+  if (everyFamilyOff({ acceptanceOn, guardsOn, shadowGuards, shadowAcceptance, shadowOwned })) return { armable: unarmed, withheld: [] };
   const byDeclaredIdentity = (pr: any) => reviewTrustOf(pr, declared) === INSIDE;
   const file = join(stateDir, "acceptance-verdicts.json");
   const remembered: Record<string, OrgSideVerdict> = readJsonObject(file);
@@ -1084,6 +1319,23 @@ export function gateUnarmedOnAcceptance(unarmed: number[], { openPrs, scope, env
   });
   for (const { number, why } of gated.withheld) log(`acceptance-gate: #${number} is NOT armed -- ${why}.\n`);
   return gated;
+}
+
+/**
+ * Whether every acceptance family is off: both switches off and no outside shadow on (agent-org#1580,
+ * #1598, #1579). Then nothing is read, checked out or run, and `armable` is `unarmed`.
+ *
+ * @param readings the five on/off readings the gate's families were reduced to
+ * @param readings.acceptanceOn the `A11IGN_PR_ACCEPTANCE_BY_GATE` reading
+ * @param readings.guardsOn the `A11IGN_PR_TREE_WIDE_GUARDS_BY_GATE` reading
+ * @param readings.shadowGuards the outside home's guard shadow
+ * @param readings.shadowAcceptance the outside home's acceptance shadow
+ * @param readings.shadowOwned the outside home's owned-paths shadow
+ */
+function everyFamilyOff({ acceptanceOn, guardsOn, shadowGuards, shadowAcceptance, shadowOwned }: { acceptanceOn: boolean; guardsOn: boolean; shadowGuards: boolean; shadowAcceptance: boolean; shadowOwned: boolean; }): boolean {
+  const onFamily = acceptanceOn || guardsOn;
+  const onShadow = shadowGuards || shadowAcceptance || shadowOwned;
+  return !onFamily && !onShadow;
 }
 
 /** agent-org#489: where the switch for `withStaleRefusals` is read; `off` restores the order as it was. */

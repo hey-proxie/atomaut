@@ -58,7 +58,8 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
   const at = head ?? state?.head ?? null;
   if (at === null) return { code: 1, out: `ticket:review: ${url} could not be read, so it has no head to review` };
   const word = state === null ? null : reviewWordAt(state.reviews, at);
-  if (state !== null && reviewPostedAt(state.reviews, at)) return { code: 0, out: `ticket:review: already reviewed at ${at.slice(0, 8)}: ${word ?? "dismissed"}, so nothing is started for ${url}` };
+  const posted = postedReviewAnswer({ url, state, at, word });
+  if (posted !== null) return posted;
   if (await port.live({ pr: url, head: at })) return { code: 0, out: `ticket:review: a reviewer is already working on ${url} at ${at.slice(0, 8)}` };
   if (started.has(`${url}@${at}`)) return { code: 0, out: `ticket:review: a reviewer was already started for ${url} at ${at.slice(0, 8)}, so none is started again` };
   const launched = await port.start({ pr: url, head: at });
@@ -66,6 +67,19 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
   // The look is what this start was made against (A11-235): the pool re-reviews the head when the body, or a reply after this time, answers a block. It is started with no brief, so the decisions it was told are unknown, and the head is not re-reviewed for them (A11-250).
   record(launched.label, `${url}@${at}`, at, launched.unclaimed, { at: now(), body: String(state?.view.body ?? "") });
   return { code: 0, out: `ticket:review: ${startedWords(launched, url, at)}` };
+}
+
+/**
+ * The answer when a review is already posted at `at`: the word the review left and the head it was posted at, or `null` when the state could not be read or holds no posted review. PURE.
+ * @param review what the answer is said of
+ * @param review.url the pull request's address
+ * @param review.state the pull request's state as read, `null` when it could not be read
+ * @param review.at the head the review would be posted at
+ * @param review.word the word the newest review at `at` left, `null` when none was read
+ */
+function postedReviewAnswer({ url, state, at, word }: { url: string; state: ReviewState | null; at: string; word: string | null; }): { code: number; out: string } | null {
+  if (state === null || !reviewPostedAt(state.reviews, at)) return null;
+  return { code: 0, out: `ticket:review: already reviewed at ${at.slice(0, 8)}: ${word ?? "dismissed"}, so nothing is started for ${url}` };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

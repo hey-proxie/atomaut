@@ -152,8 +152,7 @@ export function outsideTrunkOn(switches: Readonly<Record<string, boolean | undef
 export function outsideTrunk(deps: OutsideTrunkDeps): OutsideTrunkResult {
   if (!outsideTrunkOn(deps.switches)) return { ran: false, why: "off" };
   const state = deps.readState();
-  const isPaced = deps.force !== true && state !== null && deps.now - state.at >= 0 && deps.now - state.at < INTERVAL_MS;
-  if (isPaced) return { ran: false, why: "paced" };
+  if (paced(state, deps)) return { ran: false, why: "paced" };
   const window = windowMinutes(state?.at ?? null, deps.now);
   const commits = deps.commits(window);
   if (commits === null) {
@@ -180,6 +179,17 @@ export function outsideTrunk(deps: OutsideTrunkDeps): OutsideTrunkResult {
   note(deps.run({ name: "board:liveness", script: "board-schedule-liveness.ts", args: ["--post"] }));
   deps.writeState({ at: deps.now, checked, owed: kept });
   return { ran: true, outcomes, skipped: owed.length - asked.length };
+}
+
+/**
+ * Whether this run falls inside the pacing interval of the previous one and is held back, unless `force` says otherwise. A first run (no state) is never paced.
+ * @param state the state the last run wrote, `null` for a first run
+ * @param deps the run's dependencies, for `force` and `now`
+ */
+function paced(state: OutsideTrunkState | null, deps: OutsideTrunkDeps): boolean {
+  if (deps.force === true || state === null) return false;
+  const since = deps.now - state.at;
+  return since >= 0 && since < INTERVAL_MS;
 }
 
 /** How far back the sweep and the commit list look: since the last run, with ten minutes over, bounded both ways. No last run is the default. */

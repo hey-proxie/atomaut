@@ -73,17 +73,9 @@ export function createFakeProvider({ id = "fake", capabilities = {}, interruptib
     async send(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }) {
       if (failures.length > 0) throw failures.shift();
       if (typeof message?.text !== "string" || message.text === "") throw new RangeError("fake provider: text is empty");
+      channelRulesOk(message, declared);
+      spokenLimitsOk(message, declared);
       const audience = message.audience ?? AUDIENCE.ask;
-      if (!AUDIENCES.includes(audience)) throw new RangeError(`fake provider: audience ${JSON.stringify(audience)} is not one of ${AUDIENCES.join(", ")}`);
-      // The one-way channel, as the real provider enforces it: no actions ever, and no replyTo once the channel is a destination of its own.
-      const toChannel = audience === AUDIENCE.announcement && declared.destinations >= AUDIENCES.length;
-      if (audience === AUDIENCE.announcement && (message.actions?.length ?? 0) > 0) throw new RangeError("fake provider: an announcement is one-way and carries no actions");
-      if (toChannel && message.replyTo !== undefined) throw new RangeError("fake provider: an announcement in the channel is one-way and carries no replyTo");
-      if (message.text.length > declared.maxText) {
-        throw new RangeError(`fake provider: ${message.text.length} characters exceeds maxText ${declared.maxText}`);
-      }
-      const unspeakable = declared.spoken === true ? writtenFormProblems(message.text) : [];
-      if (unspeakable.length > 0) throw new RangeError(`fake provider: a spoken provider cannot say ${unspeakable.join(" or ")}`);
       const silent = declared.silent && message.silent === true;
       const messageRef = `fake-${sent.length + 1}`;
       // `destination` is where it WENT: the audience's own place with two destinations, the one chat with one.
@@ -118,6 +110,46 @@ export function createFakeProvider({ id = "fake", capabilities = {}, interruptib
       return listenOver({ provider: this, deleted, intents, events }, options);
     },
   };
+}
+
+/**
+ * The channel rules of a send: the audience is one the contract names, and an announcement is one-way as the real provider enforces it -- no actions
+ * ever, and no replyTo once the channel is a destination of its own.
+ *
+ * @param message the message about to be sent
+ * @param message.text what it says
+ * @param message.silent whether the sender asked for silence
+ * @param message.actions the buttons it carries
+ * @param message.replyTo the ref it answers
+ * @param message.audience the place it is bound for
+ * @param declared the provider's declared capabilities
+ */
+function channelRulesOk(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }, declared: MessagingCapabilities & { destinations: number }): void {
+  const audience = message.audience ?? AUDIENCE.ask;
+  if (!AUDIENCES.includes(audience)) throw new RangeError(`fake provider: audience ${JSON.stringify(audience)} is not one of ${AUDIENCES.join(", ")}`);
+  const toChannel = audience === AUDIENCE.announcement && declared.destinations >= AUDIENCES.length;
+  if (audience === AUDIENCE.announcement && (message.actions?.length ?? 0) > 0) throw new RangeError("fake provider: an announcement is one-way and carries no actions");
+  if (toChannel && message.replyTo !== undefined) throw new RangeError("fake provider: an announcement in the channel is one-way and carries no replyTo");
+}
+
+/**
+ * The limits a send is held to: its text within `maxText`, and a spoken provider saying only what can be spoken -- none of the written-form
+ * problems `writtenFormProblems` finds.
+ *
+ * @param message the message about to be sent
+ * @param message.text what it says
+ * @param message.silent whether the sender asked for silence
+ * @param message.actions the buttons it carries
+ * @param message.replyTo the ref it answers
+ * @param message.audience the place it is bound for
+ * @param declared the provider's declared capabilities
+ */
+function spokenLimitsOk(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }, declared: MessagingCapabilities & { maxText: number }): void {
+  if (message.text.length > declared.maxText) {
+    throw new RangeError(`fake provider: ${message.text.length} characters exceeds maxText ${declared.maxText}`);
+  }
+  const unspeakable = declared.spoken === true ? writtenFormProblems(message.text) : [];
+  if (unspeakable.length > 0) throw new RangeError(`fake provider: a spoken provider cannot say ${unspeakable.join(" or ")}`);
 }
 
 /** The sends in flight: each lasts `msPerCharacter` times its length, and `cutAll` ends them at once. */

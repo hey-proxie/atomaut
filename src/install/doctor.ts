@@ -356,21 +356,18 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
   const herdr = deps.which("herdr");
   const instanceState = deps.serviceState("instance");
   const instance = await serviceChecks("instance", settings?.port ?? 4747, instanceState, deps);
-  // Asked once, of a running instance only: the board's health rows and the reliability rows both read it (A11-363, A11-366).
-  const boardFigures = instanceState === "running" ? await deps.boardFigures(settings?.port ?? 4747) : null;
+  const boardFigures = await boardFiguresWhenRunning(instanceState, settings, deps);
   const herdrPlace = herdrPlaceOf(settings, instanceState, deps);
   const ui = await serviceChecks("ui", settings?.uiPort ?? 4748, deps.serviceState("ui"), deps);
   const plugins = pluginsOf(settings, deps);
-  const place: HostPlaceReading = noProject ? { kind: "no-project" } : await deps.hostPlace().catch((cause: unknown): HostPlaceReading => ({ kind: "unreadable", reason: String((cause as Error)?.message ?? cause).split("\n")[0] }));
+  const place = await placeReading({ noProject, deps });
   const terminal = await terminalChecks(settings, deps);
   const health = await pluginHealthOf(settings, deps, place);
-  const sections = settings === null ? hostlessSections(health) : pluginSections(settings, health, { terminal }, deps);
+  const sections = sectionsOf({ settings, health, terminal, deps });
   return [
     nodeCheck(deps),
     pnpmCheck(deps),
-    launcher === null
-      ? failed("launcher", "`atomaut` is not on PATH", `add its directory to PATH: export PATH="$HOME/.local/bin:$PATH" in your shell's rc file`)
-      : ok("launcher", launcher),
+    launcherCheck(launcher),
     withRepair(judgeShellCommand(deps.shellCommand(), shellContext(deps.env, deps.home, hostText(deps))), toolRepair(deps, ["command:check", "--fix"])),
     host,
     ...await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit),
@@ -402,12 +399,44 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     updateLagCheck(settings?.updateMaxDeferHours ?? 2, deps),
     ...drainChecks(deps),
     ...longWaitChecks(deps),
-    ...(deps.waitDays === undefined ? [] : waitDayRows(deps.waitDays(), deps.now())),
-    ...(deps.spans === undefined ? [] : spanRows(deps.spans(), deps.now())),
+    ...waitDayRowsOf(deps),
+    ...spanRowsOf(deps),
     ...runVersionChecks(settings, deps),
     ...[flakyTestsCheck(settings, deps)].filter((check): check is Check => check !== null),
     ...chromiumChecks(deps),
   ];
+}
+
+/** The board's health rows' and the reliability rows' figures `instanceState` and `settings` name, read with `deps` (A11-363, A11-366): asked once, of a running instance only, else null. */
+async function boardFiguresWhenRunning(instanceState: ServiceState, settings: TicketSettings | null, deps: DoctorDeps): Promise<HealthFigures | null> {
+  return instanceState === "running" ? await deps.boardFigures(settings?.port ?? 4747) : null;
+}
+
+/** Where the repository is, per `ask`: the host's `hostPlace` reading, or `no-project` when no project is declared, or the first line of the reading's failure. */
+async function placeReading(ask: { noProject: boolean; deps: DoctorDeps }): Promise<HostPlaceReading> {
+  return ask.noProject ? { kind: "no-project" } : await ask.deps.hostPlace().catch((cause: unknown): HostPlaceReading => ({ kind: "unreadable", reason: String((cause as Error)?.message ?? cause).split("\n")[0] }));
+}
+
+/** The report's sections `ask`'s health and settings give: the health summary alone when there are no settings, else one section per atomaut plugin, in concern order (A11-163). */
+function sectionsOf(ask: { settings: TicketSettings | null; health: PluginHealth; terminal: readonly Check[]; deps: DoctorDeps }): Check[] {
+  return ask.settings === null ? hostlessSections(ask.health) : pluginSections(ask.settings, ask.health, { terminal: ask.terminal }, ask.deps);
+}
+
+/** The `launcher`'s row: where it is when it is on PATH, else the failure and the fix that puts it there. */
+function launcherCheck(launcher: string | null): Check {
+  return launcher === null
+    ? failed("launcher", "`atomaut` is not on PATH", `add its directory to PATH: export PATH="$HOME/.local/bin:$PATH" in your shell's rc file`)
+    : ok("launcher", launcher);
+}
+
+/** The rows for the wait days `deps` configures, dated by `deps`'s `now`: none when it configures none. */
+function waitDayRowsOf(deps: DoctorDeps): Check[] {
+  return deps.waitDays === undefined ? [] : waitDayRows(deps.waitDays(), deps.now());
+}
+
+/** The rows for the spans `deps` configures, dated by `deps`'s `now`: none when it configures none. */
+function spanRowsOf(deps: DoctorDeps): Check[] {
+  return deps.spans === undefined ? [] : spanRows(deps.spans(), deps.now());
 }
 
 /**

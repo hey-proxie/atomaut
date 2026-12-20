@@ -27,8 +27,21 @@ export function redCheckOf({ repo, number, head8, run }: { repo: string; number:
   const ids = RUN_AND_JOB.exec(String(red?.details_url ?? ""));
   if (red === undefined || ids === null) return null;
   const workflowRun = json(run, `repos/${repo}/actions/runs/${ids[1]}`);
-  const log = jobLogTextOf({ repo, jobId: ids[2], run });
-  return { branch: String(pull?.head?.ref ?? ""), workflow: String(workflowRun.name ?? ""), runAttempt: Number(workflowRun.run_attempt ?? 1), log };
+  return redCheckRead({ pull, workflowRun, ids, repo, run });
+}
+
+/**
+ * The red check's read as the caller answers it: the pull's head branch, the workflow run's name and attempt, and the failed job's log.
+ * @param read the pull, the workflow run and the job's ids the read is made of, with the repo and the run that answer
+ * @param read.pull the pull request the head was read from
+ * @param read.workflowRun the workflow run the red check's job belongs to
+ * @param read.ids the run and job ids read off the red check's address
+ * @param read.repo the repository the reads are for
+ * @param read.run the code host's runner
+ * @returns the red check's read
+ */
+function redCheckRead(read: { pull: any; workflowRun: any; ids: RegExpExecArray; repo: string; run: RowsRun; }): RedCheckRead {
+  return { branch: String(read.pull?.head?.ref ?? ""), workflow: String(read.workflowRun.name ?? ""), runAttempt: Number(read.workflowRun.run_attempt ?? 1), log: jobLogTextOf({ repo: read.repo, jobId: read.ids[2], run: read.run }) };
 }
 
 /** The red check of a head that is classified: the first failing check that is not the roll-up, else the first failing one. */

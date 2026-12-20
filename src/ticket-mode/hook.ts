@@ -265,6 +265,9 @@ type StopSubject = Readonly<{ outcome: string; stamp: string; transcriptPath: st
 /** A stop's judgment: allowed (`verdict`), or refused with what to ask (`ask`) and the words the count limit uses for it (`stuck`). */
 type Judgment = Readonly<{ verdict: HookResult } | { ask: string; stuck: string }>;
 
+/** What a stop's judgment is asked for: the ticket's directory and the outcome file's path, the outcome the stop found, the io the stop reads and writes with, and the message and transcript path the payload carries. */
+type StopAsk = Readonly<{ ticketDir: string; outcome: string; found: OutcomeRead | null; io: StopIo; lastMessage: string | undefined; transcriptPath: string | undefined; read: (path: string) => string }>;
+
 /**
  * Whether the run's stops are exempt from the escalation list (A11-257): a Talk session, which has a person in its terminal, a new-ticket run, whose grill waits for a person and whose `needs-human` reports a failure, and a
  * publish run, whose `needs-human` reports a failure too. The board leaves a mark for each beside the outcome file.
@@ -277,6 +280,9 @@ type OffListQuestions = Readonly<{ found: readonly { key: string; path: string }
 /** The events the hook answers: the Stop, PreToolUse and PostToolUse hooks a worker's settings name (`worker-files.ts`'s `workerSettings`). */
 const HOOK_EVENTS: readonly string[] = ["stop", "pre-tool-use", "post-tool-use"];
 
+/** What a tool-use payload carries: the tool that ran, its input, its answer, and the working directory it ran in. */
+type ToolPayload = Readonly<{ tool_name?: string; tool_input?: Record<string, unknown>; tool_response?: unknown; cwd?: unknown }>;
+
 export function main(stdin: string, argv: string[]): HookResult {
   const [event, ticketDir] = argv;
   if (!HOOK_EVENTS.includes(String(event)) || !ticketDir) {
@@ -284,12 +290,9 @@ export function main(stdin: string, argv: string[]): HookResult {
   }
   try {
     if (event === "stop") return stopVerdict(ticketDir, stopPayload(stdin));
-    const payload = JSON.parse(stdin) as { tool_name?: string; tool_input?: Record<string, unknown>; tool_response?: unknown; cwd?: unknown };
+    const payload = JSON.parse(stdin) as ToolPayload;
     const tool = String(payload.tool_name ?? "");
-    if (event === "post-tool-use") {
-      const created = recordCreated(ticketDir, tool, payload.tool_response);
-      return created.code === 0 ? recordOpened(ticketDir, tool, payload.tool_input ?? {}, payload.tool_response) : created;
-    }
+    if (event === "post-tool-use") return postToolVerdict(ticketDir, tool, payload);
     const input = payload.tool_input ?? {};
     const { refusals, note } = machineRefusals(ticketDir);
     const allowed = machineConnectors(ticketDir);
@@ -309,8 +312,19 @@ export function main(stdin: string, argv: string[]): HookResult {
     const notes = [note, allowed.note, guarded.note, unreadable].filter((n): n is string => n !== undefined);
     return notes.length === 0 ? gated : { ...gated, say: [...notes, ...gated.say] };
   } catch (err) {
-    return { code: 0, say: [`ticket:hook: could not read the ${event} payload (${String((err as Error)?.message ?? err).split("\n")[0]}), so it is ALLOWED.`] };
+    return { code: 0, say: [`ticket:hook: could not read the ${event} payload (${errLine(err)}), so it is ALLOWED.`] };
   }
+}
+
+/** The verdict on the `tool` call in `ticketDir` after it ran: what `payload` shows it created is recorded, and the opening it leaves is judged on that record. */
+function postToolVerdict(ticketDir: string, tool: string, payload: ToolPayload): HookResult {
+  const created = recordCreated(ticketDir, tool, payload.tool_response);
+  return created.code === 0 ? recordOpened(ticketDir, tool, payload.tool_input ?? {}, payload.tool_response) : created;
+}
+
+/** The first line of what `err` says, as the message of a read that could not be made names it. */
+function errLine(err: unknown): string {
+  return String((err as Error)?.message ?? err).split("\n")[0];
 }
 
 /**
@@ -362,17 +376,8 @@ export function stopVerdict(ticketDir: string, { exists = existsSync, read = (p:
       write(join(ticketDir, WAITING_FILE), `${JSON.stringify({ question: questionAsked(lastMessage, transcriptPath, read), at: Date.now() })}\n`);
       return ALLOW;
     }
-    const judged: Judgment = found !== null
-      ? offListStop(ticketDir, found, io) ?? cycleStop(ticketDir, found, io) ?? standoffStop(ticketDir, found, io) ?? decisionsRoundStop(ticketDir, found, io, questionAsked(lastMessage, transcriptPath, read)) ?? judgeOutcome({ outcome, stamp: join(ticketDir, WORKING_STOP_FILE), transcriptPath, writer: writerModeOf(ticketDir, io) }, found, io)
-      : { ask: `write ${outcome} before you stop, with one of the outcomes your brief lists, such as { "kind": "needs-human", "reason": "..." }.`, stuck: `without ${outcome}, so this one is allowed and the board records no outcome` };
-    if ("verdict" in judged) {
-      // A plan that misses a blocker pull request is refused once, before the planner ends, and the refusal is no outcome problem: the count is left as it is (A11-207).
-      // So is a plan that claims a folder other tickets write into (A11-212), asked after the findings, so that each refusal names one thing to fix.
-      const retry = judged.verdict.code === 0 && found !== null ? findingsRetry(ticketDir, found, io) ?? claimsRetry(ticketDir, found, io) : null;
-      if (retry?.code === 2) return retry;
-      write(counter, "0");
-      return retry ?? judged.verdict;
-    }
+    const judged: Judgment = stopJudgment({ ticketDir, outcome, found, io, lastMessage, transcriptPath, read });
+    if ("verdict" in judged) return allowedStopVerdict({ ticketDir, counter, found, io, verdict: judged.verdict });
     const refused = exists(counter) ? Number.parseInt(read(counter), 10) || 0 : 0;
     if (refused >= MAX_STOP_REFUSALS) return { code: 0, say: [`ticket-mode: ${refused} stops in a row ${judged.stuck}.`] };
     write(counter, String(refused + 1));
@@ -380,6 +385,30 @@ export function stopVerdict(ticketDir: string, { exists = existsSync, read = (p:
   } finally {
     rmSync(join(ticketDir, STOP_ACTIVE_FILE), { force: true });
   }
+}
+
+/**
+ * The judgment `ask` stands for: the first stop judgment that answers the outcome file it found, else the outcome's own verdict; and what to write
+ * before stopping when it found no outcome file. A plan that misses a blocker pull request or claims a folder other tickets write into is judged here too.
+ */
+function stopJudgment(ask: StopAsk): Judgment {
+  const { ticketDir, outcome, found, io, lastMessage, transcriptPath, read } = ask;
+  if (found === null) return { ask: `write ${outcome} before you stop, with one of the outcomes your brief lists, such as { "kind": "needs-human", "reason": "..." }.`, stuck: `without ${outcome}, so this one is allowed and the board records no outcome` };
+  return offListStop(ticketDir, found, io) ?? cycleStop(ticketDir, found, io) ?? standoffStop(ticketDir, found, io) ?? decisionsRoundStop(ticketDir, found, io, questionAsked(lastMessage, transcriptPath, read)) ?? judgeOutcome({ outcome, stamp: join(ticketDir, WORKING_STOP_FILE), transcriptPath, writer: writerModeOf(ticketDir, io) }, found, io);
+}
+
+/**
+ * The verdict `allowed` stands for, on a stop the outcome file allows: a plan retry is asked for and answers on its own when it refuses — a plan that
+ * misses a blocker pull request is refused once, before the planner ends, and the refusal is no outcome problem, the count left as it is (A11-207),
+ * and so is a plan that claims a folder other tickets write into (A11-212), asked after the findings, so that each refusal names one thing to fix —
+ * else the count is reset and `allowed.verdict` answers, the retry's when it has one.
+ */
+function allowedStopVerdict(allowed: { ticketDir: string; counter: string; found: OutcomeRead | null; io: StopIo; verdict: HookResult }): HookResult {
+  const { ticketDir, counter, found, io, verdict } = allowed;
+  const retry = verdict.code === 0 && found !== null ? findingsRetry(ticketDir, found, io) ?? claimsRetry(ticketDir, found, io) : null;
+  if (retry?.code === 2) return retry;
+  io.write(counter, "0");
+  return retry ?? verdict;
 }
 
 /**
@@ -981,7 +1010,8 @@ export function machineRefusals(ticketDir: string, read: (path: string) => strin
  * holds the connector tool names a publish run may call as well, and is null for any other run, which may not announce a pull request. `ready` is
  * true for a run on a machine with `tickets.drafts: false`, which may open its pull request ready rather than as a draft. PURE.
  */
-export function toolVerdict(toolName: string, input: Record<string, unknown>, options: {
+/** What a tool's verdict is asked for: the machine's own refusals and allowed connectors, the run's kind and grants, and the pull requests and programs its calls may touch. */
+type ToolVerdictOptions = {
   /** This machine's own Bash refusals, after the built-in ones. */
   machine?: readonly Refusal[];
   /** The connector tool names this machine allows. */
@@ -1008,42 +1038,64 @@ export function toolVerdict(toolName: string, input: Record<string, unknown>, op
   hostPrograms?: readonly string[];
   /** The repository's default branch, read when a pull request command names a `--base` (HEY-184); `main` when absent. */
   defaultBranch?: () => string;
-} = {}): HookResult {
-  const { machine = [], connectors = [], approved = [], publish = null, ready = false, opened = [], hostPrograms = [], writer = false, grants = [], created = [] } = options;
-  if (toolName.startsWith("mcp__")) {
-    if (isBoardMcpTool(toolName)) return refuse(`${toolName} is refused: ${BOARD_MCP_WHY}`);
-    const writings = options.trackers ?? trackerWritings();
-    const filed = writings.find(({ filingTools }) => new RegExp(filingTools).test(toolName));
-    if (filed !== undefined) return writer ? writerFiling(toolName, input, { grants, created, writings }) : refuse(filingRefusal(filed.label));
-    if (writer) {
-      return connectors.some((pattern) => pattern.test(toolName)) && READ_ONLY_CONNECTOR.test(toolName) ? ALLOW
-        : refuse(`${toolName} may not be called by a new-ticket run: it reads the tracker, and creates nothing but the ticket it files and that ticket's plan`);
-    }
-    const allowed = [...connectors, ...(publish ?? [])];
-    return allowed.some((pattern) => pattern.test(toolName)) ? ALLOW : refuse(`${toolName} is a connector this machine's tickets.connectors does not allow`);
-  }
-  if (toolName === "Skill") {
-    const skill = String(input.skill ?? input.name ?? "");
-    const refused = publish === null && (options.publisherSkills ?? publisherSkills()).some((name) => skill.includes(name));
-    return refused ? refuse(`the ${skill} skill is refused: announcing a pull request is the person's`) : ALLOW;
-  }
+};
+
+export function toolVerdict(toolName: string, input: Record<string, unknown>, options: ToolVerdictOptions = {}): HookResult {
+  if (toolName.startsWith("mcp__")) return mcpToolVerdict(toolName, input, options);
+  if (toolName === "Skill") return skillVerdict(input, options);
   const keyed = KEY_READERS[toolName];
   if (keyed !== undefined && namesKeyFile(String(input[keyed] ?? ""))) return refuse(BOARD_KEY_REFUSAL.why);
-  if (FILE_TOOLS.has(toolName)) {
-    const file = String(input.file_path ?? input.notebook_path ?? "");
-    if (MARK_REFUSAL.pattern.test(file)) return refuse(MARK_REFUSAL.why);
-    return hostPrograms.includes(file) ? refuse(`${file} is the host's program, which a worker may not write`) : ALLOW;
-  }
+  if (FILE_TOOLS.has(toolName)) return fileVerdict(input, options);
   if (toolName !== "Bash") return ALLOW;
+  return bashVerdict(input, options);
+}
+
+/** The verdict on the `mcp__` tool `toolName`, called with `input`: a board MCP tool is refused, a filing tool is the new-ticket run's to file with when `options` granted it, and the rest only the connectors `options` allows may call. */
+function mcpToolVerdict(toolName: string, input: Record<string, unknown>, options: ToolVerdictOptions): HookResult {
+  const { connectors = [], writer = false, grants = [], created = [] } = options;
+  if (isBoardMcpTool(toolName)) return refuse(`${toolName} is refused: ${BOARD_MCP_WHY}`);
+  const writings = options.trackers ?? trackerWritings();
+  const filed = writings.find(({ filingTools }) => new RegExp(filingTools).test(toolName));
+  if (filed !== undefined) return writer ? writerFiling(toolName, input, { grants, created, writings }) : refuse(filingRefusal(filed.label));
+  if (writer) return connectors.some((pattern) => pattern.test(toolName)) && READ_ONLY_CONNECTOR.test(toolName) ? ALLOW : refuse(`${toolName} may not be called by a new-ticket run: it reads the tracker, and creates nothing but the ticket it files and that ticket's plan`);
+  const allowed = [...connectors, ...(options.publish ?? [])];
+  return allowed.some((pattern) => pattern.test(toolName)) ? ALLOW : refuse(`${toolName} is a connector this machine's tickets.connectors does not allow`);
+}
+
+/** The verdict on the `Skill` tool called with `input`: a publisher skill that is no publish run in `options` may run is refused, announcing a pull request being the person's. */
+function skillVerdict(input: Record<string, unknown>, options: ToolVerdictOptions): HookResult {
+  const { publish = null } = options;
+  const skill = String(input.skill ?? input.name ?? "");
+  const refused = publish === null && (options.publisherSkills ?? publisherSkills()).some((name) => skill.includes(name));
+  return refused ? refuse(`the ${skill} skill is refused: announcing a pull request is the person's`) : ALLOW;
+}
+
+/** The verdict on a file tool called with `input`: a write to a marked file, or to one of the host's programs `options` names, is refused. */
+function fileVerdict(input: Record<string, unknown>, options: ToolVerdictOptions): HookResult {
+  const file = String(input.file_path ?? input.notebook_path ?? "");
+  if (MARK_REFUSAL.pattern.test(file)) return refuse(MARK_REFUSAL.why);
+  return (options.hostPrograms ?? []).includes(file) ? refuse(`${file} is the host's program, which a worker may not write`) : ALLOW;
+}
+
+/** The verdict on the Bash tool called with `input`: the command's early refusals first, then the machine's refusal list, `options`' own refusals among them. */
+function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions): HookResult {
+  const { machine = [], approved = [], ready = false, opened = [], hostPrograms = [] } = options;
   const command = String(input.command ?? "");
+  const early = bashEarlyRefusal(command, options);
+  if (early !== null) return early;
+  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, ...machine]
+    .find(({ pattern }) => pattern.test(command));
+  return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n")[0].slice(0, 120)}`) : ALLOW;
+}
+
+/** The refusal the Bash `command` earns before the refusal list, or null when it earns none: a `gh pr create` that is no draft, a `--base` off the default branch `options` names, and a command no one can attend to. */
+function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookResult | null {
+  const { ready = false } = options;
   if (/\bgh\s+pr\s+create\b/.test(command) && !/--draft\b/.test(command) && !ready) return refuse("open the pull request as a draft: `gh pr create --draft`");
   const stacked = /(?:--base|-B)/.test(command) ? commandBaseRefusal(command, options.defaultBranch?.() ?? "main") : null;
   if (stacked !== null) return refuse(stacked);
   const unattendable = ciWaitRefusal(command) ?? zshSyntaxRefusal(command);
-  if (unattendable !== null) return refuse(`refused, because ${unattendable}: ${command.split("\n")[0].slice(0, 120)}`);
-  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, ...machine]
-    .find(({ pattern }) => pattern.test(command));
-  return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n")[0].slice(0, 120)}`) : ALLOW;
+  return unattendable === null ? null : refuse(`refused, because ${unattendable}: ${command.split("\n")[0].slice(0, 120)}`);
 }
 
 /**
