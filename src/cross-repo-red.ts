@@ -87,10 +87,9 @@ export function crossRepoRedVerdict({ number, repo, prBody, run, codeRepositorie
   }
   if (leg === undefined || leg.conclusion !== "failure") return { kind: "clear" };
 
-  const prRun = /\/actions\/runs\/(\d+)(?:\/|$)/.exec(String(leg.details_url ?? ""))?.[1];
-  if (prRun === undefined) return { kind: "cannot-ask", why: `the cross-repo leg of #${number} failed and names no run (${leg.details_url ?? "no details_url"}), so its failing files are unread` };
-  const own = filesOfLeg({ repo, runId: prRun, jobName: leg.name, run });
-  if ("cannotAsk" in own) return { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed and ${own.cannotAsk}` };
+  const ownRead = legOwnFiles({ repo, number, leg, run });
+  if ("verdict" in ownRead) return ownRead.verdict;
+  const own = ownRead.own;
 
   // The newest trunk verdict run: the gate's own definition of red `main` (`newestVerdictRun`), over the events `readTrunkRed` asks.
   let trunk: ReturnType<typeof newestVerdictRun>;
@@ -104,18 +103,35 @@ export function crossRepoRedVerdict({ number, repo, prBody, run, codeRepositorie
   } catch (cause) {
     return { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run could not be compared with (${firstLine(cause)})` };
   }
+  const addedRead = inheritedAdded({ trunk, trunkLeg, own, repo, run, number });
+  if ("verdict" in addedRead) return addedRead.verdict;
+  return prBodyVerdict({ added: addedRead.added, trunk, number, prBody });
+}
+
+type TrunkVerdictRun = NonNullable<ReturnType<typeof newestVerdictRun>>;
+
+function legOwnFiles({ repo, number, leg, run }: { repo: string; number: string | number; leg: Leg; run: Run; }): { own: { files: string[] } } | { verdict: CrossRepoRedVerdict } {
+  const prRun = /\/actions\/runs\/(\d+)(?:\/|$)/.exec(String(leg.details_url ?? ""))?.[1];
+  if (prRun === undefined) return { verdict: { kind: "cannot-ask", why: `the cross-repo leg of #${number} failed and names no run (${leg.details_url ?? "no details_url"}), so its failing files are unread` } };
+  const own = filesOfLeg({ repo, runId: prRun, jobName: leg.name, run });
+  if ("cannotAsk" in own) return { verdict: { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed and ${own.cannotAsk}` } };
+  return { own };
+}
+
+function inheritedAdded({ trunk, trunkLeg, own, repo, run, number }: { trunk: TrunkVerdictRun; trunkLeg: Leg; own: { files: string[] }; repo: string; run: Run; number: string | number; }): { added: string[] } | { verdict: CrossRepoRedVerdict } {
   let inherited: string[] = [];
   if (trunkLeg.conclusion === "failure") {
     const theirs = filesOfLeg({ repo, runId: String(trunk.id), jobName: trunkLeg.name, run });
-    if ("cannotAsk" in theirs) return { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run's leg failed too and ${theirs.cannotAsk}` };
+    if ("cannotAsk" in theirs) return { verdict: { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run's leg failed too and ${theirs.cannotAsk}` } };
     inherited = theirs.files;
-  } else if (trunkLeg.conclusion !== "success") {
-    return { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run's leg read ${trunkLeg.conclusion ?? "unfinished"}, which says nothing to compare with` };
-  }
+  } else if (trunkLeg.conclusion !== "success") return { verdict: { kind: "cannot-ask", why: `#${number}'s cross-repo leg failed on ${own.files.join(", ")} and the newest trunk run's leg read ${trunkLeg.conclusion ?? "unfinished"}, which says nothing to compare with` } };
   const added = own.files.filter((file) => !inherited.includes(file));
   // THE RED IS `main`'S OWN ALREADY: the pull request did not add it.
-  if (added.length === 0) return { kind: "clear" };
+  if (added.length === 0) return { verdict: { kind: "clear" } };
+  return { added };
+}
 
+function prBodyVerdict({ added, trunk, number, prBody }: { added: string[]; trunk: TrunkVerdictRun; number: string | number; prBody: string | null | undefined; }): CrossRepoRedVerdict {
   const named = `${added.length === 1 ? "a test file" : `${added.length} test files`} the newest trunk run (${trunk.html_url}, ${trunk.conclusion}) did not fail: ${added.join(", ")}`;
   const todo = `Add a line \`${DECLARATION}: <ticket>\` to the PR body naming the ticket that owns greening the leg (its key, for example \`A11-123\`)`;
   const refuse = (reason: string): CrossRepoRedVerdict => ({ kind: "cross-repo-red", files: added,
