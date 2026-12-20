@@ -72,15 +72,6 @@ async function reportsOf(context: BrowserContext): Promise<unknown[]> {
   return reports;
 }
 
-/** The report number `count` of `reports`, once it has come to `page`, checked as `ticket:ui` checks it. */
-async function reportNumber(reports: readonly unknown[], count: number, page: Page): Promise<PageDraw> {
-  const deadline = Date.now() + DRAW_MS;
-  while (reports.length < count && Date.now() < deadline) await page.waitForTimeout(20);
-  const report = pageDrawOf(reports[count - 1]);
-  if (typeof report === "string") throw new Error(`report ${count}: ${report} (${reports.length} came)`);
-  return report;
-}
-
 /** Waits for the tab of `page` to have kept the plugins, which the sidebar's badge reads on every Settings page. */
 const pluginsKept = (page: Page) => page.waitForFunction((key) => sessionStorage.getItem(key) !== null, cacheKey({ name: "here", kind: "local" }, "/api/plugins"), { timeout: DRAW_MS });
 
@@ -164,5 +155,61 @@ describe("a page's report of its draw", () => {
     expect([report.page, report.kind]).toEqual([name, "first-load"]);
     expect(report.ms).toBeLessThan(DRAW_MS);
     await context.close();
+  });
+});
+
+type Appended = Readonly<{ viewport: { width: number; height: number }; into: string; html: string }>;
+
+/** Whether the draw watch of the Plugins page, once drawn at `viewport`, finds something loading after `html` is appended to the element `into` selects. */
+async function busyAfterAppending({ viewport, into, html }: Appended): Promise<boolean> {
+  const route = "/settings/plugins";
+  const sized = await browser.newContext({ viewport });
+  await serveResponsive(sized, route);
+  await answerLessonsAndOutcomes(sized);
+  const sizedReports = await reportsOf(sized);
+  const page = await sized.newPage();
+  await page.goto(`${site.origin}${route}`);
+  await reportNumber(sizedReports, 1, page);
+  const busy = await page.evaluate(
+    ([target, markup]) => {
+      const host = document.querySelector(target as string)!;
+      host.insertAdjacentHTML("beforeend", markup as string);
+      const added = host.lastElementChild!;
+      const draw = (window as unknown as { __atomautDraw: { busy: () => boolean } }).__atomautDraw;
+      const result = draw.busy();
+      added.remove();
+      return result;
+    },
+    [into, html],
+  );
+  await sized.close();
+  return busy;
+}
+
+/** The report number `count` of `reports`, once it has come to `page`, checked as `ticket:ui` checks it. */
+async function reportNumber(reports: readonly unknown[], count: number, page: Page): Promise<PageDraw> {
+  const deadline = Date.now() + DRAW_MS;
+  while (reports.length < count && Date.now() < deadline) await page.waitForTimeout(20);
+  const report = pageDrawOf(reports[count - 1]);
+  if (typeof report === "string") throw new Error(`report ${count}: ${report} (${reports.length} came)`);
+  return report;
+}
+
+describe("which skeletons the draw report counts as showing", () => {
+  const DESKTOP = { width: 1280, height: 800 };
+  const TABLET = { width: 1024, height: 768 };
+
+  it("does not count a skeleton inside the hidden page wrapper", async () => {
+    expect(await busyAfterAppending({ viewport: DESKTOP, into: "body", html: '<div class="shell-page" hidden><div aria-busy="true">loading</div></div>' })).toBe(false);
+  });
+
+  it("does not count a skeleton in the sidebar's middle at 1024px, and counts one drawn in the main column", async () => {
+    expect(await busyAfterAppending({ viewport: TABLET, into: ".sidebar-middle", html: '<div aria-busy="true">loading</div>' })).toBe(false);
+    expect(await busyAfterAppending({ viewport: TABLET, into: ".shell-main", html: '<div aria-busy="true">loading</div>' })).toBe(true);
+  });
+
+  it("counts a visible skeleton, and not one with visibility hidden", async () => {
+    expect(await busyAfterAppending({ viewport: DESKTOP, into: ".shell-main", html: '<div aria-busy="true">loading</div>' })).toBe(true);
+    expect(await busyAfterAppending({ viewport: DESKTOP, into: ".shell-main", html: '<div aria-busy="true" style="visibility: hidden">loading</div>' })).toBe(false);
   });
 });

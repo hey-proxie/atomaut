@@ -23,13 +23,13 @@ const DRAW_MS = 10_000;
 /** The frames a page has drawn with a skeleton showing, counted from its first, and the errors it has logged. */
 type Seen = Readonly<{ skeletonFrames: () => Promise<number>; errors: string[] }>;
 
-/** Counts every frame of every page of `context` that shows a skeleton, and collects the errors `page`'s code throws or logs: a response the stand-in answers with a failure is not one. */
+/** Counts every frame of every page of `context` that shows a skeleton a person can see (one with a box, not hidden: the rule of the draw report in `Shell.astro`), and collects the errors `page`'s code throws or logs: a response the stand-in answers with a failure is not one. */
 async function watch(context: BrowserContext, page: Page): Promise<Seen> {
   await context.addInitScript(() => {
     const seen = { frames: 0 };
     (window as unknown as { skeletonFrames: typeof seen }).skeletonFrames = seen;
     const frame = () => {
-      if ([...document.querySelectorAll('[aria-busy="true"]')].some((element) => getComputedStyle(element).visibility !== "hidden")) seen.frames += 1;
+      if ([...document.querySelectorAll('[aria-busy="true"]')].some((element) => element.checkVisibility({ visibilityProperty: true }))) seen.frames += 1;
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
