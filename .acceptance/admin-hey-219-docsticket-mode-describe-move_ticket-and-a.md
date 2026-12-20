@@ -3,7 +3,7 @@
 Acceptance:
 ```bash
 grep -n 'Held back because its repository is held' docs/guide/ticket-mode.md
-test "$(grep -c 'move_ticket' docs/guide/ticket-mode.md)" -ge 1
+grep -n 'move_ticket' docs/guide/ticket-mode.md
 grep -n '(other-machines.md)' docs/guide/ticket-mode.md
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/readme-pages.test.ts
 ```
