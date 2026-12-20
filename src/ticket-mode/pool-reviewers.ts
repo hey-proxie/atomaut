@@ -17,7 +17,7 @@
 // stopped working, in whatever state the run is (`mayRereview`, A11-274), and while a round is left: a dispute ends at the cap, with the cap round's deciding agent (A11-495), or handed to a person when the board does not watch the run. A `needs a decision` a person has answered, posted or refused by the door at an equal patch (HEY-146), is held to no round (HEY-100, `rereviewFor`).
 
 import { readFileSync } from "node:fs";
-import { answerableReview, earlierReviewWord, type Look, readReviewerMemory, replyAuthorsOf, type Repost, reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, splitHeadKey, reviewWordAt, standingBlock, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
+import { answerableReview, earlierReviewWord, type Look, readReviewerMemory, replyAuthorsOf, type Repost, reviewerLogin, reviewedRepositoriesOf, type ReviewerMemory, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, splitHeadKey, reviewWordAt, standingBlock, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { onlyApprovalRed, rerunCoveredRefusal, startedOnApprovalRedWords } from "./pool-approval-coverage.ts";
 import { recordStart } from "./reviewer-restarts.ts";
@@ -1387,8 +1387,24 @@ export function oneLookAtATime<T>(ctx: PoolContext, url: string, look: (waited: 
 
 /** Takes in what the reviewer memory file says and the pool does not: a start `ticket:review` made, its `url@head` and its seat's head (A11-119). */
 export function adoptRememberedReviewers(ctx: PoolContext): void {
-  const { reviewerDropped, reviewerFile, reviewerMemory, reviewerRereviewed, reviewerStarted } = ctx;
+  const { reviewerDropped, reviewerFile, reviewerMemory, reviewerRereviewed } = ctx;
   const { memory } = readReviewerMemory(reviewerFile);
+  adoptStartedHeads(ctx, memory);
+  for (const key of memory.rereviewed) if (!reviewerDropped.has(rereviewKey(key))) reviewerRereviewed.add(key);
+  for (const [label, head] of memory.heads) reviewerMemory.heads.set(label, head);
+  // The latest sighting of each instance, from the pool's copy or the file's: `ticket:review` may have seen a second instance since this pool last wrote. One past the lease says nothing now, so it is
+  // neither taken in nor kept (A11-172).
+  for (const [instance, at] of memory.seen) reviewerMemory.seen.set(instance, Math.max(at, reviewerMemory.seen.get(instance) ?? at));
+  for (const [instance, at] of reviewerMemory.seen) if (ctx.now() - at >= REVIEW_LEASE_MS) reviewerMemory.seen.delete(instance);
+  adoptUnclaimed(ctx, memory);
+}
+
+/**
+ * Takes in the heads `memory` says `ticket:review` started that the pool `ctx` did not: each becomes started, with its look, unless the pool dropped it
+ * or had already started it (A11-235).
+ */
+function adoptStartedHeads(ctx: PoolContext, memory: ReviewerMemory): void {
+  const { reviewerDropped, reviewerStarted, reviewerMemory } = ctx;
   // A head the pool did not know is one `ticket:review` started: its look is taken in with it. For a head the pool holds, its own look is the newer, and one it un-recorded after a refused start is not brought back (A11-235).
   for (const key of memory.started) {
     if (reviewerDropped.has(key) || reviewerStarted.has(key)) continue;
@@ -1396,12 +1412,14 @@ export function adoptRememberedReviewers(ctx: PoolContext): void {
     const look = memory.looks.get(key);
     if (look !== undefined && !reviewerMemory.looks.has(key)) reviewerMemory.looks.set(key, look);
   }
-  for (const key of memory.rereviewed) if (!reviewerDropped.has(rereviewKey(key))) reviewerRereviewed.add(key);
-  for (const [label, head] of memory.heads) reviewerMemory.heads.set(label, head);
-  // The latest sighting of each instance, from the pool's copy or the file's: `ticket:review` may have seen a second instance since this pool last wrote. One past the lease says nothing now, so it is
-  // neither taken in nor kept (A11-172).
-  for (const [instance, at] of memory.seen) reviewerMemory.seen.set(instance, Math.max(at, reviewerMemory.seen.get(instance) ?? at));
-  for (const [instance, at] of reviewerMemory.seen) if (ctx.now() - at >= REVIEW_LEASE_MS) reviewerMemory.seen.delete(instance);
+}
+
+/**
+ * Takes in why a start `ticket:review` made has no claim, for the heads the pool `ctx` still started: `memory`'s unclaimed reasons for started heads the
+ * pool does not already hold a reason for.
+ */
+function adoptUnclaimed(ctx: PoolContext, memory: ReviewerMemory): void {
+  const { reviewerStarted, reviewerMemory } = ctx;
   // Why a start `ticket:review` made has no claim, for the heads still started.
   for (const [key, reason] of memory.unclaimed) if (reviewerStarted.has(key) && !reviewerMemory.unclaimed.has(key)) reviewerMemory.unclaimed.set(key, reason);
 }
@@ -1439,11 +1457,17 @@ export async function reviewNewHeads(ctx: PoolContext): Promise<void> {
     }
   }
   // A pull request no longer open is no longer shown, unless a repository could not be listed: then what it showed stays until the next sweep reads it.
-  if (!unlisted) for (const url of [...pullReads.keys()]) if (!listed.has(url)) pullReads.delete(url);
-  if (!unlisted) forgetReviewWaits(ctx, listed);
-  if (!unlisted) forgetClosedRefusals(ctx, listed);
-  if (!unlisted) for (const key of [...ctx.greenSeen.keys()]) if (!listed.has(splitHeadKey(key).url)) ctx.greenSeen.delete(key);
+  if (!unlisted) forgetUnlistedReads(ctx, listed);
   forgetMendedClaimProblems(ctx);
+}
+
+/** Forgets what the pool `ctx` showed for pull requests no longer on the list `listed`: their reads, review waits, closed refusals and green sightings. */
+function forgetUnlistedReads(ctx: PoolContext, listed: Set<string>): void {
+  const { pullReads } = ctx;
+  for (const url of [...pullReads.keys()]) if (!listed.has(url)) pullReads.delete(url);
+  forgetReviewWaits(ctx, listed);
+  forgetClosedRefusals(ctx, listed);
+  for (const key of [...ctx.greenSeen.keys()]) if (!listed.has(splitHeadKey(key).url)) ctx.greenSeen.delete(key);
 }
 
 /** Forgets in `fit` the waits of the reviewers of pull requests that are no longer `open` (HEY-143), which are looked at no more. */
