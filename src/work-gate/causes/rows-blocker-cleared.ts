@@ -349,6 +349,8 @@ export function unclaimedClearings(rows: any[], today: string = todayIso(), nowM
  * #1561's `blockedBy` cleared at 2026-09-23T08:28:00Z exactly as designed and the row sat another 4h30m behind a hand-set `blocked` label.
  *
  *
+ * @param row the row the order is for
+ * @param cleared the rows it declared a dependency on, now closed
  * @param [suffix] which re-ask this is -- `""` for the first, `@6h` for the one due six hours on
  * @param [head] the `origin/main` commit the gate read; a `Head: <sha>` line when it is a hex sha, no line otherwise (#1129)
  */

@@ -127,7 +127,12 @@ const SELFTEST_STEP_TIMEOUT_MS = 120_000;
  *
  * Run as a CHILD so a self-test that throws or hangs costs this step and not the tick. A line that cannot be read says so on every tick, as a seat that cannot be started does.
  *
- * @param [deps] `ask` is the question, injectable for a test
+ * @param [deps] the child's seams: the spawner, the program, the queue file, the clock and the question
+ * @param deps.spawn the spawner of the child, `spawnSync` by default
+ * @param deps.program the program the child runs, `messaging:selftest` by default
+ * @param deps.queueFile the queue the report is written to, the handoff queue by default
+ * @param deps.now the clock's reading, for the queue entry and the question
+ * @param deps.ask the question, injectable for a test
  * @returns one line per thing worth a journal read; `[]` when the self-test had nothing to say
  */
 export function checkChairmanPath({ spawn = spawnSync, program = commandProgram("messaging:selftest"), queueFile = handoffQueuePath(ledgerPathFrom([])), now = Date.now(),
@@ -159,8 +164,10 @@ export function checkChairmanPath({ spawn = spawnSync, program = commandProgram(
  * The roles the drain holds back RIGHT NOW: the file's drained roles while {@link drainInForce}, none once a
  * cycle failed. The one reader `route`, the spawn and `row-claim` all take, so they cannot disagree.
  *
- * @param paths `cycles` is the
- *   ledger file ({@link sparePathsFrom})
+ * @param paths the cycle ledger, the sessions file and the reader
+ * @param paths.cycles the ledger file ({@link sparePathsFrom})
+ * @param paths.sessions the sessions file, `sessionsFile()` by default
+ * @param paths.read the reader of the ledger, `readFileSync` by default
  */
 export function activeDrain({ cycles, sessions = sessionsFile(), read = readFileSync }: { cycles: string; sessions?: string | URL; read?: typeof readFileSync; }): string[] {
   return drainInForce(readSpareCycles(cycles, read)) ? drainedRoles(sessions) : [];

@@ -20,7 +20,10 @@ const LINE = "Ready-when-unblocked: yes";
 const COMPLETE = `## What it is\n\nthe work\n\n## Region\n\n\`\`\`\nsrc/thing.mjs\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\nnode --test src/thing.test.mjs\n\`\`\`\n\n## Open-check\n\n\`\`\`\n$ ls src/thing.mjs\nls: cannot access\n\`\`\`\n\n${LINE}\n`;
 const WITHOUT_OPEN_CHECK = `${COMPLETE.split("## Open-check")[0]}${LINE}\n`;
 
-/** @param [more] a row as the tick's open-row read gives it: backlog, one edge, closed */
+/**
+ * @param number the row's number
+ * @param [more] a row as the tick's open-row read gives it: backlog, one edge, closed
+ */
 const tickRow = (number: number, more: Record<string, any> = {}) => ({ number, title: `row ${number}`, labels: [{ name: "backlog" }], body: COMPLETE, blockedBy: { nodes: [{ number: 1, state: "CLOSED" }] }, ...more });
 
 /** The tick's two steps in the tick's order: promote what is declared, then ask the order cause about whatever is left. */

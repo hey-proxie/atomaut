@@ -120,6 +120,8 @@ export function currentCensusPhase(): string | undefined {
  * What ran, as `{ cmd, line }`: `cmd` is the program's basename (`gh`, `git`, `herdr`, `node`) and `line` the program plus its arguments, cut.
  * `execSync` hands over one string, whose first word is the program and the rest its arguments. A `gh` aimed by `GH_REPO` also carries `repo`;
  * a `gh`, `git` or `herdr` also carries `sub`, the subcommand.
+ * @param file the spawn's file, whose first word is the program
+ * @param argv the spawn's arguments
  *   @param [options] the spawn's options, where `env.GH_REPO` aims a `gh` call
  */
 export function describeSpawn(file: string, argv: unknown, options?: unknown): { cmd: string; line: string; repo?: string; sub?: string; } {
@@ -269,6 +271,7 @@ export function summariseCensus(records: { cmd: string; line: string; ms: number
 /**
  * Per name: how many were started and their wall, the `SUBCOMMANDS_KEPT` slowest by wall, the rest summed into `other`.
  *
+ * @param records the spawn records to summarise, each with its command, subcommand and wall
  * @param nameOf `undefined` leaves a record out rather than counting it under an empty name
  */
 function summariseNamed(records: { cmd: string; sub?: string; ms: number | null; }[], nameOf: (record: { cmd: string; sub?: string; }) => string | undefined): Record<string, { n: number; wallMs: number; }> {

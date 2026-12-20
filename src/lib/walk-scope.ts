@@ -371,6 +371,8 @@ type Observation = readonly [owner: Record<string, any>, name: string, record: (
  * A throw is recorded and RETHROWN, never swallowed. Own properties are carried across: `realpathSync.native`
  * is called directly, and `exists` keeps a `util.promisify.custom`.
  *
+ * @param original the function the wrapper calls through
+ * @param record what to record of each call, before it is made
  * @param [after] `result` is undefined when the call threw
  */
 function observedVersionOf(original: Function, record: (args: unknown[]) => void, after?: (args: unknown[], result: unknown) => void): Function {
@@ -603,7 +605,10 @@ function gitOptionAt(argv: string[], at: number): GitOption {
   return GIT_OPTION_WITH_VALUE.has(flag) ? { flag, value: argv[at + 1] ?? "", width: 2 } : { flag, value: "", width: 1 };
 }
 
-/** @param rest the arguments after `file`, in whichever overload was used */
+/**
+ * @param file the program being spawned
+ * @param rest the arguments after `file`, in whichever overload was used
+ */
 function recordSpawn(file: unknown, rest: unknown[]) {
   const args = Array.isArray(rest[0]) ? rest[0] : [];
   const options = (
@@ -740,6 +745,8 @@ function namedSample(outside: readonly string[]) {
  * reading its own imports is not a population, it is the guard's code.
  *
  * @param reads repo-relative
+ *
+ * @param scope repo-relative paths the declaration covers
  *
  * @param ownFiles repo-relative paths in the guard's import closure
  */

@@ -94,7 +94,8 @@ function usage() {
 /**
  * Writes the record — ONLY after the refusal has come back `null`. The ordering is the acceptance's own
  * mutation: assert no file was created.
- * @param {any} draft @param {string} dir
+ * @param {any} draft the record to write
+ * @param dir the directory the record is written into
  * @param {{ order: unknown }[]} [records] the records already on disk, for assigning a free `order`
  * @returns {{ file: string, order: unknown }} the path written and the order it landed on
  */

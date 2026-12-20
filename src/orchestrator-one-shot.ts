@@ -43,10 +43,12 @@ export const isOneShotOrder = orchestrator.isOrder;
  * header: not `fleet-gated`, and no fleet or lab command in its Acceptance). The same array comes back when it is OFF. With NO reader handed, no row is converted: the call site
  * has not said how to read a row, and an order that cannot be asked about keeps the gate's session.
  *
- * @param enabled the flag's reading; a parameter so a test hands it a stated value
- * @param rowOf the row an order is about (`wake.ts`'s `rowRefOfOrder`); a parameter, so this module does not import the file that imports it
- * @param readRow the row's labels and body, one read; THROWS when it cannot (that order then keeps the gate's session)
- * @param rootFiles the tree's root files, as {@link isPathRow} takes them; a parameter so a test names its own, and the default is the project's `origin/main`
+ * @param orders the tick's orders, as the gate made them
+ * @param seams the one-shot lane's seams: the flag's reading, the row an order is about, the row's labels and body, and the tree's root files
+ * @param seams.enabled the flag's reading; a parameter so a test hands it a stated value
+ * @param seams.rowOf the row an order is about (`wake.ts`'s `rowRefOfOrder`); a parameter, so this module does not import the file that imports it
+ * @param seams.readRow the row's labels and body, one read; THROWS when it cannot (that order then keeps the gate's session)
+ * @param seams.rootFiles the tree's root files, as {@link isPathRow} takes them; a parameter so a test names its own, and the default is the project's `origin/main`
  */
 export function withOrchestratorOneShot<T extends { session: string; cause?: string; }>(orders: readonly T[], { enabled, rowOf, readRow, rootFiles }: {
   enabled?: () => boolean;

@@ -98,8 +98,15 @@ const NEW_FILE_PATTERN = /^[^\S\r\n]*(?:\*\*|__)?New-file:[^\S\r\n]*(?:\*\*|__)?
  * #741's ruling is that a refusal stating no way forward is not a refusal a filer can follow, and here
  * there are exactly two, because the rule itself has exactly two arms -- for the Region-vouched shape
  * (#2192) they are the same two arms with different wording, so each half names both.
- *  @param tool the CLI to name in the refusal
- * @param [deps] `primaryCheckout` is #4322's, see `primaryCheckoutCdReason`
+ * @param body the row body whose Acceptance section is read
+ * @param tool the CLI to name in the refusal
+ * @param [deps] the seams the refusals read: the checkouts and the tree's files
+ * @param deps.exists whether a path exists on disk; `existsSync` by default
+ * @param deps.trackedDirs the tree's top-level directories; read from the repository when absent
+ * @param deps.regionEntries the row's `## Region` entries; read from the body when absent
+ * @param deps.trackedFiles the tree's tracked paths; read from `git ls-files` when absent
+ * @param deps.primaryCheckout #4322's, see `primaryCheckoutCdReason`
+ * @param deps.builtInCheckout #852's built-in checkout, `null` is "cannot tell"
  */
 export function acceptancePathsReason(body: string, tool: string, deps: {
     exists?: (path: string) => boolean; trackedDirs?: string[]; regionEntries?: string[]; trackedFiles?: string[];
@@ -225,7 +232,9 @@ function trackedFiles() {
  * wrongly.
  *
  *
- * @param [options] the tree's top-level directories; a test passes its own
+ * @param command the command whose repo-relative paths are extracted
+ * @param [options] the extraction's seams: the tree's top-level directories
+ * @param options.trackedDirs the tree's top-level directories; a test passes its own
  *   so the rule can be checked without reading the repository it runs in
  * @returns deduplicated, in the order the command names them
  */
@@ -286,9 +295,12 @@ const CD_AT_COMMAND_POSITION = /(?:^|&&|\|\||[;|(]|\b(?:ba|z)?sh\s+-\w*c\s+['"])
  * A `cd` into ANOTHER repository's checkout is not this check's business (the `Hand-run:` convention, unchanged), and a body that
  * DECLARES `Hand-run:` keeps that declaration's meaning: a human runs it and chose the directory. The refusal is for the undeclared line.
  *
- *  @param tool the CLI to name in the refusal
- * @param [deps] a test names the checkouts; `null` is "cannot tell" and skips that check. `builtInCheckout` is #852's: the caller passes
- *   `builtInCheckoutOf` (`built-in-checkout.ts`), since this file cannot read the row's tracker without a cycle; `null` is "cannot tell"
+ * @param body the row body whose Acceptance commands are read
+ * @param tool the CLI to name in the refusal
+ * @param [deps] a test names the checkouts; `null` is "cannot tell" and skips that check
+ * @param deps.primaryCheckout the project's own primary checkout, `primaryCheckoutOfHost()` by default
+ * @param deps.builtInCheckout #852's: the caller passes `builtInCheckoutOf` (`built-in-checkout.ts`), since this file cannot read
+ *   the row's tracker without a cycle; `null` is "cannot tell"
  */
 export function primaryCheckoutCdReason(body: string, tool: string, { primaryCheckout = primaryCheckoutOfHost(), builtInCheckout = null }: { primaryCheckout?: string | null; builtInCheckout?: string | null; } = {}): string | null {
   const section = extractAcceptanceSection(body);
@@ -332,7 +344,8 @@ function primaryCheckoutOfHost(): string | null {
  * The directory inside `checkout` that `command` `cd`s into, or null. A subdirectory counts: it is the same checkout.
  * Only the two spellings #4220 carries (a bare `cd <path> && cmd`, and the same inside `bash -c '...'`) are claimed; `--prefix` and `-C`
  * are not (#4322, done-when 2).
- *  @param checkout the project's own primary checkout
+ * @param command the command whose `cd` target is looked for
+ * @param checkout the project's own primary checkout
  */
 export function cdIntoCheckout(command: string, checkout: string): string | null {
   const root = checkout.replace(/\/+$/, "");
@@ -360,7 +373,8 @@ const TSX_AT_COMMAND_POSITION = /(?:^|&&|\|\||[;|(]|\b(?:ba|z)?sh\s+-\w*c\s+['"]
  *
  * A body that DECLARES `Hand-run:` keeps that declaration's meaning, as it does for `primaryCheckoutCdReason`: a human runs it, on a host they chose.
  *
- *  @param tool the CLI to name in the refusal
+ * @param body the row body whose Acceptance commands are read
+ * @param tool the CLI to name in the refusal
  */
 export function tsxAcceptanceReason(body: string, tool: string): string | null {
   const section = extractAcceptanceSection(body);
@@ -392,7 +406,10 @@ const RUN_LEADING_CD = /^(\s*(?:(?:ba|z)?sh\s+-\w*c\s+['"]\s*)?cd\s+)("[^"]*"|'[
  * Runs one Acceptance command FOR REAL, in the top level of the worktree the process was started in, and prints the rewrite line first when a
  * leading `cd` into the primary checkout was pointed at that worktree. The ONE runner: `pr-open.ts`'s check and CI's `main` both call it.
  *
- * @param [options] `env` is the child's environment (the process's, when absent); `cwd` is where the process was started, and is the
+ * @param command the Acceptance command to run
+ * @param [options] the run's seams: the child's environment and where the process was started
+ * @param options.env the child's environment (the process's, when absent)
+ * @param options.cwd where the process was started, and is the
  *   directory the command runs in when it is no working tree at all
  * @returns the command's exit code
  */
@@ -499,7 +516,10 @@ function vouchedPathsRefusal(vouched: { path: string; command: string; twins?: s
  * The refusal `row-file` prints, or `null`. NAMES THE PATH MEANT, because that is the whole remedy: there
  * is exactly one right answer here, unlike the two-armed rule above, and a refusal that made the filer go
  * and read an Ansible playbook to find it would be followable only in principle (#741).
- *  @param tool the CLI to name in the refusal
+ * @param body the row body whose Acceptance commands are read
+ * @param tool the CLI to name in the refusal
+ * @param [deps] the rule's seams: the playbook the fetch's paths are checked against
+ * @param deps.playbook the playbook text, so the rule can be checked without the file
  */
 export function labFetchPathReason(body: string, tool: string, deps: { playbook?: string; } = {}): string | null {
   const hits = labFetchPathHits(body, deps);
@@ -543,7 +563,8 @@ export function labFetchPathReason(body: string, tool: string, deps: { playbook?
  * inside a quoted argument `acceptancePathToken` cannot isolate. Both are silent misses, not wrong answers.
  *
  * @param body a row body
- * @param [deps] the playbook text, so the rule can be checked without the file
+ * @param [deps] the rule's seams: the playbook the fetch's paths are checked against
+ * @param deps.playbook the playbook text, so the rule can be checked without the file
  */
 export function labFetchPathHits(body: string, deps: { playbook?: string; } = {}): { artifact: string; labPath: string; localPath: string; command: string; }[] {
   const section = extractAcceptanceSection(body);
@@ -1294,6 +1315,9 @@ function fenceEndAfter(lines: string[], startIndex: number): number {
  *
  *
  *
+ * @param lines the block's lines, the command's continuations read from
+ * @param startIndex the index of the command's first line
+ * @param firstLine the command's first line, trimmed
  * @param limit exclusive index past which no line may be consumed
  */
 function joinContinuations(lines: string[], startIndex: number, firstLine: string, limit: number): { command: string; consumed: number; } {

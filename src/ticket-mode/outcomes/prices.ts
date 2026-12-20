@@ -46,6 +46,8 @@ export const PRICES: (Rates & { prefix?: string; model?: string; source?: string
 
 /**
  * Cost of a turn at the prices in {@link PRICES}, or `null` when the model has no price: an unpriced turn is unknown, and 0 would say it was free.
+ * @param model the turn's model, when it names one
+ * @param tokens the turn's tokens
  * @param cacheReadRate dollars per million for the cache-read tokens in place of the model's own: how `trace cost` reads a turn the way Claude Code's own display does
  */
 export function costOf(model: string | undefined, tokens: Tokens, cacheReadRate?: number): number | null {
@@ -55,6 +57,9 @@ export function costOf(model: string | undefined, tokens: Tokens, cacheReadRate?
 /**
  * Cost of a turn at `prices`, or `null` when the model has no row there: an unpriced turn is unknown, and 0 would say it was free. A Claude row matches by `prefix`, the first that does;
  * any other row by its exact `model`.
+ * @param prices the price rows the turn is matched against
+ * @param model the turn's model, when it names one
+ * @param tokens the turn's tokens
  * @param cacheReadRate dollars per million for the cache-read tokens in place of the model's own: how `trace cost` reads a turn the way Claude Code's own display does
  */
 export function costAt(prices: readonly PriceRow[], model: string | undefined, tokens: Tokens, cacheReadRate?: number): number | null {

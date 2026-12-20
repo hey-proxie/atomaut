@@ -22,6 +22,7 @@ export const lastOrderFile = (dir: string, label: string) => join(dir, `last-ord
 /**
  * @param dir where the per-seat records live (the ledger's directory)
  *
+ * @param [now] the clock the records are stamped with, `Date.now` by default
  * @param [stateDir] where `<label>.md` state files live; beside `dir`, as `state/`, unless a caller says otherwise (#4072)
  */
 export function orderClockIn(dir: string, now: () => number = Date.now, stateDir: string = join(dirname(dir), "state")): OrderClock {

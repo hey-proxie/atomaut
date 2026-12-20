@@ -1254,8 +1254,6 @@ export function londonNowHHMM() {
  * the changesets machinery -- which matters in a repo whose first npm publish has not happened yet and
  * whose release workflow reads tags.
  * @param {string} pdf
- *
- * @param {string} pdf
  */
 function publishToDraftRelease(pdf: string) {
   const tag = `board/${editionDay()}`;

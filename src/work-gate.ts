@@ -455,6 +455,7 @@ export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) =
  * identical to what they were. #3095: read BEFORE the primary's own B4 comparison, because that comparison needs these pull requests too,
  * and handed on to `otherScopeTicks` so it is not a second read.
  * (#3566) THEIR FIRST READS GO OUT TOGETHER (`readWithFirstWaveTogether`), one wait for the repositories instead of one per repository.
+ * @param run how commands run, `defaultRun` by default
  *  @param [batch] the default is `runBatch` for `gh` itself and none for a `run` handed in
  */
 export function readOtherScopes(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): { scope: Scope; read: ReturnType<typeof readLanes>; }[] {

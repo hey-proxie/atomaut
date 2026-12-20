@@ -51,8 +51,13 @@ const tipOf = (repo: string, run: (args: string[]) => string, branch: string): s
  * included), is `clear` here -- an outside contributor never meets the org's process. The author is the PR's own `user.login`, never the branch name or
  * the body, which the author controls. A pull request that is not open asks nothing: there is nothing left to arm.
  *
- * @param pr `repo` is `owner/name`, and `run` the caller's own `gh`, so the identity and the call census are the caller's; `author` is the login the caller
+ * @param pr the pull request and the caller's `gh` the verdict is asked with
+ * @param pr.number the pull request's number
+ * @param pr.repo `repo` is `owner/name`
+ * @param pr.run the caller's own `gh`, so the identity and the call census are the caller's
+ * @param pr.author the login the caller
  *   already read, which is only ever used to say "no org identity" sooner, never to say "an org identity" (the pull request's own `user.login` decides that)
+ * @param pr.reads the branch-tip and `Closes` facts reads, injectable for a test
  */
 export function deliberateRefusalVerdict({ number, repo, run, author: knownAuthor, reads = {} }: {
   number: number | string; repo: string; run: (args: string[]) => string; author?: string | null; reads?: DeliberateRefusalReads;

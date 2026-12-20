@@ -136,7 +136,15 @@ export function asListJson(node: Record<string, unknown>): Record<string, unknow
 /**
  * The pull requests MERGED, with the fields asked, in `gh pr list --json` shape. `window` is `{ since }` for the merges at or after a time (refused when it does not fit
  * the pages), or `{ newest }` for the newest N by creation, which is what `gh pr list --state merged --limit N` was.
- * @param base keep only pull requests merged into this branch
+ * @param base what the read asks for: the repository, the fields, the run, the window and the base branch to keep
+ * @param base.repo the repository to read
+ * @param base.select the fields to ask for, beside `mergedAt`
+ * @param base.run how the connection is read
+ * @param base.window `{ since }` for the merges at or after a time, or `{ newest }` for the newest N by creation
+ * @param base.base keep only pull requests merged into this branch
+ * @param deps the read's helpers
+ * @param deps.pool what core knows of GitHub's rate-limit answers, to note a refusal with
+ * @param deps.WindowCutShort the error thrown when a window longer than its pages cannot be read
  */
 export function readMergedPullRequests({ repo, select, run, window, base }: {
   repo: string; select: string; run: Run; window: { since: string; maxPages?: number; } | { newest: number; }; base?: string;
@@ -155,6 +163,12 @@ export function readMergedPullRequests({ repo, select, run, window, base }: {
 /**
  * The rows of `ask`, each as the `select` asked, in the connection's own shape, or a THROW when they could not be read whole.
  * @param ask `since` bounds the window by time and refuses one that does not fit; `newest` bounds it by count and truncates
+ * @param ask.ask the read's own ask: the kind of rows, their states, repo, fields and the window's bound
+ * @param ask.run how the connection is read
+ * @param ask.log where a refusal is said, when the caller gives one
+ * @param deps the read's helpers
+ * @param deps.pool what core knows of GitHub's rate-limit answers, to note a refusal with
+ * @param deps.WindowCutShort the error thrown when a window longer than its pages cannot be read
  */
 export function readRowsSince({ ask, run, log }: { ask: SinceRead; run: Run; log?: (line: string) => void; }, { pool, WindowCutShort }: { pool: Pool; WindowCutShort: CutShort; }): any[] {
   if (ask.since === undefined && ask.newest === undefined) throw new Error("readRowsSince needs `since` or `newest`: an unbounded read of a connection is a read of every row there is");

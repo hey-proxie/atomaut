@@ -351,11 +351,26 @@ export const PROMPT_ARG_MAX = 131_072;
  *
  *
  *
+ * @param handoffs the queued handoffs, each with its id, session and prompt
+ * @param agents the seats, each with its label and live status
+ * @param roster the org's roster of seats
  * @param [deps] `goneSeats` is `deliver`'s (#3568), passed straight through; `clock` is
  *   `deliver`'s last-order record (#3440), passed straight through; `sleep` is `deliver`'s clear settle,
  *   passed straight through (#2546); `contextRoot` is `deliver`'s compact-check transcript root, the same way (#2688);
  *   `checkout` is the seam a live reviewer's re-point reads, the same way (#3031: a handoff now reaches one);
  *   `session` is the herdr session the seat is cleared and prompted in, `deliver`'s, `org` by default (HEY-103)
+ * @param deps.run how herdr commands run, `deliver`'s seam, defaulted to the real run
+ * @param deps.queuePath the handoff queue's path, from which the delivered IDs are dropped
+ * @param deps.drop how the delivered IDs leave the queue, defaulted to `dropHandoffs`
+ * @param deps.now the instant the batches are made at, in epoch milliseconds
+ * @param deps.budget how many bytes a batch may carry
+ * @param deps.unavailable the seam that says why a seat's label is unavailable, `deliver`'s
+ * @param deps.sleep `deliver`'s clear settle, passed straight through (#2546)
+ * @param deps.contextRoot `deliver`'s compact-check transcript root, the same way (#2688)
+ * @param deps.checkout the seam a live reviewer's re-point reads, the same way (#3031: a handoff now reaches one)
+ * @param deps.clock `deliver`'s last-order record (#3440), passed straight through
+ * @param deps.goneSeats `deliver`'s gone seats (#3568), passed straight through
+ * @param deps.session the herdr session the seat is cleared and prompted in, `deliver`'s, `org` by default (HEY-103)
  * @returns `ids` is every
  *   order a delivery CARRIED, which is what the caller subtracts before calling anything still stale; `settled` and `goneSeats` are `deliver`'s (#3568)
  */

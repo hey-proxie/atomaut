@@ -22,11 +22,15 @@ import { commandTable, extractAcceptanceSection, extractSection, leadingCdTarget
  *
  *
  *
+ * @param body the pull request's body text, or null or undefined when it was not read
+ * @param run runs one acceptance command and returns its exit code; it is never asked to interpret one
  * @param [deps] forwarded
  *   to `classifyCommand` (#446/#510) -- `commandExists` defaults to the real `$PATH` check; `capabilities`
  *   defaults to `jobCapabilities(body)`, so `main()` needs no changes at all to pick up the real job's
  *   environment, and a test overrides either to stay independent of what happens to be true of the machine
  *   or body the suite runs against.
+ * @param deps.commandExists whether a token is an executable, defaulting to the real `$PATH` check
+ * @param deps.capabilities the job's capabilities, defaulting to `jobCapabilities(body)`
  */
 export function acceptanceReport(body: string | null | undefined, run: (command: string) => number, deps: { commandExists?: (token: string) => boolean; capabilities?: JobCapabilities; } = {}): { ok: boolean; lines: string[]; } {
   // #2099: `handRun` is read from the body and is NOT overridable by `deps` -- unlike `capabilities`,
@@ -408,6 +412,8 @@ export function classifyCommand(command: string,
  * add a population it can never say anything about.
  *
  *
+ * @param command the acceptance line whose run's closure is checked
+ * @param capabilities the job's capabilities the closure's file requirements are judged against
  * @param [commands] the tool's command table, for an `atomaut <command>` script body
  */
 export function unmetCommandClosureRequirements(command: string, capabilities: JobCapabilities, commands: CommandTable | null = commandTable()): { requirement: string; message: string; }[] {

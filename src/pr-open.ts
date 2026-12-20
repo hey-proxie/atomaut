@@ -415,7 +415,9 @@ export function diffBaseOf(rest: string[], git: (args: string[]) => string): str
 /**
  * The checks made before the body is read, in the places they always ran: a row's Region and claim (#2417, agent-org#744), or a ticket run's owner,
  * draft policy, Region and changeset (A11-74). A refusal is printed and its exit code returned; a passing check prints its note. `null` is "go on".
- * @param {string} mode @param {string[]} rest @param {string} body
+ * @param {string} mode
+ * @param rest the caller's arguments
+ * @param body the row body, or the ticket run's, the checks read
  * @param {{ ticket?: TicketContext, git?: (args: string[]) => string, rootFiles?: Set<string>, rowBody?: (number: number, repo?: string) => string,
  *   code?: readonly { key: string, repo: string }[], openPulls?: (repo: string) => OpenPull[] | null, claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null,
  *   out: (line: string) => void, err: (line: string) => void }} deps
@@ -664,7 +666,8 @@ export function originRepoOf(git: (args: string[]) => string, code: readonly { k
  * its own paths, in words that never named the flag; and followed the refusal's remedy (`Outside-Region:`) into false statements. The hint
  * is a line on the refusal, not an inference: `gh pr` picks its repository from the same remote, but WHICH TREE the Region is read against
  * stays a thing the caller says.
- * @param {string[]} rest @param {string} prRepo the repository the PR is read as opened in
+ * @param {string[]} rest
+ * @param prRepo the repository the PR is read as opened in
  * @param {{ git: (args: string[]) => string, code?: readonly { key: string, repo: string }[] }} deps
  * @returns {string}
  */
@@ -686,7 +689,8 @@ function repoFlagHint(rest: string[], prRepo: string, { git, code = homeProjectD
  * a pull request that finishes no row. A body that is not `Closes: none` is not asked (no read is made for it), and so is a pull request on
  * a branch no claim names, which passes with `Closes: none -- <reason>` as before. OFF when no `claimedRows` is wired, which is every direct
  * caller of `main` and none of the shipped CLI (the entry block wires it, as `regionStep`'s `rowBody` is).
- * @param {string} body @param {string[]} rest
+ * @param {string} body
+ * @param rest the caller's arguments
  * @param {{ git?: (args: string[]) => string, code?: readonly { key: string, repo: string }[],
  *           claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null, out: (line: string) => void, err: (line: string) => void }} io
  * @returns {number | null} EXIT_NOTHING_SENT for a refusal, else null
@@ -874,7 +878,9 @@ export function authorshipRefusal(mode: string, rest: string[], { git = defaultG
  * path is the row's stated repository or else the project's first -- or an explicit `--repo`, which outranks it. Compared with the repository
  * this tree's `origin` is; `Closes: none`, a row that cannot be read or has no Region, and Regions spread over several repositories name none,
  * and the tree's own `origin/<head>` is read as ever. OFF when no `branchHead` is wired, which is every direct caller of `main` (the entry block wires it).
- * @param {string} mode @param {string[]} rest @param {string} body
+ * @param {string} mode
+ * @param rest the caller's arguments
+ * @param body the row body whose Regions name the repository
  * @param {{ git?: (args: string[]) => string, rowBody?: (number: number, repo?: string) => string, rootFiles?: Set<string>,
  *   code?: readonly { key: string, repo: string }[], branchHead?: (repo: string, branch: string) => string | null }} deps
  * @returns {string | null}
@@ -982,7 +988,9 @@ export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit
  * for a row whose Region is another repository's (a11ign#4889: `atomaut:` paths, branch pushed to a11ign/agent-org) it is "unreadable --
  * push the branch first" whatever was pushed, so the row stalled with finished work. A branch the repository does not hold, one it holds at
  * another commit, and a read that fails each refuse and name the repository; none is read as a match. `null` is "this tree is that head".
- * @param {string} head @param {string} repo @param {string | null} local the commit the Acceptance runs on
+ * @param {string} head
+ * @param repo the repository the pull request opens in
+ * @param local the commit the Acceptance runs on
  * @param {(repo: string, branch: string) => string | null} branchHead the commit `repo` holds `branch` at, or null when it holds none
  * @returns {string | null}
  */
@@ -1282,7 +1290,8 @@ function attachSteps(steps: string[][], { entry, attach }: { entry: { dir: strin
 /**
  * (#4898) A RATE-LIMITED CREATE IS HELD, NOT FAILED, and the steps after it travel with it. The arm and the label name the branch (`--head`, or
  * the tree's own), not a PR number, so they can be written down before the PR exists and made by the gate once the create has been.
- * @param {string} mode @param {string[]} rest
+ * @param {string} mode
+ * @param rest the caller's arguments
  * @param {{ owner: string | null, labelExists?: (name: string, repo?: string) => boolean, branch: string | null }} deps
  * @returns {string[][]} the label's own `gh` argv, preceded by the label's creation when the repository is known not to have it
  */
@@ -1559,7 +1568,8 @@ function mutationVerdict(command: string, code: number): { line: string; warned:
  * `UNCHECKED` for it), and `null` is "go on". OFF when no `write` is wired, which is every direct caller of `main` and none of the shipped CLI
  * (the entry block passes `writeAcceptanceFile`, as `regionStep` is placed): a test's `git` seam answers one list for every diff, and a refusal
  * inside `main` would have refused the forty tests that never named a file.
- * @param {string} body @param {string[]} rest
+ * @param {string} body
+ * @param rest the caller's arguments
  * @param {{ git?: (args: string[]) => string, write?: (path: string, text: string) => void, err: (line: string) => void }} io
  * @returns {number | null}
  */
@@ -1605,7 +1615,9 @@ function acceptanceFilesOnBase(base: string, git: (args: string[]) => string): S
  * where CI starts and work is shared, and refusing it would put the cost on the one step that cannot be re-run cheaply. `edit` opens nothing.
  * A project that declares no verify script is not refused, and the line says so by name (`verify-stamp.ts`). WIRED IN THE ENTRY BLOCK like
  * `rowBody`: the tests call `main` directly, and in CI's plain clone a refusal inside it would refuse them. `null` is "go on".
- * @param {string} mode @param {string[]} rest @param {string} body
+ * @param {string} mode
+ * @param rest the caller's arguments
+ * @param body the body the verify stamp is read for
  * @param {{ verifyStamp?: (body: string) => import("./verify-stamp.ts").VerifyReading, out: (line: string) => void, err: (line: string) => void }} io
  * @returns {number | null}
  */

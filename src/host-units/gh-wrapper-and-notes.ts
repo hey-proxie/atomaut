@@ -356,6 +356,7 @@ function isIdentityProofReading(value: unknown): value is IdentityProofReading {
  * Write one reading for a role, ATOMICALLY, as the file's next entry. Written ONCE: the same reading (same PR, time and bot) already on record is refused rather than written
  * again. A reading that does not count is still recorded: it is the record of what happened, and it does not widen anything.
  * @param {GithubRole} role @param {IdentityProofReading} reading
+ * @param reading the identity proof reading to write for the role, refused when the same PR, time and bot are already on record
  * @param {{ file: string, read?: typeof readFileSync, mkdir?: typeof mkdirSync, write?: typeof writeFileSync, chmod?: typeof chmodSync, rename?: typeof renameSync }} deps
  * @returns {string} the file written
  */

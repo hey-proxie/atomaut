@@ -256,7 +256,8 @@ type HourCallers = { hour: string; callers: { caller: string; calls: number; rea
 /**
  * WHO SPENT EACH HOUR: per UTC hour, the `limit` callers with the most floor points, from the same two files `perHour` adds. A caller is the script (`callerScript`),
  * so the ledger's lines and the rollup's rows land in one bucket; a row with no caller is `NO_CALLER` and is never folded into a script it may not belong to.
- * @param {LedgerEntry[]} entries @param {HourRow[]} rollup
+ * @param {LedgerEntry[]} entries the ledger's lines
+ * @param rollup the rollup's rows
  * @param {{account?: string, resource?: string, limit?: number}} [where]
  * @returns {HourCallers[]} oldest hour first
  */
@@ -294,7 +295,8 @@ export function renderPerHour(hours: ReturnType<typeof perHour>, callers?: HourC
 /**
  * One reading per UTC hour for one account's one resource: the calls, the points the responses REPORTED (`read`) and the floor, which adds one point for every
  * graphql call that did not report (`points`). The ledger's lines and the rollup's rows are the same quantity in two forms, so they are added, never chosen between.
- * @param {LedgerEntry[]} entries @param {HourRow[]} rollup
+ * @param {LedgerEntry[]} entries the ledger's lines
+ * @param rollup the rollup's rows
  * @param {{account?: string, resource?: string}} [where]
  * (agent-org#1420) `moved` is what the pool's own counter moved over the hour, present only for an hour a counter reading closed a movement in: a floor is not called a measurement.
  * @returns {{hour: string, calls: number, read: number, floor: number, moved?: number}[]} oldest hour first
@@ -326,7 +328,9 @@ const ACCOUNTED_FLOOR = 0.9;
 /**
  * The sentence `api-pool-low` appends: who spent the account's last hour, from the ledger beside the config the call ran under. A ledger that is absent or unreadable is
  * `null`, not a guess: the caller leaves the detail as it was. ONE ledger and an ordinary account; `spenderPhraseFor` is the form that reads an App.
- * @param {string} ledgerPath @param {string} account @param {number} [now]
+ * @param {string} ledgerPath the account's ledger file
+ * @param account the account whose last hour is read
+ * @param [now] the clock the hour is read at
  * @param {(path: string) => string} [read]
  */
 export function spenderPhrase(ledgerPath: string, account: string, now: number = Date.now(), read: (path: string) => string = (path) => readFileSync(path, "utf8")) {
@@ -839,6 +843,7 @@ function failEntry(call: QueuedCall, reason: string) {
 }
 
 /**
+ * @param stderr the stderr the refused `gh` call wrote
  * @param poolLeft the refused pool's `x-ratelimit-remaining`, read the same way `plugins/github/wrapper/gh` reads it (`pool_probe`), or null when no head said
  * @returns {"primary" | "secondary" | null} what kind of rate limit `gh`'s stderr reports, or null: any other failure is NOT retried.
  * (#1518) an hourly phrase with calls left in its pool is a per-minute refusal, so it is secondary; a pool at zero is primary.

@@ -29,7 +29,8 @@ export function tryResolveTypescript(where: { from?: string; } = {}): Typescript
 }
 
 /**
- * @param [where] `from` is the project's directory; the directory the command is run in by default
+ * @param [where] where the parser is looked for
+ * @param where.from `from` is the project's directory; the directory the command is run in by default
  * @throws {Error} naming each place it looked and why it was rejected, when none holds a `typescript` with the JS compiler API
  */
 export function resolveTypescript({ from = process.cwd() }: { from?: string; } = {}): TypeScript {

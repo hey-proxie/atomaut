@@ -92,6 +92,7 @@ export function claimedRowAmendedOrders(rows: any[], claimedComments: { number?:
  *                keyed like the others, so it is once and never again.
  *
  *
+ * @param row the row whose body and open `blockedBy` edges are read for amendments
  * @param comments this row's comments, oldest first
  */
 export function amendmentsOn(row: any, comments: { body?: string; id?: string; }[]): { kind: string; id: string; says: string; }[] {

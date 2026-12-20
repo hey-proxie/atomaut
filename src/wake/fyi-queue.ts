@@ -446,7 +446,28 @@ function continuationNote(continuation: { number: number; escalated: boolean; } 
  *
  *
  *
- * @param how `orderId` is the wake id the follow-up header names (#4068)
+ * @param order the gate order to type: its cause key, the session it addresses, its text and the brief a ONE-SHOT names
+ * @param order.causeKey the order's cause key, naming its cause and, for a pool order, `engineers`
+ * @param order.session the session the gate order addresses
+ * @param order.prompt the order's text
+ * @param order.briefRole the brief a ONE-SHOT order names; absent on every other order
+ * @param target the herdr target to type into: its label, what this tick started for it, and the text it carries over the order's
+ * @param target.label the roster label of the target seat
+ * @param target.profile the profile of a process this tick STARTED, absent on a standing session or live instance
+ * @param target.claimed the row this tick claimed for the role when it started the process
+ * @param target.workspace the workspace this tick opened for the process
+ * @param target.order text the target carries over the order's own prompt (a reviewer's verified-checkout sentence)
+ * @param target.order.prompt the carried text itself
+ * @param seams the run and sleep the prompt is typed with, the launch facts and context its text is addressed with, and the claim, env, id, blocking and session around it
+ * @param seams.run runs a herdr command and returns what it printed
+ * @param seams.sleep waits ms between polls of herdr
+ * @param seams.launch the launch facts the prompt's launch advice reads
+ * @param seams.context the context action this order's window ended under
+ * @param seams.claimer releases the row claimed for a process this tick started when the start is abandoned
+ * @param seams.env the environment the claimed row is released under
+ * @param seams.orderId `orderId` is the wake id the follow-up header names (#4068)
+ * @param seams.blocking reads the gate's last count of shelved rows the prompt's claim-blocks line reads
+ * @param seams.session the herdr session the prompt is sent to
  * @returns why the order is UNDELIVERED, or `null` when it landed
  */
 export function promptTarget(order: { causeKey: string; session: string; prompt: string; briefRole?: string; }, target: { label: string; profile?: object; claimed?: ClaimedRow; workspace?: string; order?: { prompt: string; }; }, { run, sleep = sleepSync, launch, context, claimer, env, orderId, blocking = () => readBlockingRecord(stateEntryPath("")), session = ORG_SESSION }: {
@@ -561,7 +582,9 @@ function abandonedStart(target: { label: string; workspace?: string; claimed?: C
  * IS THIS ORDER A FOLLOW-UP, whose session already holds the first-contact preamble (#2538)? Only a target that was neither
  * started this tick (`profile`) nor cleared before the order does. A resume is kept too, but a process this tick STARTED for one is
  * new and knows nothing, so it is briefed however it was ordered.
- *  @param context a {@link CONTEXT_ACTION} value
+ * @param target the target whose profile makes the order a follow-up
+ * @param target.profile the profile of a process this tick STARTED; one started for a resume is new and knows nothing
+ * @param context a {@link CONTEXT_ACTION} value
  */
 function isFollowUp(target: { profile?: object; }, context: string) {
   return context !== CONTEXT_ACTION.CLEARED && target.profile === undefined;
@@ -579,7 +602,18 @@ function isFollowUp(target: { profile?: object; }, context: string) {
  * refusal rides on the DELIVERED line as `note`, and the prompt that follows is the real check, whose own refusal is UNDELIVERED. A refusal
  * that says the agent is gone (`agent_not_found`) is the one case where the order cannot land, and it stops here with herdr's words.
  *
- * @param ctx `contextRoot` is {@link instanceCacheRead}'s transcript root (#2688)
+ * @param order the order whose window is judged: its cause key and whether it is a resume
+ * @param order.causeKey the order's cause key
+ * @param order.resume whether the order is a RESUME (#2470), whose context is kept, never cleared
+ * @param seams the run and sleep the context commands are typed with, the transcript root and clock they read, and the target and session they are sent to
+ * @param seams.run runs a herdr command and returns what it printed
+ * @param seams.sleep waits ms between polls of herdr
+ * @param seams.contextRoot `contextRoot` is {@link instanceCacheRead}'s transcript root (#2688)
+ * @param seams.clock records the time an order landed, which the next order's keep-or-clear reads
+ * @param seams.target the target seat whose window is cleared, compacted or kept
+ * @param seams.target.label the roster label of the target seat
+ * @param seams.target.profile the profile of a process this tick STARTED, absent on a standing session or live instance
+ * @param seams.session the herdr session the context commands are sent to
  */
 function contextBefore(order: { causeKey: string; resume?: boolean; }, { run, sleep, contextRoot, clock, target, session }: {
         run: (args: string[]) => string; sleep?: (ms: number) => void; contextRoot?: string; clock?: OrderClock; session?: string;

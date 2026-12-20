@@ -59,8 +59,9 @@ export type DeclaredIdentities = { exact: readonly string[]; pattern: readonly R
  * A HOST WITH NO READABLE DECLARATION gets the constants and the reviewer's own account and nothing more. That is the fail-closed
  * direction: an account the host did not name is OUTSIDE, which costs a read-only review, and never INSIDE by accident.
  *
- * @param [host] the host declaration; omitted, it is read from the home checkout, and a refusal to read it is no declaration at all
- * @param [configDirs] the user-account config directories, beside the host's own
+ * @param [seams] the host declaration and the user-account config directories
+ * @param seams.host the host declaration; omitted, it is read from the home checkout, and a refusal to read it is no declaration at all
+ * @param seams.configDirs the user-account config directories, beside the host's own
  */
 export function declaredIdentities({ host = declaredHost(), configDirs = [] }: { host?: HostConfig | null; configDirs?: readonly string[]; } = {}): DeclaredIdentities {
   const exact: string[] = [...CHAIRMAN_LOGINS];

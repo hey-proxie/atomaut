@@ -356,7 +356,13 @@ export function herdrAgentName(full: string): string {
  * A11-303: EVERY PANE THE BOARD OPENS HAS A PRIVATE `TMPDIR`. Given `tmpBase`, the pane's directory `<tmpBase>/run-t-<label>` is made here and named in the pane's environment, unless `env` already names one (a ticket's run carries the
  * one `runEnvOf` built, made before this). Reviewers had none, and every acceptance and mutation run of theirs wrote into the shared `/tmp`. A directory that cannot be made opens the pane without a `TMPDIR`, said on stderr.
  *
+ * @param run the herdr call, the real one unless a test hands it another
+ * @param label the label the new workspace is made for
+ * @param env the pane's environment, which decides who the spawn acts as
  * @param [cwd] the directory the pane's shell starts in
+ * @param opts the pane's options: the session and the private `TMPDIR` base
+ * @param [opts.session] the session the pane is opened under, the org's by default
+ * @param [opts.tmpBase] the base of the pane's private `TMPDIR`, when given
  */
 export function openPane(run: (args: string[]) => string, label: string, env: Record<string, string>, cwd?: string, { session = ORG_SESSION, tmpBase }: PaneOption = {}): { pane: string; workspace: string; } | { refusal: string; } {
   const create = paneCreateArgs(label, env, cwd, { session, tmpBase });

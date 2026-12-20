@@ -262,7 +262,21 @@ function installIntoTree({ fs, path, repoRoot, declared, missing, install }: { f
  * A11-303: A REVIEWER IS GIVEN A PRIVATE `TMPDIR` WHEN THE BOARD GIVES IT A BASE (`tmpBase`, `openPane`). Its acceptance and mutation runs wrote into the host's `/tmp` (884 entries in two hours); the directory is
  * `<tmpBase>/run-t-<session>`, which the board's sweep removes once herdr no longer lists the reviewer. The sandbox lets a codex reviewer write to the directory its `TMPDIR` names, so no `writable_roots` entry is needed.
  *
+ * @param order the reviewer's order: its session, its cause, and the review's depth and trust
+ * @param order.session the reviewer's session, the workspace labelled with that name
+ * @param order.cause the order's cause, whose profile the codex is started with
+ * @param order.causeKey the order's cause's key
+ * @param order.reviewDepth the depth that sets the reviewer's effort; absent, the cause's own profile is what it was
+ * @param order.trust whether the reviewer's pull request is inside the org; an outside one has no app
+ * @param agents the seats, each with its label and live status
  * @param deps `cwd` is the verified checkout
+ * @param deps.run how herdr commands run, defaulted to the real run
+ * @param deps.env variables laid over the reviewer environment key by key (#2498)
+ * @param deps.cwd the verified checkout the pane is opened in
+ * @param deps.registry the reviewer entries the start is resolved against
+ * @param deps.codexConfig reads the codex config, for the start refusal's trust note
+ * @param deps.token mints the reviewer's token into the tree before the pane opens
+ * @param deps.tmpBase the board's base for the reviewer's private `TMPDIR`
  */
 export function spawnReviewer(order: { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; trust?: ReviewTrust; }, agents: { label: string; status: string; }[], { run = defaultRun, env, cwd, registry, codexConfig, token, tmpBase }: {
         run?: (args: string[]) => string; env?: Record<string, string>; cwd: string; tmpBase?: string;

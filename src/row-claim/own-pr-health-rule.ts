@@ -221,6 +221,7 @@ export type RowFacts = { number: number, declaresPaths: boolean, subIssues: numb
  * @param [nowMs] the caller's clock, injected the way `waitingOn` injects one -- a test moves time
  *   without a global stub, and a `Not-before:` timestamp is only in the future relative to SOME clock
  * @param [where] the TRACKER the rows are in -- it is named in the sub-issue remedy, which must run as printed
+ * @param where.repo the tracker's repository, named in the sub-issue remedy
  */
 export function inBuildReason(rows: readonly RowFacts[], nowMs: number = Date.now(), { repo = REPO }: { repo?: string; } = {}): string | null {
   const inBuild = rows.find((row) => inBuildAndNotWaiting(row, nowMs));
@@ -446,8 +447,12 @@ const ROW_REFERENCE = /#(\d+)\b/g;
  * silently defeat the rule this file exists to enforce.
  *
  *
+ * @param mySession the session whose held rows are looked up
  * @param excludeIssueNumber the row being claimed right now -- never checked against itself
- * @param [deps] `repo` is the tracker the rows are in (#2617)
+ * @param [deps] the seams the lookups run through: the runner, the log and the tracker
+ * @param deps.run runs a `gh` command and returns what it printed
+ * @param deps.log the log a failed lookup is reported to
+ * @param deps.repo `repo` is the tracker the rows are in (#2617)
  */
 export function lookupHeldRows(mySession: string, excludeIssueNumber: number, deps: { run?: (args: string[]) => string; log?: (line: string) => void; repo?: string; } = {}): RowFacts[] | null {
   const otherHeld = lookupOtherHeldIssues(mySession, excludeIssueNumber, deps);
@@ -468,7 +473,11 @@ export function lookupHeldRows(mySession: string, excludeIssueNumber: number, de
  *
  *
  *
- * @param [deps] `repo` is the tracker whose rows are read
+ * @param mySession the session whose held rows are looked up
+ * @param excludeIssueNumber the row being claimed right now -- never checked against itself
+ * @param [deps] the lookup's seams: the runner and the tracker
+ * @param deps.run runs a `gh` command and returns what it printed
+ * @param deps.repo `repo` is the tracker whose rows are read
  */
 export function lookupOtherHeldIssues(mySession: string, excludeIssueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): number[] | null {
   return lookup(() => {
@@ -698,7 +707,11 @@ function reasonOf(error: unknown): string {
  * session can put the label on by hand, which is the one thing a swallowed error would have cost.
  *
  *
- * @param [deps] `repo` is the tracker the row lives in
+ * @param row the held row whose open pull request carries the dispute
+ * @param [deps] what writing the label takes: the runner, the log and the tracker
+ * @param deps.run runs a `gh` command and returns what it printed
+ * @param deps.log the log a failed write is reported to, on stderr
+ * @param deps.repo `repo` is the tracker the row lives in
  * @returns whether the label was written by THIS call
  */
 export function escalateDisputeToCeo(row: RowFacts, { run = gh, log = (line) => process.stderr.write(`${line}\n`), repo = REPO }: { run?: (args: string[]) => string; log?: (line: string) => void; repo?: string; } = {}): boolean {
@@ -813,7 +826,10 @@ function rowFactsFor(issueNumber: number, deps: { run?: (args: string[]) => stri
  * how two readings of one Region drift apart (`row-reachability.ts` records that exact history).
  *
  *
- * @param [deps] `repo` is the tracker the row lives in
+ * @param issueNumber the row's issue number
+ * @param [deps] the lookup's seams: the runner and the tracker
+ * @param deps.run runs a `gh` command and returns what it printed
+ * @param deps.repo `repo` is the tracker the row lives in
  */
 export function lookupRowShape(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): {
     declaresPaths: boolean; declaredPaths: string[]; subIssues: number; body: string;
@@ -850,7 +866,10 @@ export function lookupRowShape(issueNumber: number, { run = gh, repo = REPO }: {
  * declared one" are different states, the same distinction `lookupClosingPrHealth` draws.
  *
  *
- * @param [deps] `repo` is the tracker the row lives in
+ * @param issueNumber the row's issue number
+ * @param [deps] the lookup's seams: the runner and the tracker
+ * @param deps.run runs a `gh` command and returns what it printed
+ * @param deps.repo `repo` is the tracker the row lives in
  */
 export function lookupDeliveringPr(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): { number: number; state: "OPEN" | "MERGED" | "CLOSED"; changedPaths: string[]; } | undefined | null {
   return lookup(() => {
@@ -901,7 +920,10 @@ export function deliveredRowsDeclaredBy(body: string): number[] {
  * not.
  *
  *
- * @param [deps] `repo` is the tracker the row lives in
+ * @param issueNumber the row's issue number
+ * @param [deps] the lookup's seams: the runner and the tracker
+ * @param deps.run runs a `gh` command and returns what it printed
+ * @param deps.repo `repo` is the tracker the row lives in
  */
 export function lookupClosingPrHealth(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): { number: number; state: "OPEN" | "MERGED" | "CLOSED"; } | undefined | null {
   return lookup(() => {

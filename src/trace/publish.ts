@@ -351,7 +351,10 @@ export function conditionalReader({ held, ask, now }: { held: Validators; ask: A
  * BEFORE the `count`-th newest closing, every issue not yet read was updated earlier still and so closed earlier still, and cannot displace one. MEASURED 2026-10-08 against the tracker repository: one page of 100, where creation order
  * (the order this read in before, for the reason that a comment cannot move an issue between two pages) needed 13, and the same six rows. The record issue (#928, closed 2026-09-12) is commented on all day and so heads this list; `closed_at` keeps it
  * out of the answer and it costs only its place on a page. A list not finished, or not provably finished, in CLOSED_ROWS_MAX_PAGES is REFUSED, not cut short, because a swimlane missing its newest row prints as a quieter week.
+ * @param repo the repository whose closed rows are read
+ * @param count how many rows are wanted, newest closing first
  * @param since ms
+ * @param readFresh the fresh reader the pages are read with
  */
 export function recentClosedRows(repo: string, count: number, since: number, readFresh: ReturnType<typeof conditionalReader>["readFresh"]): WantedRow[] {
   if (count === 0) return [];

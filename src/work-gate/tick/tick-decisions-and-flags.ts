@@ -124,16 +124,12 @@ import { commandProgram } from "../../command-program.ts";
  * nothing to `worker-capture`, and six rows sat behind it until a label meant for something else was applied by hand.
  *
  * @param rows every open row
- *
+ * @param [today] the ISO date the declared-field waits are read against
  * @param [nowMs] the clock a timestamped hold is read against, injected so a test moves time
- *
- *   the reads this cause takes BEYOND `rows` itself, bundled so a 5th positional parameter does not join `nowMs` (`max-params`).
- *   `openPrs` is `readPrs`'s open pull requests. OMITTED MEANS "NOT ASKED", and the cause then behaves
- *   exactly as before #2161: it fails toward telling the holder, never toward silence.
- *   `closings` is `readRecentlyClosed`'s map, or `null` for "not asked or refused" -- see this function's
- *   own header for what that falls back to.
- *   `claimFacts` (#3451) is the claim-stall tick's reading of every claimed row (`onFacts`). OMITTED MEANS NOT ASKED (no drop, no line); `null` is a tick that
- *   read no claim, which keeps every order and says so.
+ * @param seams the reads this cause takes BEYOND `rows` itself, bundled so a 5th positional parameter does not join `nowMs` (`max-params`)
+ * @param [seams.openPrs] `readPrs`'s open pull requests. OMITTED MEANS "NOT ASKED", and the cause then behaves exactly as before #2161: it fails toward telling the holder, never toward silence
+ * @param [seams.closings] `readRecentlyClosed`'s map, or `null` for "not asked or refused" -- see this function's own header for what that falls back to
+ * @param [seams.claimFacts] (#3451) the claim-stall tick's reading of every claimed row (`onFacts`). OMITTED MEANS NOT ASKED (no drop, no line); `null` is a tick that read no claim, which keeps every order and says so
  * @returns `drops` are the orders NOT emitted and why; `log` is every line the tick prints about them
  */
 export function blockerClearedReading(rows: any[], today: string = todayIso(), nowMs: number = Date.now(), { openPrs = [], closings = null, claimFacts }: { openPrs?: any[]; closings?: Map<number, number> | null; claimFacts?: import("../claim-stall-tick.ts").ClaimFactsOfTick | null; } = {}): {
@@ -191,6 +187,7 @@ export function ownerlessUnreached(prs: any[] | null, required: string[] | null)
 /**
  * agent-org#1648: `OWNERLESS_ASK_FLAG` (`prs.ownerlessAsk`), read where the orders are decided, as `prOwnerRoutingFlagOn` is. Absent, unreadable or malformed is OFF: a chairman's red pull request is withheld as it was.
  * @param [asked] the reading a caller already has; a test passes it so the answer does not move with the host's state directory
+ * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `prOwnerRoutingFlagOn` reads it
  */
 export function ownerlessAskFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
@@ -200,6 +197,7 @@ export function ownerlessAskFlagOn({ asked }: { asked?: boolean; } = {}, read: (
 /**
  * agent-org#1325: `PR_OWNER_ROUTING_FLAG` (`prs.ownerRouting`), READ WHERE THE ORDERS ARE DECIDED, for `recheckFlagOn`'s reason. Absent, unreadable or malformed is OFF: every order as it was.
  * @param [asked] the reading a caller already has; a test passes it so the answer does not move with the host's state directory
+ * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `recheckFlagOn` reads it
  */
 export function prOwnerRoutingFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
@@ -248,6 +246,7 @@ export function dispatchedLabJobsOrSay(read: typeof readDispatchedLabJobs = read
 /**
  * `readRowsOffBoard`, saying on stderr when it could not ask (split out of `main`, which sits on `complexity`'s limit).
  * A refused read emits no order and MUST NOT read as a clean board, so the difference is written where the tick log reads.
+ *  @param [log] where a refused read is said, stderr by default
  *  @param [pools] where the read leaves the GraphQL pool it saw (#3448)
  *  @param [run] the `gh` call, the real one unless a test hands it another
  */
@@ -376,6 +375,7 @@ export function readLanes(scope: Scope, run: (args: string[], repo?: string) => 
  * scope's key) -- each tagged with the repository it came from. B4 at the claim compares a row with ALL of them (`lookupOpenPrFiles`, #2617),
  * so a gate that compares with fewer offers every tick what the claim refuses every tick. A lane that could not be read contributes nothing:
  * THE GATE FAILS OPEN and the claim stays the authority, and `scopeTick`'s `refused` names the repository (`unreadLanes`).
+ *  @param others every declared code repository's scope beside the skipped one, with the lanes read for it
  *  @param [skip] the key of the scope whose own list is not a sibling
  */
 export function pullRequestsOfOthers(others: { scope: Scope; read: ReturnType<typeof readLanes>; }[], skip?: string): any[] {
@@ -385,6 +385,8 @@ export function pullRequestsOfOthers(others: { scope: Scope; read: ReturnType<ty
 /**
  * The reads about a scope's PULL REQUESTS that are made per tick beyond the list itself, and about its `main` (#3079). Run inside `inRepo` for the code repository.
  * `trunkRed` is `undefined` for a scope with no code repository or a `main` that could not be read, and `null` for a green one: neither emits an order, but only a `null` ends a standing red in the failure ledger (agent-org#674).
+ *   @param openPrs the scope's open pull requests
+ *   @param scope the scope whose pull requests and `main` are read
  *   @param [trunkRed] the scope's `main`, when the caller has already asked
  */
 function codeReadings(openPrs: any[], scope: Scope, trunkRed: ReturnType<typeof readScopeTrunkRed> = readScopeTrunkRed(scope)) {
@@ -413,10 +415,16 @@ export function withEjections(prs: any[], ejections: Map<number, unknown> | unde
  * facts about the host; the scope's OWN `main` is asked (`codeReadings`' `trunkRed`, #3079) and the primary's is not; and Project-1 membership names a board, which 3d and 3f make a
  * declaration's. Each is passed as `undefined`, which `decide` reads as "not asked", so nothing here invents a reading.
  *
- * @param [read] the lanes, when the caller has already asked. #3095: `siblingPrs` are the
- *   open pull requests of the OTHER declared code repositories (already read, so the comparison costs no call), which B4 compares a row with too
+ * @param scope the declared project being ticked, from its own lanes
+ * @param seams the org's drain state, bundled so it does not join the positional parameters
+ * @param seams.drain whether the org is draining, which withholds the START causes from the orders
+ * @param [read] the lanes, when the caller has already asked. #3095: `siblingPrs` are the open pull requests of the OTHER declared code repositories (already read, so the comparison costs no call), which B4 compares a row with too. #4386: `home` is the PRIMARY tracker's open rows and repository, which a scope with NO tracker of its own (agent-org's) takes its pull requests' owners from
  * @param [readings] the per-tick reads beyond the lanes; a test hands stubs, so no `gh` is spawned
- * #4386: `home` is the PRIMARY tracker's open rows and repository, which a scope with NO tracker of its own (agent-org's) takes its pull requests' owners from.
+ * @param readings.code the code-lane reading (`codeReadings`), or a test's stub
+ * @param readings.tracker the tracker-lane reading (`trackerReadings`), or a test's stub
+ * @param [identities] who the org declares, when the caller already has them; omitted reads the host
+ * @param asked the machinery flag's reading, when a caller already has one
+ * @param [asked.ownerlessAsk] the reading of `OWNERLESS_ASK_FLAG` (`prs.ownerlessAsk`), handed on to `decide`
  * @returns `defects`: the pull requests the ladder could not own though they name a live claimant; `trunkRed`: the scope's `main` as read, for the failure ledger (#4475), and `repo`: the code repository it is the `main` of (agent-org#674: a green reading carries no repository of its own, and the ledger ends a standing red by it)
  */
 export function scopeTick(scope: Scope, { drain }: { drain: boolean; }, read: ReturnType<typeof readLanes> & { siblingPrs?: any[]; home?: HomeRows; } = readLanes(scope), readings: { code: typeof codeReadings; tracker: (lists: { allOpen: any[]; rows: any[]; }) => Omit<ReturnType<typeof trackerReadings>, "chairmanRows"> & { chairmanRows?: Set<number>; }; } = { code: codeReadings, tracker: trackerReadings }, identities?: DeclaredIdentities, { ownerlessAsk }: { ownerlessAsk?: boolean; } = {}): { orders: any[]; blocked: any[]; refused: string[]; defects: ResolverDefect[]; trunkRed: ReturnType<typeof readScopeTrunkRed>; repo: string | undefined; } {
@@ -708,6 +716,7 @@ export function decide({ prs, readyRows, promotableRows = [], chairmanBlocked = 
  * declaration, and `perPullRequestOrders` passed nothing to `sharedFileOrders`: the re-check shipped OFF with nothing able to turn it on (#1165). Read HERE, in `decide`, because the
  * primary tick and every other scope's tick (`scopeTick`) both end in `decide`, so one read covers both and neither call site can be the one that forgot.
  * @param [asked] the reading a caller already has; a test or a replay passes it so the answer does not move with the host's state directory
+ * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state; absent, unreadable or malformed is OFF (`readReenqueueState`). Its line about an unreadable file names `queue.reenqueueEjected`, which the
  *   gate's own read of the same file already said once this tick, so it is dropped here rather than repeated per scope under another flag's name.
  */
@@ -718,6 +727,7 @@ export function recheckFlagOn({ asked }: { asked?: boolean; } = {}, read: () => 
 /**
  * agent-org#1667: `SESSION_PR_OUTSIDE_FLAG` (`reviews.outsideSessionPr`), read where the orders are decided, as `ownerlessAskFlagOn` is. Absent, unreadable or malformed is OFF: a session's same-repository pull request is withheld as it was.
  * @param [asked] the reading a caller already has; a test passes it so the answer does not move with the host's state directory
+ * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `ownerlessAskFlagOn` reads it
  */
 export function outsideSessionPrFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
@@ -728,6 +738,7 @@ export function outsideSessionPrFlagOn({ asked }: { asked?: boolean; } = {}, rea
  * agent-org#1268: `ROW_REVIEW_SKILL_FLAG` (`review.rowReviewSkill`), READ WHERE THE ORDERS ARE DECIDED, for `recheckFlagOn`'s reason: `decide` ends every scope's tick, so one read covers
  * the primary and the other scopes. Absent, unreadable or malformed is OFF, which is the reviewer's order as it was.
  * @param [asked] the reading a caller already has; a test or a replay passes it so the answer does not move with the host's state directory
+ * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `recheckFlagOn` reads it
  */
 export function rowReviewSkillFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
@@ -738,6 +749,7 @@ export function rowReviewSkillFlagOn({ asked }: { asked?: boolean; } = {}, read:
  * agent-org#1185: `SAME_HEAD_REFAIL_FLAG` (`checks.sameHeadRefail`), READ WHERE THE ORDERS ARE DECIDED, for `recheckFlagOn`'s reason. Absent, unreadable or malformed is OFF, which
  * is the key a red head has always had.
  * @param [asked] the reading a caller already has; a test or a replay passes it so the answer does not move with the host's state directory
+ * @param [asked.asked] the flag's reading itself, when the caller already has one
  * @param [read] the flag's state, as `recheckFlagOn` reads it
  */
 export function sameHeadRefailFlagOn({ asked }: { asked?: boolean; } = {}, read: () => CanaryState = () => readReenqueueState(REVIEWER_STATE_DIR, () => undefined)): boolean {
@@ -922,7 +934,13 @@ function withWithheld(settled: number[] | UnarmedFacts, withheld: { number: numb
  *
  * @param unarmed the candidates still unarmed once the ejected ones were split out (`readEjections`)
  * @param armed how many candidates the read says ARE armed now; `of` is how many candidates there were
- * @param portFor the arming port of one repository, by `owner/name`: the only way this function reaches the code host or a tracker
+ * @param armed.armed how many candidates the read says ARE armed now
+ * @param armed.of how many candidates there were
+ * @param armed.portFor the arming port of one repository, by `owner/name`: the only way this function reaches the code host or a tracker
+ * @param [armed.env] the tick's environment, which holds the `A11IGN_PR_GREEN_UNARMED_BY_GATE` switch
+ * @param [armed.log] where a line about arming is said, stderr by default
+ * @param [armed.now] the clock the record's `runId` is made from, injected so a test moves time
+ * @param [armed.scope] the repository the pull requests belong to, `repoNow()` by default
  * @returns the facts the order is made from: `unarmed` itself when the switch is off or nothing is unarmed, else the ones the gate did not arm
  */
 export function settleUnarmedPrs(unarmed: number[], { armed, of, portFor, env = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: {
@@ -1104,6 +1122,11 @@ const staleRefusalRecorded = (pr: any, oid: string): boolean =>
  * @param prs the pull requests as the rest of the tick will read them (`withPatchIds` first: the patch comparison is read off them)
  * @param required the required checks, which `reviewBlocked`'s population is derived from
  * @param portFor the ticket port of one repository, by `owner/name`: the only way this function reaches a tracker
+ * @param [portFor.portFor] the ticket port of one repository, by `owner/name`
+ * @param [portFor.env] the tick's environment, which holds the `A11IGN_PR_REVIEW_BLOCKED_BY_GATE` switch
+ * @param [portFor.log] where a line about the record is said, stderr by default
+ * @param [portFor.now] the clock the record's `runId` is made from, injected so a test moves time
+ * @param [portFor.scope] the repository the pull requests belong to, `repoNow()` by default
  * @returns `prs` itself when the switch is off or none is stale, else the same list with `staleRefusal` stamped on the ones whose record is on the pull request
  */
 export function withStaleRefusals(prs: any[], required: string[] | null, { portFor = (scope: string): StaleRefusalPort => githubTicketAdapter({ run: defaultRun, scope }),

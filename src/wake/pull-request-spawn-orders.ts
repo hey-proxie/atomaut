@@ -28,6 +28,9 @@ export { type ClaimedRow, engineerBriefAbsolute, engineerRoles } from "../ticket
  * label that is not in the family (a standing seat, a roster address) is asked as before, and so is any order this does not read as a ready row.
  *
  * @param order `causeKey` names the row and its tracker ({@link rowRefOfOrder})
+ * @param order.session the session the order is addressed to
+ * @param order.causeKey the cause's key, which names the row and its tracker ({@link rowRefOfOrder})
+ * @param [order.cause] the order's cause, when it carries one
  * @param [ineligibleReason] the pool's, asked for a label this lets through; `undefined` is "none refused", as in {@link route}
  * @param [families] the roster's spare families, a parameter so a test can hand it a fixture
  */
@@ -48,6 +51,7 @@ export function ownRowOnly(order: { session: string; causeKey: string; cause?: s
 /**
  * The roster this run offers work to: `--roster=a,b` when given, otherwise every engineer role in `sessions.json`.
  *
+ * @param argv the tick's command-line arguments, from which `--roster=a,b` is read
  * @param [path] the roster file, for a test
  */
 export function rosterFrom(argv: string[], path?: string | URL): string[] {
@@ -228,7 +232,10 @@ export function spawnWorker(order: { session: string; causeKey: string; cause?: 
     claimRefused?.(order, claimed.refusal);
     return { refusal: `no spawn: ${claimed.refusal}` };
   }
-  /** @param [workspace] a workspace this call opened, to close with it */
+  /**
+   * @param refusal the refusal the spawn returned, which this undoes
+   * @param [workspace] a workspace this call opened, to close with it
+   */
   const unwound = (refusal: string, workspace?: string) => `${refusal}${workspace ? closedNote(run, workspace) : ""}`
     + `${claimed && claimer ? claimer.release(claimed, role.role, env) : ""}`;
   // agent-org#1169: A CLAIMED TREE IS NOT HANDED TO ITS WORKER UNTIL `typescript` RESOLVES FROM IT. Only a caller that passes a gate asks (`worktree.rebuildCheck`, ON);
@@ -279,6 +286,7 @@ export function whyNoBrief(isFile: (path: string) => boolean = isRegularFile): s
  * the claim, with the value named. An environment that names none is not this refusal: the gate's own never lacks one
  * ({@link spawnEnvironment} resolves {@link hostConfigPath}, which falls back to the declaration in the checkout the tool runs from),
  * and a caller that built its own has decided something, as an `override` does.
+ * @param env the pane's environment, which names the host declaration
  * @param [isFile] a parameter so a test can hand it a fixture; a DIRECTORY is not a file (`existsSync` says it is, and `readHostConfig` cannot read it)
  */
 export function whyNoHost(env: Record<string, string>, isFile: (path: string) => boolean = isRegularFile): string | null {
@@ -353,6 +361,11 @@ function whyNoSpawn(order: { causeKey: string; startFresh?: boolean; }, { memory
  *
  *
  *
+ * @param order the order to spawn for
+ * @param order.session the session the order is addressed to
+ * @param order.causeKey the cause's key, which names the row and its tracker ({@link rowRefOfOrder})
+ * @param [order.cause] the order's cause, when it carries one
+ * @param agents the agents running now, by label and status
  * @param roster engineer labels, in the order they should be offered work
  * @param [drained] the roles the drain holds back now
  */

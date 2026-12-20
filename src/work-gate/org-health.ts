@@ -441,7 +441,14 @@ export function boardTruthOf({ commentsComplete, facts }: ReturnType<typeof read
  * the tracker's issue events (a `closed` event of a milestone row, or an `unlabeled` of `session:*` or the claim label: a claim released with NO merge), and each declared repository's recently updated closed pull requests
  * (one that declares it closes an OPEN row of the milestone, merged or not: a PR closed unmerged leaves its row open, so no event of the row carries it). `at` is the latest of them inside the window, `null` when
  * nothing happened in it (the caller's start then stays the proxy); the whole answer is `null` when any read was refused or did not reach back to `since`, which is UNKNOWN and never a clear one.
- * @param input `since` is the earliest instant that could still matter: `now` minus the clock's bound
+ * @param input the milestone the moves are read for, its open rows and the window's start
+ * @param input.primary the primary milestone's number
+ * @param input.openRows the milestone's open rows, whose closes a pull request may carry
+ * @param input.since `since` is the earliest instant that could still matter: `now` minus the clock's bound
+ * @param seams the reads' seams: the runner, the tracker and the repositories
+ * @param seams.run runs a `gh` command and returns what it printed
+ * @param seams.tracker the tracker repository whose issue events are read
+ * @param seams.repos the declared repositories whose recently updated closed pull requests are read
  */
 export function readMilestoneMoves({ primary, openRows, since }: { primary: number; openRows: number[]; since: number; }, { run = defaultRun, tracker = repoNow(), repos = mergeRepositories() }: { run?: (args: string[]) => string; tracker?: string; repos?: string[]; } = {}): { at: number | null; } | null {
   const events = newestSince((page) => rows().issueEventsPage({ repo: tracker, page, pageSize: MOVE_PAGE_SIZE, run }), { since });

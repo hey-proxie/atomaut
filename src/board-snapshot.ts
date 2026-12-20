@@ -369,9 +369,12 @@ export function fetchBoardItems({ run = defaultRun, fetchReady = fetchReadyIssue
  * returns without a request for an empty list, so the clean path still costs exactly the calls it always
  * did.
  *
- * @param {BoardItem[]} items @param {number[]} readyNumbers
- * @param {{ run: typeof defaultRun, readTouched: typeof readTouchedItems,
- *   excludeIssueNumber: number | null }} deps
+ * @param items the board's items as the page returned them
+ * @param readyNumbers the numbers the ready query returned
+ * @param deps the discriminating read's seams
+ * @param deps.run how an absent ready row's issue is read
+ * @param deps.readTouched how a touched issue is read
+ * @param deps.excludeIssueNumber the issue number kept out of the floor
  */
 function refuseUnaccountedReadyRows(items: BoardItem[], readyNumbers: number[], { run, readTouched, excludeIssueNumber }: {
         run: typeof defaultRun; readTouched: typeof readTouchedItems;

@@ -393,7 +393,10 @@ const withoutField = (path: string) => withoutFieldAt(VALID_VOCABULARY, path);
 /** The valid document with `value` at `path`: the ONE change that makes it invalid. */
 const withField = (path: string, value: unknown) => withFieldAt(VALID_VOCABULARY, path, value);
 
-/** @param field the field the refusal must name, and the message must repeat it */
+/**
+ * @param parsed the declaration run through `parseVocabulary`
+ * @param field the field the refusal must name, and the message must repeat it
+ */
 function assertRefusedFor(parsed: unknown, field: string): void {
   const refusal = refusalOf(parsed);
   assert.equal((refusal as any).field, field, refusal.message);

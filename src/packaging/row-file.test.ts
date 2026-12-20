@@ -1519,6 +1519,8 @@ test("#1250: the item-add rung names BOTH steps it skips, and repairs all three"
 
 /** `fileWith`, plus stderr and every label a `gh issue edit --add-label` call applied. */
 /**
+ * @param argv the arguments of the filing command being run
+ * @param overrides further dependency overrides handed to `fileWith`
  * @param readBackMilestone what the filed row's milestone READS BACK as. `CI reset` is what `FILER`
  *   declares; a filing that declares `out-of-release` by label alone lands in `Out of release` instead,
  *   because `outOfReleaseArgv` adds it -- and since #1962 the read-back expects what was FILED, not what

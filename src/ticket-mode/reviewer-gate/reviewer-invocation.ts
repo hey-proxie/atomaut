@@ -51,6 +51,8 @@ const codexConfigPath = () => join(process.env.CODEX_HOME ?? join(homedir(), ".c
  * during startup AND the config has no trusted entry for the clone, so a refusal for any other reason, and a clone that is trusted, read as before.
  * THE PRIMARY'S INSTANCE GETS NONE BECAUSE IT HAS NO DECLARED CLONE ({@link reviewCloneOf} refuses key `""`), not because of a check of its own.
  * The tick does not write the config: it is the reviewer's own authority, and an entry added by a tick is a permission nobody granted.
+ * @param session the session whose start herdr refused
+ * @param err herdr's error, whose reason decides whether the note applies
  *   @param [read] the config's text, a seam for a test
  * @returns the sentence to append to the refusal, or `""`
  */
@@ -125,9 +127,14 @@ export function startInvocation(order: { cause?: string; reviewDepth?: Depth; se
  * worth keeping. A fresh worker makes that true rather than aspirational.
  *
  *
+ * @param order the order being started
+ * @param order.cause the order's cause, which chooses the worker's profile
  * @param name the worker's herdr name
  * @param pane an existing pane at an interactive shell prompt
  *
+ * @param [override] the profile's model and effort to start with, absent the cause's own
+ * @param [override.model] the model to start the worker with, when given
+ * @param [override.effort] the effort to start the worker with, when given
  * @param [tier] the Haiku profile of a `tier:haiku` row (a11ign/a11ign#4382), which replaces the cause's profile; the cause must still HAVE one
  * @param [claimedWorktree] the claimed row tree this spawn's pane starts in (`ClaimedRow`, `pull-request-spawn-orders.ts`), which marks a codex worker as an ENGINEER that commits, pushes and opens pull requests rather than a reviewer that reads -- see `AgentLaunch` in `worker-profile.ts`; a claude worker ignores it and a caller with no claim passes nothing
  */
@@ -174,6 +181,11 @@ export function reviewerToStart(order: { session: string; cause?: string; causeK
  * clear it.
  *
  *
+ * @param order the order to start a reviewer instance for
+ * @param order.session the instance's session, the label herdr names the pane
+ * @param [order.cause] the order's cause, which must be a reviewer cause
+ * @param [order.causeKey] the order's cause key, when it carries one
+ * @param agents the workspace's agents, by label and status
  * @param [registry] what this path started and has not ended
  */
 export function spawnableReviewer(order: { session: string; cause?: string; causeKey?: string; }, agents: { label: string; status?: string; }[], registry: Record<string, { spawnedAt: number; }> = {}): { session: string; } | { refusal: string; } {

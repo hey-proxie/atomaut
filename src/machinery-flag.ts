@@ -54,7 +54,11 @@ export type FlagOutcome = { ok: true; state: CanaryState; line: string } | { ok:
 /**
  * The command. Returns the exit code: 0 for a switch or a list, 2 for a refusal, with the reason on `err`.
  * @param argv what follows `machinery:flag`
- * @param dir the state directory, which the readers read `machinery-canary.json` from
+ * @param seams what a test replaces
+ * @param seams.dir the state directory, which the readers read `machinery-canary.json` from
+ * @param seams.now the moment of the switch, in epoch milliseconds
+ * @param seams.out where output goes, stdout by default
+ * @param seams.err where refusals are written, stderr by default
  */
 export function main(argv: readonly string[] = process.argv.slice(2), { dir = REVIEWER_STATE_DIR, now = Date.now(), out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text) }: { dir?: string; now?: number; out?: (text: string) => void; err?: (text: string) => void; } = {}): number {
   const [verb, ...rest] = argv;
@@ -101,8 +105,12 @@ export function listFlags(state: CanaryState): string[] {
 /**
  * The state a switch makes, or the refusal that leaves the file as it was. PURE.
  * @param state the file's state as it stands
- * @param signals the signals the flag watches; absent is the standard set
- * @param now the moment of the switch, recorded with who made it
+ * @param switch the switch to make: which flag, on or off, watched by which signals, and by whom
+ * @param switch.on whether the flag is turned on or off
+ * @param switch.name the flag's name, which must be one any module reads
+ * @param switch.signals the signals the flag watches; absent is the standard set
+ * @param switch.session who makes the switch
+ * @param switch.now the moment of the switch, recorded with who made it
  */
 export function switchFlag(state: CanaryState, { on, name, signals, session, now }: { on: boolean; name: string; signals?: readonly string[]; session: string; now: number; }): FlagOutcome {
   if (!FLAG_REGISTRY.includes(name)) return { ok: false, refusal: `${name} is not a flag any module reads (${FLAG_REGISTRY.join(", ")}); nothing was written` };

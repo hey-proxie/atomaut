@@ -18,7 +18,10 @@ export function completionPath(ledgerPath: string): string {
 
 /**
  * Atomic, so a reader never sees half a record.
- * @param record `at` is epoch milliseconds, `exit` the code the tick is about to exit with
+ * @param path the completion file to write
+ * @param record the completion record
+ * @param record.at `at` is epoch milliseconds
+ * @param record.exit `exit` the code the tick is about to exit with
  */
 export function writeCompletion(path: string, { at, exit }: { at: number; exit: number; }) {
   mkdirSync(dirname(path), { recursive: true });

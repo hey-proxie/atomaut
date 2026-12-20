@@ -112,6 +112,8 @@ export function prepareContext(run: (args: string[]) => string, label: string, {
  * function rather than repeated here.
  *
  *
+ * @param run runs a herdr command and returns what it printed
+ * @param label the seat's roster label, the agent herdr prompts
  * @param [sleep] blocks for `ms`; real by default
  * @returns a refusal to report, or `null` when the context was reset in the org's herdr session ({@link prepareContext} resets in the seat's own through {@link settleAfter})
  */
@@ -132,6 +134,8 @@ export function clearContext(run: (args: string[]) => string, label: string, sle
  * the same task, not an unrelated one. `/compact` summarises that same window rather than wiping it.
  *
  *
+ * @param run runs a herdr command and returns what it printed
+ * @param label the seat's roster label, the agent herdr prompts
  * @param [sleep] blocks for `ms`; real by default
  * @returns a refusal to report, or `null` when the command landed in the org's herdr session ({@link prepareContext} compacts in the seat's own through {@link settleAfter})
  */

@@ -212,7 +212,13 @@ function deliveryRecorder({ ledgerPath, queuePath, digestFile, rides, digestRide
   ledgerPath: string; queuePath: string; digestFile: string;
   rides: Awaited<ReturnType<typeof routedTodo>>["rides"]; digestRides: Awaited<ReturnType<typeof routedTodo>>["digestRides"];
 }) {
-  /** @param [at] the instant `deliver` named in the order's header (#4068) */
+  /**
+   * @param key the order's key the delivery's ledger line is written for
+   * @param recipient the seat the order is delivered to; absent when it was not held for a seat
+   * @param options the delivery's ledger options
+   * @param options.noClear whether the ledger line carries the no-clear field
+   * @param [at] the instant `deliver` named in the order's header (#4068)
+   */
   return (key: string, recipient?: string, { noClear = false }: { noClear?: boolean; } = {}, at: number = Date.now()) => {
     writeFileSync(ledgerPath, ledgerLine(at, key, recipient, { noClear }), { flag: "a" });
     retireRiddenFyis(rides.get(key), recipient, queuePath);

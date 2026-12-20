@@ -65,6 +65,7 @@ export function spentIn(said: Readonly<{ text: string; at: number; }>): SpentAll
  * time cannot be read. THE MESSAGE CARRIES NO YEAR AND, IN ITS SHORT FORM, NO DATE, so the instant it was WRITTEN is
  * what fixes them: the first occurrence of that clock time after it. That is why a caller reads the transcript's
  * timestamp where it can and not the pane -- the same words a day later would name a different instant.
+ * @param text the limit message the reset time is read from
  *  @param writtenAt epoch ms
  */
 export function limitResetAt(text: string, writtenAt: number): number | null {
@@ -111,7 +112,12 @@ function zoneOffsetMs(instant: number, timeZone: string): number {
 /**
  * The instant a wall-clock time falls on in a zone. `day` may overflow (`Date.UTC` carries it), and the offset is read
  * a second time at the first answer, so a time either side of a clock change lands on the right side.
- * @param wall `month` is 0-based
+ * @param wall the wall-clock time the instant falls on
+ * @param wall.year the year
+ * @param wall.month the month, 0-based
+ * @param wall.day the day, which may overflow (`Date.UTC` carries it)
+ * @param wall.hour the hour
+ * @param wall.minute the minute
  */
 function zonedInstant({ year, month, day, hour, minute }: { year: number; month: number; day: number; hour: number; minute: number; }, timeZone: string): number {
   const asUtc = Date.UTC(year, month, day, hour, minute);

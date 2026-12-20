@@ -1206,7 +1206,8 @@ const STILL_RUNNING = "A unit file is not a schedule: removing one from the repo
   + "uninstall it, so this is still running on whatever schedule it had -- and if something replaced "
   + "it, both are now firing.";
 
-/** ONE ORIGIN, ONE FINDING -- the four states and nothing else. @param {string} unit
+/** ONE ORIGIN, ONE FINDING -- the four states and nothing else.
+ * @param unit the unit file the orphan finding is about
  * @param {OrphanOrigin} origin @returns {Finding} */
 function orphanFinding(unit: string, origin: OrphanOrigin): Finding {
   if (origin.state === "retired") return retiredFinding(unit);

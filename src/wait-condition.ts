@@ -358,7 +358,8 @@ export type HoldLift = { item: WaitItem, holders: string[], stale: StaleWait[] }
  * DECLARES (`pr-hold.ts` is the release, and it is aimed at the repository by key, #3479); EVERY `Waiting-for:` it declares is `merged` or `closed` and true (one still open, a label condition, or a
  * line the gate could not read keeps the hold, because the hold may be waiting for that one); and the only wait fields that need removing are
  * `hold:*` (an `answer:*` label's removal IS the answer, and `blocked` has no referent, so an item carrying either stays with a session whole).
- * @param {StaleWait[]} stale @param {number} now
+ * @param {StaleWait[]} stale
+ * @param now the time the waits are read at
  * @param {ReadonlySet<string>} [declared] the repository keys the project declares besides the first; none by default, so a keyed item is not lifted unless the caller says it is declared
  * @returns {{ lifts: HoldLift[], remaining: StaleWait[] }}
  */

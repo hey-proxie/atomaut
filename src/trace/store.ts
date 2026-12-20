@@ -412,7 +412,11 @@ type CallBefore = { toolRead: ToolRead | null; toolCall: ToolCall | null };
  * For each message, the calls of the message before it and what their results cost the window (`toolCall` and `toolRead`, defined in `DEFINITIONS`): a turn is sent the whole window
  * again, so the growth since the message before it, less that message's own output, is what the results (and the few tokens of framing around them) added. A thread is its own sequence:
  * a subagent's messages are not between the main thread's. `carried` is what the read before this one left, so a resumed read derives its first turn the way one read of the whole file would have.
- * @param input `end` is where the settled records end
+ * @param input the read's records and message groups, where the settled records end and what the read before it left
+ * @param input.records the read's records, oldest first
+ * @param input.groups the read's messages, one group per API message
+ * @param input.end where the settled records end
+ * @param input.carried what the read before this one left, per thread, or null: a resumed read then derives its first turn the way one read of the whole file would have
  */
 function callsBeforeOf({ records, groups, end, carried }: { records: Rec[]; groups: MessageGroup[]; end: number; carried: { main: Previous | null; side: Previous | null; } | null; }): { byMessage: Map<string, CallBefore>; previous: { main: Previous | null; side: Previous | null; }; } {
   const previous = { main: carried?.main ?? null, side: carried?.side ?? null };
@@ -491,7 +495,9 @@ function assistantBefore(records: Rec[], priorAt: number | null) {
  * How long the tool call that precedes the message at `first` ran: from `startedAt`, the last block of the message that made the call, to the latest tool result before this
  * message (parallel calls answer one by one). `null` when the records before the message are not tool results: a user record that is anything else (an order, a prompt) means
  * no tool ran, and nothing known about `startedAt` means nobody can say when it began. Records of other kinds (attachments, titles) are the harness's and are stepped over.
+ * @param records the records before the message, among which the tool results that answered the call sit
  * @param first position of the message's first block
+ * @param startedAt the last block of the message that made the call, or null when nothing is known about when it began
  */
 function toolMsBefore(records: Rec[], first: number, startedAt: number | null): number | null {
   const answers = userRecordsBefore(records, first);
@@ -534,6 +540,7 @@ const COMPACT_QUERY_SOURCE = "compact";
  * The batch an ingest appends, with the usage of each compaction's summary call where the store holds the exporter's request for it: the compactions of the batch, and the ones
  * already stored `unmeasured` whose request has arrived since (the receiver is another writer, so it is often later than the transcript). A late one is a corrected copy of the
  * stored event and replaces it (SUPERSEDED); one still `unmeasured` is not appended again.
+ * @param batch the batch an ingest appends, whose compactions may gain their usage from requests the store holds
  * @param stored the store's events, among them the `api_request` lines of `otel-receiver.ts`
  */
 export function withCompactionUsage(batch: TraceEvent[], stored: TraceEvent[]): TraceEvent[] {
@@ -622,6 +629,8 @@ function eachLineOfFile(path: string, take: (line: Buffer, terminated: boolean) 
 /**
  * Every line of the file open at `fd`, in order, with whether a newline ended it (only the last can lack one). READ IN CHUNKS AND SPLIT ON THE NEWLINE BYTE
  * (0x0a never occurs inside a multi-byte UTF-8 sequence), so a line is decoded whole and the file's size is no limit. `line` is a view of the chunk: copy it to keep it.
+ * @param fd the file descriptor of the file whose lines to read
+ * @param take called for each line, with a view of it and whether a newline ended it
  * @param chunkBytes a parameter so a test can make a line span chunks
  */
 function eachLine(fd: number, take: (line: Buffer, terminated: boolean) => void, chunkBytes: number = STORE_READ_CHUNK): void {
@@ -652,6 +661,7 @@ export type Duplicates = { lines: number; distinct: number; extra: number; ids: 
  * The ids that appear on more than one line of a store file, and how many extra lines they hold: the count `readStore` hides, because it keeps the last copy of each id. It reads the file
  * in chunks and takes each line's id off its first bytes, never parsing a line into an event (the file is hundreds of megabytes and this runs on a clock). The unterminated end is a line a
  * writer is still writing, and is not counted. A missing file holds none.
+ * @param path the store file to scan for ids on more than one line
  * @param chunkBytes a parameter so a test can make a line span chunks
  */
 export function duplicateIds(path: string, chunkBytes: number = STORE_READ_CHUNK): Duplicates {
@@ -771,7 +781,11 @@ export function compactStore({ store, dryRun, now = Date.now() }: { store: strin
  * Rewrite the store file so each id is on it ONCE, at the position of its last copy, and return what it held (`dryRun` counts and writes nothing). `appended` is text in the file's own
  * form (lines, each ending in a newline) to be added as if appended: how `appendToStore` lets a superseding copy replace the stored one. The ingest state's `storeBytes` is
  * restamped, because the file is smaller and a smaller store reads as deleted.
- * @param during a parameter so a test can append at each stage, as the receiver would
+ * @param path the store file to rewrite
+ * @param options what the rewrite adds as if appended, whether it counts without writing, and the hook each stage calls
+ * @param options.appended text in the file's own form (lines, each ending in a newline) to be added as if appended
+ * @param options.dryRun whether to count and write nothing
+ * @param options.during a parameter so a test can append at each stage, as the receiver would
  */
 export function rewriteStore(path: string, { appended = "", dryRun = false, during = () => {} }: { appended?: string; dryRun?: boolean; during?: (stage: RewriteStage) => void; } = {}): StoreCount {
   const count = rewriteUntilNotReplaced(path, { appended, dryRun, during });
@@ -974,6 +988,7 @@ function addEvent({ at, events }: { at: Map<string, number>; events: TraceEvent[
 /**
  * The store, read ONCE: its events and where each id sits. A run that appends in several batches (the transcripts, then GitHub) shares one of these, so the
  * file is parsed once per run, not once per transcript (the shipped `appendEvents` re-parsed all of it on every call, about 20 GB of JSON for 1,247 transcripts).
+ * @param path the store file to read
  * @param read a parameter so a test can count the reads
  * @returns `at` is each id's index in `events`
  */
@@ -986,6 +1001,7 @@ export function openStore(path: string, read: (path: string) => TraceEvent[] = r
  * The events in a store file: the LAST copy of an id is the event, at the position of its last copy. The file holds one line per id (`appendToStore` replaces a superseded
  * copy), but a file written before that, or by a writer that only appends (`otel-receiver.ts`), can carry an id twice, and this is what reads it right.
  * A line that does not parse THROWS, as it did when the file was one string: a store with a damaged line is reported, never read around.
+ * @param path the store file whose events to read
  * @param chunkBytes a parameter so a test can make a line span chunks
  */
 export function readStore(path: string, chunkBytes: number = STORE_READ_CHUNK): TraceEvent[] {
@@ -1078,7 +1094,9 @@ const MS_PER_HOUR_OF = 60 * 60 * 1000;
  * account's calls in and the ledger has no count for is short of proof (the file was trimmed before the rollup existed: a small ledger's three lines had vouched for an hour of 696 calls
  * of two other accounts), and a gap INSIDE an hour whose count is met by a surplus elsewhere in it is not seen (measured, 2026-10-09T04: 3,997 stored against 2,315 counted, one ten-minute
  * bucket holding 119 calls against some 900 in the others). `wakeOutcomes` sets the turn's own `gh` commands against the ledger for that.
- * @param ledgerCalls calls per `<hour>\t<account>`, from the ledger files and their rollups
+ * @param seams the ledger's own counts and the store's events the shortfall is judged against
+ * @param seams.ledgerCalls calls per `<hour>\t<account>`, from the ledger files and their rollups
+ * @param seams.events the store's events, whose `gh_call` lines are the store's own count of calls
  */
 export function countedHours({ ledgerCalls, events }: { ledgerCalls: Map<string, number>; events: TraceEvent[]; }): Set<string> {
   const stored = callsPerHourAndAccount(events);
@@ -1119,8 +1137,11 @@ const pushTo = (map: Map<string, TraceEvent[]>, key: string, event: TraceEvent) 
 /**
  * The wake events whose `outcome` or `runId` is to change, as corrected copies for `appendToStore`. A wake with a told outcome is left; one that is `null` is asked again (the ledger may be whole
  * by now); one whose window is still open and has not written is left ABSENT, so each wake is rewritten once, when it settles. `wrote` is final at once: a later turn cannot undo it.
- * @param sends see {@link sendsOfLogs}
- * @param readable whether the ledger is whole for the whole of `[from, to]` (see {@link countedHours})
+ * @param seams the wake events, the sends known from the logs, how whole the ledger is and the current time
+ * @param seams.events the store's events, in which the wakes, their turns and their `gh` calls sit
+ * @param seams.sends see {@link sendsOfLogs}
+ * @param seams.readable whether the ledger is whole for the whole of `[from, to]` (see {@link countedHours})
+ * @param seams.now the current time in ms, against which a wake's last turn is judged young or settled
  */
 export function wakeOutcomes({ events, sends, readable, now }: { events: TraceEvent[]; sends: Send[]; readable: (from: number, to: number) => boolean; now: number; }): TraceEvent[] {
   const turnsOfWake: Map<string, TraceEvent[]> = new Map();

@@ -22,7 +22,10 @@ import { ROW_LABELS, aimOf, labelledRows, labelsOf, scopesOf } from "../vocabula
  * @param numbers the rows of the listed per-row instances
  * #948: A REFUSAL SAYS WHY. `null` used to come back with the failure thrown away, so the tick printed UNREAD for 31 ticks and nothing said what refused. The
  * refusal is named on `log` first: `gh`'s own first stderr line (captured, `capturingStderr`), else its exit status or signal, else the error's message.
+ * @param run how commands run, `defaultRun` by default
  * @param [tracker] the declared tracker the numbers are rows of, `undefined` being the home tracker
+ * @param tracker.key the tracker's key, tagged onto each row the read returns
+ * @param tracker.repo the tracker's repository, which the read is aimed at
  * @param [log] where a refusal is said, one line naming the repository
  */
 export function readClosedClaimedRows(numbers: number[], run: (args: string[], repo?: string) => string = defaultRun, tracker?: { key: string; repo: string; },
@@ -84,6 +87,7 @@ export function closedClaimLabelsWhenListed(agents: ListedAgent[] | null, run: (
  * was listed, and this read never looked there. A row of another tracker carries `repo`, so the strip acts in it; a home row carries none and is acted on as it always was. A tracker whose
  * read is refused is named in `unread` and contributes nothing, and the others' rows are still decided (one repository's refusal must not hold every tracker's debris); `rows` is `null`
  * only when EVERY read was refused.
+ * @param run how commands run, `defaultRun` by default
  * @param [trackers] the repositories to ask, `undefined` being the home tracker (the ambient repository)
  */
 export function readClosedClaimLabelRows(run: (args: string[], repo?: string) => string = defaultRun, trackers: readonly (string | undefined)[] = declaredTrackerRepos()): { rows: ClosedLabelRow[] | null; unread: string[]; } {

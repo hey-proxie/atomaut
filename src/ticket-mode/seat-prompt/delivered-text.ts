@@ -126,6 +126,12 @@ export const REVIEWER_CLAIMS_NO_ROW = "You claim no row, and the author's claim 
  * placeholder reads as a clear -- the sentence that was true of every delivery before #3440.
  *
  *
+ * @param order the order the delivered text is made for
+ * @param order.session the session instance the order is for
+ * @param order.prompt the order's text, with `<you>` and the placeholders filled in
+ * @param order.title the row's title, when the order carries one
+ * @param order.causeKey the cause's key, when the order names one
+ * @param order.cause the cause, when the order names one
  * @param label the concrete session this went to
  * `briefRole` (#828) is the role brief a SPAWNED seat is sent to, the engineer's by default (byte-identical to the sentence before #828); it is read on the `spawned` branch only, and nothing passes it yet.
  * `blocking` (#4605) is the gate's last count of shelved rows, which `blastTail` turns into the spawned order's `your claim blocks N rows` line; absent, no line, so a caller that does not read it is never the one that invents one.

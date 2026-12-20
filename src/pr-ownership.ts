@@ -64,7 +64,9 @@ function titleEndsWithReference(title: string, reference: string): boolean {
  * THE REF IS THE PULL REQUEST (`<repo>#<n>`), so one that stays unowned is one event however many ticks see it.
  * agent-org#1271: a pull request the ladder could not look up because the open rows were not read (`ownerRowsUnread`, set by `withClosingRowOwners`) is
  * left out and counted on `say`: a refused read is not the ladder failing to name an owner, and a tick that read nothing must not file one.
- * @param {any[]} prs @param {(pr: any) => { source: string }} sourceOf @param {string} homeRepo the repository of a pull request that carries no `repo`
+ * @param {any[]} prs the pull requests the owner ladder was run over
+ * @param sourceOf the ladder (`ownerOfPr`) that names a pull request's owner, handed in so this stays a leaf
+ * @param homeRepo the repository of a pull request that carries no `repo`
  * @param {(line: string) => void} say where the count of the pull requests left out goes (stderr, like the other recorders)
  */
 export function unresolvedOwnerEvents(prs: any[], sourceOf: (pr: any) => { source: string }, homeRepo: string,

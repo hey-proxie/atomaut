@@ -72,8 +72,11 @@ const NEWLINE = 10;
  * THE LIVE PASS, for the gate's tick: the host's own log and switches, the closed rows through the report's own reader, and the trace store read at most once and only when a row closed lately
  * is owed an outcome. It is the ONE call the gate makes (beside `stripClosedClaims`, #3883), behind that pass's own complete-listing condition. Never throws: a tick that failed here
  * would hold every other order.
- * @param gh `gh` as the gate holds it, for the closed rows' one list
- * @param readSwitchesOf the host's switches, and @param outside the outside trunk's call: the live ones by default, and a test's own so that the call is read from what it does
+ * @param seams the gate's own seams: the listing condition, `gh`, the switches reader and the outside trunk's call
+ * @param seams.listed the pass's own complete-listing condition
+ * @param seams.gh `gh` as the gate holds it, for the closed rows' one list
+ * @param seams.readSwitchesOf the host's switches
+ * @param seams.outside the outside trunk's call: the live ones by default, and a test's own so that the call is read from what it does
  */
 export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync }), outside = outsideTrunkOnHost }: { listed: boolean; gh: (args: string[]) => string; readSwitchesOf?: () => Readonly<Record<string, boolean | undefined>>; outside?: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
   try {
@@ -100,6 +103,8 @@ export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => r
  * which is too much for a gate tick that runs every two minutes, so a line is parsed only when it names one of `prefixes` or is a compaction (a line is JSON written compact, so the
  * substring is the field). The rules are `readStore`'s: the LAST copy of an id is the event, and a relevant line that does not parse THROWS (a damaged store is reported, never read around).
  * An absent store is no events.
+ * @param path the trace store's path
+ * @param prefixes the id prefixes whose lines are parsed
  * @param chunkBytes a parameter so a test can make a line span chunks
  */
 export function readStoreFor(path: string, prefixes: readonly string[], chunkBytes: number = CHUNK): TraceEvent[] {

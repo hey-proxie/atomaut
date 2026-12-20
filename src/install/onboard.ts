@@ -471,6 +471,8 @@ function refuseWithoutHerdr(why: string, stopped: string, deps: Pick<HerdrStepDe
 
 /**
  * Says each doctor check that failed (doctor's own rule: a check passes when `ok`), as a ✗ line with its fix. The whole report is for `--verbose`.
+ * @param checks the doctor's checks, each failed one said with its fix
+ * @param say where the check lines are said
  * @param said the names of checks a step already said, and counted (`setUpCommand` says `atomaut command`): a failing row of one points at that line and is not counted twice
  */
 function sayChecks(checks: readonly Check[], say: OnboardOutput, said: ReadonlySet<string>): void {

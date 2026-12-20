@@ -452,8 +452,11 @@ export function readUnlessProjectUnreadable<T>(read: () => T, subject: string): 
 
 /**
  * Writes a snapshot, or THROWS the refusal every caller relies on: no snapshot on disk, no mutation (#399).
- * @param {string} path @param {object} snapshot
- * @param {{ writeFile: (path: string, data: string) => void, mkdir: (path: string) => void }} io
+ * @param {string} path the snapshot file's path
+ * @param snapshot the snapshot to write
+ * @param {{ writeFile: (path: string, data: string) => void, mkdir: (path: string) => void }} io the filesystem writes this makes
+ * @param io.writeFile the write of the snapshot file
+ * @param io.mkdir the make of the snapshot directory
  */
 export function persistSnapshot(path: string, snapshot: object, { writeFile, mkdir }: { writeFile: (path: string, data: string) => void; mkdir: (path: string) => void; }) {
   try {
@@ -492,10 +495,19 @@ export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { to
  * still valid, and otherwise reads and writes just those items. `stillValid` is the caller's, so the disk re-read and
  * the age bound are the ones #852 applies to the full snapshot -- here per item.
  * @template T
- * @param {() => T} mutate @param {number[]} issues
+ * @param {() => T} mutate the mutation to run once the snapshot is written
+ * @param issues the issue numbers this mutation touches
  * @param {{ request: GhRequest, log: (line: string) => void, at: Date, now: () => Date, maxAgeMs: number,
  *   stillValid: (snapshot: { path: string, takenAt: Date } | undefined) => boolean,
- *   writeFile?: (path: string, data: string) => void, mkdir?: (path: string) => void }} context
+ *   writeFile?: (path: string, data: string) => void, mkdir?: (path: string) => void }} context the reads, writes and clock the snapshot is made with
+ * @param context.request the code host's request, through which the touched items are read
+ * @param context.log where the lines about the snapshot are said
+ * @param context.at the snapshot's timestamp, held against each touched issue
+ * @param context.now the clock the snapshot's `takenAt` is read from
+ * @param context.maxAgeMs the age bound the snapshot states for reuse
+ * @param context.stillValid whether a snapshot this process holds still covers the items
+ * @param [context.writeFile] the write of the snapshot file, the default unless given
+ * @param [context.mkdir] the make of the snapshot directory, the default unless given
  * @returns {T}
  */
 export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: {

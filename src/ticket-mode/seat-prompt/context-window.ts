@@ -111,9 +111,12 @@ export function recentOrderAction(label: string, clock: OrderClock, contextRoot?
  * `null` IS "CANNOT TELL", NEVER ZERO: an instance whose transcript this cannot find or read is not
  * assumed small, so it is never sent a `/compact` on that account.
  *
+ *  @param label the session whose context this is
  *  @param [root] the instance's own transcripts; real `~/.claude/projects`
  *   by default, injectable for a test
  * @param [reader] the file reads, a seam so a test can count them
+ * @param reader.readText the whole-file reads
+ * @param reader.readHead the head reads, for learning whose a file is
  */
 export function instanceCacheRead(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): number | null {
   return newestTranscriptRead(label, root, reader, (text) => claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1)?.cacheRead ?? null);
@@ -130,6 +133,7 @@ export function instanceLastTurn(label: string, root: string = join(process.env.
 /**
  * Does this seat KEEP its context across orders -- a per-row instance (#2483) or a persistent seat (#3415)? The one
  * question a caller that REPORTS the delivery asks, so its wording cannot disagree with {@link clearBeforeOrder}.
+ *  @param label the seat whose context is asked about
  *  @param [sessions] the roster, injectable for a test
  */
 export function keepsContext(label: string, sessions: string | URL = sessionsFile()) {
@@ -153,6 +157,7 @@ export function isPerRowInstance(label: string) {
  * Answered from the FILE and not a process list, so it holds for a seat that has no process yet.
  *
  *
+ * @param label the address asked about
  * @param [path] the roster file; a parameter so a test can hand it a fixture
  */
 export function isPersistentRole(label: string, path: string | URL = sessionsFile()): boolean {

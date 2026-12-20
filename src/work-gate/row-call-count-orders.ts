@@ -84,7 +84,8 @@ const notRead = () => 0;
  * reports the count and stops there. A row at or under the threshold is left out entirely -- this names
  * split CANDIDATES, not every claimed row.
  *
- * @param {any[]} openRows @param {import("../token-audit.ts").Turn[]} turns every live turn, any session
+ * @param {any[]} openRows
+ * @param turns every live turn, any session
  * @param {any[] | null} [claimedComments] the comments on every claimed row (`readClaimedRowComments`'s
  *   own shape, `{ number, comments }[]`), read once by the caller and reused rather than re-fetched here
  * @param {{ threshold?: number, now?: number, waitClearedAt?: (row: any) => number | null }} [options]

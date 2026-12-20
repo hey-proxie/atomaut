@@ -257,6 +257,9 @@ const YOU_PLACEHOLDER_BYTES = Buffer.byteLength(YOU_PLACEHOLDER, "utf8");
  *
  *
  *
+ * @param handoffs the queue's orders for one target
+ * @param budget the byte budget the batch is filled within
+ * @param now the clock, for the "queued ... ago" each order's heading states
  * @param [labelBytes] the width of the name `addressed` will put in this batch's `<you>`;
  *   the default charges no expansion and is for a caller with no target -- see {@link chargeFor}
  */

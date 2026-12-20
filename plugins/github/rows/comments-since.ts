@@ -11,7 +11,10 @@ import type { CommentRead } from "../../../src/plugins/contracts/code-host-rows.
  * EVERY COMMENT of `repo` made at or after `since`, or `null` for "could not ask": a refused `run`, and an answer that is not a list of lists.
  * `null` is never "no comment": a caller that read a failed read as an empty list would report a day without stops that it never looked at.
  *
- * @param ask `run` returns what `gh api --paginate --slurp` printed, parsed (one array per page), or `null` when the read was refused
+ * @param ask the repository, the moment and the read every comment is asked of
+ * @param ask.repo the repository whose issue comments are read
+ * @param ask.since the moment, in milliseconds, at or after which a comment counts
+ * @param ask.run returns what `gh api --paginate --slurp` printed, parsed (one array per page), or `null` when the read was refused
  */
 export function commentsSince({ repo, since, run }: { repo: string; since: number; run: (args: string[]) => unknown[] | null }): CommentRead[] | null {
   const pages = run(["api", "--paginate", "--slurp", `repos/${repo}/issues/comments?since=${new Date(since).toISOString()}&per_page=100`]);

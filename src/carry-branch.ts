@@ -237,8 +237,11 @@ function errMsg(error: unknown): string {
  * the carry's own result. So a line that cannot be written leaves the tree in place (a delete nobody can see is the defect
  * the log exists to end) and says so on stderr, and a removal git refuses is recorded as `failed` rather than swallowed.
  * Nothing of value survives only in the scratch tree, since a successful carry has already pushed everything that mattered.
- * @param {string} dir @param {string} repoRoot
+ * @param {string} dir the carry's throwaway detached worktree
+ * @param repoRoot the repository the worktree is removed from
  * @param {{ run: typeof defaultRun, record: typeof recordRemoval }} deps
+ * @param deps.run the command runner, for the removal git call
+ * @param deps.record the removal log's writer, `removing` before and `removed` or `failed` after
  */
 function removeCarryScratch(dir: string, repoRoot: string, { run, record }: { run: typeof defaultRun; record: typeof recordRemoval; }) {
   const line = { path: dir, caller: "carry-branch.ts carryBranch", reason: "the carry's throwaway detached worktree (#656)" };

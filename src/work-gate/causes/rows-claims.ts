@@ -77,8 +77,12 @@ export function blockedOnClaimedRow(row: any, claimed: { number: number; files: 
  * the `blockedBy` it already holds for every open row (`blockersFromRows`), so it makes no call of its own.
  *
  *
- * @param [options] `rootFiles` is
+ * @param row the row whose Region files are overlapped with the open PRs'
+ * @param prFiles the open PRs with their files
+ * @param [options] the Region read's seams
+ * @param options.rootFiles `rootFiles` is
  *   passed to `declaredRegionFiles` so a test can name its own tree rather than needing this repository's
+ * @param options.blockersOf how the gate answers "what blocks that row", from the `blockedBy` it holds
  */
 export function blockedOnOpenPr(row: any, prFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; held?: boolean; }[], options?: { rootFiles?: Set<string>; blockersOf?: (row: number) => number[] | null; }): string | null {
   // NOTHING TO OVERLAP. With no comparable open PR no refusal is possible, and reading the row's Region
@@ -122,7 +126,12 @@ export function offeredRefusalStreaks(rows: Parameters<typeof partitionUnclaimed
  * NEVER THROWS, and says so on stderr: a broken detector must not stop the orders behind it, and it returns NO streaks rather
  * than stale ones, so nothing is reported on a tick that could not be read.
  * @param offerable the rows `partitionUnclaimed` judged offerable this tick
- * @param [host] every one a seam
+ * @param [host] every one a seam: the state and worktrees directories, the log, the existence check and the worktree's owner
+ * @param host.stateDir the state directory the streaks file lives in
+ * @param host.worktreesDir the worktrees directory the target trees are under
+ * @param host.log the log, stderr by default
+ * @param host.exists the existence check, `existsSync` by default
+ * @param host.owner the worktree's owner reader
  */
 export function claimRefusalStreaksNow(offerable: any[], { stateDir = REVIEWER_STATE_DIR, worktreesDir = dirname(REPO_CHECKOUT),
   log = (line) => process.stderr.write(line), ...seams }: {
@@ -172,6 +181,7 @@ export function claimRefusalOf(row: { number: number; repoKey?: string; }, { wor
  * The streaks after one more tick. KEYED ON THE ROW AND THE REFUSAL TEXT: the same refusal extends the streak, a CHANGED
  * one starts it again at 1, and a row with no refusal this tick (claimed, withdrawn, or its tree gone) is simply not carried.
  *
+ * @param before the streaks on disk before this tick
  * @param readings row -> this tick's refusal, or `null` for none
  */
 export function nextRefusalStreaks(before: Record<string, { reason: string; ticks: number; }>, readings: Record<string, string | null>): Record<string, { reason: string; ticks: number; }> {
@@ -418,8 +428,7 @@ export function unclaimableRowOrders(offerable: any[], streaks: Record<string, {
  * owner immediately.
  *
  * @param readyRows the `ready` rows (`readReadyRows`)
- *
- *        `readRowBranches`'s answer. `null` (the default) is "not asked or refused" and emits NOTHING:
+ * @param rowBranches `readRowBranches`'s answer. `null` (the default) is "not asked or refused" and emits NOTHING:
  *        a tick that could not reach `origin` must not invent this condition, and must not report a
  *        false all-clear either -- it simply says nothing new, which is what it did before #2031.
  * @param [openPrs] the open pull requests the tick already

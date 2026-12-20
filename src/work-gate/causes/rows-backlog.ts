@@ -278,7 +278,11 @@ export function chairmanReminderWindow(nowMs: number): { day: number; } | null {
  * declined to promote it -- while the defect it describes had been fixed 17 HOURS EARLIER by #1764, with 30 sweep runs since and zero
  * failures. It was the only row between the queue and empty, and it was already done.
  *
- * @param state `key` is the tracker's key, so two trackers' counts are two ledger keys
+ * @param state the shelf's reading the order is made from
+ * @param state.offerable the unclaimed Ready rows, lane-owned and pool's both
+ * @param state.blocked the rows an engineer may take but cannot claim, each with its owner and reason
+ * @param state.promotable the count of unlaned backlog rows that carry no unpickable label
+ * @param state.key the tracker's key, so two trackers' counts are two ledger keys
  */
 export function emptyShelfOrder({ offerable, blocked, promotable, key }: {
         offerable: any[]; blocked: { number: number; owner: string | null; reason: string; }[];

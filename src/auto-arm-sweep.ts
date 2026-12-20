@@ -489,7 +489,8 @@ export function refusalBeforeArming({ number, repo, author, prBody, run }: { num
  * and this read, same race `mergedMeanwhile` answers for the mirror case, so a landed PR counts as
  * confirmed rather than forcing a read of a field that a merged PR may no longer carry.
  *
- * @param {string} number @param {string} repo
+ * @param {string} number
+ * @param repo the repository the pull request is in
  * @param {{ read?: (number: string, repo: string) => boolean, sleep?: (ms: number) => void,
  *           log?: (line: string) => void }} [deps]
  * @returns {boolean}
@@ -607,7 +608,8 @@ export function armFailureVerdict({ number, repo, cause }: { number: string; rep
  * failure is PRINTED WITH ITS CAUSE: a bare `catch` made "the lookup failed" and "not merged yet" the same
  * FAILED TO ARM line, which is why #1306 could not say which of the two its third case was.
  *
- * @param {string} number @param {string} repo
+ * @param {string} number
+ * @param repo the repository the pull request is in
  * @param {{ read?: (number: string, repo: string) => boolean, sleep?: (ms: number) => void,
  *           log?: (line: string) => void }} [deps]
  * @returns {boolean}

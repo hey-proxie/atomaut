@@ -251,6 +251,7 @@ export function handoffQueuePath(ledgerPath: string): string {
  * as {@link isPersistentRole} is, so a role added there is covered with no edit here. AN ENGINEER AND A REVIEWER ARE NOT: an unflagged
  * `prompt:session` to `reviewer-<n>` is the re-review request the routing rule tells an author to send after a push, and holding it as an FYI
  * would stall the one order that seat exists to receive.
+ * @param label the seat address, checked against the roster
  *  @param [path] the roster file, for a test
  */
 export function isLeadSeat(label: string, path: string | URL = sessionsFile()) {

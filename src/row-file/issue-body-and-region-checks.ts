@@ -1003,7 +1003,8 @@ export function regionRefusalReason(body: string): string | null {
  * #4005: A NEW EDGE ONTO A ROW OF MORE THAN ONE DONE-WHEN MUST SAY WHICH ONE, or the filing must wait on a condition instead. A native `blocked-by` clears when the blocker
  * CLOSES (all of its done-whens) and names none of them: seven `ready` rows sat behind #3778 after the first version reached `next`, because the one fact they needed was one
  * of five. `null` means proceed. A blocker that cannot be READ, or is already closed, is not refused: that is an unknown, and a closed row holds nothing.
- * @param {string} body @param {string[]} argv
+ * @param {string} body the filing row's body, the holder of the `blocked-by` edge
+ * @param argv the filing command's args, whose `--blocked-by` numbers are read
  * @param {{ read: (number: number) => { state: string, body: string } | null }} deps `read` is `gh issue view`'s state and body, `null` when it failed
  * @returns {string | null}
  */

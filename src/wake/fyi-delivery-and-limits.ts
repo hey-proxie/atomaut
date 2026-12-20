@@ -54,6 +54,14 @@ export type HostLoad = {load: number, cores: number};
  *   `spawned` is how many ENGINEER processes this tick has already started -- see `MAX_SPAWNS_PER_TICK`, which a
  *   reviewer start never spends (#2401); `ineligibleReason` is {@link route}'s; `env` is the spawn's environment
  *   ({@link spawnEnvironment}); `relane` is {@link relaneTarget}'s clock and deferral record (#3465)
+ * @param order.session the session the order names
+ * @param order.causeKey the cause's dedupe key
+ * @param order.prompt the prompt typed to the receiving session
+ * @param order.cause the cause that raised the order, when named
+ * @param order.title the row's title, passed on to the claim
+ * @param order.fallback the label the order is routed to as a fallback
+ * @param order.fallbackPrompt the `prompt` typed INSTEAD when `fallback` is who receives it
+ * @param order.startFresh whether the order asks for a fresh engineer above the pilot's pace limits (#4524)
  */
 export function targetFor(order: {
         session: string; causeKey: string; prompt: string; cause?: string; title?: string; fallback?: string;

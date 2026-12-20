@@ -112,11 +112,17 @@ export const readFlagSwitchesFor = (openRows: readonly OpenRow[] | null, deps: O
  * THE COUNT: the tool's shipped flags read against the declarations, and the canary-homed ones against the canary state. `unknown` names the file that could not be parsed, or that
  * `src/` could not be listed. A tree that holds NO flag is `unknown` too, not clean: this registry has held seven or more since 2026-10-12, so none found is a walk that did not work
  * (`copyDriftReading`'s rule for an empty discovery).
- * @param projectRoot the settings root whose `.agent-org/` holds the project's declarations (the checkout unless the host keeps them apart, HEY-2)
- * @param hostPath the host declaration, `$ATOMAUT_HOST` or the file beside the checkout
- * @param canary the canary state, or `{ unknown }` when it could not be read; by default the file `machinery-flag.ts` reads
- * @param openRows the open rows (`readOpenRows`), or `null` when the read was refused
- * @param now the time of the read, in epoch milliseconds
+ * @param seams the count's seams: where the tool and the declarations stand, and how they are read
+ * @param seams.toolRoot the tool's root, whose `src/` is walked for the shipped flags; `TOOL_ROOT` by default
+ * @param seams.projectRoot the settings root whose `.agent-org/` holds the project's declarations (the checkout unless the host keeps them apart, HEY-2)
+ * @param seams.hostPath the host declaration, `$ATOMAUT_HOST` or the file beside the checkout
+ * @param seams.read reads a file's text; `readFileSync` as utf8 by default
+ * @param seams.list lists a directory's entries; `listDirectory` by default
+ * @param seams.merge the flag's two git facts (when its key merged, and which pull request), `mergeOf` by default
+ * @param seams.canary the canary state, or `{ unknown }` when it could not be read; by default the file `machinery-flag.ts` reads
+ * @param seams.openRows the open rows (`readOpenRows`), or `null` when the read was refused
+ * @param seams.listOwed reads the open rows of a repository that carry an owed label; `liveOwedRows` by default
+ * @param seams.now the time of the read, in epoch milliseconds
  */
 export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_SETTINGS, hostPath = hostConfigPath(), read = (path) => readFileSync(path, "utf8"), list = listDirectory, merge = (flag) => mergeOf(flag, { toolRoot }),
   canary = () => readCanaryState(stateEntryPath(CANARY_STATE_FILE)), openRows = null, listOwed = liveOwedRows, now = Date.now() }:
@@ -153,7 +159,10 @@ export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_SETTIN
 
 /**
  * THE FLAGS THE CODE SHIPS: one per `*_FLAG` constant naming a dotted key, sorted by key. A key declared in two files is one flag, named for its first file in path order.
- * @param toolRoot the tool's root, whose `src/` is walked
+ * @param seams the flags' seams: where the tool's source stands and how it is read
+ * @param seams.toolRoot the tool's root, whose `src/` is walked
+ * @param seams.read reads a file's text; `readFileSync` as utf8 by default
+ * @param seams.list lists a directory's entries; `listDirectory` by default
  * @returns the flags, or `null` when `src/` cannot be listed
  */
 export function discoverFlags({ toolRoot = TOOL_ROOT, read = (path) => readFileSync(path, "utf8"), list = listDirectory }: { toolRoot?: string; read?: (path: string) => string; list?: (dir: string) => { name: string; directory: boolean; }[]; } = {}): ShippedFlag[] | null {
@@ -188,7 +197,10 @@ function sourcesUnder(dir: string, root: string, list: (dir: string) => { name: 
 /**
  * THE VIOLATION, PURE: the shipped flags that no declaration carries and that have no other home. `false` is carried; a key set to anything but a boolean is not (the readers
  * say "not true or false; it is off" for one), so it is reported rather than taken for a decision.
- * @param declarations each declaration file's parsed document
+ * @param seams the violation's seams: the shipped flags and the declarations they are read against
+ * @param seams.shipped the flags the code ships
+ * @param seams.declarations each declaration file's parsed document
+ * @param seams.anotherHome the flags that have another home, by key; `FLAGS_WITH_ANOTHER_HOME` by default
  */
 export function unsetFlags({ shipped, declarations, anotherHome = FLAGS_WITH_ANOTHER_HOME }: { shipped: readonly ShippedFlag[]; declarations: readonly unknown[]; anotherHome?: Readonly<Record<string, string>>; }): ShippedFlag[] {
   return shipped.filter(({ key }) => !Object.hasOwn(anotherHome, key) && !declarations.some((doc) => declaresKey(doc, key)));
@@ -246,6 +258,7 @@ export function otherTrackerRepos(doc: unknown): string[] {
 /**
  * THE OWED ROWS OF THE OTHER TRACKERS, read one `label` at a time per repository. A refused list of any one is UNKNOWN, never an empty set: a row that was not read cannot be
  * known to be absent.
+ * @param repos the repositories of the other declared trackers, each read a `label` at a time
  * @param list the open rows of `repo` that carry `label`, or `{ refused }` with the first line of why they could not be read (`liveOwedRows` by default)
  */
 export function owedRowsOf(repos: readonly string[], list: (repo: string, label: string) => OpenRow[] | { refused: string; }): OpenRow[] | { unknown: string; } {
@@ -279,8 +292,14 @@ export function liveOwedRows(repo: string, label: string, run: (args: string[]) 
  * THE CANARY VIOLATION, PURE: the canary-homed flags that are absent from `state`, merged more than `CANARY_ABSENT_MS` before `now`, and named by no owed open row, in the home
  * repository or in another declared tracker. A flag the state carries, on or off, is decided and not counted. A merge date git could not give makes the whole answer unknown, because
  * the two-hour test cannot be made for it.
- * @param openRows the home repository's open rows, or `null` when they could not be read; a null read with a flag past its window is unknown, never a clean list
- * @param otherOwedRows the other trackers' owed rows, asked ONLY for a flag the home rows do not name (a refused read there is unknown)
+ * @param seams the canary violation's seams: the shipped flags, the canary state and the rows that could name a flag
+ * @param seams.shipped the flags the code ships
+ * @param seams.state the canary state, read the way `machinery-flag.ts` reads it
+ * @param seams.openRows the home repository's open rows, or `null` when they could not be read; a null read with a flag past its window is unknown, never a clean list
+ * @param seams.otherOwedRows the other trackers' owed rows, asked ONLY for a flag the home rows do not name (a refused read there is unknown)
+ * @param seams.now the time of the read, in epoch milliseconds
+ * @param seams.merge the flag's two git facts (when its key merged, and which pull request)
+ * @param seams.anotherHome the flags that have another home, by key; `FLAGS_WITH_ANOTHER_HOME` by default
  */
 export function canaryAbsentFlags({ shipped, state, openRows, otherOwedRows = () => [], now, merge, anotherHome = FLAGS_WITH_ANOTHER_HOME }: {
   shipped: readonly ShippedFlag[]; state: CanaryState; openRows: readonly OpenRow[] | null; otherOwedRows?: () => readonly OpenRow[] | { unknown: string; }; now: number;

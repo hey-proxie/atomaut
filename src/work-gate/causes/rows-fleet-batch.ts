@@ -127,7 +127,10 @@ export function fleetBatchRows(rows: any[], clock: { today?: string; nowMs?: num
  * `answer:<session>`: a hold is an answer.
  *
  *
+ * @param rows the rows to partition into batch and waiting
  * @param [clock] injected so a test moves time without a global stub
+ * @param clock.today today's date, `todayIso()` by default
+ * @param clock.nowMs the clock in milliseconds, `Date.now()` by default
  */
 export function partitionFleetBatch(rows: any[], clock: { today?: string; nowMs?: number; } = {}): { batch: any[]; waiting: { number: number; reason: string; }[]; } {
   const { today = todayIso(), nowMs = Date.now() } = clock;

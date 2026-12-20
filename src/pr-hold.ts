@@ -247,7 +247,12 @@ function idleTargetRefusal(pr: HeldPr, until: string | null): string | null {
  *
  * THE SAME DISCIPLINE AS `idleTargetRefusal`: only a positive reading refuses, and an edge that cannot be read is absent, with a NOTE, so the hold is taken as asked.
  * The held pull request's key needs no read; its body (for the rows it closes) and each closing pull request's body and comments are read here.
- * @param {HeldPr} pr @param {string | null} until @param {{ number: number, repo: string, key: string }} target
+ * @param {HeldPr} pr the held pull request
+ * @param until the hold's `--until` value
+ * @param target the hold's target, as the cycle reading reads it
+ * @param target.number the target's number
+ * @param target.repo the target's repository
+ * @param target.key the target's reference key, as refusals name it
  * @param {{ row: any, openPullRequests: PullRequestRef[] }} facts what `readTargetFacts` read
  * @returns {string | null} the refusal text, or `null` to go on
  */
@@ -425,7 +430,9 @@ function writeRawLabel(pr: HeldPr, label: string, how: "add" | "remove") {
  * is visible and recoverable; two holders is the state that had `merge-guard` refusing the very session
  * that had just been told it succeeded.
  *
- * @param {HeldPr} pr @param {string} session @param {string[]} holders
+ * @param {HeldPr} pr the pull request to hold
+ * @param session the session taking the hold
+ * @param holders the sessions that already hold it
  * @param {{ steal: boolean, until: string | null }} options `until` is what the hold waits for (#2996), `null` for no stated reason
  * @returns {number} the exit code
  */

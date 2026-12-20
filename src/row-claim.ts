@@ -939,7 +939,9 @@ function declineAddLabels({ isClosed, wasReady, blockedReason, answer, keepsStat
  * fourteen open rows in no state at all -- invisible to the Ready lane, the claim pool and every label-keyed count -- once the answerer
  * removed it (the correct act). An OPEN row whose labels after the write hold no state label is refused here for the same reason a label
  * that did not land is: the edit ran and its effect is not the one a decline promises. A closed row has no lane to be in (`closed`).
- * @param {number} issueNumber @param {string[]} removeLabels @param {string[]} addLabels
+ * @param {number} issueNumber the row's number
+ * @param removeLabels the labels the decline edit takes off
+ * @param addLabels the labels the decline edit adds
  * @param {{ landed: string[], closed: boolean, repo?: string }} deps `repo` (agent-org#575) is the tracker's repository; absent, the first's
  */
 function writeDeclineLabels(issueNumber: number, removeLabels: string[], addLabels: string[], { landed, closed, repo = REPO }: { landed: string[]; closed: boolean; repo?: string; }) {
@@ -1016,7 +1018,9 @@ function ghSaid(cause: unknown): string {
  * (#1538 is an atomaut row, read in the primary's repository). Named on a second line, so the ledger's first line, the refusal's cause, is unchanged. It is a hint and
  * NOT a kind change: GitHub also answers 404 for a repository this token cannot see, so the refusal stays `claim-refused` and says both readings.
  * `declaration` is read from the process's checkout when not given, and an unreadable declaration names no tracker rather than guessing one.
- * @param {number} issueNumber @param {string} repo @param {unknown} cause the error a failed `gh` call threw
+ * @param {number} issueNumber the row's number, the one the read answered 404 for
+ * @param repo the tracker the row was asked for
+ * @param cause the error a failed `gh` call threw
  * @param {{ tracker: readonly Tracker[] }} [declaration]
  * @returns {string} "\n…", or "" when the read was not a 404 or no other tracker is declared
  */
@@ -1510,7 +1514,9 @@ export function claimLineFor(mode: "dispatch" | "claim", issueNumber: number, my
 
 /**
  * #1432: which write a `dispatch`/`claim` CLI makes -- a claim given a branch and worktree creates them first.
- * @param {"dispatch" | "claim"} mode @param {number} issueNumber @param {string} mySession
+ * @param {"dispatch" | "claim"} mode the CLI's mode: `dispatch` or `claim`
+ * @param issueNumber the row's number
+ * @param mySession the session making the claim
  * @param {{ branch?: string, worktree?: string, blockedBy?: string, adopt?: string, tracker?: Tracker, clone?: string }} flags `tracker` (agent-org#575) is the declared
  *   tracker the row is in when it is not the first; absent adds nothing to a call. `clone` (a11ign/a11ign#4737) is that tracker's clone, which the worktree is made from
  */
@@ -2270,7 +2276,8 @@ export function fetchClaimComments(issueNumber: number, { repo = REPO }: { repo?
  * recorded, and creates NOTHING -- no fetch, no `worktree add`, and above all no removal: a claim that loses its race leaves the
  * tree exactly where it found it, RE-STAMPED BACK to its previous owner, because unlike a tree this call made, this one holds
  * somebody's unpushed work and `undoCreatedWorktree` would destroy it.
- * @param {number} issueNumber @param {string} mySession
+ * @param {number} issueNumber the row's number
+ * @param mySession the session taking the tree
  * @param {{ branch: string, worktree: string, adopt: string, run: typeof defaultRun,
  *   stamp: (worktree: string, session: string) => void, claim: typeof claimRow, claimDeps: Parameters<typeof claimRow>[2] }} args
  * @returns {ReturnType<typeof claimRow>}
@@ -3034,7 +3041,8 @@ export function claimCloneFor(key: string, { branch, worktree }: { branch?: stri
  * `--adopt=<name>` naming THEMSELVES -- a same-session respawn just runs the ordinary claim command, which is
  * why it used to refuse on its own predecessor's leftovers. Resolved once, here, so both the claim and the
  * printed line (`claimLineFor`) agree on what actually happened.
- * @param {"dispatch" | "claim"} mode @param {string} mySession
+ * @param {"dispatch" | "claim"} mode the CLI's mode: `dispatch` or `claim`
+ * @param mySession the session the adoption is for
  * @param {{ adoptFlag?: string, branch?: string, worktree?: string }} flags
  * @returns {string | undefined}
  */
@@ -3374,7 +3382,9 @@ export function reportB4(issueNumber: number, deps: {
 /**
  * #3475: `check`'s sentence for the claimed-row half of B4: refused, could-not-ask, or clear -- the claim's own verdict, read-only.
  * The asking row's own `blockedBy` edge is not read: the claim refuses on an open one before it gets to B4, so it never reaches here.
- * @param {string[]} myFiles @param {number} issueNumber @param {{ closes?: number[] | number | null }[]} openPrs
+ * @param {string[]} myFiles this row's changed files, as `check` sees them
+ * @param issueNumber the row's number
+ * @param openPrs the open pull requests B4's Region verdict reads
  * @param {{ claimed: { number: number, files: string[], blockedBy: number[] }[] | null, sweeps: SweepRow[] | null }} reads made once by {@link readClaimedHalf} (#4799)
  * @returns {string}
  */
@@ -3628,8 +3638,6 @@ function renderStatus(issueNumber: number, title: string, status: { claimed: boo
  *
  * @param {number} issueNumber
  * @returns {{ code: number | null, output: string }}
- *
- * @param {number} issueNumber
  */
 function reportReachability(issueNumber: number): { code: number | null; output: string; } {
   try {

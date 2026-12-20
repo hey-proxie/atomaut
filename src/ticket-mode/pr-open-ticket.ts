@@ -171,7 +171,10 @@ export type TicketChecks = { refusal: string | null; notes: string[] };
  * THE CHECKS OF A TICKET'S PULL REQUEST, in the order a row's are made: the owner, the draft policy, the review of the local diff (A11-440), the Region, and the changeset. The first refusal
  * stops the create, and the notes say what each check found. `base` is the `origin/<base>` the diff is read against, and `diff` the local tree's
  * changed files, read the way the body's checks read them.
- * @param {string} mode @param {string[]} rest the args handed to `gh pr <mode>` @param {string} body @param {TicketContext} ticket
+ * @param {string} mode the `gh pr` subcommand the create runs
+ * @param rest the args handed to `gh pr <mode>`
+ * @param body the ticket run's body, the checks read
+ * @param ticket the ticket run's context: its key, tree and Region text
  * @param {{ git: (args: string[]) => string, base: string, diff: DiffReading, rootFiles?: Set<string> }} deps
  * @returns {TicketChecks}
  */
@@ -256,7 +259,8 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
  * THE REGION (#2417's rule, for a ticket): the Region the ticket's description and plan files declare, read through `declaredRegionFiles`, then each
  * changed path checked against it. A bare entry is this tree's, and a `<repo>:` entry is that repository's; an `Outside-Region:` line clears a path
  * for this tree only in the same way. A ticket with no Region section is not checked, and says so.
- * @param {string} body @param {TicketContext} ticket
+ * @param {string} body the ticket run's body, whose `Outside-Region:` lines clear paths
+ * @param ticket the ticket run whose description and plan files declare the Region
  * @param {{ git: (args: string[]) => string, base: string, rootFiles?: Set<string> }} deps
  * @returns {StepVerdict}
  */

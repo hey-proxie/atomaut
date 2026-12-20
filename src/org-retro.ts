@@ -425,7 +425,8 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
  * Each number the report holds against the previous reading. The population is the REPORT's own `numbers`, so a number with no declared direction
  * is found here, in the report, and printed as a defect. `declarations` are the numbers whose direction is decided at run time: the DORA metrics
  * of the repositories the project declares (`dora.ts`'s own table), each of which may be `undefinedToday`.
- * @param {Record<string, number | null>} numbers @param {ReturnType<typeof previousReading>} previous
+ * @param {Record<string, number | null>} numbers the report's own numbers
+ * @param previous the previous reading each number is held against
  * `pause` (from `pauseOf`) turns a `worse` into `paused` when the pause covers more than half of either window; `null` (unknown) leaves every verdict as it was.
  * @param {readonly { id: string, label: string, better: "lower" | "higher", undefinedToday?: boolean }[]} [declarations]
  * @param {PauseReading | null} [pause]
