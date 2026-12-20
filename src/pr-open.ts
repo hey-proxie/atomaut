@@ -57,7 +57,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { acceptanceSourceOf, closesReferences, extractClosesDeclaration, extractMutationSection, runCiBodyReports } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import { extractAcceptanceSection, runAcceptanceCommand } from "./acceptance-commands/suite-and-checkout-commands.ts";
-import { ACCEPTANCE_DIR, acceptanceFileForBranch, isAcceptanceFile, sectionsTextOf, writeAcceptanceFile } from "./acceptance-file.ts";
+import { ACCEPTANCE_DIR, acceptanceFileForBranch, freeAcceptanceFile, isAcceptanceFile, sectionsTextOf, writeAcceptanceFile } from "./acceptance-file.ts";
 import { declaredRegionFiles, splitRegionEntry } from "./region-paths.ts";
 import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "./pr-open-region.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
@@ -1569,15 +1569,35 @@ function acceptanceFileStep(body: string, rest: string[], { git, write, err }: {
   if (!write) return null;
   const diff = localDiffReading(rest, git);
   if (!diff.ok || (diff.added ?? []).some(isAcceptanceFile)) return null;
-  const path = acceptanceFileForBranch(flagAfter(rest, "--head") ?? (git ?? defaultGit)(["rev-parse", "--abbrev-ref", "HEAD"]).trim());
+  const branch = flagAfter(rest, "--head") ?? (git ?? defaultGit)(["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+  const own = acceptanceFileForBranch(branch);
+  const base = diffBaseOf(rest, git ?? defaultGit);
+  const path = freeAcceptanceFile(branch, acceptanceFilesOnBase(base, git ?? defaultGit));
+  const taken = path === own ? "" : `\`${own}\` is already on \`${base}\` from an earlier pull request of this branch; leave it as it is. `;
   const declared = extractAcceptanceSection(body).kind;
   const carries = declared === "commands" || declared === "none";
   if (carries) write(path, body);
   err(`pr-open: REFUSED -- the diff adds no file under ${ACCEPTANCE_DIR}, and CI reads the Acceptance from the file a pull request adds `
     + `(ADR 0044). ${carries ? `Wrote ${path} from the body's own sections; \`git add\` it, commit and push, then run pr-open again`
       : `Create ${path} with the \`Acceptance:\` section (and \`Refutation\`/\`Mutation\` if you have them), commit and push, then run pr-open again`}. `
-    + "`Closes` stays in the body. Nothing was sent.\n");
+    + `${taken}\`Closes\` stays in the body. Nothing was sent.\n`);
   return EXIT_NOTHING_SENT;
+}
+
+/**
+ * The acceptance files the base already holds, read once from its tree. A capture under `.acceptance/captures/` is not one (`isAcceptanceFile`).
+ * AN UNREADABLE BASE IS EMPTY, not a refusal: a git hiccup is not the author's to fix (the rule `localDiffReading` follows), and the step then
+ * names the branch's own file as it always did.
+ * @param base the ref the pull request's diff is taken against
+ * @param git the seam that runs one git command
+ */
+function acceptanceFilesOnBase(base: string, git: (args: string[]) => string): Set<string> {
+  try {
+    return new Set(git(["ls-tree", "-r", "--name-only", "-z", base, "--", ACCEPTANCE_DIR]).split("\0").filter(isAcceptanceFile));
+  } catch (error) {
+    void error;
+    return new Set();
+  }
 }
 
 /**
