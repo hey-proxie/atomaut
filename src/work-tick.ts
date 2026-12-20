@@ -196,22 +196,21 @@ function main() {
   // THEN THE SNAPSHOT (#4148): after the seats and the chairman's path (they read nothing it would change), before the first read the gate or any child of it makes.
   process.stderr.write(`${meter.phase("snapshot", refreshSnapshotOrSay)}\n`);
 
-  rmSync(run.gateSpansPath, { force: true }); // a file a killed tick of the same pid left would be read as this gate's spans
-  const gate = meter.phase("gate", () => spawnSync(process.execPath, [...CRASH_PRELOAD, here("./work-gate.ts")],
-    { encoding: "utf8", timeout: GATE_BUDGET_MS, killSignal: "SIGTERM", env: { ...process.env, [GATE_SPANS_ENV]: run.gateSpansPath } }));
-  // A GATE KILLED AT ITS BUDGET IS ETIMEDOUT, NOT A GATE THAT COULD NOT RUN (#1080): the two read differently in the journal and in the next step.
-  const overBudget = (gate.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
-  run.gateKilled = overBudget;
-  if (gate.error && !overBudget) {
-    process.stderr.write(`CANNOT ASK: could not run work-gate (${gate.error.message}).\n`);
-    finish(EXIT.CANNOT_ASK, run);
-  }
-  if (gate.stderr) process.stderr.write(gate.stderr);
-  const statusWallMs = githubStatusWallMs(gate.stderr);
-  if (statusWallMs !== undefined) meter.note("github-status", statusWallMs);
-  // WHAT A KILLED GATE PRINTED IS HANDED ON ONLY AS WHOLE ORDER LINES: the one the kill cut is not an order, and `wake` must not read half of one.
-  const handed = overBudget ? wholeOrderLines(gate.stdout ?? "") : undefined;
-  if (overBudget) process.stderr.write(`${gateBudgetLine(run.censusPath, handed?.length ?? 0)}\n`);
+  const gatePhase = (): { overBudget: boolean; handed: string[] | undefined; gateStatus: number | null; gateStdout: string; } => {
+    rmSync(run.gateSpansPath, { force: true }); // a file a killed tick of the same pid left would be read as this gate's spans
+    const gate = meter.phase("gate", () => spawnSync(process.execPath, [...CRASH_PRELOAD, here("./work-gate.ts")], { encoding: "utf8", timeout: GATE_BUDGET_MS, killSignal: "SIGTERM", env: { ...process.env, [GATE_SPANS_ENV]: run.gateSpansPath } }));
+    // A GATE KILLED AT ITS BUDGET IS ETIMEDOUT, NOT A GATE THAT COULD NOT RUN (#1080): the two read differently in the journal and in the next step.
+    const overBudget = (gate.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT"; run.gateKilled = overBudget;
+    if (gate.error && !overBudget) { process.stderr.write(`CANNOT ASK: could not run work-gate (${gate.error.message}).\n`); finish(EXIT.CANNOT_ASK, run); }
+    if (gate.stderr) process.stderr.write(gate.stderr);
+    const statusWallMs = githubStatusWallMs(gate.stderr);
+    if (statusWallMs !== undefined) meter.note("github-status", statusWallMs);
+    // WHAT A KILLED GATE PRINTED IS HANDED ON ONLY AS WHOLE ORDER LINES: the one the kill cut is not an order, and `wake` must not read half of one.
+    const handed = overBudget ? wholeOrderLines(gate.stdout ?? "") : undefined;
+    if (overBudget) process.stderr.write(`${gateBudgetLine(run.censusPath, handed?.length ?? 0)}\n`);
+    return { overBudget, handed, gateStatus: gate.status, gateStdout: gate.stdout };
+  };
+  const { overBudget, handed, gateStatus, gateStdout } = gatePhase();
 
   // BEFORE THE QUIET EXIT, DELIBERATELY. A blocked session is most invisible precisely when the queue is
   // quiet -- there is no other output that tick, and nothing else looks at the roster.
@@ -221,22 +220,20 @@ function main() {
   const queued = meter.phase("queue", () => queuedOrderCount(handoffQueuePath(ledgerPath)));
   // The budget line above already says what happened, so a budget stop does not repeat the gate's own reason (its PARTIAL reason names an unread lane).
   const next = handed !== undefined && handed.length === 0 ? { deliver: false, exit: EXIT.CANNOT_ASK }
-    : afterGate(overBudget ? GATE.PARTIAL : gate.status ?? EXIT.CANNOT_ASK, { queued });
+    : afterGate(overBudget ? GATE.PARTIAL : gateStatus ?? EXIT.CANNOT_ASK, { queued });
   if (next.why && !overBudget) process.stderr.write(`${next.why}\n`);
   if (!next.deliver) finish(next.exit ?? EXIT.CANNOT_ASK, run);
 
-  const wake = meter.phase("wake", () => spawnSync(run.wakeCommand.node, run.wakeCommand.args,
-    { encoding: "utf8", input: handed === undefined ? gate.stdout : handed.map((line) => `${line}\n`).join("") }));
-  if (wake.error) {
-    process.stderr.write(`CANNOT ASK: could not run wake (${wake.error.message}). The gate found work and `
-      + "it was NOT delivered.\n");
-    finish(EXIT.CANNOT_ASK, run);
-  }
-  if (wake.stdout) process.stdout.write(wake.stdout);
-  if (wake.stderr) process.stderr.write(wake.stderr);
-  run.wakes = (wake.stdout ?? "").split("\n").filter((line) => line.startsWith("WOKE ")).length;
-  if (wake.status === EXIT.CRASH) process.stderr.write("wake CRASHED (its stack is above): the orders the gate found were NOT delivered.\n");
-  finish(wake.status ?? EXIT.CANNOT_ASK, run);
+  const runWake = (): never => {
+    const wake = meter.phase("wake", () => spawnSync(run.wakeCommand.node, run.wakeCommand.args, { encoding: "utf8", input: handed === undefined ? gateStdout : handed.map((line) => `${line}\n`).join("") }));
+    if (wake.error) { process.stderr.write(`CANNOT ASK: could not run wake (${wake.error.message}). The gate found work and it was NOT delivered.\n`); finish(EXIT.CANNOT_ASK, run); }
+    if (wake.stdout) process.stdout.write(wake.stdout);
+    if (wake.stderr) process.stderr.write(wake.stderr);
+    run.wakes = (wake.stdout ?? "").split("\n").filter((line) => line.startsWith("WOKE ")).length;
+    if (wake.status === EXIT.CRASH) process.stderr.write("wake CRASHED (its stack is above): the orders the gate found were NOT delivered.\n");
+    finish(wake.status ?? EXIT.CANNOT_ASK, run);
+  };
+  runWake();
 }
 
 /**
@@ -259,15 +256,22 @@ export function refreshSnapshotOrSay({ declaration = homeProjectDeclaration, con
     const tick = declaredHost === undefined ? null : eventsForTick({ host: declaredHost, repos, nowMs });
     const lines = tick === null ? refresh({ repos, homeRepo: project.repo, configDir }) : refresh({ repos, homeRepo: project.repo, configDir, nowMs, events: tick.events });
     env.set("A11Y_TICK_SNAPSHOT", "1");
-    const notHanded = tick === null || declaredHost === undefined ? null : handOverScopes({ host: declaredHost, scopes: tick.scopes, env });
-    const notAcked = tick?.ack() ?? null;
-    const notRecorded = tick === null || declaredHost === undefined ? null : recordTickTime({ host: declaredHost, nowMs });
-    const changed = lines.filter((line) => line.includes(": CHANGED"));
-    const base = `SNAPSHOT ${repos.length} repositories, ${changed.length} changed${changed.length > 0 ? ` (${changed.map((line) => line.split(":")[0]).join(", ")})` : ""}`;
-    return tick === null ? base : [base, tick.say, notHanded, notAcked, notRecorded].filter((part) => part !== null).join("; ");
+    return snapshotSay({ lines, tick, declaredHost, repos, env, nowMs });
   } catch (err) {
     return `SNAPSHOT NOT REFRESHED (${whatGhSaid(err)}): every read goes to GitHub this tick.`;
   }
+}
+
+/**
+ * What the tick says once the snapshot refresh has run: the scopes handed to the gate, the event queue's ack and the tick's record time -- each only when the host
+ * declared events -- after the changed-repositories line, joined with the tick's own say. `lines` and `repos` are the refresh's answer; `tick` and `declaredHost` are
+ * what the host declared; `env` takes the scopes file and `nowMs` stamps the record.
+ */
+function snapshotSay({ lines, tick, declaredHost, repos, env, nowMs }: { lines: string[]; tick: { events: TickEvents; say: string; ack: () => string | null; scopes: Scope[] | null; } | null; declaredHost: HostConfig | undefined; repos: string[]; env: HandedEnv; nowMs: number; }): string {
+  const parts: (string | null)[] = declaredHost === undefined || tick === null ? [] : [handOverScopes({ host: declaredHost, scopes: tick.scopes, env }), tick.ack(), recordTickTime({ host: declaredHost, nowMs })];
+  const changed = lines.filter((line) => line.includes(": CHANGED"));
+  const base = `SNAPSHOT ${repos.length} repositories, ${changed.length} changed${changed.length > 0 ? ` (${changed.map((line) => line.split(":")[0]).join(", ")})` : ""}`;
+  return tick === null ? base : [base, tick.say, ...parts].filter((part) => part !== null).join("; ");
 }
 
 /** The host's declaration, or undefined when it cannot be read: the tick then polls, as it did before a host could declare events. */
