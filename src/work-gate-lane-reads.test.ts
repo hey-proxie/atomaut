@@ -53,18 +53,27 @@ function sequentialRun(seen: Call[], options = {}) {
  */
 function ghAnswer(args: string[], { chairmanRows = [] as unknown[], refuse = [] as string[], open = OPEN_ROWS as unknown[] } = {}): string {
   if (refuse.some((word) => has(args, word))) return refused();
-  const byLabel = readsRowsByLabel(args);
-  if (byLabel?.label === "needs:chairman") return connectionOfSelected(chairmanRows as never, args);
-  if (byLabel?.label === "backlog") return connectionOfSelected((open as any[]).filter((row) => row.labels.some((label: { name: string }) => label.name === "backlog")), args);
-  if (byLabel?.label === "in-progress") return connectionOfSelected([{ number: 42, comments: [] }], args);
-  if (byLabel !== null) throw new Error(`unexpected by-label read: ${byLabel.state} rows labelled ${byLabel.label}`);
+  const labelled = byLabelAnswer(args, chairmanRows, open);
+  if (labelled !== undefined) return labelled;
   if (readsClosedAnswerRows(args) !== null) return closedAnswerConnection([]);
   if (readsRecentlyClosed(args)) return recentlyClosedConnection([{ number: 9, closedAt: "2026-10-06T04:00:00Z", updatedAt: "2026-10-06T04:00:00Z" }]);
   if (args[0] === "api") return refused();
   if (args[0] === "label") return JSON.stringify([{ name: "answer:product-manager" }]);
-  const isOpenIssueList = args[0] === "issue" && args.includes("--state") && args.includes("open") && !args.includes("--label") && !args.includes("--search");
-  if (isOpenIssueList) return JSON.stringify(open);
+  if (isOpenIssueList(args)) return JSON.stringify(open);
   throw new Error(`unexpected call: gh ${args.join(" ")}`);
+}
+
+function byLabelAnswer(args: string[], chairmanRows: unknown[], open: unknown[]): string | undefined {
+  const byLabel = readsRowsByLabel(args);
+  if (byLabel === null) return undefined;
+  if (byLabel.label === "needs:chairman") return connectionOfSelected(chairmanRows as never, args);
+  if (byLabel.label === "backlog") return connectionOfSelected((open as any[]).filter((row) => row.labels.some((label: { name: string }) => label.name === "backlog")), args);
+  if (byLabel.label === "in-progress") return connectionOfSelected([{ number: 42, comments: [] }], args);
+  throw new Error(`unexpected by-label read: ${byLabel.state} rows labelled ${byLabel.label}`);
+}
+
+function isOpenIssueList(args: string[]): boolean {
+  return args[0] === "issue" && args.includes("--state") && args.includes("open") && !args.includes("--label") && !args.includes("--search");
 }
 
 /** A batch that answers as `ghAnswer` does and notes every call it was handed, one entry per BATCH. */
