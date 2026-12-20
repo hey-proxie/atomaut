@@ -20,7 +20,10 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-silent-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextLedger = 0;
 
-/** @param {{ send?: (message: any) => Promise<any> }} [override] replaces the fake provider's `send`, to model a provider that misreports */
+/**
+ * @param events the events the messenger ticks over
+ * @param {{ send?: (message: any) => Promise<any> }} [override] replaces the fake provider's `send`, to model a provider that misreports
+ */
 async function sendThrough(/** @type {Record<string, any>[]} */ events: Record<string, any>[], override: { send?: (message: any) => Promise<any>; } = {}) {
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
   const provider = { ...createFakeProvider(), ...override };

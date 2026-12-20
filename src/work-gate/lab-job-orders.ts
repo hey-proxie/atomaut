@@ -135,7 +135,8 @@ function finishedOrder({ row, session, ended }: { row: any; session: string; end
  * The lab jobs dispatched from this host and not yet ended (#3007): `waiting.labJobs` for `fleetIdleReading`. READ-ONLY: one `ps`,
  * which touches neither the lab nor the fleet. A `ps` that cannot run THROWS, so a caller never reads "could not look" as "nothing
  * waits"; an empty list is a fact, an exception is not an answer.
- * @param [io] `run` is the process listing, for the test
+ * @param [io] the read's seams: how the process listing is made
+ * @param io.run `run` is the process listing, for the test
  */
 export function readDispatchedLabJobs({ run = () => String(execFileSync("ps", ["-eo", "args="], { encoding: "utf8" })) }: { run?: () => string; } = {}): string[] {
   return dispatchedJobNames(run());

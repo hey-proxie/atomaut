@@ -354,6 +354,48 @@ export function orgHealthOrders(readings: Reading[]): { session: string; cause: 
  * "this caller does not ask", which is silent; `null` is "asked and refused", which is a stated unknown. The two must not share a
  * value, or a gate that never wired the fleet read would log an unknown every tick for a fault nobody can fix from the log.
  * @param facts `claimRefusals` (agent-org#889) is `readClaimRefusals()`'s answer, which `orgHealthTick` reads itself when the caller gives none; `shelvedCircle` (#4401) is `shelvedCircles`' answer over the shelving list and pull requests the tick already read, `null` for a refused read and OMITTED when the caller does not ask; `milestoneClock` (#4231) is the primary milestone's rows and the pull requests that close them, `null` for a refused open-row read and OMITTED when the caller does not ask; `classRepeat` (#4126) is `readClassRepeat()`'s answer, `null` or `{ unreadable }` for a refused read and OMITTED when the caller does not ask; facts `boardTruth` (#4043) is `boardTruthAudit`'s answer over the rows the tick already read, `null` for a refused read and OMITTED when the caller does not ask; `releaseRuns` (#4001) is `readReleaseRuns()`'s answer, `null` for a refused read and OMITTED when the caller does not ask; `releaseFailures` (agent-org#887) is `readReleaseFailures()`'s answer, one entry per repository the org releases, `null` for a repository list that could not be made and OMITTED when the caller does not ask; WHEN GIVEN IT REPLACES `releaseRuns`' reading; `idle` (#3943) is `idleWithOpenRowsReading`'s answer over the rows the tick already read, OMITTED when the caller does not ask; `stateRows` (#3942) is the open rows the tick already read, `null` for a refused read and OMITTED when the caller does not ask; `autoOff` (#3853) is `readAutoOffRefusal()`'s answer, which `orgHealthTick` reads itself when the caller gives none; `teamAccess` (#3634) is `readTeamAccess()`'s answer, OMITTED when the project declares none; `toolAgreement` (#3533) is `readToolAgreement()`'s answer, OMITTED when the caller does not ask; `pools` (#3448) is the API budgets the tick read, `null` when none was; the order-stall reading is the WAKER's and rides `orderStallOrders`
+ * @param facts.now the tick's instant, in epoch milliseconds
+ * @param facts.lastMergedAt the time of the last merge, `null` when it could not be read
+ * @param facts.lastMergedIn the repository that merge was in (#4047), named in the detail when the caller knows it
+ * @param facts.work what could have merged: the green unheld PRs and the claimable Ready rows, `null` when it could not be read
+ * @param facts.redPrs the open PRs whose required check has settled red, `null` for a refused read
+ * @param facts.reviewGated the review-gated red PRs and whether each was asked (#1538); OMITTED is "does not ask", `null` a refused read
+ * @param facts.refusals the refused Ready rows, each with its reason and how many ticks it was refused, `null` when the counter was not read
+ * @param facts.drift the primary checkout's drift from `origin/main` -- behind, ahead and dirty -- `null` when the primary could not be asked
+ * @param facts.primarySince the time the primary's staleness is measured from, `null` when the drift carried nothing to date it by
+ * @param facts.fleet the fleet's 24 h capture count and its last capture, `null` a read refused or never made and never "idle"
+ * @param facts.waiting the fleet-gated rows and lab jobs waiting, riding the fleet reading
+ * @param facts.copies the declared copy/original pairs whose texts are compared (#2937), `null` for a read that could not run
+ * @param facts.overdue the overdue clock's items and unread reads, OMITTED when the caller does not ask
+ * @param facts.overdue.items the overdue candidates, `null` for a refused PR read
+ * @param facts.overdue.unread the other reads the clock needed and was refused (the rows)
+ * @param facts.waits the stale and reasonless waits and how many waits are manual (#2996), OMITTED when the caller does not ask
+ * @param facts.sweeps each declared repository's last whole read (#1418); OMITTED is "does not ask"
+ * @param facts.pools the API budgets the tick read (#3448), `null` when none was
+ * @param facts.toolAgreement `readToolAgreement()`'s answer (#3533), OMITTED when the caller does not ask
+ * @param facts.nodeStrips the host's `node` strips-types facts; `undefined` when the caller does not ask, `null` when the read was refused
+ * @param facts.teamAccess `readTeamAccess()`'s answer (#3634), OMITTED when the project declares none
+ * @param facts.autoOff `readAutoOffRefusal()`'s answer (#3853), which the tick reads itself when the caller gives none
+ * @param facts.stateRows the open rows the tick already read (#3942), `null` for a refused read and OMITTED when the caller does not ask
+ * @param facts.idle `idleWithOpenRowsReading`'s answer over the rows the tick already read (#3943), OMITTED when the caller does not ask
+ * @param facts.shelvedCircle `shelvedCircles`' answer over the shelving list and the tick's pull requests (#4401), `null` for a refused read
+ * @param facts.releaseRuns `readReleaseRuns()`'s answer (#4001), `null` for a refused read and OMITTED when the caller does not ask
+ * @param facts.releaseFailures `readReleaseFailures()`'s answer (agent-org#887), one entry per repository the org releases; given, it replaces `releaseRuns`' reading
+ * @param facts.fleetBuildIncident the open fleet build incident issues (#4405), `null` for a refused read, which is unknown and never clear
+ * @param facts.releaseBehind the release-behind-main facts per repository (#4128); a repository whose read was refused is unknown
+ * @param facts.boardTruth `boardTruthAudit`'s answer over the rows the tick already read (#4043), `null` for a refused read
+ * @param facts.boardTruthOffers the pairs offered this tick when `BOARD_TRUTH_PAIR_FLAG` is on (#1670); OMITTED keeps the set-keyed reading
+ * @param facts.classRepeat `readClassRepeat()`'s answer (#4126), `null` or `{ unreadable }` for a refused read
+ * @param facts.milestoneClock the primary milestone's rows and the pull requests that close them (#4231), `null` for a refused open-row read
+ * @param facts.claimRefusals `readClaimRefusals()`'s answer (agent-org#889), which the tick reads itself when the caller gives none
+ * @param facts.rerunsOn5xx `readRerunsOn5xx()`'s answer (#1218), `null` for an unreadable ledger and OMITTED when the caller does not ask
+ * @param facts.rerunsSeen the reruns the code host shows (#1218), `null` for a refused read; read with `rerunsOn5xx`
+ * @param facts.flagSwitches `readFlagLedger()`'s answer (#1135), `null` for a refused read, and the live gate hands it over
+ * @param facts.tickRecord the tick record's state file as `readTickRecordState` reads it (#1208); OMITTED when the caller does not ask
+ * @param facts.tickHealth the tick wall's p50/p95 and the `tick-overran` wakes of the last 24 h (#1208); `null` is a cost file that could not be read
+ * @param facts.approvedDirty the approved-DIRTY readings (#1168); `enabled` is `health.approvedDirty`'s decision
+ * @param facts.approvedRequired the approved-REVIEW_REQUIRED reading (#1248); `enabled` is `health.approvedRequired`'s decision
+ * @param facts.sessionPrOutside the named classed-OUTSIDE pull requests (#1667); `enabled` is `reviews.outsideSessionPr`'s decision
  */
 export function orgHealthReadings(facts: {
         now: number; lastMergedAt: number | null; lastMergedIn?: string | null; work: { greenPrs: number; claimableRows: number; } | null; redPrs: RedPr[] | null;
@@ -550,6 +592,8 @@ function occurrencesText(group: import("../class-repeat.ts").ClassGroup): string
  * and a clock that picked one would be answering for `ceo`. THE KEY IS THE MILESTONE AND THE NAMED ROW, so a changed named row re-asks and a later tick naming the same one does not.
  *
  * @param input `fact` is `null` for an open-row list that was not read
+ * @param input.now the tick's instant, in epoch milliseconds
+ * @param input.fact the primary milestone's rows and the pull requests that close them, with when the last claim or PR ended; `null` for an open-row list that was not read
  */
 export function milestoneClockReading({ now, fact }: { now: number; fact: MilestoneClockFact | null; }): Reading {
   const signal = SIGNALS.MILESTONE_CLOCK;

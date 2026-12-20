@@ -33,6 +33,8 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
  * checkout (an atomaut one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
  * agent-org#1378's `src/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
  * worker's pane. The primary's checkout declares its own project, so its reviewer is not given one.
+ *   @param session the reviewer's session
+ *   @param override the caller's overrides, spread over the rest
  *   @param [tree] the instance's checkout
  */
 export function reviewerEnvironment(session: string, override: Record<string, string> = {}, tree: string = reviewCheckoutPath(session)): Record<string, string> {

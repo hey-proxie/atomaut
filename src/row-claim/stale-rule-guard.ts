@@ -171,9 +171,11 @@ export function ruleDirOf(entry: string, repoRoot: string): string {
  * `board-snapshot.ts` and more -- real dependencies of the TOOL whose movement says nothing about whether
  * the RULE changed, and folding them in would turn this into the blanket refusal the row rules out.
  * @param entry absolute path to `row-claim.ts`
+ * @param repoRoot the repository root the verdict's files are made relative to
  *
  * @param [deps] `imports` is injectable so a test can drive the
  *   case this function cannot survive on its own -- see `rulePathspec`.
+ * @param deps.imports a file's local imports, as the closure walks them
  */
 export function ruleFiles(entry: string, repoRoot: string, deps?: { imports?: (file: string) => string[]; }): string[] {
   const imports = deps?.imports ?? localImports;

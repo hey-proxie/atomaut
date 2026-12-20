@@ -218,7 +218,10 @@ export function manualRerunsReading({ now, seen, ledger }: { now: number; seen: 
 /**
  * SIGNAL: THE POSITION-1 ENTRY HAS STOOD IN THE MERGE QUEUE TOO LONG (agent-org#1195). `head` is `null` for an empty queue, which is clear; `runs` is the count of `merge_group` runs on its head commit,
  * `null` when that was not read, and is said in the detail so the reader sees at once whether the checks started. Keyed on the day and the pull request, so a stall is ONE order, not one per tick.
- * @param limit the age past which it trips: the detector's own, so the two agree on what "too long" is
+ * @param facts the day, the queue's position-1 entry and the age past which it trips
+ * @param facts.day the day the stall is keyed on
+ * @param facts.head the merge queue's position-1 entry, `null` for an empty queue
+ * @param facts.limit the age past which it trips: the detector's own, so the two agree on what "too long" is
  */
 export function queueHeadAgeReading({ day, head, limit }: { day: string; head: { pull: number | null; minutes: number; state: string; runs: number | null } | null; limit: number; }): Reading {
   const signal = SIGNALS.QUEUE_HEAD_AGE;

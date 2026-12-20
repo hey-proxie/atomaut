@@ -97,7 +97,9 @@ export function branchesToReplace(rowBranches: { branch: string; head: string; r
 /**
  * #3892: `readBranchPrs` for the branches the question is ABOUT -- those carrying an UNCLAIMED ready row's number -- and for no others, so a tick with none pays no call.
  * A claimed row's branch is its holder's and nothing here releases it.
+ * @param readyRows the ready rows whose unclaimed numbers select the branches to ask about
  *  @param rowBranches `null` (not asked) asks nothing
+ * @param run how commands run, defaulted to the real run
  */
 export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: { branch: string; row: number; }[] | null, run: (args: string[]) => string = defaultRun) {
   const unclaimed = new Set(readyRows.filter((row) => !labelsOf(row).includes(CLAIM_LABEL) && !sessionOf(row)).map((row) => Number(row.number)));

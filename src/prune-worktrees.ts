@@ -825,7 +825,8 @@ export function recentGitActivity(worktreePath: string, { run = defaultRun, now 
  * other check has passed; then the removal itself, with its log line. `.a11y-owner` (read by `heldByOwner`) is the COPY of the claim
  * that a claim's re-creation can lose; the `session:` label on the row is the fact itself.
  *
- * @param {ReportedWorktree} reported @param {string[]} ignorable
+ * @param {ReportedWorktree} reported the worktree being removed, as the report listed it
+ * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
  * @param {{ claim?: typeof claimRefusal, dryRun: boolean, run: typeof defaultRun, record?: typeof recordRemoval,
  *   remove: (path: string, deps: { run: typeof defaultRun }) => void }} deps `claim` and `record` default to the real ones
  * @returns {{ into: "removed" } | { into: "dirty" } | { into: "held", reason: string }} (#4620: with `recovery`, a refusal says why)
@@ -865,7 +866,8 @@ function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { clai
  * log names a tree whose removal was begun and never finished, and so a crash mid-delete is still a line. A log that cannot be
  * written REFUSES the removal (`logged: false`): a delete nobody can see is the defect this row exists to end.
  *
- * @param {ReportedWorktree} reported @param {string[]} ignorable
+ * @param {ReportedWorktree} reported the worktree being removed, as the report listed it
+ * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
  * @param {{ run: typeof defaultRun, remove: (path: string, deps: { run: typeof defaultRun }) => void,
  *   record: typeof recordRemoval, reason?: string }} deps `reason` is the log's: "merged, clean ..." unless #4620 removed the tree by a ref
  * @returns {{ done: true } | { done: false, logged: boolean }}
@@ -943,7 +945,9 @@ function clearIgnorable(worktreePath: string, ignorable: string[], { run }: { ru
  * refuses (a lock, a submodule, an edit that arrived since the salvage) buckets the tree as DIRTY with git's own words: it never
  * ends the run, which would put the same tree at the front of every hour's walk and starve the ones behind it.
  *
- * @param {ReportedWorktree} reported @param {string[]} ignorable @param {Recovery} recovery
+ * @param {ReportedWorktree} reported the worktree being removed, as the report listed it
+ * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
+ * @param recovery what the dirty tree needs before removal, from the recovery read
  * @param {{ run: typeof defaultRun, remove: (path: string, deps: { run: typeof defaultRun }) => void, record: typeof recordRemoval,
  *   repoRoot: string, now: number }} deps
  * @returns {{ into: "removed", salvaged?: string[] } | { into: "dirty", reason: string } | { into: "held", reason: string }}

@@ -26,8 +26,11 @@ export const PR_WAITS_KEPT = 200;
  * NEVER THROWS, for `recordEngineerStarts`'s reason: an unwritable memory costs the exemption (the stamp is still made from this tick's reading, and
  * the head is then the current one), never the orders behind it.
  *
- * @param [dir] where the memory lives; absent means NOT ASKED, and nothing is stamped
- * @param [rowsRepo] the repository `openRows` are rows of, as `withClosingRowOwners` takes it
+ * @param prs the pull requests to stamp
+ * @param openRows the open rows the edges are read from
+ * @param [seams] where the memory lives and the repository its rows are read in
+ * @param seams.dir where the memory lives; absent means NOT ASKED, and nothing is stamped
+ * @param seams.rowsRepo the repository `openRows` are rows of, as `withClosingRowOwners` takes it
  */
 export function withWaitingEdges(prs: any[], openRows: any[], { dir, rowsRepo }: { dir?: string; rowsRepo?: string; } = {}): any[] {
   if (dir === undefined) return prs;

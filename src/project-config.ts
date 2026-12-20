@@ -426,7 +426,9 @@ export function parseProjectDeclaration(text: string, source: string = PROJECT_D
  * The entries of one list, each read by `readEntry`, with every key checked and unique WITHIN the list. (A tracker and a
  * code repository may share a key -- a11ign's are both empty -- because they are different lists of different things.)
  * @template T
- * @param {Record<string, unknown>} declaration @param {string} listName @param {string} source
+ * @param {Record<string, unknown>} declaration
+ * @param listName the name of the list read from the declaration
+ * @param source what to call the declaration in a refusal
  * @param {(entry: Record<string, unknown>, at: string) => T & { key: string }} readEntry
  * @returns {Array<T & { key: string }>}
  */

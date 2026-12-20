@@ -65,7 +65,8 @@ function main() {
 /**
  * What `worktree:whose` prints. Three answers, never two.
  *
- * @param {string} worktree @param {string} asking the session running the command
+ * @param worktree the worktree whose owner is asked
+ * @param asking the session running the command
  * @param {{ owner?: typeof worktreeOwner }} [deps] @returns {string}
  */
 export function whoseWorktree(worktree: string, asking: string, { owner = worktreeOwner }: { owner?: typeof worktreeOwner; } = {}): string {

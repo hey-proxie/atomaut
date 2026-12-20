@@ -162,6 +162,7 @@ export function routeWithFallback(order: { session: string; fallback?: string; f
  *
  * @param session the order's `session`
  *
+ * @param agents the workspace's agents, by label and status
  * @param roster engineer labels, in the order they should be offered work
  * @param [ineligibleReason] why this engineer may not claim, or `null`
  */
@@ -201,8 +202,18 @@ export function route(session: string, agents: { label: string; status: string; 
  * order stays queued and the refusal says why, in the busy-seat shape ({@link BUSY_SEAT_REFUSAL}) so its age keeps counting.
  *
  *
- * @param facts `deferredSince` is {@link readDeferralHistory}'s; absent, nothing is re-laned
- *   for age. `goneSeats` (#3568) is the seats this tick found ended: an order declared `mayRelane` for one goes to a free engineer at once
+ * @param order the finishing order that was deferred
+ * @param order.session the seat the order was addressed to
+ * @param order.causeKey the order's cause key, under which the deferral history is read
+ * @param order.prompt the order's own prompt, carried into the re-lane
+ * @param [order.mayRelane] whether the cause declares the order re-laneable
+ * @param seams the tick's readings: the deferral history, the clock, the live seats, the roster and the ended seats
+ * @param [seams.deferredSince] {@link readDeferralHistory}'s map of when each cause key was deferred; absent, nothing is re-laned for age
+ * @param seams.now the clock the deferral's age is read against
+ * @param seams.live the workspace's agents, by label and status
+ * @param seams.roster the engineer labels, in the order they should be offered work
+ * @param [seams.ineligibleReason] why an engineer may not claim, or `null`, as {@link route} takes it
+ * @param [seams.goneSeats] (#3568) the seats this tick found ended: an order declared `mayRelane` for one goes to a free engineer at once
  * @returns `null` when this order is not re-laned: undeclared, not yet over the bound, or not deferred
  */
 export function relaneTarget(order: { session: string; causeKey: string; prompt: string; mayRelane?: boolean; }, { deferredSince, now, live, roster, ineligibleReason, goneSeats }: {

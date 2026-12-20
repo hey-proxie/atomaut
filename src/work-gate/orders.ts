@@ -83,6 +83,7 @@ export function workingClaims(rows: any[] | null | undefined, agents: { label: s
  * `ceo`" is the fact a reader acts on, and three separate lines naming `ceo` is that fact spelled so it
  * has to be re-derived.
  *
+ * @param rows the open rows whose waits are grouped
  *  @param today an ISO `YYYY-MM-DD`
  */
 export function waitingBreakdown(rows: any[], today: string = todayIso()): {
@@ -157,7 +158,11 @@ const WAITING_ROWS_NAMED = 12;
  * key already re-fires on exactly the event that matters, and folding the breakdown into it would page
  * again whenever any blocker anywhere changed shape without the org becoming any more reachable.
  *
- * @param state `leftOut` (#4205): the claimed rows whose sessions are working, which `openRows` does not count
+ * @param state the facts the stall check reads: the orders found, the open rows, the waiting breakdown and the left-out count
+ * @param state.orders the orders the gate has already found -- any one of them means the org is not stalled
+ * @param state.openRows the count of open rows, or `null` when the read was refused
+ * @param state.waiting the waiting breakdown the paragraph reads, or nothing when none was read
+ * @param state.leftOut `leftOut` (#4205): the claimed rows whose sessions are working, which `openRows` does not count
  */
 export function stalledOrder({ orders, openRows, waiting = null, leftOut = 0 }: {
         orders: unknown[]; openRows: number | null;
@@ -205,6 +210,7 @@ export function stalledOrder({ orders, openRows, waiting = null, leftOut = 0 }: 
  * unexplained stall reads exactly as it did before #1935.
  *
  *
+ * @param waiting the waiting breakdown the paragraph is made from, or nothing when no row carries one
  * @param reachable the rows that could move, which is what `openRows` counts
  */
 function waitingParagraph(waiting: ReturnType<typeof waitingBreakdown> | null | undefined, reachable: number) {

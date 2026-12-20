@@ -53,8 +53,13 @@ export function startBudgetDeferrals(refused: readonly string[]): number {
  * than inheriting the old one. A missing file is no history; an unreadable or malformed one is NOT (`endedRuns`' rule): a wrong age would either
  * hide a stuck order or accuse a healthy one.
  *
- *  @param keys the causeKeys deferred THIS tick
- * @param [io] `ledgerPath` is the delivery ledger an ended deferral is checked against (#3510)
+ * @param path the deferral history file the ages are remembered in
+ * @param keys the causeKeys deferred THIS tick
+ * @param now the current time, epoch ms
+ * @param [io] the seams the history is read and written through, and the ledger an ended deferral is checked against
+ * @param io.read reads the history file
+ * @param io.write writes the history file
+ * @param io.ledgerPath `ledgerPath` is the delivery ledger an ended deferral is checked against (#3510)
  * @returns each of `keys` to how long (ms) it has been deferred, 0 for one first seen now
  */
 export function deferralAges(path: string, keys: string[], now: number, { read = readFileSync, write = writeFileSync, ledgerPath = undefined }: { read?: typeof readFileSync; write?: typeof writeFileSync; ledgerPath?: string; } = {}): Map<string, number> {
@@ -115,7 +120,8 @@ export function stalledOrdersOf({ deferredSince, emitted, backlog, standing, now
  * WAITING FOR A FREE SEAT is the same, under {@link CAPACITY_WAIT_LIMIT_MS} (#3266). Every other
  * refusal is `UNDELIVERED` and counted, and only those make the tick exit ATTENTION.
  *
- *  @param ageOf each key's wait so far, in ms
+ * @param refused every `<causeKey>: <reason>` line the tick refused
+ * @param ageOf each key's wait so far, in ms
  * @returns `summary` is null when nothing was a fault
  */
 export function refusalReport(refused: string[], ageOf: (keys: string[]) => Map<string, number>): { deferred: string[]; undelivered: string[]; summary: string | null; } {
@@ -145,8 +151,6 @@ export function refusalReport(refused: string[], ageOf: (keys: string[]) => Map<
  * @param refused every `<causeKey>: <reason>` line the tick refused
  * A READY ROW WAITING FOR A FREE SEAT IS THE SAME KIND OF WAIT (#3266): every seat `working` or holding its one row, nobody idle to blame. It is
  * deferred under its own, shorter limit, which is why each entry carries `limitMs` and `limitFor` (the clause that names it when it is overdue).
- *
- * @param refused every `<causeKey>: <reason>` line the tick refused
  */
 export function splitRefusals(refused: string[]): { busy: { key: string; reason: string; line: string; limitMs: number; limitFor: string; }[]; faults: string[]; } {
   const busy: { key: string; reason: string; line: string; limitMs: number; limitFor: string; }[] = [];
@@ -562,7 +566,8 @@ function askOnce({ row, key }: { row: number; key: string; }, { run, ask }: { ru
 
 /**
  * The comment an escalation leaves on its row, so that whoever reads `answer:ceo` finds what is asked there (#3874).
- *  @param state the target session's state at this moment
+ * @param key the cause key the escalation is about
+ * @param state the target session's state at this moment
  */
 function escalationComment(key: string, state: string) {
   const session = sessionOfKey(key);
@@ -758,6 +763,7 @@ function spareEntries(path: string | URL): { addresses: string[]; families: { pr
  * agents are where its members are found.
  *
  *
+ * @param agents the running processes whose labels are matched against the roster's marked families
  * @param [path] the roster file; a parameter so a test can hand it a fixture
  */
 export function spareInstances(agents: { label: string; }[], path: string | URL = roleBriefPath("sessions.json").absolute): string[] {
@@ -772,6 +778,7 @@ export function spareInstances(agents: { label: string; }[], path: string | URL 
  * not from a process list, so it holds for an address that has no process yet. A standing engineer is not one.
  *
  *
+ * @param label the address asked about
  * @param [path] the roster file; a parameter so a test can hand it a fixture
  */
 export function isSpareRole(label: string, path: string | URL = roleBriefPath("sessions.json").absolute): boolean {

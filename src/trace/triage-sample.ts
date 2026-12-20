@@ -213,7 +213,14 @@ function sampled(args: Args): string {
 
 /**
  * Draw the sample.
- * @param input `from` inclusive, `to` exclusive, epoch ms
+ * @param input the events to draw from, the seed, the sample's size, the window and the strata to draw
+ * @param input.events the store's events, whose manager wakes are the sample's population
+ * @param input.seed the draw's seed: an unseeded draw cannot be reproduced
+ * @param input.size the number of places in the sample
+ * @param input.from the window's start, inclusive, epoch ms
+ * @param input.to the window's end, exclusive, epoch ms
+ * @param input.sessions whose wakes are the population
+ * @param input.causes the causes to restrict the draw to; all of them when none is named
  */
 export function drawTriageSample(input: { events: TraceEvent[]; seed: string; size?: number; from: number; to: number; sessions?: string[]; causes?: string[]; }): { rows: Array<{ wakeId: string; n: number; cause: string; causeKey: string | null; session: string; cost: { usd: number | null; state: string; turns: number; }; }>; strata: Array<{ cause: string; wakes: number; drawn: number; }>; population: number; causes: string[]; } {
   const { strata, size, seed, population } = checked(input);
@@ -273,6 +280,7 @@ function turnsByWake(events: TraceEvent[]): Map<string, TraceEvent[]> {
 
 /**
  * The cost of one wake: every turn of the wake's own session that carries its id, sidechains included (a subagent's turn is the wake's spend), summed.
+ * @param wake the wake whose cost is summed
  * @param turnsOf by wake id
  */
 function costOf(wake: TraceEvent, turnsOf: Map<string, TraceEvent[]>): { usd: number | null; state: string; turns: number; } {

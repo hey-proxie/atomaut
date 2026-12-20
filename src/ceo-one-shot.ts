@@ -97,8 +97,10 @@ export function oneShotFactory(lane: OneShotLane) {
    * `rowRefOfOrder`'s input, so the delivery count, the "already woken" check and the row the spawn claims are the standing order's own. With the flag OFF, or with no such order, the
    * SAME array comes back and the file is not read. An order `admits` refuses keeps its gate's session.
    *
-   * @param enabled the flag's reading; a parameter so a test hands it a stated value
-   * @param admits the filter on a ready row of the owner's; the default admits every one
+   * @param orders the tick's orders, as the gate wrote them
+   * @param opts the flag's reading and the filter on a ready row of the owner's
+   * @param opts.enabled the flag's reading; a parameter so a test hands it a stated value
+   * @param opts.admits the filter on a ready row of the owner's; the default admits every one
    */
   function withOneShot<T extends { session: string; cause?: string; }>(orders: readonly T[], { enabled: on = enabled, admits = () => true }:
     { enabled?: () => boolean; admits?: (order: T) => boolean } = {}): readonly T[] {
@@ -136,8 +138,9 @@ export function oneShotFactory(lane: OneShotLane) {
   /**
    * THE CLAIMER A ONE-SHOT RUN'S SPAWN USES: {@link oneShotClaimer} for this lane's owner, with `inner`'s claim and release.
    *
-   * @param rowOf the row an order is about (`wake.ts`'s `rowRefOfOrder`); a parameter, so this module does not import the file that imports it
-   * @param live the labels present now, which {@link OneShot.hold} reads for a run that is live
+   * @param inner the spawn path's own claimer; without it the order is refused
+   * @param oneShot the lane's hold and stand; without it the order is refused
+   * @param opts the row an order is about and the labels present now (`ClaimerOptions`: `rowOf` and `live`)
    */
   function claimer(inner: SpawnClaimer | undefined, oneShot: OneShot | undefined, opts: ClaimerOptions): SpawnClaimer | { refusal: string } {
     return oneShotClaimer(owner, { inner, oneShot, ...opts });
@@ -153,7 +156,11 @@ export function oneShotFactory(lane: OneShotLane) {
  * A REFUSAL, NOT A THROW, FOR A MISSING PIECE: with no `oneShot` or no `inner` the order is not spawned, because the one-at-a-time rule and the claim are what this run exists behind.
  *
  * @param owner the lane's owner, named in the refusals and as the records' owner
- * @param opts `inner` and `oneShot` are the spawn path's own claimer and the lane's hold and stand; {@link ClaimerOptions} the rest
+ * @param opts the spawn path's own claimer, the lane's hold and stand, and {@link ClaimerOptions} the rest
+ * @param opts.inner the spawn path's own claimer; without it the order is refused
+ * @param opts.oneShot the lane's hold and stand; without it the order is refused
+ * @param opts.rowOf the row an order is about (`wake.ts`'s `rowRefOfOrder`); a parameter, so this module does not import the file that imports it
+ * @param opts.live the labels present now, which {@link OneShot.hold} reads for a run that is live
  */
 function oneShotClaimer(owner: string, { inner, oneShot, rowOf, live }: ClaimerOptions & { inner: SpawnClaimer | undefined; oneShot: OneShot | undefined; }): SpawnClaimer | { refusal: string } {
   if (inner === undefined || oneShot === undefined) {
@@ -183,9 +190,11 @@ function oneShotClaimer(owner: string, { inner, oneShot, rowOf, live }: ClaimerO
  * back the record a one-shot seat stands on.
  *
  * @param lane the lane whose records these are: its `owner` writes them and its `briefRole` is checked before the claim
- * @param readRow the row's body, one read; THROWS when it cannot (the order is then held: whether its Acceptance reaches the hardware is not known)
- * @param path where the records live; the host's by default, a parameter so a test hands it a temp file
- * @param write the writer of #947 (`lane-stand-in.ts`); a parameter so a test can count its calls
+ * @param opts the row's body, the records' path, the clock and the stand-in's writer
+ * @param opts.readRow the row's body, one read; THROWS when it cannot (the order is then held: whether its Acceptance reaches the hardware is not known)
+ * @param opts.path where the records live; the host's by default, a parameter so a test hands it a temp file
+ * @param opts.now the clock, for the fleet-hold date and the stand-in's age; `Date.now` by default
+ * @param opts.write the writer of #947 (`lane-stand-in.ts`); a parameter so a test can count its calls
  */
 function createOneShot(lane: OneShotLane, { readRow, path = standInPath(), now = Date.now, write = writeStandIn }: CreateOptions): OneShot {
   const { owner, briefRole } = lane;
@@ -259,10 +268,12 @@ export const isCeoOneShotOrder = ceo.isOrder;
  * A DECISION row (see {@link isPathRow}) keeps the gate's order, and so does a row that cannot be read: `rowOf` and `readRow` are needed to ask, and without either the order is
  * not converted. With the flag OFF the SAME array comes back and no row is read.
  *
- * @param enabled the flag's reading; a parameter so a test hands it a stated value
- * @param rowOf the row an order is about (`wake.ts`'s `rowRefOfOrder`); a parameter, so this module does not import the file that imports it
- * @param readRow the row's body, one read (`wake.ts`'s `readRowForTier`); THROWS when it cannot, and that order keeps the gate's session
- * @param rootFiles the tree's root files, as {@link isPathRow} takes them; a parameter so a test names its own, and the default is the project's `origin/main`
+ * @param orders the tick's orders, as the gate wrote them
+ * @param opts the flag's reading and the questions a row must answer to be converted
+ * @param opts.enabled the flag's reading; a parameter so a test hands it a stated value
+ * @param opts.rowOf the row an order is about (`wake.ts`'s `rowRefOfOrder`); a parameter, so this module does not import the file that imports it
+ * @param opts.readRow the row's body, one read (`wake.ts`'s `readRowForTier`); THROWS when it cannot, and that order keeps the gate's session
+ * @param opts.rootFiles the tree's root files, as {@link isPathRow} takes them; a parameter so a test names its own, and the default is the project's `origin/main`
  */
 export function withCeoOneShot<T extends { session: string; cause?: string; }>(orders: readonly T[], { enabled = ceoOneShotEnabled, rowOf, readRow, rootFiles }: {
   enabled?: () => boolean;
@@ -289,7 +300,9 @@ export function withCeoOneShot<T extends { session: string; cause?: string; }>(o
  * Is this row one that carries a PATH to follow, not a decision for the ceo? Its `## Region` names files, and it does not say its deliverable is not a commit. A row with no Region
  * section, an empty one, or one that says its deliverable is not a commit is a DECISION: it stays with the standing seat (#914).
  *
- * @param rootFiles the root-level files of the tree, as `declaredRegionFiles` takes them; a parameter so a test names its own
+ * @param body the row's body
+ * @param opts the tree's root files, passed on to {@link declaredRegionFiles}
+ * @param opts.rootFiles the root-level files of the tree, as `declaredRegionFiles` takes them; a parameter so a test names its own
  */
 export function isPathRow(body: string, { rootFiles }: { rootFiles?: Set<string> } = {}): boolean {
   const files = declaredRegionFiles(body, { rootFiles });

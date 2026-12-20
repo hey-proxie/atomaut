@@ -117,15 +117,16 @@ const primaryTrackerRepo = () => homeProjectDeclaration().tracker[0].repo;
  *   ending in `/` (changeset entries already excluded by
  *   the caller is NOT required -- this function excludes them itself, so either side can pass a raw list)
  *
- *   every OTHER open PR, its changed files, the count GitHub reports for them -- #1419: the list is only
+ * @param otherPrFiles every OTHER open PR, its changed files, the count GitHub reports for them -- #1419: the list is only
  *   comparable when it matches the count -- (#2101) the rows its body declares it closes, and (#2493)
  *   whether it carries a `hold:` label. (#2617) `repo` and `repoKey` are on a pull request of any repository but the first: ABSENT
  *   IS THE FIRST'S (the empty key), and a Region entry is compared only with the files of the repository it is prefixed for
- * @param [options] the number
- *   of the row being asked about, so its OWN pull request can be excluded (#2101). ABSENT EXCLUDES NOTHING: a
- *   caller that does not know which row it is comparing for gets the unconditional B4 of before. `adoptedBranch` (#2769) is the
- *   branch of the tree `--adopt` is resuming: an open PR from it is this row's own work even when it declares `Closes: none`.
- *   `blockersOf` (#2493) is asked ONLY for a held PR that overlaps, and ABSENT EXCLUDES NOTHING likewise.
+ * @param [options] what the asking row is known of: its number, the blocker lookup and the adopted branch
+ * @param [options.rowNumber] the number of the row being asked about, so its OWN pull request can be excluded (#2101). ABSENT
+ *   EXCLUDES NOTHING: a caller that does not know which row it is comparing for gets the unconditional B4 of before.
+ * @param [options.blockersOf] (#2493) asked ONLY for a held PR that overlaps, and ABSENT EXCLUDES NOTHING likewise.
+ * @param [options.adoptedBranch] (#2769) the branch of the tree `--adopt` is resuming: an open PR from it is this row's own work
+ *   even when it declares `Closes: none`.
  * @returns a number for a pull request of the first repository, `owner/repo#N` for another's
  */
 export function fileOverlapReason(myFiles: string[], otherPrFiles: {
@@ -196,7 +197,10 @@ function sharedFilesReason(other: OtherPr, mine: Set<string>, { rowNumber, block
  *
  *
  *
- * @param blockersOf the rows blocking a given row, or `null`
+ * @param other the overlapping pull request whose hold and closes are read
+ * @param other.held whether it carries a `hold:` label, so `deliberateRefusals` will not let it merge
+ * @param other.closes the rows its body declares it closes
+ * @param other.blockersOf the rows blocking a given row, or `null`
  */
 function isHeldPrWaitingOn(other: { held?: boolean; closes?: number[] | number | null; blockersOf?: (row: number) => number[] | null; }, rowNumber: number | null | undefined, blockersOf: ((row: number) => number[] | null) | undefined): boolean {
   const resolve = blockersOf ?? other.blockersOf;
@@ -356,7 +360,10 @@ const FENCE_LINE = /^\s*(?:```|~~~)/;
  * #5039: READ WITHOUT SEARCH. This was `gh issue list --label in-progress`, which `gh` sends as a GraphQL SEARCH, whose allowance the
  * scheduler App's installation spent on 2026-10-11 and refused every claim for it. {@link readClaimedRows} reads the connection instead.
  *
- * @param [deps] `repo` is the TRACKER whose rows are listed
+ * @param [deps] the read's seams: the runner, the tracker and the root files
+ * @param [deps.run] the `gh` runner the rows are read through
+ * @param [deps.repo] `repo` is the TRACKER whose rows are listed
+ * @param [deps.rootFiles] the tree's root files root-level Region entries are anchored to, defaulting to `origin/main`'s
  */
 export function lookupClaimedRegions({ run = gh, repo = REPO, rootFiles }: { run?: (args: string[]) => string; repo?: string; rootFiles?: Set<string>; } = {}): { number: number; files: string[]; blockedBy: number[]; }[] | null {
   return lookup(() => claimedRegionsOf(readClaimedRows({ run, repo }), rootFiles === undefined ? undefined : { rootFiles }));
@@ -372,6 +379,7 @@ export function lookupClaimedRegions({ run = gh, repo = REPO, rootFiles }: { run
  *
  * @param rows `null`/absent is "not read", and yields `null` -- NEVER `[]`, which would say nobody holds a file
  * @param [options] passed to `declaredRegionFiles`, so a test can name its own tree
+ * @param [options.rootFiles] the tree's root files root-level Region entries are anchored to
  */
 export function claimedRegionsOf(rows: any[] | null | undefined, options?: { rootFiles?: Set<string>; }): { number: number; files: string[]; blockedBy: number[]; }[] | null {
   if (!Array.isArray(rows)) return null;
@@ -545,7 +553,10 @@ function openPrsOf({ key, repo }: { key: string; repo: string; }, { run, log, tr
  * no repository, read for the first repository, returns what it always did.
  *
  *
+ * @param body the pull request's body, whose `Closes` declaration is read
  * @param [where] the repository the body is on, and the tracker whose rows are asked about
+ * @param [where.prRepo] the repository the body is on: a bare `#7` names an issue of it
+ * @param [where.trackerRepo] the tracker whose rows are asked about; a `Closes #7` of another repository is not its row 7
  */
 export function declaredClosedRows(body: string | null | undefined, { prRepo = REPO, trackerRepo = primaryTrackerRepo() }: { prRepo?: string; trackerRepo?: string; } = {}): number[] {
   const declaration = extractClosesDeclaration(body);

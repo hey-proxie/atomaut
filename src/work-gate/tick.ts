@@ -68,7 +68,12 @@ export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>
  * `claimStallsNow`'s orders beside the facts it built them from, as the two arguments `decide` takes: the facts reach `blockerClearedOrders` and the orders reach
  * `claim-stalled`. `claimFacts` stays `undefined` when the tick never reported one, which `blockerClearedReading` reads as "not asked".
  *
+ * @param rows the rows the stall pass reads
+ * @param claimedComments the comments of the claimed rows
+ * @param prs the open pull requests
  * @param otherScopes the other repositories' lanes, already read this tick (#3566): their open lists are not asked again
+ * @param seams the seams `claimStallsNow` is given beside the facts: its `run`, its pacing and the stubs of its reads
+ * @param waitFacts the wait facts this tick read, so a holder's body `Waiting-for:` is read against the same facts the ready rows are
  */
 export function claimStallsWithFacts(rows: Parameters<typeof claimStallsNow>[0], claimedComments: Parameters<typeof claimStallsNow>[1], prs: Parameters<typeof claimStallsNow>[2], otherScopes: ReturnType<typeof readOtherScopes>,
   seams: Pick<NonNullable<Parameters<typeof claimStallsNow>[3]>, "tick" | "merged" | "elsewhere" | "log"> & { run?: (args: string[], repo?: string) => string; openRowsPaced?: boolean; } = {},
@@ -226,8 +231,10 @@ export function offerHierarchyNow(rows: any[], openRows: any[], { run, stateDir 
  * #4800: THE ROWS WHOSE `priority:chairman` IS VERIFIED -- the Ready rows AND the claimed ones. A claimed row has left `ready`, so verifying only the Ready rows
  * left a claimed chairman HOLDER out of `chairmanRows`, and `overlapVerdict` walked past it: two chairman rows over one file were both offered and the claim
  * refused the second (#4793). A claimed holder is read exactly as a Ready row is -- the newest labeller decides, and an unreadable history fails closed. The offer
- * tier and the share floor read candidate rows only, so a claimed row in the set changes nothing but what a holder is. @param {any[]} rows the Ready rows
- * @param {any[]} openRows every open row the gate read @param {(args: string[]) => string} [run]
+ * tier and the share floor read candidate rows only, so a claimed row in the set changes nothing but what a holder is.
+ * @param rows the Ready rows
+ * @param {any[]} openRows every open row the gate read
+ * @param [run]
  */
 export function readChairmanPriorityOfOffer(rows: any[], openRows: any[] = [], run?: (args: string[]) => string) {
   const readyNumbers = new Set(rows.map((row) => Number(row.number)));
@@ -283,7 +290,13 @@ const citeText = (item: { title?: string; body?: string; }): string => normalise
  * does not count) and, at a milestone, written to the row. A port that cannot answer is "not cited", and a write that fails is said and the suppression
  * stands: the cite was verified, and a failed comment is not a reason to wake a seat for a line a row already holds.
  *
- * @param portFor the ticket port of one tracker, by `owner/name`: the only way this function reaches a tracker
+ * @param groups the repeating-line groups to settle, each naming the line it repeats
+ * @param seams the rows to search, the port that re-reads them, and the switch, log and clock
+ * @param seams.openRows the rows open this tick, whose titles and bodies are searched for the cited line
+ * @param seams.portFor the ticket port of one tracker, by `owner/name`: the only way this function reaches a tracker
+ * @param seams.env the environment the switch is read from
+ * @param seams.log where a group the tick did not suppress is said
+ * @param seams.now the clock the count comment's run id is stamped with
  */
 export function settleCitedRepeatingLines(groups: RepeatingGroup[], { openRows, portFor, env = process.env, log = (line) => process.stderr.write(line), now = Date.now() }: {
   openRows: { number: number; title?: string; body?: string; repo?: string; }[]; portFor: (scope: string) => TicketPort;
@@ -368,7 +381,13 @@ const overdueKeyOf = (order: any): string | null => {
 
 /**
  * @param orders the tick's orders, as `quietOrgHealth` would be given them
- * @param portFor the ticket port of one tracker, by `owner/name`: the only way this function reaches a tracker
+ * @param seams the state directory, the environment, the log, the clock and the port the list write is made through
+ * @param seams.portFor the ticket port of one tracker, by `owner/name`: the only way this function reaches a tracker
+ * @param seams.dir the state directory the last key written is kept in
+ * @param seams.env the environment the switch is read from
+ * @param seams.log where the list's change, or a write that failed, is said
+ * @param seams.now the clock the write's run id and timestamp are stamped with
+ * @param seams.scope the tracker scope the port and the record are asked for
  * @returns the orders to deliver: every one that is not an `overdue` list, and an `overdue` one only when its list could not be written
  */
 export function settleOverdueLists(orders: any[], { portFor, dir = REVIEWER_STATE_DIR, env = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: {
@@ -442,7 +461,14 @@ const declaresRelease = (row: any): boolean => Boolean(row?.milestone) || labels
  * The one-line revert in code is the call site in `main`: `offBoard: settleOffBoardRows(offBoard, ...)` back to `offBoard,` in `decideArgs`. Live cutover, no shadow phase.
  *
  * @param facts `readRowsOffBoard`'s result; `null` (could not ask) is returned as it is
- * @param portFor the ticket port of one tracker, by `owner/name`, whose `changeState` ADDS a row that is not on the board: the only way this function reaches a tracker
+ * @param seams the rows open this tick, the environment, the log, the clock and the port the boarding is made through
+ * @param seams.openRows the rows open this tick, whose labels a boarded row's state is read from
+ * @param seams.portFor the ticket port of one tracker, by `owner/name`, whose `changeState` ADDS a row that is not
+ *   on the board: the only way this function reaches a tracker
+ * @param seams.env the environment the switch is read from
+ * @param seams.log where each boarding, or a write that failed, is said
+ * @param seams.now the clock the record's run id is stamped with
+ * @param seams.scope the tracker scope the port and the record are asked for
  * @returns the facts the order is made from: every one not boarded, and each boarded row that declares no release
  */
 export function settleOffBoardRows(facts: BoardFacts[] | null, { openRows, portFor, env = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: {

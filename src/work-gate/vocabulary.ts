@@ -195,7 +195,9 @@ export const labelsOf = (x: any): string[] => (x?.labels ?? []).map((label: any)
  *
  * #2493: `held` rides along too -- whether the PR carries a `hold:` label -- from `labels`, already on that call.
  *
- * @param [where] the tracker whose rows a `Closes` is read against; the project's first when omitted
+ * @param prs the pull requests whose files, closes and holds are compared
+ * @param [seams] the comparison's options
+ * @param [seams.trackerRepo] the tracker whose rows a `Closes` is read against; the project's first when omitted
  */
 export function comparablePrFiles(prs: any[], { trackerRepo }: { trackerRepo?: string; } = {}): { number: number; files: string[]; changedFiles: number; closes: number[]; held: boolean; repo?: string; repoKey?: string; }[] {
   return prs

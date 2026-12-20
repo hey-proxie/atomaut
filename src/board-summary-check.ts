@@ -102,8 +102,6 @@ const summaryOnOriginMain = (day: string): { text: string | null; asked: boolean
  *
  * @param {string} relPath
  * @returns {{ text: string | null, asked: boolean, why: string }}
- *
- * @param {string} relPath
  */
 function fileOnOriginMain(relPath: string): { text: string | null; asked: boolean; why: string; } {
   const ref = `origin/main:${relPath}`;

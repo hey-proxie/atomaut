@@ -795,7 +795,9 @@ function openingSentence(rowNumber: number, prNumber: string, sha: string, basis
  * so this never throws -- it only reports. EXPORTED so `close-rows-sweep.ts`'s backstop path can call
  * the identical decision rather than re-deriving it -- that file's own header names the rule this follows:
  * "a second copy of that decision is the exact 'fact stated twice' shape this repo keeps paying for."
- * @param {number} n @param {string[]} labels @param {string} repo
+ * @param n the row whose claim labels are stripped
+ * @param labels the labels the row carries
+ * @param repo the repository the row is claimed in
  * @param {string} [logPrefix] the immediate path logs `CLOSE-ROWS:`, the sweep logs `SWEEP:` -- callers
  *   must stay distinguishable in the log, the same reason close-rows-sweep.ts's own header gives for
  *   never reusing `CLOSE-ROWS:` itself: which path did the work is a fact about the pipeline's health.

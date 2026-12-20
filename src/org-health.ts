@@ -183,6 +183,12 @@ export function realCanaryIo({ fileIncident, log = (line) => process.stderr.writ
  * THE GATE'S ONE CALL, PER TICK: sample the signals, evaluate every flag, file the incident of a revert, expire the suppressions, and return the orders. NEVER THROWS -- a canary that can crash the gate
  * stops every order behind it (`orgHealthTick`'s rule). A state file that cannot be read stops the canary this tick and says so; a flag is OFF unless the state says on, so the failure is the safe one.
  * @param tick `suppressed` is what the tick's own suppressors report they are keeping back. ABSENT means the tick did not ask them (a `CANNOT_ASK` tick, #1332): nothing is released and the held-order clocks are kept as they are, not read as ended
+ * @param tick.now the tick's instant, in epoch milliseconds
+ * @param tick.facts what the tick read: each signal, `null` when its read was refused or not made
+ * @param tick.suppressed what the tick's own suppressors report they are keeping back; ABSENT means the tick did not ask them (#1332)
+ * @param tick.dir the directory the canary's state file is kept in
+ * @param tick.options the canary's options: whether it is enabled, its window, degrade factor, minimum rise and suppression minutes
+ * @param tick.io the tick's ports: file reads and writes, the incident filer and a way to say something
  */
 export function machineryCanaryTick({ now, facts, suppressed, dir, options, io }: {
   now: number; facts: CanaryFacts; suppressed?: Suppression[]; dir: string; options: CanaryOptions; io: CanaryIo;

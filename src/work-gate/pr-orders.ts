@@ -309,6 +309,9 @@ export function outsideIdlePrs(prs: any[], declared: DeclaredIdentities, nowMs: 
  * Every order the open pull requests earn: each one's own (`draftOrder`), the checkless ones (#3092), the ones GitHub holds for review that
  * NO order reached (#4002), the later one of each pair that changes one file (#3480), then the set-wide one for labelled pull requests nobody
  * has explained (#2416).
+ * @param prs the open pull requests
+ * @param required the required checks, or `null`
+ * @param [baseTip] the base branch's tip (sha and date), when given
  * @param [now] the clock, omitted is `Date.now()`; or `{ nowMs, recheck, rowReviewSkill, sameHeadRefail }` (agent-org#1187, #1268, #1185), which is how `RECHECK_FLAG`'s, `ROW_REVIEW_SKILL_FLAG`'s and `SAME_HEAD_REFAIL_FLAG`'s readings reach the orders without a 5th
  *   positional parameter (`max-params`). `recheck` omitted is OFF, so a caller that passes a bare clock, as every caller did before, gets the ordering it always got.
  */

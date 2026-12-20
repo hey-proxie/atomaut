@@ -537,6 +537,7 @@ function replacementSentence(row: { number: number; repoKey?: string; repo?: str
  * per-tick slice, or a high-numbered priority row would be cut by the very cap it exists to beat. A row `partitionUnclaimed` shelved never reaches here, so a label
  * cannot walk a row past a claim label or a template gap -- the one thing the hierarchy changes about eligibility is B4 against a NON-chairman holder (see there).
  *
+ * @param unclaimed the unclaimed rows the hierarchy orders
  * @param hierarchy ABSENT MEANS NOT ASKED: `priority` first, then the lowest row number, exactly as before this existed
  */
 function offerOrder(unclaimed: any[], hierarchy?: OfferHierarchy) {

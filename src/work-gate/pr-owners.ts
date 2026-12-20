@@ -21,8 +21,11 @@ import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";
 /**
  * #4386: THE SAME LADDER FOR A PULL REQUEST OF ANOTHER REPOSITORY than its rows (agent-org's, whose rows are the product repository's).
  * The stamp rung is not asked: `git worktree list` reads THIS checkout, and a keyed scope's trees are not in it.
- *  @param openRows the rows of `rowsRepo`
- * @param scope `io` as `withPrOwners` reads it
+ * @param prs the pull requests the ladder runs over
+ * @param openRows the rows of `rowsRepo`
+ * @param scope the scope's wiring: the repository its rows live in and the `io` the sweep reads
+ * @param scope.rowsRepo the repository the `openRows` live in
+ * @param scope.io `io` as `withPrOwners` reads it
  */
 export function withScopedPrOwners(prs: any[], openRows: any[], { rowsRepo, io = null }: { rowsRepo: string; io?: Parameters<typeof withEndedLabels>[1] | null; }) {
   return withNamedOwners(withClosingRowOwners(io ? withEndedLabels(prs, io) : prs, openRows, rowsRepo), openRows);
@@ -72,6 +75,8 @@ export function withNamedOwners(prs: any[], openRows: any[], stampOf: (branch: s
  * `<owner/repo>#<n>`. A bare `#n` there is that pull request's OWN repository's issue and matches nothing, which is the
  * wrong-tracker match the header used to name as the reason for not wiring it.
  *
+ *   @param prs the pull requests whose owner the rows name
+ *   @param openRows the open rows, or empty when the read was refused
  *   @param [rowsRepo] the repository `openRows` are rows of; absent means the pull requests' own
  */
 export function withClosingRowOwners(prs: any[], openRows: any[], rowsRepo?: string) {
@@ -117,6 +122,9 @@ function rowsNobodyHolds(pr: any, openRows: any[], rowsRepo?: string): { closing
 /**
  * THE WHOLE LADDER BELOW A PR'S OWN LABEL (a label naming an ENDED session is not one, #3093), in the one order `main` and the test share, so neither can drift from the other.
  *
+ * @param prs the pull requests the ladder runs over
+ * @param openRows the open rows the row rungs read
+ * @param stampOf reads the session that stamped the branch's worktree, or `null`
  * @param [io] where `withEndedLabels` reads herdr and the ending ledgers (#3093). ABSENT
  *        MEANS NOT ASKED, on purpose: a caller that names no source must not be answered by this host's herdr and ledgers, so `main`
  *        passes the live ones and every other caller stays pure.

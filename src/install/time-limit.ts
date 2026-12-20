@@ -11,7 +11,9 @@ export class TimeLimitError extends Error {}
 
 /**
  * `promise`, or a rejection `` `<what>` did not finish within <n>s `` when `ms` passes first. The timer is cleared as soon as `promise` settles, so a settled wait leaves nothing behind.
+ * @param ms the bound on the wait, in ms
  * @param what the step, as the message names it
+ * @param promise the wait to bound: `ms` passes first and it becomes a rejection
  */
 export function withinTime<T>(ms: number, what: string, promise: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;

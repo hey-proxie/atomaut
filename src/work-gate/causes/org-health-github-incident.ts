@@ -203,7 +203,13 @@ export function githubIncidentOrder(incident: GithubIncident, held: { subject: s
  * PR in the same state and delivers the order whole, through the ledger as any new one. The reading that clears the hold is the next tick's own status read; no call,
  * label or file stands between. A red that RAN, an order the gate cannot classify, and every other cause are untouched, and so is every order when the reading is not `incident`.
  *
- * @param facts `prs` of every repository, to find the pull request an order names
+ * @param orders the tick's orders, the `pr-checks-failing` ones screened for a runner start
+ * @param incident the status reading, which holds nothing unless it says `incident`
+ * @param facts the pull requests and the reads the screen is made with
+ * @param facts.prs `prs` of every repository, to find the pull request an order names
+ * @param [facts.required] the required checks, when the caller has them
+ * @param [facts.run] the `gh` call, the real one unless a test hands it another
+ * @param [facts.nowMs] the clock the screen is read against
  */
 export function holdForGithubIncident(orders: any[], incident: GithubIncident, { prs, required = null, run = defaultRun, nowMs = Date.now() }: { prs: any[]; required?: string[] | null; run?: (args: string[]) => string; nowMs?: number; }): { orders: any[]; held: { subject: string; session: string; why: string; }[]; } {
   if (incident?.state !== "incident") return { orders, held: [] };

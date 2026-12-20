@@ -105,8 +105,11 @@ export function renderRun({ sheet, readings, usage, threshold }: { sheet: Sheet;
 
 /**
  * Score every row of the sheet. Never throws for a provider's sake: a row whose request failed is `wake` with the reason, and the run finishes.
- * @param threshold the confidence a label needs to be kept; below it (strictly) the row is `wake`
- * @param concurrency how many requests may be in flight (the row's ceiling is {@link MAX_IN_FLIGHT}; a test passes more to show its counter notices)
+ * @param seams the sheet, the provider's dependencies, the confidence a label needs and how many requests may be in flight
+ * @param seams.sheet the sheet whose rows are scored
+ * @param seams.deps the provider's dependencies, whose `fetch` is counted
+ * @param seams.threshold the confidence a label needs to be kept; below it (strictly) the row is `wake`
+ * @param [seams.concurrency] how many requests may be in flight (the row's ceiling is {@link MAX_IN_FLIGHT}; a test passes more to show its counter notices)
  */
 export async function scoreSheet({ sheet, deps, threshold, concurrency = MAX_IN_FLIGHT }: { sheet: Sheet; deps: TriageDeps; threshold: number; concurrency?: number; }): Promise<{ readings: Reading[]; usage: Usage; }> {
   const { fetch: countedFetch, usage } = counting(deps.fetch ?? fetch);

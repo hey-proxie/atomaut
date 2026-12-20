@@ -136,7 +136,9 @@ export type TeardownDeps = { spares: string[], registry: Record<string, SpareIns
  * this file exists to refuse -- so the failure is a line on stderr naming what to look at.
  *
  *
+ * @param agents the workspace's agents, by label and status
  * @param ledgerPath the delivery ledger; the teardown's state lives beside it
+ * @param [say] where a line about the teardown is said, stderr by default
  */
 export function tearDownSpares(agents: { label: string; status: string; paneless?: boolean; }[], ledgerPath: string, say: (line: string) => void = (line) => process.stderr.write(line)) {
   try {
@@ -215,8 +217,11 @@ function trackerOfSpare(role: string): string | null | undefined {
  * A `null` IS GIVEN ITS CAUSE in `causes` (agent-org#4893): `lookupOtherHeldIssues` swallows the error by design, and the line that said "could not
  * read the rows ... leaving it running" 15 times a tick named neither a cause nor which tracker. Measured 2026-10-10: every session failed alike, keyed
  * and unkeyed, in the two windows the GraphQL pool was exhausted -- a read of a pool that was down, which no line said, so it read as a keyed-tracker bug.
+ * @param role the spare whose held rows are read
  * @param causes written to, keyed by role: the failed read's own stderr line, or why no read was attempted
  * @param [deps] `read` is the reader and `gh` the runner it is handed: seams, so the tracker a keyed role is asked in is tested without GitHub
+ * @param [deps.read] the reader of the role's held rows, `lookupOtherHeldIssues` unless given
+ * @param [deps.gh] the runner the read is handed, `defaultGh` unless given
  */
 export function heldRowsOfSpare(role: string, causes: Map<string, string>,
   { read = lookupOtherHeldIssues, gh = defaultGh }: { read?: typeof lookupOtherHeldIssues; gh?: (args: string[]) => string; } = {}): number[] | null {

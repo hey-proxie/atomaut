@@ -82,7 +82,10 @@ export type BoardTruthOffer = { pair: string; discriminator: string; };
  * agent-org#1670: THE PAIR STEP, PURE. A pair on the board is OFFERED when it is first seen, or when it returns after `BOARD_TRUTH_CLEAR_MINUTES` off the board; a pair that
  * stands is not offered again, however many ticks it lasts, and a pair that leaves the board costs nothing but its clock. @returns the pairs with this tick's sightings
  * recorded (an absent pair keeps its entry, so a flicker inside the clear period is not a new offer), and the offers this tick makes.
- * @param present the `<number><question>` keys of the disagreeing pairs this tick
+ * @param seams the pairs the board has offered, the pairs this tick's board holds and the tick's time
+ * @param seams.pairs the pairs the board has offered, with their offers and last sightings
+ * @param seams.present the `<number><question>` keys of the disagreeing pairs this tick
+ * @param seams.now the tick's time, epoch ms
  */
 export function boardTruthPairStep({ pairs, present, now }: { pairs: BoardTruthPairs; present: string[]; now: number; }): { pairs: BoardTruthPairs; offers: BoardTruthOffer[]; } {
   const next: BoardTruthPairs = { ...pairs };
@@ -287,6 +290,7 @@ export type TeamAccessFact = { teams: TeamAccess[] } | { unreadable: string };
  * listing is the same blindness wearing a 200 (a declared team that reaches nothing has not been read), so each is `unknown` with its reason, as is a
  * declaration that could not be read or declares no team. A trip stands over an unread team: what WAS read is not unread.
  * @param input `access` is `readTeamAccess`'s answer; `undefined` (not asked) never reaches here
+ * @param input.access the teams' levels as read, or the reason the declaration could not be read
  */
 export function teamAccessReading({ access }: { access: TeamAccessFact; }): Reading {
   if ("unreadable" in access) return unknown(SIGNALS.TEAM_ACCESS, access.unreadable);

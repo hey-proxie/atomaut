@@ -518,8 +518,12 @@ function claimOnTrees(path: string, claim: typeof claimRefusal): { refused: fals
  * #2782: {@link removePath} with its line -- `removing` BEFORE the delete, `removed` or `failed` after -- naming every worktree
  * inside the path and what its owner file read. A line that cannot be written is a removal that does not happen. A fixture is
  * RENAMED to `DOOMED_PREFIX` first (see there), and `path` in the answer is where the tree stands now.
- * @param {string} path @param {string} tmpRoot
- * @param {{ remove: (path: string) => void | boolean, record: typeof recordRemoval, family: Family["family"] }} deps
+ * @param {string} path the path to remove
+ * @param tmpRoot the temp root the path must be under
+ * @param {{ remove: (path: string) => void | boolean, record: typeof recordRemoval, family: Family["family"] }} deps the removal, the log and the family this makes
+ * @param deps.remove the call that removes the tree, the default unless given
+ * @param deps.record the removal log's writer
+ * @param deps.family the path's family, as `Family` names it
  * @returns {{ failure: string | null, finished: boolean, path: string }}
  */
 function removeRecorded(path: string, tmpRoot: string, { remove, record, family }: { remove: (path: string) => void | boolean; record: typeof recordRemoval; family: Family["family"]; }): { failure: string | null; finished: boolean; path: string; } {

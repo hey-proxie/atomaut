@@ -31,6 +31,8 @@ export function deadlocksOf(shelvings: Shelving[], blockersOf: (row: number) => 
 
 /**
  * The shortest chain of waits from `from` to `to`, `from` first, or `null` when `from` does not wait on `to`. A visited set makes a cycle among the rows themselves end the walk.
+ * @param from the row the chain of waits starts from
+ * @param to the row the walk looks for among the blockers of the rows it walks
  * @param {(row: number) => number[]} blockersOf the OPEN rows a row waits on
  */
 function waitPath(from: number, to: number, blockersOf: (row: number) => number[]): number[] | null {

@@ -39,6 +39,7 @@ const REVIEWER_DOOR = "$HOME/reviewer/bin/pr-review-verdict";
  * (Extracted from `main`, which reached `complexity` 17 with the ternary inline -- the same seam the
  * dead man's switch took, and for the same reason: `main` is about delivering what the gate found.)
  *
+ * @param prs the queue's pull requests, judged for red checks or a green draft
  * @param [read] the required-checks read, a seam so a test can count the calls
  */
 export function requiredWhenNeeded(prs: any[], read: () => string[] | null = requiredCheckNames) {
@@ -90,7 +91,11 @@ export function mergeConflictOrders(conflicted: any[]): {
  * text, so the rebase advice and the `arm-pr.ts` warning cannot drift between the green-only order and the
  * total one (#2968).
  *
- * @param says `standing`: what the pull request IS besides conflicting
+ * @param pr the conflicting pull request
+ * @param says the words that differ between the two callers
+ * @param says.session the session the order is addressed to
+ * @param says.standing what the pull request IS besides conflicting
+ * @param says.ownership whose the rebase is
  */
 function conflictOrder(pr: any, { session, standing, ownership }: { session: string; standing: string; ownership: string; }) {
   const head8 = String(pr.headRefOid ?? "").slice(0, 8) || "no-head";
@@ -355,7 +360,9 @@ export function stallOrderOf(pr: any, required: string[] | null = null, nowMs: n
 /**
  * Who `task` belongs to, and on whose authority -- `ownerOfPr`'s rungs in words. The `ceo` rung says nobody could
  * be named, because an owner order that does not say so reads as the owner's own work and gets done by the wrong hands.
- * @param source one of `ownerOfPr`'s sources @param task "rebase" or "fix"
+ * @param pr the pull request whose owner these words name
+ * @param source one of `ownerOfPr`'s sources
+ * @param task "rebase" or "fix"
  */
 export function ownershipOf(pr: any, source: string, task: string) {
   if (source === "ceo") {
@@ -549,6 +556,8 @@ export function firstRefusalOf(verdicts: OrgSideVerdict[]): OrgSideVerdict | nul
  *
  * @param facts `null` when the queue read was refused -- no order, never a false all-clear
  * @param [scope] the repository these pull requests are in; the primary project's when omitted
+ * @param scope.key the repository's key, for the order's subject refs
+ * @param scope.repo the repository, for the hand-arm command
  */
 export function greenUnarmedOrders(facts: number[] | UnarmedFacts | null, scope: { key: string; repo: string; } = { key: "", repo: REPO }): {
     session: string; cause: string; subject: string; discriminator: string;
@@ -617,7 +626,12 @@ function unarmedCountText(unarmed: number, of: number | undefined, armed: number
  * IDEMPOTENT BY STATE: a pull request the project's job armed first reads armed here, and the pass writes nothing for it. Off, absent, or unreadable: no read and no write at all.
  *
  * @param openPrs the tick's open list (`gh pr list` objects)
- * @param scope the repository these pull requests are in
+ * @param seams the repository, the command and log seams, and the switch
+ * @param seams.scope the repository these pull requests are in
+ * @param seams.run the command seam, run in the project's shell
+ * @param seams.log the log seam, one line at a time
+ * @param seams.switchesPath the project's `decisions.json` the `outside.arm` switch is read from
+ * @param seams.on the `outside.arm` switch, when the caller states one
  */
 export function settleOutsideArm(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_SETTINGS), on }: {
   scope: string; run: (args: string[]) => string; log: (line: string) => void; switchesPath?: string; on?: boolean;
@@ -1004,6 +1018,7 @@ export function isDependencyBotPr(pr: any): boolean {
 /**
  * WHY NOBODY COULD BE NAMED, in the words of the `ceo` rung (#3093). A label that names an ENDED session is not "no session
  * label": saying so would send `ceo` looking for a label that is on the PR, and hide that the fix is to replace it.
+ * @param pr the pull request whose owner could not be named
  * @param unlabelled the clause for a PR that carries no label at all
  */
 function nobodyBasis(pr: any, unlabelled: string) {
@@ -1250,6 +1265,7 @@ function baseMovedSentence(startedAt: string | null, baseTip: { sha: string; dat
 
 /**
  * Why the NOT CONVINCED rework is this session's, in the clause `notConvincedOrder` splices in.
+ * @param pr the pull request whose rework is this session's
  * @param source one of `ownerOfPr`'s sources but `ceo`
  */
 function notConvincedBasis(pr: any, source: string) {

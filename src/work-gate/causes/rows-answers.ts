@@ -407,6 +407,7 @@ export function answerOrders(rows: any[]) {
 /**
  * The sentence that says the subject is no longer open, or "" when it is. A MERGED pull request is its own case (#2641):
  * `state` is `MERGED`, not `CLOSED`, and "a merge closed it" would be the wrong verb for one that was never closed.
+ * @param row the row or pull request whose state decides the note
  *  @param subject `"row"` or `"pull request"`
  */
 function closedNote(row: any, subject: string) {
@@ -466,6 +467,10 @@ export const answerGivenOrdersOrNone = (orders: ReturnType<typeof answerGivenOrd
  * `MAX_ROW_ORDERS_PER_TICK`, in the order the rows came. herdr is asked ONCE, before the read, because the rehearsal runs the read twice.
  *
  *
+ * @param openRows the tracker's open rows, as this tick read them
+ * @param run the `gh` seam the row timelines are read through
+ * @param nowMs the gate's clock, for the touched window (`ANSWER_GIVEN_WINDOW_MS`)
+ * @param agents herdr's live sessions, or `null` when herdr will not say
  *  @param [batch] the default is `runBatch` for `gh` itself and none for a `run` handed in
  */
 export function answerGivenOrders(openRows: any[], run: (args: string[]) => string = defaultRun, nowMs: number = Date.now(), agents: () => string[] | null = liveWorkspaceLabels, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
@@ -544,6 +549,7 @@ export const bareAnswerOrdersOrNone = (orders: ReturnType<typeof bareAnswerLabel
  *
  * @param rowsOwingAnswers `withAnswerLabel`'s output -- open rows and open pull requests together
  *
+ * @param run the `gh` runner the row's timeline is read through
  * @param [nowMs] the gate's clock, for the label's grace window (`ANSWER_LABEL_GRACE_MS`)
  */
 export function bareAnswerLabelOrders(rowsOwingAnswers: any[], run: (args: string[]) => string = defaultRun, nowMs: number = Date.now()) {

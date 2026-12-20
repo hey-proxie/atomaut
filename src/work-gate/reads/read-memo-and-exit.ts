@@ -104,7 +104,10 @@ export const ghCallName = (args: string[]) => args.slice(0, 2).join(" ");
  * (`code: "ETIMEDOUT"`), which is a refusal every reader already turns into `null` for ITS lane and nobody else's: nothing new is thrown. `SIGKILL`, because a
  * `gh` that has hung is not one that answers a polite request.
  *
+ * @param timeoutMs how long a call may run before it is cut
  * @param [how] `stdio: "pipe"` captures `gh`'s stderr on the error instead of inheriting it; `log` is where the cut is told
+ * @param how.stdio whether `gh`'s stderr is captured on the error instead of inherited
+ * @param how.log where the cut is told
  */
 export const ghWithin = (timeoutMs: number, { stdio, log = (line) => process.stderr.write(line) }: { stdio?: "pipe"; log?: (line: string) => void; } = {}) => {
   // The code host is asked when the first call is MADE, not when the runner is: `defaultRun` is built as this file loads, and a program that imports it asks no code host until it reads.
@@ -269,6 +272,7 @@ export const isAmbientRun = (run: object): boolean => ambientRuns.has(run);
 /**
  * #4128: THE RELEASE-BEHIND-MAIN FACTS, at most once an hour (see the comment in `GH_READS`). Through `defaultRun`, the identity the tick already reads as and never another config.
  * @param [where] the directory the hour's facts are kept in; the tick's own unless a caller (a live run) must not write the tick's
+ * @param where.stateDir the state directory the hour's facts are kept in
  * @returns `null` is a declaration that will not parse, a stated gap
  */
 export function releaseBehindNow({ stateDir = REVIEWER_STATE_DIR }: { stateDir?: string; } = {}): import("../../release-behind-main.ts").RepoFact[] | null {
@@ -413,6 +417,8 @@ function answerFromOpenRows(whole: string, { label, limit, fields }: OpenRowsLis
  * is `BATCH_OUTER_GRACE_MS` longer, so it reports the call it cut before it is killed; if it is killed anyway, `runBatch` throws and the caller runs its calls one by one.
  *
  *
+ * @param calls the `gh` calls, each with its args and repository, asked together
+ * @param env the environment the batch's worker runs in, the process's by default
  * @param [callMs] the bound on each call
  * @returns one answer per call, in order
  */

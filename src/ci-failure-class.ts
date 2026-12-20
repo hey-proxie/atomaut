@@ -186,8 +186,14 @@ const recent = (run: WorkflowRun, now: number): boolean => now - Date.parse(Stri
  * THE FACTS OF ONE RED PULL REQUEST, or `null` when they could not be read or there is nothing red at the head the order names (the head moved, or the red check is not an Actions job).
  * The first failing check that is not the roll-up `gate` is the one classified (the roll-up's log names no cause, #5151): a pull request with several red checks is told about the first,
  * and the order's own text still lists them all.
+ * @param pr the red pull request these facts are read of
+ * @param pr.repo its repository
+ * @param pr.number its number
+ * @param pr.head8 its head's first 8 characters
+ * @param gh the `gh` the log and run reads go through
  * @param now an injected clock, so "at the same time" is testable
  * @param flags {@link CI_CLASS}: the rate-limit read of the failing assertions (#1166); the default is today's read of the whole log
+ * @param flags.assertionsOnly whether only a named failing assertion's lines are read for the rate-limit text
  */
 export function readCiFailure({ repo, number, head8 }: RedPullRequest, gh: Gh, now: number = Date.now(), flags: { assertionsOnly: boolean } = CI_CLASS): CiFailure | null {
   const red = rows().redCheckOf({ repo, number, head8, run: gh });

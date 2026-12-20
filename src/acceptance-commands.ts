@@ -134,9 +134,16 @@ export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null | undefine
  * on the host and `report` the only thing that runs its text. A checkout that throws, a body that is not text and a head the checkout does not hold are
  * `not-run`, never `pass`.
  *
- * @param checkout the directory holding the merge of this head into the base, or a throw saying why not; given the head it must hold
- * @param prepare makes that directory runnable (its dependencies installed). A throw is `not-run`, NEVER `fail`: a checkout that could not be prepared
+ * @param pr the pull request whose acceptance family is run, or null or undefined when it was not read
+ * @param seams the run's seams: what decides eligibility, how the head lands on the host, and what runs on it
+ * @param seams.byDeclaredIdentity whether the pull request's author is an identity the host declares
+ * @param seams.baseRepo the repository the pull request's head must belong to
+ * @param seams.checkout the directory holding the merge of this head into the base, or a throw saying why not; given the head it must hold
+ * @param seams.prepare makes that directory runnable (its dependencies installed). A throw is `not-run`, NEVER `fail`: a checkout that could not be prepared
  *   says nothing about the pull request, and a fresh worktree has no `node_modules` (the first real run, a11ign#5555, failed `rstest not found` for that reason)
+ * @param seams.report runs the pull request body's acceptance report in that directory and gives its verdict
+ * @param seams.release frees the checkout directory after the run, whatever the verdict
+ * @param seams.rowLabels the labels of the rows the pull request closes, handed to the report input; absent, the input carries none
  */
 export function orgSideAcceptanceVerdict(pr: OrgSidePullRequest | null | undefined, { byDeclaredIdentity, baseRepo, checkout, prepare = () => {}, report = defaultOrgSideReport, release = () => {}, rowLabels }: {
   byDeclaredIdentity: (pr: OrgSidePullRequest) => boolean; baseRepo: string; checkout: (head: string, number: number) => string; prepare?: (cwd: string) => void;

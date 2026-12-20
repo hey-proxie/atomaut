@@ -303,7 +303,10 @@ export function announcement(report: Report): string {
 /**
  * A boot is unclean when journald says so OR a pstore record exists that no earlier boot recorded. Both, because the kernel can die before journald
  * writes anything (the 2026-10-11 journal ended mid-tick) and a clean-looking journal after a power cut is exactly the case pstore catches.
- * @param pstoreIds entries of `/var/lib/systemd/pstore`; `seen` the ones a previous run already handled
+ * @param pstoreIds what the boot detection judges: the pstore records, the ones already handled, and the journal's word about the previous boot
+ * @param pstoreIds.pstoreIds the entries of `/var/lib/systemd/pstore`
+ * @param pstoreIds.seen `seen` -- the pstore records a previous run already handled
+ * @param pstoreIds.journalText `journalText` -- the journal's text, searched for the unclean-shutdown mark
  */
 export function detectUncleanBoot({ pstoreIds, seen, journalText }: { pstoreIds: string[]; seen: ReadonlySet<string>; journalText: string }): Detection {
   const newPstore = pstoreIds.filter((id) => !seen.has(id)).sort();

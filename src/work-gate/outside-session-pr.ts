@@ -81,9 +81,10 @@ export type SessionPrOutside = { number: number; author: string; session: string
 /**
  * agent-org#1667, the signal's reader: the pull requests `classedOutsideSessionPrs` names, READ ONLY WHILE THE FLAG IS ON. `null` when it is OFF or
  * the pull requests are unread, so the canary keeps its clocks and trips nothing (as `conflictingIdleNow` does), and the named reading is unknown.
- * @param on the flag's reading
- * @param prs the pull requests the gate reads, or `null` when they are unread
- * @param declared the identities the host declares
+ * @param facts the flag's reading, the gate's pull requests and the declared identities
+ * @param facts.on the flag's reading
+ * @param facts.prs the pull requests the gate reads, or `null` when they are unread
+ * @param facts.declared the identities the host declares
  */
 export function sessionPrOutsideNow({ on, prs, declared }: { on: boolean; prs: any[] | null; declared: DeclaredIdentities; }): SessionPrOutside[] | null {
   if (!on || prs === null) return null;

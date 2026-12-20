@@ -51,8 +51,10 @@ export type Overlap = { ahead: Compared, shared: string[] };
 export type Compared = { pr: any, files: Set<string> };
 
 /**
+ * @param prs the pull requests whose changed files are compared for overlap
  * @param [say] the diagnostic for a pull request left out; the gate's stderr by default
- * @param [recheck] `RECHECK_FLAG` is on: the sequencing is read against the pull requests' CURRENT state (#1165), see `ordersWithin`
+ * @param options the recheck choice, handed to `ordersWithin`
+ * @param options.recheck `RECHECK_FLAG` is on: the sequencing is read against the pull requests' CURRENT state (#1165), see `ordersWithin`
  */
 export function sharedFileOrders(prs: any[], say: (line: string) => void = (line) => process.stderr.write(line), { recheck = false }: { recheck?: boolean } = {}): {
     session: string; fallback?: string; fallbackOnlyIfAbsent?: boolean; fallbackPrompt?: string; cause: string; subject: string;
@@ -126,7 +128,12 @@ function sequencedBehind(pr: any, ahead: any) {
   return waits.some((w) => w.state === "merged" && w.number === Number(ahead.number) && (w.repo ?? null) === (ahead.repo ?? null));
 }
 
-/** @param recheck #1165: a DIRTY pull request is told to rebase NOW, not to hold, and an approved one ahead of it is named as such */
+/**
+ * @param pr the pull request the order is for
+ * @param overlaps the overlaps with the pull requests ahead, each with the ahead one and the files they share
+ * @param options the sequencing's options
+ * @param options.recheck #1165: a DIRTY pull request is told to rebase NOW, not to hold, and an approved one ahead of it is named as such
+ */
 function orderFor(pr: any, overlaps: Overlap[], { recheck }: { recheck: boolean }) {
   const { session: labelled, source } = ownerOfPr(pr);
   const unowned = source === "ceo";
@@ -184,7 +191,11 @@ function fallbackOf(session: string, what: string, then: string) {
       fallbackPrompt: `${what}Its owner, \`${session}\`, NO LONGER EXISTS (no workspace carries that label), so this order reached you: put the label of a session that can act on it, then ${then}` };
 }
 
-/** @param overlap what the key is made of: the pull request ahead and the files, so a file the later one adds is a new order */
+/**
+ * @param overlap what the key is made of: the pull request ahead and the files, so a file the later one adds is a new order
+ * @param overlap.ahead the pull request ahead in the sequence
+ * @param overlap.shared the files the two pull requests share
+ */
 const keyPart = ({ ahead, shared }: Overlap) => `${ahead.pr.number}:${shared.join(",")}`;
 
 /** #1165: an ahead pull request that is ahead BECAUSE it is approved and green says so; the number is not the reason then. */

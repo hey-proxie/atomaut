@@ -320,7 +320,8 @@ export function reviewableHead(pr: any, required: string[] | null = null): strin
  * It must stop blocking a REVIEW, which is the defect #2709 was filed for: PR #2649 carried a release
  * condition needing a verdict, and the hold's own red checks made `reviewableHead` return `null` before
  * anyone was ever asked for one.
- *  @param onHead every check on the head, narrowed by `newestPerName`
+ * @param pr the pull request whose red is judged
+ * @param onHead every check on the head, narrowed by `newestPerName`
  */
 function redOnlyFromAnyHold(pr: any, onHead: any[]) {
   if (holdersOf(labelsOf(pr)).length === 0) return false;

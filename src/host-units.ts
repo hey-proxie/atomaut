@@ -806,7 +806,8 @@ export function missingUnitPrograms(deps: ShippedDeps & {
 }
 
 /**
- * @param {string} unit @param {string | null} text the INSTALLED unit's text, or `null` if unreadable
+ * @param {string} unit
+ * @param text the INSTALLED unit's text, or `null` if unreadable
  * `installedCopy` HAS NO DEFAULT, deliberately. The sentence this function's findings print depends on
  * it, and a default would let a future caller re-acquire the exact false claim review caught in #2184 --
  * "matches the repository" said by a reader that never compared -- silently and by omission.

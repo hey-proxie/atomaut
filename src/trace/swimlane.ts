@@ -96,7 +96,10 @@ const repeatRow = (repeat: Repeat) => `<li><span class="red">${esc(repeat.kind)}
 
 /**
  * The swimlane of one row, as one self-contained HTML page.
- * @param input `events` as `eventsForRow` returns them; `now` is the reading's time, which an open run extends to
+ * @param input the page's material: the row's events, the reading's time and the page's title
+ * @param input.events `events` as `eventsForRow` returns them
+ * @param input.now `now` is the reading's time, which an open run extends to
+ * @param input.title the page's title
  */
 export function swimlane({ events, now, title }: { events: TraceEvent[]; now: number; title: string; }): string {
   const wf = waterfall({ events, now });

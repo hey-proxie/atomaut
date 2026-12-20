@@ -84,7 +84,9 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  * must say who it is and who asked. `sender` is `null` (the default) for a caller that is not a known
  * session -- a systemd unit such as the nightly firing is named as unidentified, never guessed.
  *
- * @param {(args: string[]) => string} run @param {string} label @param {string} text
+ * @param run how herdr is called
+ * @param label the seat the text goes to
+ * @param text what is submitted to the seat
  * @param {{sender?: string | null, sleep?: (ms: number) => void, contextRoot?: string, sessions?: string | URL,
  *   clock?: import("./wake.ts").OrderClock}} [options] `clock` is the seat's last-order record and the time (#3440); `sleep` is
  *   the clear's settle ({@link prepareContext}): real by default, injected only by a test that is not about
@@ -350,7 +352,9 @@ function typePrompt({ run, session, label }: { run: (args: string[]) => string; 
 /**
  * {@link clearThenPrompt} AND WHAT IT DID TO THE WINDOW (#3440), for a caller that SAYS what happened to its own sender: `action` is a
  * {@link CONTEXT_ACTION} value, `report` is `clearThenPrompt`'s return. Same arguments.
- * @param {(args: string[]) => string} run @param {string} label @param {string} text
+ * @param run how herdr is called
+ * @param label the seat the text goes to
+ * @param text what is submitted to the seat
  * @param {Parameters<typeof clearThenPrompt>[3]} [options] its `session` is the herdr session the seat lives in, `org` by default
  * @returns {{action: string, report: string | null}}
  */
@@ -373,7 +377,9 @@ export function promptWithContext(run: (args: string[]) => string, label: string
  * A SESSION NOT CLEARED FIRST is a per-row instance mid-row (#2483), whose window already holds the first-contact preamble, so
  * `followUp` gives it the one-line header instead (#2538); a standing seat, cleared, gets the whole of it.
  *
- * @param {string} label @param {string} text @param {string | null} sender
+ * @param label the seat the text is delivered to
+ * @param text the one-line header or the standing seat's whole text
+ * @param sender the session that asked, `null` for one that is not a known session
  * @param {{followUp?: boolean, context?: string}} [how] `context` is what {@link prepareContext} did to the window (#3440)
  */
 export function deliveredText(label: string, text: string, sender: string | null, { followUp = false, context }: { followUp?: boolean; context?: string; } = {}) {
