@@ -499,6 +499,15 @@ export function runActions(entry: ViewEntry, publish?: ViewPublish, entries: rea
   if (entry.phase === "queued") return startAnywayOffered(entry, entries) ? ["start-anyway", "remove"] : ["remove"];
   // A talk session offers Talk while it holds its pane: the press finds that pane again rather than opening another (A11-171).
   if (entry.phase !== "finished") return isTalking(entry) ? ["talk", "stop"] : ["stop"];
+  return finishedActions(entry, publish);
+}
+
+/**
+ * The actions a finished run offers: dismiss unless the publish run is posting it, edit when it has one, respond and talk as its status and outcome
+ * allow -- a parked run closes first and a draft awaiting review approves first, and retry stays while the run has something to say (A11-154, A11-171).
+ * `entry` is the finished run and `publish` what the publish run is posting.
+ */
+function finishedActions(entry: ViewEntry, publish: ViewPublish | undefined): RunAction[] {
   const dismiss: RunAction[] = isBeingPublished(entry, publish) ? [] : ["dismiss"];
   const edit: RunAction[] = hasEdit(entry) ? ["apply-edit", "discard-edit"] : [];
   const status = workStatus(entry);
