@@ -40,6 +40,8 @@ export const READS_FOR_MS = 90_000;
 /** A route whose p99 is this or more fails the run: the ticket's bound on a read. */
 export const READ_LIMIT_MS = 200;
 const START_WAIT_MS = 60_000;
+/** How much of an instance's output a start failure keeps: the last of it. */
+const OUTPUT_TAIL_BYTES = 16 * 1024;
 /** A read that takes this long is given up on, and counts as this long with no answer. */
 const READ_TIMEOUT_MS = 15_000;
 /** The pull request this script reads through the board's code host (A11-477): the throwaway host's `gh` refuses it, and the refusal is timed like any answer. */
@@ -117,7 +119,7 @@ export type Throwaway = Readonly<{ port: number; key: string; dir: string; env: 
   stop: () => Promise<void> }>;
 
 /**
- * Starts this checkout's `ticket:serve` from a throwaway host in `dir`, and resolves once it answers. Throws with its stderr when it exits first. `gated` makes every `gh` call
+ * Starts this checkout's `ticket:serve` from a throwaway host in `dir`, and resolves once it answers. Throws when it exits first (by code or by signal) or does not answer within 60 s, saying which, with the last of its stdout and stderr. `gated` makes every `gh` call
  * wait until `releaseGh()`, so the sweeps' calls stay held for as long as the caller likes and no clock is involved; stopping the instance opens the gate too. `holdsBoardThread` loads the preload
  * that can hold the board thread with a synchronous call on demand (`holdBoardThread()`, `loop-load-hold.ts`): the board thread makes no such call of its own any more, so a test of what the request thread does while it is held makes it.
  */
@@ -216,13 +218,21 @@ export function percentile(values: readonly number[], percent: number): number {
 }
 
 /** One timed read: how long it took in ms, and its status (0 when no answer came). */
-export async function timedRead(port: number, path: string): Promise<Readonly<{ ms: number; status: number; body: string }>> {
+export async function timedRead(port: number, path: string): Promise<Readonly<{ ms: number; status: number; body: string; error?: string }>> {
   const started = performance.now();
   try {
     return await answeredRead(`http://127.0.0.1:${port}${path}`, started);
-  } catch {
-    return { ms: performance.now() - started, status: 0, body: "" };
+  } catch (err) {
+    return { ms: performance.now() - started, status: 0, body: "", error: describeReadError(err) };
   }
+}
+
+/** What a failed read was, for `err`: the error's name, and its `code` where fetch nests it in `cause` (`ECONNREFUSED`, or `TimeoutError` for the read's limit). PURE. */
+export function describeReadError(err: unknown): string {
+  const name = err instanceof Error ? err.name : "Error";
+  const cause: unknown = err instanceof Error ? err.cause : undefined;
+  const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : "";
+  return code === "" ? name : `${name} ${code}`;
 }
 
 async function answeredRead(url: string, started: number): Promise<Readonly<{ ms: number; status: number; body: string }>> {
@@ -249,29 +259,68 @@ export async function startThrowawayInstance(dir: string, { gated = false, holds
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
   const holdBoardThread = () => { writeFileSync(join(dir, "board-thread.start"), ""); };
   // A group of its own (A11-449): what the instance starts (its `ticket:serve`, the stand-ins it calls and what they start) is in it, and `stop` waits for all of it, not for `bin.ts` alone.
-  const instance: ChildProcess = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:serve"], { env, stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const instance: ChildProcess = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:serve"], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
   const unfollow = followCaller(instance);
-  let stderr = "";
-  instance.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+  const output = new OutputTail();
+  instance.stdout?.on("data", (chunk: Buffer) => { output.append("stdout", chunk.toString()); });
+  instance.stderr?.on("data", (chunk: Buffer) => { output.append("stderr", chunk.toString()); });
   const stop = async (): Promise<void> => {
     releaseGh();
     unfollow();
     if (!(await stopGroup(instance, STOP_GRACE_MS))) process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
   };
-  await awaitAnswerOrExit({ port, instance, stop });
-  if (instance.exitCode !== null) {
-    await stop();
-    throw new Error(`the instance exited ${instance.exitCode}: ${stderr.trim()}`);
-  }
+  await awaitAnswerOrExit({ port, uiPort, instance, output, stop });
   return { port, key: BOARD_KEY, dir, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, stop };
 }
 
-async function awaitAnswerOrExit({ port, instance, stop }: Readonly<{ port: number; instance: ChildProcess; stop: () => Promise<void> }>): Promise<void> {
-  try {
-    await waitFor("the instance answering", async () => (await timedRead(port, "/api/queue")).status === 200 || instance.exitCode !== null);
-  } catch (err) {
-    await stop();
-    throw err;
+export type StartWait = Readonly<{ port: number; uiPort: number; instance: ChildProcess; output: OutputTail; stop: () => Promise<void> }>;
+
+/** Waits for the instance of `start` to answer on its `port`, or to end first by code or by signal; on either failure calls its `stop` and throws what `startFailure` says, with the `output` it kept. */
+export async function awaitAnswerOrExit(start: StartWait): Promise<void> {
+  const failure = await startFailureOf(start);
+  if (failure === null) return;
+  await start.stop();
+  throw new Error(failure);
+}
+
+/** What went wrong with the start of `port`'s `instance`, said with its `uiPort` and `output`: null when it answered and still runs. */
+async function startFailureOf({ port, uiPort, instance, output }: Omit<StartWait, "stop">): Promise<string | null> {
+  let lastRead = "no read was made";
+  const answeredOrEnded = async (): Promise<boolean> => {
+    const read = await timedRead(port, "/api/queue");
+    lastRead = read.status === 0 ? (read.error ?? "no answer") : String(read.status);
+    return read.status === 200 || exitOf(instance) !== null;
+  };
+  const timedOut = await waitFor("the instance answering", answeredOrEnded).then(() => false, () => true);
+  const exit = exitOf(instance);
+  if (exit === null && !timedOut) return null;
+  return startFailure({ waitedMs: START_WAIT_MS, lastRead, exit, port, uiPort, output: output.text() });
+}
+
+/** How the `child` ended, by code or by signal: null while it runs. PURE. */
+export function exitOf(child: Pick<ChildProcess, "exitCode" | "signalCode">): string | null {
+  if (child.exitCode !== null) return `exited ${child.exitCode}`;
+  return child.signalCode === null ? null : `was killed by ${child.signalCode}`;
+}
+
+export type StartFailureFacts = Readonly<{ waitedMs: number; lastRead: string; exit: string | null; port: number; uiPort: number; output: string }>;
+
+/** The message of an instance that did not start: when it ended, `exit` and its `output`; else what its `lastRead` of `/api/queue` saw after `waitedMs`, its `port` and `uiPort`, and its `output`. PURE. */
+export function startFailure({ waitedMs, lastRead, exit, port, uiPort, output }: StartFailureFacts): string {
+  if (exit !== null) return `the instance ${exit}: ${output}`;
+  return `the instance did not answer /api/queue within ${waitedMs / 1000} s (its last read: ${lastRead}; ports ${port}/${uiPort}; still running: yes): ${output}`;
+}
+
+/** The last `OUTPUT_TAIL_BYTES` of an instance's stdout and stderr, each chunk's lines labelled by their stream, so a chatty instance cannot grow it without limit. */
+export class OutputTail {
+  private kept = "";
+
+  append(stream: "stdout" | "stderr", chunk: string): void {
+    this.kept = (this.kept + chunk.replace(/^(?=.)/gm, `[${stream}] `)).slice(-OUTPUT_TAIL_BYTES);
+  }
+
+  text(): string {
+    return this.kept.trim();
   }
 }
 
