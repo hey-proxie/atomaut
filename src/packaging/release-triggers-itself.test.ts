@@ -93,21 +93,26 @@ function permissionProblems(workflow: Workflow): string[] {
   const blocks: Array<[string, Job["permissions"], Job | undefined]> = [["workflow", workflow.permissions, undefined], ...Object.entries(workflow.jobs).map(([n, j]): [string, Job["permissions"], Job] => [n, j.permissions, j])];
   const problems: string[] = [];
   const written = new Set<string>();
-  for (const [where, perms, job] of blocks) {
-    if (typeof perms === "string") problems.push(`${where}: permissions is the shorthand "${perms}"`);
-    for (const [key, level] of Object.entries(typeof perms === "object" ? perms : {})) {
-      if (key === "id-token") problems.push(...idTokenProblems(where, level, job));
-      else if (key === "attestations") problems.push(...idTokenProblems(where, level, job).map((problem) => problem.replace("id-token", "attestations")));
-      else if (level === "write" && !WRITABLE.includes(key)) problems.push(`${where}: ${key}: write is broader than contents`);
-      else if (level !== "write" && ![...READABLE, ...WRITABLE].includes(key)) problems.push(`${where}: ${key}: ${level} is not one of ${[...READABLE, ...WRITABLE]}`);
-      if (level === "write" && key !== "id-token" && key !== "attestations") written.add(key);
-    }
-  }
+  for (const [where, perms, job] of blocks) problems.push(...blockPermissionProblems({ where, perms, job, written }));
   const call = callJob(workflow);
   if (typeof call?.permissions !== "object" || call.permissions["id-token"] !== "write") problems.push("the call does not hold id-token: write, so the called workflow's publish job fails the whole call at load");
   if (typeof call?.permissions !== "object" || call.permissions.attestations !== "write") problems.push("the call does not hold attestations: write, so the called SBOM job fails the whole call at load (startup_failure)");
   for (const needed of WRITABLE) if (!written.has(needed)) problems.push(`no job holds ${needed}: write`);
   if (JSON.stringify(workflow.permissions) !== '{"contents":"read"}') problems.push(`workflow permissions are ${JSON.stringify(workflow.permissions)}, not contents: read alone`);
+  return problems;
+}
+
+/** The permission problems of one block's `perms` at `where`, on the job `job` the block belongs to, adding every key it writes to the `written` set. */
+function blockPermissionProblems({ where, perms, job, written }: Readonly<{ where: string; perms: Job["permissions"]; job: Job | undefined; written: Set<string> }>): string[] {
+  const problems: string[] = [];
+  if (typeof perms === "string") problems.push(`${where}: permissions is the shorthand "${perms}"`);
+  for (const [key, level] of Object.entries(typeof perms === "object" ? perms : {})) {
+    if (key === "id-token") problems.push(...idTokenProblems(where, level, job));
+    else if (key === "attestations") problems.push(...idTokenProblems(where, level, job).map((problem) => problem.replace("id-token", "attestations")));
+    else if (level === "write" && !WRITABLE.includes(key)) problems.push(`${where}: ${key}: write is broader than contents`);
+    else if (level !== "write" && ![...READABLE, ...WRITABLE].includes(key)) problems.push(`${where}: ${key}: ${level} is not one of ${[...READABLE, ...WRITABLE]}`);
+    if (level === "write" && key !== "id-token" && key !== "attestations") written.add(key);
+  }
   return problems;
 }
 
@@ -163,17 +168,25 @@ function uiJobProblems(workflow: Workflow): string[] {
   const build = workflow.jobs["ui-build"];
   const attach = workflow.jobs["ui-attach"];
   if (build === undefined || attach === undefined) return ["the workflow has no ui-build or no ui-attach job"];
+  return [...uiBuildProblems(build), ...uiAttachProblems(attach)];
+}
+
+/** The problems of the `build` job: it needs the call, runs only when the release succeeded, and holds contents: read alone. */
+function uiBuildProblems(build: Job): string[] {
   const problems: string[] = [];
   if (build.needs !== "release") problems.push(`ui-build needs ${JSON.stringify(build.needs)}, not the call (release)`);
   if (build.if !== "needs.release.result == 'success'") problems.push(`ui-build runs on ${JSON.stringify(build.if)}, not only when the release succeeded`);
   if (JSON.stringify(build.permissions) !== '{"contents":"read"}') problems.push(`ui-build holds ${JSON.stringify(build.permissions)}, not contents: read alone: it runs the repository's code`);
+  return problems;
+}
+
+/** The problems of the `attach` job: it needs ui-build, runs only when a tag was found, holds contents: write alone, checks nothing out and runs none of the code. */
+function uiAttachProblems(attach: Job): string[] {
+  const problems: string[] = [];
   if (attach.needs !== "ui-build") problems.push(`ui-attach needs ${JSON.stringify(attach.needs)}, not ui-build`);
   if (attach.if !== "needs.ui-build.outputs.tag != ''") problems.push(`ui-attach runs on ${JSON.stringify(attach.if)}, not only when a tag was found`);
   if (JSON.stringify(attach.permissions) !== '{"contents":"write"}') problems.push(`ui-attach holds ${JSON.stringify(attach.permissions)}, not contents: write alone`);
-  for (const step of attach.steps ?? []) {
-    if (step.uses?.startsWith("actions/checkout@")) problems.push("ui-attach checks the repository out, and it holds the write token");
-    if (/\b(?:pnpm|npm|node|npx)\b/.test(step.run ?? "")) problems.push(`ui-attach runs the repository's or a package's code: ${step.run}`);
-  }
+  for (const step of attach.steps ?? []) { if (step.uses?.startsWith("actions/checkout@")) problems.push("ui-attach checks the repository out, and it holds the write token"); if (/\b(?:pnpm|npm|node|npx)\b/.test(step.run ?? "")) problems.push(`ui-attach runs the repository's or a package's code: ${step.run}`); }
   const uploads = (attach.steps ?? []).flatMap((step) => (step.run ?? "").split("\n").filter((line) => line.includes("gh release upload")).map((line) => line.trim()));
   if (JSON.stringify(uploads) !== JSON.stringify([UPLOAD_TARBALL, UPLOAD_CHECKSUM])) problems.push(`ui-attach uploads ${JSON.stringify(uploads)}, not the tarball and then the checksum`);
   return problems;
