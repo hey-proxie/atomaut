@@ -595,10 +595,14 @@ function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets: Record<stri
   /** Each pre-trust of a run's folders (A11-468), with how many herdr calls had been made when it came: the real `~/.claude.json` is never written. */
   const trusted: { dirs: string[]; at: number }[] = [];
   const recordTrust = (dirs: readonly string[]) => { trusted.push({ dirs: [...dirs], at: fakeHerdr.calls.length }); };
-  const deps = { trustDirs: trustDirs ?? recordTrust, settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {},
-    pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(), ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
-    // The publisher plugin, as the fake: what the host file names as its connectors, model and effort (A11-161).
-    ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }), ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...(git ? { git } : {}) };
+  // The publisher plugin, as the fake: what the host file names as its connectors, model and effort (A11-161).
+  const extras = () => ({
+    pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(),
+    ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
+    ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }),
+    ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...(git ? { git } : {}),
+  });
+  const deps = { trustDirs: trustDirs ?? recordTrust, settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, ...extras() };
   const pool = createSettledPool(store, deps);
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
   /** A pool started over the same queue and state directory, as the board's pool is after a restart. */
