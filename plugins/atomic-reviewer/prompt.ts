@@ -242,7 +242,18 @@ export const standingBlockCommit = (reviews: readonly Review[], isReviewerAuthor
  * the post-merge rule, and how the verdict posts. The verdict door refuses a second review at an equal patch except an approval that names the standing block on a line after the verdict line (agent-org#514), by the commit the block is at (`standingAt`, which is not the head's after a rebase that keeps the patch, HEY-146), so a `not convinced` verdict is the expected end and not a failure; the door keeps the refused verdict file, and the board records it (A11-290).
  */
 export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff }: { number: number; head: string; standingAt?: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff }): string {
-  const shortHead = head.slice(0, 8);
+  const { since, check, standing } = answeredSince({ number, head, standingAt, body, decided, planChanged, replies });
+  return [
+    `This is a re-review of #${number} (${pr}) at \`${head.slice(0, 8)}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; ${since}. Review the whole diff again${check}, and that the rest of the diff still meets the contract below.`,
+    ...diffWordsOf(diff), ...changedWords({ body, decided, planChanged, replies }),
+    ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
+    afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, step, closing }) }, unrequiredRed),
+    IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE,
+    askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
+  ].join("\n\n");
+}
+
+function answeredSince({ number, head, standingAt, body, decided, planChanged, replies }: Readonly<{ number: number; head: string; standingAt?: string; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; replies: readonly ReviewerReply[] }>): { since: string; check: string; standing: string } {
   // The verdict door finds the standing review by this spelling, with the backtick before the commit (`names_review` in pr-review-verdict.sh): without it the approval is refused.
   const standing = `Review of #${number} at \`${(standingAt ?? head).slice(0, 8)}\``;
   const edited = body !== undefined && body.length > 0;
@@ -253,18 +264,18 @@ export function rereviewWords({ number, head, standingAt, pr, roleFile, replies,
   const [since, check] = answers.length === 0
     ? ["nothing new has been written since that review, and a person asked for the head to be read again. Read the ticket's Decisions below as they stand now", ": check whether your finding still holds"]
     : [`since that review ${answers.join(" and ")}, and the head is yours to read once more with the answer`, ", not only the answer: check that the answer settles your finding"];
+  return { since, check, standing };
+}
+
+function changedWords({ body, decided, planChanged, replies }: Readonly<{ body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; replies: readonly ReviewerReply[] }>): string[] {
   return [
-    `This is a re-review of #${number} (${pr}) at \`${shortHead}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; ${since}. `
-    + `Review the whole diff again${check}, and that the rest of the diff still meets the contract below.`,
-    ...diffWordsOf(diff),
-    ...(edited ? [`The description's lines that changed since your last review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(body)}`] : []),
-    ...(decisionsChanged ? [`The ticket's Decisions changed since your review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(decided)}`] : []),
-    ...(planAmended ? [`The plan's decisions changed since your review, by the planner's amendment ("-" is a line it no longer has, "+" a line it now has). You are bound by the amended decision, as by any decision of the plan:\n\n${bodyLines(planChanged)}`] : []),
+    ...(body !== undefined && body.length > 0 ? [`The description's lines that changed since your last review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(body)}`] : []),
+    ...(decided !== undefined && decided.length > 0 ? [`The ticket's Decisions changed since your review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(decided)}`] : []),
+    ...(planChanged !== undefined && planChanged.length > 0 ? [`The plan's decisions changed since your review, by the planner's amendment ("-" is a line it no longer has, "+" a line it now has). You are bound by the amended decision, as by any decision of the plan:\n\n${bodyLines(planChanged)}`] : []),
     ...(replies.length > 0 ? [`The replies posted since that review:\n\n${replies.map(replyLine).join("\n")}`] : []),
-    ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
-    afterGateWords({ doneWhen, ...(decisions === undefined ? {} : { decisions }), ...(planDecisions === undefined ? {} : { planDecisions }), ...(escalation === undefined ? {} : { escalation }), ...(step === undefined ? {} : { step }), ...(closing === undefined ? {} : { closing }) }, unrequiredRed),
-    IMPOSSIBLE_BEFORE_MERGE_RULE,
-    POST_MERGE_RULE,
-    askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
-  ].join("\n\n");
+  ];
+}
+
+function gateSpares({ decisions, planDecisions, escalation, step, closing }: Readonly<{ decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing }>): Partial<Pick<ReviewBrief, "decisions" | "planDecisions" | "escalation" | "step" | "closing">> {
+  return { ...(decisions === undefined ? {} : { decisions }), ...(planDecisions === undefined ? {} : { planDecisions }), ...(escalation === undefined ? {} : { escalation }), ...(step === undefined ? {} : { step }), ...(closing === undefined ? {} : { closing }) };
 }
