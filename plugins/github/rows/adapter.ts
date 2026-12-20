@@ -325,11 +325,14 @@ function eventsOfItem(item: any, { labels, tables }: Vocab): ItemEvent[] {
   const at = String(item.createdAt);
   if (item.__typename === "IssueComment") return DECIDED_BY.test(String(item.body ?? "")) ? [{ at, actor: item.author?.login ?? null, kind: "decision-posted" }] : [];
   const label = String(item.label?.name ?? "");
-  const added = item.__typename === "LabeledEvent";
-  if (tables.stateOfLabel.has(label)) return [{ at, actor: item.actor?.login ?? null, kind: "state-changed", detail: `${tables.stateOfLabel.get(label)}${added ? "" : " removed"}` }];
+  if (tables.stateOfLabel.has(label)) return [{ at, actor: item.actor?.login ?? null, kind: "state-changed", detail: `${tables.stateOfLabel.get(label)}${item.__typename === "LabeledEvent" ? "" : " removed"}` }];
+  return flagEventsOf({ item, at, label, labels });
+}
+
+function flagEventsOf({ item, at, label, labels }: { item: any; at: string; label: string; labels: RowsHelpers["labels"] }): ItemEvent[] {
   if (label !== CHAIRMAN_PRIORITY_LABEL && flagOfLabel(label, labels) === null) return [];
   const flag = label === CHAIRMAN_PRIORITY_LABEL ? "chairman-priority" : flagOfLabel(label, labels);
-  return [{ at, actor: item.actor?.login ?? null, kind: added ? "flag-added" : "flag-removed", detail: String(flag) }];
+  return [{ at, actor: item.actor?.login ?? null, kind: item.__typename === "LabeledEvent" ? "flag-added" : "flag-removed", detail: String(flag) }];
 }
 
 /** A label as the flag it carries, or `null` for a label that is not one. `chairman-priority` is decided by the caller from WHO added it. */
