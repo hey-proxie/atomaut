@@ -99,15 +99,22 @@ function pickMany<V extends string>(question: PickQuestion<V>, streams: Streams)
 
 function actionOf(str: string | undefined, key: Key | undefined): KeyAction {
   if (key?.ctrl && key.name === "c") return "cancel";
-  switch (key?.name) {
+  return navKeyOf(key?.name) ?? typedOf(str, key);
+}
+
+function navKeyOf(name: string | undefined): KeyAction | undefined {
+  switch (name) {
     case "escape": return "cancel";
     case "return": case "enter": return "submit";
     case "up": return "up";
     case "down": return "down";
     case "space": case "tab": return "toggle";
     case "backspace": return "erase";
-    default: break;
+    default: return undefined;
   }
+}
+
+function typedOf(str: string | undefined, key: Key | undefined): KeyAction {
   const printable = str !== undefined && str.length === 1 && str >= " " && str !== "\x7f" && !key?.ctrl && !key?.meta;
   return printable ? { typed: str } : null;
 }
