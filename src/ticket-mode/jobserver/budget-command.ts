@@ -6,7 +6,8 @@
  * `atomaut budget [--json]`, `budget acquire`, `budget release <lease>` and `budget run --name=<what> -- <command>`: the client of the jobserver's socket, for runs and for a person's shell.
  *
  * `run` PUTS A RUN'S COMMAND IN A SCOPE OF ITS OWN where `systemd-run` works, inside the slice the caller is in, so the board counts what it takes and learns it under the command's name. No memory property is set. A
- * `run` inside a `run` takes nothing more: it has its parent's share, and waiting for another could wait for the parent itself.
+ * `run` inside a `run` is REFUSED at once (HEY-223): each level is a live process waiting on its child, so a child that re-launches itself under `run` grew a chain without bound (537 levels, 1,078 processes, the host
+ * unreachable). The child is told it is inside a run by `ATOMAUT_BUDGET_RUN=<pid>:<name>`.
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -23,6 +24,8 @@ import type { Ask } from "./desk.ts";
 /** What a command run under a share is told of it. */
 export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
 export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
+/** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
+export const RUN_ENV = "ATOMAUT_BUDGET_RUN";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
@@ -111,8 +114,19 @@ async function release(deps: CommandDeps, { words }: BudgetRequest): Promise<num
 async function run(deps: CommandDeps, request: BudgetRequest): Promise<number> {
   const { name, command } = request;
   if (name === undefined || name === "" || command.length === 0) return usage(deps, "run needs --name=<what> and a command after --");
-  if (deps.env[JOBS_ENV] !== undefined) return deps.run(command, deps.env);
+  const outer = outerRun(deps.env);
+  if (outer !== null) return nested(deps, outer);
   return runShared(deps, { ask: askOf(deps, request, name), command, scope: await scopeFor(deps) });
+}
+
+/** How the `budget run` that `env` is inside is named (` <name> (pid <N>)`), or null when it is inside none. A parent of an earlier release set only `JOBS_ENV`. PURE. */
+function outerRun(env: NodeJS.ProcessEnv): string | null {
+  const marker = env[RUN_ENV];
+  if (marker !== undefined) {
+    const colon = marker.indexOf(":");
+    return colon < 0 ? ` (${RUN_ENV}=${marker})` : ` ${marker.slice(colon + 1)} (pid ${marker.slice(0, colon)})`;
+  }
+  return env[JOBS_ENV] === undefined ? null : ` (${JOBS_ENV} is set)`;
 }
 
 /**
@@ -139,10 +153,10 @@ async function runShared(deps: CommandDeps, shared: Shared): Promise<number> {
   return underShare(deps, share, shared);
 }
 
-/** Run the `command` over `deps`, in its `scope`, with what `share` holds, and close the share however it ends. */
-async function underShare(deps: CommandDeps, share: Share, { command, scope }: Shared): Promise<number> {
+/** Run the `command` over `deps`, in its `scope`, with what `share` holds and the marker of the run `ask` names, and close the share however it ends. */
+async function underShare(deps: CommandDeps, share: Share, { ask, command, scope }: Shared): Promise<number> {
   try {
-    const env = { ...deps.env, [JOBS_ENV]: String(share.jobs), [MEMORY_ENV]: String(share.memoryBytes) };
+    const env = { ...deps.env, [JOBS_ENV]: String(share.jobs), [MEMORY_ENV]: String(share.memoryBytes), [RUN_ENV]: `${deps.pid}:${ask.name}` };
     return await deps.run(scope === null ? command : scoped(scope, command), env);
   } finally {
     share.close();
@@ -162,6 +176,12 @@ function usage(deps: CommandDeps, why: string): number {
 /** Say `why` nothing was done on the stderr of `deps`. */
 function refused(deps: CommandDeps, why: string): number {
   deps.err(`budget: ${why}`);
+  return REFUSED_EXIT;
+}
+
+/** Say on the stderr of `deps` that the `run` is inside the run `outer` names, and may not start. */
+function nested(deps: CommandDeps, outer: string): number {
+  deps.err(`budget run: already inside budget run${outer}; the child must not re-launch itself`);
   return REFUSED_EXIT;
 }
 

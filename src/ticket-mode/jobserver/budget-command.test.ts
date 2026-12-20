@@ -6,7 +6,7 @@ import { createServer, type Socket } from "node:net";
 import { test } from "node:test";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { parseSize } from "./budget-args.ts";
-import { JOBS_ENV, main, MEMORY_ENV } from "./budget-command.ts";
+import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV } from "./budget-command.ts";
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
@@ -124,7 +124,7 @@ test("HEY-143: run holds a lease around the command, names its scope after the r
   const [{ argv, env, held }] = ran as [Run];
   const scope = `${UNIT_A}-cmd-771.scope`;
   assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", "PartOf=atomaut-herdr.service", "--", "npm", "test", "--jobs=9"]);
-  assert.deepEqual([env[JOBS_ENV], env[MEMORY_ENV], held], ["4", String(2 * GB), 1]);
+  assert.deepEqual([env[JOBS_ENV], env[MEMORY_ENV], env[RUN_ENV], held], ["4", String(2 * GB), "1:suite", 1]);
   await until(() => desk.leases().length === 0);
 });
 
@@ -141,10 +141,18 @@ test("HEY-143: where systemd-run does not work the command is run as it is, and 
   assert.equal(ran[0]!.env[JOBS_ENV], "12");
 });
 
-test("HEY-143: a run inside a run takes no second lease", async () => {
-  const { deps, ran } = await command({ env: { [JOBS_ENV]: "4" } });
-  await main(["run", "--name=inner", "--", "make"], deps);
-  assert.deepEqual([ran[0]!.argv, ran[0]!.env[JOBS_ENV], ran[0]!.held], [["make"], "4", 0]);
+test("HEY-223: a run inside a run is refused, takes no lease and runs nothing", async () => {
+  const { deps, desk, err, ran } = await command({ env: { [RUN_ENV]: "41:outer", [JOBS_ENV]: "4" } });
+  assert.equal(await main(["run", "--name=inner", "--", "make"], deps), 1);
+  assert.deepEqual(err, ["budget run: already inside budget run outer (pid 41); the child must not re-launch itself"]);
+  assert.deepEqual([ran, desk.leases()], [[], []]);
+});
+
+test("HEY-223: a run inside a run of an earlier release, which set only the jobs, is refused the same way", async () => {
+  const { deps, desk, err, ran } = await command({ env: { [JOBS_ENV]: "4" } });
+  assert.equal(await main(["run", "--name=inner", "--", "make"], deps), 1);
+  assert.deepEqual(err, ["budget run: already inside budget run (ATOMAUT_BUDGET_JOBS is set); the child must not re-launch itself"]);
+  assert.deepEqual([ran, desk.leases()], [[], []]);
 });
 
 test("HEY-143: with no board, run still runs the command, with at least one job and a gigabyte", async () => {
