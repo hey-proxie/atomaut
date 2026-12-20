@@ -1,19 +1,21 @@
 // @ts-check
 /**
- * A worker's finding in a repository that moved (HEY-138), as one pass of the board's filing (`sweep.ts`) handles it: filed on the board that owns the repository (`../repo-holds/owning-board.ts`), or held. It is never filed or related
+ * A worker's finding, or the board's own detector item (HEY-217), about a repository that moved (HEY-138), as one pass of the board's filing (`sweep.ts`) handles it: filed on the board that owns the repository (`../repo-holds/owning-board.ts`), or held. It is never filed or related
  * on this board, and spends neither this board's daily cap nor its tracker's room.
  *
  * A SEND THAT GOT NO ANSWER IS NOT REPEATED. The owning board may have filed it, and nothing here can search that board for it, so it is recorded as unconfirmed and held for a person. A board that could not be reached, or that
  * refused, was not given the finding, and it is tried again as a tracker refusal is.
  */
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
-import { fileOnOwningBoard, type MovedRepo, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
-import type { Finding } from "./found.ts";
+import { fileOnOwningBoard, type MovedRepo, movedRepoOfRepository, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
 import type { HeldMeta } from "./held.ts";
 import { type FilingLedger, unconfirmedAs, withFiled } from "./ledger.ts";
 
-/** A finding of a moved repository: its id in the ledger, the run that found it, and the text it is filed with. */
-export type MovedFinding = Readonly<{ id: string; runKey: string; found: Finding; filing: Readonly<{ title: string; description: string; who: string }> }>;
+/**
+ * A filing about a moved repository: its id in the ledger, the run whose worker found it (null for the board's own detector item, HEY-217), its title, and the text it is filed with. `item` is set for a detector item, with its kind and target for the words it is held in; `unconfirmed` is what was said of an earlier send of it that got no answer.
+ */
+export type MovedFiling = Readonly<{ id: string; runKey: string | null; title: string; filing: Readonly<{ title: string; description: string; who: string }>; item?: Readonly<{ kind: string; target: string; repository: string | null }>; unconfirmed?: string }>;
 
 /** What the filing acts on: the owning board, and the pass's log, held signals, refusals, ledger and time. */
 export type MovedPass = Readonly<{
@@ -26,16 +28,34 @@ export type MovedPass = Readonly<{
 }>;
 
 /**
+ * Settle the detector item `item` that is about a moved repository: held when an earlier send of it got no answer, else sent to the owning board or held. Nothing is done for an item whose repository did not move.
+ *
+ * @param pass what the board's pass lends
+ * @param queue the queue holding the repositories and the record of moves
+ * @param item the item as a filing
+ * @returns whether the item was sent or held, so that nothing is filed for it on this board
+ */
+export async function fileMovedItem(pass: MovedPass, queue: Pick<Queue, "repoHolds" | "repoMoves">, item: MovedFiling): Promise<boolean> {
+  const repository = item.item?.repository;
+  const moved = repository === undefined || repository === null ? undefined : movedRepoOfRepository(queue, repository);
+  if (item.unconfirmed !== undefined) holdUnconfirmed(pass, item, item.unconfirmed);
+  else if (moved !== undefined) await fileMovedFinding(pass, moved, item);
+  return item.unconfirmed !== undefined || moved !== undefined;
+}
+
+/**
  * File the finding on the board that owns where its repository moved, or hold it while no connection names that board.
  *
  * @param pass what the board's pass lends
  * @param moved the run's repository and where it went
- * @param finding what the worker found, and its run
+ * @param finding what is filed, and the run whose worker found it, if any
  */
-export async function fileMovedFinding(pass: MovedPass, moved: MovedRepo, finding: MovedFinding): Promise<void> {
+export async function fileMovedFinding(pass: MovedPass, moved: MovedRepo, finding: MovedFiling): Promise<void> {
   const read = pass.owning.read();
   if (owningConnection(moved.movedTo, read) !== undefined) return sendToOwner(pass, moved, finding);
-  const reason = `${finding.runKey}'s worker found "${finding.found.title}" in ${moved.repo}, which moved to ${moved.movedTo}: not filed on this board`;
+  const reason = finding.item === undefined
+    ? `${finding.runKey}'s worker found "${finding.title}" in ${moved.repo}, which moved to ${moved.movedTo}: not filed on this board`
+    : `the board's detector item "${finding.item.kind}: ${finding.item.target}" is about ${finding.item.repository ?? moved.repo}, which moved to ${moved.movedTo}: not filed on this board`;
   pass.hold(finding.id, { key: null, since: null, reason, act: `${ownerWanted(moved.movedTo, read.refusal)} and the board files it there on its next pass` }, movedMeta(finding));
 }
 
@@ -44,9 +64,9 @@ export async function fileMovedFinding(pass: MovedPass, moved: MovedRepo, findin
  *
  * @param pass what the board's pass lends
  * @param moved the run's repository and where it went
- * @param finding what the worker found, and its run
+ * @param finding what is filed, and the run whose worker found it, if any
  */
-async function sendToOwner(pass: MovedPass, moved: MovedRepo, finding: MovedFinding): Promise<void> {
+async function sendToOwner(pass: MovedPass, moved: MovedRepo, finding: MovedFiling): Promise<void> {
   const { id, filing: { title, description, who } } = finding;
   const answer = await fileOnOwningBoard(pass.owning, moved.movedTo, { title, description, who, priority: "none" });
   if ("refused" in answer) return answer.unanswered === true ? leaveUnconfirmed(pass, finding, answer.refused) : pass.notFiled(id, answer.refused);
@@ -58,10 +78,10 @@ async function sendToOwner(pass: MovedPass, moved: MovedRepo, finding: MovedFind
  * Record that the send got no answer, so that it is never sent again, and hold it from this pass on.
  *
  * @param pass what the board's pass lends
- * @param finding what the worker found, and its run
+ * @param finding what is filed, and the run whose worker found it, if any
  * @param words what was said of the send
  */
-function leaveUnconfirmed(pass: MovedPass, finding: MovedFinding, words: string): void {
+function leaveUnconfirmed(pass: MovedPass, finding: MovedFiling, words: string): void {
   pass.record((ledger) => unconfirmedAs(ledger, finding.id, words));
   pass.say(`board filing: ${finding.id} was not filed: ${words}`);
   holdUnconfirmed(pass, finding, words);
@@ -71,18 +91,19 @@ function leaveUnconfirmed(pass: MovedPass, finding: MovedFinding, words: string)
  * Hold a finding that may or may not be filed on the owning board.
  *
  * @param pass what the board's pass lends
- * @param finding what the worker found, and its run
+ * @param finding what is filed, and the run whose worker found it, if any
  * @param words what was said of the send
  */
-export function holdUnconfirmed(pass: MovedPass, finding: MovedFinding, words: string): void {
-  const reason = `${finding.runKey}'s worker found "${finding.found.title}": ${words}`;
-  pass.hold(finding.id, { key: null, since: null, reason,
-    act: "the board does not send it again, since the first send may have filed it: look on that board, file it there by hand if it is not, and remove the finding from found-on-path.json in the run's folder" }, movedMeta(finding));
+export function holdUnconfirmed(pass: MovedPass, finding: MovedFiling, words: string): void {
+  const reason = finding.item === undefined ? `${finding.runKey}'s worker found "${finding.title}": ${words}` : `the board's detector item "${finding.item.kind}: ${finding.item.target}": ${words}`;
+  const undo = finding.item === undefined ? "and remove the finding from found-on-path.json in the run's folder" : "then dismiss it here with filing_dismiss";
+  const first = "the board does not send it again, since the first send may have filed it: look on that board, file it there by hand if it is not,";
+  pass.hold(finding.id, { key: null, since: null, reason, act: `${first} ${undo}` }, movedMeta(finding));
 }
 
 /**
  * What the held filing of a finding of a moved repository is.
  *
- * @param finding what the worker found, and its run
+ * @param finding what is filed, and the run whose worker found it, if any
  */
-const movedMeta = (finding: MovedFinding): HeldMeta => ({ title: finding.found.title, runKey: finding.runKey, why: "moved", escalation: null });
+const movedMeta = (finding: MovedFiling): HeldMeta => ({ title: finding.title, runKey: finding.runKey, why: "moved", escalation: null });

@@ -14,6 +14,7 @@ import { type Connection, type Connections, type ConnectionsRead, createConnecti
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { redact } from "../remote.ts";
 import { type Forward, httpForward } from "../remote-proxy.ts";
+import { currentSlug } from "../repo-moves/moves.ts";
 import type { Priority } from "../source.ts";
 import { heldRepoOf, reposOfEntry } from "./holds.ts";
 
@@ -64,6 +65,26 @@ export const movedRunOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): Moved
  */
 export const movedRepoOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): MovedRepo | undefined =>
   queue.repoHolds === undefined ? undefined : reposOfEntry(entry).map((repo) => movedRepoNamed(queue, repo)).find((moved) => moved !== undefined);
+
+/**
+ * The moved repository the board holds for a transfer when `repository` (`owner/name`, in any case) is its configured name, the name it moved to, or a name the record of moves leads to it, else undefined. A detector reads the repository
+ * as the code host lists it, which after a transfer is either name (HEY-217). Only a `transfer` hold with a `movedTo` counts. PURE.
+ *
+ * @param queue the queue holding the repositories and the record of moves
+ * @param repository the repository an item is about, as `owner/name`
+ */
+export function movedRepoOfRepository(queue: Pick<Queue, "repoHolds" | "repoMoves">, repository: string): MovedRepo | undefined {
+  const names = [repository.toLowerCase(), currentSlug(queue.repoMoves, repository)];
+  return Object.keys(queue.repoHolds ?? {}).map((repo) => movedRepoNamed(queue, repo)).find((moved) => moved !== undefined && names.some((name) => isNamedBy(moved, name)));
+}
+
+/**
+ * Whether the lower-cased `name` is the moved repository's configured name or the name it moved to. PURE.
+ *
+ * @param moved the moved repository
+ * @param name the lower-cased `owner/name`
+ */
+const isNamedBy = (moved: MovedRepo, name: string): boolean => [moved.hold.configured, moved.movedTo].some((each) => each?.toLowerCase() === name);
 
 /**
  * What a run has already done that cancelling its ticket would lose, or undefined when it has done nothing: an open pull request the run is the board's way to answer, the one it is stacked on included, or plan steps that merged. PURE.

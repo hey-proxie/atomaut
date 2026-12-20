@@ -9,7 +9,7 @@ import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-hos
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
 import type { PoolContext } from "../pool-context.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { handOffLine } from "./hand-off.ts";
 import { HAND_OFF_FILE, loadHandOffs } from "./hand-off-ledger.ts";
 import { syncTicketlessPulls } from "./sweep.ts";
@@ -38,12 +38,12 @@ type Refusals = { create: string | null; queue: string | null; queueThrows: bool
 
 /** The board's world: what GitHub says of the pull request, what the tracker and the queue do, and what they were asked. */
 type World = Refusals & {
-  states: Record<string, ReviewState>; feedback: Record<string, PullFeedback>; entries: Entry[]; now: number; hasCreate: boolean; hasQueue: boolean; dailyCap: number;
+  states: Record<string, ReviewState>; feedback: Record<string, PullFeedback>; entries: Entry[]; now: number; hasCreate: boolean; hasQueue: boolean; dailyCap: number; holds: Queue["repoHolds"];
   filed: { title: string; description: string }[]; queued: { keys: readonly string[]; after: unknown }[]; searched: string[];
 };
 
 const world = (over: Partial<World> = {}): World => ({
-  states: { [PULL]: stateOf() }, feedback: { [PULL]: feedbackOf() }, entries: [], now: NOW, hasCreate: true, hasQueue: true, dailyCap: 10,
+  states: { [PULL]: stateOf() }, feedback: { [PULL]: feedbackOf() }, entries: [], now: NOW, hasCreate: true, hasQueue: true, dailyCap: 10, holds: undefined,
   create: null, queue: null, queueThrows: false, search: "none", found: null, filed: [], queued: [], searched: [], ...over,
 });
 
@@ -111,7 +111,7 @@ function boardOf(scene: World, stateDir = tmpDir("hand-off-sweep-")): { ctx: Poo
   };
   const ctx = {
     settings: { stateDir, filing: { dailyCap: scene.dailyCap } }, source, deps: { ...deps, ...(scene.hasQueue ? {} : { queueWritten: undefined }) }, codeHost,
-    get reviewer() { return {}; }, store: { get: () => ({ entries: scene.entries }) }, now: () => scene.now,
+    get reviewer() { return {}; }, store: { get: () => ({ entries: scene.entries, repoHolds: scene.holds }) }, now: () => scene.now,
   } as unknown as PoolContext;
   return { ctx, stateDir };
 }
@@ -318,4 +318,19 @@ test("HEY-157: a sweep that never ends does not hold back the next one for good"
   codeHost.readOwnLogin = readOwnLogin;
   await sync(ctx);
   assert.equal(scene.filed.length, 1, "after 15 minutes the first sweep is taken for hung");
+});
+
+test("HEY-217: a pull request in a repository held for a transfer is not handed off here: nothing is filed or queued, and its ticketless-pull card stays", async () => {
+  const scene = world({ holds: { a11ign: { kind: "transfer", reason: "moved", since: NOW, configured: REPOSITORY, movedTo: "hey-proxie/atomaut" } } });
+  const { ctx, stateDir } = boardOf(scene);
+  await sync(ctx);
+  await sync(ctx);
+  assert.deepEqual([scene.filed.length, scene.queued.length, kinds(stateDir)], [0, 0, ["ticketless-pull"]]);
+});
+
+test("HEY-217: a push hold on the repository does not stop the hand-off", async () => {
+  const scene = world({ holds: { a11ign: { kind: "push", reason: "denied", since: NOW } } });
+  const { ctx } = boardOf(scene);
+  await sync(ctx);
+  assert.deepEqual([scene.filed.length, scene.queued.length], [1, 1]);
 });

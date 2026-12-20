@@ -11,14 +11,18 @@
  */
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import type { BoardSignal, BoardSignalKind } from "../board-signals/store.ts";
+import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { TITLE_CHARS } from "../tracker-write-route.ts";
 import { detectorId } from "./ledger.ts";
 
 /** The kinds of signal the board files a ticket for. */
 export const FILED_KINDS: readonly BoardSignalKind[] = ["workflow-not-starting", "ticketless-pull", "stalled"];
 
-/** One detector item the board may file: its kind and target, the signal's words, what acts on it, and since when (ms, or null). */
-export type Candidate = Readonly<{ id: string; kind: BoardSignalKind; target: string; reason: string; act: string; since: number | null }>;
+/** One detector item the board may file: its kind and target, the repository it is about (`owner/name`, or null when its target names none), the signal's words, what acts on it, and since when (ms, or null). */
+export type Candidate = Readonly<{ id: string; kind: BoardSignalKind; target: string; repository: string | null; reason: string; act: string; since: number | null }>;
+
+/** A repository as `owner/name`. */
+const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 
 /** The most characters of a signal's reason in a ticket: its description is far below the tracker's limit with it. */
 const REASON_CHARS = 10_000;
@@ -50,7 +54,20 @@ const isFiledSignal = (signal: BoardSignal): boolean => FILED_KINDS.includes(sig
  */
 function candidateOf(signal: BoardSignal): Candidate {
   const target = targetOf(signal);
-  return { id: detectorId(signal.kind, target), kind: signal.kind, target, reason: signal.reason, act: signal.act, since: signal.since };
+  return { id: detectorId(signal.kind, target), kind: signal.kind, target, repository: repositoryOf(signal.kind, target), reason: signal.reason, act: signal.act, since: signal.since };
+}
+
+/**
+ * The repository the item of `kind` about `target` is about, or null. A pull request's target is its address; a workflow's is `<owner/name>:<workflow path>` (`workflowTarget`). PURE.
+ * @param kind the signal's kind
+ * @param target what it is about
+ */
+export function repositoryOf(kind: BoardSignalKind, target: string): string | null {
+  if (kind === "workflow-not-starting") {
+    const [repository = ""] = target.split(":", 1);
+    return REPOSITORY.test(repository) ? repository : null;
+  }
+  return repositorySlugOf(target);
 }
 
 /**

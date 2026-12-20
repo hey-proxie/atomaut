@@ -37,7 +37,7 @@ import { type Finding, findingHash, readFindings } from "./found.ts";
 import { groupMatesOf, type HeldEntry, type HeldMeta } from "./held.ts";
 import { alsoFoundLines, type Marked, readMarked, runOf, writeHeld } from "./held-pass.ts";
 import { isTicketKey } from "./marks.ts";
-import { fileMovedFinding, holdUnconfirmed, type MovedPass } from "./moved.ts";
+import { fileMovedFinding, fileMovedItem, holdUnconfirmed, type MovedPass } from "./moved.ts";
 import { FOUND_PREFIX, type FilingLedger, firstSeen, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger, withFiled } from "./ledger.ts";
 import { type AgentQueue, queueRunRequests, type RequestsPass } from "./writer-requests.ts";
 
@@ -197,10 +197,16 @@ class FilingPass {
    * @param candidate the item
    */
   private async fileDue(candidate: Candidate): Promise<void> {
+    if (await this.sendIfMoved(candidate)) return;
     const why = this.holdReason(candidate.id);
     const title = titleOf(candidate);
     if (why !== null) return this.hold(candidate.id, { key: null, since: firstSeen(this.ledger, candidate.id) ?? null, reason: `${why.text}: would file ${title}`, act: HELD_ACT }, { title, runKey: null, why: why.why, escalation: null });
     await this.fileUnlessCovered({ id: candidate.id, text: candidate.target, filing: this.withAlso(candidate.id, filingOfCandidate(candidate)), onCovered: async () => this.hush(candidate.id) });
+  }
+
+  /** Send the due item `candidate` to the board that owns its repository, or hold it, when this board holds that repository because it moved (HEY-217): true when it did. */
+  private sendIfMoved(candidate: Candidate): Promise<boolean> {
+    return fileMovedItem(this.movedPass(), this.ctx.store.get(), { id: candidate.id, runKey: null, title: titleOf(candidate), filing: filingOfCandidate(candidate), item: candidate, unconfirmed: this.ledger.unconfirmed?.[candidate.id] });
   }
 
   /**
@@ -348,7 +354,7 @@ class FilingPass {
     const id = `${FOUND_PREFIX}${runKey}:${findingHash(found.title)}`;
     if (this.isSettled(id)) return;
     if (found.escalation !== null && !this.marked.released.has(id)) return this.holdEscalated(id, runKey, found);
-    const run = { id, runKey, found, filing: filingOfFinding(runKey, found) };
+    const run = { id, runKey, title: found.title, filing: filingOfFinding(runKey, found) };
     const sent = this.ledger.unconfirmed?.[id];
     if (sent !== undefined) return holdUnconfirmed(this.movedPass(), run, sent);
     const moved = movedRepoOf(entry, this.ctx.store.get());

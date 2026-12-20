@@ -10,10 +10,12 @@
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { loadLedger, filedToday } from "../board-filing/ledger.ts";
 import type { PoolContext, QueuedWritten } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
+import { movedRepoOfRepository } from "../repo-holds/owning-board.ts";
 import type { TicketSource } from "../source.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { fileWith, type TrackerWriteDeps } from "../tracker-write-route.ts";
@@ -82,8 +84,15 @@ export class HandOffs {
    */
   async answer(read: HandOffRead): Promise<HandOffAnswer> {
     if (isHandedOff(this.ctx, this.ledger, read.url)) return "handed";
+    if (this.isOfMovedRepository(read.url)) return "none";
     const found = handOffCase(read);
     return found === null ? "none" : this.dueCase(read, found);
+  }
+
+  /** Whether the pull request at `url` is in a repository the board holds because it moved (HEY-217): it is not handed off here, since a ticket filed and queued on this board would be on the wrong one, and its `ticketless-pull` item is sent to the board that owns it. */
+  private isOfMovedRepository(url: string): boolean {
+    const repository = repositorySlugOf(url);
+    return repository !== null && movedRepoOfRepository(this.ctx.store.get(), repository) !== undefined;
   }
 
   /** Note the case `found` of the pull request `read`, and settle it when it is due. */

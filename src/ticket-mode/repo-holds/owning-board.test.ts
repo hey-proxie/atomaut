@@ -10,7 +10,7 @@ import type { Connection, ConnectionsRead } from "../connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { Unreachable } from "../remote.ts";
 import type { Forward } from "../remote-proxy.ts";
-import { fileOnOwningBoard, movedRepoNamed, movedRunOf, type OwningBoardDeps, owningConnection } from "./owning-board.ts";
+import { fileOnOwningBoard, movedRepoNamed, movedRepoOfRepository, movedRunOf, type OwningBoardDeps, owningConnection } from "./owning-board.ts";
 
 const MOVED_TO = "hey-proxie/atomaut";
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: ["Hey-Proxie/Atomaut"] };
@@ -83,4 +83,20 @@ testEach("a run is a moved repository's held run only while it is queued and hel
   { name: "of another repository", entry: runOf({ repos: ["plugin"] }), moved: undefined },
 ], ({ entry, moved }) => {
   assert.equal(movedRunOf(entry, QUEUE)?.repo, moved);
+});
+
+testEach("HEY-217: a repository an item is about is a moved one by the hold's configured name, its new name, or a name the record of moves leads to, in any case", [
+  { name: "configured", repository: "a11ign/agent-org", moved: "agent-org" },
+  { name: "movedTo", repository: MOVED_TO, moved: "agent-org" },
+  { name: "any case", repository: "A11ign/Agent-Org", moved: "agent-org" },
+  { name: "an older name the record of moves follows", repository: "old/agent-org", moved: "agent-org" },
+  { name: "another repository", repository: "a11ign/plugin", moved: undefined },
+  { name: "a push hold's repository", repository: "a11ign/pushed", moved: undefined },
+], ({ repository, moved }) => {
+  const queue = { ...QUEUE, repoHolds: { ...QUEUE.repoHolds, pushed: { kind: "push", reason: "denied", since: 1, configured: "a11ign/pushed" } as RepoHold }, repoMoves: { "old/agent-org": "a11ign/agent-org", "a11ign/agent-org": MOVED_TO } };
+  assert.equal(movedRepoOfRepository(queue, repository)?.repo, moved);
+});
+
+test("HEY-217: a queue with no holds holds no repository because it moved", () => {
+  assert.equal(movedRepoOfRepository({}, MOVED_TO), undefined);
 });
