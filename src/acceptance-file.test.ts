@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
+import { freeAcceptanceFile, acceptanceFileForBranch } from "./acceptance-file.ts";
 import { checkBody, main, standingAgainstRegion, EXIT_NOTHING_SENT } from "./pr-open.ts";
 import { runCiBodyReports } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import { BODY_EXEMPT_AUTHORS, acceptanceFileForBranch, isAcceptancePath, isBodyExemptAuthor, resolveAcceptanceSource, sectionsTextOf, sourceLine } from "./acceptance-file.ts";
@@ -242,12 +243,16 @@ test("the reader is importable through the declared public interface, and not on
 
 // ---- pr-open: refuses a diff that adds no file, and writes it from a body that carries the sections ----
 
-const mainWith = (body: string, { added, written, mode = "create" }: { added: string[]; written: [string, string][]; mode?: "create" | "edit" }) => {
+const mainWith = (body: string, { added, written, mode = "create", onBase = [], baseUnreadable = false }: { added: string[]; written: [string, string][]; mode?: "create" | "edit"; onBase?: string[]; baseUnreadable?: boolean }) => {
   const err: string[] = [];
   const sent: string[][] = [];
   const git = (args: string[]) => {
     if (args.includes("--abbrev-ref")) return "agent/example-1";
     if (args[0] === "diff") return (args.includes("--diff-filter=A") ? added : ["src/x.ts", ...added]).join("\0");
+    if (args[0] === "ls-tree") {
+      if (baseUnreadable) throw new Error("fatal: not a tree object");
+      return onBase.join("\0");
+    }
     return "deadbeef";
   };
   const code = main([mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/example-1"]), "--body", body], {
@@ -282,6 +287,46 @@ test("pr-open: control -- a diff that adds the file is not refused for that, and
   assert.doesNotMatch(err, /the diff adds no file under/);
   assert.deepEqual(written, []);
   assert.ok(sent.length > 0, "POSITIVE CONTROL: it reaches `gh`");
+});
+
+test("pr-open: a branch whose file is already on the base is told to create the next free one, and the body is written there only", () => {
+  const written: [string, string][] = [];
+  const body = `${acceptanceText(PASSING)}\n${CLOSES}\n`;
+  const { code, err, sent } = mainWith(body, { added: [], written, onBase: [".acceptance/agent~example-1.md"] });
+  assert.equal(code, EXIT_NOTHING_SENT);
+  assert.deepEqual(sent, []);
+  assert.match(err, /\.acceptance\/agent~example-1-2\.md/);
+  assert.match(err, /`\.acceptance\/agent~example-1\.md` is already on `[^`]+` from an earlier pull request of this branch; leave it as it is\./);
+  assert.deepEqual(written, [[".acceptance/agent~example-1-2.md", body]], "the file on the base is never written to");
+});
+
+test("pr-open: control -- a base that does not hold the branch's file keeps its name, with no `already on` sentence", () => {
+  const written: [string, string][] = [];
+  const { err } = mainWith(`${CLOSES}\n`, { added: [], written, onBase: [".acceptance/captures/a.png", ".acceptance/other.md"] });
+  assert.match(err, /Create \.acceptance\/agent~example-1\.md/);
+  assert.doesNotMatch(err, /already on/);
+});
+
+test("pr-open: a capture on the base does not take the branch's name", () => {
+  const written: [string, string][] = [];
+  const { err } = mainWith(`${CLOSES}\n`, { added: [], written, onBase: [".acceptance/captures/agent~example-1.md"] });
+  assert.match(err, /Create \.acceptance\/agent~example-1\.md/);
+  assert.doesNotMatch(err, /already on/);
+});
+
+test("pr-open: an unreadable base keeps today's name instead of refusing differently", () => {
+  const written: [string, string][] = [];
+  const { code, err } = mainWith(`${CLOSES}\n`, { added: [], written, baseUnreadable: true });
+  assert.equal(code, EXIT_NOTHING_SENT);
+  assert.match(err, /Create \.acceptance\/agent~example-1\.md/);
+  assert.doesNotMatch(err, /already on/);
+});
+
+test("freeAcceptanceFile: skips every taken suffix, and returns the branch's file when the base holds none", () => {
+  const own = acceptanceFileForBranch("agent/example-1");
+  assert.equal(freeAcceptanceFile("agent/example-1", new Set()), own, "control");
+  assert.equal(freeAcceptanceFile("agent/example-1", new Set([own])), ".acceptance/agent~example-1-2.md");
+  assert.equal(freeAcceptanceFile("agent/example-1", new Set([own, ".acceptance/agent~example-1-2.md"])), ".acceptance/agent~example-1-3.md");
 });
 
 test("pr-open WIRING: the shipped entry hands `main` the real writer, and `main` runs the file step before `checkBody`", () => {

@@ -40,6 +40,23 @@ export function acceptanceFileForBranch(branch: string): string {
 }
 
 /**
+ * The file a branch's NEXT pull request adds when the branch's own file is already on the base: a ticket with numbered steps reuses one branch,
+ * so from step 2 on `acceptanceFileForBranch(branch)` is on the default branch and a run can only modify it, which is not an addition. It is the
+ * branch's own file when `onBase` does not hold it, else the first of `<stem>-2.md`, `<stem>-3.md`, ... that `onBase` does not hold. The base
+ * decides, never a step number: `pr-open` does not reliably know it, and whether a name is free is a fact of the base's tree.
+ * @param {string} branch
+ * @param {ReadonlySet<string>} onBase the acceptance files the base already holds
+ */
+export function freeAcceptanceFile(branch: string, onBase: ReadonlySet<string>): string {
+  const own = acceptanceFileForBranch(branch);
+  if (!onBase.has(own)) return own;
+  const stem = own.slice(0, -".md".length);
+  let n = 2;
+  while (onBase.has(`${stem}-${n}.md`)) n += 1;
+  return `${stem}-${n}.md`;
+}
+
+/**
  * THE ONE EXEMPTION (agent-org#519, ADR 0044 row 3; ceo ruled (a) on a11ign#4811): the pull request authors whose BODY is still read as the
  * acceptance source when they add no `.acceptance/` file. Dependabot writes the pull request and its branch and nothing of ours commits to it,
  * so a rule that every pull request adds a file would refuse every dependency bump.
