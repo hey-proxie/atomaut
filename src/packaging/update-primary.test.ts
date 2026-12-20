@@ -16,6 +16,12 @@ import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 
+/** Makes `root` a primary that builds: a `.git` directory and a root `package.json` declaring `scripts.build`. A checkout without one is moved and not built (HEY-224). */
+const buildablePrimary = (root: string) => {
+  mkdirSync(join(root, ".git"));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { build: "true" } }));
+};
+
 /**
  * MOVING THE PRIMARY MOVES EVERY WORKTREE'S `dist`, AND NOTHING ELSE DOES.
  *
@@ -37,7 +43,7 @@ test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and d
   const calls: string[][] = [];
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-build-"));
   try {
-    mkdirSync(join(root, ".git"));
+    buildablePrimary(root);
     const built: string[] = [];
     updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; }, (cwd) => built.push(cwd));
     assert.deepEqual(built, [root], "the build runs, once, in the primary");
@@ -55,7 +61,7 @@ test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and d
 test("#749 a FAILED build throws, naming what it means, and does NOT roll the checkout back", () => {
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-buildfail-"));
   try {
-    mkdirSync(join(root, ".git"));
+    buildablePrimary(root);
     const calls: string[][] = [];
     assert.throws(
       () => updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; },
@@ -75,7 +81,7 @@ test("#749 MUTATION TARGET: without the build call the source moves and dist doe
   const calls: string[][] = [];
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-mutation-"));
   try {
-    mkdirSync(join(root, ".git"));
+    buildablePrimary(root);
     const built: string[] = [];
     updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; }, (cwd) => built.push(cwd));
     assert.notDeepEqual(built, [], "if this passes with an empty list, the build is no longer wired");
@@ -99,7 +105,7 @@ function driveUpdate(reply: (args: string[]) => string) {
   const calls: string[][] = [];
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-main-"));
   try {
-    mkdirSync(join(root, ".git"));
+    buildablePrimary(root);
     updatePrimary(root, (args) => { calls.push(args); return reply(args); }, () => {});
   } finally { rmSync(root, { recursive: true, force: true }); }
   return calls;
@@ -189,7 +195,7 @@ function driveMove(changedAnswer: string[], npm: (args: string[]) => void = () =
   let thrown: unknown;
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-lockfile-"));
   try {
-    mkdirSync(join(root, ".git"));
+    buildablePrimary(root);
     const run = (args: string[]) => {
       git.push(args);
       if (args[0] === "rev-parse" && args[1] === "HEAD") return headReads++ === 0 ? "old111\n" : "new222\n";
@@ -238,7 +244,7 @@ test("#1384 a HEAD that did not move asks no lockfile question at all", () => {
   const asked: Asked[] = [];
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-unmoved-"));
   try {
-    mkdirSync(join(root, ".git"));
+    buildablePrimary(root);
     updatePrimary(root, () => "same333\n", (_cwd, args) => npmCalls.push(args),
       (range, pathspec) => { asked.push({ range, pathspec }); return ["pnpm-lock.yaml"]; });
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -418,7 +424,7 @@ const STAMP = join(".git", "primary-build-stamp.json");
 /** A primary checkout holding one built package (`packages/cli/dist`), unless `dist: false`. */
 function primaryWithDist({ dist = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "a11y-primary-skip-"));
-  mkdirSync(join(root, ".git"));
+  buildablePrimary(root);
   if (dist) {
     mkdirSync(join(root, "packages", "cli", "dist"), { recursive: true });
     writeFileSync(join(root, "packages", "cli", "dist", "index.js"), "x");
@@ -518,4 +524,27 @@ test("#3566 the stamp lives inside .git: it is not a tracked file and `git statu
     assert.equal(execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" })
       .split("\n").filter((line) => line.includes("primary-build-stamp")).length, 0);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+/** Runs `body` with a fresh directory made from `prefix`, and removes it. */
+function inTempDir(prefix: string, body: (dir: string) => void) {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    body(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("HEY-224 a checkout whose package.json declares no build script is moved and not built", () => {
+  inTempDir("a11y-primary-nobuild-", (root) => {
+    mkdirSync(join(root, ".git"));
+    const built: string[][] = [];
+    const move = () => updatePrimary(root, () => "abc123\n", (_cwd, argv) => built.push(argv), () => []);
+    assert.equal(move(), "abc123", "the move itself succeeds with no package.json");
+    writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "true" } }));
+    move();
+    assert.deepEqual(built, [], "no `pnpm run build` for a checkout with no package.json, nor for one whose scripts name no build");
+    assert.equal(existsSync(join(root, ".git", "primary-build-stamp.json")), false, "and no stamp is written");
+  });
 });

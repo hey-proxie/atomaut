@@ -26219,7 +26219,7 @@
   },
   "src/update-primary.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 19
+      "count": 18
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 5
@@ -26228,7 +26228,7 @@
       "count": 10
     },
     "clean-code-book/max-block-statements": {
-      "count": 3
+      "count": 1
     },
     "jsdoc/no-types": {
       "count": 17
