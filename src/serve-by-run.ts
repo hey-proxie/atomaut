@@ -287,48 +287,50 @@ async function serveLeased(order: ServeOrder, cls: DecisionClass, ref: ItemRef, 
   if (item === null) return fallback("unreadable");
   const role = deps.roleExcerpt(order.session);
   if (role === null) return fallback("no-brief-parts");
-  const newest = item.events.at(-1);
-  let brief: ReturnType<typeof buildBrief>;
-  try {
-    brief = buildBrief({
-      sharedInstructions: SHARED_INSTRUCTIONS,
-      roleExcerpt: role,
-      item: ref,
-      event: newest === undefined ? { kind: "item-opened", at: sinceAt, actor: null } : { kind: newest.kind, at: newest.at, actor: newest.actor },
-      question: cls.buildQuestion(order, port),
-      recentDecisions: decisionsIn(deps.loggedLines?.() ?? []).filter((d) => d.id === order.causeKey),
-      memoryExcerpt: deps.memoryExcerpt ?? "",
-    }, port);
-  } catch (err) {
-    if (err instanceof BriefUnreadableItemError || err instanceof BriefTooLargeError) return fallback("brief");
-    throw err;
-  }
-  const tier = await tierFor(cls, order, port, deps);
-  const caps = deps.caps ?? { maxTurns: RUN_MAX_TURNS, maxBudgetUsd: RUN_MAX_BUDGET_USD, timeoutMs: RUN_TIMEOUT_MS };
-  const ran = await runDecision({ brief, schema: cls.schema, tier, ...caps }, deps.run);
-  if (!ran.ok) return fallback(`run:${ran.reason}`);
-  if (ran.runId === "") return fallback("no-run-id");
-  const answer = isRecord(ran.decision) ? ran.decision.answer : undefined;
-  if (typeof answer !== "string") return fallback("no-answer");
-  const named = [ref, ...(deps.namedItems?.(order, ran.decision) ?? [])];
-  const plans = applicable(cls.actionsFor(ran.decision, order), named);
-  if (plans === null) return fallback("no-action");
+  const built = buildBriefFor({ order, cls, ref, port, deps, role, item, sinceAt });
+  if ("served" in built) return built.served;
+  const runFor = async (): Promise<{ runId: string; answer: string; plans: RowPlan[]; tier: string } | { served: ServeResult }> => {
+    const tier = await tierFor(cls, order, port, deps);
+    const caps = deps.caps ?? { maxTurns: RUN_MAX_TURNS, maxBudgetUsd: RUN_MAX_BUDGET_USD, timeoutMs: RUN_TIMEOUT_MS };
+    const ran = await runDecision({ brief: built.brief, schema: cls.schema, tier, ...caps }, deps.run);
+    if (!ran.ok) return { served: fallback(`run:${ran.reason}`) };
+    if (ran.runId === "") return { served: fallback("no-run-id") };
+    const answer = isRecord(ran.decision) ? ran.decision.answer : undefined; if (typeof answer !== "string") return { served: fallback("no-answer") };
+    const named = [ref, ...(deps.namedItems?.(order, ran.decision) ?? [])];
+    const plans = applicable(cls.actionsFor(ran.decision, order), named);
+    if (plans === null) return { served: fallback("no-action") };
+    return { runId: ran.runId, answer, plans, tier };
+  };
+  const decided = await runFor();
+  if ("served" in decided) return decided.served;
   let written = 0;
-  for (const plan of plans) {
+  for (const plan of decided.plans) {
     const applied = (deps.apply ?? applyDecision)(deps.port(plan.item), {
-      ref: plan.item, sinceAt, allowed: cls.allowed, role: order.session, runId: ran.runId,
-      decision: { answer, text: plan.text, kind: plan.kind }, actions: plan.change,
+      ref: plan.item, sinceAt, allowed: cls.allowed, role: order.session, runId: decided.runId,
+      decision: { answer: decided.answer, text: plan.text, kind: plan.kind }, actions: plan.change,
     });
-    if (applied.outcome !== "applied") return fallback(`apply:${applied.outcome}, ${written} of ${plans.length} written`);
+    if (applied.outcome !== "applied") return fallback(`apply:${applied.outcome}, ${written} of ${decided.plans.length} written`);
     written += 1;
   }
-  const record: ServedRecord = { servedBy: "run", at: now(), session: order.session, cause: cls.cause, causeKey: order.causeKey, runId: ran.runId, tier, outcome: "wrote" };
+  const record: ServedRecord = { servedBy: "run", at: now(), session: order.session, cause: cls.cause, causeKey: order.causeKey, runId: decided.runId, tier: decided.tier, outcome: "wrote" };
   try {
     deps.recordServed?.(record);
   } catch {
     // The decision IS written. A record that could not be appended costs the trace a line and must not send the order to a seat that would decide it a second time.
   }
-  return { outcome: "served", runId: ran.runId, tier, record };
+  return { outcome: "served", runId: decided.runId, tier: decided.tier, record };
+}
+
+type BriefBound = Readonly<{ order: ServeOrder; cls: DecisionClass; ref: ItemRef; port: TicketPort; deps: ServeByRunDeps; role: string; item: NonNullable<ReturnType<TicketPort["readItem"]>>; sinceAt: string; }>;
+
+function buildBriefFor(bound: BriefBound): { brief: ReturnType<typeof buildBrief> } | { served: ServeResult } {
+  try {
+    const newest = bound.item.events.at(-1);
+    return { brief: buildBrief({ sharedInstructions: SHARED_INSTRUCTIONS, roleExcerpt: bound.role, item: bound.ref, event: newest === undefined ? { kind: "item-opened", at: bound.sinceAt, actor: null } : { kind: newest.kind, at: newest.at, actor: newest.actor }, question: bound.cls.buildQuestion(bound.order, bound.port), recentDecisions: decisionsIn(bound.deps.loggedLines?.() ?? []).filter((d) => d.id === bound.order.causeKey), memoryExcerpt: bound.deps.memoryExcerpt ?? "" }, bound.port) };
+  } catch (err) {
+    if (err instanceof BriefUnreadableItemError || err instanceof BriefTooLargeError) return { served: fallback("brief") };
+    throw err;
+  }
 }
 
 /** The tier to start the run at: Haiku, unless the class's tier question picked Sonnet or the provider answered it under its floor (low confidence is "ask the larger model"). */
