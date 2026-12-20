@@ -255,8 +255,7 @@ export function ciHealthLiveness({ now, slot, runs, comments, workflowState = nu
         now: Date; slot: Slot | null; runs: Run[] | null; comments: string[] | null; workflowState?: string | null;
         graceHours?: number; unread?: string[];
     }): Reading {
-  const missing = unread.length > 0 ? unread : [slot === null && "the workflow's one cron slot (none, or not a plain `m h * * d`)",
-    runs === null && "the workflow's `schedule` runs", comments === null && "the report issue's comments"].filter((m) => typeof m === "string");
+  const missing = unread.length > 0 ? unread : missingList(slot, runs, comments);
   if (slot === null || runs === null || comments === null) return cannotTell(missing);
 
   const slotAt = latestSlot(now, slot);
@@ -268,19 +267,43 @@ export function ciHealthLiveness({ now, slot, runs, comments, workflowState = nu
   const base = { slotAt: slotAt.toISOString(), graceEndsAt: graceEndsAt.toISOString() };
   const stillInGrace = now < graceEndsAt;
 
-  if (run === null) {
-    const anyComment = comments.some((body) => body.startsWith("## CI health, week of "));
-    const beside = `workflow state: ${workflowState ?? "unread"}${anyComment ? "; a CI-health comment exists, but no `schedule` run produced one for this slot" : ""}`;
-    return stillInGrace
-      ? { ...base, verdict: VERDICT.NOT_YET, heading: null, runId: null, detail: `no \`schedule\` run yet; grace ends ${graceEndsAt.toISOString()} (${beside})` }
-      : { ...base, verdict: VERDICT.SILENT, heading: null, runId: null, detail: `no \`schedule\` run of the ${slotAt.toISOString()} slot, ${graceHours} h grace over (${beside})` };
-  }
+  if (run === null) return noRunReading({ slotAt, graceEndsAt, graceHours, stillInGrace, comments, workflowState });
   const heading = headingForRun(run.created_at);
   const posted = comments.some((body) => body.startsWith(heading));
   const ran = `\`schedule\` run ${run.id} (${run.created_at}, ${run.conclusion ?? run.status ?? "unknown"})`;
   if (posted) return { ...base, verdict: VERDICT.PRESENT, heading, runId: run.id, detail: `${ran} and "${heading}" are both present` };
   return { ...base, verdict: stillInGrace ? VERDICT.NOT_YET : VERDICT.NO_COMMENT, heading, runId: run.id,
     detail: `${ran} exists and "${heading}" is not on the report issue${stillInGrace ? `; grace ends ${graceEndsAt.toISOString()}` : ""}` };
+}
+
+/**
+ * The reads that are missing when a needed read is null: the slot's cron, the schedule runs and the report comments, each named when it is null.
+ * @param slot the workflow's cron slot, or null
+ * @param runs the workflow's schedule runs, or null
+ * @param comments the report issue's comments, or null
+ * @returns the missing reads' descriptions
+ */
+function missingList(slot: Slot | null, runs: Run[] | null, comments: string[] | null): string[] {
+  return [slot === null && "the workflow's one cron slot (none, or not a plain `m h * * d`)",
+    runs === null && "the workflow's `schedule` runs", comments === null && "the report issue's comments"].filter((m) => typeof m === "string");
+}
+
+/** What the no-run reading needs: the slot's times, the grace, whether it still stands, the comments and the workflow state. */
+type NoRunCase = { slotAt: Date; graceEndsAt: Date; graceHours: number; stillInGrace: boolean; comments: string[]; workflowState: string | null; };
+
+/**
+ * The reading for a slot with no `schedule` run: NOT_YET while the grace stands, SILENT once it has passed, each naming the workflow state and any CI-health comment.
+ * @param need the slot's times, the grace, the comments and the workflow state
+ * @returns the reading
+ */
+function noRunReading(need: NoRunCase): Reading {
+  const { slotAt, graceEndsAt, graceHours, stillInGrace, comments, workflowState } = need;
+  const base = { slotAt: slotAt.toISOString(), graceEndsAt: graceEndsAt.toISOString() };
+  const anyComment = comments.some((body) => body.startsWith("## CI health, week of "));
+  const beside = `workflow state: ${workflowState ?? "unread"}${anyComment ? "; a CI-health comment exists, but no `schedule` run produced one for this slot" : ""}`;
+  return stillInGrace
+    ? { ...base, verdict: VERDICT.NOT_YET, heading: null, runId: null, detail: `no \`schedule\` run yet; grace ends ${graceEndsAt.toISOString()} (${beside})` }
+    : { ...base, verdict: VERDICT.SILENT, heading: null, runId: null, detail: `no \`schedule\` run of the ${slotAt.toISOString()} slot, ${graceHours} h grace over (${beside})` };
 }
 
 /** The week the comment is about: the seven whole UTC days before the run's day (`weeklyWindow`). @param {string} runCreatedAt */

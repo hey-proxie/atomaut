@@ -115,8 +115,7 @@ export function inspectQueue(ctx: NoRunContext): NoRunOutcome | null {
     if (entry.pull === null) { ctx.log(`queue-entry-no-run: the entry at position ${entry.position} has no run and names no pull request; it is not re-queued.\n`); continue; }
     const before = next.requeued[String(entry.pull)];
     if (before !== undefined) {
-      repeats.push({ pull: entry.pull, sha: entry.headSha as string, minutes: finding.minutes,
-        why: before.outcome === "requeued" ? `re-queued at ${new Date(before.at).toISOString()}` : `its one re-queue did not complete: ${before.outcome}` });
+      repeats.push({ pull: entry.pull, sha: entry.headSha as string, minutes: finding.minutes, why: repeatWhy(before) });
       continue;
     }
     if (ctx.now - (seenNow[entry.headSha as string]) < QUEUE_ENTRY_NO_RUN_CONFIRM_MS) continue; // first seen this tick: confirmed by the next
@@ -133,8 +132,27 @@ export function inspectQueue(ctx: NoRunContext): NoRunOutcome | null {
   const headMinutes = head === null ? null : minutesStood(head, ctx.now);
   return {
     fact: { today: next.days[day] ?? 0, repeats }, requeued,
-    head: head === null || headMinutes === null ? null : { pull: head.pull, minutes: headMinutes, state: head.state, runs: head.headSha === null ? null : reads.runs.get(head.headSha) ?? null },
+    head: headReadingOf(head, headMinutes, reads.runs),
   };
+}
+
+/**
+ * The reason a repeat stands as: when its pull request was re-queued, or why its one re-queue did not complete.
+ * @param before the pull request's re-queue record, already known to be held
+ */
+function repeatWhy(before: Requeue): string {
+  return before.outcome === "requeued" ? `re-queued at ${new Date(before.at).toISOString()}` : `its one re-queue did not complete: ${before.outcome}`;
+}
+
+/**
+ * The head the outcome reports: the head pull request, the minutes it stood and the count of runs on its head, or `null` when the read holds no entry or its minutes do not parse.
+ * @param head the head entry of the queue, or `null` when the read holds none
+ * @param headMinutes the minutes the head stood, or `null` when its time does not parse
+ * @param runs the runs read, by head sha
+ */
+function headReadingOf(head: QueueEntry | null, headMinutes: number | null, runs: ReadonlyMap<string, number | null>): NoRunOutcome["head"] {
+  if (head === null || headMinutes === null) return null;
+  return { pull: head.pull, minutes: headMinutes, state: head.state, runs: head.headSha === null ? null : runs.get(head.headSha) ?? null };
 }
 
 /** Whole minutes since the entry was enqueued; `null` when GitHub's time does not parse, which names nothing (absence is not proof). */

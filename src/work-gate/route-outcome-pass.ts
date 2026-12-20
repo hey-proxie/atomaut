@@ -144,20 +144,13 @@ export function readStoreFor(path: string, prefixes: readonly string[], chunkByt
  */
 export function routeOutcomePass({ listed, record, closedRows, events }: RouteOutcomePassInput): RouteOutcomePassResult {
   const nothing: RouteOutcomePassResult = { written: [], owed: 0 };
-  const say = record.diagnostic ?? printDiagnostic;
+  const say = sayOf(record);
   if (!listed || record.logPath === undefined || record.switches[USE] !== true) return nothing;
   const lines = logLines(record.logPath, say);
   if (lines === null) return nothing;
-  const now = (record.now ?? Date.now)();
+  const now = nowOf(record);
   const outstanding = new Set(windowReadings(lines).filter((reading) => !(ROUTE_OUTCOMES as readonly unknown[]).includes(reading.outcome)).map((reading) => reading.row));
-  const routedAt = new Map<number, number>();
-  for (const line of lines) {
-    const entry = line as { use?: unknown; id?: unknown; outcome?: unknown; at?: unknown } | null;
-    const row = typeof entry?.id === "string" ? Number(ROW_ID.exec(entry.id)?.[1]) : Number.NaN;
-    const isMalformedRouteLine = entry?.use !== USE || !outstanding.has(row) || typeof entry.outcome !== "string" || !ROUTE_LINE.test(entry.outcome);
-    if (isMalformedRouteLine || typeof entry.at !== "number") continue;
-    routedAt.set(row, Math.min(entry.at, routedAt.get(row) ?? entry.at));
-  }
+  const routedAt = routedAtByRow(lines, outstanding);
   const owed = new Set([...routedAt].filter(([, at]) => at >= now - HORIZON_MS).map(([row]) => row));
   if (owed.size === 0) return nothing;
   let closed: ClosedRow[];
@@ -185,14 +178,59 @@ export function routeOutcomePass({ listed, record, closedRows, events }: RouteOu
       say(`atomaut: route-outcome pass: row ${row.number} has no outcome written this tick: its closing pull request names no repository the pass can read`);
       continue;
     }
-    const reading: PullReading = row.pr === null ? { state: "closed" } : pullReading(store, row.pr);
-    if (reading.state === "undecided") continue;
-    const facts = { mergedPr: reading.state === "merged", rejectedReviews: reading.state === "merged" ? reading.rejections : 0, escalated: escalated.has(`row-${row.number}`),
-      compactions: measuresOf({ number: row.number, haiku: false, closedAt: 0, pr: null }, store).compactions };
-    const outcome = recordClosedRow(row.number, facts, record);
-    if (outcome !== null) written.push({ row: row.number, outcome });
+    const entry = writeOneRowOutcome(row, { store, escalated, record });
+    if (entry !== null) written.push(entry);
   }
   return { written, owed: owed.size };
+}
+
+/**
+ * @param record the record's own dependencies, as `routeOutcomePass` takes them
+ */
+function sayOf(record: RouteOutcomePassInput["record"]) {
+  return record.diagnostic ?? printDiagnostic;
+}
+
+/**
+ * @param record the record's own dependencies, as `routeOutcomePass` takes them
+ */
+function nowOf(record: RouteOutcomePassInput["record"]) {
+  return (record.now ?? Date.now)();
+}
+
+/**
+ * THE LOG'S ROUTED LINES AS THE EARLIEST TIME EACH OWED ROW WAS ROUTED, keyed by row number. A line that does not route an outstanding row -- malformed, another use, no outcome of the vocabulary, no time -- is skipped.
+ * @param lines the decision log's lines, as `logLines` read them
+ * @param outstanding the rows the log routed and holds no outcome of the vocabulary for
+ */
+function routedAtByRow(lines: unknown[], outstanding: Set<number>): Map<number, number> {
+  const routedAt = new Map<number, number>();
+  for (const line of lines) {
+    const entry = line as { use?: unknown; id?: unknown; outcome?: unknown; at?: unknown } | null;
+    const row = typeof entry?.id === "string" ? Number(ROW_ID.exec(entry.id)?.[1]) : Number.NaN;
+    const isMalformedRouteLine = entry?.use !== USE || !outstanding.has(row) || typeof entry.outcome !== "string" || !ROUTE_LINE.test(entry.outcome);
+    if (isMalformedRouteLine || typeof entry.at !== "number") continue;
+    routedAt.set(row, Math.min(entry.at, routedAt.get(row) ?? entry.at));
+  }
+  return routedAt;
+}
+
+/**
+ * THE OUTCOME ONE DUE ROW IS WRITING, from the store's reading of its closing pull request: a merge with its rejections or a close, decided by the store's own events, or `null` when the store says nothing it can be decided from.
+ * @param row the closed row owed an outcome
+ * @param options the store's events, the escalation list, and the record's own dependencies
+ * @param options.store the trace store's events for these pull requests and every compaction
+ * @param options.escalated the log's own `model-escalation` line ids
+ * @param options.record the record's own dependencies, as `routeOutcomePass` takes them
+ */
+function writeOneRowOutcome(row: ClosedRow, { store, escalated, record }: { store: TraceEvent[]; escalated: Set<string>; record: RouteOutcomePassInput["record"]; }): RouteOutcomePassResult["written"][number] | null {
+  const reading: PullReading = row.pr === null ? { state: "closed" } : pullReading(store, row.pr);
+  if (reading.state === "undecided") return null;
+  const facts = { mergedPr: reading.state === "merged", rejectedReviews: reading.state === "merged" ? reading.rejections : 0, escalated: escalated.has(`row-${row.number}`),
+    compactions: measuresOf({ number: row.number, haiku: false, closedAt: 0, pr: null }, store).compactions };
+  const outcome = recordClosedRow(row.number, facts, record);
+  if (outcome !== null) return { row: row.number, outcome };
+  return null;
 }
 
 /** The log's lines as values; a line that is not JSON (a half-written tail) is skipped, as `route-outcome.ts` skips it. `null` when the log could not be read. */

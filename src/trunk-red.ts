@@ -291,6 +291,25 @@ export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PR
   const marker = readMarker(markerPath);
   // A REPOSITORY FOUND TO HAVE NO SUCH WORKFLOW IS NOT ASKED AGAIN UNTIL THE MARKER IS A DAY OLD: the call can never succeed, and nothing is said either (agent-org#693).
   if (marker?.state === "absent" && now - marker.at < NO_WORKFLOW_RECHECK_EVERY_MS) return null;
+  const lists = readRunLists(run, source, repo);
+  if ("error" in lists) return refusalStatus(lists.error) === 404 ? noSuchWorkflow(source, marker, { markerPath, now, report }) : undefined;
+  const newest = newestAfterRuns(lists.answers, { marker, markerPath, now, report });
+  if (newest === null) return undefined;
+  const runRed = newest.conclusion === "failure";
+  if (!runRed && !source.crossRepoLeg) return null;
+  return factsOfNewestRun({ run, source, repo, newest, runRed });
+}
+
+/**
+ * The runs of every event filter the source asks for, one read each, or the error a refused read threw.
+ * A 404 on the RUNS read says the repository has no such workflow; every other failure (403, 5xx, a timeout, a body that does not parse) is a refused read.
+ * The other filters would answer the same 404, and a refused read is refused whole.
+ * @param run how `gh` is run
+ * @param source the repository read
+ * @param repo the source's repository
+ * @returns the run lists, or the error a refused read threw
+ */
+function readRunLists(run: RowsRun, source: TrunkSource, repo: string): { answers: (any[] | null)[] } | { error: unknown } {
   const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
   /** The run list each read carried, `null` for an answer that carried none (the workflow exists or the answer is not about a workflow). */
   const answers: (any[] | null)[] = [];
@@ -298,18 +317,43 @@ export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PR
     try {
       answers.push(rows().trunkRunsOf({ repo, workflow: source.workflow, eventFilter: filter, run }));
     } catch (error) {
-      // A 404 on the RUNS read says the repository has no such workflow; every other failure (403, 5xx, a timeout, a body that does not parse) is a refused read.
-      // The other filters would answer the same 404, and a refused read is refused whole.
-      return refusalStatus(error) === 404 ? noSuchWorkflow(source, marker, { markerPath, now, report }) : undefined;
+      return { error };
     }
   }
-  // An answer that carries a run list is the workflow existing, runs or none: that is what a later 404 is told from.
-  if (marker?.state !== "present" && answers.some((a) => a !== null)) writeMarker(markerPath, { state: "present", at: now }, report);
-  const newest = newestVerdictRun({ workflow_runs: answers.flatMap((a) => a ?? []) });
-  if (newest === null) return undefined;
-  const runRed = newest.conclusion === "failure";
-  if (!runRed && !source.crossRepoLeg) return null;
+  return { answers };
+}
 
+/**
+ * An answer that carries a run list is the workflow existing, runs or none: that is what a later 404 is told from, so the marker says `present` here,
+ * and the newest COMPLETED verdict run of the lists is what the order is read from.
+ * @param answers the run lists the reads carried
+ * @param seams what the marker write and the verdict read need
+ * @param seams.marker the marker read before the runs
+ * @param seams.markerPath where the marker lives, or `null` when it cannot be resolved
+ * @param seams.now the clock's reading
+ * @param seams.report where a line that cannot be unsaid is written
+ * @returns the newest verdict run, or `null` when there is none
+ */
+function newestAfterRuns(answers: (any[] | null)[], { marker, markerPath, now, report }: { marker: WorkflowMarker | null; markerPath: string | null; now: number; report: (line: string) => void; }): { id: number; head_sha: string; conclusion: string; html_url: string; event?: string; } | null {
+  if (marker?.state !== "present" && answers.some((a) => a !== null)) writeMarker(markerPath, { state: "present", at: now }, report);
+  return newestVerdictRun({ workflow_runs: answers.flatMap((a) => a ?? []) });
+}
+
+/** What the facts of the newest verdict run are read from: the read, the source and its repository, the run itself, and whether it read red. */
+type FactsSeams = { run: RowsRun; source: TrunkSource; repo: string; newest: { id: number; head_sha: string; conclusion: string; html_url: string; event?: string; }; runRed: boolean };
+
+/**
+ * The facts of the newest verdict run: the jobs it carries and the red leg a green run hides, then the re-check, the failing tests and the origin PR,
+ * carried with the repository's key when the source has one.
+ * @param seams what the facts are read from
+ * @param seams.run how `gh` is run
+ * @param seams.source the repository read
+ * @param seams.repo the source's repository
+ * @param seams.newest the newest verdict run
+ * @param seams.runRed whether the run itself read red
+ * @returns the facts, or `null` when a green run says the trunk is not red, `undefined` when its jobs could not be read
+ */
+function factsOfNewestRun({ run, source, repo, newest, runRed }: FactsSeams): { runId: number; url: string; sha: string; failedJobs: string[]; failingTests: string[] | null; recheck: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null; originPr: { number: number; title: string; session: string | null; } | null; repo?: string; repoKey?: string; event?: string; leg?: string; } | null | undefined {
   const jobsRead = tryRead(() => rows().jobsOfRun(repo, newest.id, run) as any[]);
   const jobs = jobsRead ?? [];
   const failedJobs = jobs.filter((j: any) => j.conclusion === "failure").map((j: any) => String(j.name));
@@ -319,12 +363,9 @@ export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PR
   if (!runRed && leg === undefined) return jobsRead !== null ? null : undefined;
   const recheck = recheckOf(run, source, jobs);
   const failingTests = failedJobs.includes(source.testJob) ? readFailingTests(run, source, newest.id) : null;
-  const facts = { runId: newest.id, url: newest.html_url, sha: newest.head_sha, failedJobs, failingTests,
-    recheck: recheck.result, parentFailingTests: recheck.parentFailingTests,
-    originPr: readOriginPr(run, repo, newest.head_sha) };
   // The primary's facts carry no `repo`/`repoKey`, so they stay what they were. Nor does a push's `event`, so a push run read red is the fact it was.
-  return source.repoKey === "" ? facts : { ...facts, repo, repoKey: source.repoKey,
-    ...(newest.event === "schedule" ? { event: newest.event } : {}), ...(leg === undefined ? {} : { leg }) };
+  const facts = { runId: newest.id, url: newest.html_url, sha: newest.head_sha, failedJobs, failingTests, recheck: recheck.result, parentFailingTests: recheck.parentFailingTests, originPr: readOriginPr(run, repo, newest.head_sha) };
+  return source.repoKey === "" ? facts : { ...facts, repo, repoKey: source.repoKey, ...(newest.event === "schedule" ? { event: newest.event } : {}), ...(leg === undefined ? {} : { leg }) };
 }
 
 /** @template T @param {() => T} read @returns {T | null} what the read answered, or `null` when it was refused or its answer was not the shape asked for */

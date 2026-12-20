@@ -193,24 +193,51 @@ async function promptAfter(ctx: PoolContext, status: ReadonlyMap<string, string>
   // A run held on the spent allowance is told to carry on by the allowance watch once its reset has passed (A11-434): a prompt before then is refused again, and one after it would be a second.
   for (const listed of ctx.store.get().entries.filter((entry) => resumable(entry) && entry.allowance === undefined && entry.loginHeld === undefined)) {
     // Each pane is read without holding the loop, so the queue moves between two runs: each is taken as the queue holds it now.
-    if (!stillResumable(ctx, listed)) continue;
-    const entry = ctx.store.get().entries.find((e) => e.ticket.key === listed.ticket.key)!;
-    const place = runPlace(ctx, entry);
-    if (prompted.has(place.name) || !awaitsOutcome(entry, place.dir) || untoldDecline(ctx, entry)) continue;
-    const seen = status.get(place.name);
-    const sitting = seen === "idle" || seen === "done";
-    if (seen === "working") await noteLostEnvironment(ctx, entry, place);
-    // herdr may not read an interrupted session's state: an `unknown` agent is resumed when its pane says it was interrupted. A working one, or one on a dialog, is not.
-    if (!sitting && seen !== "unknown") continue;
-    const screen = await readScreen(ctx, place);
-    const interrupted = screen?.includes(INTERRUPTED) === true;
-    if (!sitting && !interrupted) continue;
-    if (restart === "instance" && !interrupted && await keptWaiting(ctx, entry, screen)) continue;
-    if (!stillResumable(ctx, entry)) continue;
-    prompted.add(place.name);
-    await resumeOrReseat(ctx, entry, place, { at: ctx.now(), after: "restart" });
+    await promptOne({ ctx, status, restart, listed, prompted });
   }
   return prompted;
+}
+
+/** What one run's restart prompt runs over: the pool, the status this pass read, the restart, the listed run and the runs prompted so far. */
+type PromptOnePr = Readonly<{ ctx: PoolContext; status: ReadonlyMap<string, string>; restart: Restart; listed: Entry; prompted: Set<string>; }>;
+
+/**
+ * One run the restart prompts, or leaves alone: it is taken as the queue holds it now, told of a lost environment when it works, and prompted when it sits at a prompt
+ * ({@link atPrompt}) and is still resumable. A run already prompted in this pass is not prompted again.
+ * @param pr the pool, the status this pass read, the restart, the listed run and the runs prompted so far
+ */
+async function promptOne(pr: PromptOnePr): Promise<void> {
+  const { ctx, status, restart, listed, prompted } = pr;
+  if (!stillResumable(ctx, listed)) return;
+  const entry = ctx.store.get().entries.find((e) => e.ticket.key === listed.ticket.key)!;
+  const place = runPlace(ctx, entry);
+  if (prompted.has(place.name) || !awaitsOutcome(entry, place.dir) || untoldDecline(ctx, entry)) return;
+  const seen = status.get(place.name);
+  if (seen === "working") await noteLostEnvironment(ctx, entry, place);
+  if (!await atPrompt({ ctx, restart, entry, place, seen })) return;
+  prompted.add(place.name);
+  await resumeOrReseat(ctx, entry, place, { at: ctx.now(), after: "restart" });
+}
+
+/** What the at-a-prompt question runs over: the pool, the restart, the run, its place and the status this pass read for it. */
+type PromptAtPr = Readonly<{ ctx: PoolContext; restart: Restart; entry: Entry; place: RunPlace; seen: string | undefined; }>;
+
+/**
+ * Whether the run of `entry` at `place`, seen as `seen` this pass, is at a prompt the restart resumes: one that sits (idle or done), or one whose pane says it was
+ * interrupted. A working one, or one on a dialog, is not; an instance restart does not prompt a run kept waiting on its own wait; and a run that stopped being
+ * resumable while the screen was read is not prompted.
+ * @param pr the pool, the restart, the run, its place and the status this pass read for it
+ */
+async function atPrompt(pr: PromptAtPr): Promise<boolean> {
+  const { ctx, restart, entry, place, seen } = pr;
+  const sitting = seen === "idle" || seen === "done";
+  // herdr may not read an interrupted session's state: an `unknown` agent is resumed when its pane says it was interrupted. A working one, or one on a dialog, is not.
+  if (!sitting && seen !== "unknown") return false;
+  const screen = await readScreen(ctx, place);
+  const interrupted = screen?.includes(INTERRUPTED) === true;
+  if (!sitting && !interrupted) return false;
+  if (restart === "instance" && !interrupted && await keptWaiting(ctx, entry, screen)) return false;
+  return stillResumable(ctx, entry);
 }
 
 /** Whether a run has written no outcome but a `working` note: no outcome file since it was last marked stale, or one that says `working`. */
@@ -359,23 +386,61 @@ export async function watchIdle(ctx: PoolContext, entry: Entry, seen: string): P
   if (frozenMatcher(ctx.settings.stateDir)(current)) return updateEach(ctx, runMembers(ctx, current), idleCleared);
   const place = runPlace(ctx, current);
   const now = ctx.now();
-  if (lostEnvironmentAtPrompt(ctx, current, place.dir, seen)) {
-    const busy = await hasBackgroundWork(ctx, current, () => readScreen(ctx, place));
-    if (!stillResumable(ctx, current)) return;
-    if (!busy) {
-      ctx.envLost.delete(place.name);
-      return resumeOrReseat(ctx, current, place, { at: now, after: "restart" });
-    }
-  }
+  if (await reseatLostEnvironment({ ctx, current, place, seen, now })) return;
   if (resumeOver(current, place.dir, seen, now)) updateEach(ctx, runMembers(ctx, current), dropResume);
   if (notIdle(ctx, current, place.dir, seen)) return updateEach(ctx, runMembers(ctx, current), idleCleared);
   if (seen !== "idle" && seen !== "done") return;
+  await idleTail({ ctx, current, place, now });
+}
+
+/** What the lost-environment re-seat of the idle watch runs over: the pool, the run it watched, its place, the status this pass read and the pass's clock. */
+type ReseatPr = Readonly<{ ctx: PoolContext; current: Entry; place: RunPlace; seen: string; now: number; }>;
+
+/**
+ * A run noted as lacking its environment while it works, now at a prompt: started again with the environment ({@link resumeOrReseat}) when nothing runs in its pane, and left to the
+ * watch's rest when it works. Answers whether the watch is done with the run: it was started again, or it stopped being resumable while the pane was read.
+ * @param pr the pool, the run, its place, the status this pass read and the pass's clock
+ */
+async function reseatLostEnvironment(pr: ReseatPr): Promise<boolean> {
+  const { ctx, current, place, seen } = pr;
+  if (!lostEnvironmentAtPrompt(ctx, current, place.dir, seen)) return false;
+  const busy = await hasBackgroundWork(ctx, current, () => readScreen(ctx, place));
+  if (!stillResumable(ctx, current)) return true;
+  if (busy) return false;
+  ctx.envLost.delete(place.name);
+  await resumeOrReseat(ctx, current, place, { at: pr.now, after: "restart" });
+  return true;
+}
+
+/** What the idle tail of the watch runs over: the pool, the run it watched, its place and the pass's clock. */
+type IdleTailPr = Readonly<{ ctx: PoolContext; current: Entry; place: RunPlace; now: number; }>;
+
+/**
+ * The idle tail of the watch: the run's idle clock starts when it has none, and the run is due for its resume when it sat idle long enough and neither a newer outcome
+ * nor a resume herdr refused stands against it ({@link resumeIdleRun} does the rest).
+ * @param pr the pool, the run, its place and the pass's clock
+ */
+async function idleTail(pr: IdleTailPr): Promise<void> {
+  const { ctx, current, now } = pr;
   const since = current.idleSince ?? now;
   if (current.idleSince === undefined) updateEach(ctx, runMembers(ctx, current), idleFrom(since));
   const resume = ctx.store.get().entries.find((e) => e.ticket.key === current.ticket.key)?.resume;
   const spent = spentResume(resume);
   const from = Math.max(since, spent ? resume.at : 0);
   if (now - from < IDLE_RESUME_MS || refusedJustNow(resume, now)) return;
+  await resumeIdleRun(pr, since, resume);
+}
+
+/**
+ * The idle run that is due: its background work is marked or unmarked, it is left alone when any runs, resumed once when no resume is spent, and ended `needs-human` when the
+ * fresh agent also failed to start it ({@link freshAgentOnce}, A11-490).
+ * @param pr the pool, the run, its place and the pass's clock
+ * @param since the start of its idle clock
+ * @param resume its newest resume note, when the board has one
+ */
+async function resumeIdleRun(pr: IdleTailPr, since: number, resume: ResumeNote | undefined): Promise<void> {
+  const { ctx, current, place, now } = pr;
+  const spent = spentResume(resume);
   const background = await hasIdleBackgroundWork(ctx, current, resume);
   // The transcript and the pane were read without holding the loop (A11-282): the run may have ended or been stopped meanwhile.
   if (!stillResumable(ctx, current) || !stillIdleSince(ctx, current, since)) return;

@@ -161,62 +161,101 @@ function textBeforeNextHeading(lines: readonly string[]): string {
  * @returns {{code: number, reasons: string[]}}
  */
 export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, testsFirst }: {
-        pr: { headRefOid: string; number?: number; state?: string; }; branchTip: string | null;
+        pr: VerdictPr; branchTip: string | null;
         prLabels?: string[] | null; approvals?: ApprovalFacts | null; testsFirst?: TestsFirstFacts | null;
     }): { code: number; reasons: string[]; } {
-  if (branchTip === null) {
-    return { code: EXIT.CANNOT_ASK, reasons: [
-      `CANNOT SAY whether #${pr.headRefOid.slice(0, 10)} is safe to auto-arm: could not read the branch's `
-      + "real tip (`git ls-remote`, #294).\n  This is INCONCLUSIVE, not clear.",
-    ] };
-  }
-  // UNREADABLE REFUSES, AND SAYS SO IN ITS OWN WORDS. "Could not read the labels" and "this PR is held"
-  // are different facts needing different actions -- one sends a reader to the API, the other to the
-  // holder -- and printing the same sentence for both is how a reader learns to ignore it.
-  if (prLabels === null) {
-    return { code: EXIT.CANNOT_ASK, reasons: [
-      `CANNOT SAY whether #${pr.number ?? "?"} is held: its labels could not be read.\n`
-      + "  This is INCONCLUSIVE, not unheld. Nobody looked, and a merge that happens when nothing looked "
-      + "is what this tool exists to prevent.",
-    ] };
-  }
-  // ONLY WHILE THE PR IS OPEN, and this is #690's rule reaching one field further. `labeled`/`unlabeled`
-  // fire on a CLOSED PR too -- anything that strips a label after a merge re-triggers this workflow --
-  // and `gate` is deliberately ungated (`if: always()`), so without this a merged PR that still carries
-  // its `hold:` label would go permanently red on its own head. That red blocks nothing, lands in the
-  // report of non-success checks on merged heads, and trains people to skip the section: exactly the
-  // failure #690 was written to stop, and exactly how one real red sat on seven merged PRs for ninety
-  // minutes. A closed PR cannot merge, so refusing it protects nothing.
-  const holders = pr.state === "closed"
-    ? []
-    : holdersOf(prLabels).map((label) => label.slice(HOLD_PREFIX.length));
-  if (holders.length > 0) {
-    return { code: EXIT.REFUSED, reasons: [
-      `#${pr.number ?? "?"} IS HELD by ${holders.join(", ")}, so it must not merge.\n`
-      + "  A hold is a decision somebody made by hand; releasing it is `pnpm run pr:release <n> "
-      + `--session=<name>\`, which puts auto-merge back.\n  The label is \`${HOLD_PREFIX}<session>\`; a `
-      + `\`${SESSION_PREFIX}<name>\` label is OWNERSHIP and is deliberately not read here.`,
-    ] };
-  }
-  // `undefined` is "the caller did not ask" (the pre-#5038 callers); `null` is "asked and could not read",
-  // which is INCONCLUSIVE, never "covered".
-  if (approvals === null) {
-    return { code: EXIT.CANNOT_ASK, reasons: [
-      `CANNOT SAY whether an approval covers #${pr.number ?? "?"}'s head: its reviews or commits could not be read.\n`
-      + "  This is INCONCLUSIVE, not covered.",
-    ] };
-  }
-  // #5109: the same convention -- `undefined` is "nothing to ask" (flag off, or no closed row names a test), `null` is "asked and could not read".
-  if (testsFirst === null) {
-    return { code: EXIT.CANNOT_ASK, reasons: [
-      `CANNOT SAY whether #${pr.number ?? "?"} leaves its rows' named tests alone: the rows, the first commit or the reviews could not be read.\n`
-      + "  This is INCONCLUSIVE, not clear.",
-    ] };
-  }
+  if (branchTip === null) return unreadTipVerdict(pr);
+  if (prLabels === null) return unreadLabelsVerdict(pr);
+  const holders = heldSessionsOf(pr, prLabels);
+  if (holders.length > 0) return heldVerdict(pr, holders);
+  if (approvals === null) return unreadApprovalsVerdict(pr);
+  if (testsFirst === null) return unreadTestsFirstVerdict(pr);
   const reasons = [...headTipMismatchReason(pr, branchTip),
     ...(approvals === undefined || pr.state === "closed" ? [] : approvalHeadReasons(pr.headRefOid, approvals)),
     ...(testsFirst === undefined || pr.state === "closed" ? [] : testsFirstEditReasons(pr.number ?? "?", testsFirst))];
   return { code: reasons.length > 0 ? EXIT.REFUSED : EXIT.READY, reasons };
+}
+
+/** The pull request the merge-safety verdict reads: its head OID, its number when the read named one, and its state. */
+type VerdictPr = { headRefOid: string; number?: number; state?: string; };
+
+/**
+ * The verdict for a branch whose real tip could not be read. UNREADABLE REFUSES, AND SAYS SO IN ITS OWN WORDS: "could not read the branch's tip" and every fact below
+ * are different facts needing different actions, and printing the same sentence for them is how a reader learns to ignore it.
+ * @param pr the pull request the verdict is about
+ */
+function unreadTipVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
+  return { code: EXIT.CANNOT_ASK, reasons: [
+    `CANNOT SAY whether #${pr.headRefOid.slice(0, 10)} is safe to auto-arm: could not read the branch's `
+    + "real tip (`git ls-remote`, #294).\n  This is INCONCLUSIVE, not clear.",
+  ] };
+}
+
+/**
+ * The verdict for a PR whose labels could not be read.
+ * @param pr the pull request the verdict is about
+ */
+function unreadLabelsVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
+  return { code: EXIT.CANNOT_ASK, reasons: [
+    `CANNOT SAY whether #${pr.number ?? "?"} is held: its labels could not be read.\n`
+    + "  This is INCONCLUSIVE, not unheld. Nobody looked, and a merge that happens when nothing looked "
+    + "is what this tool exists to prevent.",
+  ] };
+}
+
+/**
+ * The sessions holding the PR, ONLY WHILE THE PR IS OPEN, and this is #690's rule reaching one field further. `labeled`/`unlabeled`
+ * fire on a CLOSED PR too -- anything that strips a label after a merge re-triggers this workflow --
+ * and `gate` is deliberately ungated (`if: always()`), so without this a merged PR that still carries
+ * its `hold:` label would go permanently red on its own head. That red blocks nothing, lands in the
+ * report of non-success checks on merged heads, and trains people to skip the section: exactly the
+ * failure #690 was written to stop, and exactly how one real red sat on seven merged PRs for ninety
+ * minutes. A closed PR cannot merge, so refusing it protects nothing.
+ * @param pr the pull request the verdict is about
+ * @param prLabels the PR's labels, already known to have been read
+ */
+function heldSessionsOf(pr: VerdictPr, prLabels: string[]): string[] {
+  return pr.state === "closed"
+    ? []
+    : holdersOf(prLabels).map((label) => label.slice(HOLD_PREFIX.length));
+}
+
+/**
+ * The verdict for a PR a hold labels: a hold is a decision somebody made by hand, and only releasing it puts auto-merge back.
+ * @param pr the pull request the verdict is about
+ * @param holders the sessions holding the PR, named by the verdict
+ */
+function heldVerdict(pr: VerdictPr, holders: string[]): { code: number; reasons: string[]; } {
+  return { code: EXIT.REFUSED, reasons: [
+    `#${pr.number ?? "?"} IS HELD by ${holders.join(", ")}, so it must not merge.\n`
+    + "  A hold is a decision somebody made by hand; releasing it is `pnpm run pr:release <n> "
+    + `--session=<name>\`, which puts auto-merge back.\n  The label is \`${HOLD_PREFIX}<session>\`; a `
+    + `\`${SESSION_PREFIX}<name>\` label is OWNERSHIP and is deliberately not read here.`,
+  ] };
+}
+
+/**
+ * The verdict for approvals that were asked for and could not be read (`null` is "asked and could not read", never "covered";
+ * `undefined` is "the caller did not ask", the pre-#5038 callers).
+ * @param pr the pull request the verdict is about
+ */
+function unreadApprovalsVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
+  return { code: EXIT.CANNOT_ASK, reasons: [
+    `CANNOT SAY whether an approval covers #${pr.number ?? "?"}'s head: its reviews or commits could not be read.\n`
+    + "  This is INCONCLUSIVE, not covered.",
+  ] };
+}
+
+/**
+ * The verdict for tests-first facts that were asked for and could not be read (#5109: `undefined` is "nothing to ask" -- flag off, or no closed row names a test --
+ * and `null` is "asked and could not read").
+ * @param pr the pull request the verdict is about
+ */
+function unreadTestsFirstVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
+  return { code: EXIT.CANNOT_ASK, reasons: [
+    `CANNOT SAY whether #${pr.number ?? "?"} leaves its rows' named tests alone: the rows, the first commit or the reviews could not be read.\n`
+    + "  This is INCONCLUSIVE, not clear.",
+  ] };
 }
 
 /**

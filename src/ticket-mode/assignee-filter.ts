@@ -62,29 +62,38 @@ export function defaultScope(pickDefault: string, viewer: Viewer): string {
  */
 export function scopeChips(tickets: readonly Owned[], scope: string, viewer: Viewer, held: Held | null = null, universe: readonly Owned[] = tickets): ScopeChip[] {
   const count = (value: string) => tickets.filter((t) => inScope(t, value, viewer)).length;
-  const people = new Map<string, { name: string; count: number }>();
-  if (held === null) {
-    for (const { assignee } of tickets) {
-      if (!assignee || assignee.id === viewer?.id) continue;
-      people.set(assignee.id, { name: assignee.name, count: (people.get(assignee.id)?.count ?? 0) + 1 });
-    }
-  } else {
-    for (const person of held.people) if (person.id !== viewer?.id) people.set(person.id, { name: person.name, count: person.count });
-  }
+  const people = held === null ? peopleOfTickets(tickets, viewer) : peopleOfHeld(held, viewer);
   // Linear's ids are not the three words, so a person's id is never mistaken for one of them.
   const chosenPerson = universe.find((t) => t.assignee?.id === scope)?.assignee;
   if (chosenPerson && !people.has(scope)) people.set(scope, { name: chosenPerson.name, count: 0 });
   const chip =(value: string, text: string, n: number): ScopeChip => ({ scope: value, text, count: n, pressed: scope === value });
-  const others = [...people]
+  const yours = held?.people.find((person) => person.id === viewer?.id)?.count ?? count(YOU);
+  return [...(viewer === null ? [] : [chip(YOU, `${viewer.name} (you)`, yours)]), chip(ANYONE, "Anyone", held === null ? tickets.length : held.total), chip(UNASSIGNED, "Unassigned", held === null ? count(UNASSIGNED) : held.unassigned), ...othersOf(people, scope)];
+}
+
+/** The people map the listed `tickets` hold themselves: every assignee beside `viewer`'s, with the number of listed tickets each holds. */
+function peopleOfTickets(tickets: readonly Owned[], viewer: Viewer): Map<string, { name: string; count: number }> {
+  const people = new Map<string, { name: string; count: number }>();
+  for (const { assignee } of tickets) {
+    if (!assignee || assignee.id === viewer?.id) continue;
+    people.set(assignee.id, { name: assignee.name, count: (people.get(assignee.id)?.count ?? 0) + 1 });
+  }
+  return people;
+}
+
+/** The people map an instance's `held` count holds: every person beside `viewer`'s, with the count the instance gives. */
+function peopleOfHeld(held: Held, viewer: Viewer): Map<string, { name: string; count: number }> {
+  const people = new Map<string, { name: string; count: number }>();
+  for (const person of held.people) if (person.id !== viewer?.id) people.set(person.id, { name: person.name, count: person.count });
+  return people;
+}
+
+/** The chips of the other people with a ticket: the `people` map's entries by most tickets and then by name, each chip made by the factory, `scope` the chosen one. */
+function othersOf(people: Map<string, { name: string; count: number }>, scope: string): ScopeChip[] {
+  const chip = (value: string, text: string, n: number): ScopeChip => ({ scope: value, text, count: n, pressed: scope === value });
+  return [...people]
     .sort(([, a], [, b]) => b.count - a.count || a.name.localeCompare(b.name))
     .map(([id, person]) => chip(id, person.name, person.count));
-  const yours = held?.people.find((person) => person.id === viewer?.id)?.count ?? count(YOU);
-  return [
-    ...(viewer === null ? [] : [chip(YOU, `${viewer.name} (you)`, yours)]),
-    chip(ANYONE, "Anyone", held === null ? tickets.length : held.total),
-    chip(UNASSIGNED, "Unassigned", held === null ? count(UNASSIGNED) : held.unassigned),
-    ...others,
-  ];
 }
 
 /** Whether the ticket is in the chosen scope. A scope of the signed-in person matches nothing when the person is not known. */

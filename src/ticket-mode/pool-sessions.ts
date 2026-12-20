@@ -109,15 +109,29 @@ async function readOccupants(ctx: PoolContext): Promise<Occupant[] | null> {
     const workspaces = JSON.parse(await herdrCall(["--session", settings.herdrSession, "workspace", "list"], HERDR_CALL_MS))?.result?.workspaces;
     const agents = JSON.parse(await herdrCall(["--session", settings.herdrSession, "agent", "list"], HERDR_CALL_MS))?.result?.agents;
     if (!Array.isArray(workspaces) || !Array.isArray(agents)) return null;
-    const known = new Map<string, Occupant>(workspaces.filter((w) => typeof w?.workspace_id === "string").map((w) => [String(w.workspace_id),
-      { workspace: String(w.workspace_id), label: String(w.label ?? ""), name: null, session: null, status: String(w.agent_status ?? "unknown") }]));
-    for (const agent of agents.filter((a) => typeof a?.workspace_id === "string")) {
-      const before = known.get(String(agent.workspace_id));
-      known.set(String(agent.workspace_id), { workspace: String(agent.workspace_id), label: before?.label ?? "", name: typeof agent.name === "string" ? agent.name : null,
-        session: typeof agent.agent_session?.value === "string" ? agent.agent_session.value : null, status: String(agent.agent_status ?? before?.status ?? "unknown") });
-    }
+    const known = new Map<string, Occupant>(workspaces.filter((w) => typeof w?.workspace_id === "string").map((w) => [String(w.workspace_id), occupantOfWorkspace(w)]));
+    for (const agent of agents.filter((a) => typeof a?.workspace_id === "string")) mergeAgent(known, agent);
     return [...known.values()];
   } catch {
     return null;
   }
+}
+
+/**
+ * The workspace herdr lists as an occupant: its id, its label and its agent's status; no agent name or session, as the workspace's own list carries none.
+ * @param w the workspace herdr listed, already known to name its id
+ */
+function occupantOfWorkspace(w: any): Occupant {
+  return { workspace: String(w.workspace_id), label: String(w.label ?? ""), name: null, session: null, status: String(w.agent_status ?? "unknown") };
+}
+
+/**
+ * An agent herdr lists, merged into the occupants it names: its name and session over the workspace's, the workspace's label and status when the agent names none.
+ * @param known the occupants read so far, by workspace id, updated in place
+ * @param agent the agent herdr listed, already known to name its workspace
+ */
+function mergeAgent(known: Map<string, Occupant>, agent: any): void {
+  const before = known.get(String(agent.workspace_id));
+  known.set(String(agent.workspace_id), { workspace: String(agent.workspace_id), label: before?.label ?? "", name: typeof agent.name === "string" ? agent.name : null,
+    session: typeof agent.agent_session?.value === "string" ? agent.agent_session.value : null, status: String(agent.agent_status ?? before?.status ?? "unknown") });
 }

@@ -37,17 +37,23 @@ export function roundEndsOf({ members, watched, read, outcomeOf, pulls, session,
   const unread = "unreadable" in read ? read.unreadable : null;
   const spent = "turns" in read ? roundTokens(read.turns, after) : null;
   const batch = members.length > 1 ? watched.batch : undefined;
-  return new Map(members.map((member, index) => {
-    const before = member.outcomeRun;
-    const previousEnd = before?.rounds.at(-1)?.endedAt;
+  const startedAtOf = (member: Entry): number | null => {
+    const previousEnd = member.outcomeRun?.rounds.at(-1)?.endedAt;
     // A round's start is the run's latest start. A parked round a person answered keeps the start of the round before it, so its own start is unknown: it counts no time, rather than the person's wait.
     const startUnknown = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd);
-    const startedAt = startUnknown ? null : member.startedAt;
+    return startUnknown ? null : member.startedAt;
+  };
+  const runOf = (member: Entry, round: OutcomeRound, index: number): OutcomeRun => {
+    const before = member.outcomeRun;
+    const carried = before === undefined ? {} : withoutKeys(before, "batch");
+    return { ...carried, since: before?.since ?? member.ciSince ?? member.startedAt ?? now, rounds: [...(before?.rounds ?? []), round],
+      ...(batch === undefined ? {} : { batch: { id: batch, share: index + 1, of: members.length } }) };
+  };
+  return new Map(members.map((member, index) => {
+    const startedAt = startedAtOf(member);
     const tokens = spent === null || batch === undefined ? spent : batchShare(spent, index, members.length);
     const round: OutcomeRound = { startedAt, endedAt: now, outcome: outcomeOf(member.ticket.key), ...(session === undefined ? {} : { session }), ...(unread === null ? {} : { unread }), ...(tokens === null ? {} : { tokens }) };
-    const carried = before === undefined ? {} : withoutKeys(before, "batch");
-    const outcomeRun: OutcomeRun = { ...carried, since: before?.since ?? member.ciSince ?? member.startedAt ?? now, rounds: [...(before?.rounds ?? []), round],
-      ...(batch === undefined ? {} : { batch: { id: batch, share: index + 1, of: members.length } }) };
+    const outcomeRun: OutcomeRun = runOf(member, round, index);
     const record = outcomeRecordOf(outcomeSubjectOf(member, pulls), outcomeRun);
     const shown = outcomeRun.rounds.some((each) => each.tokens !== undefined) ? { tokens: inputOutputOf(record.tokens) } : {};
     const end: RoundEnd = unread === null ? { outcomeRun, ...shown, record } : { outcomeRun, ...shown, unread };

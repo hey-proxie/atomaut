@@ -131,30 +131,96 @@ export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_SETTIN
   const shipped = discoverFlags({ toolRoot, read, list });
   if (shipped === null) return { unknown: `${join(toolRoot, "src")} could not be listed, so no flag was found` };
   if (shipped.length === 0) return { unknown: `no \`*_FLAG\` constant was found under ${join(toolRoot, "src")}, so none was compared` };
+  const docs = declarationDocs({ projectRoot, hostPath, read });
+  if ("unknown" in docs) return docs;
+  return canaryLedger({ shipped, docs: docs.docs, state: canary(), openRows, listOwed, now, merge });
+}
+
+/**
+ * The declarations the count reads: every tracker's document, `project.json` first and required, in path order. An optional file that is not there holds no key. A REQUIRED one that is
+ * missing is a wrong path (`$ATOMAUT_HOST` unset or stale), and reading it as "no key" would name every flag.
+ * @param need what the documents are read with
+ * @param need.projectRoot the settings root whose `.agent-org/` holds the project's declarations
+ * @param need.hostPath the host declaration, `$ATOMAUT_HOST` or the file beside the checkout
+ * @param need.read reads a file's text
+ * @returns the documents, or the file that could not be read or parsed
+ */
+function declarationDocs({ projectRoot, hostPath, read }: { projectRoot: string; hostPath: string; read: (path: string) => string; }): { docs: unknown[] } | { unknown: string } {
   const paths = [...PROJECT_DECLARATIONS.map((file) => ({ path: join(projectRoot, ".agent-org", file), optional: OPTIONAL_DECLARATIONS.includes(file) })), { path: hostPath, optional: false }];
   const declarations: unknown[] = [];
   for (const { path, optional } of paths) {
-    let text: string;
-    try {
-      text = read(path);
-    } catch (cause) {
-      // An optional file that is not there holds no key. A REQUIRED one that is missing is a wrong path (`$ATOMAUT_HOST` unset or stale), and reading it as "no key" would name every flag.
-      if (optional && (cause as NodeJS.ErrnoException)?.code === "ENOENT") continue;
-      return { unknown: `${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}), so no flag is known unset` };
-    }
-    try {
-      declarations.push(JSON.parse(text));
-    } catch (cause) {
-      return { unknown: `${path} is not valid JSON (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}), so no flag is known unset` };
-    }
+    const doc = docOf(path, { optional, read });
+    if ("unknown" in doc) return doc;
+    if (!("absent" in doc)) declarations.push(doc.doc);
   }
-  const state = canary();
+  return { docs: declarations };
+}
+
+/**
+ * One declaration file's document: its parsed JSON, `absent` when an optional file is not there, or the `unknown` that refuses the count.
+ * @param path the file's path
+ * @param need how the file is read
+ * @param need.optional whether the file may be missing
+ * @param need.read reads a file's text
+ * @returns the document, its absence, or the refusal
+ */
+function docOf(path: string, need: { optional: boolean; read: (path: string) => string; }): { doc: unknown } | { absent: true } | { unknown: string } {
+  const text = readText(path, need);
+  if ("text" in text) return parsedOf(path, text.text);
+  return text;
+}
+
+/**
+ * One declaration file's text: what `read` gives, `absent` when an optional file is not there, or the `unknown` that refuses the count. An optional file that is not there holds no key. A
+ * REQUIRED one that is missing is a wrong path (`$ATOMAUT_HOST` unset or stale), and reading it as "no key" would name every flag.
+ * @param path the file's path
+ * @param need how the file is read
+ * @param need.optional whether the file may be missing
+ * @param need.read reads a file's text
+ * @returns the text, its absence, or the refusal
+ */
+function readText(path: string, need: { optional: boolean; read: (path: string) => string; }): { text: string } | { absent: true } | { unknown: string } {
+  try {
+    return { text: need.read(path) };
+  } catch (cause) {
+    if (need.optional && (cause as NodeJS.ErrnoException)?.code === "ENOENT") return { absent: true };
+    return { unknown: `${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}), so no flag is known unset` };
+  }
+}
+
+/**
+ * One declaration file's parsed document, or the `unknown` that refuses the count when the text is no JSON.
+ * @param path the file's path
+ * @param text the file's text
+ * @returns the document, or the refusal
+ */
+function parsedOf(path: string, text: string): { doc: unknown } | { unknown: string } {
+  try {
+    return { doc: JSON.parse(text) };
+  } catch (cause) {
+    return { unknown: `${path} is not valid JSON (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}), so no flag is known unset` };
+  }
+}
+
+/**
+ * THE COUNT'S CANARY HALF: the canary state read against the shipped flags, and the unset flags merged with their git facts. `project.json` is read first and is required, so `docs[0]` is
+ * its document; the other trackers are read only when a flag needs them.
+ * @param need what the canary half is read with
+ * @param need.shipped the flags the code ships
+ * @param need.docs each declaration file's parsed document
+ * @param need.state the canary state, or `{ unknown }` when it could not be read
+ * @param need.openRows the open rows, or `null` when the read was refused
+ * @param need.listOwed reads the open rows of a repository that carry an owed label
+ * @param need.now the time of the read, in epoch milliseconds
+ * @param need.merge the flag's two git facts (when its key merged, and which pull request)
+ * @returns the ledger, or the read that could not be made
+ */
+function canaryLedger({ shipped, docs, state, openRows, listOwed, now, merge }: { shipped: ShippedFlag[]; docs: unknown[]; state: CanaryState | { unknown: string; }; openRows: readonly OpenRow[] | null; listOwed: (repo: string, label: string) => OpenRow[] | { refused: string; }; now: number; merge: (flag: ShippedFlag) => { mergedAt: string | null; pr: number | null; }; }): FlagLedger {
   if ("unknown" in state) return state;
-  // `project.json` is read first and is required, so `declarations[0]` is its document; the other trackers are read only when a flag needs them
-  const otherRepos = otherTrackerRepos(declarations[0]);
+  const otherRepos = otherTrackerRepos(docs[0]);
   const canaryAbsent = canaryAbsentFlags({ shipped, state, openRows, otherOwedRows: () => owedRowsOf(otherRepos, listOwed), now, merge });
   if ("unknown" in canaryAbsent) return canaryAbsent;
-  return { shipped: shipped.length, unset: unsetFlags({ shipped, declarations }).map((flag) => ({ ...flag, ...merge(flag) })), canaryAbsent };
+  return { shipped: shipped.length, unset: unsetFlags({ shipped, declarations: docs }).map((flag) => ({ ...flag, ...merge(flag) })), canaryAbsent };
 }
 
 /**

@@ -68,10 +68,8 @@ export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: strin
   const waiting = waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
   const asked = namedWhenStop(entry, once(askedReason(entry, now)));
-  // A reviewer herdr would not start twice is what the card says first, and the worker's question, if it asked one, stays one click away (A11-241).
-  if (entry.reviewerRefused !== undefined && runStatus(entry) === "needs-you") return { line: namingItsStop(entry, entry.reviewerRefused), question: asked };
-  // A pull request approved and green that nothing merges, for an hour, or that installs a merge flow, is what the card says first (A11-291).
-  if (entry.mergeNote !== undefined && runStatus(entry) === "needs-you") return { line: entry.mergeNote, question: asked };
+  const first = needsYouFirstLine(entry, asked);
+  if (first !== null) return first;
   const answer = pullAnswer(entry);
   if (answer !== null) return { line: answerLine(entry, answer), question: asked };
   // A run the board handed back keeps the question it asked one click away: the hand-back is the line, but the worker's question is still to be answered (A11-154).
@@ -82,8 +80,30 @@ export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: strin
   // A `needs-human` run whose pull requests merged and whose next step is not simply queued says the blocker is gone and what happens next, in place of the question it asked, which stays one click away (A11-258).
   const cleared = blockerClearedLine(entry);
   if (cleared !== null) return { line: ticketChangeLine(entry) ?? namedWhenStuckOnItsPlan(entry, [cleared, stepNote(entry)].filter((part) => part !== null).join("; ")), question: asking ?? asked };
-  // That a ticket's text changed under the run comes first: it is what the run is doing about it (A11-167). A pull request approved and green that nothing merges says so, with the reason (A11-291). A reviewed run that is not ready says what it waits on (A11-179).
-  return { line: ticketChangeLine(entry) ?? asked ?? cancelledStopNote(entry) ?? notMergingLine(entry) ?? namedWhenStuckOnItsPlan(entry, stepNote(entry)) ?? mergeWait(entry), question: asking };
+  return { line: lastReasonLine(entry, asked), question: asking };
+}
+
+/**
+ * What a Needs-you card says first, and the worker's question, if it asked one, one click away, or `null` for any other run: a reviewer herdr would not start twice is what the card says first (A11-241);
+ * a pull request approved and green that nothing merges, for an hour, or that installs a merge flow, is what the card says first (A11-291).
+ * @param entry the run's card entry
+ * @param asked the worker's question, named as a stop when the run says it
+ */
+function needsYouFirstLine(entry: ViewEntry, asked: string | null): { line: string; question: string | null; } | null {
+  if (entry.reviewerRefused !== undefined && runStatus(entry) === "needs-you") return { line: namingItsStop(entry, entry.reviewerRefused), question: asked };
+  if (entry.mergeNote !== undefined && runStatus(entry) === "needs-you") return { line: entry.mergeNote, question: asked };
+  return null;
+}
+
+/**
+ * The card's last words for a run no earlier note claimed. That a ticket's text changed under the run comes first: it is what the run is doing about it (A11-167). Then what the run asked,
+ * the board's stop of a cancelled rerun's runs (A11-403), a pull request approved and green that nothing merges (A11-291), what a Needs-you card waits on because of its plan (A11-179)
+ * and what a run awaiting review waits on (A11-179, HEY-105). PURE.
+ * @param entry the run's card entry
+ * @param asked the worker's question, named as a stop when the run says it
+ */
+function lastReasonLine(entry: ViewEntry, asked: string | null): string | null {
+  return ticketChangeLine(entry) ?? asked ?? cancelledStopNote(entry) ?? notMergingLine(entry) ?? namedWhenStuckOnItsPlan(entry, stepNote(entry)) ?? mergeWait(entry);
 }
 
 /** `text` named as {@link namingItsStop} names a stop when the Needs-you card of the run `entry` says it: the run's hand-back, or what it asked as `needs-human`. What else a card says, and what an answered run once asked, is left as it is. PURE. */

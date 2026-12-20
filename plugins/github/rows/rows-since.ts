@@ -90,18 +90,45 @@ function windowCut(ask: SinceRead, all: any[]): any[] | null {
   return cut >= 0 ? all.slice(0, cut) : null;
 }
 
-/** One page, parsed. A payload that is not a connection THROWS: "could not read" is never an empty page. */
+/**
+ * One page, parsed. A payload that is not a connection THROWS: "could not read" is never an empty page.
+ * @param raw the page's JSON text, as `gh` answered it
+ * @param ask the read's ask: the kind of rows and the repository
+ */
 export function parsePage(raw: string, ask: SinceRead): Page {
   const parsed = JSON.parse(raw);
   const connection = parsed?.data?.repository?.[ask.kind];
-  if (!Array.isArray(connection?.nodes)) {
-    throw new Error(`the ${ask.kind} of ${ask.repo} did not come back as a connection: ${String(parsed?.errors?.[0]?.message ?? "no `data`")}`);
-  }
+  if (!Array.isArray(connection?.nodes)) throw connectionRefusal(ask, parsed);
   const hasNextPage = connection.pageInfo?.hasNextPage === true;
-  const endCursor = typeof connection.pageInfo?.endCursor === "string" && connection.pageInfo.endCursor !== "" ? connection.pageInfo.endCursor : null;
-  // A page that says another follows and names no cursor to ask it with is not a page: `foldPage` reads a null cursor as "the read is whole", which would end the read short and call it complete.
-  if (hasNextPage && endCursor === null) throw new Error(`the ${ask.kind} of ${ask.repo} came back with pageInfo.hasNextPage and no endCursor: another page follows that cannot be asked for`);
+  const endCursor = endCursorOf(connection);
+  if (hasNextPage && endCursor === null) throw cursorlessPage(ask);
   return { nodes: connection.nodes, hasNextPage, endCursor };
+}
+
+/**
+ * The refusal for a payload that holds no connection of the ask's kind, naming the payload's first error when it names one.
+ * @param ask the read's ask: the kind of rows and the repository
+ * @param parsed the payload the page came back as
+ */
+function connectionRefusal(ask: SinceRead, parsed: any): Error {
+  return new Error(`the ${ask.kind} of ${ask.repo} did not come back as a connection: ${String(parsed?.errors?.[0]?.message ?? "no `data`")}`);
+}
+
+/**
+ * The page's end cursor when it names a non-empty one, else `null`.
+ * @param connection the connection the page holds, already known to hold `nodes`
+ */
+function endCursorOf(connection: any): string | null {
+  const cursor = connection.pageInfo?.endCursor;
+  return typeof cursor === "string" && cursor !== "" ? cursor : null;
+}
+
+/**
+ * The throw for a page that says another follows and names no cursor to ask it with: `foldPage` reads a null cursor as "the read is whole", which would end the read short and call it complete.
+ * @param ask the read's ask: the kind of rows and the repository
+ */
+function cursorlessPage(ask: SinceRead): Error {
+  return new Error(`the ${ask.kind} of ${ask.repo} came back with pageInfo.hasNextPage and no endCursor: another page follows that cannot be asked for`);
 }
 
 /** The `gh` argv of one page: a GraphQL call, whose variables are the repository and the cursor. */

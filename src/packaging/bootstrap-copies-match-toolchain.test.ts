@@ -74,12 +74,41 @@ function declaredRange(): string {
 
 /** `version` against an exact, `^` or `~` range, the three forms this manifest has used; any other form is refused rather than guessed. */
 function satisfies(version: string, range: string): boolean {
-  const parse = (text: string) => /^(\d+)\.(\d+)\.(\d+)$/.exec(text)?.slice(1).map(Number);
-  const have = parse(version);
+  const { operator, want } = declaredRangeOf(range);
+  const have = parseVersion(version);
+  if (have === undefined) return false;
+  return satisfiesRange(have, want, operator);
+}
+
+/**
+ * The declared range's operator and bound version, parsed. Throws when the range is not an exact version, `^x.y.z` or `~x.y.z`.
+ * @param range the declared range
+ * @returns the operator (empty for an exact version) and the bound's three numbers
+ */
+function declaredRangeOf(range: string): { operator: string; want: number[] } {
   const [, operator = "", bound] = /^([\^~]?)(\d+\.\d+\.\d+)$/.exec(range) ?? [];
-  const want = bound === undefined ? undefined : parse(bound);
+  const want = bound === undefined ? undefined : parseVersion(bound);
   if (want === undefined) throw new Error(`the declared range ${JSON.stringify(range)} is not an exact version, ^x.y.z or ~x.y.z: teach \`satisfies\` that form`);
-  if (have === undefined) return false; // a pre-release never satisfies a plain range
+  return { operator, want };
+}
+
+/**
+ * A `x.y.z` version as its three numbers. A pre-release (like `1.2.3-beta`) is not such a version, so it is undefined and never satisfies a plain range.
+ * @param text the version text
+ * @returns the three numbers, or undefined
+ */
+function parseVersion(text: string): number[] | undefined {
+  return /^(\d+)\.(\d+)\.(\d+)$/.exec(text)?.slice(1).map(Number);
+}
+
+/**
+ * Whether the installed version satisfies the bound under the operator: exact needs equality, `~` the major and minor, `^` the leading non-zero part.
+ * @param have the installed version's three numbers
+ * @param want the bound's three numbers
+ * @param operator the range's operator
+ * @returns whether it satisfies
+ */
+function satisfiesRange(have: number[], want: number[], operator: string): boolean {
   const atLeast = have[0] - want[0] || have[1] - want[1] || have[2] - want[2];
   if (operator === "") return atLeast === 0;
   if (atLeast < 0) return false;

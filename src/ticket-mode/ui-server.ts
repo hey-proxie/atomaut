@@ -180,21 +180,39 @@ export function createUi(deps: UiDeps) {
     const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
     const by = pairedBy(request, key, sessions);
     if (by === null) return pairBrowser(request, response, url.pathname, { port, pairing, sessions });
-    // A browser that is already paired can still be shown the pairing page: a browser that leaves the session cookie off a page load but sends it
-    // with the page's own request (iPad Chrome did). Its Pair is answered as paired, spending no code, so the page reloads itself onto the board.
-    if (request.method === "POST" && url.pathname === "/pair") return sendJson(response, 200, { paired: true });
-    // A code pairs a new browser, so only the key makes one. A browser's session, which can reach another port's server, cannot.
-    if (request.method === "POST" && url.pathname === "/api/pair-code") {
-      if (by !== "key") return sendJson(response, 403, { error: "a pairing code is made with the board key: run atomaut ticket:pair" });
-      return sendJson(response, 200, { code: pairing.mint(), minutes: PAIR_MINUTES });
-    }
+    if (await pairedFirst(request, response, by)) return;
+    await pairedLast(request, response, by);
+  }
+
+  /**
+   * What a paired request is answered with before the instance calls and the build's pages: the Pair page load, the pairing code, a report, and a worker link. Says whether it answered.
+   * A browser that is already paired can still be shown the pairing page: a browser that leaves the session cookie off a page load but sends it with the page's own request (iPad Chrome did).
+   * Its Pair is answered as paired, spending no code, so the page reloads itself onto the board. A code pairs a new browser, so only the key makes one.
+   * @param request the request as it came in from the socket
+   * @param response the response the route answers with
+   * @param by what paired the browser: its key or its session
+   */
+  async function pairedFirst(request: IncomingMessage, response: ServerResponse, by: "key" | "browser"): Promise<boolean> {
+    const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
+    if (request.method === "POST" && url.pathname === "/pair") { sendJson(response, 200, { paired: true }); return true; }
+    if (request.method === "POST" && url.pathname === "/api/pair-code" && by !== "key") { sendJson(response, 403, { error: "a pairing code is made with the board key: run atomaut ticket:pair" }); return true; }
+    if (request.method === "POST" && url.pathname === "/api/pair-code") { sendJson(response, 200, { code: pairing.mint(), minutes: PAIR_MINUTES }); return true; }
     const report = request.method === "POST" ? reports.get(url.pathname) : undefined;
-    if (report !== undefined) return by === "browser" ? report.keep(request, response) : sendJson(response, 403, { error: report.keyRefusal });
+    if (report !== undefined) { if (by === "browser") report.keep(request, response); else sendJson(response, 403, { error: report.keyRefusal }); return true; }
     const worker = TERMINAL_LINK.exec(url.pathname);
-    if (request.method === "GET" && worker !== null) return workerLink(response, by, worker[1], url.searchParams.get("link"));
-    if (request.method === "GET" && url.pathname === "/api/connections") {
-      return sendJson(response, 200, connectionsView(read));
-    }
+    if (request.method === "GET" && worker !== null) { await workerLink(response, by, worker[1], url.searchParams.get("link")); return true; }
+    return false;
+  }
+
+  /**
+   * What a paired request gets after the pairing routes: a connection's instance call, the connections and health answers, and the build's pages, the /next addresses moved off, and the 404 for any other path.
+   * @param request the request as it came in from the socket
+   * @param response the response the route answers with
+   * @param by what paired the browser: its key or its session
+   */
+  async function pairedLast(request: IncomingMessage, response: ServerResponse, by: "key" | "browser"): Promise<void> {
+    const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
+    if (request.method === "GET" && url.pathname === "/api/connections") return sendJson(response, 200, connectionsView(read));
     if (request.method === "GET" && url.pathname === "/api/health" && deps.loop !== undefined) return sendJson(response, 200, { loop: { page: deps.loop() } });
     const call = CONNECTION_PATH.exec(url.pathname);
     if (call !== null) return proxyConnection(request, response, by, call[1], `${call[2]}${url.search}`);

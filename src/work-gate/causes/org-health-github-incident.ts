@@ -331,11 +331,21 @@ export function machineryCanaryNow({ unread, unarmed, releaseRuns, suppressions,
 }): any[] {
   const { options, problem } = readCanaryOptions();
   if (problem !== null) process.stderr.write(`machinery-canary: ${problem}; the defaults stand.\n`);
-  const unarmedNumbers = unarmed === null ? null : Array.isArray(unarmed) ? unarmed : unarmed.numbers; // the gate's bare list or the counted facts: either way, the numbers
+  const unarmedNumbers = unarmedNumberOf(unarmed);
   const numbers = unarmedNumbers === null ? null : [...unarmedNumbers, ...stranded]; // a11ign#5125: an ejection that was not the PR's own and left it out of the queue is approved-and-unqueued too
   const fileIncident = (title: string, body: string) => rows().fileLabelledRow({ title, label: "incident", body, run });
   return machineryCanaryTick({ now, dir, options, suppressed: suppressions, io: io ?? realCanaryIo({ fileIncident }),
     facts: { claimRefusals: readClaimRefusals(), unread, deferredWakes: deferredWakeCount(dir), unarmed: numbers, releaseRuns, ownerless: ownerless ?? null, authorFallbacks: authorFallbacks ?? null, ejectedNetwork: ejectedNetwork ?? null, verdictUndelivered, conflictingIdle, sessionPrOutside, boardTruthOffers } }); // agent-org#1648: a red chairman pull request no order reaches; agent-org#1666: the account's authoring calls
+}
+
+/**
+ * The unarmed numbers: the gate's bare list or the counted facts, either way as numbers; `null` stays `null`.
+ * @param unarmed the gate's bare list, the counted facts, or null
+ * @returns the numbers, or null
+ */
+function unarmedNumberOf(unarmed: number[] | UnarmedFacts | null): number[] | null {
+  if (unarmed === null) return null;
+  return Array.isArray(unarmed) ? unarmed : unarmed.numbers;
 }
 
 /** The deferred wakes the waker left in `wake-deferred` (`<causeKey>\t<first deferred, ms>` a line); `null` is a file that is not there, which is not "none deferred". */

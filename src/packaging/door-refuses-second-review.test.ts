@@ -103,15 +103,8 @@ function runDoor(scenario: Scenario): Run {
     writeFileSync(join(dir, "reviews.json"), JSON.stringify((scenario.reviews ?? []).map((r, i) => ({
       id: r.id ?? 1000 + i, submitted_at: r.when, state: r.state, commit_id: r.commit, html_url: `https://example/pull/7#review-${r.when}`, body: r.body, user: { login: r.user ?? BOT } }))));
     for (const [sha, diff] of Object.entries(DIFFS)) writeFileSync(join(dir, `diff-${sha}`), diff);
-    if (scenario.failing === "reviews") writeFileSync(join(dir, "fail-reviews"), "");
-    if (scenario.failing === "compare") writeFileSync(join(dir, "fail-compare"), "");
-    if (scenario.failing === "checks") writeFileSync(join(dir, "fail-checks"), "");
-    if (scenario.failing === "user") writeFileSync(join(dir, "fail-user"), "");
-    // A passing run beside the failing ones, so the door's own `select(.conclusion == "failure")` is what picks them out.
-    for (const sha of Object.keys(DIFFS)) {
-      const runs = [{ name: "lint", conclusion: "success" }, ...(scenario.failedChecks?.[sha] ?? []).map((name) => ({ name, conclusion: "failure" }))];
-      writeFileSync(join(dir, `checks-${sha}`), JSON.stringify({ check_runs: runs }));
-    }
+    writeFailMarkers(dir, scenario);
+    writeChecksFiles(dir, scenario);
     // ONE LOG LINE PER CALL, argv joined. A read answers by running the door's OWN `--jq` over the API-shaped JSON in the directory, as
     // `gh` does, so the door's `select` and `@tsv` are what is under test and not a stub that returns the answer. The read-back is that
     // list plus the review the door just sent, so the attribution is reached and a posted review is a full run.
@@ -141,6 +134,30 @@ esac
     return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr, kept: existsSync(kept) ? readFileSync(kept, "utf8") : null };
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The failure marker for the read `scenario.failing` names, so the door's stub refuses that read and answers the others.
+ * @param dir the scenario's scratch directory
+ * @param scenario the scenario the door runs against
+ */
+function writeFailMarkers(dir: string, scenario: Scenario): void {
+  if (scenario.failing === "reviews") writeFileSync(join(dir, "fail-reviews"), "");
+  if (scenario.failing === "compare") writeFileSync(join(dir, "fail-compare"), "");
+  if (scenario.failing === "checks") writeFileSync(join(dir, "fail-checks"), "");
+  if (scenario.failing === "user") writeFileSync(join(dir, "fail-user"), "");
+}
+
+/**
+ * One checks file per diff sha: a passing run beside the failing ones, so the door's own `select(.conclusion == "failure")` is what picks them out.
+ * @param dir the scenario's scratch directory
+ * @param scenario the scenario whose `failedChecks` name the failing runs, by commit
+ */
+function writeChecksFiles(dir: string, scenario: Scenario): void {
+  for (const sha of Object.keys(DIFFS)) {
+    const runs = [{ name: "lint", conclusion: "success" }, ...(scenario.failedChecks?.[sha] ?? []).map((name) => ({ name, conclusion: "failure" }))];
+    writeFileSync(join(dir, `checks-${sha}`), JSON.stringify({ check_runs: runs }));
   }
 }
 

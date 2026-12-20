@@ -158,6 +158,11 @@ export function rereadOutcome(text: string): Checked {
   } catch (err) {
     return refuse(`the file is not JSON: ${String((err as Error)?.message ?? err).split("\n")[0]}`);
   }
+  return kindOutcome(value);
+}
+
+/** What the parsed file `value` is as an outcome, or the refusal naming what it holds instead. PURE. */
+function kindOutcome(value: unknown): Checked {
   if (Array.isArray(value)) return refuse("the file holds an array; it must be one object");
   if (!isObject(value)) return refuse("the file must hold one object");
   const { kind } = value;
@@ -167,31 +172,29 @@ export function rereadOutcome(text: string): Checked {
   if (value[STEP_KEY] !== undefined && !isStepNumber(value[STEP_KEY])) return refuse(stepProblem(value[STEP_KEY]));
   const edit = EDIT_KINDS.has(kind) && value.edit !== undefined ? readEdit(value.edit) : undefined;
   if (typeof edit === "string") return refuse(`${kind} edit ${edit}`);
+  return kindOfOutcome(kind, value, edit);
+}
+
+/** The outcome a file of `kind` is, read from `value` and the `edit` its worker proposed. PURE. */
+function kindOfOutcome(kind: OutcomeKind, value: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
   switch (kind) {
-    case "ready-pr":
-    case "draft-pr":
-      return pullRequests(kind, value);
-    case "done":
-      return doneOutcome(value, edit);
-    case "checked":
-      return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit) }));
-    case "needs-human": {
-      const escalation = escalationField(value);
-      if (typeof escalation === "string") return refuse(escalation);
-      return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit), ...escalation }));
-    }
-    case "working":
-      return workingOutcome(value);
-    case "wrong-repo":
-      return nonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`);
-    case "reviewed":
-      // A review run's pull requests are the ones the person approved, which the pool holds: `settle` puts them in.
-      return accept({ kind, prs: [] });
-    case "planned":
-    case "published":
-    case "drafted":
-      return accept({ kind });
+    case "ready-pr": case "draft-pr": return pullRequests(kind, value);
+    case "done": return doneOutcome(value, edit);
+    case "checked": return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit) }));
+    case "needs-human": return needsHumanOutcome(kind, value, edit);
+    case "working": return workingOutcome(value);
+    case "wrong-repo": return nonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`);
+    // A review run's pull requests are the ones the person approved, which the pool holds: `settle` puts them in.
+    case "reviewed": return accept({ kind, prs: [] });
+    case "planned": case "published": case "drafted": return accept({ kind });
   }
+}
+
+/** A `needs-human` of `kind`, read from `value` beside the `edit` it may carry (A11-257). PURE. */
+function needsHumanOutcome(kind: "needs-human", value: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
+  const escalation = escalationField(value);
+  if (typeof escalation === "string") return refuse(escalation);
+  return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit), ...escalation }));
 }
 
 /**

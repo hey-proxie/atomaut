@@ -60,6 +60,21 @@ const mintOf = (entry: LedgerEntry): MintFailure => {
  * @param now epoch ms
  */
 export function appRoleSilent(ledgers: readonly LedgerSource[], declaredRoles: readonly GithubRole[], now: number): SilentRole[] {
+  const readings = readLedgers(ledgers, now);
+  return declaredRoles.filter((role) => (readings.calls.get(role) ?? 0) > 0 && !readings.appInWindow.has(role))
+    .map((role) => silentRoleOf(role, readings));
+}
+
+/** The tick's readings of the ledger files: each role's calls in the window, the roles that acted as an app in it, each role's newest app line in any text read, and each role's newest failed mint. */
+type Readings = { calls: Map<GithubRole, number>; appInWindow: Set<GithubRole>; lastApp: Map<GithubRole, string>; newestMint: Map<GithubRole, MintFailure>; };
+
+/**
+ * The tick's readings of the ledger files, line by line. A line that does not parse (a half line left by a trim) is skipped, never read as a time. An incident line names the app that
+ * did not answer and its newest mint per role is kept; a call in the window is counted for the role it acts as.
+ * @param ledgers the ledger files read, each with the role its un-app'd workspace calls belong to
+ * @param now epoch ms
+ */
+function readLedgers(ledgers: readonly LedgerSource[], now: number): Readings {
   const since = now - APP_ROLE_SILENT_MS;
   const calls = new Map<GithubRole, number>();
   const appInWindow = new Set<GithubRole>();
@@ -71,26 +86,56 @@ export function appRoleSilent(ledgers: readonly LedgerSource[], declaredRoles: r
       if (entry === null) continue;
       const at = Date.parse(entry.time);
       if (Number.isNaN(at)) continue;
-      if (entry.resource === INCIDENT_RESOURCE) {
-        const role = entry.command.startsWith(MINT_COMMAND) ? entry.command.slice(MINT_COMMAND.length) as GithubRole : null;
-        if (role !== null && (newestMint.get(role)?.at ?? "") < entry.time) newestMint.set(role, mintOf(entry));
-        continue;
-      }
-      const app = entry.account.startsWith(APP_ACCOUNT) ? entry.account.slice(APP_ACCOUNT.length) as GithubRole : null;
+      if (entry.resource === INCIDENT_RESOURCE) { noteMint(entry, newestMint); continue; }
+      const app = appOf(entry);
       if (app !== null && (lastApp.get(app) ?? "") < entry.time) lastApp.set(app, entry.time);
       if (at <= since) continue;
-      const role = app ?? (entry.workspace === NO_WORKSPACE ? "scheduler" : home);
+      const role = roleOfCall(app, entry, home);
       calls.set(role, (calls.get(role) ?? 0) + 1);
       if (app !== null) appInWindow.add(app);
     }
   }
-  return declaredRoles.filter((role) => (calls.get(role) ?? 0) > 0 && !appInWindow.has(role))
-    .map((role) => {
-      const last = lastApp.get(role) ?? null;
-      const mint = newestMint.get(role) ?? null;
-      const mintCounts = mint !== null && (last === null || mint.at >= last);
-      return { role, calls: calls.get(role) ?? 0, lastApp: last, mint: mintCounts ? mint : null };
-    });
+  return { calls, appInWindow, lastApp, newestMint };
+}
+
+/**
+ * A failed mint's incident line, read into the newest mint per role: the newer line wins, because the newest is the only candidate that can qualify.
+ * @param entry the incident line, parsed
+ * @param newestMint the newest mint per role, updated in place
+ */
+function noteMint(entry: LedgerEntry, newestMint: Map<GithubRole, MintFailure>): void {
+  const role = entry.command.startsWith(MINT_COMMAND) ? entry.command.slice(MINT_COMMAND.length) as GithubRole : null;
+  if (role !== null && (newestMint.get(role)?.at ?? "") < entry.time) newestMint.set(role, mintOf(entry));
+}
+
+/**
+ * The role an account names as an app, or `null` when the account is no app's.
+ * @param entry the ledger line, parsed
+ */
+function appOf(entry: LedgerEntry): GithubRole | null {
+  return entry.account.startsWith(APP_ACCOUNT) ? entry.account.slice(APP_ACCOUNT.length) as GithubRole : null;
+}
+
+/**
+ * The role a call in the window acts as: the app when the account names one, else `scheduler` for a unit's or a script's call (no workspace) and the ledger's own role otherwise.
+ * @param app the role the account names as an app, or `null`
+ * @param entry the ledger line, parsed
+ * @param home the ledger file's role, for a call with no workspace of its own
+ */
+function roleOfCall(app: GithubRole | null, entry: LedgerEntry, home: GithubRole): GithubRole {
+  return app ?? (entry.workspace === NO_WORKSPACE ? "scheduler" : home);
+}
+
+/**
+ * The silent role as the detector returns it: its calls in the window, the time of its newest app line, and its newest failed mint when the mint is at or after that line (any one when there is none).
+ * @param role the declared role
+ * @param readings the tick's readings of the ledger files
+ */
+function silentRoleOf(role: GithubRole, readings: Readings): SilentRole {
+  const last = readings.lastApp.get(role) ?? null;
+  const mint = readings.newestMint.get(role) ?? null;
+  const mintCounts = mint !== null && (last === null || mint.at >= last);
+  return { role, calls: readings.calls.get(role) ?? 0, lastApp: last, mint: mintCounts ? mint : null };
 }
 
 /**

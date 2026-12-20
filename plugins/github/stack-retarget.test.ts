@@ -57,20 +57,37 @@ function fakeGh(world: World) {
   };
   const gh: Gh = (args) => {
     calls.push(args);
-    // `gh pr <verb> <url>` and `gh api <path>`: the URL or path is the third word of a pull request call and the second of `api`.
     const [command, subcommand, target] = args;
     if (command === "pr" && subcommand === "view") return viewOf(target);
     if (command === "repo" && subcommand === "view") return `${world.defaultBranch ?? "main"}\n`;
-    if (command === "pr" && subcommand === "list") return JSON.stringify((world.heads?.[valueAfter(args, "--head")] ?? []).map((state) => ({ state, headRefOid: mergedOid(valueAfter(args, "--head")) })));
-    if (command === "api" && subcommand.includes("/compare/")) {
-      const commit = subcommand.split("...")[1];
-      return world.onDefault?.includes(commit) ? "behind" : "diverged";
-    }
+    if (command === "pr" && subcommand === "list") return listHeads(world, args);
+    if (command === "api" && subcommand.includes("/compare/")) return compareAnswer(world, subcommand);
     if (command === "api") return branchHeadOf(subcommand);
     if (command === "pr" && subcommand === "edit") return editBase(args, target);
     throw new Error(`unexpected gh ${args.join(" ")}`);
   };
   return { gh, calls, pulls };
+}
+
+/**
+ * The `gh pr list --head <branch>` answer: the states the world gives that branch, each paired with the oid merging it would have produced.
+ * @param world the fake GitHub's world
+ * @param args the `gh` argv whose `--head` names the branch
+ */
+function listHeads(world: World, args: string[]): string {
+  const head = valueAfter(args, "--head");
+  const states = world.heads?.[head] ?? [];
+  return JSON.stringify(states.map((state) => ({ state, headRefOid: mergedOid(head) })));
+}
+
+/**
+ * The `gh api` compare answer: "behind" when the world puts the compared commit on the default branch, "diverged" otherwise.
+ * @param world the fake GitHub's world
+ * @param subcommand the `gh api` path, holding the `commit...commit` of the compare
+ */
+function compareAnswer(world: World, subcommand: string): string {
+  const commit = subcommand.split("...")[1];
+  return world.onDefault?.includes(commit) ? "behind" : "diverged";
 }
 
 /** The bases the run's blockers are on, which the sweep may move: the stacked pull request's base is one of them in every test but the one that says otherwise. */

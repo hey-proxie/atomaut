@@ -290,15 +290,29 @@ export function closesVerdictOf(body: string, prNumber: number, prRepo: string, 
     // silently is not.
     return { exit: 2, lines: [...lines, `CLOSES MISMATCH: CANNOT ASK -- ${report.reason}`, ...heldNotes] };
   }
-  if (!report.ok) {
-    // The sibling query is asked only when this PR's own facts already fit, so a lone mismatch costs nothing extra.
-    const underTest = { declared: declaration.kind === "closes" ? declaration.numbers : [], resolved: resolved ?? [] };
-    const fits = underTest.declared.length > 0 && underTest.resolved.length === 0 && prRepo === REPO;
-    const siblings = fits ? recentClosesSiblings(facts.recent(), prNumber) : null;
-    const verdict = mismatchVerdict(report, underTest, siblings);
-    return { exit: verdict.exit, lines: [...lines, ...verdict.lines, ...heldNotes] };
-  }
+  if (!report.ok) return mismatchOf({ declaration, resolved, prRepo, prNumber, facts, report, lines, heldNotes });
   return { exit: 0, lines: [...lines, "CLOSES MISMATCH: ok -- declared and resolved agree", ...heldNotes] };
+}
+
+/**
+ * The verdict a real mismatch earns: the sibling query is asked only when this PR's own facts already fit, so a lone mismatch costs nothing extra.
+ * @param need what the verdict is built from
+ * @param need.declaration the Closes declaration as the body wrote it
+ * @param need.resolved the rows GitHub resolved, or null when the lookup failed
+ * @param need.prRepo the tracker repository a bare `#N` takes
+ * @param need.prNumber the pull request's number
+ * @param need.facts the comparison's reads
+ * @param need.report the mismatch report
+ * @param need.lines the lines printed before the verdict
+ * @param need.heldNotes the consumer's pass lines, printed after the verdict
+ * @returns the exit and the lines in order
+ */
+function mismatchOf({ declaration, resolved, prRepo, prNumber, facts, report, lines, heldNotes }: { declaration: ReturnType<typeof extractClosesDeclaration>; resolved: ResolvedIssue[] | null; prRepo: string; prNumber: number; facts: ClosesFacts; report: Extract<MismatchReport, { ok: false; }>; lines: string[]; heldNotes: string[]; }): { exit: 0 | 1 | 2; lines: string[]; } {
+  const underTest = { declared: declaration.kind === "closes" ? declaration.numbers : [], resolved: resolved ?? [] };
+  const fits = underTest.declared.length > 0 && underTest.resolved.length === 0 && prRepo === REPO;
+  const siblings = fits ? recentClosesSiblings(facts.recent(), prNumber) : null;
+  const verdict = mismatchVerdict(report, underTest, siblings);
+  return { exit: verdict.exit, lines: [...lines, ...verdict.lines, ...heldNotes] };
 }
 
 /**

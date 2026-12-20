@@ -862,18 +862,37 @@ export function retry(queue: Queue, key: string, now: number, why: RequeueWhy = 
   if (entry === undefined || retryRefusal(entry) !== null) return queue;
   // The planner's round for a wait cycle that ended undecided gives back the queued run it replaced (A11-497): that run, not the round, is what goes on the queue again.
   if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, "overlapSince", "reservedSince"), queuedAt: now }] }, key, now, { kind: "requeued", why });
-  const { ticket, repos, model, effort, plan, planned, session, review, published, feedback, asked, decisions, conflict, rounds, movedFrom, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, overlapOverride, checkHeads, queueHeads, briefedAgainst, plannedWith, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, outcomeRun, brokenBlockers, fallbacks, findingRounds } = entry;
-  // A review run that failed is retried as the same review round, resuming the same worker, so it does not start the ticket over, and a round
-  // the board started still counts towards its cap, and its outcome record goes on (A11-430: the resumed transcript holds the earlier rounds, which must not be counted again). Any other
-  // run starts a fresh worker, whose session replaces this one. A ticket of a batch is planned again on its own.
-  const round = { ...(session ? { session } : {}), ...(published ? { published } : {}), ...(feedback !== undefined ? { feedback } : {}), ...(asked ? { asked } : {}), ...(decisions ? { decisions } : {}),
-    ...(conflict !== undefined ? { conflict } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(rounds !== undefined ? { rounds } : {}), ...carriedFields({ outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds }) };
-  // The record of the board's move is carried over too: a retried run finds its ticket already started, and would move nothing to record again. So are the plan
-  // steps already merged: a fresh worker for a step that crashed is still on that step (A11-168).
-  const retried: Entry = { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(plannedWith ? { plannedWith } : {}), ...(planned ? { planned } : {}), ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase: { ...stepBase, started: true } } : {}),
-    ...(brokenBlockers ? { brokenBlockers } : {}), ...(review ? { review, ...round } : {}), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
+  const round = resumedRound(entry);
+  const retried = retriedEntry({ entry, round, now, why });
   const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((e) => e.ticket.key !== key), retried];
   return logEvent({ ...queue, entries }, key, now, { kind: "requeued", why });
+}
+
+/**
+ * A review run that failed is retried as the same review round, resuming the same worker, so it does not start the ticket over, and a round
+ * the board started still counts towards its cap, and its outcome record goes on (A11-430: the resumed transcript holds the earlier rounds, which must not be counted again). Any other
+ * run starts a fresh worker, whose session replaces this one. A ticket of a batch is planned again on its own.
+ * @param entry the finished entry being retried
+ */
+function resumedRound(entry: Entry) {
+  const { session, published, feedback, asked, decisions, conflict, overlapOverride, rounds, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds } = entry;
+  return { ...(session ? { session } : {}), ...(published ? { published } : {}), ...(feedback !== undefined ? { feedback } : {}), ...(asked ? { asked } : {}), ...(decisions ? { decisions } : {}),
+    ...(conflict !== undefined ? { conflict } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(rounds !== undefined ? { rounds } : {}), ...carriedFields({ outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds }) };
+}
+
+/**
+ * The record of the board's move is carried over too: a retried run finds its ticket already started, and would move nothing to record again. So are the plan
+ * steps already merged: a fresh worker for a step that crashed is still on that step (A11-168).
+ * @param options the entry being retried, its resumed round, the clock and the reason
+ * @param options.entry the finished entry being retried
+ * @param options.round the round the resumed worker keeps, as `resumedRound` built it
+ * @param options.now the clock the retried run is queued at
+ * @param options.why the reason for the requeue
+ */
+function retriedEntry({ entry, round, now, why }: { entry: Entry; round: ReturnType<typeof resumedRound>; now: number; why: RequeueWhy; }): Entry {
+  const { ticket, repos, model, effort, plan, plannedWith, planned, movedFrom, steps, stepBase, brokenBlockers, review, fallbacks } = entry;
+  return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(plannedWith ? { plannedWith } : {}), ...(planned ? { planned } : {}), ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase: { ...stepBase, started: true } } : {}),
+    ...(brokenBlockers ? { brokenBlockers } : {}), ...(review ? { review, ...round } : {}), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
 }
 
 /** The `fallbacks` a requeue for `why` keeps (A11-490): every requeue the board makes keeps them, and a person's Retry starts the ticket with none. PURE. */
@@ -913,15 +932,47 @@ export function talkRound(entry: Entry, now: number): Entry {
 
 /**
  * The fields a review round carries from the run it continues, the ticket text it was briefed with, its paths, pull request files, partial declaration and what its pull requests declared, merged plan steps, the open step it is stacked on (`stepBase`, A11-557), the plan's step count, the After-merge lines listed and posted, the heads its red checks and the merge queue's removals were answered at, when its CI count began and what its next round is told of the ticket's CI spend (A11-261), and the next step a conflict round holds back (A11-286), and the `fallbacks` the board took (A11-490), and the rounds started on each finding (`findingRounds`, HEY-83): only those the run has set. PURE.
+ * @param fields the run's fields, as the entry holds them
  */
-const carriedFields = ({ findingRounds, fallbacks, outcomeRun, brokenBlockers, blockAsked, opened, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, ciSince, ciTold, afterRound, standoff, plannedWith, capPlans, freeRounds, regionPaths, overlapStack, pushed, conflictRounds, conflictBase }: Pick<Entry, "findingRounds" | "fallbacks" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "blockAsked" | "opened" | "capPlans" | "freeRounds" | "standoff" | "plannedWith" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps" | "afterMerge" | "afterMergePosted" | "stackBase" | "checkHeads" | "queueHeads" | "briefedAgainst" | "ciSince" | "ciTold" | "afterRound">) => ({
-  ...(briefedAgainst ? { briefedAgainst } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo !== undefined ? { plannedRepo } : {}), ...(projectRepo !== undefined ? { projectRepo } : {}), ...(pullFiles ? { pullFiles } : {}),
-  ...(partial !== undefined ? { partial } : {}), ...(declared ? { declared } : {}), ...(partialOverruled ? { partialOverruled } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase } : {}), ...(planSteps !== undefined ? { planSteps } : {}), ...(afterMerge ? { afterMerge } : {}), ...(afterMergePosted ? { afterMergePosted } : {}), ...(stackBase ? { stackBase } : {}), ...(checkHeads ? { checkHeads } : {}), ...(queueHeads ? { queueHeads } : {}),
-  ...(ciSince !== undefined ? { ciSince } : {}), ...(ciTold ? { ciTold } : {}), ...(afterRound ? { afterRound } : {}), ...(standoff ? { standoff } : {}), ...(plannedWith ? { plannedWith } : {}),
-  ...(capPlans !== undefined ? { capPlans } : {}), ...(freeRounds !== undefined ? { freeRounds } : {}), ...(blockAsked ? { blockAsked } : {}), ...(opened ? { opened } : {}),
-  ...(outcomeRun ? { outcomeRun } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(regionPaths ? { regionPaths } : {}), ...(overlapStack ? { overlapStack } : {}), ...(pushed ? { pushed } : {}), ...(conflictRounds ? { conflictRounds } : {}), ...(conflictBase ? { conflictBase } : {}),
-  ...(fallbacks ? { fallbacks } : {}), ...(findingRounds ? { findingRounds } : {}),
-});
+const carriedFields = (fields: Pick<Entry, "findingRounds" | "fallbacks" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "blockAsked" | "opened" | "capPlans" | "freeRounds" | "standoff" | "plannedWith" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps" | "afterMerge" | "afterMergePosted" | "stackBase" | "checkHeads" | "queueHeads" | "briefedAgainst" | "ciSince" | "ciTold" | "afterRound">) => ({ ...carriedPlanFields(fields), ...carriedStepFields(fields), ...carriedTailFields(fields) });
+
+/**
+ * The first twelve fields a review round carries: the ticket text it was briefed with, its paths, pull request files, the partial declaration and what its pull requests declared, and the merged plan steps. Only those the run has set. PURE.
+ * @param fields the run's fields, as the entry holds them
+ */
+function carriedPlanFields(fields: Pick<Entry, "briefedAgainst" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps">) {
+  const { briefedAgainst, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps } = fields;
+  return {
+    ...(briefedAgainst ? { briefedAgainst } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo !== undefined ? { plannedRepo } : {}), ...(projectRepo !== undefined ? { projectRepo } : {}), ...(pullFiles ? { pullFiles } : {}),
+    ...(partial !== undefined ? { partial } : {}), ...(declared ? { declared } : {}), ...(partialOverruled ? { partialOverruled } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase } : {}), ...(planSteps !== undefined ? { planSteps } : {}),
+  };
+}
+
+/**
+ * The next twelve fields a review round carries: the After-merge lines listed and posted, the heads its red checks and the merge queue's removals were answered at, when its CI count began and what its next round is told of the ticket's CI spend (A11-261), the plan it was written with and its round caps. Only those the run has set. PURE.
+ * @param fields the run's fields, as the entry holds them
+ */
+function carriedStepFields(fields: Pick<Entry, "afterMerge" | "afterMergePosted" | "stackBase" | "checkHeads" | "queueHeads" | "ciSince" | "ciTold" | "afterRound" | "standoff" | "plannedWith" | "capPlans" | "freeRounds">) {
+  const { afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, ciSince, ciTold, afterRound, standoff, plannedWith, capPlans, freeRounds } = fields;
+  return {
+    ...(afterMerge ? { afterMerge } : {}), ...(afterMergePosted ? { afterMergePosted } : {}), ...(stackBase ? { stackBase } : {}), ...(checkHeads ? { checkHeads } : {}), ...(queueHeads ? { queueHeads } : {}),
+    ...(ciSince !== undefined ? { ciSince } : {}), ...(ciTold ? { ciTold } : {}), ...(afterRound ? { afterRound } : {}), ...(standoff ? { standoff } : {}), ...(plannedWith ? { plannedWith } : {}),
+    ...(capPlans !== undefined ? { capPlans } : {}), ...(freeRounds !== undefined ? { freeRounds } : {}),
+  };
+}
+
+/**
+ * The last fields a review round carries: the next step a conflict round holds back (A11-286), its outcome record and the steps it broke on, the region and overlap stacks, the `fallbacks` the board took (A11-490) and the rounds started on each finding (`findingRounds`, HEY-83). Only those the run has set. PURE.
+ * @param fields the run's fields, as the entry holds them
+ */
+function carriedTailFields(fields: Pick<Entry, "blockAsked" | "opened" | "outcomeRun" | "brokenBlockers" | "regionPaths" | "overlapStack" | "pushed" | "conflictRounds" | "conflictBase" | "fallbacks" | "findingRounds">) {
+  const { blockAsked, opened, outcomeRun, brokenBlockers, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, fallbacks, findingRounds } = fields;
+  return {
+    ...(blockAsked ? { blockAsked } : {}), ...(opened ? { opened } : {}),
+    ...(outcomeRun ? { outcomeRun } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(regionPaths ? { regionPaths } : {}), ...(overlapStack ? { overlapStack } : {}), ...(pushed ? { pushed } : {}), ...(conflictRounds ? { conflictRounds } : {}), ...(conflictBase ? { conflictBase } : {}),
+    ...(fallbacks ? { fallbacks } : {}), ...(findingRounds ? { findingRounds } : {}),
+  };
+}
 
 /** The tracker states a finished run can end in, after which its ticket is not read again. */
 export const SETTLED = new Set(["completed", "canceled", "duplicate"]);

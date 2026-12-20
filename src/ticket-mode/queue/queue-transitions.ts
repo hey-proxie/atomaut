@@ -420,26 +420,55 @@ export function finish(queue: Queue, key: string, outcome: Outcome, now: number,
  * other run has none, so an earlier worker's session is never taken for this one's.
  */
 function ended(entry: Entry, outcome: Outcome, now: number, { tokens, session, outcomeRun }: RunRecord): Entry {
-  const ranIn = session ?? (entry.review || entry.talk ? entry.session : undefined);
-  // A working note is a running run's: the outcome it ended on replaces it. A pull request outcome says whether the run is partial, a `done` says nothing
-  // remains to build and drops the declaration (A11-173), and any other keeps what the run had: a review round's `reviewed` says nothing of it.
-  // The heads of its pull requests belong to the outcome it replaces: the end of this run records its own (A11-153).
-  // The idle clock and the board's resume prompt (A11-279) are a running run's too.
-  // So is a hold on the spent allowance (A11-434): a run that ended is not waiting on it.
-  const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "idleBackground", "resume", "allowance", "loginHeld");
-  // A talk session that ends on a pull request outcome is that run again, not a review round: the list it borrowed to keep them linked goes.
-  const borrowed = entry.talk && entry.talkFrom?.review === undefined && (outcome.kind === "draft-pr" || outcome.kind === "ready-pr");
-  const unborrowed = withoutKeys(kept, "review");
-  // A stand-off round (A11-290) that ends on anything but `reviewed` (a stop that names an item of the list, a crash) has ended its route: the stand-off is done, so a later conflict or check round of the run is no stand-off round.
-  const roundEnded = outcome.kind !== "reviewed" && (kept.standoff?.stage === "planner" || kept.standoff?.stage === "worker");
-  const settled = roundEnded && kept.standoff !== undefined ? { ...kept, standoff: { ...kept.standoff, stage: "done" as const } } : kept;
-  const rest = borrowed ? { ...unborrowed, ...(settled.standoff === undefined ? {} : { standoff: settled.standoff }) } : settled;
-  const partial = outcome.kind === "draft-pr" || outcome.kind === "ready-pr" ? outcome.partial : outcome.kind === "done" ? undefined : entry.partial;
-  // What the merged pull requests declared goes with the `partial` it decided (A11-181): a pull request outcome or a `done` sets `partial` afresh, and any other keeps both.
+  const ranIn = ranInOf(entry, session);
+  const rest = endedRestOf(entry, outcome);
+  const partial = partialOf(outcome, entry);
   const resets = outcome.kind === "draft-pr" || outcome.kind === "ready-pr" || outcome.kind === "done";
   const fresh = withoutKeys(rest, "declared", "partialOverruled");
   return { ...(resets ? fresh : rest), phase: "finished", outcome, finishedAt: now, waiting: false, ...(tokens ? { tokens } : {}), ...(outcomeRun ? { outcomeRun } : {}), ...(ranIn ? { session: ranIn } : {}),
     ...(partial !== undefined ? { partial } : {}) };
+}
+
+/**
+ * The session a run that ended ran in: the one the pool learned of it. Where the pool did not learn it, a review run keeps the session it resumed, and any
+ * other run has none, so an earlier worker's session is never taken for this one's.
+ * @param entry the run that ended
+ * @param session the session the pool learned of it, where it learned one
+ */
+function ranInOf(entry: Entry, session: string | undefined): string | undefined {
+  return session ?? (entry.review || entry.talk ? entry.session : undefined);
+}
+
+/**
+ * The entry as its end leaves it, before the fields its outcome decides:
+ *
+ * A working note is a running run's: the outcome it ended on replaces it. A pull request outcome says whether the run is partial, a `done` says nothing
+ * remains to build and drops the declaration (A11-173), and any other keeps what the run had: a review round's `reviewed` says nothing of it.
+ * The heads of its pull requests belong to the outcome it replaces: the end of this run records its own (A11-153).
+ * The idle clock and the board's resume prompt (A11-279) are a running run's too.
+ * So is a hold on the spent allowance (A11-434): a run that ended is not waiting on it.
+ *
+ * A talk session that ends on a pull request outcome is that run again, not a review round: the list it borrowed to keep them linked goes.
+ * A stand-off round (A11-290) that ends on anything but `reviewed` (a stop that names an item of the list, a crash) has ended its route: the stand-off is done, so a later conflict or check round of the run is no stand-off round.
+ * @param entry the run that ended
+ * @param outcome how the run ended
+ */
+function endedRestOf(entry: Entry, outcome: Outcome) {
+  const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "idleBackground", "resume", "allowance", "loginHeld");
+  const borrowed = entry.talk && entry.talkFrom?.review === undefined && (outcome.kind === "draft-pr" || outcome.kind === "ready-pr");
+  const unborrowed = withoutKeys(kept, "review");
+  const roundEnded = outcome.kind !== "reviewed" && (kept.standoff?.stage === "planner" || kept.standoff?.stage === "worker");
+  const settled = roundEnded && kept.standoff !== undefined ? { ...kept, standoff: { ...kept.standoff, stage: "done" as const } } : kept;
+  return borrowed ? { ...unborrowed, ...(settled.standoff === undefined ? {} : { standoff: settled.standoff }) } : settled;
+}
+
+/**
+ * What the merged pull requests declared goes with the `partial` it decided (A11-181): a pull request outcome or a `done` sets `partial` afresh, and any other keeps both.
+ * @param outcome how the run ended
+ * @param entry the run that ended
+ */
+function partialOf(outcome: Outcome, entry: Entry) {
+  return outcome.kind === "draft-pr" || outcome.kind === "ready-pr" ? outcome.partial : outcome.kind === "done" ? undefined : entry.partial;
 }
 
 /**

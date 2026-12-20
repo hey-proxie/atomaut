@@ -9,6 +9,7 @@ import { type Budget, GATE_VALIDATORS_DIR, conditionalGate, graphqlReadOf, meter
 import { type Ask, parseReply, readValidators, saveValidators } from "../../trace/publish.ts";
 import { narrowedPrList, readPrList, writePrList } from "../../pr-list-memory.ts";
 import { readTickScopes } from "../../tick-scopes.ts";
+import { type Scope } from "../../event-queue.ts";
 import { cachedReleaseBehind, readReleaseBehind, npmRegistryRead } from "../../release-behind-main.ts";
 import { REPO } from "../../project-identity.ts";
 import { homeProjectDeclaration } from "../../project-config.ts";
@@ -544,24 +545,36 @@ export const OPEN_PRS_LIMIT = 100;
  */
 export function readPrs(run: (args: string[]) => string = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: { home?: boolean; tickScopesPath?: string; memoryPath?: string; nowMs?: number; } = {}): any[] | null {
   const scopes = home && tickScopesPath !== undefined ? readTickScopes(tickScopesPath) : null;
-  if (scopes === null) return readPrsWhole(run, conditional);
-  // resolved here and not as a default: poll mode never asks the host declaration for a path, so one it cannot read changes nothing there
-  const memoryFile = memoryPath ?? stateEntryPath(OPEN_PRS_MEMORY);
+  return readPrsWithScopes({ run, conditional, scopes, memoryPath, nowMs });
+}
+
+/** What `readPrs` hands the scopes-aware read: how `gh` is run, the conditional reader, the tick's scopes, the memory file's path and the clock. */
+type ScopesReadPr = Readonly<{ run: (args: string[]) => string; conditional: ConditionalReads | null; scopes: Scope[] | null; memoryPath: string | undefined; nowMs: number; }>;
+
+/**
+ * THE READ WITH THE TICK'S SCOPES IN HAND: the whole list when the host declaration names no readable scopes, else the narrowed list when the declaration's
+ * scopes narrow it, and the whole list read, said and remembered when they do not.
+ *
+ * `memoryFile` is resolved here and not as a default: poll mode never asks the host declaration for a path, so one it cannot read changes nothing there.
+ * A repository with NO open pull requests is never remembered (below), so its list reads whole every tick and its old entry ages for as long as it stays empty: the line would
+ * repeat each tick about a state that is not a fault (2026-10-13: one repository was empty for 2 h 20 min, 60 ticks). Said only when there was something to patch, or a list that was not empty.
+ * An EMPTY list is never remembered: the first-wave rehearsal answers every call `[]`, and a remembered `[]` would be served as the repository's list (every pull request but the named ones
+ * gone). A repository with no open pull requests reads whole each tick, which is one cheap call.
+ * @param pr how `gh` is run, the conditional reader, the tick's scopes, the memory file's path and the clock
+ */
+function readPrsWithScopes(pr: ScopesReadPr): any[] | null {
+  if (pr.scopes === null) return readPrsWhole(pr.run, pr.conditional);
+  const memoryFile = pr.memoryPath ?? stateEntryPath(OPEN_PRS_MEMORY);
   const repo = repoNow();
-  const memory = readPrList({ path: memoryFile, repo, nowMs, maxAgeMs: MAX_UNCHANGED_SECONDS * 1000 });
-  const narrowed = narrowedPrList({ repo, memory, scopes, view: (number) => JSON.parse(run(pullViewArgs(number, `${prFields()},state`))) });
+  const memory = readPrList({ path: memoryFile, repo, nowMs: pr.nowMs, maxAgeMs: MAX_UNCHANGED_SECONDS * 1000 });
+  const narrowed = narrowedPrList({ repo, memory, scopes: pr.scopes, view: (number) => JSON.parse(pr.run(pullViewArgs(number, `${prFields()},state`))) });
   if (narrowed.mode === "narrowed") {
     rememberOpenPrs({ memoryPath: memoryFile, repo, prs: narrowed.prs, readAtMs: narrowed.readAtMs });
-    return withPagedFiles(narrowed.prs, { run });
+    return withPagedFiles(narrowed.prs, { run: pr.run });
   }
-  const whole = readPrsWhole(run, conditional);
-  // A repository with NO open pull requests is never remembered (below), so its list reads whole every tick and its old entry ages for as long as it
-  // stays empty: the line would repeat each tick about a state that is not a fault (2026-10-13: one repository was empty for 2 h 20 min, 60 ticks).
-  // Said only when there was something to patch, or a list that was not empty.
+  const whole = readPrsWhole(pr.run, pr.conditional);
   if (whole === null || whole.length > 0) process.stderr.write(`work-gate: the open list is read whole (${narrowed.reason}: ${narrowed.detail})\n`);
-  // An EMPTY list is never remembered: the first-wave rehearsal answers every call `[]`, and a remembered `[]` would be served as the repository's list
-  // (every pull request but the named ones gone). A repository with no open pull requests reads whole each tick, which is one cheap call.
-  if (whole !== null && whole.length > 0) rememberOpenPrs({ memoryPath: memoryFile, repo, prs: whole, readAtMs: nowMs });
+  if (whole !== null && whole.length > 0) rememberOpenPrs({ memoryPath: memoryFile, repo, prs: whole, readAtMs: pr.nowMs });
   return whole;
 }
 

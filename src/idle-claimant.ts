@@ -163,16 +163,14 @@ const RED_VOIDS = Object.freeze(["waiting-ci", "waiting-review"]);
 export function idleClaimantReading(facts: { session: string | null; waitKinds?: string[]; prs?: IdlePr[]; built?: boolean; declared?: DeclarationReading; }, ctx: { now: number; agents?: Agent[] | null; idleSince?: number | null; }): IdleReading {
   const agents = ctx.agents ?? null;
   if (agents === null) return { kind: "unknown", why: "herdr could not be asked" };
-  if (!listingIsComplete(agents)) return { kind: "unknown", why: "the listing lacks a standing pane, so it is not the whole org" };
-  const status = agents.find((a) => a.label === facts.session)?.status ?? null;
-  if (status === null || !IDLE_STATUSES.includes(status)) return { kind: "not-idle", status };
+  const unready = unreadyReading({ session: facts.session, agents });
+  if (unready !== null) return unready;
   const regime = facts.declared !== undefined && facts.built === true;
   // (agent-org#743) A RED CHECK OF THE HOLDER'S OWN IS NOT EXCUSED BY WHAT IT DECLARED NOR BY A PENDING CHECK, A REVIEWER OR AN APPROVAL: those are inferences about a
   // wait, and the failure is not one. The FIELDS stay: a row's wait (`waitKinds`) and a pull request's own `awaiting-evidence` / `hold:` label are the holder saying so.
   const red = facts.built === true && redOwnPrs(facts.prs).length > 0;
-  if (regime && facts.declared?.kind === "excused") {
-    if (!(red && RED_VOIDS.includes(facts.declared.state))) return { kind: "waiting", fields: [`declared:${facts.declared.state}`] };
-  }
+  const excused = declaredExcusedReading({ regime, red, declared: facts.declared });
+  if (excused !== null) return excused;
   const prKinds = (facts.prs ?? []).flatMap((pr) => prWaitKinds(pr, agents)).filter((kind) => !(regime || red) || !INFERRED_PR_KINDS.includes(kind));
   const fields = [...(facts.waitKinds ?? []), ...prKinds];
   if (fields.length > 0) return { kind: "waiting", fields: [...new Set(fields)] };
@@ -182,6 +180,36 @@ export function idleClaimantReading(facts: { session: string | null; waitKinds?:
   const limit = idleLimitMs(facts);
   if (idleMs < limit) return { kind: "watching", since, idleMs };
   return regime ? { kind: "stall", since, idleMs, declared: facts.declared } : { kind: "stall", since, idleMs };
+}
+
+/**
+ * The reading a holder earns before its own status is read: `unknown` when the listing lacks a standing pane (a partial listing proves nothing, #2465), and `not-idle` for a status
+ * that is not an idle one. Null when the holder stands in the listing and its status is an idle one.
+ * @param need whose status is read
+ * @param need.session the holder's session label
+ * @param need.agents the whole-org listing
+ * @returns the reading, or null
+ */
+function unreadyReading({ session, agents }: { session: string | null; agents: Agent[]; }): IdleReading | null {
+  if (!listingIsComplete(agents)) return { kind: "unknown", why: "the listing lacks a standing pane, so it is not the whole org" };
+  const status = agents.find((a) => a.label === session)?.status ?? null;
+  if (status === null || !IDLE_STATUSES.includes(status)) return { kind: "not-idle", status };
+  return null;
+}
+
+/**
+ * The `waiting` reading an excused declaration earns (agent-org#743): the holder is under the declaration regime and its declaration is an `excused` one, and the regime does not
+ * void it with a RED check of the holder's own in a voided state. Null for any other holder, which reads on.
+ * @param need what the declaration is read against
+ * @param need.regime whether the declaration regime is on
+ * @param need.red whether the holder's own pull request is red
+ * @param need.declared the declaration reading, if any
+ * @returns the reading, or null
+ */
+function declaredExcusedReading({ regime, red, declared }: { regime: boolean; red: boolean; declared: DeclarationReading | undefined; }): IdleReading | null {
+  if (!regime || declared === undefined || declared.kind !== "excused") return null;
+  if (red && RED_VOIDS.includes(declared.state)) return null;
+  return { kind: "waiting", fields: [`declared:${declared.state}`] };
 }
 
 /**

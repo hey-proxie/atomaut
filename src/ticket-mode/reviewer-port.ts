@@ -365,7 +365,6 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
   }
   try {
     const data = JSON.parse(text);
-    const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
     // `reposts` is absent in a file written before A11-83: nothing was re-posted then. `rereviewed` is absent in a file written before A11-156: no head was re-reviewed then.
     const reposts: Record<string, unknown> = data?.reposts ?? {};
     const rereviewed: unknown = data?.rereviewed ?? [];
@@ -385,22 +384,35 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     // `carried` is absent in a file written before A11-482, and in one for a pool that carried no approval. One that is not the right shape is left out: its head is then read again, and carried again if its approval still stands.
     const carriedOf = (value: unknown): value is Carried => value !== null && typeof value === "object" && typeof (value as Carried).from === "string" && typeof (value as Carried).review === "string"
       && Number.isFinite((value as Carried).at) && ((value as Carried).asked === undefined || Number.isFinite((value as Carried).asked));
-    const repost = (value: any) => value !== null && typeof value === "object" && Number.isInteger(value.attempts) && value.attempts >= 0
-      && (value.reason === undefined || typeof value.reason === "string") && (value.fresh === undefined || value.fresh === true) && (value.retryAt === undefined || Number.isFinite(value.retryAt))
-      && (value.since === undefined || Number.isFinite(value.since));
-    const isMalformedMemory = data === null || typeof data !== "object" || data.heads === null || typeof data.heads !== "object"
-      || !Object.values(data.heads).every((head) => typeof head === "string") || !strings(data.started) || !strings(data.resumed) || !strings(rereviewed)
-      || reposts === null || typeof reposts !== "object" || !Object.values(reposts).every(repost);
-    if (isMalformedMemory) {
+    if (malformedMemory(data, reposts, rereviewed)) {
       throw new Error("not a reviewer memory");
     }
     return { memory: { heads: new Map(Object.entries(data.heads) as [string, string][]), started: new Set(data.started), resumed: new Set(data.resumed),
-      reposts: new Map(Object.entries(reposts) as [string, Repost][]), rereviewed: new Set(rereviewed),
+      reposts: new Map(Object.entries(reposts) as [string, Repost][]), rereviewed: new Set(rereviewed as string[]),
       seen: new Map(entriesOf(data.seen, (at): at is number => typeof at === "number" && Number.isFinite(at))), unclaimed: new Map(entriesOf(data.unclaimed, (reason): reason is string => typeof reason === "string")),
       looks: new Map(entriesOf(data.looks, lookOf)), refusals: new Map(entriesOf(data.refusals, refusalOf)), carried: new Map(entriesOf(data.carried, carriedOf)), starts: startsOf(data.starts) }, unreadable: false };
   } catch {
     return nothing({ unreadable: true });
   }
+}
+
+/** Whether the parsed `data` is no reviewer memory: `heads` is not a map of strings, `started`, `resumed` and `rereviewed` are not lists of strings, or `reposts` is not a map of well-formed re-posts. PURE. */
+function malformedMemory(data: any, reposts: Record<string, unknown>, rereviewed: unknown): boolean {
+  return data === null || typeof data !== "object" || data.heads === null || typeof data.heads !== "object"
+    || !Object.values(data.heads).every((head) => typeof head === "string") || !stringsOf(data.started) || !stringsOf(data.resumed) || !stringsOf(rereviewed)
+    || reposts === null || typeof reposts !== "object" || !Object.values(reposts).every(repostOf);
+}
+
+/** Whether `value` is a list of strings. PURE. */
+function stringsOf(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+/** Whether `value` is a well-formed re-post record. PURE. */
+function repostOf(value: any): boolean {
+  return value !== null && typeof value === "object" && Number.isInteger(value.attempts) && value.attempts >= 0
+    && (value.reason === undefined || typeof value.reason === "string") && (value.fresh === undefined || value.fresh === true) && (value.retryAt === undefined || Number.isFinite(value.retryAt))
+    && (value.since === undefined || Number.isFinite(value.since));
 }
 
 /**

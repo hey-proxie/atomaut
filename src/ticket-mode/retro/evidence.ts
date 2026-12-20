@@ -62,14 +62,74 @@ export function itemOf(event: RunEvent): Readonly<{ source: string; text: string
   switch (event.kind) {
     case "needs-you": return { source: "needs-you", text: event.reason };
     case "auto-answered": return { source: "needs-you:answered", text: `a question the answerer settled from what is written down: ${event.answer}` };
-    case "round": return FIX_ROUNDS.has(event.cause) && event.reason !== null ? { source: `round:${event.cause}`, text: event.reason } : null;
+    case "round": return fixRoundItem(event);
     case "verdict": return event.review === "changes-requested" ? { source: "review", text: `the reviewer requested changes on ${event.url}` } : null;
     case "rereview": return event.verdict === "not-convinced" ? { source: "rereview", text: event.reasons } : null;
-    case "cap": return CAP_STEPS.has(event.step) ? { source: "cap", text: event.detail === null ? `the run reached the round cap (${event.step})` : `cap ${event.step}: ${event.detail}` } : null;
-    case "standoff": return event.step === "settled" ? null : { source: "standoff", text: event.detail === null ? `stand-off on ${event.url} (${event.step})` : `stand-off ${event.step}: ${event.detail}` };
-    case "finished": return UNREAD_ENDS.has(event.outcome) || event.reason === undefined ? null : { source: `finished:${event.outcome}`, text: event.reason };
+    case "cap": return capItem(event);
+    case "standoff": return standoffItem(event);
+    case "finished": return finishedItem(event);
     default: return null;
   }
+}
+
+/** The run log's `round` events: a round and what started it. */
+type RoundEvent = Extract<RunEvent, { kind: "round" }>;
+
+/** The run log's `cap` events: what the board did at the round cap. */
+type CapEvent = Extract<RunEvent, { kind: "cap" }>;
+
+/** The run log's `standoff` events: what the board did with a stand-off. */
+type StandoffEvent = Extract<RunEvent, { kind: "standoff" }>;
+
+/** The run log's `finished` events: how a run ended. */
+type FinishedEvent = Extract<RunEvent, { kind: "finished" }>;
+
+/**
+ * The item a `round` event gives the retro: a round whose cause is something a worker got wrong and that names its reason, else `null`. PURE.
+ * @param event the round event
+ */
+function fixRoundItem(event: RoundEvent): Readonly<{ source: string; text: string }> | null {
+  return FIX_ROUNDS.has(event.cause) && event.reason !== null ? { source: `round:${event.cause}`, text: event.reason } : null;
+}
+
+/**
+ * The item a `cap` event gives the retro: a cap step that says something went wrong, else `null`. PURE.
+ * @param event the cap event
+ */
+function capItem(event: CapEvent): Readonly<{ source: string; text: string }> | null {
+  return CAP_STEPS.has(event.step) ? { source: "cap", text: capText(event) } : null;
+}
+
+/**
+ * What a cap step says in words: its detail when it holds one, else that the run reached the round cap. PURE.
+ * @param event the cap event
+ */
+function capText(event: CapEvent): string {
+  return event.detail === null ? `the run reached the round cap (${event.step})` : `cap ${event.step}: ${event.detail}`;
+}
+
+/**
+ * The item a `standoff` event gives the retro: every step but `settled`, else `null`. PURE.
+ * @param event the stand-off event
+ */
+function standoffItem(event: StandoffEvent): Readonly<{ source: string; text: string }> | null {
+  return event.step === "settled" ? null : { source: "standoff", text: standoffText(event) };
+}
+
+/**
+ * What a stand-off step says in words: its detail when it holds one, else the stand-off and its step. PURE.
+ * @param event the stand-off event
+ */
+function standoffText(event: StandoffEvent): string {
+  return event.detail === null ? `stand-off on ${event.url} (${event.step})` : `stand-off ${event.step}: ${event.detail}`;
+}
+
+/**
+ * The item a `finished` event gives the retro: an end that is neither an unread one nor one that names no reason, else `null`. PURE.
+ * @param event the finished event
+ */
+function finishedItem(event: FinishedEvent): Readonly<{ source: string; text: string }> | null {
+  return UNREAD_ENDS.has(event.outcome) || event.reason === undefined ? null : { source: `finished:${event.outcome}`, text: event.reason };
 }
 
 /** Of one ticket's `runs`, the one that started last at or before `at`, when its record reaches `at`; undefined when none does. PURE. */

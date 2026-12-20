@@ -182,22 +182,64 @@ const PACK = 'node scripts/ui-asset.ts pack ui/dist "$ASSET_TAG" "$RUNNER_TEMP/u
 function dryRunProblems(ci: Workflow, release: Workflow): string[] {
   const dry = ci.jobs["ui"];
   const real = release.jobs["ui-build"];
-  const problems: string[] = [];
   if (dry === undefined || real === undefined) return ["ci.yml has no `ui` job or release.yml no `ui-build` job"];
+  return [...dryRunCommandProblems(dry, real), ...dryRunOrderProblems(dry, real), ...dryRunToolingProblems(dry, real), ...dryRunArtifactProblems(dry)];
+}
+
+/**
+ * The three commands both jobs run, and whichever of them drops one.
+ * @param dry the pull request's `ui` job
+ * @param real the release's `ui-build` job
+ * @returns the commands either job does not run
+ */
+function dryRunCommandProblems(dry: Job, real: Job): string[] {
+  const problems: string[] = [];
   for (const [what, command] of [["install", INSTALL], ["build", BUILD], ["pack", PACK]] as const) {
     if (!runs(real).includes(command)) problems.push(`release.yml's ui-build does not run the ${what} command \`${command}\``);
     if (!runs(dry).includes(command)) problems.push(`ci.yml's ui job does not run the ${what} command \`${command}\``);
   }
+  return problems;
+}
+
+/**
+ * Install, build and pack in that order, in each of the two jobs.
+ * @param dry the pull request's `ui` job
+ * @param real the release's `ui-build` job
+ * @returns the orders neither job runs in
+ */
+function dryRunOrderProblems(dry: Job, real: Job): string[] {
+  const problems: string[] = [];
   const order = (job: Job): number[] => [INSTALL, BUILD, PACK].map((command) => runs(job).indexOf(command));
   for (const [where, job] of [["ci.yml's ui", dry], ["release.yml's ui-build", real]] as const) {
     const at = order(job);
     if (at.some((index) => index < 0) || at[0] > at[1] || at[1] > at[2]) problems.push(`${where} does not install, build and pack in that order (${at.join(",")})`);
   }
+  return problems;
+}
+
+/**
+ * The pack step's tag, and the pnpm and Node the two jobs run.
+ * @param dry the pull request's `ui` job
+ * @param real the release's `ui-build` job
+ * @returns what differs between the two jobs
+ */
+function dryRunToolingProblems(dry: Job, real: Job): string[] {
+  const problems: string[] = [];
   const packStep = (job: Job): Step | undefined => job.steps?.find((step) => step.run === PACK);
   if (packStep(dry)?.env?.ASSET_TAG !== "dry-run") problems.push(`ci.yml's pack step packs for ${packStep(dry)?.env?.ASSET_TAG}, not the tag \`dry-run\``);
   if (dry.env?.PNPM_VERSION !== real.env?.PNPM_VERSION) problems.push(`the two jobs install different pnpm versions (${dry.env?.PNPM_VERSION} and ${real.env?.PNPM_VERSION})`);
   const node = (job: Job): unknown => job.steps?.find((step) => step.uses?.startsWith("actions/setup-node@"))?.with?.["node-version"];
   if (node(dry) !== node(real)) problems.push(`the two jobs run different Node versions (${node(dry)} and ${node(real)})`);
+  return problems;
+}
+
+/**
+ * The dry run's own artifact, and no writing to a Release from the pull request.
+ * @param dry the pull request's `ui` job
+ * @returns what the pull request's job is missing, or holds too much of
+ */
+function dryRunArtifactProblems(dry: Job): string[] {
+  const problems: string[] = [];
   if (!(dry.steps ?? []).some((step) => step.uses?.startsWith("actions/upload-artifact@") && step.with?.name === "atomaut-ui-dry-run")) problems.push("ci.yml's ui job archives no `atomaut-ui-dry-run` artifact");
   if (JSON.stringify(dry).includes("gh release") || JSON.stringify(dry).includes("contents\":\"write")) problems.push("ci.yml's ui job writes to a Release");
   return problems;

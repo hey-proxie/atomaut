@@ -4,20 +4,43 @@
 // IT RUNS FROM `restackMember` (`pool-tracker.ts`), on a sweep after the one that restacked the member, so the read of its files is never the one made in the same pass as the merge. `retargetStacked` stays the one writer of a finished run's per-URL
 // notes: this returns the note and the caller records it. The close is the code host's optional `closePull` (contract 1.23), as the workers' account; a host without it gets a note that says the member is to be closed.
 import { stackBlockersOf } from "./board-view/waits-on.ts";
-import type { StackMergeFacts } from "../plugins/contracts/code-host.ts";
+import type { StackMergeFacts, UpdateBranchResult } from "../plugins/contracts/code-host.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { settledByPulls } from "./board-view/pull-settled.ts";
 import { askUpdate } from "./pool-checks.ts";
 import { isBaseOfAnother } from "./pool-found-stack.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { moveOutcomeHeads } from "./queue/queue-pull-heads.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { closeComment, closeNote, emptyMember, holdsOwnFile, looksEmpty, isEmptyMemberNote, isRestackedNote, restackNote, type CloseOutcome, type RestackBelow, type RestackDone } from "./stack-restack.ts";
+import type { ConflictAt } from "./queue/queue-conflict-rounds.ts";
+import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { closeComment, closeNote, emptyMember, holdsOwnFile, isEmptyMemberNote, isClosedMemberNote, isRestackedNote, looksEmpty, restackFeedback, restackNote, type CloseOutcome, type ConflictRound, type RestackBelow, type RestackDone, type RestackOutcome } from "./stack-restack.ts";
 
 /** The feedback is read for its files and its head, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";
 
 export type CloseInput = Readonly<{ url: string; below: RestackBelow; done: RestackDone; read: Pick<StackMergeFacts, "base" | "defaultBranch" | "head" | "settled">; previousNote: string | undefined; mayWrite: () => boolean }>;
+
+/**
+ * What the sweep decides for a member the restack does not touch: its note stands, or a close of the empty member replaces it.
+ * A member that is closed is not handed to the arm bot, on this sweep or the ones before the board lists it closed. One that is empty and could not be closed still is, as it was before.
+ * @param ctx the pool's context
+ * @param entry the run's entry
+ * @param need what the member's close needs
+ * @param need.url the member's pull request
+ * @param need.below the member below it, merged
+ * @param need.done the restack's record, if any
+ * @param need.read the member's merge facts
+ * @param need.previousNote the member's last note
+ * @param need.note the step's note, which stands when no close replaces it
+ * @param need.mayWrite whether the run may still be written to
+ * @returns what the restack decided for the member
+ */
+export async function settleWithoutRestack(ctx: PoolContext, entry: Entry, need: { url: string; below: RestackBelow; done: RestackDone | undefined; read: StackMergeFacts; previousNote: string | undefined; note: string | null; mayWrite: () => boolean; }): Promise<MemberRestack> {
+  const { url, below, done, read, previousNote, note: stepNote, mayWrite } = need;
+  const closing = done === undefined ? null : await closeEmptyMember(ctx, entry, { url, below, done, read, previousNote, mayWrite });
+  const note = closing ?? stepNote;
+  return { note, moved: note !== null && isClosedMemberNote(note), feedback: null };
+}
 
 /**
  * What the board says of an open member it brought up to date on an earlier sweep, once it has read the member's files: that it was closed, that closing it failed (and is tried again), or that this code host cannot close it. A member with a file of its own is
@@ -26,7 +49,7 @@ export type CloseInput = Readonly<{ url: string; below: RestackBelow; done: Rest
  */
 export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, below, done, previousNote, read, mayWrite }: CloseInput): Promise<string | null> {
   const { codeHost } = ctx;
-  if (!isCandidate(previousNote) || !isOpenOnDefaultBranch(read) || done.ownChangesAt === read.head) return null;
+  if (!closeCandidate(previousNote, read, done)) return null;
   // The two reads this needs must be two reads: the code host shares one among a sweep's readers, and a sweep can follow the last one by less than that (A11-365).
   codeHost.refreshPull?.(url);
   // Read with no review comments: this asks only whether the pull request is still open, and nothing of it reaches the card.
@@ -48,6 +71,19 @@ export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, be
   const note = closeNote({ url, below, outcome: await closeOutcome(ctx, url, below) });
   if (note !== previousNote) log(`${entry.ticket.key}: ${note}`);
   return note;
+}
+
+/**
+ * Whether the member is a candidate for closing: its last note says it was restacked or found empty, it is open on the default branch, and no change of its own has landed since the restack.
+ * @param previousNote the member's last note
+ * @param read the member's stack merge facts
+ * @param done the restack's record
+ * @returns whether it is a candidate
+ */
+function closeCandidate(previousNote: string | undefined, read: CloseInput["read"], done: RestackDone): boolean {
+  if (!isCandidate(previousNote)) return false;
+  if (!isOpenOnDefaultBranch(read)) return false;
+  return done.ownChangesAt !== read.head;
 }
 
 /** Whether the head the restack was made at is not known (a restart lost it, and the note that says the member was restacked does not keep it), so no head read can be told from one that came before the restack. */
@@ -107,4 +143,42 @@ async function closeOutcome(ctx: PoolContext, url: string, below: RestackBelow):
   } catch (err) {
     return { kind: "refused", reason: messageOf(err) };
   }
+}
+
+/** What the restack decided for one pull request: its note (null clears it), whether its branch moved or conflicts or the member is empty, and the feedback of the conflict round it earns. */
+export type MemberRestack = Readonly<{ note: string | null; moved: boolean; feedback: string | null; conflict?: ConflictAt }>;
+
+/**
+ * Whether the run no longer needs its base kept: its pull requests all merged or closed ({@link settledByPulls}), or its tracker state is one of the settled ones.
+ * @param entry the run's entry
+ * @returns whether it is settled
+ */
+export function settledRun(entry: Entry): boolean {
+  return settledByPulls(entry) !== null || SETTLED.has(entry.trackerState ?? "");
+}
+
+/**
+ * What the sweep decides for a member the restack touched, after the code host answered: the note is kept, the restack's record is kept unless the host refused, the head is
+ * followed when the branch was updated, and the conflict round's feedback is earned when the restack conflicted where the board rounds on conflicts. The conflict is against the default
+ * branch as it is once the member below has merged: the same merged pull request again is the same base (A11-374).
+ * @param ctx the pool's context
+ * @param need what the outcome needs
+ * @param need.key the run's key
+ * @param need.url the member's pull request
+ * @param need.read the member's merge facts
+ * @param need.below the member below it, merged
+ * @param need.round the conflict round the restack earns
+ * @param need.at the conflict's base
+ * @param need.result the code host's answer
+ * @returns what the restack decided for the member
+ */
+export async function applyRestackOutcome(ctx: PoolContext, need: { key: string; url: string; read: StackMergeFacts; below: RestackBelow; round: ConflictRound; at: ConflictAt; result: UpdateBranchResult; }): Promise<MemberRestack> {
+  const { key, url, read, below, round, at, result } = need;
+  const outcome: RestackOutcome = result.kind === "conflict" ? { kind: "conflict", round } : result;
+  const note = restackNote({ url, defaultBranch: read.defaultBranch, below, outcome });
+  if (result.kind !== "refused") ctx.restacked.set(url, { merged: below.url, head: read.head, ...(result.kind === "up-to-date" ? { upToDate: true as const } : {}) });
+  if (result.kind === "updated") await followHead(ctx, key, url, read.head);
+  log(`${key}: ${note}`);
+  const feedback = result.kind === "conflict" && round === "round" ? restackFeedback({ url, defaultBranch: read.defaultBranch, below, key }) : null;
+  return { note, moved: result.kind === "updated" || result.kind === "conflict", feedback, ...(feedback === null ? {} : { conflict: at }) };
 }

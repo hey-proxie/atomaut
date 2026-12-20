@@ -70,7 +70,7 @@ import { answerChecks, type CheckAnswer } from "./pool-checks.ts";
 import type { RoundOptions } from "./queue/queue-cap.ts";
 import { answerQueue, type QueueAnswer } from "./pool-merge-queue.ts";
 import { keepQueueHeads, recordQueueHeads } from "./queue/queue-merge-queue.ts";
-import { foreignRedsOf } from "./pool-foreign-checks.ts";
+import { foreignRedsOf, type ForeignReds } from "./pool-foreign-checks.ts";
 import { reseatRuns } from "./pool-reseat.ts";
 import { reconcileExposure } from "./pool-exposure.ts";
 import { refreshHostAlerts } from "./host-alerts.ts";
@@ -171,92 +171,200 @@ const WATCHING = new WeakMap<object, Promise<void>>();
 
 /** {@link watchFeedback}, one pass. */
 async function watchEach(ctx: PoolContext): Promise<void> {
-  const { codeHost, store } = ctx;
-  // What each ticket's pushes cost in CI is read on the same cadence, whether or not a pull request is finished: a live worker's pushes are the ones that cost (A11-261). It never throws and the watch does not wait for it.
-  void watchCiSpend(ctx);
-  clearOverStaleBlocks(ctx);
-  // A queued round holds the files of the pull requests it names until one is read merged or closed, and no sweep of a finished run reads a queued one (A11-298): before the finished runs, which may return early.
-  await settleQueuedRounds(ctx);
-  const finished = store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0);
-  syncUnreadPulls(ctx);
-  if (finished.length === 0) return;
-  const self = ctx.ownLogin.value ?? await ctx.ownLogin.readOnce(codeHost);
-  if (self === null) return log("the GitHub account the workers use could not be read, so no pull request's feedback was read");
-  // Every finished run's pull requests are read before any is answered: a red check that another run's pull request fails too is not this run's (A11-179), and that is known only once they are all read.
-  const reads = await readFeedback(ctx, finished, self);
-  const foreign = foreignRedsOf(ctx, reads.map(({ entry, reads: pulls }) => ({ entry, open: pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read?.state === "open") })));
-  let queued = false;
+  const begun = await beginFeedbackWatch(ctx);
+  if (begun === null) return;
   const recorded: string[] = [];
   const ended = new Map<string, EndedPull>();
-  for (const { entry: read, reads: pulls } of reads) {
-    // Each run is looked at as the queue holds it when its turn comes, and again after the reads that take time below: a run that was stopped, dismissed or handed a round meanwhile is not acted on from the copy this watch began with (A11-356); what a pass already did on the code host for a run that moved on is still kept (HEY-194).
-    const first = finishedNow(ctx, read);
-    if (first === undefined) continue;
-    let entry: Entry = first;
-    const unread = pulls.filter(({ read }) => read === null).map(({ url }) => url);
-    noteUnreadPulls(ctx, entry, unread);
-    if (unread.length > 0) {
-      log(`${entry.ticket.key}: the feedback on ${unread.join(", ")} could not be read, so it was not checked; the next watch asks again`);
-      continue;
-    }
-    const readable = pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read !== null);
-    const open = readable.filter(({ read }) => read.state === "open");
-    noteEnded(ended, readable);
-    const afterHeads = await recordRead(ctx, entry, readable);
-    if (afterHeads === undefined) continue;
-    entry = afterHeads;
-    recorded.push(entry.ticket.key);
-    const afterGate = await answerReadPulls(ctx, entry, open);
-    if (afterGate === undefined) continue;
-    entry = afterGate;
-    if (!resumesOnConflict(entry)) {
-      // A run no worker is woken for, such as one handed to a person, still has the base merged into its pull requests (A11-293): the free update, and the record of a real conflict for its card and its Respond.
-      if (mergesBase(entry)) await mergeBaseOf(ctx, entry, open);
-      continue;
-    }
-    const checks = await answerChecks(ctx, entry, open, foreign);
-    const afterChecks = finishedNow(ctx, entry);
-    if (afterChecks === undefined) {
-      keepPassRecord(ctx, entry, { checks });
-      continue;
-    }
-    entry = afterChecks;
-    const removals = await answerQueue(ctx, entry, open);
-    // A reviewer's verdict is read by `reviewerLines`, which asks for a round only on requested changes; its reviews are not feedback here.
-    const reviewer = isWatched(entry) ? await reviewerLines(ctx, entry, openPulls(entry).map((pr) => pr.url)) : [];
-    const afterReviewer = finishedNow(ctx, entry);
-    if (afterReviewer === undefined) {
-      keepPassRecord(ctx, entry, { checks, removals });
-      continue;
-    }
-    entry = afterReviewer;
-    // A review that has requested changes for longer than the stale-block limit with no push and no round is answered by a round of the board's own (A11-352), as Respond would: no person has to press it.
-    const blocks = blocksToAskNow(ctx, entry.ticket.key, reviewer);
-    const unanswered = blocks.map(blockRoundLine);
-    // A pull request that conflicts or is behind has the base merged into it before a worker is asked (A11-286), unless a round starts in this pass for something else: its worker then finds the branch where it left it, and is told of the conflict.
-    if (!startsAnotherRound(entry, readable, [checks.feedback, removals.feedback, removals.conflict, ...reviewer, ...unanswered])) {
-      const afterMerge = await mergeBaseOf(ctx, entry, open);
-      if (afterMerge === undefined) {
-        keepPassRecord(ctx, entry, { checks, removals });
-        continue;
-      }
-      entry = afterMerge;
-    }
-    if (isWatched(entry)) {
-      await prepareStandoff(ctx, entry);
-      const lines = [feedbackSince(readable, entry.finishedAt ?? 0, ctx.baseMerges), checks.feedback, removals.feedback, removals.conflict, ...reviewer, ...unanswered]
-        .filter((line): line is string => line !== null);
-      // A re-review that stayed not convinced at an unchanged head is routed to the planner or the worker, once for each head (A11-290), when no other round is due: feedback of another kind is answered first, and the stand-off is still open when that round ends.
-      if (lines.length === 0) {
-        recordWithoutRound(ctx, entry, checks, removals);
-        if (routeStandoff(ctx, entry.ticket.key)) queued = true;
-      } else if (await queueFeedbackRound(ctx, entry, { lines, blocks, reviewer, checks, removals, readable })) queued = true;
-      continue;
-    }
-    if (await resumeUnwatched(ctx, entry, readable, checks, removals)) queued = true;
+  let queued = false;
+  for (const read of begun.reads) {
+    if (await watchReadRun({ ctx, read, foreign: begun.foreign, recorded, ended })) queued = true;
   }
   flagRecorded(ctx, recorded, ended);
   if (queued) void tick(ctx);
+}
+
+/** What a feedback pass reads of the finished runs before it answers them: every finished run's pull request reads, and the red checks that fail on another run's pull request too (A11-179). */
+type FeedbackReads = Readonly<{ reads: { entry: Entry; reads: { url: string; read: PullFeedback | null }[] }[]; foreign: ForeignReds }>;
+
+/**
+ * The pass before the finished runs: the CI spend watch beside it, which never throws and is not waited for (A11-261), the stale blocks cleared, and the queued rounds settled — a queued round holds the files of the pull requests it names until one is read merged or closed (A11-298) — before the finished runs, which may return early. Then every finished run's pull requests are read before any is answered: a red check that another run's pull request fails too is not this run's (A11-179). Null when the pass ends before the answers.
+ * @param ctx the pool's context
+ */
+async function beginFeedbackWatch(ctx: PoolContext): Promise<FeedbackReads | null> {
+  void watchCiSpend(ctx);
+  clearOverStaleBlocks(ctx);
+  await settleQueuedRounds(ctx);
+  const finished = ctx.store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0);
+  syncUnreadPulls(ctx);
+  if (finished.length === 0) return null;
+  const self = await selfLoginOf(ctx);
+  if (self === null) return null;
+  const reads = await readFeedback(ctx, finished, self);
+  return { reads, foreign: foreignRedsOf(ctx, reads.map(({ entry, reads: pulls }) => ({ entry, open: pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read?.state === "open") }))) };
+}
+
+/**
+ * The GitHub account the workers use, or null when it could not be read, saying so on the log once.
+ * @param ctx the pool's context
+ */
+async function selfLoginOf(ctx: PoolContext): Promise<string | null> {
+  const self = ctx.ownLogin.value ?? await ctx.ownLogin.readOnce(ctx.codeHost);
+  if (self === null) log("the GitHub account the workers use could not be read, so no pull request's feedback was read");
+  return self;
+}
+
+/** What one finished run's reads are answered with: the pool, the run's read of its pull requests, the foreign reds, and the records the pass keeps for runs that move on (HEY-194). */
+type ReadRunPass = Readonly<{ ctx: PoolContext; read: { entry: Entry; reads: { url: string; read: PullFeedback | null }[] }; foreign: ForeignReds; recorded: string[]; ended: Map<string, EndedPull> }>;
+
+/**
+ * One finished run's reads, answered: the run is looked at as the queue holds it when its turn comes, and again after the reads that take time — a run that was stopped, dismissed or handed a round meanwhile is not acted on from the copy this watch began with (A11-356); what a pass already did on the code host for a run that moved on is still kept (HEY-194). Answers whether this pass queued a round for it.
+ * @param pass what the pass reads
+ */
+async function watchReadRun(pass: ReadRunPass): Promise<boolean> {
+  const first = await pastUnreadReads(pass);
+  if (first === undefined) return false;
+  const read = await recordFeedbackHeads(pass, first);
+  if (read === undefined) return false;
+  const checked = await pastChecks(pass, read);
+  if (checked === undefined) return false;
+  const reviewed = await pastQueueAndReviewer(pass, checked);
+  if (reviewed === undefined) return false;
+  return await pastMergeAndQueue(pass, reviewed);
+}
+
+/**
+ * The finished run `pass.read` is as the queue holds it when its turn comes, after the pull requests whose feedback could not be read are said on its card and the next watch is to ask again, or undefined when it is no longer a finished run or any feedback is unread.
+ * @param pass what the pass reads
+ */
+async function pastUnreadReads(pass: ReadRunPass): Promise<Entry | undefined> {
+  const first = finishedNow(pass.ctx, pass.read.entry);
+  if (first === undefined) return undefined;
+  const unread = pass.read.reads.filter(({ read }) => read === null).map(({ url }) => url);
+  noteUnreadPulls(pass.ctx, first, unread);
+  if (unread.length > 0) {
+    log(`${first.ticket.key}: the feedback on ${unread.join(", ")} could not be read, so it was not checked; the next watch asks again`);
+    return undefined;
+  }
+  return first;
+}
+
+/**
+ * The run as the queue holds it after the watch recorded what it read of its pull requests — the files they change and the heads they are at — and answered the gates on the open ones, or undefined when the run stopped meanwhile.
+ * @param pass what the pass reads
+ * @param first the finished run as the queue held it when its turn came
+ */
+async function recordFeedbackHeads(pass: ReadRunPass, first: Entry): Promise<FeedbackRead | undefined> {
+  const readable = pass.read.reads.filter((pull): pull is { url: string; read: PullFeedback } => pull.read !== null);
+  const open = readable.filter(({ read }) => read.state === "open");
+  noteEnded(pass.ended, readable);
+  const afterHeads = await recordRead(pass.ctx, first, readable);
+  if (afterHeads === undefined) return undefined;
+  pass.recorded.push(afterHeads.ticket.key);
+  const afterGate = await answerReadPulls(pass.ctx, afterHeads, open);
+  if (afterGate === undefined) return undefined;
+  return { entry: afterGate, readable, open };
+}
+
+/** A finished run's reads as the pass recorded them: the run as the queue holds it, its readable pull requests and the open ones. */
+type FeedbackRead = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[] }>;
+
+/**
+ * The run as the queue holds it after the red checks on its open pull requests were answered ({@link answerChecks}), with the answer, or undefined when no worker is woken for the run — its base still merged into its pull requests (A11-293) — or the run stopped (its records kept, HEY-194).
+ * @param pass what the pass reads
+ * @param read the run as the pass recorded its reads
+ */
+async function pastChecks(pass: ReadRunPass, read: FeedbackRead): Promise<CheckedRun | undefined> {
+  if (!resumesOnConflict(read.entry)) return await mergeBaseForUnwatched(pass, read);
+  const checks = await answerChecks(pass.ctx, read.entry, read.open, pass.foreign);
+  const afterChecks = finishedNow(pass.ctx, read.entry);
+  if (afterChecks === undefined) {
+    keepPassRecord(pass.ctx, read.entry, { checks });
+    return undefined;
+  }
+  return { entry: afterChecks, readable: read.readable, open: read.open, checks };
+}
+
+/**
+ * The base merged into the pull requests of a finished run no worker is woken for, such as one handed to a person (A11-293): the free update, and the record of a real conflict for its card and its Respond. No round is answered, so the run stops here.
+ * @param pass what the pass reads
+ * @param read the run as the pass recorded its reads
+ */
+async function mergeBaseForUnwatched(pass: ReadRunPass, read: FeedbackRead): Promise<undefined> {
+  if (mergesBase(read.entry)) await mergeBaseOf(pass.ctx, read.entry, read.open);
+  return undefined;
+}
+
+/** A finished run's reads as the pass answered its red checks: the run as the queue holds it, its readable and open pull requests, and the check answer. */
+type CheckedRun = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[]; checks: CheckAnswer }>;
+
+/**
+ * The run as the queue holds it after the merge queue's removals were answered and the reviewer's lines read, with both, or undefined when the run stopped (its records kept, HEY-194). A reviewer's verdict is read by `reviewerLines`, which asks for a round only on requested changes; its reviews are not feedback here.
+ * @param pass what the pass reads
+ * @param checked the run as the pass answered its red checks
+ */
+async function pastQueueAndReviewer(pass: ReadRunPass, checked: CheckedRun): Promise<ReviewedRun | undefined> {
+  const removals = await answerQueue(pass.ctx, checked.entry, checked.open);
+  const reviewer = isWatched(checked.entry) ? await reviewerLines(pass.ctx, checked.entry, openPulls(checked.entry).map((pr) => pr.url)) : [];
+  const afterReviewer = finishedNow(pass.ctx, checked.entry);
+  if (afterReviewer === undefined) {
+    keepPassRecord(pass.ctx, checked.entry, { checks: checked.checks, removals });
+    return undefined;
+  }
+  return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer };
+}
+
+/** A finished run's reads as the pass answered its merge queue and its reviewer: the run as the queue holds it, its readable and open pull requests, and the three answers. */
+type ReviewedRun = Readonly<{ entry: Entry; readable: readonly { url: string; read: PullFeedback }[]; open: readonly { url: string; read: PullFeedback }[]; checks: CheckAnswer; removals: QueueAnswer; reviewer: readonly string[] }>;
+
+/**
+ * The run and the stale blocks after the pass has its round in sight: the base merged into the pull requests that conflict or are behind when no other round starts in this pass (A11-286), or undefined when the run stopped after the merge (its records kept). Then the round is queued for a watched run and the run is resumed when it is not.
+ * @param pass what the pass reads
+ * @param reviewed the run as the pass answered its merge queue and its reviewer
+ */
+async function pastMergeAndQueue(pass: ReadRunPass, reviewed: ReviewedRun): Promise<boolean> {
+  const asked = await pastBaseMerge(pass, reviewed);
+  if (asked === undefined) return false;
+  if (isWatched(asked.run.entry)) return await queueWatchedRound(pass, asked);
+  return await resumeUnwatched(pass.ctx, asked.run.entry, asked.run.readable, asked.run.checks, asked.run.removals);
+}
+
+/** A finished run and the stale blocks the board starts a round for in this watch (A11-352). */
+type BlocksToAsk = Readonly<{ run: ReviewedRun; blocks: readonly StaleBlock[] }>;
+
+/**
+ * The run and the stale blocks after the base is merged into the pull requests that conflict or are behind (A11-286), unless a round starts in this pass for something else: its worker then finds the branch where it left it, and is told of the conflict. Undefined when the run stopped after the merge (its records kept).
+ * @param pass what the pass reads
+ * @param reviewed the run as the pass answered its merge queue and its reviewer
+ */
+async function pastBaseMerge(pass: ReadRunPass, reviewed: ReviewedRun): Promise<BlocksToAsk | undefined> {
+  const blocks = blocksToAskNow(pass.ctx, reviewed.entry.ticket.key, reviewed.reviewer);
+  const unanswered = blocks.map(blockRoundLine);
+  const feedback = [reviewed.checks.feedback, reviewed.removals.feedback, reviewed.removals.conflict, ...reviewed.reviewer, ...unanswered];
+  if (startsAnotherRound(reviewed.entry, reviewed.readable, feedback)) return { run: reviewed, blocks };
+  const afterMerge = await mergeBaseOf(pass.ctx, reviewed.entry, reviewed.open);
+  if (afterMerge === undefined) {
+    keepPassRecord(pass.ctx, reviewed.entry, { checks: reviewed.checks, removals: reviewed.removals });
+    return undefined;
+  }
+  return { run: { ...reviewed, entry: afterMerge }, blocks };
+}
+
+/**
+ * The round that answers a watched run's feedback: the stand-off prepared first (A11-290), then the board's own round for the lines, or none when there are none and the stand-off is routed instead — a re-review that stayed not convinced at an unchanged head is routed to the planner or the worker, once for each head (A11-290), when no other round is due. Answers whether a round was queued.
+ * @param pass what the pass reads
+ * @param asked the run and the stale blocks after the base merge
+ */
+async function queueWatchedRound(pass: ReadRunPass, asked: BlocksToAsk): Promise<boolean> {
+  const { ctx } = pass;
+  const { run } = asked;
+  const { entry } = run;
+  await prepareStandoff(ctx, entry);
+  const lines = [feedbackSince(run.readable, entry.finishedAt ?? 0, ctx.baseMerges), run.checks.feedback, run.removals.feedback, run.removals.conflict, ...run.reviewer, ...asked.blocks.map(blockRoundLine)].filter((line): line is string => line !== null);
+  if (lines.length === 0) {
+    recordWithoutRound(ctx, entry, run.checks, run.removals);
+    return routeStandoff(ctx, entry.ticket.key);
+  }
+  return await queueFeedbackRound(ctx, entry, { lines, blocks: asked.blocks, reviewer: run.reviewer, checks: run.checks, removals: run.removals, readable: run.readable });
 }
 
 /**

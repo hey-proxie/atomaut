@@ -131,47 +131,125 @@ export function settingsFetch(stand: Stand, state: SettingsStand): Fetch & Reado
 export function answerSettings(state: SettingsStand, path: string, request: Readonly<{ method: string; body?: unknown }>): Reply | null {
   const route = /(\/api\/[^?]+)/.exec(path)?.[1];
   const body = (request.body ?? {}) as Record<string, unknown>;
-  const { answers } = state;
-  if (request.method === "GET" && route === "/api/queue") return reply(queueAfter(state));
-  if (request.method === "GET" && route === "/api/settings") return state.viewFails === undefined ? reply(state.view()) : answer(state.viewFails);
+  const got = getAnswer(state, request.method, route);
+  if (got !== null) return got;
   if (request.method !== "POST") return null;
+  return postRouteAnswer(state, body, route);
+}
+
+/**
+ * The answer to a GET call: the queue, or the settings view with its failure; null for any other method or route.
+ * @param state the stand-in's state
+ * @param method the request's method
+ * @param route the route the path holds, when it has one
+ * @returns the answer, or null
+ */
+function getAnswer(state: SettingsStand, method: string, route: string | undefined): Reply | null {
+  if (method !== "GET") return null;
+  if (route === "/api/queue") return reply(queueAfter(state));
+  if (route === "/api/settings") return state.viewFails === undefined ? reply(state.view()) : answer(state.viewFails);
+  return null;
+}
+
+/**
+ * The answer to a POST call, by route, or null for a route this stand-in does not know.
+ * @param state the stand-in's state
+ * @param body the request's JSON body, as an empty record when it has none
+ * @param route the route the path holds, when it has one
+ * @returns the answer, or null
+ */
+function postRouteAnswer(state: SettingsStand, body: Record<string, unknown>, route: string | undefined): Reply | null {
+  const { answers } = state;
   switch (route) {
-    case "/api/settings/preview": {
-      const { file, changes } = body as { file: string; changes: readonly Change[] };
-      return answer(answers.preview?.({ file, changes }) ?? ({ file, base: state.base, changes: changes.map(shown), note: file === "project.json" ? PROJECT_NOTE : null } as SettingsPreview));
-    }
-    case "/api/settings/save": {
-      const save = body as { file: string; changes: readonly Change[]; base: string; confirmed?: readonly string[] };
-      const own = answers.save?.(save);
-      if (own !== undefined) return answer(own);
-      if (save.base !== state.base) return answer(refusal(CONFLICT_SENTENCE));
-      const missing = save.changes.map(shown).find((change) => change.dangerous !== null && !(save.confirmed ?? []).includes(change.key));
-      if (missing !== undefined) return answer(refusal(`${missing.key} is dangerous and needs a second confirmation that names it. It can break this: ${missing.dangerous}`));
-      return answer({ file: save.file, changes: save.changes.map(shown), backup: `/home/agents/.agent-org/${save.file}.bak`, note: save.file === "project.json" ? PROJECT_NOTE : null } as SettingsSaved);
-    }
-    case "/api/settings/restore":
-      return answer(answers.restore?.(body as { file: string }) ?? ({ file: (body as { file: string }).file, changes: [] } as SettingsRestored));
-    case "/api/choice": {
-      const own = answers.choice?.(body as Partial<SavedChoice>);
-      if (own !== undefined) return answer(own);
-      state.change({ choice: { ...state.choice, ...(body as Partial<SavedChoice>) } });
-      return answer({ choice: state.choice });
-    }
-    case "/api/max": {
-      const own = answers.max?.(body as { max: number });
-      if (own !== undefined) return answer(own);
-      state.change({ max: Number(body.max) });
-      return answer(queueAfter(state));
-    }
-    case "/api/paused": {
-      const own = answers.paused?.(body as { paused: boolean });
-      if (own !== undefined) return answer(own);
-      state.change({ paused: body.paused === true });
-      return answer(queueAfter(state));
-    }
-    default:
-      return null;
+    case "/api/settings/preview": return previewReply(state, answers, body);
+    case "/api/settings/save": return saveReply(state, answers, body);
+    case "/api/settings/restore": return restoreReply(answers, body);
+    case "/api/choice": return choiceReply(state, answers, body);
+    case "/api/max": return maxReply(state, answers, body);
+    case "/api/paused": return pausedReply(state, answers, body);
+    default: return null;
   }
+}
+
+/**
+ * The preview of a change set: the stand-in's own preview, or the one the shown changes build.
+ * @param state the stand-in's state
+ * @param answers the instance's answers, which may replace the preview
+ * @param body the request's JSON body
+ * @returns the answered preview
+ */
+function previewReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
+  const { file, changes } = body as { file: string; changes: readonly Change[] };
+  return answer(answers.preview?.({ file, changes }) ?? ({ file, base: state.base, changes: changes.map(shown), note: file === "project.json" ? PROJECT_NOTE : null } as SettingsPreview));
+}
+
+/**
+ * The save of a change set: the stand-in's own answer, the stale-base conflict, the dangerous-keys refusal, or the saved answer.
+ * @param state the stand-in's state
+ * @param answers the instance's answers, which may replace the save
+ * @param body the request's JSON body
+ * @returns the answered save
+ */
+function saveReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
+  const save = body as { file: string; changes: readonly Change[]; base: string; confirmed?: readonly string[] };
+  const own = answers.save?.(save);
+  if (own !== undefined) return answer(own);
+  if (save.base !== state.base) return answer(refusal(CONFLICT_SENTENCE));
+  const missing = save.changes.map(shown).find((change) => change.dangerous !== null && !(save.confirmed ?? []).includes(change.key));
+  if (missing !== undefined) return answer(refusal(`${missing.key} is dangerous and needs a second confirmation that names it. It can break this: ${missing.dangerous}`));
+  return answer({ file: save.file, changes: save.changes.map(shown), backup: `/home/agents/.agent-org/${save.file}.bak`, note: save.file === "project.json" ? PROJECT_NOTE : null } as SettingsSaved);
+}
+
+/**
+ * The restore of a file: the stand-in's own answer, or the empty restore.
+ * @param answers the instance's answers, which may replace the restore
+ * @param body the request's JSON body
+ * @returns the answered restore
+ */
+function restoreReply(answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
+  return answer(answers.restore?.(body as { file: string }) ?? ({ file: (body as { file: string }).file, changes: [] } as SettingsRestored));
+}
+
+/**
+ * The saved choice: the stand-in's own answer, or the new choice merged into the state.
+ * @param state the stand-in's state
+ * @param answers the instance's answers, which may replace the choice
+ * @param body the request's JSON body
+ * @returns the answered choice
+ */
+function choiceReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
+  const own = answers.choice?.(body as Partial<SavedChoice>);
+  if (own !== undefined) return answer(own);
+  state.change({ choice: { ...state.choice, ...(body as Partial<SavedChoice>) } });
+  return answer({ choice: state.choice });
+}
+
+/**
+ * The queue's number of workers: the stand-in's own answer, or the new max in the state.
+ * @param state the stand-in's state
+ * @param answers the instance's answers, which may replace the max answer
+ * @param body the request's JSON body
+ * @returns the answered queue
+ */
+function maxReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
+  const own = answers.max?.(body as { max: number });
+  if (own !== undefined) return answer(own);
+  state.change({ max: Number(body.max) });
+  return answer(queueAfter(state));
+}
+
+/**
+ * The queue's pause: the stand-in's own answer, or the new pause in the state.
+ * @param state the stand-in's state
+ * @param answers the instance's answers, which may replace the paused answer
+ * @param body the request's JSON body
+ * @returns the answered queue
+ */
+function pausedReply(state: SettingsStand, answers: SettingsStand["answers"], body: Record<string, unknown>): Reply {
+  const own = answers.paused?.(body as { paused: boolean });
+  if (own !== undefined) return answer(own);
+  state.change({ paused: body.paused === true });
+  return answer(queueAfter(state));
 }
 
 /** Answers the Settings routes of a Playwright context, ahead of the shell's stand-in (`serveInstance`), which a call this stand-in does not know falls back to. */
