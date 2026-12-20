@@ -172,6 +172,8 @@ test("HEY-220: a verifier run may end read-again, naming the ISO time to read th
   assert.deepEqual(verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27T00:00:00Z", evidence: " the log covers 3 of 7 days " }), { kind: "read-again", readAgainAt: Date.parse("2026-12-27T00:00:00Z"), evidence: "the log covers 3 of 7 days" });
   assert.match(String(verifyOutcomeOf({ kind: "read-again", evidence: "3 of 7 days" })), /names no `readAgainAt`/);
   assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: "next week", evidence: "3 of 7 days" })), /names no `readAgainAt`/);
+  for (const loose of ["12/27/2026", "Dec 27, 2026", "2026-12-27 00:00:00", "2026-13-45", "1800000000000"]) assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: loose, evidence: "3 of 7 days" })), /names no `readAgainAt`/, loose);
+  assert.equal((verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27", evidence: "3 of 7 days" }) as { readAgainAt: number }).readAgainAt, Date.parse("2026-12-27"));
   assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: 1_800_000_000_000, evidence: "3 of 7 days" })), /names no `readAgainAt`/);
   assert.match(String(verifyOutcomeOf({ kind: "read-again", readAgainAt: "2026-12-27T00:00:00Z" })), /gives no evidence/);
   const brief = verifierBriefSections(check("A11-314#1", { runner: "agent" }), "/d");

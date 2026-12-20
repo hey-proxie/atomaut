@@ -67,9 +67,12 @@ export function verifyOutcomeOf(outcome: Readonly<Record<string, unknown>>): Ver
   return needs === null ? `its cannot-run-here outcome names no \`needs\`: the one thing this host lacks, in lower case words joined by hyphens (at most ${CAPABILITY_CHARS} characters), such as "chairman-mac" or "board-key"` : { kind, needs, evidence: evidence.trim() };
 }
 
+/** An ISO 8601 date or date and time (`2026-12-27`, `2026-12-27T00:00:00Z`, `2026-12-27T00:00+01:00`): what `Date.parse` alone would also stretch to "12/27/2026" or "Dec 27". */
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
 /** A `read-again` outcome: when to read the check again, as the ISO time `at` the run wrote, with its `evidence`, or why it is not one. PURE. */
 function readAgainOutcome(at: unknown, evidence: string): VerifyOutcome | string {
-  const readAgainAt = typeof at === "string" ? Date.parse(at) : Number.NaN;
+  const readAgainAt = typeof at === "string" && ISO_TIME.test(at.trim()) ? Date.parse(at.trim()) : Number.NaN;
   return Number.isFinite(readAgainAt) ? { kind: "read-again", readAgainAt, evidence } : "its read-again outcome names no `readAgainAt`: the ISO time to read the check again, such as \"2026-12-27T00:00:00Z\"";
 }
 
