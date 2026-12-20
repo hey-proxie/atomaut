@@ -1006,11 +1006,19 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
     return null;
   }
   const started = await startRereview(on, { ...answeredBy, replies, askedDecision: block === null });
-  if (held !== undefined && started.refusal === null && started.skipped === undefined) {
-    const event = { now: ctx.now(), answered: `the ${answer.what} was answered ${answer.how}` };
-    update(ctx, (queue) => allowance.record(queue, held.ticket.key, event));
-  }
+  recordRereviewOf(ctx, { held, allowance, answer, started });
   return started;
+}
+
+/**
+ * Records a re-review the pool `ctx` started: when a run holds `url` and the start went ahead -- neither refused nor skipped -- the ticket's re-review
+ * count takes the event. `held` is the run holding the pull request, `allowance` the rounds the head has, `answer` what answered it, and `started` the
+ * start's answer.
+ */
+function recordRereviewOf(ctx: PoolContext, { held, allowance, answer, started }: Readonly<{ held: Entry | undefined; allowance: Allowance; answer: { how: string; what: string }; started: StartAnswer }>): void {
+  if (held === undefined || started.refusal !== null || started.skipped !== undefined) return;
+  const event = { now: ctx.now(), answered: `the ${answer.what} was answered ${answer.how}` };
+  update(ctx, (queue) => allowance.record(queue, held.ticket.key, event));
 }
 
 /**
