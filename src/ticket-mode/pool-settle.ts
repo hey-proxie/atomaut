@@ -83,23 +83,50 @@ export function settle(ctx: PoolContext, entry: Entry, outcome: WrittenOutcome):
   recordWrittenStep(ctx, entry);
   if (outcome.kind === "working") return noteStillWorking(ctx, entry, outcome);
   if (outcome.kind === "needs-human" && outcome.refused !== undefined) return refuseOnce(ctx, entry, { refusal: outcome.refused });
-  if (outcome.kind === "reviewed") {
-    if (entry.review === undefined) return refuseOnce(ctx, entry, { refusal: "the worker wrote a reviewed outcome, but its run was not a review run" });
-    // The planner's round for a run at the board's round cap decides what happens to the run, and attaches an amended plan, before it ends (A11-343).
-    if (isCapPlanner(entry)) return void settleCapPlanner(ctx, entry).catch(settleFailed(entry));
-    // The planner's round for a stand-off decides it, and attaches an amended plan, before it ends (A11-290); the worker's ends the stand-off's second route.
-    if (entry.standoff?.stage === "planner") return void settleStandoffPlanner(ctx, entry).catch(settleFailed(entry));
-    if (answersFeedback(entry)) return void settleFeedbackRound(ctx, entry).catch(settleFailed(entry));
-    end(ctx, entry, { kind: "reviewed", prs: entry.review });
-    if (entry.standoff?.stage === "worker") recordWorkerRoundEnded(ctx, entry.ticket.key);
-    return;
-  }
+  if (outcome.kind === "reviewed") return settleReviewed(ctx, entry);
+  if (settleCycleOrEdit(ctx, entry, outcome)) return;
+  if (settleCheckoutLost(ctx, entry, outcome)) return;
+  settleEndRungs(ctx, entry, outcome);
+}
+
+/**
+ * Settles a `reviewed` outcome for the run `entry` on the pool `ctx`: a review run's own answer decides what ends it -- the round cap's planner, a stand-off's, feedback's, or the review itself.
+ */
+function settleReviewed(ctx: PoolContext, entry: Entry): void {
+  if (entry.review === undefined) return refuseOnce(ctx, entry, { refusal: "the worker wrote a reviewed outcome, but its run was not a review run" });
+  // The planner's round for a run at the board's round cap decides what happens to the run, and attaches an amended plan, before it ends (A11-343).
+  if (isCapPlanner(entry)) return void settleCapPlanner(ctx, entry).catch(settleFailed(entry));
+  // The planner's round for a stand-off decides it, and attaches an amended plan, before it ends (A11-290); the worker's ends the stand-off's second route.
+  if (entry.standoff?.stage === "planner") return void settleStandoffPlanner(ctx, entry).catch(settleFailed(entry));
+  if (answersFeedback(entry)) return void settleFeedbackRound(ctx, entry).catch(settleFailed(entry));
+  end(ctx, entry, { kind: "reviewed", prs: entry.review });
+  if (entry.standoff?.stage === "worker") recordWorkerRoundEnded(ctx, entry.ticket.key);
+}
+
+/**
+ * Sends the run `entry` on the pool `ctx` back to its planner for an `outcome` that names a wait cycle or a baseless edit, and says whether the run ended here.
+ */
+function settleCycleOrEdit(ctx: PoolContext, entry: Entry, outcome: Outcome): boolean {
   // The planner's round for a wait cycle puts back the run it replaced, with the blocker relation it broke, rather than attaching a plan (A11-497).
-  if (outcome.kind === "planned" && entry.cycleRound !== undefined) return settleCyclePlanner(ctx, entry);
+  if (outcome.kind === "planned" && entry.cycleRound !== undefined) { settleCyclePlanner(ctx, entry); return true; }
   // An edit is recorded with the ticket's text before the run ends, so a proposal without that text is read first; with it, the run settles.
-  if ("edit" in outcome && outcome.edit !== undefined && outcome.edit.base === undefined) return void proposeEdit(ctx, entry, outcome, outcome.edit).catch(settleFailed(entry));
+  if ("edit" in outcome && outcome.edit !== undefined && outcome.edit.base === undefined) { void proposeEdit(ctx, entry, outcome, outcome.edit).catch(settleFailed(entry)); return true; }
+  return false;
+}
+
+/**
+ * Settles the checkouts an `outcome` on the pool `ctx` lost its push with, for the run `entry`, and says whether the run ended here.
+ */
+function settleCheckoutLost(ctx: PoolContext, entry: Entry, outcome: Outcome): boolean {
   const checkouts = claimsLostPush(outcome) && isWorkersOwnRun(ctx, entry) ? checkoutsOf(ctx, entry) : [];
-  if (claimsLostPush(outcome) && checkouts.length > 0) return void settleLostPush(ctx, entry, outcome, checkouts).catch(settleFailed(entry));
+  if (claimsLostPush(outcome) && checkouts.length > 0) { void settleLostPush(ctx, entry, outcome, checkouts).catch(settleFailed(entry)); return true; }
+  return false;
+}
+
+/**
+ * Ends the run `entry` on the pool `ctx` for an `outcome` no earlier rung took: done, wrong-repo, a question to answer, an end, a refusal, or the planning run's attach.
+ */
+function settleEndRungs(ctx: PoolContext, entry: Entry, outcome: Outcome): void {
   if (outcome.kind === "done") return void completeDone(ctx, entry, outcome).catch(settleFailed(entry));
   if (outcome.kind === "wrong-repo") return settleWrongRepo(ctx, entry, outcome);
   // A question already written down is answered before the run is parked for a person (A11-438); with the switch off, or a question it may not take, the run ends as it always has.
@@ -1020,11 +1047,7 @@ async function attachBatch(ctx: PoolContext, entry: Entry): Promise<void> {
   const handedBack = new Map<string, HandBack>();
   const attached = new Set<string>();
   try {
-    // A member whose plan the board refuses for a reason the planner can fix sends the whole run back before any member is attached, so the planner's next `planned` does not attach a plan twice (A11-288, A11-484).
-    const back = canSendBack(entry) ? toSendBack(ctx, entry, members.flatMap((member) => formatRefusalIn(ctx, member, join(planDir, member.ticket.key)) ?? [])) : [];
-    // Awaited inside the `attaching` hold, as in `attachPlan`. A send herdr refused that ends the run goes on to the attach below, which hands each refused member to a person as before.
-    const promptedOrAfterMerge = back.length > 0 && ((await sendBack(ctx, entry, back)) === null || !endsWhenUnsent(back));
-    if (promptedOrAfterMerge) return;
+    if (await sendBackIfAsked({ ctx, entry, members, planDir })) return;
     for (const { ticket: { key } } of members) {
       const handBack = await planOneOfBatch(ctx, key, join(planDir, key));
       if (handBack === null) attached.add(key);
@@ -1061,6 +1084,13 @@ async function attachBatch(ctx: PoolContext, entry: Entry): Promise<void> {
   } finally {
     attaching.delete(name);
   }
+}
+
+async function sendBackIfAsked({ ctx, entry, members, planDir }: Readonly<{ ctx: PoolContext; entry: Entry; members: readonly Entry[]; planDir: string }>): Promise<boolean> {
+  // A member whose plan the board refuses for a reason the planner can fix sends the whole run back before any member is attached, so the planner's next `planned` does not attach a plan twice (A11-288, A11-484).
+  const back = canSendBack(entry) ? toSendBack(ctx, entry, members.flatMap((member) => formatRefusalIn(ctx, member, join(planDir, member.ticket.key)) ?? [])) : [];
+  // Awaited inside the `attaching` hold, as in `attachPlan`. A send herdr refused that ends the run goes on to the attach below, which hands each refused member to a person as before.
+  return back.length > 0 && ((await sendBack(ctx, entry, back)) === null || !endsWhenUnsent(back));
 }
 
 /** What a batch's attach that threw `err` leaves: the run's `members`, and those `handedBack` or `attached` in the pass that threw. */
