@@ -119,7 +119,7 @@ export type Throwaway = Readonly<{ port: number; key: string; dir: string; env: 
   stop: () => Promise<void> }>;
 
 /**
- * Starts this checkout's `ticket:serve` from a throwaway host in `dir`, and resolves once it answers. Throws with its stderr when it exits first. `gated` makes every `gh` call
+ * Starts this checkout's `ticket:serve` from a throwaway host in `dir`, and resolves once it answers. Throws when it exits first (by code or by signal) or does not answer within 60 s, saying which, with the last of its stdout and stderr. `gated` makes every `gh` call
  * wait until `releaseGh()`, so the sweeps' calls stay held for as long as the caller likes and no clock is involved; stopping the instance opens the gate too. `holdsBoardThread` loads the preload
  * that can hold the board thread with a synchronous call on demand (`holdBoardThread()`, `loop-load-hold.ts`): the board thread makes no such call of its own any more, so a test of what the request thread does while it is held makes it.
  */
