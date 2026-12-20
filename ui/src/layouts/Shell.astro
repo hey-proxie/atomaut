@@ -25,6 +25,11 @@ const keptList = cacheKey(null, "/api/connections");
       } catch {
         // Refused storage keeps nothing, so the skeleton is what the page draws first.
       }
+      /** Whether a person can see `element`: it has a box (no `display: none` on it or an ancestor) and is not `visibility: hidden`. A browser without `checkVisibility` falls back to the `visibility` rule alone. */
+      const shown = (element) =>
+        typeof element.checkVisibility === "function"
+          ? element.checkVisibility({ visibilityProperty: true, checkVisibilityCSS: true })
+          : getComputedStyle(element).visibility !== "hidden";
       /** `navigation` is only what the tab held at the start: `drawReportOf` reports one that showed a skeleton over a read the tab had not kept as a first load (HEY-215). How long the page takes to draw, watched from before its first paint and sent once it has drawn (HEY-30, `draw-report.ts`, `use-draw-report.ts`). A tab opened in the background is hidden from the start. */
       const draw = {
         kind: document.documentElement.dataset.kept === undefined ? "first-load" : "navigation",
@@ -34,7 +39,8 @@ const keptList = cacheKey(null, "/api/connections");
         stop: () => {
           draw.sent = true;
         },
-        busy: () => [...document.querySelectorAll('[aria-busy="true"]')].some((element) => getComputedStyle(element).visibility !== "hidden"),
+        /** Whether a skeleton a person can see is loading now: one with a box, not hidden. */
+        busy: () => [...document.querySelectorAll('[aria-busy="true"]')].some(shown),
       };
       window.__atomautDraw = draw;
       document.addEventListener("visibilitychange", () => {
