@@ -14,7 +14,7 @@ import { herdrName } from "./pool.ts";
 import { newPoolContext, type PoolContext } from "./pool-context.ts";
 import { closedOrGone } from "./pool-drain.ts";
 import { answerStartDialog } from "./pool-start.ts";
-import { readPrompt } from "./pool-decline.ts";
+import { readPane } from "./pool-decline.ts";
 import { readScreen } from "./pool-resume.ts";
 import { runTmpName } from "../session-tmp.ts";
 import { ticketDir } from "./ticket-paths.ts";
@@ -91,7 +91,7 @@ function contextOver(made: ReturnType<typeof poolFixture>): PoolContext {
 test("A11-282: a pane is read for a start dialog, a safety prompt and its screen without holding the loop", async () => {
   const { made, ctx, place } = dialogOnScreen();
   assert.equal(await readScreen(ctx, place), made.herdr.screens.get("w1:p1"), "the screen read comes through herdrCall");
-  assert.equal(await readPrompt(ctx, place), null, "a screen with no safety prompt reads as none");
+  assert.deepEqual(await readPane(ctx, place), { read: "shown", pane: made.herdr.screens.get("w1:p1") ?? "", prompt: null }, "a screen with no safety prompt reads as shown, with none");
   assert.equal(await answerStartDialog(ctx, place), true, "the start dialog is answered");
   assert.deepEqual(made.herdr.calls.at(-1)?.slice(-3), ["w1:p1", "down", "enter"], "with its keys, through the same seam");
 });

@@ -12,7 +12,8 @@ import { standingFindings } from "./pool-feedback-round-end.ts";
 import { answerStartDialog, fill } from "./pool-start.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { refreshStartReads } from "./pool-start-reads.ts";
-import { declineSafetyPrompt, readPrompt, retellDeclined, untoldDecline } from "./pool-decline.ts";
+import { logUnreadBlock } from "./pool-blocked-read.ts";
+import { declineSafetyPrompt, readPane, retellDeclined, untoldDecline } from "./pool-decline.ts";
 import { trustDefectLine } from "./trust-defect.ts";
 import { dialogGone, restartOnDialog } from "./pool-dialog-restart.ts";
 import { join } from "node:path";
@@ -409,7 +410,8 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
       continue;
     }
     // A dialog that is not a start dialog (A11-174): a Claude Code safety prompt is answered No and the agent told why, any other is left for a person, with its first line.
-    const prompt = sitting ? await readPrompt(ctx, runPlace(ctx, entry)) : null;
+    const read = sitting ? await readPane(ctx, runPlace(ctx, entry)) : null;
+    const prompt = read?.read === "shown" ? read.prompt : null;
     if (prompt !== null && await declineSafetyPrompt(ctx, entry, runPlace(ctx, entry), prompt)) {
       dialogGone(ctx, entry);
       continue;
@@ -418,6 +420,7 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
     if (!stillRunning(ctx, key)) continue;
     if (restartOnDialog(ctx, entry, prompt)) continue;
     const promptLine = trustDefectLine(ctx, entry, prompt);
+    logUnreadBlock(ctx.store.get().entries.find((e) => e.ticket.key === key) ?? entry, seen, read);
     updateEach(ctx, runMembers(ctx, entry), (queue, member) => observe(queue, member, seen, promptLine, ctx.now()));
     const latest = () => store.get().entries.find((e) => e.ticket.key === key) ?? entry;
     const current = latest();
