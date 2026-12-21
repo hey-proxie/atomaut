@@ -53,7 +53,7 @@ export function ingestGhCalls({ ledgers, store, state, now, rekey = true }: { le
     }
     try {
       const next = ingestLedger({ file, entry: state.files[file], now }, { batch, report });
-      if (next) files[file] = next;
+      files[file] = next ?? files[file];
     } catch (cause) {
       report.failed.push(`${file}: ${(cause as Error).message}`);
     }

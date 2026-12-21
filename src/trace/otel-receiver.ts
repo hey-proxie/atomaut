@@ -166,11 +166,11 @@ export function eventsOfOtlpLogs(payload: any): { events: OtelEvent[]; rejected:
   const rejected: string[] = [];
   for (const resourceLog of payload.resourceLogs) {
     const resource = attributesOf(resourceLog?.resource?.attributes);
-    for (const record of apiRequestsOf(resourceLog)) {
+    apiRequestsOf(resourceLog).forEach((record) => {
       const made = eventOf(record, resource);
       if ("event" in made) events.push(made.event);
       else rejected.push(made.rejected);
-    }
+    });
   }
   return { events, rejected };
 }

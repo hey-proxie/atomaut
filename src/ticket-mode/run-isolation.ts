@@ -91,9 +91,13 @@ async function sweepRunDirs(ctx: PoolContext, base: string, budget: Budget): Pro
     try {
       removeEnded(ctx, base, name, budget);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directory ${join(base, name)} of a run that has ended could not be removed: ${(err as Error).message.split("\n")[0]}`);
+      noteRemovalFailure({ err, base, name });
     }
   }
+}
+
+function noteRemovalFailure({ err, base, name }: { err: unknown; base: string; name: string; }): void {
+  if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`the private temp directory ${join(base, name)} of a run that has ended could not be removed: ${(err as Error).message.split("\n")[0]}`);
 }
 
 /** The names of the run directories the runs the board holds own. PURE. */

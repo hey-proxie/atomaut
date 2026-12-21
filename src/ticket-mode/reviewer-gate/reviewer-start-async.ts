@@ -255,17 +255,21 @@ export async function ensureReviewerTokenAsync(tree: string, app: AppIdentity | 
   try {
     if (!tokenIsStale(dir, now)) return null;
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const scratch = mkdtempSync(join(dir, "mint-"));
-    try {
-      const minted = await realExecAsync(process.execPath, [script, "reviewer"], { timeoutMs: APP_TOKEN_MINT_TIMEOUT_MS, ...exactly(mintEnvironment(app, scratch)) });
-      if (minted.status !== 0) return mintRefusal(minted.stderr);
-      renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
-      return null;
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
+    return await mintTokenInto({ dir, app, script });
   } catch (cause) {
     return tokenCacheRefusal(dir, cause);
+  }
+}
+
+async function mintTokenInto({ dir, app, script }: { dir: string; app: AppIdentity; script: string; }): Promise<string | null> {
+  const scratch = mkdtempSync(join(dir, "mint-"));
+  try {
+    const minted = await realExecAsync(process.execPath, [script, "reviewer"], { timeoutMs: APP_TOKEN_MINT_TIMEOUT_MS, ...exactly(mintEnvironment(app, scratch)) });
+    if (minted.status !== 0) return mintRefusal(minted.stderr);
+    renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
+    return null;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
 }
 

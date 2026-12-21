@@ -52,11 +52,11 @@ function walk(seeds: readonly string[]): Readonly<{ reached: Set<string>; cut: S
     const file = waiting.pop()!;
     if (reached.has(file) || !existsSync(join(CHECKOUT, file))) continue;
     reached.add(file);
-    for (const next of importsOf(file)) {
+    importsOf(file).forEach((next) => {
       const edge = `${file} -> ${next}`;
       if (edge in EDGE_EXCEPTIONS) cut.add(edge);
       else waiting.push(next);
-    }
+    });
   }
   return { reached, cut };
 }
