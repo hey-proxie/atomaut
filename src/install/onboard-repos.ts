@@ -250,11 +250,15 @@ function remoteUrls(config: string): string[] {
     } else if (/^\s*\[/.test(line)) {
       current = null;
     } else {
-      const url = /^\s*url\s*=\s*(\S.*?)\s*$/.exec(line);
-      if (current !== null && url !== null) current.urls.push(url[1]);
+      noteRemoteUrl({ line, current });
     }
   }
   return [...remotes.filter(({ name }) => name === "origin"), ...remotes.filter(({ name }) => name !== "origin")].flatMap(({ urls }) => urls);
+}
+
+function noteRemoteUrl({ line, current }: { line: string; current: { name: string; urls: string[]; } | null; }): void {
+  const url = /^\s*url\s*=\s*(\S.*?)\s*$/.exec(line);
+  if (current !== null && url !== null) current.urls.push(url[1]);
 }
 
 /** Step 2 as a whole: the rows it adds (none when the code host cannot list and step 1 found something to go on with), or null when it cannot list and nothing was found, so the caller asks for paths. */

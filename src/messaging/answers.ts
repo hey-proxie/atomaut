@@ -337,14 +337,16 @@ function snooze({ now, ledger }: PressDeps, { accepted, request, ref, name, line
 export function snoozedUntil(lines: Record<string, any>[], request: string, nowMs: number): number | null {
   let until: number | null = null;
   for (const line of lines) {
-    if (line.direction === ANSWER_DIRECTION && line.request === request) {
-      if (line.step === "snooze") until = Date.parse(line.until);
-      else if (line.step === STEPS[STEPS.length - 1]) until = null;
-    } else if (line.key === request && line.kind === "cleared" && line.status === STATUS.sent) {
-      until = null;
-    }
+    if (line.direction === ANSWER_DIRECTION && line.request === request) until = answerUntil(line, until);
+    else if (line.key === request && line.kind === "cleared" && line.status === STATUS.sent) until = null;
   }
   return until !== null && until > nowMs ? until : null;
+}
+
+function answerUntil(line: Record<string, any>, until: number | null): number | null {
+  if (line.step === "snooze") return Date.parse(line.until);
+  if (line.step === STEPS[STEPS.length - 1]) return null;
+  return until;
 }
 
 /**

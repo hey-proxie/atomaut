@@ -217,14 +217,18 @@ export async function readPlaceholders(placeholders: Placeholder[], { readers, n
   const failures: { placeholder: string; reason: string; }[] = [];
   for (const placeholder of reads) {
     const outcome = settled.get(`${placeholder.kind}:${placeholder.id ?? ""}`) as any;
-    try {
-      if ("error" in outcome) throw outcome.error;
-      values.set(placeholder.raw, VOCABULARY[placeholder.kind].fields[placeholder.field](outcome.value, at));
-    } catch (error) {
-      if (!failures.some((failure) => failure.placeholder === placeholder.raw)) failures.push({ placeholder: placeholder.raw, reason: describeError(error) });
-    }
+    notePlaceholderValue({ placeholder, outcome, values, failures, at });
   }
   return { values, failures, at };
+}
+
+function notePlaceholderValue({ placeholder, outcome, values, failures, at }: { placeholder: Placeholder; outcome: any; values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; at: number; }): void {
+  try {
+    if ("error" in outcome) throw outcome.error;
+    values.set(placeholder.raw, VOCABULARY[placeholder.kind].fields[placeholder.field](outcome.value, at));
+  } catch (error) {
+    if (!failures.some((failure) => failure.placeholder === placeholder.raw)) failures.push({ placeholder: placeholder.raw, reason: describeError(error) });
+  }
 }
 
 /** `thing` is `kind:id`. Returns the read, or why it failed: never a throw. */

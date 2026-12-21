@@ -88,12 +88,17 @@ export function localImports(file: string): string[] {
   if (src === null) return [];
   const out = /** @type {string[]} */ ([]);
   for (const match of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
-    const raw = resolve(dirname(file), match[1]);
-    for (const cand of [raw, `${raw}.ts`, `${raw}.mjs`, `${raw}.js`, join(raw, "index.ts")]) {
-      if (existsSync(cand) && !cand.endsWith("/")) { out.push(cand); break; }
-    }
+    const found = existingCandidate(resolve(dirname(file), match[1]));
+    if (found !== null) out.push(found);
   }
   return out;
+}
+
+function existingCandidate(raw: string): string | null {
+  for (const cand of [raw, `${raw}.ts`, `${raw}.mjs`, `${raw}.js`, join(raw, "index.ts")]) {
+    if (existsSync(cand) && !cand.endsWith("/")) return cand;
+  }
+  return null;
 }
 
 /**

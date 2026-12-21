@@ -124,10 +124,10 @@ export function leakRefusalReason(body: string): string | null {
   /** @type {Array<{ line: string; leak: { name: string; value: string } }>} */
   const offenders: Array<{ line: string; leak: { name: string; value: string; }; }> = [];
   for (const line of body.split("\n")) {
-    for (const leak of allLeaksIn(line.replace(/\s+/g, " "))) {
-      if (leak.name === "private LAN IPv4 address" && isTrackerExemptAddress(leak.value)) continue;
+    allLeaksIn(line.replace(/\s+/g, " ")).forEach((leak) => {
+      if (leak.name === "private LAN IPv4 address" && isTrackerExemptAddress(leak.value)) return;
       offenders.push({ line, leak });
-    }
+    });
   }
   if (offenders.length === 0) return null;
   const named = offenders
