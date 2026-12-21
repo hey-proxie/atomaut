@@ -39,8 +39,8 @@ test("HEY-143: the sample has the pressure, memory, load and cores, and each run
   assert.deepEqual([sample.at, sample.load, sample.cores, sample.availableBytes], [1000, 2.5, 16, 24000000 * 1024]);
   assert.deepEqual(sample.psi.memory.some, { avg10: 1, avg60: 0.5 });
   assert.deepEqual([...sample.scopes].sort((a, b) => a.scope.localeCompare(b.scope)), [
-    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, peakBytes: 3000, cpuUsec: 500 },
-    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, peakBytes: 5000, cpuUsec: null },
+    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, peakBytes: 3000, cpuUsec: 500, swapBytes: 0 },
+    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, peakBytes: 5000, cpuUsec: null, swapBytes: 0 },
   ]);
 });
 
@@ -69,4 +69,14 @@ test("HEY-143: a run's use is its own scope's and its heavy commands' together, 
     scopeSample({ unit: "agent-org-run-HEY_2", scope: "agent-org-run-HEY_2-cmd-9.scope", bytes: 5000 }),
   ];
   assert.deepEqual(runUsage(scopes), [{ unit: "agent-org-run-HEY_2", bytes: 6000 }, { unit: "agent-org-run-HEY_1", bytes: 4000 }]);
+});
+
+test("HEY-246: what a scope has swapped out counts in its run's use, and a scope with no swap file counts none", async () => {
+  const sample = await takeSample(host({
+    "agent-org-run-HEY_1-1.scope": { "memory.current": "1000\n", "memory.swap.current": "9000\n" },
+    "agent-org-run-HEY_2-1.scope": { "memory.current": "4000\n" },
+  }));
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual(sample.scopes.map(({ swapBytes }) => swapBytes).sort((a, b) => a - b), [0, 9000]);
+  assert.deepEqual(runUsage(sample.scopes), [{ unit: "agent-org-run-HEY_1", bytes: 10_000 }, { unit: "agent-org-run-HEY_2", bytes: 4000 }]);
 });

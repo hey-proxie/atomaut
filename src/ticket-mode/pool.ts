@@ -118,7 +118,7 @@ import { hostAlertsSettled } from "./host-alerts.ts";
 import { claudeLoginSettled } from "./claude-login-hold.ts";
 import { noteStopping, poolFigures } from "./pool-figures.ts";
 import { startReadsSettled } from "./pool-start-reads.ts";
-import { heldForFit, phaseOfRun, tellRun } from "./host-pressure/pool-fit.ts";
+import { heldForFit, phaseOfRun, tellRun, waitsOnFleetJob } from "./host-pressure/pool-fit.ts";
 import { type CommandStoppedBody, noteCommandStopped } from "./host-pressure/pool-stopped.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "./pool-reviewers.ts";
 import { newPoolContext, type PoolContext, type PoolDeps, type QueueStore } from "./pool-context.ts";
@@ -192,6 +192,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     heldForFit: () => heldForFit(ctx),
     reviewerRunKeys: () => ctx.fit.reviewerKeys,
     phaseOfRun: (unit: string) => phaseOfRun(ctx, unit),
+    waitsOnFleetJob: (unit: string) => waitsOnFleetJob(ctx, unit),
     tellRun: (unit: string, text: string) => tellRun(ctx, unit, text),
     noteCommandStopped: (unit: string, body: CommandStoppedBody) => noteCommandStopped(ctx, unit, body),
     /** The runs and `fill()` passes as `/api/health` serves them (A11-363): the latest start, the startable entries, the free slots, and when a pass last completed. */

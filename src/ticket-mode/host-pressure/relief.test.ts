@@ -216,3 +216,52 @@ test("HEY-143: a host that cannot be read freezes nothing, and thaws what is fro
   for (let at = 0; at < 6; at += 1) await relief.onSample({ at: 100_000 + at, unavailable: "no PSI", cores: 1, freeBytes: 0 }, null);
   assert.deepEqual([units(relief), host.writes.at(-1)], [[], `${BIG}-1.scope=0`]);
 });
+
+/** A fleet watch that protects the `driving` runs, which the test changes. */
+const driving = (...units: string[]): { units: Set<string> } & ReliefSeams["fleet"] => {
+  const set = new Set(units);
+  return { units: set, look: async () => {}, protects: (unit) => set.has(unit) };
+};
+
+test("HEY-246: a run that drives the fleet is not frozen when it is the largest, and the largest other run is", async () => {
+  const host = reliefOver();
+  const relief = new Relief({ ...host.seams, fleet: driving(BIG) });
+  await host.looks(relief, 2, PRESSED);
+  assert.deepEqual(units(relief), [SMALL]);
+  assert.equal(host.writes[0], `${SMALL}-1.scope=1`);
+});
+
+test("HEY-246: the same look freezes the largest run when none drives the fleet", async () => {
+  const host = reliefOver();
+  const relief = new Relief({ ...host.seams, fleet: driving() });
+  await host.looks(relief, 2, PRESSED);
+  assert.deepEqual(units(relief), [BIG]);
+});
+
+test("HEY-246: a run found to drive the fleet after it was frozen is thawed at once", async () => {
+  const host = reliefOver();
+  const fleet = driving();
+  const relief = new Relief({ ...host.seams, fleet });
+  await host.looks(relief, 2, PRESSED);
+  assert.deepEqual(units(relief), [BIG]);
+  fleet.units.add(BIG);
+  await host.look(relief, PRESSED);
+  assert.deepEqual([units(relief), host.writes.at(-1)], [[], `${BIG}-1.scope=0`]);
+});
+
+test("HEY-246: when only runs that drive the fleet are left nothing is frozen, and that is said once", async () => {
+  const host = reliefOver();
+  const relief = new Relief({ ...host.seams, fleet: driving(BIG, SMALL) });
+  await host.looks(relief, 12, PRESSED);
+  assert.deepEqual([units(relief), host.writes], [[], []]);
+  assert.deepEqual(host.logged.filter((line) => line === "host pressure: only runs that drive the fleet are left, so none is frozen").length, 1);
+});
+
+test("HEY-246: the run to freeze is the one holding most in memory and swap together", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  const swapped = [scope(OWN, 12), scope(BIG, 9), scope(SMALL, 2, { swapBytes: 8 * GB })];
+  await host.looks(relief, 2, { ...PRESSED, scopes: swapped });
+  assert.deepEqual(units(relief), [SMALL]);
+  assert.equal(relief.frozen()[0]!.bytes, 10 * GB);
+});

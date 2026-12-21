@@ -12,6 +12,7 @@ import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outco
 import { liveRunCount } from "../queue/live-runs.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { runUnitName } from "../run-scope/scope.ts";
+import { waitKey } from "../wait-on/wait-types.ts";
 import { admit, type Candidate, type Claim } from "./admission.ts";
 import { roleOf, ticketRunKeys } from "./run-keys.ts";
 
@@ -117,6 +118,14 @@ export function heldForFit(ctx: PoolContext): Readonly<{ run: string } & Wait>[]
 
 /** The phase of the run scoped under `unit` on the board of `ctx`, or null when the queue names no such run. */
 export const phaseOfRun = (ctx: PoolContext, unit: string): string | null => entryOfUnit(ctx, unit)?.phase ?? null;
+
+/** Whether the run scoped under `unit` on the board of `ctx` is live and its current `working` outcome declares a fleet job wait that has not ended (HEY-246): it drives the fleet from the board's side, whatever its processes show. */
+export function waitsOnFleetJob(ctx: PoolContext, unit: string): boolean {
+  const entry = entryOfUnit(ctx, unit);
+  if (entry === undefined || !isLive(entry)) return false;
+  const ended = new Set((entry.working?.ended ?? []).map(waitKey));
+  return (entry.working?.waits ?? []).some((wait) => wait.kind === "fleetJob" && !ended.has(waitKey(wait)));
+}
 
 /** Type `text` into the run scoped under `unit` on the board of `ctx`, if it is running: a parked run waits on a person, and typing into it would set its agent working. */
 export function tellRun(ctx: PoolContext, unit: string, text: string): Promise<void> {

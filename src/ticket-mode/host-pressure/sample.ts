@@ -19,8 +19,8 @@ export const SAMPLE_MS = 5_000;
 
 export type Resource = "memory" | "cpu" | "io";
 
-/** One scope of the runs' slice: its own name, the run's unit it counts to, what it uses now and at most, and the CPU time it has used (null when it cannot be read). */
-export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; peakBytes: number; cpuUsec: number | null }>;
+/** One scope of the runs' slice: its own name, the run's unit it counts to, what it uses now and at most, the CPU time it has used (null when it cannot be read), and what of it is swapped out (0 when the kernel does not say, HEY-246). */
+export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; peakBytes: number; cpuUsec: number | null; swapBytes: number }>;
 
 /** A service outside the runs' slice: its unit's name, what it holds now (the page cache and reclaimable slab the kernel counts as available left out), and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
 export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number }>;
@@ -84,10 +84,10 @@ async function scopeOf(seams: MemorySeams, dir: string, name: string): Promise<S
   const unit = RUN_SCOPE.exec(name)?.[1];
   if (unit === undefined) return null;
   const read = (file: string): Promise<string> => seams.read(join(dir, name, file)).catch(() => "");
-  const [current, peak, cpu] = await Promise.all([read("memory.current"), read("memory.peak"), read("cpu.stat")]);
+  const [current, peak, cpu, swap] = await Promise.all([read("memory.current"), read("memory.peak"), read("cpu.stat"), read("memory.swap.current")]);
   const bytes = wholeNumber(current);
   if (bytes === null) return null;
-  return { scope: name, unit, bytes, peakBytes: wholeNumber(peak) ?? bytes, cpuUsec: usageOf(cpu) };
+  return { scope: name, unit, bytes, peakBytes: wholeNumber(peak) ?? bytes, cpuUsec: usageOf(cpu), swapBytes: wholeNumber(swap) ?? 0 };
 }
 
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
@@ -128,9 +128,9 @@ async function serviceAt(seams: MemorySeams, path: string, name: string): Promis
 const reclaimableOf = (text: string): number =>
   ["active_file", "inactive_file", "slab_reclaimable"].reduce((sum, name) => sum + Number(new RegExp(`^${name} (\\d+)$`, "m").exec(text)?.[1] ?? 0), 0);
 
-/** What each run of `scopes` uses, over its own scope and its heavy commands', the largest first. PURE. */
+/** What each run of `scopes` uses, over its own scope and its heavy commands', swapped pages counted since a host that has swapped its runs out reads small by `memory.current` alone (HEY-246), the largest first. PURE. */
 export function runUsage(scopes: readonly ScopeSample[]): Readonly<{ unit: string; bytes: number }>[] {
-  const runs = [...groupBy(scopes, (scope) => scope.unit)].map(([unit, all]) => ({ unit, bytes: all.reduce((sum, scope) => sum + scope.bytes, 0) }));
+  const runs = [...groupBy(scopes, (scope) => scope.unit)].map(([unit, all]) => ({ unit, bytes: all.reduce((sum, scope) => sum + scope.bytes + scope.swapBytes, 0) }));
   return runs.sort((a, b) => b.bytes - a.bytes);
 }
 
