@@ -18,6 +18,7 @@ import type { Git } from "./worktree.ts";
 import type { PoolDeps } from "./pool-context.ts";
 
 const KEY = "NBF-1";
+const OLDER_THAN_THE_FIXTURE_CLOCK = 0;
 const REPO = "nbl-ui-netbox";
 const CLAIM = { kind: "needs-human", escalation: "access", reason: "The workers lost push access to a11ign/announcement-emulator: git push got a 403 and gh api repos/a11ign/announcement-emulator returns permissions.push=false." };
 const REMOTE = "remote: Permission to a11ign/announcement-emulator.git denied to the-workers[bot].\nfatal: unable to access 'https://github.com/a11ign/announcement-emulator.git/': The requested URL returned error: 403";
@@ -40,8 +41,7 @@ async function handedBack(push?: (n: number) => string | undefined, outcome: Rec
     writeFileSync(join(ticketFolder(made.settings, KEY), REPO, ".git"), "gitdir: elsewhere\n");
   }
   writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
-  // The fixture's clock is a stand-in older than any file written now, so the hand-back is dated before it: a pass after the run ended must not read it as a newer outcome and check the push again.
-  utimesSync(join(ticketDir(made.settings, KEY), "outcome.json"), 0, 0);
+  utimesSync(join(ticketDir(made.settings, KEY), "outcome.json"), OLDER_THAN_THE_FIXTURE_CLOCK, OLDER_THAN_THE_FIXTURE_CLOCK);
   made.status.set(herdrName(KEY), "idle");
   await pool.tick();
   await settled();
