@@ -228,14 +228,14 @@ export function holderOrdersOf({ prs, agents, declarations, memory, now }: { prs
     if (holders.length === 0) continue;
     const marker = holdReasonOf(open);
     const pr: HeldPr = { number: Number(open.number), repoKey: open.repoKey, since: marker.since, approved: open.reviewDecision === "APPROVED" };
-    for (const holder of holders) {
+    holders.forEach((holder) => {
       const key = holdHolderKey({ pr, holder });
       const step = holderStep({ holder, pr, agents, declaration: declarations.get(holder) }, { memory: memory[key], now });
       if (step.memory !== null) next[key] = step.memory;
       const hold = { pr, holder, reason: holdReasonText(marker), directions: managerDirectionsAfter(open.comments ?? [], marker.since) };
       if (step.step === "wake") orders.push(holderWakeOrder(hold, step));
       if (step.step === "escalate") orders.push(holderDecisionOrder(hold, step));
-    }
+    });
   }
   return { orders, memory: next };
 }

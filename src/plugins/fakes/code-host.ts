@@ -335,7 +335,7 @@ function actionsOf(pulls: Pulls, subscribers: Subscriber[], record: { armed: str
 function sweepOf(pulls: Pulls, retargets: { url: string; base: string }[]): CodeHost["sweepRetargets"] {
   return async ({ urls, previous, stacked, defaults, log }: RetargetRequest) => {
     const notes: Record<string, string> = {};
-    for (const url of urls) {
+    urls.forEach((url) => {
       const pull = pulls.get(url);
       if (pull === undefined) {
         if (previous[url] !== undefined) notes[url] = previous[url];
@@ -343,7 +343,7 @@ function sweepOf(pulls: Pulls, retargets: { url: string; base: string }[]): Code
         pull.base = defaultBranchKept(defaults, pull.repository);
         noteRetarget({ url, base: pull.base }, { retargets, log });
       }
-    }
+    });
     return notes;
   };
 }

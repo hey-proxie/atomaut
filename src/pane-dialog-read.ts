@@ -178,10 +178,15 @@ function numbersBelow(lines: (Line | null)[], last: number, lastNumber: number):
     while (at >= 0 && isUnnumberedText(lines[at])) at--;
     const line = at >= 0 ? lines[at] : null;
     if (line === null || line === undefined || line.number !== want) return null;
-    for (let between = at + 1; between < found[0]; between++) if (!continues(lines[between], line)) return null;
+    if (!gapContinues({ lines, from: at + 1, to: found[0], line })) return null;
     found.unshift(at--);
   }
   return found;
+}
+
+function gapContinues({ lines, from, to, line }: { lines: (Line | null)[]; from: number; to: number; line: Line; }): boolean {
+  for (let between = from; between < to; between++) if (!continues(lines[between], line)) return false;
+  return true;
 }
 
 function parsed(line: string): Line | null {

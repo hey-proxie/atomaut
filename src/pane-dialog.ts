@@ -80,36 +80,36 @@ export function raisePaneDialogs({ roster, read, memory, order, report = () => {
 }): Raising {
   const raising: Raising = { raised: {}, sent: [], refused: [], unread: [] };
   for (const { label } of roster) {
-    const pane = read(label);
-    if (pane === null) {
-      raising.unread.push(label);
-      if (label in memory) raising.raised[label] = memory[label];
-      continue;
-    }
-    if (isLimitMenu(pane)) continue;
-    const dialog = readDialog(pane);
-    if (dialog === null) continue;
-    const signature = dialogSignature(dialog);
-    if (memory[label] === signature) {
-      raising.raised[label] = signature;
-      continue;
-    }
-    const owner = dialogOwner(label);
-    let accepted = false;
-    try {
-      accepted = order(owner, dialogOrder({ label, owner, dialog }));
-    } catch (err) {
-      report(`PANE DIALOG ${label}: the order to ${owner} could not be sent (${String((err as Error)?.message ?? err).split("\n")[0].slice(0, 160)}); it is tried again next tick.`);
-    }
-    if (accepted) {
-      raising.raised[label] = signature;
-      raising.sent.push({ label, owner, dialog });
-    } else {
-      raising.refused.push(label);
-      if (label in memory) raising.raised[label] = memory[label];
-    }
+    const note = noteRosterLabel({ label, read, memory, order, report });
+    if (note.unread === true) raising.unread.push(label);
+    if (note.raised !== undefined) raising.raised[label] = note.raised;
+    if (note.sent !== undefined) raising.sent.push(note.sent);
+    if (note.refused === true) raising.refused.push(label);
   }
   return raising;
+}
+
+type RaisingNote = { unread?: boolean; raised?: string; sent?: { label: string; owner: string; dialog: Dialog; }; refused?: boolean; };
+
+function noteRosterLabel({ label, read, memory, order, report }: { label: string; read: (label: string) => string | null; memory: Memory; order: (owner: string, text: string) => boolean; report: (line: string) => void; }): RaisingNote {
+  const pane = read(label);
+  if (pane === null) return label in memory ? { unread: true, raised: memory[label] } : { unread: true };
+  const dialog = isLimitMenu(pane) ? null : readDialog(pane);
+  if (dialog === null) return {};
+  const signature = dialogSignature(dialog);
+  if (memory[label] === signature) return { raised: signature };
+  const owner = dialogOwner(label);
+  if (orderSent({ label, owner, dialog, order, report })) return { raised: signature, sent: { label, owner, dialog } };
+  return label in memory ? { refused: true, raised: memory[label] } : { refused: true };
+}
+
+function orderSent({ label, owner, dialog, order, report }: { label: string; owner: string; dialog: Dialog; order: (owner: string, text: string) => boolean; report: (line: string) => void; }): boolean {
+  try {
+    return order(owner, dialogOrder({ label, owner, dialog }));
+  } catch (err) {
+    report(`PANE DIALOG ${label}: the order to ${owner} could not be sent (${String((err as Error)?.message ?? err).split("\n")[0].slice(0, 160)}); it is tried again next tick.`);
+    return false;
+  }
 }
 
 /**
