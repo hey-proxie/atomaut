@@ -36,14 +36,19 @@ const fresh = (name: string): string => {
   return dir;
 };
 
-/** The stub config: take a slot, say which in the file it was given, and stay until the release file exists. */
+/**
+ * The stub config: take a slot, say which in the file it was given, and stay until the release file exists.
+ * The file appears whole, by rename, so a reader that sees it never reads it empty (HEY-229: `writeFileSync`
+ * creates the file before it writes the content).
+ */
 const STUB = join(scratch, "stub.mjs");
 writeFileSync(STUB, `
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { holdSuiteSlot } from ${JSON.stringify(pathToFileURL(SELF).href)};
 await holdSuiteSlot({ label: "stub", pollMs: 20 });
 const [proceeded, release] = process.argv.slice(2).filter((arg) => arg !== "list");
-writeFileSync(proceeded, process.env.${SLOT_ENV} ?? "none");
+writeFileSync(proceeded + ".tmp", process.env.${SLOT_ENV} ?? "none");
+renameSync(proceeded + ".tmp", proceeded);
 while (!existsSync(release)) await new Promise((done) => setTimeout(done, 10));
 `);
 
