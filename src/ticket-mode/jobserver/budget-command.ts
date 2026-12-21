@@ -60,7 +60,7 @@ export async function main(argv: readonly string[], deps: CommandDeps = liveDeps
 /** `atomaut budget`, over `deps`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. Its jobs are no more than a gigabyte of its memory each (HEY-246). */
 async function show(deps: CommandDeps, { json }: BudgetRequest): Promise<number> {
   const asked = await currentBudget(deps);
-  const budget = { ...asked, jobs: Math.max(1, Math.min(asked.jobs, Math.floor(asked.memoryBytes / BYTES_PER_GB))) };
+  const budget = { ...asked, jobs: asked.jobs === 0 ? 0 : Math.max(1, Math.min(asked.jobs, Math.floor(asked.memoryBytes / BYTES_PER_GB))) };
   deps.out(json ? JSON.stringify(budget) : budgetWords(budget));
   return 0;
 }

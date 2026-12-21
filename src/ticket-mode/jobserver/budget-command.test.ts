@@ -201,3 +201,9 @@ test("HEY-246: atomaut budget reports no more jobs than a gigabyte of its memory
   await main(["--json"], { ...deps, local: async () => ({ jobs: 16, memoryBytes: GB / 4, state: "calm", reason: "" }) });
   assert.deepEqual(out.map((line) => (JSON.parse(line) as { jobs: number }).jobs), [5, 1]);
 });
+
+test("HEY-246: atomaut budget under pressure still says no jobs", async () => {
+  const { deps, out } = await command({ served: false });
+  await main(["--json"], { ...deps, local: async () => ({ jobs: 0, memoryBytes: 0, state: "pressure", reason: "" }) });
+  assert.equal((JSON.parse(out[0]!) as { jobs: number }).jobs, 0);
+});

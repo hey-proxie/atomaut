@@ -94,7 +94,7 @@ export class Desk {
   #answer(waiter: Waiter): void {
     const { ask, asker, reply } = waiter;
     const wanted = this.#wantedBy(waiter);
-    const never = neverFits(asker, { jobs: ask.jobs ?? 0, memoryBytes: ask.jobs === undefined ? (ask.memoryBytes ?? 0) : this.#perJob(ask, ask.jobs) }, this.#look().sample);
+    const never = neverFits(asker, { jobs: ask.jobs ?? 0, memoryBytes: ask.jobs === undefined || ask.memoryBytes === undefined ? (ask.memoryBytes ?? 0) : ask.memoryBytes / ask.jobs }, this.#look().sample);
     const reason = never ?? waitReason(asker, wanted, this.#look());
     if (reason === null) return this.#grant(waiter, wanted);
     if (never !== null || ask.wait !== true) return reply({ ok: false, reason });
@@ -135,7 +135,7 @@ export class Desk {
   /** The memory that jobs may take together now, on the host as it is read; for a host that cannot be read, what the `budget` estimates. */
   #room(budget: Budget): number {
     const { sample } = this.#seams.look();
-    return "unavailable" in sample ? budget.memoryBytes : memoryRoom({ ...this.#look(), sample });
+    return "unavailable" in sample ? budget.memoryBytes : Math.min(budget.memoryBytes, memoryRoom({ ...this.#look(), sample }));
   }
 
   /** Put the lease of `waiter`, for what is `wanted`, on the ledger, and tell it. */

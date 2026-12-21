@@ -201,3 +201,9 @@ test("HEY-156: a greedy budget run on a calm host leaves 2 cores and 2 GB, and a
   assert.deepEqual([second.jobs, second.unit], [1, "agent-org-run-HEY_2"]);
   assert.match(JSON.stringify(asked(desk, { pid: 1, jobs: 1 }).answers), /waits for CPU/);
 });
+
+test("HEY-246: a learnt peak that no host could give is no reason to refuse a command that names no memory", () => {
+  const { desk, world } = madeUpDesk();
+  world.peaks = { "cmd:suite": [{ memoryBytes: 30 * GB, cores: 4, at: 0 }] };
+  assert.equal(granted(asked(desk, { pid: 1, jobs: 1, wait: true })).jobs, 1);
+});
