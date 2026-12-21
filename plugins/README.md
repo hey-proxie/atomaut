@@ -189,7 +189,7 @@ a plugin of this kind keeps its graph free of one. `ownRun`, the plugin's own `g
 
 **The last callers (contract 1.12, A11-160 step 9)**: no file outside `plugins/github` calls `gh`. The 50 files that remained ask `rows` for named operations in seven sections (`rows/pullwork-rows.ts`, `audit-rows.ts`, `closing-rows.ts`, `classes-rows.ts`, `queue-rows.ts`, `readouts-rows.ts`, `plumbing-rows.ts`, with their helpers beside them; `docs/adr/0012-the-last-callers-of-gh-ask-the-code-hosts-rows-and-no-file-outside-the-github-plugin-calls-gh.md`); the fake models them in `FakeRowsWorld.tail.<section>`, and the contract suite gathers their checks from `conformance/rows-tail.ts`. The three shell scripts that run `gh` (`board-report-dispatch.sh`, `manager-spend-post.sh`, `trace-weekly-post.sh`) are `plugins/github/host/`'s, started from the tool checkout by the units in `host/`. `runnerWith` also takes `env` (an overlay on the process's environment) and `inherit` (the child's own terminal). `docs/gh-call-baseline.json` is empty, and `src/packaging/gh-call-ratchet.test.ts` refuses any file outside the plugin that spawns `gh` or holds a `gh` call shape.
 
-A plugin may also bring a command: `src/commands.ts` can name its program by a path inside the plugin (`../plugins/github/stack-live-check-command.ts`).
+A plugin may also bring a command: `src/commands.ts` names its program with `pluginProgram("<plugin>", "<file>")`, never with a path literal: `check:changed` reads a relative path in a string as an import, and about 990 tests load that table.
 
 ## The rules
 

@@ -10,7 +10,18 @@
 //
 // NO DEFAULT COMMAND: a name that is not here is REFUSED by name, with this list, never answered by running something.
 
-/** Command name -> the program it runs: under `src/`, or a bundled plugin's (`../plugins/<name>/<file>`, A11-160). */
+/**
+ * The program a bundled plugin brings, as a path from `src/` (A11-160). It is built, never written as a literal, on purpose (HEY-237): `check:changed` reads a relative path in a string
+ * that resolves to a file as an import, and about 990 tests load this table, so a literal here put every plugin program behind each of them.
+ * @param plugin the plugin's directory name under `plugins/`.
+ * @param file the program's file name inside that plugin.
+ * @returns the program's path from `src/`.
+ */
+function pluginProgram(plugin: string, file: string): string {
+  return `../plugins/${plugin}/${file}`;
+}
+
+/** Command name -> the program it runs: under `src/`, or a bundled plugin's (`pluginProgram`, A11-160). */
 export const COMMANDS = {
   "agent-tool:update": "agent-tool-update.ts",
   "board:document": "board-document.ts",
@@ -79,7 +90,7 @@ export const COMMANDS = {
   "ticket:review": "ticket-mode/review-command.ts",
   "ticket:review-local": "ticket-mode/local-review-command.ts",
   "ticket:serve": "ticket-mode/server.ts",
-  "ticket:stack-live-check": "../plugins/github/stack-live-check-command.ts",
+  "ticket:stack-live-check": pluginProgram("github", "stack-live-check-command.ts"),
   "ticket:ui": "ticket-mode/ui-server.ts",
   "ticket:ui-served": "ticket-mode/ui-served-command.ts",
   "ticket:watchdog": "ticket-mode/watchdog.ts",
@@ -87,7 +98,7 @@ export const COMMANDS = {
   "trace": "trace/trace.ts",
   "tracker:comment": "tracker-comment.ts",
   "update": "install/update.ts",
-  "voice:enrol": "../plugins/voice/enrol-command.ts",
+  "voice:enrol": pluginProgram("voice", "enrol-command.ts"),
   "wakes:per-row": "wakes-per-row.ts",
   "work:gate": "work-gate.ts",
   "work:profile": "worker-profile.ts",
