@@ -180,11 +180,11 @@ function rawStoreReads(root: string, files: string[] = sources(root)): { file: s
   for (const file of files) {
     const source = readFileSync(join(root, file), "utf8");
     const names = new RegExp(`\\b(?:${storeNames(source).join("|")})\\b`);
-    for (const call of source.matchAll(RAW_READ)) {
+    [...source.matchAll(RAW_READ)].forEach((call) => {
       const args = callText(source, (call.index ?? 0) + call[0].length - 1);
       const aimed = SPAWNERS.has(call[1]) ? LINE_TOOLS.test(firstArgument(args).trim()) && (STORE_TOKEN.test(args) || names.test(args)) : STORE_TOKEN.test(firstArgument(args)) || names.test(firstArgument(args));
       if (aimed) found.push({ file, line: source.slice(0, call.index).split("\n").length, text: `${call[1]}(${args.slice(0, 80)}` });
-    }
+    });
   }
   return found;
 }
@@ -200,12 +200,12 @@ function storeNames(source: string): string[] {
   // Not through a call: `stateFileFor(storePath)` is the ingest state's file, which is beside the store and is not it.
   for (let grew = true; grew;) {
     grew = false;
-    for (const found of source.matchAll(/(?:const|let|var)\s+(\w+)\s*=([^\n]*)/g)) {
+    [...source.matchAll(/(?:const|let|var)\s+(\w+)\s*=([^\n]*)/g)].forEach((found) => {
       if (!names.has(found[1]) && !found[2].includes("(") && [...names].some((name) => new RegExp(`\\b${name}\\b`).test(found[2]))) {
         names.add(found[1]);
         grew = true;
       }
-    }
+    });
   }
   return [...names];
 }
@@ -216,7 +216,7 @@ function firstArgument(args: string): string {
   for (let index = 0; index < args.length; index += 1) {
     const char = args[index];
     if (char === '"' || char === "'" || char === "`") {
-      for (index += 1; index < args.length && args[index] !== char; index += 1) if (args[index] === "\\") index += 1;
+      index = pastString(args, index, char);
     } else if ("([{".includes(char)) depth += 1;
     else if (")]}".includes(char)) depth -= 1;
     else if (char === "," && depth === 0) return args.slice(0, index);
@@ -230,11 +230,18 @@ function callText(source: string, open: number): string {
   for (let index = open; index < source.length; index += 1) {
     const char = source[index];
     if (char === '"' || char === "'" || char === "`") {
-      for (index += 1; index < source.length && source[index] !== char; index += 1) if (source[index] === "\\") index += 1;
+      index = pastString(source, index, char);
     } else if (char === "(") depth += 1;
     else if (char === ")" && (depth -= 1) === 0) return source.slice(open + 1, index);
   }
   return source.slice(open + 1);
+}
+
+/** Where `text` stands after the string literal that opens at or before `index` and is opened by `char`: at its closing quote, or at the end. */
+function pastString(text: string, index: number, char: string): number {
+  let at = index + 1;
+  for (; at < text.length && text[at] !== char; at += 1) if (text[at] === "\\") at += 1;
+  return at;
 }
 
 /** The modules under `root`: `.ts` and `.mjs`, not tests, not fixtures. Paths are relative to `root`. */

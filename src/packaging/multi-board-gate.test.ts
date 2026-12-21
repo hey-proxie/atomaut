@@ -82,11 +82,11 @@ function fakeWorlds(byRepo: Record<string, { prs?: unknown[] | Error, ready?: { 
     const host = createFakeCodeHost();
     host.rowsWorld.repo = repo;
     for (const [labels, list] of [[["ready"], answers.ready ?? []], [[], answers.open ?? []]] as const) {
-      for (const { number, title } of list) {
+      list.forEach(({ number, title }) => {
         const held = host.rowsWorld.rows.get(number);
-        if (held !== undefined) { held.labels = [...new Set([...held.labels, ...labels])]; continue; }
+        if (held !== undefined) { held.labels = [...new Set([...held.labels, ...labels])]; return; }
         host.rowsWorld.rows.set(number, { number, title, body: COMPLETE_BODY, state: "OPEN", labels: [...labels], createdAt: "2026-10-01T00:00:00Z", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
-      }
+      });
     }
     hosts.set(repo, host);
   }
