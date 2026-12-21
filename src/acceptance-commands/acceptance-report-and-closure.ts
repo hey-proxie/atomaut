@@ -763,10 +763,15 @@ export function measuredSectionReport(body: string | null | undefined): { ok: bo
  */
 function hasCommandWithOutput(section: string[]): boolean {
   for (const fence of section.join("\n").match(/```[\s\S]*?```/g) ?? []) {
-    const lines = fence.split("\n").slice(1, -1).filter((line) => line.trim() !== "");
-    for (let i = 0; i < lines.length - 1; i += 1) {
-      if (looksLikeCommand(lines[i]) && !looksLikeCommand(lines[i + 1])) return true;
-    }
+    if (fenceHasCommandPair(fence)) return true;
+  }
+  return false;
+}
+
+function fenceHasCommandPair(fence: string): boolean {
+  const lines = fence.split("\n").slice(1, -1).filter((line) => line.trim() !== "");
+  for (let i = 0; i < lines.length - 1; i += 1) {
+    if (looksLikeCommand(lines[i]) && !looksLikeCommand(lines[i + 1])) return true;
   }
   return false;
 }
