@@ -52,8 +52,9 @@ const ENDING = "ending";
 /** What was heard of an utterance and how it was heard: whether it cut a reply, how long it was voiced and how loud it was. Never its words. */
 type Said = Readonly<{ overReply: boolean; voicedMs: number; level: number }>;
 
-/** The log's way to say how long (one decimal, in seconds) and how loud (whole dBFS) something was. */
+/** `ms` as the log says a length: seconds, to one decimal. */
 const secondsOf = (ms: number): string => (ms / MS_PER_SECOND).toFixed(1);
+/** `db` as the log says a level: whole dBFS. */
 const wholeDb = (db: number): number => Math.round(db);
 
 export type ListenerPorts = Readonly<{
@@ -314,7 +315,7 @@ class Listener {
     await this.#heardAwake(match.rest, this.#matcher.match(match.rest), said);
   }
 
-  /** Asleep, a stop phrase acts only while there is speech to stop; `hasCut` says there was, and `match` is what was said. */
+  /** Asleep, a stop phrase acts only while there is speech to stop; `hasCut` says there was, and `match` is what was said; `said` is how it was heard, for what it goes on to forward. */
   async #heardAsleep(match: Match, { hasCut, said }: Readonly<{ hasCut: boolean; said: Said }>): Promise<void> {
     const hasSpeechToStop = hasCut || this.#ports.queue.isBusy();
     if (match.kind === "stop" && hasSpeechToStop) return this.#stop();
@@ -363,7 +364,7 @@ class Listener {
     await this.#options.onIntent?.({ kind });
   }
 
-  /** Puts `text` through core's door. The classifier's answer, such as the refusal of a secret, is spoken back. */
+  /** Puts `text`, heard as `said` says, through core's door. The classifier's answer, such as the refusal of a secret, is spoken back. */
   #forward(text: string, said: Said): void {
     const handled = acceptUtterance(text, { options: this.#options, now: this.#ports.now });
     if (handled.action === "forward") this.#log(`voice: forwarded an utterance voiced for ${secondsOf(said.voicedMs)} s (${wholeDb(said.level)} dBFS)`);

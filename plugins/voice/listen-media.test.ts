@@ -34,12 +34,12 @@ for (const awake of [false, true]) {
   test(`HEY-230 ${awake ? "awake" : "asleep"}, with no voiceprint, a video's speech cuts a reply after ${BARGE_IN_MS} ms, and the cut is logged`, async () => {
     const heard = await listen(async (room, did) => {
       if (awake) await room.say("hey claude");
-      did.length = 0;
+      const before = did.length;
       room.playing(true);
       await room.talk("video: and here is the thing about it", BARGE_IN_MS - 90);
-      assert.deepEqual(did, [], "not yet 300 ms");
+      assert.deepEqual(did.slice(before), [], "not yet 300 ms");
       await room.talk("video: and here is the thing about it", 90 + 30);
-      assert.deepEqual(did, ["interrupt"]);
+      assert.deepEqual(did.slice(before), ["interrupt"]);
       await room.hush();
     }, OVER_THE_REPLY);
     assert.equal(heard.logged.filter((line) => CUT_LINE.test(line)).length, 1);
