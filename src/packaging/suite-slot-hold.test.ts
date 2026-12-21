@@ -15,13 +15,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { allSlotsHeld, holdSuiteSlot, runLow, slotReport } from "../suite-slot-hold.ts";
 import { HOLDER_NAME, labelWithTicket, OVERRUNS_LOG, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../suite-slot-record.ts";
 import { describeSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../suite-slots.ts";
+import { whileStopped } from "./suite-slot-hold-stopped.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const SELF = join(REPO, "src", "suite-slot-hold.ts");
 const CONFIGS = ["scripts/rstest/rstest.config.ts", "ui/rstest.config.ts"];
 const MAX_NICE = 19;
 const RELEASE_LIMIT_MS = 3000;
-
 const scratch = mkdtempSync(join(tmpdir(), "suite-slot-hold-"));
 const started: ChildProcess[] = [];
 after(() => {
@@ -243,9 +243,10 @@ describe("the slot is released when the run ends, however it ends", () => {
     const run = await holding(dir);
     const holder = holderOf(run.child.pid as number);
     assert.equal(isFree(dir, 0), false, "CONTROL: held while the run lives");
-    process.kill(holder, "SIGSTOP");
-    await finish(run);
-    await until("the slot to be free", () => isFree(dir, 0), RELEASE_LIMIT_MS);
+    await whileStopped(holder, async () => {
+      await finish(run);
+      await until("the slot to be free", () => isFree(dir, 0), RELEASE_LIMIT_MS);
+    });
   });
 
   test("a run that has died and is not reaped does not keep its slot", async () => {
