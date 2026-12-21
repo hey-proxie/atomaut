@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { expectedPeak, isUnknownKind, loadPeaks, type Peak, peakLearner, type Peaks, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
+import { expectedPeak, expectedPerJob, isUnknownKind, loadPeaks, type Peak, peakLearner, type Peaks, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
 import { hostSample, scopeSample } from "./samples.test.support.ts";
 
 const UNIT = "agent-org-run-HEY_1";
@@ -107,4 +107,26 @@ test("HEY-172: the median of two peaks is their mean, and cmd and role-only keys
   assert.equal(expectedPeak(keyed(UNKNOWN, [1, 3]), [UNKNOWN])?.memoryBytes, Math.ceil(2000 * 1.2));
   assert.equal(expectedPeak(keyed("cmd:unknown", [1, 3, 9]), ["cmd:unknown"])?.memoryBytes, Math.ceil(9000 * 1.2));
   assert.equal(expectedPeak(keyed("run:writer", [1, 3, 9]), ["run:writer"])?.memoryBytes, Math.ceil(9000 * 1.2));
+});
+
+test("HEY-246: a command's peak says how many jobs its lease held, and a run's says none", () => {
+  const told: (readonly [readonly string[], Peak])[] = [];
+  const see = peakLearner({ run: () => ["run:worker:a/x"], command: () => ["cmd:suite"], jobs: (scope) => (scope === COMMAND ? 12 : null) }, (keys, peak) => told.push([keys, peak]));
+  see(hostSample({ at: 0, scopes: [scopeSample({ unit: UNIT, scope: RUN, bytes: 1 }), scopeSample({ unit: UNIT, scope: COMMAND, bytes: 4000 })] }));
+  see(hostSample({ at: 5000, scopes: [scopeSample({ unit: UNIT, scope: RUN, bytes: 1 }), scopeSample({ unit: UNIT, scope: COMMAND, bytes: 4000 })] }));
+  see(hostSample({ at: 10_000 }));
+  assert.deepEqual(told.map(([keys, peak]) => [keys[0], peak.jobs]), [["run:worker:a/x", undefined], ["cmd:suite", 12]]);
+});
+
+test("HEY-246: what one job took is the largest of the newest five peaks that name their jobs, with 20% over, and none while no peak does", () => {
+  const peak = (memoryBytes: number, jobs?: number): Peak => ({ memoryBytes, cores: 1, at: 0, ...(jobs === undefined ? {} : { jobs }) });
+  assert.equal(expectedPerJob({ "cmd:a": [peak(9000)] }, "cmd:a"), null);
+  assert.equal(expectedPerJob({}, "cmd:a"), null);
+  assert.equal(expectedPerJob({ "cmd:a": [peak(1000, 1), peak(24_000, 12), peak(9000)] }, "cmd:a"), 2400);
+});
+
+test("HEY-246: a peaks file written before jobs were kept still loads, and keeps the jobs it has", () => {
+  const stateDir = tmpDir("peaks-jobs-");
+  writeFileSync(join(stateDir, PEAKS_FILE), JSON.stringify({ "cmd:a": [{ memoryBytes: 1, cores: 1, at: 1 }, { memoryBytes: 2, cores: 1, at: 2, jobs: 3 }, { memoryBytes: 2, cores: 1, at: 2, jobs: "x" }] }));
+  assert.deepEqual(loadPeaks(stateDir)["cmd:a"], [{ memoryBytes: 1, cores: 1, at: 1 }, { memoryBytes: 2, cores: 1, at: 2, jobs: 3 }]);
 });

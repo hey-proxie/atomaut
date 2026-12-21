@@ -5,8 +5,8 @@
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after {@link DETACHED_IDLE_MS} with no heartbeat.
  */
-import { commandKey, expectedPeak, type Peaks } from "../host-pressure/peaks.ts";
-import { type Asker, type Budget, budgetFor, BYTES_PER_GB, type Look, neverFits, type Wanted, waitReason } from "./budget.ts";
+import { commandKey, expectedPeak, expectedPerJob, type Peaks } from "../host-pressure/peaks.ts";
+import { type Asker, type Budget, budgetFor, BYTES_PER_GB, type Look, memoryRoom, neverFits, type Wanted, waitReason } from "./budget.ts";
 import { holderBytes, type Lease, type Ledger } from "./ledger.ts";
 
 /** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. */
@@ -94,7 +94,7 @@ export class Desk {
   #answer(waiter: Waiter): void {
     const { ask, asker, reply } = waiter;
     const wanted = this.#wantedBy(waiter);
-    const never = neverFits(asker, { jobs: ask.jobs ?? 0, memoryBytes: ask.memoryBytes ?? 0 }, this.#look().sample);
+    const never = neverFits(asker, { jobs: ask.jobs ?? 0, memoryBytes: ask.jobs === undefined || ask.memoryBytes === undefined ? (ask.memoryBytes ?? 0) : ask.memoryBytes / ask.jobs }, this.#look().sample);
     const reason = never ?? waitReason(asker, wanted, this.#look());
     if (reason === null) return this.#grant(waiter, wanted);
     if (never !== null || ask.wait !== true) return reply({ ok: false, reason });
@@ -102,22 +102,40 @@ export class Desk {
     reply({ ok: false, waiting: true, reason });
   }
 
-  /** What `waiter` wants now: what it named, else the jobs of its budget and the memory {@link #unnamedMemory} gives. */
+  /** What `waiter` wants now: the jobs it declared, cut to the memory that is free, and the memory those jobs take (HEY-246). */
   #wantedBy(waiter: Waiter): Wanted {
+    const { ask } = waiter;
     const budget = budgetFor(waiter.asker, this.#look());
-    const jobs = waiter.ask.jobs ?? Math.max(1, budget.jobs);
-    return { jobs, memoryBytes: waiter.ask.memoryBytes ?? this.#unnamedMemory(waiter.ask, jobs, budget) };
+    const declared = ask.jobs ?? Math.max(1, budget.jobs);
+    const perJob = this.#perJob(ask, declared);
+    if (ask.jobs === undefined && ask.memoryBytes !== undefined) return { jobs: this.#jobsInTotal(ask.name, ask.memoryBytes, declared), memoryBytes: ask.memoryBytes };
+    const fits = Math.floor(this.#room(budget) / perJob);
+    if (fits >= 1) return { jobs: Math.min(declared, fits), memoryBytes: Math.round(Math.min(declared, fits) * perJob) };
+    return { jobs: 1, memoryBytes: Math.round(this.#ledger.length === 0 ? Math.min(perJob, budget.memoryBytes) : perJob) };
   }
 
-  /**
-   * The memory for the `ask` that named none, for `jobs`, on the `budget` of its caller: its command's learnt peak, else a gigabyte for each job it asked, or for each of the budget's as far as its memory goes. While nobody
-   * holds a lease it is cut to the budget's memory, since waiting for more could then never end.
-   */
-  #unnamedMemory(ask: Ask, jobs: number, budget: Budget): number {
-    const learnt = expectedPeak(this.#seams.peaks(), [commandKey(ask.name)])?.memoryBytes;
-    const perJob = jobs * BYTES_PER_JOB;
-    const needed = learnt ?? (ask.jobs === undefined ? Math.min(perJob, budget.memoryBytes) : perJob);
-    return this.#ledger.length === 0 ? Math.min(needed, budget.memoryBytes) : needed;
+  /** What one job of `ask` takes, of the `declared` jobs: the larger of the memory it named for each of its jobs and what its command was measured to take for each, else a gigabyte. */
+  #perJob(ask: Ask, declared: number): number {
+    const named = ask.memoryBytes !== undefined && ask.jobs !== undefined ? ask.memoryBytes / ask.jobs : 0;
+    return Math.max(named, this.#measured(ask.name, declared) ?? 0) || BYTES_PER_JOB;
+  }
+
+  /** What one job of the command `name` was measured to take, or null with no history: the newest peaks that say how many jobs made them, else the learnt total shared out over the `declared` jobs, which asks for the same total as before. */
+  #measured(name: string, declared: number): number | null {
+    const key = commandKey(name);
+    return expectedPerJob(this.#seams.peaks(), key) ?? ((expectedPeak(this.#seams.peaks(), [key])?.memoryBytes ?? 0) / declared || null);
+  }
+
+  /** How many of the `declared` jobs a `total` of memory, named with no jobs, holds by the measured figure for each of the command `name`: all of them with no history, never under one. */
+  #jobsInTotal(name: string, total: number, declared: number): number {
+    const measured = this.#measured(name, declared);
+    return measured === null ? declared : Math.max(1, Math.min(declared, Math.floor(total / measured)));
+  }
+
+  /** The memory that jobs may take together now, on the host as it is read; for a host that cannot be read, what the `budget` estimates. */
+  #room(budget: Budget): number {
+    const { sample } = this.#seams.look();
+    return "unavailable" in sample ? budget.memoryBytes : Math.min(budget.memoryBytes, memoryRoom({ ...this.#look(), sample }));
   }
 
   /** Put the lease of `waiter`, for what is `wanted`, on the ledger, and tell it. */

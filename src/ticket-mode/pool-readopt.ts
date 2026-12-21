@@ -24,6 +24,7 @@ import { joined, markWriterRunning, writerEnded } from "./queue.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
 import { capPane, raisePanes } from "./run-scope/cap-pane.ts";
 import { runUnitName } from "./run-scope/scope.ts";
+import { endLeftProcesses } from "./run-scope/end-left-processes.ts";
 import { endLeftScopes } from "./run-scope/end-left-scopes.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
@@ -81,6 +82,7 @@ export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
   await capListed(ctx, panesIn(listed));
   await raisePanes(ctx);
   await endLeftScopes(ctx);
+  await endLeftProcesses(ctx);
 }
 
 /** A run herdr lists with a pane, caught `starting`: running in the workspace herdr lists, and then what its start was cut short of is done (the tracker move and claim). */

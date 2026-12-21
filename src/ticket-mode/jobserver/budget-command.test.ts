@@ -10,6 +10,7 @@ import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV } from "./budget-command.ts";
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
+import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
 import { serveJobserver } from "./socket.ts";
 
@@ -71,7 +72,7 @@ test("HEY-143: budget --json prints the budget as JSON", async () => {
 test("HEY-143: with no board, budget prints the local estimate and says so", async () => {
   const { deps, out } = await command({ served: false });
   assert.equal(await main([], deps), 0);
-  assert.equal(out[0], `jobs=4 memory=3.0GB state=calm\nthis machine\n${NOT_ANSWERING}`);
+  assert.equal(out[0], `jobs=3 memory=3.0GB state=calm\nthis machine\n${NOT_ANSWERING}`);
   await main(["--json"], deps);
   assert.equal(JSON.parse(out[1]!).note, NOT_ANSWERING);
 });
@@ -158,7 +159,7 @@ test("HEY-223: a run inside a run of an earlier release, which set only the jobs
 test("HEY-143: with no board, run still runs the command, with at least one job and a gigabyte", async () => {
   const { deps, ran, err } = await command({ served: false });
   assert.equal(await main(["run", "--name=suite", "--", "make"], deps), 0);
-  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(3 * GB)]);
+  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["3", String(3 * GB)]);
   assert.equal(err[0], `budget: ${NOT_ANSWERING}`);
   await main(["run", "--name=suite", "--", "make"], { ...deps, local: async () => ({ jobs: 0, memoryBytes: 0, state: "pressure", reason: "" }) });
   assert.deepEqual([ran[1]!.env[JOBS_ENV], ran[1]!.env[MEMORY_ENV]], ["1", String(GB)]);
@@ -175,4 +176,34 @@ test("HEY-143: wrong arguments print the usage and exit 2, taking nothing", asyn
 test("HEY-143: a size is bytes, or a number of K, M, G or T", () => {
   assert.deepEqual(["512", "1K", "2m", "1.5GB", "1GiB", " 3 g ", "1T"].map(parseSize), [512, 1024, 2 * 1024 ** 2, 1.5 * GB, GB, 3 * GB, 1024 ** 4]);
   assert.deepEqual(["", "G", "-1", "1Gx"].map(parseSize), [null, null, null, null]);
+});
+
+test("HEY-246: a run that declares 12 jobs at 2 GB each on a host with 10 GB free is told it may use 4, on stderr and in its environment", async () => {
+  const { deps, world, ran, err } = await command();
+  world.sample = hostSample({ availableBytes: 10 * GB });
+  assert.equal(await main(["run", "--name=replay", "--jobs=12", "--memory=24G", "--", "make"], deps), 0);
+  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(8 * GB)]);
+  assert.equal(err[0], "budget: 4 jobs, 8.0 GB for replay (12 asked; memory fits 4 at 2.0 GB each: start at most $ATOMAUT_BUDGET_JOBS)");
+});
+
+test("HEY-246: a board that does not answer cuts the declared jobs to its local estimate of the memory", async () => {
+  const { deps, ran, err } = await command({ served: false });
+  const local = { ...deps, local: async () => ({ jobs: 16, memoryBytes: 8 * GB, state: "calm" as const, reason: "this machine" }) };
+  assert.equal(await main(["run", "--name=replay", "--jobs=12", "--memory=24G", "--", "make"], local), 0);
+  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(8 * GB)]);
+  assert.equal(err[0], `budget: ${NOT_ANSWERING}`);
+  assert.match(err[1]!, /^budget: 4 jobs, 8\.0 GB for replay \(12 asked; memory fits 4 at 2\.0 GB each/);
+});
+
+test("HEY-246: atomaut budget reports no more jobs than a gigabyte of its memory each, and at least one", async () => {
+  const { deps, out } = await command({ served: false });
+  await main(["--json"], { ...deps, local: async () => ({ jobs: 16, memoryBytes: 5 * GB, state: "calm", reason: "" }) });
+  await main(["--json"], { ...deps, local: async () => ({ jobs: 16, memoryBytes: GB / 4, state: "calm", reason: "" }) });
+  assert.deepEqual(out.map((line) => (JSON.parse(line) as { jobs: number }).jobs), [5, 1]);
+});
+
+test("HEY-246: atomaut budget under pressure still says no jobs", async () => {
+  const { deps, out } = await command({ served: false });
+  await main(["--json"], { ...deps, local: async () => ({ jobs: 0, memoryBytes: 0, state: "pressure", reason: "" }) });
+  assert.equal((JSON.parse(out[0]!) as { jobs: number }).jobs, 0);
 });

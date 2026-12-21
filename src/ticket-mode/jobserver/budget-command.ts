@@ -17,7 +17,7 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { ownArguments, type BudgetRequest, requestOf } from "./budget-args.ts";
 import { type CommandDeps, liveDeps } from "./budget-host.ts";
-import { type Budget, gigabytes } from "./budget.ts";
+import { type Budget, BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from "./budget-share.ts";
 import type { Ask } from "./desk.ts";
 
@@ -57,9 +57,10 @@ export async function main(argv: readonly string[], deps: CommandDeps = liveDeps
   return act === undefined ? usage(deps, `${verb} is not a verb of budget`) : act(deps, request);
 }
 
-/** `atomaut budget`, over `deps`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. */
+/** `atomaut budget`, over `deps`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. Its jobs are no more than a gigabyte of its memory each (HEY-246). */
 async function show(deps: CommandDeps, { json }: BudgetRequest): Promise<number> {
-  const budget = await currentBudget(deps);
+  const asked = await currentBudget(deps);
+  const budget = { ...asked, jobs: asked.jobs === 0 ? 0 : Math.max(1, Math.min(asked.jobs, Math.floor(asked.memoryBytes / BYTES_PER_GB))) };
   deps.out(json ? JSON.stringify(budget) : budgetWords(budget));
   return 0;
 }
@@ -85,7 +86,7 @@ async function acquire(deps: CommandDeps, request: BudgetRequest): Promise<numbe
   if (name === undefined || name === "") return usage(deps, "acquire needs --name=<what>");
   const share = await shareOf(deps, { ...askOf(deps, request, name), wait, detached: true });
   if ("refused" in share) return refused(deps, share.refused);
-  deps.err(shareWords(share, name));
+  deps.err(shareWords(share, askOf(deps, request, name)));
   deps.out(share.lease);
   share.close();
   return 0;
@@ -96,8 +97,12 @@ function askOf({ pid }: CommandDeps, { jobs, memoryBytes }: BudgetRequest, name:
   return { pid, name, ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
 }
 
-/** The `jobs` and `memoryBytes` granted for `name`. PURE. */
-const shareWords = ({ jobs, memoryBytes }: Share, name: string): string => `budget: ${jobs} jobs, ${gigabytes(memoryBytes)} for ${name}`;
+/** The `jobs` and `memoryBytes` granted for what `ask` names, and when fewer jobs than it declared are granted, how many it asked and what each takes, so the command knows the number it may use (HEY-246). PURE. */
+function shareWords({ jobs, memoryBytes }: Share, ask: Ask): string {
+  const granted = `budget: ${jobs} jobs, ${gigabytes(memoryBytes)} for ${ask.name}`;
+  if (ask.jobs === undefined || jobs >= ask.jobs) return granted;
+  return `${granted} (${ask.jobs} asked; memory fits ${jobs} at ${gigabytes(memoryBytes / jobs)} each: start at most $` + JOBS_ENV + ')';
+}
 
 /** `budget release <lease>`, over `deps`, with the lease among `words`. A board that does not answer holds no lease any more. */
 async function release(deps: CommandDeps, { words }: BudgetRequest): Promise<number> {
@@ -149,7 +154,7 @@ async function runShared(deps: CommandDeps, shared: Shared): Promise<number> {
   const { ask, scope } = shared;
   const share = await shareOf(deps, { ...ask, ...(scope === null ? {} : { scope }), wait: true });
   if ("refused" in share) return refused(deps, share.refused);
-  deps.err(shareWords(share, ask.name));
+  deps.err(shareWords(share, ask));
   return underShare(deps, share, shared);
 }
 

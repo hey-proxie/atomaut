@@ -68,8 +68,8 @@ test("HEY-159: the processes of each run's scopes are read, nested cgroups inclu
   const found = await readRunProcesses(seams, slice, ["agent-org-run-HEY_1-100.scope", "agent-org-run-HEY_1-cmd-1700.scope", "agent-org-run-HEY_2-200.scope"]);
   const byPid = new Map(found.map((each) => [each.pid, each]));
   assert.deepEqual([...byPid.keys()].sort((a, b) => a - b), [10, 12, 40, 50], "pid 11 ended before it was read, and 'not-a-pid' is no pid");
-  assert.deepEqual(byPid.get(12), { pid: 12, ppid: 10, started: 5200, command: "ugrep -rli foresay .", diskBytes: 1_000_500, cpuTicks: 10, scope: "agent-org-run-HEY_1-100.scope", unit: "agent-org-run-HEY_1", budget: false });
-  assert.deepEqual(byPid.get(40), { pid: 40, ppid: 10, started: 6000, command: "dd", diskBytes: 7, cpuTicks: 10, scope: "agent-org-run-HEY_1-cmd-1700.scope", unit: "agent-org-run-HEY_1", budget: true });
+  assert.deepEqual(byPid.get(12), { pid: 12, ppid: 10, started: 5200, command: "ugrep -rli foresay .", argv: ["ugrep", "-rli", "foresay", "."], diskBytes: 1_000_500, cpuTicks: 10, scope: "agent-org-run-HEY_1-100.scope", unit: "agent-org-run-HEY_1", budget: false });
+  assert.deepEqual(byPid.get(40), { pid: 40, ppid: 10, started: 6000, command: "dd", argv: [], diskBytes: 7, cpuTicks: 10, scope: "agent-org-run-HEY_1-cmd-1700.scope", unit: "agent-org-run-HEY_1", budget: true });
   assert.equal(byPid.get(50)!.command, "sleep", "with no cmdline the name stands in");
   assert.equal(byPid.get(50)!.unit, "agent-org-run-HEY_2");
 });

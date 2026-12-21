@@ -18,6 +18,8 @@ export type RunProcess = Readonly<{
   /** The process's start time in clock ticks since boot: with the pid, what names it. */
   started: number;
   command: string;
+  /** The command line as the kernel keeps it, each argument whole (HEY-246). */
+  argv: readonly string[];
   diskBytes: number;
   cpuTicks: number;
   scope: string;
@@ -116,8 +118,15 @@ async function processOf(seams: ProcSeams, pid: number, where: Pick<RunProcess, 
   const disk = parseIo(io);
   if (parsed === null || disk === null) return null;
   const command = (cmdline ?? "").replace(/\0+$/, "").replaceAll("\0", " ").trim();
-  return { pid, ppid: parsed.ppid, started: parsed.started, command: command === "" ? parsed.comm : command, diskBytes: disk, cpuTicks: parsed.cpuTicks, ...where };
+  return { pid, ppid: parsed.ppid, started: parsed.started, command: command === "" ? parsed.comm : command, argv: argvOf(cmdline ?? ""), diskBytes: disk, cpuTicks: parsed.cpuTicks, ...where };
 }
+
+/**
+ * The arguments of a `/proc/<pid>/cmdline`, which ends each one with a NUL byte, each whole: an argument that holds a space stays one. PURE.
+ *
+ * @param cmdline the file's text
+ */
+export const argvOf = (cmdline: string): string[] => (cmdline === "" ? [] : cmdline.replace(/\0$/, "").split("\0"));
 
 /**
  * The start time of process `pid` now, or null when it is gone or cannot be read: a pid read again with another start time is another process. Never rejects.

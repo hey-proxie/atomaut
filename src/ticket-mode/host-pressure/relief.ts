@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Relief before the kernel acts (HEY-143): while memory pressure lasts and is not falling, the largest run that is not the board's own is frozen (`cgroup.freeze`), one at a time, and it is thawed once the host has been
- * calm. NOTHING IS KILLED: when every run that can be frozen is, the kernel's own OOM order is what is left, and that is said once.
+ * calm. A RUN THAT DRIVES THE FLEET IS NEVER FROZEN (HEY-246, `fleet-drivers.ts`): the largest of the others is, by what it holds in memory and in swap, and a run found driving it after it was frozen is thawed at once. NOTHING IS KILLED: when every run that can be frozen is, the kernel's own OOM order is what is left, and that is said once.
  *
  * A FROZEN RUN IS NEVER LEFT WITH NOBODY TO THAW IT. What is frozen is kept in `<stateDir>/frozen-runs.json`, written before the freeze, so an instance that restarts thaws it once the host is calm. A run the board
  * moves to another phase (a person stopped it) is thawed at once, since a frozen process cannot act on being closed.
@@ -16,6 +16,7 @@ import { type BoardSignal, setSignals } from "../board-signals/store.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
 import { runUnitName } from "../run-scope/scope.ts";
+import type { FleetWatch } from "./fleet-drivers.ts";
 import { type HostSample, runUsage, type Sample } from "./sample.ts";
 import { lowAvailable, memoryPressed, type PressureState } from "./state.ts";
 
@@ -36,7 +37,7 @@ const MINUTE_MS = 60_000;
 /** A frozen run: its unit, since when, what it used, the scopes written, and the board's phase for it then (null for a run the queue does not name). */
 export type FrozenRun = Readonly<{ unit: string; since: number; bytes: number; scopes: readonly string[]; phase: string | null }>;
 
-/** What the relief reads and does: the runs' cgroup, a write of one file, the board's phase of a run, a message to its worker, the run it is in itself, where it keeps what it froze, and its log. */
+/** What the relief reads and does: the runs' cgroup, a write of one file, the board's phase of a run, a message to its worker, the run it is in itself, where it keeps what it froze, its log, and which runs drive the fleet (none, when absent). */
 export type ReliefSeams = Readonly<{
   sliceDir: () => Promise<string | null>;
   write: (path: string, text: string) => Promise<void>;
@@ -45,6 +46,7 @@ export type ReliefSeams = Readonly<{
   ownUnit: string | null;
   stateDir: string;
   log: (line: string) => void;
+  fleet?: FleetWatch;
 }>;
 
 export class Relief {
@@ -55,6 +57,7 @@ export class Relief {
   #memoryBefore = 0;
   #exhaustedSaid = false;
   #signalled: string | null = null;
+  #onlyFleetSaid = false;
   readonly #said = new Set<string>();
 
   /** A relief that acts through `seams`, holding what an instance before it left frozen. */
@@ -70,6 +73,7 @@ export class Relief {
 
   /** Act on one look at the host, `sample` at `state`. A host that cannot be read freezes nothing, and counts toward thawing what is frozen. */
   async onSample(sample: Sample, state: PressureState | null): Promise<void> {
+    if (!("unavailable" in sample)) await this.#seams.fleet?.look(sample);
     if ("unavailable" in sample || state === null) this.#countCalm();
     else await this.#judge(sample, state);
     if (this.#calm >= THAW_AFTER_SAMPLES) await this.#thawLatest(sample);
@@ -79,6 +83,7 @@ export class Relief {
 
   /** Count a calm look at the host. */
   #countCalm(): void {
+    this.#onlyFleetSaid = false;
     this.#pressured = 0;
     this.#calm += 1;
   }
@@ -109,9 +114,9 @@ export class Relief {
 
   /** Freeze the largest run of `sample` that may be frozen, or say once that none is left. */
   async #freezeLargest(sample: HostSample): Promise<void> {
-    const taken = new Set([this.#seams.ownUnit, ...this.#frozen.map(({ unit }) => unit)]);
-    const target = runUsage(sample.scopes).find(({ unit }) => this.#isFreezable(unit) && !taken.has(unit));
-    if (target === undefined) return this.#sayExhausted();
+    const candidates = this.#candidates(sample);
+    const target = candidates.find(({ unit }) => !this.#drivesFleet(unit, sample.at));
+    if (target === undefined) return candidates.length > 0 ? this.#sayOnlyFleet() : this.#sayExhausted();
     this.#pressured = 0;
     const scopes = scopesOf(sample, target.unit);
     const run = { ...target, scopes, since: sample.at, phase: this.#seams.phaseOf(target.unit) };
@@ -126,9 +131,27 @@ export class Relief {
     if (!(await this.#write(written, "0")).refused) this.#keep(this.#frozen.filter((each) => each !== run));
   }
 
+  /** The runs of `sample` that may be frozen and are not yet, the largest first. */
+  #candidates(sample: HostSample): ReturnType<typeof runUsage> {
+    const taken = new Set([this.#seams.ownUnit, ...this.#frozen.map(({ unit }) => unit)]);
+    return runUsage(sample.scopes).filter(({ unit }) => this.#isFreezable(unit) && !taken.has(unit));
+  }
+
   /** Whether `unit` is a run that may be frozen: a ticket's, or one the queue names, as a batch is. The board's own publish, new-ticket and reviewer runs are neither. */
   #isFreezable(unit: string): boolean {
     return ticketKeyOf({ unit }) !== null || this.#seams.phaseOf(unit) !== null;
+  }
+
+  /** Whether the run `unit` drives the fleet at `at`, and so is never frozen. */
+  #drivesFleet(unit: string, at: number): boolean {
+    return this.#seams.fleet?.protects(unit, at) ?? false;
+  }
+
+  /** Say once that the runs left to freeze all drive the fleet, so none is frozen and the kernel's order applies. */
+  #sayOnlyFleet(): void {
+    if (this.#onlyFleetSaid) return;
+    this.#onlyFleetSaid = true;
+    this.#seams.log("host pressure: only runs that drive the fleet are left, so none is frozen");
   }
 
   /** Say once, while a run is frozen, that freezing could not relieve the host. */
@@ -153,7 +176,7 @@ export class Relief {
 
   /** Bring the frozen `run` up to `sample`. */
   async #keepUpOne(run: FrozenRun, sample: HostSample): Promise<void> {
-    if (this.#seams.phaseOf(run.unit) !== run.phase) return this.#thaw(run, sample);
+    if (this.#seams.phaseOf(run.unit) !== run.phase || this.#drivesFleet(run.unit, sample.at)) return this.#thaw(run, sample);
     const scopes = scopesOf(sample, run.unit);
     if (scopes.length === 0) return this.#forgetIfGone(run);
     const gained = scopes.filter((scope) => !run.scopes.includes(scope));

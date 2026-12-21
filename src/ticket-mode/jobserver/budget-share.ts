@@ -41,11 +41,15 @@ async function askBoard(seams: ShareSeams, ask: Ask): Promise<Readonly<{ client:
   throw asked.error;
 }
 
-/** The share this machine's estimate gives `ask`, read through `seams`. Never under one job and a gigabyte, so a command always has something to size a pool from. */
+/** The share this machine's estimate gives `ask`, read through `seams`: the jobs it declared cut to the memory the estimate holds at the memory it named for each, or a gigabyte (HEY-246). Never under one job and a gigabyte, so a command always has something to size a pool from. */
 async function localShare(seams: ShareSeams, ask: Ask): Promise<Share> {
   const budget = await seams.local();
   seams.err(`budget: ${NOT_ANSWERING}`);
-  return { lease: LOCAL_LEASE, jobs: ask.jobs ?? Math.max(1, budget.jobs), memoryBytes: ask.memoryBytes ?? Math.max(BYTES_PER_GB, budget.memoryBytes), close: () => {} };
+  const declared = ask.jobs ?? Math.max(1, budget.jobs);
+  const perJob = ask.jobs !== undefined && ask.memoryBytes !== undefined ? ask.memoryBytes / ask.jobs : BYTES_PER_GB;
+  const jobs = Math.max(1, Math.min(declared, Math.floor(budget.memoryBytes / perJob)));
+  const named = ask.memoryBytes ?? Math.max(BYTES_PER_GB, budget.memoryBytes);
+  return { lease: LOCAL_LEASE, jobs, memoryBytes: jobs < declared ? Math.round(jobs * perJob) : named, close: () => {} };
 }
 
 /** Do `act` with a connection to the jobserver of `seams`, and close it. REJECTS when the jobserver does not answer. */

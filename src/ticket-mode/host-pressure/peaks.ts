@@ -13,8 +13,8 @@ import { groupBy } from "../../lib/group-by.ts";
 import { isRecord } from "../../lib/is-record.ts";
 import type { HostSample, ScopeSample } from "./sample.ts";
 
-/** One finished scope or run: the memory it took, the cores it used on average, and when it was gone. */
-export type Peak = Readonly<{ memoryBytes: number; cores: number; at: number }>;
+/** One finished scope or run: the memory it took, the cores it used on average, and when it was gone. `jobs` is how many jobs a command's lease held, so its memory can be shared out for each (HEY-246); a peak from an earlier release has none. */
+export type Peak = Readonly<{ memoryBytes: number; cores: number; at: number; jobs?: number }>;
 
 /** Each key's peaks, oldest first. A key is `run:<role>:<kind>` or `cmd:<name>`. */
 export type Peaks = Readonly<Record<string, readonly Peak[]>>;
@@ -30,6 +30,16 @@ const HEADROOM = 1.2;
 
 /** What to expect a key to take, and from how many peaks. */
 export type Expected = Readonly<{ memoryBytes: number; cores: number; samples: number }>;
+
+/** What one job of the command known by `key` in `peaks` took, from the newest peaks that say how many jobs made them, with {@link HEADROOM}; null while none does. PURE. */
+export function expectedPerJob(peaks: Peaks, key: string): number | null {
+  const judged = (peaks[key] ?? []).filter(hasJobs).slice(-PEAKS_JUDGED);
+  if (judged.length === 0) return null;
+  return Math.ceil(Math.max(...judged.map((peak) => peak.memoryBytes / peak.jobs)) * HEADROOM);
+}
+
+/** Whether `peak` says how many jobs made it. PURE. */
+const hasJobs = (peak: Peak): peak is Peak & Readonly<{ jobs: number }> => peak.jobs !== undefined && peak.jobs > 0;
 
 /** The key of the heavy command called `name`. PURE. */
 export const commandKey = (name: string): string => `cmd:${name}`;
@@ -72,7 +82,7 @@ function peaksIn(file: Record<string, unknown>): Peaks {
 }
 
 /** Whether `value` is a peak. PURE. */
-const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure]));
+const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs));
 
 /** Write `peaks` to the file at `stateDir`, over a neighbour renamed onto it. THROWS when it cannot be written. */
 export function savePeaks(stateDir: string, peaks: Peaks): void {
@@ -83,19 +93,19 @@ export function savePeaks(stateDir: string, peaks: Peaks): void {
 }
 
 /** How a live scope is named for learning: a run's unit by the keys of its kind, a command's scope by its command's. None for one the board cannot name. */
-export type PeakKeys = Readonly<{ run: (unit: string) => readonly string[]; command: (scope: string) => readonly string[] }>;
+export type PeakKeys = Readonly<{ run: (unit: string) => readonly string[]; command: (scope: string) => readonly string[]; jobs?: (scope: string) => number | null }>;
 
 /** Who is told the keys and peak of each run and command that is gone. */
 export type PeakRecord = (keys: readonly string[], peak: Peak) => void;
 
 /** What is known of a run or a command while its scopes live: its keys, the most memory, and each scope's CPU time at the first and latest look. */
-type Tracked = Readonly<{ keys: readonly string[]; memoryBytes: number; from: number; to: number; cpu: ReadonlyMap<string, Readonly<{ first: number; last: number }>> }>;
+type Tracked = Readonly<{ keys: readonly string[]; jobs?: number; memoryBytes: number; from: number; to: number; cpu: ReadonlyMap<string, Readonly<{ first: number; last: number }>> }>;
 
 /** The scopes of one look that one tracked run or command is made of, and the memory they make now. */
 type Seen = Readonly<{ scopes: readonly ScopeSample[]; memoryBytes: number }>;
 
 /** One look, for one kind of thing tracked: when it was, how one is named, and who is told of one that is gone. */
-type Look = Readonly<{ at: number; keys: (name: string) => readonly string[]; record: PeakRecord }>;
+type Look = Readonly<{ at: number; keys: (name: string) => readonly string[]; jobs?: (name: string) => number | null; record: PeakRecord }>;
 
 /** A learner that is shown each sample, names what lives through `keys`, and hands `record` each run and command that is gone. */
 export function peakLearner(keys: PeakKeys, record: PeakRecord): (sample: HostSample) => void {
@@ -103,7 +113,7 @@ export function peakLearner(keys: PeakKeys, record: PeakRecord): (sample: HostSa
   const commands = new Map<string, Tracked>();
   return ({ at, scopes }) => {
     follow(runs, runsOf(scopes), { at, record, keys: keys.run });
-    follow(commands, commandsOf(scopes), { at, record, keys: keys.command });
+    follow(commands, commandsOf(scopes), { at, record, keys: keys.command, ...(keys.jobs === undefined ? {} : { jobs: keys.jobs }) });
   };
 }
 
@@ -125,7 +135,8 @@ function finish(gone: Tracked, { at, record }: Look): void {
 function looked(tracked: Tracked | undefined, seen: Seen, look: Look & Readonly<{ name: string }>): Tracked {
   const named = tracked === undefined || tracked.keys.length === 0 ? look.keys(look.name) : tracked.keys;
   const memoryBytes = Math.max(tracked?.memoryBytes ?? 0, seen.memoryBytes);
-  return { keys: named, memoryBytes, from: tracked?.from ?? look.at, to: look.at, cpu: cpuAfter(tracked, seen) };
+  const jobs = look.jobs?.(look.name) ?? tracked?.jobs;
+  return { keys: named, ...(jobs === undefined ? {} : { jobs }), memoryBytes, from: tracked?.from ?? look.at, to: look.at, cpu: cpuAfter(tracked, seen) };
 }
 
 /** The CPU time of each scope of `tracked`, brought up to the `scopes` seen. PURE. */
@@ -137,11 +148,11 @@ function cpuAfter(tracked: Tracked | undefined, { scopes }: Seen): Tracked["cpu"
   return cpu;
 }
 
-/** The peak of a run or command tracked `from` one time `to` another, with its `memoryBytes` and each scope's `cpu`, gone `at` a time. PURE. */
-function peakOf({ memoryBytes, from, to, cpu }: Tracked, at: number): Peak {
+/** The peak of a run or command tracked `from` one time `to` another, with its `memoryBytes`, the `jobs` its lease held and each scope's `cpu`, gone `at` a time. PURE. */
+function peakOf({ memoryBytes, from, to, cpu, jobs }: Tracked, at: number): Peak {
   const usec = [...cpu.values()].reduce((sum, { first, last }) => sum + (last - first), 0);
   const wallUsec = (to - from) * 1000;
-  return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at };
+  return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs === undefined ? {} : { jobs }) };
 }
 
 /** The runs of the `scopes` of one look: the run's own scopes of each unit, and the most of what they use together and what they used at most. A heavy command's scope is left out (HEY-172). PURE. */
