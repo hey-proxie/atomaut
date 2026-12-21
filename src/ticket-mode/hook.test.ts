@@ -709,6 +709,7 @@ test("A11-245: a `working` that declares what it waits on stops with no backgrou
   const undeclared = stop();
   assert.equal(undeclared.code, 2, "CONTROL: a string waitingOn is the worker's own work, and with none running it is refused as before");
   assert.match(undeclared.say[0], /nothing is running that will wake you; .*declare what you wait on in waitingOn/);
+  assert.match(undeclared.say[0], /a fleet lease with `\{ "fleetLease": "<holder or label>" \}`, or a free fleet with `\{ "fleet": "free" \}`\)/, "the hook names both lease items");
   const bad = tmpDir("ticket-hook-declared-bad-");
   writeFileSync(join(bad, "outcome.json"), JSON.stringify({ kind: "working", reason: "r", waitingOn: [{ fleetJob: "bad id" }] }));
   assert.match(stopVerdict(bad, { transcriptPath: transcriptIn(bad, LIVE_SHELL) }).say[0], /working waitingOn\[0\] fleetJob needs a job ID/, "a declaration that does not parse is refused by name, whatever runs");

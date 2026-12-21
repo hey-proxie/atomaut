@@ -488,7 +488,7 @@ function judgeWorking({ outcome, stamp, transcriptPath }: StopSubject, mtime: nu
   }
   const work = declared ? null : liveWork(transcriptPath, io.read);
   if (work !== null && work.unreadable === undefined && work.live === 0) {
-    return { ask: `${NOTHING_WAKES}. ${outcome} says working, but none of your background work (a background shell, a Monitor or a background agent) is running: wait for the work in the foreground, declare what you wait on in waitingOn (a fleet job, a CI run, a pull request, a ticket or a fleet lease), or write the outcome the run ended on.`, stuck };
+    return { ask: `${NOTHING_WAKES}. ${outcome} says working, but none of your background work (a background shell, a Monitor or a background agent) is running: wait for the work in the foreground, declare what you wait on in waitingOn (a fleet job, a CI run, a pull request, a ticket, a fleet lease with `{ "fleetLease": "<holder or label>" }`, or a free fleet with `{ "fleet": "free" }`), or write the outcome the run ended on.`, stuck };
   }
   // Let through, with its time stamped, so a stop on this same file is refused once its work has woken the worker.
   io.write(stamp, working);
