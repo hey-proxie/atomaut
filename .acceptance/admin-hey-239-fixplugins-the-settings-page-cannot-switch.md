@@ -3,7 +3,7 @@ The Settings page installs telegram, and switches the messaging back to it from 
 Acceptance:
 ```bash
 npx rstest run --config scripts/rstest/rstest.config.ts src/plugins/health.test.ts src/plugins/page-actions.test.ts src/plugins/registry.test.ts
-pnpm ui:test
+pnpm --dir ui exec rstest run src/plugins
 ```
 
 Mutation: make `planSwitch` ignore `given` and the voice-to-telegram cases in `page-actions.test.ts` fail (the reader refuses the missing `tokenFile`); drop `isGivenAtInstall` from `entryOf` and the telegram cases in `health.test.ts` fail.
