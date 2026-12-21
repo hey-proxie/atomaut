@@ -232,6 +232,11 @@ export type DoctorDeps = Readonly<{
   now: () => number;
   /** What a row's repair runs on this machine (A11-500). Absent, no row carries a repair but one that names an escalation item: a reader of the rows (the board, onboard's last report) is given none to run. */
   repairs?: RepairSeams;
+  /**
+   * The name (`owner/name`) the code host now knows a declared repository by (HEY-247): asked only for a declared repository that has no clone, so that a repository that has moved is not cloned again from its old name. `null`: the host
+   * did not answer. `undefined`: the code host has no such operation (contract 4.9 or older). Absent, no one is asked and a missing clone is cloned as ever (a test).
+   */
+  currentRepositoryName?: (repository: string) => Promise<string | null | undefined>;
 }>;
 
 const ok = (name: string, detail: string): Check => ({ name, ok: true, detail, fix: null });
@@ -528,7 +533,9 @@ async function repositoryCloneChecks(settings: TicketSettings | null, deps: Doct
   const read = await declaredOrWhy(deps);
   if ("why" in read) return [failed("repository clones", `the project's repositories cannot be read (${read.why})`, "fix project.json, or set ATOMAUT_HOST to the host file of the project")];
   const { code } = read;
-  return code.filter(({ key }) => key !== "").map((declared) => cloneCheckOf(declared, code, settings.clones, deps.repairs));
+  const rows: Check[] = [];
+  for (const declared of code.filter(({ key }) => key !== "")) rows.push(await cloneCheckOf(declared, code, settings.clones, deps));
+  return rows;
 }
 
 async function declaredOrWhy(deps: DoctorDeps): Promise<{ code: readonly DeclaredRepository[] } | { why: string }> {
@@ -540,7 +547,7 @@ async function declaredOrWhy(deps: DoctorDeps): Promise<{ code: readonly Declare
 }
 
 /** The row for one declared repository: its key must read back from the reviewer's label, and a clone must be listed under the key or the repository's name. */
-function cloneCheckOf({ key, repo }: DeclaredRepository, code: readonly DeclaredRepository[], clones: TicketSettings["clones"], repairs: RepairSeams | undefined): Check {
+async function cloneCheckOf({ key, repo }: DeclaredRepository, code: readonly DeclaredRepository[], clones: TicketSettings["clones"], deps: Pick<DoctorDeps, "repairs" | "currentRepositoryName">): Promise<Check> {
   const name = `clone of ${repo}`;
   const label = reviewerSeat({ repoKey: key, number: 1 });
   const read = reviewerInstance(label)?.key;
@@ -549,12 +556,60 @@ function cloneCheckOf({ key, repo }: DeclaredRepository, code: readonly Declared
       `give ${repo} a key of lower-case letters, digits and hyphens that does not end in \`-<digits>\`, in \`code\` of project.json`);
   }
   const found = cloneOfDeclared(clones, key, code);
-  if ("tried" in found) {
-    return withRepair(failed(name, `host.json \`clones\` has no clone for ${repo} under ${found.tried.map((tried) => `\`${tried}\``).join(" or ")}, so a reviewer of it has no checkout`,
-      `add \`"${found.tried[found.tried.length - 1]}": "<absolute path of the clone>"\` to \`clones\` in the host file`), repairs === undefined ? undefined : cloneRepair(repo, clones, repairs));
-  }
+  if ("tried" in found) return missingCloneCheck({ repo, tried: found.tried }, clones, deps);
   if (!isAbsolute(found.clone)) return failed(name, `${found.clone} is not an absolute path`, "name the clone by its absolute path in `clones` of the host file");
   return ok(name, `${found.clone}, found from the reviewer label \`${label}\``);
+}
+
+/**
+ * The row for a declared repository with no clone. A repository the code host now knows by another name has been moved (a transfer or a rename), and cloning it from the old name brings back the hold the transfer check
+ * put on it (HEY-247), so the row says where it went and its repair clones nothing. A host that did not answer is not "has not moved": nothing is cloned on this pass, and the next asks again.
+ * @param missing the declared repository and the keys its clone was looked for under
+ * @param clones the host file's clones
+ * @param deps the repair seams, and the code host's answer about a repository's current name
+ * @returns the row
+ */
+async function missingCloneCheck(missing: Readonly<{ repo: string; tried: readonly string[] }>, clones: TicketSettings["clones"], deps: Pick<DoctorDeps, "repairs" | "currentRepositoryName">): Promise<Check> {
+  const { repo } = missing;
+  const { repairs } = deps;
+  const plain = withRepair(missingCloneRow(missing), repairs === undefined ? undefined : cloneRepair(repo, clones, repairs));
+  const answer = await deps.currentRepositoryName?.(repo).catch(() => null);
+  const why = answer === undefined ? null : notClonedBecause(repo, answer);
+  if (why === null) return plain;
+  const fix = answer === null ? plain.fix : `remove or rename ${repo} in \`code\` of project.json (it is ${answer} now)`;
+  return withRepair({ ...plain, detail: `${plain.detail}; ${why}`, fix }, repairs === undefined ? undefined : refusedClone(repo, why));
+}
+
+/**
+ * The failing row for a declared repository that no clone of the host file answers to.
+ * @param missing the declared repository and the keys its clone was looked for under
+ * @returns the row, with no repair
+ */
+function missingCloneRow(missing: Readonly<{ repo: string; tried: readonly string[] }>): Check {
+  const { repo, tried } = missing;
+  return failed(`clone of ${repo}`, `host.json \`clones\` has no clone for ${repo} under ${tried.map((key) => `\`${key}\``).join(" or ")}, so a reviewer of it has no checkout`,
+    `add \`"${tried[tried.length - 1]}": "<absolute path of the clone>"\` to \`clones\` in the host file`);
+}
+
+/**
+ * Why `repo` is not cloned when the code host names it `answer`, or `null` when it is to be: the same name in other letters is the transfer check's own comparison.
+ * @param repo the declared repository
+ * @param answer what the code host calls it now, or `null` when it did not answer
+ * @returns the reason, or `null`
+ */
+function notClonedBecause(repo: string, answer: string | null): string | null {
+  if (answer === null) return `the code host did not answer about ${repo} (it may be unreachable, or closed to this account), so it is not cloned on this pass and the next pass asks again`;
+  return answer.toLowerCase() === repo.toLowerCase() ? null : `${repo} is now ${answer}, so it is not cloned from its old name (the transfer check would hold it again)`;
+}
+
+/**
+ * A repair that runs nothing and answers `ok: false` with `why`, so that the update's log says `could not repair clone of <repo>: <reason>` and a row with no repair is not silent there.
+ * @param repo the declared repository
+ * @param why the reason it is not cloned
+ * @returns the repair
+ */
+function refusedClone(repo: string, why: string): Repair {
+  return { says: `report that ${repo} was not cloned, and clone nothing`, run: async () => ({ ok: false, line: `${repo} was not cloned: ${why}` }) };
 }
 
 function cloneRepair(repo: string, clones: TicketSettings["clones"], repairs: RepairSeams): Repair {
@@ -1489,6 +1544,7 @@ export function defaultDoctorDeps(): DoctorDeps {
       const organisation = readOrganisation(clones, codeHost);
       return "unreadable" in organisation ? organisation : { uncloned: unclonedOf(organisation.repositories, clones, codeHost).map(({ fullName }) => fullName) };
     },
+    currentRepositoryName: (repository) => currentNameOf(repository),
     declaredRepositories: async () => (await import("../project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones),
     declaredProject: readDeclarationNow,
     reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
@@ -1503,6 +1559,12 @@ export function defaultDoctorDeps(): DoctorDeps {
     now: () => Date.now(),
     repairs: realRepairSeams({ env: process.env, home: homedir(), platform: process.platform, arch: process.arch }),
   };
+}
+
+/** What the live code host calls `repository` now, or `undefined` when it cannot be asked (contract 4.9 or older). */
+async function currentNameOf(repository: string): Promise<string | null | undefined> {
+  const codeHost = loadedCodeHost();
+  return codeHost.currentRepositoryName?.(repository);
 }
 
 /** The project's declaration, read now and not by `homeProjectDeclaration`, which reads it once: the diagnosis after a repair must see the board number it wrote (HEY-8). */

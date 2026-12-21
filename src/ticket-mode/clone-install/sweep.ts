@@ -4,6 +4,8 @@
  *
  * One line on stderr for each outcome but `current`, and the same line is not said again while it stays the same, so a clone that is held for hours says so once.
  * A clone whose refresh throws (git cannot be asked, the network is down) is `failed` and the other clones still go.
+ *
+ * BEFORE THE CLONES, the sweep runs `project-checkout/mover.ts`'s pass: a project's checkout whose declared `beforeTick` nothing runs is moved by the board (HEY-247), so the "a mover moves it" that stands the refresh aside is true.
  */
 import { execFile } from "node:child_process";
 import { messageOf } from "../../lib/attempt.ts";
@@ -13,6 +15,7 @@ import { realLocation } from "../../lib/real-location.ts";
 import { registryPublishedAt } from "../../release-age/release-age.ts";
 import { log } from "../pool-state.ts";
 import { defaultGit } from "../worktree.ts";
+import { projectCheckoutPass } from "../project-checkout/mover.ts";
 import { refreshClone, type RefreshDeps } from "./refresh.ts";
 
 /** How often the sweep runs: ten minutes. */
@@ -21,20 +24,22 @@ export const CLONE_INSTALL_MS = 600_000;
 /** An install that runs longer than this is ended: a registry that stalls must not hold the sweep for good. */
 const INSTALL_TIMEOUT_MS = 15 * 60_000;
 
-/** What the sweep acts on: the `clones` by repository, `refresh` (how a refresh reaches git, pnpm, the registry and the host's projects), and `say`, where a line goes. */
-export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, string>>; refresh?: RefreshDeps; say?: (line: string) => void }>;
+/** What the sweep acts on: the `clones` by repository, `refresh` (how a refresh reaches git, pnpm, the registry and the host's projects), `projectCheckouts` (the pass that moves each project's checkout, HEY-247), and `say`, where a line goes. */
+export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, string>>; refresh?: RefreshDeps; projectCheckouts?: () => Promise<void>; say?: (line: string) => void }>;
 
 /**
  * The sweep over `deps`, for `startFeedbackSweeps`.
  * @param deps the clones, the refresh seams (this machine's when absent) and the log (the board's when absent)
  * @param deps.clones the clones by repository
  * @param deps.refresh the refresh seams
+ * @param deps.projectCheckouts the project-checkout pass, which runs first (this machine's when absent)
  * @param deps.say where a line goes
  * @returns the sweep, which settles when every clone has been gone through
  */
-export function cloneInstallSweep({ clones, refresh = liveRefresh(), say = log }: CloneInstallDeps): () => Promise<void> {
+export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectCheckouts = projectCheckoutPass(), say = log }: CloneInstallDeps): () => Promise<void> {
   const sayOnce = onceSaid(say);
   return async () => {
+    sayOnce("(project checkouts)", await projectCheckouts().then(() => null, (error: unknown) => `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`));
     for (const [repo, clone] of Object.entries(clones())) sayOnce(repo, await lineOf(repo, clone, refresh));
   };
 }

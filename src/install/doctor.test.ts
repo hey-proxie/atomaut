@@ -1816,6 +1816,14 @@ test("A11-363: doctor warns that the watchdog's record cannot be read, rather th
 // A11-500: each fixable row carries the repair that runs its fix, through the injected seams, and `repairAll` runs it. A row whose fix is a person's names its escalation item.
 const DONE = { status: 0, stdout: "", stderr: "" };
 
+/** What `doctor --fix` does on that project when the code host says `repo` is now called `answer` (`undefined`: it has no such operation). Each repository asked about is in `asked`. */
+async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<{ calls: string[]; lines: string[]; asked: string[]; row: Check }> {
+  const asked: string[] = [];
+  const over = { ...DECLARES_WIDGETS, currentRepositoryName: async (repo: string) => { asked.push(repo); return answer; } };
+  const { calls, lines } = await repairedOn(over);
+  return { calls, lines, asked, row: byName(await diagnose(deps(over)))["clone of a11ign/widgets"] };
+}
+
 /** What `doctor --fix` runs on a machine read as `over`, and the lines it says. */
 async function repairedOn(over: Partial<DoctorDeps>, { host = HOST, runsLive = false, context = "doctor" }: { host?: string; runsLive?: boolean; context?: RepairContext } = {}): Promise<{ calls: string[]; lines: string[] }> {
   const { calls, seams } = recordingSeams(host);
@@ -1941,6 +1949,32 @@ test("A11-500: a declared repository with no clone is cloned, and a clone the co
   assert.deepEqual((await repairedOn(DECLARES_WIDGETS)).calls, ["clone a11ign/widgets"]);
   const lines = await cloneFailing("remote: Repository not found.");
   assert.ok(lines.includes("could not repair clone of a11ign/widgets: left for a person (access): the clone of a11ign/widgets failed: remote: Repository not found."), lines.join("\n"));
+});
+
+test("HEY-247: a declared repository the code host now names differently is reported and not cloned", async () => {
+  const { calls, lines, asked, row } = await cloneWhenHostAnswers("hey-proxie/widgets");
+  assert.deepEqual(asked.slice(0, 1), ["a11ign/widgets"]);
+  assert.deepEqual(calls, [], "no clone call");
+  assert.match(row.detail, /a11ign\/widgets is now hey-proxie\/widgets, so it is not cloned from its old name/);
+  assert.match(row.fix ?? "", /remove or rename a11ign\/widgets in `code` of project\.json \(it is hey-proxie\/widgets now\)/);
+  assert.ok(lines.includes("could not repair clone of a11ign/widgets: a11ign/widgets was not cloned: a11ign/widgets is now hey-proxie/widgets, so it is not cloned from its old name (the transfer check would hold it again)"), lines.join("\n"));
+});
+
+test("HEY-247: a code host that does not answer clones nothing and says the next pass asks again", async () => {
+  const { calls, lines } = await cloneWhenHostAnswers(null);
+  assert.deepEqual(calls, []);
+  assert.match(lines.join("\n"), /the code host did not answer about a11ign\/widgets \(it may be unreachable, or closed to this account\), so it is not cloned on this pass and the next pass asks again/);
+});
+
+test("HEY-247: the same name in other letters, and a code host without the operation, clone as before", async () => {
+  assert.deepEqual((await cloneWhenHostAnswers("A11ign/Widgets")).calls, ["clone a11ign/widgets"]);
+  assert.deepEqual((await cloneWhenHostAnswers(undefined)).calls, ["clone a11ign/widgets"]);
+});
+
+test("HEY-247: a repository that already has a clone is never asked about", async () => {
+  const asked: string[] = [];
+  await diagnose(deps({ currentRepositoryName: async (repo) => { asked.push(repo); return null; } }));
+  assert.deepEqual(asked, []);
 });
 
 test("A11-500: an organisation that cannot be listed is left for a person (access)", async () => {

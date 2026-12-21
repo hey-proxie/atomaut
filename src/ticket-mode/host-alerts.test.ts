@@ -16,14 +16,14 @@ const LOCKUP_AT = Date.UTC(2026, 9, 25, 15, 20, 0);
 const HANG_DIFFERS = "kernel.softlockup_panic is 1 now, wanted 0. The chairman applies the text host-kernel.ts holds.";
 
 /** What the host's reads answer now; a test changes it between passes. */
-type Host = { tmp: number; writers: readonly TmpWriter[]; writersSince: number[]; lockup: number | undefined; hang: string | undefined; failing: Set<string>; hanging: Set<string>; gate: Promise<void> | null; asked: number; serves: readonly ServeCheck[] };
+type Host = { tmp: number; writers: readonly TmpWriter[]; writersSince: number[]; lockup: number | undefined; hang: string | undefined; failing: Set<string>; hanging: Set<string>; gate: Promise<void> | null; asked: number; serves: readonly ServeCheck[]; checkouts: readonly { id: string; sentence: string }[] };
 
 /** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now, `over` being how it starts. A false `withReads` is a pool made without host reads, as every other test makes one; a null `unitPrefix` is a project with no units. */
 function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: Partial<Host> & { withReads?: boolean; unitPrefix?: string | null } = {}) {
   let clock = T0;
-  const host: Host = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], ...over };
+  const host: Host = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], checkouts: [], ...over };
   const read = <T>(name: string, answer: () => T) => async () => { host.asked += 1; if (host.failing.has(name)) throw new Error(`${name} refused`); if (host.hanging.has(name)) await new Promise<never>(() => {}); if (host.gate !== null) await host.gate; return answer(); };
-  const reads: HostAlertReads = { unitPrefix: unitPrefix ?? undefined, tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; } };
+  const reads: HostAlertReads = { unitPrefix: unitPrefix ?? undefined, tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; }, projectCheckouts: read("checkouts", () => host.checkouts) };
   const made = poolFixture({ keys: [], now: () => clock });
   const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads ? { hostAlertReads: reads } : {}) });
   const historyFile = join(made.settings.stateDir, TMP_READINGS_FILE);
@@ -127,7 +127,7 @@ test("A11-279: the host is read once a minute and not on each tick", async () =>
   const run = watched();
   await run.advance(0);
   const first = run.host.asked;
-  assert.equal(first, 2, "the /tmp listing and the kernel log are asked; the hang settings are a plain read");
+  assert.equal(first, 3, "the /tmp listing, the kernel log and the project checkouts are asked; the hang settings are a plain read");
   await run.advance(HOST_ALERTS_EVERY_MS - 1);
   assert.equal(run.host.asked, first, "a wake just after a read asks nothing again");
   await run.advance(1);
@@ -299,4 +299,29 @@ test("HEY-45: a listing of /tmp that does not answer is kept as a failed read, n
   run.host.hanging.add("tmp");
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.deepEqual(run.history()[1], { at: new Date(T0 + HOST_ALERTS_EVERY_MS).toISOString(), count: null, error: "the host's /tmp listing did not answer in 20 ms" });
+});
+
+test("HEY-247: a project checkout that is behind is a host alert named for its project, from when the board first saw it, and it clears when the checkout has moved", async () => {
+  const sentence = "The project checkout /srv/a11y-witness (a11ign) is 18 commits behind origin/main, the oldest from 26 h ago, so the board may be reading an old declaration.";
+  const run = watched({ checkouts: [{ id: "a11ign", sentence }] });
+  await run.advance(0);
+  assert.deepEqual(run.pool.hostAlerts(), [{ id: "project-checkout:a11ign", sentence, since: T0 }]);
+  run.host.checkouts = [];
+  await run.advance(HOST_ALERTS_EVERY_MS);
+  assert.deepEqual(run.pool.hostAlerts(), [], "the checkout has moved");
+});
+
+test("HEY-247: a read of the project checkouts that fails keeps the last answer and does not hide the other alerts", async () => {
+  const run = watched({ checkouts: [{ id: "a11ign", sentence: "behind" }], tmp: 5_000 });
+  await run.advance(0);
+  run.host.failing.add("checkouts");
+  await run.advance(HOST_ALERTS_EVERY_MS);
+  assert.deepEqual(ids(run.pool), ["tmp-entries", "project-checkout:a11ign"]);
+});
+
+test("HEY-247: the live reads take the project checkouts of the host file", async () => {
+  const root = tmpDir("host-alerts-checkouts-");
+  mkdirSync(join(root, "checkout"), { recursive: true });
+  writeFileSync(join(root, "host.json"), JSON.stringify({ primary: "widgets", projects: [{ id: "widgets", checkout: join(root, "checkout") }] }));
+  assert.deepEqual(await liveHostAlertReads(join(root, "host.json")).projectCheckouts?.(), [], "a checkout that is not a repository says nothing");
 });
