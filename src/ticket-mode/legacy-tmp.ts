@@ -105,18 +105,20 @@ export function openEntriesOf(root: string, procRoot = "/proc"): Set<string> | n
   const held = new Set<string>();
   const note = (target: string): void => { if (target.startsWith(prefix)) held.add(target.slice(prefix.length).split(sep)[0]!); };
   for (const pid of pids) {
-    const dir = join(procRoot, pid);
-    for (const link of ["cwd", "exe"]) {
-      try { note(readlinkSync(join(dir, link))); } catch { /* gone, or not ours to read */ }
-    }
-    let fds: string[] = [];
-    try { fds = readdirSync(join(dir, "fd")); } catch { /* gone, or not ours to read */ }
-    for (const fd of fds) {
-      try { note(readlinkSync(join(dir, "fd", fd))); } catch { /* closed between the two calls */ }
-    }
+    openNamesOfDir(join(procRoot, pid), note);
   }
   boundSocketEntries(root, procRoot, note);
   return held;
+}
+
+function openNamesOfDir(dir: string, note: (target: string) => void): void {
+  ["cwd", "exe"].forEach((link) => { try { note(readlinkSync(join(dir, link))); } catch { /* gone, or not ours to read */ } });
+  const fds = fdNamesOf(dir);
+  fds.forEach((fd) => { try { note(readlinkSync(join(dir, "fd", fd))); } catch { /* closed between the two calls */ } });
+}
+
+function fdNamesOf(dir: string): string[] {
+  try { return readdirSync(join(dir, "fd")); } catch { /* gone, or not ours to read */ return []; }
 }
 
 /** The names under `root` that the unix sockets of `procRoot` are bound to: a listening socket is no path in anyone's fd table, and its directory is how its clients find it. */
@@ -155,14 +157,20 @@ function takeLegacy(pass: Pass, names: readonly string[], state: LegacySweepStat
   let gone = 0;
   for (const name of legacy.filter((each) => open?.has(each) === false)) {
     if (budget.left === 0) break;
-    try {
-      take(pass, name, state);
-      gone += 1;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`the legacy entry ${join(root, name)} could not be removed: ${(err as Error).message.split("\n")[0]}`);
-    }
+    if (takeOne({ pass, name, state })) gone += 1;
   }
   return gone;
+}
+
+function takeOne({ pass, name, state }: { pass: Pass; name: string; state: LegacySweepState }): boolean {
+  const { config: { root } } = pass;
+  try {
+    take(pass, name, state);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") log(`the legacy entry ${join(root, name)} could not be removed: ${(err as Error).message.split("\n")[0]}`);
+    return false;
+  }
 }
 
 /**
@@ -183,19 +191,23 @@ function stillInUse(path: string, now: number): boolean {
   try {
     const stream = opendirSync(path);
     try {
-      for (let read = 0; read < CHILDREN_READ; read++) {
-        const child = stream.readSync();
-        if (child === null) return false;
-        const info = lstatSync(join(path, child.name));
-        if (info.isSocket() || info.isFIFO() || now - info.mtimeMs < LEGACY_MIN_AGE_MS) return true;
-      }
-      return false;
+      return idleBelow({ stream, path, now });
     } finally {
       stream.closeSync();
     }
   } catch {
     return true;
   }
+}
+
+function idleBelow({ stream, path, now }: { stream: ReturnType<typeof opendirSync>; path: string; now: number }): boolean {
+  for (let read = 0; read < CHILDREN_READ; read++) {
+    const child = stream.readSync();
+    if (child === null) return false;
+    const info = lstatSync(join(path, child.name));
+    if (info.isSocket() || info.isFIFO() || now - info.mtimeMs < LEGACY_MIN_AGE_MS) return true;
+  }
+  return false;
 }
 
 /** Take `name` out of the directory: a file or link is unlinked, a directory is renamed to {@link DOOMED_PREFIX} and removed within the budget, and kept in `state` to be finished when the budget ran out in it. */
@@ -216,14 +228,18 @@ function take(pass: Pass, name: string, state: LegacySweepState): void {
 function namesFrom(root: string, skip: number, take: number): { names: string[]; ended: boolean } {
   const stream = opendirSync(root);
   try {
-    const names: string[] = [];
-    for (let seen = 0; seen < skip + take; seen++) {
-      const entry = stream.readSync();
-      if (entry === null) return { names, ended: true };
-      if (seen >= skip) names.push(entry.name);
-    }
-    return { names, ended: false };
+    return readNames({ stream, skip, take });
   } finally {
     stream.closeSync();
   }
+}
+
+function readNames({ stream, skip, take }: { stream: ReturnType<typeof opendirSync>; skip: number; take: number }): { names: string[]; ended: boolean } {
+  const names: string[] = [];
+  for (let seen = 0; seen < skip + take; seen++) {
+    const entry = stream.readSync();
+    if (entry === null) return { names, ended: true };
+    if (seen >= skip) names.push(entry.name);
+  }
+  return { names, ended: false };
 }
