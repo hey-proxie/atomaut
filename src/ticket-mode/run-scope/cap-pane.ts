@@ -59,7 +59,7 @@ async function capProblem(ctx: PoolContext, seams: ScopeSeams, run: RunPane): Pr
 }
 
 /** The pid of the shell of `pane`, as the herdr of `ctx` names it. THROWS when it names none. */
-async function shellOf(ctx: PoolContext, pane: string): Promise<number> {
+export async function shellOf(ctx: PoolContext, pane: string): Promise<number> {
   const info = await ctx.herdrCall(["--session", ctx.settings.herdrSession, "pane", "process-info", "--pane", pane], HERDR_CALL_MS);
   const shellPid = shellPidOf(info);
   if (shellPid === null) throw new Error("herdr names no shell for the pane");

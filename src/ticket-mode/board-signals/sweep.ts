@@ -16,6 +16,7 @@ import { syncPullMerges } from "../pull-merges/sweep.ts";
 import { releaseSettledHolds } from "../repo-holds/push-hold.ts";
 import { syncUnblocked } from "../unblocked/sweep.ts";
 import { syncFleetBoxes } from "../fleet-boxes/sweep.ts";
+import { syncSuiteSlotWaits } from "../suite-slot-waits/sweep.ts";
 
 /** A source of the board's signals: the name a failure is logged under, and what writes its list. */
 export type BoardSignalSourceRun = Readonly<{ name: string; sync: (ctx: PoolContext) => Promise<void> }>;
@@ -32,6 +33,7 @@ const SOURCES: readonly BoardSignalSourceRun[] = [
   { name: "repo holds", sync: async (ctx) => releaseSettledHolds(ctx) },
   { name: "unblocked", sync: syncUnblocked },
   { name: "fleet boxes", sync: (ctx) => syncFleetBoxes(ctx) },
+  { name: "suite slots", sync: async (ctx) => syncSuiteSlotWaits(ctx) },
   { name: "stalls", sync: syncStalls },
 ];
 

@@ -1,0 +1,147 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: clearBeforeOrder -- starts only `node`, `sh` and `sleep` on slot directories this file makes; nothing here prompts or clears a session
+/**
+ * A SIGNALLED SLOT RUN ENDS ITS WHOLE TREE, FREES ITS SLOT AND NEVER STARTS AGAIN (HEY-244). `check:changed`'s outer process is `runUnderSlot`'s wrapper, and on 2026-12-21 a SIGTERM to it left
+ * every process its command had started running under `systemd --user`, outside the slot limit. Each case uses a private slot directory, never the host's.
+ */
+import assert from "node:assert/strict";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, describe, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { RUNS_LOG } from "../suite-slot-record.ts";
+import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots.ts";
+
+const SLOTS = fileURLToPath(new URL("../suite-slots.ts", import.meta.url));
+const LIMIT_MS = 10_000;
+/** A loop that ends by itself after about a minute, so that a case that fails leaves nothing for long. */
+const LOOP = "n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done";
+
+const scratch = tmpDirForFile("suite-signal-");
+const started: ChildProcess[] = [];
+const pids: number[] = [];
+after(() => {
+  for (const child of started) child.kill("SIGKILL");
+  for (const pid of pids) killIfThere(pid);
+});
+
+/** Send `SIGKILL` to `pid`, which the cases want gone already. */
+function killIfThere(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    return;
+  }
+}
+/** A process that holds the lock of `file` itself (`exec` keeps the descriptor), so that killing it frees the slot. */
+const holdLock = (file: string): ChildProcess => spawn("sh", ["-c", 'exec 9>>"$0"; flock --nonblock 9 && exec sleep 60', file], { stdio: "ignore" });
+let counter = 0;
+
+const fresh = (name: string): string => {
+  counter += 1;
+  const dir = join(scratch, `${name}-${counter}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+const env = (dir: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: dir });
+const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
+const until = async (what: string, holds: () => boolean): Promise<void> => {
+  const stop = Date.now() + LIMIT_MS;
+  while (!holds()) {
+    assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
+    await pause(10);
+  }
+};
+const procText = (pid: number, file: string): string => {
+  try {
+    return readFileSync(`/proc/${pid}/${file}`, "utf8");
+  } catch {
+    return "";
+  }
+};
+/** The pid of the process that stands behind the timer of the command `pid`, or undefined when there is none. */
+const watcherOf = (pid: number): number | undefined => {
+  const found = readdirSync("/proc").find((name) => {
+    const argv = procText(Number(name), "cmdline").split("\0");
+    return argv[3] === "suite-slot-watch" && argv[4] === String(pid);
+  });
+  return found === undefined ? undefined : Number(found);
+};
+const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
+const isFree = (dir: string, slot = 0): boolean => spawnSync("flock", ["--nonblock", join(dir, `slot-${slot}.lock`), "true"]).status === 0;
+const runsLog = (dir: string): string[] => (existsSync(join(dir, RUNS_LOG)) ? readFileSync(join(dir, RUNS_LOG), "utf8").trim().split("\n") : []);
+
+/**
+ * A wrapper process in the slot directory `dir`, `runUnderSlot` of `command` with `args`, that reports how it ended in a file as `<status>`. A FILE, and `exit` and not `close`: a pipe is held open by every process the command left
+ * behind, so a case would then wait for exactly what it checks to be gone.
+ */
+function wrapper(dir: string, command: string, args: string[]) {
+  const script = join(dir, "wrapper.mjs");
+  writeFileSync(script, `
+import { runUnderSlot } from ${JSON.stringify(pathToFileURL(SLOTS).href)};
+const [dir, command, ...args] = process.argv.slice(2);
+const status = await runUnderSlot({ command, args, dir, pollMs: 20, label: "signalled" });
+process.stdout.write(String(status));
+process.exitCode = status;
+`);
+  const out = join(dir, "status");
+  const run = spawn(process.execPath, [script, dir, command, ...args], { env: env(dir), stdio: ["ignore", openSync(out, "w"), "ignore"] });
+  started.push(run);
+  const exited = new Promise<[number | null, NodeJS.Signals | null]>((done) => run.on("exit", (code, signal) => done([code, signal])));
+  const timedOut = new Promise<never>((_, reject) => { setTimeout(() => reject(new Error("the wrapper did not exit: a timer of the run is still pending")), LIMIT_MS).unref(); });
+  const ended = Promise.race([exited, timedOut]);
+  return { run, ended, said: () => readFileSync(out, "utf8") };
+}
+
+/** A command with a child, a grandchild and a child that ignores `SIGTERM`, whose pids it leaves in `file`, one a line. */
+const TREE = `sh -c '${LOOP}' & child=$!
+sh -c 'sleep 60 & echo $! >> "$0"; ${LOOP}' "$0" & mid=$!
+sh -c 'trap "" TERM; echo $$ >> "$0"; ${LOOP}' "$0" &
+echo $child >> "$0"; echo $mid >> "$0"
+${LOOP}`;
+
+describe("a slot run that is sent SIGTERM", () => {
+  test("ends the command, everything it started and the child that ignores SIGTERM, frees the slot, and never reports 0", async () => {
+    const dir = fresh("tree");
+    const file = join(dir, "pids");
+    const run = wrapper(dir, "sh", ["-c", TREE, file]);
+    await until("the whole tree to start", () => existsSync(file) && readFileSync(file, "utf8").trim().split("\n").length >= 4);
+    const tree = readFileSync(file, "utf8").trim().split("\n").map(Number);
+    pids.push(...tree);
+    assert.equal(isFree(dir), false, "CONTROL: the slot is held while the tree runs");
+    const command = Number(readFileSync(join(dir, "slot-0.lock"), "utf8").split("\t")[0]);
+    await until("the watcher behind the command's timer", () => watcherOf(command) !== undefined);
+    assert.ok(tree.every((pid) => !gone(pid)), "CONTROL: every process of the tree runs");
+    run.run.kill("SIGTERM");
+    const [code] = await run.ended;
+    assert.notEqual(code, 0);
+    assert.equal(run.said(), "143");
+    await until("the whole tree to be gone", () => tree.every(gone));
+    assert.equal(isFree(dir), true);
+    assert.equal(runsLog(dir).length, 1, "the command was started once");
+    await until("the watcher behind the command's timer to be gone", () => watcherOf(command) === undefined);
+    assert.equal(existsSync(join(dir, "overruns.log")), false, "a stopped run is not an overrun");
+  });
+
+  test("while it waits for a slot, ends the wait and starts no command", async () => {
+    const dir = fresh("waiting");
+    const holders = [0, 1].map((slot) => {
+      const holder = holdLock(join(dir, `slot-${slot}.lock`));
+      started.push(holder);
+      return holder;
+    });
+    await until("both slots to be held", () => !isFree(dir, 0) && !isFree(dir, 1));
+    const marks = join(dir, "marks");
+    const run = wrapper(dir, "sh", ["-c", 'echo ran >> "$0"', marks]);
+    await pause(300);
+    run.run.kill("SIGTERM");
+    const [code] = await run.ended;
+    assert.notEqual(code, 0);
+    assert.equal(existsSync(marks), false, "no command started");
+    assert.deepEqual(runsLog(dir), []);
+    for (const holder of holders) holder.kill("SIGKILL");
+  });
+});

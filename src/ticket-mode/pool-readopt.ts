@@ -24,6 +24,7 @@ import { joined, markWriterRunning, writerEnded } from "./queue.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
 import { capPane, raisePanes } from "./run-scope/cap-pane.ts";
 import { runUnitName } from "./run-scope/scope.ts";
+import { endLeftScopes } from "./run-scope/end-left-scopes.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
 const RESTARTED = "the pool restarted while it was running";
@@ -71,7 +72,7 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
 
 /**
  * The runs' scopes and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
- * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score.
+ * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score, and the scopes a finished run left are ended (`end-left-scopes.ts`, HEY-244).
  */
 export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
   if (ctx.deps.runScopes === undefined) return;
@@ -79,6 +80,7 @@ export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
   if (listed === null) return;
   await capListed(ctx, panesIn(listed));
   await raisePanes(ctx);
+  await endLeftScopes(ctx);
 }
 
 /** A run herdr lists with a pane, caught `starting`: running in the workspace herdr lists, and then what its start was cut short of is done (the tracker move and claim). */

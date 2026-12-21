@@ -16106,19 +16106,19 @@
   },
   "src/suite-slots.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 36
+      "count": 35
     },
     "clean-code-book/error-handling-is-one-thing": {
-      "count": 5
+      "count": 2
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 17
+      "count": 16
     },
     "clean-code-book/max-block-statements": {
       "count": 2
     },
     "jsdoc/no-types": {
-      "count": 18
+      "count": 14
     },
     "max-lines-per-function": {
       "count": 4

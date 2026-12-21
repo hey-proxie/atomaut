@@ -36,7 +36,12 @@ export type ScopeSeams = Readonly<{
   list: (path: string) => readonly string[];
   write: (path: string, text: string) => void;
   wait: (ms: number) => Promise<void>;
+  /** The run scopes in the runs' slice now, each with how many processes it holds; rejects with what it said. A host that has no such read ends no left scope (HEY-244). */
+  scopes?: () => Promise<readonly SliceScope[]>;
 }>;
+
+/** One scope of the runs' slice: its unit name, and how many processes it holds. */
+export type SliceScope = Readonly<{ name: string; processes: number }>;
 
 /** The run to put in a scope: its unit, when that is done (which makes the scope's name its own) and its pane's shell. */
 export type RunShell = Readonly<{ unit: string; at: number; shellPid: number }>;
@@ -191,7 +196,10 @@ function raiseScore(seams: ScopeSeams, pid: number): void {
 }
 
 /** The cgroup `seams` reads `pid` in, or null. */
-const cgroupOf = (seams: ScopeSeams, pid: number): string | null => orElse(() => /^0::(.*)$/m.exec(seams.read(`/proc/${pid}/cgroup`))?.[1] ?? null, null);
+export const cgroupOf = (seams: ScopeSeams, pid: number): string | null => orElse(() => /^0::(.*)$/m.exec(seams.read(`/proc/${pid}/cgroup`))?.[1] ?? null, null);
+
+/** Stop `scope` through the manager that `seams` call, as stopping a unit does: SIGTERM to what it holds, and SIGKILL after the scope's own timeout. THROWS when the manager refuses. */
+export const stopScope = (seams: ScopeSeams, scope: string): Promise<void> => seams.busctl([...MANAGER, "StopUnit", "ss", scope, "replace"]);
 
 /** Whether `cgroup` is a run's scope already. PURE. */
 const isRunScope = (cgroup: string): boolean => /\/agent-org-run-[^/]*\.scope$/.test(cgroup);
