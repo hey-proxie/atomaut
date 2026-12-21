@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { a11ign, answerOf, standOf as pluginsOf, type PluginsStand } from "../../test/plugins/plugins-stand.ts";
+import type { MessagingState } from "../../../src/plugins/view.ts";
 import { card, head, pageOn, posts } from "./plugins-harness.tsx";
 
 const WITH_SLACK = { tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", enabled: true }, publish: { provider: "slack", enabled: true } } } };
@@ -130,11 +131,98 @@ describe("switching a concern's plugin", () => {
     expect(actions(fetchWith)).toEqual([]);
   });
 
+  it("shows no input for a plugin that asks for no file, and Switch posts no settings", async () => {
+    const { dialog } = await switching();
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+  });
+
   it("Switch posts the install confirmed, and the card says the switch needs a restart", async () => {
     const { dialog, fetchWith } = await switching();
     fireEvent.click(within(dialog).getByRole("button", { name: "Switch" }));
     await waitFor(() => expect(actions(fetchWith)).toEqual([{ action: "install", name: "local", base: "base-1", confirmed: true }]));
     await waitFor(() => expect(within(card("Exposure")).getByText(/Switching runs/).textContent).toBe("Switching runs atomaut plugin enable local and needs a restart."));
+  });
+});
+
+describe("installing telegram, which asks for its two files first (HEY-239)", () => {
+  const VOICE = { provider: "voice", enabled: true, settings: {} } as const;
+  const TOKEN = "~/.config/agent-org/telegram-token";
+  const CHAIRMAN = "~/.config/agent-org/telegram-chairman.json";
+  const messagingStand = (messaging: MessagingState, fields: Partial<PluginsStand> = {}): PluginsStand => pluginsOf({ answer: () => answerOf({ messaging }), ...fields });
+  const NONE = { provider: null, why: "project.json has no messaging key, so messaging is off" } as const;
+  const pickTelegram = () => { if (head("Messaging").getAttribute("aria-expanded") !== "true") opened("Messaging"); fireEvent.click(within(card("Messaging")).getByRole("radio", { name: /^telegram/ })); };
+  const inputOf = (dialog: HTMLElement, setting: string) => within(dialog).getByLabelText(new RegExp(`^${setting}`)) as HTMLInputElement;
+
+  it("is drawn on, with voice active, and picking it opens the dialog with both files filled in and their explanations, and sends nothing", async () => {
+    const { fetchWith } = await pageOn({ plugins: messagingStand(VOICE) });
+    const choice = () => within(card("Messaging")).getByRole("radio", { name: /^telegram/ }) as HTMLInputElement;
+    opened("Messaging");
+    expect(choice().disabled).toBe(false);
+    opened("Messaging");
+    pickTelegram();
+    const dialog = await screen.findByRole("dialog", { name: "Switch the messaging to another plugin?" });
+    expect(dialog.textContent).toContain("Install telegram? It replaces voice as the messaging:");
+    expect([inputOf(dialog, "tokenFile").value, inputOf(dialog, "chairmanFile").value]).toEqual([TOKEN, CHAIRMAN]);
+    expect(dialog.textContent).toContain("The file holding the bot's token, read by reference and never shown.");
+    expect(dialog.textContent).toContain("The file `messaging:pair` writes with the chairman's Telegram ids.");
+    expect(actions(fetchWith)).toEqual([]);
+  });
+
+  it("Switch posts one confirmed install with both paths as edited, trimmed, against the project file's base, and the card says telegram is installed", async () => {
+    const { fetchWith } = await pageOn({ plugins: messagingStand(VOICE) });
+    pickTelegram();
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(inputOf(dialog, "tokenFile"), { target: { value: "  ~/.config/agent-org/bot.token  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Switch" }));
+    await waitFor(() => expect(actions(fetchWith)).toEqual([{ action: "install", name: "telegram", base: "base-p1", confirmed: true, settings: { tokenFile: "~/.config/agent-org/bot.token", chairmanFile: CHAIRMAN } }]));
+    await waitFor(() => expect(within(card("Messaging")).getByText("telegram is installed and needs a restart.")).toBeTruthy());
+    expect(within(card("Messaging")).queryByText(/Switching runs/)).toBeNull();
+  });
+
+  it("is off while an input is blank, and on again once it is filled", async () => {
+    const { fetchWith } = await pageOn({ plugins: messagingStand(VOICE) });
+    pickTelegram();
+    const dialog = await screen.findByRole("dialog");
+    const go = within(dialog).getByRole("button", { name: "Switch" }) as HTMLButtonElement;
+    fireEvent.change(inputOf(dialog, "chairmanFile"), { target: { value: "   " } });
+    expect(go.disabled).toBe(true);
+    fireEvent.click(go);
+    expect(actions(fetchWith)).toEqual([]);
+    fireEvent.change(inputOf(dialog, "chairmanFile"), { target: { value: CHAIRMAN } });
+    expect(go.disabled).toBe(false);
+  });
+
+  it("Cancel and Escape post nothing, and picking again starts from the suggestions", async () => {
+    const { fetchWith } = await pageOn({ plugins: messagingStand(VOICE) });
+    pickTelegram();
+    fireEvent.change(inputOf(await screen.findByRole("dialog"), "tokenFile"), { target: { value: "~/.config/agent-org/other" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    pickTelegram();
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    pickTelegram();
+    expect(inputOf(await screen.findByRole("dialog"), "tokenFile").value).toBe(TOKEN);
+    expect(actions(fetchWith)).toEqual([]);
+  });
+
+  it("with no messaging plugin asks as an Install, not a switch, and posts the same request", async () => {
+    const { fetchWith } = await pageOn({ plugins: messagingStand(NONE) });
+    pickTelegram();
+    const dialog = await screen.findByRole("dialog", { name: "Install telegram?" });
+    expect(dialog.textContent).toContain("Install telegram? It becomes the messaging.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
+    await waitFor(() => expect(actions(fetchWith)).toEqual([{ action: "install", name: "telegram", base: "base-p1", confirmed: true, settings: { tokenFile: TOKEN, chairmanFile: CHAIRMAN } }]));
+  });
+
+  it("says a refusal as nothing changed, in the backend's sentence, and closes the dialog", async () => {
+    const sentence = "messaging.tokenFile: ~/x is not a file under ~/.config/agent-org/";
+    await pageOn({ plugins: messagingStand(VOICE, { action: () => ({ status: 400, error: sentence }) }) });
+    pickTelegram();
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Switch" }));
+    const banner = await screen.findByText("Nothing was changed.");
+    expect(banner.parentElement!.textContent).toContain(sentence);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

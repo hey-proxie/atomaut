@@ -61,7 +61,7 @@ export const failing = (name: string, detail: string, fix: string): PluginCheck 
 export type SecretBody = Readonly<{ name: string; setting: string; value: string; base: string }>;
 
 /** What a request to act on a plugin carries. */
-export type ActionBody = Readonly<{ action: "install" | "enable" | "disable" | "uninstall"; name: string; base: string; confirmed?: boolean }>;
+export type ActionBody = Readonly<{ action: "install" | "enable" | "disable" | "uninstall"; name: string; base: string; confirmed?: boolean; settings?: Readonly<Record<string, string>> }>;
 
 export type PluginsStand = {
   /** The answer `GET /api/plugins` gives, read each time so a check can change what the next read says. */
@@ -153,19 +153,20 @@ export function answerPlugins(state: PluginsStand, path: string, request: Readon
   return null;
 }
 
-/** The answer the instance gives to an action: what `runAction` decides, without writing a file. A stale `base` is the conflict, an unconfirmed uninstall or replacing install is refused, and so is a control the plan refuses. */
+/** The answer the instance gives to an action: what `runAction` decides, without writing a file. A stale `base` is the conflict, an unconfirmed uninstall or replacing install is refused, and so is a control the plan refuses. The base is the one of the file the concern is configured in: the host file's is the stand's, the project file's is the answer's. */
 export function answerAction(state: PluginsStand, body: ActionBody): PluginActionDone | Failure {
   const own = state.action?.(body);
   if (own !== undefined) return own;
   const refusal = (error: string): Failure => ({ status: 400, error });
   const answer = state.answer();
-  const plugin = answer.concerns.flatMap((concern) => concern.plugins).find(({ name }) => name === body.name);
-  if (plugin === undefined) return refusal(`no plugin is named ${body.name}: \`atomaut plugin list\` shows the plugins`);
+  const concern = answer.concerns.find((entry) => entry.plugins.some(({ name }) => name === body.name));
+  const plugin = concern?.plugins.find(({ name }) => name === body.name);
+  if (concern === undefined || plugin === undefined) return refusal(`no plugin is named ${body.name}: \`atomaut plugin list\` shows the plugins`);
   const refused = plugin.controls.refused[body.action as keyof typeof plugin.controls.refused];
   if (refused !== undefined) return refusal(refused);
   const asks = body.action === "uninstall" || (body.action === "install" && plugin.controls.confirm.install !== undefined);
   if (asks && body.confirmed !== true) return refusal(`${body.action} ${body.name} needs the person's confirmation first: ask again with it`);
-  if (body.base !== state.base) return refusal(CONFLICT_SENTENCE);
+  if (body.base !== read(state).bases[concern.file]) return refusal(CONFLICT_SENTENCE);
   return { said: `${PAST[body.action]} ${body.name}`, changed: true, inForce: [IN_FORCE], backup: "/home/agents/.agent-org/host.json.bak" };
 }
 

@@ -58,9 +58,11 @@ describe("a secret typed on the page", () => {
     expect(within(tracker).getAllByText("Set key.path:").length).toBe(1);
   });
 
-  it("offers no Install for a plugin with a secret set only on the host", async () => {
+  it("offers no Install for a plugin with a secret set only on the host, which the install does not ask for", async () => {
     await pageOn();
-    fireEvent.click(head("Messaging"));
-    expect(within(card("Messaging")).queryByRole("button", { name: "Install telegram" })).toBeNull();
+    if (head("Tracker").getAttribute("aria-expanded") !== "true") fireEvent.click(head("Tracker"));
+    const choice = within(card("Tracker")).getByRole("radio", { name: /^github-issues/ }) as HTMLInputElement;
+    expect(choice.disabled).toBe(true);
+    expect(within(card("Tracker")).getByText("Install with atomaut plugin install github-issues.")).toBeTruthy();
   });
 });
