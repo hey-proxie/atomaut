@@ -339,13 +339,17 @@ export function readWithRetry<T>(read: () => T, pause: (ms: number) => void = sl
     try {
       return read();
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      if (!TRANSIENT_5XX.test(message)) throw cause;
-      if (attempt >= MERGED_READ_ATTEMPTS) throw new Error(`all ${attempt} attempts failed, the last with: ${message}`);
-      console.log(`SWEEP: the merged-PR read answered a transient 5xx on attempt ${attempt} of ${MERGED_READ_ATTEMPTS} -- reading again.`);
-      pause(attempt * 1000);
+      noteFailedAttempt({ cause, attempt, pause });
     }
   }
+}
+
+function noteFailedAttempt({ cause, attempt, pause }: { cause: unknown; attempt: number; pause: (ms: number) => void }): void {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  if (!TRANSIENT_5XX.test(message)) throw cause;
+  if (attempt >= MERGED_READ_ATTEMPTS) throw new Error(`all ${attempt} attempts failed, the last with: ${message}`);
+  console.log(`SWEEP: the merged-PR read answered a transient 5xx on attempt ${attempt} of ${MERGED_READ_ATTEMPTS} -- reading again.`);
+  pause(attempt * 1000);
 }
 
 /**

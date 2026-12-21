@@ -141,15 +141,21 @@ function readClosedRowRepeats(run: RowsRun, repo: string, { root = HOME_SETTINGS
     const byNumber = new Map(recent.map((row) => [row.number, row]));
     const inWindow = recent.filter((row) => row.closedAt !== null && now - row.closedAt <= CLASS_REPEAT_WINDOW_MS);
     const known = new Set(index.map((c) => c.id));
-    for (const id of new Set(inWindow.flatMap((row) => row.classes).filter((c) => known.has(c)))) {
-      const all = listClosed(run, repo, id);
-      if (all === null) return { unreadable: `the closed rows labelled ${CLASS_LABEL_PREFIX}${id} could not be read as a listing` };
-      for (const row of all) byNumber.set(row.number, row);
-    }
+    const refused = noteLabelRows({ run, repo, byNumber, ids: new Set(inWindow.flatMap((row) => row.classes).filter((c) => known.has(c))) });
+    if (refused !== null) return refused;
     return { index, rows: [...byNumber.values()] };
   } catch (err) {
     return { unreadable: `the closed rows of ${repo} could not be read (${firstLine(err)})` };
   }
+}
+
+function noteLabelRows({ run, repo, byNumber, ids }: { run: RowsRun; repo: string; byNumber: Map<number, ClassRow>; ids: Set<string> }): { unreadable: string } | null {
+  for (const id of ids) {
+    const all = listClosed(run, repo, id);
+    if (all === null) return { unreadable: `the closed rows labelled ${CLASS_LABEL_PREFIX}${id} could not be read as a listing` };
+    for (const row of all) byNumber.set(row.number, row);
+  }
+  return null;
 }
 
 /**

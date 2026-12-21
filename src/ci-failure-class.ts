@@ -376,14 +376,20 @@ const parseRef = (ref: string): { repo: string; number: number } | null => {
 
 const mergedFixAt = (row: IncidentRow, run: Run): number | null => {
   for (const pr of row.closedBy) {
-    try {
-      const mergedAt = rows().pullMergedAtOf({ repo: String(pr.repo), number: pr.number, run });
-      if (mergedAt !== null) return Date.parse(mergedAt);
-    } catch {
-      continue;
-    }
+    const mergedAt = mergedAtOfClosedPr({ pr, run });
+    if (mergedAt !== null) return mergedAt;
   }
   return null;
+};
+
+const mergedAtOfClosedPr = ({ pr, run }: { pr: { number: number; repo?: string }; run: Run }): number | null => {
+  try {
+    const mergedAt = rows().pullMergedAtOf({ repo: String(pr.repo), number: pr.number, run });
+    if (mergedAt !== null) return Date.parse(mergedAt);
+    return null;
+  } catch {
+    return null;
+  }
 };
 
 const refusedOf = (incidents: readonly IncidentRow[]): string[] => incidents.flatMap((row) => listOf(String(row.body), FAILED_LINE));
@@ -410,17 +416,19 @@ export function sharedFailureTick<Order extends OrderLike>(
     const out = holdSharedFailures(pending, { prs: deps.prs, run: deps.run, refused: [...refused, ...refusedOf([...incidents.open, ...incidents.closed])], standing });
     if (out.held.length > 0) log(`ci-shared-failure: holding ${out.held.length} red order(s) of a shared failure:${out.held.map((h) => ` ${h.subject}`).join("")}\n`);
     if (out.released.length > 0) log(`ci-shared-failure: released ${out.released.length} red order(s), their hold is over:${out.released.map((r) => ` ${r.subject} (${r.why})`).join("")}\n`);
-    for (const key of new Set(out.held.map((h) => h.key))) { // #1557: one line per held incident that nobody has claimed past the bound; the holds themselves wait for it to close
-      const row = incidents.open.find((r) => r.body.includes(markerOf(key)));
-      const isOldUnclaimedRow = row !== undefined && !(row.labels ?? []).includes(CLAIM_LABEL) && nowMs - Date.parse(String(row.createdAt)) >= HOLD_MAX_MS;
-      if (isOldUnclaimedRow) {
-        log(`ci-shared-failure: incident #${row.number} has been open ${HOLD_MAX_MS / 60_000} minutes with no claim; its held pull requests wait for it to close, and no worker is woken\n`);
-      }
-    }
+    for (const key of new Set(out.held.map((h) => h.key))) noteUnclaimedHeldRow({ key, open: incidents.open, nowMs, log }); // #1557: one line per held incident that nobody has claimed past the bound; the holds themselves wait for it to close
     return { orders: out.orders, held: out.held, released: out.released, refreshed };
   } catch (error) {
     log(`ci-shared-failure: could not run (${String((error as Error).message).split("\n")[0]}); the orders go out as they were\n`);
     return { orders: [...orders], held: [], released: [], refreshed: [] };
+  }
+}
+
+function noteUnclaimedHeldRow({ key, open, nowMs, log }: { key: string; open: IncidentRow[]; nowMs: number; log: (line: string) => void }): void {
+  const row = open.find((r) => r.body.includes(markerOf(key)));
+  const isOldUnclaimedRow = row !== undefined && !(row.labels ?? []).includes(CLAIM_LABEL) && nowMs - Date.parse(String(row.createdAt)) >= HOLD_MAX_MS;
+  if (isOldUnclaimedRow) {
+    log(`ci-shared-failure: incident #${row.number} has been open ${HOLD_MAX_MS / 60_000} minutes with no claim; its held pull requests wait for it to close, and no worker is woken\n`);
   }
 }
 
@@ -439,12 +447,12 @@ export function refreshFixed({ run, log, nowMs = Date.now(), open = [] }: {
     const noted = listOf(row.body, PRS_LINE);
     const late = nowMs - mergedAt >= REFRESH_GRACE_MS ? lateVictims(row, { open, mergedAt, run }).filter((ref) => !noted.includes(ref)) : [];
     const failed: string[] = [];
-    for (const ref of [...noted, ...late]) {
+    [...noted, ...late].forEach((ref) => {
       const parsed = parseRef(ref);
-      if (parsed === null) continue;
-      if (!stillOpenAndBehind(parsed.repo, parsed.number, run)) continue;
+      if (parsed === null) return;
+      if (!stillOpenAndBehind(parsed.repo, parsed.number, run)) return;
       (updateBranch(parsed.repo, parsed.number, run) ? refreshed : failed).push(ref);
-    }
+    });
     refused.push(...failed);
     stamp(row, { late, failed, run, log, nowMs });
   }
@@ -624,13 +632,13 @@ export function sharedFailureGroups(
   const keyed = new Map<string, { signature: FailureSignature; prs: Set<string> }>();
   const unshared = new Set<string>();
   for (const pr of prs) {
-    for (const check of causes(pr)) {
+    causes(pr).forEach((check) => {
       const signature = reads < MAX_SIGNATURE_READS ? (reads++, read(check)) : null;
-      if (signature === null) { unshared.add(pr.ref); continue; }
+      if (signature === null) { unshared.add(pr.ref); return; }
       const group = keyed.get(signatureKey(signature)) ?? { signature, prs: new Set<string>() };
       group.prs.add(pr.ref);
       keyed.set(signatureKey(signature), group);
-    }
+    });
   }
   const byRef = new Map(prs.map((pr) => [pr.ref, pr]));
   const outsideDiff = (signature: FailureSignature, refs: Set<string>): string[] => [...refs].filter((ref) => {
