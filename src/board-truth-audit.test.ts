@@ -640,10 +640,10 @@ const twoTrackers = (rowsOf: Record<string, any[]>, refuse = ([] as string[])) =
 function trackersHolding(rowsOf: Record<string, any[]>, refuse: string[] = []): Tracker {
   const seeded = tracker("a/home");
   for (const [repo, rows] of Object.entries(rowsOf)) {
-    for (const listed of rows) {
+    rows.forEach((listed) => {
       const made = fakeRow(seeded.world, listed.number, { title: listed.title, body: listed.body, labels: listed.labels, state: listed.state, createdAt: "2026-10-01T00:00:00Z" });
       if (repo === "a/home") seeded.world.rows.set(listed.number, made); else seeded.world.foreignRows.set(`${repo}#${listed.number}`, made);
-    }
+    });
   }
   for (const repo of refuse) seeded.world.reports.board.refusals.set(repo, new Error(`HTTP 502 from ${repo}`));
   return seeded;
