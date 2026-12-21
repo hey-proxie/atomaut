@@ -232,10 +232,10 @@ test("#2113: every date-only value reports exactly what the lexical rule reporte
   for (const date of dates) {
     for (const today of todays) {
       const lexical = date > today ? { kind: "date", date } : null;
-      for (const clock of clocks) {
+      clocks.forEach((clock) => {
         assert.deepEqual(waitingOn({ body: `Not-before: ${date}` }, today, Date.parse(clock)), lexical,
           `${date} against ${today} must answer as it did before #2113, whatever the clock reads`);
-      }
+      });
     }
   }
 });

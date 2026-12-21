@@ -84,10 +84,10 @@ function holdWorld(seeded: World): void {
     for (const [row, lines] of Object.entries(byRow)) {
       const events = fake.gate.events.get(Number(row));
       const kept = events instanceof Error || events === undefined ? [] : events;
-      for (const actor of lines.split("\n").filter((line) => line !== "")) {
+      lines.split("\n").filter((line) => line !== "").forEach((actor) => {
         minute += 1;
         kept.push({ event: "labeled", label, actor: actor === "null" ? null : actor, at: new Date(T0 - 60 * 60_000 + minute * 60_000).toISOString() });
-      }
+      });
       fake.gate.events.set(Number(row), kept);
     }
   }
