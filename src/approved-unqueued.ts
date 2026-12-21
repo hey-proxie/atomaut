@@ -170,25 +170,31 @@ export function readReading({ prs, repos, now, run }: { prs: OpenPr[]; repos: st
   const listed: Unqueued[] = [];
   const unread: Unread[] = [];
   for (const pr of prs.filter((candidate) => repos.includes(candidate.repo) && candidate.reviewDecision === "APPROVED")) {
-    try {
-      const reviews = Array.isArray(pr.reviews) ? pr.reviews : reviewsOf({ repo: pr.repo, number: pr.number, run });
-      const approvedAt = approvedSince(reviews);
-      if (approvedAt === null) { unread.push({ repo: pr.repo, number: pr.number, why: "no approving review in what was read" }); continue; }
-      if (!(now - approvedAt > UNQUEUED_MINUTES * MINUTE_MS)) continue;
-      let armed = false;
-      if (pr.isDraft !== true) {
-        const node = JSON.parse(run(armedQueryArgs({ number: pr.number, repo: pr.repo })));
-        if (node === null || typeof node !== "object") throw new Error("the arming read returned no pull request");
-        armed = armedFromApi(node);
-      }
-      const row = listingOf({ pr, approvedAt, armed, now });
-      if (row !== null) listed.push(row);
-    } catch (error) {
-      unread.push({ repo: pr.repo, number: pr.number, why: String((error as Error)?.message ?? error).split("\n")[0].slice(0, 120) });
-    }
+    readOnePr({ pr, now, run, listed, unread });
   }
   listed.sort((a, b) => b.waitingMinutes - a.waitingMinutes);
   return { day: utcDay(now), listed, unread, p90: repos.map((repo) => readRepositoryP90(repo, run)) };
+}
+
+type ReadOnePr = Readonly<{ pr: OpenPr; now: number; run: Run; listed: Unqueued[]; unread: Unread[]; }>;
+
+function readOnePr({ pr, now, run, listed, unread }: ReadOnePr): void {
+  try {
+    const reviews = Array.isArray(pr.reviews) ? pr.reviews : reviewsOf({ repo: pr.repo, number: pr.number, run });
+    const approvedAt = approvedSince(reviews);
+    if (approvedAt === null) { unread.push({ repo: pr.repo, number: pr.number, why: "no approving review in what was read" }); return; }
+    if (!(now - approvedAt > UNQUEUED_MINUTES * MINUTE_MS)) return;
+    const armed = pr.isDraft !== true ? armedRead({ pr, run }) : false;
+    const row = listingOf({ pr, approvedAt, armed, now }); if (row !== null) listed.push(row);
+  } catch (error) {
+    unread.push({ repo: pr.repo, number: pr.number, why: String((error as Error)?.message ?? error).split("\n")[0].slice(0, 120) });
+  }
+}
+
+function armedRead({ pr, run }: { pr: OpenPr; run: Run }): boolean {
+  const node = JSON.parse(run(armedQueryArgs({ number: pr.number, repo: pr.repo })));
+  if (node === null || typeof node !== "object") throw new Error("the arming read returned no pull request");
+  return armedFromApi(node);
 }
 
 /**
