@@ -159,7 +159,7 @@ function expandedFiles(entries: string[], treeFiles: BlastReads["treeFiles"]): {
     }
     const tree = treeFiles(key);
     if (tree === null) complete = false;
-    else for (const file of tree.filter((f) => regionCovers(path, f))) files.add(entryKey(key, file));
+    else tree.filter((f) => regionCovers(path, f)).forEach((file) => files.add(entryKey(key, file)));
   }
   return { files, complete };
 }

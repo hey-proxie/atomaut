@@ -271,10 +271,12 @@ function smokeScratchPane(herdr: (args: string[]) => string, kind: SmokeKind, st
   } catch (cause) {
     return { opened: false, why: causeOf(cause) };
   } finally {
-    if (workspace !== undefined) {
-      try { herdr(["--session", "org", "workspace", "close", workspace]); } catch { /* reported by the next run's `unknown` seat; nothing to add here */ }
-    }
+    if (workspace !== undefined) closeSmokeWorkspace({ herdr, workspace });
   }
+}
+
+function closeSmokeWorkspace({ herdr, workspace }: { herdr: (args: string[]) => string; workspace: string }): void {
+  try { herdr(["--session", "org", "workspace", "close", workspace]); } catch { /* reported by the next run's `unknown` seat; nothing to add here */ }
 }
 
 /** The three installed versions, read from the three programs. Throws, naming the tool, when one cannot be read. */
@@ -317,14 +319,20 @@ function flip(link: string, to: string): void {
 function codexCaller(home: string, runProgram: typeof run): (args: string[], timeout?: number) => string {
   return (args: string[], timeout?: number) => {
     for (const candidate of ["codex", join(home, ".local", "bin", "codex")]) {
-      try {
-        return runProgram(candidate, args, timeout);
-      } catch (cause) {
-        if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
-      }
+      const out = runCodexOnce({ candidate, args, timeout, runProgram });
+      if (out !== null) return out;
     }
     throw new Error("no `codex` on PATH or in ~/.local/bin");
   };
+}
+
+function runCodexOnce({ candidate, args, timeout, runProgram }: { candidate: string; args: string[]; timeout?: number; runProgram: typeof run; }): string | null {
+  try {
+    return runProgram(candidate, args, timeout);
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
+    return null;
+  }
 }
 
 /** The daemon's settings file as an object, `{}` when it is missing. Throws when the file is not a JSON object. */
@@ -487,14 +495,19 @@ function moveAndReadBack(deps: Deps, plan: Plan): { moveError: string | null, to
   }
   if (moveError === null) {
     try {
-      const now = deps.installed();
-      const wrong = toMove.filter((t) => now[t] !== target[t]);
-      if (wrong.length > 0) moveError = `${wrong.map((t) => `${t} reads ${now[t]}, not ${target[t]}`).join("; ")} after the installer said it was done`;
+      moveError = moveErrorAfterInstall({ deps, toMove, target });
     } catch (cause) {
       moveError = `the versions could not be read back (${describe(cause)})`;
     }
   }
   return { moveError, touched };
+}
+
+function moveErrorAfterInstall({ deps, toMove, target }: { deps: Deps; toMove: Plan["toMove"]; target: Plan["target"]; }): string | null {
+  const now = deps.installed();
+  const wrong = toMove.filter((t) => now[t] !== target[t]);
+  if (wrong.length > 0) return `${wrong.map((t) => `${t} reads ${now[t]}, not ${target[t]}`).join("; ")} after the installer said it was done`;
+  return null;
 }
 
 /** Smoke-starts each kind in {@link SMOKES}, in order, and judges what each one saw. */
