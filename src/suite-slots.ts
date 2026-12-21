@@ -228,13 +228,11 @@ async function waitForSlot(tries: SlotTries): Promise<number> {
   for (;;) {
     const taken = await trySlotsInTurn(tries);
     if (taken !== null) return taken;
-    tries.wait.say();
-    await tries.sleep(tries.pollMs);
   }
 }
 
 /**
- * The slots tried in turn: the status of the run of the slot that was taken, or null when all are held.
+ * The slots tried in turn: the status of the run of the slot that was taken, or, when all are held, null after saying so and waiting one poll.
  * @param tries what the wait is made of
  */
 async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
@@ -242,6 +240,8 @@ async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
     const taken = await trySlotInTurn(tries, index);
     if (taken !== null) return taken;
   }
+  tries.wait.say();
+  await tries.sleep(tries.pollMs);
   return null;
 }
 

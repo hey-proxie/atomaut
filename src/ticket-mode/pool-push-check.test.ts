@@ -2,7 +2,7 @@
 // A11-346: a worker's hand-back on lost push access is checked by the board with a push before it reaches a person; on 2026-10-27 A11-229's worker claimed it from a 403 and `permissions.push=false`, and a push from its checkout worked 35 minutes later.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName } from "./pool.ts";
@@ -40,6 +40,8 @@ async function handedBack(push?: (n: number) => string | undefined, outcome: Rec
     writeFileSync(join(ticketFolder(made.settings, KEY), REPO, ".git"), "gitdir: elsewhere\n");
   }
   writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
+  // The fixture's clock is a stand-in older than any file written now, so the hand-back is dated before it: a pass after the run ended must not read it as a newer outcome and check the push again.
+  utimesSync(join(ticketDir(made.settings, KEY), "outcome.json"), 0, 0);
   made.status.set(herdrName(KEY), "idle");
   await pool.tick();
   await settled();

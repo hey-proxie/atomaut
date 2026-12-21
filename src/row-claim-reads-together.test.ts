@@ -235,8 +235,11 @@ test("THE IMPORT: the batch helper's module is already in the claim's closure, l
 test("THE WIRING: the claim reads its pre-write checks through the gate's seam and reads the labels outside it", () => {
   const source = readFileSync(resolve(here, "row-claim.ts"), "utf8");
   assert.match(source, /import \{[^}]*readWithFirstWaveTogether[^}]*\} from "\.\/work-gate\/reads\/read-memo-and-exit\.ts"/);
-  assert.match(source, /batch = run === defaultRun \? runBatch : undefined/);
+  assert.match(source, /batch = defaultBatchFor\(run\)/);
+  assert.match(source, /function defaultBatchFor\([^)]*\)[^{]*\{\s*return run === defaultRun \? runBatch : undefined;/);
   const writer = source.slice(source.indexOf("\nfunction writeRowLabels("), source.indexOf("\nfunction completeClaim("));
   assert.match(writer, /readWithFirstWaveTogether\(/);
-  assert.ok(writer.indexOf("fetchLabels(issueNumber, { repo })") < writer.indexOf("readWithFirstWaveTogether("), "the first label read is not part of the rehearsal");
+  const gate = source.slice(source.indexOf("\nfunction claimGate("), source.indexOf("\n/**", source.indexOf("\nfunction claimGate(")));
+  assert.match(gate, /fetchLabels\(issueNumber, \{ repo \}\)/, "the claim gate makes the first label read");
+  assert.ok(writer.indexOf("claimGate(") < writer.indexOf("readWithFirstWaveTogether("), "the first label read is not part of the rehearsal");
 });
