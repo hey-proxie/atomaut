@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlink
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { allSlotsHeld, holdSuiteSlot, runLow, slotReport } from "../suite-slot-hold.ts";
@@ -27,6 +28,12 @@ const RELEASE_LIMIT_MS = 3000;
  * still measuring.
  */
 const RESUME_AFTER_S = 60;
+/**
+ * Test-only: when set to a number of milliseconds, the `exit` case stays in its stopped section that long before it
+ * lets the stub exit. It gives an outside process (the acceptance of HEY-235) a window of seconds, not milliseconds,
+ * in which to kill this run while its holder is stopped. Unset, the case does not wait.
+ */
+const STOP_HOLD_ENV = "SUITE_SLOT_HOLD_TEST_STOP_MS";
 
 /**
  * Start a process that outlives this run, in a session of its own, and have it send `SIGCONT` to `pid` after
@@ -50,6 +57,7 @@ const whileStopped = async (holder: number, body: () => Promise<void>): Promise<
   const resumer = startResumer(holder);
   try {
     process.kill(holder, "SIGSTOP");
+    await sleep(Number(process.env[STOP_HOLD_ENV] ?? 0));
     await body();
   } finally {
     signalIfAlive(holder, "SIGCONT");
