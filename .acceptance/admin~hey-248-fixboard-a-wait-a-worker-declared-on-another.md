@@ -2,9 +2,9 @@ A queued run the board stopped for a wait its worker declared on another ticket 
 
 Acceptance:
 ```bash
-node --import ./src/test-host-setup.ts --test src/ticket-mode/pool-wait-released.test.ts src/ticket-mode/queue/queue-blocker-wait.test.ts src/ticket-mode/tracker-write-route.test.ts src/ticket-mode/worker-files.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/queue/queue-blocker-wait.test.ts src/ticket-mode/tracker-write-route.test.ts src/ticket-mode/pool-ticket-wait.test.ts
 ```
 
-Mutation: make `releaseOnDecision` in `src/ticket-mode/pool-ticket-text.ts` return at once, and the decision test of `pool-wait-released.test.ts` fails; drop the `noteListedStops` call in `recordBlockers`, and its tracker-unlink test fails.
+Mutation: make `releaseOnDecision` in `src/ticket-mode/pool-ticket-text.ts` return at once, and the decision test of `pool-ticket-wait.test.ts` fails; drop the `noteListedStops` call in `recordBlockers`, and its tracker-unlink test fails.
 
 Consumer-declaration: none -- no host file key or contract changes.
