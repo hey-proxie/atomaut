@@ -53,11 +53,14 @@ async function check(faults: Faults = {}, replaced: RestartCheckSeams = {}) {
   const bin = herdrOnPath(work);
   const made = machine(faults);
   const out = join(work, "out");
-  const seams = { exec: made.exec, readEnviron: made.readEnviron, wait: async () => {}, env: { PATH: bin, HERDR_SOCKET_PATH: "/host/herdr.sock", HERDR_SESSION: "tickets" }, ...replaced };
+  const seams = { exec: made.exec, readEnviron: made.readEnviron, wait: async () => {}, exposure: servingOn(9443, 9444), env: { PATH: bin, HERDR_SOCKET_PATH: "/host/herdr.sock", HERDR_SESSION: "tickets" }, ...replaced };
   const { result, left, temporary } = await inOwnTemporary(() => main([out], seams));
   const read = (file: string) => readFileSync(join(out, file), "utf8");
   return { ...made, result, out, temporary, left, read };
 }
+
+/** The seam for a host whose exposure serves the page on `ui` and the terminals on `terminal`. */
+const servingOn = (ui: number, terminal: number): NonNullable<RestartCheckSeams["exposure"]> => async () => ({ ports: () => ({ ui, terminal }) });
 
 /** A folder under `work` to put on PATH, holding a `herdr` for the command to find. */
 function herdrOnPath(work: string): string {
@@ -281,6 +284,35 @@ test("HEY-32: a machine with no tailscale says so in the report, and the resume 
   assert.equal(run.result.code, 0, run.result.err);
   assert.equal(run.read("serve-status.txt"), "tailscale could not be run: spawn tailscale ENOENT\n");
   assert.match(run.read("summary.txt"), /^serve status lists :9443: no; :9444: no$/m);
+});
+
+test("HEY-243: a loopback-only host runs no tailscale and says no serve is expected, and the resume result stands", async () => {
+  const run = await check({}, { exposure: async () => ({ ports: () => null }) });
+  const said = "no serve is expected: this host's exposure serves on loopback only";
+  assert.equal(run.result.code, 0, run.result.err);
+  assert.deepEqual(run.of("tailscale"), []);
+  assert.equal(run.read("serve-status.txt"), `${said}\n`);
+  assert.match(run.read("summary.txt"), new RegExp(`^${said}$`, "m"));
+  assert.doesNotMatch(run.read("serve-status.txt") + run.read("summary.txt"), /:9443|:9444/);
+  assert.match(run.read("summary.txt"), /^resume result: passed$/m);
+});
+
+test("HEY-243: a serving host with other ports is reported on those ports", async () => {
+  const run = await check({}, { exposure: servingOn(8443, 8444) });
+  assert.deepEqual(run.of("tailscale").map((call) => call.args), [["serve", "status"]]);
+  assert.match(run.read("summary.txt"), /^serve status lists :8443: no; :8444: no$/m);
+  const other = await check({}, { exposure: servingOn(9443, 8444) });
+  assert.match(other.read("summary.txt"), /^serve status lists :9443: yes; :8444: no$/m);
+});
+
+test("HEY-243: an exposure that cannot be read is reported with its reason, and the resume result stands", async () => {
+  const run = await check({}, { exposure: async () => { throw new Error("host.json is not valid JSON"); } });
+  const said = "the host's exposure could not be read: host.json is not valid JSON";
+  assert.equal(run.result.code, 0, run.result.err);
+  assert.deepEqual(run.of("tailscale"), []);
+  assert.equal(run.read("serve-status.txt"), `${said}\n`);
+  assert.match(run.read("summary.txt"), new RegExp(`^${said}$`, "m"));
+  assert.match(run.read("summary.txt"), /^resume result: passed$/m);
 });
 
 test("HEY-32: the command writes its evidence where it is told and leaves nothing behind", async () => {
