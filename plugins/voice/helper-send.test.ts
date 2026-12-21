@@ -3,7 +3,7 @@
  * The ticket's acceptance, on the plugin's side and with no microphone: with `capture: "helper"` every sound the plugin makes goes to the voice helper, nothing is played or recorded by ffplay, afplay or
  * ffmpeg, a reply is stopped by telling the helper, and a person who talks over it, or says a stop phrase, stops it. The helper is a fake over a real Unix socket (`fake-helper.ts`).
  */
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +30,6 @@ type Heard = Readonly<{ intents: string[]; forwarded: string[] }>;
 /** A voice provider over a fake helper, with `settings` of the project's `messaging`, and `options`: a Whisper that hears `transcript`, and the helper's own. Nothing but `open` can be started: any other program is a failure of the test. */
 function voice(settings: Record<string, unknown> = {}, { transcript = "", ...options }: FakeHelperOptions & { transcript?: string } = {}) {
   const world = helperWorld(options);
-  after(world.cleanup);
   const logged: string[] = [];
   const servers = fakeServers({ transcript: () => transcript });
   const provider = createVoiceProvider({

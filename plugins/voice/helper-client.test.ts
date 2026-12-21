@@ -1,7 +1,6 @@
 // @ts-check
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { FakeHelper, type FakeHelperOptions, shortDirectory } from "./fake-helper.ts";
@@ -9,11 +8,8 @@ import { FakeProcesses } from "./fake-processes.ts";
 import { HELPER_PROTOCOL_VERSION, HelperClient, helperAppAt, helperSocketAt } from "./helper-client.ts";
 import { realSleep } from "./seams.ts";
 
-const scratch = shortDirectory("vhc-");
-after(() => rmSync(scratch, { recursive: true, force: true }));
-let next = 0;
-/** The path of a socket no other test uses. */
-const freshSocket = () => join(scratch, `${next++}.sock`);
+/** The path of a socket in a directory of its own, removed after the test. */
+const freshSocket = () => join(shortDirectory("vhc-"), "helper.sock");
 
 const APP = "/Users/me/Library/Application Support/agent-org/VoiceHelper.app";
 
@@ -24,7 +20,6 @@ function world({ running = false, built = true, ...options }: FakeHelperOptions 
   const processes = new FakeProcesses({ onStart: (child) => { if (child.program === "open") helper.start(); } });
   const client = new HelperClient({ app: APP, socket, processes, sleep: () => realSleep(2), exists: () => built });
   if (running) helper.start();
-  after(() => helper.quit());
   return { helper, processes, client, socket };
 }
 
@@ -184,7 +179,6 @@ test("HEY-72: a play cut while the helper is not reading lets go of its audio, a
     connection.once("data", (first: Buffer) => { if (first.toString().includes('"play"')) connection.pause(); else connection.end(status); });
   });
   await new Promise<void>((resolve) => { server.listen(socket, resolve); });
-  after(() => { server.close(); });
   const released = { done: false };
   async function* endless() {
     try { for (;;) yield Buffer.alloc(1 << 20); } finally { released.done = true; }
@@ -197,4 +191,5 @@ test("HEY-72: a play cut while the helper is not reading lets go of its audio, a
   assert.equal(await playing, "stopped");
   await until(() => released.done);
   assert.equal(released.done, true);
+  server.close();
 });

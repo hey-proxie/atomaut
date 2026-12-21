@@ -6,6 +6,7 @@
  * `start` is what `open` does for the real one, so a test hooks it to the fake `open` program.
  */
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { afterEach } from "node:test";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -24,6 +25,22 @@ export type FakeHelperOptions = Readonly<{
 }>;
 
 type Request = Readonly<Record<string, unknown>>;
+
+/** The helpers started and not yet quit: the hook below quits them after each test, since an `after` registered inside a test never runs under rstest. */
+const running = new Set<FakeHelper>();
+/** The directories `shortDirectory` made and the removal has not yet taken. A plugin may not import core's `tmp-fixture.ts` at run time, so this is its own small copy of that registry. */
+const directories = new Set<string>();
+/** `rmSync`'s own retries, which wait out a late writer in the tree. */
+const RETRIES = { maxRetries: 5, retryDelay: 100 };
+
+afterEach(() => {
+  for (const helper of [...running]) helper.quit();
+  const failures: string[] = [];
+  for (const directory of directories) {
+    try { rmSync(directory, { recursive: true, force: true, ...RETRIES }); directories.delete(directory); } catch (error) { failures.push(`${directory}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`); }
+  }
+  if (failures.length > 0) throw new Error(`fake-helper: could not remove ${failures.length} test director${failures.length === 1 ? "y" : "ies"}: ${failures.join("; ")}`);
+});
 
 export class FakeHelper {
   /** Every request received, in order. */
@@ -60,6 +77,7 @@ export class FakeHelper {
   /** Starts listening, as the app does once `open` has started it. A second call does nothing. */
   start(): void {
     if (this.#server !== null) return;
+    running.add(this);
     mkdirSync(dirname(this.socket), { recursive: true });
     rmSync(this.socket, { force: true });
     this.#server = createServer({ allowHalfOpen: true }, (connection) => { this.#connections.add(connection); connection.on("close", () => this.#connections.delete(connection)); this.#serve(connection); });
@@ -78,6 +96,7 @@ export class FakeHelper {
     this.#capturing.clear();
     this.#server?.close();
     this.#server = null;
+    running.delete(this);
     rmSync(this.socket, { force: true });
   }
 
@@ -140,13 +159,15 @@ export function helperWorld(options: FakeHelperOptions = {}) {
   const helper = new FakeHelper(socket, options);
   const processes = new FakeProcesses({ onStart: (child) => { if (child.program === "open") helper.start(); } });
   const client = new HelperClient({ app: FAKE_APP, socket, processes, sleep: () => realSleep(2), exists: () => true });
-  return { stateDir, helper, processes, client, cleanup: () => { helper.quit(); rmSync(stateDir, { recursive: true, force: true }); } };
+  return { stateDir, helper, processes, client };
 }
 
 /** The longest temporary directory a socket's path can still fit under: macOS allows 103 bytes in all, and the test runner's own temporary directory can be deeper than that. */
 const LONGEST_TEMPORARY_DIRECTORY = 40;
 
-/** A new directory for a test, named from `prefix`, short enough to hold a state folder with the helper's socket in it: the system's temporary directory, or `/tmp` when that one is too deep. */
+/** A new directory for a test, removed after it, named from `prefix`, short enough to hold a state folder with the helper's socket in it: the system's temporary directory, or `/tmp` when that one is too deep. */
 export function shortDirectory(prefix: string): string {
-  return mkdtempSync(join(tmpdir().length <= LONGEST_TEMPORARY_DIRECTORY ? tmpdir() : "/tmp", prefix));
+  const directory = mkdtempSync(join(tmpdir().length <= LONGEST_TEMPORARY_DIRECTORY ? tmpdir() : "/tmp", prefix));
+  directories.add(directory);
+  return directory;
 }

@@ -4,8 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
-import { after } from "node:test";
-import { rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NO_SOUND_DEVICE } from "./capture.ts";
 import { FakeHelper, type FakeHelperOptions, shortDirectory } from "./fake-helper.ts";
@@ -131,7 +130,6 @@ function withHelper({ built = true, codesign = 0, running, listener }: { built?:
     mkdirSync(join(stateDir, "voice"), { recursive: true });
     writeFileSync(join(stateDir, "voice", "microphone.json"), JSON.stringify(listener));
   }
-  after(() => { helper.quit(); rmSync(stateDir, { recursive: true, force: true }); });
   const ran: string[] = [];
   const base = deps({});
   const world = fakePluginDeps({
