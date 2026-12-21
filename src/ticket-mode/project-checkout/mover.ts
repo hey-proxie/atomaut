@@ -45,12 +45,14 @@ export type MoverDeps = Readonly<{
  */
 export function projectCheckoutPass(deps: MoverDeps = liveMover()): () => Promise<void> {
   return async () => {
-    for (const project of deps.projects()) {
-      if (project.beforeTick === null) continue;
-      await moveCheckout({ ...project, beforeTick: project.beforeTick }, deps).catch((error: unknown) => deps.say(`project-checkout: ${project.id}: ${messageOf(error).split("\n")[0]}`));
+    for (const project of deps.projects().filter(declaresMover)) {
+      await moveCheckout(project, deps).catch((error: unknown) => deps.say(`project-checkout: ${project.id}: ${messageOf(error).split("\n")[0]}`));
     }
   };
 }
+
+/** Whether `project` declares a `beforeTick`, which is what the pass moves it by. */
+const declaresMover = (project: ProjectCheckout): project is DeclaredMover => project.beforeTick !== null;
 
 /**
  * The seams on this machine: real git, the commands run as the sandbox's git env allows, the clock, and the host file's projects.
