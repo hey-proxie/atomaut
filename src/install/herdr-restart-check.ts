@@ -29,6 +29,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readAgentsAsync } from "../herdr-agents.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
+import { hostExposure } from "../plugins/host-exposure.ts";
 import { resumeLine } from "../ticket-mode/board-view/run-reason.ts";
 import { newPoolContext, type PoolContext, type PoolDeps } from "../ticket-mode/pool-context.ts";
 import { HERDR_CALL_MS } from "../ticket-mode/pool-herdr.ts";
@@ -46,8 +48,6 @@ import {
 } from "./herdr-restart-scratch.ts";
 import type { ScratchResult } from "./herdr-scratch.ts";
 import { whichOn } from "./onboard.ts";
-import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
-import { hostExposure } from "../plugins/host-exposure.ts";
 
 /** An agent as `agent list` gives it: only the workspace is read, the rest is written to the evidence as it came. */
 type AgentRow = Readonly<{ workspace_id?: string }>;
