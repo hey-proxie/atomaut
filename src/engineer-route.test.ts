@@ -905,10 +905,10 @@ test("each choice is POSTED as options keyed yes and no, every option an object 
       assert.deepEqual([criteria[answer].what, criteria[answer].not_for], [option.what, option.notFor]);
       assert.ok(option.what !== "" && option.notFor !== "" && option.examples.length >= 2, `${name}.${answer} says what it is, what it is not for, and gives examples`);
       assert.deepEqual(criteria[answer].examples.map((e: string) => e.split(":")[0]), option.examples.map((e) => e.row));
-      for (const example of option.examples) {
+      option.examples.forEach((example) => {
         assert.match(example.row, ROW_REF);
         assert.match(example.merged, MERGED);
-      }
+      });
     }
     const yes = options.yes.examples.map((e) => e.row);
     assert.deepEqual(options.no.examples.map((e) => e.row).filter((row) => yes.includes(row)), [], `${name}: a row is not a yes and a no`);

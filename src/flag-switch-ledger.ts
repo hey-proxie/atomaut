@@ -246,7 +246,7 @@ export function discoverFlags({ toolRoot = TOOL_ROOT, read = (path) => readFileS
     } catch {
       continue; // a file that vanished between the listing and the read holds no flag this tick; the next tick lists it again
     }
-    for (const match of text.matchAll(FLAG_DECLARATION)) if (!byKey.has(match[2])) byKey.set(match[2], { name: match[1], key: match[2], file });
+    [...text.matchAll(FLAG_DECLARATION)].forEach((match) => { if (!byKey.has(match[2])) byKey.set(match[2], { name: match[1], key: match[2], file }); });
   }
   return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
@@ -330,14 +330,20 @@ export function otherTrackerRepos(doc: unknown): string[] {
 export function owedRowsOf(repos: readonly string[], list: (repo: string, label: string) => OpenRow[] | { refused: string; }): OpenRow[] | { unknown: string; } {
   const rows: OpenRow[] = [];
   for (const repo of repos) {
-    for (const label of OWED_LABELS) {
-      const listed = list(repo, label);
-      // The cause is named in the `unknown`, so the tick's line says WHY the read failed, not only that it did (agent-org#1700).
-      if (!Array.isArray(listed)) return { unknown: `the open \`${label}\` rows of ${repo} could not be read (${listed.refused}), so no row there is known to be absent` };
-      rows.push(...listed);
-    }
+    const unknown = noteOwedLabels({ repo, list, rows });
+    if (unknown !== null) return unknown;
   }
   return rows;
+}
+
+function noteOwedLabels({ repo, list, rows }: { repo: string; list: (repo: string, label: string) => OpenRow[] | { refused: string; }; rows: OpenRow[]; }): { unknown: string; } | null {
+  for (const label of OWED_LABELS) {
+    const listed = list(repo, label);
+    // The cause is named in the `unknown`, so the tick's line says WHY the read failed, not only that it did (agent-org#1700).
+    if (!Array.isArray(listed)) return { unknown: `the open \`${label}\` rows of ${repo} could not be read (${listed.refused}), so no row there is known to be absent` };
+    rows.push(...listed);
+  }
+  return null;
 }
 
 /**

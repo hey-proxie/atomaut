@@ -311,7 +311,7 @@ test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate'
     assert.equal(said.length, 1);
     assert.match(said[0], /completed .* \[issue comment\]/);
   } finally {
-    for (const key of Object.keys(tickEnv)) { if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key]; }
+    Object.keys(tickEnv).forEach((key) => { if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key]; });
   }
   const made = rig.calls().slice(before.length);
   assert.match(made, /ARGS<issue><comment><7><--body-file><->/, "the same call");
