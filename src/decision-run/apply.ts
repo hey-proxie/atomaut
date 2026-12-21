@@ -97,20 +97,30 @@ export function leasePath(stateDir: string, ref: ItemRef): string {
 /** Creates `lock` exclusively; a lock older than LEASE_MS is a crashed taker's and is removed once before trying again. */
 function takeLock(lock: string, nowMs: number): boolean {
   for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      writeFileSync(lock, String(nowMs), { flag: "wx" });
-      return true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-    try {
-      if (nowMs - statSync(lock).mtimeMs < LEASE_MS) return false;
-      unlinkSync(lock);
-    } catch {
-      // the holder released it between our two calls: try again.
-    }
+    if (writeLockOnce(lock, nowMs) !== null) return true;
+    if (staleLockOutcome(lock, nowMs) === "give-up") return false;
   }
   return false;
+}
+
+function writeLockOnce(lock: string, nowMs: number): boolean | null {
+  try {
+    writeFileSync(lock, String(nowMs), { flag: "wx" });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    return null;
+  }
+}
+
+function staleLockOutcome(lock: string, nowMs: number): "give-up" | "retry" {
+  try {
+    if (nowMs - statSync(lock).mtimeMs >= LEASE_MS) { unlinkSync(lock); return "retry"; }
+    return "give-up";
+  } catch {
+    // the holder released it between our two calls: try again.
+    return "retry";
+  }
 }
 
 /**

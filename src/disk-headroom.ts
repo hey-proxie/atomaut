@@ -100,18 +100,22 @@ export function readFilesystems({ mounts = WATCHED_MOUNTS, statfs = statfsSync,
   const unreadable: { mount: string; reason: string; }[] = [];
   for (const mount of mounts) {
     try {
-      const device = deviceOf(mount);
-      const known = byDevice.get(device);
-      if (known) {
-        known.mounts.push(mount);
-        continue;
-      }
-      const stats = statfs(mount);
-      byDevice.set(device, { mounts: [mount], bytesFree: stats.bavail * stats.bsize, bytesTotal: stats.blocks * stats.bsize,
-        inodesFree: stats.ffree, inodesTotal: stats.files === 0 ? null : stats.files });
+      noteMountReading({ mount, byDevice, statfs, deviceOf });
     } catch (err) {
       unreadable.push({ mount, reason: String((err as any)?.message ?? err).split("\n")[0] });
     }
   }
   return { readings: [...byDevice.values()], unreadable };
+}
+
+function noteMountReading({ mount, byDevice, statfs, deviceOf }: { mount: string; byDevice: Map<number, FilesystemReading>; statfs: (path: string) => { bsize: number; blocks: number; bavail: number; files: number; ffree: number; }; deviceOf: (path: string) => number; }): void {
+  const device = deviceOf(mount);
+  const known = byDevice.get(device);
+  if (known) {
+    known.mounts.push(mount);
+    return;
+  }
+  const stats = statfs(mount);
+  byDevice.set(device, { mounts: [mount], bytesFree: stats.bavail * stats.bsize, bytesTotal: stats.blocks * stats.bsize,
+    inodesFree: stats.ffree, inodesTotal: stats.files === 0 ? null : stats.files });
 }

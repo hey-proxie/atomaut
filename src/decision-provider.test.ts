@@ -231,7 +231,7 @@ test("an answer the question does not allow falls back to its fallback: a choice
     const rigged = rig({ triage: JEV, switches: ON, reply: { body } });
     const decision = await decide("model-routing", STATE, QUESTIONS, rigged.deps);
     assert.ok(Object.values(decision.answers).some((a) => a.fellBack), JSON.stringify(body));
-    for (const a of Object.values(decision.answers)) if (a.fellBack) assert.ok([...Object.values(FALLBACKS)].includes(a.value as never));
+    Object.values(decision.answers).forEach((a) => { if (a.fellBack) assert.ok([...Object.values(FALLBACKS)].includes(a.value as never)); });
   }
   const rigged = rig({ triage: JEV, switches: ON, reply: { body: reply(["gpt", 0.99], [6, 0.99]) } });
   const decision = await decide("model-routing", STATE, QUESTIONS, rigged.deps);
