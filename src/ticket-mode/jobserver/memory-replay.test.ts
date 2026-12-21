@@ -12,6 +12,8 @@ const HOST = 30 * GB;
 const IDLE = 24 * GB;
 const DONE_WHEN = 3 * GB;
 const READER = 3.2 * GB;
+/** A job goes past what it declared, which is what the floor is kept for: no lease counts everything. */
+const OVERSHOOT = 1.15;
 const TRACES = [{ pid: 3, name: "trace-ingest", bytes: 5.4 * GB }, { pid: 4, name: "trace-publish", bytes: 2.9 * GB }] as const;
 const READING: Ask = { pid: 1, name: "reading", jobs: 8, memoryBytes: 8 * READER, wait: true };
 
@@ -49,7 +51,7 @@ test("HEY-249: the reading is cut to what the floor leaves, a trace that does no
   const { desk, growing, seen, look } = replay;
   const reading = asked(desk, READING).answers.at(-1)!;
   assert.ok(reading.ok);
-  growing.set(1, reading.lease.jobs * READER);
+  growing.set(1, reading.lease.jobs * READER * OVERSHOOT);
   look();
   const ran: string[] = [];
   const tick = (): void => TRACES.forEach((trace) => startTrace(replay, trace, ran));
@@ -65,7 +67,7 @@ test("HEY-249: the reading is cut to what the floor leaves, a trace that does no
 
 test("HEY-249: CONTROL: the reading as it declared itself beside the two traces with no lease takes free memory under 3 GB", () => {
   const { growing, seen, look } = host();
-  growing.set(1, 6 * READER);
+  growing.set(1, 6 * READER * OVERSHOOT);
   for (const { pid, bytes } of TRACES) growing.set(pid, bytes);
   look();
   assert.ok(seen.lowest < DONE_WHEN, `lowest ${seen.lowest / GB} GB`);
