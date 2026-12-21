@@ -109,10 +109,7 @@ export async function main(argv: string[], deps: { out?: (line: string) => unkno
     }
     const { app, publicUrl, secretPath } = declaredTunnel(host);
     const call: Call = { fetch, app, privateKey: readFileSync(app.keyPath, "utf8"), now: now() };
-    if (command === "deliveries") {
-      for (const delivery of await recentDeliveries(call)) out(deliveryLine(delivery));
-      return 0;
-    }
+    if (command === "deliveries") return deliverRecent({ call, out });
     out(`secret file ${secretPath}: ${ensureSecretFile(secretPath)}`);
     out(`webhook url set: ${(await registerWebhook(call, { publicUrl, secret: readFileSync(secretPath, "utf8").trim() })).url}`);
     out(`still the chairman's clicks (the API has no field for them): Webhook Active, and subscribe to ${SUBSCRIBED_EVENTS.join(", ")}`);
@@ -121,6 +118,11 @@ export async function main(argv: string[], deps: { out?: (line: string) => unkno
     out(error instanceof Error ? error.message : String(error));
     return 1;
   }
+}
+
+async function deliverRecent({ call, out }: { call: Call; out: (line: string) => unknown }): Promise<number> {
+  for (const delivery of await recentDeliveries(call)) out(deliveryLine(delivery));
+  return 0;
 }
 
 /** Whether `command` is one of the four the tunnel answers: anything else is the usage line's. */
