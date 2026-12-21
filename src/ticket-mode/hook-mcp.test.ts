@@ -23,6 +23,8 @@ testEach("a run may not start atomaut mcp from Bash, however it is spelled", [
   { name: "node by its full path", command: "/home/agent/.local/opt/node-v24.21.0-linux-x64/bin/node src/bin.ts mcp" },
   { name: "tsx on its file", command: "npx tsx src/mcp/server.ts" },
   { name: "bin.ts run directly", command: "./src/bin.ts mcp" },
+  { name: "the agent-org launcher", command: "agent-org mcp" },
+  { name: "behind a bare assignment", command: "A=b atomaut mcp" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
   assert.equal(verdict.code, 2, command);
