@@ -334,7 +334,7 @@ const waitsOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (
 
 /**
  * A decision on the ticket of the run `entry`, as `read` reads it on `ctx`'s board, that the worker of a run held by a wait on other tickets has not been given ends the wait on every ticket it names (HEY-248): `briefedAgainst` is the last text the worker was given, so a decision it lacks was
- * added after the wait was declared, through `add_decision` or a hand edit in the tracker alike. The board does not judge from the wording whether the decision is about the wait: a worker that still needs the ticket declares the wait again. PURE of the queue but one write.
+ * added after the wait was declared, through `add_decision` or a hand edit in the tracker alike. The board does not judge from the wording whether the decision is about the wait: a worker that still needs the ticket declares the wait again. It writes the queue once.
  */
 function releaseOnDecision(ctx: PoolContext, entry: Entry, read: TicketRead): void {
   if (!waitsOnDecision(entry) || !asksForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
