@@ -9,6 +9,7 @@
 // pool starts the worker with, so a worker names only the repository.
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-dir.ts";
 import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settings.ts";
 import { stackBaseFile, writeStackBase } from "./stack-rebase.ts";
 import { stepBranchOf } from "./board-view/plan-steps.ts";
@@ -19,7 +20,7 @@ import { addWorktree, reuseWorktree, worktreePath, type Git, type Prepared } fro
  * `ATOMAUT_HOST`, because the worker's shell reads the person's profile, which may set that one (measured 2026-10-13: a profile's
  * `export ATOMAUT_HOST=...` replaced the value the pool gave the pane).
  */
-export const TICKET_ENV = Object.freeze({ key: "ATOMAUT_TICKET", branch: "ATOMAUT_TICKET_BRANCH", host: "ATOMAUT_TICKET_HOST" });
+export const TICKET_ENV = Object.freeze({ key: "ATOMAUT_TICKET", branch: "ATOMAUT_TICKET_BRANCH", host: RUN_HOST_FILE_ENV });
 
 /** The settings of the host file the variables `env` of a run name: the pool gives it as `ATOMAUT_TICKET_HOST`, else the host's own `ATOMAUT_HOST`. */
 export const hostSettingsOf = (env: Readonly<Record<string, string | undefined>>): TicketSettings => readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] });

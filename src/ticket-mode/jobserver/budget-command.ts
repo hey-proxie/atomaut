@@ -15,14 +15,11 @@ import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { JOBS_ENV, ownArguments, type BudgetRequest, requestOf, RUN_ENV } from "./budget-args.ts";
+import { JOBS_ENV, MEMORY_ENV, ownArguments, type BudgetRequest, requestOf, RUN_ENV } from "./budget-args.ts";
 import { type CommandDeps, liveDeps } from "./budget-host.ts";
 import { type Budget, BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from "./budget-share.ts";
 import type { Ask } from "./desk.ts";
-
-/** The memory of the share a command run under one has. */
-export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
@@ -31,7 +28,7 @@ const USAGE = [
   "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] [--single] -- <command>",
 ].join("\n");
 
-export { JOBS_ENV, RUN_ENV };
+export { JOBS_ENV, MEMORY_ENV, RUN_ENV };
 
 const FLAGS = ["--json", "--wait", "--single", "--name=", "--jobs=", "--memory="];
 

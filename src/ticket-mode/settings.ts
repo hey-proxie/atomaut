@@ -27,7 +27,7 @@ import type { Catalog } from "../plugins/manifest.ts";
 import type { ReviewCommentMatcher } from "../plugins/contracts/review-comments.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../plugins/registry.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
-import { defaultTicketStateDir } from "./jobserver/ticket-state-dir.ts";
+import { defaultTicketStateDir, HOST_FILE_ENV, hostFilePath } from "./jobserver/ticket-state-dir.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { DEFAULT_PUBLISH_WHEN, PUBLISH_WHEN, type PublishWhen } from "./board-view/publish-when.ts";
 import { defaultTakenStates } from "./pick-taken.ts";
@@ -39,8 +39,8 @@ import { dirname, isAbsolute, join } from "node:path";
 
 export { TicketSettingsRefusal };
 
-/** The variable that names the host file, as `project-config.ts` (`HOST_ENV`) spells it; restated so this module resolves nothing at import. */
-export const HOST_FILE_ENV = "ATOMAUT_HOST";
+/** The host file's variable and path, which `jobserver/ticket-state-dir.ts` declares for the trace jobs too (HEY-249). */
+export { HOST_FILE_ENV, hostFilePath };
 
 /** A command this machine's workers may not run: a regular expression matched against the whole Bash command, and the reason the worker is told. */
 export type DenyRule = Readonly<{ pattern: string; reason: string }>;
@@ -374,11 +374,6 @@ export function readTicketSettings(env: Record<string, string | undefined> = pro
     if (err instanceof TicketSettingsRefusal) throw err;
     throw new TicketSettingsRefusal(HOST_FILE_ENV, `names ${path}, which is not valid JSON`);
   }
-}
-
-/** The host file the settings are read from: the one `$ATOMAUT_HOST` names, or `~/.atomaut/host.json` when it is unset or empty. */
-export function hostFilePath(env: Record<string, string | undefined> = process.env, home: string = homedir()): string {
-  return env[HOST_FILE_ENV] || join(home, ".atomaut", "host.json");
 }
 
 export function parseTicketSettings(host: unknown, home: string = homedir(), machine: string = hostname(), catalog: Catalog = defaultCatalog()): TicketSettings {

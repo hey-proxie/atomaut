@@ -5,6 +5,8 @@ const UNIT_BYTES: Readonly<Record<string, number>> = { K: 1024, M: 1024 ** 2, G:
 
 /** What a command run under a share is told of it. */
 export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
+/** The memory of the share a command run under one has. */
+export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
 /** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
 export const RUN_ENV = "ATOMAUT_BUDGET_RUN";
 
