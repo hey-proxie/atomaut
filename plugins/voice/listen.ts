@@ -367,8 +367,10 @@ class Listener {
   /** Puts `text`, heard as `said` says, through core's door. The classifier's answer, such as the refusal of a secret, is spoken back. */
   #forward(text: string, said: Said): void {
     const handled = acceptUtterance(text, { options: this.#options, now: this.#ports.now });
-    if (handled.action === "forward") this.#log(`voice: forwarded an utterance voiced for ${secondsOf(said.voicedMs)} s (${wholeDb(said.level)} dBFS)`);
-    if (handled.action === "forward") this.#forwarding.add("forwarding a message", () => this.#frontThenForward(text, handled.accepted));
+    if (handled.action === "forward") {
+      this.#log(`voice: forwarded an utterance voiced for ${secondsOf(said.voicedMs)} s (${wholeDb(said.level)} dBFS)`);
+      this.#forwarding.add("forwarding a message", () => this.#frontThenForward(text, handled.accepted));
+    }
     if (handled.action === "reply") this.#sounds.start(this.#ports.send({ text: handled.text }));
   }
 
