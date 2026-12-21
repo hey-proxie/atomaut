@@ -79,3 +79,102 @@ test("A11-201: an install that replaces nothing, and an enable and a disable, ne
   assert.equal(done.changed, true);
   assert.equal(fresh.providers().exposure.provider, "tailscale");
 });
+
+const TOKEN = "~/.config/agent-org/telegram-token";
+const CHAIRMAN = "~/.config/agent-org/telegram-chairman.json";
+const CORE = { summary: { at: "08:00" }, milestones: "docs/milestones.json", liveDelivery: ["liaison"] };
+const VOICE = { provider: "voice", enabled: true, ...CORE };
+/** The two kinds of host, with core's own settings each holds: a ticket-only host has no project, so no milestones file. */
+const HOSTS = [{ where: "a host with a project", ticketOnly: false, core: CORE }, { where: "a ticket-only host", ticketOnly: true, core: { summary: CORE.summary, liveDelivery: CORE.liveDelivery } }];
+type Host = (typeof HOSTS)[number];
+const voiceOn = ({ core }: Host, over: Record<string, unknown> = {}) => ({ provider: "voice", enabled: true, ...core, ...over });
+const PROJECT = (messaging?: Record<string, unknown>) => `${JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/agent-org" }], ...(messaging === undefined ? {} : { messaging }) }, null, 2)}\n`;
+
+const install = (base: string, settings?: unknown) => actionRequestOf({ action: "install", name: "telegram", base, confirmed: true, ...(settings === undefined ? {} : { settings }) });
+
+const INSTALL_CASES = [
+  ["over voice writes both files and core's own settings and drops voice's, and the reader accepts it", installsOverVoice],
+  ["over disabled voice enables telegram with both files", installsOverDisabledVoice],
+  ["with no messaging plugin writes the block with both files", installsOverNothing],
+  ["with a path outside ~/.config/agent-org/ is refused by the reader, and the file is as it was", refusesPathOutside],
+] as const;
+for (const host of HOSTS) INSTALL_CASES.forEach(([what, run]) => test(`HEY-239: a confirmed install of telegram ${what}, on ${host.where}`, () => assert.doesNotReject(run(host))));
+
+async function installsOverVoice(host: Host): Promise<void> {
+  const { deps, messagingNow, base } = await openedMessaging(voiceOn(host), host);
+  const done = await runAction(install(await base(), { tokenFile: ` ${TOKEN} `, chairmanFile: CHAIRMAN }), deps);
+  assert.equal(done.changed, true);
+  assert.deepEqual(messagingNow(), { provider: "telegram", enabled: true, ...host.core, tokenFile: TOKEN, chairmanFile: CHAIRMAN });
+}
+
+async function installsOverDisabledVoice(host: Host): Promise<void> {
+  const { deps, messagingNow, base } = await openedMessaging(voiceOn(host, { enabled: false }), host);
+  await runAction(install(await base(), { tokenFile: TOKEN, chairmanFile: CHAIRMAN }), deps);
+  assert.deepEqual(messagingNow(), { provider: "telegram", enabled: true, ...host.core, tokenFile: TOKEN, chairmanFile: CHAIRMAN });
+}
+
+async function installsOverNothing(host: Host): Promise<void> {
+  const { deps, messagingNow, base } = await openedMessaging(undefined, host);
+  await runAction(install(await base(), { tokenFile: TOKEN, chairmanFile: CHAIRMAN }), deps);
+  assert.deepEqual(messagingNow(), { provider: "telegram", enabled: true, tokenFile: TOKEN, chairmanFile: CHAIRMAN });
+}
+
+async function refusesPathOutside(host: Host): Promise<void> {
+  const { deps, text, released, base } = await openedMessaging(voiceOn(host), host);
+  const before = text();
+  await assert.rejects(runAction(install(await base(), { tokenFile: "/etc/shadow", chairmanFile: CHAIRMAN }), deps), /messaging\.tokenFile: .*is not a file under ~\/\.config\/agent-org\//);
+  assert.equal(text(), before);
+  assert.deepEqual(released, []);
+}
+
+test("HEY-239: a given setting wins over a kept one of the same name, and each key is written once", async () => {
+  const { deps, messagingNow, base } = await openedMessaging({ ...VOICE, tokenFile: "~/.config/agent-org/old" });
+  await runAction(install(await base(), { tokenFile: TOKEN, chairmanFile: CHAIRMAN }), deps);
+  assert.equal(messagingNow().tokenFile, TOKEN);
+});
+
+test("HEY-239: an install that leaves out a file the manifest asks for, or sends it blank, is refused naming every one, and nothing is written or released", async () => {
+  const { deps, text, released, base } = await openedMessaging(VOICE);
+  const before = text();
+  const current = await base();
+  await assert.rejects(runAction(install(current), deps), { message: "installing telegram needs tokenFile, chairmanFile: give each before it is installed" });
+  await assert.rejects(runAction(install(current, { tokenFile: TOKEN }), deps), { message: "installing telegram needs chairmanFile: give it before it is installed" });
+  await assert.rejects(runAction(install(current, { tokenFile: "   ", chairmanFile: CHAIRMAN }), deps), { message: "installing telegram needs tokenFile: give it before it is installed" });
+  assert.equal(text(), before);
+  assert.deepEqual(released, []);
+});
+
+test("HEY-239: a setting the plugin does not ask at install, settings that are not a map of text, and settings with another action are refused, and nothing is written or released", async () => {
+  const { deps, text, released, base } = await openedMessaging(VOICE);
+  const before = text();
+  const current = await base();
+  await assert.rejects(runAction(install(current, { tokenFile: TOKEN, chairmanFile: CHAIRMAN, announcementsFile: "~/.config/agent-org/a" }), deps), { message: "announcementsFile is not asked at install by telegram: it asks for tokenFile, chairmanFile" });
+  assert.throws(() => install(current, { tokenFile: 1 }), { message: "settings must be a map of setting name to text" });
+  assert.throws(() => install(current, ["tokenFile"]), { message: "settings must be a map of setting name to text" });
+  assert.throws(() => install(current, null), { message: "settings must be a map of setting name to text" });
+  await assert.rejects(runAction(actionRequestOf({ action: "enable", name: "telegram", base: current, settings: { tokenFile: TOKEN } }), deps), { message: "settings are given only with install, not enable" });
+  assert.equal(text(), before);
+  assert.deepEqual(released, []);
+});
+
+test("HEY-239: settings sent to a plugin that asks for none are refused", async () => {
+  const { deps, base } = await opened();
+  await assert.rejects(runAction(actionRequestOf({ action: "install", name: "local", base, confirmed: true, settings: { port: "1" } }), deps), { message: "port is not asked at install by local: local asks for none" });
+});
+
+/** A host with a project that holds `messaging` (or, with `ticketOnly`, a host file whose `tickets.messaging` holds it), and the deps and the `base` of the file a messaging change is checked against. */
+async function openedMessaging(messaging: Record<string, unknown> | undefined, { ticketOnly = false }: { ticketOnly?: boolean } = {}) {
+  const dir = tmpDir("page-actions-messaging-");
+  const hostPath = join(dir, "host.json");
+  const projectPath = join(dir, "project.json");
+  const host = { clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: BLOCKS, ...(ticketOnly && messaging !== undefined ? { messaging } : {}) } };
+  writeFileSync(hostPath, `${JSON.stringify(host, null, 2)}\n`);
+  if (!ticketOnly) writeFileSync(projectPath, PROJECT(messaging));
+  const released: string[] = [];
+  const deps: PluginCliDeps = { hostPath, catalog: defaultCatalog(), log: () => undefined, error: () => undefined, ...(ticketOnly ? {} : { projectPath }),
+    outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }) };
+  const file = ticketOnly ? "host.json" : "project.json";
+  const messagingNow = () => (ticketOnly ? JSON.parse(readFileSync(hostPath, "utf8")).tickets.messaging : JSON.parse(readFileSync(projectPath, "utf8")).messaging);
+  const text = () => readFileSync(ticketOnly ? hostPath : projectPath, "utf8");
+  return { deps, released, messagingNow, text, base: () => baseOf(ticketOnly ? { hostPath } : { hostPath, projectPath }, file) };
+}

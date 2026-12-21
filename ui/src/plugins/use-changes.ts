@@ -19,8 +19,16 @@ export type Notice =
   | Readonly<{ kind: "conflict" }>
   | Readonly<{ kind: "failed"; sentence: string }>;
 
-/** A change waiting for the person's yes: the dialog's heading, the backend's sentence, the file it would change, and what the yes does. */
-export type Pending = Readonly<{ heading: string; sentence: string; confirm: string; file: EditFile; go: () => Promise<Notice | null> }>;
+/** What the dialog's inputs held when the person said yes, by setting name, trimmed. */
+export type Given = Readonly<Record<string, string>>;
+
+/**
+ * A change waiting for the person's yes: the dialog's heading, the sentence, the file it would change, and what the yes does. `fields` is what an install asks first (one input each, filled with
+ * its suggestion, HEY-239), and `go` is given what they held.
+ */
+export type Pending = Readonly<{ heading: string; sentence: string; confirm: string; file: EditFile; fields: readonly InstallSetting[]; go: (given: Given) => Promise<Notice | null> }>;
+
+type InstallSetting = Plugin["installSettings"][number];
 
 export type Changes = Readonly<{
   notice: Notice | null;
@@ -35,7 +43,7 @@ export type Changes = Readonly<{
   storeSecret: (plugin: Plugin, concern: Concern, setting: string, value: string, answer: PluginsAnswer) => void;
   /** Previews a change to the host file, asks first when it names a dangerous key, and saves it. `base` is the file as the page last read it: a file that has changed since is the conflict. */
   change: (changes: readonly Change[], said: string, base: string | undefined) => void;
-  confirm: () => void;
+  confirm: (given: Given) => void;
   cancel: () => void;
   clear: () => void;
 }>;
@@ -73,21 +81,22 @@ export function useChanges({ client, read, held, started }: Inputs): Changes {
   const latest = useRef(held.answer);
   latest.current = held.answer;
 
-  const request = (action: PluginAction, plugin: Plugin, concern: Concern, answer: PluginsAnswer, confirmation: Confirmation) => async (): Promise<Notice> => {
-    const done = noticeOf(await client.pluginAction({ action, name: plugin.name, base: answer.bases[concern.file] ?? "", ...confirmation }), concern.file);
+  const request = (action: PluginAction, plugin: Plugin, concern: Concern, answer: PluginsAnswer, confirmation: Confirmation) => async (given: Given = {}): Promise<Notice> => {
+    const settings = action === "install" && plugin.installSettings.length > 0 ? { settings: given } : {};
+    const done = noticeOf(await client.pluginAction({ action, name: plugin.name, base: answer.bases[concern.file] ?? "", ...confirmation, ...settings }), concern.file);
     if (done.kind === "applied" && switchesPlugin(action, concern)) setSwitched({ concern: concern.concern, name: plugin.name });
     return done;
   };
 
   function act(action: PluginAction, plugin: Plugin, concern: Concern, answer: PluginsAnswer) {
+    const fields = action === "install" ? plugin.installSettings : [];
     const sentence = action === "install" || action === "uninstall" ? plugin.controls.confirm[action] : undefined;
-    if (sentence === undefined) {
+    if (sentence === undefined && fields.length === 0) {
       void run(request(action, plugin, concern, answer, NOT_CONFIRMED));
       return;
     }
     setNotice(null);
-    const heading = action === "uninstall" ? uninstallHeading(plugin) : switchHeading(concern);
-    setPending({ heading, sentence, confirm: action === "uninstall" ? "Uninstall" : "Switch", file: concern.file, go: request(action, plugin, concern, answer, CONFIRMED) });
+    setPending({ ...dialogOf(action, plugin, concern), file: concern.file, fields, go: request(action, plugin, concern, answer, CONFIRMED) });
   }
 
   /** Does a change, says how it came out, and reads the plugins again. A change that is waiting for a yes has come to nothing yet, so it reads nothing. */
@@ -118,7 +127,7 @@ export function useChanges({ client, read, held, started }: Inputs): Changes {
       const dangerous = preview.data.changes.filter((entry) => entry.dangerous !== null && entry.changed);
       if (dangerous.length === 0) return save(file, changes, said, preview.data);
       const sentence = dangerous.map((entry) => entry.dangerous).join(" ");
-      setPending({ heading: `Change ${dangerous.map((entry) => entry.key).join(", ")}?`, sentence, confirm: "Change", file, go: () => save(file, changes, said, preview.data) });
+      setPending({ heading: `Change ${dangerous.map((entry) => entry.key).join(", ")}?`, sentence, confirm: "Change", file, fields: [], go: () => save(file, changes, said, preview.data) });
       return null;
     });
   }
@@ -132,13 +141,24 @@ export function useChanges({ client, read, held, started }: Inputs): Changes {
 
   return {
     notice, switched, pending, busy: busy || (after !== null && after === held.answer && held.state === "ready"), act, storeSecret, change, clear: () => setNotice(null),
-    confirm: () => {
+    confirm: (given) => {
       if (pending === null) return;
       setPending(null);
-      void run(pending.go);
+      void run(() => pending.go(given));
     },
     cancel: () => setPending(null),
   };
+}
+
+/**
+ * The words of the dialog `action` on `plugin` of `concern` asks first: an uninstall, a switch (an install that replaces a plugin, with the backend's sentence), or an install that replaces nothing and asks for its
+ * files (HEY-239: nothing is switched, so it says "Install").
+ */
+function dialogOf(action: PluginAction, plugin: Plugin, concern: Concern): Pick<Pending, "heading" | "sentence" | "confirm"> {
+  const sentence = action === "install" || action === "uninstall" ? plugin.controls.confirm[action] : undefined;
+  if (action === "uninstall") return { heading: uninstallHeading(plugin), sentence: sentence ?? "", confirm: "Uninstall" };
+  if (sentence === undefined) return { heading: `Install ${plugin.name}?`, sentence: `Install ${plugin.name}? It becomes the ${concern.label}.`, confirm: "Install" };
+  return { heading: switchHeading(concern), sentence, confirm: "Switch" };
 }
 
 /** What a refused answer comes to: the file changed since the page looked, a refusal with the server's sentence, or, when no answer came at all, only what the browser said, since nothing was refused. */

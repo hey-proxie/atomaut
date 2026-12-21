@@ -142,10 +142,16 @@ function ActivePlugin({ concern }: Readonly<{ concern: Concern }>) {
         })}
       </fieldset>
       {switched === null ? null : (
-        <div className="plugin-switched">Switching runs <code>atomaut plugin enable {switched.name}</code> and needs a restart.</div>
+        <div className="plugin-switched">{switchedWords(concern, switched.name)}</div>
       )}
     </div>
   );
+}
+
+/** What the card of `concern` says after a switch to the plugin `name`: the command the switch ran, or, for a plugin that asked for its files (that command is refused for it, HEY-239), that it is installed. Both need a restart. */
+function switchedWords(concern: Concern, name: string) {
+  const asked = concern.plugins.find((plugin) => plugin.name === name)?.installSettings.length ?? 0;
+  return asked > 0 ? <>{name} is installed and needs a restart.</> : <>Switching runs <code>atomaut plugin enable {name}</code> and needs a restart.</>;
 }
 
 /** The buttons of the plugin a card acts on, each off with the plan's reason beside it when the plan refuses it. */

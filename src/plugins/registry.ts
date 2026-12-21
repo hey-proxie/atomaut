@@ -314,7 +314,7 @@ type SettingsPlace = Readonly<{ concern: Concern; keyPrefix: string; file: strin
 /** Why the setting `name`, declared as `entry`, is wrong for its `place`, or null. */
 function settingRefusalOf(name: string, entry: unknown, place: SettingsPlace): string | null {
   if (!isSchemaEntry(entry)) return `agentOrg.settings.${name} must be a schema entry with a key, type, explanation, breaks and edit`;
-  return placeRefusalOf(name, entry, place) ?? secretRefusalOf(name, entry) ?? enterRefusalOf(name, entry) ?? partRefusalOf(name, place.declared);
+  return placeRefusalOf(name, entry, place) ?? secretRefusalOf(name, entry) ?? enterRefusalOf(name, entry) ?? atInstallRefusalOf(name, entry) ?? partRefusalOf(name, place.declared);
 }
 
 function placeRefusalOf(name: string, entry: SchemaEntry, { concern, keyPrefix, file }: SettingsPlace): string | null {
@@ -335,6 +335,12 @@ function partRefusalOf(name: string, declared: Record<string, unknown>): string 
   const parent = name.includes(".") ? name.slice(0, name.lastIndexOf(".")).replace(/\[\]$/, "") : null;
   if (parent !== null && !(parent in declared)) return `agentOrg.settings.${name} is a part of ${parent}, which the manifest does not declare`;
   return null;
+}
+
+/** A setting the page asks for at install (HEY-239) gives the value it suggests: why the `atInstall` of `entry`, the setting `name`, is not non-empty text, or null. */
+function atInstallRefusalOf(name: string, entry: SchemaEntry): string | null {
+  if (entry.atInstall === undefined || isText(entry.atInstall)) return null;
+  return `agentOrg.settings.${name}.atInstall must be the value the page suggests, as non-empty text`;
 }
 
 /**

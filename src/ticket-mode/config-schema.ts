@@ -73,16 +73,15 @@ export type SchemaEntry = Readonly<{
   /** A key that turns something on or off: its value of `false` is off. */
   switch?: true;
   secret?: "path" | "keychain";
-  /**
-   * The exact command that sets a `secret` entry's value (A11-163), which the Plugins page shows with a copy button. `{value}` is the setting's current value, and `{value|fallback}` takes
-   * `fallback` when the file holds none. A plugin's manifest must give one for each of its secret entries.
-   */
+  /** The exact command that sets a `secret` entry's value (A11-163), shown with a copy button: `{value}` is the setting's value, `{value|fallback}` takes `fallback` when the file holds none. Each secret entry needs one. */
   setCommand?: string;
   /**
    * A `secret` entry the Plugins page may also take in a write-only field (A11-445): `token` is one line, such as an API key, which the instance stores where the setting points (a mode-600
    * file, or the macOS Keychain) and never shows again. An entry without it is set only by its command.
    */
   enter?: "token";
+  /** A setting the Plugins page asks for in the install's dialog (HEY-239), with the value it suggests: a file's path, never a secret. */
+  atInstall?: string;
   /** Further paths this key covers, for a key that takes one of several shapes. */
   also?: readonly string[];
   explanation: string;

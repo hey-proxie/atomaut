@@ -223,6 +223,16 @@ test("A11-445: a setting entered on the page must be a secret, entered as a toke
   assert.equal(pluginNamed(catalogOf({ ok: manifest({ settings: { token: { ...entry, enter: "token" } } }) }), "ok")?.settings.token.enter, "token");
 });
 
+test("HEY-239: a setting the page asks for at install must give the value it suggests as non-empty text, and the bundled telegram asks for its two files", () => {
+  const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } };
+  const refusal = (atInstall: unknown) => refusalOf(catalogOf({ bad: manifest({ settings: { token: { ...entry, atInstall } } }) }), "bad") ?? "";
+  for (const atInstall of ["", 7, true, null, ["x"]]) assert.match(refusal(atInstall), /agentOrg\.settings\.token\.atInstall must be the value the page suggests, as non-empty text/, JSON.stringify(atInstall));
+  assert.equal(pluginNamed(catalogOf({ ok: manifest({ settings: { token: { ...entry, atInstall: "~/x" } } }) }), "ok")?.settings.token.atInstall, "~/x");
+  const telegram = pluginNamed(defaultCatalog(), "telegram")!;
+  assert.deepEqual(Object.entries(telegram.settings).filter(([, setting]) => setting.atInstall !== undefined).map(([name, setting]) => [name, setting.atInstall]),
+    [["tokenFile", "~/.config/agent-org/telegram-token"], ["chairmanFile", "~/.config/agent-org/telegram-chairman.json"]]);
+});
+
 test("A11-445: the bundled plugins take the Linear key and the Telegram bot token on the page, and nothing else", () => {
   const entered = defaultCatalog().plugins.flatMap((plugin) => Object.entries(plugin.settings).filter(([, entry]) => entry.enter !== undefined).map(([name]) => `${plugin.name} ${name}`));
   assert.deepEqual(entered, ["linear key.path", "linear key.keychain", "telegram tokenFile"]);

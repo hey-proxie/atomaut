@@ -55,6 +55,9 @@ export type Controls = Readonly<{
   confirm: Readonly<Partial<Record<"install" | "uninstall", string>>>;
 }>;
 
+/** A setting the page asks for when it installs the plugin (HEY-239): its name, the value it suggests, and the manifest's explanation of it. */
+export type InstallSetting = Readonly<{ setting: string; suggested: string; explanation: string }>;
+
 export type PluginEntry = Readonly<{
   name: string;
   concern: Concern;
@@ -76,6 +79,8 @@ export type PluginEntry = Readonly<{
   installCommand: string;
   /** The command for each secret the plugin takes. Empty for a plugin that needs none. */
   secrets: readonly SecretCommand[];
+  /** What the page asks for in the install's dialog, in manifest order: one entry per `atInstall` setting, none for a plugin that asks for nothing. */
+  installSettings: readonly InstallSetting[];
   /** The schema keys of the plugin's own settings (`tickets.providers.<block>.<name>`, with `<role>` for a map's name), which the page draws under Configure. */
   settingKeys: readonly string[];
 }>;
@@ -171,11 +176,18 @@ function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext
   const secrets = secretsOf(plugin, report, { platform: input.platform ?? process.platform, place });
   // The page installs a plugin only when it can give it every secret it needs (A11-445): a secret with no field, and no sibling with one (the Linear key's Keychain service off a Mac has
   // `key.path`), is set on the host, so such a plugin is installed from the CLI or onboard.
-  const commandOnly = secrets.some((secret) => secret.field === null && !secrets.some((other) => other.field !== null && sameParent(other.setting, secret.setting)));
+  const commandOnly = secrets.some((secret) => secret.field === null && !isGivenAtInstall(plugin, secret.setting) && !secrets.some((other) => other.field !== null && sameParent(other.setting, secret.setting)));
   const state: HealthState = failure !== null ? "failed" : enabled ? "enabled" : named ? "disabled" : "not installed";
   return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed, enabled,
-    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: `atomaut plugin install ${plugin.name}`, secrets, settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
+    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: `atomaut plugin install ${plugin.name}`, secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
 }
+
+/** Whether the page can leave the command of `setting` of `plugin` to the host: the install asks for it in its dialog, or the plugin does without it (`absent: "default"`). */
+const isGivenAtInstall = (plugin: CatalogPlugin, setting: string): boolean => plugin.settings[setting]?.atInstall !== undefined || plugin.settings[setting]?.absent === "default";
+
+/** What the page asks for when it installs `plugin`: each `atInstall` setting, in manifest order, as `installSettings` says. */
+const installSettingsOf = (plugin: CatalogPlugin): readonly InstallSetting[] => Object.entries(plugin.settings)
+  .flatMap(([setting, { atInstall, explanation }]) => (atInstall === undefined ? [] : [{ setting, suggested: atInstall, explanation }]));
 
 function controlsOf(plugin: CatalogPlugin, flags: Flags, context: PlanContext): Controls {
   const drawn = changingControls(plugin, flags, context);

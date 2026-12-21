@@ -105,7 +105,7 @@ test("A11-163: Install is offered on a bundled plugin that is not installed, and
 test("A11-445: a plugin whose every secret is a command offers no Install button, but the install command and the command for each secret", () => {
   const base = defaultCatalog();
   const telegramOf = base.plugins.find(({ name }) => name === "telegram")!;
-  const commandOnly: CatalogPlugin = { ...telegramOf, settings: Object.fromEntries(Object.entries(telegramOf.settings).map(([name, entry]) => [name, { ...entry, enter: undefined }])) };
+  const commandOnly: CatalogPlugin = { ...telegramOf, settings: Object.fromEntries(Object.entries(telegramOf.settings).map(([name, entry]) => [name, { ...entry, enter: undefined, atInstall: undefined }])) };
   const health = healthOf(FRESH, { catalog: { ...base, plugins: base.plugins.map((plugin) => (plugin.name === "telegram" ? commandOnly : plugin)) } });
   const telegram = pluginOf(health, "telegram");
   assert.equal(telegram.controls.offered.includes("install"), false);
@@ -119,12 +119,32 @@ test("A11-445: a plugin whose every secret the page takes offers Install; one wi
   const linear = pluginOf(healthOf({ tickets: { providers: { codeHost: { provider: "github" } } } }, { platform: "linux" }), "linear");
   assert.deepEqual(linear.controls.offered, ["install", "configure"], "key.path is a field, and key.keychain is its alternative off a Mac");
   const telegram = pluginOf(healthOf(FRESH, { platform: "linux" }), "telegram");
-  assert.equal(telegram.controls.offered.includes("install"), false, "the chairman is paired on the host");
+  assert.equal(telegram.controls.offered.includes("install"), true, "the page asks for telegram's two files when it installs it (HEY-239)");
   assert.deepEqual(telegram.secrets.map(({ setting, field }) => [setting, field]), [
     ["tokenFile", { place: "the file ~/.config/agent-org/telegram-token", sets: "messaging.tokenFile" }],
     ["chairmanFile", null],
     ["announcementsFile", null],
   ], "the pairing file and the announcements chat id stay commands");
+});
+
+test("HEY-239: GitHub Issues, whose token has no field and is not asked at install, still offers no Install, and asks for nothing", () => {
+  const issues = pluginOf(healthOf(FRESH, { platform: "linux" }), "github-issues");
+  assert.equal(issues.controls.offered.includes("install"), false);
+  assert.deepEqual(issues.installSettings, []);
+});
+
+test("HEY-239: telegram offers Install with both files asked, with voice enabled, with voice disabled, and with no messaging plugin, on linux and darwin", () => {
+  const asked = [
+    { setting: "tokenFile", suggested: "~/.config/agent-org/telegram-token", explanation: defaultCatalog().plugins.find(({ name }) => name === "telegram")!.settings.tokenFile.explanation },
+    { setting: "chairmanFile", suggested: "~/.config/agent-org/telegram-chairman.json", explanation: defaultCatalog().plugins.find(({ name }) => name === "telegram")!.settings.chairmanFile.explanation },
+  ];
+  const states: MessagingState[] = [NO_MESSAGING, { provider: "voice", enabled: true, settings: {} }, { provider: "voice", enabled: false, settings: {} }];
+  const assertAsked = (platform: string, messaging: MessagingState) => {
+    const telegram = pluginOf(healthOf(FRESH, { platform, messaging }), "telegram");
+    assert.deepEqual([telegram.controls.offered.includes("install"), telegram.controls.refused.install, telegram.installSettings], [true, undefined, asked], `${platform}, ${JSON.stringify(messaging)}`);
+  };
+  for (const platform of ["linux", "darwin"]) states.forEach((messaging) => assertAsked(platform, messaging));
+  assert.deepEqual(pluginOf(healthOf(FRESH), "voice").installSettings, [], "a plugin that asks for nothing");
 });
 
 test("A11-445: a Keychain secret is a field only on a Mac, and a setting whose sibling holds the plugin's source is no field", () => {
