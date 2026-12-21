@@ -17,8 +17,8 @@ export type CycleEdge = Readonly<{ from: string; to: string }>;
  */
 export type CycleRound = Readonly<{ id: string; sentence: string; edges: readonly CycleEdge[]; before: Omit<Entry, "cycleRound"> }>;
 
-/** A blocker the board no longer waits on (A11-497): the planner broke the wait cycle it was part of here, for `reason`, at `since`. The tracker still lists it. */
-export type BrokenBlocker = Readonly<{ key: string; reason: string; since: number }>;
+/** A blocker the board no longer waits on (A11-497): the planner broke the wait cycle it was part of here, for `reason`, at `since`. The tracker still lists it. `by` is "decision" (HEY-248) when a person's decision ended the wait the board recorded as it stopped the run. */
+export type BrokenBlocker = Readonly<{ key: string; reason: string; since: number; by?: "decision" }>;
 
 /** What the planner decided about a wait cycle (A11-497): the run `from` no longer waits on its blocker `blocker`, for `reason`. */
 export type CycleDecision = Readonly<{ from: string; blocker: string; reason: string }>;

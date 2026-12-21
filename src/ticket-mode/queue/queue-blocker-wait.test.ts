@@ -6,8 +6,8 @@ import { enqueue, type Queue } from "./queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordBlockers, recordPaths, resumeQueue } from "./queue-transitions.ts";
 import { emptyQueue, nextStarts } from "../queue.ts";
 import { logOf } from "./run-log.ts";
-import { recordStoppedStates, requeueBehindBlocker, resumesStoppedSession, unlistedKeysDue } from "./queue-blocker-wait.ts";
-import { waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { recordStoppedStates, releaseWait, requeueBehindBlocker, resumesStoppedSession, unlistedKeysDue } from "./queue-blocker-wait.ts";
+import { releasedNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import type { Ticket } from "../source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
@@ -88,4 +88,60 @@ test("A11-272: its start drops the record, so the run it resumes holds nothing b
   const requeued = requeueBehindBlocker(deadlocked(), "A11-231", WAIT, 50);
   const started = markStarting(requeued, "A11-231", 60);
   assert.equal(started.entries.find((e) => e.ticket.key === "A11-231")!.stoppedForBlocker, undefined);
+});
+
+const waiterIn = (queue: Queue) => queue.entries.find((e) => e.ticket.key === "A11-231")!;
+const LISTED = { key: "A11-229", state: "unstarted", status: "Todo", pulls: {} };
+
+test("HEY-248: a released wait keeps its record with no keys, so the run still resumes its own session and holds nothing", () => {
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1", recorded: ["A11-229"] }, 50);
+  const read = recordBlockers(requeued, new Map([["A11-231", [LISTED]]]), 60);
+  const released = releaseWait(read, { key: "A11-231", blockers: ["A11-229"], by: "unlink", now: 70 });
+  const waiter = waiterIn(released);
+  assert.deepEqual(waiter.stoppedForBlocker?.keys, []);
+  assert.deepEqual(waiter.stoppedForBlocker?.released, [{ key: "A11-229", by: "unlink", at: 70 }]);
+  assert.ok(resumesStoppedSession(waiter), "the record stays, so the worker's own session resumes and the plan is not written again");
+  assert.equal(waiter.blockers, undefined, "its blockers are read afresh before it starts");
+  assert.equal(waitNote(waiter, released.entries), null);
+  assert.equal(waiter.brokenBlockers, undefined, "an unlink leaves nothing in the tracker to ignore");
+});
+
+test("HEY-248: a release asked for a ticket the run does not wait on, or for a run that is not stopped, changes nothing", () => {
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", WAIT, 50);
+  assert.equal(releaseWait(requeued, { key: "A11-231", blockers: ["A11-777"], by: "unlink", now: 70 }), requeued);
+  assert.equal(releaseWait(requeued, { key: "A11-999", blockers: ["A11-229"], by: "unlink", now: 70 }), requeued);
+  const live = deadlocked();
+  assert.equal(releaseWait(live, { key: "A11-231", blockers: ["A11-229"], by: "unlink", now: 70 }), live);
+});
+
+test("HEY-248: with two waited tickets, releasing one leaves the run held by the other", () => {
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229", "A11-300"], others: [] }, 50);
+  const released = releaseWait(requeued, { key: "a11-231", blockers: ["A11-229"], by: "unlink", now: 70 });
+  assert.deepEqual(waiterIn(released).stoppedForBlocker?.keys, ["A11-300"]);
+  const read = recordBlockers(released, new Map([["A11-231", []]]));
+  assert.deepEqual(waitsOn(waiterIn(read), read.entries).map(({ key }) => key), ["A11-300"]);
+});
+
+test("HEY-248: a decision breaks the relation the board made, on the run's own record, though the tracker still lists it; a relation that was there before the wait keeps its rules", () => {
+  const before = recordBlockers(deadlocked(), new Map([["A11-231", [{ ...LISTED, key: "A11-300" }]]]));
+  const requeued = requeueBehindBlocker(before, "A11-231", { keys: ["A11-229", "A11-300"], others: [], recorded: ["A11-229"] }, 50);
+  const read = recordBlockers(requeued, new Map([["A11-231", [LISTED, { ...LISTED, key: "A11-300" }]]]));
+  const released = releaseWait(read, { key: "A11-231", blockers: null, by: "decision", now: 90 });
+  const again = recordBlockers(released, new Map([["A11-231", [LISTED, { ...LISTED, key: "A11-300" }]]]));
+  assert.deepEqual(waiterIn(again).brokenBlockers, [{ key: "A11-229", reason: "a person's decision ended the wait", since: 90, by: "decision" }]);
+  assert.deepEqual(waitsOn(waiterIn(again), again.entries).map(({ key }) => key), ["A11-300"], "the person's own relation holds as any blocker does");
+  assert.equal(releasedNote(waiterIn(again)), "Not waiting on A11-229: a person's decision ended the wait");
+  assert.doesNotMatch(waitNote(waiterIn(again), again.entries) ?? "", /its worker waits on it|A11-229/);
+});
+
+test("HEY-248: a relation the tracker listed and then no longer lists releases the run; one it never listed, and a failed read, do not", () => {
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229", "A11-300"], others: [] }, 50);
+  const listed = recordBlockers(requeued, new Map([["A11-231", [LISTED]]]), 60);
+  assert.deepEqual(waiterIn(listed).stoppedForBlocker?.listed, ["A11-229"], "only the key a read listed is noted");
+  const failed = recordBlockers(listed, new Map(), 70);
+  assert.deepEqual(waiterIn(failed).stoppedForBlocker?.keys, ["A11-229", "A11-300"], "a read that failed has no answer for the run");
+  const unlinked = recordBlockers(failed, new Map([["A11-231", []]]), 80);
+  const stopped = waiterIn(unlinked).stoppedForBlocker;
+  assert.deepEqual(stopped?.keys, ["A11-300"], "A11-300 was never listed, so the tracker may never have taken it");
+  assert.deepEqual(stopped?.released, [{ key: "A11-229", by: "unlink", at: 80 }]);
 });

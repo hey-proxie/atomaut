@@ -32,8 +32,9 @@ import { DEFAULT_KEYWORDS, type Ticket } from "./source.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { heldRepoOf } from "./repo-holds/holds.ts";
 import type { MergedFindings } from "../plugins/contracts/code-host.ts";
-import { resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
+import { releaseWait, resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
 import { followDecisionsOf, followsDecisions } from "./pool-decisions-change.ts";
+import { asksForWork, decisionsChange } from "./decisions-change.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
 /** The most a findings file holds, as a plan file's: a pull request body past it is cut, and the file says so. */
@@ -304,6 +305,7 @@ export async function followTicketTexts(ctx: PoolContext): Promise<void> {
     const read = ticketReadOf({ description: text.description, updatedAt: text.updatedAt }, ctx.now());
     // The Region of a ticket whose text changed is the one the overlap hold claims for it (A11-374).
     noteRegion(ctx, entry.ticket.key, read.description);
+    releaseOnDecision(ctx, entry, read);
     if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(ctx, entry, read);
     else if (entry.phase === "queued") await followQueued(ctx, entry, read);
     else if (entry.phase === "finished") followFinished(ctx, entry, read);
@@ -318,13 +320,26 @@ export async function followTicketTexts(ctx: PoolContext): Promise<void> {
 function watchedKeys(ctx: PoolContext): string[] {
   const { store } = ctx;
   const watched = store.get().entries.filter((entry) => {
-    if (entry.review !== undefined && entry.phase === "queued") return followsDecisions(entry);
+    if (entry.review !== undefined && entry.phase === "queued") return followsDecisions(entry) || waitsOnDecision(entry);
     if (entry.talk === true) return false;
-    if (holdsBlockedPull(ctx, entry) || followsDecisions(entry)) return true;
+    if (holdsBlockedPull(ctx, entry) || followsDecisions(entry) || waitsOnDecision(entry)) return true;
     if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !resumesStoppedSession(entry) && canReplan(ctx);
     return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(ctx, entry) && !isPlannersRound(entry);
   });
   return [...new Set(watched.map(({ ticket }) => ticket.key))];
+}
+
+/** Whether the queued run `entry` is held by a wait its worker declared on other tickets, and the text the worker was last given is known: a decision the ticket gains after that ends the wait (HEY-248). PURE. */
+const waitsOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (entry.stoppedForBlocker?.keys.length ?? 0) > 0 && entry.briefedAgainst !== undefined;
+
+/**
+ * A decision on the ticket of the run `entry`, as `read` reads it on `ctx`'s board, that the worker of a run held by a wait on other tickets has not been given ends the wait on every ticket it names (HEY-248): `briefedAgainst` is the last text the worker was given, so a decision it lacks was
+ * added after the wait was declared, through `add_decision` or a hand edit in the tracker alike. The board does not judge from the wording whether the decision is about the wait: a worker that still needs the ticket declares the wait again. PURE of the queue but one write.
+ */
+function releaseOnDecision(ctx: PoolContext, entry: Entry, read: TicketRead): void {
+  if (!waitsOnDecision(entry) || !asksForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
+  update(ctx, (queue) => releaseWait(queue, { key: entry.ticket.key, blockers: null, by: "decision", now: ctx.now() }));
+  log(`${entry.ticket.key}: a decision was added to its ticket after its worker declared a wait on ${entry.stoppedForBlocker?.keys.join(", ")}, so the run no longer waits on ${entry.stoppedForBlocker?.keys.length === 1 ? "it" : "them"} and starts with its own session`);
 }
 
 /** A finished run's ticket was read: a decision it gained starts a round (A11-305), and a run that holds a blocked pull request keeps its copy of the text current for the reviewer (A11-250). */

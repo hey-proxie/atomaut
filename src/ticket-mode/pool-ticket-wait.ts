@@ -14,6 +14,7 @@ import { waitCycles, type WaitCycle } from "./board-view/wait-cycles.ts";
 import { tellWaitCycles, waitCyclesDue } from "./pool-wait-cycles.ts";
 import { type TicketWait, type Wait, waitKey } from "./wait-on/wait-types.ts";
 import { type PoolContext } from "./pool-context.ts";
+import type { Blocker } from "./source.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";
@@ -107,10 +108,14 @@ async function release(ctx: PoolContext, entry: Entry, asked: BlockerWait, cycle
   if (find(store.get(), key)?.phase !== "running") return false;
   const session = current.workspace === undefined ? undefined : claudeSessions.get(current.workspace);
   forgetRun(ctx, runPlace(ctx, current).name);
-  update(ctx, (queue) => requeueBehindBlocker(queue, key, { ...wait, session }, now()));
+  const recorded = relationsMadeBy(wait.keys, current.blockers);
+  update(ctx, (queue) => requeueBehindBlocker(queue, key, { ...wait, session, recorded }, now()));
   log(`${key}: its worker waits on ${behind}, so its run was closed and queued behind ${behind}; it resumes its own session once ${wait.keys.length === 1 ? "that ticket is" : "those tickets are"} done`);
   return true;
 }
+
+/** The tickets of `keys` that the blockers `listed` did not name before the board recorded them (HEY-248): the relation is the board's own, which a person's decision on the ticket ends the wait for. PURE. */
+const relationsMadeBy = (keys: readonly string[], listed: readonly Blocker[] | undefined): string[] => keys.filter((waited) => !(listed ?? []).some((blocker) => blocker.key === waited));
 
 /** Record in the tracker that each of `keys` blocks ticket `key`. A tracker that cannot, or refuses, is said in the log: the stop's own record holds the run behind them all the same. */
 async function addBlockers(ctx: PoolContext, key: string, keys: readonly string[]): Promise<void> {

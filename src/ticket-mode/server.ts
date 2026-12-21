@@ -30,6 +30,7 @@ import { defaultCatalog } from "../plugins/registry.ts";
 import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "./pool.ts";
 import { decisionRoute } from "./decision-route.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
+import { releaseWait } from "./queue/queue-blocker-wait.ts";
 import type { QueuedWritten } from "./pool-context.ts";
 import { repoHoldRoute } from "./repo-holds/release-route.ts";
 import { moveRoute, type MoveRequest, type MoveRouteDeps } from "./repo-holds/move-route.ts";
@@ -694,7 +695,19 @@ function mcpDepsOf(board: Board): McpRouteDeps {
   return { source: board.source, now: board.now, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
     pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
-    movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing) };
+    movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing),
+    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter) };
+}
+
+/** A person removed the relation `blocker` blocks `waiter` on `board` (HEY-248): the waiter's queued run, if the board stopped it for a wait on `blocker`, no longer waits on it, and the pool is woken to start it. */
+function releaseUnlinked(board: Board, blocker: string, waiter: string): void {
+  const { store, now, wake } = board;
+  const before = store.get();
+  const after = releaseWait(before, { key: waiter, blockers: [blocker], by: "unlink", now: now() });
+  if (after === before) return;
+  store.set(after);
+  process.stderr.write(`ticket:serve: ${waiter} no longer waits on ${blocker}: a person removed the relation\n`);
+  wake();
 }
 
 /** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143). */

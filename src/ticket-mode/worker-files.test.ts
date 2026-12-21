@@ -1209,3 +1209,13 @@ test("HEY-82: a first round and a round that answers a review are told to record
   assert.ok(PLAN_DEVIATION.includes('"escalation": "contradicts"'));
   assert.match(PLAN_DEVIATION, /A note in the README or the pull request body alone does not record a departure\./);
 });
+
+test("HEY-248: the brief of a run let go from a wait on another ticket names the ticket and what ended the wait, for a work round and a review round", () => {
+  const released = [{ key: "A11-794", by: "decision" as const, at: 1 }, { key: "A11-800", by: "unlink" as const, at: 2 }];
+  const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "wt", prOpenCommand: "pr", released });
+  const round = reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: [], resumed: true, released });
+  const said = [/## A wait you declared has ended/, /- A11-794: a person added a decision to this ticket after you declared the wait\./, /- A11-800: a person removed the relation that made it block this ticket\./,
+    /Read the ticket's Decisions before you go on/, /Do not declare a wait on A11-794, A11-800 again unless the Decisions still require that ticket to be done/];
+  for (const brief of [work, round]) for (const part of said) assert.match(brief, part);
+  assert.doesNotMatch(briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "wt", prOpenCommand: "pr" }), /A wait you declared has ended/);
+});

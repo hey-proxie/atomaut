@@ -40,7 +40,7 @@ export type ViewEntry = Readonly<{
   trackerState?: string; pullStates?: Readonly<Record<string, string>>; queuedAt?: number; startedAt?: number; finishedAt?: number; workspace?: string;
   pane?: string; blockers?: readonly ViewBlocker[]; model?: string; effort?: string;
   /** The blockers the run no longer waits on, because the planner broke a wait cycle at them (A11-497), with the planner's reason. */
-  brokenBlockers?: readonly Readonly<{ key: string; reason: string }>[];
+  brokenBlockers?: readonly Readonly<{ key: string; reason: string; by?: "decision" }>[];
   /** Set while the run is the planner's round for a wait cycle (A11-497): the cycle it decides on. It waits on no blocker. */
   cycleRound?: Readonly<{ id: string }>;
   /** Why the plan of a queued run could not be downloaded, which holds it back (A11-125). */
@@ -56,7 +56,7 @@ export type ViewEntry = Readonly<{
   toolVersion?: string;
   stoppedForUpdate?: Readonly<{ at: number; target: string }>;
   /** Set when its worker declared a wait on other tickets and the board stopped the run and queued it again behind them (A11-272): the tickets, and the state last read of each the tracker does not list as a blocker yet. */
-  stoppedForBlocker?: Readonly<{ at: number; keys: readonly string[]; states?: Readonly<Record<string, string>> }>;
+  stoppedForBlocker?: Readonly<{ at: number; keys: readonly string[]; states?: Readonly<Record<string, string>>; released?: readonly Readonly<{ key: string; by: "unlink" | "decision"; at: number }>[] }>;
   /** Set on a run the board holds for its ticket's CI spend (A11-261): why, and `released` once it has been held through two passes of the board. A queued run is a wait on the card until then. */
   ciHold?: Readonly<{ reason: string; released?: true }>;
   /** What the run's and the ticket's pushes cost in CI, as the server reads it from the workflow runs of the ticket's branch (A11-261). Absent until the board has read a run. */

@@ -15,7 +15,7 @@ import { blockersFailureNote, retryTime } from "../queue/start-reads.ts";
 import { crashedWait, isCrashedBlocker, isParked, liveRunOf } from "./crashed-blockers.ts";
 
 /** The planner's break of a wait cycle at this blocker of the run (A11-497), or undefined when it broke none here. PURE. */
-const brokenAt = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): Readonly<{ key: string; reason: string }> | undefined => (entry.brokenBlockers ?? []).find(({ key }) => key === blocker.key);
+const brokenAt = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): Readonly<{ key: string; reason: string; by?: "decision" }> | undefined => (entry.brokenBlockers ?? []).find(({ key }) => key === blocker.key);
 
 /** Whether the planner broke a wait cycle at this blocker of the run (A11-497): it holds nothing, though the tracker still lists it, unless the run's own worker later waited on that ticket again ({@link isStoppedFor}). PURE. */
 const isBroken = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): boolean => brokenAt(entry, blocker) !== undefined;
@@ -131,7 +131,7 @@ const overlapWhy = ({ shared }: OverlapStackRecord): string => (shared === null 
 
 /**
  * What the card says about each blocker of a queued run that holds nothing because it will never finish (A11-497): "Not waiting on NBF-1: it was canceled, so it will never finish", or "marked a duplicate"; or because the planner broke a wait
- * cycle at it: "Not waiting on NBF-1: the planner broke a wait cycle here (<reason>)". Null when
+ * cycle at it: "Not waiting on NBF-1: the planner broke a wait cycle here (<reason>)"; or because a person's decision ended the wait the board recorded (HEY-248): "Not waiting on NBF-1: a person's decision ended the wait". Null when
  * the run has no such blocker, and for a run that is not queued, whose blockers no longer decide anything. It is no wait, so it is never part of {@link waitNote}, whose words say what holds a run. PURE.
  */
 export function releasedNote(entry: ViewEntry): string | null {
@@ -143,6 +143,7 @@ export function releasedNote(entry: ViewEntry): string | null {
 /** What the card says of one blocker that holds nothing although it may not be done: one the planner broke a wait cycle at (A11-497), or one that will never finish. Null for any other. PURE. */
 function releasedLine(entry: ViewEntry, blocker: ViewBlocker): string | null {
   const broken = isStoppedFor(entry, blocker) ? undefined : brokenAt(entry, blocker);
+  if (broken?.by === "decision") return `Not waiting on ${blocker.key}: a person's decision ended the wait`;
   if (broken !== undefined) return `Not waiting on ${blocker.key}: the planner broke a wait cycle here (${broken.reason})`;
   if (!neverFinishes(blocker.state)) return null;
   return `Not waiting on ${blocker.key}: it was ${blocker.state === "canceled" ? "canceled" : "marked a duplicate"}, so it will never finish`;
