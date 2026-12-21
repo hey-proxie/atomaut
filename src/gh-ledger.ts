@@ -144,37 +144,38 @@ export function settle(entries: LedgerEntry[]): LedgerEntry[] {
     // gap for all windows lost a line between two readings of one window whenever another window's baseline came between them (agent-org#1500 review).
     const pending: Map<number, number[]> = new Map();
     const claimed = new Set<number>();
-    for (const index of indices) {
-      const entry = out[index];
-      if (entry.used === undefined || entry.reset === undefined) {
-        for (const list of pending.values()) list.push(index);
-        continue;
-      }
-      const last = before.get(entry.reset);
-      before.set(entry.reset, Math.max(last ?? 0, entry.used));
-      const gap = (pending.get(entry.reset) ?? []).filter((j) => !claimed.has(j));
-      pending.set(entry.reset, []);
-      if (last === undefined) continue; // the baseline: this line and what led up to it stay at their floor
-      gap.forEach((j) => claimed.add(j));
-      const moved = Math.max(0, entry.used - last);
-      entry.moved = moved;
-      const unknown = [...gap, index].filter((j) => out[j].cost === null);
-      const left = Math.max(0, moved - [...gap, index].reduce((sum, j) => sum + (out[j].cost ?? 0), 0));
-      if (unknown.length === 0) {
-        if (left > 0) entry.unplaced = left;
-      } else {
-        const share = Math.floor(left / unknown.length);
-        const extra = left - share * unknown.length;
-        // the closing reading takes the remainder first: it is the one call whose own movement is in the figure
-        const order = [index, ...gap].filter((j) => out[j].cost === null);
-        order.forEach((entryIndex, rank) => {
-          out[entryIndex].cost = share + (rank < extra ? 1 : 0);
-          out[entryIndex].settled = unknown.length === 1 ? "read" : "shared";
-        });
-      }
-    }
+    for (const index of indices) shareOne({ out, index, before, pending, claimed });
   }
   return out;
+}
+
+type SharePr = Readonly<{ out: LedgerEntry[]; index: number; before: Map<number, number>; pending: Map<number, number[]>; claimed: Set<number>; }>;
+
+function shareOne({ out, index, before, pending, claimed }: SharePr): void {
+  const entry = out[index];
+  if (entry.used === undefined || entry.reset === undefined) { for (const list of pending.values()) list.push(index); return; }
+  const last = before.get(entry.reset);
+  before.set(entry.reset, Math.max(last ?? 0, entry.used));
+  const gap = (pending.get(entry.reset) ?? []).filter((j) => !claimed.has(j));
+  pending.set(entry.reset, []);
+  if (last === undefined) return; // the baseline: this line and what led up to it stay at their floor
+  gap.forEach((j) => claimed.add(j));
+  entry.moved = Math.max(0, entry.used - last);
+  placeMovement({ out, index, gap, moved: entry.moved });
+}
+
+type PlacePr = Readonly<{ out: LedgerEntry[]; index: number; gap: number[]; moved: number; }>;
+
+function placeMovement({ out, index, gap, moved }: PlacePr): void {
+  const readings = out; const entry = readings[index];
+  const unknown = [...gap, index].filter((j) => readings[j].cost === null);
+  const left = Math.max(0, moved - [...gap, index].reduce((sum, j) => sum + (readings[j].cost ?? 0), 0));
+  if (unknown.length === 0) { if (left > 0) entry.unplaced = left; return; }
+  // the closing reading takes the remainder first: it is the one call whose own movement is in the figure
+  const share = Math.floor(left / unknown.length);
+  const extra = left - share * unknown.length;
+  const order = [index, ...gap].filter((j) => readings[j].cost === null);
+  order.forEach((entryIndex, rank) => { readings[entryIndex].cost = share + (rank < extra ? 1 : 0); readings[entryIndex].settled = unknown.length === 1 ? "read" : "shared"; });
 }
 
 /** What a graphql call is called when its line names no read: written by a `plugins/github/wrapper/gh` from before the name was kept, or a call whose body was not in its arguments. Never given a guess. */
@@ -622,17 +623,20 @@ export function ghQueueTick({ home = process.env.A11Y_GH_QUEUE_HOME ?? homedir()
   if (process.env.A11Y_GH_QUEUE === "off") return [];
   const said: string[] = [];
   for (const dir of [...accountDirs(home), join(home, ".config", "gh")]) {
-    const isAccount = accountDirs(home).includes(dir);
-    try {
-      if (isAccount) {
-        for (const o of retryDue(join(dir, QUEUE_DIR), { nowMs, run, poolLeftOf })) said.push(`gh-queue: ${o.event} ${o.id} [${o.command}] in ${dir}: ${o.detail}`);
-      }
-      for (const line of recordPoolAlarms(join(dir, "gh-calls.tsv"), nowMs)) said.push(`gh-queue: pool alarm in ${dir}: ${line.split("\t")[7]}`);
-    } catch (error) {
-      said.push(`gh-queue: could not read ${dir}: ${String((error as Error)?.message ?? error).split("\n")[0]}`);
-    }
+    tickOneDir({ dir, isAccount: accountDirs(home).includes(dir), nowMs, run, poolLeftOf, said });
   }
   return said;
+}
+
+type TickDirPr = Readonly<{ dir: string; isAccount: boolean; nowMs: number; run: RunQueued; poolLeftOf: PoolLeftOf; said: string[]; }>;
+
+function tickOneDir({ dir, isAccount, nowMs, run, poolLeftOf, said }: TickDirPr): void {
+  try {
+    if (isAccount) retryDue(join(dir, QUEUE_DIR), { nowMs, run, poolLeftOf }).forEach((o) => said.push(`gh-queue: ${o.event} ${o.id} [${o.command}] in ${dir}: ${o.detail}`));
+    for (const line of recordPoolAlarms(join(dir, "gh-calls.tsv"), nowMs)) said.push(`gh-queue: pool alarm in ${dir}: ${line.split("\t")[7]}`);
+  } catch (error) {
+    said.push(`gh-queue: could not read ${dir}: ${String((error as Error)?.message ?? error).split("\n")[0]}`);
+  }
 }
 
 /**
