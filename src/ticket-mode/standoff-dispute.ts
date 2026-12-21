@@ -25,7 +25,7 @@ const quotable = (decisions: string | null | undefined): string[] => (decisions 
 export function disputedDecision(replies: readonly string[], decisions: readonly (string | null | undefined)[]): string | null {
   const quoted = decisions.flatMap(quotable);
   for (const reply of replies) {
-    const said = phrased(reply);
+    const said = disputeLine(reply);
     if (said !== null) return said;
     const flat = plain(reply.replace(/\n/g, " "));
     const hit = quoted.find((line) => flat.includes(line));
@@ -34,8 +34,8 @@ export function disputedDecision(replies: readonly string[], decisions: readonly
   return null;
 }
 
-/** The first line of `reply` that starts with one of {@link DISPUTE_PHRASES}, or null. */
-function phrased(reply: string): string | null {
+/** The first line of `reply` that starts with one of {@link DISPUTE_PHRASES}, or null. PURE. */
+export function disputeLine(reply: string): string | null {
   const lines = reply.split("\n").map((line) => line.replace(/^[\s>*\-+]+/, "").replace(/\*+/g, "").trim());
   return lines.find((line) => DISPUTE_PHRASES.some((phrase) => line.toLowerCase().startsWith(phrase.toLowerCase()))) ?? null;
 }

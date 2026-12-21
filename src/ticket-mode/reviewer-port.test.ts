@@ -14,7 +14,7 @@ import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import { REPO } from "../project-identity.ts";
 import { runActions, runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDir } from "./pool.ts";
-import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
+import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
 import { emptyQueue } from "./queue.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
@@ -384,4 +384,28 @@ test("HEY-100: loading the gate takes the reviewer's login from the App the host
   const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(port.reviewerLogin());`;
   const printed = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" });
   assert.equal(printed, APP.slug);
+});
+
+test("HEY-245: the workers' App counts as a reply author, beside the board's own account and not the reviewer", async () => {
+  await loadReviewerGate();
+  takeReviewerApp({ app: APP });
+  takeWorkersLogin("x-workers[bot]");
+  const authors = replyAuthorsOf("x-scheduler[bot]");
+  assert.equal(authors.includes("x-workers[bot]"), true);
+  assert.equal(authors.includes("x-scheduler[bot]"), true);
+  assert.equal(authors.includes(APP.slug), false);
+  takeWorkersLogin(null);
+  assert.equal(replyAuthorsOf("x-scheduler[bot]").includes("x-workers[bot]"), false);
+  takeReviewerApp({ app: null });
+});
+
+test("HEY-245: loading the gate takes the workers' login from the App the host declares, with a scheduler, workers and reviewer that are three Apps", () => {
+  const host = JSON.parse(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8")) as Record<string, unknown>;
+  const path = join(tmpDir("workers-app-host-"), "host.json");
+  const app = (slug: string) => ({ mode: "github-apps", appId: "1", keyPath: `/scratch/${slug}.pem`, slug });
+  writeFileSync(path, JSON.stringify({ ...host, github: { identity: { scheduler: app("x-scheduler"), workers: app("x-workers"), reviewer: app("x-reviewer") } } }));
+  const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(JSON.stringify(port.replyAuthorsOf("x-scheduler[bot]")));`;
+  const printed = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" })) as string[];
+  assert.equal(printed.includes("x-workers[bot]"), true, printed.join(","));
+  assert.equal(printed.includes("x-reviewer[bot]"), false);
 });

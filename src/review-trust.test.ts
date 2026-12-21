@@ -25,7 +25,7 @@ import { reviewerDoorPath } from "./reviewer-door-path.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 import { testEach } from "./lib/test-each.ts";
 import {
-  AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, declaredIdentities, isDeclaredLogin, outsidePrompt, outsideReviewArgs,
+  AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, declaredIdentities, isDeclaredLogin, workersAppLogin, outsidePrompt, outsideReviewArgs,
   outsideReviewerEnvironment,
   outsideVerdictBlock, postOutsideVerdict, postOutsideVerdicts, reviewTrustOf, type DeclaredIdentities, type DoorRun, type ReviewTrust,
 } from "./review-trust.ts";
@@ -400,4 +400,13 @@ test("the workers' and leads' accounts are declared from their `gh` config direc
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const hostOf = (workers: unknown): HostConfig => ({ github: { identity: { workers } } }) as unknown as HostConfig;
+
+test("HEY-245: the workers' App login is `<slug>[bot]`, and null for user accounts, an App with no slug and no host", () => {
+  assert.equal(workersAppLogin({ host: hostOf({ mode: "github-apps", appId: "1", keyPath: "/k", slug: "x-workers" }) }), "x-workers[bot]");
+  assert.equal(workersAppLogin({ host: hostOf({ mode: "user-accounts" }) }), null);
+  assert.equal(workersAppLogin({ host: hostOf({ mode: "github-apps", appId: "1", keyPath: "/k" }) }), null);
+  assert.equal(workersAppLogin({ host: null }), null);
 });

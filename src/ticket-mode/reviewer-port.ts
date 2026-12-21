@@ -49,7 +49,10 @@ export async function loadReviewerGate(): Promise<void> {
     (modules) => ({ ok: true as const, modules }),
     (refusal: unknown) => ({ ok: false as const, refusal }),
   );
-  if (gate.ok) takeReviewerApp(gate.modules.wake.reviewerAppOf());
+  if (gate.ok) {
+    takeReviewerApp(gate.modules.wake.reviewerAppOf());
+    takeWorkersLogin(gate.modules.trust.workersAppLogin());
+  }
 }
 
 /** The gate's modules, or a throw of why this host cannot have them. */
@@ -103,6 +106,18 @@ export function takeReviewerApp(declared: ReviewerApp): void {
   declaredLogin = ("app" in declared ? declared.app?.slug : undefined) ?? REVIEWER_LOGIN;
 }
 
+/** The account the workers' App writes as on this host, as {@link takeWorkersLogin} last took it: null on a host whose workers are user accounts. */
+let workersLogin: string | null = null;
+
+/**
+ * Takes the workers' account from the App the host declares (HEY-245). The board runs as the scheduler's account, so a reply a worker wrote as its own App is not the board's, and `replyAuthorsOf` has to name it.
+ *
+ * @param login `<slug>[bot]`, or null when the host declares no workers App
+ */
+export function takeWorkersLogin(login: string | null): void {
+  workersLogin = login;
+}
+
 /** The account the gate's reviewer posts as here. Its reviews are the reviewer's, never the feedback a worker answers. */
 export const reviewerLogin = (): string => declaredLogin;
 
@@ -114,12 +129,12 @@ export const isReviewerAuthor = (login: string): boolean => accountNameOf(login)
 
 /**
  * The accounts whose reply to a block counts as one (A11-156): the board's own account, which is the run's worker, and the logins the org declares for its people (`declaredIdentities` of
- * `review-trust.ts`, the same line that decides whether a pull request is the org's own). The reviewer's own account never counts, and a bot the declaration names only by pattern does not: the
+ * `review-trust.ts`, the same line that decides whether a pull request is the org's own), and the workers' App when the host declares one (HEY-245: the board's account is the scheduler's, not the worker's). The reviewer's own account never counts, and a bot the declaration names only by pattern does not: the
  * reply's text goes into a reviewer's prompt, and the org's repositories take comments from anyone. THROWS the gate's refusal when the gate does not load.
  */
 export function replyAuthorsOf(ownLogin: string): string[] {
   const { exact } = reviewerGate().trust.declaredIdentities();
-  return [...new Set([ownLogin, ...exact])].filter((login) => !isReviewerAuthor(login));
+  return [...new Set([ownLogin, ...exact, ...(workersLogin === null ? [] : [workersLogin])])].filter((login) => !isReviewerAuthor(login));
 }
 
 /** The gate's modules, once `loadReviewerGate` has read them (the reviewer plugin is handed them through `deps.reviewing`). Throws the refusal when they do not load on this host. */
