@@ -7,6 +7,7 @@ import { markRunning, markStarting, recordBlockers, recordPaths, resumeQueue } f
 import { emptyQueue, nextStarts } from "../queue.ts";
 import { logOf } from "./run-log.ts";
 import { recordStoppedStates, releaseWait, requeueBehindBlocker, resumesStoppedSession, unlistedKeysDue } from "./queue-blocker-wait.ts";
+import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
 import { releasedNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
 import type { Ticket } from "../source.ts";
 
@@ -144,4 +145,24 @@ test("HEY-248: a relation the tracker listed and then no longer lists releases t
   const stopped = waiterIn(unlinked).stoppedForBlocker;
   assert.deepEqual(stopped?.keys, ["A11-300"], "A11-300 was never listed, so the tracker may never have taken it");
   assert.deepEqual(stopped?.released, [{ key: "A11-229", by: "unlink", at: 80 }]);
+});
+
+test("HEY-248: a wait released while the planner's round for a wait cycle holds the run back is released on the run it brings back", () => {
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["A11-229"], others: [], recorded: ["A11-229"] }, 50);
+  const round = cycleRoundStarted(requeued, "A11-231", { id: "c1", sentence: "a cycle", edges: [{ from: "A11-231", to: "A11-229" }, { from: "A11-229", to: "A11-231" }] }, 60);
+  const released = releaseWait(round, { key: "A11-231", blockers: ["A11-229"], by: "unlink", now: 70 });
+  assert.deepEqual(waiterIn(released).cycleRound?.before.stoppedForBlocker?.keys, []);
+  const back = cycleDecided(released, "A11-231", { from: "A11-229", blocker: "A11-231", reason: "x" }, 80);
+  assert.deepEqual(waiterIn(back).stoppedForBlocker?.released, [{ key: "A11-229", by: "unlink", at: 70 }]);
+});
+
+test("HEY-248: a key a worker wrote in another case is matched to the tracker's: the board's own relation is told apart, and an unlink read releases it", () => {
+  const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { keys: ["a11-229"], others: [], recorded: ["a11-229"] }, 50);
+  const listed = recordBlockers(requeued, new Map([["A11-231", [LISTED]]]), 60);
+  assert.deepEqual(waiterIn(listed).stoppedForBlocker?.listed, ["a11-229"]);
+  const decided = releaseWait(listed, { key: "A11-231", blockers: null, by: "decision", now: 70 });
+  const again = recordBlockers(decided, new Map([["A11-231", [LISTED]]]));
+  assert.deepEqual(waitsOn(waiterIn(again), again.entries), [], "the tracker lists A11-229, and the run's record of the break names it as the worker wrote it");
+  const unlinked = recordBlockers(listed, new Map([["A11-231", []]]), 80);
+  assert.deepEqual(waiterIn(unlinked).stoppedForBlocker?.keys, []);
 });

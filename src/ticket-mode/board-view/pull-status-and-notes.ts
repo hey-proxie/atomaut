@@ -15,7 +15,7 @@ import { blockersFailureNote, retryTime } from "../queue/start-reads.ts";
 import { crashedWait, isCrashedBlocker, isParked, liveRunOf } from "./crashed-blockers.ts";
 
 /** The planner's break of a wait cycle at this blocker of the run (A11-497), or undefined when it broke none here. PURE. */
-const brokenAt = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): Readonly<{ key: string; reason: string; by?: "decision" }> | undefined => (entry.brokenBlockers ?? []).find(({ key }) => key === blocker.key);
+const brokenAt = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): Readonly<{ key: string; reason: string; by?: "decision" }> | undefined => (entry.brokenBlockers ?? []).find(({ key }) => key.toUpperCase() === blocker.key.toUpperCase());
 
 /** Whether the planner broke a wait cycle at this blocker of the run (A11-497): it holds nothing, though the tracker still lists it, unless the run's own worker later waited on that ticket again ({@link isStoppedFor}). PURE. */
 const isBroken = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): boolean => brokenAt(entry, blocker) !== undefined;

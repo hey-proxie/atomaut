@@ -307,7 +307,7 @@ export async function followTicketTexts(ctx: PoolContext): Promise<void> {
     noteRegion(ctx, entry.ticket.key, read.description);
     releaseOnDecision(ctx, entry, read);
     if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(ctx, entry, read);
-    else if (entry.phase === "queued") await followQueued(ctx, entry, read);
+    else if (entry.phase === "queued" && !resumesStoppedSession(entry)) await followQueued(ctx, entry, read);
     else if (entry.phase === "finished") followFinished(ctx, entry, read);
     else await tellLiveRun(ctx, entry, read);
   }

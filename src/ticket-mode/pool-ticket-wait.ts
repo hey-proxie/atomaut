@@ -8,7 +8,7 @@
 import { closedOrGone } from "./pool-drain.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";
 import { find, type Entry, type WorkingNote } from "./queue/queue-entries-and-outcomes.ts";
-import { type BlockerWait, recordStoppedStates, requeueBehindBlocker, unlistedKeysDue } from "./queue/queue-blocker-wait.ts";
+import { type BlockerWait, recordStoppedStates, requeueBehindBlocker, sameKey, unlistedKeysDue } from "./queue/queue-blocker-wait.ts";
 import { judgedWait } from "./wait-on/wait-watch.ts";
 import { waitCycles, type WaitCycle } from "./board-view/wait-cycles.ts";
 import { tellWaitCycles, waitCyclesDue } from "./pool-wait-cycles.ts";
@@ -115,7 +115,7 @@ async function release(ctx: PoolContext, entry: Entry, asked: BlockerWait, cycle
 }
 
 /** The tickets of `keys` that the blockers `listed` did not name before the board recorded them (HEY-248): the relation is the board's own, which a person's decision on the ticket ends the wait for. PURE. */
-const relationsMadeBy = (keys: readonly string[], listed: readonly Blocker[] | undefined): string[] => keys.filter((waited) => !(listed ?? []).some((blocker) => blocker.key === waited));
+const relationsMadeBy = (keys: readonly string[], listed: readonly Blocker[] | undefined): string[] => keys.filter((waited) => !(listed ?? []).some((blocker) => sameKey(blocker.key, waited)));
 
 /** Record in the tracker that each of `keys` blocks ticket `key`. A tracker that cannot, or refuses, is said in the log: the stop's own record holds the run behind them all the same. */
 async function addBlockers(ctx: PoolContext, key: string, keys: readonly string[]): Promise<void> {

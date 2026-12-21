@@ -40,21 +40,27 @@ export function requeueBehindBlocker(queue: Queue, key: string, { session, ...wa
   return requeueStopped(queue, key, now, { why: "blocker", record: { stoppedForBlocker: { at: now, ...wait } }, drops: ["blockers"], ...(session === undefined ? {} : { session }) });
 }
 
-const sameKey = (a: string, b: string): boolean => a.toUpperCase() === b.toUpperCase();
+/** Whether the ticket keys `a` and `b` name the same ticket: a worker may write a key in any case. PURE. */
+export const sameKey = (a: string, b: string): boolean => a.toUpperCase() === b.toUpperCase();
+
+const includesKey = (keys: readonly string[] | undefined, key: string): boolean => (keys ?? []).some((each) => sameKey(each, key));
 
 /** What lets go of a wait (HEY-248): the run `key`'s keys `blockers` (all it waits on when null) end `by` a cause, noted at `now`. */
 export type Release = Readonly<{ key: string; blockers: readonly string[] | null; by: ReleaseCause; now: number }>;
 
 /**
- * The queued stopped run of the ticket `release` names no longer waits on the tickets it lists (HEY-248), or on every ticket it waits on when they are null: they leave its `keys` and are recorded in `released` with what ended the wait (`by`) and when (`now`). The record stays, even with
+ * The queued stopped run of the ticket `release` names (or the run a cycle round holds back, `cycleRound.before`) no longer waits on the tickets it lists (HEY-248), or on every ticket it waits on when they are null: they leave its `keys` and are recorded in `released` with what ended the wait (`by`) and when (`now`). The record stays, even with
  * no keys left, so the run resumes its own session and is not planned again. A run's blockers are read afresh before it starts. When a decision ended the wait, each key whose relation the board made itself (`recorded`) is also broken on the
  * run's own record (`brokenBlockers`), since only a decision leaves that relation in the tracker; one a person had made before the wait keeps its ordinary rules. A run that is not queued and stopped, and a key it does not wait on, are left alone. `queue` is
  * returned itself then. PURE.
  */
 export function releaseWait(queue: Queue, release: Release): Queue {
   const own = queue.entries.find((entry) => sameKey(entry.ticket.key, release.key));
-  const released = own === undefined ? undefined : withoutWaits(own, release);
-  return own === undefined || released === undefined ? queue : replace(queue, own.ticket.key, () => released);
+  const round = own?.cycleRound;
+  const target = round?.before ?? own;
+  const released = target === undefined ? undefined : withoutWaits(target, release);
+  if (own === undefined || released === undefined) return queue;
+  return replace(queue, own.ticket.key, () => (round === undefined ? released : { ...own, cycleRound: { ...round, before: released } }));
 }
 
 /** The queued stopped run `entry` without its wait on the tickets `release` names, or undefined when it does not wait on one of them. See {@link releaseWait}. PURE. */
@@ -64,7 +70,7 @@ function withoutWaits(entry: Entry, release: Release): Entry | undefined {
   const freed = stopped?.keys.filter((waited) => blockers === null || blockers.some((named) => sameKey(named, waited))) ?? [];
   if (entry.phase !== "queued" || stopped === undefined || freed.length === 0) return undefined;
   const kept = { ...stopped, keys: stopped.keys.filter((waited) => !freed.includes(waited)), released: [...(stopped.released ?? []), ...freed.map((freedKey): ReleasedWait => ({ key: freedKey, by, at: now }))] };
-  const broken = by === "decision" ? freed.filter((freedKey) => stopped.recorded?.includes(freedKey) === true) : [];
+  const broken = by === "decision" ? freed.filter((freedKey) => includesKey(stopped.recorded, freedKey)) : [];
   const brokenBlockers = [...(entry.brokenBlockers ?? []).filter(({ key }) => !broken.includes(key)), ...broken.map((brokenKey) => ({ key: brokenKey, reason: "a person's decision ended the wait", since: now, by: "decision" as const }))];
   return { ...withoutKeys(entry, "blockers"), stoppedForBlocker: kept, ...(brokenBlockers.length > 0 ? { brokenBlockers } : {}) };
 }
@@ -78,9 +84,9 @@ export type BlockersRead = Readonly<{ found: readonly string[]; at: number }>;
  */
 export function noteListedStops(stopped: StoppedForBlocker, read: BlockersRead): StoppedForBlocker {
   const noted = stopped.listed ?? [];
-  const unlinked = stopped.keys.filter((waited) => noted.includes(waited) && !read.found.includes(waited));
+  const unlinked = stopped.keys.filter((waited) => includesKey(noted, waited) && !includesKey(read.found, waited));
   const remaining = stopped.keys.filter((waited) => !unlinked.includes(waited));
-  const listed = remaining.filter((waited) => noted.includes(waited) || read.found.includes(waited));
+  const listed = remaining.filter((waited) => includesKey(noted, waited) || includesKey(read.found, waited));
   const released = unlinked.length === 0 ? stopped.released : [...(stopped.released ?? []), ...unlinked.map((freedKey): ReleasedWait => ({ key: freedKey, by: "unlink", at: read.at }))];
   return { ...stopped, keys: remaining, listed, ...(released === undefined ? {} : { released }) };
 }

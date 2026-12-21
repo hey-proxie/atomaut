@@ -52,8 +52,10 @@ test("HEY-248: a relation removed in the tracker itself, after a read listed it,
 
 test("HEY-248: a decision added after the wait was declared starts the run although the tracker still lists the relation the board made, and the run resumes its session", async () => {
   const run = await waitingRun();
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, plannedAgainst: { hash: "stamped", description: "The description of NBF-1.", files: [], named: [], updatedAt: null } })) });
   await run.source.updateTicketText!(WAITER, { description: `${run.source.ticketOf(WAITER)!.description}${DECISION}` });
   await run.pool.refreshTracker();
+  assert.equal(run.entry(WAITER).ticketChange, undefined, "a run that resumes its own session is not marked as having a stale plan");
   await run.pass();
   await run.pass();
   assert.deepEqual((await run.source.blockers!([WAITER])).get(WAITER)?.map(({ key }) => key), [BLOCKER], "the tracker still lists the relation");
