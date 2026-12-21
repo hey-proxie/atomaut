@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
+import { type CheckedRun, settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots.ts";
 import { labelWithTicket } from "../src/suite-slot-record.ts";
@@ -116,12 +116,30 @@ export async function main(argv: readonly string[], root: string, runOptions: Ru
   if (options.plan) return 0;
   const tree = treeToStamp(root);
   const at = Date.now();
-  const run = await executePlan(root, plan);
+  const stamp = { tree, base: options.base };
+  const run = await executeOrUnstamp(root, plan, stamp);
   const failed = failedStages(run);
-  settleStamp(root, failed, { tree, base: options.base });
+  settleStamp(root, failed, stamp);
   console.log(`\n${describeRun(run)}`);
   if (runOptions.record !== undefined) recordRun(runOptions.record.dir, { at, label: runOptions.record.label, run, testFiles: testFilesRun(plan), mode: plan.tests.kind });
   return failed.length === 0 ? 0 : 1;
+}
+
+/**
+ * Run `plan` in the checkout at `root`. A run that could not even start its stages (a temporary directory that cannot be made, say) checked nothing, so the stamp an earlier pass left is removed
+ * before the error goes on.
+ * @param root the checkout to check
+ * @param plan what to run
+ * @param stamp what the run settles the stamp with: the tree it started on, and the base it was run against
+ * @returns how each stage ended
+ */
+async function executeOrUnstamp(root: string, plan: CheckPlan, stamp: CheckedRun): Promise<StagedRun> {
+  try {
+    return await executePlan(root, plan);
+  } catch (cause) {
+    settleStamp(root, ["check:changed"], stamp);
+    throw cause;
+  }
 }
 
 /** The tree a pass in the checkout at `root` would be stamped with, or null when git cannot make one: the checks run all the same, and no stamp is left. */

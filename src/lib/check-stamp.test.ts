@@ -95,6 +95,30 @@ test("a check with a failed stage removes the stamp an earlier run left", async 
   assert.equal(existsSync(stampPathOf(root)), false);
 });
 
+test("a run whose stages cannot start checked nothing, so it removes the stamp an earlier pass left and fails", async () => {
+  const root = repository();
+  assert.equal(await main([], root), 0);
+  assert.ok(readStamp(root));
+  await assert.rejects(mainWithTmpdir(root, join(root, "no-such-directory")));
+  assert.equal(existsSync(stampPathOf(root)), false);
+});
+
+/**
+ * `main` over the checkout at `root` with the machine's temporary directory set to `scratch`.
+ * @param root the checkout to check
+ * @param scratch the temporary directory
+ * @returns the exit code
+ */
+async function mainWithTmpdir(root: string, scratch: string): Promise<number> {
+  const before = process.env.TMPDIR;
+  try {
+    process.env.TMPDIR = scratch;
+    return await main([], root);
+  } finally {
+    restoreTmpdir(before);
+  }
+}
+
 test("--plan runs nothing: it writes no stamp and leaves the one that is there", async () => {
   const root = repository();
   assert.equal(await main(["--plan"], root), 0);
