@@ -233,6 +233,12 @@ test("run_log answers the events after since, newest last, for an ISO time and f
     { text: "since must be an ISO time, such as 2026-12-04T18:00:00Z, or a duration back from now, such as 30m, 2h or 1d", isError: true });
 });
 
+test("HEY-248: run_log words a removed run's merged steps by their numbers, not as JSON", async () => {
+  const removed = { at: NOW, kind: "removed", steps: [{ step: 1, of: 3, prs: ["https://github.com/o/r/pull/1"] }, { step: 2, of: 3, prs: [] }], planSteps: 3 };
+  const { text } = await call("run_log", { key: "A11-390", since: "2h" }, { ...ROUTES, "GET /api/queue/A11-390": { entry: PR_2017_RUN, runLog: [removed] } });
+  assert.match(text, / removed steps=1,2 planSteps=3$/m);
+});
+
 // ---- The cap: no default answer over about 2 KB, and detail: true the full record ----
 
 const big = hostShapedQueue();

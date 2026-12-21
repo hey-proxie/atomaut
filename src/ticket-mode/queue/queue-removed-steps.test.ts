@@ -40,3 +40,9 @@ test("HEY-248: steps are taken only when the removal is the last thing that happ
   const gone = remove(replace(requeued, "A11-798", ({ steps: _steps, planSteps: _size, ...entry }) => entry), "A11-798", 7);
   assert.equal(find(enqueue(gone, [ticketOf("A11-798")], CHOICE, 8), "A11-798")?.steps, undefined, "the newest removal had none: the older one is not read");
 });
+
+test("HEY-248: a ticket queued to be planned first takes no steps from its removed run", () => {
+  const removed = remove(withSteps(), "A11-798", 5);
+  const planned = enqueue(removed, [ticketOf("A11-798")], CHOICE, 6, { keys: new Set(["A11-798"]), choice: CHOICE, batch: false });
+  assert.equal(find(planned, "A11-798")?.steps, undefined);
+});

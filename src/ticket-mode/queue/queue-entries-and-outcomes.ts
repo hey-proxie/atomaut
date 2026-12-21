@@ -778,7 +778,7 @@ export function enqueue(queue: Queue, tickets: readonly Ticket[], choice: RunCho
   }
   const plan = (ticket: Ticket) => (planFirst?.keys.has(ticket.key) ? { plan: planFirst.choice } : {});
   const batch = (ticket: Ticket) => (batches.has(ticket.key) ? { batch: batches.get(ticket.key) } : {});
-  const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), ...planRemoved(queue, ticket.key), phase: "queued", queuedAt: now }))] };
+  const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), ...(planFirst?.keys.has(ticket.key) ? {} : planRemoved(queue, ticket.key)), phase: "queued", queuedAt: now }))] };
   return fresh.reduce<Queue>((next, ticket) => logEvent(next, ticket.key, now, { kind: "queued", model: choice.model, effort: choice.effort, planFirst: planFirst?.keys.has(ticket.key) === true }), added);
 }
 

@@ -64,6 +64,8 @@ test("HEY-248: a decision asks for a re-plan only when its own words start with 
   assert.equal(asksForReplan(["* **Decision:** Re-plan: drop step 3"]), true);
   assert.equal(asksForReplan(["- replan, the premise is false"]), true);
   assert.equal(asksForReplan(["REPLAN"]), true);
+  assert.equal(asksForReplan(["- **Re-plan:** drop step 3"]), true);
+  assert.equal(asksForReplan(["1. Re-plan drop step 3"]), true);
   assert.equal(asksForReplan(["* **Decision:** the wait is over; do not re-plan step 3"]), false);
   assert.equal(asksForReplan(["* **Decision:** replanning is not needed"]), false);
   assert.equal(asksForReplan([]), false);
