@@ -263,15 +263,16 @@ function filesCarryingTheLiteral(srcDir: string): string[] {
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!NOT_THE_TOOL_DIRECTORIES.includes(entry.name)) walk(path);
-      } else if (!/\.test\./.test(entry.name) && namesTheRepository(readFileSync(path, "utf8"))) {
-        found.push(relative(srcDir, path));
-      }
+      if (!entry.isDirectory() && carriesTheLiteral({ path, name: entry.name })) found.push(relative(srcDir, path));
+      else if (entry.isDirectory() && !NOT_THE_TOOL_DIRECTORIES.includes(entry.name)) walk(path);
     }
   };
   walk(srcDir);
   return found.sort();
+}
+
+function carriesTheLiteral({ path, name }: { path: string; name: string; }): boolean {
+  return !/\.test\./.test(name) && namesTheRepository(readFileSync(path, "utf8"));
 }
 
 function namesTheRepository(text: string): boolean {

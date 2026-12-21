@@ -279,7 +279,7 @@ test("THROUGH THE REAL RELEASE: `releaseHoldViaModule` given the key releases an
     assert.deepEqual(after.repos[FIRST].prs[PR], heldPr(), "the first repository's pull request of the same number is untouched");
     assert.ok(existsSync(state));
   } finally {
-    for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    Object.entries(previous).forEach(([key, value]) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; });
     rmSync(dir, { recursive: true, force: true });
   }
 });

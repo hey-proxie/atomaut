@@ -279,16 +279,21 @@ function walkForVocabularyHits(dir: string, exclude: Set<string>): Record<string
   const walk = (at: string): void => {
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       const path = join(at, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name !== "node_modules") walk(path);
-      } else if (/\.(mjs|ts)$/.test(entry.name) && !/\.test\./.test(entry.name) && !exclude.has(entry.name)) {
-        const hits = vocabularyHitsIn(readFileSync(path, "utf8"));
-        if (hits.length > 0) found[path] = hits;
-      }
+      if (!entry.isDirectory() && isVocabularyFile(entry.name) && !exclude.has(entry.name)) Object.assign(found, vocabularyHitsOf(path));
+      else if (entry.isDirectory() && entry.name !== "node_modules") walk(path);
     }
   };
   walk(dir);
   return found;
+}
+
+function isVocabularyFile(name: string): boolean {
+  return /\.(mjs|ts)$/.test(name) && !/\.test\./.test(name);
+}
+
+function vocabularyHitsOf(path: string): Record<string, string[]> {
+  const hits = vocabularyHitsIn(readFileSync(path, "utf8"));
+  return hits.length > 0 ? { [path]: hits } : {};
 }
 
 /** Every CODE (never comment) hit of the scan pattern in one file's text. */

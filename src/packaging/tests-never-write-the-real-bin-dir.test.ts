@@ -33,11 +33,11 @@ export function unfixturedWriters(source: string): string[] {
   const found: string[] = [];
   const fixtures = MAKES_A_FIXTURE.test(code);
   for (const name of WRITERS) {
-    for (const match of code.matchAll(new RegExp(`(?<![\\w.])${name}\\(`, "g"))) {
+    [...code.matchAll(new RegExp(`(?<![\\w.])${name}\\(`, "g"))].forEach((match) => {
       const args = argumentsOf(code, (match.index ?? 0) + name.length);
-      if (args === null) continue;
+      if (args === null) return;
       if (args.trim() === "" || !fixtures) found.push(`${name}(${args.trim().slice(0, 40)}${args.trim().length > 40 ? "…" : ""})`);
-    }
+    });
   }
   // A spawn is a call whose arguments name the program: `host-units.ts`, or the constant a test holds it in. The file must point the child at a fixture host,
   // by naming ATOMAUT_HOST or by importing the fixture project, which sets it.
@@ -54,10 +54,7 @@ function argumentsOf(code: string, open: number): string | null {
   let depth = 0;
   for (let index = open; index < code.length; index++) {
     if (code[index] === "(") depth++;
-    if (code[index] === ")") {
-      depth--;
-      if (depth === 0) return code.slice(open + 1, index);
-    }
+    if (code[index] === ")" && (depth -= 1) === 0) return code.slice(open + 1, index);
   }
   return null;
 }
