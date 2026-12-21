@@ -92,6 +92,19 @@ function appLogin(slug: string): RegExp {
   return new RegExp(`^(?:app\\/)?${escaped}(?:\\[bot\\])?$`, "i");
 }
 
+/**
+ * The login the workers' App writes as, `<slug>[bot]`, or null when the host's workers role is not a `github-apps` identity with a slug (on a `user-accounts` host the workers' login is already in {@link declaredIdentities}' `exact`) or there is no host.
+ * The `[bot]` spelling is the one a reply's author carries, which the GitHub plugin matches to GraphQL's bare name only for a Bot.
+ *
+ * @param [seams] the host declaration, read from the home checkout when omitted
+ * @param seams.host the host declaration
+ */
+export function workersAppLogin({ host = declaredHost() }: { host?: HostConfig | null; } = {}): string | null {
+  if (host === null) return null;
+  const identity = roleIdentity(host, "workers");
+  return identity.mode === "github-apps" && identity.slug ? `${identity.slug}[bot]` : null;
+}
+
 function declaredHost(): HostConfig | null {
   try {
     return homeHostConfig();
