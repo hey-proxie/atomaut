@@ -77,8 +77,13 @@ function kindOfOne(err: unknown): FailureKind {
   const networkCode = typeof code === "string" && (NETWORK_ERROR_CODES.has(code) || code.startsWith(UNDICI_CODE_PREFIX));
   if (networkCode) return "network";
   if (status === TOO_MANY_REQUESTS) return "rate-limit";
-  if (typeof status === "number" && status >= SERVER_ERRORS.from && status <= SERVER_ERRORS.to) return "server";
+  if (isServerStatus(status)) return "server";
   return "refused";
+}
+
+/** Whether `status` is one of the service's own failures, an HTTP 5xx, as a number on the error or answer. PURE. */
+function isServerStatus(status: unknown): boolean {
+  return typeof status === "number" && status >= SERVER_ERRORS.from && status <= SERVER_ERRORS.to;
 }
 
 /** Whether `exit` is a program's answer: an error a program runner throws carries it as `exit` (the GitHub plugin's `GhFailure`). PURE. */
@@ -262,11 +267,11 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
       breaker.note(tried.kind);
       // An answer, or a refusal such as a 401, is the service working, and ends an outage.
       if (!isServiceFailing(tried.kind)) outage.end();
-      const retry = options.once !== true && tried.kind !== null && RETRIED.has(tried.kind) && tries < retryWaitsMs.length;
+      const retry = willRetry({ kind: tried.kind, once: options.once, tries, waits: retryWaitsMs });
       // The last attempt ends the call, which is counted; an attempt that is tried again is only observed, so the ledger still learns when the service fails and answers (A11-399).
       if (retry) ledger.observe(service, failed);
       else ended(tried);
-      options.onAttempt?.({ failed, failure: tried.failure, kind: tried.kind, threw: tried.threw, retryInMs: retry ? retryWaitsMs[tries] : null });
+      tellAttempt({ onAttempt: options.onAttempt, tried, failed, retry, waits: retryWaitsMs, tries });
       if (!retry) {
         if (tried.threw) throw tried.failure;
         return tried.value as T;
@@ -276,6 +281,32 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
     }
   }
   return { call };
+}
+
+/**
+ * Whether a failed attempt of `kind` is tried again within this call: its kind is one a later attempt can get past ({@link RETRIED}), the call is not a write made once, and a wait remains. PURE.
+ * @param retry what decides the retry
+ * @param retry.kind the failed attempt's kind, `null` for an answer that did not fail
+ * @param retry.once whether the call is made once, a write a second try could repeat
+ * @param retry.tries how many attempts have been made, counting this one
+ * @param retry.waits the waits before the retries, by attempt number
+ */
+function willRetry({ kind, once, tries, waits }: { kind: FailureKind | null; once: boolean | undefined; tries: number; waits: readonly number[]; }): boolean {
+  return once !== true && kind !== null && RETRIED.has(kind) && tries < waits.length;
+}
+
+/**
+ * Tells `onAttempt`, when the call gave one, what this attempt came to and the wait before the next attempt (`null` when the call ends here).
+ * @param told what is told
+ * @param told.onAttempt the caller's seam, when it gave one
+ * @param told.tried what the attempt came to
+ * @param told.failed whether the attempt failed
+ * @param told.retry whether the attempt is tried again
+ * @param told.waits the waits before the retries, by attempt number
+ * @param told.tries how many attempts have been made, counting this one
+ */
+function tellAttempt<T>({ onAttempt, tried, failed, retry, waits, tries }: { onAttempt: CallOptions<T>["onAttempt"]; tried: Tried<T>; failed: boolean; retry: boolean; waits: readonly number[]; tries: number; }): void {
+  onAttempt?.({ failed, failure: tried.failure, kind: tried.kind, threw: tried.threw, retryInMs: retry ? waits[tries] : null });
 }
 
 async function tryOnce<T>(service: OutsideService, ms: number, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<Tried<T>> {

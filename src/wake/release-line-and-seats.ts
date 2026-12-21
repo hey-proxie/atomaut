@@ -146,18 +146,31 @@ export function checkChairmanPath({ spawn = spawnSync, program = commandProgram(
   }
   if (!asked.spawn) return asked.line === null ? [] : [asked.line];
   const child = spawn(process.execPath, [program, "--tick"], { encoding: "utf8", timeout: SELFTEST_STEP_TIMEOUT_MS });
-  const lastLine = String(child.stdout ?? "").trim().split("\n").at(-1) ?? "";
-  let answer: { lines?: string[]; report?: string | null; } | null = null;
-  try {
-    answer = child.status === 0 ? JSON.parse(lastLine) : null;
-  } catch {
-    answer = null;
-  }
-  if (answer === null) {
-    return [`MESSAGING SELFTEST NOT RUN: ${child.error ? herdrReason(child.error) : `exit ${child.status}, ${String(child.stderr ?? "").trim().split("\n")[0] || "no message"}`}`];
-  }
+  const answer = tickAnswerOf(child);
+  if (answer === null) return [childRefusalLine(child)];
   if (typeof answer.report === "string") queueHandoff(queueFile, { session: "ceo", prompt: answer.report, decision: false, fyi: false, now });
   return answer.lines ?? [];
+}
+
+/**
+ * The JSON line the self-test child printed as its answer, or `null` when the child exited non-zero or its last line is not JSON. PURE.
+ * @param child the finished self-test child
+ */
+function tickAnswerOf(child: ReturnType<typeof spawnSync>): { lines?: string[]; report?: string | null; } | null {
+  const lastLine = String(child.stdout ?? "").trim().split("\n").at(-1) ?? "";
+  try {
+    return child.status === 0 ? JSON.parse(lastLine) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The line that says the self-test child's run could not be read: its error when it has one, else its exit and the first line of its stderr.
+ * @param child the finished self-test child, whose answer could not be read
+ */
+function childRefusalLine(child: ReturnType<typeof spawnSync>): string {
+  return `MESSAGING SELFTEST NOT RUN: ${child.error ? herdrReason(child.error) : `exit ${child.status}, ${String(child.stderr ?? "").trim().split("\n")[0] || "no message"}`}`;
 }
 
 /**
@@ -563,19 +576,41 @@ export function spawnClaimer({ exec = defaultExec, exists = existsSync, worktree
       const { claimed, args } = claimTarget({ ref, order, role, launchDir: launch.dir, worktreesDir, left, exists });
       const ran = exec("node", [ROW_CLAIM, ...args], { cwd: launch.dir, env });
       const landed = /^STARTED/m.test(ran.output) && CLAIM_LANDED.includes(Number(ran.status));
-      if (landed && exists(claimed.worktree)) {
-        if (claimed.adopted !== undefined && key === "") forget(row);
-        const install = installOfClaimLine(ran.output);
-        return install === undefined ? claimed : { ...claimed, install };
-      }
-      const why = landed ? `${claimed.worktree} was not created` : verdictLine(ran.output);
-      const undone = landed || !CLAIM_NOT_LANDED.includes(Number(ran.status))
-        ? releaseClaim(claimed, role, env, exec) : "";
-      return { refusal: `the claim of ${rowMention(ref)} as ${role} did not hold (${why})${undone}` };
+      if (landed && exists(claimed.worktree)) return claimLanded({ claimed, key, row, ran, forget });
+      return claimUnheld({ ref, role, env, exec, claimed, ran });
     },
     release: (claimed, role, env) => releaseClaim(claimed, role, env, exec),
     tier: (claimed) => tierOfRow({ key: claimed.key ?? "", number: claimed.row }, { readRow, switchPath, routes }),
   };
+}
+
+/** What a claim that landed and created its tree needs to finish: the claim, the row's key and number, what the claim command printed, and the forgetter of kept records. */
+type LandedPr = Readonly<{ claimed: ClaimedRow; key: string; row: number; ran: ReturnType<Exec>; forget: (row: number) => void; }>;
+
+/**
+ * The claim a landed run leaves behind: an adopted tree's kept record is forgotten when the row is the first tracker's, and the claim's reported
+ * install is added to what is returned when its STARTED line names one.
+ * @param pr the claim, the row's key and number, what the claim command printed, and the forgetter of kept records
+ */
+function claimLanded(pr: LandedPr): ClaimedRow {
+  if (pr.claimed.adopted !== undefined && pr.key === "") pr.forget(pr.row);
+  const install = installOfClaimLine(pr.ran.output);
+  return install === undefined ? pr.claimed : { ...pr.claimed, install };
+}
+
+/** What a claim that did not hold is reported with: the row's ref, the role and env it was claimed as, the spawner, the claim itself and what the claim command printed. */
+type UnheldPr = Readonly<{ ref: RowRef; role: string; env: Record<string, string>; exec: Exec; claimed: ClaimedRow; ran: ReturnType<Exec>; }>;
+
+/**
+ * The refusal a claim that did not hold is reported as: why it did not hold -- the tree it named was not created, or the claim's own verdict line --
+ * and the clause saying whether the claim was released again (it is released unless the claim did not land at all, when nothing was written to undo).
+ * @param pr the row's ref, the role and env, the spawner, the claim itself and what the claim command printed
+ */
+function claimUnheld(pr: UnheldPr): { refusal: string; } {
+  const landed = /^STARTED/m.test(pr.ran.output) && CLAIM_LANDED.includes(Number(pr.ran.status));
+  const why = landed ? `${pr.claimed.worktree} was not created` : verdictLine(pr.ran.output);
+  const undone = landed || !CLAIM_NOT_LANDED.includes(Number(pr.ran.status)) ? releaseClaim(pr.claimed, pr.role, pr.env, pr.exec) : "";
+  return { refusal: `the claim of ${rowMention(pr.ref)} as ${pr.role} did not hold (${why})${undone}` };
 }
 
 /**

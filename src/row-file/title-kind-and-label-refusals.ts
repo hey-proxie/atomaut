@@ -476,14 +476,8 @@ export function unverifiedFilingFields(after: {
   // #1962: the out-of-release LABEL is read back for the same reason #1011 reads the milestone back --
   // `gh` accepting `--label` is not evidence the label is on the row, and this pair is exactly the pair
   // the tracker compares. Half of it landing silently is the drift, not a smaller version of it.
-  const releaseLabel = expected.releaseLabel ?? null;
-  if (releaseLabel !== null && !after.labels.some((label) => sameLabel(label, releaseLabel))) {
-    missing.push(`the \`${releaseLabel}\` label`);
-  }
-  const kindLabel = expected.kindLabel ?? null;
-  if (kindLabel !== null && !after.labels.some((label) => sameLabel(label, kindLabel))) {
-    missing.push(`the \`${kindLabel}\` label`); // #4123: the mark that makes the closing pull request owe a `Class:` line
-  }
+  if (!labelLanded(after.labels, expected.releaseLabel)) missing.push(`the \`${expected.releaseLabel}\` label`);
+  if (!labelLanded(after.labels, expected.kindLabel)) missing.push(`the \`${expected.kindLabel}\` label`); // #4123: the mark that makes the closing pull request owe a `Class:` line
   const missingLanes = expected.laneLabels.filter((label) => !after.labels.includes(label));
   if (missingLanes.length > 0) missing.push(`${missingLanes.map((label) => `\`${label}\``).join("/")} label(s)`);
   const sessionMissing = expected.session !== null && (after.body === null || filedByLine(after.body) !== expected.session);
@@ -504,6 +498,17 @@ export function unverifiedFilingFields(after: {
       : `Project ${board} Status (reads "${after.boardStatus}", not "${expected.status}")`);
   }
   return missing;
+}
+
+/**
+ * Whether a label the filing was to write is on the read-back row; an absent label (null or undefined) is nothing to confirm, so it counts as landed.
+ * @param labels the read-back row's labels
+ * @param label the label the filing was to write, if any
+ * @returns whether it is on the row
+ */
+function labelLanded(labels: string[], label: string | null | undefined): boolean {
+  if (typeof label !== "string") return true;
+  return labels.some((each) => sameLabel(each, label));
 }
 
 /**

@@ -337,18 +337,11 @@ export type PoolContext = Readonly<{
 /** Build a pool's context from its store and deps: the seams it is given, the state it keeps, and what it remembers of its reviewers. */
 export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const { settings, source, codeHost, hook } = deps;
-  const hostFile = deps.hostFile ?? process.env[HOST_FILE_ENV];
-  const herdr = deps.herdr ?? defaultHerdr;
-  const injected = deps.herdr;
-  const herdrAsync: HerdrAsync = deps.herdrAsync ?? (injected ? async (args, timeoutMs) => injected(args, timeoutMs) : defaultHerdrAsync);
-  const herdrCall: HerdrAsync = deps.herdrAsync ?? (injected ? async (args, timeoutMs) => injected(args, timeoutMs) : defaultHerdrCall);
-  const herdrProbe: HerdrAsync = deps.herdrAsync ?? (injected ? async (args, timeoutMs) => injected(args, timeoutMs) : defaultHerdrProbe);
+  const { hostFile, transcripts, codexSessions, git, trustDirs } = poolPathsOf(deps, settings);
+  const { herdr, herdrAsync, herdrCall, herdrProbe } = herdrSeamsOf(deps);
   const wait = deps.wait ?? defaultWait;
   const now = deps.now ?? Date.now;
   const gate = createGate(settings.preflight, deps.preflight ?? shellPreflight, now);
-  const transcripts = deps.transcriptsRoot ?? join(homedir(), ".claude", "projects");
-  const codexSessions = deps.codexSessionsRoot ?? codexSessionsDir();
-  const git = deps.git ?? defaultGit;
   /** How long a run with a working note may sit idle with no newer outcome before the board marks it stalled. */
   const stallMs = settings.stallMinutes * 60_000;
   const session = { session: settings.herdrSession };
@@ -371,29 +364,8 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const batches = plansInBatches(settings.planner);
   /** Drafts are worked on before anyone reviews them, so a machine with `drafts` on starts no reviewer. */
   const reviewerOn = startsReviewers(settings);
-  /** What the reviewers remember across a restart, read once here: nothing when the file is missing, and said once when it cannot be read. The queue's moves are applied to it (HEY-152), so a head reviewed under a repository's old name is known under the new one before any sweep can start a reviewer. */
-  const reviewerFile = reviewerMemoryPath(settings.stateDir);
-  const remembered = reviewerOn ? readReviewerMemory(reviewerFile) : undefined;
-  if (remembered?.unreadable) log(`${reviewerFile} cannot be read, so the reviewers started before this restart are not remembered`);
-  const reviewerMemory: ReviewerMemory = moveReviewerMemory(remembered?.memory ?? noReviewerMemory(), store.get().repoMoves);
-  if (remembered !== undefined && !remembered.unreadable && reviewerMemory !== remembered.memory) moveFileAtStart(reviewerFile, store.get().repoMoves);
-  // The heads the reviewer plugin keeps are the ones it was given at activation: the pool fills them from its memory file, so a restart reads a reviewer as live.
-  if (deps.reviewerHeads !== undefined) {
-    for (const [label, head] of reviewerMemory.heads) deps.reviewerHeads.set(label, head);
-    reviewerMemory.heads = deps.reviewerHeads;
-  }
-  // Likewise the instances seen: the reviewer records them as it reads a head's claim, and the pool writes them, so a restart within the lease still knows a second instance is there (A11-172).
-  if (deps.reviewerSeen !== undefined) {
-    for (const [instance, at] of reviewerMemory.seen) deps.reviewerSeen.set(instance, at);
-    reviewerMemory.seen = deps.reviewerSeen;
-  }
-  /** A reviewer that refuses to start here (the gate does not load on a host with no `primary`) starts none: said once here, and no reviewer is ever read. */
-  const gateRefusal = reviewerOn ? deps.reviewer?.refusal() ?? null : null;
-  if (gateRefusal !== null) log(`tickets.reviewer is set, but no reviewer starts: ${gateRefusal}`);
-  /** The reviewer a machine with a reviewer plugin starts for each settled head: the plugin's, loaded before this pool is made. */
-  const reviewer: ReviewerPort | undefined = !reviewerOn || gateRefusal !== null ? undefined : deps.reviewer;
-  /** Whether reviews are on, or required and off, or neither (A11-161). */
-  const reviewerState = reviewerStateOf(settings, gateRefusal);
+  const { reviewerFile, reviewerMemory } = reviewerMemoryOf(deps, store);
+  const { reviewer, reviewerState } = reviewerGateOf(deps);
   /** The `url@head` keys a reviewer was started for, and whose not-convinced verdict already asked the worker for a round. */
   const { started: reviewerStarted, resumed: reviewerResumed, reposts: reviewerReposts, rereviewed: reviewerRereviewed } = reviewerMemory;
   /** The reviewers whose verdict is posted but whose workspace would not close yet (a reviewer still working), by `url@head`, which `releaseReviewers` asks again. */
@@ -417,9 +389,80 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
     paneClaudeStart: deps.paneClaudeStart ?? livePaneClaudeStart(herdrCall, settings.herdrSession),
     exposure: { at: null, checks: [], said: new Map<string, string>() }, hostAlerts: newHostAlertState(), claudeLogin: newClaudeLoginState(), runTmpBase: deps.privateTmpBase === undefined ? undefined : resolve(deps.privateTmpBase), legacySweep: newLegacySweepState(),
     startReads: { pending: new Set<Promise<void>>(), reading: new Set<string>() }, workspaceCloses: new Set<Promise<void>>(), wake: { run: () => {} },
-    trustDirs: deps.trustDirs ?? defaultTrustDirs(process.env, trustRoots(settings)),
+    trustDirs: trustDirs,
     fixes: settings.fixRedMain === true ? fixReadsOf(join(settings.stateDir, "tickets", DEPENDENCY_TICKETS_FILE), store.get, log) : undefined,
   };
+}
+
+/**
+ * The pool's file and command paths: where the host file, the Claude transcripts, the Codex sessions, git and the
+ * trusted directories come from. Each is the caller's when it names one, and the machine's default otherwise.
+ * @param deps the pool's injected dependencies
+ * @param settings the project's settings, which name the trusted-directory roots
+ * @returns the host file, the transcripts and Codex roots, git, and the trusted directories
+ */
+function poolPathsOf(deps: PoolDeps, settings: TicketSettings) {
+  const hostFile = deps.hostFile ?? process.env[HOST_FILE_ENV];
+  const transcripts = deps.transcriptsRoot ?? join(homedir(), ".claude", "projects");
+  const codexSessions = deps.codexSessionsRoot ?? codexSessionsDir();
+  const git = deps.git ?? defaultGit;
+  const trustDirs = deps.trustDirs ?? defaultTrustDirs(process.env, trustRoots(settings));
+  return { hostFile, transcripts, codexSessions, git, trustDirs };
+}
+
+/**
+ * The herdr seams: the synchronous caller, the async caller and the probe. When the caller injects `herdr`, the two
+ * async seams wrap it; each falls to its own default otherwise, and `herdr` itself is the caller's or the default.
+ * @param deps the pool's injected dependencies
+ * @returns the herdr caller and the async and probe seams
+ */
+function herdrSeamsOf(deps: PoolDeps) {
+  const herdr = deps.herdr ?? defaultHerdr;
+  const injected = deps.herdr;
+  const herdrAsync: HerdrAsync = deps.herdrAsync ?? (injected ? async (args, timeoutMs) => injected(args, timeoutMs) : defaultHerdrAsync);
+  const herdrCall: HerdrAsync = deps.herdrAsync ?? (injected ? async (args, timeoutMs) => injected(args, timeoutMs) : defaultHerdrCall);
+  const herdrProbe: HerdrAsync = deps.herdrAsync ?? (injected ? async (args, timeoutMs) => injected(args, timeoutMs) : defaultHerdrProbe);
+  return { herdr, herdrAsync, herdrCall, herdrProbe };
+}
+
+/**
+ * The reviewer's memory: read once at activation, moved under the repository names the queue records (HEY-152), and
+ * filled from the plugin's own heads and instances when it hands them over (A11-172). An unreadable file is said, and
+ * a moved one rewritten, so the reviewers a restart reads are the live ones.
+ * @param deps the pool's injected dependencies
+ * @param store the queue, whose repository moves rewrite the memory under
+ * @returns the memory file's path and the reviewer's memory
+ */
+function reviewerMemoryOf(deps: PoolDeps, store: QueueStore) {
+  const settings = deps.settings;
+  const reviewerOn = startsReviewers(settings);
+  const reviewerFile = reviewerMemoryPath(settings.stateDir);
+  const remembered = reviewerOn ? readReviewerMemory(reviewerFile) : undefined;
+  if (remembered?.unreadable) log(`${reviewerFile} cannot be read, so the reviewers started before this restart are not remembered`);
+  const reviewerMemory = moveReviewerMemory(remembered?.memory ?? noReviewerMemory(), store.get().repoMoves);
+  if (remembered !== undefined && !remembered.unreadable && reviewerMemory !== remembered.memory) moveFileAtStart(reviewerFile, store.get().repoMoves);
+  // The heads the reviewer plugin keeps are the ones it was given at activation: the pool fills them from its memory file, so a restart reads a reviewer as live.
+  if (deps.reviewerHeads !== undefined) { for (const [label, head] of reviewerMemory.heads) deps.reviewerHeads.set(label, head); reviewerMemory.heads = deps.reviewerHeads; }
+  // Likewise the instances seen: the reviewer records them as it reads a head's claim, and the pool writes them, so a restart within the lease still knows a second instance is there (A11-172).
+  if (deps.reviewerSeen !== undefined) { for (const [instance, at] of reviewerMemory.seen) deps.reviewerSeen.set(instance, at); reviewerMemory.seen = deps.reviewerSeen; }
+  return { reviewerFile, reviewerMemory };
+}
+
+/**
+ * The reviewer gate: a machine that starts no reviewer, or whose plugin refuses to load on a host with no `primary`,
+ * starts none -- said once here, and no reviewer is ever read. Otherwise the plugin's reviewer, loaded before this
+ * pool is made, starts for each settled head.
+ * @param deps the pool's injected dependencies
+ * @returns the reviewer port (or `undefined` when none starts) and the review state
+ */
+function reviewerGateOf(deps: PoolDeps) {
+  const settings = deps.settings;
+  const reviewerOn = startsReviewers(settings);
+  const gateRefusal = reviewerOn ? deps.reviewer?.refusal() ?? null : null;
+  if (gateRefusal !== null) log(`tickets.reviewer is set, but no reviewer starts: ${gateRefusal}`);
+  const reviewer: ReviewerPort | undefined = !reviewerOn || gateRefusal !== null ? undefined : deps.reviewer;
+  const reviewerState = reviewerStateOf(settings, gateRefusal);
+  return { reviewer, reviewerState };
 }
 
 /** Rewrites the reviewer memory file at `file` under the repository names `moves` records (HEY-152), so `adoptRememberedReviewers` does not read the old spelling back before the first transfer check. A file that cannot be written is said, and the check says it again. */

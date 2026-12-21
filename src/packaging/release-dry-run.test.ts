@@ -98,21 +98,43 @@ function toolchainProblems(workflow: Workflow, call: Record<string, unknown>): s
 function commandProblems(workflow: Workflow): string[] {
   const problems: string[] = [];
   const version = versionStep(workflow).run ?? "";
+  problems.push(...versionStepProblems(version));
+  const checkout = stepsOf(workflow).find((s) => s.uses?.startsWith("actions/checkout@"));
+  if (checkout?.with?.["fetch-depth"] !== 0) problems.push(`the checkout is not full-depth (fetch-depth ${JSON.stringify(checkout?.with?.["fetch-depth"])}), so the scratch clone is shallow`);
+  const consumer = consumerStep(workflow).run ?? "";
+  problems.push(...consumerStepProblems(consumer));
+  for (const [name, text] of [["version", version], ["consumer", consumer]] as const) {
+    if (text.includes("${{")) problems.push(`the ${name} step holds an expression, which a script run outside Actions cannot evaluate: pass it by env`);
+  }
+  return problems;
+}
+
+/**
+ * The version step's own commands: the three installs in the release's order, the no-lockfile path and the scratch clone.
+ * `changeset version` deepens a shallow clone and hangs (agent-org#967's first run: 29 minutes), so neither the checkout nor the version step's clone may be shallow.
+ * @param version the version step's run script
+ * @returns what is wrong with the version step's commands
+ */
+function versionStepProblems(version: string): string[] {
+  const problems: string[] = [];
   const order = ["pnpm install --frozen-lockfile", "pnpm exec changeset version", "pnpm install --lockfile-only"].map((c) => version.indexOf(c));
   if (order.some((i) => i < 0) || order.join() !== [...order].sort((a, b) => a - b).join()) problems.push(`the version step does not run install --frozen-lockfile, exec changeset version, install --lockfile-only in that order (${order})`);
   if (!/pnpm dlx "@changesets\/cli@\$CHANGESETS_VERSION" version/.test(version)) problems.push("the version step has no `pnpm dlx @changesets/cli@$CHANGESETS_VERSION version` path for a tree with no lockfile");
   if (!/git clone[^\n]*"file:\/\/\$GITHUB_WORKSPACE" "\$scratch"/.test(version)) problems.push("the version step does not run in a scratch clone of the checkout");
-  // `changeset version` deepens a shallow clone and hangs (agent-org#967's first run: 29 minutes), so neither the checkout nor the version step's clone may be shallow.
   if (/git clone[^\n]*--depth/.test(version)) problems.push("the version step's clone is shallow: `changeset version` deepens it and hangs");
-  const checkout = stepsOf(workflow).find((s) => s.uses?.startsWith("actions/checkout@"));
-  if (checkout?.with?.["fetch-depth"] !== 0) problems.push(`the checkout is not full-depth (fetch-depth ${JSON.stringify(checkout?.with?.["fetch-depth"])}), so the scratch clone is shallow`);
-  const consumer = consumerStep(workflow).run ?? "";
+  return problems;
+}
+
+/**
+ * The consumer's install of the candidate: the release's own pnpm, the npm fresh-resolution path, and the choice by whether the tree has pnpm-lock.yaml.
+ * @param consumer the consumer step's run script
+ * @returns what is wrong with the consumer's install commands
+ */
+function consumerStepProblems(consumer: string): string[] {
+  const problems: string[] = [];
   if (!/npx "pnpm@\$PNPM_VERSION" install --frozen-lockfile --ignore-scripts/.test(consumer)) problems.push("the consumer step does not run `npx pnpm@$PNPM_VERSION install --frozen-lockfile --ignore-scripts`");
   if (!/npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund/.test(consumer)) problems.push("the consumer step has no npm fresh-resolution path for a tree with no lockfile");
   if (!/if \[ -f pnpm-lock\.yaml \]/.test(consumer)) problems.push("the consumer step does not choose by whether the tree has pnpm-lock.yaml");
-  for (const [name, text] of [["version", version], ["consumer", consumer]] as const) {
-    if (text.includes("${{")) problems.push(`the ${name} step holds an expression, which a script run outside Actions cannot evaluate: pass it by env`);
-  }
   return problems;
 }
 

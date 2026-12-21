@@ -428,8 +428,17 @@ export function recordSlowTick({ line, costText, now, thresholdSeconds = TICK_SL
     return "written";
   } catch (error) {
     // A cached id that no longer takes an edit (the comment was deleted) is forgotten, so the retry finds or posts the comment again.
-    return refuse(String((error as any)?.stderr ?? "").trim().split("\n")[0] || String((error as Error)?.message ?? error).split("\n")[0], { forgetId: true });
+    return refuse(refusalLine(error), { forgetId: true });
   }
+}
+
+/**
+ * The first line of a refused write: its stderr when it has one, else its message. What the retry says happened.
+ * @param error what the write threw
+ * @returns the first line
+ */
+function refusalLine(error: unknown): string {
+  return String((error as any)?.stderr ?? "").trim().split("\n")[0] || String((error as Error)?.message ?? error).split("\n")[0];
 }
 
 /**

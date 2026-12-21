@@ -2,7 +2,7 @@
 // A11-346: a worker's hand-back on lost push access is checked by the board with a push before it reaches a person; on 2026-10-27 A11-229's worker claimed it from a 403 and `permissions.push=false`, and a push from its checkout worked 35 minutes later.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName } from "./pool.ts";
@@ -18,6 +18,7 @@ import type { Git } from "./worktree.ts";
 import type { PoolDeps } from "./pool-context.ts";
 
 const KEY = "NBF-1";
+const OLDER_THAN_THE_FIXTURE_CLOCK = 0;
 const REPO = "nbl-ui-netbox";
 const CLAIM = { kind: "needs-human", escalation: "access", reason: "The workers lost push access to a11ign/announcement-emulator: git push got a 403 and gh api repos/a11ign/announcement-emulator returns permissions.push=false." };
 const REMOTE = "remote: Permission to a11ign/announcement-emulator.git denied to the-workers[bot].\nfatal: unable to access 'https://github.com/a11ign/announcement-emulator.git/': The requested URL returned error: 403";
@@ -40,6 +41,7 @@ async function handedBack(push?: (n: number) => string | undefined, outcome: Rec
     writeFileSync(join(ticketFolder(made.settings, KEY), REPO, ".git"), "gitdir: elsewhere\n");
   }
   writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
+  utimesSync(join(ticketDir(made.settings, KEY), "outcome.json"), OLDER_THAN_THE_FIXTURE_CLOCK, OLDER_THAN_THE_FIXTURE_CLOCK);
   made.status.set(herdrName(KEY), "idle");
   await pool.tick();
   await settled();

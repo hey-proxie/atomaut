@@ -113,9 +113,31 @@ export function standFetch(stand: Stand): Fetch & Readonly<{ paths: string[]; re
 export function answerFor(stand: Stand, path: string, request: Readonly<{ method: string; body?: unknown }> = { method: "GET" }): { status: number; body: string } | null {
   if (path === "/api/connections") return connectionsAnswer(stand);
   const [, name, route] = /^\/c\/([^/]+)(\/api\/[^?]+)/.exec(path) ?? [undefined, undefined, /^(\/api\/[^?]+)/.exec(path)?.[1]];
-  const answers = (name === undefined ? undefined : stand.instances?.[decodeURIComponent(name)]) ?? stand.fallback ?? {};
+  const answers = answersOf(stand, name);
   const posted = route === undefined ? null : postAnswer(answers, route, request);
   if (posted !== null) return posted;
+  return mainReadAnswer(answers, route, path) ?? plainReadAnswer(answers, route) ?? scopeReadAnswer(answers, route, path) ?? lateReadAnswer(answers, route, path) ?? runRouteAnswer(answers, route);
+}
+
+/**
+ * The answers of the instance the path names: the named connection's, the stand's fallback, or none at all.
+ * @param stand the stand-in instance
+ * @param name the connection the path names, when it names one
+ * @returns the answers to read the routes from
+ */
+function answersOf(stand: Stand, name: string | undefined): InstanceAnswers {
+  if (name !== undefined) return stand.instances?.[decodeURIComponent(name)] ?? stand.fallback ?? {};
+  return stand.fallback ?? {};
+}
+
+/**
+ * The answer to the main reads: the config, the tickets and the queue, each with its failure.
+ * @param answers the instance's answers
+ * @param route the route the path holds, when it has one
+ * @param path the whole path, for the query
+ * @returns the answer, or null for a route this does not answer
+ */
+function mainReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): { status: number; body: string } | null {
   switch (route) {
     case "/api/config":
       return answers.configFail === undefined ? json(answers.config ?? config()) : failed(answers.configFail);
@@ -123,29 +145,75 @@ export function answerFor(stand: Stand, path: string, request: Readonly<{ method
       return answers.ticketsFail === undefined ? (pageAnswer(answers, new URLSearchParams(path.split("?")[1] ?? "")) ?? json(answers.tickets ?? [])) : failed(answers.ticketsFail);
     case "/api/queue":
       return answers.queueFails === undefined ? json(listOf(answers.queue ?? queueOf())) : failed(answers.queueFails);
+    default: return null;
+  }
+}
+
+/**
+ * The answer to the plain reads: the parents, the CI weeks and the people.
+ * @param answers the instance's answers
+ * @param route the route the path holds, when it has one
+ * @returns the answer, or null for a route this does not answer
+ */
+function plainReadAnswer(answers: InstanceAnswers, route: string | undefined): { status: number; body: string } | null {
+  switch (route) {
     case "/api/parents":
       return json(answers.parents ?? []);
     case "/api/ci-weeks":
       return json(CI_WEEKS);
     case "/api/people":
       return answers.people === undefined ? null : json(answers.people);
+    default: return null;
+  }
+}
+
+/**
+ * The answer to the scope reads: the projects, the search and the pick.
+ * @param answers the instance's answers
+ * @param route the route the path holds, when it has one
+ * @param path the whole path, for the query
+ * @returns the answer, or null for a route this does not answer
+ */
+function scopeReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): { status: number; body: string } | null {
+  switch (route) {
     case "/api/projects":
       return answers.projects === undefined ? null : json(answers.projects);
     case "/api/search":
       return answers.search === undefined ? null : searchAnswer(answers.search(new URLSearchParams(path.split("?")[1] ?? "").get("q") ?? ""));
     case "/api/pick":
       return answers.pick === undefined ? null : json(answers.pick);
+    default: return null;
+  }
+}
+
+/**
+ * The answer to the on-demand reads: the writer, the filings and the suggestion.
+ * @param answers the instance's answers
+ * @param route the route the path holds, when it has one
+ * @param path the whole path, for the query
+ * @returns the answer, or null for a route this does not answer
+ */
+function lateReadAnswer(answers: InstanceAnswers, route: string | undefined, path: string): { status: number; body: string } | null {
+  switch (route) {
     case "/api/writer":
       return answers.writer === undefined ? null : json(answers.writer);
     case "/api/filings":
       return answers.filings === undefined ? null : isFailure(answers.filings) ? failed(answers.filings) : json(answers.filings);
     case "/api/suggestion":
       return answers.suggestion === undefined ? null : suggestionAnswer(answers.suggestion((new URLSearchParams(path.split("?")[1] ?? "").get("keys") ?? "").split(",")));
-    default: {
-      const run = route === undefined ? null : /^\/api\/queue\/([^/]+)$/.exec(route);
-      return run === null ? null : runAnswer(answers, decodeURIComponent(run[1]));
-    }
+    default: return null;
   }
+}
+
+/**
+ * The answer to a run's own read, `/api/queue/<key>`, or null for any other route.
+ * @param answers the instance's answers
+ * @param route the route the path holds, when it has one
+ * @returns the run's answer, or null
+ */
+function runRouteAnswer(answers: InstanceAnswers, route: string | undefined): { status: number; body: string } | null {
+  const run = route === undefined ? null : /^\/api\/queue\/([^/]+)$/.exec(route);
+  return run === null ? null : runAnswer(answers, decodeURIComponent(run[1]));
 }
 
 function connectionsAnswer(stand: Stand): { status: number; body: string } {

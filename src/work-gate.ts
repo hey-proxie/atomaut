@@ -303,18 +303,16 @@ function readGateTick() {
   const primaryRead = primaryDue(defaultRun, homeScopeOf());
   const { promotableRows, chairmanBlocked, openRowsRead, otherScopes } = readLanesAfterOutageCheck(); endGateSpan("readLanes");
   const eventUnread = eventUnreadForTick(pacing, defaultRun, declaredOthers); // read BEFORE the memory is stamped: a repository just read would otherwise look dropped
-  const isHomeRead = primaryRead && promotableRows !== null && chairmanBlocked !== null && openRowsRead !== null;
-  rememberOtherScopesRead(otherScopes, isHomeRead ? (homeScopeOf()?.key ?? null) : null);
+  rememberHomeRead({ primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes });
   const pacedSkips = [{ refused: pacedUnread(pacing, { others: declaredOthers.length > 0 }) }, { refused: primaryUnread(pacing, { primaryRead }) }, { refused: eventUnread }]; const reenqueueState = readReenqueueState(); const waitReads = endGateSpan("waitReads", waitReadsBeforeDecide(prs, otherScopes, openRowsRead, reenqueueState)); // #3095: `otherScopes` is read here, once -- B4 below compares with their pull requests, and `otherScopeTicks` ticks them
   // agent-org#5177: the other trackers' parked rows, which `otherScopeTicks` ticks but the home seam never reads; flag `rows.autoUnpark` in `machinery-canary.json` (not project.json), default OFF.
-  unparkOtherTrackers({ state: reenqueueState, scopes: otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [{ repo: scope.tracker.repo, rows: read.openRows }])), facts: waitReads?.facts ?? null, now: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line) });
+  unparkOtherTrackersNow(reenqueueState, otherScopes, waitReads);
   const unreadChairmanRows = endGateSpan("chairmanReads", chairmanReadsRefused(chairmanBlocked ?? [])); // #3390: said, not skipped -- an unread row is not an unanswered one
-  if (unreadChairmanRows.length > 0) process.stderr.write(`chairman-answered: could not read the timeline of ${unreadChairmanRows.map((n) => `#${n}`).join(", ")}; those rows are NOT checked this tick\n`);
+  sayUnreadChairmanRows(unreadChairmanRows);
   // ONE COALESCE PER REFUSED LANE, NAMED. `prs ?? []` was written three times and `readyRows ?? []` twice;
   // each repetition is a branch `complexity` counts, and the names say what an empty list MEANS here --
   // a lane that could not be read, already reported as PARTIAL below, never a lane that is empty.
-  const openPrs = prs ?? [];
-  const rows = readyRows ?? [];
+  const { openPrs, rows } = coalescedLanes(prs, readyRows);
   const prFiles = endGateSpan("prFiles", comparablePrFiles([...openPrs, ...pullRequestsOfOthers(otherScopes)]));
   const drain = draining();
   // ONE READ, THREE CAUSES -- and the refusal is kept BESIDE the coalesced list rather than instead of
@@ -530,7 +528,7 @@ function emitTick({ armingSplit, branchPrs, decideArgs, decided, diskOrders, dra
   const performed = performedOnPrs + strippedClosedClaims; // #3883: a tick that took labels off a closed row did something, and must not read as an idle org
   orders.push(...incident.signal);
   // #4602: THE SAME `blocked` THE TICK REPORTS AS WITHHELD (below), counted per holder and over time -- computed once, so the count and the report cannot disagree.
-  const shelvedHere = partitionUnclaimed(rows, prFiles, { rowBranches, branchPrs, openRows: allOpen, chairmanRows: offerHierarchy.chairmanRows, waitFacts: waitReads?.facts ?? null }).blocked;
+  const shelvedHere = partitionUnclaimed(rows, prFiles, { rowBranches, branchPrs, openRows: allOpen, chairmanRows: offerHierarchy.chairmanRows, waitFacts: waitFactsOf(waitReads) }).blocked;
   const keyedTrackers = otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [[scope.tracker.repo, read.openRows ?? []] as const])); // agent-org#695: each keyed tracker's rows by repository, which its shelvings' bare numbers are among
   const shelvedElsewhere = others.flatMap((tick, at) => tick.blocked.map((row) => ({ ...row, repo: otherScopes[at].scope.tracker?.repo })));
   orders.push(...endGateSpan("blockingImpact", blockingImpactOrders({ shelved: [...shelvedHere, ...shelvedElsewhere], openRows: allOpen, trackers: Object.fromEntries(keyedTrackers), prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], stateDir: REVIEWER_STATE_DIR })));
@@ -557,7 +555,7 @@ function emitTick({ armingSplit, branchPrs, decideArgs, decided, diskOrders, dra
   const verdictDeliveryOn = machineryFlagOn(reenqueueState, VERDICT_DELIVERY_FLAG);
   const lanes = tickLanes({ prs, readyRows, others, pacedSkips, primaryRefused: primaryRefusedLanes({ promotableRows, chairmanBlocked, openRowsRead }, { primaryRead }), unarmed: armingSplit === null ? null : armingSplit.unarmed, releaseRuns: releaseSeen.runs ?? null, boardTruthOffers: boardSeen.offers ?? null, suppressions: incident.suppressions, stranded: armingSplit?.stranded ?? [], ownerless: ownerlessUnreached(prs, required), authorFallbacks: authorFallbackTimes(), sessionPrOutside: sessionPrNamed === null ? null : sessionPrNamed.map((pr) => pr.number), conflictingIdle: conflictingIdleNow({ on: verdictDeliveryOn, prs, agents: herdrListing, ownerOf: ownerOfPr }), verdictUndelivered: verdictUndeliveredNow({ on: verdictDeliveryOn, dir: REVIEWER_STATE_DIR, pull: pullReadOf(defaultRun, repoNow()) }), ejectedNetwork: armingSplit === null ? null : armingSplit.networkNotRequeued.flatMap((ejection) => (ejection.at === null ? [] : [ejection.at])) }); // agent-org#1648: a red chairman pull request no order reaches; agent-org#1666: the account's authoring calls, from the ledgers
   orders.push(...lanes.orders); endGateSpan("machineryCanary"); // a11ign#5100, a11ign#5125
-  endGateSpan("approvedUnqueued", approvedUnqueuedNow({ prs: prs === null ? null : [...prs, ...pullRequestsOfOthers(otherScopes)], repos: homeProjectDeclaration().tracker.map((t) => t.repo), repo: repoNow(), stateDir: REVIEWER_STATE_DIR, run: defaultRun })); // agent-org#893: the daily reading on #928; never throws, adds no order
+  endGateSpan("approvedUnqueued", approvedUnqueuedNow({ prs: prsPlusOthers(prs, otherScopes), repos: homeProjectDeclaration().tracker.map((t) => t.repo), repo: repoNow(), stateDir: REVIEWER_STATE_DIR, run: defaultRun })); // agent-org#893: the daily reading on #928; never throws, adds no order
   // FIRST OF ALL, AND ON PURPOSE (#2163): `wake` delivers in this order and records each delivery with a write, so
   // on a full disk the tick can end partway. The order that says the disk is full must not be the one behind it.
   orders.unshift(...diskOrders);
@@ -577,6 +575,64 @@ function emitTick({ armingSplit, branchPrs, decideArgs, decided, diskOrders, dra
   // PERFORMED COUNTS AS WORK. A tick that marked a draft ready did something, and exiting QUIET would
   // report it as an idle org to every reader of this exit code.
   process.exit(emitted.length > 0 || performed > 0 ? EXIT.WORK : EXIT.QUIET);
+}
+
+/**
+ * (#1240) REMEMBERS THE POOL'S READ OF THE HOME SCOPE: whether the home lanes were read this tick decides whose sweeps the other repositories' are stamped against.
+ * @param options the home lanes of one tick, as `readGateTick` read them
+ * @param options.primaryRead whether the primary's own tracker lanes were asked and read
+ * @param options.promotableRows the promotable rows read, or the refused `null`
+ * @param options.chairmanBlocked the chairman-blocked rows read, or the refused `null`
+ * @param options.openRowsRead the open rows read, or the refused `null`
+ * @param options.otherScopes the other repositories' lists, each with its lanes read once
+ */
+function rememberHomeRead({ primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes }: {
+  primaryRead: boolean; promotableRows: unknown; chairmanBlocked: unknown; openRowsRead: unknown; otherScopes: Parameters<typeof rememberOtherScopesRead>[0];
+}) {
+  const isHomeRead = primaryRead && promotableRows !== null && chairmanBlocked !== null && openRowsRead !== null;
+  rememberOtherScopesRead(otherScopes, isHomeRead ? (homeScopeOf()?.key ?? null) : null);
+}
+
+/**
+ * (#5177) unparks the other trackers' parked rows, which `otherScopeTicks` ticks but the home seam never reads; flag `rows.autoUnpark` in `machinery-canary.json` (not project.json), default OFF.
+ * @param reenqueueState the reenqueue state the flag is read from
+ * @param otherScopes the other repositories' lists, each with its lanes read once
+ * @param waitReads the wait reads made ahead of the decision, or the refused `null`
+ */
+function unparkOtherTrackersNow(reenqueueState: CanaryState, otherScopes: { scope: Scope; read: ReturnType<typeof readLanes>; }[], waitReads: ReturnType<typeof waitReadsBeforeDecide>) {
+  unparkOtherTrackers({ state: reenqueueState, scopes: otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : [{ repo: scope.tracker.repo, rows: read.openRows }])), facts: waitReads?.facts ?? null, now: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line) });
+}
+
+/**
+ * SAYS ON STDERR the chairman rows whose timeline could not be read: an unread row is not an unanswered one (#3390).
+ * @param unreadChairmanRows the rows whose timeline read was refused
+ */
+function sayUnreadChairmanRows(unreadChairmanRows: number[]): void {
+  if (unreadChairmanRows.length > 0) process.stderr.write(`chairman-answered: could not read the timeline of ${unreadChairmanRows.map((n) => `#${n}`).join(", ")}; those rows are NOT checked this tick\n`);
+}
+
+/**
+ * ONE COALESCE PER REFUSED LANE, NAMED: the names say what an empty list MEANS here -- a lane that could not be read, already reported as PARTIAL, never a lane that is empty.
+ * @param prs the pull-request lane as read, or `null` when refused
+ * @param readyRows the ready-rows lane as read, or `null` when refused
+ */
+function coalescedLanes(prs: any[] | null, readyRows: any[] | null) {
+  return { openPrs: prs ?? [], rows: readyRows ?? [] };
+}
+
+/**
+ * @param prs the pull requests as read, or `null` when refused
+ * @param otherScopes the other repositories' lists, each with its lanes read once
+ */
+function prsPlusOthers(prs: any[] | null, otherScopes: Parameters<typeof pullRequestsOfOthers>[0]): any[] | null {
+  return prs === null ? null : [...prs, ...pullRequestsOfOthers(otherScopes)];
+}
+
+/**
+ * @param waitReads the wait reads made ahead of the decision, or the refused `null`
+ */
+function waitFactsOf(waitReads: ReturnType<typeof waitReadsBeforeDecide>) {
+  return waitReads?.facts ?? null;
 }
 
 /**

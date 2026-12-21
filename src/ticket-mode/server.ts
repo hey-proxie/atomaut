@@ -739,47 +739,40 @@ function settingKeysOf(board: Board): NonNullable<McpRouteDeps["settings"]> {
 
 /** The routes that act on one queued run: amend, remove, retry, approve, respond, answer, start anyway, stop, close, dismiss, type into its pane, and apply or discard its edit; and a decision for its ticket, which needs no run. */
 async function queueActionRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
-  const { store, pool, now, wake } = board;
+  const { wake } = board;
   const action = /^\/api\/queue\/([A-Za-z0-9_-]+)\/(amend|remove|retry|approve|respond|talk|start-anyway|stop|close|dismiss|apply-edit|discard-edit|answer|decision|input)$/.exec(path);
   if (method === "POST" && action) {
     const [, key, verb] = action;
-    if (verb === "answer") return answerRoute(board, key, body);
-    if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
-    // A person's decision appended to the ticket's Decisions with no run waiting on one (A11-467): the tracker is written, and the queue is not.
-    if (verb === "decision") return decisionRoute({ source: board.source, now }, key, body);
-    if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
-    // The pool's, like Dismiss: a queued run's ticket is put back before the run leaves the queue, and a run that is not queued is a 409 that says why, not a 200 over an unchanged run (HEY-107).
-    const notRemoved = verb === "remove" ? await refusalOf(() => pool.remove(key)) : undefined;
-    if (notRemoved !== undefined) return notRemoved;
-    // The pool's, like Respond: a parked run's workspace is closed first, a `wrong-repo` naming the organisation's repository is queued there, and a run that cannot be retried is a 409 that says why, not a 200 (A11-355).
-    if (verb === "retry") {
-      if (pool.retry === undefined) throw new Error("this board takes no retry");
-      try {
-        await pool.retry(key);
-      } catch (error) {
-        return [409, { error: String((error as Error)?.message ?? error) }];
-      }
-    }
-    if (verb === "approve") store.set(approve(store.get(), key, now()));
-    // The pool's, like Close: a parked run's workspace is closed before its round is queued, and a refusal is named (A11-154).
-    if (verb === "respond") await pool.respond(key);
-    // The pool's: a talk session needs a saved session to resume, and says so when there is none.
-    if (verb === "talk") pool.talk?.(key);
-    // A person's override of the overlap wait, which the board records on the run and logs (A11-125).
-    if (verb === "start-anyway") {
-      store.set(startAnyway(store.get(), key, now()));
-      process.stderr.write(`ticket:serve: ${key} starts anyway: a person overrode its overlap with ${store.get().entries.find((e) => e.ticket.key === key)?.overlapOverride?.holder ?? "a run"}\n`);
-    }
-    if (verb === "stop") pool.stop(key);
-    if (verb === "close") await pool.close(key);
-    // The pool's, like Close: a parked run's workspace is closed before the run leaves the board.
-    if (verb === "dismiss") await pool.dismiss(key);
-    // The pool's: Apply re-reads the ticket before it writes, and Discard drops the proposal the queue holds (A11-91). Only a person's request does either.
-    if (verb === "apply-edit") await pool.applyEdit(key);
-    if (verb === "discard-edit") pool.discardEdit(key);
+    const done = await queueActionOf({ board, verb, key, body });
+    if (done !== undefined) return done;
     wake();
     return [200, queueView(board)];
   }
+  return undefined;
+}
+
+/**
+ * What one queued run's action does before the board's answer: the verbs that answer at once, the remove's refusal, and the retry's. Undefined when the run's own change is the one
+ * left to make, and the route answers the queue's view. A person's decision appended to the ticket's Decisions with no run waiting on one (A11-467): the tracker is written, and the queue is not.
+ * The pool's, like Dismiss: a queued run's ticket is put back before the run leaves the queue, and a run that is not queued is a 409 that says why, not a 200 over an unchanged run (HEY-107).
+ * The pool's, like Respond: a parked run's workspace is closed first, a `wrong-repo` naming the organisation's repository is queued there, and a run that cannot be retried is a 409 that says why, not a 200 (A11-355).
+ *
+ * @param parts what the action acts on
+ * @param parts.board the board the run is on
+ * @param parts.verb the run's action, from the path
+ * @param parts.key the run's key
+ * @param parts.body the request's body
+ */
+async function queueActionOf({ board, verb, key, body }: Readonly<{ board: Board; verb: string; key: string; body: Json }>): Promise<[number, unknown] | undefined> {
+  const { store, pool, now } = board;
+  if (verb === "answer") return answerRoute(board, key, body);
+  if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
+  if (verb === "decision") return decisionRoute({ source: board.source, now }, key, body);
+  if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
+  const notRemoved = verb === "remove" ? await refusalOf(() => pool.remove(key)) : undefined;
+  if (notRemoved !== undefined) return notRemoved;
+  if (verb === "retry") { if (pool.retry === undefined) throw new Error("this board takes no retry"); try { await pool.retry(key); } catch (error) { return [409, { error: String((error as Error)?.message ?? error) }]; } }
+  await queueMutationOf({ board, verb, key });
   return undefined;
 }
 
@@ -791,6 +784,43 @@ async function refusalOf(act: () => Promise<void>): Promise<[number, unknown] | 
   } catch (error) {
     return [409, { error: String((error as Error)?.message ?? error) }];
   }
+}
+
+/**
+ * The queued run's change that leaves the answer to the queue's view: approve, respond, talk, start anyway, stop, close, dismiss, and the edit's apply or discard. The pool's, like Close:
+ * a parked run's workspace is closed before its round is queued, and a refusal is named (A11-154). A talk session needs a saved session to resume, and says so when there is none. A person's
+ * override of the overlap wait is recorded on the run and logged (A11-125). The pool's, like Close: a parked run's workspace is closed before the run leaves the board. Apply re-reads the
+ * ticket before it writes, and Discard drops the proposal the queue holds (A11-91). Only a person's request does either.
+ *
+ * @param parts what the change acts on
+ * @param parts.board the board the run is on
+ * @param parts.verb the run's action, from the path
+ * @param parts.key the run's key
+ */
+async function queueMutationOf({ board, verb, key }: Readonly<{ board: Board; verb: string; key: string }>): Promise<void> {
+  const { store, pool, now } = board;
+  if (verb === "approve") store.set(approve(store.get(), key, now()));
+  if (verb === "respond") await pool.respond(key);
+  if (verb === "talk") pool.talk?.(key);
+  if (verb === "start-anyway") await overrideOverlap({ board, key });
+  if (verb === "stop") pool.stop(key);
+  if (verb === "close") await pool.close(key);
+  if (verb === "dismiss") await pool.dismiss(key);
+  if (verb === "apply-edit") await pool.applyEdit(key);
+  if (verb === "discard-edit") pool.discardEdit(key);
+}
+
+/**
+ * A person's override of the overlap wait, which the board records on the run and logs (A11-125).
+ *
+ * @param parts what the override acts on
+ * @param parts.board the board the run is on
+ * @param parts.key the run's key
+ */
+async function overrideOverlap({ board, key }: Readonly<{ board: Board; key: string }>): Promise<void> {
+  const { store, now } = board;
+  store.set(startAnyway(store.get(), key, now()));
+  process.stderr.write(`ticket:serve: ${key} starts anyway: a person overrode its overlap with ${store.get().entries.find((e) => e.ticket.key === key)?.overlapOverride?.holder ?? "a run"}\n`);
 }
 
 /**
@@ -874,65 +904,149 @@ function changesOf(value: unknown): Change[] {
 
 /** The new-ticket request routes: a request is queued, and a run is stopped or dismissed. The board makes the tickets when a run's drafts are read. */
 async function writerRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
-  const { deps, settings, source, store, pool, now, wake } = board;
-  if (method === "POST" && path === "/api/writer") {
-    // A new-ticket request: a run of the ticket writer, which leaves drafts, and the board makes a ticket from each one when the run ends.
-    if (settings.writer === null) throw new Error("this machine names no tickets.writer, so it writes no tickets: name one in the host file");
-    const request = typeof body.request === "string" ? body.request.trim() : "";
-    if (request === "" || request.length > WRITER_REQUEST_CHARS) throw new Error(`a request is 1 to ${WRITER_REQUEST_CHARS} characters`);
-    if (body.agent !== undefined) return agentWriterRequest(board, body, request);
-    const mode = body.mode === undefined ? "quick" : body.mode;
-    if (mode !== "quick" && mode !== "grill") throw new Error("mode must be \"quick\" or \"grill\"");
-    if (mode === "grill" && settings.terminal === null) throw new Error("grill needs tickets.terminal, where the run's terminal opens: name it in the host file, or choose quick");
-    const form = writerForm(body, settings);
-    const placement = writerPlacement(body, form);
-    // The model and effort are read now and stamped on the request, so a change in Settings reaches the next request, and this one keeps its own.
-    const saved = readChoice(deps.choicePath);
-    const queueAfter = queueAfterOf(body, saved);
-    if (form.parent !== undefined && (await source.read(form.parent)) === null) throw new Error(`no ticket ${form.parent}`);
-    const model = saved.writerModel ?? settings.writer.model;
-    const effort = saved.writerEffort ?? settings.writer.effort;
-    const id = `w${now().toString(36)}`;
-    store.set(queueWriter(store.get(), { id, request, mode, placement, form, model, effort, ...(queueAfter === undefined ? {} : { queueAfter }) }, now()));
-    wake();
-    return [200, { ...writersViewOf(store.get()), id }];
-  }
-  if (method === "POST" && path === "/api/grill-ticket") {
-    // A Grill on a ticket that holds an open decision, or a screen's behaviour to grill (A11-134), is a person's own choice (A11-257): the New ticket Grill in a terminal, with the ticket on the run.
-    // The run files nothing; its answers are written into the ticket when it ends decided (`pool-board-runs.ts`).
-    if (settings.writer === null) throw new Error("this machine names no tickets.writer, so it writes no tickets: name one in the host file");
-    if (settings.terminal === null) throw new Error("Grill needs a terminal: name tickets.terminal in the host file");
-    const key = String(body.key ?? "");
-    if (!TICKET_KEY.test(key)) throw new Error(`key must be a ticket's key, such as A11-12, not ${key}`);
-    const ticket = await source.read(key);
-    if (ticket === null) throw new Error(`no ticket ${key}`);
-    if (sectionsNeeded(ticket).length === 0) throw new Error(`${key} has no open decision and no screen behaviour to grill`);
-    const saved = readChoice(deps.choicePath);
-    const model = saved.writerModel ?? settings.writer.model;
-    const effort = saved.writerEffort ?? settings.writer.effort;
-    store.set(queueWriter(store.get(), { id: `w${now().toString(36)}`, request: `Grill ${key}`, mode: "grill", placement: "auto", form: {}, model, effort, ticket: key,
-      startedFrom: ticket.description }, now()));
-    wake();
-    return [200, writersViewOf(store.get())];
-  }
-  if (method === "POST" && path === "/api/writer/dismiss-finished") {
-    // The notification centre's Clear all: the finished requests the page lists (`ids`; all of them when it names none) go in one write, and a request still under way is left as it is.
-    // Ids that are present but not a list of strings are refused, never read as "none named", which would clear work the caller did not name.
-    if (body.ids !== undefined && !(Array.isArray(body.ids) && body.ids.every((id) => typeof id === "string"))) throw new Error("ids must be a list of new-ticket request ids");
-    store.set(dismissFinishedWriters(store.get(), body.ids as string[] | undefined));
-    wake();
-    return [200, writersViewOf(store.get())];
-  }
+  if (method === "POST" && path === "/api/writer") return newTicketRequest(board, body);
+  if (method === "POST" && path === "/api/grill-ticket") return grillTicketRoute(board, body);
+  if (method === "POST" && path === "/api/writer/dismiss-finished") return dismissFinishedRoute(board, body);
   const writer = /^\/api\/writer\/([A-Za-z0-9_-]+)\/(stop|dismiss)$/.exec(path);
-  if (method === "POST" && writer) {
-    const [, run, verb] = writer;
-    if (writerOf(store.get(), run) === undefined) throw new Error(`no new-ticket request ${run}`);
-    if (verb === "stop") pool.stopWriterRun(run);
-    if (verb === "dismiss") store.set(dismissWriter(store.get(), run));
-    wake();
-    return [200, writersViewOf(store.get())];
-  }
+  if (method === "POST" && writer) return writerRunAction(board, writer[1], writer[2]);
   return undefined;
+}
+
+/**
+ * A new-ticket request: a run of the ticket writer, which leaves drafts, and the board makes a ticket from each one when the run ends. An agent's request goes to the agent filing hold,
+ * and the mode, the form and the placement are checked here; the run itself is queued by `queuedWriterRequest`, on the choice the request was stamped with.
+ *
+ * @param board the board the request is queued on
+ * @param body the request as the route was sent it
+ */
+async function newTicketRequest(board: Board, body: Json): Promise<[number, unknown]> {
+  const { settings } = board;
+  if (settings.writer === null) throw new Error("this machine names no tickets.writer, so it writes no tickets: name one in the host file");
+  const request = typeof body.request === "string" ? body.request.trim() : "";
+  if (request === "" || request.length > WRITER_REQUEST_CHARS) throw new Error(`a request is 1 to ${WRITER_REQUEST_CHARS} characters`);
+  if (body.agent !== undefined) return agentWriterRequest(board, body, request);
+  const mode = requestMode(body, settings);
+  const form = writerForm(body, settings);
+  const placement = writerPlacement(body, form);
+  return queuedWriterRequest({ board, body, request, mode, form, placement });
+}
+
+/**
+ * The mode a new-ticket request names: "quick" when it names none, and a grill only on a machine that names a terminal, where the run's terminal opens.
+ *
+ * @param body the request as the route was sent it
+ * @param settings the machine's ticket settings
+ */
+function requestMode(body: Json, settings: TicketSettings): "quick" | "grill" {
+  const mode = body.mode === undefined ? "quick" : body.mode;
+  if (mode !== "quick" && mode !== "grill") throw new Error("mode must be \"quick\" or \"grill\"");
+  if (mode === "grill" && settings.terminal === null) throw new Error("grill needs tickets.terminal, where the run's terminal opens: name it in the host file, or choose quick");
+  return mode;
+}
+
+/**
+ * The new-ticket request queued as a run of the ticket writer. The model and effort are read now and stamped on the request, so a change in Settings reaches the next request, and this
+ * one keeps its own, and the parent, when the form names one, is read afresh, so a ticket the tracker has none of is refused before the run is queued.
+ *
+ * @param parts what the request is queued with
+ * @param parts.board the board the request is queued on
+ * @param parts.body the request as the route was sent it
+ * @param parts.request the request's text, trimmed
+ * @param parts.mode the request's mode
+ * @param parts.form the choices the form made
+ * @param parts.placement who places the ticket
+ */
+async function queuedWriterRequest({ board, body, request, mode, form, placement }: Readonly<{ board: Board; body: Json; request: string; mode: "quick" | "grill"; form: Readonly<Record<string, string | undefined>>; placement: Placement }>): Promise<[number, unknown]> {
+  const { deps, settings, source, store, now, wake } = board;
+  const saved = readChoice(deps.choicePath);
+  const queueAfter = queueAfterOf(body, saved);
+  if (form.parent !== undefined && (await source.read(form.parent)) === null) throw new Error(`no ticket ${form.parent}`);
+  const { model, effort } = writerChoice({ settings, saved });
+  const id = `w${now().toString(36)}`;
+  store.set(queueWriter(store.get(), { id, request, mode, placement, form, model, effort, ...(queueAfter === undefined ? {} : { queueAfter }) }, now()));
+  wake();
+  return [200, { ...writersViewOf(store.get()), id }];
+}
+
+/**
+ * A Grill on a ticket that holds an open decision, or a screen's behaviour to grill (A11-134), is a person's own choice (A11-257): the New ticket Grill in a terminal, with the ticket on the run.
+ * The run files nothing; its answers are written into the ticket when it ends decided (`pool-board-runs.ts`). The ticket is read afresh and checked before the run is queued.
+ *
+ * @param board the board the request is queued on
+ * @param body the request as the route was sent it
+ */
+async function grillTicketRoute(board: Board, body: Json): Promise<[number, unknown]> {
+  const { deps, settings, store, now, wake } = board;
+  const key = String(body.key ?? "");
+  const ticket = await grillTarget(board, key);
+  const saved = readChoice(deps.choicePath);
+  const { model, effort } = writerChoice({ settings, saved });
+  store.set(queueWriter(store.get(), { id: `w${now().toString(36)}`, request: `Grill ${key}`, mode: "grill", placement: "auto", form: {}, model, effort, ticket: key,
+    startedFrom: ticket.description }, now()));
+  wake();
+  return [200, writersViewOf(store.get())];
+}
+
+/**
+ * The ticket a Grill names, as the tracker reads it now: a machine that names a writer and a terminal, a key that is a ticket's key, a ticket the tracker has, and one that holds
+ * an open decision or a screen behaviour to grill. Throws naming the fault.
+ *
+ * @param board the board the tracker is read through
+ * @param key the ticket the Grill names
+ */
+async function grillTarget(board: Board, key: string): Promise<Ticket> {
+  const { settings, source } = board;
+  if (settings.writer === null) throw new Error("this machine names no tickets.writer, so it writes no tickets: name one in the host file");
+  if (settings.terminal === null) throw new Error("Grill needs a terminal: name tickets.terminal in the host file");
+  if (!TICKET_KEY.test(key)) throw new Error(`key must be a ticket's key, such as A11-12, not ${key}`);
+  const ticket = await source.read(key);
+  if (ticket === null) throw new Error(`no ticket ${key}`);
+  if (sectionsNeeded(ticket).length === 0) throw new Error(`${key} has no open decision and no screen behaviour to grill`);
+  return ticket;
+}
+
+/**
+ * The notification centre's Clear all: the finished requests the page lists (`ids`; all of them when it names none) go in one write, and a request still under way is left as it is.
+ * Ids that are present but not a list of strings are refused, never read as "none named", which would clear work the caller did not name.
+ *
+ * @param board the board the requests are dismissed on
+ * @param body the request as the route was sent it
+ */
+async function dismissFinishedRoute(board: Board, body: Json): Promise<[number, unknown]> {
+  const { store, wake } = board;
+  if (body.ids !== undefined && !(Array.isArray(body.ids) && body.ids.every((id) => typeof id === "string"))) throw new Error("ids must be a list of new-ticket request ids");
+  store.set(dismissFinishedWriters(store.get(), body.ids as string[] | undefined));
+  wake();
+  return [200, writersViewOf(store.get())];
+}
+
+/**
+ * A new-ticket request's stop or dismiss: the request must be this board's own, and the run is stopped or its record dismissed.
+ *
+ * @param board the board the request is on
+ * @param run the request's id
+ * @param verb the action, from the path
+ */
+async function writerRunAction(board: Board, run: string, verb: string): Promise<[number, unknown]> {
+  const { store, pool, wake } = board;
+  if (writerOf(store.get(), run) === undefined) throw new Error(`no new-ticket request ${run}`);
+  if (verb === "stop") pool.stopWriterRun(run);
+  if (verb === "dismiss") store.set(dismissWriter(store.get(), run));
+  wake();
+  return [200, writersViewOf(store.get())];
+}
+
+/**
+ * The model and effort a new-ticket request is stamped with: the saved choice's writer parts, read now, else the host file's. A machine that names no writer is said to name none,
+ * though a caller that checked before it asked has already said so.
+ *
+ * @param parts what the request is stamped from
+ * @param parts.settings the machine's ticket settings
+ * @param parts.saved the saved choice, read now
+ */
+function writerChoice({ settings, saved }: Readonly<{ settings: TicketSettings; saved: SavedChoice }>): Readonly<{ model: string; effort: string }> {
+  if (settings.writer === null) throw new Error("this machine names no tickets.writer, so it writes no tickets: name one in the host file");
+  return { model: saved.writerModel ?? settings.writer.model, effort: saved.writerEffort ?? settings.writer.effort };
 }
 
 /** The fields of a person's request an agent's request may not carry: an agent's is quick and auto placed, with nothing for the writer to be told to place. */
@@ -1002,74 +1116,164 @@ function queueAfterOf(body: Json, saved: SavedChoice): QueueAfter | undefined {
 
 /** The POST routes that queue tickets, save the choice and settings, change the queue's pause and cap, and mint the terminal's pairing code. */
 async function postRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
-  const { deps, settings, source, store, now, wake, queueTickets } = board;
-  if (method === "POST" && path === "/api/terminal-pair") {
-    // Minted here, on the terminal's own machine, and handed to the page's service only for a paired browser that follows a worker link (A11-93).
-    if (deps.mintTerminal !== undefined) return [200, await deps.mintTerminal()];
-    const machineName = await servedName(deps.exposure);
-    return [200, await mintTerminalCode(settings, localTerminalPort(settings.terminal, machineName), { home: homedir(), read: readOrNull, request: fetch, timeoutMs: TERMINAL_PAIR_MS })];
-  }
-  if (method === "POST" && path === "/api/terminal-run") return [200, await terminalRunFor(board, body)];
-  if (method === "POST" && path === "/api/queue") {
-    const choice = validRunChoice(body);
-    const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];
-    const taken = await checkedForQueue(board, keys);
-    if (taken.refusal !== null) return [taken.refusal.status, { error: taken.refusal.error }];
-    const choices = queueTickets(taken.tickets, choice, { plan: body.plan === true, again: true, keepExisting: body.keepExisting === true });
-    return [200, { ...queueView(board), choices }];
-  }
-  if (method === "POST" && path === "/api/queue-children") {
-    // A parent is never queued itself (`queue.ts`'s `refuseParents`): this queues its open sub-issues in its place (A11-76). The parent is
-    // read afresh, so a sub-issue finished since the list was read is not queued; one the list holds is not read again. The order is the
-    // tracker's blocking relations among them where it can say, or identifier order, which the answer's note then names. A sub-issue that
-    // is itself a parent is left out, and named: its own row offers its children. One already on the queue keeps its place.
-    const choice = validRunChoice(body);
-    const key = String(body.key ?? "");
-    const parent = await source.read(key);
-    if (parent === null) throw new Error(`no ticket ${key}`);
-    const children = parent.children ?? [];
-    if (children.length === 0) throw new Error(`${key} has no open sub-issues: queue it as it is`);
-    const order = childOrder(children, source.blockers ? await source.blockers(children) : null);
-    const read: Ticket[] = [];
-    for (const child of order.keys) read.push(await queuedTicket(board, child, key));
-    const nested = read.filter((ticket) => (ticket.children?.length ?? 0) > 0).map((ticket) => ticket.key);
-    const tickets = read.filter((ticket) => !nested.includes(ticket.key));
-    const taken = await refuseTaken(board, tickets);
-    if (taken.refusal !== null) return [taken.refusal.status, { error: taken.refusal.error }];
-    queueTickets(taken.tickets, choice, { plan: body.plan === true });
-    const left = nested.length === 0 ? null : `${nested.join(", ")} ${nested.length === 1 ? "is itself a parent" : "are themselves parents"}, so not queued: queue ${nested.length === 1 ? "its" : "their"} children from ${nested.length === 1 ? "its" : "their"} own row`;
-    const note = [order.note, left].filter((part) => part !== null).join("; ") || null;
-    const view: QueueChildrenView = { queue: queueView(board), keys: taken.tickets.map((ticket) => ticket.key), note };
-    return [200, view];
-  }
-  if (method === "POST" && path === "/api/choice") {
-    // Only the part named is changed, so two pages open at once cannot undo each other's other half.
-    const change = validChange(body, ["model", "effort", "planModel", "planEffort", "writerModel", "writerEffort"]);
-    if (Object.keys(change).length === 0) throw new Error("name a model or an effort to change");
-    const choice = applyChange(readChoice(deps.choicePath), change);
-    writeChoice(deps.choicePath, choice);
-    const view: ChoiceView = { choice };
-    return [200, view];
-  }
-  if (method === "POST" && path === "/api/publish") {
-    if (settings.publish === null) throw new Error("this machine names no tickets.publish (or its publisher is disabled), so it publishes nothing");
-    store.set(queuePublish(store.get(), Array.isArray(body.keys) ? body.keys.map(String) : [], now(), settings.publishWhen));
-    wake();
-    return [200, queueView(board)];
-  }
-  if (method === "POST" && path === "/api/paused") {
-    if (typeof body.paused !== "boolean") throw new Error("paused must be true or false");
-    store.set(body.paused ? pauseQueue(store.get()) : resumeQueue(store.get()));
-    wake();
-    return [200, queueView(board)];
-  }
-  if (method === "POST" && path === "/api/interventions") return [200, recordFix(board, body)];
-  if (method === "POST" && path === "/api/max") {
-    store.set(setMax(store.get(), Number(body.max)));
-    wake();
-    return [200, queueView(board)];
-  }
+  if (method !== "POST") return undefined;
+  if (path === "/api/terminal-pair") return terminalPairRoute(board);
+  if (path === "/api/terminal-run") return [200, await terminalRunFor(board, body)];
+  if (path === "/api/queue") return queueRoute(board, body);
+  if (path === "/api/queue-children") return queueChildrenRoute(board, body);
+  if (path === "/api/choice") return choiceRoute(board, body);
+  if (path === "/api/publish") return publishRoute(board, body);
+  if (path === "/api/paused") return pausedRoute(board, body);
+  if (path === "/api/interventions") return [200, recordFix(board, body)];
+  if (path === "/api/max") return maxRoute(board, body);
   return undefined;
+}
+
+/**
+ * The terminal's pairing code (A11-93): minted here, on the terminal's own machine, and handed to the page's service only for a paired browser that follows a worker link.
+ *
+ * @param board the board the code is minted for
+ */
+async function terminalPairRoute(board: Board): Promise<[number, unknown]> {
+  const { deps, settings } = board;
+  if (deps.mintTerminal !== undefined) return [200, await deps.mintTerminal()];
+  const machineName = await servedName(deps.exposure);
+  return [200, await mintTerminalCode(settings, localTerminalPort(settings.terminal, machineName), { home: homedir(), read: readOrNull, request: fetch, timeoutMs: TERMINAL_PAIR_MS })];
+}
+
+/**
+ * The queue's tickets: checked as the board checks them wherever it queues, then queued again on the request's choice, and answered as the queue's view with each ticket's choice.
+ *
+ * @param board the board the tickets are queued on
+ * @param body the request as the route was sent it
+ */
+async function queueRoute(board: Board, body: Json): Promise<[number, unknown]> {
+  const { queueTickets } = board;
+  const choice = validRunChoice(body);
+  const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];
+  const taken = await checkedForQueue(board, keys);
+  if (taken.refusal !== null) return [taken.refusal.status, { error: taken.refusal.error }];
+  const choices = queueTickets(taken.tickets, choice, { plan: body.plan === true, again: true, keepExisting: body.keepExisting === true });
+  return [200, { ...queueView(board), choices }];
+}
+
+/**
+ * A parent is never queued itself (`queue.ts`'s `refuseParents`): this queues its open sub-issues in its place (A11-76). The parent is read afresh, so a sub-issue finished since the
+ * list was read is not queued; one the list holds is not read again. The order is the tracker's blocking relations among them where it can say, or identifier order, which the answer's
+ * note then names. A sub-issue that is itself a parent is left out, and named: its own row offers its children. One already on the queue keeps its place.
+ *
+ * @param board the board the sub-issues are queued on
+ * @param body the request as the route was sent it
+ */
+async function queueChildrenRoute(board: Board, body: Json): Promise<[number, unknown]> {
+  const { queueTickets } = board;
+  const choice = validRunChoice(body);
+  const key = String(body.key ?? "");
+  const children = await openChildren(board, key);
+  const { tickets, nested, note } = await subIssueTickets(board, key, children);
+  const taken = await refuseTaken(board, tickets);
+  if (taken.refusal !== null) return [taken.refusal.status, { error: taken.refusal.error }];
+  queueTickets(taken.tickets, choice, { plan: body.plan === true });
+  const view: QueueChildrenView = { queue: queueView(board), keys: taken.tickets.map((ticket) => ticket.key), note: childrenNote(note, nested) };
+  return [200, view];
+}
+
+/**
+ * The parent's open sub-issues, as the tracker reads them now: a ticket the tracker has none of, and one with no open sub-issue, throw as the route says.
+ *
+ * @param board the board the tracker is read through
+ * @param key the parent's key
+ */
+async function openChildren(board: Board, key: string): Promise<readonly string[]> {
+  const parent = await board.source.read(key);
+  if (parent === null) throw new Error(`no ticket ${key}`);
+  const children = parent.children ?? [];
+  if (children.length === 0) throw new Error(`${key} has no open sub-issues: queue it as it is`);
+  return children;
+}
+
+/**
+ * The parent's open sub-issues read as tickets, in the order the tracker's blocking relations give them, with the ones that are themselves parents named: their own rows offer their children.
+ *
+ * @param board the board the tracker is read through
+ * @param key the parent's key
+ * @param children the parent's open sub-issue keys
+ */
+async function subIssueTickets(board: Board, key: string, children: readonly string[]): Promise<Readonly<{ tickets: Ticket[]; nested: readonly string[]; note: string | null }>> {
+  const { source } = board;
+  const order = childOrder(children, source.blockers ? await source.blockers(children) : null);
+  const read: Ticket[] = [];
+  for (const child of order.keys) read.push(await queuedTicket(board, child, key));
+  const nested = read.filter((ticket) => (ticket.children?.length ?? 0) > 0).map((ticket) => ticket.key);
+  return { tickets: read.filter((ticket) => !nested.includes(ticket.key)), nested, note: order.note };
+}
+
+/**
+ * The answer's note: the tracker's note on the order, and the parents left out of the queue and why, joined, or null when there is neither.
+ *
+ * @param note the tracker's note on the order
+ * @param nested the sub-issues that are themselves parents
+ */
+function childrenNote(note: string | null, nested: readonly string[]): string | null {
+  const left = nested.length === 0 ? null : `${nested.join(", ")} ${nested.length === 1 ? "is itself a parent" : "are themselves parents"}, so not queued: queue ${nested.length === 1 ? "its" : "their"} children from ${nested.length === 1 ? "its" : "their"} own row`;
+  return [note, left].filter((part) => part !== null).join("; ") || null;
+}
+
+/**
+ * The saved choice with the parts the request names changed. Only the part named is changed, so two pages open at once cannot undo each other's other half.
+ *
+ * @param board the board the choice is saved on
+ * @param body the request as the route was sent it
+ */
+async function choiceRoute(board: Board, body: Json): Promise<[number, unknown]> {
+  const { deps } = board;
+  const change = validChange(body, ["model", "effort", "planModel", "planEffort", "writerModel", "writerEffort"]);
+  if (Object.keys(change).length === 0) throw new Error("name a model or an effort to change");
+  const choice = applyChange(readChoice(deps.choicePath), change);
+  writeChoice(deps.choicePath, choice);
+  const view: ChoiceView = { choice };
+  return [200, view];
+}
+
+/**
+ * The queue published: its tickets handed to the publisher, when this machine names one.
+ *
+ * @param board the board the queue is published on
+ * @param body the request as the route was sent it
+ */
+async function publishRoute(board: Board, body: Json): Promise<[number, unknown]> {
+  const { settings, store, now, wake } = board;
+  if (settings.publish === null) throw new Error("this machine names no tickets.publish (or its publisher is disabled), so it publishes nothing");
+  store.set(queuePublish(store.get(), Array.isArray(body.keys) ? body.keys.map(String) : [], now(), settings.publishWhen));
+  wake();
+  return [200, queueView(board)];
+}
+
+/**
+ * The queue paused or resumed, as the request says.
+ *
+ * @param board the board the queue is paused on
+ * @param body the request as the route was sent it
+ */
+async function pausedRoute(board: Board, body: Json): Promise<[number, unknown]> {
+  const { store, wake } = board;
+  if (typeof body.paused !== "boolean") throw new Error("paused must be true or false");
+  store.set(body.paused ? pauseQueue(store.get()) : resumeQueue(store.get()));
+  wake();
+  return [200, queueView(board)];
+}
+
+/**
+ * The queue's cap, set by hand.
+ *
+ * @param board the board the cap is set on
+ * @param body the request as the route was sent it
+ */
+async function maxRoute(board: Board, body: Json): Promise<[number, unknown]> {
+  const { store, wake } = board;
+  store.set(setMax(store.get(), Number(body.max)));
+  wake();
+  return [200, queueView(board)];
 }
 
 /** The name the exposure answers to on this machine, or null when it has none: an exposure that serves nothing is not asked. */

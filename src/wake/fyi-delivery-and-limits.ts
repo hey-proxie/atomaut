@@ -63,17 +63,7 @@ export type HostLoad = {load: number, cores: number};
  * @param order.fallbackPrompt the `prompt` typed INSTEAD when `fallback` is who receives it
  * @param order.startFresh whether the order asks for a fresh engineer above the pilot's pace limits (#4524)
  */
-export function targetFor(order: {
-        session: string; causeKey: string; prompt: string; cause?: string; title?: string; fallback?: string;
-        fallbackPrompt?: string; startFresh?: boolean;
-    }, live: { label: string; status: string; }[], roster: string[], deps: {
-        run: (args: string[]) => string; spawned: number; ineligibleReason?: (label: string) => string | null;
-        relane?: { deferredSince: Map<string, number>; now: number; }; goneSeats?: ReadonlyMap<string, string>;
-        env?: Record<string, string>; registerSpawn?: (role: string) => void; drained?: readonly string[];
-        claimable?: (order: { causeKey: string; startFresh?: boolean; }) => string | null; claimer?: SpawnClaimer; hostLoad?: () => HostLoad;
-        claimRefused?: ClaimRefused; oneShot?: OrchestratorOneShot; ceoOneShot?: CeoOneShot; toolchain?: ToolchainGate;
-        accountPause?: AccountLimit | null;
-    } & ReviewerDeps): {
+export function targetFor(order: SpawnOrder, live: { label: string; status: string; }[], roster: string[], deps: TargetDeps): {
     label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow;
     workspace?: string; reviewer?: true; order?: { prompt: string; };
 } | { refusal: string; } {
@@ -98,32 +88,76 @@ export function targetFor(order: {
   // #3465: A DECLARED FINISHING ORDER OVER THE BOUND TRIES A FREE ENGINEER BEFORE IT IS LEFT TO WAIT; nothing else here is a candidate (`relaneTarget`).
   const relaned = relaneTarget(order, { deferredSince: undefined, now: Date.now(), ...deps.relane, live, roster, ineligibleReason: deps.ineligibleReason, goneSeats: deps.goneSeats });
   if (relaned !== null) return "label" in relaned ? relaned : { refusal: `${routed.refusal}; not re-laned: ${relaned.refusal}` };
-  if (!isPilotOrder(order)) return { refusal: routed.refusal };
-  // #4524: A CHAIRMAN ROW'S START IS NOT HELD BY THE TICK'S ALLOWANCE OR THE HOST'S LOAD; the memory floor, the claim's own checks (B4) and the address still are.
+  const gates = spawnGatesRefuse(order, routed.refusal, deps);
+  if (gates !== null) return gates;
+  return spawnFor({ order, refusal: routed.refusal, live, roster, deps });
+}
+
+/** The order a target is placed for: the session and cause it names, the prompt typed to the receiver, and where a fallback routes it. */
+type SpawnOrder = { session: string; causeKey: string; prompt: string; cause?: string; title?: string; fallback?: string; fallbackPrompt?: string; startFresh?: boolean; };
+
+/**
+ * The tick's seams a target is placed through: the run and the environment, what it has already started, the claimer and the one-shots, and the holds a spawn asks.
+ * `memory`, from {@link ReviewerDeps}, is the memory hold both spawn paths ask -- {@link spawnMemoryGate}; `hostLoad` is the load reading the engineer spawn alone asks -- {@link hostLoadRefusal};
+ * `spawned` is how many ENGINEER processes this tick has already started -- see `MAX_SPAWNS_PER_TICK`, which a reviewer start never spends (#2401); `ineligibleReason` is {@link route}'s;
+ * `relane` is {@link relaneTarget}'s clock and deferral record (#3465).
+ */
+type TargetDeps = {
+  run: (args: string[]) => string; spawned: number; ineligibleReason?: (label: string) => string | null;
+  relane?: { deferredSince: Map<string, number>; now: number; }; goneSeats?: ReadonlyMap<string, string>;
+  env?: Record<string, string>; registerSpawn?: (role: string) => void; drained?: readonly string[];
+  claimable?: (order: { causeKey: string; startFresh?: boolean; }) => string | null; claimer?: SpawnClaimer; hostLoad?: () => HostLoad;
+  claimRefused?: ClaimRefused; oneShot?: OrchestratorOneShot; ceoOneShot?: CeoOneShot; toolchain?: ToolchainGate;
+  accountPause?: AccountLimit | null;
+} & ReviewerDeps;
+
+/** A placed target: the label it takes, the profile it runs under, the row it claimed, and the workspace it works in. */
+type PlacedTarget = { label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; workspace?: string; };
+
+/** The pieces a spawn needs: the order, the routed refusal its own refusal is appended to, the live seats, the roster, and the tick's seams. */
+type SpawnForArgs = { order: SpawnOrder; refusal: string; live: { label: string; status: string; }[]; roster: string[]; deps: TargetDeps; };
+
+/**
+ * The engineer pilot's holds before a spawn: the order must be a pilot's, the tick's start allowance and the host's load must have room, and the start budget must not be spent.
+ * #4524: A CHAIRMAN ROW'S START IS NOT HELD BY THE TICK'S ALLOWANCE OR THE HOST'S LOAD; the memory floor, the claim's own checks (B4) and the address still are.
+ * agent-org#1025: THE START BUDGET HOLDS A CHAIRMAN ROW TOO, since the starts it exists for are exactly the ones `startsFresh` lets past the pace limits. It is asked BEFORE the claim,
+ * so a deferred start does not claim a row (a `node` startup of 9 to 14 s) only to release it.
+ * @param order the order being placed
+ * @param refusal the routed refusal the spawn's own refusal is appended to
+ * @param deps the tick's seams: what it has started, the host's load, and the start budget
+ * @returns the refusal the order ends with, or `null` when every hold is clear
+ */
+function spawnGatesRefuse(order: SpawnOrder, refusal: string, deps: TargetDeps): { refusal: string; } | null {
+  if (!isPilotOrder(order)) return { refusal };
   const fresh = startsFresh(order);
-  if (!fresh && deps.spawned >= MAX_SPAWNS_PER_TICK) {
-    return { refusal: `${routed.refusal}, and this tick has already started ${deps.spawned} `
-      + `(MAX_SPAWNS_PER_TICK is ${MAX_SPAWNS_PER_TICK})` };
-  }
+  if (!fresh && deps.spawned >= MAX_SPAWNS_PER_TICK) return { refusal: `${refusal}, and this tick has already started ${deps.spawned} ` + `(MAX_SPAWNS_PER_TICK is ${MAX_SPAWNS_PER_TICK})` };
   const overloaded = fresh ? null : hostLoadRefusal(deps.hostLoad?.());
-  if (overloaded !== null) return { refusal: `${routed.refusal}; ${overloaded}` };
-  // agent-org#1025: THE START BUDGET HOLDS A CHAIRMAN ROW TOO, since the starts it exists for are exactly the ones `startsFresh` lets past the pace limits.
-  // It is asked BEFORE the claim, so a deferred start does not claim a row (a `node` startup of 9 to 14 s) only to release it.
+  if (overloaded !== null) return { refusal: `${refusal}; ${overloaded}` };
   const startsSpent = deps.startHold?.() ?? null;
-  if (startsSpent !== null) return { refusal: `${routed.refusal}; ${startsSpent}` };
-  // #832: A ONE-SHOT ORCHESTRATOR RUN'S CLAIM IS HELD, AND ITS RECORD OF A SPAWN WRITTEN, INSIDE THE CLAIMER (`standInClaimer`): the spawn's own order of checks is unchanged, and an order
-  // with no guard or no claimer handed in is never spawned, so the hardware rule does not depend on a caller remembering it.
-  // #914: the ceo's one-shot run is guarded by its own `ceoOneShot`, the same way, and never by the orchestrator's.
-  // agent-org#1520: A RED PULL REQUEST HAS NO ROW, so it is given NO claimer and NO claim check: there is no row to claim, and `spawnClaimability` reads only a row key.
+  if (startsSpent !== null) return { refusal: `${refusal}; ${startsSpent}` };
+  return null;
+}
+
+/**
+ * The spawn itself: the claimer a one-shot run's claim is held by, the worker spawned for the order, and the spawn registered before its prompt is typed.
+ * #832: A ONE-SHOT ORCHESTRATOR RUN'S CLAIM IS HELD, AND ITS RECORD OF A SPAWN WRITTEN, INSIDE THE CLAIMER (`standInClaimer`): the spawn's own order of checks is unchanged, and an order
+ * with no guard or no claimer handed in is never spawned, so the hardware rule does not depend on a caller remembering it. #914: the ceo's one-shot run is guarded by its own `ceoOneShot`,
+ * the same way, and never by the orchestrator's. agent-org#1520: A RED PULL REQUEST HAS NO ROW, so it is given NO claimer and NO claim check: there is no row to claim, and `spawnClaimability`
+ * reads only a row key. The spawn is REGISTERED BEFORE THE PROMPT, because a refused prompt leaves the process running (see `deliver`).
+ * @param spawn the order, the routed refusal, the live seats, the roster, and the tick's seams
+ * @param spawn.order the order being placed
+ * @param spawn.refusal the routed refusal the spawn's own refusal is appended to
+ * @param spawn.live the live seats the worker is spawned beside
+ * @param spawn.roster the roles that may be spawned
+ * @param spawn.deps the tick's seams: the claimer, the one-shots, and the memory both spawn paths ask
+ * @returns the placed target, or the refusal the spawn ends with
+ */
+function spawnFor({ order, refusal, live, roster, deps }: SpawnForArgs): PlacedTarget | { refusal: string; } {
   const pullRequest = isPullRequestSpawnOrder(order);
-  const claimer = pullRequest ? undefined : isOneShotOrder(order) ? standInClaimer(deps.claimer, deps.oneShot, { rowOf: rowRefOfOrder, live })
-    : isCeoOneShotOrder(order) ? standInClaimer(deps.claimer, deps.ceoOneShot, { rowOf: rowRefOfOrder, live }) : deps.claimer;
-  if (claimer !== undefined && "refusal" in claimer) return { refusal: `${routed.refusal}; no spawn: ${claimer.refusal}` };
-  const spawn = spawnWorker(order, live, roster,
-    { run: deps.run, env: deps.env, drained: deps.drained, claimable: pullRequest ? undefined : deps.claimable, claimer,
-      memory: deps.memory, claimRefused: deps.claimRefused, toolchain: deps.toolchain });
-  if ("refusal" in spawn) return { refusal: `${routed.refusal}; ${spawn.refusal}` };
-  // REGISTERED BEFORE THE PROMPT, because a refused prompt leaves the process running (see `deliver`).
+  const claimer = pullRequest ? undefined : isOneShotOrder(order) ? standInClaimer(deps.claimer, deps.oneShot, { rowOf: rowRefOfOrder, live }) : isCeoOneShotOrder(order) ? standInClaimer(deps.claimer, deps.ceoOneShot, { rowOf: rowRefOfOrder, live }) : deps.claimer;
+  if (claimer !== undefined && "refusal" in claimer) return { refusal: `${refusal}; no spawn: ${claimer.refusal}` };
+  const spawn = spawnWorker(order, live, roster, { run: deps.run, env: deps.env, drained: deps.drained, claimable: pullRequest ? undefined : deps.claimable, claimer, memory: deps.memory, claimRefused: deps.claimRefused, toolchain: deps.toolchain });
+  if ("refusal" in spawn) return { refusal: `${refusal}; ${spawn.refusal}` };
   deps.registerSpawn?.(spawn.label);
   return { label: spawn.label, profile: spawn.profile, claimed: spawn.claimed, workspace: spawn.workspace };
 }

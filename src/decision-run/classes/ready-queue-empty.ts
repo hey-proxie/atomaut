@@ -123,9 +123,7 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   // A named row that left the shelf or cannot be read: the gap is gone, so the whole answer is the seat's rather than a part of it.
   if (examined === null) return [];
   if (chosen === NONE_PROMOTABLE) return examined.map(({ ref }) => ({ type: "post", item: ref, kind: "none-promotable", text }));
-  if (seen.head === null || typeof openCheckHead !== "string" || openCheckHead.trim() === "") return [];
-  const said = openCheckHead.trim().toLowerCase().replace(/`/g, "");
-  if (!seen.head.startsWith(said) && !said.startsWith(seen.head)) return [];
+  if (!headAgrees(seen.head, openCheckHead)) return [];
   const promotable = examined.every(({ item }) => OPEN_CHECK_PATTERN.test(item.body) && edgesClosed(item, seen.nowMs)
     && !item.flags.some((f) => f === "hold" || f.startsWith("answer-owed:")));
   if (!promotable) return [];
@@ -133,6 +131,17 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
     { type: "post", item: ref, kind: "promote", text },
     { type: "change", item: ref, change: { state: "ready" } },
   ]);
+}
+
+/**
+ * Whether the answer's open-check head agrees with the seat's recorded head: both readable, and one a prefix of the other once case and backquotes are set aside.
+ * @param head the seat's recorded head, `null` when the seat has none
+ * @param openCheckHead the answer's open-check head text
+ */
+function headAgrees(head: string | null, openCheckHead: unknown): boolean {
+  if (head === null || typeof openCheckHead !== "string" || openCheckHead.trim() === "") return false;
+  const said = openCheckHead.trim().toLowerCase().replace(/`/g, "");
+  return head.startsWith(said) || said.startsWith(head);
 }
 
 /** The rows an answer names, as items read now and still shelved; `null` when any named row is unreadable, is no row, or has left the shelf. */

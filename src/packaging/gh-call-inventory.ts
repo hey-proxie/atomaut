@@ -231,27 +231,33 @@ function readFile(root: string, file: string): FileEntry {
   const source = parse(root, file);
   const entry: FileEntry = { spawns: 0, calls: {}, labels: [], parsesCloses: false };
   const labels = new Set<string>();
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node)) {
-      if (spawnsGh(node)) entry.spawns += 1;
-      const callee = node.expression;
-      if (ts.isIdentifier(callee) && callee.text === "RegExp") {
-        const [pattern] = node.arguments;
-        if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
-      }
-    } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "RegExp") {
-      const [pattern] = node.arguments ?? [];
+  const countCall = (node: ts.CallExpression): void => {
+    if (spawnsGh(node)) entry.spawns += 1;
+    const callee = node.expression;
+    if (ts.isIdentifier(callee) && callee.text === "RegExp") {
+      const [pattern] = node.arguments;
       if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
-    } else if (ts.isArrayLiteralExpression(node)) {
-      const shape = shapeOf(node);
-      if (shape !== null) entry.calls[shape] = (entry.calls[shape] ?? 0) + 1;
-      for (const name of flaggedLabels(node)) labels.add(name);
-    } else if (ts.isRegularExpressionLiteral(node)) {
-      if (NAMES_CLOSES.test(node.text)) entry.parsesCloses = true;
-    } else if (ts.isIdentifier(node)) {
-      if (LABEL_CONSTANT.test(node.text)) labels.add(`$${node.text}`);
-      if (node.text === CLOSES_FIELD) entry.parsesCloses = true;
     }
+  };
+  const countNew = (node: ts.NewExpression): void => {
+    const [pattern] = node.arguments ?? [];
+    if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
+  };
+  const countArray = (node: ts.ArrayLiteralExpression): void => {
+    const shape = shapeOf(node);
+    if (shape !== null) entry.calls[shape] = (entry.calls[shape] ?? 0) + 1;
+    for (const name of flaggedLabels(node)) labels.add(name);
+  };
+  const countIdentifier = (node: ts.Identifier): void => {
+    if (LABEL_CONSTANT.test(node.text)) labels.add(`$${node.text}`);
+    if (node.text === CLOSES_FIELD) entry.parsesCloses = true;
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) countCall(node);
+    else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "RegExp") countNew(node);
+    else if (ts.isArrayLiteralExpression(node)) countArray(node);
+    else if (ts.isRegularExpressionLiteral(node) && NAMES_CLOSES.test(node.text)) entry.parsesCloses = true;
+    else if (ts.isIdentifier(node)) countIdentifier(node);
     ts.forEachChild(node, visit);
   };
   visit(source);

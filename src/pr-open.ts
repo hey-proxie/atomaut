@@ -305,28 +305,13 @@ export function main(argv: string[] = process.argv.slice(2),
           ticket?: TicketContext;
           out?: (line: string) => void; err?: (line: string) => void;
       } = {}): number {
-  const [mode, ...given] = argv;
-  if (mode !== "create" && mode !== "edit") {
-    err(usage());
+  const invocation = invocationOf(argv, { git, rowBody, rootFiles, code, branchHead });
+  if ("refusal" in invocation) {
+    err(invocation.refusal);
     return EXIT_USAGE;
   }
-  const body = bodyFromArgs(given);
-  if (body === null) {
-    err(`pr-open ${mode}: --body or --body-file is required -- this wrapper checks the `
-      + "body before gh sends it, and cannot check a body it was never given. Use `gh pr " + mode
-      + "` directly, unguarded, for an interactive editor session.\n");
-    return EXIT_USAGE;
-  }
-  // agent-org#753: a row whose Region names another repository opens its pull request THERE, so the branch is asked of that repository.
-  const crossRepo = otherRepositoryOf(mode, given, body, { git, rowBody, rootFiles, code, branchHead });
-  const rest = crossRepo !== null && flagAfter(given, "--repo") === null ? [...given, "--repo", crossRepo] : given;
-  // #1344: BEFORE checkBody, because checkBody RUNS the Acceptance -- in this working tree, whatever --head says.
-  // #2939: and a `Hand-fix:` line the ledger could not read, which it would silently not count. Pure, like the heads.
-  // A11-464: the person's own session opens a draft when the person asked for one, so it is not asked for a `Draft-because:` line a worker is.
-  const interactive = ticket === undefined && (owner ?? ownerOfTree)() === INTERACTIVE_SESSION;
-  const headRefused = headTreeRefusal(mode, rest, { git, crossRepo, branchHead }) ?? editTreeRefusal(mode, rest, { git, prHead })
-    ?? declarationRefusal(body) ?? (ticket === undefined && !interactive ? draftRefusal(mode, rest, body) : null) ?? authorshipRefusal(mode, rest, { git, login, lanes })
-    ?? machineryRefusal(localDiffReading(rest, git), body); // a11ign#5100: after the cheap pure refusals, so the diff is read only for a body that survived them
+  const { mode, body, rest, crossRepo } = invocation;
+  const headRefused = headRefusals({ mode, rest, body, git, crossRepo, branchHead, prHead, login, lanes, ticket, owner });
   if (headRefused) {
     err(`${headRefused}\n`);
     return EXIT_NOTHING_SENT;
@@ -335,29 +320,108 @@ export function main(argv: string[] = process.argv.slice(2),
   if (noFile !== null) return noFile;
   const beforeBody = beforeBodyCheck(mode, rest, body, { ticket, git, rootFiles, rowBody, code, openPulls, claimedRows, out, err });
   if (beforeBody !== null) return beforeBody;
-  const result = checkBody(body, { run: runAcceptance, diff: localDiffReading(rest, git), readFile,
-    rowLabels: rowLabels && ((row) => rowLabels(row.number, row.repo ?? REPO)), // #4123: a bare `#N` is the tracker's, as in `rowsNamed`
-    reports: ticket === undefined ? undefined : ticketBodyReports(ticket.key, ticket.prReview, ticket.keywords, { acceptance: HOME_CHECKOUT !== TICKET_ONLY_CHECKOUT }) });
-  for (const line of result.lines) out(`${line}\n`);
-  if (!result.ok) {
-    err(`pr-open: REFUSED -- this body would fail CI's own acceptance job; fix it before `
-      + `gh pr ${mode} runs (nothing was sent to GitHub).\n`);
-    return EXIT_NOTHING_SENT;
-  }
+  const acceptance = acceptanceStep({ mode, body, rest, git, runAcceptance, readFile, rowLabels, ticket, out, err });
+  if (acceptance !== null) return acceptance;
   // #3215: AFTER the body reports, which are knowable before the pull request exists and are all a DRAFT is refused for.
   const unverified = verifyStampStep(mode, rest, body, { verifyStamp, out, err });
   if (unverified !== null) return unverified;
-  // #2307: only for a body that will be SENT, and never a reason not to send it.
-  printMutationReport(body, runMutation, out);
-  // A ticket run's owner is the run, so no tree is stamped and no session is named: the create is sent with no label and no arm (A11-74).
-  const stamped = ticket === undefined ? ownerOfPr({ owner, rowLabels }, { mode, body, rest, err })() : null;
-  const unstamped = ticket === undefined ? unstampableRefusal(mode, stamped) : null;
-  if (unstamped !== null) {
-    err(`${unstamped}\n`);
+  return ownerStampedSend({ mode, rest, body, ticket, owner, rowLabels, labelExists, run, git, runMutation, out, err });
+}
+
+/** The readers the invocation is asked of: git, the row body, the project's code, and the branch head. */
+type InvocationDeps = {
+  git?: (args: string[]) => string; rowBody?: (number: number, repo?: string) => string; rootFiles?: Set<string>;
+  code?: readonly { key: string; repo: string; }[]; branchHead?: (repo: string, branch: string) => string | null;
+};
+
+/**
+ * The invocation `main` checks and sends: the mode, the body, the args `gh` is handed, and the repository a row's
+ * Region opens the pull request in (agent-org#753: a row whose Region names another repository opens its pull request
+ * THERE, so the branch is asked of that repository), or the refusal to send it with: `create`/`edit` is the only mode,
+ * and --body or --body-file is required -- this wrapper checks the body before gh sends it, and cannot check a body it
+ * was never given.
+ * @param argv the CLI's arguments
+ * @param deps the readers the invocation is asked of
+ */
+function invocationOf(argv: string[], deps: InvocationDeps): { mode: string; body: string; rest: string[]; crossRepo: string | null; } | { refusal: string; } {
+  const [mode, ...given] = argv;
+  if (mode !== "create" && mode !== "edit") return { refusal: usage() };
+  const body = bodyFromArgs(given);
+  if (body === null) return { refusal: `pr-open ${mode}: --body or --body-file is required -- this wrapper checks the body before gh sends it, and cannot check a body it was never given. Use \`gh pr ${mode}\` directly, unguarded, for an interactive editor session.\n` };
+  const crossRepo = otherRepositoryOf(mode, given, body, deps);
+  return { mode, body, crossRepo, rest: crossRepo !== null && flagAfter(given, "--repo") === null ? [...given, "--repo", crossRepo] : given };
+}
+
+/** The refusals' seams: the invocation's mode, args and body, and the readers each refusal asks. */
+type HeadRefusalDeps = {
+  mode: string; rest: string[]; body: string; git?: (args: string[]) => string; crossRepo: string | null;
+  branchHead?: (repo: string, branch: string) => string | null; prHead?: (repo: string, number: string) => { ref: string; oid: string; } | null;
+  login?: () => string; lanes?: { lanes: import("./lane-ownership.ts").Lane[]; } | null; ticket?: TicketContext; owner?: () => string | null;
+};
+
+/**
+ * The refusals the tree and the body make before anything is sent, in the places they always ran: the head's tree
+ * (#1344: BEFORE checkBody, because checkBody RUNS the Acceptance -- in this working tree, whatever --head says;
+ * #2939: and a `Hand-fix:` line the ledger could not read, which it would silently not count; A11-464: the person's
+ * own session opens a draft when the person asked for one, so it is not asked for a `Draft-because:` line a worker
+ * is), and the machinery's (a11ign#5100: after the cheap pure refusals, so the diff is read only for a body that
+ * survived them). Null when nothing refuses.
+ * @param deps the invocation's mode, args and body, and the readers each refusal asks
+ */
+function headRefusals(deps: HeadRefusalDeps): string | null {
+  const interactive = deps.ticket === undefined && (deps.owner ?? ownerOfTree)() === INTERACTIVE_SESSION;
+  return headTreeRefusal(deps.mode, deps.rest, { git: deps.git, crossRepo: deps.crossRepo, branchHead: deps.branchHead }) ?? editTreeRefusal(deps.mode, deps.rest, { git: deps.git, prHead: deps.prHead })
+    ?? declarationRefusal(deps.body) ?? (deps.ticket === undefined && !interactive ? draftRefusal(deps.mode, deps.rest, deps.body) : null) ?? authorshipRefusal(deps.mode, deps.rest, { git: deps.git, login: deps.login, lanes: deps.lanes })
+    ?? machineryRefusal(localDiffReading(deps.rest, deps.git), deps.body);
+}
+
+/** The body check's seams: the invocation's mode, args and body, the acceptance runner, and the readers the reports ask. */
+type AcceptanceStepDeps = {
+  mode: string; body: string; rest: string[]; git?: (args: string[]) => string; runAcceptance?: (command: string) => number;
+  readFile?: (path: string) => string; rowLabels?: (number: number, repo: string) => string[]; ticket?: TicketContext; out: (line: string) => void; err: (line: string) => void;
+};
+
+/**
+ * The body's own check: `checkBody` runs the Acceptance in this working tree, its lines are printed, and a body that
+ * would fail CI's acceptance job is refused with nothing sent. #4123: a bare `#N` is the tracker's, as in `rowsNamed`.
+ * @param deps the invocation's mode, args and body, the acceptance runner, and the readers the reports ask
+ */
+function acceptanceStep(deps: AcceptanceStepDeps): number | null {
+  const rowLabels = deps.rowLabels;
+  const result = checkBody(deps.body, { run: deps.runAcceptance, diff: localDiffReading(deps.rest, deps.git), readFile: deps.readFile,
+    rowLabels: rowLabels && ((row) => rowLabels(row.number, row.repo ?? REPO)),
+    reports: deps.ticket === undefined ? undefined : ticketBodyReports(deps.ticket.key, deps.ticket.prReview, deps.ticket.keywords, { acceptance: HOME_CHECKOUT !== TICKET_ONLY_CHECKOUT }) });
+  for (const line of result.lines) deps.out(`${line}\n`);
+  if (!result.ok) {
+    deps.err(`pr-open: REFUSED -- this body would fail CI's own acceptance job; fix it before gh pr ${deps.mode} runs (nothing was sent to GitHub).\n`);
     return EXIT_NOTHING_SENT;
   }
-  // A11-464: the person merges what their own session opens, so it is labelled and never armed.
-  return sendToGitHub(mode, rest, { run, git, err, labelExists, owner: () => stamped, arm: ticket === undefined && stamped !== INTERACTIVE_SESSION });
+  return null;
+}
+
+/** The send's seams: the invocation's mode, args and body, the ticket if any, and the seams the send and its label ask. */
+type OwnerSendDeps = {
+  mode: string; rest: string[]; body: string; ticket?: TicketContext; owner?: () => string | null; rowLabels?: (number: number, repo: string) => string[];
+  labelExists?: (name: string, repo?: string) => boolean; run?: (args: string[]) => void; git?: (args: string[]) => string;
+  runMutation: (command: string) => number; out: (line: string) => void; err: (line: string) => void;
+};
+
+/**
+ * The send itself, for a body that passed every check: the mutation report (#2307: only for a body that will be SENT,
+ * and never a reason not to send it), the tree's stamp -- a ticket run's owner is the run, so no tree is stamped and
+ * no session is named: the create is sent with no label and no arm (A11-74) -- and the create (A11-464: the person
+ * merges what their own session opens, so it is labelled and never armed).
+ * @param deps the invocation's mode, args and body, the ticket if any, and the seams the send and its label ask
+ */
+function ownerStampedSend(deps: OwnerSendDeps): number {
+  printMutationReport(deps.body, deps.runMutation, deps.out);
+  const stamped = deps.ticket === undefined ? ownerOfPr({ owner: deps.owner, rowLabels: deps.rowLabels }, { mode: deps.mode, body: deps.body, rest: deps.rest, err: deps.err })() : null;
+  const unstamped = deps.ticket === undefined ? unstampableRefusal(deps.mode, stamped) : null;
+  if (unstamped !== null) {
+    deps.err(`${unstamped}\n`);
+    return EXIT_NOTHING_SENT;
+  }
+  return sendToGitHub(deps.mode, deps.rest, { run: deps.run, git: deps.git, err: deps.err, labelExists: deps.labelExists, owner: () => stamped, arm: deps.ticket === undefined && stamped !== INTERACTIVE_SESSION });
 }
 
 /**
@@ -494,11 +558,8 @@ export function checkRegion(body: string, rest: string[], { git = defaultGit, ro
   if (closes.kind !== "closes") return { refusal: null, note: null };
   const references = closesReferences(closes);
   const prRepo = flagAfter(rest, "--repo") ?? REPO;
-  // #2995: a bare `Closes #N` in another repository's PR names THAT repository's issue. #4469: which repository that is falls back to the
-  // checkout's `origin` when `--repo` is absent, FOR THIS TEST ONLY -- `prRepo` above still picks the tree, as it did (#3149 keeps it a thing the caller says).
-  const bareRepo = flagAfter(rest, "--repo") ?? originRepoOf(git, code ?? homeProjectDeclaration().code) ?? REPO;
-  const bare = bareRepo === REPO ? undefined : references.find((reference) => reference.repo === null);
-  if (bare) return { refusal: `pr-open: REFUSED -- \`Closes #${bare.number}\` names an issue of ${bareRepo}, not a row of ${REPO}. Write \`Closes ${REPO}#${bare.number}\`. Nothing was sent (#2995).`, note: null };
+  const bare = bareClosesRefusal({ rest, references, git, code });
+  if (bare !== null) return bare;
   const rows = references.map(referenceName).join(", ");
   const treeKey = treeKeyOf(rest, code);
   const read = readRegions(references, { rowBody, rootFiles, tree: { key: treeKey, repo: prRepo }, code: code ?? homeProjectDeclaration().code });
@@ -528,6 +589,26 @@ export function checkRegion(body: string, rest: string[], { git = defaultGit, ro
     return { refusal: regionRefusalText({ rows, outside, region: read.region, base, malformed }) + hint, note: null };
   }
   return { refusal: null, note: regionPassLine({ rows, changed, standing, base }) };
+}
+
+/** The bare-Closes check's seams: the caller's arguments, the rows the body closes, and the readers the repository's name asks. */
+type BareClosesDeps = {
+  rest: string[]; references: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesReference[];
+  git: (args: string[]) => string; code?: readonly { key: string; repo: string; }[];
+};
+
+/**
+ * #2995: a bare `Closes #N` in another repository's PR names THAT repository's issue, and is refused. #4469: which
+ * repository that is falls back to the checkout's `origin` when `--repo` is absent, FOR THIS TEST ONLY -- `checkRegion`'s
+ * `prRepo` still picks the tree, as it did (#3149 keeps it a thing the caller says). Null when the rows name no bare
+ * reference, or name one of this repository's.
+ * @param deps the caller's arguments, the rows the body closes, and the readers the repository's name asks
+ */
+function bareClosesRefusal(deps: BareClosesDeps): { refusal: string; note: null; } | null {
+  const bareRepo = flagAfter(deps.rest, "--repo") ?? originRepoOf(deps.git, deps.code ?? homeProjectDeclaration().code) ?? REPO;
+  const bare = bareRepo === REPO ? undefined : deps.references.find((reference) => reference.repo === null);
+  if (bare) return { refusal: `pr-open: REFUSED -- \`Closes #${bare.number}\` names an issue of ${bareRepo}, not a row of ${REPO}. Write \`Closes ${REPO}#${bare.number}\`. Nothing was sent (#2995).`, note: null };
+  return null;
 }
 
 /**
@@ -964,9 +1045,7 @@ export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit
   const nothingRan = "Nothing ran and nothing was sent (#1344).";
   const branch = read(["rev-parse", "--abbrev-ref", "HEAD"]);
   if (branch !== head) {
-    const where = branch === null ? "a checkout git could not read"
-      : branch === "HEAD" ? `a detached HEAD at \`${read(["rev-parse", "--short", "HEAD"]) ?? "(unknown)"}\``
-        : `\`${branch}\``;
+    const where = whereTreeStands(read, branch);
     return `pr-open: REFUSED -- --head \`${head}\` but this working tree is on ${where}. The Acceptance runs in `
       + `this tree, so it would report a pass for a branch it never tested. Run pr-open from a worktree on `
       + `\`${head}\`. ${nothingRan}`;
@@ -981,6 +1060,18 @@ export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit
       + `the head GitHub opens; push or pull until they are the same commit. ${nothingRan}`;
   }
   return null;
+}
+
+/**
+ * How the refusal names where the tree stands when it is not the head being opened: an unreadable checkout, a detached
+ * HEAD at the commit it is detached at, or the branch's name.
+ * @param read the tree's reader, which answers null for a read that fails
+ * @param branch the branch `rev-parse --abbrev-ref HEAD` read, or null when git could not read it
+ */
+function whereTreeStands(read: (args: string[]) => string | null, branch: string | null): string {
+  return branch === null ? "a checkout git could not read"
+    : branch === "HEAD" ? `a detached HEAD at \`${read(["rev-parse", "--short", "HEAD"]) ?? "(unknown)"}\``
+      : `\`${branch}\``;
 }
 
 /**
@@ -1173,14 +1264,7 @@ export function sendToGitHub(mode: string, rest: string[],
   try {
     run(rows().pullWriteArgs(mode, rest));
   } catch (error) {
-    if ((error as { status?: number })?.status === EXIT_QUEUED) {
-      const steps = mode === "create" ? [...(arm ? armAfterCreate(mode, rest, branch()) : []), ...labelStepsAfterCreate(mode, rest, { owner: owner(), labelExists, branch: branch() })] : [];
-      const entry = queued(); // read once: reading it consumes the file the wrapper left
-      err(heldLine({ mode, branch: branchName(fact), head: head(), entry, attached: attachSteps(steps, { entry, attach }), arm }));
-      return EXIT_QUEUED;
-    }
-    err(`${sendFailureLine({ mode, branch: branchName(fact), head: head(), message: messageOf(error) })}\n`);
-    return EXIT_NOTHING_SENT;
+    return sendFailure({ mode, rest, error, fact, head, branch, owner, labelExists, queued, attach, arm, err });
   }
   // `armAfterCreate` returns a WHOLE `gh` argv (`["pr", "merge", ...]`) and `run` is `gh` with its args as
   // given -- `args.slice(1)` stripped `pr` and spawned `gh merge`, an unknown command, after every ready
@@ -1200,6 +1284,43 @@ export function sendToGitHub(mode: string, rest: string[],
   // own line, and this one never stands in for either. Last, so it is the line still on screen when the turn ends.
   if (mode === "create") err(ciPendingLine({ head: eightCharHead() }));
   return 0;
+}
+
+/** The refused create's seams: the create's mode and args, the throw, the tree's reads, and the seams the hold's steps ask. */
+type SendFailureDeps = {
+  mode: string; rest: string[]; error: unknown; fact: (args: string[], fallback: string) => string; head: () => string;
+  branch: () => string | null; owner: () => string | null; labelExists?: (name: string, repo?: string) => boolean;
+  queued: () => { dir: string; id: string; resetAt: number; } | null; attach: typeof attachFollowUps; arm: boolean; err: (line: string) => void;
+};
+
+/**
+ * The line a create `gh` refused gets, and its exit code: the hold's, when the queue holds it (EXIT_QUEUED), and the
+ * failure's for every other throw.
+ * @param deps the create's mode and args, the throw, the tree's reads, and the seams the hold's steps ask
+ */
+function sendFailure(deps: SendFailureDeps): number {
+  if ((deps.error as { status?: number })?.status === EXIT_QUEUED) return heldInQueue({ mode: deps.mode, rest: deps.rest, arm: deps.arm, branch: deps.branch, owner: deps.owner, labelExists: deps.labelExists, queued: deps.queued, attach: deps.attach, fact: deps.fact, head: deps.head, err: deps.err });
+  deps.err(`${sendFailureLine({ mode: deps.mode, branch: branchName(deps.fact), head: deps.head(), message: messageOf(deps.error) })}\n`);
+  return EXIT_NOTHING_SENT;
+}
+
+/** The queue hold's seams: the create's mode and args, the hold's seams, and the tree's reads. */
+type HeldInQueueDeps = {
+  mode: string; rest: string[]; arm: boolean; branch: () => string | null; owner: () => string | null;
+  labelExists?: (name: string, repo?: string) => boolean; queued: () => { dir: string; id: string; resetAt: number; } | null;
+  attach: typeof attachFollowUps; fact: (args: string[], fallback: string) => string; head: () => string; err: (line: string) => void;
+};
+
+/**
+ * The line and exit code for a create `gh` held in the queue: the hold's steps, the entry the queue read -- read once,
+ * because reading it consumes the file the wrapper left -- and EXIT_QUEUED.
+ * @param deps the create's mode and args, the hold's seams, and the tree's reads
+ */
+function heldInQueue(deps: HeldInQueueDeps): number {
+  const steps = deps.mode === "create" ? [...(deps.arm ? armAfterCreate(deps.mode, deps.rest, deps.branch()) : []), ...labelStepsAfterCreate(deps.mode, deps.rest, { owner: deps.owner(), labelExists: deps.labelExists, branch: deps.branch() })] : [];
+  const entry = deps.queued();
+  deps.err(heldLine({ mode: deps.mode, branch: branchName(deps.fact), head: deps.head(), entry, attached: attachSteps(steps, { entry, attach: deps.attach }), arm: deps.arm }));
+  return EXIT_QUEUED;
 }
 
 /**

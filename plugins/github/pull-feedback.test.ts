@@ -59,6 +59,23 @@ test("A11-286: BEHIND reads as behind, and CLEAN, DIRTY and a pull request still
   assert.deepEqual(await Promise.all(["CLEAN", "DIRTY", "BLOCKED", "UNKNOWN"].map(behindOf)), [false, false, false, false]);
 });
 
+/**
+ * A pages-shaped files answer: one node per path, and whether more pages follow, and where the next starts.
+ * @param paths the paths on the page
+ * @param pagination whether more pages follow, and where the next starts
+ * @param pagination.hasNextPage whether more pages follow
+ * @param pagination.endCursor the cursor the next page starts at, or null for none
+ */
+const page = (paths: string[], { hasNextPage, endCursor }: { hasNextPage: boolean; endCursor: string | null }) => ({ nodes: paths.map((path) => ({ path })), pageInfo: { hasNextPage, endCursor } });
+
+/**
+ * Snapshots holding the pull request's first files page, and the second page's answer -- or its failure.
+ * @param pages the two pages the snapshots hold answers for
+ * @param pages.first the first page, as the pull request carries it
+ * @param pages.second the second page's answer, or none for a first page that is all there is
+ */
+const paged = (pages: { first: unknown; second?: unknown }) => snapshotsHolding({ ...pullWith(), files: pages.first }, { files: pages.second === undefined ? {} : { c1: pages.second } });
+
 test("A11-82: a pull request that conflicts with its base is conflicting, whichever GitHub says it by, and one still being computed is not", async () => {
   const conflicting = async (fields: Parameters<typeof pullWith>[0]) => (await readPullFeedback(URL, "me", answering(pullWith(fields)).run));
   assert.deepEqual([(await conflicting({ mergeable: "CONFLICTING", mergeStateStatus: "DIRTY" }))?.conflicting, (await conflicting({ mergeable: "CONFLICTING" }))?.conflicting], [true, true]);
@@ -68,15 +85,29 @@ test("A11-82: a pull request that conflicts with its base is conflicting, whiche
   }
   const read = await conflicting({ base: "release/2", files: ["src/ticket-mode/pool.ts", "src/ticket-mode/server.ts"] });
   assert.deepEqual([read?.base, read?.files], ["release/2", ["src/ticket-mode/pool.ts", "src/ticket-mode/server.ts"]], "the base and the files it changes are read");
-  const page = (paths: string[], { hasNextPage, endCursor }: { hasNextPage: boolean; endCursor: string | null }) => ({ nodes: paths.map((path) => ({ path })), pageInfo: { hasNextPage, endCursor } });
-  const paged = (pages: { first: unknown; second?: unknown }) => snapshotsHolding({ ...pullWith(), files: pages.first }, { files: pages.second === undefined ? {} : { c1: pages.second } });
+  await filePagesAreRead();
+  await pagesPastTheCapAreCutShort();
+  await firstPageShapesLeaveFilesUnknown();
+  await laterPageOfAnotherShapeAddsNothing();
+});
+
+/** Every page of the pull request's files is read, and the list is then complete. */
+async function filePagesAreRead(): Promise<void> {
   const paging = await readPullFeedback(URL, "me", paged({ first: page(["a.ts"], { hasNextPage: true, endCursor: "c1" }), second: page(["b.ts"], { hasNextPage: false, endCursor: null }) }));
   assert.deepEqual([paging?.files, paging?.filesComplete], [["a.ts", "b.ts"], true], "every page is read, and the list is then complete");
+}
+
+/** Pages past the cap are not read, the list says it is cut short, and a page that cannot be read is no reading at all. */
+async function pagesPastTheCapAreCutShort(): Promise<void> {
   let calls = 0;
   const forever = snapshotsHolding({ ...pullWith(), files: page(["a.ts"], { hasNextPage: true, endCursor: "c1" }) }, { files: () => { calls += 1; return page(["a.ts"], { hasNextPage: true, endCursor: "c1" }); } });
   const cut = await readPullFeedback(URL, "me", forever);
   assert.deepEqual([cut?.filesComplete, calls], [false, MAX_FILE_PAGES - 1], "pages past the cap are not read (the first page came with the pull request), and the list says it is cut short");
   assert.equal(await readPullFeedback(URL, "me", paged({ first: page(["a.ts"], { hasNextPage: true, endCursor: "c1" }) })), null, "a page that cannot be read is no reading at all");
+}
+
+/** A first page of any unreadable shape leaves the files unknown, not none, and a page of no files that says no more follow is a complete, empty list. */
+async function firstPageShapesLeaveFilesUnknown(): Promise<void> {
   const answered = async (files: unknown) => (await readPullFeedback(URL, "me", snapshotsHolding({ ...pullWith(), files })));
   for (const [why, files] of [
     ["missing", undefined], ["null", null], ["not an object", "all of them"], ["without its nodes", { pageInfo: { hasNextPage: false, endCursor: null } }],
@@ -86,9 +117,13 @@ test("A11-82: a pull request that conflicts with its base is conflicting, whiche
     assert.equal((await answered(files))?.filesComplete, false, `a first page ${why} leaves the files unknown, not none`);
   }
   assert.deepEqual([(await answered(page([], { hasNextPage: false, endCursor: null })))?.files, (await answered(page([], { hasNextPage: false, endCursor: null })))?.filesComplete], [[], true], "a page of no files that says no more follow is a complete, empty list");
+}
+
+/** A later page of another shape adds nothing and leaves the list incomplete. */
+async function laterPageOfAnotherShapeAddsNothing(): Promise<void> {
   const brokenSecond = await readPullFeedback(URL, "me", paged({ first: page(["a.ts"], { hasNextPage: true, endCursor: "c1" }), second: { nodes: [{ path: "b.ts" }] } }));
   assert.deepEqual([brokenSecond?.files, brokenSecond?.filesComplete], [["a.ts"], false], "a later page of another shape adds nothing and leaves the list incomplete");
-});
+}
 
 test("a pull request that cannot be read is null, never no feedback, and a merged or closed one says so", async () => {
   assert.equal(await readPullFeedback(URL, "me", snapshotsOf({})), null, "a repository the snapshots cannot read");

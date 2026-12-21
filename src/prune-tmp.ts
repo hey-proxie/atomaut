@@ -787,14 +787,17 @@ export function pruneTmp(tmpRoot: string, deps: {
   const { now = Date.now(), windowMs, fixtureWindowMs, env = process.env, run, procRoot, owner,
     maxRemovals = MAX_REMOVALS_PER_RUN, maxExamined = MAX_EXAMINED_PER_RUN, maxMs = MAX_RUN_MS, families, uid = process.getuid?.() } = deps;
   const wanted = (family: Family["family"]) => families === undefined || families.includes(family);
-  // THE AGED FAMILY IS NEVER IN A RUN THAT NAMED NO FAMILIES: `--tmp=<dir>` can point this tool anywhere, and "every direct child that user owns and nobody has written for a day" is a sweep of whatever that is. It is asked for by name (`--timer`).
-  const wantsAged = families?.includes("aged") === true && uid !== undefined;
   const topRead = topEntries(tmpRoot);
-  const top = topRead ?? [];
-  const queue = [...(wanted("doomed") ? doomedPaths(tmpRoot, top) : []),
-    ...sweepablePaths(tmpRoot, top).filter((path) => wanted(familyOf(relativeUnder(path, tmpRoot) ?? "").family)),
-    ...(wanted("fixture") ? fixturePaths(tmpRoot, top) : []),
-    ...(wantsAged ? agedPaths(tmpRoot, top) : [])];
+  const queueOf = () => {
+    // THE AGED FAMILY IS NEVER IN A RUN THAT NAMED NO FAMILIES: `--tmp=<dir>` can point this tool anywhere, and "every direct child that user owns and nobody has written for a day" is a sweep of whatever that is. It is asked for by name (`--timer`).
+    const wantsAged = families?.includes("aged") === true && uid !== undefined;
+    const top = topRead ?? [];
+    return [...(wanted("doomed") ? doomedPaths(tmpRoot, top) : []),
+      ...sweepablePaths(tmpRoot, top).filter((path) => wanted(familyOf(relativeUnder(path, tmpRoot) ?? "").family)),
+      ...(wanted("fixture") ? fixturePaths(tmpRoot, top) : []),
+      ...(wantsAged ? agedPaths(tmpRoot, top) : [])];
+  };
+  const queue = queueOf();
   const strings = processStrings(procRoot);
   let openPrs: Set<number> | "unknown" | undefined;
   // The pull request list is read only when a review leftover is reached: a timer that sweeps fixtures must not spend the GraphQL pool every minute.
@@ -803,22 +806,19 @@ export function pruneTmp(tmpRoot: string, deps: {
   const report: PruneReport = { tmpEntries: topRead === null ? "unknown" : topRead.length, examined: 0, candidates: queue.length, removable: [], refused: [], removed: [], partial: [], failed: [] };
   const stopAt = Date.now() + maxMs;
   const read = { other: 0, aged: 0 };
-  for (const path of queue) {
-    if (budget.isSpent() || Date.now() >= stopAt) break;
+  const sweepCandidate = (path: string): void => {
     const aged = agedFamilyOf(relativeUnder(path, tmpRoot) ?? "").family === "aged";
     // An entry's own mtime is a LOWER bound on its newest write, so one inside the window is young without reading below it. Those cost one `lstat` and no part of the read cap: with the cap spent on young entries sorted ahead of an old one, the old one would never be reached.
-    if (aged && youngByItself(path, now, windowMs ?? ACTIVITY_WINDOW_MS)) {
-      report.examined += 1;
-      report.refused.push(refuse(path, "aged", youngAgedReason(windowMs ?? ACTIVITY_WINDOW_MS)));
-      continue;
-    }
+    if (aged && youngByItself(path, now, windowMs ?? ACTIVITY_WINDOW_MS)) { report.examined += 1; report.refused.push(refuse(path, "aged", youngAgedReason(windowMs ?? ACTIVITY_WINDOW_MS))); return; }
     const family = aged ? "aged" : "other";
-    if (read[family] >= maxExamined) continue;
-    read[family] += 1;
-    report.examined += 1;
-    const authorities: Authorities = { openPrs: familyOf(relativeUnder(path, tmpRoot) ?? "").family === "review" ? readOpenPrs() : new Set(), held: heldEntries([path], strings),
-      selfSessions: selfSessions(env), now, windowMs, fixtureWindowMs, agedOwner: uid, owner };
+    if (read[family] >= maxExamined) return;
+    read[family] += 1; report.examined += 1;
+    const authorities: Authorities = { openPrs: familyOf(relativeUnder(path, tmpRoot) ?? "").family === "review" ? readOpenPrs() : new Set(), held: heldEntries([path], strings), selfSessions: selfSessions(env), now, windowMs, fixtureWindowMs, agedOwner: uid, owner };
     sweepOne(path, { tmpRoot, authorities, budget, report, deps });
+  };
+  for (const path of queue) {
+    if (budget.isSpent() || Date.now() >= stopAt) break;
+    sweepCandidate(path);
   }
   return report;
 }

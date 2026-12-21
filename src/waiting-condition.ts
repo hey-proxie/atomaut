@@ -158,12 +158,26 @@ export function answersGiven(timeline: { event?: string; label?: { name?: string
     const reapplied = events.some((e) => e.event === "labeled" && e.label?.name === name && String(e.created_at) > removedAt);
     // A window the clock cannot be read against is NaN, which compares false: refused, never ordered.
     const inWindow = nowMs - Date.parse(removedAt) <= ANSWER_GIVEN_WINDOW_MS;
-    const isIgnorable = !answered || answered === claimant || reapplied || !inWindow || removedAt < claimedAt;
-    if (isIgnorable) continue;
+    if (notAnAnswerToReport({ answer: answered, claimant, reapplied, inWindow, removedAt, claimedAt })) continue;
     const comment = events.filter((e) => e.event === "commented" && e.actor === removal.actor && String(e.created_at) <= removedAt).pop();
     given.push({ answered, removedAt, removedBy: removal.actor ?? null, commentId: comment?.id ?? null });
   }
   return given;
+}
+
+/** One `answer:` removal read against the claim: the session its label names, the claimant, and the three tests of the answer-given window. */
+type AnswerRemoval = { answer: string; claimant: string; reapplied: boolean; inWindow: boolean; removedAt: string; claimedAt: string; };
+
+/**
+ * Whether an `answer:` removal is not one of the claimant's answers to report: it names no session, it names the claimant itself, the label went back on
+ * after it, it falls outside the answer-given window, or it predates the claim.
+ * @param reading the removal: `answer` is the session its label names (`""` for none), `claimant` the `session:` label's holder, `reapplied` whether the
+ *   label went back on, `inWindow` whether the removal falls inside {@link ANSWER_GIVEN_WINDOW_MS}, `removedAt` when the label came off and `claimedAt` when the claim took the row
+ */
+function notAnAnswerToReport(reading: AnswerRemoval): boolean {
+  const { answer, claimant, reapplied, inWindow, removedAt, claimedAt } = reading;
+  if (answer === "" || answer === claimant) return true;
+  return reapplied || !inWindow || removedAt < claimedAt;
 }
 
 /** The length of `YYYY-MM-DD` -- what tells a date-only `Not-before:` value from a timestamped one. */

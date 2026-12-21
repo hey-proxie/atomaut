@@ -129,16 +129,39 @@ export async function main(argv: readonly string[], deps: RunEvalDeps, { default
   const key = keyOf(options, schema);
   if (typeof key === "string") return refuse(err, key);
   const only = options.get("only")?.split(",").filter(Boolean);
-  const chosen = only === undefined ? set : set.filter(({ ticket }) => only.includes(ticket));
+  const chosen = chosenOf(set, only);
   if (chosen.length === 0) return refuse(err, `REFUSED: --only names no ticket of ${name}`);
   const storedAt = runPath(store.resultsDir, name, store.revision, key);
   if (only === undefined && existsSync(storedAt) && !options.has("replace")) return refuse(err, `REFUSED: a run of ${name} at this sha is stored at ${storedAt}; pass --replace to run it again`);
-  const run: RunOptions = { model: options.get("model") ?? defaults.model, effort: options.get("effort") ?? defaults.effort, workDir: workDir ?? mkdtempSync(join(tmpdir(), "run-eval-")) };
+  const run = runOptionsOf(options, defaults, workDir);
   const { results, stopped } = await runSet(chosen, deps, run, store.tokenCap);
   out(report(results, { ...run, set: name, key, stopped }));
   if (only !== undefined) out("not stored: --only runs part of the set\n");
   else out(`stored at ${storeRun(store.resultsDir, { v: 1, set: setNameOf(name), ...store.revision, key, model: run.model, effort: run.effort, at: deps.now(), stopped, results })}\n`);
   return stopped === null ? 0 : 1;
+}
+
+/** The board's saved model and effort a run falls back to when `--model` or `--effort` names none. */
+type Defaults = Readonly<{ model: string; effort: string }>;
+
+/**
+ * The run's model and effort -- what `--model` and `--effort` name, else the board's saved defaults -- and the directory its throwaway folders are made under:
+ * `--work-dir` when it is given, else the system's temporary directory. PURE.
+ * @param options the parsed arguments
+ * @param defaults the board's saved model and effort
+ * @param workDir the directory the caller asked for, or `undefined` for the system's temporary directory
+ */
+function runOptionsOf(options: ReadonlyMap<string, string>, defaults: Defaults, workDir: string | undefined): RunOptions {
+  return { model: options.get("model") ?? defaults.model, effort: options.get("effort") ?? defaults.effort, workDir: workDir ?? mkdtempSync(join(tmpdir(), "run-eval-")) };
+}
+
+/**
+ * The tickets the run works: the whole set, or the ones `--only` names. PURE.
+ * @param set the set's entries
+ * @param only the tickets `--only` names, or `undefined` when every ticket of the set is chosen
+ */
+function chosenOf(set: readonly EvalEntry[], only: string[] | undefined): readonly EvalEntry[] {
+  return only === undefined ? set : set.filter(({ ticket }) => only.includes(ticket));
 }
 
 /** The key `--key` names, null when it names none, or why it is refused. PURE. */

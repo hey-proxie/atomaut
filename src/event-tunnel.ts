@@ -95,8 +95,7 @@ const realFetch: Fetch = (url, init) => globalThis.fetch(url, { ...init, signal:
 export async function main(argv: string[], deps: { out?: (line: string) => unknown, fetch?: Fetch, now?: () => number, exposure?: () => Promise<Exposure>, sleep?: (ms: number) => Promise<void> } = {}): Promise<number> {
   const { out = (line: string) => process.stdout.write(`${line}\n`), fetch = realFetch, now = () => Math.floor(Date.now() / 1000), exposure = hostExposure, sleep = realSleep } = deps;
   const [command] = argv;
-  const isUnknownCommand = command !== "register" && command !== "deliveries" && command !== "up" && command !== "down";
-  if (isUnknownCommand) {
+  if (!knownCommand(command)) {
     out("usage: node src/event-tunnel.ts <up|down|register|deliveries>");
     return 2;
   }
@@ -122,6 +121,11 @@ export async function main(argv: string[], deps: { out?: (line: string) => unkno
     out(error instanceof Error ? error.message : String(error));
     return 1;
   }
+}
+
+/** Whether `command` is one of the four the tunnel answers: anything else is the usage line's. */
+function knownCommand(command: string | undefined): boolean {
+  return command === "register" || command === "deliveries" || command === "up" || command === "down";
 }
 
 /** The scheduler App, the public URL and the secret path, from the host's declaration -- or a refusal naming the field that is missing. */

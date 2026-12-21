@@ -324,19 +324,7 @@ export function mergeReadiness({ pr, required, runs, mainTipIso, behindBy, branc
         approvals?: ApprovalFacts | null;
         testsFirst?: TestsFirstFacts | null;
     }): { code: number; reasons: string[]; notes: string[]; } {
-  const missingLookups = [
-    required === null && "the required status checks for `main` (branch protection)",
-    runs === null && `the check runs for head ${pr.headRefOid.slice(0, 10)}`,
-    mainTipIso === null && "the current tip of `main`",
-    behindBy === null && "whether this head contains `main`'s tip (the compare API)",
-    // A FAILED tip lookup is CANNOT_ASK, never READY -- `null` and "equal to headRefOid" are different
-    // answers, the same distinction every other lookup here already draws (#294).
-    branchTip === null && "the branch's real tip (`git ls-remote`)",
-    closes === null && "which rows this PR would close (the closingIssuesReferences lookup)",
-    prLabels === null && "this PR's own labels (which say whether somebody is holding it)",
-    approvals === null && "this PR's reviews and the commits since each approval (#5038)",
-    testsFirst === null && "the tests its rows name, its first commit and its reviews (#5109)",
-  ].filter(Boolean);
+  const missingLookups = missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst });
   if (missingLookups.length > 0) {
     return { code: EXIT.CANNOT_ASK, notes: [], reasons: [
       `CANNOT SAY whether #${pr.number} is tested: could not read ${missingLookups.join("; ")}.\n`
@@ -361,6 +349,30 @@ export function mergeReadiness({ pr, required, runs, mainTipIso, behindBy, branc
     ...(approvals ? approvalHeadReasons(pr.headRefOid, approvals) : []),
     ...(testsFirst ? testsFirstEditReasons(pr.number, testsFirst) : [])];
   return { code: reasons.length > 0 ? EXIT.REFUSED : EXIT.READY, reasons, notes };
+}
+
+/**
+ * The lookups that came back `null`, spelled as the CANNOT_ASK reason names them. A FAILED tip lookup is CANNOT_ASK, never READY -- `null` and "equal to headRefOid" are different
+ * answers, the same distinction every other lookup here already draws (#294).
+ * @param need the facts each lookup filled
+ * @param need.pr the pull request
+ * @param need.required the required status checks for `main`
+ * @param need.runs the check runs for the head
+ * @param need.mainTipIso the current tip of `main`
+ * @param need.behindBy whether the head contains `main`'s tip
+ * @param need.branchTip the branch's real tip
+ * @param need.closes the rows the PR would close
+ * @param need.prLabels the PR's own labels
+ * @param need.approvals the PR's reviews and the commits since each approval
+ * @param need.testsFirst the tests its rows name, its first commit and its reviews
+ * @returns the missing lookups, in the order the reason names them
+ */
+function missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst }: Parameters<typeof mergeReadiness>[0]): (string | false)[] {
+  return [
+    required === null && "the required status checks for `main` (branch protection)", runs === null && `the check runs for head ${pr.headRefOid.slice(0, 10)}`, mainTipIso === null && "the current tip of `main`",
+    behindBy === null && "whether this head contains `main`'s tip (the compare API)", branchTip === null && "the branch's real tip (`git ls-remote`)", closes === null && "which rows this PR would close (the closingIssuesReferences lookup)",
+    prLabels === null && "this PR's own labels (which say whether somebody is holding it)", approvals === null && "this PR's reviews and the commits since each approval (#5038)", testsFirst === null && "the tests its rows name, its first commit and its reviews (#5109)",
+  ].filter(Boolean);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

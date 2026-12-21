@@ -458,19 +458,42 @@ function nothingToCompare({ tags, runners, cycleMs }: { tags: string[] | null; r
  */
 function readingOf(fact: RunnerFact, { newest, stale }: { newest: string; stale: boolean | null; }): RunnerReading {
   const base = { kind: fact.kind, runner: fact.runner };
-  if (fact.unreadable !== undefined) return { ...base, version: null, verdict: "unread", detail: `UNREAD -- ${fact.unreadable}` };
-  if (fact.kind === "worktree" && fact.resolved === null) return { ...base, version: null, verdict: "none", detail: "none resolved" };
-  if (fact.kind === "worktree" && fact.declared === false) {
-    return { ...base, version: fact.resolved ?? null, verdict: "returned", detail: `a copy (${fact.resolved}) is resolved although the project no longer declares the dependency` };
-  }
+  const unplaceable = unplaceableReading(fact, base);
+  if (unplaceable !== null) return unplaceable;
   const version = fact.kind === "worktree" ? fact.resolved ?? null : fact.version ?? null;
   if (version === null && fact.kind !== "tool") return { ...base, version, verdict: "unknown", detail: "UNKNOWN -- the run names no version" };
-  if (fact.resolvesNewest === true) return { ...base, version, verdict: "current", detail: `${version} was the newest stable tag when the run took it, and every run takes the newest` };
-  if (version !== null && !isReleaseTag(asTag(version))) return { ...base, version, verdict: "unknown", detail: `UNKNOWN -- \`${version}\` is not a release version` };
-  if (version !== null && compareReleaseTags(asTag(version), newest) === 0) return { ...base, version, verdict: "current", detail: `${version} is the newest` };
+  const against = newestVerdict(fact, version, newest);
+  if (against !== null) return { ...base, version, ...against };
   if (stale === null) return { ...base, version, verdict: "unknown", detail: `UNKNOWN -- differs from ${newest}, but when ${newest} was cut could not be read` };
   if (!stale) return { ...base, version, verdict: "current", detail: `${versionWords(fact)}, ${newest} is not yet a cycle old` };
   return { ...base, version, verdict: "behind", detail: `BEHIND -- runs ${versionWords(fact)}, the newest release is ${newest}` };
+}
+
+/**
+ * The reading of a fact that could not be read, resolved no row, or holds a copy the project no longer declares; `null` when the fact is none of those and a
+ * version comparison must follow.
+ * @param fact the runner's fact
+ * @param base the reading's kind and runner
+ */
+function unplaceableReading(fact: RunnerFact, base: Pick<RunnerReading, "kind" | "runner">): RunnerReading | null {
+  if (fact.unreadable !== undefined) return { ...base, version: null, verdict: "unread", detail: `UNREAD -- ${fact.unreadable}` };
+  if (fact.kind === "worktree" && fact.resolved === null) return { ...base, version: null, verdict: "none", detail: "none resolved" };
+  if (fact.kind === "worktree" && fact.declared === false) return { ...base, version: fact.resolved ?? null, verdict: "returned", detail: `a copy (${fact.resolved}) is resolved although the project no longer declares the dependency` };
+  return null;
+}
+
+/**
+ * The verdict of a readable version against the newest stable tag: `current` when the run's tool resolved the newest when it took the version, or when the
+ * version IS the newest; `unknown` when the version is not a release version; `null` when none of those holds and the tag's age must decide.
+ * @param fact the runner's fact
+ * @param version the run's version, `null` when it names none
+ * @param newest the newest stable tag
+ */
+function newestVerdict(fact: RunnerFact, version: string | null, newest: string): Pick<RunnerReading, "verdict" | "detail"> | null {
+  if (fact.resolvesNewest === true) return { verdict: "current", detail: `${version} was the newest stable tag when the run took it, and every run takes the newest` };
+  if (version !== null && !isReleaseTag(asTag(version))) return { verdict: "unknown", detail: `UNKNOWN -- \`${version}\` is not a release version` };
+  if (version !== null && compareReleaseTags(asTag(version), newest) === 0) return { verdict: "current", detail: `${version} is the newest` };
+  return null;
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();

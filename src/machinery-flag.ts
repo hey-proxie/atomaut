@@ -68,7 +68,7 @@ export function main(argv: readonly string[] = process.argv.slice(2), { dir = RE
   const path = join(dir, CANARY_STATE_FILE);
   let state: CanaryState;
   try {
-    state = existsSync(path) ? parseCanaryState(readFileSync(path, "utf8")) : emptyCanaryState();
+    state = readCanaryStateFile(path);
   } catch (error) {
     return refuse(`REFUSED: ${path} is unreadable (${String((error as Error).message).split("\n")[0]}); nothing was written\n`, err);
   }
@@ -78,17 +78,56 @@ export function main(argv: readonly string[] = process.argv.slice(2), { dir = RE
   }
   const on = verb === "on";
   const [name] = rest.filter((arg) => !arg.startsWith("--"));
-  const session = flagValue("session");
-  const isUsageError = (!on && verb !== "off") || name === undefined || session === undefined || session === "";
-  if (isUsageError) return refuse(`${USAGE}\n`, err);
-  const signalText = flagValue("signals");
-  const signals = signalText === undefined ? undefined : signalText.split(",").filter(Boolean);
-  if (signals !== undefined && signals.length === 0) return refuse(`REFUSED: --signals names no signal; a flag that watches nothing passes its hour by default\n`, err);
+  const session = flagValue("session") ?? "";
+  if (isUsageError(verb, name, session)) return refuse(`${USAGE}\n`, err);
+  const signals = namedSignals(flagValue("signals"));
+  if (namesNoSignal(signals)) return refuse(`REFUSED: --signals names no signal; a flag that watches nothing passes its hour by default\n`, err);
   const outcome = switchFlag(state, { on, name, signals, session, now });
   if (!outcome.ok) return refuse(`REFUSED: ${outcome.refusal}\n`, err);
   writeJsonObject(path, outcome.state);
   out(`${outcome.line}\n${on ? "the canary's hour starts at the gate's next tick" : "a reverted verdict is cleared, so the canary may watch it again"}\n`);
   return 0;
+}
+
+/**
+ * The canary state from `path`: the parsed file when it is there, the empty state when it is not. A file that cannot be read or parsed throws, which the caller turns into a refusal.
+ * @param path the state file's path
+ * @returns the state
+ */
+function readCanaryStateFile(path: string): CanaryState {
+  if (!existsSync(path)) return emptyCanaryState();
+  return parseCanaryState(readFileSync(path, "utf8"));
+}
+
+/**
+ * Whether the arguments are a usage error: the verb is neither `on` nor `off`, or no flag name is given, or no session.
+ * @param verb the command's verb
+ * @param name the flag's name, if given
+ * @param session the session, empty when none is given
+ * @returns whether it is a usage error
+ */
+function isUsageError(verb: string | undefined, name: string | undefined, session: string): boolean {
+  if (verb !== "on" && verb !== "off") return true;
+  if (name === undefined) return true;
+  return session === "";
+}
+
+/**
+ * Whether `--signals=` was given but names no signal, which a flag that watches nothing would pass its hour by default.
+ * @param signals the parsed signals, or undefined when the flag is absent
+ * @returns whether it names no signal
+ */
+function namesNoSignal(signals: string[] | undefined): boolean {
+  return signals !== undefined && signals.length === 0;
+}
+
+/**
+ * The signals `--signals=` names, split on commas with the blank ones dropped; undefined when the flag is absent.
+ * @param signalText what `--signals=` names, or undefined when the flag is absent
+ * @returns the signals, or undefined
+ */
+function namedSignals(signalText: string | undefined): string[] | undefined {
+  return signalText === undefined ? undefined : signalText.split(",").filter(Boolean);
 }
 
 /** One line per flag a module reads, and any other flag the file holds (which no module reads), with who set it. */

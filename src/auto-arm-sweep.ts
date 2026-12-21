@@ -169,63 +169,87 @@ export function outsideArmPass({ repo, switchesPath, on = outsideArmOn(switchesP
   const { listed, armedBy } = lists;
   for (const pr of listed) {
     const verdict = outsideArmVerdict(pr, armedBy.get(Number(pr.number)) ?? null);
-    if (verdict.act === "leave") { result.left.push({ number: pr.number, why: verdict.why }); continue; }
-    // agent-org#1622: `arm-pr` exits DONE for a deliberate refusal as it does for an arm, so the exit code is not the answer. THE ANSWER IS THE READ-BACK, and a refusal is
-    // named by the line `arm-pr` wrote for it. Nothing here says "armed" without the read-back saying so.
-    const said: string[] = [];
-    const sayArm = (line: string) => { said.push(line); log(line); };
-    const failed = (why: string) => { result.failed.push(pr.number); log(`OUTSIDE-ARM: #${pr.number} COULD NOT ARM -- ${why}`); };
-    // agent-org#1628: THE READY WRITE COMES BEFORE `arm-pr` CAN REFUSE, SO A REFUSAL LEAVES A DRAFT THE APPROVAL NEVER ASKED TO BE READY. What this pass readied it puts back to a draft
-    // whenever the pull request is not armed; a failed put-back is named, never swallowed. A pull request whose armed state is unknown (a failed read-back) is left as it is.
-    let readiedHere = false;
-    const restoreDraft = () => {
-      if (!readiedHere) return;
-      const put = attempt(() => {
-        readyPullRequest({ number: pr.number, repo, run, undo: true });
-        result.readied = result.readied.filter((number) => number !== pr.number);
-        log(`OUTSIDE-ARM: #${pr.number} put back to a draft -- it was readied for an arm that did not happen`);
-      });
-      if (!put.ok) log(`OUTSIDE-ARM: #${pr.number} COULD NOT PUT BACK TO A DRAFT -- it stays ready and unarmed: ${put.error instanceof Error ? put.error.message : put.error}`);
-    };
-    let code: number;
-    try {
-      if (verdict.act === "ready-and-arm") { readyPullRequest({ number: pr.number, repo, run }); readiedHere = true; result.readied.push(pr.number); }
-      code = arm(pr.number, sayArm);
-    } catch (cause) {
-      restoreDraft();
-      failed(cause instanceof Error ? cause.message : String(cause));
-      continue;
-    }
-    // agent-org#1626: A NONZERO EXIT IS NOT "NOT ARMED". `arm-pr` exits 1 (the retired-session label refusal), 3 (ARMED_THEN_LABEL_FAILED) and 4 (JUMP_UNCONFIRMED) AFTER its arm write,
-    // so the pull request may be armed; exit 1 is also the authorship refusal BEFORE any write. Every exit is read back, and what GitHub says is what the pass reports.
-    const exited = code === ARM_EXIT.DONE ? "" : `arm-pr exited ${code}${said.length > 0 ? ` (${said[said.length - 1]})` : ""}`;
-    let node: Parameters<typeof armedFromApi>[0];
-    try {
-      node = reads.armedNodeOf({ number: pr.number, repo, run });
-    } catch (cause) {
-      failed(`${exited || `arm-pr exited ${ARM_EXIT.DONE}`}, and the read-back could not say whether it took: ${cause instanceof Error ? cause.message : cause}`);
-      continue;
-    }
-    // A MERGED pull request reads as armed (`armedFromApi` counts the three states), but a merge this pass did not make is not an arm this pass made:
-    // it is named as settled below, and "armed" is said only when `arm-pr` said so too.
-    const armedHere = armedFromApi(node) && (node?.merged !== true || said.some((line) => line.startsWith(`arm-pr: armed #${pr.number} -- `)));
-    if (armedHere) {
-      result.armed.push(pr.number);
-      log(`OUTSIDE-ARM: #${pr.number} ${verdict.act === "ready-and-arm" ? "readied and " : ""}armed -- read back: ${armedReason(node)}${exited ? `. BUT ${exited}` : ""}`);
-      continue;
-    }
-    // Not armed on the read-back after a nonzero exit: the exit is the cause (a refusal before the write, or a failure that left nothing armed), and it is named with what GitHub says.
-    restoreDraft();
-    if (exited) { failed(`${exited}; read back: NOT ARMED`); continue; }
-    const refusal = said.find((line) => line.startsWith(`arm-pr: NOT arming #${pr.number} -- `));
-    if (refusal !== undefined) {
-      result.left.push({ number: pr.number, why: refusal });
-      log(`OUTSIDE-ARM: #${pr.number} NOT ARMED -- ${refusal}`);
-      continue;
-    }
-    failed(`arm-pr exited ${ARM_EXIT.DONE}, the read-back shows it is not armed, and arm-pr named no refusal for it`);
+    if (verdict.act === "leave") result.left.push({ number: pr.number, why: verdict.why });
+    else armOnePull({ repo, run, log, arm, result, pr, verdict });
   }
   return result;
+}
+
+type ArmOneBound = Readonly<{ repo: string; run: ((ghArgs: string[]) => string) | undefined; log: (line: string) => void; arm: (number: number, say: (line: string) => void) => number; result: OutsideArmResult; pr: OutsideArmPr; verdict: OutsideArmVerdict; }>;
+
+function armOnePull(bound: ArmOneBound): void {
+  const said: string[] = [];
+  const sayArm = (line: string) => { said.push(line); bound.log(line); };
+  const code = armAndRead(bound, sayArm);
+  if (code === null) return;
+  settleArm(bound, said, code);
+}
+
+function armAndRead(bound: ArmOneBound, sayArm: (line: string) => void): number | null {
+  try {
+    if (bound.verdict.act === "ready-and-arm") { readyPullRequest({ number: bound.pr.number, repo: bound.repo, run: bound.run }); bound.result.readied.push(bound.pr.number); }
+    return bound.arm(bound.pr.number, sayArm);
+  } catch (cause) {
+    restoreReady(bound);
+    return failArm(bound, cause instanceof Error ? cause.message : String(cause));
+  }
+}
+
+// agent-org#1628: THE READY WRITE COMES BEFORE `arm-pr` CAN REFUSE, SO A REFUSAL LEAVES A DRAFT THE APPROVAL NEVER ASKED TO BE READY. What this pass readied it puts back to a draft
+// whenever the pull request is not armed; a failed put-back is named, never swallowed. A pull request whose armed state is unknown (a failed read-back) is left as it is.
+function restoreReady(bound: ArmOneBound): void {
+  if (!bound.result.readied.includes(bound.pr.number)) return;
+  const put = attempt(() => { readyPullRequest({ number: bound.pr.number, repo: bound.repo, run: bound.run, undo: true }); const at = bound.result.readied.indexOf(bound.pr.number); if (at >= 0) bound.result.readied.splice(at, 1); bound.log(`OUTSIDE-ARM: #${bound.pr.number} put back to a draft -- it was readied for an arm that did not happen`); });
+  if (!put.ok) bound.log(`OUTSIDE-ARM: #${bound.pr.number} COULD NOT PUT BACK TO A DRAFT -- it stays ready and unarmed: ${put.error instanceof Error ? put.error.message : put.error}`);
+}
+
+// agent-org#1626: A NONZERO EXIT IS NOT "NOT ARMED". `arm-pr` exits 1 (the retired-session label refusal), 3 (ARMED_THEN_LABEL_FAILED) and 4 (JUMP_UNCONFIRMED) AFTER its arm write,
+// so the pull request may be armed; exit 1 is also the authorship refusal BEFORE any write. Every exit is read back, and what GitHub says is what the pass reports.
+function settleArm(bound: ArmOneBound, said: string[], code: number): void {
+  const exited = code === ARM_EXIT.DONE ? "" : `arm-pr exited ${code}${said.length > 0 ? ` (${said[said.length - 1]})` : ""}`;
+  const node = readBackNode(bound, exited); if (node === null) return;
+  if (armedHereOf(node, said, bound.pr.number)) {
+    bound.result.armed.push(bound.pr.number);
+    bound.log(`OUTSIDE-ARM: #${bound.pr.number} ${bound.verdict.act === "ready-and-arm" ? "readied and " : ""}armed -- read back: ${armedReason(node)}${exited ? `. BUT ${exited}` : ""}`);
+    return;
+  }
+  // Not armed on the read-back after a nonzero exit: the exit is the cause (a refusal before the write, or a failure that left nothing armed), and it is named with what GitHub says.
+  restoreReady(bound);
+  if (exited) { failArm(bound, `${exited}; read back: NOT ARMED`); return; }
+  nameRefusal(bound, said);
+}
+
+// agent-org#1622: `arm-pr` exits DONE for a deliberate refusal as it does for an arm, so the exit code is not the answer. THE ANSWER IS THE READ-BACK, and a refusal is
+// named by the line `arm-pr` wrote for it. Nothing here says "armed" without the read-back saying so.
+function readBackNode(bound: ArmOneBound, exited: string): Parameters<typeof armedFromApi>[0] | null {
+  try {
+    return reads.armedNodeOf({ number: bound.pr.number, repo: bound.repo, run: bound.run });
+  } catch (cause) {
+    failArm(bound, `${exited || `arm-pr exited ${ARM_EXIT.DONE}`}, and the read-back could not say whether it took: ${cause instanceof Error ? cause.message : cause}`);
+    return null;
+  }
+}
+
+// A MERGED pull request reads as armed (`armedFromApi` counts the three states), but a merge this pass did not make is not an arm this pass made:
+// it is named as settled below, and "armed" is said only when `arm-pr` said so too.
+function armedHereOf(node: Parameters<typeof armedFromApi>[0], said: string[], number: number): boolean {
+  return armedFromApi(node) && (node?.merged !== true || said.some((line) => line.startsWith(`arm-pr: armed #${number} -- `)));
+}
+
+function nameRefusal(bound: ArmOneBound, said: string[]): void {
+  const refusal = said.find((line) => line.startsWith(`arm-pr: NOT arming #${bound.pr.number} -- `));
+  if (refusal !== undefined) {
+    bound.result.left.push({ number: bound.pr.number, why: refusal });
+    bound.log(`OUTSIDE-ARM: #${bound.pr.number} NOT ARMED -- ${refusal}`);
+    return;
+  }
+  failArm(bound, `arm-pr exited ${ARM_EXIT.DONE}, the read-back shows it is not armed, and arm-pr named no refusal for it`);
+}
+
+function failArm(bound: ArmOneBound, why: string): null {
+  bound.result.failed.push(bound.pr.number);
+  bound.log(`OUTSIDE-ARM: #${bound.pr.number} COULD NOT ARM -- ${why}`);
+  return null;
 }
 
 /**

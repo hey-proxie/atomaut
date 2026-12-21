@@ -53,14 +53,53 @@ export type ScopedReads = Readonly<{ scope: string | null; extra: readonly Ticke
  */
 export function ticketsView(tickets: PollView<TicketView[]>, config: PollView<ConfigView>, { scope = null, extra = [], reading = null, refusal = null }: Partial<ScopedReads> = {}): PollView<TicketView[]> {
   const cached = tickets.cached || config.cached;
-  if (config.data === null && FAILED.includes(config.state)) return { state: config.state, data: null, refusal: config.refusal, cached: false };
-  if (tickets.state === "loading" || configStillReading({ state: config.state, data: tickets.data })) return { state: "loading", data: null, refusal: null, cached: false };
+  const first = refusedFirstRead(tickets, config);
+  if (first !== null) return first;
   const shown = scopeOf(config.data, scope);
   const data = tickets.data === null ? null : ticketsInScope(mergedTickets(tickets.data, extra), config.data, shown);
-  if (data?.length === 0 && reading === shown) return { state: "loading", data: null, refusal: null, cached: false };
-  if (refusal !== null && shownState(tickets.state)) return { state: "error", data, refusal, cached };
-  const state = tickets.state === "ready" || tickets.state === "empty" ? (data?.length === 0 ? "empty" : "ready") : tickets.state;
+  const later = refusedLaterRead({ tickets, data, shown, reading, refusal, cached });
+  if (later !== null) return later;
+  const state = landedState(tickets, data);
   return { state, data, refusal: tickets.refusal, cached };
+}
+
+/**
+ * The read the page shows before anything else: a config that cannot be read is the page's failure with nothing shown, and a read still going on behind another is `loading`. PURE.
+ * @param tickets the tickets read
+ * @param config the config read
+ * @returns the view to show, or null to go on
+ */
+function refusedFirstRead(tickets: PollView<TicketView[]>, config: PollView<ConfigView>): PollView<TicketView[]> | null {
+  if (config.data === null && FAILED.includes(config.state)) return { state: config.state, data: null, refusal: config.refusal, cached: false };
+  if (tickets.state === "loading" || configStillReading({ state: config.state, data: tickets.data })) return { state: "loading", data: null, refusal: null, cached: false };
+  return null;
+}
+
+/**
+ * The read the page shows once the scope is worked out: the scope still being read is `loading`, and a refusal the tickets read has landed is the page's error in the server's own words. PURE.
+ * @param seams what the later read is judged against
+ * @param seams.tickets the tickets read
+ * @param seams.data the tickets in the scope, once they are worked out
+ * @param seams.shown the scope shown
+ * @param seams.reading the scope being read now, if any
+ * @param seams.refusal the scope read's refusal, if any
+ * @param seams.cached whether either read is the tab's kept copy
+ * @returns the view to show, or null to go on
+ */
+function refusedLaterRead(seams: { tickets: PollView<TicketView[]>; data: TicketView[] | null; shown: string; reading: string | null; refusal: string | null; cached: boolean }): PollView<TicketView[]> | null {
+  if (seams.data?.length === 0 && seams.reading === seams.shown) return { state: "loading", data: null, refusal: null, cached: false };
+  if (seams.refusal !== null && shownState(seams.tickets.state)) return { state: "error", data: seams.data, refusal: seams.refusal, cached: seams.cached };
+  return null;
+}
+
+/**
+ * The state a read shows once it has landed: `empty` when no ticket is in scope, else `ready`; a state that has not landed shows as it is. PURE.
+ * @param tickets the tickets read
+ * @param data the tickets in the scope, once they are worked out
+ * @returns the state the read shows
+ */
+function landedState(tickets: PollView<TicketView[]>, data: TicketView[] | null): PollState {
+  return tickets.state === "ready" || tickets.state === "empty" ? (data?.length === 0 ? "empty" : "ready") : tickets.state;
 }
 
 /**

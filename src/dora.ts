@@ -423,7 +423,15 @@ export function commitFromAttestations(document: any): string | null {
   const statement = attempt(() => JSON.parse(Buffer.from(payload, "base64").toString("utf8")));
   const source = statement?.predicate?.buildDefinition?.resolvedDependencies?.find((dependency: any) => dependency?.digest?.gitCommit);
   const commit = source?.digest?.gitCommit;
-  return typeof commit === "string" && commit.length === SHA_LENGTH && /^[0-9a-f]+$/.test(commit) ? commit : null;
+  return isGitCommitSha(commit) ? commit : null;
+}
+
+/**
+ * Whether a string is a full lowercase git commit SHA, the shape a provenance `gitCommit` must have to be trusted as a placement.
+ * @param commit the candidate string read from the statement
+ */
+function isGitCommitSha(commit: unknown): boolean {
+  return typeof commit === "string" && commit.length === SHA_LENGTH && /^[0-9a-f]+$/.test(commit);
 }
 
 /**
@@ -644,13 +652,9 @@ export function measureRepository(repository: Repository, readers: Readers, now:
   lead.reason = namingTheLimit(lead.reason);
   const fixing = inScope === null ? { rows: null, reason: "its regression rows could not be read" } : fixingReleases({ regressions: inScope, context });
   fixing.reason = namingTheLimit(fixing.reason);
-  const fixes = fixing.rows === null ? [] : fixing.rows.flatMap((row) => (row.fix === null ? [] : [row.fix]));
+  const fixes = fixesOf(fixing.rows);
   const channel = channelBlocksOf({ repository, readers, windowStart, versions: frequency.releases, now });
-  const reasons = {
-    ...(lead.reason === null ? {} : { leadTime: lead.reason }),
-    ...(channel.reason === null ? {} : { promotionLeadTime: channel.reason, qualified: channel.reason }),
-    ...(fixing.reason === null ? {} : { changeFailure: fixing.reason, restore: fixing.reason }),
-  };
+  const reasons = namedReasons({ lead: lead.reason, channel: channel.reason, fixing: fixing.reason });
   return {
     repo: repository.repo, npmPackage: npmPackageOf(repository), status: noReleaseYet ? ("no release yet" as const) : ("read" as const), reason: null,
     deploymentFrequency: frequency, leadTime: (lead.block as any), promotionLeadTime: (channel.promotionLeadTime as any), qualified: (channel.qualified as any),
@@ -659,6 +663,30 @@ export function measureRepository(repository: Repository, readers: Readers, now:
     restore: fixing.rows === null ? null : timeToRestore({ rows: fixing.rows, windowStart, now }),
     reasons: (reasons as Record<string, string>),
     ancestry: ancestry.source(),
+  };
+}
+
+/**
+ * The fixes of the regression rows, the rows that carry none contributing nothing; `null` rows (regressions that could not be read) contribute none.
+ * @param rows the regression rows in scope, or `null` when they could not be read
+ */
+function fixesOf(rows: { regression: Regression; fix: (Release & { at: number; }) | null; }[] | null) {
+  return rows === null ? [] : rows.flatMap((row) => (row.fix === null ? [] : [row.fix]));
+}
+
+/** The three readings of a repository whose refusals the report names, each `null` when that reading was taken. */
+type RepositoryReadings = { lead: string | null; channel: string | null; fixing: string | null; };
+
+/**
+ * The named refusals of the readings that could not be taken, each naming the source that failed; a reading that was taken contributes no reason.
+ * @param reading the three readings' reasons: `lead`, `channel` and `fixing`, each `null` when that reading was taken
+ */
+function namedReasons(reading: RepositoryReadings): Record<string, string> {
+  const { lead, channel, fixing } = reading;
+  return {
+    ...(lead === null ? {} : { leadTime: lead }),
+    ...(channel === null ? {} : { promotionLeadTime: channel, qualified: channel }),
+    ...(fixing === null ? {} : { changeFailure: fixing, restore: fixing }),
   };
 }
 

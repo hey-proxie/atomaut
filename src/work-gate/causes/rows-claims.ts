@@ -241,8 +241,8 @@ export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; 
         chairmanRows?: ReadonlySet<number>;
         waitFacts?: WaitFacts | null;
     }): { offerable: any[]; blocked: { number: number; owner: string | null; reason: string; }[]; yielding: Yielding[]; } {
-  const offerable = [];
-  const blocked = [];
+  const offerable: any[] = [];
+  const blocked: any[] = [];
   const yielding: Yielding[] = [];
   const { today = todayIso(), nowMs = Date.now() } = options?.clock ?? {};
   const onOrigin = branchIndex(options?.rowBranches);
@@ -250,25 +250,13 @@ export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; 
   const blockersOf = blockersFromRows(options?.openRows);
   const waitFacts = options?.waitFacts;
   const claimed = claimedRegionsOf(options?.openRows, options) ?? [];
-  for (const row of readyRows) {
-    // #2005's OPEN-CHECK, ANSWERED BY THIS LINE AND NOT BY A NEW RULE. The filer asked whether
-    // `answer:<session>` should hold a row against its OWN HOLDER -- #1948 was `in-progress` +
-    // `session:worker-tooling` + `answer:worker-tooling`, and a session is not blocked by its own
-    // unanswered question the way a stranger is. It never arises here: a claimed row carries
-    // `CLAIM_LABEL` and leaves on this line, before anything asks what it is waiting on. So "not offered
-    // to a session other than the one already holding it" needed no expression -- a held row is not
-    // offered to anybody, which is strictly stronger and was already true.
-    if (labelsOf(row).includes(CLAIM_LABEL)) continue;
+  const shelve = (row: any, reason: string): void => { blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row), reason }); };
+  const rowPass = (row: any): void => {
     // #2791: A ROW THE CLAIM WILL REFUSE FOR A TEMPLATE DEFECT IS NOT STOCK. #2729 and #2730 read `ready` for ~38h
     // with no `## Open-check`, so every offer ended in `NOT CLAIMED: ... is missing Open-check` while the pool
     // counted them and `ready-queue-empty` stayed silent. SHELVED, like every reason here, and the reason
     // names the section: `incompleteRowOrders` is what asks somebody to add it.
-    const missing = missingFieldsOf(row);
-    if (missing.length > 0) {
-      blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row),
-        reason: `${templateGapText(missing)} -- \`row-claim\` refuses it, and it clears when the section is added` });
-      continue;
-    }
+    const missing = missingFieldsOf(row); if (missing.length > 0) { shelve(row, `${templateGapText(missing)} -- \`row-claim\` refuses it, and it clears when the section is added`); return; }
     // #2031, AND AHEAD OF EVERY OTHER SHELVING REASON. The others say this row cannot be STARTED yet;
     // this one says it may already be FINISHED, and offering it as a fresh start is the one outcome
     // measured to cost a whole session's turn -- #2000 was offered throughout the 20 minutes its branch
@@ -278,11 +266,7 @@ export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; 
     // is the failure `blocked` already is.
     // #3892: EXCEPT A BRANCH WHOSE PULL REQUEST WAS CLOSED UNMERGED. That is not unshipped work nobody has read (#2000) and the shelving's order cannot
     // reach anyone able to act on it (`product-manager`'s login may be the refused one): the row goes on offer to the pool, whose order names the branch.
-    const pushed = onOrigin.get(Number(row.number)) ?? [];
-    if (pushed.length > 0 && !replaceable.has(Number(row.number))) {
-      blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row), reason: branchesText(pushed) });
-      continue;
-    }
+    const pushed = onOrigin.get(Number(row.number)) ?? []; if (pushed.length > 0 && !replaceable.has(Number(row.number))) { shelve(row, branchesText(pushed)); return; }
     // A DECLARED WAIT SHELVES THE ROW RATHER THAN HIDING IT. It goes to `blocked` with its reason, so
     // the tick log says why -- a row that vanishes silently is the failure `blocked` already is.
     //
@@ -290,26 +274,27 @@ export function partitionUnclaimed(readyRows: any[], prFiles: { number: number; 
     // gained the kind and this call site inherited it. That is the seam working -- the alternative, a
     // third prefix check written out here beside the one `readPromotableRows` already had, is exactly
     // how the offer path and the promotion path came to disagree in the first place.
-    const waiting = waitingOn(row, today, nowMs);
-    if (waiting) {
-      blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row),
-        reason: `${describeWaiting(waiting)} -- declared on the row, and it clears itself` });
-      continue;
-    }
+    const waiting = waitingOn(row, today, nowMs); if (waiting) { shelve(row, `${describeWaiting(waiting)} -- declared on the row, and it clears itself`); return; }
     // #1075: A BODY `Waiting-for:` IS A WAIT TOO. `waitingOn` reads only the fields above, so a Ready row whose body names an open
     // `merged <ref>` was offered on every tick until the wait cleared. A wait whose condition is FALSE is shelved here, read against the
     // same facts the stale-wait order reads. A wait that is UNKNOWN (`null`: an unread reference, `manual`, an unreadable line) and a
     // tick with no facts (`waitFacts` absent or `null`) are offered as before: a failed read never shelves a row.
-    const unmet = waitFacts ? declaredWaitsOf(waitItemOf(row, "row")).waits.find((wait) => conditionHolds(wait, waitFacts) === false) : undefined;
-    if (unmet) {
-      blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row),
-        reason: `Waiting-for: ${unmet.text} is not true yet -- declared on the row, and it clears itself` });
-      continue;
-    }
+    const unmet = waitFacts ? declaredWaitsOf(waitItemOf(row, "row")).waits.find((wait) => conditionHolds(wait, waitFacts) === false) : undefined; if (unmet) { shelve(row, `Waiting-for: ${unmet.text} is not true yet -- declared on the row, and it clears itself`); return; }
     const { reason, yielded } = overlapVerdict(row, { prFiles, claimed, options: { ...options, blockersOf } });
-    if (reason) blocked.push({ number: Number(row.number), ...subjectIdentity(row), owner: laneOwnerOf(row), reason });
-    else offerable.push(row);
-    if (!reason && yielded.length > 0) yielding.push({ row: Number(row.number), holders: yielded });
+    if (reason) { shelve(row, reason); return; }
+    offerable.push(row);
+    if (yielded.length > 0) yielding.push({ row: Number(row.number), holders: yielded });
+  };
+  for (const row of readyRows) {
+    // #2005's OPEN-CHECK, ANSWERED BY THIS LINE AND NOT BY A NEW RULE. The filer asked whether
+    // `answer:<session>` should hold a row against its OWN HOLDER -- #1948 was `in-progress` +
+    // `session:worker-tooling` + `answer:worker-tooling`, and a session is not blocked by its own
+    // unanswered question the way a stranger is. It never arises here: a claimed row carries
+    // `CLAIM_LABEL` and leaves on this line, before anything asks what it is waiting on. So "not offered
+    // to a session other than the one already holding it" needed no expression -- a held row is not
+    // offered to anybody, which is strictly stronger and was already true.
+    if (labelsOf(row).includes(CLAIM_LABEL)) continue;
+    rowPass(row);
   }
   return { offerable, blocked, yielding };
 }

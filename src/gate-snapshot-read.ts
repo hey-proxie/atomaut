@@ -58,25 +58,21 @@ export function main(argv: readonly string[], { nowMs = Date.now(), env = proces
     const at = rest.indexOf(name);
     return at === -1 ? undefined : rest[at + 1];
   };
-  if (what !== "prs" && what !== "rows" && what !== "board") {
-    process.stderr.write(`${USAGE}\n`);
+  const misuse = usageMisuse(what, rest);
+  if (misuse !== null) {
+    process.stderr.write(`${misuse}\n`);
     return 2;
   }
-  // `--json` is for rows only: `prs` and `board` refuse it rather than ignore it, so a caller that asks them for JSON is told so.
   const json = rest.includes("--json");
-  if (json && what !== "rows") {
-    process.stderr.write(`gate-snapshot-read ${what}: --json is for rows only\n${USAGE}\n`);
-    return 2;
-  }
   const repo = flag("--repo") ?? env.GH_REPO;
-  const repoMissing = what !== "board" && (repo === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repo));
-  if (repoMissing) {
+  if (repoMissing(what, repo)) {
     process.stderr.write(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`);
     return 2;
   }
   let read: SnapshotRead;
-  if (what === "board") read = readBoard({ dir: snapshotDirFor(flag("--root") ?? root) });
-  else {
+  if (what === "board") {
+    read = readBoard({ dir: snapshotDirFor(flag("--root") ?? root) });
+  } else {
     let stateDir: string;
     try {
       stateDir = flag("--state") ?? stateEntryPath("");
@@ -84,8 +80,7 @@ export function main(argv: readonly string[], { nowMs = Date.now(), env = proces
       process.stderr.write(`gate-snapshot-read: the state directory is not known here: ${(error as Error).message.split("\n")[0]}\n`);
       return 1;
     }
-    read = what === "prs" ? readOpenPrs({ path: join(stateDir, OPEN_PRS_STORE), repo: repo!, nowMs })
-      : readOpenRows({ path: join(stateDir, GATE_VALIDATORS_DIR, KEPT_READS_STORE), repo: repo! });
+    read = readOpenStore({ what, stateDir, repo: repo!, nowMs });
   }
   const lines = renderRead(what, read, nowMs);
   if (!read.ok) {
@@ -94,6 +89,45 @@ export function main(argv: readonly string[], { nowMs = Date.now(), env = proces
   }
   process.stdout.write(json ? `${renderRowsJson(read, nowMs)}\n` : `${lines.join("\n")}\n`);
   return 0;
+}
+
+/**
+ * The refusal for a `what` or `--json` the command does not take, or `null` when the arguments are one it takes.
+ * `--json` is for rows only: `prs` and `board` refuse it rather than ignore it, so a caller that asks them for
+ * JSON is told so.
+ * @param what the argument naming what to read
+ * @param rest the remaining arguments
+ * @returns the whole message to print, or `null`
+ */
+function usageMisuse(what: string, rest: readonly string[]): string | null {
+  if (!["prs", "rows", "board"].includes(what)) return USAGE;
+  if (rest.includes("--json") && what !== "rows") return `gate-snapshot-read ${what}: --json is for rows only\n${USAGE}`;
+  return null;
+}
+
+/**
+ * Whether `what` needs a repository named and `repo` is not one: `board` reads the host's own snapshots and names none.
+ * @param what the argument naming what to read
+ * @param repo the repository named by `--repo` or the environment, if any
+ * @returns whether the run must refuse for want of a repository
+ */
+function repoMissing(what: string, repo: string | undefined): boolean {
+  return what !== "board" && (repo === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repo));
+}
+
+/**
+ * The store `what` reads from the state directory: the open pull requests' or the open rows' kept read.
+ * @param store what to read, the state directory to read it from, the repository the caller has checked and the instant ages are measured from
+ * @param store.what the argument naming what to read
+ * @param store.stateDir the host's state directory
+ * @param store.repo the repository named by the caller, which has checked it
+ * @param store.nowMs the instant ages are measured from
+ * @returns the store's read
+ */
+function readOpenStore(store: { what: string; stateDir: string; repo: string; nowMs: number; }): SnapshotRead {
+  return store.what === "prs"
+    ? readOpenPrs({ path: join(store.stateDir, OPEN_PRS_STORE), repo: store.repo, nowMs: store.nowMs })
+    : readOpenRows({ path: join(store.stateDir, GATE_VALIDATORS_DIR, KEPT_READS_STORE), repo: store.repo });
 }
 
 /** `rows --json`: one object with the instant the store was read at and its age (never negative, as the header's), and each stored row whole. */

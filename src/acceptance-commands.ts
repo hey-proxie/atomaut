@@ -151,7 +151,7 @@ export function orgSideAcceptanceVerdict(pr: OrgSidePullRequest | null | undefin
 }): OrgSideVerdict {
   const eligibility = orgSideAcceptanceEligibility(pr, { byDeclaredIdentity, baseRepo });
   if (!eligibility.eligible) return { kind: "not-run", head: null, lines: [], why: `not run on the org side: ${eligibility.reason}` };
-  const head = typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
+  const head = headOf(pr);
   const number = Number(pr?.number);
   if (head === null || !Number.isInteger(number)) return { kind: "not-run", head, lines: [], why: "not run: the pull request's head or number was not read" };
   if (typeof pr?.body !== "string") return { kind: "not-run", head, lines: [], why: "not run: the pull request's body was not read" };
@@ -159,35 +159,99 @@ export function orgSideAcceptanceVerdict(pr: OrgSidePullRequest | null | undefin
   try {
     cwd = checkout(head, number);
   } catch (error) {
-    return { kind: "not-run", head, lines: [], why: `not run: no checkout at ${head.slice(0, 8)} (${String((error as Error).message ?? error).split("\n")[0].slice(0, 160)})` };
+    return { kind: "not-run", head, lines: [], why: `not run: no checkout at ${head.slice(0, 8)} (${firstLine(error)})` };
   }
   let result: { ok: boolean; lines: string[]; };
   try {
     try {
       prepare(cwd);
     } catch (error) {
-      return { kind: "not-run", head, lines: [], why: `not run: the checkout at ${head.slice(0, 8)} could not be prepared (${String((error as Error).message ?? error).split("\n")[0].slice(0, 160)})` };
+      return { kind: "not-run", head, lines: [], why: `not run: the checkout at ${head.slice(0, 8)} could not be prepared (${firstLine(error)})` };
     }
-    result = report(thisPullRequestInput(pr.body, cwd, String(pr.author?.login), { run: (command) => runAcceptanceCommand(command, { cwd }), ...(rowLabels === undefined ? {} : { rowLabels }) }), cwd);
+    result = report(thisPullRequestInput(pr.body, cwd, String(pr.author?.login), { run: (command) => runAcceptanceCommand(command, { cwd }), ...rowLabelsPart(rowLabels) }), cwd);
   } finally {
     release(cwd);
   }
+  return runVerdict(result, head);
+}
+
+/**
+ * The pull request's head commit, or null when it was not read as a non-empty string.
+ * @param pr the pull request, when it was read
+ * @returns its head's oid
+ */
+function headOf(pr: OrgSidePullRequest | null | undefined): string | null {
+  return typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
+}
+
+/**
+ * A thrown value's message's first line, cut to 160 characters, as the run's not-run reasons name it.
+ * @param error what was thrown
+ * @returns the first line of its message
+ */
+function firstLine(error: unknown): string {
+  return String((error as Error).message ?? error).split("\n")[0].slice(0, 160);
+}
+
+/**
+ * The verdict a finished run's report gives: pass or fail, with the head it ran at and the report's lines.
+ * @param result the report's outcome
+ * @param result.ok whether the report passed
+ * @param result.lines the report's lines
+ * @param head the head the run was made at
+ * @returns the verdict
+ */
+function runVerdict(result: { ok: boolean; lines: string[]; }, head: string): OrgSideVerdict {
   return { kind: result.ok ? "pass" : "fail", head, lines: result.lines, why: result.ok ? `acceptance passed at ${head.slice(0, 8)}` : `acceptance FAILED at ${head.slice(0, 8)}` };
+}
+
+/**
+ * The row labels the report input carries: the pull request's rows' labels when there are any, and nothing when there are not.
+ * @param rowLabels the labels of the rows the pull request closes, when it names any
+ * @returns the input's `rowLabels` field, or an empty object
+ */
+function rowLabelsPart(rowLabels: BodyReportInput["rowLabels"]): { rowLabels?: BodyReportInput["rowLabels"] } {
+  return rowLabels === undefined ? {} : { rowLabels };
 }
 
 export function orgSideAcceptanceEligibility(pr: OrgSidePullRequest | null | undefined, { byDeclaredIdentity, baseRepo }: { byDeclaredIdentity: (pr: OrgSidePullRequest) => boolean; baseRepo: string; }):
   { eligible: true; } | { eligible: false; reason: string; } {
   const no = (reason: string) => ({ eligible: false as const, reason });
   if (pr === null || pr === undefined) return no("no pull request was read");
-  if (pr.isCrossRepository !== false) return no(pr.isCrossRepository === true ? "it is from a fork" : "GitHub did not say whether it is from a fork, and unreadable is outside");
-  const head = pr.headRepository;
-  const named = typeof head?.nameWithOwner === "string" ? head.nameWithOwner : typeof head?.name === "string" ? head.name : null;
-  if (named !== null && named.toLowerCase() !== baseRepo.toLowerCase() && named.toLowerCase() !== baseRepo.split("/").at(-1)?.toLowerCase()) {
-    return no(`its head repository is \`${named}\`, not \`${baseRepo}\``);
-  }
+  const fork = forkRefusal(pr);
+  if (fork !== null) return no(fork);
+  const headMismatch = headRepositoryRefusal(pr, baseRepo);
+  if (headMismatch !== null) return no(headMismatch);
   if (typeof pr.headRefName !== "string" || !pr.headRefName.startsWith(ORG_SIDE_BRANCH_PREFIX)) return no(`its branch is not \`${ORG_SIDE_BRANCH_PREFIX}*\``);
   if (!byDeclaredIdentity(pr)) return no(`its author \`${String(pr.author?.login ?? "")}\` is not an identity the host declares`);
   return { eligible: true };
+}
+
+/**
+ * Why `pr` is refused as from a fork, or null when GitHub said it is the base repository's own: the cross-repository flag, and the unreadable case that
+ * is outside with it.
+ * @param pr the pull request that was read
+ * @returns the refusal's words, or `null`
+ */
+function forkRefusal(pr: OrgSidePullRequest): string | null {
+  if (pr.isCrossRepository !== false) return pr.isCrossRepository === true ? "it is from a fork" : "GitHub did not say whether it is from a fork, and unreadable is outside";
+  return null;
+}
+
+/**
+ * Why `pr`'s head repository is not `baseRepo`'s, or null when it is that repository or the head names none: the head's name, compared case-insensitively
+ * against the base and its repository half.
+ * @param pr the pull request that was read
+ * @param baseRepo the repository the head must belong to
+ * @returns the refusal's words, or `null`
+ */
+function headRepositoryRefusal(pr: OrgSidePullRequest, baseRepo: string): string | null {
+  const head = pr.headRepository;
+  const named = typeof head?.nameWithOwner === "string" ? head.nameWithOwner : typeof head?.name === "string" ? head.name : null;
+  if (named !== null && named.toLowerCase() !== baseRepo.toLowerCase() && named.toLowerCase() !== baseRepo.split("/").at(-1)?.toLowerCase()) {
+    return `its head repository is \`${named}\`, not \`${baseRepo}\``;
+  }
+  return null;
 }
 
 const defaultOrgSideReport = (input: BodyReportInput) => runCiBodyReports(input);

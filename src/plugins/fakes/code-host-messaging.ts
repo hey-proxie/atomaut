@@ -79,37 +79,104 @@ export function messagingOperations(world: FakeRowsWorld): Operations {
  */
 function restDocumentOf(world: FakeRowsWorld, path: string): unknown {
   if (world.reports.messaging.rest.has(path)) return seededDocument(world.reports.messaging.rest.get(path));
+  const listed = listDocumentOf(world, path);
+  if (listed !== undefined) return listed;
+  const single = singleDocumentOf(world, path);
+  if (single !== undefined) return single;
+  throw notFound(path);
+}
+
+/** The listing of `world` that `path` asks for: the issues listing or the pulls listing of the home repository, or undefined when no listing route matches. */
+function listDocumentOf(world: FakeRowsWorld, path: string): unknown[] | undefined {
   const [route, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
-  let match: RegExpExecArray | null;
-  if ((match = /^repos\/([^/]+\/[^/]+)\/issues$/.exec(route)) !== null && isHome(world, match[1])) return issuesListing(world, params);
-  if ((match = /^repos\/([^/]+\/[^/]+)\/pulls$/.exec(route)) !== null && isHome(world, match[1])) return pullsListing(world, params);
-  if ((match = /^repos\/([^/]+\/[^/]+)\/issues\/comments\/(\d+)$/.exec(route)) !== null) {
-    for (const row of rowsOf(world, match[1])) {
-      const comment = row.comments.find((held) => held.id === Number(match![2]));
-      if (comment !== undefined) return commentDocument(match[1], row, comment);
-    }
-    throw notFound(path);
-  }
-  if ((match = /^repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/comments$/.exec(route)) !== null) {
-    const row = foundAt(path, rowHeld(world, match[1], match[2]));
-    return pageOf(row.comments, params).map((comment) => commentDocument(match![1], row, comment));
-  }
-  if ((match = /^repos\/([^/]+\/[^/]+)\/issues\/(\d+)$/.exec(route)) !== null) {
-    const issue = issueDocument(world, match[1], match[2]);
-    if (issue !== undefined) return issue;
-  }
-  if ((match = /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(route)) !== null && isHome(world, match[1]) && world.pulls.has(Number(match[2]))) {
-    const held = world.pulls.get(Number(match[2]))!;
-    return { number: held.number, state: stateOfPull(held), merged_at: held.mergedAt };
-  }
-  if ((match = /^repos\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)$/.exec(route)) !== null && world.reports.messaging.runs.has(Number(match[2]))) {
-    return { id: Number(match[2]), ...world.reports.messaging.runs.get(Number(match[2])) };
-  }
-  if ((match = /^repos\/([^/]+\/[^/]+)\/releases\/latest$/.exec(route)) !== null && world.reports.messaging.latestReleases.has(match[1])) {
-    return { tag_name: world.reports.messaging.latestReleases.get(match[1]), draft: false, prerelease: false };
+  const issues = /^repos\/([^/]+\/[^/]+)\/issues$/.exec(route);
+  if (issues !== null && isHome(world, issues[1])) return issuesListing(world, params);
+  const pulls = /^repos\/([^/]+\/[^/]+)\/pulls$/.exec(route);
+  if (pulls !== null && isHome(world, pulls[1])) return pullsListing(world, params);
+  return undefined;
+}
+
+/** The document of a single resource that `path` names in `world`, or undefined when no single-resource route matches it. */
+function singleDocumentOf(world: FakeRowsWorld, path: string): unknown {
+  const comment = singleCommentDocument(world, path);
+  if (comment !== undefined) return comment;
+  const rowComments = rowCommentsDocument(world, path);
+  if (rowComments !== undefined) return rowComments;
+  return heldDocumentOf(world, path);
+}
+
+/** The document of one comment `path` names by id in `world`: the row that holds it, or GitHub's 404 when the route matches and the world holds no such comment. */
+function singleCommentDocument(world: FakeRowsWorld, path: string): unknown {
+  const [route] = path.split("?");
+  const match = /^repos\/([^/]+\/[^/]+)\/issues\/comments\/(\d+)$/.exec(route);
+  if (match === null) return undefined;
+  const id = Number(match[2]);
+  const repo = match[1];
+  for (const row of rowsOf(world, repo)) {
+    const comment = row.comments.find((held) => held.id === id);
+    if (comment !== undefined) return commentDocument(repo, row, comment);
   }
   throw notFound(path);
+}
+
+/** The documents of the comments on the row `path` names in `world`, the page the query asks for, or undefined when no route matches. */
+function rowCommentsDocument(world: FakeRowsWorld, path: string): unknown {
+  const [route, query = ""] = path.split("?");
+  const params = new URLSearchParams(query);
+  const match = /^repos\/([^/]+\/[^/]+)\/issues\/(\d+)\/comments$/.exec(route);
+  if (match === null) return undefined;
+  const row = foundAt(path, rowHeld(world, match[1], match[2]));
+  const repo = match[1];
+  return pageOf(row.comments, params).map((comment) => commentDocument(repo, row, comment));
+}
+
+/** The document of a row, pull request, run or latest release that `path` names in `world`, or undefined when no such route matches. */
+function heldDocumentOf(world: FakeRowsWorld, path: string): unknown {
+  const issue = issueRouteDocument(world, path);
+  if (issue !== undefined) return issue;
+  const pull = pullDocumentOf(world, path);
+  if (pull !== undefined) return pull;
+  const run = runDocumentOf(world, path);
+  if (run !== undefined) return run;
+  return latestReleaseDocumentOf(world, path);
+}
+
+/** The row document `path` names as an issue in `world`: a row's, or none. */
+function issueRouteDocument(world: FakeRowsWorld, path: string): object | undefined {
+  const [route] = path.split("?");
+  const match = /^repos\/([^/]+\/[^/]+)\/issues\/(\d+)$/.exec(route);
+  if (match === null) return undefined;
+  return issueDocument(world, match[1], match[2]);
+}
+
+/** The pull request document `path` names in `world`'s home repository, when the world holds it. */
+function pullDocumentOf(world: FakeRowsWorld, path: string): object | undefined {
+  const [route] = path.split("?");
+  const match = /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(route);
+  if (match === null) return undefined;
+  if (!isHome(world, match[1])) return undefined;
+  const held = world.pulls.get(Number(match[2]));
+  if (held === undefined) return undefined;
+  return { number: held.number, state: stateOfPull(held), merged_at: held.mergedAt };
+}
+
+/** The run document `path` names in `world`, when the world holds the run. */
+function runDocumentOf(world: FakeRowsWorld, path: string): object | undefined {
+  const [route] = path.split("?");
+  const match = /^repos\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)$/.exec(route);
+  if (match === null) return undefined;
+  if (!world.reports.messaging.runs.has(Number(match[2]))) return undefined;
+  return { id: Number(match[2]), ...world.reports.messaging.runs.get(Number(match[2])) };
+}
+
+/** The latest release document `path` names for the repository it holds in `world`. */
+function latestReleaseDocumentOf(world: FakeRowsWorld, path: string): object | undefined {
+  const [route] = path.split("?");
+  const match = /^repos\/([^/]+\/[^/]+)\/releases\/latest$/.exec(route);
+  if (match === null) return undefined;
+  if (!world.reports.messaging.latestReleases.has(match[1])) return undefined;
+  return { tag_name: world.reports.messaging.latestReleases.get(match[1]), draft: false, prerelease: false };
 }
 
 /** A path a test seeds with an `Error` is a read GitHub refuses (HTTP 502), for that path alone: throws such a `seeded` value, and answers any other. */

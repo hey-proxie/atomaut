@@ -58,35 +58,62 @@ function fakeGitHub(options: { mergeRefused?: string; deleteOnMerge?: boolean; d
   // A refused step rejects, as the async `gh` the command hands in does.
   const gh: AsyncGh = async (args) => {
     calls.push(args);
-    const [command, verb] = args;
-    if (command === "api" && args[1] === `repos/${REPO}`) return "main\n";
-    const lookup = /^repos\/[^/]+\/[^/]+\/(?:git\/ref\/heads|branches)\/(.+)$/.exec(args[1]);
-    if (command === "api" && lookup !== null) return shaOfRef(decodeURIComponent(lookup[1]));
-    // `gh api -X <method> <path> [-f key=value ...]`: the method is the third word, the path the fourth.
-    if (command === "api" && args[2] === "POST") {
-      refs.set(args[5].slice("ref=refs/heads/".length), args[7].slice("sha=".length));
-      return "{}";
-    }
-    if (command === "api" && args[2] === "PUT" && args[3].startsWith(`repos/${REPO}/contents/`)) return commitTo(args);
-    if (command === "api" && args[2] === "DELETE") return deleteRef(args);
-    if (command === "pr" && verb === "create") return createPull(args);
-    if (command === "pr" && verb === "merge") return mergePull(args);
-    if (command === "pr" && verb === "view") return viewOf(pullAt(args[2]));
-    if (command === "pr" && verb === "list") {
-      const head = args[args.indexOf("--head") + 1];
-      return JSON.stringify(pulls.filter((p) => p.head === head).map(({ state, head: name }) => ({ state, headRefOid: refs.get(name) ?? "" })));
-    }
-    if (command === "pr" && verb === "edit") {
-      pullAt(args[2]).base = args[args.indexOf("--base") + 1];
-      return "";
-    }
-    if (command === "pr" && verb === "close") {
-      pullAt(args[2]).state = "CLOSED";
-      return "";
-    }
+    const api = apiAnswer(args, { refs, commitTo, deleteRef, shaOfRef });
+    if (api !== null) return api;
+    const pr = prAnswer(args, { pulls, refs, viewOf, pullAt, createPull, mergePull });
+    if (pr !== null) return pr;
     throw new Error(`unexpected gh ${args.join(" ")}`);
   };
   return { gh, calls, refs, pulls };
+}
+
+/**
+ * The answer to an `api` call, or `null` when the call is not one the fake answers.
+ * `gh api -X <method> <path> [-f key=value ...]`: the method is the third word, the path the fourth.
+ *
+ * @param args the words of the call
+ * @param seams the fake's state and its step answers
+ * @param seams.refs the branches by name
+ * @param seams.commitTo the answer to a contents commit
+ * @param seams.deleteRef the answer to a ref deletion
+ * @param seams.shaOfRef the answer to a ref's sha lookup
+ * @returns what GitHub answers, or `null`
+ */
+function apiAnswer(args: string[], seams: { refs: Map<string, string>; commitTo: (args: string[]) => string; deleteRef: (args: string[]) => string; shaOfRef: (name: string) => string; }): string | null {
+  const { refs, commitTo, deleteRef, shaOfRef } = seams;
+  if (args[0] === "api" && args[1] === `repos/${REPO}`) return "main\n";
+  const lookup = /^repos\/[^/]+\/[^/]+\/(?:git\/ref\/heads|branches)\/(.+)$/.exec(args[1]);
+  if (args[0] === "api" && lookup !== null) return shaOfRef(decodeURIComponent(lookup[1]));
+  if (args[0] === "api" && args[2] === "POST") { refs.set(args[5].slice("ref=refs/heads/".length), args[7].slice("sha=".length)); return "{}"; }
+  if (args[0] === "api" && args[2] === "PUT" && args[3].startsWith(`repos/${REPO}/contents/`)) return commitTo(args);
+  if (args[0] === "api" && args[2] === "DELETE") return deleteRef(args);
+  return null;
+}
+
+/**
+ * The answer to a `pr` call, or `null` when the call is not one the fake answers.
+ *
+ * @param args the words of the call
+ * @param seams the fake's state and its step answers
+ * @param seams.pulls the pull requests in the order they were made
+ * @param seams.refs the branches by name
+ * @param seams.viewOf the answer to a pull request's view
+ * @param seams.pullAt the pull request a URL names
+ * @param seams.createPull the answer to a pull request's creation
+ * @param seams.mergePull the answer to a pull request's merge
+ * @returns what GitHub answers, or `null`
+ */
+function prAnswer(args: string[], seams: { pulls: Pull[]; refs: Map<string, string>; viewOf: (pull: Pull) => string; pullAt: (url: string) => Pull; createPull: (args: string[]) => string; mergePull: (args: string[]) => string; }): string | null {
+  const { pulls, refs, viewOf, pullAt, createPull, mergePull } = seams;
+  if (args[0] !== "pr") return null;
+  const [, verb] = args;
+  if (verb === "create") return createPull(args);
+  if (verb === "merge") return mergePull(args);
+  if (verb === "view") return viewOf(pullAt(args[2]));
+  if (verb === "list") { const head = args[args.indexOf("--head") + 1]; return JSON.stringify(pulls.filter((p) => p.head === head).map(({ state, head: name }) => ({ state, headRefOid: refs.get(name) ?? "" }))); }
+  if (verb === "edit") { pullAt(args[2]).base = args[args.indexOf("--base") + 1]; return ""; }
+  if (verb === "close") { pullAt(args[2]).state = "CLOSED"; return ""; }
+  return null;
 }
 
 test("A11-106: the live check proves the chain on GitHub: B is retargeted to the scratch branch with its head unmoved, and everything it made is removed", async () => {

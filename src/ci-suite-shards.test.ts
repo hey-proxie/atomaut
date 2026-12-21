@@ -62,10 +62,29 @@ function placementProblems(workflow: Workflow): string[] {
 
 /** What is wrong with the test step and what each shard keeps: its own `--shard`, its own build cache and its own trace artifact. */
 function shardStateProblems(workflow: Workflow): string[] {
+  return [...testStepShardProblems(workflow), ...sharedStateProblems(workflow)];
+}
+
+/**
+ * What is wrong with the test step's own shard: it must run its own `--shard`, and its SHARD and SHARDS env must be the matrix's.
+ * @param workflow the parsed workflow
+ * @returns the problems found
+ */
+function testStepShardProblems(workflow: Workflow): string[] {
   const problems: string[] = [];
   const tests = stepNamed(workflow, TEST_STEP);
   if (!/--shard "\$SHARD\/\$SHARDS"/.test(tests.run ?? "")) problems.push(`the test step does not run its own shard: ${JSON.stringify(tests.run)}`);
   if (tests.env?.SHARD !== "${{ matrix.shard }}" || tests.env?.SHARDS !== "${{ strategy.job-total }}") problems.push(`the test step's SHARD and SHARDS are not the matrix's: ${JSON.stringify(tests.env)}`);
+  return problems;
+}
+
+/**
+ * What is wrong with the build cache key and the trace artifact's name: both must name the shard, so the shards do not overwrite each other.
+ * @param workflow the parsed workflow
+ * @returns the problems found
+ */
+function sharedStateProblems(workflow: Workflow): string[] {
+  const problems: string[] = [];
   const cacheKey = String(stepsOf(workflow).find((s) => (s.uses ?? "").startsWith("actions/cache@"))?.with?.key ?? "");
   if (!cacheKey.includes("${{ matrix.shard }}") || !cacheKey.includes("${{ strategy.job-total }}")) problems.push(`the build cache key is shared by the shards: ${cacheKey}`);
   const artifact = String(stepsOf(workflow).find((s) => (s.uses ?? "").startsWith("actions/upload-artifact@"))?.with?.name ?? "");

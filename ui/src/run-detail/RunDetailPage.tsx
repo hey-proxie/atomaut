@@ -92,7 +92,7 @@ function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: 
   // The press's own refusal, then Talk to it's problem, are the page's; a refused Publish and a publish run that failed with this run among its keys are "Not published."
   const pressed = actions.refusal ?? talk.problem;
   const notPublished = pressed === null ? (publisher.refusal ?? failedRun.shown) : null;
-  const controls: HeaderControls = {
+  const controlsOf = (): HeaderControls => ({
     actions: headerActions,
     terminalHref: terminalHrefOf(entry, headerActions, config?.terminal ?? null, connection),
     followTerminal,
@@ -101,11 +101,9 @@ function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: 
     publish: publishing === null ? null : { state: publishing, onPress: () => { clear(); void publisher.publish([entry.ticket.key]); } },
     onPress: (verb) => {
       // A press starts again: what the last one said is not what this one says.
-      clear();
-      if (verb === "talk") talk.press(entry);
-      else actions.press(entry, verb);
-    },
-  };
+      clear(); if (verb === "talk") talk.press(entry); else actions.press(entry, verb); },
+  });
+  const controls = controlsOf();
   return (
     <>
       <Breadcrumb runKey={entry.ticket.key} />

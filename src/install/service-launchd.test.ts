@@ -40,22 +40,27 @@ function mac({ loaded = false, lag = 0, answers = {} }: Launchd = {}, platform: 
   const calls: string[] = [];
   const pauses: number[] = [];
   const domain = { loaded, closing: 0 };
+  const printOf = (): RunResult => {
+    const found = domain.loaded;
+    if (domain.closing > 0 && --domain.closing === 0) domain.loaded = false;
+    return answers.print ?? (found ? done("state = running\n") : absent);
+  };
+  const bootoutOf = (): RunResult => {
+    if (!domain.loaded) return answers.bootout ?? absent;
+    domain.closing = lag;
+    if (lag === 0) domain.loaded = false;
+    return answers.bootout ?? done();
+  };
+  const bootstrapOf = (): RunResult => {
+    if (domain.loaded) return answers.bootstrap ?? BOOTSTRAP_5;
+    domain.loaded = true;
+    return answers.bootstrap ?? done();
+  };
   const launchctl = (args: string[]): RunResult => {
     switch (args[0]) {
-      case "print": {
-        const found = domain.loaded;
-        if (domain.closing > 0 && --domain.closing === 0) domain.loaded = false;
-        return answers.print ?? (found ? done("state = running\n") : absent);
-      }
-      case "bootout":
-        if (!domain.loaded) return answers.bootout ?? absent;
-        domain.closing = lag;
-        if (lag === 0) domain.loaded = false;
-        return answers.bootout ?? done();
-      case "bootstrap":
-        if (domain.loaded) return answers.bootstrap ?? BOOTSTRAP_5;
-        domain.loaded = true;
-        return answers.bootstrap ?? done();
+      case "print": return printOf();
+      case "bootout": return bootoutOf();
+      case "bootstrap": return bootstrapOf();
       case "kickstart":
         return answers.kickstart ?? (domain.loaded ? done() : absent);
       default:

@@ -91,20 +91,20 @@ function fakeGh(world: World): WatchedCall[] {
   const labelled = world.labelled ?? {};
   const emergency = world.emergency ?? {};
   const claimed = new Map((world.claimed ?? []).map((row) => [row.number, row]));
-  for (const number of new Set([ASKER, ...Object.keys(labelled).map(Number), ...Object.keys(emergency).map(Number), ...claimed.keys()])) {
+  const seedRow = (number: number): void => {
     const row = claimed.get(number);
     const labels = [...(number === ASKER ? ["ready"] : []), ...(number in labelled ? [CHAIRMAN_PRIORITY_LABEL] : []), ...(number in emergency ? [EMERGENCY_PRIORITY_LABEL] : []), ...(row === undefined ? [] : ["in-progress"])];
     const body = number in emergency ? emergency[number].body : number === ASKER ? bodyOf(SHARED) : row === undefined ? "" : bodyOf(...row.files);
     rowsWorld.rows.set(number, fakeRow(rowsWorld, number, { title: "A row", labels, body, blockedBy: number === ASKER ? world.blockedBy ?? [] : [] }));
-  }
-  for (const [number, actor] of Object.entries(labelled)) {
-    rowsWorld.gate.events.set(Number(number), [{ event: "labeled", label: CHAIRMAN_PRIORITY_LABEL, actor, at: "2026-10-10T08:00:00Z" }]);
-  }
-  for (const [number, { actor }] of Object.entries(emergency)) {
+  };
+  for (const number of new Set([ASKER, ...Object.keys(labelled).map(Number), ...Object.keys(emergency).map(Number), ...claimed.keys()])) seedRow(number);
+  for (const [number, actor] of Object.entries(labelled)) rowsWorld.gate.events.set(Number(number), [{ event: "labeled", label: CHAIRMAN_PRIORITY_LABEL, actor, at: "2026-10-10T08:00:00Z" }]);
+  const seedEmergency = (number: string, actor: string | null): void => {
     const events = rowsWorld.gate.events.get(Number(number));
     const added = actor === null ? new Error("HTTP 502") : [{ event: "labeled" as const, label: EMERGENCY_PRIORITY_LABEL, actor, at: "2026-10-10T08:00:00Z" }];
     rowsWorld.gate.events.set(Number(number), added instanceof Error ? added : [...(Array.isArray(events) ? events : []), ...added]);
-  }
+  };
+  for (const [number, { actor }] of Object.entries(emergency)) seedEmergency(number, actor);
   for (const [number, item] of Object.entries(world.incidents ?? {})) {
     rowsWorld.rows.set(Number(number), fakeRow(rowsWorld, Number(number), { title: "An incident", labels: item.labels, body: item.body, state: item.state === "open" ? "OPEN" : "CLOSED" }));
   }

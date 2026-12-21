@@ -163,6 +163,16 @@ function notStartingItems(queue: QueueRead, health: HealthRead | null): Attentio
   // A paused queue is the paused item's alone (above, with its act `unpause()`), so it is never listed twice; a hold with nothing queued (an update draining an idle board) holds back no run.
   if (queue.paused !== true && queued > 0 && heldPastWindow(runs)) return holdItems(runs, health);
   if (!couldStartButDidNot(runs)) return [];
+  return stuckStartItem(runs, health);
+}
+
+/**
+ * The board's one item when it could start a run and has started none for {@link STUCK_MINUTES}: the queued runs it would start, the slots free, and no start since, with the hold's reason where the board says it holds. PURE.
+ * @param runs the run figures
+ * @param health the health read
+ * @returns the one item
+ */
+function stuckStartItem(runs: RunFigures, health: HealthRead | null): AttentionItem[] {
   const why = runs.holding ?? health?.figures?.fill.lastEarlyReturn?.reason ?? null;
   const last = runs.sinceLastStartMs === null ? "no run has started since it began" : `no run has started for ${Math.round(runs.sinceLastStartMs / MINUTE_MS)} min`;
   return [{ kind: "not-starting", key: null, reason: `${runs.startable} queued run${runs.startable === 1 ? "" : "s"} could start and ${runs.freeSlots} slot${runs.freeSlots === 1 ? " is" : "s are"} free, but ${last}`,

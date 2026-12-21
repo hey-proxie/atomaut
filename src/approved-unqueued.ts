@@ -124,12 +124,7 @@ export function postApprovedUnqueued({ prs, repos, repo, now, run, logPath, refr
   const keyed = keyedCommentsOf({ repo, row: READING_ROW, marker: MARKER, since: `${dayBefore(day, PERSIST_DAYS)}T00:00:00Z`, run });
   const counts = new Map<string, number | null>();
   for (const { body } of keyed) { const key = parseKey(body); if (key !== null) counts.set(key.day, key.count); }
-  const yesterday = dayBefore(day, 1);
-  const ended = keyed.find(({ body }) => parseKey(body)?.day === yesterday);
-  if (ended !== undefined && budgetRefusedIn(ended.body) && parseKey(ended.body)?.count !== null) {
-    editComment({ repo, id: ended.id, body: ended.body.replace(/^(<!-- approved-unqueued: \S+) count=\d+ -->/, "$1 count=unread -->"), run });
-    counts.set(yesterday, null);
-  }
+  endBudgetRefusedDay({ keyed, yesterday: dayBefore(day, 1), repo, run, counts });
   const today = keyed.find(({ body }) => parseKey(body)?.day === day);
   const file = (): number => {
     const events = incidentEvents({ day, counts, repo });
@@ -148,6 +143,22 @@ export function postApprovedUnqueued({ prs, repos, repo, now, run, logPath, refr
   if (today.body === text) return { posted: false, why: "unchanged", day, incidents };
   editComment({ repo, id: today.id, body: text, run });
   return { posted: true, how: "edited", day, count: countOf(reading), incidents };
+}
+
+/**
+ * The previous day's comment, when it still carries a budget refusal and a count (#1674): its key is stamped `unread` in the row, so it ends the streak, and its count is forgotten.
+ * @param day what the stamping reads and edits
+ * @param day.keyed the row's keyed comments, as read
+ * @param day.yesterday the day before the reading's day
+ * @param day.repo the home repository
+ * @param day.run the seam that runs one gh command
+ * @param day.counts the day-to-count map, stamped `unread` for `yesterday` here
+ */
+function endBudgetRefusedDay({ keyed, yesterday, repo, run, counts }: { keyed: ReturnType<typeof keyedCommentsOf>; yesterday: string; repo: string; run: Run; counts: Map<string, number | null>; }): void {
+  const ended = keyed.find(({ body }) => parseKey(body)?.day === yesterday);
+  if (ended === undefined || !budgetRefusedIn(ended.body) || parseKey(ended.body)?.count === null) return;
+  editComment({ repo, id: ended.id, body: ended.body.replace(/^(<!-- approved-unqueued: \S+) count=\d+ -->/, "$1 count=unread -->"), run });
+  counts.set(yesterday, null);
 }
 
 /**

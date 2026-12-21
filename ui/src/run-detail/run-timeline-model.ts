@@ -91,44 +91,163 @@ export function timelineOf(entry: RunEntry, log: readonly RunEvent[], now: numbe
 function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, planned }: Context): TimelineRow {
   const ago = agoOf(event.at, now);
   const note = event.rebuilt === true ? "from the run's times" : null;
+  return queuedRow(event, ago, note) ?? verdictRow(event, ago, note) ?? personRow(event, ago) ?? stateRow(event, ago, note) ?? endedRow(event, ago) ?? scopedRow(event, { now, startedAt, newest, going, canceled, planned });
+}
+
+/**
+ * The rows of what a run is given and goes through: the queue, the plan, the rounds, the dropped round and the push check. PURE.
+ * @param event the event to word
+ * @param ago how long ago the event was, in words
+ * @param note the note of a rebuilt event, or null
+ * @returns the row, or null for a kind this does not word
+ */
+function queuedRow(event: TimelineEvent, ago: string, note: string | null): TimelineRow | null {
   switch (event.kind) {
     case "queued": return { text: event.by === "board" ? "Queued by the board to fill an idle slot" : "Queued", when: joined(ago, choiceOf(event.model, event.effort, event.planFirst ? "plan first" : null), note), tone: "grey" };
     case "planned": return { text: "Plan written", when: joined(ago, note), tone: "grey" };
-    case "started": return { text: "Started", when: joined(ago, choiceOf(event.model, event.effort, planned ? "unattended plan" : null), note), tone: newest && going ? "amber" : "grey" };
     case "round": return { text: ROUND_WORDS[event.cause], when: joined(ago, event.reason, note), tone: "amber" };
     case "round-dropped": return event.cause === "decisions"
       ? { text: "Decisions round dropped before it started: the change to the ticket's Decisions went unanswered", when: joined(ROUND_WORDS.decisions, event.reason, ago, note), tone: "amber" }
       : { text: "Queued round dropped before it started: its pull requests merged or closed", when: joined(event.cause === null ? null : ROUND_WORDS[event.cause], event.reason, ago, note), tone: "grey" };
-    case "pr-opened": return { text: "Pull request opened", when: joined(pullLabel(event.url), ago, note), tone: "violet" };
+    case "push-check": return { text: PUSH_CHECK_WORDS[event.step] ?? PUSH_CHECK_WORDS.failed, when: joined(ago, event.detail, note), tone: PUSH_CHECK_TONES[event.step] ?? "red" };
+    default: return null;
+  }
+}
+
+/**
+ * The rows of the pull request and its verdict: opened, merged, the verdict itself, the re-review and the cancelled re-run. PURE.
+ * @param event the event to word
+ * @param ago how long ago the event was, in words
+ * @param note the note of a rebuilt event, or null
+ * @returns the row, or null for a kind this does not word
+ */
+function verdictRow(event: TimelineEvent, ago: string, note: string | null): TimelineRow | null {
+  switch (event.kind) {
     case "verdict": return event.review === "approved"
       ? { text: `Approved at ${event.head.slice(0, SHORT_HEAD)}`, when: joined(pullLabel(event.url), ago), tone: "green" }
       : { text: `Changes requested at ${event.head.slice(0, SHORT_HEAD)}`, when: joined(pullLabel(event.url), ago), tone: "amber" };
+    case "pr-opened": return { text: "Pull request opened", when: joined(pullLabel(event.url), ago, note), tone: "violet" };
+    case "merged": return { text: "Pull request merged", when: joined(pullLabel(event.url), ago, note), tone: "violet" };
     case "rereview": return { text: REREVIEW_TEXT[event.verdict], when: joined(pullLabel(event.url), `at ${event.head.slice(0, SHORT_HEAD)}`, ago), tone: "amber" };
-    case "standoff": return { text: STANDOFF_WORDS[event.step], when: joined(pullLabel(event.url), event.detail, ago), tone: event.step === "settled" ? "green" : "amber" };
-    case "cap": return { text: CAP_WORDS[event.step], when: joined(ago, event.detail), tone: event.step === "resumed" ? "green" : "amber" };
+    case "cancelled-rerun": return { text: cancelledRerunWords(event), when: joined(ago, note), tone: event.refused === undefined && event.stopped === undefined ? "violet" : "amber" };
+    default: return null;
+  }
+}
+
+/**
+ * The rows about a person: the wait on one, the wake, the answer, the automatic answer and the typing into the terminal. PURE.
+ * @param event the event to word
+ * @param ago how long ago the event was, in words
+ * @returns the row, or null for a kind this does not word
+ */
+function personRow(event: TimelineEvent, ago: string): TimelineRow | null {
+  switch (event.kind) {
     case "needs-you": return { text: "Waiting on a person", when: ago, tone: "amber" };
     case "wake": return wakeRow(event, ago);
-    case "push-check": return { text: PUSH_CHECK_WORDS[event.step] ?? PUSH_CHECK_WORDS.failed, when: joined(ago, event.detail, note), tone: PUSH_CHECK_TONES[event.step] ?? "red" };
-    case "command-stopped": return { text: `Command stopped by the board: ${event.command}`, when: joined(`held the host's ${event.resource === "io" ? "disk" : "CPU"} for ${Math.round(event.heldMs / 60_000)} min while others waited`, ago, note), tone: "amber" };
     case "answered": return { text: "Answered", when: joined(ago, ANSWER_WORDS[event.by]), tone: "grey" };
-    case "pane-input": return { text: "Typed into its terminal", when: joined(ago, event.sent), tone: "grey" };
     case "auto-answered": return { text: `Answered automatically: ${event.answer}`, when: joined(ago, `${Math.round(event.confidence * 100)}% sure`, event.sources.length === 0 ? null : `from ${event.sources.join(", ")}`), tone: "green" };
+    case "pane-input": return { text: "Typed into its terminal", when: joined(ago, event.sent), tone: "grey" };
+    default: return null;
+  }
+}
+
+/**
+ * The rows of the run's own state and the board's acts on it: the stand-off, the cap, the publish, the base merge, the tracker write, the unread outcome and the stopped command. PURE.
+ * @param event the event to word
+ * @param ago how long ago the event was, in words
+ * @param note the note of a rebuilt event, or null
+ * @returns the row, or null for a kind this does not word
+ */
+function stateRow(event: TimelineEvent, ago: string, note: string | null): TimelineRow | null {
+  switch (event.kind) {
+    case "standoff": return { text: STANDOFF_WORDS[event.step], when: joined(pullLabel(event.url), event.detail, ago), tone: event.step === "settled" ? "green" : "amber" };
+    case "cap": return { text: CAP_WORDS[event.step], when: joined(ago, event.detail), tone: event.step === "resumed" ? "green" : "amber" };
     case "published": return { text: "Published", when: joined(ago, note), tone: "violet" };
     case "base-merge": return { text: baseMergeWords(event.url, event.base, event.step), when: joined(ago, note), tone: BASE_MERGE_TONES[event.step] };
-    case "cancelled-rerun": return { text: cancelledRerunWords(event), when: joined(ago, note), tone: event.refused === undefined && event.stopped === undefined ? "violet" : "amber" };
-    case "merged": return { text: "Pull request merged", when: joined(pullLabel(event.url), ago, note), tone: "violet" };
-    case "finished": return newest && canceled ? { text: "Ticket canceled in the tracker", when: joined(ago, note), tone: "grey" } : event.outcome === "needs-human" ? { text: "Handed back to a person", when: joined(ago, note), tone: "amber" } : {
-      text: FAILED_OUTCOMES.has(event.outcome) ? "Run failed" : "Run finished",
-      when: joined(startedAt === undefined ? ago : `after ${length(event.at - startedAt)}`, note),
-      tone: FAILED_OUTCOMES.has(event.outcome) ? "red" : "grey",
-    };
     case "tracker-write": return { text: TRACKER_WRITE_WORDS[event.step], when: joined(ago, event.error, note), tone: TRACKER_WRITE_TONES[event.step] };
     case "outcome-unread": return { text: "Its tokens could not be read: no outcome record for this round", when: joined(ago, event.reason, note), tone: "red" };
+    case "command-stopped": return { text: `Command stopped by the board: ${event.command}`, when: joined(`held the host's ${event.resource === "io" ? "disk" : "CPU"} for ${Math.round(event.heldMs / 60_000)} min while others waited`, ago, note), tone: "amber" };
+    default: return null;
+  }
+}
+
+/**
+ * The rows of the ticket's leaving the board: dismissed and removed. PURE.
+ * @param event the event to word
+ * @param ago how long ago the event was, in words
+ * @returns the row, or null for a kind this does not word
+ */
+function endedRow(event: TimelineEvent, ago: string): TimelineRow | null {
+  switch (event.kind) {
     case "dismissed": return { text: "Dismissed", when: ago, tone: "grey" };
     case "removed": return { text: "Removed", when: ago, tone: "grey" };
-    case "requeued": if (event.why === "choice" && event.from !== undefined && event.to !== undefined) return { text: `Model changed from ${event.from.model}/${event.from.effort} to ${event.to.model}/${event.to.effort}${event.next === true ? " (from its next round)" : ""}`, when: ago, tone: "grey" };
-      return { text: "Queued again", when: joined(ago, REQUEUE_WORDS[event.why]), tone: "grey" };
+    default: return null;
   }
+}
+
+/**
+ * The rows that need the run's own context: the start, the finish and the requeue. PURE.
+ * @param event the event to word
+ * @param ctx what the row is worded against
+ * @returns the row; an event of a kind the earlier rows word is never given to it, and throws
+ */
+function scopedRow(event: TimelineEvent, ctx: Context): TimelineRow {
+  const ago = agoOf(event.at, ctx.now);
+  switch (event.kind) {
+    case "started": return startedRow(event, ctx);
+    case "finished": return finishedRow(event, ctx);
+    case "requeued": return requeuedRow(event, ago);
+    default: throw new Error(`no timeline row is worded for an event of kind ${event.kind}`);
+  }
+}
+
+/**
+ * The row of a started event: "Started", with the plan it was given and its dot, amber while the event is the run's newest and the run is still going. PURE.
+ * @param event the started event to word
+ * @param ctx what the row is worded against
+ * @param ctx.planned whether the run's plan is the unattended one
+ * @param ctx.newest whether the event is the run's newest
+ * @param ctx.going whether the run is still going
+ * @param ctx.now the time now, in milliseconds
+ * @returns the row
+ */
+function startedRow(event: Extract<TimelineEvent, { kind: "started" }>, ctx: Context): TimelineRow {
+  const { planned, newest, going, now } = ctx;
+  const ago = agoOf(event.at, now);
+  const note = event.rebuilt === true ? "from the run's times" : null;
+  return { text: "Started", when: joined(ago, choiceOf(event.model, event.effort, planned ? "unattended plan" : null), note), tone: newest && going ? "amber" : "grey" };
+}
+
+/**
+ * The row of a finished event: the tracker's cancel, the handing back to a person, or the run's outcome with how long the run took. PURE.
+ * @param event the finished event to word
+ * @param ctx what the row is worded against
+ * @param ctx.newest whether the event is the run's newest
+ * @param ctx.canceled whether the ticket's tracker state is canceled
+ * @param ctx.startedAt when the run began, when the events say
+ * @param ctx.now the time now, in milliseconds
+ * @returns the row
+ */
+function finishedRow(event: Extract<TimelineEvent, { kind: "finished" }>, ctx: Context): TimelineRow {
+  const { newest, canceled, startedAt, now } = ctx;
+  const ago = agoOf(event.at, now);
+  const note = event.rebuilt === true ? "from the run's times" : null;
+  return newest && canceled ? { text: "Ticket canceled in the tracker", when: joined(ago, note), tone: "grey" } : event.outcome === "needs-human" ? { text: "Handed back to a person", when: joined(ago, note), tone: "amber" } : {
+    text: FAILED_OUTCOMES.has(event.outcome) ? "Run failed" : "Run finished",
+    when: joined(startedAt === undefined ? ago : `after ${length(event.at - startedAt)}`, note),
+    tone: FAILED_OUTCOMES.has(event.outcome) ? "red" : "grey",
+  };
+}
+
+/**
+ * The row of a requeued event: the model change when the queue says so, else "Queued again" with its why. PURE.
+ * @param event the requeued event to word
+ * @param ago how long ago the event was, in words
+ * @returns the row
+ */
+function requeuedRow(event: Extract<TimelineEvent, { kind: "requeued" }>, ago: string): TimelineRow {
+  if (event.why === "choice" && event.from !== undefined && event.to !== undefined) return { text: `Model changed from ${event.from.model}/${event.from.effort} to ${event.to.model}/${event.to.effort}${event.next === true ? " (from its next round)" : ""}`, when: ago, tone: "grey" };
+  return { text: "Queued again", when: joined(ago, REQUEUE_WORDS[event.why]), tone: "grey" };
 }
 
 /** The row of the wake prompt `event`, sent `ago`: that the board woke the worker and why, or that herdr refused the prompt. PURE. */

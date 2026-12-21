@@ -341,8 +341,18 @@ function requiredNamesOf(baseRef: any): Set<string> {
   const names = new Set<string>();
   for (const rule of baseRef?.rules?.nodes ?? []) {
     if (rule?.type !== "REQUIRED_STATUS_CHECKS") continue;
-    for (const check of rule.parameters?.requiredStatusChecks ?? []) if (typeof check?.context === "string") names.add(check.context);
+    for (const check of rule.parameters?.requiredStatusChecks ?? []) requireContext(names, check);
   }
-  for (const check of baseRef?.branchProtectionRule?.requiredStatusChecks ?? []) if (typeof check?.context === "string") names.add(check.context);
+  for (const check of baseRef?.branchProtectionRule?.requiredStatusChecks ?? []) requireContext(names, check);
   return names;
+}
+
+/**
+ * Adds the check's context to the required names when the check carries one.
+ *
+ * @param names the required names gathered so far
+ * @param check the check the query answered, or a rule's required-status-check entry
+ */
+function requireContext(names: Set<string>, check: any): void {
+  if (typeof check?.context === "string") names.add(check.context);
 }

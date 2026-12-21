@@ -115,18 +115,36 @@ export async function probeHealth(port: number, timeoutMs: number = PROBE_MS, { 
     const response = await fetchImpl(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs), ...(key === null ? {} : { headers: { "x-ticket-token": key } }) });
     if (REFUSALS.has(response.status)) return { kind: "refused", why: `it answered ${response.status}` };
     if (!response.ok) return { kind: "unanswered", why: `it answered ${response.status}` };
-    const body = await response.json() as { boardSnapshotAgeMs?: unknown; figures?: unknown } | null;
-    const figures = body?.figures ?? null;
-    // Figures that are there but not figures are not an answer: read as healthy, they would hold back every restart (A11-363 review).
-    if (figures !== null && !isHealthFigures(figures)) return { kind: "unanswered", why: "it answered with figures the watchdog cannot read" };
-    // The figures are as old as the snapshot: figures with no readable age could be any age, and read as fresh they would hold back a restart. An instance from before the figures sends neither.
-    const age = body?.boardSnapshotAgeMs;
-    if (figures !== null && !isNumber(age)) return { kind: "unanswered", why: "it answered figures without a readable snapshot age" };
-    return { kind: "answered", health: { boardSnapshotAgeMs: isNumber(age) ? age : 0, figures } };
+    return answerOf(await response.json() as { boardSnapshotAgeMs?: unknown; figures?: unknown } | null);
   } catch (err) {
-    const cause = (err as { cause?: { code?: string } }).cause?.code;
-    return { kind: "unanswered", why: (err as Error)?.name === "TimeoutError" ? `no answer within ${seconds(timeoutMs)}` : `${cause ?? String((err as Error)?.message ?? err)}` };
+    return { kind: "unanswered", why: whyOf(err, timeoutMs) };
   }
+}
+
+/**
+ * What the body of an answered `/api/health` says: the answer when its figures are figures with a readable age, and an unanswered verdict otherwise. Figures that are there but not
+ * figures are not an answer: read as healthy, they would hold back every restart (A11-363 review). The figures are as old as the snapshot: figures with no readable age could be any
+ * age, and read as fresh they would hold back a restart. An instance from before the figures sends neither.
+ *
+ * @param body the body as `response.json()` answered it
+ */
+function answerOf(body: { boardSnapshotAgeMs?: unknown; figures?: unknown } | null): Probe {
+  const figures = body?.figures ?? null;
+  if (figures !== null && !isHealthFigures(figures)) return { kind: "unanswered", why: "it answered with figures the watchdog cannot read" };
+  const age = body?.boardSnapshotAgeMs;
+  if (figures !== null && !isNumber(age)) return { kind: "unanswered", why: "it answered figures without a readable snapshot age" };
+  return { kind: "answered", health: { boardSnapshotAgeMs: isNumber(age) ? age : 0, figures } };
+}
+
+/**
+ * Why the probe got no answer: a timeout is named with the wait it ran out, and anything else as what it said.
+ *
+ * @param err what the fetch threw
+ * @param timeoutMs how long the probe waited
+ */
+function whyOf(err: unknown, timeoutMs: number): string {
+  const cause = (err as { cause?: { code?: string } }).cause?.code;
+  return (err as Error)?.name === "TimeoutError" ? `no answer within ${seconds(timeoutMs)}` : `${cause ?? String((err as Error)?.message ?? err)}`;
 }
 
 /** Whether `value` has every figure `judgeFigures` reads, each a finite number (or null where the figure may be absent). PURE. */

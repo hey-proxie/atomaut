@@ -75,7 +75,16 @@ class QueueWorld {
     else if (event === "dequeued") this.#remove("dequeued", "a-person");
     else if (event === "armed") this.#arm();
     else if (event === "rerun-done" && this.#groupRun === "running") this.#groupRun = random() < 0.5 ? "success" : "failure";
-    else if (event === "push") this.#push();
+    else this.#happenAround(event);
+  }
+
+  /**
+   * The events of the people and the board around the pull request itself: a push, an approval, a conflict with the base, a refusal by the code host,
+   * time passing, the round handed back, merged or closed. An event none of these names does nothing, as the chain it came from did.
+   * @param event the event that happened
+   */
+  #happenAround(event: Event): void {
+    if (event === "push") this.#push();
     else if (event === "approval") this.#approved = true;
     else if (event === "conflicting") this.#conflicting = !this.#conflicting;
     else if (event === "refuse") this.#refuseNext = true;

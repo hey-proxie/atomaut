@@ -57,9 +57,9 @@ type Spawn = (command: string, args: string[], options: object) => { status: num
  */
 export function runTreeWideGuards(files: string[], cwd: string, { env = process.env, timeoutMs = GUARD_RUN_TIMEOUT_MS, spawn = spawnSync as unknown as Spawn,
   exists = existsSync }: { env?: Record<string, string | undefined>; timeoutMs?: number; spawn?: Spawn; exists?: (path: string) => boolean; } = {}): GuardRun {
-  const clean = Object.fromEntries(Object.entries(env).filter(([name]) => !/TOKEN|SECRET|PASSWORD|PAT$|_KEY$|^NODE_TEST_CONTEXT$/i.test(name)));
+  const clean = cleanEnv(env);
   const rstest = exists(join(cwd, RSTEST_CONFIG));
-  const invocation = rstest ? pnpmCliInvocation(["exec", "rstest", "run", "--config", RSTEST_CONFIG, ...files]) : { command: process.execPath, args: ["--test", ...files] };
+  const invocation = guardInvocation({ rstest, files });
   const result = spawn(invocation.command, invocation.args, { cwd, env: clean, encoding: "utf8", timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
   const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   const text = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
@@ -67,8 +67,23 @@ export function runTreeWideGuards(files: string[], cwd: string, { env = process.
   const settled = !timedOut && result.error === undefined && result.status === 0;
   const output: RunnerOutput = { text, all, settled, files };
   const { ok, ran, lines } = rstest ? rstestReading(output) : nodeTestReading(output);
-  if (!ok && lines.length === 0) lines.push(`exit ${String(result.status)}${timedOut ? " (timed out)" : ""}${result.error === undefined ? "" : `: ${result.error.message.slice(0, 160)}`}`);
+  if (!ok && lines.length === 0) lines.push(exitLine({ result, timedOut }));
   return { ok, lines, ran, timedOut };
+}
+
+/** The environment `env` with the host's tokens filtered out: this is a pull request's own test code, and no token of the host's is passed on, nor `NODE_TEST_CONTEXT`. */
+function cleanEnv(env: Record<string, string | undefined>) {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/TOKEN|SECRET|PASSWORD|PAT$|_KEY$|^NODE_TEST_CONTEXT$/i.test(name)));
+}
+
+/** How the guards run, per `ask`: under rstest, `pnpm exec rstest run`; under bare `node --test`, the test runner itself over `files`. */
+function guardInvocation(ask: { rstest: boolean; files: string[] }): { command: string; args: string[] } {
+  return ask.rstest ? pnpmCliInvocation(["exec", "rstest", "run", "--config", RSTEST_CONFIG, ...ask.files]) : { command: process.execPath, args: ["--test", ...ask.files] };
+}
+
+/** The line said when the runner's output had nothing to read, per `ask`: the exit status, the timing out, and the error's first 160 characters. */
+function exitLine(ask: { result: ReturnType<Spawn>; timedOut: boolean }): string {
+  return `exit ${String(ask.result.status)}${ask.timedOut ? " (timed out)" : ""}${ask.result.error === undefined ? "" : `: ${ask.result.error.message.slice(0, 160)}`}`;
 }
 
 /** What the runner printed (`text`, and `all` its lines), whether the process `settled` with exit 0, and the guard `files` it was given. */

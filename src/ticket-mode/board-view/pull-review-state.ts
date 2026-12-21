@@ -71,18 +71,43 @@ export const shortHead = (head: string): string => head.slice(0, 8);
 export function pullReviewText(read: PullRead | null): string {
   if (read === null) return "review state not read";
   if (read.dialog !== undefined) return reviewerDialogLine(read.dialog);
-  if (read.rereview === true) {
-    const note = read.unclaimed?.started === true ? `reviewing without a claim: ${read.unclaimed.reason}` : read.tookOver;
-    return note === undefined ? `re-review asked by reply at ${shortHead(read.head)}` : `re-review asked by reply at ${shortHead(read.head)} (${note})`;
-  }
-  if (read.reviewing && read.unclaimed?.started === true) return `reviewing without a claim: ${read.unclaimed.reason}`;
-  if (read.reviewing) return read.tookOver === undefined ? "reviewing" : `reviewing (${read.tookOver})`;
-  if (read.unclaimed?.started === false) return `cannot claim for review: ${read.unclaimed.reason}`;
-  if (read.verdict !== null) return read.verdict === "changes requested" ? `changes requested at ${shortHead(read.head)}` : `${read.verdict} at ${shortHead(read.head)}`;
+  if (read.rereview === true) return rereviewLine(read);
+  const reviewing = reviewingLine(read);
+  if (reviewing !== null) return reviewing;
+  if (read.verdict !== null) return verdictLine(read);
   if (read.earlier?.word === "changes requested") return `changes requested at ${shortHead(read.earlier.head)}, new head ${shortHead(read.head)} not yet reviewed`;
   if (!read.settled) return `waiting for checks at ${shortHead(read.head)}`;
   if (read.refusal !== null) return `not reviewed: ${read.refusal}`;
   return `awaiting review at ${shortHead(read.head)}`;
+}
+
+/**
+ * The line a re-review a reply asked for reads as (A11-156), at the head, naming the note it runs under: the claim it runs without (A11-172) or the one it took over.
+ * @param read the pull request's review state, with `rereview` set
+ */
+function rereviewLine(read: PullRead): string {
+  const note = read.unclaimed?.started === true ? `reviewing without a claim: ${read.unclaimed.reason}` : read.tookOver;
+  return note === undefined ? `re-review asked by reply at ${shortHead(read.head)}` : `re-review asked by reply at ${shortHead(read.head)} (${note})`;
+}
+
+/**
+ * The line a reviewer live for the head reads as: `reviewing`, naming the claim it took over or that it runs without a claim (A11-172); or, when the claim could not be written,
+ * why the start was refused. `null` when the reviewer is not live for the head and no claim refusal stands.
+ * @param read the pull request's review state
+ */
+function reviewingLine(read: PullRead): string | null {
+  if (read.reviewing && read.unclaimed?.started === true) return `reviewing without a claim: ${read.unclaimed.reason}`;
+  if (read.reviewing) return read.tookOver === undefined ? "reviewing" : `reviewing (${read.tookOver})`;
+  if (read.unclaimed?.started === false) return `cannot claim for review: ${read.unclaimed.reason}`;
+  return null;
+}
+
+/**
+ * The line the verdict on the head reads as: `changes requested` at the head, or the verdict's own word at it.
+ * @param read the pull request's review state, with a verdict on its head
+ */
+function verdictLine(read: PullRead): string {
+  return read.verdict === "changes requested" ? `changes requested at ${shortHead(read.head)}` : `${read.verdict} at ${shortHead(read.head)}`;
 }
 
 /**

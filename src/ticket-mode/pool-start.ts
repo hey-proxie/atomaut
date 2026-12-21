@@ -343,12 +343,15 @@ export async function fill(ctx: PoolContext): Promise<void> {
     noteFillEarly(ctx, DRAINING);
     return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
   }
+  await startChosenRuns({ ctx, load, cores, at });
+  await startBoardRuns(ctx, at);
+  noteFillCompleted(ctx);
+}
+
+async function startChosenRuns({ ctx, load, cores, at }: Readonly<{ ctx: PoolContext; load: number; cores: number; at: number }>): Promise<void> {
+  const { store } = ctx;
   let unfit: ReadonlyMap<string, Wait> = new Map();
-  const starts = await startsAfterLoginCheck(ctx, () => {
-    const gate = fitGate(ctx);
-    unfit = gate.waiting;
-    return nextStarts(store.get(), load, cores, at, gate.fits);
-  });
+  const starts = await startsAfterLoginCheck(ctx, () => { const gate = fitGate(ctx); unfit = gate.waiting; return nextStarts(store.get(), load, cores, at, gate.fits); });
   recordFitWaits(ctx, unfit);
   // A pass that starts nothing because the board holds on purpose says so in `holding` (A11-472): the figures then read nothing startable, as this pass decided, and not what a fresh load sample between passes would.
   // A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that
@@ -360,12 +363,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
   if (starts.length > 0) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
   saidWhyIdle(ctx, starts.length === 0 ? fitHold(unfit) ?? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
   // Each start below follows a wait (the preflight, the runs opening, the publish run), so each asks again whether the instance is stopping, and a stop that came during one starts nothing after it (A11-504).
-  if (held === null && !ctx.fillState.isStopping()) {
-    recordStacks(ctx, starts);
-    await openChosen(ctx, starts);
-  }
-  await startBoardRuns(ctx, at);
-  noteFillCompleted(ctx);
+  if (held === null && !ctx.fillState.isStopping()) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
 }
 
 /** Why a pass starts no run when each one it would have started is `unfit` for the host (HEY-143), or null when none is. The figures are left out, so a wait that lasts is said once. PURE. */
@@ -763,20 +761,9 @@ async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
       update(ctx, (queue) => planDone(queue, entry.ticket.key, { unattended: false, now: now() }));
       return;
     }
-    // A work run no longer waits for a person to settle an open decision (A11-257): its planner settled it, and a worker decides the rest. A review round may wait on its stacked base instead. Only a work run
-    // reads the tracker here, so a planning run or a review round starts as it did before.
-    const isWork = !isPlanning(ctx, entry) && entry.review === undefined;
-    const fresh = isWork ? await current(ctx, entry.ticket) : undefined;
-    // A work run whose plan was stamped with a description the ticket no longer has, or that a blocker's findings reached after the plan was written, plans again before it starts (A11-167).
-    const queuedRun = fresh !== undefined ? await replanStale(ctx, entry, fresh) : entry;
-    const merge = queuedRun.review !== undefined && queuedRun.stackBase !== undefined ? await mergeBeforeRound(ctx, queuedRun) : NO_MERGE;
-    const blocked = merge.held;
-    const feedback = blocked === null ? merge.feedback : heldMergeOnce(ctx, queuedRun, blocked);
-    if (blocked !== null && feedback === null) {
-      update(ctx, (queue) => finish(queue, entry.ticket.key, { kind: "needs-human", reason: blocked }, now()));
-      return;
-    }
-    const round = feedback === null ? queuedRun : withConflict(queuedRun, feedback);
+    const started = await roundToStart(ctx, entry);
+    if (started === null) return;
+    const { round, queuedRun } = started;
     const { folder, dir, resume } = await prepare(ctx, round);
     if (!(await openRun(ctx, round, folder, dir, resume))) return;
     await takeTicket(ctx, queuedRun);
@@ -784,6 +771,21 @@ async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   } catch (err) {
     endCrashed(ctx, [entry.ticket.key], err);
   }
+}
+
+async function roundToStart(ctx: PoolContext, entry: Entry): Promise<{ round: Entry; queuedRun: Entry } | null> {
+  // A work run no longer waits for a person to settle an open decision (A11-257): its planner settled it, and a worker decides the rest. A review round may wait on its stacked base instead. Only a work run
+  // reads the tracker here, so a planning run or a review round starts as it did before.
+  const isWork = !isPlanning(ctx, entry) && entry.review === undefined;
+  const fresh = isWork ? await current(ctx, entry.ticket) : undefined;
+  // A work run whose plan was stamped with a description the ticket no longer has, or that a blocker's findings reached after the plan was written, plans again before it starts (A11-167).
+  const queuedRun = fresh !== undefined ? await replanStale(ctx, entry, fresh) : entry;
+  const merge = queuedRun.review !== undefined && queuedRun.stackBase !== undefined ? await mergeBeforeRound(ctx, queuedRun) : NO_MERGE;
+  const held = merge.held;
+  const feedback = held === null ? merge.feedback : heldMergeOnce(ctx, queuedRun, held);
+  if (held !== null && feedback === null) { update(ctx, (queue) => finish(queue, entry.ticket.key, { kind: "needs-human", reason: held }, ctx.now())); return null; }
+  const round = feedback === null ? queuedRun : withConflict(queuedRun, feedback);
+  return { round, queuedRun };
 }
 
 /** Whether the round `entry` would carry a note of the held merge: a worker's round with feedback of its own, or one a person asked for. An approval round keeps its brief as it is, and a planner's round changes no code. PURE. */
@@ -972,7 +974,7 @@ async function planReached(ctx: PoolContext, queued: Ticket): Promise<boolean> {
  * drain ended meanwhile has had its last word, and one whose agent is already open must not get a second.
  */
 async function startWriter(ctx: PoolContext): Promise<void> {
-  const { now, settings, source, store } = ctx;
+  const { now, settings, store } = ctx;
   const queued = writerToStart(store.get(), now());
   const writer = settings.writer;
   if (queued === undefined) return;
@@ -981,19 +983,7 @@ async function startWriter(ctx: PoolContext): Promise<void> {
     const checkRun = isCheckRun(queued.mode);
     // A verifier run and a migration pass (A11-302) file no ticket, so they need no `tickets.writer`: they run on the verifier's model and effort, and may read the tracker and nothing else.
     if (writer === null && !checkRun) throw new Error("this machine names no tickets.writer");
-    const model = checkRun ? VERIFIER_MODEL : queued.model ?? writer!.model;
-    const effort = checkRun ? VERIFIER_EFFORT : queued.effort ?? writer!.effort;
-    const place = writerPlace(ctx, queued);
-    const writing = checkRun ? null : trackerWritingOf(settings.providers);
-    // A Grill run's ticket is read as it is now: its brief is the grill of that text, and the run may file nothing (A11-134).
-    const grilled = queued.ticket === undefined ? undefined : await readGrilled(source, queued.ticket);
-    clearRunDir(ctx, place.folder, place.dir);
-    const brief = checkRun ? checkRunBrief(ctx, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: settings.clones,
-      dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(settings.pick), writing: writing!, ...(grilled === undefined ? {} : { ticket: grilled }) });
-    writeFileSync(join(place.dir, BRIEF_FILE), brief);
-    writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && writing !== null ? writerTools(writing) : [] })}\n`);
-    writeBoardRunFiles(ctx, place, { deny: [...settings.deny, ...PLANNING_DENY], readDirs: Object.values(settings.clones), model, writer: writing });
-    const tail = [writerPrompt(place.dir, queued.mode), ...workerFlags({ name: `${checkRun ? queued.mode : "writer"}-${queued.id}`, model, effort, addDirs: [place.dir] })];
+    const { place, tail } = await writeWriterFiles(ctx, { queued, writer, checkRun });
     const { workspace, pane } = await startAgent(ctx, place, checkRun ? checkRunEnv(ctx) : {}, tail, checkRun ? "the After-merge check run" : "the new-ticket run");
     if (writerOf(store.get(), queued.id)?.phase !== "starting") {
       closeWorkspaceLater(ctx, workspace);
@@ -1004,6 +994,19 @@ async function startWriter(ctx: PoolContext): Promise<void> {
   } catch (err) {
     failWriterStart(ctx, queued.id, err);
   }
+}
+
+async function writeWriterFiles(ctx: PoolContext, { queued, writer, checkRun }: { queued: NonNullable<ReturnType<typeof writerToStart>>; writer: PoolContext["settings"]["writer"]; checkRun: boolean }): Promise<{ place: ReturnType<typeof writerPlace>; tail: string[] }> {
+  const model = checkRun ? VERIFIER_MODEL : queued.model ?? writer!.model; const effort = checkRun ? VERIFIER_EFFORT : queued.effort ?? writer!.effort;
+  const place = writerPlace(ctx, queued);
+  const writing = checkRun ? null : trackerWritingOf(ctx.settings.providers);
+  // A Grill run's ticket is read as it is now: its brief is the grill of that text, and the run may file nothing (A11-134).
+  const grilled = queued.ticket === undefined ? undefined : await readGrilled(ctx.source, queued.ticket);
+  clearRunDir(ctx, place.folder, place.dir); const brief = checkRun ? checkRunBrief(ctx, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: ctx.settings.clones,
+    dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(ctx.settings.pick), writing: writing!, ...(grilled === undefined ? {} : { ticket: grilled }) });
+  writeFileSync(join(place.dir, BRIEF_FILE), brief); writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && writing !== null ? writerTools(writing) : [] })}\n`);
+  writeBoardRunFiles(ctx, place, { deny: [...ctx.settings.deny, ...PLANNING_DENY], readDirs: Object.values(ctx.settings.clones), model, writer: writing });
+  return { place, tail: [writerPrompt(place.dir, queued.mode), ...workerFlags({ name: `${checkRun ? queued.mode : "writer"}-${queued.id}`, model, effort, addDirs: [place.dir] })] };
 }
 
 /** The variables a check run's shell carries: the host file of the board `ctx` belongs to, so `ticket:card` there reads this board's queue whatever the shell's profile names (HEY-15). PURE. */

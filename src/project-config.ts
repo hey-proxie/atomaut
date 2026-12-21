@@ -170,8 +170,10 @@ export function resolveHomeProject({
   cwd = process.cwd(),
 }: { env?: Record<string, string | undefined>; toolDir?: string; beside?: string; cwd?: string; } = {}): HomeProject {
   const host = env[HOST_ENV];
-  if (host !== undefined && host !== "" && isTicketOnlyHost(host)) return oneFolder(TICKET_ONLY_CHECKOUT);
-  if (host !== undefined && host !== "") return primaryProject(host);
+  if (host !== undefined && host !== "") {
+    if (isTicketOnlyHost(host)) return oneFolder(TICKET_ONLY_CHECKOUT);
+    return primaryProject(host);
+  }
   if (isInstalled(toolDir)) return oneFolder(installedProject(cwd));
   if (existsSync(join(beside, PROJECT_DECLARATION_PATH))) return oneFolder(beside);
   const top = gitToplevel(cwd);

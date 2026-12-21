@@ -610,17 +610,34 @@ function readEvents(host: Record<string, unknown>, source: string): Readonly<Eve
   if (kind !== "poll" && kind !== "webhook") {
     throw new HostConfigRefusal("events.source", `it must be "poll" or "webhook", not ${JSON.stringify(kind)}`, source);
   }
+  if (kind === "poll") return readPollEvents(events, source);
+  return readWebhookEvents(events, source);
+}
+
+/**
+ * The declaration of a `poll` host. A poll host that opens the funnel runs the receiver too, so the feed is proven BEFORE the gate reads it (a11ign/a11ign#5197). A receiver is read under any named `tunnel`, `none` included,
+ * so the revert is the one word and not a second edit; under `poll` with no `tunnel` at all it would be ignored, and is refused as it was.
+ * @param events the host's `events` block, already known to be an object
+ * @param source where the block came from, for refusal messages
+ */
+function readPollEvents(events: Record<string, unknown>, source: string): Readonly<EventsDeclaration> {
   const reconcileMinutes = readReconcileMinutes(events, source);
   const tunnelFacts = readTunnelFacts(events, source);
   const funnel = tunnelFacts.tunnel === "tailscale-funnel";
-  if (kind === "poll") {
-    // A poll host that opens the funnel runs the receiver too, so the feed is proven BEFORE the gate reads it (a11ign/a11ign#5197). A receiver is read under any named `tunnel`, `none` included,
-    // so the revert is the one word and not a second edit; under `poll` with no `tunnel` at all it would be ignored, and is refused as it was.
-    if (Object.hasOwn(events, "receiver") && !Object.hasOwn(events, "tunnel")) throw new HostConfigRefusal("events.receiver", "it names a receiver, and `source` is `poll` with no `tunnel`, so it would be ignored", source);
-    const receiver = funnel || Object.hasOwn(events, "receiver") ? readDeclaredReceiver(events, source, "a `tailscale-funnel` tunnel needs the receiver it exposes") : undefined;
-    if (reconcileMinutes === undefined && receiver === undefined && Object.keys(tunnelFacts).length === 0) return POLL;
-    return Object.freeze({ source: "poll", ...(reconcileMinutes === undefined ? {} : { reconcileMinutes }), ...(receiver === undefined ? {} : { receiver }), ...tunnelFacts });
-  }
+  if (Object.hasOwn(events, "receiver") && !Object.hasOwn(events, "tunnel")) throw new HostConfigRefusal("events.receiver", "it names a receiver, and `source` is `poll` with no `tunnel`, so it would be ignored", source);
+  const receiver = funnel || Object.hasOwn(events, "receiver") ? readDeclaredReceiver(events, source, "a `tailscale-funnel` tunnel needs the receiver it exposes") : undefined;
+  if (reconcileMinutes === undefined && receiver === undefined && Object.keys(tunnelFacts).length === 0) return POLL;
+  return Object.freeze({ source: "poll", ...(reconcileMinutes === undefined ? {} : { reconcileMinutes }), ...(receiver === undefined ? {} : { receiver }), ...tunnelFacts });
+}
+
+/**
+ * The declaration of a `webhook` host, whose deliveries reach a receiver it names.
+ * @param events the host's `events` block, already known to be an object
+ * @param source where the block came from, for refusal messages
+ */
+function readWebhookEvents(events: Record<string, unknown>, source: string): Readonly<EventsDeclaration> {
+  const reconcileMinutes = readReconcileMinutes(events, source);
+  const tunnelFacts = readTunnelFacts(events, source);
   const receiver = readDeclaredReceiver(events, source, "a `webhook` source needs the receiver its deliveries reach");
   return Object.freeze({ source: "webhook", receiver, reconcileMinutes: reconcileMinutes ?? DEFAULT_RECONCILE_MINUTES, ...tunnelFacts });
 }

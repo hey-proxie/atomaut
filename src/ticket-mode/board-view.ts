@@ -176,13 +176,36 @@ export type TicketCheck = Pick<CheckRecord, "id" | "line" | "runner" | "state" |
 
 /** Every After-merge check of the ticket `key`, any runner and any state, oldest first: what its Run detail lists. PURE. */
 export function ticketChecks(file: ChecksFile, key: string): TicketCheck[] {
-  return Object.values(file.checks).filter((check) => check.key === key).sort((a, b) => a.listedAt - b.listedAt).map((check) => {
-    const { id, line, runner, state, result, closedBy, closedAt, listedAt, handedOff, followUp, dueAt, waitingFor, needs } = check;
-    const spec = check.observe?.spec;
-    const end = check.observe === undefined ? Number.POSITIVE_INFINITY : windowEnd(check.observe);
-    return { id, line, runner, state, listedAt, ...(result === undefined ? {} : { result }), ...(closedBy === undefined ? {} : { closedBy }), ...(closedAt === undefined ? {} : { closedAt }),
-      ...(handedOff === undefined ? {} : { handedOff }), ...(followUp === undefined ? {} : { followUp }), ...(dueAt === undefined ? {} : { dueAt }), ...(waitingFor === undefined ? {} : { waitingFor }),
-      ...(needs === undefined ? {} : { needs: { capability: needs.capability, ...(needs.request === undefined ? {} : { request: needs.request }), ...(needs.routedTo === undefined ? {} : { routedTo: needs.routedTo }) } }),
-      watching: spec === undefined ? null : describeObserve(spec), windowEnds: Number.isFinite(end) && check.observe?.began !== undefined ? end : null };
-  });
+  return Object.values(file.checks).filter((check) => check.key === key).sort((a, b) => a.listedAt - b.listedAt).map(checkOf);
+}
+
+/**
+ * One of a ticket's After-merge checks as its Run detail shows it: every field the record holds, its watch's words and when the watch window ends.
+ * @param check the check record
+ */
+function checkOf(check: CheckRecord): TicketCheck {
+  const { id, line, runner, state, result, closedBy, closedAt, listedAt, handedOff, followUp, dueAt, waitingFor, needs } = check;
+  const spec = check.observe?.spec;
+  const end = check.observe === undefined ? Number.POSITIVE_INFINITY : windowEnd(check.observe);
+  return { id, line, runner, state, listedAt, ...(result === undefined ? {} : { result }), ...(closedBy === undefined ? {} : { closedBy }), ...(closedAt === undefined ? {} : { closedAt }),
+    ...(handedOff === undefined ? {} : { handedOff }), ...(followUp === undefined ? {} : { followUp }), ...(dueAt === undefined ? {} : { dueAt }), ...(waitingFor === undefined ? {} : { waitingFor }),
+    ...(needs === undefined ? {} : { needs: needsViewOf(needs) }),
+    watching: spec === undefined ? null : describeObserve(spec), windowEnds: windowEndsOf(check, end) };
+}
+
+/**
+ * The check's `needs` as the Run detail holds it: its capability, and the request and the runner it was routed to when the check holds them.
+ * @param needs the check's needs, already known to be held
+ */
+function needsViewOf(needs: NonNullable<CheckRecord["needs"]>): Readonly<{ capability: string; request?: string | null; routedTo?: string }> {
+  return { capability: needs.capability, ...(needs.request === undefined ? {} : { request: needs.request }), ...(needs.routedTo === undefined ? {} : { routedTo: needs.routedTo }) };
+}
+
+/**
+ * When the check's watch window ends, as the Run detail shows it: the end when the watch began, else `null`.
+ * @param check the check record, whose watch may have begun
+ * @param end the check's window end, infinite when the check holds no watch
+ */
+function windowEndsOf(check: CheckRecord, end: number): number | null {
+  return Number.isFinite(end) && check.observe?.began !== undefined ? end : null;
 }

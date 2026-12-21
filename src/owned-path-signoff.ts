@@ -93,14 +93,45 @@ export function ownedPathsVerdict(pr: any, { eligible, facts = () => loadFacts()
 }): OrgSideVerdict {
   const refused = eligible(pr);
   if (!refused.eligible) return { kind: "not-run", head: null, lines: [], why: `owned-path sign-off not asked on the org side: ${refused.reason}` };
-  const head = typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
+  const head = headOf(pr);
   const notRun = (why: string): OrgSideVerdict => ({ kind: "not-run", head, lines: [], why: `owned-path sign-off not run: ${why}` });
   if (head === null) return notRun("the pull request's head was not read");
-  if (typeof pr?.body !== "string") return notRun("the pull request's body was not read");
-  const files = pr?.files;
-  if (!Array.isArray(files) || files.some((file: any) => typeof file?.path !== "string")) return notRun("the pull request's file list was not read");
-  if (!Number.isInteger(pr?.changedFiles) || pr.changedFiles > files.length) return notRun(`the file list is cut short (${files.length} of ${String(pr?.changedFiles)})`);
+  const files = pr.files;
+  const unread = unreadPayloadWhy(pr);
+  if (unread !== null) return notRun(unread);
   const verdict = signoffVerdict({ changed: files.map((file: any) => String(file.path)), body: pr.body, facts: facts() });
+  return orgSideVerdictOf(verdict, head);
+}
+
+/**
+ * The pull request's head OID when the payload names a non-empty one, else `null`.
+ * @param pr the pull request payload
+ */
+function headOf(pr: any): string | null {
+  return typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
+}
+
+/**
+ * The reason the payload cannot be read, when it cannot: the body that is not text, the file list that is not a list of paths,
+ * and the list the payload says is cut short. `null` when every field the sign-off reads is there.
+ * @param pr the pull request payload
+ */
+function unreadPayloadWhy(pr: any): string | null {
+  if (typeof pr?.body !== "string") return "the pull request's body was not read";
+  const files = pr?.files;
+  if (!Array.isArray(files) || files.some((file: any) => typeof file?.path !== "string")) return "the pull request's file list was not read";
+  if (!Number.isInteger(pr?.changedFiles) || pr.changedFiles > files.length) return `the file list is cut short (${files.length} of ${String(pr?.changedFiles)})`;
+  return null;
+}
+
+/**
+ * The org-side verdict of the sign-off's pure verdict: CANNOT_ASK is `not-run`, SIGNED is `pass`, anything else is `fail`.
+ * @param verdict the pure sign-off verdict, with its reasons
+ * @param verdict.code `code` -- the pure verdict's exit code
+ * @param verdict.reasons `reasons` -- the pure verdict's reasons, quoted by the org-side verdict
+ * @param head the pull request's head OID, named by every verdict
+ */
+function orgSideVerdictOf(verdict: { code: number; reasons: string[]; }, head: string): OrgSideVerdict {
   const short = head.slice(0, 8);
   if (verdict.code === EXIT.CANNOT_ASK) return { kind: "not-run", head, lines: verdict.reasons, why: `owned-path sign-off could not be asked at ${short}` };
   return verdict.code === EXIT.SIGNED

@@ -74,7 +74,7 @@ import { asAccount, type Account, type ProgramRunner } from "./gh-account.ts";
 import { describeMoves, planHostFix, writeHostFix } from "./migrate-host.ts";
 import { askProfile, parseProfile, profilePathOf, profileText, ProfileRefusal, providerBlocksOf, type Profile, type ProfileRepo } from "./onboard-profile.ts";
 import { installConventions, runProgram, stateOfRecord, type ConventionsStep } from "./plugin-install.ts";
-import { houseNotes } from "./house-notes.ts";
+import { houseNotes, type HouseNotes } from "./house-notes.ts";
 import { defaultDoctorDeps, diagnose, report, type Check } from "./doctor.ts";
 import { messageOf, needsFix } from "./doctor-repair.ts";
 import { defaultMoveDeps, startHerdr } from "./herdr-move.ts";
@@ -349,24 +349,52 @@ export async function onboard(options: OnboardOptions, injected: OnboardDeps): P
   const terminal = options.terminal && await setUpTerminal(deps);
   setUpHerdrIntegrations(deps);
   const capture = setUpChromium(deps);
-  const plugin = profile?.conventions === undefined ? null : installPlugin(profile.conventions, deps);
-  if (plugin !== null) sayConventions(profile?.conventions?.plugin ?? "", plugin, deps.say);
-  const contract = plugin?.installPath === null || plugin === null ? null : contractOf(plugin.installPath, deps);
-  const notes = profile === null ? null : houseNotes({ env: deps.env, home: deps.home, keys: tickets, exists: deps.exists, read: deps.readFile, profile: profile.notes });
-  if (notes !== null && notes.lines.length > 0) deps.say.done("House notes ready", ...notes.lines);
-  for (const write of notes?.writes ?? []) deps.writeFile(write.path, write.text);
+  const { plugin, contract } = conventionsSetup(profile, deps);
+  const notes = houseNotesOf(profile, tickets, deps);
 
   const providers = providersWith(tickets, blocksOf({ planned, terminal }));
   // A plugin's step decides its settings outright: it was given the block's own, so it keeps the ones it means to keep.
   // A plugin that chose nothing leaves its block alone: the blocks onboard installs are written above (`blocksOf`), so this only adds what a plugin's steps chose.
   for (const [block, set] of Object.entries(stepped)) if (Object.keys(set).length > 0) providers[block] = { ...fill(providers[block], {}), ...set };
-  const pluginKeys = plugin?.installPath === null || plugin === null ? {} : conventionKeys(profile?.conventions?.plugin ?? "", contract);
-  const prReview = profile?.conventions?.prReview === true ? contract?.provides.prReview?.skill : undefined;
+  const { pluginKeys, prReview } = conventionSettings(profile, plugin, contract);
   // `tickets.capture` is written only where it is absent, and only as true: a machine whose browsers do not start keeps what the host file says, or nothing.
   const next = { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...(notes?.keys ?? {}), capture: capture || undefined }) };
   writeHostFiles({ hostFile, next, updateChannel: options.updateChannel }, deps);
   await finishOnboard({ options, terminal, host: next }, deps);
   return hostFile;
+}
+
+/**
+ * Installs the conventions plugin `profile` names and reads what came of it: `plugin` is the install step, null when `profile` names no conventions, and
+ * `contract` what the installed plugin provides, null when it has none. `profile` is the profile being set up and `deps` the session's dependencies.
+ */
+function conventionsSetup(profile: Profile | null, deps: Session): { plugin: ConventionsStep | null; contract: Contract | null } {
+  const plugin = profile?.conventions === undefined ? null : installPlugin(profile.conventions, deps);
+  if (plugin !== null) sayConventions(profile?.conventions?.plugin ?? "", plugin, deps.say);
+  const contract = plugin?.installPath === null || plugin === null ? null : contractOf(plugin.installPath, deps);
+  return { plugin, contract };
+}
+
+/**
+ * The settings the conventions plugin adds to the tickets onboard writes: `pluginKeys` are the contract's keys, empty when no plugin is installed, and
+ * `prReview` the skill the profile asks for when it sets `prReview`. `profile` is the profile, `plugin` the install step and `contract` what it provides.
+ */
+function conventionSettings(profile: Profile | null, plugin: ConventionsStep | null, contract: Contract | null): { pluginKeys: Record<string, unknown>; prReview: string | undefined } {
+  const pluginKeys = plugin?.installPath === null || plugin === null ? {} : conventionKeys(profile?.conventions?.plugin ?? "", contract);
+  const prReview = profile?.conventions?.prReview === true ? contract?.provides.prReview?.skill : undefined;
+  return { pluginKeys, prReview };
+}
+
+/**
+ * What the house notes come to for `profile`: reads them for the tickets `tickets` holds, says the line they are ready on when there is one, and writes
+ * every file a note asks for, returning the notes (`profile` has none gives null). `profile` is the profile, `tickets` the host's tickets and `deps`
+ * the session's dependencies.
+ */
+function houseNotesOf(profile: Profile | null, tickets: Record<string, unknown>, deps: Session): HouseNotes | null {
+  const notes = profile === null ? null : houseNotes({ env: deps.env, home: deps.home, keys: tickets, exists: deps.exists, read: deps.readFile, profile: profile.notes });
+  if (notes !== null && notes.lines.length > 0) deps.say.done("House notes ready", ...notes.lines);
+  for (const write of notes?.writes ?? []) deps.writeFile(write.path, write.text);
+  return notes;
 }
 
 /**

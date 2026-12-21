@@ -18,30 +18,70 @@ export const isSpawnFailure = (why: string): boolean => /\bspawn\b.*\b(?:ENOENT|
 /** An item as the card spells it: its subject, then its detail in brackets. */
 const itemOf = (reading: Reading, now: number): string => `${subjectOf(reading.wait)} (${detailOf(reading, now)})`;
 
+/** A reading of an item that could not be read: the board says why in brackets. */
+type UnreadableReading = Extract<Reading, { status: "unreadable"; }>;
+
+/** A reading of a fleet job: its state, progress and estimated finish. */
+type JobReading = Extract<Reading, { job: object; }>;
+
+/** A reading of a CI run: its status, conclusion and job count. */
+type RunReading = Extract<Reading, { run: object; }>;
+
+/** A reading of a pull request: its state and the review on its head. */
+type PullReading = Extract<Reading, { pull: object; }>;
+
 /** What a reading says in brackets after its item. PURE. */
 function detailOf(reading: Reading, now: number): string {
-  if (reading.status === "unreadable") return `could not read it: ${reading.why}${reading.wait.kind === "fleetJob" && isSpawnFailure(reading.why) ? `: ${FLEET_COMMAND_HINT}` : ""}`;
-  if ("job" in reading) {
-    const { job } = reading;
-    if (reading.status === "finished") return "done";
-    if (reading.status === "failed") return `${job.state}: ${job.reason}`;
-    const eta = job.estimatedFinish === null ? null : roundedEta(job.estimatedFinish - now);
-    return [job.progress === null ? job.state : countOf(job.progress, "pages"), eta].filter((part) => part !== null).join(", ");
-  }
-  if ("run" in reading) {
-    const { run } = reading;
-    if (run.status === "completed") return run.conclusion ?? "completed";
-    return [run.status === "queued" ? "queued" : "running", run.jobs === null ? null : countOf(run.jobs, "jobs")].filter((part) => part !== null).join(", ");
-  }
-  if ("pull" in reading) {
-    const { pull } = reading;
-    if (pull.state === "MERGED") return "merged";
-    if (pull.state === "CLOSED") return "closed without merging";
-    if (pull.review !== null) return pull.review === "APPROVED" ? "approved" : "changes requested";
-    return reading.wait.until === "reviewed" ? "open, not reviewed yet" : "open";
-  }
+  if (reading.status === "unreadable") return unreadableDetail(reading);
+  if ("job" in reading) return jobDetail(reading, now);
+  if ("run" in reading) return runDetail(reading);
+  if ("pull" in reading) return pullDetail(reading);
   if ("result" in reading) return reading.result === null ? "asked, no answer yet" : "answered";
   return reading.status === "finished" ? "done" : reading.status === "failed" ? failedWord(reading.stateType) : reading.stateType;
+}
+
+/**
+ * The unreadable reading's detail: why it could not be read, and the fleet command's hint when a fleet job's program
+ * could not be spawned (only a setting mends that).
+ * @param reading the reading that could not be read
+ */
+function unreadableDetail(reading: UnreadableReading): string {
+  return `could not read it: ${reading.why}${reading.wait.kind === "fleetJob" && isSpawnFailure(reading.why) ? `: ${FLEET_COMMAND_HINT}` : ""}`;
+}
+
+/**
+ * The fleet job's detail: done, the failure's state and reason, or the pages and the estimated time left.
+ * @param reading the reading of the fleet job
+ * @param now the board's clock, to round the time left
+ */
+function jobDetail(reading: JobReading, now: number): string {
+  const { job } = reading;
+  if (reading.status === "finished") return "done";
+  if (reading.status === "failed") return `${job.state}: ${job.reason}`;
+  const eta = job.estimatedFinish === null ? null : roundedEta(job.estimatedFinish - now);
+  return [job.progress === null ? job.state : countOf(job.progress, "pages"), eta].filter((part) => part !== null).join(", ");
+}
+
+/**
+ * The CI run's detail: its conclusion when completed, else queued or running and the jobs' progress.
+ * @param reading the reading of the CI run
+ */
+function runDetail(reading: RunReading): string {
+  const { run } = reading;
+  if (run.status === "completed") return run.conclusion ?? "completed";
+  return [run.status === "queued" ? "queued" : "running", run.jobs === null ? null : countOf(run.jobs, "jobs")].filter((part) => part !== null).join(", ");
+}
+
+/**
+ * The pull request's detail: merged, closed without merging, the review on its head, or open and reviewed or not.
+ * @param reading the reading of the pull request
+ */
+function pullDetail(reading: PullReading): string {
+  const { pull } = reading;
+  if (pull.state === "MERGED") return "merged";
+  if (pull.state === "CLOSED") return "closed without merging";
+  if (pull.review !== null) return pull.review === "APPROVED" ? "approved" : "changes requested";
+  return reading.wait.until === "reviewed" ? "open, not reviewed yet" : "open";
 }
 
 /** The time left, rounded so the text changes rarely: to 5 minutes, at least 5, and to whole hours from an hour on. `null` when nothing is left. PURE. */

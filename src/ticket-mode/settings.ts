@@ -382,17 +382,11 @@ export function hostFilePath(env: Record<string, string | undefined> = process.e
 
 export function parseTicketSettings(host: unknown, home: string = homedir(), machine: string = hostname(), catalog: Catalog = defaultCatalog()): TicketSettings {
   if (!isObject(host)) throw new TicketSettingsRefusal("(root)", "must be a JSON object");
-  const clones = host.clones;
-  if (!isObject(clones) || Object.keys(clones).length === 0) {
-    throw new TicketSettingsRefusal("clones", "must map at least one repository name to its checkout, e.g. { \"nbl-ui-netbox\": \"/abs/nbl-ui-netbox\" }");
-  }
-  const repos = Object.fromEntries(Object.entries(clones).map(([name, path]) => [name, absolutePath(path, `clones.${name}`)]));
-  const tickets = host.tickets ?? {};
-  if (!isObject(tickets)) throw new TicketSettingsRefusal("tickets", "must be an object when present");
+  const repos = clonesOf(host);
+  const tickets = ticketsOf(host);
   refuseMessagingOfAHostWithAProject(host, tickets);
   const stateDir = host.stateDir === undefined ? join(home, ".local", "state", "atomaut") : absolutePath(host.stateDir, "stateDir");
-  const session = tickets.herdrSession ?? "tickets";
-  if (typeof session !== "string" || !/^[A-Za-z0-9_-]+$/.test(session)) throw new TicketSettingsRefusal("tickets.herdrSession", "must be a herdr session name");
+  const session = sessionOf(tickets);
   const instance = instanceOf(tickets.instance, machine);
   const plan = planPattern(tickets.plan);
   const providers = resolveProviders(host, catalog);
@@ -457,6 +451,29 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
     stackRequired: stack.value ?? true,
     providers,
   });
+}
+
+/** The `clones` of `host` as absolute paths by repository name, refusing the host when it maps none or is no object. */
+function clonesOf(host: Record<string, unknown>): Record<string, string> {
+  const clones = host.clones;
+  if (!isObject(clones) || Object.keys(clones).length === 0) {
+    throw new TicketSettingsRefusal("clones", "must map at least one repository name to its checkout, e.g. { \"nbl-ui-netbox\": \"/abs/nbl-ui-netbox\" }");
+  }
+  return Object.fromEntries(Object.entries(clones).map(([name, path]) => [name, absolutePath(path, `clones.${name}`)]));
+}
+
+/** The `tickets` of `host`, refusing the host when it is present and no object. */
+function ticketsOf(host: Record<string, unknown>): Record<string, unknown> {
+  const tickets = host.tickets ?? {};
+  if (!isObject(tickets)) throw new TicketSettingsRefusal("tickets", "must be an object when present");
+  return tickets;
+}
+
+/** The `herdrSession` of `tickets` as a herdr session name, refusing the host when it is none. */
+function sessionOf(tickets: Record<string, unknown>): string {
+  const session = tickets.herdrSession ?? "tickets";
+  if (typeof session !== "string" || !/^[A-Za-z0-9_-]+$/.test(session)) throw new TicketSettingsRefusal("tickets.herdrSession", "must be a herdr session name");
+  return session;
 }
 
 /**

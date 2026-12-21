@@ -559,8 +559,7 @@ export function fileRefusalReason(body: string | null, options: { specBlock?: bo
   }
   const unreadableWait = unreadableWaitReason(body);
   if (unreadableWait) return unreadableWait;
-  // The first of the three that refuses, asked in this order: `??` stops at the first refusal, so the later checks are not asked.
-  const regionRefusal = rowFileRefusalOf(regionRefusalReason(body)) ?? rowFileRefusalOf(bareKeyedRegionReason(body)) ?? rowFileRefusalOf(openCheckTranscriptRefusal(body));
+  const regionRefusal = regionRefusalOf(body);
   if (regionRefusal) return regionRefusal;
   // PRESENCE FIRST, THEN CONTENT. A row with no Acceptance section is refused above for that reason; a
   // row whose Acceptance names the whole suite has the section and cannot be run from it, and the two
@@ -596,6 +595,15 @@ export function fileRefusalReason(body: string | null, options: { specBlock?: bo
   // questions about the same token and the existence check's `runs/` exemption is what leaves this one
   // anything to say -- a `runs/` path is never refused as absent, so nothing else would ever look at it.
   return labFetchPathReason(body, "row-file");
+}
+
+/**
+ * The first region refusal: the Region, the bare keyed region, or the open-check transcript. The first of the three that refuses, asked in this order: `??` stops at the first refusal, so the later checks are not asked.
+ * @param body the issue body
+ * @returns the first region refusal, or null
+ */
+function regionRefusalOf(body: string): string | null {
+  return rowFileRefusalOf(regionRefusalReason(body)) ?? rowFileRefusalOf(bareKeyedRegionReason(body)) ?? rowFileRefusalOf(openCheckTranscriptRefusal(body));
 }
 
 /**
@@ -813,6 +821,17 @@ function specFieldProblems(spec: SpecValue): string[] {
   if (runRefused) problems.push("run: must be ONE command on one line");
   const scopeRefused = need("out_of_scope", root.out_of_scope) && !(typeof root.out_of_scope === "string" || asList(root.out_of_scope));
   if (scopeRefused) problems.push("out_of_scope: must be a sentence or a list");
+  problems.push(...optionalFieldProblems(root));
+  return problems;
+}
+
+/**
+ * The optional spec fields (`errors`, `examples`) that are present but blank.
+ * @param root the spec's parsed fields
+ * @returns the problems for present-but-empty optional fields
+ */
+function optionalFieldProblems(root: { [key: string]: SpecValue }): string[] {
+  const problems: string[] = [];
   for (const optional of ["errors", "examples"] as const) {
     if (root[optional] !== undefined && isBlank(root[optional])) problems.push(`${optional}: present but empty (omit it, or fill it)`);
   }

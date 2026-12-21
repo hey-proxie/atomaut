@@ -436,13 +436,45 @@ function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin = null, codex
   codex?: string | null; codexStatus?: number | null } = {}): DoctorDeps["exec"] {
   return (file, args) => {
     if (file === "gh") return gh(args);
-    if (file === "which" && args[0] === "codex") return codex === null ? { status: 1, stdout: "", stderr: "" } : { status: 0, stdout: `${codex}\n`, stderr: "" };
+    if (file === "which" && args[0] === "codex") return codexPathAnswer(codex);
     if (file === "codex" && args.join(" ") === "login status") return { status: codexStatus, stdout: "", stderr: "" };
-    if (file === "git" && args.includes("get-url")) return origin === null ? { status: 1, stdout: "", stderr: "no origin" } : { status: 0, stdout: `${origin}\n`, stderr: "" };
-    if (file === "security" && args[0] === "find-generic-password") return key === null ? { status: 44, stdout: "", stderr: "could not be found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
-    if (file === "claude" && args.join(" ") === "mcp list") return mcp === null ? { status: null, stdout: "", stderr: "claude: command not found" } : { status: 0, stdout: mcp, stderr: "" };
+    if (file === "git" && args.includes("get-url")) return originAnswer(origin);
+    if (file === "security" && args[0] === "find-generic-password") return keyAnswer(key);
+    if (file === "claude" && args.join(" ") === "mcp list") return mcpListAnswer(mcp);
     return { status: null, stdout: "", stderr: `${file} cannot start` };
   };
+}
+
+/**
+ * The answer `which codex` gives: where Codex is found, or the exit status of a Codex that cannot run it (A11-161).
+ * @param codex where `which codex` finds Codex, or null for none
+ */
+function codexPathAnswer(codex: string | null): Answer {
+  return codex === null ? { status: 1, stdout: "", stderr: "" } : { status: 0, stdout: `${codex}\n`, stderr: "" };
+}
+
+/**
+ * The answer `git get-url` gives: the clone's origin remote, or none.
+ * @param origin the clone's origin remote, or null for none
+ */
+function originAnswer(origin: string | null): Answer {
+  return origin === null ? { status: 1, stdout: "", stderr: "no origin" } : { status: 0, stdout: `${origin}\n`, stderr: "" };
+}
+
+/**
+ * The answer `security find-generic-password` gives: the key, or that it could not be found.
+ * @param key the keychain's value, or null for one that could not be found
+ */
+function keyAnswer(key: string | null): Answer {
+  return key === null ? { status: 44, stdout: "", stderr: "could not be found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
+}
+
+/**
+ * The answer `claude mcp list` gives: the listing, or that claude cannot run.
+ * @param mcp the listing, or null for a claude that cannot run
+ */
+function mcpListAnswer(mcp: string | null): Answer {
+  return mcp === null ? { status: null, stdout: "", stderr: "claude: command not found" } : { status: 0, stdout: mcp, stderr: "" };
 }
 
 test("A11-90: doctor fails an update status file it cannot read or parse, rather than passing it as no status", async () => {

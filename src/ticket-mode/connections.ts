@@ -87,30 +87,74 @@ function parseConnection(name: string, entry: unknown, home: string): Connection
   if (!NAME.test(name)) throw new Error(`connection name "${name}" must be 1 to 32 letters, digits, - or _, starting with a letter or digit`);
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`connection ${name} must be an object`);
   const fields = entry as Record<string, unknown>;
-  const unknown = Object.keys(fields).filter((field) => !FIELDS.includes(field));
-  if (unknown.length > 0) throw new Error(`connection ${name} has a field no connection takes: ${unknown.join(", ")}`);
+  refuseUnknownFields(name, fields);
   const kinds = ["local", "ssh", "https"].filter((kind) => fields[kind] !== undefined);
   if (kinds.length !== 1) throw new Error(`connection ${name} must name exactly one of local, ssh or https, and names ${kinds.length === 0 ? "none" : kinds.join(" and ")}`);
-  /** Refuses a field this kind of connection does not take. */
-  const takesOnly = (allowed: readonly string[], kind: string) => {
-    const others = Object.keys(fields).filter((field) => !allowed.includes(field));
-    if (others.length > 0) throw new Error(`connection ${name} is ${kind}, so it takes no ${others.join(" or ")}`);
-  };
-  if (fields.local !== undefined) {
-    if (fields.local !== true) throw new Error(`connection ${name}: local must be true, or left out`);
-    takesOnly(["local"], "local");
-    return { name, kind: "local" };
+  if (fields.local !== undefined) return parseLocal(name, fields);
+  if (fields.ssh !== undefined) return parseSsh(name, fields);
+  return parseHttps(name, fields, home);
+}
+
+/**
+ * Refuses the entry's fields that no connection takes. THROWS naming them.
+ * @param name the connection's name
+ * @param fields the entry's fields as read
+ */
+function refuseUnknownFields(name: string, fields: Record<string, unknown>): void {
+  const unknown = Object.keys(fields).filter((field) => !FIELDS.includes(field));
+  if (unknown.length > 0) throw new Error(`connection ${name} has a field no connection takes: ${unknown.join(", ")}`);
+}
+
+/**
+ * The local connection `fields` name: `{ "local": true }`, and no field but it. THROWS for anything else.
+ * @param name the connection's name
+ * @param fields the entry's fields as read
+ * @returns the local connection
+ */
+function parseLocal(name: string, fields: Record<string, unknown>): LocalConnection {
+  if (fields.local !== true) throw new Error(`connection ${name}: local must be true, or left out`);
+  takesOnly({ name, fields, allowed: ["local"], kind: "local" });
+  return { name, kind: "local" };
+}
+
+/**
+ * Refuses a field this kind of connection does not take. THROWS naming them.
+ * @param refusal the connection's name, the entry's fields, the fields this kind takes, and the kind's words for the message
+ * @param refusal.name the connection's name
+ * @param refusal.fields the entry's fields as read
+ * @param refusal.allowed the fields this kind takes
+ * @param refusal.kind the kind's words for the message
+ */
+function takesOnly(refusal: { name: string; fields: Record<string, unknown>; allowed: readonly string[]; kind: string; }): void {
+  const others = Object.keys(refusal.fields).filter((field) => !refusal.allowed.includes(field));
+  if (others.length > 0) throw new Error(`connection ${refusal.name} is ${refusal.kind}, so it takes no ${others.join(" or ")}`);
+}
+
+/**
+ * The ssh connection `fields` name: its target, the command the remote runs for it, and the repositories its board owns. THROWS for a target or command that is not of its shape.
+ * @param name the connection's name
+ * @param fields the entry's fields as read
+ * @returns the ssh connection
+ */
+function parseSsh(name: string, fields: Record<string, unknown>): SshConnection {
+  takesOnly({ name, fields, allowed: ["ssh", "agentOrg", "repos"], kind: "reached over ssh" });
+  if (typeof fields.ssh !== "string" || !SSH_TARGET.test(fields.ssh)) {
+    throw new Error(`connection ${name}: ssh must be an ssh target such as "agents" or "me@host", not starting with - and with no spaces or shell characters`);
   }
-  if (fields.ssh !== undefined) {
-    takesOnly(["ssh", "agentOrg", "repos"], "reached over ssh");
-    if (typeof fields.ssh !== "string" || !SSH_TARGET.test(fields.ssh)) {
-      throw new Error(`connection ${name}: ssh must be an ssh target such as "agents" or "me@host", not starting with - and with no spaces or shell characters`);
-    }
-    const agentOrg = fields.agentOrg ?? DEFAULT_AGENT_ORG;
-    if (typeof agentOrg !== "string" || !COMMAND.test(agentOrg)) throw new Error(`connection ${name}: agentOrg must be a plain path to atomaut on that machine`);
-    return { name, kind: "ssh", ssh: fields.ssh, agentOrg, ...ownedRepos(name, fields.repos) };
-  }
-  takesOnly(["https", "keyFile", "repos"], "reached over https");
+  const agentOrg = fields.agentOrg ?? DEFAULT_AGENT_ORG;
+  if (typeof agentOrg !== "string" || !COMMAND.test(agentOrg)) throw new Error(`connection ${name}: agentOrg must be a plain path to atomaut on that machine`);
+  return { name, kind: "ssh", ssh: fields.ssh, agentOrg, ...ownedRepos(name, fields.repos) };
+}
+
+/**
+ * The https connection `fields` name: the instance's address and the mode-600 file its key is in, and the repositories its board owns. THROWS for one that is not of its shape.
+ * @param name the connection's name
+ * @param fields the entry's fields as read
+ * @param home the home directory `~/` key files are read against
+ * @returns the https connection
+ */
+function parseHttps(name: string, fields: Record<string, unknown>, home: string): HttpsConnection {
+  takesOnly({ name, fields, allowed: ["https", "keyFile", "repos"], kind: "reached over https" });
   return { name, kind: "https", origin: instanceOrigin(name, fields.https), keyFile: keyFilePath(name, fields.keyFile, home), ...ownedRepos(name, fields.repos) };
 }
 

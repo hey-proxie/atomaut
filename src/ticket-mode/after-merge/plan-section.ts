@@ -9,7 +9,7 @@ import { afterMergeLines } from "../done-when.ts";
 import { ESCALATION_IDS } from "../escalation.ts";
 import { isBoardMoved, type Move } from "../after-merge-move.ts";
 import { linesOf, sectionEnd, type Line } from "../ticket-decisions.ts";
-import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS } from "./observe.ts";
+import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS, type ObserveSpec } from "./observe.ts";
 import { lineKey, namesLine, needsPlannedRunner, type PlannedCheck, type Runner } from "./checks.ts";
 
 /** The plan section the planner names each After-merge check's runner in. */
@@ -111,27 +111,22 @@ const plannedOf = ({ line, fields, spilled }: Written): PlannedCheck | string =>
  */
 export function plannedFrom(line: string, fields: CheckFields, spilled: ReadonlySet<string> = new Set()): PlannedCheck | string {
   const value = (name: string): string | undefined => (fields.has(name) ? unquoted(fields.get(name) ?? "") : undefined);
-  const named = [...fields.entries()].find(([, text]) => CHAIRMAN_SESSION.test(text));
-  if (named !== undefined) return `"${line}" names the chairman's session in its ${named[0]}, which runs no check: the org verifies its own work, so give the line the runner \`board\` or \`agent\``;
+  const refusal = earlyRefusal(line, fields, value);
+  if (refusal !== null) return refusal;
   const runner = value("runner") ?? "";
-  if (runner.toLowerCase() === "session") return `"${line}" has the runner "${runner}", which is no runner: the person's session runs no check. Use \`board\` (with \`Observe:\`) for what the board can see, \`agent\` for a verifier run after release, or \`person\` with an \`Escalation:\` item`;
-  if (!RUNNERS.includes(runner)) return `"${line}" has the runner "${runner}", which is not \`board\`, \`agent\` or \`person\``;
   const escalation = value("escalation");
-  if (escalation !== undefined && !ESCALATION_IDS.includes(escalation)) return `"${line}" names the escalation item "${escalation}", which is not on the list (${ESCALATION_IDS.join(", ")})`;
-  if (runner === "person" && escalation === undefined) return `"${line}" is the person's and names no escalation item: a check the person would run that is not on the list is an \`agent\` check`;
-  if (runner !== "person" && escalation !== undefined) return `"${line}" is the ${runner}'s and names an escalation item, which only a \`person\` runner does`;
   const observeText = value("observe");
-  const givesObserve = observeText !== undefined || fields.has("pass") || (runner !== "agent" && fields.has("window"));
-  if (runner !== "board" && givesObserve) return `"${line}" is the ${runner}'s and names what the board observes (Observe, Pass or Window), which only a \`board\` runner does`;
+  const observeRefusal = observeRefusalOf({ line, runner, observeText, fields });
+  if (observeRefusal !== null) return observeRefusal;
   const observe = observeText === undefined ? undefined : parseObserve(observeText, { pass: value("pass"), window: value("window") });
-  const unreadable = observe === undefined || typeof observe === "string";
-  if (runner === "board" && unreadable) return `"${line}" is the board's and its observe spec ${observe ?? "is missing"}`;
+  const boardRefusal = boardObserveRefusal(line, runner, observe);
+  if (boardRefusal !== null) return boardRefusal;
   const evidence = fields.get("evidence") ?? "";
-  if (evidence === "" || spilled.has("evidence")) return `"${line}" needs its evidence on one line`;
-  if (evidence.length > PLANNED_EVIDENCE_CHARS) return `"${line}" gives evidence of ${evidence.length} characters, more than ${PLANNED_EVIDENCE_CHARS}: shorten it to one line of at most ${PLANNED_EVIDENCE_CHARS}`;
-  const delay = runner === "agent" && fields.has("window") ? parseWindow(value("window")) : undefined;
+  const evidenceRefusal = evidenceRefusalOf(line, evidence, spilled);
+  if (evidenceRefusal !== null) return evidenceRefusal;
+  const delay = agentWindow(runner, fields, value);
   if (typeof delay === "string") return `"${line}" is the agent's and ${delay}`;
-  return { line, runner: runner as Runner, ...(escalation === undefined ? {} : { escalation }), ...(typeof observe === "object" ? { observe } : {}), evidence, ...(delay === undefined ? {} : { window: delay }) };
+  return plannedCheck({ line, runner, escalation, observe, evidence, delay });
 }
 
 /**
@@ -163,8 +158,7 @@ function writtenChecks(lines: readonly Line[]): Written[] | string {
     if (fenced || text.trim() === "") continue;
     const bullet = BULLET.exec(text);
     const last = written.at(-1);
-    const newBullet = bullet !== null && (top === -1 || bullet[1].length <= top);
-    if (newBullet) {
+    if (startsNewCheck(bullet, top)) {
       const quote = QUOTE.exec(bullet[2]);
       if (quote === null) return `its bullet "${bullet[2]}" is not \`\` - \`<the After-merge line>\` \`\``;
       top = bullet[1].length;
@@ -179,6 +173,17 @@ function writtenChecks(lines: readonly Line[]): Written[] | string {
     }
   }
   return written;
+}
+
+/**
+ * Whether the bullet starts a new top-level check: it is a bullet, and either no check has started or the bullet sits at or above the current top level.
+ * @param bullet the bullet match, or null when the line is not a bullet
+ * @param top the current top level's indent, or -1 before any check
+ * @returns whether the bullet starts a new check
+ */
+function startsNewCheck(bullet: RegExpExecArray | null, top: number): bullet is RegExpExecArray {
+  if (bullet === null) return false;
+  return top === -1 || bullet[1].length <= top;
 }
 
 /**
@@ -212,4 +217,93 @@ export function plannedChecks(plans: readonly string[]): { checks: PlannedCheck[
     }
   }
   return { checks };
+}
+
+/**
+ * The refusals a check's fields earn before its observe spec is read: the line naming the chairman's session, a runner that is `session` or none of `board`, `agent` and `person`, an escalation item that is not on the list, and an
+ * escalation item named by the wrong runner. Null when the fields pass all of them. PURE.
+ * @param line the check's quoted line
+ * @param fields the check's fields as written
+ * @param value how a field's value is read, without the code span it may be written in
+ * @returns the refusal, or null
+ */
+function earlyRefusal(line: string, fields: CheckFields, value: (name: string) => string | undefined): string | null {
+  const named = [...fields.entries()].find(([, text]) => CHAIRMAN_SESSION.test(text));
+  if (named !== undefined) return `"${line}" names the chairman's session in its ${named[0]}, which runs no check: the org verifies its own work, so give the line the runner \`board\` or \`agent\``;
+  const runner = value("runner") ?? "";
+  if (runner.toLowerCase() === "session") return `"${line}" has the runner "${runner}", which is no runner: the person's session runs no check. Use \`board\` (with \`Observe:\`) for what the board can see, \`agent\` for a verifier run after release, or \`person\` with an \`Escalation:\` item`;
+  if (!RUNNERS.includes(runner)) return `"${line}" has the runner "${runner}", which is not \`board\`, \`agent\` or \`person\``;
+  const escalation = value("escalation");
+  if (escalation !== undefined && !ESCALATION_IDS.includes(escalation)) return `"${line}" names the escalation item "${escalation}", which is not on the list (${ESCALATION_IDS.join(", ")})`;
+  if (runner === "person" && escalation === undefined) return `"${line}" is the person's and names no escalation item: a check the person would run that is not on the list is an \`agent\` check`;
+  if (runner !== "person" && escalation !== undefined) return `"${line}" is the ${runner}'s and names an escalation item, which only a \`person\` runner does`;
+  return null;
+}
+
+/**
+ * The refusal a runner that is not the board's earns for naming what the board observes: an `Observe:` spec, a `Pass:` condition, or a `Window:`, which only a `board` runner does. Null when it names none. PURE.
+ * @param need what the refusal judges
+ * @param need.line the check's quoted line
+ * @param need.runner the check's runner
+ * @param need.observeText the `Observe:` value as written, if any
+ * @param need.fields the check's fields as written
+ * @returns the refusal, or null
+ */
+function observeRefusalOf(need: { line: string; runner: string; observeText: string | undefined; fields: CheckFields; }): string | null {
+  const { line, runner, observeText, fields } = need;
+  const givesObserve = observeText !== undefined || fields.has("pass") || (runner !== "agent" && fields.has("window"));
+  if (runner !== "board" && givesObserve) return `"${line}" is the ${runner}'s and names what the board observes (Observe, Pass or Window), which only a \`board\` runner does`;
+  return null;
+}
+
+/**
+ * The refusal the board's runner earns for an observe spec that cannot be read: one that is missing, or one that parses to a refusal. Null for any other runner, and for one whose spec parses. PURE.
+ * @param line the check's quoted line
+ * @param runner the check's runner
+ * @param observe the parsed observe spec, its refusal, or undefined
+ * @returns the refusal, or null
+ */
+function boardObserveRefusal(line: string, runner: string, observe: ObserveSpec | string | undefined): string | null {
+  const unreadable = observe === undefined || typeof observe === "string";
+  if (runner === "board" && unreadable) return `"${line}" is the board's and its observe spec ${observe ?? "is missing"}`;
+  return null;
+}
+
+/**
+ * The refusal the evidence earns: none at all or one that spilled past its own line, or more characters than the board keeps. Null when the evidence is one line of that length. PURE.
+ * @param line the check's quoted line
+ * @param evidence the evidence as written
+ * @param spilled the names of the fields that went on past their own line
+ * @returns the refusal, or null
+ */
+function evidenceRefusalOf(line: string, evidence: string, spilled: ReadonlySet<string>): string | null {
+  if (evidence === "" || spilled.has("evidence")) return `"${line}" needs its evidence on one line`;
+  if (evidence.length > PLANNED_EVIDENCE_CHARS) return `"${line}" gives evidence of ${evidence.length} characters, more than ${PLANNED_EVIDENCE_CHARS}: shorten it to one line of at most ${PLANNED_EVIDENCE_CHARS}`;
+  return null;
+}
+
+/**
+ * The delay an `agent` check's `Window:` parses to: its refusal when the window is no window, undefined for any other runner and for one with no window. PURE.
+ * @param runner the check's runner
+ * @param fields the check's fields as written
+ * @param value how a field's value is read, without the code span it may be written in
+ * @returns the delay, its refusal, or undefined
+ */
+function agentWindow(runner: string, fields: CheckFields, value: (name: string) => string | undefined): number | string | undefined {
+  return runner === "agent" && fields.has("window") ? parseWindow(value("window")) : undefined;
+}
+
+/**
+ * The check the board records: its quoted line and runner, and the escalation, observe and window fields it earned. PURE.
+ * @param check what the fields read as
+ * @param check.line the check's quoted line
+ * @param check.runner the check's runner
+ * @param check.escalation the escalation item, if any
+ * @param check.observe the parsed observe spec, its refusal, or undefined
+ * @param check.evidence the evidence as written
+ * @param check.delay the agent's window delay, or undefined
+ * @returns the planned check
+ */
+function plannedCheck(check: { line: string; runner: string; escalation: string | undefined; observe: ObserveSpec | string | undefined; evidence: string; delay: number | undefined; }): PlannedCheck {
+  return { line: check.line, runner: check.runner as Runner, ...(check.escalation === undefined ? {} : { escalation: check.escalation }), ...(typeof check.observe === "object" ? { observe: check.observe } : {}), evidence: check.evidence, ...(check.delay === undefined ? {} : { window: check.delay }) };
 }

@@ -196,9 +196,10 @@ export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, 
   const wakeRecords = settled.filter(({ record }) => isWake(record) && !Number.isNaN(Date.parse(record.timestamp)));
   // The session's name is the first ORDER's, never a mention of one further down (a tool result can quote another session's brief).
   const named = wakeRecords.map(({ record }) => sessionOf(record.message.content)).find(Boolean) ?? null;
-  const session = carry?.session ?? named ?? `unnamed:${file.split("/").pop()}`;
+  const carried = carriedOf(carry);
+  const session = carried.session ?? named ?? `unnamed:${file.split("/").pop()}`;
   const wakes = wakeRecords.map(({ record }) => ({ at: Date.parse(record.timestamp), bytes: Buffer.byteLength(record.message.content), session }));
-  const used = carry?.used ?? [];
+  const used = carried.used;
   const free = ledger.filter((entry) => entry.session === session && !used.some((spent) => spent.at === entry.at && spent.key === entry.key));
   const paired = matchLedger(wakes, free);
   const placings = paired.wakes.map((wake) => placedWake(wake, { ledger, session, rowRepo }));
@@ -206,18 +207,35 @@ export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, 
   const placed = placings.map(({ owner }) => owner);
   const spent = placings.flatMap(({ spentLines }) => spentLines);
   // The wake in force at the offset: the carried one answers for a turn before the first wake of this read, which is how the row survives a resume.
-  const latest = placed.at(-1) ?? carry?.owner ?? null;
-  const owner = (at: number) => placed.findLast((wake) => wake.at <= at) ?? carry?.owner
+  const latest = placed.at(-1) ?? carried.owner;
+  const owner = (at: number) => placed.findLast((wake) => wake.at <= at) ?? carried.owner
     ?? { id: null, ...subjectOfSession(session, rowRepo), cause: null, causeKey: null };
-  const priorAt = carry?.lastAt ?? null;
-  const sinceCall = carry?.sinceCall ?? [];
-  const calls = callsBeforeOf({ records, groups: groups.filter((group) => !held.includes(group)), end: settled.length, carried: carry?.previous ?? null });
+  const priorAt = carried.lastAt;
+  const sinceCall = carried.sinceCall;
+  const calls = callsBeforeOf({ records, groups: groups.filter((group) => !held.includes(group)), end: settled.length, carried: carried.previous });
   events.push(...turnsOf({ records, groups: groups.filter((group) => !held.includes(group)), session, transcript: transcriptId(file), owner, priorAt, sinceCall, rowRepo, before: calls.byMessage }), ...compactionsOf(settled, session, owner, transcriptId(file)));
   const lastAt = settled.findLast((candidate) => !Number.isNaN(candidate.at))?.at ?? priorAt;
   const remembered = [...used, ...spent].filter((entry) => latest === null || entry.at >= latest.at - LEDGER_MEMORY_MS);
   return {
     session, events, unreadable: unreadable.filter((start) => start < boundary || start === tail).length, consumed: boundary, held: held.length, settleAt,
-    carry: { session: carry?.session ?? named, owner: latest, lastAt, used: remembered, previous: calls.previous, sinceCall: sinceLastAssistant([...sinceCall, ...settled]) }, namedLate: carry !== null && carry.session === null && named !== null,
+    carry: { session: carried.session ?? named, owner: latest, lastAt, used: remembered, previous: calls.previous, sinceCall: sinceLastAssistant([...sinceCall, ...settled]) }, namedLate: carry !== null && carry.session === null && named !== null,
+  };
+}
+
+/**
+ * What a carried read leaves for the next one, each piece at its default when the read carried nothing: the session, the wake in force, its last time, the lines it spent,
+ * and the calls its first message follows.
+ * @param carry the read before this one, or `null` for a read from byte 0
+ * @returns the carried pieces, defaulted
+ */
+function carriedOf(carry: Carry | null | undefined) {
+  return {
+    session: carry?.session ?? null,
+    owner: carry?.owner ?? null,
+    lastAt: carry?.lastAt ?? null,
+    used: carry?.used ?? [],
+    previous: carry?.previous ?? null,
+    sinceCall: carry?.sinceCall ?? [],
   };
 }
 

@@ -82,6 +82,27 @@ export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Mi
 }
 
 function answer(world: World, url: URL, request: FakeRequest): Answer {
+  const listed = listedAnswer(world, url, request);
+  if (listed !== null) return listed;
+  const { method } = request;
+  const path = url.pathname;
+  const comment = new RegExp(`^${BASE}/issues/comments/(\\d+)$`).exec(path);
+  if (comment !== null && method === "DELETE") return deleteComment(world, Number(comment[1]));
+  const issue = issueRouteAnswer(world, url, request);
+  if (issue !== null) return issue;
+  return { status: 501, body: { message: `the fake does not answer ${method} ${path}` } };
+}
+
+/**
+ * The answer to the repository's list paths -- the viewer, the issue search, the milestones and the
+ * issues -- or `null` for any other path, which the caller answers next.
+ *
+ * @param world the fake repository's state
+ * @param url the request's URL, whose pathname and search decide the answer
+ * @param request the request's method
+ * @returns the answer, or `null` for a path this function does not list
+ */
+function listedAnswer(world: World, url: URL, request: FakeRequest): Answer | null {
   const { held, milestones, json } = world;
   const { method } = request;
   const path = url.pathname;
@@ -92,14 +113,27 @@ function answer(world: World, url: URL, request: FakeRequest): Answer {
   }
   if (path === `${BASE}/milestones` && method === "GET") return { status: 200, body: paged([...milestones], url.searchParams) };
   if (path === `${BASE}/issues` && method === "GET") return { status: 200, body: paged(listIssues(world, url.searchParams).map(json), url.searchParams) };
-  const comment = new RegExp(`^${BASE}/issues/comments/(\\d+)$`).exec(path);
-  if (comment !== null && method === "DELETE") return deleteComment(world, Number(comment[1]));
-  const issuePath = /^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)(\/.*)?$/.exec(path);
-  const found = issuePath === null ? undefined : held.get(Number(issuePath[2]));
-  const issue = found !== undefined && repoOf(found) === issuePath![1] ? found : undefined;
-  if (issuePath !== null && issue === undefined) return { status: 404, body: { message: "Not Found" } };
-  if (issue !== undefined) return answerIssue(world, issue, issuePath![3] ?? "", request);
-  return { status: 501, body: { message: `the fake does not answer ${method} ${path}` } };
+  return null;
+}
+
+/**
+ * The answer to an issue's path: the issue's own answer, or the 404 for an issue path whose number is
+ * not held or belongs to another repository. `null` for a path that names no issue, which the caller
+ * answers 501.
+ *
+ * @param world the fake repository's state
+ * @param url the request's URL, whose pathname names the issue
+ * @param request the request's method, body and query
+ * @returns the answer, or `null` for a path that names no issue
+ */
+function issueRouteAnswer(world: World, url: URL, request: FakeRequest): Answer | null {
+  const { held } = world;
+  const issuePath = /^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)(\/.*)?$/.exec(url.pathname);
+  if (issuePath === null) return null;
+  const found = held.get(Number(issuePath[2]));
+  const issue = found !== undefined && repoOf(found) === issuePath[1] ? found : undefined;
+  if (issue === undefined) return { status: 404, body: { message: "Not Found" } };
+  return answerIssue(world, issue, issuePath[3] ?? "", request);
 }
 
 /** Takes the comment numbered `id` off whichever issue of those `held` has it. */
@@ -118,9 +152,30 @@ function paged<T>(items: T[], query: URLSearchParams): T[] {
 }
 
 function answerIssue(world: World, issue: FakeIssue, rest: string, { method, body, query }: FakeRequest): Answer {
-  const { held, json } = world;
+  const { json } = world;
   if (rest === "" && method === "GET") return { status: 200, body: json(issue) };
   if (rest === "" && method === "PATCH") return patchIssue(world, issue, body);
+  const commentLabel = commentLabelAnswer({ world, issue, rest, method, body, query });
+  if (commentLabel !== null) return commentLabel;
+  const related = relatedAnswer({ world, issue, rest, method, body, query });
+  if (related !== null) return related;
+  return { status: 501, body: { message: `the fake does not answer ${method} /repos/${repoOf(issue)}/issues/${issue.number}${rest}` } };
+}
+
+/**
+ * The answer to an issue's comments and labels paths, or `null` for any other `rest`: the comments list
+ * and a new comment, a label added, and a label taken off.
+ *
+ * @param seams the issue, the request and the state the answers are made from
+ * @param seams.world the fake repository's state, for the new comment's number and time
+ * @param seams.issue the issue the path is on
+ * @param seams.rest the path below the issue
+ * @param seams.method the request's method
+ * @param seams.body the request's body, for a new comment's text and an added label
+ * @param seams.query the request's query, for the comments page
+ * @returns the answer, or `null` for a `rest` this function does not answer
+ */
+function commentLabelAnswer({ world, issue, rest, method, body, query }: { world: World; issue: FakeIssue; rest: string; method: string; body: Record<string, unknown>; query: URLSearchParams; }): Answer | null {
   if (rest === "/comments" && method === "GET") return { status: 200, body: paged(issue.comments, query) };
   if (rest === "/comments" && method === "POST") return postComment(world, issue, body);
   if (rest === "/labels" && method === "POST") {
@@ -128,12 +183,30 @@ function answerIssue(world: World, issue: FakeIssue, rest: string, { method, bod
     return { status: 200, body: issue.labels.map((name) => ({ name })) };
   }
   if (rest.startsWith("/labels/") && method === "DELETE") return deleteLabel(issue, decodeURIComponent(rest.slice("/labels/".length)));
+  return null;
+}
+
+/**
+ * The answer to an issue's relations and history paths, or `null` for any other `rest`: the sub-issues,
+ * the blockers in both directions, the timeline and the events.
+ *
+ * @param seams the issue, the request and the state the answers are made from
+ * @param seams.world the fake repository's state, for the blockers the issues name
+ * @param seams.issue the issue the path is on
+ * @param seams.rest the path below the issue
+ * @param seams.method the request's method
+ * @param seams.body the request's body, for the blocker a POST adds
+ * @param seams.query the request's query, for the page
+ * @returns the answer, or `null` for a `rest` this function does not answer
+ */
+function relatedAnswer({ world, issue, rest, method, body, query }: { world: World; issue: FakeIssue; rest: string; method: string; body: Record<string, unknown>; query: URLSearchParams; }): Answer | null {
+  const { held, json } = world;
   if (rest === "/sub_issues" && method === "GET") return { status: 200, body: paged([...held.values()].filter((child) => child.parent === issue.number).map(json), query) };
   if (rest === "/dependencies/blocked_by" && method === "GET") return { status: 200, body: paged(issue.blockedBy.map((number) => json(held.get(number)!)), query) };
   if (rest === "/dependencies/blocked_by" && method === "POST") return addBlocker(world, issue, body.issue_id);
   if (rest === "/timeline" && method === "GET") return { status: 200, body: paged(issue.crossReferences.map((pull) => ({ event: "cross-referenced", source: { issue: { ...pull, pull_request: { merged_at: pull.merged_at } } } })), query) };
   if (rest === "/events" && method === "GET") return { status: 200, body: paged(issue.events, query) };
-  return { status: 501, body: { message: `the fake does not answer ${method} /repos/${repoOf(issue)}/issues/${issue.number}${rest}` } };
+  return null;
 }
 
 /** Changes `issue` as a PATCH with `body` does, records in its events that it was closed or reopened, and answers it as `json` writes it. */

@@ -596,10 +596,14 @@ function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets: Record<stri
   /** Each pre-trust of a run's folders (A11-468), with how many herdr calls had been made when it came: the real `~/.claude.json` is never written. */
   const trusted: { dirs: string[]; at: number }[] = [];
   const recordTrust = (dirs: readonly string[]) => { trusted.push({ dirs: [...dirs], at: fakeHerdr.calls.length }); };
-  const deps = { trustDirs: trustDirs ?? recordTrust, settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {},
-    pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(), ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
-    // The publisher plugin, as the fake: what the host file names as its connectors, model and effort (A11-161).
-    ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }), ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...(git ? { git } : {}) };
+  // The publisher plugin, as the fake: what the host file names as its connectors, model and effort (A11-161).
+  const extras = () => ({
+    pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(),
+    ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
+    ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }),
+    ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...(git ? { git } : {}),
+  });
+  const deps = { trustDirs: trustDirs ?? recordTrust, settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, ...extras() };
   const pool = createSettledPool(store, deps);
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
   /** A pool started over the same queue and state directory, as the board's pool is after a restart. */
@@ -2669,11 +2673,14 @@ function filesOfDescribed(page: Partial<Described["files"]> | null | undefined):
   return valid ? { files: page.nodes!.map(({ path }) => path), filesComplete: !page.pageInfo!.hasNextPage } : { files: [], filesComplete: false };
 }
 const at = (ms: number) => new Date(ms).toISOString();
-const feedbackPull = ({ state = "OPEN", head = "h1", reviews = [] as unknown[], comments = [] as unknown[], checks = [] as unknown[], mergeable = "MERGEABLE",
-  mergeStateStatus = "CLEAN", base = "main", files = [] as string[], more = false, body = undefined as string | undefined, reviewDecision = undefined as PullFeedback["reviewDecision"] } = {}) =>
-  ({ ...(body === undefined ? {} : { body }), ...(reviewDecision === undefined ? {} : { reviewDecision }), state, headRefOid: head, mergeable, mergeStateStatus, baseRefName: base, files: { pageInfo: { hasNextPage: more, endCursor: more ? "c1" : null }, nodes: files.map((path) => ({ path })) },
+const FB_DEFAULTS = { state: "OPEN", head: "h1", reviews: [] as unknown[], comments: [] as unknown[], checks: [] as unknown[], mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN", base: "main", files: [] as string[], more: false, body: undefined as string | undefined, reviewDecision: undefined as PullFeedback["reviewDecision"] };
+const feedbackPull = (given: Partial<typeof FB_DEFAULTS> = {}) => {
+  const { state, head, reviews, comments, checks, mergeable, mergeStateStatus, base, files, more, body, reviewDecision } = { ...FB_DEFAULTS, ...given };
+  return { ...(body === undefined ? {} : { body }), ...(reviewDecision === undefined ? {} : { reviewDecision }), state, headRefOid: head, mergeable, mergeStateStatus, baseRefName: base, files: { pageInfo: { hasNextPage: more, endCursor: more ? "c1" : null }, nodes: files.map((path) => ({ path })) },
     reviews: { nodes: reviews },
-    comments: { nodes: comments }, reviewThreads: { nodes: [] }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] } });
+    comments: { nodes: comments }, reviewThreads: { nodes: [] }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: checks } } } }] } };
+};
 /** The gate's check on a head, green: a reviewer starts only where the checks have settled green. */
 const GATE_GREEN = { name: "gate", status: "COMPLETED", conclusion: "SUCCESS" };
 
@@ -2697,6 +2704,15 @@ async function watchRound(pool: ReturnType<typeof createPool>) {
 }
 /** A round's brief without the line that tells the worker how to say a failure is not its change's (A11-300). */
 const briefWithoutAdvice = (feedback: string | undefined): string => (feedback ?? "").split("\n").filter((line) => !line.startsWith("If a check above failed for a reason that is not your change")).join("\n");
+
+/** A re-review of the same partial pull request carries the step too: `step` is what the first review was briefed with. */
+const rereviewedWithStep = async (step: ReviewBrief["step"] | undefined) => {
+  const again = rereviewer();
+  const blocked = await sweptWithPlan(again.port, { 1: feedbackPull({ body: PARTIAL_BODY, reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) }, STEPPED_PLAN);
+  await blocked.pool.reviewNewHeads();
+  assert.equal(again.starts.length, 1);
+  assert.deepEqual([again.starts[0].brief?.rereview?.replies.length, again.starts[0].brief?.step?.step, again.starts[0].brief?.step?.section === step?.section], [1, 3, true], "a re-review is briefed with the step as well");
+};
 
 test("new review feedback on a run Ready to merge starts a feedback round that resumes its worker and names the feedback; its own account's does not", async () => {
   const gh = ghFor({ 1: feedbackPull({
@@ -7986,11 +8002,7 @@ test("A11-175: a pull request whose body says Partial: step 3 of 3 is briefed wi
   assert.deepEqual([step?.step, step?.of], [3, 3]);
   assert.ok(step?.section?.startsWith("### Step 3 of 3: Reviews, checks and the verdict door") && step.section.includes("Move the reviewer's GitHub calls") && !step.section.includes("Step 2") && !step.section.includes("## Paths"), step?.section ?? "");
   assert.ok(starts[0].brief?.doneWhen?.startsWith("## Done-when"), "and the ticket's Done-when is still given, for the prompt to head as the last step's");
-  const again = rereviewer();
-  const blocked = await sweptWithPlan(again.port, { 1: feedbackPull({ body: PARTIAL_BODY, reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) }, STEPPED_PLAN);
-  await blocked.pool.reviewNewHeads();
-  assert.equal(again.starts.length, 1);
-  assert.deepEqual([again.starts[0].brief?.rereview?.replies.length, again.starts[0].brief?.step?.step, again.starts[0].brief?.step?.section === step?.section], [1, 3, true], "a re-review is briefed with the step as well");
+  await rereviewedWithStep(step);
 });
 
 test("A11-175: a step the plan numbers as a table row is quoted with its header, and a step with no section in the plan, no plan file, or no run is briefed with none", async () => {

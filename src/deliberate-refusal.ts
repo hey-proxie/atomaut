@@ -63,35 +63,117 @@ export function deliberateRefusalVerdict({ number, repo, run, author: knownAutho
   number: number | string; repo: string; run: (args: string[]) => string; author?: string | null; reads?: DeliberateRefusalReads;
 }): DeliberateRefusal {
   // A caller that already holds the author (`arm-pr` and the sweep both read it) spares an outside pull request every read below: no org identity, no refusal.
-  if (typeof knownAuthor === "string" && knownAuthor !== "" && !ORG_LOGINS.includes(knownAuthor)) return { kind: "clear" };
+  if (outsideAuthor(knownAuthor)) return { kind: "clear" };
   let pull: any;
   try {
     pull = JSON.parse(pullTextOf(repo, number, run));
   } catch (cause) {
     return { kind: "cannot-ask", why: `could not read #${number} to ask whether it may merge: ${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}` };
   }
-  const author: string | null = typeof pull?.user?.login === "string" ? pull.user.login : null;
-  const headRepo = pull?.head?.repo?.full_name;
-  const sameRepository = typeof headRepo === "string" && headRepo === pull?.base?.repo?.full_name;
-  const needsNoRefusal = pull?.state !== "open" || !sameRepository || author === null || !ORG_LOGINS.includes(author);
-  if (needsNoRefusal) return { kind: "clear" };
-  const headSha = String(pull?.head?.sha ?? ""), headRef = String(pull?.head?.ref ?? "");
+  const author = authorOf(pull);
+  if (needsNoRefusal(pull, author)) return { kind: "clear" };
+  const { sha: headSha, ref: headRef } = headOf(pull);
   if (headSha === "" || headRef === "") return { kind: "cannot-ask", why: `#${number} names no head commit or branch, so whether it may merge is unknown` };
-  const names = Array.isArray(pull.labels) ? pull.labels.map((label: { name?: unknown; }) => label?.name) : null;
-  const prLabels = names !== null && names.every((name: unknown) => typeof name === "string") ? (names as string[]) : null;
   const body = typeof pull.body === "string" ? pull.body : "";
-  const safety = mergeSafetyVerdict({
+  return verdictOf({ number, repo, run, headSha, headRef, prLabels: labelNames(pull), author, body, reads });
+}
+
+/**
+ * The verdict the two reads earn: the merge-safety verdict's refusal first, then the `Closes` comparison's, or `clear` when both pass. PURE.
+ * @param need what the verdicts are asked with
+ * @param need.number the pull request's number
+ * @param need.repo `repo` is `owner/name`
+ * @param need.run the caller's own `gh`
+ * @param need.headSha the head's commit
+ * @param need.headRef the head's branch
+ * @param need.prLabels the pull request's label names, or null
+ * @param need.author the pull request's own author
+ * @param need.body the pull request's body
+ * @param need.reads the branch-tip and `Closes` facts reads
+ * @returns the verdict
+ */
+function verdictOf(need: { number: number | string; repo: string; run: (args: string[]) => string; headSha: string; headRef: string; prLabels: string[] | null; author: string | null; body: string; reads: DeliberateRefusalReads; }): DeliberateRefusal {
+  const { number, repo, run, headSha, headRef, author, body, reads } = need;
+  const safety = safetyVerdictOf(need);
+  if (safety.code !== 0) return { kind: safety.code === 1 ? "refused" : "cannot-ask", why: safety.reasons.join("\n") };
+  const pullFacts: PullFacts = { number: Number(number), repo, headSha, headRef, author };
+  const closes = closesVerdictOf(body, Number(number), repo, (reads.facts ?? ((text, facts) => hostFacts(run, text, facts)))(body, pullFacts));
+  if (closes.exit === 0) return { kind: "clear" };
+  return { kind: closes.exit === 1 ? "refused" : "cannot-ask", why: closes.lines.join("\n") };
+}
+
+/**
+ * The merge-safety verdict for the pull request: its head against the branch's real tip, its labels, the approvals and the tests-first facts. PURE.
+ * @param need what the verdict is asked with
+ * @param need.number the pull request's number
+ * @param need.repo `repo` is `owner/name`
+ * @param need.run the caller's own `gh`
+ * @param need.headSha the head's commit
+ * @param need.headRef the head's branch
+ * @param need.prLabels the pull request's label names, or null
+ * @param need.author the pull request's own author
+ * @param need.body the pull request's body
+ * @param need.reads the branch-tip read, injectable for a test
+ * @returns the verdict's code and reasons
+ */
+function safetyVerdictOf(need: { number: number | string; repo: string; run: (args: string[]) => string; headSha: string; headRef: string; prLabels: string[] | null; author: string | null; body: string; reads: DeliberateRefusalReads; }): { code: number; reasons: string[]; } {
+  const { number, repo, run, headSha, headRef, prLabels, author, body, reads } = need;
+  return mergeSafetyVerdict({
     pr: { number: Number(number), state: "open", headRefOid: headSha },
     branchTip: (reads.branchTip ?? ((branch) => tipOf(repo, run, branch)))(headRef),
     prLabels,
     approvals: approvalFactsOf({ repo, number: Number(number), head: headSha }, run),
     testsFirst: lookupTestsFirstFacts({ number: Number(number), head: headSha, author, body }, { run, repo }),
   });
-  if (safety.code !== 0) return { kind: safety.code === 1 ? "refused" : "cannot-ask", why: safety.reasons.join("\n") };
-  const pullFacts: PullFacts = { number: Number(number), repo, headSha, headRef, author };
-  const closes = closesVerdictOf(body, Number(number), repo, (reads.facts ?? ((text, facts) => hostFacts(run, text, facts)))(body, pullFacts));
-  if (closes.exit === 0) return { kind: "clear" };
-  return { kind: closes.exit === 1 ? "refused" : "cannot-ask", why: closes.lines.join("\n") };
+}
+
+/**
+ * Whether the author the caller already read is no org identity: a string that is not empty and not on `ORG_LOGINS`. Such an author is an outside contributor's, and the org's process never reaches them. PURE.
+ * @param knownAuthor the login the caller already read, if any
+ * @returns whether the author is no org identity
+ */
+function outsideAuthor(knownAuthor: string | null | undefined): boolean {
+  return typeof knownAuthor === "string" && knownAuthor !== "" && !ORG_LOGINS.includes(knownAuthor);
+}
+
+/**
+ * The pull request's own author: its `user.login` when that is a string, null otherwise. PURE.
+ * @param pull the pull request as GitHub wrote it
+ * @returns the login, or null
+ */
+function authorOf(pull: any): string | null {
+  return typeof pull?.user?.login === "string" ? pull.user.login : null;
+}
+
+/**
+ * Whether the pull request needs no refusal from the org's process: it is not open, or its head is in another repository, or its author is no org identity. PURE.
+ * @param pull the pull request as GitHub wrote it
+ * @param author the pull request's own author
+ * @returns whether it needs no refusal
+ */
+function needsNoRefusal(pull: any, author: string | null): boolean {
+  const headRepo = pull?.head?.repo?.full_name;
+  const sameRepository = typeof headRepo === "string" && headRepo === pull?.base?.repo?.full_name;
+  return pull?.state !== "open" || !sameRepository || author === null || !ORG_LOGINS.includes(author);
+}
+
+/**
+ * The head the pull request names: its commit's sha and its branch's ref, each empty when the pull request names none. PURE.
+ * @param pull the pull request as GitHub wrote it
+ * @returns the head's sha and ref
+ */
+function headOf(pull: any): { sha: string; ref: string } {
+  return { sha: String(pull?.head?.sha ?? ""), ref: String(pull?.head?.ref ?? "") };
+}
+
+/**
+ * The pull request's label names: every label's `name` when the labels are a list of them, null otherwise. PURE.
+ * @param pull the pull request as GitHub wrote it
+ * @returns the names, or null
+ */
+function labelNames(pull: any): string[] | null {
+  const names = Array.isArray(pull.labels) ? pull.labels.map((label: { name?: unknown; }) => label?.name) : null;
+  return names !== null && names.every((name: unknown) => typeof name === "string") ? (names as string[]) : null;
 }
 
 /** The facts of the comparison read through `run`, for a pull request of `repo` at `head`: the acceptance file comes from the contents API at that commit, not from a checkout. */

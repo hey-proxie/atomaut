@@ -672,19 +672,38 @@ function violation(sent: unknown): string | null {
 
 /** The first way `value` is not what `schema` says, or `null`: the subset of JSON Schema the two question schemas use, nothing more. */
 function mismatch(value: unknown, schema: Schema, at: string): string | null {
-  if (schema.anyOf !== undefined) return schema.anyOf.some((alternative) => mismatch(value, alternative, at) === null) ? null : `${at}: ${kindOf(value)} is none of ${schema.anyOf.map((a) => a.type).join(", ")}`;
+  if (schema.anyOf !== undefined) return noneOfAlternatives(value, schema.anyOf, at);
   if (schema.type !== undefined && kindOf(value) !== schema.type) return `${at}: ${kindOf(value)} is not ${schema.type}`;
   if ("const" in schema && value !== schema.const) return `${at}: not ${JSON.stringify(schema.const)}`;
-  if (Array.isArray(value)) {
-    if (value.length < (schema.minItems ?? 0)) return `${at}: needs at least ${schema.minItems} items`;
-    return value.map((item, i) => mismatch(item, schema.items ?? {}, `${at}[${i}]`)).find((found) => found !== null) ?? null;
-  }
+  if (Array.isArray(value)) return itemMismatch(value, schema, at);
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
   const missing = (schema.required ?? []).find((name) => record[name] === undefined);
   if (missing !== undefined) return `${at}.${missing}: required`;
   const each = typeof schema.additionalProperties === "object" ? schema.additionalProperties : undefined;
   return Object.entries(record).map(([name, v]) => { const sub = schema.properties?.[name] ?? each; return sub === undefined ? null : mismatch(v, sub, `${at}.${name}`); }).find((found) => found !== null) ?? null;
+}
+
+/**
+ * The way a value matches none of `alternatives`, or `null` when it matches one of them.
+ * @param value the value to check
+ * @param alternatives the schema's alternatives
+ * @param at where in the document the value sits
+ */
+function noneOfAlternatives(value: unknown, alternatives: Schema[], at: string): string | null {
+  if (alternatives.some((alternative) => mismatch(value, alternative, at) === null)) return null;
+  return `${at}: ${kindOf(value)} is none of ${alternatives.map((a) => a.type).join(", ")}`;
+}
+
+/**
+ * The way an array value is not what its schema says: fewer items than it needs, or an item that mismatches.
+ * @param value the array value
+ * @param schema the schema of the array's items
+ * @param at where in the document the value sits
+ */
+function itemMismatch(value: unknown[], schema: Schema, at: string): string | null {
+  if (value.length < (schema.minItems ?? 0)) return `${at}: needs at least ${schema.minItems} items`;
+  return value.map((item, i) => mismatch(item, schema.items ?? {}, `${at}[${i}]`)).find((found) => found !== null) ?? null;
 }
 
 test("the outcome line reads `route <route> via <via> (<why>)`, and what <why> says is the reason for each via: jev, fallback, refused, override", async () => {

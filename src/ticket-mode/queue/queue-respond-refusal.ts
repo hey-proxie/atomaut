@@ -10,9 +10,34 @@ import { SETTLED, type Entry, type PullRequest } from "./queue-entries-and-outco
  */
 export function respondRefusal(key: string, entry: Entry | undefined, found: readonly PullRequest[]): string | null {
   if (entry === undefined) return `${key} is not on the board`;
+  const queued = queuedRoundRefusal(key, entry);
+  if (queued !== null) return queued;
+  if (entry.phase !== "finished") return `${key} is still running: Respond answers a run that has finished`;
+  return finishedRunRefusal(key, entry, found);
+}
+
+/**
+ * Why a queued run's Respond cannot act on it: a talk session is already queued and a round would share its session, or a round is already queued, or the run
+ * has not run yet and so names no pull request to answer. Null when the run is not queued, which is not a refusal here. PURE.
+ * @param key the run's key
+ * @param entry the run's board entry, when it is on the board
+ * @returns the refusal, or `null`
+ */
+function queuedRoundRefusal(key: string, entry: Entry): string | null {
   if (entry.phase === "queued" && entry.talk === true) return `a talk session is already queued for ${key}: a round would share its session`;
   if (entry.phase === "queued") return entry.review !== undefined ? `a round is already queued for ${key}` : `${key} has not run yet, so there is no pull request to answer`;
-  if (entry.phase !== "finished") return `${key} is still running: Respond answers a run that has finished`;
+  return null;
+}
+
+/**
+ * Why a finished run's Respond cannot act on it: the tracker has completed or canceled the ticket, no pull request is open on the board's record or on `found`,
+ * or the outcome concluded or was stopped. When a continuation can be queued (HEY-225), the first two refusals say so instead. Null when it can act. PURE.
+ * @param key the run's key
+ * @param entry the run's board entry, finished
+ * @param found the pull requests found alongside the board's record
+ * @returns the refusal, or `null`
+ */
+function finishedRunRefusal(key: string, entry: Entry, found: readonly PullRequest[]): string | null {
   const queued = queueToContinue(entry);
   if (SETTLED.has(entry.trackerState ?? "")) return queued ?? `${key}'s ticket is ${entry.trackerState === "completed" ? "completed" : "closed"} in the tracker, so there is nothing to respond to`;
   if (openPulls(entry).length === 0 && found.length === 0) return queued ?? `${key} has no pull request open, so there is no feedback to answer`;

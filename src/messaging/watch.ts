@@ -238,18 +238,51 @@ export async function main(deps: {
   }
   const provider = await buildProvider({ config, providers, fetch: fetchImpl, err });
   if (provider === null) return EXIT.failed;
+  const { reader, refuses } = readerAndRefuses({ github, refusesAskingAnnouncements, err });
+  const result = await runWatch(await watchArgs({ refuses, reader, provider, root, config, github, readers, watchReaders, now, home, err }));
+  for (const { key, action } of result.decisions) if (!IDLE_ACTIONS.has(action)) out(`${key}: ${action}`);
+  return exitCodeOf(result);
+}
+
+/**
+ * The reader and the refusal flag: an INJECTED `github` is a test's, and the flag is read from the state only for a real host, as the readers are: a test that injects `github` says
+ * what it means with `refusesAskingAnnouncements`.
+ * @param need whose reader and flag are built
+ * @param need.github the injected reader, if any
+ * @param need.refusesAskingAnnouncements the caller's own flag, if any
+ * @param need.err says a line
+ * @returns the reader and the flag the watch runs with
+ */
+function readerAndRefuses({ github, refusesAskingAnnouncements, err }: { github: any; refusesAskingAnnouncements: boolean | undefined; err: (line: string) => void; }): { reader: any; refuses: boolean; } {
   const reader = github ?? createGhReader();
-  // The flag is read from the state only for a real host, as the readers are: a test that injects `github` says what it means with `refusesAskingAnnouncements`.
   const refuses = refusesAskingAnnouncements ?? (github === undefined && canaryFlagOn(REFUSE_ASKING_ANNOUNCEMENTS_FLAG, err));
-  const result = await runWatch({
+  return { reader, refuses };
+}
+
+/**
+ * The one pass's arguments: the reader, the provider and the repo, the summary and the release repos, the readers and watch readers of a real host, and the ledger.
+ * @param need what the pass is asked with
+ * @param need.refuses whether announcements that ask are refused
+ * @param need.reader the reader the sources read through
+ * @param need.provider the messaging provider
+ * @param need.root the checkout being watched
+ * @param need.config the loaded configuration
+ * @param need.github the injected reader, if any
+ * @param need.readers the injected readers, if any
+ * @param need.watchReaders the injected watch readers, if any
+ * @param need.now the clock
+ * @param need.home the home whose ledger the pass writes
+ * @param need.err says a line
+ * @returns the arguments `runWatch` takes
+ */
+async function watchArgs({ refuses, reader, provider, root, config, github, readers, watchReaders, now, home, err }: { refuses: boolean; reader: any; provider: any; root: string; config: MessagingOn; github: any; readers: any; watchReaders: Readers | undefined; now: () => number; home: string; err: (line: string) => void; }): Promise<Parameters<typeof runWatch>[0]> {
+  return {
     refusesAskingAnnouncements: refuses, failureLogPath: refuses ? stateEntryPath(FAILURE_LEDGER_FILE) : null,
     github: reader, provider, repo: trackerRepo(root), summary: config.summary, releaseRepos: github === undefined ? declaredCodeRepos(root) : [], milestonesPath: config.milestones,
     readers: readers ?? (github === undefined ? hostReaders({ root, home, err, github: reader }) : undefined),
     watchReaders: watchReaders ?? (github === undefined ? createWatchReaders(trackerRepo(root), now, await hostFiles({ root, err: (line) => err(`messaging:watch: ${line}`) })) : undefined),
     ledger: createLedger({ path: defaultLedgerPath(home), now }), now, log: err,
-  });
-  for (const { key, action } of result.decisions) if (!IDLE_ACTIONS.has(action)) out(`${key}: ${action}`);
-  return exitCodeOf(result);
+  };
 }
 
 /** The provider, or null after saying why it could not be built (the line names the file and never holds a secret). */

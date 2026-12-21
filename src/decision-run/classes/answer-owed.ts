@@ -117,10 +117,15 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   }
   // Anything but the two answers that write (`escalate` included, and a name outside `allowed`) is no action.
   if (chosen !== RELABEL) return [];
-  if (typeof session !== "string" || !(RELABEL_SESSIONS as readonly string[]).includes(session) || `answer-owed:${session}` === flag) return [];
+  return relabelActions({ session, flag, item, text });
+}
+
+/** What `ask`'s relabel answer writes: the relabel post and the flag moved to the session's own. A session outside `RELABEL_SESSIONS`, or the flag the answer would move to the session's own, is no action. */
+function relabelActions(ask: { session: unknown; flag: `answer-owed:${string}`; item: ItemRef; text: string }): readonly DecisionAction[] {
+  if (typeof ask.session !== "string" || !(RELABEL_SESSIONS as readonly string[]).includes(ask.session) || `answer-owed:${ask.session}` === ask.flag) return [];
   return [
-    { type: "post", item, kind: "relabel", text },
-    { type: "change", item, change: { removeFlags: [flag], addFlags: [`answer-owed:${session}`] } },
+    { type: "post", item: ask.item, kind: "relabel", text: ask.text },
+    { type: "change", item: ask.item, change: { removeFlags: [ask.flag], addFlags: [`answer-owed:${ask.session}`] } },
   ];
 }
 

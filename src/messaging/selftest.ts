@@ -215,7 +215,7 @@ export async function tickSelftest({ home = homedir(), now = Date.now, current =
   const state = readState(paths.state);
   const at = now();
   if (state.pending !== null) return settlePending({ paths, state, at, queue, queuePath });
-  const files = state.lastPassed !== null && current !== null ? (changedFiles ?? ((a, b) => filesChanged(fileURLToPath(new URL("..", import.meta.url)), a, b)))(state.lastPassed, current) : null;
+  const files = filesChangedBetween(state.lastPassed, current, changedFiles);
   const due = selftestDue({ lastPassed: state.lastPassed, current, changedFiles: files, pending: false, lastAttemptAt: state.lastAttemptAt, now: at });
   if (!due.run || current === null) {
     if (due.settled) writeState(paths.state, { ...state, decidedFor: current });
@@ -228,6 +228,26 @@ export async function tickSelftest({ home = homedir(), now = Date.now, current =
     return { lines: [`messaging selftest: sent for ${current} (${due.reason}); waiting for ${reading.line?.taker} to take ${reading.line?.handoff}`], report: null };
   }
   return finish({ paths, state, current, verdict, at, updateId: reading.updateId, lead: due.reason });
+}
+
+/**
+ * The files changed between the last passing version and the current one, `null` when either is not known or the comparison names none.
+ * @param lastPassed the version the last run passed at, `null` when there was none
+ * @param current the current tool version, `null` when it could not be read
+ * @param changedFiles the caller's seam for the comparison, the repository's own files when it is not given
+ */
+function filesChangedBetween(lastPassed: string | null, current: string | null, changedFiles: ((lastPassed: string, current: string) => string[] | null) | undefined): string[] | null {
+  if (lastPassed === null || current === null) return null;
+  return (changedFiles ?? repoFilesChanged)(lastPassed, current);
+}
+
+/**
+ * The repository's own comparison: the files that changed between two versions, read from this package's tree.
+ * @param lastPassed the older version
+ * @param current the newer version
+ */
+function repoFilesChanged(lastPassed: string, current: string): string[] | null {
+  return filesChanged(fileURLToPath(new URL("..", import.meta.url)), lastPassed, current);
 }
 
 /** Write whole, then rename: a tick killed mid-write leaves the old state, never half of a new one. */

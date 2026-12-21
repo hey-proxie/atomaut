@@ -237,27 +237,57 @@ async function notOursAnswer(ctx: PoolContext, entry: Entry, pull: Readonly<{ ur
   const { url, read } = pull;
   const sameHead = known?.head === read.head && known.step === "not-ours";
   const reads = ctx.fixes?.();
-  const owners: Record<string, string | null> = {};
-  const unowned: Record<string, readonly string[]> = {};
-  for (const check of outside) {
-    const held = await heldCheckOf(ctx, entry.ticket.key, read.body ?? "", check, sameHead ? known : undefined);
-    owners[check.name] = held.owner;
-    if (reads !== undefined && held.owner === null) unowned[check.name] = held.lines ?? [];
-  }
+  const { owners, unowned } = await heldOwnersOf({ ctx, key: entry.ticket.key, body: read.body ?? "", outside, previous: sameHead ? known : undefined, reads });
   // A roll-up that failed reports its jobs' results: with every job behind it elsewhere's, it is red for the same reason and belongs to the same ticket.
   const owner = Object.values(owners).find((name) => name !== null) ?? null;
   for (const name of read.failing.filter((failing) => isRollUpCheck(failing) && !Object.hasOwn(owners, failing))) owners[name] = owner;
+  const answer = notOursHead({ url, read, outside, known, reds, owners, unowned, reads, sameHead });
+  if (JSON.stringify(known) !== JSON.stringify(answer)) log(`${entry.ticket.key}: ${answer.note}`);
+  return answer;
+}
+
+/** What the held checks read: the owner of each outside check, and the error lines of those no ticket owns, when the board files fixes. */
+type HeldOwners = Readonly<{ owners: Record<string, string | null>; unowned: Record<string, readonly string[]>; }>;
+
+/** What the held owners read runs over: the pool, the ticket's key, the pull request's body, the outside checks, the record at this head that answers a check again, and the board's fix tickets. */
+type HeldOwnersPr = Readonly<{ ctx: PoolContext; key: string; body: string; outside: readonly FailingCheck[]; previous: CheckHead | undefined; reads: FixReads | undefined; }>;
+
+/**
+ * The owner of each check outside the run's files, read at this head -- the record at `previous` answers a check again when the head is the same one -- and the error
+ * lines of those no ticket owns, when the board files fixes (A11-428).
+ * @param pr the pool, the ticket's key, the pull request's body, the outside checks, the record at this head, and the board's fix tickets
+ */
+async function heldOwnersOf(pr: HeldOwnersPr): Promise<HeldOwners> {
+  const { ctx, key, body, outside, previous, reads } = pr;
+  const owners: Record<string, string | null> = {};
+  const unowned: Record<string, readonly string[]> = {};
+  for (const check of outside) {
+    const held = await heldCheckOf(ctx, key, body, check, previous);
+    owners[check.name] = held.owner;
+    if (reads !== undefined && held.owner === null) unowned[check.name] = held.lines ?? [];
+  }
+  return { owners, unowned };
+}
+
+/** What the not-ours record runs over: the pull request, the outside checks, the record at this head, the readings of red on main, what the held checks read, and the board's fix tickets. */
+type NotOursHeadPr = Readonly<{ url: string; read: PullFeedback; outside: readonly FailingCheck[]; known: CheckHead | undefined; reds: ForeignRedsRead; owners: Record<string, string | null>; unowned: Record<string, readonly string[]>; reads: FixReads | undefined; sameHead: boolean; }>;
+
+/**
+ * The record for a head whose red checks are all ones the run cannot mend: the owners the held checks read, the fixes the board filed for the checks no ticket owns,
+ * the checks red on the default branch that an earlier record at this head did not forget, and the note the card reads. PURE.
+ * @param pr the pull request, the outside checks, the record at this head, the readings of red on main, what the held checks read, and the board's fix tickets
+ */
+function notOursHead(pr: NotOursHeadPr): CheckHead {
+  const { url, read, outside, known, reds, owners, unowned, reads, sameHead } = pr;
   const applied = known?.applied ?? [];
   const fixes = fixOwnersOf(reads, url, Object.keys(unowned), applied);
   const filed = Object.fromEntries(Object.entries(fixes).flatMap(([name, fix]) => ("ticket" in fix ? [[name, fix.ticket]] : [])));
   const note = heldNote(outside.map(({ name }) => name), owners, fixes);
-  const waiting = [...new Set([...(sameHead ? known.waitingOnMain ?? [] : []), ...Object.keys(owners).filter((name) => reds.onMain.has(name))])].filter((name) => Object.hasOwn(owners, name));
-  const answer: CheckHead = {
+  const waiting = [...new Set([...(sameHead ? known?.waitingOnMain ?? [] : []), ...Object.keys(owners).filter((name) => reds.onMain.has(name))])].filter((name) => Object.hasOwn(owners, name));
+  return {
     head: read.head!, step: "not-ours", note, notOurs: owners, ...(waiting.length === 0 ? {} : { waitingOnMain: waiting }),
     ...(Object.keys(unowned).length === 0 ? {} : { unowned }), ...(Object.keys(filed).length === 0 ? {} : { fixes: filed }), ...(applied.length === 0 ? {} : { applied }),
   };
-  if (JSON.stringify(known) !== JSON.stringify(answer)) log(`${entry.ticket.key}: ${note}`);
-  return answer;
 }
 
 /** The board's fixes for the held checks no ticket owns (A11-428), by check, from one read of its fix tickets, `applied` being the fixes the pull request has taken. None when the board files none, or the pull request's repository is not one of github.com's. PURE. */

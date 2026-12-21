@@ -117,17 +117,28 @@ export function repeatingLinesTick({ run = journalctl, allow = loadAllowlist, mi
     for (const g of groups) {
       log(`${SELF} ${g.atLeast ? ">=" : ""}${g.count} ticks since ${g.since}: ${headline(g).slice(0, 160)}\n`);
     }
-    let open = groups;
-    if (settle !== undefined && groups.length > 0) {
-      const settled = attempt(() => settle(groups));
-      if (settled.ok) open = settled.value;
-      else log(`${SELF} could not look for rows citing these lines (${String((settled.error as any)?.message ?? settled.error).split("\n")[0].slice(0, 160)}) -- every line is offered.\n`);
-    }
+    const open = settledGroups({ settle, groups, log });
     return repeatingLineOrders(open);
   } catch (err) {
     log(`${SELF} could not run (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}) -- no order this tick.\n`);
     return [];
   }
+}
+
+/**
+ * Hands `settle` every group that repeats and keeps the ones that still need a session: a line an open row already cites is answered there, and the caller says so. FAILED OPEN -- a `settle` that throws
+ * offers every group, because a lookup that could not be made is not an answer, and the other failure (no order) is the silence this detector exists to end.
+ * @param settled what is settled
+ * @param settled.settle the caller's seam, when it gave one
+ * @param settled.groups every group that repeats
+ * @param settled.log where the failure is said
+ */
+function settledGroups({ settle, groups, log }: { settle: ((groups: RepeatingGroup[]) => RepeatingGroup[]) | undefined; groups: RepeatingGroup[]; log: (line: string) => void; }): RepeatingGroup[] {
+  if (settle === undefined || groups.length === 0) return groups;
+  const settled = attempt(() => settle(groups));
+  if (settled.ok) return settled.value;
+  log(`${SELF} could not look for rows citing these lines (${String((settled.error as any)?.message ?? settled.error).split("\n")[0].slice(0, 160)}) -- every line is offered.\n`);
+  return groups;
 }
 
 /**

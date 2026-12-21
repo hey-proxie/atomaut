@@ -174,22 +174,37 @@ function nameOf(declared: unknown, directory: string): string | { why: string } 
 /** The manifest data of a package's `agentOrg` field, or the reason it is malformed. `entryExists` says whether a path inside the package is a file. */
 function manifestOf(declared: unknown, entryExists: (entry: string) => boolean): ManifestData | string {
   if (!isObject(declared)) return "agentOrg must be an object";
-  const { concern, contract, description, entry } = declared;
-  if (typeof concern !== "string" || !(CONCERNS as readonly string[]).includes(concern)) return `agentOrg.concern must be one of ${CONCERNS.join(", ")}, not ${JSON.stringify(concern)}`;
-  if (typeof contract !== "string" || !CONTRACT_VERSION.test(contract)) return "agentOrg.contract must be \"<major>.<minor>\", such as \"1.0\"";
-  if (typeof description !== "string" || description === "") return "agentOrg.description must be a sentence saying what the plugin does";
+  const core = coreFieldRefusal(declared);
+  if (typeof core === "string") return core;
+  const { entry } = declared;
   if (typeof entry !== "string" || !isInsidePackage(entry)) return "agentOrg.entry must be the entry module's path inside the package, such as \"index.ts\"";
   if (!entryExists(entry)) return `agentOrg.entry ${JSON.stringify(entry)} is not a file in the package`;
   const { setUp } = declared;
   const setUpRefused = setUp !== undefined && (typeof setUp !== "string" || setUp === "");
   if (setUpRefused) return "agentOrg.setUp must be a sentence saying what is set up, such as \"Linear connected as the tracker\"";
+  const { concern } = declared;
   const settings = settingsOf(concern as Concern, declared.settings);
   if (typeof settings === "string") return settings;
   const tooling = toolingOf(declared.tooling, concern as Concern);
   if (typeof tooling === "string") return tooling;
   const { spoken = false } = declared;
   if (typeof spoken !== "boolean") return "agentOrg.spoken must be true or false";
-  return { concern: concern as Concern, contract, description, ...(setUp === undefined ? {} : { setUp }), ...(spoken ? { spoken } : {}), entry, settings, tooling };
+  return { concern: concern as Concern, contract: declared.contract as string, description: declared.description as string, ...(setUp === undefined ? {} : { setUp }), ...(spoken ? { spoken } : {}), entry, settings, tooling };
+}
+
+/**
+ * Why the manifest's `concern`, `contract` and `description` are malformed, or null when all three are
+ * well formed. The checks are the manifest's first three, in the order they are said.
+ *
+ * @param declared the package's `agentOrg` field, already known to be an object
+ * @returns the first malformed field's reason, or null
+ */
+function coreFieldRefusal(declared: Record<string, unknown>): string | null {
+  const { concern, contract, description } = declared;
+  if (typeof concern !== "string" || !(CONCERNS as readonly string[]).includes(concern)) return `agentOrg.concern must be one of ${CONCERNS.join(", ")}, not ${JSON.stringify(concern)}`;
+  if (typeof contract !== "string" || !CONTRACT_VERSION.test(contract)) return "agentOrg.contract must be \"<major>.<minor>\", such as \"1.0\"";
+  if (typeof description !== "string" || description === "") return "agentOrg.description must be a sentence saying what the plugin does";
+  return null;
 }
 
 /** The tooling a manifest declares, or the reason it is wrong. An absent field is none. A `writer` is a tracker's only. */
@@ -201,12 +216,40 @@ function toolingOf(declared: unknown, concern: Concern): Tooling | string {
   if (!isStrings(connectors) || !connectors.every((pattern) => pattern.startsWith("^mcp__"))) return "agentOrg.tooling.connectors must be a list of patterns anchored at \"^mcp__\"";
   if (!isStrings(skills)) return "agentOrg.tooling.skills must be a list of Claude Code skill names";
   if (connectorServers !== undefined && !isStrings(connectorServers)) return "agentOrg.tooling.connectorServers must be a list of server names";
+  return toolingWithWriter({ mcpServers, connectors, skills, connectorServers, writer, concern });
+}
+
+/**
+ * The tooling with its `writer` settled: the lists as validated, plus the writer when the manifest
+ * declares one -- a tracker's, or the reason it is wrong for this concern.
+ *
+ * @param lists the validated lists and the declared writer
+ * @param lists.mcpServers the validated MCP server names
+ * @param lists.connectors the validated connector patterns
+ * @param lists.skills the validated skill names
+ * @param lists.connectorServers the validated connector server names, or undefined for none
+ * @param lists.writer the declared `writer`, or undefined for none
+ * @param lists.concern the manifest's concern, which decides whether a writer is allowed
+ * @returns the tooling, or the writer's reason
+ */
+function toolingWithWriter({ mcpServers, connectors, skills, connectorServers, writer, concern }: { mcpServers: string[]; connectors: string[]; skills: string[]; connectorServers: string[] | undefined; writer: unknown; concern: Concern; }): Tooling | string {
   if (writer === undefined) return { mcpServers, connectors, skills, ...(connectorServers === undefined ? {} : { connectorServers }) };
-  if (concern !== "tracker") return `agentOrg.tooling.writer is a tracker's: ${concern} plugins file no tickets`;
-  if (!isObject(writer)) return "agentOrg.tooling.writer must be an object";
-  const written = writerOf(writer);
+  const written = trackerWriterOf(writer, concern);
   if (typeof written === "string") return written;
   return { mcpServers, connectors, skills, ...(connectorServers === undefined ? {} : { connectorServers }), writer: written };
+}
+
+/**
+ * The `writer` a tracker's tooling declares, or the reason it is wrong: only a tracker's tooling files tickets.
+ *
+ * @param writer the declared `writer`, as the manifest holds it
+ * @param concern the manifest's concern, which decides whether a writer is allowed
+ * @returns the writer's data, or the reason it is wrong
+ */
+function trackerWriterOf(writer: unknown, concern: Concern): TrackerWriting | string {
+  if (concern !== "tracker") return `agentOrg.tooling.writer is a tracker's: ${concern} plugins file no tickets`;
+  if (!isObject(writer)) return "agentOrg.tooling.writer must be an object";
+  return writerOf(writer);
 }
 
 /** The `writer` a tracker's tooling declares (contract 1.1, `TrackerWriting`), or the reason it is wrong. */
@@ -214,18 +257,36 @@ function writerOf(declared: Record<string, unknown>): TrackerWriting | string {
   const at = "agentOrg.tooling.writer";
   const { label, createTool, attachTools, filingTools, refusedInputs, attachTicketInput, createdKey, priorities, readTools, briefNote } = declared;
   if (!isText(label) || !isText(briefNote) || !isText(attachTicketInput)) return `${at} must name a label, a briefNote and the attachTicketInput`;
+  const tools = writerToolsRefusal({ createTool, attachTools, filingTools });
+  if (tools !== null) return tools;
+  if (!Array.isArray(refusedInputs) || !refusedInputs.every(isRefusedInput)) return `${at}.refusedInputs must be a list of { input, refusal }`;
+  if (!isCreatedKeyShape(createdKey)) return `${at}.createdKey must be { wrapper, fields }`;
+  if (!namesEveryPriority(priorities)) return `${at}.priorities must give a number for each of ${PRIORITIES.join(", ")}`;
+  if (!isStrings(readTools) || readTools.length === 0) return `${at}.readTools must be a list of the tool names the writer reads duplicates with`;
+  return { label, createTool: createTool as string, attachTools: attachTools as string[], filingTools: filingTools as string, refusedInputs: refusedInputs as TrackerWriting["refusedInputs"], attachTicketInput,
+    createdKey: createdKey as TrackerWriting["createdKey"], priorities: priorities as TrackerWriting["priorities"], readTools, briefNote };
+}
+
+/**
+ * Why the writer's granted tools are malformed, or null when they are well formed: the tool names and
+ * their `mcp__` prefixes, the filing pattern's anchors, and the filing pattern matching every tool the
+ * writer is granted.
+ *
+ * @param tools the writer's granted tools as the manifest declared them
+ * @param tools.createTool the tool that files tickets
+ * @param tools.attachTools the tools that attach to tickets
+ * @param tools.filingTools the filing pattern
+ * @returns the first malformed reason, or null
+ */
+function writerToolsRefusal({ createTool, attachTools, filingTools }: { createTool: unknown; attachTools: unknown; filingTools: unknown; }): string | null {
+  const at = "agentOrg.tooling.writer";
   if (!isText(createTool) || !createTool.startsWith("mcp__")) return `${at}.createTool must be a tool name starting \"mcp__\"`;
   if (!isStrings(attachTools) || !attachTools.every((tool) => tool.startsWith("mcp__"))) return `${at}.attachTools must be a list of tool names starting \"mcp__\"`;
   if (!isAnchoredPattern(filingTools)) return `${at}.filingTools must be a regular expression anchored with ^ and $`;
   const filing = new RegExp(filingTools);
   const ungranted = [createTool, ...attachTools].find((tool) => !filing.test(tool));
   if (ungranted !== undefined) return `${at}.filingTools must match every tool the writer is granted, and does not match ${ungranted}`;
-  if (!Array.isArray(refusedInputs) || !refusedInputs.every(isRefusedInput)) return `${at}.refusedInputs must be a list of { input, refusal }`;
-  if (!isCreatedKeyShape(createdKey)) return `${at}.createdKey must be { wrapper, fields }`;
-  if (!namesEveryPriority(priorities)) return `${at}.priorities must give a number for each of ${PRIORITIES.join(", ")}`;
-  if (!isStrings(readTools) || readTools.length === 0) return `${at}.readTools must be a list of the tool names the writer reads duplicates with`;
-  return { label, createTool, attachTools, filingTools, refusedInputs: refusedInputs as TrackerWriting["refusedInputs"], attachTicketInput,
-    createdKey: createdKey as TrackerWriting["createdKey"], priorities: priorities as TrackerWriting["priorities"], readTools, briefNote };
+  return null;
 }
 
 /**

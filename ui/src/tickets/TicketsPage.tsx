@@ -64,10 +64,10 @@ function TicketsContent() {
   const openNewTicket = writing && unreachable === null ? () => setNewTicketOpen(true) : undefined;
   const header = (
     <TicketsHeader
-      count={loaded && page.list.source !== null ? countText(shell.projectTickets.length, page.list.source) : null}
+      count={headerCountOf({ loaded, shell, page })}
       allOpen={page.folding.allOpen} foldable={page.list.sections.length > 0} onFold={page.folding.foldAll} writer={config?.writer !== false}
       {...(openNewTicket === undefined ? {} : { onNewTicket: openNewTicket })}
-      pausedFor={unreachable === null ? null : (connection?.name ?? "")} lastKnown={unreachable !== null && tickets.data !== null}
+      pausedFor={pausedNameOf(unreachable, connection)} lastKnown={unreachable !== null && tickets.data !== null}
     />
   );
   const body = <Body page={page} shell={shell} {...(openNewTicket === undefined ? {} : { onNewTicket: openNewTicket })} />;
@@ -76,14 +76,48 @@ function TicketsContent() {
       {header}
       <ScopeChips />
       {/* Outside the unreachable frame, which swaps its element when the connection drops or returns: a request held in what it wraps would be lost with it. */}
-      {writing && config !== null ? <NewTicket config={config} paused={unreachable === null ? null : (connection?.name ?? "")} open={newTicketOpen} onClose={() => setNewTicketOpen(false)} /> : null}
-      {writing && config !== null && page.improving !== null ? <ImproveDialog improving={page.improving} config={config} onClose={() => page.setImproving(null)} /> : null}
+      {writing && config !== null ? <NewTicket config={config} paused={pausedNameOf(unreachable, connection)} open={newTicketOpen} onClose={() => setNewTicketOpen(false)} /> : null}
+      {improveDialogOf({ writing, config, page })}
       <TicketsUnreachable>
         <FailureBanner refusal={page.actions.refusal} clearRefusal={page.actions.clearRefusal} />
         {body}
       </TicketsUnreachable>
     </>
   );
+}
+
+/**
+ * The connection a paused banner or dialog names: the connection's name while it is unreachable, else null.
+ * @param unreachable the shell's unreachable sentence, or null
+ * @param connection the shell's connection, or null
+ * @returns the name, or null
+ */
+function pausedNameOf(unreachable: ShellValue["unreachable"], connection: ShellValue["connection"]): string | null {
+  return unreachable === null ? null : (connection?.name ?? "");
+}
+
+/**
+ * The header's count: the project's ticket count once the tickets read has landed and the list has a source, else null.
+ * @param seams what the count is worked out from
+ * @param seams.loaded whether the tickets read has landed and the list has a source
+ * @param seams.shell the shell's read values
+ * @param seams.page the page's held state
+ * @returns the count, or null
+ */
+function headerCountOf(seams: { loaded: boolean; shell: ShellValue; page: Page }): string | null {
+  return seams.loaded && seams.page.list.source !== null ? countText(seams.shell.projectTickets.length, seams.page.list.source) : null;
+}
+
+/**
+ * The Improve dialog while it is open and the machine can write tickets, else null.
+ * @param seams what the dialog is opened from
+ * @param seams.writing whether the machine writes tickets
+ * @param seams.config the shell's config, once it has been read
+ * @param seams.page the page's held state
+ * @returns the dialog, or null
+ */
+function improveDialogOf(seams: { writing: boolean; config: ShellValue["config"]; page: Page }) {
+  return seams.writing && seams.config !== null && seams.page.improving !== null ? <ImproveDialog improving={seams.page.improving} config={seams.config} onClose={() => seams.page.setImproving(null)} /> : null;
 }
 
 /** Everything the page holds besides what the shell read: the filters, the folding, the selection, the batch's options and the actions. */

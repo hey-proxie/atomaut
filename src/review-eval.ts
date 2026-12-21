@@ -75,37 +75,15 @@ export const USAGE = "usage: review-eval --set <name> [--require N/M] [--only ag
 
 /** The command. Returns the exit code: 0 pass or no requirement, 1 below the requirement, 2 a refusal. `argv` is what follows the script name. */
 export async function main(argv: readonly string[], deps: EvalDeps, { out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text), workDir, skillSource }: { out?: (text: string) => void; err?: (text: string) => void; workDir?: string; skillSource?: string; } = {}): Promise<number> {
-  const options = new Map<string, string>();
-  for (let at = 0; at < argv.length; at++) {
-    // `--set name` and `--set=name` both, because the row's Acceptance command is written the first way.
-    const arg = argv[at];
-    const found = /^--(set|require|only|jobs|model|effort)(?:=(.*))?$/.exec(arg);
-    const value = found === null ? undefined : found[2] ?? argv[++at];
-    if (found === null || value === undefined) {
-      err(`REFUSED unknown or incomplete argument: ${arg}\n${USAGE}\n`);
-      return 2;
-    }
-    options.set(found[1], value);
-  }
-  const name = options.get("set");
-  const set = name === undefined ? undefined : SETS[name];
-  if (set === undefined) {
-    err(`REFUSED: --set names no set${name === undefined ? "" : ` called ${name}`}\n${USAGE}\n`);
-    return 2;
-  }
-  let require: { need: number; of: number; } | null = null;
-  try {
-    require = options.has("require") ? parseRequire(options.get("require") as string) : null;
-  } catch (error) {
-    err(`REFUSED: ${(error as Error).message}\n`);
-    return 2;
-  }
-  const only = options.get("only")?.split(",").filter(Boolean);
-  const chosen = only === undefined ? set : set.filter((pr) => only.includes(idOf(pr)));
-  if (chosen.length === 0) {
-    err(`REFUSED: --only names no pull request of ${name}\n`);
-    return 2;
-  }
+  const options = parseArgsOf(argv, err);
+  if (options === null) return 2;
+  const set = setOf(options, err);
+  if (set === null) return 2;
+  const asked = requireOf(options, err);
+  if (asked === null) return 2;
+  const chosen = chosenOf(options, set, err);
+  if (chosen === null) return 2;
+  const require = asked.require;
   if (require !== null && require.of !== chosen.length) {
     err(`REFUSED: --require ${require.need}/${require.of} is asked of ${chosen.length} pull request(s); a subset cannot clear a requirement written for the set\n`);
     return 2;
@@ -117,6 +95,71 @@ export async function main(argv: readonly string[], deps: EvalDeps, { out = (tex
   const scored = score(results, require);
   out(report(results, scored, require, model, effort));
   return scored.pass === false ? 1 : 0;
+}
+
+/**
+ * The flags as options, `--set name` and `--set=name` both, because the row's Acceptance command is written the first way. An unknown or incomplete argument is refused.
+ * @param argv what follows the script name
+ * @param err the seam a refusal is said through
+ * @returns the options, or `null` when an argument was refused
+ */
+function parseArgsOf(argv: readonly string[], err: (text: string) => void): Map<string, string> | null {
+  const options = new Map<string, string>();
+  for (let at = 0; at < argv.length; at++) {
+    const arg = argv[at]; const found = /^--(set|require|only|jobs|model|effort)(?:=(.*))?$/.exec(arg);
+    const value = found === null ? undefined : found[2] ?? argv[++at];
+    if (found === null || value === undefined) { err(`REFUSED unknown or incomplete argument: ${arg}\n${USAGE}\n`); return null; }
+    options.set(found[1], value);
+  }
+  return options;
+}
+
+/**
+ * The set `--set` names, or `null` when it names none and the refusal is said.
+ * @param options the flags as parsed
+ * @param err the seam a refusal is said through
+ * @returns the set, or `null` when it was refused
+ */
+function setOf(options: Map<string, string>, err: (text: string) => void): EvalPr[] | null {
+  const name = options.get("set");
+  const set = name === undefined ? undefined : SETS[name];
+  if (set === undefined) {
+    err(`REFUSED: --set names no set${name === undefined ? "" : ` called ${name}`}\n${USAGE}\n`);
+    return null;
+  }
+  return [...set];
+}
+
+/**
+ * The `--require` asked of the run, or `null` when it was refused: its text is parsed, and a malformed one is said and ends the run.
+ * @param options the flags as parsed
+ * @param err the seam a refusal is said through
+ * @returns the ask (its `require` is `null` when none was asked), or `null` when it was refused
+ */
+function requireOf(options: Map<string, string>, err: (text: string) => void): { require: { need: number; of: number; } | null; } | null {
+  try {
+    return { require: options.has("require") ? parseRequire(options.get("require") as string) : null };
+  } catch (error) {
+    err(`REFUSED: ${(error as Error).message}\n`);
+    return null;
+  }
+}
+
+/**
+ * The pull requests `--only` leaves of the set, or `null` when it names none of them and the refusal is said.
+ * @param options the flags as parsed
+ * @param set the set `--set` named
+ * @param err the seam a refusal is said through
+ * @returns the chosen pull requests, or `null` when it was refused
+ */
+function chosenOf(options: Map<string, string>, set: EvalPr[], err: (text: string) => void): EvalPr[] | null {
+  const only = options.get("only")?.split(",").filter(Boolean);
+  const chosen = only === undefined ? set : set.filter((pr) => only.includes(idOf(pr)));
+  if (chosen.length === 0) {
+    err(`REFUSED: --only names no pull request of ${options.get("set")}\n`);
+    return null;
+  }
+  return chosen;
 }
 
 /** The report, one line per pull request and then the agreement. */

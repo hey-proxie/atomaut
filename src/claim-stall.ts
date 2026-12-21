@@ -26,7 +26,7 @@ import { ANSWER_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
 import { idleLimitMs, idleNudgePrompt, stoppedNudgePrompt, declareNudgePrompt, isStoppedHolder, redOwnPrs, redCheckNudgePrompt, unansweredNudgeNote } from "./idle-claimant.ts";
 import { recordFailures, type FailureEvent, type RecordResult } from "./failure-ledger.ts";
 import { herdrAgentName } from "./herdr-agents.ts";
-import { ownsPr } from "./pr-ownership.ts";
+import { ownsPr, type Claim } from "./pr-ownership.ts";
 import { pausedNow } from "./account-limit.ts";
 import { claimRecordOf, type RowComment } from "./claim-record.ts";
 import { CLAIM_STALLED, DONE_FOOTER, INTERRUPTED_TEXT, MINUTE_MS, RESTART_RESEND_WINDOW_MS, STALL_INTERVAL_MS, THRASH_TEXT, prMention, readJsonObject, type ClaimFacts, type Reading, type StallState, withRedChecks } from "./claim-stall/stall-causes-and-claim-readings.ts";
@@ -59,6 +59,12 @@ export function nextStallState(before: StallState, readings: { facts: ClaimFacts
   return JSON.stringify(after) === JSON.stringify(before) ? before : after;
 }
 
+/** What a reading's marks carry into the memory: whether the holder was idle (#2999), the unanswered-nudge count (agent-org#743), and the tick the holder was first found idle. */
+type MemoryMarks = { idle?: boolean; count?: number; idleSince?: number; };
+
+/** What one reading leaves in the memory: when it was nudged, when it was first found idle or gone, and the marks above. */
+type MemoryEntry = { nudgedAt?: number; goneSince?: number; idleSince?: number; idle?: boolean; nudges?: number; };
+
 /**
  * What one reading leaves in the memory, or `null` for nothing. A NUDGE is recorded at `now` (`idle` when it was the idle-claimant's, #2999), a
  * `nudged` one keeps its record, an `idle-watch` the tick the holder was first found idle, a `vacating` one the tick it was first found gone.
@@ -69,18 +75,40 @@ export function nextStallState(before: StallState, readings: { facts: ClaimFacts
  * NOT YET BEEN PERFORMED keeps its `goneSince` for the same reason.
  * @param {Reading} reading @param {number} now @returns {{ nudgedAt?: number, goneSince?: number, idleSince?: number, idle?: boolean } | null}
  */
-function memoryOf(reading: Reading, now: number): { nudgedAt?: number; goneSince?: number; idleSince?: number; idle?: boolean; nudges?: number; } | null {
-  const idle = "idle" in reading && reading.idle ? { idle: true } : {};
-  // (agent-org#743) the count of unanswered nudges in this stall; ABSENT is 1, so the first nudge of a stall writes what it always wrote
-  const nudges = "count" in reading && reading.count !== undefined && reading.count > 1 ? { nudges: reading.count } : {};
-  if (reading.kind === "nudge") return { nudgedAt: now, ...idle, ...nudges };
-  if (reading.kind === "nudged") return { nudgedAt: reading.nudgedAt, ...idle, ...nudges, ...(reading.idleSince === undefined ? {} : { idleSince: reading.idleSince }) };
+function memoryOf(reading: Reading, now: number): MemoryEntry | null {
+  if (reading.kind === "nudge") return { nudgedAt: now, ...idleMarkOf(reading), ...nudgesMarkOf(reading) };
+  if (reading.kind === "nudged") return nudgedMemoryOf(reading.nudgedAt, reading);
   if (reading.kind === "idle-watch") return { idleSince: reading.since };
   if (reading.kind === "vacating") return { goneSince: reading.since };
   if (reading.kind !== "release") return null;
-  if (reading.why === "stalled" && reading.nudgedAt !== null) return { nudgedAt: reading.nudgedAt, ...idle, ...nudges, ...(reading.idleSince === undefined ? {} : { idleSince: reading.idleSince }) };
+  if (reading.why === "stalled" && reading.nudgedAt !== null) return nudgedMemoryOf(reading.nudgedAt, reading);
   if (reading.why === "gone" && reading.since !== undefined) return { goneSince: reading.since };
   return null;
+}
+
+/**
+ * The memory a reading whose holder was nudged leaves: its `nudgedAt`, the idle and count marks, and its `idleSince` when it has one.
+ * @param nudgedAt when the nudge was sent
+ * @param reading the reading's marks
+ */
+function nudgedMemoryOf(nudgedAt: number, reading: MemoryMarks): MemoryEntry {
+  return { nudgedAt, ...idleMarkOf(reading), ...nudgesMarkOf(reading), ...(reading.idleSince === undefined ? {} : { idleSince: reading.idleSince }) };
+}
+
+/**
+ * The idle mark (#2999) a memory keeps when the reading's holder was idle, and nothing otherwise.
+ * @param reading the reading's marks
+ */
+function idleMarkOf(reading: MemoryMarks): { idle: true } | {} {
+  return reading.idle === true ? { idle: true } : {};
+}
+
+/**
+ * The unanswered-nudge count (agent-org#743) a memory keeps: ABSENT is 1, so the first nudge of a stall writes what it always wrote.
+ * @param reading the reading's marks
+ */
+function nudgesMarkOf(reading: MemoryMarks): { nudges: number } | {} {
+  return reading.count !== undefined && reading.count > 1 ? { nudges: reading.count } : {};
 }
 
 /** @param {string} path @param {StallState} state @param {(path: string, data: string) => void} [writer] */
@@ -157,39 +185,86 @@ export function claimStalledOrders(readings: { facts: ClaimFacts; reading: Readi
   return orders;
 }
 
+/** The reading of a release: the `release` member of {@link Reading}, whose `why` says what was released and why. */
+type ReleaseReading = Extract<Reading, { kind: "release"; }>;
+
 /**
  * The release, as an order `wake.ts` PERFORMS. It carries every fact the performer needs and the prompt is only what a
  * log line says: a release is not a question, and no session is asked anything.
  * @param {Pick<ClaimFacts, "row" | "session" | "branch" | "worktree">} facts @param {Extract<Reading, { kind: "release" }>} reading @returns {StallOrder}
  */
-function releaseOrder(facts: Pick<ClaimFacts, "row" | "session" | "branch" | "worktree">, reading: Extract<Reading, { kind: "release"; }>): StallOrder {
-  const release: ReleaseRequest = { row: facts.row, session: facts.session, why: reading.why, branch: facts.branch, worktree: facts.worktree,
+function releaseOrder(facts: Pick<ClaimFacts, "row" | "session" | "branch" | "worktree">, reading: ReleaseReading): StallOrder {
+  const release = releaseRequestOf(facts, reading);
+  return {
+    session: facts.session, cause: "claim-stalled", subject: `row-${facts.row}`, discriminator: `release-${reading.why}`,
+    prompt: `RELEASE the claim on #${facts.row} held by ${facts.session}: ${releaseSaidOf(facts, reading, release)}.`,
+    causeKey: `${facts.session}/${CLAIM_STALLED}/row-${facts.row}/release-${reading.why}`, release,
+  };
+}
+
+/**
+ * The request the release carries: every fact the performer needs -- the row, the session, why, the branch and the
+ * worktree, the idle minutes and the nudge's time -- with the marks the reading adds.
+ * @param facts the row's facts the release is of
+ * @param reading the release reading
+ */
+function releaseRequestOf(facts: Pick<ClaimFacts, "row" | "session" | "branch" | "worktree">, reading: ReleaseReading): ReleaseRequest {
+  return { row: facts.row, session: facts.session, why: reading.why, branch: facts.branch, worktree: facts.worktree,
     idleMinutes: reading.idleMs === null ? null : minutes(reading.idleMs), nudgedAt: reading.nudgedAt,
     ...(reading.interrupt === true ? { interrupt: true } : {}),
     ...(reading.count === undefined ? {} : { nudges: reading.count }),
     ...(reading.edges === undefined ? {} : { edges: reading.edges }),
     ...(reading.waiting === undefined ? {} : { waiting: reading.waiting }),
-    ...(reading.mergedPr === undefined ? {} : { mergedPr: reading.mergedPr, answer: "product-manager",
-      ...(reading.mergedPrRepoKey === undefined ? {} : { mergedPrRepoKey: reading.mergedPrRepoKey }),
-      ...(reading.mergedPrHead === undefined ? {} : { mergedPrHead: reading.mergedPrHead }) }),
-    // HELD, NOT POOLED (#3048): a gone holder's open PR is the work, so the row goes to `product-manager` and `ready` is not restored.
-    ...(reading.openPrs === undefined || reading.openPrs.length === 0 ? {} : { openPrs: reading.openPrs, answer: "product-manager",
-      ...(reading.openPrRepoKeys === undefined ? {} : { openPrRepoKeys: reading.openPrRepoKeys }) }) };
-  const said = reading.why === "stalled" && reading.count !== undefined
-      ? `${reading.count} nudges went unanswered (idle again after each, and no commit, no pull request and no head moved after any); its open pull request is left as it is`
-    : reading.why === "stalled" && reading.idle ? `idle with no wait field and nothing moved for ${release.idleMinutes} minutes, and the nudge was not answered`
-    : reading.why === "stalled" ? `nothing moved for ${release.idleMinutes} minutes and the nudge was not answered`
-    : reading.why === "closed" ? `#${facts.row} is CLOSED${reading.interrupt === true ? ` while ${facts.session} is mid-turn on it, so the instance is interrupted` : ""}`
-    : reading.why === "blocked" ? `blocked by ${(reading.edges ?? []).map((n) => `#${n}`).join(", ")} and the holder holds nothing`
-    : reading.why === "wait" ? `${reading.waiting ?? "a declared wait"}, and the holder holds nothing`
-    : reading.why === "gone" ? `${facts.session} no longer exists in herdr's own listing${release.openPrs === undefined ? ""
-      : `, and ${openPrMentions(release)} is still open (the row is held for product-manager, not returned to the pool)`}`
-    : `${mergedPrMention(release)} merged and the row stayed open`;
-  return {
-    session: facts.session, cause: "claim-stalled", subject: `row-${facts.row}`, discriminator: `release-${reading.why}`,
-    prompt: `RELEASE the claim on #${facts.row} held by ${facts.session}: ${said}.`,
-    causeKey: `${facts.session}/${CLAIM_STALLED}/row-${facts.row}/release-${reading.why}`, release,
-  };
+    ...mergedPrMemoryOf(reading),
+    ...openPrMemoryOf(reading) };
+}
+
+/**
+ * What a release whose reading names a merged pull request adds to the request: the PR, the answer the row is held for,
+ * and its repository and head when the reading named them.
+ * @param reading the release reading
+ */
+function mergedPrMemoryOf(reading: ReleaseReading): { mergedPr: number; answer: string; mergedPrRepoKey?: string; mergedPrHead?: string; } | {} {
+  return reading.mergedPr === undefined ? {} : { mergedPr: reading.mergedPr, answer: "product-manager",
+    ...(reading.mergedPrRepoKey === undefined ? {} : { mergedPrRepoKey: reading.mergedPrRepoKey }),
+    ...(reading.mergedPrHead === undefined ? {} : { mergedPrHead: reading.mergedPrHead }) };
+}
+
+/**
+ * What a release whose reading lists the holder's open pull requests adds (#3048): the PRs, the answer the row is held
+ * for, and their repositories. HELD, NOT POOLED: a gone holder's open PR is the work, so the row goes to `product-manager` and `ready` is not restored.
+ * @param reading the release reading
+ */
+function openPrMemoryOf(reading: ReleaseReading): { openPrs: number[]; answer: string; openPrRepoKeys?: (string | undefined)[]; } | {} {
+  return reading.openPrs === undefined || reading.openPrs.length === 0 ? {} : { openPrs: reading.openPrs, answer: "product-manager",
+    ...(reading.openPrRepoKeys === undefined ? {} : { openPrRepoKeys: reading.openPrRepoKeys }) };
+}
+
+/**
+ * What the release's prompt says about the claim being released, per `why`.
+ * @param facts the row's facts
+ * @param reading the release reading
+ * @param release the request the order carries
+ */
+function releaseSaidOf(facts: Pick<ClaimFacts, "row" | "session">, reading: ReleaseReading, release: ReleaseRequest): string {
+  if (reading.why === "stalled") return stalledReleaseSaid(reading, release);
+  if (reading.why === "closed") return `#${facts.row} is CLOSED${reading.interrupt === true ? ` while ${facts.session} is mid-turn on it, so the instance is interrupted` : ""}`;
+  if (reading.why === "blocked") return `blocked by ${(reading.edges ?? []).map((edge) => `#${edge}`).join(", ")} and the holder holds nothing`;
+  if (reading.why === "wait") return `${reading.waiting ?? "a declared wait"}, and the holder holds nothing`;
+  if (reading.why === "gone") return `${facts.session} no longer exists in herdr's own listing${release.openPrs === undefined ? "" : `, and ${openPrMentions(release)} is still open (the row is held for product-manager, not returned to the pool)`}`;
+  return `${mergedPrMention(release)} merged and the row stayed open`;
+}
+
+/**
+ * The stalled release's said text: the count of unanswered nudges when the reading has one (agent-org#743), the idle
+ * when the holder was idle with no wait field, and the plain nothing-moved otherwise.
+ * @param reading the release reading, whose `why` is "stalled"
+ * @param release the request the order carries
+ */
+function stalledReleaseSaid(reading: ReleaseReading, release: ReleaseRequest): string {
+  return reading.count !== undefined ? `${reading.count} nudges went unanswered (idle again after each, and no commit, no pull request and no head moved after any); its open pull request is left as it is`
+    : reading.idle ? `idle with no wait field and nothing moved for ${release.idleMinutes} minutes, and the nudge was not answered`
+    : `nothing moved for ${release.idleMinutes} minutes and the nudge was not answered`;
 }
 
 /** @param {{ mergedPr?: number, mergedPrRepoKey?: string }} release a release whose `why` is "merged" @returns {string} */
@@ -442,29 +517,64 @@ export type ClosedClaims = { orders: StallOrder[]; stands: Record<string, string
  * @returns {{ order: StallOrder | null, ownClose: { key: string, stand: string } | null }}
  */
 function closedClaimOrder(row: ClosedClaimedRow, { agents, repo, isInstance, log, trackerRepo, said }: { agents: { label: string; status: string; }[] | null; repo: string; isInstance: (session: string) => boolean; log: (line: string) => void; trackerRepo?: string; said?: Record<string, string>; }): { order: StallOrder | null; ownClose: { key: string; stand: string } | null } {
+  const session = sessionLabelOf(row, log);
+  if (session === null) return { order: null, ownClose: null };
+  const record = claimRecordOf(row.comments ?? []);
+  const branch = record?.branch ?? null;
+  const claimant = { row: row.number, branch, session, ...(trackerRepo === undefined ? {} : { trackerRepo }) };
+  const { own, ownClose } = ownCloseOf(row, session, claimant);
+  if (own !== undefined && ownClose !== null && said?.[ownClose.key] !== ownClose.stand) log(`claim-stall: #${row.number} was closed by its own pull request (#${own.number}) -- no merge settle clears an atomaut row's claim labels, so ${session}'s claim is released here.\n`);
+  const order = closedReleaseOrder({ row, session, branch, worktree: record?.worktree ?? null, agents, repo, isInstance, log });
+  return { order, ownClose };
+}
+
+/**
+ * The session a closed row's labels carry, or `null` when they carry not exactly one: the row's claim is released only
+ * when exactly one session holds it, and the reason is said on `log` when they do not.
+ * @param row the closed row
+ * @param log where the not-exactly-one reason is said
+ */
+function sessionLabelOf(row: ClosedClaimedRow, log: (line: string) => void): string | null {
   const names = (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label.name ?? "")));
-  const sessions = names.filter((n) => n.startsWith(SESSION_PREFIX));
+  const sessions = names.filter((name) => name.startsWith(SESSION_PREFIX));
   if (sessions.length !== 1) {
     log(`claim-stall: closed #${row.number} carries ${sessions.length} session labels -- its claim was not released.\n`);
-    return { order: null, ownClose: null };
+    return null;
   }
-  const session = sessions[0].slice(SESSION_PREFIX.length);
-  const record = claimRecordOf(row.comments ?? []);
-  const claimant = { row: row.number, branch: record?.branch ?? null, session, ...(trackerRepo === undefined ? {} : { trackerRepo }) };
+  return sessions[0].slice(SESSION_PREFIX.length);
+}
+
+/**
+ * The own pull request that closed the row, and the stand the claim says: `tracker#row` -> `session#PR` when the
+ * claimant's own PR closed it, and `null` when no pull request of the claimant closed it.
+ * @param row the closed row
+ * @param session the row's session
+ * @param claimant the claim the row's label and comment carry
+ */
+function ownCloseOf(row: ClosedClaimedRow, session: string, claimant: Claim): { own: ClosingPr | undefined; ownClose: { key: string; stand: string } | null } {
   const own = (row.closedByPullRequestsReferences ?? []).find((pr) => ownsPr(claimant, pr) !== null);
-  const ownClose = own === undefined ? null : { key: `${trackerRepo ?? ""}#${row.number}`, stand: `${session}#${own.number}` };
-  const isNewStand = ownClose !== null && said?.[ownClose.key] !== ownClose.stand;
-  if (own !== undefined && isNewStand) {
-    log(`claim-stall: #${row.number} was closed by its own pull request (#${own.number}) -- no merge settle clears an atomaut row's claim labels, so ${session}'s claim is released here.\n`);
-  }
-  const worktree = record?.worktree ?? null;
-  const holder = agents?.find((a) => a.label === session);
-  if (agents === null) log(`claim-stall: closed #${row.number}: herdr's state of ${session} was not read, so no interrupt is ordered.\n`);
-  const order = releaseOrder({ row: row.number, session, branch: record?.branch ?? null,
-    worktree: worktree === null ? null : resolve(repo, worktree) },
+  const ownClose = own === undefined ? null : { key: `${claimant.trackerRepo ?? ""}#${row.number}`, stand: `${session}#${own.number}` };
+  return { own, ownClose };
+}
+
+/** The closed row's release's seams: the row, its session, branch and worktree, herdr's state of the session, the repository, the instance test, and where the not-read reason is said. */
+type ClosedReleaseDeps = {
+  row: ClosedClaimedRow; session: string; branch: string | null; worktree: string | null;
+  agents: { label: string; status: string; }[] | null; repo: string; isInstance: (session: string) => boolean; log: (line: string) => void;
+};
+
+/**
+ * The closed row's release order: the row released as `closed`, with the interrupt (#3535) when the row's per-row
+ * instance is caught mid-turn and herdr's state of it was read.
+ * @param deps the closed row's seams
+ */
+function closedReleaseOrder(deps: ClosedReleaseDeps): StallOrder {
+  const holder = deps.agents?.find((agent) => agent.label === deps.session);
+  if (deps.agents === null) deps.log(`claim-stall: closed #${deps.row.number}: herdr's state of ${deps.session} was not read, so no interrupt is ordered.\n`);
+  return releaseOrder({ row: deps.row.number, session: deps.session, branch: deps.branch,
+    worktree: deps.worktree === null ? null : resolve(deps.repo, deps.worktree) },
   { kind: "release", why: "closed", lastMoveAt: null, idleMs: null, nudgedAt: null,
-    ...(isInstance(session) && holder?.status === "working" ? { interrupt: true } : {}) });
-  return { order, ownClose };
+    ...(deps.isInstance(deps.session) && holder?.status === "working" ? { interrupt: true } : {}) });
 }
 
 // --- THE HOST EVENTS

@@ -255,6 +255,29 @@ type DeliverDeps = {
   reviewerRefresh?: (live: { label: string; status: string; }[]) => string[];
 } & Partial<ReviewerDeps>;
 
+/** One order a tick delivers: the session and cause it names, the prompt typed to the seat, and what a resume, an outage or a fresh start carries with it. */
+type GateOrder = { session: string; causeKey: string; prompt: string; cause?: string; title?: string; replaces?: { branch: string; }[]; resume?: boolean; outageNow?: boolean; startFresh?: boolean; briefRole?: string; trust?: ReviewTrust; };
+
+/** A placed target: the label it takes, the profile a started process runs under, the row it claimed, and the workspace, reviewer or order it carries. */
+type RoutedTarget = { label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; workspace?: string; reviewer?: true; order?: { prompt: string; }; };
+
+/** What a standing seat's context reads before its prompt: the action taken, the note it carries, and whether the order is typed without a clear. */
+type ClearedContext = { action: string; note: string | null; noClear: boolean; };
+
+/** One order as the gate's caps and the tick's continuations leave it: the order to route, its numbered continuation, and whether its absent seat restarts it. */
+type RoutedOrder = { order: GateOrder; continuation: { claim: string; number: number; escalated: boolean; } | null; restart: boolean; };
+
+/** Everything one tick's deliveries share: the buckets each outcome is said in, the seats and the spawned count as the tick moves them, and the seams the delivery is typed through. */
+type DeliveryState = {
+  sent: string[]; refused: string[]; settled: string[]; stuck: string[]; outaged: string[];
+  gone: Map<string, string>; live: { label: string; status: string; }[]; spawned: number;
+  roster: string[]; agents: { label: string; status: string; }[]; spawnRun: (args: string[]) => string; starts: ReturnType<typeof startBudgetOf>;
+  run: (args: string[]) => string; now: () => number;
+} & DeliverDeps;
+
+/** The pieces one order's delivery needs: the order and the gate order it came from, the target, the continuation, the restart, the cleared context, and the tick. */
+type DeliveryTail = { order: GateOrder; gateOrder: GateOrder; target: RoutedTarget; continuation: { claim: string; number: number; escalated: boolean; } | null; restart: boolean; cleared: ClearedContext; state: DeliveryState; };
+
 /**
  * Deliver each order, and say what happened to every one of them.
  *
@@ -292,12 +315,12 @@ type DeliverDeps = {
  *   marked `outageNow`: several of THIS TICK's own reads were refused together, so several causes reaching the cap
  *   in the same run share ONE reason and must not each reach `escalateStuck` as if they were N unrelated stuck rows.
  */
-export function deliver(orders: readonly { session: string; causeKey: string; prompt: string; cause?: string; title?: string; replaces?: { branch: string; }[]; resume?: boolean; outageNow?: boolean; startFresh?: boolean; briefRole?: string; trust?: ReviewTrust; }[], agents: { label: string; status: string; }[], roster: string[],
+export function deliver(orders: readonly GateOrder[], agents: { label: string; status: string; }[], roster: string[],
   { run = defaultRun, record, counts, ineligibleReason, env, registerSpawn, drained, claimable, claimer, memory, hostLoad, claimRefused, oneShot, ceoOneShot,
     launch, reviewerEnv, reviewerToken, registerReviewer, checkout, registry, unavailable, sleep, contextRoot, codexConfig, clock, relane, goneSeats, claimOrders, toolchain,
     reviewerRefresh, now = Date.now, serve, accountPause, endRun, session }: DeliverDeps = {}): { sent: string[]; refused: string[]; stuck: string[]; outaged: string[]; settled: string[]; goneSeats: Map<string, string>; tokenFailures: string[]; } {
-  const sent = [];
-  const refused = [];
+  const sent: string[] = [];
+  const refused: string[] = [];
   const settled: string[] = [];
   // #3568: A SEAT THAT ENDED -- released earlier in this tick, or refused with `agent_not_found` by herdr -- IS NOT IN `live`, so no order is routed to it and
   // herdr is not called about it again. Its pool orders go to a free engineer, and what is addressed to it BY NAME is settled by {@link endedSeatLine}.
@@ -305,7 +328,6 @@ export function deliver(orders: readonly { session: string; causeKey: string; pr
   const stuck: string[] = [];
   const outaged: string[] = [];
   const live = agents.filter((a) => !gone.has(a.label)).map((a) => ({ ...a }));
-  let spawned = 0;
   // agent-org#1348: THE TICK KEEPS EACH LIVE REVIEWER'S TOKEN PAST ITS MARGIN, here at the top of every tick and not only when an order is delivered, so a
   // reviewer that is running through a quiet stretch does not reach its expiry with nothing refreshing it.
   const tokenFailures = reviewerRefresh?.(agents) ?? [];
@@ -315,96 +337,143 @@ export function deliver(orders: readonly { session: string; causeKey: string; pr
   // #1311: THE OUTSIDE VERDICTS ARE POSTED FIRST, from the panes their reviewers wrote, so a verdict is not held behind this tick's other orders. A
   // failure to read them is one line, not a stopped tick: the verdict is posted on a later tick, since the block stays in the pane.
   settled.push(...outsideVerdictLines(registry, run));
+  const state: DeliveryState = { sent, refused, settled, stuck, outaged, gone, live, spawned: 0, roster, agents, spawnRun, starts,
+    run, record, counts, ineligibleReason, env, registerSpawn, drained, claimable, claimer, memory, hostLoad, claimRefused, oneShot, ceoOneShot,
+    launch, reviewerEnv, reviewerToken, registerReviewer, checkout, registry, unavailable, sleep, contextRoot, codexConfig, clock, relane, goneSeats, claimOrders, toolchain,
+    reviewerRefresh, now, serve, accountPause, endRun, session };
   for (const gateOrder of orders) {
-    // A REPEAT ORDER TO A LIVE WORKER'S CLAIM IS NUMBERED BEFORE IT IS ROUTED (#4070), and the cap's order is the one that is routed, so everything below reads `order`.
-    const continuation = continuationOf(gateOrder, live, roster, claimOrders);
-    const order = continuation?.escalated ? escalatedContinuation(gateOrder, continuation) : gateOrder;
-    // A CAUSE THAT KEEPS COMING BACK IS NOT A TIMING PROBLEM. Offering it a seventh time would be the
-    // silent-retry version of the bug this whole change fixes -- work going nowhere while the log looks
-    // busy. Naming it and stopping is the only answer that reaches a person.
-    const already = counts?.get(order.causeKey) ?? 0;
-    // agent-org#1392: A CAPPED CAUSE WHOSE SEAT IS ABSENT IS STARTED AGAIN, NOT CAPPED. The cap counted deliveries to a seat that is gone, and no
-    // run of it can end while the seat is absent. Its RESET is written only when the order is placed (below), so a refused order keeps its count.
-    const restart = already >= MAX_DELIVERIES && isAbsentReviewerSeat(order.session, { registry: registry?.() ?? {}, agents });
-    if (already >= MAX_DELIVERIES && !restart) {
-      recordCapped({ stuck, outaged }, order, already);
-      continue;
-    }
-    // agent-org#904: AN ORDER A RUN SERVED THIS TICK IS NOT PROMPTED TO ITS SEAT. `serve` is the answer `serveOrdersByRun` already holds (a run is asynchronous and this loop is not),
-    // and it is absent, or `null` for an order, unless the project set that order's class to `run` and the run APPLIED its decision. The delivery is recorded like any other, so the
-    // gate does not derive the cause again for the wake window and the cap above counts it; every other order, and every fallback, goes on to the seat below unchanged.
-    // agent-org#1307: WHILE THE ACCOUNT'S PAUSE HOLDS, A RUN IS NOT SERVED EITHER: a `claude -p` decision is a Claude start, and the order is refused below.
-    const servedByRun = accountPause ? null : (serve?.(order) ?? null);
-    if (servedByRun !== null) {
-      record?.(order.causeKey, undefined, undefined, now());
-      sent.push(`${order.session} <- ${order.causeKey} (SERVED BY RUN ${servedByRun.runId} at ${servedByRun.tier})`);
-      continue;
-    }
-    const target = targetFor(order, live, roster, { run: spawnRun, spawned, ineligibleReason, env, registerSpawn, drained, startHold: starts.hold,
-      claimable, claimer, memory, hostLoad, claimRefused, oneShot, ceoOneShot, reviewerEnv, reviewerToken, registerReviewer, checkout, registry, codexConfig, relane, goneSeats: gone, toolchain, accountPause });
-    if ("refusal" in target) {
-      const left = endedSeatLine(order, gone);
-      if (left === null) refused.push(`${order.causeKey}: ${target.refusal}`); else settled.push(left);
-      continue;
-    }
-    // A SESSION OUT OF ALLOWANCE IS NOT DELIVERED TO (#2256), for the reason a `blocked` one is not: a prompt typed into it
-    // is answered by the same limit message, and the ledger would count it as an answer given. Six such counts tripped the
-    // breaker overnight 2026-09-23/24 on eleven causes and put two rows in the chairman's inbox for an outage. A process
-    // this tick started has a fresh allowance question no transcript can answer yet, so it is not asked.
-    const unavailableWhy = whyUnavailable(target, unavailable);
-    if (unavailableWhy !== null) {
-      refused.push(`${order.causeKey}: ${unavailableWhy}`);
-      continue;
-    }
-    // A PROCESS THAT HAS EXISTED FOR TWO SECONDS HAS NOTHING TO CLEAR, and `/clear` is not free: it is a
-    // prompt, a bounded wait and a five-second settle (`CLEAR_SETTLE_MS`) before the order can be typed.
-    // Spending that on a session whose context is its own prefix would be paying the standing path's cost
-    // to reach a floor the spawn already started at -- which is the whole argument for spawning.
-    spawned += engineerStarts(target);
-    // CLEARED BEFORE PROMPTED, except a per-row instance (#2483) and a standing lead whose previous order was recent (#3440). See
-    // `clearContext` for the measurement and for who is cleared: a standing seat's 500th turn costs ~24x its 10th for identical
-    // output, an instance's window is its one row.
-    // A RESUME IS NEVER PRECEDED BY A CLEAR (#2470): its whole point is the context the session still has. Sent to a standing seat it
-    // would wipe exactly what the interrupted turn had built, and the ledger says so with the same `no-clear` mark an instance's carries.
-    const before = contextBefore(order, { run, sleep, contextRoot, clock, target, session });
-    if ("undelivered" in before) {
-      refused.push(`${order.causeKey}: ${before.undelivered}`);
-      noteGoneSeat(live, gone, target.label, before.undelivered);
-      continue;
-    }
-    const { action: context, note } = before;
-    const noClear = context !== CONTEXT_ACTION.CLEARED;
-    // THE ORDER ID IS THE LEDGER LINE'S OWN TIMESTAMP, minted before the prompt and handed to `record` after it (#4068): the id typed into the
-    // header and the id the ledger records for this delivery are one number, so a turn's header joins its line exactly.
-    const at = now();
-    const failure = promptTarget(order, target, { run, sleep, launch, context, claimer, env, orderId: wakeIdOf(target.label, at), session });
-    if (failure !== null) {
-      refused.push(`${order.causeKey}: ${failure}`);
-      noteGoneSeat(live, gone, target.label, failure);
-      continue;
-    }
-    // Woken agents are working NOW, so a second order in this same tick must not go to the same one. A
-    // session this tick STARTED is not in `live` at all, so it is added rather than updated -- without
-    // this, the next refused order in the same tick would find that role absent and start a second
-    // process under a label herdr has just taken.
-    markWorking(live, target.label);
-    // THE TIME THIS ORDER LANDED IS WHAT THE NEXT ONE'S KEEP-OR-CLEAR READS (#3440), so it is written only after the prompt did.
-    if (!target.profile) clock?.recordOrder(target.label);
-    // A POOL ORDER'S RECIPIENT IS RECORDED (#2226): its causeKey names `engineers`, so the ledger alone could
-    // not say who was woken, and the only account of a wrong delivery was the recipient's own prose. A NAMED
-    // order's recipient is already in its key and is not repeated.
-    // A FALLBACK DELIVERY IS RECORDED THE SAME WAY (#2356): the key names the session it was ADDRESSED to.
-    // THE RESTART'S RESET COMES BEFORE ITS DELIVERY LINE (#1392): the next tick counts from the reset, not from the seventh delivery.
-    if (restart) endRun?.(order.causeKey, at);
-    if (record) record(order.causeKey, target.label !== gateOrder.session ? target.label : undefined, { noClear }, at);
-    noteClaimOrders(claimOrders, { gateOrder, target, continuation, at });
-    // WHETHER A CLEAR WAS SENT IS READABLE (#2483): a STARTED line has no history to clear, a standing seat's
-    // line is unchanged, and an instance's says it was left alone -- so the tick log shows no `/clear` to one.
-    sent.push(target.profile
-      ? `${target.label} <- ${order.causeKey} (STARTED ${target.profile.model}/${target.profile.effort})`
-      : `${target.label} <- ${order.causeKey}${noClear ? NO_CLEAR_NOTE : ""}${note === null ? "" : ` [${note}]`}${continuationNote(continuation)}`);
+    const placed = deliverOneOrder(gateOrder, state);
+    if (placed !== null) state.spawned += engineerStarts(placed);
   }
   return { sent, refused, stuck, outaged, settled, goneSeats: gone, tokenFailures };
+}
+
+/**
+ * One order, delivered: it is routed past the cap and the continuations, served by a run if one holds it, placed on a target, cleared, prompted, and recorded and said.
+ * @param gateOrder the order as the gate held it
+ * @param state the tick's buckets, seats and seams
+ * @returns the placed target when the order reached one (what the tick's start allowance counts), or `null` when it did not
+ */
+function deliverOneOrder(gateOrder: GateOrder, state: DeliveryState): RoutedTarget | null {
+  const routed = routedOrderOf(gateOrder, state);
+  if (routed === null) return null;
+  const { order, continuation, restart } = routed;
+  if (serveByRunOrSay(order, state)) return null;
+  const target = placedTargetOrSay(order, state);
+  if (target === null) return null;
+  const cleared = contextForDelivery(order, target, state);
+  if (cleared === null) return target;
+  promptAndRecord({ order, gateOrder, target, continuation, restart, cleared, state });
+  return target;
+}
+
+/**
+ * The order as the gate's caps and the tick's continuations leave it: a numbered repeat order to a live worker's claim is escalated before it is routed (#4070),
+ * and a cause at the cap that is not restarting an absent seat is named and stopped, never offered a seventh time.
+ * @param gateOrder the order as the gate held it
+ * @param state the tick's buckets, seats and seams
+ * @returns the order to route, its continuation and restart, or `null` when the cause is capped and recorded
+ */
+function routedOrderOf(gateOrder: GateOrder, state: DeliveryState): RoutedOrder | null {
+  const continuation = continuationOf(gateOrder, state.live, state.roster, state.claimOrders);
+  const order = continuation?.escalated ? escalatedContinuation(gateOrder, continuation) : gateOrder;
+  const already = state.counts?.get(order.causeKey) ?? 0;
+  const restart = already >= MAX_DELIVERIES && isAbsentReviewerSeat(order.session, { registry: state.registry?.() ?? {}, agents: state.agents });
+  if (already >= MAX_DELIVERIES && !restart) { recordCapped({ stuck: state.stuck, outaged: state.outaged }, order, already); return null; }
+  return { order, continuation, restart };
+}
+
+/**
+ * An order a run served this tick is not prompted to its seat (#904): the delivery is recorded like any other and said, and the order ends here.
+ * @param order the order to route
+ * @param state the tick's buckets, seats and seams
+ * @returns whether the order was served by a run and ends here
+ */
+function serveByRunOrSay(order: GateOrder, state: DeliveryState): boolean {
+  const served = state.accountPause ? null : (state.serve?.(order) ?? null);
+  if (served === null) return false;
+  state.record?.(order.causeKey, undefined, undefined, state.now());
+  state.sent.push(`${order.session} <- ${order.causeKey} (SERVED BY RUN ${served.runId} at ${served.tier})`);
+  return true;
+}
+
+/**
+ * The order placed on a target, or `null` when it is refused: a refusal of a seat that ended is settled as one of this tick's ended-seat lines, and a session
+ * out of allowance (#2256) is refused for the reason a `blocked` one is not.
+ * @param order the order to route
+ * @param state the tick's buckets, seats and seams
+ * @returns the placed target, or `null` when the order is refused and said
+ */
+function placedTargetOrSay(order: GateOrder, state: DeliveryState): RoutedTarget | null {
+  const target = targetFor(order, state.live, state.roster, { run: state.spawnRun, spawned: state.spawned, ineligibleReason: state.ineligibleReason, env: state.env, registerSpawn: state.registerSpawn, drained: state.drained, startHold: state.starts.hold, claimable: state.claimable, claimer: state.claimer, memory: state.memory, hostLoad: state.hostLoad, claimRefused: state.claimRefused, oneShot: state.oneShot, ceoOneShot: state.ceoOneShot, reviewerEnv: state.reviewerEnv, reviewerToken: state.reviewerToken, registerReviewer: state.registerReviewer, checkout: state.checkout, registry: state.registry, codexConfig: state.codexConfig, relane: state.relane, goneSeats: state.gone, toolchain: state.toolchain, accountPause: state.accountPause });
+  if ("refusal" in target) {
+    const left = endedSeatLine(order, state.gone);
+    if (left === null) state.refused.push(`${order.causeKey}: ${target.refusal}`); else state.settled.push(left);
+    return null;
+  }
+  const why = whyUnavailable(target, state.unavailable);
+  if (why === null) return target;
+  state.refused.push(`${order.causeKey}: ${why}`);
+  return null;
+}
+
+/**
+ * What a standing seat's context reads before its prompt, or `null` when the order is undelivered: an absent seat is refused and noted, and a process that has
+ * existed for two seconds has nothing to clear (`CLEAR_SETTLE_MS` is not free). A resume is never preceded by a clear (#2470).
+ * @param order the order to route
+ * @param target the placed target
+ * @param state the tick's buckets, seats and seams
+ * @returns the action taken, its note and whether the order is typed without a clear, or `null` when undelivered
+ */
+function contextForDelivery(order: GateOrder, target: RoutedTarget, state: DeliveryState): ClearedContext | null {
+  const before = contextBefore(order, { run: state.run, sleep: state.sleep, contextRoot: state.contextRoot, clock: state.clock, target, session: state.session });
+  if ("undelivered" in before) {
+    state.refused.push(`${order.causeKey}: ${before.undelivered}`);
+    noteGoneSeat(state.live, state.gone, target.label, before.undelivered);
+    return null;
+  }
+  return { action: before.action, note: before.note, noClear: before.action !== CONTEXT_ACTION.CLEARED };
+}
+
+/**
+ * The order's prompt typed and the delivery recorded and said: the order id is the ledger line's own timestamp (#4068), a woken agent is marked working so a
+ * second order in this tick does not go to the same one, the restart's reset comes before its delivery line (#1392), and a pool order's recipient is recorded (#2226).
+ * @param tail the order, its target, its cleared context, and the tick
+ */
+function promptAndRecord(tail: DeliveryTail): void {
+  const { order, target, cleared, state } = tail;
+  const at = state.now();
+  const failure = promptTarget(order, target, { run: state.run, sleep: state.sleep, launch: state.launch, context: cleared.action, claimer: state.claimer, env: state.env, orderId: wakeIdOf(target.label, at), session: state.session });
+  if (failure === null) return landOrder(tail, at);
+  state.refused.push(`${order.causeKey}: ${failure}`);
+  noteGoneSeat(state.live, state.gone, target.label, failure);
+}
+
+/**
+ * A delivered order's landing: the time it landed is what the next order's keep-or-clear reads (#3440), the claim-orders record is written (#4070), and the
+ * tick line says whether a clear was sent (#2483).
+ * @param tail the order, its target, its cleared context, and the tick
+ * @param at the ledger line's own timestamp, minted before the prompt
+ */
+function landOrder(tail: DeliveryTail, at: number): void {
+  const { order, gateOrder, target, continuation, restart, cleared, state } = tail;
+  markWorking(state.live, target.label);
+  if (!target.profile) state.clock?.recordOrder(target.label);
+  if (restart) state.endRun?.(order.causeKey, at);
+  if (state.record) state.record(order.causeKey, target.label !== gateOrder.session ? target.label : undefined, { noClear: cleared.noClear }, at);
+  noteClaimOrders(state.claimOrders, { gateOrder, target, continuation, at });
+  state.sent.push(sentLineOf(tail));
+}
+
+/**
+ * The tick line of a delivered order: a STARTED line for a process this tick spawned, and a standing seat's line with the clear, note and continuation it carries.
+ * @param tail the order, its target, its cleared context, and the tick
+ * @returns the line
+ */
+function sentLineOf(tail: DeliveryTail): string {
+  return tail.target.profile
+    ? `${tail.target.label} <- ${tail.order.causeKey} (STARTED ${tail.target.profile.model}/${tail.target.profile.effort})`
+    : `${tail.target.label} <- ${tail.order.causeKey}${tail.cleared.noClear ? NO_CLEAR_NOTE : ""}${tail.cleared.note === null ? "" : ` [${tail.cleared.note}]`}${continuationNote(tail.continuation)}`;
 }
 
 /**

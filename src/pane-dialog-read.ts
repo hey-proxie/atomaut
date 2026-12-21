@@ -63,14 +63,9 @@ export const readDialog = (pane: string | null): Dialog | null => readDialogLine
 export function readDialogLines(pane: string | null): DialogLines | null {
   if (pane === null) return null;
   const raw = paneLines(pane).slice(-WINDOW);
-  let end = raw.length - 1;
-  let hinted = false;
-  // THE TAIL IS ALL THAT MAY FOLLOW A LIVE MENU: blank lines, a frame, its key hints. Anything else (a prompt, a spinner, more output) means the menu is behind us.
-  while (end >= 0 && isMenuTail(raw[end])) {
-    if (isHint(raw[end])) hinted = true;
-    end--;
-  }
-  if (end < 0) return null;
+  const tail = menuTail(raw);
+  if (tail === null) return null;
+  const { end, hinted } = tail;
   const lines = raw.map((line) => (line === "" || isFrame(line) ? null : parsed(line)));
   const numbered = numberedRun(lines, end);
   const run = numbered ?? selectorRun(lines, end);
@@ -78,22 +73,67 @@ export function readDialogLines(pane: string | null): DialogLines | null {
   // A numbered list needs a selector on one of its lines OR a key hint under it; a bare selector list needs the hint (`› Ask Codex to do anything` over `? for shortcuts` is an idle prompt).
   const selector = numbered !== null && run.some((at) => lines[at]?.marker === true);
   if (!selector && !hinted) return null;
+  const { paragraph, aboveAt } = questionParagraph(raw, lines, run[0]);
+  if (paragraph.length === 0) return null;
+  const choices = choiceTexts({ raw, lines, run, end });
+  const marked = run.findIndex((index) => lines[index]?.marker === true);
+  return { dialog: { question: squeeze(paragraph.join(" "), QUESTION_CHARS), choices: choices.slice(0, MAX_CHOICES) }, paragraph, above: raw.slice(0, aboveAt + 1).map((line) => line.trim()),
+    selected: marked === -1 ? null : marked };
+}
 
-  const start = run[0];
+/**
+ * THE TAIL IS ALL THAT MAY FOLLOW A LIVE MENU: blank lines, a frame, its key hints. Anything else (a
+ * prompt, a spinner, more output) means the menu is behind us. Walks the tail up from the last line and
+ * says where the menu ends and whether any of the tail was a key hint.
+ *
+ * @param raw the pane's lines, the tail last
+ * @returns the index of the last non-tail line with whether a hint was among the tail, or `null` when the whole window is tail
+ */
+function menuTail(raw: string[]): { end: number; hinted: boolean; } | null {
+  let end = raw.length - 1;
+  let hinted = false;
+  while (end >= 0 && isMenuTail(raw[end])) {
+    if (isHint(raw[end])) hinted = true;
+    end--;
+  }
+  if (end < 0) return null;
+  return { end, hinted };
+}
+
+/**
+ * The question's paragraph above the options: up to `QUESTION_LINES` lines of prose, skipping at most two
+ * blank or frame lines just above the options. Empty when there is no paragraph, which is no dialog.
+ *
+ * @param raw the pane's lines, the tail last
+ * @param lines the parsed lines, blanks and frames as `null`
+ * @param start the index of the first option line
+ * @returns the paragraph's lines, first to last, trimmed, and the index the `above` slice ends at
+ */
+function questionParagraph(raw: string[], lines: (Line | null)[], start: number): { paragraph: string[]; aboveAt: number; } {
   let at = start - 1;
   for (let skipped = 0; skipped < 2 && at >= 0 && (raw[at] === "" || isFrame(raw[at])); skipped++) at--;
   const paragraph: string[] = [];
   while (at >= 0 && paragraph.length < QUESTION_LINES && isParagraphLine(raw[at], lines[at])) paragraph.unshift(raw[at--].trim());
-  if (paragraph.length === 0) return null;
+  return { paragraph, aboveAt: at };
+}
 
-  const choices = run.map((index, position) => {
+/**
+ * Each option's text: its own line, plus the continuation lines below it up to the next option or the
+ * tail, squeezed to `CHOICE_CHARS`.
+ *
+ * @param seams the pane's lines and the run they were read from
+ * @param seams.raw the pane's lines, the tail last
+ * @param seams.lines the parsed lines, blanks and frames as `null`
+ * @param seams.run the option lines' indices, first to last
+ * @param seams.end the index of the last option line
+ * @returns the option texts, in the run's order
+ */
+function choiceTexts({ raw, lines, run, end }: { raw: string[]; lines: (Line | null)[]; run: number[]; end: number; }): string[] {
+  return run.map((index, position) => {
     const next = position + 1 < run.length ? run[position + 1] : end + 1;
     const continued = raw.slice(index + 1, next).filter((line) => line !== "" && !isFrame(line)).map((line) => line.trim());
     return squeeze([(lines[index] as Line).text, ...continued].join(" "), CHOICE_CHARS);
   });
-  const marked = run.findIndex((index) => lines[index]?.marker === true);
-  return { dialog: { question: squeeze(paragraph.join(" "), QUESTION_CHARS), choices: choices.slice(0, MAX_CHOICES) }, paragraph, above: raw.slice(0, at + 1).map((line) => line.trim()),
-    selected: marked === -1 ? null : marked };
 }
 
 /** A `›`-marked line with no number and at least one sibling aligned under its text, ending at `end`. @returns the option lines' indices, or `null` */
@@ -117,15 +157,31 @@ function numberedRun(lines: (Line | null)[], end: number): number[] | null {
   if (last < 0) return null;
   const lastLine = lines[last] as Line;
   for (let at = last + 1; at <= end; at++) if (!continues(lines[at], lastLine)) return null;
+  const found = numbersBelow(lines, last, lastLine.number as number);
+  if (found === null) return null;
+  return found.length >= 2 ? found : null;
+}
+
+/**
+ * The numbers below the last one: from the last one's number down to 1, each must be the number of a line
+ * found by walking down past unnumbered text, with only continuations between that line and the one found
+ * above it. `null` when a number is missing or something else sits between.
+ *
+ * @param lines the parsed lines, blanks and frames as `null`
+ * @param last the index of the last option's line
+ * @param lastNumber the last option's number
+ * @returns the run's indices, last to first, or `null` for a run that is not unbroken
+ */
+function numbersBelow(lines: (Line | null)[], last: number, lastNumber: number): number[] | null {
   const found = [last];
-  for (let want = (lastLine.number as number) - 1, at = last - 1; want >= 1; want--) {
+  for (let want = lastNumber - 1, at = last - 1; want >= 1; want--) {
     while (at >= 0 && isUnnumberedText(lines[at])) at--;
     const line = at >= 0 ? lines[at] : null;
     if (line === null || line === undefined || line.number !== want) return null;
     for (let between = at + 1; between < found[0]; between++) if (!continues(lines[between], line)) return null;
     found.unshift(at--);
   }
-  return found.length >= 2 ? found : null;
+  return found;
 }
 
 function parsed(line: string): Line | null {

@@ -196,7 +196,7 @@ export function createAnswers({ ledger, github, chairman, answerLabel, now, orde
 }
 
 async function resolve(deps: PressDeps, accepted: Readonly<Record<string, any>>): Promise<Answered> {
-  const { ledger, github } = deps;
+  const { ledger } = deps;
   const isButton = accepted.kind === "button";
   const ref = refOf(isButton ? accepted.messageId : accepted.replyToMessageId);
   const lines = ledger.read();
@@ -209,15 +209,27 @@ async function resolve(deps: PressDeps, accepted: Readonly<Record<string, any>>)
   const progress = progressOn(lines, request, ref);
   const parsed = parseRequestKey(request) as RowRef;
   const name = `${parsed.repo}#${parsed.number}`;
+  const gated = await gatedRead(deps, { accepted, request, progress, parsed, name, ref, lines, sent });
+  if ("action" in gated) return gated;
+  return pressAndCarry(deps, { accepted, isButton, started: gated.started, progress, current: gated.current, request, ref, name, parsed, lines, sent });
+}
+
+type GatedRow = Awaited<ReturnType<GithubWriter["readRow"]>>;
+
+async function gatedRead(deps: PressDeps, { accepted, request, progress, parsed, name, ref, lines, sent }: { accepted: Readonly<Record<string, any>>; request: string; progress: { done: Set<string>; option: string | null; }; parsed: RowRef; name: string; ref: string; lines: Record<string, any>[]; sent: Record<string, any>; }): Promise<Answered | { current: GatedRow; started: boolean }> {
   if (progress.done.size === STEPS.length) {
     return reply(accepted, "already-answered", request, `${name} was already answered${progress.option ? ` (${progress.option})` : ""}. Nothing was written.`, ref);
   }
-  const current = await github.readRow(parsed);
+  const current = await deps.github.readRow(parsed);
   // A started answer is finished whether or not the label is still there: the label is what its second step removed.
   const started = progress.done.size > 0;
   if (!started && !current.labels.includes(NEEDS_CHAIRMAN)) return reply(accepted, "no-longer-asking", request, stateText(name, current), ref);
   const { walk } = readWalk(latestBrief(current.comments)?.body ?? "");
   if (walk !== null) return walkPress(deps, { accepted, request, ref, name, lines, sent, walk, row: parsed, done: progress.done });
+  return { current, started };
+}
+
+async function pressAndCarry(deps: PressDeps, { accepted, isButton, started, progress, current, request, ref, name, parsed, lines, sent }: { accepted: Readonly<Record<string, any>>; isButton: boolean; started: boolean; progress: { done: Set<string>; option: string | null; }; current: GatedRow; request: string; ref: string; name: string; parsed: RowRef; lines: Record<string, any>[]; sent: Record<string, any>; }): Promise<Answered> {
   const press = isButton ? parseButtonData(accepted.data) : null;
   if (!started && press?.kind === "action" && SIDE_ACTIONS.has(press.name)) return sideAction(deps, { accepted, request, ref, name, lines, sent }, press.name);
   const option = started ? recordedOption(progress) : isButton ? optionFor(press, current.comments) : null;

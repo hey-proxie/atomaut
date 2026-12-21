@@ -84,11 +84,19 @@ function world(scenario: World = {}) {
   const run = (args: string[]): string => {
     calls.push(args);
     const line = args.join(" ");
+    return listReads(line) ?? prCalls(args, line) ?? apiCalls(args) ?? graphCalls(args) ?? legRedCalls(line) ?? "";
+  };
+
+  function listReads(line: string): string | undefined {
     if (line === outsideArmListArgs(repo, 100).join(" ")) return JSON.stringify([list]);
     if (line === openPullRequestsQueryArgs(repo).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
     if (line === armedQueryArgs({ number: 7, repo }).join(" ")) {
       return JSON.stringify({ merged: view.state === "MERGED", autoMergeRequest: state.armed ? { enabledAt: "t" } : null, mergeQueueEntry: null });
     }
+    return undefined;
+  }
+
+  function prCalls(args: string[], line: string): string | undefined {
     if (args[0] === "pr" && args[1] === "view") {
       if (args.includes("comments")) return JSON.stringify({ comments: [] });
       return JSON.stringify({ labels: view.labels.map((name) => ({ name })), body: view.body, state: view.state, author: { login: view.author } });
@@ -99,6 +107,10 @@ function world(scenario: World = {}) {
     }
     const readyOrComment = args[0] === "pr" && (args[1] === "ready" || args[1] === "comment");
     if (readyOrComment) return recorded(line);
+    return undefined;
+  }
+
+  function apiCalls(args: string[]): string | undefined {
     if (args[0] === "api" && args[2]?.endsWith("/files")) return (scenario.files ?? []).join("\n");
     if (args[0] === "api" && args[1] === `repos/${repo}/pulls/7`) {
       return JSON.stringify({ state: view.state.toLowerCase(), user: { login: view.author }, labels: view.labels.map((name) => ({ name })), body: view.body,
@@ -106,6 +118,10 @@ function world(scenario: World = {}) {
     }
     if (args[0] === "api" && args[1] === `repos/${repo}/git/ref/heads/agent/lane-7`) return JSON.stringify({ object: { sha: scenario.tip ?? "abc123" } });
     if (args[0] === "api" && args[1] === `repos/${repo}/issues/1`) return JSON.stringify({ body: "a row naming no test" });
+    return undefined;
+  }
+
+  function graphCalls(args: string[]): string | undefined {
     // the disarm read-back of a red leg (`readDisarmSeat`): the node id, whether it merged, whether auto-merge is on, and the queue entry.
     if (args.some((x) => x.includes("pullRequest(number:$n){id merged"))) {
       return JSON.stringify({ id: "PR_node_7", merged: view.state === "MERGED", autoMergeRequest: state.armed ? { enabledAt: "t" } : null, mergeQueueEntry: null });
@@ -116,23 +132,29 @@ function world(scenario: World = {}) {
     }
     if (args.some((x) => x.includes("timelineItems"))) return JSON.stringify(scenario.timeline ?? EMPTY_QUEUE);
     if (args[0] === "issue" && args[1] === "view") return JSON.stringify({ labels: [], blockedBy: { nodes: scenario.blockedBy ?? [], totalCount: (scenario.blockedBy ?? []).length } });
-    if (scenario.legRed && line.includes("check-runs?per_page=100")) {
+    return undefined;
+  }
+
+  function legRedCalls(line: string): string | undefined {
+    if (!scenario.legRed) return undefined;
+    if (line.includes("check-runs?per_page=100")) {
       return JSON.stringify({ total_count: 2, check_runs: [
         { name: "gate", conclusion: "success", details_url: `https://github.com/${LAB}/actions/runs/${PR_RUN}/job/1` },
         { name: LEG, conclusion: "failure", details_url: `https://github.com/${LAB}/actions/runs/${PR_RUN}/job/114504845032` }] });
     }
-    if (scenario.legRed && line.includes("headRefOid")) return "e929f712\n";
-    if (scenario.legRed && line.includes("actions/workflows/ci.yml/runs")) {
+    if (line.includes("headRefOid")) return "e929f712\n";
+    if (line.includes("actions/workflows/ci.yml/runs")) {
       const common = { head_sha: "77283f6e", status: "completed", html_url: `https://github.com/${LAB}/actions/runs/${TRUNK_RUN}` };
       return JSON.stringify({ workflow_runs: line.includes("event=push")
         ? [{ ...common, id: TRUNK_RUN, conclusion: "success", created_at: "2026-10-11T15:35:54Z", event: "push" }]
         : [{ ...common, id: 38133429541, conclusion: "success", created_at: "2026-10-11T10:51:00Z", event: "schedule" }] });
     }
-    if (scenario.legRed && line.includes(`actions/runs/${TRUNK_RUN}/jobs`)) return JSON.stringify({ jobs: [{ name: "gate", conclusion: "success" }, { name: LEG, conclusion: "success" }] });
-    if (scenario.legRed && line.startsWith(`run view ${PR_RUN} `)) return RED_FILES.map(failLine).join("\n");
-    if (scenario.legRed && line.startsWith(`run view ${TRUNK_RUN} `)) return "";
-    return "";
-  };
+    if (line.includes(`actions/runs/${TRUNK_RUN}/jobs`)) return JSON.stringify({ jobs: [{ name: "gate", conclusion: "success" }, { name: LEG, conclusion: "success" }] });
+    if (line.startsWith(`run view ${PR_RUN} `)) return RED_FILES.map(failLine).join("\n");
+    if (line.startsWith(`run view ${TRUNK_RUN} `)) return "";
+    return undefined;
+  }
+
   return { run, writes, calls, repo };
 }
 

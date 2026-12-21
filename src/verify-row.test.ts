@@ -124,8 +124,9 @@ test("9. fileVerifyRowsFor: files per closed row, names a row it could not file,
 
 test("10. the main flow calls it: the close path reads fileVerifyRowsFor and a lost verify row cannot exit DONE", () => {
   const source = readFileSync(new URL("./close-rows-for-merged-pr.ts", import.meta.url), "utf8");
-  assert.match(source, /fileVerifyRowsFor\(closedHere,/);
-  assert.match(source, /code === EXIT\.DONE && lost\.length \? EXIT\.COULD_NOT_CLOSE : code/);
+  assert.match(source, /verifyRowsExit\(\{ closed: closedHere,/);
+  assert.match(source, /fileVerifyRowsFor\(tail\.closed,/);
+  assert.match(source, /tail\.code === EXIT\.DONE && lost\.length \? EXIT\.COULD_NOT_CLOSE : tail\.code/);
 });
 
 // --- a11ign/agent-org#719: a live-check item is a verify item; the close says what it filed, or that it filed none and why ---

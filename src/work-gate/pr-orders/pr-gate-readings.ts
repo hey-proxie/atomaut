@@ -9,7 +9,7 @@ import { REPO } from "../../project-identity.ts";
 import { HOME_SETTINGS } from "../../project-config.ts";
 import { decisionSwitchesPath } from "../../decision-provider.ts";
 import { outsideArmPass, type OutsideArmPr, type OutsideArmResult } from "../../auto-arm-sweep.ts";
-import { deliberateRefusalVerdict, outsideRefusalsOn } from "../../deliberate-refusal.ts";
+import { deliberateRefusalVerdict, outsideRefusalsOn, type DeliberateRefusal } from "../../deliberate-refusal.ts";
 import { ORG_LOGINS } from "../../messaging/sources/readers.ts";
 import { VERIFY_STATE } from "../../verify-stamp.ts";
 import type { OrgSideVerdict } from "../../acceptance-commands.ts";
@@ -239,6 +239,16 @@ export function stallReasonOf(pr: any, required: string[] | null = null, nowMs: 
   if (settled === false) return STALL_REASON.RED;
   if (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return STALL_REASON.CONFLICTED;
   if (settled !== true) return hungCheckOf(pr, required, nowMs) ? STALL_REASON.HUNG_CHECK : STALL_REASON.PROGRESSING;
+  return greenStallReason(pr);
+}
+
+/**
+ * The stall reason of a pull request whose blocking checks settled GREEN -- no longer held on purpose, not red, not conflicting, not hung. What
+ * remains is the pull request's own state: a DRAFT its author is still writing, a review the gate waits on, an EJECTED head, or an UNARMED one;
+ * with none of those it is PROGRESSING.
+ * @param pr the pull request whose blocking checks settled green
+ */
+function greenStallReason(pr: any): string {
   if (pr?.isDraft === true) return STALL_REASON.AWAITING_AUTHOR_DRAFT;
   if (BLOCKING_REVIEW_STATES.includes(reviewStateOf(pr).code)) return STALL_REASON.AWAITING_REVIEW;
   if (pr?.ejection) return STALL_REASON.EJECTED;
@@ -479,7 +489,7 @@ export function treeWideGuardVerdict(pr: any, { eligible, checkout, prepare = ()
 }): OrgSideVerdict {
   const refused = eligible(pr);
   if (!refused.eligible) return { kind: "not-run", head: null, lines: [], why: `tree-wide guards not run on the org side: ${refused.reason}` };
-  const head = typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
+  const head = prHeadOf(pr);
   const number = Number(pr?.number);
   if (head === null || !Number.isInteger(number)) return { kind: "not-run", head, lines: [], why: "tree-wide guards not run: the pull request's head or number was not read" };
   const short = head.slice(0, 8);
@@ -504,6 +514,14 @@ export function treeWideGuardVerdict(pr: any, { eligible, checkout, prepare = ()
   } finally {
     release(cwd);
   }
+}
+
+/**
+ * The pull request's head OID when it reads as a non-empty string, `null` otherwise -- the tree-wide guards need a head to check out.
+ * @param pr the pull request whose head OID is read
+ */
+function prHeadOf(pr: any): string | null {
+  return typeof pr?.headRefOid === "string" && pr.headRefOid !== "" ? pr.headRefOid : null;
 }
 
 /**
@@ -670,44 +688,88 @@ export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switche
   const result: { recorded: RefusalsShadow[]; } = { recorded: [] };
   if (!(on ?? outsideRefusalsOn(switchesPath))) return result;
   const file = join(stateDir, REFUSALS_SHADOW_FILE);
-  let seen: Set<string>;
-  try {
-    seen = new Set();
-    for (const line of readFileSync(file, "utf8").split("\n")) {
-      if (line === "") continue;
-      const entry = JSON.parse(line);
-      seen.add(`${entry.repo}#${entry.number}@${entry.head}`);
-    }
-  } catch (cause) {
-    if ((cause as { code?: string; })?.code !== "ENOENT") { log(`OUTSIDE-REFUSALS: COULD NOT READ ${file} (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 120)}), so nothing was recorded this tick.\n`); return result; }
-    seen = new Set();
-  }
+  const seen = readSeenHeads(file, log);
+  if (seen === null) return result;
   let asked = 0;
   for (const pr of openPrs) {
-    const head = String(pr?.headRefOid ?? "");
-    const author = pr?.author?.login;
-    const isExternalPull = head === "" || pr?.isCrossRepository !== false || typeof author !== "string" || !ORG_LOGINS.includes(author);
-    if (isExternalPull) continue;
+    const { head, author } = headAuthorOf(pr);
+    if (isExternalPull(pr, head, author)) continue;
     if (seen.has(`${scope}#${pr.number}@${head}`)) continue;
     const job = refusalsJobVerdict(pr);
     if (job === null) continue;
     if (asked >= MAX_REFUSAL_SHADOWS_PER_TICK) break;
     asked++;
     const verdict = verdictOf({ number: pr.number, repo: scope, run, author });
-    const home: "pass" | "refuse" = verdict.kind === "clear" ? "pass" : "refuse";
-    const reason = verdict.kind === "clear" ? "clear" : `${verdict.kind === "cannot-ask" ? "CANNOT ASK: " : ""}${verdict.why}`;
+    const { home, reason } = verdictWords(verdict);
     const record: RefusalsShadow = { repo: scope, number: Number(pr.number), head, at: now(), home, reason, job, agreement: home === job ? "agree" : "disagree" };
     try {
       mkdirSync(stateDir, { recursive: true });
       appendFileSync(file, `${JSON.stringify(record)}\n`);
     } catch (cause) {
-      log(`OUTSIDE-REFUSALS: COULD NOT RECORD #${pr.number} (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 120)}).\n`);
+      log(`OUTSIDE-REFUSALS: COULD NOT RECORD #${pr.number} (${errorLine(cause)}).\n`);
       continue;
     }
     result.recorded.push(record);
-    log(`OUTSIDE-REFUSALS: #${pr.number}@${head.slice(0, 8)} home=${home} job=${job} ${record.agreement.toUpperCase()}${home === "refuse" ? ` -- ${reason.split("\n")[0].slice(0, 200)}` : ""}\n`);
+    log(`OUTSIDE-REFUSALS: #${pr.number}@${head.slice(0, 8)} home=${home} job=${job} ${record.agreement.toUpperCase()}${refusalDetail(home, reason)}\n`);
   }
   return result;
+}
+
+/**
+ * The heads already in the refusals shadow file `file`, as `repo#number@head` keys, so a head is not asked again. Null when the file could not be read
+ * for a reason other than its absence -- the line is `log`ged and nothing is recorded. `file` is the shadow file's path and `log` where a read failure is said.
+ */
+function readSeenHeads(file: string, log: (line: string) => void): Set<string> | null {
+  const seen = new Set<string>();
+  try {
+    for (const line of readFileSync(file, "utf8").split("\n")) { if (line === "") continue; seen.add(seenKeyOf(line)); }
+    return seen;
+  } catch (cause) {
+    if ((cause as { code?: string; })?.code !== "ENOENT") { log(`OUTSIDE-REFUSALS: COULD NOT READ ${file} (${errorLine(cause)}), so nothing was recorded this tick.\n`); return null; }
+    return seen;
+  }
+}
+
+/** The `repo#number@head` key one line of the refusals shadow file records. `line` is the JSON line. */
+function seenKeyOf(line: string): string {
+  const entry = JSON.parse(line);
+  return `${entry.repo}#${entry.number}@${entry.head}`;
+}
+
+/** The pull request `pr`'s head oid and its author's login, each empty or undefined when the pull request does not say them. `pr` is the open pull request. */
+function headAuthorOf(pr: any): { head: string; author: string | undefined } {
+  return { head: String(pr?.headRefOid ?? ""), author: pr?.author?.login };
+}
+
+/**
+ * Whether the pull request `pr` is one the outside refusals never ask about: one with no head, one from a fork, or one whose `author` is not an org
+ * identity (`ORG_LOGINS`). `head` is its head oid and `author` its author's login.
+ */
+function isExternalPull(pr: any, head: string, author: string | undefined): boolean {
+  return head === "" || pr?.isCrossRepository !== false || typeof author !== "string" || !ORG_LOGINS.includes(author);
+}
+
+/**
+ * The home verdict's words for the shadow record: `home` is "pass" when the verdict is clear and "refuse" otherwise, and `reason` the verdict's why,
+ * marked "CANNOT ASK" when it could not be asked. `verdict` is what the arming doors said.
+ */
+function verdictWords(verdict: DeliberateRefusal): { home: "pass" | "refuse"; reason: string } {
+  const home = verdict.kind === "clear" ? "pass" : "refuse";
+  const reason = verdict.kind === "clear" ? "clear" : `${verdict.kind === "cannot-ask" ? "CANNOT ASK: " : ""}${verdict.why}`;
+  return { home, reason };
+}
+
+/** The first line of `cause`'s message, cut to 120 characters, for a log line. `cause` is whatever a read or a write threw. */
+function errorLine(cause: unknown): string {
+  return String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 120);
+}
+
+/**
+ * The detail a refusal's log line carries: the reason's first line when `home` is "refuse", and nothing otherwise. `home` is the home verdict and
+ * `reason` its why.
+ */
+function refusalDetail(home: "pass" | "refuse", reason: string): string {
+  return home === "refuse" ? ` -- ${reason.split("\n")[0].slice(0, 200)}` : "";
 }
 
 /**
@@ -979,18 +1041,39 @@ const capitalised = (clause: string) => clause.charAt(0).toUpperCase() + clause.
  * "Live" in rungs 2-5 is the same test #2912 made: the session still HOLDS A CLAIM on an open row. `isLiveSession`
  * is not asked, so a live session holding NO claim is answered by `ceo`, which can act.
  */
-export function ownerOfPr(pr: any): { session: string; source: "label" | "closing-row" | "branch-row" | "branch-name" | "stamp" | "dependency-bot" | "owner-gone" | "automation-writer" | "chairman-author" | "ceo"; } {
+export function ownerOfPr(pr: any): PrOwner {
+  return namedOwnerRung(pr) ?? unownedOwnerRung(pr) ?? { session: UNOWNED_PR_SESSION, source: "ceo" };
+}
+
+/**
+ * The rungs of the ladder that name a session ON the pull request, in order: the `label` it carries, then the `rowOwner`, `branchOwner` or
+ * `stampOwner` a live session left on it. Returns `undefined` when no rung names one, so the caller falls through to the rungs that say nobody.
+ * @param pr the pull request whose owner is being named
+ */
+function namedOwnerRung(pr: any): PrOwner | undefined {
   const label = sessionOf(pr);
   if (label && !pr?.labelEnded) return { session: label, source: "label" };
   if (pr?.rowOwner) return { session: pr.rowOwner.session, source: pr.rowOwner.source === "branch" ? "branch-row" : "closing-row" };
   if (pr?.branchOwner) return { session: pr.branchOwner.session, source: "branch-name" };
   if (pr?.stampOwner) return { session: pr.stampOwner.session, source: "stamp" };
+  return undefined;
+}
+
+/**
+ * The rungs of the ladder that say NOBODY owns the pull request, and why: a dependency bot opened it, its closing rows are gone, the writer app
+ * opened it on an `automation/` branch, or the chairman opened it. Returns `undefined` when no rung applies, so the caller falls through to `ceo`.
+ * @param pr the pull request that no rung above could name an owner for
+ */
+function unownedOwnerRung(pr: any): PrOwner | undefined {
   if (isDependencyBotPr(pr)) return { session: UNOWNED_PR_SESSION, source: "dependency-bot" };
   if (pr?.closingRowsClosed || pr?.closingRowsUnheld || pr?.closingRowsNone) return { session: DEAD_OWNER_FALLBACK, source: "owner-gone" };
   if (isAutomationWriterPr(pr)) return { session: UNOWNED_PR_SESSION, source: "automation-writer" };
   if (isChairmanAuthoredPr(pr)) return { session: UNOWNED_PR_SESSION, source: "chairman-author" };
-  return { session: UNOWNED_PR_SESSION, source: "ceo" };
+  return undefined;
 }
+
+/** Who owns a pull request: the session or seat named for it, and the rung of `ownerOfPr`'s ladder that named it. */
+type PrOwner = { session: string; source: "label" | "closing-row" | "branch-row" | "branch-name" | "stamp" | "dependency-bot" | "owner-gone" | "automation-writer" | "chairman-author" | "ceo"; };
 
 /**
  * Whether the chairman opened `pr` (agent-org#950). A chairman's pull request is no session's work, so no claim, label or stamp names one; `ceo` is
@@ -1079,10 +1162,21 @@ export function failingChecksOrder(pr: any, required: string[] | null = null, ba
   const conflicting = conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING;
   const refailed = sameHeadRefail ? earlierFailuresOnHead(pr.statusCheckRollup ?? [], blocking) : [];
   const refails = Math.max(0, ...refailed.map(({ earlier }) => earlier));
+  return failingChecksOrderOf({ session, pr, shortHead, blocking, baseTip, conflicting, refailed, refails });
+}
+
+/** What the `pr-checks-failing` order is built from: the owner, the pull request, its short head, the blocking checks, the base tip, whether it conflicts, the re-failed checks and the re-fail count. */
+type FailingChecksOrderBound = Readonly<{ session: string; pr: any; shortHead: string; blocking: any[]; baseTip: { sha: string; date: string; } | null; conflicting: boolean; refailed: { name: string; earlier: number }[]; refails: number; }>;
+
+/**
+ * The `pr-checks-failing` order for a red pull request that is nobody's answered wait. `session` is the owner the ladder named, `pr` the pull
+ * request, `shortHead` its first head characters, `blocking` the checks that can hold it, `baseTip` the base it last saw, `conflicting` whether it
+ * conflicts, `refailed` the checks that re-failed at the head and `refails` how many times; they feed the prompt and the key.
+ */
+function failingChecksOrderOf({ session, pr, shortHead, blocking, baseTip, conflicting, refailed, refails }: FailingChecksOrderBound) {
   return {
     session,
-    ...(session === DEAD_OWNER_FALLBACK ? {}
-      : { fallback: DEAD_OWNER_FALLBACK, fallbackOnlyIfAbsent: true, fallbackPrompt: deadOwnerPrompt({ pr, head8: shortHead, session, conflicting }) }),
+    ...(session === DEAD_OWNER_FALLBACK ? {} : { fallback: DEAD_OWNER_FALLBACK, fallbackOnlyIfAbsent: true, fallbackPrompt: deadOwnerPrompt({ pr, head8: shortHead, session, conflicting }) }),
     cause: "pr-checks-failing",
     subject: `pr-${subjectRef(pr.repoKey, pr.number)}`,
     discriminator: shortHead,

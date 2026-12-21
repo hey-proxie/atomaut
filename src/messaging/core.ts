@@ -287,18 +287,24 @@ function planReminder(record: KeyRecord | undefined, policy: { remind: boolean; 
 
 async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, { action: "send"; }>): Promise<Decision> {
   const { audience } = plan;
-  const { config, state, maxText, provider, asks, refusesAskingAnnouncements } = ctx;
+  const { config, provider, refusesAskingAnnouncements } = ctx;
   if (audience === undefined || !AUDIENCES.includes(audience)) return refuseUndeclared(ctx, event);
   if (refusesAskingAnnouncements && audience === AUDIENCE.announcement && announcementAsks(event.key, event.text)) return refuseAsking(ctx, event);
-  const policy = config.kinds[event.kind];
-  const asked = audience === AUDIENCE.ask;
+  const policy = config.kinds[event.kind]; const asked = audience === AUDIENCE.ask;
   const refusal = asked ? refusalFor({ key: event.key, rowLess: policy.rowLess }) : null;
   if (refusal !== null) return refuse(ctx, event, refusal);
   const told = provider.capabilities.spoken === true ? spokenEvent(event) : event;
-  if (asked && plan.kind === "cleared") {
-    const ticked = await tickInPlace(ctx, told);
-    if (ticked !== null) return ticked;
-  }
+  if (asked && plan.kind === "cleared") { const ticked = await tickInPlace(ctx, told); if (ticked !== null) return ticked; }
+  return sendMessage({ ctx, event, plan, told, audience });
+}
+
+type SendBound = Readonly<{ ctx: Effects; event: MessagingEvent; plan: Extract<Plan, { action: "send"; }>; told: MessagingEvent; audience: string; }>;
+
+type LedgerExtraBound = Readonly<{ ctx: Effects; event: MessagingEvent; plan: Extract<Plan, { action: "send"; }>; told: MessagingEvent; text: string; asked: boolean; }>;
+
+async function sendMessage({ ctx, event, plan, told, audience }: SendBound): Promise<Decision> {
+  const { state, maxText, config, provider } = ctx;
+  const policy = config.kinds[event.kind];
   const known = state.get(event.key);
   const text = composeText(told, plan, maxText, config.reminders.max);
   // A "cleared" notice replies under the message it clears, EXCEPT in the one-way channel (an announcement with a destination of its own):
@@ -306,21 +312,20 @@ async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, 
   // chairman's chat, as it always was, and threads as it always did.
   const toChannel = audience === AUDIENCE.announcement && (provider.capabilities.destinations ?? 1) >= AUDIENCES.length;
   const repliesUnderOriginal = !toChannel && plan.kind === "cleared" && provider.capabilities.replies && known?.messageRef;
-  const message = {
-    text,
-    silent: policy.silent,
-    audience,
-    replyTo: repliesUnderOriginal ? known.messageRef : undefined,
-    ...buttonsFor(event, plan, provider.capabilities),
-  };
+  const message = { text, silent: policy.silent, audience, replyTo: repliesUnderOriginal ? known.messageRef : undefined, ...buttonsFor(event, plan, provider.capabilities) };
+  const extra = ledgerExtra({ ctx, event, plan, told, text, asked: audience === AUDIENCE.ask });
+  const { status } = await attemptSend(ctx, event.key, message, extra);
+  return { key: event.key, action: status === STATUS.sent ? { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind] : status };
+}
+
+function ledgerExtra({ ctx, event, plan, told, text, asked }: LedgerExtraBound) {
+  const { asks, config } = ctx;
+  const policy = config.kinds[event.kind];
   // The ledger keeps the text AS SENT: what the chairman was shown is the one thing a later reading must not have to rebuild.
   // An ask also keeps its record (`asks.ts`): which ask, which row, and for a clearing the outcome it ended with.
   const askRecord = asked ? askFields(asks.state, { key: event.key, kind: plan.kind, rowLess: policy.rowLess }) : {};
   const outcome = plan.kind === "cleared" ? { outcome: firstLineOf(told.text) } : {};
-  const extra = { kind: plan.kind, stateHash: stateFingerprint(event), reminder: plan.reminder ?? null, text, audience, ...askRecord, ...outcome };
-  const { status } = await attemptSend(ctx, event.key, message, extra);
-  const action = { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind];
-  return { key: event.key, action: status === STATUS.sent ? action : status };
+  return { kind: plan.kind, stateHash: stateFingerprint(event), reminder: plan.reminder ?? null, text, audience: plan.audience, ...askRecord, ...outcome };
 }
 
 /**

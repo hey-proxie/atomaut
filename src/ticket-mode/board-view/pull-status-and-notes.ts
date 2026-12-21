@@ -499,6 +499,15 @@ export function runActions(entry: ViewEntry, publish?: ViewPublish, entries: rea
   if (entry.phase === "queued") return startAnywayOffered(entry, entries) ? ["start-anyway", "remove"] : ["remove"];
   // A talk session offers Talk while it holds its pane: the press finds that pane again rather than opening another (A11-171).
   if (entry.phase !== "finished") return isTalking(entry) ? ["talk", "stop"] : ["stop"];
+  return finishedActions(entry, publish);
+}
+
+/**
+ * The actions a finished run offers: dismiss unless the publish run is posting it, edit when it has one, respond and talk as its status and outcome
+ * allow -- a parked run closes first and a draft awaiting review approves first, and retry stays while the run has something to say (A11-154, A11-171).
+ * `entry` is the finished run and `publish` what the publish run is posting.
+ */
+function finishedActions(entry: ViewEntry, publish: ViewPublish | undefined): RunAction[] {
   const dismiss: RunAction[] = isBeingPublished(entry, publish) ? [] : ["dismiss"];
   const edit: RunAction[] = hasEdit(entry) ? ["apply-edit", "discard-edit"] : [];
   const status = workStatus(entry);
@@ -535,6 +544,20 @@ function hasNothingToSay(kind: string | undefined, status: string): boolean {
  * was answered or approved is awaiting its review, not asking ({@link pullAnswer}). It never answers Publishing: that is {@link shownStatus}'s. Ignores `reviewerRefused`: that is {@link runStatus}'s note.
  */
 export function workStatus(entry: ViewEntry, entries: readonly ViewEntry[] = []): RunStatus {
+  const unfinished = unFinishedStatus(entry, entries);
+  if (unfinished !== null) return unfinished;
+  const tracker = finishedTrackerStatus(entry);
+  if (tracker !== null) return tracker;
+  const parked = parkedStatus(entry);
+  if (parked !== null) return parked;
+  return outcomeStatus(entry);
+}
+
+/**
+ * The status of a run that has not finished, or null once it has: queued is held or blocked, and one parked on an allowance, a login hold, a wait, a
+ * talk, a plan or a review reads as that, never In progress. `entry` is the run and `entries` the board's runs, for a queued ticket's holder.
+ */
+function unFinishedStatus(entry: ViewEntry, entries: readonly ViewEntry[]): RunStatus | null {
   if (entry.phase === "queued") return queuedHeld(entry, entries) ? "blocked" : "queued";
   // A talk session is Talking, never Planning, though it carries its planning run's `plan` (A11-171). One whose agent is blocked on a person still needs them.
   // A run parked on a wait its worker declared, or on background work, is Waiting and never In progress: nothing is at work in it (A11-272). A stalled note carries no `waiting`, so it stays In progress, flagged.
@@ -542,6 +565,14 @@ export function workStatus(entry: ViewEntry, entries: readonly ViewEntry[] = [])
   if (entry.phase !== "finished" && entry.allowance !== undefined) return "waiting";
   if (entry.phase !== "finished" && entry.loginHeld !== undefined) return "waiting";
   if (entry.phase !== "finished") return entry.waiting ? "needs-you" : isTalking(entry) ? "talking" : entry.working?.waiting === true ? "waiting" : entry.plan ? "planning" : entry.review ? "reviewing" : "working";
+  return null;
+}
+
+/**
+ * The status a finished run's tracker or pull requests decide, or null while they decide none: a ticket completed early or by the tracker, canceled or
+ * duplicated, and pull requests that settled the run -- a partial one that merged asks a person or waits for the next pass (A11-168, HEY-140). `entry` is the finished run.
+ */
+function finishedTrackerStatus(entry: ViewEntry): RunStatus | null {
   // The tracker's integration completed a ticket whose work is partial, and the board could not put it back: a person is asked, ahead of the tracker's word (A11-178).
   if (completedEarly(entry)) return "needs-you";
   if (entry.trackerState === "completed") return "completed";
@@ -550,12 +581,28 @@ export function workStatus(entry: ViewEntry, entries: readonly ViewEntry[] = [])
   // A pull request declared partial that merged does not finish the run: the board queued the next step in its place, or, where it could not, a person is asked (A11-168). A merged pass of a repeating step asks nobody while the run is live (HEY-140).
   if (settled === "completed" && entry.partial !== undefined) return awaitsNextPass(entry) ? "waiting" : "needs-you";
   if (settled !== null) return settled;
+  return null;
+}
+
+/**
+ * The status a finished run parked on a person reads as, or null while it is parked on none: a talk session still holding its pane, a ticket the planner
+ * waits on, or a run the board handed back (A11-171, A11-343, A11-154). `entry` is the finished run.
+ */
+function parkedStatus(entry: ViewEntry): RunStatus | null {
   // A parked talk session waiting for the person in its terminal: settled runs are not Talking, whatever pane they still hold (A11-171).
   if (isTalking(entry)) return "talking";
   // The planner marked the run as waiting on another ticket (A11-343): nothing is asked of a person, and a round starts when that ticket's pull request merges.
   if (entry.waitingOnTicket !== undefined) return "waiting";
   // The board stopped answering a run's red checks or feedback on its own and handed it to a person, whatever the run ended on (A11-154): Respond starts again.
   if (entry.handedBack !== undefined) return "needs-you";
+  return null;
+}
+
+/**
+ * The status a finished run's outcome decides: a draft or ready pull request awaits review or reads Published, a reviewed one is Ready to merge only where
+ * it is approved and green at its head, and the rest reads as its outcome says (A11-179). `entry` is the finished run.
+ */
+function outcomeStatus(entry: ViewEntry): RunStatus {
   const kind = entry.outcome?.kind ?? "";
   if (kind === "draft-pr") return "awaiting-review";
   // A ready-pr run is never Ready to merge, but a machine that publishes before review posts it, and once posted it reads Published as a reviewed run does.

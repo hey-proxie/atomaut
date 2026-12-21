@@ -358,11 +358,9 @@ function draftOrder(pr: any, required: string[] | null = null, baseTip: { sha: s
   // never reach the reviewer lane below, which requires green.
   const red = failingChecksOrder(pr, required, baseTip, { sameHeadRefail: flags.sameHeadRefail });
   if (red) return red;
-  // a11ign#5528: a check that a PERSON clears is the chairman's, so no reviewer is ordered for it.
-  if (reviewGateOf(pr, required) === "human") return null;
-  const wait = reviewWait(pr, required);
-  const head = wait === "settled" ? reviewableHead(pr, required) : unchangedRunningHead(pr, wait);
-  if (!head || !wait) return null;
+  const waits = waitAndHeadOf(pr, required);
+  if (waits === null) return null;
+  const { wait, head } = waits;
   const heads = reviewHeadsOf(pr, head, wait);
   const found = verdictAmong(pr, heads.all);
   // A VERDICT THE OPENER DID NOT ATTRIBUTE COUNTS AS SETTLED, and that is the wake side's default rather
@@ -371,23 +369,9 @@ function draftOrder(pr: any, required: string[] | null = null, baseTip: { sha: s
   // the other way is one author-written verdict going unchallenged, which `ceo`'s spot-check of one
   // verdict in five is the control for.
   if (found.verdict !== null) return wait === "settled" ? settledVerdictOrder(pr, found, heads, required, trust) : null;
-  // #2416: A PULL REQUEST WAITING FOR AN EXTERNAL RUN IS NOT ASKED FOR A VERDICT, and this is the gate's half of
-  // the two routes into a review (the author's is a sentence in `org-routing-and-timers.md`). It sits AFTER
-  // the settled-verdict read on purpose: a verdict somebody prompted by hand is still read and acted on, so
-  // the label removes the MACHINERY's order and never the reviewer's ability to answer, and it sits after the
-  // red-checks order because a red build is the author's work whether or not evidence is pending.
-  if (awaitingEvidence(pr)) return null;
-  // #3476: A PULL REQUEST THAT CONFLICTS WITH ITS BASE IS NOT ASKED FOR A FIRST LOOK. Its next move is the rebase, which
-  // `pr-merge-conflict` orders the owner to make and which changes the head, so a verdict now is paid for and then outlived:
-  // #148 was approved 7m42s after #145 made it DIRTY, at a head the rebase replaced. It sits AFTER the settled-verdict read on
-  // purpose, as `awaitingEvidence` does: a verdict already given (rework owed, a convinced draft not yet ready) is still acted on,
-  // and only the REQUEST is withheld. After the rebase the head is new, `reviewHeadsOf` keys a new discriminator, and the review is
-  // asked once, at the head that can merge. `UNREAD` is not `CONFLICTING`: an unknown state is never an accusation.
-  if (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return null;
-  // #1249: A GREEN PULL REQUEST THE REVIEWER ALREADY APPROVED AT ITS HEAD, THAT GITHUB STILL HOLDS FOR REVIEW, IS NOT ASKED FOR A VERDICT AGAIN.
-  // The reviewer has answered; the question is why the approval does not count, and that belongs to `ceo`, not to a second look.
-  // A DRAFT IS NOT READY, so GitHub holding it for review is its normal state: its approval is no question, and it keeps the reviewer's order.
-  if (wait === "settled" && pr.isDraft !== true && approvalNotCountedOf(pr, heads.all)) return approvalNotCountedOrder(pr, heads.key);
+  if (evidenceOrConflictWithheld(pr)) return null;
+  const approvalOrder = approvalNotCountedOrderWhenHeld(pr, wait, heads);
+  if (approvalOrder !== null) return approvalOrder;
 
   // PULL REQUEST n IS `reviewer-<n>`'S (#2401; the odd/even split it replaced is retired). The name is
   // herdr's, and `wake.ts` starts the instance when none is live. The arithmetic lives in
@@ -404,6 +388,40 @@ function draftOrder(pr: any, required: string[] | null = null, baseTip: { sha: s
     // #1311: THE TRUST IS ON THE ORDER, so the spawn that starts its reviewer reads it from the order and never decides it again.
     trust,
   };
+}
+
+/**
+ * The wait state and the head a pull request's review is asked of, or `null` when no review is asked of it: a check that a PERSON clears is the chairman's (a11ign#5528), and a head that is not knowable yet, or a wait that could not be read, asks nothing until the checks settle.
+ * @param pr the pull request
+ * @param required the required checks, or `null`
+ */
+function waitAndHeadOf(pr: any, required: string[] | null): { wait: "settled" | "running"; head: string; } | null {
+  if (reviewGateOf(pr, required) === "human") return null;
+  const wait = reviewWait(pr, required);
+  const head = wait === "settled" ? reviewableHead(pr, required) : unchangedRunningHead(pr, wait);
+  if (!head || !wait) return null;
+  return { wait, head };
+}
+
+/**
+ * A PULL REQUEST WAITING FOR AN EXTERNAL RUN IS NOT ASKED FOR A VERDICT (#2416), and one that CONFLICTS WITH ITS BASE is not asked for a first look (#3476): its next move is the rebase, which `pr-merge-conflict` orders the owner to make and which changes the head, so a verdict now is paid for and then outlived. Both sit AFTER the settled-verdict read on purpose: a verdict already given is still acted on, and only the REQUEST is withheld. `UNREAD` is not `CONFLICTING`: an unknown state is never an accusation.
+ * @param pr the pull request
+ */
+function evidenceOrConflictWithheld(pr: any): boolean {
+  return awaitingEvidence(pr) || conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING;
+}
+
+/**
+ * #1249: A GREEN PULL REQUEST THE REVIEWER ALREADY APPROVED AT ITS HEAD, THAT GITHUB STILL HOLDS FOR REVIEW, IS NOT ASKED FOR A VERDICT AGAIN.
+ * The reviewer has answered; the question is why the approval does not count, and that belongs to `ceo`, not to a second look.
+ * A DRAFT IS NOT READY, so GitHub holding it for review is its normal state: its approval is no question, and it keeps the reviewer's order.
+ * @param pr the pull request
+ * @param wait its review wait state
+ * @param heads its review heads
+ */
+function approvalNotCountedOrderWhenHeld(pr: any, wait: "settled" | "running", heads: ReturnType<typeof reviewHeadsOf>) {
+  if (wait === "settled" && pr.isDraft !== true && approvalNotCountedOf(pr, heads.all)) return approvalNotCountedOrder(pr, heads.key);
+  return null;
 }
 
 /**

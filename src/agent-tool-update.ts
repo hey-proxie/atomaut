@@ -341,8 +341,7 @@ function readDaemonSettings(file: string): Record<string, any> {
  */
 export function updateAgentTools(deps: Deps, options: Options = {}): Result {
   const { check = false, session = null, letFinish = [], waitMs = DEFAULT_WAIT_MS, pollMs = DEFAULT_POLL_MS } = options;
-  const out = (outcome: Outcome, line: string, exitCode: number, smokes: SmokeResult[] = []): Result => ({ outcome, line: `${PREFIX} ${line}`, exitCode, smokes });
-
+  const out = resultOf;
   let before: Versions;
   try {
     before = deps.installed();
@@ -356,14 +355,7 @@ export function updateAgentTools(deps: Deps, options: Options = {}): Result {
   }
   const target = wanted as Versions;
   const toMove = TOOLS.filter((t) => before[t] !== target[t]);
-
-  if (check) {
-    const plan = toMove.length === 0 ? "every tool is at its target" : `would move ${pairs(toMove, before, target)}`;
-    let loop: string;
-    try { loop = deps.pinDaemonReading(); } catch (cause) { loop = `NOT READ (${describe(cause)})`; }
-    return out("check", `${plan} (read only; the daemon's own update loop: ${loop}).`, 0);
-  }
-
+  if (check) return checkOnly(deps, { toMove, before, target });
   // THE DAEMON'S OWN LOOP IS SWITCHED OFF ON EVERY RUN, a move or not: "already at target" with a loop still free to move the daemon is a host that drifts on the next tick.
   let pinned: string;
   try {
@@ -374,32 +366,55 @@ export function updateAgentTools(deps: Deps, options: Options = {}): Result {
   if (toMove.length === 0) {
     return out("at-target", `already at target, nothing moved: ${TOOLS.map((t) => `${t} ${before[t]}`).join(", ")}. Daemon update loop: ${pinned}.`, pinned.startsWith("NOT SWITCHED OFF") ? 1 : 0);
   }
+  return movePhase({ deps, plan: { toMove, before, target }, session, letFinish, waitMs, pollMs, pinned });
+}
 
-  const refusal = awaitIdleSeats(deps, toMove, { session, letFinish, waitMs, pollMs });
-  if (refusal !== null) return out("busy", refusal, 1);
+function checkOnly(deps: Deps, plan: Plan): Result {
+  const planText = plan.toMove.length === 0 ? "every tool is at its target" : `would move ${pairs(plan.toMove, plan.before, plan.target)}`;
+  let loop: string;
+  try { loop = deps.pinDaemonReading(); } catch (cause) { loop = `NOT READ (${describe(cause)})`; }
+  return resultOf("check", `${planText} (read only; the daemon's own update loop: ${loop}).`, 0);
+}
 
-  const { moveError, touched } = moveAndReadBack(deps, { toMove, before, target });
-  const smokes = moveError === null ? smokeEachKind(deps) : [];
+function resultOf(outcome: Outcome, line: string, exitCode: number, smokes: SmokeResult[] = []): Result {
+  return { outcome, line: `${PREFIX} ${line}`, exitCode, smokes };
+}
+
+type MovePhaseBound = Readonly<{ deps: Deps; plan: Plan; session: string | null; letFinish: string[]; waitMs: number; pollMs: number; pinned: string; }>;
+
+function movePhase(bound: MovePhaseBound): Result {
+  const refusal = awaitIdleSeats(bound.deps, bound.plan.toMove, { session: bound.session, letFinish: bound.letFinish, waitMs: bound.waitMs, pollMs: bound.pollMs });
+  if (refusal !== null) return resultOf("busy", refusal, 1);
+  const { moveError, touched } = moveAndReadBack(bound.deps, bound.plan);
+  const smokes = moveError === null ? smokeEachKind(bound.deps) : [];
   const smokeText = smokes.map((s) => `${s.kind} ${s.status === "prompt" ? "ok" : s.status.toUpperCase()}${s.status === "prompt" ? "" : ` (${s.detail}${s.pane ? `: ${s.pane}` : ""})`}`).join(", ");
   const bad = smokes.filter(failed);
   const unproven = smokes.filter((s) => !failed(s) && s.status !== "prompt");
+  if (moveError === null && bad.length === 0) return keptVerdict({ plan: bound.plan, smokes, smokeText, pinned: bound.pinned }, unproven);
+  return revertedVerdict({ deps: bound.deps, plan: bound.plan, smokes, smokeText, moveError, touched, bad });
+}
 
-  if (moveError === null && bad.length === 0) {
-    const moved = pairs(toMove, before, target);
-    if (unproven.length > 0) {
-      return out("unproven", `moved ${moved}; smoke start NOT PROVEN, so the move was KEPT but is unverified: ${smokeText}. Daemon update loop: ${pinned}.`, 1, smokes);
-    }
-    return out("kept", `moved ${moved}; smoke start ok (${smokeText}), kept. Daemon update loop: ${pinned}.`, 0, smokes);
+type KeptBound = Readonly<{ plan: Plan; smokes: SmokeResult[]; smokeText: string; pinned: string; }>;
+
+function keptVerdict(bound: KeptBound, unproven: SmokeResult[]): Result {
+  const moved = pairs(bound.plan.toMove, bound.plan.before, bound.plan.target);
+  if (unproven.length > 0) {
+    return resultOf("unproven", `moved ${moved}; smoke start NOT PROVEN, so the move was KEPT but is unverified: ${bound.smokeText}. Daemon update loop: ${bound.pinned}.`, 1, bound.smokes);
   }
+  return resultOf("kept", `moved ${moved}; smoke start ok (${bound.smokeText}), kept. Daemon update loop: ${bound.pinned}.`, 0, bound.smokes);
+}
 
-  const { refused, still } = revertAndReadBack(deps, touched, before);
-  const ledger = recordIncidents(deps, bad, { toMove, before, target });
-  const why = moveError !== null ? moveError : `smoke start failed: ${smokeText}`;
-  const back = pairs(touched, target, before).split(", ").reverse().join(", ");
+type RevertBound = Readonly<{ deps: Deps; plan: Plan; smokes: SmokeResult[]; smokeText: string; moveError: string | null; touched: Tool[]; bad: SmokeResult[]; }>;
+
+function revertedVerdict(bound: RevertBound): Result {
+  const { refused, still } = revertAndReadBack(bound.deps, bound.touched, bound.plan.before);
+  const ledger = recordIncidents(bound.deps, bound.bad, bound.plan);
+  const why = bound.moveError !== null ? bound.moveError : `smoke start failed: ${bound.smokeText}`;
+  const back = pairs(bound.touched, bound.plan.target, bound.plan.before).split(", ").reverse().join(", ");
   if (refused.length > 0 || still.length > 0) {
-    return out("revert-failed", `${why}. REVERT FAILED, host left half-moved: ${[...refused, ...still].join("; ")}. Wanted back: ${back}.${ledger}`, 1, smokes);
+    return resultOf("revert-failed", `${why}. REVERT FAILED, host left half-moved: ${[...refused, ...still].join("; ")}. Wanted back: ${back}.${ledger}`, 1, bound.smokes);
   }
-  return out(moveError !== null ? "move-failed" : "reverted", `${why}. REVERTED ${back}, read back ok.${ledger}`, 1, smokes);
+  return resultOf(bound.moveError !== null ? "move-failed" : "reverted", `${why}. REVERTED ${back}, read back ok.${ledger}`, 1, bound.smokes);
 }
 
 /**

@@ -45,29 +45,71 @@ export function parseWriterOutcome(text: string, mode: WriterMode = "quick"): Wr
     return "its outcome is not valid JSON";
   }
   if (!isObject(outcome) || typeof outcome.kind !== "string") return "its outcome names no kind";
-  if (mode === "verify" && outcome.kind !== "needs-human") {
-    const verdict = verifyOutcomeOf(outcome);
-    return typeof verdict === "string" ? verdict : { kind: "verified", verdict, created: [] };
-  }
-  if (mode === "migrate" && outcome.kind !== "needs-human") {
-    if (outcome.kind !== "migrated") return `a migration pass ends on "migrated", not ${JSON.stringify(outcome.kind)}`;
-    const entries = migrationOf(outcome);
-    return typeof entries === "string" ? entries : { kind: "migrated", entries, created: [] };
-  }
+  return outcomeOf(outcome, mode);
+}
+
+/**
+ * The outcome's kind, as the mode allows it: a verifier or migration pass ends on its own kind unless the outcome is `needs-human`, and every
+ * run's `created`, `needs-human` and `decided` are checked for the keys and fields they name. PURE.
+ * @param outcome the outcome file's parsed text
+ * @param mode the run's mode
+ */
+function outcomeOf(outcome: Record<string, unknown>, mode: WriterMode): WriterOutcome | string {
+  if (mode === "verify" && outcome.kind !== "needs-human") return verifiedOutcomeOf(outcome);
+  if (mode === "migrate" && outcome.kind !== "needs-human") return migratedOutcomeOf(outcome);
   const keys = keysIn(outcome.created);
   if (typeof keys === "string") return keys;
-  if (outcome.kind === "created") {
-    return keys.length === 0 ? "its created outcome names no ticket: a run that made none ends needs-human, with its reason" : { kind: "created", created: keys };
-  }
-  if (outcome.kind === "needs-human" && typeof outcome.reason === "string" && outcome.reason.trim() !== "") {
-    return { kind: "needs-human", reason: outcome.reason.slice(0, REASON_CHARS), created: keys };
-  }
-  if (outcome.kind === "needs-human") return "its needs-human outcome gives no reason";
-  if (outcome.kind === "decided") {
-    return typeof outcome.ticket === "string" && TICKET_KEY.test(outcome.ticket) ? { kind: "decided", ticket: outcome.ticket, created: keys }
-      : "its decided outcome names no ticket key, such as A11-12";
-  }
+  if (outcome.kind === "created") return createdOutcomeOf(keys);
+  if (outcome.kind === "needs-human") return needsHumanOutcomeOf(outcome, keys);
+  if (outcome.kind === "decided") return decidedOutcomeOf(outcome, keys);
   return `it wrote the outcome ${JSON.stringify(outcome.kind)}, which a new-ticket run cannot end on`;
+}
+
+/**
+ * A verifier run's verified outcome: the verdict, or the reason the verdict is not one. PURE.
+ * @param outcome the outcome file's parsed text
+ */
+function verifiedOutcomeOf(outcome: Record<string, unknown>): WriterOutcome | string {
+  const verdict = verifyOutcomeOf(outcome);
+  return typeof verdict === "string" ? verdict : { kind: "verified", verdict, created: [] };
+}
+
+/**
+ * A migration pass's migrated outcome: the entries, or the reason the pass did not end on `migrated`, or its entries are not readable. PURE.
+ * @param outcome the outcome file's parsed text
+ */
+function migratedOutcomeOf(outcome: Record<string, unknown>): WriterOutcome | string {
+  if (outcome.kind !== "migrated") return `a migration pass ends on "migrated", not ${JSON.stringify(outcome.kind)}`;
+  const entries = migrationOf(outcome);
+  return typeof entries === "string" ? entries : { kind: "migrated", entries, created: [] };
+}
+
+/**
+ * A run that made tickets' created outcome: the keys, or the reason a run that made none ends needs-human with its reason instead. PURE.
+ * @param keys the ticket keys the outcome names
+ */
+function createdOutcomeOf(keys: string[]): WriterOutcome | string {
+  return keys.length === 0 ? "its created outcome names no ticket: a run that made none ends needs-human, with its reason" : { kind: "created", created: keys };
+}
+
+/**
+ * A run's needs-human outcome: its reason, cut to the longest the outcome may give, or the reason it gives none. PURE.
+ * @param outcome the outcome file's parsed text
+ * @param keys the ticket keys the outcome names
+ */
+function needsHumanOutcomeOf(outcome: Record<string, unknown>, keys: string[]): WriterOutcome | string {
+  if (typeof outcome.reason !== "string" || outcome.reason.trim() === "") return "its needs-human outcome gives no reason";
+  return { kind: "needs-human", reason: outcome.reason.slice(0, REASON_CHARS), created: keys };
+}
+
+/**
+ * A Grill run's decided outcome: the ticket key it answered, or the reason it names no ticket key. PURE.
+ * @param outcome the outcome file's parsed text
+ * @param keys the ticket keys the outcome names
+ */
+function decidedOutcomeOf(outcome: Record<string, unknown>, keys: string[]): WriterOutcome | string {
+  return typeof outcome.ticket === "string" && TICKET_KEY.test(outcome.ticket) ? { kind: "decided", ticket: outcome.ticket, created: keys }
+    : "its decided outcome names no ticket key, such as A11-12";
 }
 
 /** The keys an outcome names, each a ticket key, or the reason it is not one. PURE. */

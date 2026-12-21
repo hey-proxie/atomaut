@@ -395,19 +395,38 @@ export function parseArgs(argv: string[]): Args {
     else if (name === "cause") causes.push(argv[++argIndex] ?? "");
     else flags.set(name, argv[++argIndex]);
   }
-  const to = flags.has("to") ? Date.parse(flags.get("to") ?? "") : Date.now();
-  const from = flags.has("from") ? Date.parse(flags.get("from") ?? "") : to - WEEK_DAYS * MS_PER_DAY;
-  if (Number.isNaN(to) || Number.isNaN(from)) throw new Error("--from and --to take an ISO time, e.g. 2026-10-01T08:40:00Z");
-  if (flags.has("score") && !flags.get("score")) throw new Error("--score takes a predictions file");
-  if (flags.has("labels") && !flags.get("labels")) throw new Error("--labels takes a labels file");
-  if (causes.some((cause) => cause === "")) throw new Error("--cause takes a cause class name");
-  if (flags.has("labels") && !flags.has("score")) throw new Error("--labels reads the labels a score is read against: it needs --score");
-  if (causes.length > 0 && flags.has("score")) throw new Error("--cause restricts the draw: it has no meaning with --score");
+  const { from, to } = timesOf(flags);
+  validFlags(flags, causes);
   return {
     seed: flags.get("seed") ?? "", size: flags.has("size") ? Number(flags.get("size")) : DEFAULT_SIZE, from, to,
     store: flags.get("store") ?? defaultStore(), json: flags.has("json"),
     score: flags.get("score") ?? null, labels: flags.get("labels") ?? null, causes, prompt: flags.has("prompt"),
   };
+}
+
+/**
+ * The window's ends: --from and --to as ISO times, or the week ending at `to` when they are not named. A time that is not an ISO time is thrown.
+ * @param flags the parsed command line
+ * @returns the window's ends
+ */
+function timesOf(flags: Map<string, string>): { from: number; to: number; } {
+  const to = flags.has("to") ? Date.parse(flags.get("to") ?? "") : Date.now();
+  const from = flags.has("from") ? Date.parse(flags.get("from") ?? "") : to - WEEK_DAYS * MS_PER_DAY;
+  if (Number.isNaN(to) || Number.isNaN(from)) throw new Error("--from and --to take an ISO time, e.g. 2026-10-01T08:40:00Z");
+  return { from, to };
+}
+
+/**
+ * The flags that must hold before a draw: every ask named, and --labels and --cause not asking for what --score alone cannot answer.
+ * @param flags the parsed command line
+ * @param causes the cause classes --cause named
+ */
+function validFlags(flags: Map<string, string>, causes: string[]): void {
+  if (flags.has("score") && !flags.get("score")) throw new Error("--score takes a predictions file");
+  if (flags.has("labels") && !flags.get("labels")) throw new Error("--labels takes a labels file");
+  if (causes.some((cause) => cause === "")) throw new Error("--cause takes a cause class name");
+  if (flags.has("labels") && !flags.has("score")) throw new Error("--labels reads the labels a score is read against: it needs --score");
+  if (causes.length > 0 && flags.has("score")) throw new Error("--cause restricts the draw: it has no meaning with --score");
 }
 
 function flagName(flag: string) {

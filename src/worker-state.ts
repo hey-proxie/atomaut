@@ -163,38 +163,53 @@ export function declarationReading(declaration: Declaration | null | undefined, 
   const turnStartedAt = Math.max(ctx.claimedAt, ctx.turnStartedAt ?? 0);
   if (declaration.at < turnStartedAt) return { kind: "stale", state: declaration.state, at: declaration.at, turnStartedAt };
   const { state } = declaration;
+  if (state === "done") return doneReading(declaration, ctx);
+  if (state === "blocked") return blockedReading(declaration, ctx);
+  return openPrReading(declaration, ctx);
+}
+
+function doneReading(declaration: Declaration, ctx: ClaimContext): DeclarationReading {
+  const state = declaration.state;
   const excused = (why: string): DeclarationReading => ({ kind: "excused", state, why });
   const lapsed = (why: string): DeclarationReading => ({ kind: "lapsed", state, why });
-  if (state === "done") {
-    if (ctx.rowClosed === true) return excused("the row is closed");
-    if (ctx.mergedPr !== null) return excused(`pull request #${ctx.mergedPr.number} is merged`);
-    if (ctx.nothing !== true) return lapsed("the row is still open and no pull request of it has merged");
-    // A `Claimed-nothing:` claim has no pull request to merge, so its `done` is a READING: each Done-when item named, and the comment holding it.
-    const met = declaration.met;
-    if (met === undefined) return lapsed("the claim names no pull request, and the declaration reads no Done-when item as met (`done <row> --met=<n>:<comment>`)");
-    if (declaration.row !== undefined && declaration.row !== ctx.row) return lapsed(`it names #${declaration.row}, and the row you hold is #${ctx.row}`);
-    const items = ctx.doneWhen ?? [];
-    if (items.length === 0) return lapsed(`#${ctx.row} has no Done-when items for the reading to cover`);
-    const unmet = items.map((text, i) => ({ item: i + 1, text })).filter(({ item }) => !met.some((one) => one.item === item));
-    if (unmet.length > 0) return lapsed(`the reading does not cover ${unmet.map(({ item, text }) => `Done-when ${item} (${text})`).join(", ")}`);
-    return excused("the reading is recorded and the row is closed");
-  }
-  if (state === "blocked") {
-    if (declaration.row !== ctx.row) return lapsed(`it names #${declaration.row}, and the row you hold is #${ctx.row}`);
-    if (declaration.repo !== undefined && ctx.repo !== undefined && declaration.repo !== ctx.repo) {
-      return lapsed(`it names #${declaration.row} of ${declaration.repo}, and the row you hold is #${ctx.row} of ${ctx.repo}`);
-    }
-    const owed = declaration.to ?? DEFAULT_ANSWERER;
-    return ctx.answersOwed.includes(owed)
-      ? excused(`#${ctx.row} is waiting on an answer from ${owed}`)
-      : lapsed(`#${ctx.row} no longer carries the answer label of ${owed}, the session it was declared blocked on${ctx.answersOwed.length > 0 ? ` (it carries ${ctx.answersOwed.join(", ")}'s, which is another wait)` : ""}`);
-  }
+  if (ctx.rowClosed === true) return excused("the row is closed");
+  if (ctx.mergedPr !== null) return excused(`pull request #${ctx.mergedPr.number} is merged`);
+  if (ctx.nothing !== true) return lapsed("the row is still open and no pull request of it has merged");
+  return nothingDoneReading(declaration, ctx);
+}
+
+function nothingDoneReading(declaration: Declaration, ctx: ClaimContext): DeclarationReading {
+  // A `Claimed-nothing:` claim has no pull request to merge, so its `done` is a READING: each Done-when item named, and the comment holding it.
+  const lapsed = (why: string): DeclarationReading => ({ kind: "lapsed", state: declaration.state, why });
+  const met = declaration.met;
+  if (met === undefined) return lapsed("the claim names no pull request, and the declaration reads no Done-when item as met (`done <row> --met=<n>:<comment>`)");
+  if (declaration.row !== undefined && declaration.row !== ctx.row) return lapsed(`it names #${declaration.row}, and the row you hold is #${ctx.row}`);
+  const items = ctx.doneWhen ?? [];
+  if (items.length === 0) return lapsed(`#${ctx.row} has no Done-when items for the reading to cover`);
+  const unmet = items.map((text, i) => ({ item: i + 1, text })).filter(({ item }) => !met.some((one) => one.item === item));
+  if (unmet.length > 0) return lapsed(`the reading does not cover ${unmet.map(({ item, text }) => `Done-when ${item} (${text})`).join(", ")}`);
+  return { kind: "excused", state: declaration.state, why: "the reading is recorded and the row is closed" };
+}
+
+function blockedReading(declaration: Declaration, ctx: ClaimContext): DeclarationReading {
+  const state = declaration.state;
+  const excused = (why: string): DeclarationReading => ({ kind: "excused", state, why });
+  const lapsed = (why: string): DeclarationReading => ({ kind: "lapsed", state, why });
+  if (declaration.row !== ctx.row) return lapsed(`it names #${declaration.row}, and the row you hold is #${ctx.row}`);
+  if (declaration.repo !== undefined && ctx.repo !== undefined && declaration.repo !== ctx.repo) return lapsed(`it names #${declaration.row} of ${declaration.repo}, and the row you hold is #${ctx.row} of ${ctx.repo}`);
+  const owed = declaration.to ?? DEFAULT_ANSWERER;
+  if (!ctx.answersOwed.includes(owed)) return lapsed(`#${ctx.row} no longer carries the answer label of ${owed}, the session it was declared blocked on${ctx.answersOwed.length > 0 ? ` (it carries ${ctx.answersOwed.join(", ")}'s, which is another wait)` : ""}`);
+  return excused(`#${ctx.row} is waiting on an answer from ${owed}`);
+}
+
+function openPrReading(declaration: Declaration, ctx: ClaimContext): DeclarationReading {
+  const state = declaration.state;
+  const excused = (why: string): DeclarationReading => ({ kind: "excused", state, why });
+  const lapsed = (why: string): DeclarationReading => ({ kind: "lapsed", state, why });
   const open = declaration.pr === undefined ? undefined : ctx.ownPrs.find((pr) => samePr(declaration.pr as PrRef, pr));
   const named = declaration.pr === undefined ? "its pull request" : `#${declaration.pr.number}`;
   if (open === undefined) return lapsed(`${named} is not open any more${ctx.mergedPr !== null ? ` (pull request #${ctx.mergedPr.number} merged)` : ""}`);
-  if (state === "waiting-ci") {
-    return open.checksPending === true ? excused(`a check on ${named} is still running`) : lapsed(`no check on ${named} is running, so the result is in`);
-  }
+  if (state === "waiting-ci") return open.checksPending === true ? excused(`a check on ${named} is still running`) : lapsed(`no check on ${named} is running, so the result is in`);
   return open.reviewDecision === "CHANGES_REQUESTED" ? lapsed(`${named} has changes requested`) : excused(`${named} is open and waits for a review`);
 }
 
@@ -329,55 +344,106 @@ export async function main(argv: string[] = process.argv.slice(2), env: NodeJS.P
   // The code host's runner: what `gh` prints on stderr stays in the failure's message, and is not let through to this process's own.
   // Asked when a call is made, not here: a declaration that reads nothing of GitHub (`waiting-ci`, `done` with no reading) must not need the code host to load.
   const gh: Gh = (args) => rows().runnerWith({ echo: false })(args);
-  if (declaration.state === "done" && declaration.met !== undefined) {
-    // A ROW CLOSED ON A READING: the row is closed with the reading as its comment, and the declaration is written ONLY AFTER that close has landed. The order
-    // is the point: a declaration of a complete reading excuses the holder (`declarationReading`), so writing it first would excuse a worker whose row a
-    // failed close left open. Refused before either, so a reading that does not cover every item closes nothing.
-    const { homeProjectDeclaration } = await import("./project-config.ts");
-    const { SESSION_PREFIX } = await import("./project-vocabulary.ts");
-    const { doneWhenItems } = await import("./engineer-route.ts");
-    const { closeRowWithComment } = await import("./ticket-port/close-row.ts");
-    const resolved = resolveDone(declaration, { trackers: homeProjectDeclaration().tracker, look: ghRowLook(gh), sessionLabel: `${SESSION_PREFIX}${declaration.session}`, doneWhenOf: doneWhenItems });
-    if ("refused" in resolved) {
-      process.stderr.write(`REFUSED ${resolved.refused.refused}: ${resolved.refused.why}\n`);
-      return resolved.refused.refused === "unreadable-row" ? 2 : 1;
-    }
-    const repo = resolved.declaration.repo as string;
-    try {
-      closeRowWithComment({ row: Number(declaration.row), repo, comment: closingComment(declaration.session, resolved.items, resolved.declaration.met ?? []), run: gh });
-    } catch (err: any) {
-      process.stderr.write(`NOT CLOSED: #${declaration.row} of ${repo} could not be closed (${String(err?.stderr ?? err?.message ?? err).split("\n")[0]}). No declaration is written, so the row is still open and the worker is not released: run it again.\n`);
-      return 2;
-    }
-    const path = writeDeclaration(dir, resolved.declaration);
-    process.stdout.write(`DECLARED ${declaration.session}: done ${repo}#${declaration.row}\nCLOSED ${repo}#${declaration.row}: the reading is recorded and the row is closed\nwrote ${path}\n`);
-    return 0;
-  }
+  if (declaration.state === "done" && declaration.met !== undefined) return doneDeclaration(declaration, dir, gh);
   const lines: string[] = [];
   let written = declaration;
   if (declaration.state === "blocked") {
-    const { homeProjectDeclaration } = await import("./project-config.ts");
-    const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project-vocabulary.ts");
-    const resolved = resolveBlockedRow(declaration, { trackers: homeProjectDeclaration().tracker, look: ghRowLook(gh), sessionLabel: `${SESSION_PREFIX}${declaration.session}` });
-    if ("refused" in resolved) {
-      process.stderr.write(`REFUSED ${resolved.refused.refused}: ${resolved.refused.why}\n`);
-      return resolved.refused.refused === "unreadable-row" ? 2 : 1;
-    }
-    written = resolved.declaration;
-    try {
-      const writer = githubTicketAdapter({ run: gh, scope: written.repo as string });
-      const applied = applyBlocked(written, { gh, tracker: written.repo as string, answerPrefix: ANSWER_PREFIX, writer, comments: resolved.comments });
-      lines.push(...applied.lines);
-      written = applied.declaration;
-    } catch (err: any) {
-      process.stderr.write(`NOT DECLARED: could not label #${declaration.row} of ${written.repo} (${String(err?.stderr ?? err?.message ?? err).split("\n")[0]}). Nothing was written.\n`);
-      return 2;
-    }
+    const blocked = await blockedDeclaration(declaration, gh);
+    if ("exit" in blocked) return blocked.exit;
+    lines.push(...blocked.lines);
+    written = blocked.written;
   }
   const path = writeDeclaration(dir, written);
-  process.stdout.write(`${[`DECLARED ${declaration.session}: ${declaration.state}${declaration.pr ? ` #${declaration.pr.number}` : ""}${written.row ? ` ${written.repo === undefined ? "" : written.repo}#${written.row}` : ""}`,
-    ...lines, `wrote ${path}`].join("\n")}\n`);
+  process.stdout.write(declaredOutput({ declaration, written, lines, path }));
   return 0;
+}
+
+async function doneDeclaration(declaration: Declaration, dir: string, gh: Gh): Promise<number> {
+  // A ROW CLOSED ON A READING: the row is closed with the reading as its comment, and the declaration is written ONLY AFTER that close has landed. The order
+  // is the point: a declaration of a complete reading excuses the holder (`declarationReading`), so writing it first would excuse a worker whose row a
+  // failed close left open. Refused before either, so a reading that does not cover every item closes nothing.
+  const reading = await resolveDoneReading(declaration, gh);
+  if ("exit" in reading) return reading.exit;
+  const resolved = reading.resolved;
+  const repo = resolved.declaration.repo as string;
+  const exit = await closeReadingRow({ declaration, resolved, repo, gh });
+  if (exit !== null) return exit;
+  const path = writeDeclaration(dir, resolved.declaration);
+  process.stdout.write(`DECLARED ${declaration.session}: done ${repo}#${declaration.row}\nCLOSED ${repo}#${declaration.row}: the reading is recorded and the row is closed\nwrote ${path}\n`);
+  return 0;
+}
+
+async function resolveDoneReading(declaration: Declaration, gh: Gh): Promise<{ resolved: { declaration: Declaration; items: string[]; }; } | { exit: number; }> {
+  const { homeProjectDeclaration } = await import("./project-config.ts");
+  const { SESSION_PREFIX } = await import("./project-vocabulary.ts");
+  const { doneWhenItems } = await import("./engineer-route.ts");
+  const resolved = resolveDone(declaration, { trackers: homeProjectDeclaration().tracker, look: ghRowLook(gh), sessionLabel: `${SESSION_PREFIX}${declaration.session}`, doneWhenOf: doneWhenItems });
+  if ("refused" in resolved) return { exit: refusedOutcome(resolved.refused) };
+  return { resolved };
+}
+
+async function closeReadingRow({ declaration, resolved, repo, gh }: { declaration: Declaration; resolved: { declaration: Declaration; items: string[]; }; repo: string; gh: Gh; }): Promise<number | null> {
+  const { closeRowWithComment } = await import("./ticket-port/close-row.ts");
+  try {
+    closeRowWithComment({ row: Number(declaration.row), repo, comment: closingComment(declaration.session, resolved.items, resolved.declaration.met ?? []), run: gh });
+    return null;
+  } catch (err: any) {
+    process.stderr.write(`NOT CLOSED: #${declaration.row} of ${repo} could not be closed (${failureLine(err)}). No declaration is written, so the row is still open and the worker is not released: run it again.\n`);
+    return 2;
+  }
+}
+
+async function blockedDeclaration(declaration: Declaration, gh: Gh): Promise<{ exit: number; } | { lines: string[]; written: Declaration; }> {
+  const blocked = await resolveBlocked(declaration, gh);
+  if ("exit" in blocked) return blocked;
+  return labelBlockedReading({ declaration, blocked, gh });
+}
+
+/**
+ * The label the blocked reading applies: `applyBlocked` writes the answer label and the reason's ruling, and its
+ * answer is the declaration it returns. The catch reports the label's failure and exits 2: nothing was written.
+ *
+ * @param declaration the declaration being declared blocked, the reading it resolved to, and the code host to label with
+ * @param declaration.declaration the declaration being declared blocked
+ * @param declaration.blocked `blocked` -- the resolved reading and the answer prefix
+ * @param declaration.blocked.resolved the resolution the reading made
+ * @param declaration.blocked.resolved.declaration the declaration the reading resolved to
+ * @param declaration.blocked.resolved.comments the held row's comments, read with its state
+ * @param declaration.blocked.answerPrefix the answer label's prefix
+ * @param declaration.gh `gh` -- the code host's runner
+ * @returns the applied lines and the declaration they leave, or the exit
+ */
+function labelBlockedReading({ declaration, blocked, gh }: { declaration: Declaration; blocked: { resolved: { declaration: Declaration; comments: RowComment[]; }; answerPrefix: string; }; gh: Gh; }): { exit: number; } | { lines: string[]; written: Declaration; } {
+  const written = blocked.resolved.declaration;
+  try {
+    const applied = applyBlocked(written, { gh, tracker: written.repo as string, answerPrefix: blocked.answerPrefix, writer: githubTicketAdapter({ run: gh, scope: written.repo as string }), comments: blocked.resolved.comments });
+    return { lines: applied.lines, written: applied.declaration };
+  } catch (err: any) {
+    process.stderr.write(`NOT DECLARED: could not label #${declaration.row} of ${written.repo} (${failureLine(err)}). Nothing was written.\n`);
+    return { exit: 2 };
+  }
+}
+
+async function resolveBlocked(declaration: Declaration, gh: Gh): Promise<{ resolved: { declaration: Declaration; comments: RowComment[]; }; answerPrefix: string; } | { exit: number; }> {
+  const { homeProjectDeclaration } = await import("./project-config.ts");
+  const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project-vocabulary.ts");
+  const resolved = resolveBlockedRow(declaration, { trackers: homeProjectDeclaration().tracker, look: ghRowLook(gh), sessionLabel: `${SESSION_PREFIX}${declaration.session}` });
+  if ("refused" in resolved) return { exit: refusedOutcome(resolved.refused) };
+  return { resolved, answerPrefix: ANSWER_PREFIX };
+}
+
+function refusedOutcome(refused: Refusal): number {
+  process.stderr.write(`REFUSED ${refused.refused}: ${refused.why}\n`);
+  return refused.refused === "unreadable-row" ? 2 : 1;
+}
+
+function failureLine(err: any): string {
+  return String(err?.stderr ?? err?.message ?? err).split("\n")[0];
+}
+
+function declaredOutput({ declaration, written, lines, path }: { declaration: Declaration; written: Declaration; lines: string[]; path: string; }): string {
+  return `${[`DECLARED ${declaration.session}: ${declaration.state}${declaration.pr ? ` #${declaration.pr.number}` : ""}${written.row ? ` ${written.repo === undefined ? "" : written.repo}#${written.row}` : ""}`,
+    ...lines, `wrote ${path}`].join("\n")}\n`;
 }
 
 /** `--name=value` or `--name value` out of the flags, and the positionals left over. The command takes four flags (`--session`, `--to`, `--on`, `--met`) and no others. */
@@ -541,22 +607,14 @@ function resolveRowRef(ref: { number: number; rowKey?: string }, { trackers, loo
     if (named === undefined) return refuse("unknown-tracker", `\`${ref.rowKey}#${number}\` names no declared tracker (declared: ${declared}); nothing is defaulted to another tracker's row of that number`);
     candidates = [named];
   }
-  const found: { tracker: { key: string; repo: string }; row: RowFact }[] = [];
-  for (const tracker of candidates) {
-    let row: RowFact | null;
-    try {
-      row = look(tracker.repo, number);
-    } catch (err: any) {
-      return refuse("unreadable-row", `could not read #${number} of ${tracker.repo} (${String(err?.stderr ?? err?.message ?? err).split("\n")[0]}), so nothing was labelled or written`);
-    }
-    if (row !== null) found.push({ tracker, row });
-  }
-  if (found.length === 0) return refuse("no-such-row", `no row #${number} in ${candidates.map((tracker) => tracker.repo).join(" or ")}; name it as \`<tracker key>#${number}\` if it is in another tracker`);
-  let chosen = found[0];
-  if (found.length > 1) {
-    const held = found.filter((one) => one.row.labels.includes(sessionLabel));
+  const read = readCandidates({ candidates, look, number });
+  if ("refused" in read) return read;
+  if (read.found.length === 0) return refuse("no-such-row", `no row #${number} in ${candidates.map((tracker) => tracker.repo).join(" or ")}; name it as \`<tracker key>#${number}\` if it is in another tracker`);
+  let chosen = read.found[0];
+  if (read.found.length > 1) {
+    const held = read.found.filter((one) => one.row.labels.includes(sessionLabel));
     if (held.length !== 1) {
-      return refuse("ambiguous-row", `#${number} is a row in more than one tracker (${found.map((one) => `${spell(one.tracker)} ${one.row.state}`).join(" and ")}) and neither is the one your claim label \`${sessionLabel}\` names alone: say which, as \`${found.map((one) => spell(one.tracker)).join("\` or \`")}\``);
+      return refuse("ambiguous-row", `#${number} is a row in more than one tracker (${read.found.map((one) => `${spell(one.tracker)} ${one.row.state}`).join(" and ")}) and neither is the one your claim label \`${sessionLabel}\` names alone: say which, as \`${read.found.map((one) => spell(one.tracker)).join("\` or \`")}\``);
     }
     chosen = held[0];
   }
@@ -565,6 +623,18 @@ function resolveRowRef(ref: { number: number; rowKey?: string }, { trackers, loo
     return refuse("row-closed", `${spell(chosen.tracker)} is ${chosen.row.state}: a \`blocked\` declaration on a closed row labels a reader who cannot act. If it is the row you hold it has to be REOPENED first (\`gh issue reopen ${number} --repo ${chosen.tracker.repo}\`, by a person); if you meant another row, name it as \`<tracker key>#${number}\``);
   }
   return { repo: chosen.tracker.repo, comments: chosen.row.comments ?? [], body: chosen.row.body ?? "" };
+}
+
+function readCandidates({ candidates, look, number }: { candidates: { key: string; repo: string }[]; look: RowLook; number: number; }): { found: { tracker: { key: string; repo: string }; row: RowFact }[]; } | { refused: Refusal; } {
+  const found: { tracker: { key: string; repo: string }; row: RowFact }[] = [];
+  for (const tracker of candidates) {
+    let row: RowFact | null;
+    try { row = look(tracker.repo, number); } catch (err: any) {
+      return { refused: { refused: "unreadable-row", why: `could not read #${number} of ${tracker.repo} (${failureLine(err)}), so nothing was labelled or written` } };
+    }
+    if (row !== null) found.push({ tracker, row });
+  }
+  return { found };
 }
 
 /**
@@ -603,50 +673,65 @@ export function writeDeclaration(dir: string, declaration: Declaration): string 
  * `--on` is `blocked` only, and it owes no answer, so it cannot come with `--to`: a declaration that names both would say two things about one wait.
  * @param {string[]} words positionals after the command name @param {{ session: string | null, now: number, to?: string | null, on?: string | null }} ctx
  */
-export function parseDeclaration(words: string[], { session, now, to = null, on = null, met = null }: { session: string | null; now: number; to?: string | null; on?: string | null; met?: string | null }): { declaration: Declaration } | { refused: Refusal } {
-  const refuse = (refused: Refusal["refused"], why: string): { refused: Refusal } => ({ refused: { refused, why: `${why}\n${USAGE}` } });
-  if (words.length === 0) return refuse("no-state", `no state given: say one of ${DECLARED_STATES.join(", ")}`);
-  if (session === null || !SESSION_NAME_SHAPE.test(session)) return refuse("no-session", "no session: pass --session=<you>, or run from a herdr workspace the listing names");
+export function parseDeclaration(words: string[], { session, now, to = null, on = null, met = null }: { session: string | null; now: number; to?: string | null; on?: string | null; met?: string | null }): { declaration: Declaration } | { refused: Refusal; } {
+  if (words.length === 0) return parseRefusal("no-state", `no state given: say one of ${DECLARED_STATES.join(", ")}`);
+  if (session === null || !SESSION_NAME_SHAPE.test(session)) return parseRefusal("no-session", "no session: pass --session=<you>, or run from a herdr workspace the listing names");
   const [state, ...rest] = words;
-  if (!(DECLARED_STATES as readonly string[]).includes(state)) return refuse("unknown-state", `\`${state}\` is not a state: it is one of ${DECLARED_STATES.join(", ")}`);
+  if (!(DECLARED_STATES as readonly string[]).includes(state)) return parseRefusal("unknown-state", `\`${state}\` is not a state: it is one of ${DECLARED_STATES.join(", ")}`);
   const base = { session, state: state as DeclaredState, at: now };
-  if (on !== null && state !== "blocked") return refuse("unexpected-argument", `--on is for \`blocked\`, and \`${state}\` names no row it waits on`);
-  if (met !== null && state !== "done") return refuse("unexpected-argument", `--met is for \`done\`, and \`${state}\` reads no Done-when item`);
-  if (state === "done") {
-    if (met === null) {
-      if (rest.length === 0) return { declaration: base };
-      if (rest.length === 1 && ROW_SHAPE.test(rest[0])) return refuse("missing-met", `\`done ${rest[0]}\` closes a row only on a reading: name the Done-when items read as met, \`done ${rest[0]} --met=<n>:<comment>\``);
-      return refuse("unexpected-argument", `\`done\` takes nothing, and got \`${rest.join(" ")}\`: a row closed on a reading is \`done <row> --met=<n>:<comment>\``);
-    }
-    if (rest.length === 0) return refuse("missing-row", "`done --met` names the row it closes: `done <row> --met=<n>:<comment>`");
-    if (rest.length > 1) return refuse("unexpected-argument", `\`done <row>\` takes one row, and got \`${rest.join(" ")}\``);
-    const row = ROW_SHAPE.exec(rest[0]);
-    if (row === null || Number(row[2]) <= 0) return refuse("bad-row", `\`${rest[0]}\` is not a row (\`460\`, \`#460\` or \`<tracker key>#460\`)`);
-    const reads = parseMet(met);
-    if ("refused" in reads) return { refused: { refused: reads.refused.refused, why: `${reads.refused.why}\n${USAGE}` } };
-    return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), met: reads.met } };
-  }
-  if (state === "waiting-ci" || state === "waiting-review") {
-    if (rest.length === 0) return refuse("missing-pr", `\`${state}\` needs the pull request it waits on: \`${state} <pr>\``);
-    if (rest.length > 1) return refuse("unexpected-argument", `\`${state}\` takes one pull request, and got \`${rest.join(" ")}\``);
-    const pr = prOf(rest[0]);
-    return pr === null ? refuse("bad-pr", `\`${rest[0]}\` is not a pull request number (\`123\`, \`#123\` or \`<repo-key>#123\`)`) : { declaration: { ...base, pr } };
-  }
-  // blocked <row> <reason...>
-  if (rest.length === 0) return refuse("missing-row", "`blocked` needs the row it is blocked on: `blocked <row> <reason>`");
+  if (on !== null && state !== "blocked") return parseRefusal("unexpected-argument", `--on is for \`blocked\`, and \`${state}\` names no row it waits on`);
+  if (met !== null && state !== "done") return parseRefusal("unexpected-argument", `--met is for \`done\`, and \`${state}\` reads no Done-when item`);
+  if (state === "done") return doneDeclarationOf({ base, rest, met });
+  if (state === "waiting-ci" || state === "waiting-review") return waitingDeclarationOf({ base, rest });
+  return blockedDeclarationOf({ base, rest, to, on, session });
+}
+
+function doneDeclarationOf({ base, rest, met }: { base: { session: string; state: DeclaredState; at: number; }; rest: string[]; met: string | null; }): { declaration: Declaration; } | { refused: Refusal; } {
+  if (met === null) return doneWithoutReading({ base, rest });
+  if (rest.length === 0) return parseRefusal("missing-row", "`done --met` names the row it closes: `done <row> --met=<n>:<comment>`");
+  if (rest.length > 1) return parseRefusal("unexpected-argument", `\`done <row>\` takes one row, and got \`${rest.join(" ")}\``);
   const row = ROW_SHAPE.exec(rest[0]);
-  if (row === null || Number(row[2]) <= 0) return refuse("bad-row", `\`${rest[0]}\` is not a row (\`460\`, \`#460\` or \`<tracker key>#460\`)`);
+  if (row === null || Number(row[2]) <= 0) return parseRefusal("bad-row", `\`${rest[0]}\` is not a row (\`460\`, \`#460\` or \`<tracker key>#460\`)`);
+  const reads = parseMet(met);
+  if ("refused" in reads) return { refused: { refused: reads.refused.refused, why: `${reads.refused.why}\n${USAGE}` } };
+  return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), met: reads.met } };
+}
+
+function doneWithoutReading({ base, rest }: { base: { session: string; state: DeclaredState; at: number; }; rest: string[]; }): { declaration: Declaration; } | { refused: Refusal; } {
+  if (rest.length === 0) return { declaration: base };
+  if (rest.length === 1 && ROW_SHAPE.test(rest[0])) return parseRefusal("missing-met", `\`done ${rest[0]}\` closes a row only on a reading: name the Done-when items read as met, \`done ${rest[0]} --met=<n>:<comment>\``);
+  return parseRefusal("unexpected-argument", `\`done\` takes nothing, and got \`${rest.join(" ")}\`: a row closed on a reading is \`done <row> --met=<n>:<comment>\``);
+}
+
+function waitingDeclarationOf({ base, rest }: { base: { session: string; state: DeclaredState; at: number; }; rest: string[]; }): { declaration: Declaration; } | { refused: Refusal; } {
+  if (rest.length === 0) return parseRefusal("missing-pr", `\`${base.state}\` needs the pull request it waits on: \`${base.state} <pr>\``);
+  if (rest.length > 1) return parseRefusal("unexpected-argument", `\`${base.state}\` takes one pull request, and got \`${rest.join(" ")}\``);
+  const pr = prOf(rest[0]);
+  return pr === null ? parseRefusal("bad-pr", `\`${rest[0]}\` is not a pull request number (\`123\`, \`#123\` or \`<repo-key>#123\`)`) : { declaration: { ...base, pr } };
+}
+
+function blockedDeclarationOf({ base, rest, to, on, session }: { base: { session: string; state: DeclaredState; at: number; }; rest: string[]; to: string | null; on: string | null; session: string; }): { declaration: Declaration; } | { refused: Refusal; } {
+  // blocked <row> <reason...>
+  if (rest.length === 0) return parseRefusal("missing-row", "`blocked` needs the row it is blocked on: `blocked <row> <reason>`");
+  const row = ROW_SHAPE.exec(rest[0]);
+  if (row === null || Number(row[2]) <= 0) return parseRefusal("bad-row", `\`${rest[0]}\` is not a row (\`460\`, \`#460\` or \`<tracker key>#460\`)`);
   const reason = rest.slice(1).join(" ").trim();
-  if (reason === "") return refuse("missing-reason", "`blocked` needs the reason, because it is posted on the row and is the question the answerer reads");
-  if (on !== null) {
-    if (to !== null) return refuse("unexpected-argument", `--on and --to cannot both be given: --on owes no answer, so there is no one for --to=${to} to name`);
-    const waitsOn = ROW_SHAPE.exec(on);
-    if (waitsOn === null || Number(waitsOn[2]) <= 0) return refuse("bad-on", `--on=${on} is not a row (\`7\`, \`#7\` or \`<tracker key>#7\`)`);
-    return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), reason, on: Number(waitsOn[2]), ...(waitsOn[1] === undefined ? {} : { onKey: waitsOn[1] }) } };
-  }
-  if (to !== null && !SESSION_NAME_SHAPE.test(to)) return refuse("no-session", `--to=${to} is not a session name`);
-  if (to === session) return refuse("owed-to-self", `--to=${to} is you: your own answer label means the row waits on YOU, so it could never excuse a block on someone else`);
+  if (reason === "") return parseRefusal("missing-reason", "`blocked` needs the reason, because it is posted on the row and is the question the answerer reads");
+  if (on !== null) return blockedOnDeclaration({ base, row, reason, on, to });
+  if (to !== null && !SESSION_NAME_SHAPE.test(to)) return parseRefusal("no-session", `--to=${to} is not a session name`);
+  if (to === session) return parseRefusal("owed-to-self", `--to=${to} is you: your own answer label means the row waits on YOU, so it could never excuse a block on someone else`);
   return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), reason, to: to ?? DEFAULT_ANSWERER } };
+}
+
+function blockedOnDeclaration({ base, row, reason, on, to }: { base: { session: string; state: DeclaredState; at: number; }; row: RegExpExecArray; reason: string; on: string; to: string | null; }): { declaration: Declaration; } | { refused: Refusal; } {
+  if (to !== null) return parseRefusal("unexpected-argument", `--on and --to cannot both be given: --on owes no answer, so there is no one for --to=${to} to name`);
+  const waitsOn = ROW_SHAPE.exec(on);
+  if (waitsOn === null || Number(waitsOn[2]) <= 0) return parseRefusal("bad-on", `--on=${on} is not a row (\`7\`, \`#7\` or \`<tracker key>#7\`)`);
+  return { declaration: { ...base, row: Number(row[2]), ...(row[1] === undefined ? {} : { rowKey: row[1] }), reason, on: Number(waitsOn[2]), ...(waitsOn[1] === undefined ? {} : { onKey: waitsOn[1] }) } };
+}
+
+function parseRefusal(refused: Refusal["refused"], why: string): { refused: Refusal; } {
+  return { refused: { refused, why: `${why}\n${USAGE}` } };
 }
 
 function prOf(word: string): PrRef | null {

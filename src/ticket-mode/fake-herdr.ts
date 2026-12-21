@@ -31,39 +31,45 @@ export function fakeHerdr(status: Map<string, string>) {
   const closed = new Map<string, string>();
   const workspaceOf = (label: string): string => opened.get(label) ?? closed.get(label) ?? `w${label.replace(/\D/g, "")}`;
   let next = 0;
-  const run = (args: string[]): string => {
-    calls.push(args);
+  const heldRefusals = (args: string[]): void => {
     if (closing.refusal !== null && args.includes("workspace") && args.includes("close")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: closing.refusal } }) });
     if (reading.refusal !== null && args.includes("agent") && args.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: reading.refusal } }) });
+  };
+  const readStep = (args: string[], target: string | undefined): string => {
+    const shown = target ?? paneReadOf(args);
+    return shown === undefined ? "" : screens.get(shown) ?? "";
+  };
+  const createStep = (args: string[]): string => {
+    next += 1;
+    opened.set(String(args[args.indexOf("--label") + 1]), `w${next}`);
+    envs.set(`w${next}:p1`, Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
+    return JSON.stringify({ result: { root_pane: { pane_id: `w${next}:p1` }, workspace: { workspace_id: `w${next}` } } });
+  };
+  const closeStep = (args: string[]): string => {
+    const id = String(args[args.indexOf("close") + 1]);
+    envs.delete(`${id}:p1`);
+    for (const [label, workspace] of opened) {
+      if (workspace !== id) continue;
+      opened.delete(label);
+      closed.set(label, id);
+    }
+    return JSON.stringify({ type: "ok" });
+  };
+  const agentListStep = (): string => {
+    const own = [...status].map(([label, s]) => ({ name: null, workspace_id: workspaceOf(label), ...(sessionless.on ? {} : { agent_session: { value: `session-${label}` } }), agent_status: s }));
+    return JSON.stringify({ result: { agents: own } });
+  };
+  const listStep = (): string => JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, agent_status: s, workspace_id: workspaceOf(label) })) } });
+  const run = (args: string[]): string => {
+    calls.push(args);
+    heldRefusals(args);
     const target = agentTargetOf(args);
-    if (target !== undefined && !PANE_ID.test(target)) {
-      throw Object.assign(new Error("herdr exited 1"), { stderr: `agent target ${target} not found\n`, stdout: JSON.stringify({ error: { code: "agent_not_found", message: `agent target ${target} not found` } }) });
-    }
-    if (args.includes("read")) {
-      const shown = target ?? paneReadOf(args);
-      return shown === undefined ? "" : screens.get(shown) ?? "";
-    }
-    if (args.includes("create")) {
-      next += 1;
-      opened.set(String(args[args.indexOf("--label") + 1]), `w${next}`);
-      envs.set(`w${next}:p1`, Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
-      return JSON.stringify({ result: { root_pane: { pane_id: `w${next}:p1` }, workspace: { workspace_id: `w${next}` } } });
-    }
-    if (args.includes("workspace") && args.includes("close")) {
-      const id = String(args[args.indexOf("close") + 1]);
-      envs.delete(`${id}:p1`);
-      for (const [label, workspace] of opened) {
-        if (workspace !== id) continue;
-        opened.delete(label);
-        closed.set(label, id);
-      }
-      return JSON.stringify({ type: "ok" });
-    }
-    if (args.includes("agent") && args.includes("list")) {
-      const own = [...status].map(([label, s]) => ({ name: null, workspace_id: workspaceOf(label), ...(sessionless.on ? {} : { agent_session: { value: `session-${label}` } }), agent_status: s }));
-      return JSON.stringify({ result: { agents: own } });
-    }
-    if (args.includes("list")) return JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, agent_status: s, workspace_id: workspaceOf(label) })) } });
+    if (target !== undefined && !PANE_ID.test(target)) throw Object.assign(new Error("herdr exited 1"), { stderr: `agent target ${target} not found\n`, stdout: JSON.stringify({ error: { code: "agent_not_found", message: `agent target ${target} not found` } }) });
+    if (args.includes("read")) return readStep(args, target);
+    if (args.includes("create")) return createStep(args);
+    if (args.includes("workspace") && args.includes("close")) return closeStep(args);
+    if (args.includes("agent") && args.includes("list")) return agentListStep();
+    if (args.includes("list")) return listStep();
     return JSON.stringify({ type: "ok" });
   };
   /** herdr's restore of every pane (a restart of its service, or of the host): each Claude is back, and none has the `--env` it was started with. */

@@ -107,26 +107,31 @@ export function rowOffBoardClass(scopeOf: (trackerKey: string) => string | null,
       const picked = choice as RowOffBoardAnswer;
       if (picked === "escalate") return [];
       const { ref, item } = facts;
-
-      let change: StateChange;
-      if (picked === "backlog") change = { state: "backlog" };
-      else if (picked === "ready") {
-        if (!startable(item, now())) return [];
-        change = { state: "ready" };
-      } else if (picked === "parked") {
-        if (declaredCondition(item) === null) return [];
-        change = { state: "parked" };
-      } else {
-        // An epic is boarded at Backlog in lane any (`row-file --board=<n> --lane=any`, #4456), and never gets `ready`.
-        const lane = item.flags.some((f) => f.startsWith("lane:"));
-        change = lane ? { state: "backlog" } : { state: "backlog", addFlags: ["lane:any" satisfies TicketFlag] };
-      }
+      const change = changeFor({ picked, item, now });
+      if (change === null) return [];
       const reason = typeof given.text === "string" ? lineOf(given.text).slice(0, REASON_CAP_CHARS) : "";
       const state: TicketState | undefined = change.state;
       const text = `row-off-board: ${picked}${state === undefined ? "" : ` -> ${state}`}${reason === "" ? "" : `. ${reason}`}`;
       return [{ type: "post", item: ref, kind: DECISION_KIND, text }, { type: "change", item: ref, change }];
     },
   } satisfies DecisionClass);
+}
+
+/**
+ * The state change the picked answer asks for: `backlog` for a backlog answer, `ready` for a startable plain row, `parked` for a row that declares a condition, and for an epic a backlog boarding with
+ * `lane:any`; `null` when the row does not support the answer (a `ready` on a row that is not startable, a `parked` on a row that declares no condition), which posts nothing. PURE.
+ * @param change what the answer asks for
+ * @param change.picked the answer the brief was given
+ * @param change.item the row the answer is about
+ * @param change.now the clock a start is judged at
+ */
+function changeFor({ picked, item, now }: { picked: RowOffBoardAnswer; item: TicketItem; now: () => number; }): StateChange | null {
+  if (picked === "backlog") return { state: "backlog" };
+  if (picked === "ready") return startable(item, now()) ? { state: "ready" } : null;
+  if (picked === "parked") return declaredCondition(item) === null ? null : { state: "parked" };
+  // An epic is boarded at Backlog in lane any (`row-file --board=<n> --lane=any`, #4456), and never gets `ready`.
+  const lane = item.flags.some((f) => f.startsWith("lane:"));
+  return lane ? { state: "backlog" } : { state: "backlog", addFlags: ["lane:any" satisfies TicketFlag] };
 }
 
 /** The condition a `parked` answer needs, as the item declares it, or `null` when it declares none. A sentence in the body is not one. */

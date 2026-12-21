@@ -65,27 +65,13 @@ export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig
       detail: `there is no \`codex\` on PATH=${process.env.PATH ?? ""} or in \`${join(home, ".local", "bin")}\`, so whether the CLI and the app-server `
         + "daemon agree is UNKNOWN rather than yes. A host that runs Codex reviewers needs it where the units' PATH finds it." }];
   }
-  const notRunning = (why: string): Finding[] => [{ unit, problem: "CODEX DAEMON NOT RUNNING", manualFix: true, repair: daemonStart(asked),
-    detail: `\`codex app-server daemon version\` ${why}, so the daemon's version and feature defaults were not read and whether it agrees with `
-      + `the CLI is UNKNOWN rather than yes. Start it with \`codex ${DAEMON_START.join(" ")}\` (this check starts nothing; \`host:check --fix\` does).` }];
-  if ("failure" in version) return notRunning(`failed (${version.failure})`);
-  let facts: { status?: unknown, cliVersion?: unknown, appServerVersion?: unknown, managedCodexPath?: unknown };
-  try {
-    facts = JSON.parse(version.text);
-  } catch {
-    return notRunning(`printed something that is not JSON (${JSON.stringify(version.text.slice(0, 80))})`);
-  }
-  if (facts === null || typeof facts !== "object" || facts.status !== "running") {
-    return notRunning(`reports the daemon as ${JSON.stringify(facts?.status ?? null)}, not "running"`);
-  }
-  const { cliVersion, appServerVersion } = facts;
-  if (typeof cliVersion !== "string" || typeof appServerVersion !== "string") {
-    return notRunning("did not report both `cliVersion` and `appServerVersion`");
-  }
+  const running = runningVersions({ version, asked, unit });
+  if ("findings" in running) return running.findings;
+  const { cliVersion, appServerVersion, managedCodexPath } = running.versions;
 
   const findings: Finding[] = [];
-  const daemonProgram = typeof facts.managedCodexPath === "string" && facts.managedCodexPath !== ""
-    ? facts.managedCodexPath : join(home, ".codex", "packages", "app-server-daemon", "current", "bin", "codex");
+  const daemonProgram = typeof managedCodexPath === "string" && managedCodexPath !== ""
+    ? managedCodexPath : join(home, ".codex", "packages", "app-server-daemon", "current", "bin", "codex");
   const listed = (who: string, read: ReturnType<typeof asked>): Map<string, boolean> | Finding => {
     if ("text" in read) return codexFeatureDefaults(read.text);
     return { unit, problem: "CODEX FEATURES UNREADABLE", manualFix: true,
@@ -99,13 +85,7 @@ export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig
 
   const { declared, configNote, configFinding } = readDeclaredFeatures(config, readCodexConfig);
 
-  const differing: { flag: string, client: boolean, daemon: boolean }[] = [];
-  if (client instanceof Map && daemon instanceof Map) {
-    for (const [flag, clientDefault] of [...client].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      const daemonDefault = daemon.get(flag);
-      if (daemonDefault !== undefined && daemonDefault !== clientDefault) differing.push({ flag, client: clientDefault, daemon: daemonDefault });
-    }
-  }
+  const differing = differingDefaults({ client, daemon });
   const undeclared = differing.filter(({ flag }) => !declared.has(flag));
   const skew = cliVersion !== appServerVersion;
   if (configFinding !== null) findings.push(configFinding);
@@ -113,6 +93,58 @@ export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig
     findings.unshift(disagreementFinding({ unit, config, configNote, skew, cliVersion, appServerVersion, undeclared, configReadable: configFinding === null }));
   }
   return findings;
+}
+
+/**
+ * The daemon's version report, read: a `version` that failed, printed no JSON, or reported a daemon that is not running or no versions is the `findings` that say which; a daemon that
+ * runs and reports both versions is its `versions`, the managed `codex` its build is.
+ * @param need what the report is read with
+ * @param need.version what `codex app-server daemon version` read, its absence already refused by the caller
+ * @param need.asked the reader the check asked with
+ * @param need.unit the finding's unit name
+ * @returns the versions, or the findings
+ */
+function runningVersions({ version, asked, unit }: { version: { text: string } | { failure: string; }; asked: ReturnType<typeof askerFor>; unit: string; }): { versions: { cliVersion: string; appServerVersion: string; managedCodexPath: unknown; }; } | { findings: Finding[]; } {
+  const notRunning = (why: string): Finding[] => notRunningFinding({ unit, asked, why });
+  if ("failure" in version) return { findings: notRunning(`failed (${version.failure})`) };
+  let facts: { status?: unknown, cliVersion?: unknown, appServerVersion?: unknown, managedCodexPath?: unknown };
+  try { facts = JSON.parse(version.text); } catch { return { findings: notRunning(`printed something that is not JSON (${JSON.stringify(version.text.slice(0, 80))})`) }; }
+  if (facts === null || typeof facts !== "object" || facts.status !== "running") return { findings: notRunning(`reports the daemon as ${JSON.stringify(facts?.status ?? null)}, not "running"`) };
+  const { cliVersion, appServerVersion } = facts;
+  if (typeof cliVersion !== "string" || typeof appServerVersion !== "string") return { findings: notRunning("did not report both `cliVersion` and `appServerVersion`") };
+  return { versions: { cliVersion, appServerVersion, managedCodexPath: facts.managedCodexPath } };
+}
+
+/**
+ * The finding that the daemon is not running: its `version` output said `why`, so its version and feature defaults were not read and whether it agrees with the CLI is UNKNOWN.
+ * @param need what the finding names
+ * @param need.unit the finding's unit name
+ * @param need.asked the reader the check asked with, which the remedy starts the daemon through
+ * @param need.why what the `version` output said
+ * @returns the one finding
+ */
+function notRunningFinding({ unit, asked, why }: { unit: string; asked: ReturnType<typeof askerFor>; why: string; }): Finding[] {
+  return [{ unit, problem: "CODEX DAEMON NOT RUNNING", manualFix: true, repair: daemonStart(asked),
+    detail: `\`codex app-server daemon version\` ${why}, so the daemon's version and feature defaults were not read and whether it agrees with `
+      + `the CLI is UNKNOWN rather than yes. Start it with \`codex ${DAEMON_START.join(" ")}\` (this check starts nothing; \`host:check --fix\` does).` }];
+}
+
+/**
+ * The feature defaults the client and the daemon both hold and hold differently, the client's first: a flag one build does not list is not a disagreement.
+ * @param need whose defaults are compared
+ * @param need.client the CLI's feature defaults, or its unreadable finding
+ * @param need.daemon the daemon's feature defaults, or its unreadable finding
+ * @returns the differing defaults
+ */
+function differingDefaults({ client, daemon }: { client: Map<string, boolean> | Finding; daemon: Map<string, boolean> | Finding; }): { flag: string; client: boolean; daemon: boolean; }[] {
+  const differing: { flag: string; client: boolean; daemon: boolean; }[] = [];
+  if (client instanceof Map && daemon instanceof Map) {
+    for (const [flag, clientDefault] of [...client].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const daemonDefault = daemon.get(flag);
+      if (daemonDefault !== undefined && daemonDefault !== clientDefault) differing.push({ flag, client: clientDefault, daemon: daemonDefault });
+    }
+  }
+  return differing;
 }
 
 /**

@@ -214,20 +214,59 @@ export async function runUnderSlot({ command, args = [], env = process.env, cwd,
   mkdirSync(slotDir, { recursive: true, mode: SLOT_DIR_MODE });
   const named = oneLine(labelWithTicket(label ?? [command, ...args].join(" "), env));
   const wait = waitReport({ slotDir, slots, write, reportMs, now });
+  return await waitForSlot({ tools, slotDir, slots, command, args, named, env, cwd, output, write, now, sleep, pollMs, maxHoldMs, graceMs, wait });
+}
+
+/** What the wait for a slot is made of: the tools and the slot directory it waits in, the command and its name, the seams a test gives, and the report of the wait. */
+type SlotTries = Readonly<{ tools: { flock: string; nice: string; ionice: string }; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: (text: string) => void; now: () => number; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; graceMs: number; wait: WaitReport }>;
+
+/**
+ * Wait for a free slot, trying them in turn and saying that all are held between rounds: the status of the run that takes a slot.
+ * @param tries what the wait is made of
+ */
+async function waitForSlot(tries: SlotTries): Promise<number> {
   for (;;) {
-    for (let index = 0; index < slots; index += 1) {
-      const onStart = (pid: number) => {
-        const waited = wait.waited();
-        if (waited !== null) recordWait({ slotDir, index, waited, label: named, cwd, at: now(), write });
-        recordRun({ slotDir, slot: index, slots, pid, label: named, at: now(), write });
-        return endAtCeiling({ pid, slot: index, slotDir, label: named, since: Date.now(), maxHoldMs, graceMs }, { output, write });
-      };
-      const outcome = await tryOnce({ index, tools, dir: slotDir, command, args, label: named, since: now(), env, cwd, output, onStart });
-      if (outcome.held) return outcome.status;
-    }
-    wait.say();
-    await sleep(pollMs);
+    const taken = await trySlotsInTurn(tries);
+    if (taken !== null) return taken;
   }
+}
+
+/**
+ * The slots tried in turn: the status of the run of the slot that was taken, or, when all are held, null after saying so and waiting one poll.
+ * @param tries what the wait is made of
+ */
+async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
+  for (let index = 0; index < tries.slots; index += 1) {
+    const taken = await trySlotInTurn(tries, index);
+    if (taken !== null) return taken;
+  }
+  tries.wait.say();
+  await tries.sleep(tries.pollMs);
+  return null;
+}
+
+/**
+ * One try at a slot: start the command under `flock` in slot `index`, and the status of the run when the slot was taken, or null when it was held.
+ * @param tries what the wait is made of
+ * @param index the number of the slot the command starts in
+ */
+async function trySlotInTurn(tries: SlotTries, index: number): Promise<number | null> {
+  const onStart = (pid: number) => startSlot(tries, index, pid);
+  const outcome = await tryOnce({ index, tools: tries.tools, dir: tries.slotDir, command: tries.command, args: tries.args, label: tries.named, since: tries.now(), env: tries.env, cwd: tries.cwd, output: tries.output, onStart });
+  return outcome.held ? outcome.status : null;
+}
+
+/**
+ * Record that `pid` has taken slot `index`, and what is done when its command closes: whether the run was ended at the ceiling.
+ * @param tries what the wait is made of
+ * @param index the number of the slot the command starts in
+ * @param pid the process the command started as
+ */
+function startSlot(tries: SlotTries, index: number, pid: number): () => boolean {
+  const waited = tries.wait.waited();
+  if (waited !== null) recordWait({ slotDir: tries.slotDir, index, waited, label: tries.named, cwd: tries.cwd, at: tries.now(), write: tries.write });
+  recordRun({ slotDir: tries.slotDir, slot: index, slots: tries.slots, pid, label: tries.named, at: tries.now(), write: tries.write });
+  return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write });
 }
 
 /** @param {{ command: string, args: string[], env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore" }} run @returns {Promise<number>} */
