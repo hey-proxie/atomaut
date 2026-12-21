@@ -144,9 +144,10 @@ test("the workflow runs the helper's self-test on the app it built, after the si
   const steps: { run?: string }[] = parseDocument(readFileSync(workflow, "utf8")).toJS().jobs.build.steps;
   const at = (needle: string) => steps.findIndex((step) => step.run?.includes(needle));
   const selfTest = steps.findIndex((step) => step.run?.trim() === '"$VOICE_HELPER_INSTALL_DIR/VoiceHelper.app/Contents/MacOS/VoiceHelper" --self-test');
-  assert.ok(selfTest > at("codesign --verify"), "after the codesign step");
-  assert.ok(at("codesign --verify") >= 0);
-  assert.ok(selfTest < at("grep -q 'up to date'") && selfTest >= 0, "before the second build");
+  const signing = at("codesign --verify");
+  const secondBuild = at("grep -q 'up to date'");
+  assert.ok(signing >= 0 && selfTest > signing, "the self-test comes after the codesign step");
+  assert.ok(secondBuild > selfTest, "the self-test comes before the second build");
 });
 
 test("the workflow builds on macOS only for a change to the helper, and never for a draft, and is not a required check", () => {
