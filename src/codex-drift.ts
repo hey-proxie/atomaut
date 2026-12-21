@@ -138,13 +138,15 @@ function notRunningFinding({ unit, asked, why }: { unit: string; asked: ReturnTy
  */
 function differingDefaults({ client, daemon }: { client: Map<string, boolean> | Finding; daemon: Map<string, boolean> | Finding; }): { flag: string; client: boolean; daemon: boolean; }[] {
   const differing: { flag: string; client: boolean; daemon: boolean; }[] = [];
-  if (client instanceof Map && daemon instanceof Map) {
-    for (const [flag, clientDefault] of [...client].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      const daemonDefault = daemon.get(flag);
-      if (daemonDefault !== undefined && daemonDefault !== clientDefault) differing.push({ flag, client: clientDefault, daemon: daemonDefault });
-    }
-  }
+  if (client instanceof Map && daemon instanceof Map) noteDifferingFlags({ client, daemon, differing });
   return differing;
+}
+
+function noteDifferingFlags({ client, daemon, differing }: { client: Map<string, boolean>; daemon: Map<string, boolean>; differing: { flag: string; client: boolean; daemon: boolean; }[] }): void {
+  for (const [flag, clientDefault] of [...client].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const daemonDefault = daemon.get(flag);
+    if (daemonDefault !== undefined && daemonDefault !== clientDefault) differing.push({ flag, client: clientDefault, daemon: daemonDefault });
+  }
 }
 
 /**
@@ -199,15 +201,20 @@ function daemonStart(asked: ReturnType<typeof askerFor>): Repair {
 function askerFor(home: string, run: (program: string, args: string[]) => string) {
   return (program: string, args: string[]): { text: string } | { absent: true } | { failure: string } => {
     for (const candidate of program === "codex" ? ["codex", join(home, ".local", "bin", "codex")] : [program]) {
-      try {
-        return { text: run(candidate, args) };
-      } catch (cause) {
-        if ((cause as NodeJS.ErrnoException).code === "ENOENT") continue;
-        return { failure: causeOf(cause) };
-      }
+      const asked = askOnce({ candidate, args, run });
+      if (asked !== null) return asked;
     }
     return { absent: true };
   };
+}
+
+function askOnce({ candidate, args, run }: { candidate: string; args: string[]; run: (program: string, args: string[]) => string; }): { text: string } | { failure: string } | null {
+  try {
+    return { text: run(candidate, args) };
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return null;
+    return { failure: causeOf(cause) };
+  }
 }
 
 /**
@@ -239,18 +246,18 @@ export function codexDeclaredFeatures(text: string): Set<string> {
   let prefix: string | null = null;
   for (const line of text.split("\n")) {
     const header = /^\s*\[(.*)\]\s*(?:#.*)?$/.exec(line);
-    if (header !== null) {
-      const table = header[1].trim();
-      if (table === "features") prefix = "";
-      else if (table.startsWith("features.")) prefix = `${table.slice("features.".length).replace(/["']/g, "")}.`;
-      else prefix = null;
-      continue;
-    }
+    if (header !== null) { prefix = prefixOfTable(header[1].trim()); continue; }
     if (prefix === null) continue;
     const key = /^\s*(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_.-]+))\s*=\s*(?:true|false)\s*(?:#.*)?$/.exec(line);
     if (key !== null) declared.add(`${prefix}${key[1] ?? key[2] ?? key[3]}`);
   }
   return declared;
+}
+
+function prefixOfTable(table: string): string | null {
+  if (table === "features") return "";
+  if (table.startsWith("features.")) return `${table.slice("features.".length).replace(/["']/g, "")}.`;
+  return null;
 }
 
 /**

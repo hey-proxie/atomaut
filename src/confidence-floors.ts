@@ -127,16 +127,18 @@ export function verdictOf(outcome: string): boolean | undefined {
 function routingsIn(lines: readonly unknown[], use: string): Routing[] {
   const routings: Routing[] = [];
   const open = new Map<string, Routing>();
-  for (const line of lines) {
-    if (!isRecord(line) || line.use !== use) continue;
-    const id = typeof line.id === "string" ? line.id : undefined;
-    if (isRecord(line.answers)) {
-      const routing: Routing = { ...(id === undefined ? {} : { id }), at: typeof line.at === "number" ? line.at : 0, answers: line.answers, outcomes: [] };
-      routings.push(routing);
-      if (id !== undefined) open.set(id, routing);
-    } else if (typeof line.outcome === "string" && id !== undefined) {
-      open.get(id)?.outcomes.push(line.outcome);
-    }
-  }
+  for (const line of lines) noteRoutingLine({ line, use, routings, open });
   return routings;
+}
+
+function noteRoutingLine({ line, use, routings, open }: { line: unknown; use: string; routings: Routing[]; open: Map<string, Routing> }): void {
+  if (!isRecord(line) || line.use !== use) return;
+  const id = typeof line.id === "string" ? line.id : undefined;
+  if (isRecord(line.answers)) {
+    const routing: Routing = { ...(id === undefined ? {} : { id }), at: typeof line.at === "number" ? line.at : 0, answers: line.answers, outcomes: [] };
+    routings.push(routing);
+    if (id !== undefined) open.set(id, routing);
+  } else if (typeof line.outcome === "string" && id !== undefined) {
+    open.get(id)?.outcomes.push(line.outcome);
+  }
 }
