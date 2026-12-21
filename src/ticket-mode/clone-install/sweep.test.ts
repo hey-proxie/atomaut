@@ -9,6 +9,7 @@ import type { RefreshDeps } from "./refresh.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./sweep.ts";
 
 const idle = (): void => {};
+const noProjectCheckouts = async (): Promise<void> => {};
 const pool = { watchFeedback: idle, releaseReviewers: idle, retargetStacked: idle, rebaseStacked: idle, reviewNewHeads: idle } as never;
 
 test("startFeedbackSweeps schedules cloneInstall every 10 minutes, and a throwing sweep is reported", async () => {
@@ -57,7 +58,7 @@ test("the sweep goes through each clone, says each outcome, and a clone that thr
   const installs: string[] = [];
   const said: string[] = [];
   const up = tmpDir("clone-sweep-");
-  await cloneInstallSweep({ clones: () => ({ down: "/r/down", up }), refresh: fake(installs), say: (line) => said.push(line) })();
+  await cloneInstallSweep({ clones: () => ({ down: "/r/down", up }), refresh: fake(installs), projectCheckouts: noProjectCheckouts, say: (line) => said.push(line) })();
   assert.match(said[0], /^clone-install: down: failed: could not resolve host$/);
   assert.match(said[1], /^clone-install: up: refreshed: /, "the next clone still went");
   assert.deepEqual(installs, [up]);
@@ -65,8 +66,22 @@ test("the sweep goes through each clone, says each outcome, and a clone that thr
 
 test("the same line is not said again while it stays the same", async () => {
   const said: string[] = [];
-  const sweep = cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: fake([]), say: (line) => said.push(line) });
+  const sweep = cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: fake([]), projectCheckouts: noProjectCheckouts, say: (line) => said.push(line) });
   await sweep();
   await sweep();
   assert.equal(said.length, 1);
+});
+
+test("HEY-247: the project-checkout pass runs before the clones, and a pass that throws is said once and the clones still go", async () => {
+  const order: string[] = [];
+  const said: string[] = [];
+  const refresh = fake([]);
+  const watched: RefreshDeps = { ...refresh, git: async (cwd, args) => { order.push("clone"); return refresh.git(cwd, args); } };
+  const up = tmpDir("clone-sweep-");
+  const sweep = cloneInstallSweep({ clones: () => ({ up }), refresh: watched, projectCheckouts: async () => { order.push("project"); throw new Error("git is gone\nsecond line"); }, say: (line) => said.push(line) });
+  await sweep();
+  await sweep();
+  assert.equal(order[0], "project");
+  assert.ok(order.includes("clone"), "the clones went after the pass threw");
+  assert.deepEqual(said.filter((line) => line.includes("project checkouts")), ["clone-install: the project checkouts could not be moved: git is gone"]);
 });
