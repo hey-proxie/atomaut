@@ -90,9 +90,14 @@ function cloneWithoutTags(from: string, to: string, clone: (from: string, to: st
   for (let attempt = 1; ; attempt += 1) {
     rmSync(to, { recursive: true, force: true });
     try { clone(from, to); return; } catch (error) {
-      if (!retryAfterRemovedClone({ attempt, error })) throw error;
+      rethrowUnlessRetryable(attempt, error);
     }
   }
+}
+
+/** Rethrows `error` unless `attempt` is still under the retry budget and the clone directory was removed under git -- the only retry `retryAfterRemovedClone` allows. */
+function rethrowUnlessRetryable(attempt: number, error: unknown): void {
+  if (!retryAfterRemovedClone({ attempt, error })) throw error;
 }
 
 function retryAfterRemovedClone({ attempt, error }: { attempt: number; error: unknown }): boolean {

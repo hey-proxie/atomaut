@@ -1621,7 +1621,7 @@ export async function releaseReviewers(ctx: PoolContext): Promise<void> {
 export function forgetPull(ctx: PoolContext, url: string): void {
   const { closing, reviewerDropped, reviewerReposts, reviewerRereviewed, reviewerResumed, reviewerStarted } = ctx;
   const ofPull = (key: string) => key.startsWith(`${url}@`);
-  for (const key of [...reviewerStarted, ...reviewerResumed, ...reviewerReposts.keys(), ...reviewerRereviewed]) {
+  [...reviewerStarted, ...reviewerResumed, ...reviewerReposts.keys(), ...reviewerRereviewed].forEach((key) => {
     if (ofPull(key)) {
       if (reviewerStarted.has(key)) reviewerDropped.add(key);
       if (reviewerRereviewed.has(key)) reviewerDropped.add(rereviewKey(key));
@@ -1632,7 +1632,7 @@ export function forgetPull(ctx: PoolContext, url: string): void {
       reviewerReposts.delete(key);
       reviewerRereviewed.delete(key);
     }
-  }
+  });
   for (const key of [...closing.keys()]) if (ofPull(key)) closing.delete(key);
   for (const key of [...ctx.reviewerMemory.carried.keys()]) if (ofPull(key)) ctx.reviewerMemory.carried.delete(key);
   rememberReviewers(ctx);
