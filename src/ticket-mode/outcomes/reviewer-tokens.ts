@@ -31,18 +31,42 @@ export type ReviewerSessions = Readonly<{ dir: string; label: string; after: num
 export async function reviewerTurns({ dir, label, after, now }: ReviewerSessions): Promise<TranscriptRead> {
   const turns: Turn[] = [];
   try {
-    for (const folder of dayFolders(after, now)) {
-      for (const file of await rolloutsIn(join(dir, folder))) {
-        if (await sessionFolderOf(file) !== label) continue;
-        const read = turnsOfRollout(await readFile(file, "utf8"), file);
-        if (typeof read === "string") return { unreadable: read };
-        turns.push(...read.filter(({ at }) => at > after && at <= now));
-      }
-    }
+    const unreadable = await foldersRead({ dir, label, after, now, turns });
+    if (unreadable !== null) return { unreadable };
   } catch (err) {
     return { unreadable: `the reviewer's Codex sessions under ${dir} could not be read (${(err as Error).message})` };
   }
   return turns.length === 0 ? { unreadable: `no Codex turn of ${label} was found under ${dir} after ${new Date(after).toISOString()}` } : { turns };
+}
+
+type ReadFoldersPr = ReviewerSessions & { turns: Turn[] };
+
+async function foldersRead({ dir, label, after, now, turns }: ReadFoldersPr): Promise<string | null> {
+  for (const folder of dayFolders(after, now)) {
+    const reason = await readFolder({ dir, folder, label, after, now, turns });
+    if (reason !== null) return reason;
+  }
+  return null;
+}
+
+type ReadFolderPr = ReviewerSessions & { folder: string; turns: Turn[] };
+
+async function readFolder({ dir, folder, label, after, now, turns }: ReadFolderPr): Promise<string | null> {
+  for (const file of await rolloutsIn(join(dir, folder))) {
+    const read = await turnsOfFile({ file, label, after, now });
+    if (typeof read === "string") return read;
+    turns.push(...read);
+  }
+  return null;
+}
+
+type TurnsOfFilePr = Readonly<{ file: string; label: string; after: number; now: number; }>;
+
+async function turnsOfFile({ file, label, after, now }: TurnsOfFilePr): Promise<readonly Turn[] | string> {
+  if (await sessionFolderOf(file) !== label) return [];
+  const read = turnsOfRollout(await readFile(file, "utf8"), file);
+  if (typeof read === "string") return read;
+  return read.filter(({ at }) => at > after && at <= now);
 }
 
 /** The turns of one rollout, or why it cannot be read: a line that is not JSON anywhere but at its end (a live session's last line may be half written) makes it unreadable. */

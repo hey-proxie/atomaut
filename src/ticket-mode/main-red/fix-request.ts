@@ -47,17 +47,17 @@ function heldChecks(queue: Queue): Held[] {
   // Only a finished run's open pull requests: their records are made again on every watch. A run that left `finished`, or a pull request that merged or closed, keeps the record it was last given, which says nothing now.
   for (const entry of queue.entries.filter(({ phase }) => phase === "finished")) {
     const open = new Set(openPulls(entry).map(({ url }) => url));
-    for (const [url, record] of Object.entries(entry.checkHeads ?? {})) {
+    Object.entries(entry.checkHeads ?? {}).forEach(([url, record]) => {
       const repository = repositoryOfPull(url);
-      if (record.step !== "not-ours" || repository === null || !open.has(url)) continue;
-      for (const [check, lines] of Object.entries(record.unowned ?? {})) {
+      if (record.step !== "not-ours" || repository === null || !open.has(url)) return;
+      Object.entries(record.unowned ?? {}).forEach(([check, lines]) => {
         // A check the record names a fix for is owned: one whose fix merged waits for the update that runs it again, and is asked for afresh only if it is held again after that.
-        if (Object.hasOwn(record.fixes ?? {}, check)) continue;
+        if (Object.hasOwn(record.fixes ?? {}, check)) return;
         const at = JSON.stringify([repository, check]);
         const known = held.get(at) ?? { repository, check, pulls: [], lines: [] };
         held.set(at, { ...known, pulls: [...known.pulls, url], lines: known.lines.length > 0 ? known.lines : lines });
-      }
-    }
+      });
+    });
   }
   return [...held.values()];
 }
