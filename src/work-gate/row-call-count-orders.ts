@@ -236,12 +236,12 @@ export const LIVE_TRANSCRIPT_HORIZON_MS = 24 * 60 * 60 * 1000;
  */
 export function liveClaudeTurns(root: string = join(process.env.HOME ?? "", ".claude", "projects"), options: { now?: number; horizonMs?: number; } = {}) {
   const { now = Date.now(), horizonMs = LIVE_TRANSCRIPT_HORIZON_MS } = options;
-  const turns = [];
-  for (const file of transcriptFiles(root)) {
+  const turns: ReturnType<typeof claudeTurns> = [];
+  transcriptFiles(root).forEach((file) => {
     try {
-      if (statSync(file).mtimeMs < now - horizonMs) continue;
+      if (statSync(file).mtimeMs < now - horizonMs) return;
       turns.push(...claudeTurns(readFileSync(file, "utf8")));
     } catch { /* unreadable: this row's count under-reports, never guessed at */ }
-  }
+  });
   return turns;
 }

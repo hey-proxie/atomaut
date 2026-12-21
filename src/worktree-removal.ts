@@ -134,14 +134,19 @@ export function rowsClosed(tree: { path: string; branch?: string | null; }, { gh
   const home = treeRepo(tree, trackers);
   if ("undetermined" in home) return { closed: false, reason: `${home.undetermined} -- not treated as closed (#3850, #1216)` };
   for (const row of candidates) {
-    try {
-      const state = rows().rowStateOf({ number: row, repo: home.repo, run: gh });
-      if (state !== "CLOSED") return { closed: false, reason: `row #${row} is ${String(state).toLowerCase()}, so the stamp is not stale (#3850)` };
-    } catch (cause) {
-      return { closed: false, reason: `row #${row} could not be read (${(cause as Error).message}) -- not treated as closed (#3850)` };
-    }
+    const reason = rowCloseReason({ row, repo: home.repo, run: gh });
+    if (reason !== null) return { closed: false, reason };
   }
   return { closed: true };
+}
+
+function rowCloseReason({ row, repo, run }: { row: number; repo: string; run: Gh; }): string | null {
+  try {
+    const state = rows().rowStateOf({ number: row, repo, run });
+    return state !== "CLOSED" ? `row #${row} is ${String(state).toLowerCase()}, so the stamp is not stale (#3850)` : null;
+  } catch (cause) {
+    return `row #${row} could not be read (${(cause as Error).message}) -- not treated as closed (#3850)`;
+  }
 }
 
 /**

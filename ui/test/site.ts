@@ -64,14 +64,19 @@ async function awaitAnswerOrStop(origin: string, stderr: () => string, stop: Sit
 async function waitUntilAnswering(origin: string, stderr: () => string): Promise<void> {
   const deadline = Date.now() + STARTUP_MS;
   while (Date.now() < deadline) {
-    try {
-      if ((await fetch(`${origin}/tickets`)).ok) return;
-    } catch {
-      // not listening yet
-    }
+    if (await ticketsAnswering(origin)) return;
     await new Promise((done) => setTimeout(done, POLL_MS));
   }
   throw new Error(`astro preview did not answer at ${origin} within ${STARTUP_MS / MS_PER_SECOND} seconds: ${stderr().trim()}`);
+}
+
+/** True once `origin` answers on `/tickets`; false while it is not listening yet. */
+async function ticketsAnswering(origin: string): Promise<boolean> {
+  try {
+    return (await fetch(`${origin}/tickets`)).ok;
+  } catch {
+    return false;
+  }
 }
 
 /** A port nothing answers on, found by binding port 0 and letting it go. */
