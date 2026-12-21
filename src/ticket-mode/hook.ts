@@ -192,16 +192,31 @@ const BOARD_REPO_FILE_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("repo-file
 const BOARD_FILINGS_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("filings(?:\\/(?:release|dismiss|merge))?"),
   why: "the board's held filings routes are the person's: a run never lists, releases, dismisses or merges them, and the board files its findings for it" };
 /**
- * `atomaut mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`atomaut mcp`, also behind `env`, `exec`, `npx`, `pnpm exec`, `timeout` or `ssh <host>`),
+ * `atomaut mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`atomaut mcp` or `agent-org mcp`, also behind `env`, a bare `NAME=value`, `exec`, `npx`, `pnpm exec`, `timeout` or `ssh <host>`),
  * `bin.ts mcp`, or its file run by node or tsx, each where a command begins (the start of a line, or after `;`, `&`, `|`, `(`, a backquote or `$(`). A command that only NAMES it (a commit message, a pull request title, a
  * grep of the README, `git add src/mcp/server.ts`) is let through. Nor may a run call its tools ({@link isBoardMcpTool}). The server also refuses to start under `ATOMAUT_TICKET`; these are the hook's two locks of three.
  */
 const BOARD_MCP_WHY = "atomaut mcp acts with the person's board key, so a run never starts it or calls its tools";
 const COMMAND_START = String.raw`(?:^|[;&|(\x60]|\$\()\s*`;
-const WRAPPERS = String.raw`(?:(?:env(?:\s+(?:-u\s+\S+|-\S+|\w+=\S*))*|exec|nohup|command|time|npx|pnpm\s+exec|timeout\s+\S+)\s+)*`;
-const LAUNCHER = String.raw`(?:ssh(?:\s+\S+)*?\s+)?(?:\S*\/)?atomaut\s+mcp`;
-const NODE_ENTRY = String.raw`(?:\S*\b(?:node|tsx)\s+(?:-\S+\s+)*)?\S*(?:\bbin\.ts\s+mcp|\bmcp\/server\.ts)`;
-const BOARD_MCP_COMMAND_REFUSAL: Refusal = { pattern: new RegExp(`${COMMAND_START}${WRAPPERS}(?:${LAUNCHER}|${NODE_ENTRY})(?=$|[\\s;&|)])`, "m"), why: BOARD_MCP_WHY };
+const WRAPPERS = String.raw`(?:(?:env(?:\s+(?:-u\s+\S+|-\S+|\w+=\S*))*|exec|nohup|command|time|npx|pnpm\s+exec|timeout\s+\S+|\w+=\S*)\s+)*`;
+/**
+ * The pattern for a run STARTING one command of the tool, where a command begins, behind a wrapper (`env`, a bare `NAME=value`, `timeout`, `ssh <host>` ...). PURE.
+ * @param name The command's name as the launcher takes it, as a pattern source (`mcp`, `ticket:pair`).
+ * @param programFile The file that runs the command when node, tsx or the shell starts it directly, as a pattern source.
+ * @returns The pattern, which a command that only names the command or its file does not match.
+ */
+const startsCommand = (name: string, programFile: string): RegExp => {
+  const launcher = String.raw`(?:ssh(?:\s+\S+)*?\s+)?(?:\S*\/)?(?:atomaut|agent-org)\s+${name}`;
+  const nodeEntry = String.raw`(?:\S*\b(?:node|tsx)\s+(?:-\S+\s+)*)?\S*(?:\bbin\.ts\s+${name}|\b${programFile})`;
+  return new RegExp(String.raw`${COMMAND_START}${WRAPPERS}(?:${launcher}|${nodeEntry})(?=$|[\s;&|)<>\x60])`, "m");
+};
+const BOARD_MCP_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("mcp", String.raw`mcp\/server\.ts`), why: BOARD_MCP_WHY };
+/**
+ * `atomaut ticket:pair` (HEY-240) reads the board's key itself and prints a code that pairs a browser, or the worker terminal with `--terminal`, as the person. A run may not start it, by either launcher name or from its file, as
+ * {@link BOARD_MCP_COMMAND_REFUSAL} says; a commit message or grep that only names it, and `ticket:pair-check`, are let through.
+ */
+const BOARD_PAIR_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("ticket:pair", String.raw`pair-command\.ts`),
+  why: "atomaut ticket:pair prints a code that pairs a browser as the person, so a run never starts it" };
 /** The tools that open a file by its path, and the input that names it: a run may not open the board's key with any of them. */
 const KEY_READERS: Readonly<Record<string, string>> = { Read: "file_path", Grep: "path", Write: "file_path", Edit: "file_path", MultiEdit: "file_path", NotebookEdit: "notebook_path" };
 /** Whether `path` is the board's key file. PURE. */
@@ -1083,7 +1098,7 @@ function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions
   const command = String(input.command ?? "");
   const early = bashEarlyRefusal(command, options);
   if (early !== null) return early;
-  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, ...machine]
+  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, ...machine]
     .find(({ pattern }) => pattern.test(command));
   return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n")[0].slice(0, 120)}`) : ALLOW;
 }
