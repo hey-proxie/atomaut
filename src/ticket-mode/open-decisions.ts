@@ -68,22 +68,26 @@ export function openDecisionOf(description: string): Readonly<{ section: string;
  */
 function sectionLines(text: string, tracked: (name: string) => boolean): SectionLine[] {
   const lines: SectionLine[] = [];
-  let open: Readonly<{ name: string; level: number }> | null = null;
+  let open: OpenSection | null = null;
   for (const raw of text.split("\n")) {
-    const heading = HEADING.exec(raw);
-    if (heading !== null) {
-      const level = heading[1].length;
-      const name = heading[2].replace(/:$/, "").trim().toLowerCase();
-      if (open !== null && level <= open.level) open = null;
-      if (open === null) {
-        if (tracked(name)) open = { name, level };
-        continue;
-      }
-      // A sub-heading of an open section is one of its lines: a numbered item such as `### 4. Decide whether ...` is one.
-    }
-    if (open !== null) lines.push({ section: open.name, line: raw.trim() });
+    const read = lineOf(raw, open, tracked);
+    open = read.open;
+    if (read.line !== null) lines.push(read.line);
   }
   return lines;
+}
+
+type OpenSection = Readonly<{ name: string; level: number }>;
+
+function lineOf(raw: string, open: OpenSection | null, tracked: (name: string) => boolean): { open: OpenSection | null; line: SectionLine | null } {
+  const heading = HEADING.exec(raw);
+  if (heading === null) return { open, line: open === null ? null : { section: open.name, line: raw.trim() } };
+  const level = heading[1].length;
+  const name = heading[2].replace(/:$/, "").trim().toLowerCase();
+  const closed = open !== null && level <= open.level ? null : open;
+  if (closed === null) return { open: tracked(name) ? { name, level } : null, line: null };
+  // A sub-heading of an open section is one of its lines: a numbered item such as `### 4. Decide whether ...` is one.
+  return { open: closed, line: { section: closed.name, line: raw.trim() } };
 }
 
 /**
