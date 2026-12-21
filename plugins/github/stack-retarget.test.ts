@@ -305,7 +305,7 @@ for (const [name, world] of Object.entries(WORLDS)) {
 test("A11-282: the branch is looked for, and compared with the default branch, exactly when the kind of the base depends on it", () => {
   for (const base of ["main", "nbf-1-fit"]) {
     for (const states of [[], ["OPEN"], ["MERGED"], ["CLOSED"], ["OPEN", "MERGED"]]) {
-      for (const moved of [false, true]) assertComparedExactlyWhenDecisive({ base, states, moved });
+      [false, true].forEach((moved) => assertComparedExactlyWhenDecisive({ base, states, moved }));
     }
   }
 });

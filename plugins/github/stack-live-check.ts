@@ -50,23 +50,34 @@ async function cleanUp({ repo, branches, pulls, gh, log }: { repo: string; branc
   let clean = true;
   for (const url of pulls) {
     try {
-      if ((await viewOf(url, gh)).state === "OPEN") await gh(["pr", "close", url]);
+      await closeOpenPull({ url, gh });
     } catch (err) {
       clean = false;
       log(`cleanup: could not close ${url}: ${firstLine(err)}`);
     }
   }
   for (const branch of branches) {
-    try {
-      await gh(["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`]);
-    } catch (err) {
-      if (!/HTTP 404|Reference does not exist|Not Found/.test(String((err as Error)?.message ?? err))) {
-        clean = false;
-        log(`cleanup: could not delete ${branch}: ${firstLine(err)}`);
-      }
-    }
+    const deleted = await deleteBranch({ repo, branch, gh, log });
+    if (!deleted) clean = false;
   }
   return clean;
+}
+
+async function closeOpenPull({ url, gh }: { url: string; gh: AsyncGh }): Promise<void> {
+  if ((await viewOf(url, gh)).state === "OPEN") await gh(["pr", "close", url]);
+}
+
+async function deleteBranch({ repo, branch, gh, log }: { repo: string; branch: string; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
+  try {
+    await gh(["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`]);
+    return true;
+  } catch (err) {
+    if (!/HTTP 404|Reference does not exist|Not Found/.test(String((err as Error)?.message ?? err))) {
+      log(`cleanup: could not delete ${branch}: ${firstLine(err)}`);
+      return false;
+    }
+    return true;
+  }
 }
 
 /** A pull request's state and branches as GitHub gives them. */

@@ -383,7 +383,11 @@ if (process.argv[2] === "--update") {
     process.stderr.write(`${checks.join("\n")}\nFAIL: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exitCode = 1;
   } finally {
-    if (existsSync(join(dir, "update.log"))) process.stdout.write(`the update's own log:\n${readFileSync(join(dir, "update.log"), "utf8")}`);
+    sayUpdateLog(dir);
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function sayUpdateLog(dir: string): void {
+  if (existsSync(join(dir, "update.log"))) process.stdout.write(`the update's own log:\n${readFileSync(join(dir, "update.log"), "utf8")}`);
 }

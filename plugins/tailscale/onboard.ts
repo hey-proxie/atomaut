@@ -71,7 +71,7 @@ export function release(settings: PluginSettings, deps: PluginDeps): StepResult 
   for (const service of ["ui", "terminal"] as const) {
     const port = ports[service];
     try {
-      if (exposure.portState(port, local[service]).kind === "ours") held.push({ service, port, local: local[service] });
+      held.push(...(exposure.portState(port, local[service]).kind === "ours" ? [{ service, port, local: local[service] }] : []));
     } catch (error) {
       return { ok: false, detail: `cannot take the ${service} entry on tailnet port ${port} off: ${error instanceof Error ? error.message : String(error)}` };
     }
