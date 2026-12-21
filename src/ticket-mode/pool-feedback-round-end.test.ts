@@ -374,3 +374,26 @@ test("HEY-245: after the raise, an approval at the same head clears the item", a
   assert.deepEqual(run.entry().outcomeBlocks, { [run.url]: HEAD }, "the raise records the block it stopped on");
   assert.equal(pullAnswer(run.entry() as never), "cleared", "the block is lifted at the head it was raised at");
 });
+
+/** The round of `run` started because a person answered in the ticket's Decisions. */
+function startedByDecisions(run: Run): void {
+  const queue = run.fixture.store.get();
+  run.fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], decisions: true }] });
+}
+
+test("HEY-245: a dispute from before a round the Decisions started is answered by it, and a dispute written in that round is raised", async () => {
+  takeWorkersLogin("x-workers[bot]");
+  const answered = await feedbackRun();
+  workerReplies(answered, { text: DISPUTE, minute: 35 });
+  startedByDecisions(answered);
+  await workerStops(answered, { kind: "reviewed" });
+  assert.equal(answered.entry().outcome?.kind, "reviewed");
+
+  const again = await feedbackRun();
+  workerReplies(again, { text: DISPUTE, minute: 35 });
+  workerReplies(again, { text: "Disputes a decision: the new decision still keeps the limit.", minute: 43 });
+  startedByDecisions(again);
+  clock.ms = 45 * MINUTE;
+  await workerStops(again, { kind: "reviewed" });
+  assert.equal(again.entry().outcome?.kind, "needs-human");
+});
