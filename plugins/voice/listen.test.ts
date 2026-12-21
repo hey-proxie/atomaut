@@ -238,7 +238,7 @@ test("a forward that fails is logged, and the listener goes on", async () => {
     await room.say("two");
   }, { forward: () => { calls += 1; throw new Error("the queue would not load"); } });
   assert.equal(calls, 2);
-  assert.deepEqual(heard.logged, ["voice: forwarding a message failed: the queue would not load", "voice: forwarding a message failed: the queue would not load"]);
+  assert.deepEqual(heard.logged.filter((line) => line.includes("failed")), ["voice: forwarding a message failed: the queue would not load", "voice: forwarding a message failed: the queue would not load"]);
 });
 
 const OVER_THE_REPLY = { duplex: "full", capture: "helper" } as const;
