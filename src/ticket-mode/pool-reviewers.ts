@@ -1432,7 +1432,7 @@ function adoptUnclaimed(ctx: PoolContext, memory: ReviewerMemory): void {
  * is adopted first, so the two never start a second reviewer for one head.
  */
 export async function reviewNewHeads(ctx: PoolContext): Promise<void> {
-  const { codeHost, pullReads, reviewer, settings } = ctx;
+  const { codeHost, reviewer, settings } = ctx;
   if (reviewer === undefined) return listWhileOff(ctx);
   adoptRememberedReviewers(ctx);
   const listed = new Set<string>();
@@ -1444,21 +1444,24 @@ export async function reviewNewHeads(ctx: PoolContext): Promise<void> {
       log(`${repository}: its open pull requests could not be listed, so their reviewers are looked at on the next sweep`);
       continue;
     }
-    for (const url of urls) {
-      listed.add(url);
-      const before = pullReads.get(url)?.unposted ?? null;
-      const pulled = await reviewPull(ctx, reviewer, url);
-      if (pulled === null) {
-        log(`${url}: its reviewer could not be checked, the next sweep asks again`);
-        continue;
-      }
-      // Said when it changes: a verdict that stays unposted is one line, not one per sweep.
-      if (pulled.unposted !== null && pulled.unposted !== before) log(`${url}: ${pulled.unposted}`);
-    }
+    await reviewOpenUrls({ ctx, listed, urls });
   }
   // A pull request no longer open is no longer shown, unless a repository could not be listed: then what it showed stays until the next sweep reads it.
   if (!unlisted) forgetUnlistedReads(ctx, listed);
   forgetMendedClaimProblems(ctx);
+}
+
+async function reviewOpenUrls({ ctx, listed, urls }: { ctx: PoolContext; listed: Set<string>; urls: readonly string[]; }): Promise<void> {
+  const { pullReads, reviewer } = ctx;
+  if (reviewer === undefined) return;
+  for (const url of urls) {
+    listed.add(url);
+    const before = pullReads.get(url)?.unposted ?? null;
+    const pulled = await reviewPull(ctx, reviewer, url);
+    if (pulled === null) { log(`${url}: its reviewer could not be checked, the next sweep asks again`); continue; }
+    // Said when it changes: a verdict that stays unposted is one line, not one per sweep.
+    if (pulled.unposted !== null && pulled.unposted !== before) log(`${url}: ${pulled.unposted}`);
+  }
 }
 
 /** Forgets what the pool `ctx` showed for pull requests no longer on the list `listed`: their reads, review waits, closed refusals and green sightings. */
@@ -1489,19 +1492,25 @@ function forgetMendedClaimProblems(ctx: PoolContext): void {
  * A head owed a re-review that found no room is looked at too (HEY-143).
  */
 export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
-  const { codeHost, refusedHeads, reviewer, reviewerStarted, settings } = ctx;
+  const { codeHost, reviewer, settings } = ctx;
   if (reviewer === undefined) return;
   adoptRememberedReviewers(ctx);
   for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
     for (const url of (await codeHost.openPullUrlsOf(repository)) ?? []) {
-      const state = await codeHost.readReviewState(url);
-      if (state === null) continue;
-      const key = `${url}@${state.head}`;
-      const open = !reviewPostedAt(state.reviews, state.head) && !reviewerStarted.has(key) && !refusedHeads.has(key) && !ctx.reviewerMemory.carried.has(key);
-      const due = ctx.fit.owed.has(key) || (open && (state.settled || await onlyApprovalRed(ctx, state)));
-      if (due) await reviewPull(ctx, reviewer, url, { state, early: true });
+      await reviewGreenHead(ctx, url);
     }
   }
+}
+
+async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
+  const { codeHost, refusedHeads, reviewer, reviewerStarted } = ctx;
+  if (reviewer === undefined) return;
+  const state = await codeHost.readReviewState(url);
+  if (state === null) return;
+  const key = `${url}@${state.head}`;
+  const open = !reviewPostedAt(state.reviews, state.head) && !reviewerStarted.has(key) && !refusedHeads.has(key) && !ctx.reviewerMemory.carried.has(key);
+  const due = ctx.fit.owed.has(key) || (open && (state.settled || await onlyApprovalRed(ctx, state)));
+  if (due) await reviewPull(ctx, reviewer, url, { state, early: true });
 }
 
 /** Forgets the refusals of pull requests that are no longer open (A11-241), so a merged or closed pull request does not keep a run at Needs you, or `atomaut doctor` failing. */

@@ -45,12 +45,17 @@ const FINDINGS_FILE_BYTES = PLAN_FILE_BYTES;
  */
 export function planStepSection(ctx: PoolContext, key: string, step: number): string | null {
   try {
-    for (const text of planTexts(ctx, key)) {
-      const section = stepSectionText(text, step);
-      if (section !== null) return section;
-    }
+    return firstPlanSection(ctx, key, step);
   } catch {
     // A plan file that cannot be read has no plan to quote: the reviewer is told so.
+  }
+  return null;
+}
+
+function firstPlanSection(ctx: PoolContext, key: string, step: number): string | null {
+  for (const text of planTexts(ctx, key)) {
+    const section = stepSectionText(text, step);
+    if (section !== null) return section;
   }
   return null;
 }

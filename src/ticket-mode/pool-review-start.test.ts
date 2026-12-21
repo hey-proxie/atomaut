@@ -141,11 +141,14 @@ test("A11-306: the reviewer starts within 2 minutes of the required checks going
     const run = await endedRun({ settled: false, withRun: false });
     let startedAt: number | null = null;
     // The server's sweep of green heads, on its cadence, for as long as it takes: the head's checks go green `greenAfter` ms into it.
-    for (run.clock.ms = 0; startedAt === null && run.clock.ms <= 20 * MINUTE; run.clock.ms += REVIEW_START_MS) {
-      run.pull.settled = run.clock.ms >= greenAfter;
-      await run.pool.startGreenReviewers();
-      if (run.reviewer.started.length > 0) startedAt = run.clock.ms;
-    }
+    const sweep = async (): Promise<void> => {
+      for (run.clock.ms = 0; startedAt === null && run.clock.ms <= 20 * MINUTE; run.clock.ms += REVIEW_START_MS) {
+        run.pull.settled = run.clock.ms >= greenAfter;
+        await run.pool.startGreenReviewers();
+        if (run.reviewer.started.length > 0) startedAt = run.clock.ms;
+      }
+    };
+    await sweep();
     assert.notEqual(startedAt, null, `green after ${greenAfter} ms: the reviewer started`);
     assert.ok(startedAt! - greenAfter <= REVIEW_START_LIMIT_MS, `green after ${greenAfter} ms: started at ${startedAt}, ${startedAt! - greenAfter} ms after the green`);
     assert.equal(run.reviewer.started.length, 1, "once");

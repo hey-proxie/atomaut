@@ -250,7 +250,7 @@ const START_STATES: Readonly<Record<string, QueueHead | undefined>> = {
 test("A11-437: from every start state of the merge queue, merged, closed and needs-a-person are each reachable", () => {
   for (const [name, record] of Object.entries(START_STATES)) {
     const reached = new Set<string>(record?.step === "held" || record?.step === "named" ? ["needs-a-person"] : []);
-    for (let seed = 1; seed <= SEQUENCES && reached.size < 3; seed += 1) for (const end of assertSequenceWithinBounds(seed, record)) reached.add(end);
+    for (let seed = 1; seed <= SEQUENCES && reached.size < 3; seed += 1) assertSequenceWithinBounds(seed, record).forEach((end) => reached.add(end));
     assert.deepEqual([...reached].sort(), ["closed", "merged", "needs-a-person"], `from ${name}`);
   }
 });

@@ -256,14 +256,20 @@ function readRecords(stateDir: string): KeptRecords {
   try {
     const kept = JSON.parse(readFileSync(path, "utf8")) as unknown;
     if (!holdsScores(kept)) return { unreadable: `${path} does not hold { "scores": { ... } }` };
-    for (const [key, record] of Object.entries(kept.scores)) {
-      const fault = recordFault(record);
-      if (fault !== null) return { unreadable: `bad record for ${key}, ${fault}, in ${path}`.slice(0, REASON_CHARS) };
-    }
+    const fault = firstRecordFault(kept.scores, path);
+    if (fault !== null) return { unreadable: fault };
     return { records: new Map(Object.entries(kept.scores as Record<string, ReadinessRecord>)) };
   } catch (error) {
     return { unreadable: `${path} cannot be read: ${(error as Error).message}`.slice(0, REASON_CHARS) };
   }
+}
+
+function firstRecordFault(scores: Record<string, unknown>, path: string): string | null {
+  for (const [key, record] of Object.entries(scores)) {
+    const fault = recordFault(record);
+    if (fault !== null) return `bad record for ${key}, ${fault}, in ${path}`.slice(0, REASON_CHARS);
+  }
+  return null;
 }
 
 /**
