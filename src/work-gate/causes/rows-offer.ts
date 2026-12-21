@@ -40,7 +40,7 @@ export function readChairmanPriority(rows: any[], run: (args: string[]) => strin
   const chairmanRows = new Set<number>();
   const ignored: { number: number; actor: string | null; }[] = [];
   const unread: number[] = [];
-  for (const row of rows.filter((candidate) => labelsOf(candidate).includes(CHAIRMAN_PRIORITY_LABEL))) {
+  rows.filter((candidate) => labelsOf(candidate).includes(CHAIRMAN_PRIORITY_LABEL)).forEach((row) => {
     const number = Number(row.number);
     try {
       const actor = newestLabeller(number, run);
@@ -50,7 +50,7 @@ export function readChairmanPriority(rows: any[], run: (args: string[]) => strin
       unread.push(number);
       process.stderr.write(`chairman-priority: could not read the history of #${number} (${String(err?.message ?? err).split("\n")[0]}); its \`${CHAIRMAN_PRIORITY_LABEL}\` is NOT honoured this tick\n`);
     }
-  }
+  });
   for (const { number, actor } of ignored) {
     process.stderr.write(`chairman-priority: IGNORED the \`${CHAIRMAN_PRIORITY_LABEL}\` on #${number}: ${actor === null ? "no event shows who added it" : `${actor} added it, and only ${CHAIRMAN_LOGINS.join(", ")} counts`}\n`);
   }
@@ -182,7 +182,7 @@ function removeExpiredEmergencyLabels(expired: EmergencyReading["expired"], run:
 export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOption, run: (args: string[]) => string = defaultRun): EmergencyReading {
   const reading: EmergencyReading = { emergencyRows: new Set(), honoured: [], ignored: [], expired: [], unread: [] };
   if (!option.enabled) return reading;
-  for (const row of rows.filter((candidate) => labelsOf(candidate).includes(EMERGENCY_PRIORITY_LABEL))) {
+  rows.filter((candidate) => labelsOf(candidate).includes(EMERGENCY_PRIORITY_LABEL)).forEach((row) => {
     try {
       const verdict = emergencyVerdict(row, option, run);
       if (verdict.kind === "honoured") { reading.emergencyRows.add(verdict.number); reading.honoured.push(verdict); }
@@ -192,7 +192,7 @@ export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOpti
       reading.unread.push(Number(row.number));
       sayEmergency(`could not read #${row.number} or its incident (${String(err?.message ?? err).split("\n")[0]}); its \`${EMERGENCY_PRIORITY_LABEL}\` is NOT honoured this tick, and NOT removed`);
     }
-  }
+  });
   for (const { number, detail } of reading.ignored) sayEmergency(`IGNORED the \`${EMERGENCY_PRIORITY_LABEL}\` on #${number}: ${detail}`);
   return reading;
 }

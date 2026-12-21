@@ -223,9 +223,9 @@ export function endedSessionLabels({ dir = REVIEWER_STATE_DIR, read = readFileSy
   for (const file of ["spare-instances.json", REVIEWER_REGISTRY_FILE]) {
     const text = evidenceText(`${dir}/${file}`, read);
     const registry = text === "" ? {} : JSON.parse(text);
-    for (const [label, started] of Object.entries(registry ?? {}) as [string, any][]) {
+    (Object.entries(registry ?? {}) as [string, any][]).forEach(([label, started]) => {
       if (Number(started?.spawnedAt) >= (ended.get(label) ?? Infinity)) ended.delete(label);
-    }
+    });
   }
   return ended;
 }
@@ -436,14 +436,14 @@ function isPullRequest(row: any) {
 export function answersOwed(rows: any[]): Map<string, any[]> {
   const owed: Map<string, any[]> = new Map();
   for (const row of rows ?? []) {
-    for (const name of labelsOf(row)) {
-      if (!name.startsWith(ANSWER_PREFIX)) continue;
+    labelsOf(row).forEach((name) => {
+      if (!name.startsWith(ANSWER_PREFIX)) return;
       const session = name.slice(ANSWER_PREFIX.length).trim();
       // AN EMPTY SESSION NAME IS NOT A SESSION. A bare `answer:` would otherwise wake a session called
       // "", which herdr reports as unknown and `wake` then counts as an order with nowhere to go.
-      if (!session) continue;
+      if (!session) return;
       owed.set(session, [...(owed.get(session) ?? []), row]);
-    }
+    });
   }
   return owed;
 }

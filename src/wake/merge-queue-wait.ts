@@ -79,12 +79,12 @@ export function deferralAges(path: string, keys: string[], now: number, { read =
 export function readDeferralHistory(path: string, read: typeof readFileSync = readFileSync): Map<string, number> {
   const since: Map<string, number> = new Map();
   try {
-    for (const line of String(read(path, "utf8")).split("\n")) {
-      if (line.trim() === "") continue;
+    String(read(path, "utf8")).split("\n").forEach((line) => {
+      if (line.trim() === "") return;
       const [key, at] = line.split("\t");
       if (!/^\d+$/.test(at ?? "")) throw new Error(`wake: ${path} has a line that is not "<causeKey>\\t<ms>": ${line.slice(0, 120)}`);
       since.set(key, Number(at));
-    }
+    });
   } catch (err) {
     if ((err as any)?.code !== "ENOENT") throw err;
   }
