@@ -13,6 +13,9 @@
 /**
  * The program a bundled plugin brings, as a path from `src/` (A11-160). It is built, never written as a literal, on purpose (HEY-237): `check:changed` reads a relative path in a string
  * that resolves to a file as an import, and about 990 tests load this table, so a literal here put every plugin program behind each of them.
+ * @param plugin the plugin's directory name under `plugins/`.
+ * @param file the program's file name inside that plugin.
+ * @returns the program's path from `src/`.
  */
 function pluginProgram(plugin: string, file: string): string {
   return `../plugins/${plugin}/${file}`;
