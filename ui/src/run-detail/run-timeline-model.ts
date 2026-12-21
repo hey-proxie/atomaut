@@ -189,14 +189,15 @@ function endedRow(event: TimelineEvent, ago: string): TimelineRow | null {
  * The rows that need the run's own context: the start, the finish and the requeue. PURE.
  * @param event the event to word
  * @param ctx what the row is worded against
- * @returns the row, or undefined for a kind this does not word
+ * @returns the row; an event of a kind the earlier rows word is never given to it, and throws
  */
-function scopedRow(event: TimelineEvent, ctx: Context): TimelineRow | undefined {
+function scopedRow(event: TimelineEvent, ctx: Context): TimelineRow {
   const ago = agoOf(event.at, ctx.now);
   switch (event.kind) {
     case "started": return startedRow(event, ctx);
     case "finished": return finishedRow(event, ctx);
     case "requeued": return requeuedRow(event, ago);
+    default: throw new Error(`no timeline row is worded for an event of kind ${event.kind}`);
   }
 }
 
