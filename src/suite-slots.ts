@@ -227,7 +227,9 @@ type SlotTries = Readonly<{ tools: { flock: string; nice: string; ionice: string
 async function waitForSlot(tries: SlotTries): Promise<number> {
   for (;;) {
     const taken = await trySlotsInTurn(tries);
-    if (taken === null) { tries.wait.say(); await tries.sleep(tries.pollMs); }
+    if (taken !== null) return taken;
+    tries.wait.say();
+    await tries.sleep(tries.pollMs);
   }
 }
 
