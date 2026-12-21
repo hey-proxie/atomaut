@@ -196,12 +196,12 @@ function claimProcess(session: string, { registry = null, held = [] }: { registr
 
 function removeFixture(dir: string): void {
   for (let attempt = 1; ; attempt++) {
-    if (removeOnce({ dir, attempt })) return;
+    if (removeOnce(dir, attempt)) return;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, TEARDOWN_PAUSE_MS);
   }
 }
 
-function removeOnce({ dir, attempt }: { dir: string; attempt: number; }): boolean {
+function removeOnce(dir: string, attempt: number): boolean {
   try {
     rmSync(dir, { recursive: true, force: true });
     return true;

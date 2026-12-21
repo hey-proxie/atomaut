@@ -624,21 +624,33 @@ function otherHalfRefusal(rows: RegionRow[], { prRepo, openPulls }: { prRepo: st
     if (row.repositories.length < 2) continue;
     // Qualified in the refusal, because a bare `#N` in another repository's pull request reads as THAT repository's row.
     const key = `${row.reference.repo ?? REPO}#${row.reference.number}`;
-    const spans = row.repositories.join(" and ");
-    for (const repo of row.repositories) {
-      if (repo === prRepo) continue;
-      const pulls = openPulls(repo);
-      if (pulls === null) {
-        return `pr-open: REFUSED -- ${row.name}'s Region spans ${spans}, and the open pull requests of ${repo} could not be read, so whether that half is still open cannot be said. `
-          + "Retry once GitHub answers. Nothing was sent to GitHub (agent-org#923).";
-      }
-      const holder = pulls.find((pull) => namesRow(pull, key, repo));
-      if (holder !== undefined) {
-        return `pr-open: REFUSED -- ${row.name}'s Region spans ${spans}, and ${repo}#${holder.number} is open and names ${key}, so a \`Closes\` of ${key} here `
-          + `would close the row while that half is still open. Write \`Closes: none -- first half of ${key}\` in this pull request instead, and close the row `
-          + "from the pull request that finishes its last half. Nothing was sent to GitHub (agent-org#923).";
-      }
-    }
+    const refusal = otherHalfOfRow({ row, key, prRepo, openPulls });
+    if (refusal !== null) return refusal;
+  }
+  return null;
+}
+
+function otherHalfOfRow({ row, key, prRepo, openPulls }: { row: RegionRow; key: string; prRepo: string; openPulls: (repo: string) => OpenPull[] | null; }): string | null {
+  const spans = row.repositories.join(" and ");
+  for (const repo of row.repositories) {
+    if (repo === prRepo) continue;
+    const refusal = refusalOfOtherRepo({ row, repo, spans, key, openPulls });
+    if (refusal !== null) return refusal;
+  }
+  return null;
+}
+
+function refusalOfOtherRepo({ row, repo, spans, key, openPulls }: { row: RegionRow; repo: string; spans: string; key: string; openPulls: (repo: string) => OpenPull[] | null; }): string | null {
+  const pulls = openPulls(repo);
+  if (pulls === null) {
+    return `pr-open: REFUSED -- ${row.name}'s Region spans ${spans}, and the open pull requests of ${repo} could not be read, so whether that half is still open cannot be said. `
+      + "Retry once GitHub answers. Nothing was sent to GitHub (agent-org#923).";
+  }
+  const holder = pulls.find((pull) => namesRow(pull, key, repo));
+  if (holder !== undefined) {
+    return `pr-open: REFUSED -- ${row.name}'s Region spans ${spans}, and ${repo}#${holder.number} is open and names ${key}, so a \`Closes\` of ${key} here `
+      + `would close the row while that half is still open. Write \`Closes: none -- first half of ${key}\` in this pull request instead, and close the row `
+      + "from the pull request that finishes its last half. Nothing was sent to GitHub (agent-org#923).";
   }
   return null;
 }
@@ -689,14 +701,18 @@ function readRegions(references: import("./acceptance-commands/command-classes-a
     // its bare paths are that tree's. A sentence the body states wins over the qualifier, as #3083 pinned.
     const keyBare = tree.key !== "" && (statedRepository(text) ?? reference.repo) === tree.repo;
     for (const path of declared) union.add(keyBare && splitRegionEntry(path).key === "" ? `${tree.key}:${path}` : path);
-    const repositories = new Set<string>();
-    for (const entry of declared) {
-      const repo = repositoryOfEntry(entry, text, code);
-      if (repo !== undefined) repositories.add(repo);
-    }
-    rows.push({ reference, name, repositories: [...repositories] });
+    rows.push({ reference, name, repositories: repositoryOfEntries({ declared, text, code }) });
   }
   return { kind: "region", region: [...union], rows };
+}
+
+function repositoryOfEntries({ declared, text, code }: { declared: string[]; text: string; code: readonly { key: string; repo: string; }[]; }): string[] {
+  const repositories = new Set<string>();
+  for (const entry of declared) {
+    const repo = repositoryOfEntry(entry, text, code);
+    if (repo !== undefined) repositories.add(repo);
+  }
+  return [...repositories];
 }
 
 /**
@@ -1004,13 +1020,21 @@ function regionRepository(body: string, { rowBody, rootFiles, code = homeProject
     }
     const declared = declaredRegionFiles(text, rootFiles ? { rootFiles } : undefined);
     if (declared === null) return null;
-    for (const entry of declared) {
-      const repo = repositoryOfEntry(entry, text, code);
-      if (repo === undefined) return null;
-      repositories.add(repo);
-    }
+    const repos = repositoriesOfDeclared({ declared, text, code });
+    if (repos === null) return null;
+    repos.forEach((repo) => repositories.add(repo));
   }
   return repositories.size === 1 ? [...repositories][0] : null;
+}
+
+function repositoriesOfDeclared({ declared, text, code }: { declared: string[]; text: string; code: readonly { key: string; repo: string; }[]; }): string[] | null {
+  const repositories: string[] = [];
+  for (const entry of declared) {
+    const repo = repositoryOfEntry(entry, text, code);
+    if (repo === undefined) return null;
+    repositories.push(repo);
+  }
+  return repositories;
 }
 
 /**
@@ -1597,9 +1621,7 @@ export function ownerOfPr({ owner = ownerOfTree, rowLabels }: { owner?: () => st
 export function rowOwnerLabel(body: string, rest: string[], rowLabels: (number: number, repo: string) => string[]): string | null {
   const owners = new Set<string>();
   for (const { repo, number } of rowsNamed(body, rest)) {
-    for (const label of rowLabels(number, repo)) {
-      if (label.startsWith(SESSION_PREFIX)) owners.add(label.slice(SESSION_PREFIX.length));
-    }
+    rowLabels(number, repo).forEach((label) => { if (label.startsWith(SESSION_PREFIX)) owners.add(label.slice(SESSION_PREFIX.length)); });
   }
   return owners.size === 1 ? [...owners][0] : null;
 }
