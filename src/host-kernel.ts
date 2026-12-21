@@ -111,13 +111,22 @@ export function newestPstoreRecords({ listDir }: HostReads, root: string = PSTOR
     const names = newestFirst(listDir(dir));
     if (depth === 0) return names.map((name) => join(dir, name));
     for (const name of names) {
-      let found: string[];
-      try { found = walk(join(dir, name), depth - 1); } catch (cause) { if (codeOf(cause) === "ENOTDIR") continue; throw cause; }
-      if (found.length > 0) return found;
+      const found = walkDeeper({ dir, name, depth, walk });
+      if (found !== null) return found;
     }
     return [];
   };
   return walk(root, 2);
+}
+
+function walkDeeper({ dir, name, depth, walk }: { dir: string; name: string; depth: number; walk: (dir: string, depth: number) => string[]; }): string[] | null {
+  try {
+    const found = walk(join(dir, name), depth - 1);
+    return found.length > 0 ? found : null;
+  } catch (cause) {
+    if (codeOf(cause) === "ENOTDIR") return null;
+    throw cause;
+  }
 }
 
 /** KDUMP LOADED: `/sys/kernel/kexec_crash_loaded` reads 1 once `kdump-tools` has loaded the capture kernel. Without it the next crash leaves the pstore excerpt and no dump. @param {HostReads} reads @returns {Finding[]} */
