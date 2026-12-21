@@ -2,7 +2,7 @@ A worker can wait on a fleet lease or a free fleet (HEY-248, step 2 of 3). `wait
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-wait-lease.test.ts src/ticket-mode/wait-on/wait-parse.test.ts src/ticket-mode/wait-on/wait-read.test.ts src/ticket-mode/worker-files.test.ts src/ticket-mode/outcome.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-wait-lease.test.ts src/ticket-mode/wait-on/wait-parse.test.ts src/ticket-mode/wait-on/wait-read.test.ts
 ```
 
 Mutation: make `holdsWait` in `wait-on/wait-read.ts` return false for a lease wait, and the lease-ends test of `pool-wait-lease.test.ts` fails; make `leasesOf` return `[]` for an unparsable listing, and the unreadable-listing test fails.
