@@ -40,6 +40,19 @@ export function decisionsOf(description: string | null | undefined): string | nu
   return once.length === 0 ? null : once.join("\n\n");
 }
 
+/**
+ * `description` with each section headed `Decisions` taken out, outside code fences, up to the next heading of its own level or a higher one, and the blank lines it leaves collapsed to one (HEY-248). `Behaviour` sections stay: a change there is a change to
+ * what the plan builds. Two descriptions that differ only in their Decisions come out the same. PURE.
+ */
+export function withoutDecisions(description: string): string {
+  const lines = linesOf(description);
+  const dropped = new Set(lines.flatMap((line, at) => (!line.fenced && DECISIONS_HEADING.test(line.text) ? span(at, sectionEnd(lines, at, ANY_HEADING.exec(line.text)?.[1].length ?? 2)) : [])));
+  return lines.filter((_, at) => !dropped.has(at)).map(({ text }) => text.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** The numbers from `from` up to, not including, `to`. PURE. */
+const span = (from: number, to: number): number[] => Array.from({ length: to - from }, (_, offset) => from + offset);
+
 /** The index past the last line of the section whose heading is at `from`: the next heading of its own level or a higher one, outside a fence. PURE. */
 export function sectionEnd(lines: readonly Line[], from: number, level: number): number {
   const next = lines.findIndex(({ text, fenced }, at) => at > from && !fenced && (ANY_HEADING.exec(text)?.[1].length ?? Infinity) <= level);

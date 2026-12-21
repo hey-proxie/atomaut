@@ -139,8 +139,14 @@ function runLogList(key: string, path: readonly string[]): TrimmableList {
 /** A log event as one line: its time, kind and its other fields. PURE. */
 function eventLine(event: RunEvent): string {
   const { at, kind, ...rest } = event as RunEvent & Readonly<Record<string, unknown>>;
-  const fields = Object.entries(rest).filter(([, value]) => value !== null && value !== undefined).map(([name, value]) => `${name}=${typeof value === "string" ? value : JSON.stringify(value)}`);
+  const fields = Object.entries(rest).filter(([, value]) => value !== null && value !== undefined).map(([name, value]) => `${name}=${fieldWords(name, value)}`);
   return oneLine(`${new Date(at).toISOString().slice(0, 16)}Z ${kind}${fields.length === 0 ? "" : ` ${fields.join(" ")}`}`, 160);
+}
+
+/** An event field `name` with `value` as a line shows it: a string as it is, the merged `steps` of a removed run by their numbers, anything else as JSON. PURE. */
+function fieldWords(name: string, value: unknown): string {
+  if (name === "steps" && Array.isArray(value)) return value.map((step: { step?: unknown }) => String(step.step)).join(",");
+  return typeof value === "string" ? value : JSON.stringify(value);
 }
 
 /** The log's words for the window it was read in, such as ` since 2026-12-04T14:59Z`. PURE. */

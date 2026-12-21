@@ -15,7 +15,7 @@ import type { PluginCopy, StoppedForUpdate } from "./queue-pins.ts";
 import type { StoppedForBlocker } from "./queue-blocker-wait.ts";
 import type { TicketRead } from "../ticket-read.ts";
 import type { Learned, PlannedAgainst, TicketChange } from "./queue-ticket-text.ts";
-import { logEvent, type RequeueWhy, type RunEvent } from "./run-log.ts";
+import { logEvent, logOf, type PlanKept, type RequeueWhy, type RunEvent } from "./run-log.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
 import type { CrashRetry } from "../crash-retry.ts";
@@ -778,7 +778,7 @@ export function enqueue(queue: Queue, tickets: readonly Ticket[], choice: RunCho
   }
   const plan = (ticket: Ticket) => (planFirst?.keys.has(ticket.key) ? { plan: planFirst.choice } : {});
   const batch = (ticket: Ticket) => (batches.has(ticket.key) ? { batch: batches.get(ticket.key) } : {});
-  const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), phase: "queued", queuedAt: now }))] };
+  const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), ...(planFirst?.keys.has(ticket.key) ? {} : planRemoved(queue, ticket.key)), phase: "queued", queuedAt: now }))] };
   return fresh.reduce<Queue>((next, ticket) => logEvent(next, ticket.key, now, { kind: "queued", model: choice.model, effort: choice.effort, planFirst: planFirst?.keys.has(ticket.key) === true }), added);
 }
 
@@ -814,7 +814,19 @@ export function remove(queue: Queue, key: string, now?: number): Queue {
   // A queued talk session is not a run of its own: taking it off puts back the finished run it replaced, with its outcome and pull requests, and logs nothing: the run was not removed.
   const entry = find(queue, key);
   const removed = { ...queue, entries: queue.entries.flatMap((each): Entry[] => (each.ticket.key !== key || each.phase !== "queued" ? [each] : each.talkFrom ? [{ ...each.talkFrom }] : [])) };
-  return entry?.phase === "queued" && entry.talkFrom === undefined ? logEvent(removed, key, now, { kind: "removed" }) : removed;
+  return entry?.phase === "queued" && entry.talkFrom === undefined ? logEvent(removed, key, now, { kind: "removed", ...planKept(entry) }) : removed;
+}
+
+/** What the removed run `entry` keeps of its ticket's plan in the log (HEY-248): its merged steps with `steps`, the open ones left out (their pull requests are not merged), and the plan's size `planSteps`. PURE. */
+function planKept(entry: Entry): PlanKept {
+  const merged = (entry.steps ?? []).filter(({ open }) => open !== true);
+  return { ...(merged.length > 0 ? { steps: merged } : {}), ...(entry.planSteps !== undefined && merged.length > 0 ? { planSteps: entry.planSteps } : {}) };
+}
+
+/** What queueing the ticket `key` again on `queue` takes from its log (HEY-248): the merged steps and plan size of the run a person removed, when that removal is the last time the ticket was queued or taken off. Remove then Queue is how a person gets a held run going, and the new run holds nothing else to know its steps by. PURE. */
+function planRemoved(queue: Queue, key: string): Pick<Entry, "steps" | "planSteps"> {
+  const last = logOf(queue, key).findLast(({ kind }) => kind === "queued" || kind === "removed");
+  return last?.kind === "removed" && last.steps !== undefined ? { steps: last.steps, ...(last.planSteps === undefined ? {} : { planSteps: last.planSteps }) } : {};
 }
 
 /**

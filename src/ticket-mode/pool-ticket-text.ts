@@ -34,7 +34,8 @@ import { heldRepoOf } from "./repo-holds/holds.ts";
 import type { MergedFindings } from "../plugins/contracts/code-host.ts";
 import { releaseWait, resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
 import { followDecisionsOf, followsDecisions } from "./pool-decisions-change.ts";
-import { asksForWork, decisionsChange } from "./decisions-change.ts";
+import { asksForReplan, asksForWork, decisionsChange } from "./decisions-change.ts";
+import { withoutDecisions } from "./ticket-decisions.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
 /** The most a findings file holds, as a plan file's: a pull request body past it is cut, and the file says so. */
@@ -373,7 +374,7 @@ const isHeldWorkHere = (entry: Entry, queue: Queue): boolean => entry.plan === u
 function markStale(ctx: PoolContext, entry: Entry, read: TicketRead): void {
   const stamp = entry.plannedAgainst;
   if (stamp === undefined || entry.plan !== undefined) return;
-  const stale = stamp.hash !== read.hash;
+  const stale = descriptionStale(entry, read.description);
   // The mark shows the ticket as it is now: a second edit moves it on, and the text the plan was written against comes back, it goes.
   const shown = entry.ticketChange;
   if (stale ? shown !== undefined && descriptionHash(shown.to) === read.hash : shown === undefined) return;
@@ -456,8 +457,21 @@ export async function replanStale(ctx: PoolContext, entry: Entry, fresh: Ticket)
 function staleReason(entry: Entry, fresh: Ticket): "description" | "findings" | null {
   // A run the board stopped while it worked resumes its own session; its worker was told of a change as it happened (A11-169), and reads its blockers' work in its brief (A11-272).
   if (entry.plannedAgainst === undefined || resumesStoppedSession(entry)) return null;
-  if (entry.plannedAgainst.hash !== descriptionHash(fresh.description)) return "description";
+  if (descriptionStale(entry, fresh.description)) return "description";
   return unnamedFindings(entry).length > 0 ? "findings" : null;
+}
+
+/**
+ * Whether the description `now` makes the plan stamped on `entry` stale: it is not the text the plan was written against, and the change is not one the run goes on through (HEY-248). A run with a merged plan step keeps its plan when only its
+ * Decisions changed and none of the new ones starts with `Re-plan`: its brief carries the whole ticket and says a decision overrides the plan, so it starts its next step on the plan it has. A run with no merged step is planned again on any change.
+ * One predicate for the stale mark and the re-plan, so a card never says a plan is stale when it will not be planned again. PURE.
+ */
+function descriptionStale(entry: Entry, now: string): boolean {
+  const stamp = entry.plannedAgainst;
+  if (stamp === undefined || stamp.hash === descriptionHash(now)) return false;
+  const merged = (entry.steps?.length ?? 0) > 0;
+  const onlyDecisions = withoutDecisions(stamp.description) === withoutDecisions(now);
+  return !(merged && onlyDecisions && !asksForReplan(decisionsChange(stamp.description, now)?.added ?? []));
 }
 
 /** The plan files of `ticket` the stale stamp lists, copied into the run's `previous-plan` folder under the names they were attached as. Returns the copies. */
