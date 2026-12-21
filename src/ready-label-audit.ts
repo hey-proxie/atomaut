@@ -1216,22 +1216,36 @@ function fetchClaimActivity(numbers: number[], { run = defaultRun }: { run?: typ
   // WHEN THE CLAIM WAS MADE, from the label event -- the only clock that separates "not started yet"
   // from "never started".
   for (const rowNumber of numbers) {
-    try {
-      const at = hostRows().newestLabeledAtOf({ repo: trackerRepo(), number: rowNumber, label: CLAIM_LABEL, run: ghRun() });
-      if (at) claimedMinutes.set(rowNumber, Math.floor((Date.now() - Date.parse(at)) / 60000));
-    } catch { /* a row whose timeline cannot be read is left absent, never assumed fresh */ }
+    const minutes = claimMinuteOf(rowNumber);
+    if (minutes !== null) claimedMinutes.set(rowNumber, minutes);
   }
   // #723/#756: THE NEWEST COMMENT'S AGE. Comments come back oldest-first, so `last` is the newest --
   // `first` would answer "when was this row first discussed", which is a different question and would
   // make every long-lived row read as dead. See `claimsNobodyIsWorking` for why this counts ANY comment
   // rather than the claimant's: session authorship is not observable through GitHub here.
   for (const rowNumber of numbers) {
-    try {
-      const at = hostRows().newestCommentAtOf({ repo: trackerRepo(), number: rowNumber, run: ghRun() });
-      if (at) lastCommentMinutes.set(rowNumber, Math.floor((Date.now() - Date.parse(at)) / 60000));
-    } catch { /* a row whose comments cannot be read is left absent, never assumed fresh */ }
+    const minutes = commentMinuteOf(rowNumber);
+    if (minutes !== null) lastCommentMinutes.set(rowNumber, minutes);
   }
   return { hasOpenPr, lastPushMinutes, claimedMinutes, lastCommentMinutes };
+}
+
+function claimMinuteOf(number: number): number | null {
+  try {
+    const at = hostRows().newestLabeledAtOf({ repo: trackerRepo(), number, label: CLAIM_LABEL, run: ghRun() });
+    return at ? Math.floor((Date.now() - Date.parse(at)) / 60000) : null;
+  } catch {
+    return null; /* a row whose timeline cannot be read is left absent, never assumed fresh */
+  }
+}
+
+function commentMinuteOf(number: number): number | null {
+  try {
+    const at = hostRows().newestCommentAtOf({ repo: trackerRepo(), number, run: ghRun() });
+    return at ? Math.floor((Date.now() - Date.parse(at)) / 60000) : null;
+  } catch {
+    return null; /* a row whose comments cannot be read is left absent, never assumed fresh */
+  }
 }
 
 /**
@@ -2263,16 +2277,16 @@ export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: { check
   for (const [position, scope] of scopes.entries()) {
     const suffix = several || scope.key !== "" ? ` (${scope.key === "" ? scope.repo : scope.key})` : "";
     if (several) process.stdout.write(`${position > 0 ? "\n" : ""}== tracker ${scope.key === "" ? "(primary)" : scope.key} -- ${scope.repo} ==\n`);
-    for (const [index, [what, check]] of checks.entries()) {
+    checks.forEach(([what, check], index) => {
       if (index > 0) process.stdout.write("\n");
       const reason = scope.key === "" ? undefined : PRIMARY_ONLY.get(what);
       if (reason !== undefined) {
         process.stdout.write(`NOT RUN  ${what}${suffix}: ${reason}\n`);
         result.skipped.push(`${what}${suffix}`);
-        continue;
+        return;
       }
       result.findings += inScope(scope, () => runCheck(`${what}${suffix}`, check, result.refused, result.notRun));
-    }
+    });
   }
   return result;
 }

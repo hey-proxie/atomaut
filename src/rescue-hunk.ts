@@ -134,20 +134,24 @@ export function mergeThreeWay({ base, main, branch }: { base: string; main: stri
   try {
     const paths = { base: join(dir, "base"), main: join(dir, "main"), branch: join(dir, "branch") };
     writeFileSync(paths.base, base); writeFileSync(paths.main, main); writeFileSync(paths.branch, branch);
-    try {
-      // `-p` prints rather than editing `main` in place: this tool writes the working tree ONLY on --apply.
-      const merged = execFileSync("git",
-        ["merge-file", "-p", "--diff3", "-L", "main", "-L", "base", "-L", "branch",
-          paths.main, paths.base, paths.branch],
-        { encoding: "utf8", env: sandboxGitEnv() });
-      return { merged, conflicts: 0 };
-    } catch (error) {
-      const status = (error as { status?: number, stdout?: string }).status ?? GIT_ERROR_STATUS;
-      if (status >= GIT_ERROR_STATUS) throw error;
-      return { merged: (error as { stdout: string }).stdout, conflicts: status };
-    }
+    return mergeFile(paths);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function mergeFile(paths: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
+  try {
+    // `-p` prints rather than editing `main` in place: this tool writes the working tree ONLY on --apply.
+    const merged = execFileSync("git",
+      ["merge-file", "-p", "--diff3", "-L", "main", "-L", "base", "-L", "branch",
+        paths.main, paths.base, paths.branch],
+      { encoding: "utf8", env: sandboxGitEnv() });
+    return { merged, conflicts: 0 };
+  } catch (error) {
+    const status = (error as { status?: number, stdout?: string }).status ?? GIT_ERROR_STATUS;
+    if (status >= GIT_ERROR_STATUS) throw error;
+    return { merged: (error as { stdout: string }).stdout, conflicts: status };
   }
 }
 
@@ -189,10 +193,8 @@ export function conflictRegions(merged: string): string[] {
   let current = null;
   for (const line of lines) {
     if (line.startsWith("<<<<<<<")) current = [line];
-    else if (current) {
-      current.push(line);
-      if (line.startsWith(">>>>>>>")) { regions.push(current.join("\n")); current = null; }
-    }
+    else if (current) current.push(line);
+    if (current && line.startsWith(">>>>>>>")) { regions.push(current.join("\n")); current = null; }
   }
   return regions;
 }

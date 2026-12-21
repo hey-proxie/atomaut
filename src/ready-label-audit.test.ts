@@ -32,7 +32,7 @@ function withFakeHost(fixture: Record<string, { open: { number: number; title: s
     const rows = held.open.map((r) => fakeRow(world, r.number, { title: r.title, labels: [...r.labels] }));
     if (repo === HOME) rows.forEach((row) => world.rows.set(row.number, row));
     else holdRepository(world, repo, { rows });
-    if (held.fail) for (const operation of ["issueListingOf", "reportedOpenIssueNumbersOf"]) world.failures.set(`${operation} ${repo}`, new Error(`HTTP 502 reading ${repo}`));
+    if (held.fail) ["issueListingOf", "reportedOpenIssueNumbersOf"].forEach((operation) => world.failures.set(`${operation} ${repo}`, new Error(`HTTP 502 reading ${repo}`)));
   }
   substituteCodeHost(host);
   const saved = { out: process.stdout.write, err: process.stderr.write };

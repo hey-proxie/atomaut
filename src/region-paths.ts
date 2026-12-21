@@ -583,25 +583,25 @@ export function rootFilesOnMain({ repoRoot }: { repoRoot?: string; } = {}): Root
   if (rootFilesReading && repoRoot === undefined) return rootFilesReading;
   const repo = repoRoot ?? defaultTree();
   for (const ref of (["origin/main", "HEAD"] as const)) {
-    try {
-      const listing = execFileSync("git", ["ls-tree", ref, "--"],
-        { cwd: repo, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-      const names = listing.split("\n")
-        .filter((line) => line.includes(" blob "))
-        .map((line) => line.slice(line.indexOf("\t") + 1).trim())
-        .filter(Boolean);
-      if (names.length === 0) continue;
-      const reading = { files: new Set(names), source: ref };
-      // The memo is for THIS repository's own reading; a caller that named a root is asking about a
-      // different tree and must not fill, or read, the cache.
-      return repoRoot === undefined ? (rootFilesReading = reading) : reading;
-    } catch (error) {
-      void error; // an unreadable ref is "cannot say", and the next one may answer
-    }
+    const reading = refReading(repo, ref);
+    // The memo is for THIS repository's own reading; a caller that named a root is asking about a
+    // different tree and must not fill, or read, the cache.
+    if (reading !== null) return repoRoot === undefined ? (rootFilesReading = reading) : reading;
   }
   // NOT MEMOISED. "Nothing answered" is a fact about this moment -- a fetch in flight, a git that failed
   // once -- and caching it would make one bad moment permanent for the process.
   return { files: new Set(), source: null };
+}
+
+function refReading(repo: string, ref: "origin/main" | "HEAD"): { files: Set<string>; source: "origin/main" | "HEAD"; } | null {
+  try {
+    const listing = execFileSync("git", ["ls-tree", ref, "--"], { cwd: repo, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const names = listing.split("\n").filter((line) => line.includes(" blob ")).map((line) => line.slice(line.indexOf("\t") + 1).trim()).filter(Boolean);
+    return names.length === 0 ? null : { files: new Set(names), source: ref };
+  } catch (error) {
+    void error; // an unreadable ref is "cannot say", and the next one may answer
+    return null;
+  }
 }
 
 /**

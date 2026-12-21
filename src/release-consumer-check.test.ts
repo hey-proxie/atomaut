@@ -113,7 +113,7 @@ function consumerProblems(uses: readonly Use[], declared: Declared): string[] {
       problems.push(`${use.file}: imports ${use.specifier}, which the declared interface does not name`);
       continue;
     }
-    for (const name of use.names) if (!names.includes(name)) problems.push(`${use.file}: takes ${name} from ${use.specifier}, which is not a declared name`);
+    use.names.forEach((name) => { if (!names.includes(name)) problems.push(`${use.file}: takes ${name} from ${use.specifier}, which is not a declared name`); });
   }
   return problems;
 }

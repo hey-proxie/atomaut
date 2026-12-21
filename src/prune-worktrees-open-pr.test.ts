@@ -259,9 +259,21 @@ test(`${OPEN_PR_HOLD_FLAG}: ON only when the canary state says so; absent or unr
   assert.match(stderr.join(""), new RegExp(`${OPEN_PR_HOLD_FLAG}: machinery-canary\\.json is unreadable`));
 });
 
+function writeCanary(dir: string, canaryFile: string, text: string | null): void {
+  if (text !== null) writeFileSync(join(dir, canaryFile), text);
+}
+
+async function referenceOf(text: string | null): Promise<boolean> {
+  const { machineryFlagOn, parseCanaryState } = await import("./org-health/fleet-build-readings.ts");
+  try {
+    return machineryFlagOn(parseCanaryState(text), OPEN_PR_HOLD_FLAG);
+  } catch {
+    return false; // org-health THROWS on a shape it does not read; the open-PR read is OFF on any unreadable state
+  }
+}
+
 test("the flag read agrees with org-health's parseCanaryState + machineryFlagOn on every shape, and reads the same file name", async () => {
   const { CANARY_STATE_FILE } = await import("./org-health/claim-and-tick-readings.ts");
-const { machineryFlagOn, parseCanaryState } = await import("./org-health/fleet-build-readings.ts");
   const texts: (string | null)[] = [
     null, "", "null", "{ not json", "{}", '{"flags":{}}', '{"flags":{},"samples":[]}',
     `{"flags":{"${OPEN_PR_HOLD_FLAG}":{"on":true}},"samples":[],"memo":{}}`,
@@ -275,13 +287,8 @@ const { machineryFlagOn, parseCanaryState } = await import("./org-health/fleet-b
     for (const [textIndex, text] of texts.entries()) {
       const dir = join(BASE, `parity-${textIndex}`);
       mkdirSync(dir);
-      if (text !== null) writeFileSync(join(dir, CANARY_STATE_FILE), text);
-      let reference: boolean;
-      try {
-        reference = machineryFlagOn(parseCanaryState(text), OPEN_PR_HOLD_FLAG);
-      } catch {
-        reference = false; // org-health THROWS on a shape it does not read; the open-PR read is OFF on any unreadable state
-      }
+      writeCanary(dir, CANARY_STATE_FILE, text);
+      const reference = await referenceOf(text);
       assert.equal(await openPrHoldOn(dir), reference, `shape ${textIndex}: ${JSON.stringify(text)}`);
     }
   } finally {

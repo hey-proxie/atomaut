@@ -63,7 +63,7 @@ function interfaceProblems(root: string, declared: Readonly<Record<string, reado
       continue;
     }
     const exported = exportedNames(join(root, target));
-    for (const name of names) if (!exported.has(name)) problems.push(`${subpath}: ${target} does not export ${name}`);
+    names.forEach((name) => { if (!exported.has(name)) problems.push(`${subpath}: ${target} does not export ${name}`); });
   }
   return problems;
 }
