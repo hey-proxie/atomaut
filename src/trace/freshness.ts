@@ -233,18 +233,29 @@ export function newestTurnAt(storePath: string, now: number = Date.now()): numbe
   const inWindow = now - STALE_AFTER_MS;
   let newest: number | null = null;
   for (const lines of linesFromEnd(storePath)) {
-    for (const line of lines) {
-      if (!line.includes(TURN_KIND)) continue;
-      try {
-        const { at } = JSON.parse(line);
-        if (typeof at === "number" && newerThan(newest, at)) newest = at;
-      } catch {
-        // the line being written
-      }
-    }
+    newest = newestOfLines(lines, newest);
     if (newest !== null && newest >= inWindow) return newest;
   }
   return newest;
+}
+
+function newestOfLines(lines: readonly string[], newest: number | null): number | null {
+  let found = newest;
+  for (const line of lines) {
+    const at = turnAtOf(line);
+    if (at !== null && newerThan(found, at)) found = at;
+  }
+  return found;
+}
+
+function turnAtOf(line: string): number | null {
+  try {
+    const { at } = JSON.parse(line);
+    return line.includes(TURN_KIND) && typeof at === "number" ? at : null;
+  } catch {
+    // the line being written
+    return null;
+  }
 }
 
 /**
@@ -310,11 +321,8 @@ function* transcriptPaths(roots: TranscriptRoot[]): Generator<string> {
   const walk = function* (dir: string, depth: number): Generator<string> {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name);
-      if (depth > 0) {
-        if (entry.isDirectory()) yield* walk(path, depth - 1);
-      } else if (entry.name.endsWith(".jsonl")) {
-        yield path;
-      }
+      if (depth > 0 && entry.isDirectory()) yield* walk(path, depth - 1);
+      else if (depth <= 0 && entry.name.endsWith(".jsonl")) yield path;
     }
   };
   for (const { dir, depth, optional } of roots) {
@@ -353,13 +361,15 @@ function newestTurnLine(path: string, by: number): ReturnType<typeof newestLineA
  */
 export function unmetOwed(storePath: string, owed: Owed[]): Owed[] {
   const unmet = new Map(owed.map((message) => [message.transcript, message]));
-  if (unmet.size > 0 && existsSync(storePath)) {
-    for (const turn of turnsFromEnd(storePath)) {
-      dropMet(unmet, turn);
-      if (unmet.size === 0) break;
-    }
-  }
+  if (unmet.size > 0 && existsSync(storePath)) dropUntilMet(storePath, unmet);
   return [...unmet.values()];
+}
+
+function dropUntilMet(storePath: string, unmet: Map<string, Owed>): void {
+  for (const turn of turnsFromEnd(storePath)) {
+    dropMet(unmet, turn);
+    if (unmet.size === 0) break;
+  }
 }
 
 type StoredTurn = { at: number; transcript?: string };
@@ -372,10 +382,7 @@ function dropMet(unmet: Map<string, Owed>, turn: StoredTurn) {
 /** Every `turn` line of the store, newest chunk first, as its time and the transcript it was built from (absent for a turn that has none). */
 function* turnsFromEnd(storePath: string): Generator<StoredTurn> {
   for (const lines of linesFromEnd(storePath)) {
-    for (const line of lines) {
-      const turn = storedTurn(line);
-      if (turn !== null) yield turn;
-    }
+    yield* lines.flatMap((line) => { const turn = storedTurn(line); return turn === null ? [] : [turn]; });
   }
 }
 

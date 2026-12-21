@@ -80,11 +80,11 @@ function foldDigest(path: string, read: typeof readFileSync): Folded {
     if ("outcome" in line) {
       recorded.add(`${seatKey(line.outcome.session, line.outcome.causeKey)}\t${line.outcome.deliveredAt}`);
     } else if ("delivered" in line) {
-      for (const key of line.delivered) {
+      line.delivered.forEach((key) => {
         const held = pending.get(key);
         if (held !== undefined) deliveredAt.set(seatKey(held.session, key), line.at);
         pending.delete(key);
-      }
+      });
     } else if (line.asked.held && typeof line.prompt === "string" && !pending.has(line.asked.causeKey)) {
       const { at, causeKey, session, triage } = line.asked;
       pending.set(causeKey, { at, causeKey, session, prompt: line.prompt, triage });
