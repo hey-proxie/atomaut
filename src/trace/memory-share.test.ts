@@ -1,0 +1,87 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- a socket in a throwaway folder over a desk in memory
+/** HEY-249: a trace job holds a lease of what it was measured to need, or is put off */
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { test } from "node:test";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { GB, hostSample } from "../ticket-mode/host-pressure/samples.test.support.ts";
+import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
+import { closedAfter, madeUpDesk, socketPath, until } from "../ticket-mode/jobserver/desk.test.support.ts";
+import { serveJobserver } from "../ticket-mode/jobserver/socket.ts";
+import { leaseTrace, needOf, recordPeak, type TraceShareDeps } from "./memory-share.ts";
+
+const DAY = 86_400_000;
+const NOW = Date.parse("2026-12-21T12:00:00Z");
+
+/** The dependencies over a made-up desk on a real socket (none when `served` is false), for a process in `env`, with `localBytes` for the local estimate. */
+async function world({ served = true, env = {}, localBytes = 20 * GB }: Readonly<{ served?: boolean; env?: NodeJS.ProcessEnv; localBytes?: number }> = {}) {
+  const path = socketPath();
+  const made = madeUpDesk();
+  if (served) {
+    const server = await serveJobserver(path, made.desk);
+    closedAfter(() => server.close());
+  }
+  const deps: TraceShareDeps = {
+    env, pid: 3, now: () => NOW, totalBytes: 32 * GB, file: join(tmpDir("trace-memory-"), "trace-memory.json"),
+    seams: { connect: () => connectJobserver(path), local: async () => ({ jobs: 4, memoryBytes: localBytes, state: "calm", reason: "local" }), err: () => {} },
+  };
+  return { ...made, deps };
+}
+
+test("HEY-249: with no history a job is taken to need 6 GB, and never more than half the host", async () => {
+  const { deps } = await world();
+  assert.equal(needOf("trace-ingest", deps), 6 * GB);
+  assert.equal(needOf("trace-ingest", { ...deps, totalBytes: 8 * GB }), 4 * GB);
+});
+
+test("HEY-249: the need is the largest daily peak of the last 7 days plus a fifth, at least 1 GB; the publisher's covers the map and the rows", async () => {
+  const { deps } = await world();
+  const at = (daysAgo: number) => ({ file: deps.file, now: NOW - daysAgo * DAY });
+  recordPeak("ingest", 9 * GB, at(8));
+  recordPeak("ingest", 5 * GB, at(2));
+  recordPeak("ingest", 1 * GB, at(0));
+  assert.equal(needOf("trace-ingest", deps), 6 * GB);
+  assert.equal(needOf("trace-publish", deps), 6 * GB, "no history of its own");
+  recordPeak("row", 0.2 * GB, at(0));
+  assert.equal(needOf("trace-publish", deps), GB);
+  recordPeak("map", 2.5 * GB, at(0));
+  recordPeak("map", 1 * GB, at(0));
+  assert.equal(needOf("trace-publish", deps), 3 * GB, "a lighter run later in the day keeps the day's largest");
+});
+
+test("HEY-249: the lease is for the need, ends on close, and a killed job makes the next one larger", async () => {
+  const { deps, desk } = await world();
+  const share = await leaseTrace("trace-ingest", deps);
+  assert.ok("close" in share);
+  assert.deepEqual(desk.leases().map(({ name, jobs, memoryBytes }) => [name, jobs, memoryBytes]), [["trace-ingest", 1, 6 * GB]]);
+  share.killed("ingest");
+  share.close();
+  await until(() => desk.leases().length === 0);
+  assert.equal(needOf("trace-ingest", deps), 9 * GB);
+});
+
+test("HEY-249: a job that does not fit is put off with the board's reason", async () => {
+  const { deps, world: host, desk } = await world();
+  host.sample = hostSample({ availableBytes: 9 * GB });
+  assert.deepEqual(await leaseTrace("trace-ingest", deps), { putOff: "waits for memory: needs about 6.0 GB, 3.0 GB free" });
+  assert.equal(desk.leases().length, 0);
+});
+
+test("HEY-249: with a silent board a job goes ahead when the local estimate holds it, and is put off when it does not", async () => {
+  assert.ok("close" in await leaseTrace("trace-ingest", (await world({ served: false })).deps));
+  const tight = await leaseTrace("trace-ingest", (await world({ served: false, localBytes: 2 * GB })).deps);
+  assert.deepEqual(tight, { putOff: "board not answering, and the local estimate has 2.0 GB of the 6.0 GB needed" });
+});
+
+test("HEY-249: inside a budget run the trace takes no lease of its own", async () => {
+  const { deps, desk } = await world({ env: { ATOMAUT_BUDGET_RUN: "1:x" } });
+  assert.ok("close" in await leaseTrace("trace-ingest", deps));
+  assert.equal(desk.leases().length, 0);
+});
+
+test("HEY-249: with a silent board a host that cannot be read holds no trace back", async () => {
+  const { deps } = await world({ served: false });
+  const local = async () => ({ jobs: 4, memoryBytes: GB, state: null, reason: "local" });
+  assert.ok("close" in await leaseTrace("trace-ingest", { ...deps, seams: { ...deps.seams, local } }));
+});

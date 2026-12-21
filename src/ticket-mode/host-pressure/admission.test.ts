@@ -7,7 +7,7 @@ import { admit, type Candidate, type HostView, type UnderWay } from "./admission
 import type { Peaks } from "./peaks.ts";
 import { asked, madeUpDesk } from "../jobserver/desk.test.support.ts";
 import type { Lease } from "../jobserver/ledger.ts";
-import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
+import { FLOOR, GB, hostSample, scopeSample } from "./samples.test.support.ts";
 import type { Sample } from "./sample.ts";
 
 const WORKER: Candidate = { role: "worker", keys: ["run:worker:a/"] };
@@ -28,13 +28,13 @@ test("HEY-143: a start that fits claims its kind's expected peak, or its role's 
 });
 
 test("HEY-143: a start past the free memory waits, saying what it needs, where the figure is from and what is free", () => {
-  const short = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 4.1 * GB }) });
+  const short = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 4.1 * GB + FLOOR }) });
   assert.deepEqual(admit(WORKER, short, BUSY), { wait: "waits for memory: needs about 6.0 GB (learnt from the last 5 worker runs), 2.1 GB free; 2 cores and 2.0 GB kept for short work", brief: "needs 6.0 GB" });
-  assert.equal(waitOf(admit(WORKER, view({ sample: hostSample({ availableBytes: GB }) }), BUSY)), "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work");
+  assert.equal(waitOf(admit(WORKER, view({ sample: hostSample({ availableBytes: GB + FLOOR }) }), BUSY)), "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work");
 });
 
 test("HEY-143: what the leases reserve and what earlier starts claim is not free", () => {
-  const host = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 10 * GB }) });
+  const host = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 10 * GB + FLOOR }) });
   assert.ok("start" in admit(WORKER, host, BUSY));
   assert.match(waitOf(admit(WORKER, host, { runs: 1, claims: [{ memoryBytes: 6 * GB, tokens: 1, at: 0 }] })), /^waits for memory: .*, 2\.0 GB free; 2 cores and 2\.0 GB kept for short work$/);
   const lease = { id: "l", unit: null, name: "test", jobs: 1, memoryBytes: 6 * GB, pid: 1, at: 0, baselineBytes: 0 };
@@ -54,15 +54,15 @@ test("HEY-143: nothing starts on a host under pressure, and a host that cannot b
 });
 
 test("HEY-143: a board with nothing under way starts one, whatever its kind has taken: waiting could then never end", () => {
-  const small = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 2 * GB, cores: 1 }) });
+  const small = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 2 * GB + FLOOR, cores: 1 }) });
   assert.deepEqual(admit(WORKER, small, { runs: 0, claims: [] }), { start: true, claim: { memoryBytes: 2 * GB, tokens: 1 } });
   assert.match(waitOf(admit(WORKER, small, { runs: 0, claims: [{ memoryBytes: GB, tokens: 0, at: 0 }] })), /^waits for memory/);
 });
 
 test("HEY-143: a reviewer is never started past what is free, and a running one is something under way", () => {
-  const small = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 0.5 * GB }) });
+  const small = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 0.5 * GB + FLOOR }) });
   assert.match(waitOf(admit({ role: "reviewer", keys: ["run:reviewer:a/"] }, small, { runs: 0, claims: [] })), /^waits for memory/);
-  const reviewing = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 2 * GB, scopes: [scopeSample({ unit: "agent-org-run-reviewer_a_1", scope: "r.scope", bytes: GB })] }) });
+  const reviewing = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 2 * GB + FLOOR, scopes: [scopeSample({ unit: "agent-org-run-reviewer_a_1", scope: "r.scope", bytes: GB })] }) });
   assert.match(waitOf(admit(WORKER, reviewing, { runs: 0, claims: [] })), /^waits for memory/);
 });
 
@@ -91,8 +91,14 @@ test("HEY-156: a review borrows the idle tokens and memory a lease holds, and th
 test("HEY-156: nothing is borrowed beyond what measured use leaves idle, and the wait says why", () => {
   const busyLoad = view({ sample: hostSample({ load: 15.5 }), ledger: [reading(15)] });
   assert.equal(waitOf(admit(REVIEWER, busyLoad, BUSY)), "waits for CPU: needs 1 core (assumed: no reviewer run of its kind has been measured), 0 free; none idle to borrow (load 15.5 of 16 cores)");
-  const crowded = view({ sample: hostSample({ load: 3, availableBytes: 1.5 * GB }), ledger: [reading(1, 24 * GB)] });
+  const crowded = view({ sample: hostSample({ load: 3, availableBytes: FLOOR }), ledger: [reading(1, 24 * GB)] });
   assert.match(waitOf(admit({ ...REVIEWER, keys: ["run:reviewer:b/"] }, { ...crowded, peaks: { "run:reviewer:b/": [{ memoryBytes: GB, cores: 1, at: 0 }] } }, BUSY)), /^waits for memory: needs about 1\.2 GB .*; none idle to borrow \(0\.0 GB unused\)$/);
+});
+
+test("HEY-249: a borrow leaves the host its floor, which is more than the 5% it left before", () => {
+  const host = (over: number) => view({ sample: hostSample({ load: 3, availableBytes: FLOOR + over }), ledger: [reading(1, 24 * GB)] });
+  assert.ok("start" in admit(REVIEWER, host(1.5 * GB), BUSY));
+  assert.match(waitOf(admit(REVIEWER, host(0.5 * GB), BUSY)), /none idle to borrow \(0\.5 GB unused\)$/);
 });
 
 test("HEY-156: a busy host lends nothing, so a reading that uses its cores is not crowded past its share", () => {
@@ -107,4 +113,12 @@ test("HEY-156: a worker does not take the reserve, but a planning run may", () =
   assert.ok("start" in admit({ role: "plan", keys: ["run:plan:a/"] }, host, BUSY));
   assert.ok("start" in admit(REVIEWER, host, BUSY));
   assert.ok("start" in admit(WORKER, view({ sample: hostSample({ load: 3 }), ledger: [reading(12)] }), BUSY));
+});
+
+test("HEY-249: under the floor a worker, a reviewer and the idle board's one start all wait, with the figures", () => {
+  const short = view({ sample: hostSample({ availableBytes: 3 * GB }) });
+  const wait = { wait: "waits for memory: the host has 3.0 GB available and keeps 4.0 GB free", brief: "host short of memory" };
+  assert.deepEqual(admit(WORKER, short, BUSY), wait);
+  assert.deepEqual(admit({ role: "reviewer", keys: ["run:reviewer:a/"] }, short, BUSY), wait);
+  assert.deepEqual(admit(WORKER, short, { runs: 0, claims: [] }), wait);
 });

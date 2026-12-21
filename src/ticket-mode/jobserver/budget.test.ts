@@ -3,7 +3,7 @@
 /** HEY-143: a calm host gives all that is free, a busy one a fair share, one under pressure nothing, and an unreadable one a local estimate */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import type { PressureState } from "../host-pressure/state.ts";
 import { budgetFor, type Look, neverFits, reserveOf, waitReason } from "./budget.ts";
 import type { Lease } from "./ledger.ts";
@@ -101,8 +101,8 @@ test("HEY-156: what could never be given beside the reserve is refused outright,
   assert.equal(neverFits(ME, { jobs: 14, memoryBytes: 0 }, hostSample()), "asks for 14 jobs, and a run can be given at most 13: the host has 16 cores and the run holds one, and 2 are kept for short work");
   assert.equal(neverFits(ME, { jobs: 13, memoryBytes: 0 }, hostSample()), null);
   assert.equal(neverFits(shell, { jobs: 15, memoryBytes: 0 }, hostSample()), "asks for 15 jobs, and a shell can be given at most 14: the host has 16 cores and 2 are kept for short work");
-  assert.equal(neverFits(shell, { jobs: 14, memoryBytes: 30 * GB }, hostSample()), null);
-  assert.equal(neverFits(shell, { jobs: 1, memoryBytes: 31 * GB }, hostSample()), "asks for 31.0 GB, and at most 30.0 GB can be given: the host has 32.0 GB and 2.0 GB are kept for short work");
+  assert.equal(neverFits(shell, { jobs: 14, memoryBytes: 26 * GB }, hostSample()), null);
+  assert.equal(neverFits(shell, { jobs: 1, memoryBytes: 31 * GB }, hostSample()), "asks for 31.0 GB, and at most 26.0 GB can be given: the host has 32.0 GB, keeps 4.0 GB free and keeps 2.0 GB for short work");
 });
 
 test("HEY-156: a busy host's sole sharer is left the reserve too, so what its budget names is what a lease may take", () => {
@@ -113,8 +113,21 @@ test("HEY-156: a busy host's sole sharer is left the reserve too, so what its bu
 });
 
 test("HEY-156: a calm host with little memory left is still given some, never a lease of nothing", () => {
-  const scarce = look({ sample: hostSample({ availableBytes: 1.5 * GB }) });
+  const scarce = look({ sample: hostSample({ availableBytes: 1.5 * GB + FLOOR }) });
   const budget = budgetFor(ME, scarce);
   assert.equal(budget.memoryBytes, 0.75 * GB);
   assert.equal(waitReason(ME, { jobs: 1, memoryBytes: budget.memoryBytes }, scarce), null);
+});
+
+test("HEY-249: a host under its floor gives nothing and holds every request, a caller that holds nothing included, and keeps the judged state", () => {
+  const short = look({ sample: hostSample({ availableBytes: 3 * GB }) });
+  const reason = "waits for memory: the host has 3.0 GB available and keeps 4.0 GB free";
+  assert.deepEqual(budgetFor(ME, short), { jobs: 0, memoryBytes: 0, state: "calm", reason, short: true });
+  assert.equal(waitReason(ME, { jobs: 1, memoryBytes: 0 }, short), reason);
+});
+
+test("HEY-249: what could never be given counts the ordinary floor, not the one full swap raises", () => {
+  const full = hostSample({ swapFreeBytes: 0 });
+  assert.equal(neverFits(ME, { jobs: 1, memoryBytes: 26 * GB }, full), null);
+  assert.equal(neverFits(ME, { jobs: 1, memoryBytes: 27 * GB }, full), "asks for 27.0 GB, and at most 26.0 GB can be given: the host has 32.0 GB, keeps 4.0 GB free and keeps 2.0 GB for short work");
 });

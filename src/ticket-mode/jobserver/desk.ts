@@ -2,15 +2,17 @@
 /**
  * The jobserver's desk (HEY-143): it gives leases, keeps those who wait, and takes leases back. It touches no socket and no file, so it is driven by a test with a host it makes up.
  *
+ * A LEASE TAKEN FROM A SERVICE OUTSIDE THE RUNS (HEY-249) records it, so what the service grows by is not counted beside what the lease still reserves.
+ *
  * A LEASE ENDS when it is released, when the connection that holds it closes, or when its holder is gone at a sweep. A DETACHED lease (`budget acquire`, whose process ends at once) is held by its run, and ends
  * with the run's last scope; a person's shell has no run, so one of theirs ends after {@link DETACHED_IDLE_MS} with no heartbeat.
  */
 import { commandKey, expectedPeak, expectedPerJob, type Peaks } from "../host-pressure/peaks.ts";
 import { type Asker, type Budget, budgetFor, BYTES_PER_GB, type Look, memoryRoom, neverFits, type Wanted, waitReason } from "./budget.ts";
-import { holderBytes, type Lease, type Ledger } from "./ledger.ts";
+import { holderBytes, type Lease, type Ledger, serviceBytes } from "./ledger.ts";
 
-/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. */
-export type Ask = Readonly<{ pid: number; name: string; jobs?: number; memoryBytes?: number; scope?: string; wait?: boolean; detached?: boolean }>;
+/** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. `single` is one process that asks for a total of memory (HEY-249): it holds one token, and its total is never cut. */
+export type Ask = Readonly<{ pid: number; name: string; jobs?: number; memoryBytes?: number; scope?: string; wait?: boolean; detached?: boolean; single?: boolean }>;
 
 /** A lease, or why there is none. `waiting` is said once, and the lease follows when it fits. */
 export type Answer = Readonly<{ ok: true; lease: Lease }> | Readonly<{ ok: false; reason: string; waiting?: true }>;
@@ -25,6 +27,8 @@ export type DeskSeams = Readonly<{
   look: () => Omit<Look, "ledger">;
   peaks: () => Peaks;
   unitOf: (pid: number) => string | null;
+  /** The service outside the runs whose memory the process `pid` grows, or null. */
+  serviceOf: (pid: number) => string | null;
   isAlive: (pid: number) => boolean;
   now: () => number;
   newId: () => string;
@@ -35,6 +39,9 @@ export const DETACHED_IDLE_MS = 3_600_000;
 
 /** What a heavy command with no history is taken to need for each of its jobs. */
 const BYTES_PER_JOB = BYTES_PER_GB;
+
+/** What the lone job of an empty ledger is given of the `perJob` bytes it takes: the `memoryBytes` its budget has when that is less, though not under a gigabyte, so that it waits rather than start in none (HEY-249). PURE. */
+const loneBytes = (perJob: number, { memoryBytes }: Budget): number => Math.min(perJob, Math.max(memoryBytes, BYTES_PER_GB));
 
 type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply }>;
 
@@ -105,13 +112,14 @@ export class Desk {
   /** What `waiter` wants now: the jobs it declared, cut to the memory that is free, and the memory those jobs take (HEY-246). */
   #wantedBy(waiter: Waiter): Wanted {
     const { ask } = waiter;
+    if (ask.single === true && ask.memoryBytes !== undefined) return { jobs: 1, memoryBytes: ask.memoryBytes };
     const budget = budgetFor(waiter.asker, this.#look());
     const declared = ask.jobs ?? Math.max(1, budget.jobs);
     const perJob = this.#perJob(ask, declared);
     if (ask.jobs === undefined && ask.memoryBytes !== undefined) return { jobs: this.#jobsInTotal(ask.name, ask.memoryBytes, declared), memoryBytes: ask.memoryBytes };
     const fits = Math.floor(this.#room(budget) / perJob);
     if (fits >= 1) return { jobs: Math.min(declared, fits), memoryBytes: Math.round(Math.min(declared, fits) * perJob) };
-    return { jobs: 1, memoryBytes: Math.round(this.#ledger.length === 0 ? Math.min(perJob, budget.memoryBytes) : perJob) };
+    return { jobs: 1, memoryBytes: Math.round(this.#ledger.length === 0 ? loneBytes(perJob, budget) : perJob) };
   }
 
   /** What one job of `ask` takes, of the `declared` jobs: the larger of the memory it named for each of its jobs and what its command was measured to take for each, else a gigabyte. */
@@ -148,11 +156,17 @@ export class Desk {
 
   /** The lease that gives the `ask` of its `asker` what is `wanted`. */
   #leaseOf({ ask, asker }: Waiter, wanted: Wanted): Lease {
-    const { sample } = this.#seams.look();
-    const baselineBytes = "unavailable" in sample ? 0 : holderBytes(this.#ledger, sample, asker.unit);
-    const lease = { id: this.#seams.newId(), unit: asker.unit, name: ask.name, ...wanted, pid: ask.pid, at: this.#seams.now(), baselineBytes };
+    const service = asker.unit === null ? this.#seams.serviceOf(ask.pid) : null;
+    const lease = { id: this.#seams.newId(), unit: asker.unit, name: ask.name, ...wanted, pid: ask.pid, at: this.#seams.now(), baselineBytes: this.#usedNow(asker.unit, service), ...(service === null ? {} : { service }) };
     const scoped = ask.scope === undefined ? lease : { ...lease, scope: ask.scope };
     return ask.detached === true ? { ...scoped, detached: true } : scoped;
+  }
+
+  /** What the holder of a new lease uses now: its `service`'s memory, else the scopes of its run `unit`. */
+  #usedNow(unit: string | null, service: string | null): number {
+    const { sample } = this.#seams.look();
+    if ("unavailable" in sample) return 0;
+    return service === null ? holderBytes(this.#ledger, sample, unit) : serviceBytes(sample, service);
   }
 
   /** Take back the leases `isGone` picks. Returns whether any was taken. */

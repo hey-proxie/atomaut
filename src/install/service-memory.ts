@@ -1,6 +1,9 @@
 // @ts-check
 /**
- * What the service manager is told about the board's memory (HEY-141, HEY-143): the slice every run's scope is in, and the OOM settings of the board's own services. NOTHING HERE CAPS MEMORY
+ * What the service manager is told about the board's memory (HEY-141, HEY-143): the slice every run's scope is in, and the OOM settings of the board's own services. NOTHING HERE CAPS MEMORY; the board's own instance and UI are only kept out of swap.
+ *
+ * THE BOARD IS NOT SWAPPED (HEY-249): on a host short of memory its pages went to disk and each request waited for them. A memory reservation (`MemoryMin`, `MemoryLow`) would do nothing, since every cgroup above reads 0 and the
+ * kernel limits a child's protection to its parent's; `MemorySwapMax=0` needs no root and does reach the kernel.
  *
  * THE SCORE IS 100 AND NOT NEGATIVE, because a user manager cannot set one below its own: `-500` was measured to read back as `100`, so writing it would only look like protection. What protects
  * the board is the order, 100 (the board) < 200 (any other user process) < 500 (the processes of every pane the board's herdr holds).
@@ -50,5 +53,5 @@ const MEMORY_PROTECTED: readonly ServiceName[] = Object.freeze(["herdr", "instan
  */
 export function memoryLines(name: ServiceName): string {
   if (!MEMORY_PROTECTED.includes(name)) return "";
-  return name === "herdr" ? "OOMScoreAdjust=100\nOOMPolicy=continue" : "OOMScoreAdjust=100";
+  return name === "herdr" ? "OOMScoreAdjust=100\nOOMPolicy=continue" : "OOMScoreAdjust=100\nMemorySwapMax=0";
 }

@@ -11,7 +11,7 @@ import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor } from "../jobserver/budget.ts";
 import { admit } from "./admission.ts";
 import { liveSampleSeams, takeSample } from "./sample.ts";
-import { GB, hostSample } from "./samples.test.support.ts";
+import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
 import { SERVICE_WINDOW_MS, serviceMemory, serviceTokens, serviceWatch } from "./services.ts";
 
 const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
@@ -66,9 +66,9 @@ test("HEY-143: a service that never used a gigabyte holds nothing", () => {
 });
 
 test("HEY-143: what a heavy service holds is free neither to a start nor to a worker's budget", () => {
-  const sample = hostSample({ availableBytes: 14 * GB, services: [{ service: "bookctx-mcp.service", bytes: GB, recentBytes: 11 * GB }] });
+  const sample = hostSample({ availableBytes: 14 * GB + FLOOR, services: [{ service: "bookctx-mcp.service", bytes: GB, recentBytes: 11 * GB }] });
   const state = { state: "calm", why: "nothing stalls", quiet: 0 } as const;
-  assert.deepEqual(admit({ role: "worker", keys: [] }, { sample: { ...sample, availableBytes: 13 * GB }, state, ledger: [], peaks: {} }, { runs: 1, claims: [] }), {
+  assert.deepEqual(admit({ role: "worker", keys: [] }, { sample: { ...sample, availableBytes: 13 * GB + FLOOR }, state, ledger: [], peaks: {} }, { runs: 1, claims: [] }), {
     wait: "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 1.0 GB free (10.0 GB kept for services outside runs); 2 cores and 2.0 GB kept for short work", brief: "needs 1.5 GB",
   });
   const budget = budgetFor({ unit: null, pid: 1 }, { sample, state, ledger: [], runs: 0 });

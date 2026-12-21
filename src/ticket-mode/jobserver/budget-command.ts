@@ -15,26 +15,22 @@ import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { ownArguments, type BudgetRequest, requestOf } from "./budget-args.ts";
+import { JOBS_ENV, MEMORY_ENV, ownArguments, type BudgetRequest, requestOf, RUN_ENV } from "./budget-args.ts";
 import { type CommandDeps, liveDeps } from "./budget-host.ts";
 import { type Budget, BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from "./budget-share.ts";
 import type { Ask } from "./desk.ts";
 
-/** What a command run under a share is told of it. */
-export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
-export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
-/** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
-export const RUN_ENV = "ATOMAUT_BUDGET_RUN";
-
 const USAGE = [
   "usage: atomaut budget [--json]",
   "       atomaut budget acquire --name=<what> [--jobs=<n>] [--memory=<size>] [--wait]",
   "       atomaut budget release <lease>",
-  "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] -- <command>",
+  "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] [--single] -- <command>",
 ].join("\n");
 
-const FLAGS = ["--json", "--wait", "--name=", "--jobs=", "--memory="];
+export { JOBS_ENV, MEMORY_ENV, RUN_ENV };
+
+const FLAGS = ["--json", "--wait", "--single", "--name=", "--jobs=", "--memory="];
 
 const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
@@ -92,9 +88,9 @@ async function acquire(deps: CommandDeps, request: BudgetRequest): Promise<numbe
   return 0;
 }
 
-/** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named. PURE. */
-function askOf({ pid }: CommandDeps, { jobs, memoryBytes }: BudgetRequest, name: string): Ask {
-  return { pid, name, ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
+/** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249). PURE. */
+function askOf({ pid }: CommandDeps, { jobs, memoryBytes, single }: BudgetRequest, name: string): Ask {
+  return { pid, name, ...(single ? { single } : {}), ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
 }
 
 /** The `jobs` and `memoryBytes` granted for what `ask` names, and when fewer jobs than it declared are granted, how many it asked and what each takes, so the command knows the number it may use (HEY-246). PURE. */

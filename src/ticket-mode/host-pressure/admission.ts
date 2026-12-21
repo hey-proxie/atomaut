@@ -9,15 +9,18 @@
  * (a reviewer, a planning run) sees all of it and, on a calm host, BORROWS what measured use leaves idle: cores the load does not use and memory `MemAvailable` still shows, though a lease holds them. A busy host lends
  * nothing, since its leases are then shared fairly (`jobserver/budget.ts`) and a reading that does use its cores is never crowded past that share.
  *
- * AN IDLE BOARD ALWAYS STARTS ONE, as a caller that holds nothing may always take one job: with no live run, lease, claim or reviewer there is nothing to wait for, so an expected peak past what is free would wait for
+ * A HOST UNDER ITS MEMORY FLOOR STARTS NOTHING (HEY-249, `jobserver/floor.ts`), the idle board's one included.
+ *
+ * AN IDLE BOARD ON A HOST ABOVE ITS FLOOR ALWAYS STARTS ONE, as a caller that holds nothing may always take one job: with no live run, lease, claim or reviewer there is nothing to wait for, so an expected peak past what is free would wait for
  * ever. A reviewer is never the one: it waits until it fits.
  */
 import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/budget.ts";
+import { floorOf, shortReason } from "../jobserver/floor.ts";
 import { freeMemory, freeTokens, type Ledger } from "../jobserver/ledger.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { expectedPeak, type Expected, type Peaks } from "./peaks.ts";
 import type { HostSample, Sample } from "./sample.ts";
-import { serviceMemory } from "./services.ts";
+import { serviceMemory, unleasedServices } from "./services.ts";
 import type { PressureState } from "./state.ts";
 
 /** The host as the jobserver last looked at it, with what it holds and has learnt, and how many runs are live (what `board_status` says holds the tokens; admission reads the runs it is given in {@link UnderWay}). */
@@ -54,8 +57,10 @@ export function admit(candidate: Candidate, host: HostView, underWay: UnderWay):
   const { sample, state } = host;
   if ("unavailable" in sample) return { start: true, claim: { memoryBytes: 0, tokens: 0 } };
   if (state?.state === "pressure") return { wait: `waits while the host is under pressure (${state.why})`, brief: "host under pressure" };
+  const short = shortReason(sample);
+  if (short !== null) return { wait: short, brief: "host short of memory" };
   const standing = standingOf(candidate, { ...host, sample }, underWay);
-  return shortfall(standing, sample, state) ?? { start: true, claim: { memoryBytes: standing.claim.memoryBytes, tokens: standing.claim.tokens } };
+  return shortfall(standing, { ...host, sample }) ?? { start: true, claim: { memoryBytes: standing.claim.memoryBytes, tokens: standing.claim.tokens } };
 }
 
 /** A host that can be read. */
@@ -76,10 +81,10 @@ function standingOf(candidate: Candidate, host: ReadHost, underWay: UnderWay): S
   return { need, claim, free, short, idle, room: short && state?.state === "calm" ? idleRoom(sample, underWay) : null };
 }
 
-/** Why a start waits on the host of `sample`, judged `state`, or null when its `claim` fits what is `free` or, for `short` work, the `room` it may borrow; `need` is what it asks and `idle` says it is the idle board's one, which asks no CPU. PURE. */
-function shortfall({ need, claim, free, room, short, idle }: Standing, sample: HostSample, state: PressureState | null): Admission | null {
+/** Why a start waits on the host of `sample`, judged `state`, with the leases of `ledger`, or null when its `claim` fits what is `free` or, for `short` work, the `room` it may borrow; `need` is what it asks and `idle` says it is the idle board's one, which asks no CPU. PURE. */
+function shortfall({ need, claim, free, room, short, idle }: Standing, { sample, state, ledger }: ReadHost): Admission | null {
   const notes = (figure: string): string => (short ? noRoom(room, figure, state) : keptNote(sample));
-  if (!fits(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) return shortOfMemory(need, free.memoryBytes, servicesNote(serviceMemory(sample.services)) + notes(`${gigabytes(room?.memoryBytes ?? 0)} unused`));
+  if (!fits(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) return shortOfMemory(need, free.memoryBytes, servicesNote(serviceMemory(unleasedServices(ledger, sample.services))) + notes(`${gigabytes(room?.memoryBytes ?? 0)} unused`));
   if (!idle && !fits(claim.tokens, free.tokens, room?.tokens)) return shortOfCpu(need, free.tokens, notes(`load ${sample.load.toFixed(1)} of ${sample.cores} cores`));
   return null;
 }
@@ -93,15 +98,15 @@ function lessReserve(free: Free, sample: HostSample): Free {
   return { memoryBytes: Math.max(0, free.memoryBytes - reserve.memoryBytes), tokens: Math.max(0, free.tokens - reserve.tokens) };
 }
 
-/** The share of the host's memory a borrowed start leaves available, so a borrow never brings `MemAvailable` to the pressure mark (`state.ts`). */
+/** The least share of the host's memory a borrowed start leaves available, so a borrow never brings `MemAvailable` to the pressure mark (`state.ts`); it leaves the host's floor when that is more. */
 const BORROW_LEAVES_SHARE = 0.05;
 
 /**
  * What measured use of the host of `sample` leaves idle, whatever its leases hold: the cores its 1-minute load does not use, and the memory still available beyond the heavy services, the `claims` of the starts under way and
- * {@link BORROW_LEAVES_SHARE} of the host. PURE.
+ * the larger of the host's floor and {@link BORROW_LEAVES_SHARE} of it. PURE.
  */
 function idleRoom(sample: HostSample, { claims }: UnderWay): Free {
-  const memoryBytes = sample.availableBytes - serviceMemory(sample.services) - claimedOf(claims, (claim) => claim.memoryBytes) - BORROW_LEAVES_SHARE * sample.totalBytes;
+  const memoryBytes = sample.availableBytes - serviceMemory(sample.services) - claimedOf(claims, (claim) => claim.memoryBytes) - Math.max(floorOf(sample), BORROW_LEAVES_SHARE * sample.totalBytes);
   return { memoryBytes: Math.max(0, memoryBytes), tokens: Math.max(0, sample.cores - Math.ceil(sample.load) - claimedOf(claims, (claim) => claim.tokens)) };
 }
 

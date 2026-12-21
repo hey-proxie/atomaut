@@ -14,6 +14,7 @@ import {
   advance, checkAndRaise, episodeFileFor, freshnessLine, hostEffects, incidentComment, INCIDENT_CLASS, INCIDENT_ROW, incidentOrder, ingestThenCheck, NO_EPISODE, newestMessageAt, newestTurnAt, OWED_AFTER_MS, sessionsWorking, STALE_AFTER_MS, storeFreshness, transcriptRoots,
 } from "./freshness.ts";
 import type { Effects } from "./freshness.ts";
+import { freshnessRun, PUT_OFF_GRACE_MS, putOffFileFor } from "./freshness-run.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -474,6 +475,25 @@ test("`--ingest` adds the turn, a second run adds nothing, it prints one report 
   assert.equal(existsSync(GH_CALLS), false, "no `gh` was called");
 });
 
+test("HEY-249: `--ingest` keeps its own peak memory for the next lease, and `--freshness` keeps none", () => {
+  const fakeHome = cliHome();
+  const file = join(fakeHome.dir, ".cache", "atomaut", "trace-memory-ingest.json");
+  fakeHome.run("--freshness");
+  assert.equal(existsSync(file), false);
+  assert.equal(fakeHome.run("--ingest", "--since", "2026-10-01T00:00:00Z").status, 0);
+  const [bytes] = Object.values(JSON.parse(readFileSync(file, "utf8"))) as number[];
+  assert.ok(bytes! > 10 * 1024 * 1024, `a node process holds more than 10 MB: ${bytes}`);
+});
+
+test("HEY-249: the unit's own entry runs to its end: it ingests and prints the store's line", () => {
+  const fakeHome = cliHome();
+  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("./freshness.ts", import.meta.url)), "--store", fakeHome.storePath], {
+    encoding: "utf8", cwd: PROJECT, env: { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: fakeHome.dir, ATOMAUT_HOST: HOST_FILE, ATOMAUT_BUDGET_RUN: "1:test" },
+  });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.match(ran.stdout, /^trace store: /m);
+});
+
 test("`--ingest` prints `duplicate ids: n` and exits 1 above zero, as it does for an unreadable source, and still adds what it read (agent-org#476)", () => {
   const fakeHome = cliHome();
   const since = ["--since", "2026-10-01T00:00:00Z"];
@@ -551,4 +571,46 @@ test("the incident's comment is the code host's: it lands on the standing record
   world.failures.set("commentOnRowByInput", new Error("HTTP 502: Bad Gateway"));
   await assert.rejects(async () => hostEffects((line) => told.push(line)).comment("again"), new RegExp(`comment on ${repo.replace("/", "\\/")}#${INCIDENT_ROW}: HTTP 502: Bad Gateway`));
   assert.equal(world.rows.get(Number(INCIDENT_ROW))!.comments.length, 1, "a refused comment is not on the row: the effect is not recorded as landed");
+});
+
+/** A run of the unit over a stale store, with its lease and ingest stubbed, at `at`. */
+function putOffRig() {
+  const fakeHome = home();
+  writeStore(fakeHome.storePath, [turn("t1", NOW - 40 * MINUTE)]);
+  const { sent, effects } = recorder();
+  const events: string[] = [];
+  const at = async (now: number, lease: "given" | "put off", signal: NodeJS.Signals | null = null) => {
+    fakeHome.touch(11 * MINUTE, now);
+    return freshnessRun({
+      storePath: fakeHome.storePath, roots: transcriptRoots(fakeHome.dir), effects, clock: () => now,
+      lease: async () => (lease === "put off" ? { putOff: "waits for memory: the host is full" } : { close: () => void events.push("close"), killed: (job) => void events.push(`killed ${job}`) }),
+      ingest: () => { events.push("ingest"); return { status: signal === null ? 0 : null, signal }; },
+    });
+  };
+  return { fakeHome, sent, events, at };
+}
+
+test("HEY-249: an ingest put off runs nothing, exits clean and raises no incident for 2 hours, then one that says since when and why", async () => {
+  const { sent, events, at } = putOffRig();
+  const first = await at(NOW, "put off");
+  assert.deepEqual([first.failed, first.said, events], [null, `trace freshness: the ingest is put off since ${new Date(NOW).toISOString()}: waits for memory: the host is full`, []]);
+  await at(NOW + PUT_OFF_GRACE_MS - 1, "put off");
+  assert.deepEqual([sent.comment, sent.order], [[], []]);
+  const late = await at(NOW + PUT_OFF_GRACE_MS, "put off");
+  assert.equal(late.failed, null);
+  const since = `The ingest has been put off since ${new Date(NOW).toISOString()}: waits for memory: the host is full.`;
+  assert.ok(sent.comment.length === 1 && sent.comment[0]!.includes(since), sent.comment[0]);
+  assert.ok(sent.order.length === 1 && sent.order[0]!.includes(since), sent.order[0]);
+});
+
+test("HEY-249: a run that ingests clears the deferral, gives its lease back, and says when the kernel killed it", async () => {
+  const { fakeHome, events, at } = putOffRig();
+  await at(NOW, "put off");
+  assert.ok(existsSync(putOffFileFor(fakeHome.storePath)));
+  assert.equal((await at(NOW + MINUTE, "given")).failed, null);
+  assert.equal(existsSync(putOffFileFor(fakeHome.storePath)), false);
+  assert.deepEqual(events, ["ingest", "close"]);
+  events.length = 0;
+  assert.equal((await at(NOW + 2 * MINUTE, "given", "SIGKILL")).failed, "the ingest exited by SIGKILL");
+  assert.deepEqual(events, ["ingest", "killed ingest", "close"]);
 });

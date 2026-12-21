@@ -8,7 +8,7 @@ import type { Budget } from "./jobserver/budget.ts";
 import type { Lease } from "./jobserver/ledger.ts";
 
 /** A lease as the route names it. */
-export type LeaseRead = Readonly<Pick<Lease, "id" | "unit" | "name" | "jobs" | "memoryBytes" | "at">>;
+export type LeaseRead = Readonly<Pick<Lease, "id" | "unit" | "service" | "name" | "jobs" | "memoryBytes" | "at">>;
 
 /** What `GET /api/budget` answers: the budget with its state and reason, the live runs that hold a token each, and the leases. */
 export type BudgetView = Readonly<{ budget: Budget; runs: number; leases: readonly LeaseRead[] }>;

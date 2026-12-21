@@ -40,6 +40,7 @@ import { TICK_COST_FILE, tickHealthLine, tickHealthOf } from "../work-tick-healt
 import { ghCallLines, ghIngestLines, ingestGhCalls } from "./gh-calls.ts";
 import { countingGh, readGithubEvents } from "./github-events.ts";
 import { freshnessLine, storeFreshness, transcriptRoots } from "./freshness.ts";
+import { recordPeak, type TraceJob, traceMemoryFile } from "./memory-share.ts";
 import { fingerprint, HEAD_BYTES, loadState, planRead, saveState, stateFileFor } from "./ingest-state.ts";
 import type { Carry, FileState, IngestState } from "./ingest-state.ts";
 import type { GhCallsReport } from "./gh-calls.ts";
@@ -64,6 +65,7 @@ const BUDGET_SPENT = "GH_CALLS_SPENT";
 const COST_DECIMALS = 4;
 const SHORT_SHA = 7;
 const NEWLINE = 0x0a;
+const BYTES_PER_KB = 1024;
 const CODEX_DEPTH = 3; // sessions/<year>/<month>/<day>/rollout-*.jsonl
 const AGGREGATE_FLAG = "--aggregate";
 const MAP_FLAG = "--map";
@@ -220,11 +222,24 @@ const MERGE_SUBJECT = /^Merge pull request #(\d+) |\(#(\d+)\)$/;
 async function mainOrReportStop() {
   try {
     await main();
+    keepPeak(process.argv.slice(2));
   } catch (error) {
     reportStop(error);
   }
 }
 
+/** Keep what this process, run with `argv`, took at most, which `maxRSS` counts in kilobytes, for the next lease of its job. */
+function keepPeak(argv: string[]): void {
+  const job = measuredJob(argv);
+  if (job !== null) recordPeak(job, process.resourceUsage().maxRSS * BYTES_PER_KB, { file: traceMemoryFile(), now: Date.now() });
+}
+
+/** The job whose peak memory a run of `argv` measures (HEY-249), or null for one that no lease is sized by. */
+function measuredJob(argv: string[]): TraceJob | null {
+  if (isIngest(argv)) return "ingest";
+  if (isMap(argv)) return "map";
+  return argv.includes(HTML_FLAG) ? "row" : null;
+}
 function reportStop(error: unknown) {
   if (!isSpent(error)) throw error;
   console.error((error as Error).message);

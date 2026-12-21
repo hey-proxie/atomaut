@@ -133,6 +133,7 @@ const OPTIONAL: Readonly<Record<string, (value: unknown) => boolean>> = {
   scope: isName,
   wait: (value) => typeof value === "boolean",
   detached: (value) => typeof value === "boolean",
+  single: (value) => typeof value === "boolean",
 };
 
 /** The request of `message`, or why it is none. PURE. */

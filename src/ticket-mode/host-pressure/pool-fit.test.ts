@@ -17,7 +17,7 @@ import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { HostView } from "./admission.ts";
 import { waitFor, waitKept } from "./pool-fit.ts";
-import { GB, hostSample } from "./samples.test.support.ts";
+import { FLOOR, GB, hostSample } from "./samples.test.support.ts";
 
 /** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */
 const HELD_LEASE = { id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 };
@@ -33,7 +33,7 @@ function watched(keys: readonly string[], free: number) {
 
 /** The host the pool is given: `free` GB available as of `at`, in `state`. */
 function hostWith(free: number, { at = 0, state = "calm" }: Readonly<{ at?: number; state?: "calm" | "pressure" }> = {}): HostView {
-  return { sample: hostSample({ at, availableBytes: free * GB }), state: { state, why: state === "calm" ? "nothing stalls" : "memory some 30.0%", quiet: 0 }, ledger: [HELD_LEASE], peaks: {} };
+  return { sample: hostSample({ at, availableBytes: free * GB + FLOOR }), state: { state, why: state === "calm" ? "nothing stalls" : "memory some 30.0%", quiet: 0 }, ledger: [HELD_LEASE], peaks: {} };
 }
 
 test("HEY-143: a run that does not fit waits with its reason, and the pool says why it starts nothing", async () => {

@@ -36,5 +36,5 @@ export function conciseBudget(view: BudgetView): string {
   return leases.length === 0 ? `${head}\nno leases` : fitLines(head, leases.map(leaseLine));
 }
 
-/** One lease: the `name` it is for, the `unit` that holds it, and its `jobs` and `memoryBytes`. PURE. */
-const leaseLine = ({ name, unit, jobs, memoryBytes }: LeaseRead): string => `${name} (${unit ?? "a person's shell"}): ${jobs} job${jobs === 1 ? "" : "s"}, ${gigabytes(memoryBytes)}`;
+/** One lease: the `name` it is for, the `unit` or `service` that holds it, and its `jobs` and `memoryBytes`. PURE. */
+const leaseLine = ({ name, unit, service, jobs, memoryBytes }: LeaseRead): string => `${name} (${unit ?? service ?? "a person's shell"}): ${jobs} job${jobs === 1 ? "" : "s"}, ${gigabytes(memoryBytes)}`;

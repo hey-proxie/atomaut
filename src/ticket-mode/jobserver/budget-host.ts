@@ -2,13 +2,9 @@
 /** The machine `atomaut budget` acts on (HEY-143): its jobserver's socket, its own figures, `systemd-run` and its processes. */
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:os";
-import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";
-import { pressureState } from "../host-pressure/state.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
-import { type Budget, budgetFor } from "./budget.ts";
 import type { ShareSeams } from "./budget-share.ts";
-import { connectJobserver } from "./client.ts";
-import { jobserverSocket } from "./socket.ts";
+import { liveShareSeams } from "./share-seams.ts";
 
 const PROBE_MS = 10_000;
 const SIGNAL_EXIT_BASE = 128;
@@ -32,22 +28,10 @@ export function liveDeps(env: NodeJS.ProcessEnv = process.env): CommandDeps {
   return {
     env, pid: process.pid, now: Date.now,
     out: (line) => void process.stdout.write(`${line}\n`),
-    err: (line) => void process.stderr.write(`${line}\n`),
-    connect: async () => connectJobserver(jobserverSocket(hostSettingsOf(env).stateDir)),
-    local: () => localBudget(env),
+    ...liveShareSeams(env, () => hostSettingsOf(env).stateDir),
     canScope,
     run: runCommand,
   };
-}
-
-/** The live runs a caller that cannot ask the board counts: itself. */
-const CALLER_ALONE = 1;
-
-/** What this machine's figures, read as `env` names them, give one caller that knows of no lease: the estimate of a board that does not answer. */
-async function localBudget(env: NodeJS.ProcessEnv): Promise<Budget> {
-  const sample = await takeSample(liveSampleSeams(env));
-  const state = "unavailable" in sample ? null : pressureState(sample, null);
-  return budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runs: CALLER_ALONE });
 }
 
 /** Whether `systemd-run` starts a scope here. */

@@ -13,7 +13,7 @@ import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, ty
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../install/update-safety.ts";
 import type { Psi } from "./host-pressure/psi.ts";
 import type { HostSample, Resource, Sample } from "./host-pressure/sample.ts";
-import { heavyServices, serviceTokens } from "./host-pressure/services.ts";
+import { heavyServices, serviceTokens, unleasedServices } from "./host-pressure/services.ts";
 import { reserveOf, type Reserve } from "./jobserver/budget.ts";
 import { freeTokens, type Ledger } from "./jobserver/ledger.ts";
 import type { Pressure, PressureState } from "./host-pressure/state.ts";
@@ -31,7 +31,7 @@ export type FrozenHost = Readonly<{ run: string; since: number; bytes: number }>
 /** A service outside the runs that holds a token (HEY-143): its unit, what it uses now and the most it lately used. */
 export type HostService = Readonly<{ service: string; bytes: number; recentBytes: number }>;
 
-/** A lease as `board_status` says it: its name, who holds it (a run's ticket key or its unit, `a shell` for a person's), and what it holds. */
+/** A lease as `board_status` says it: its name, who holds it (a run's ticket key or its unit, a service's name, `a shell` for a person's), and what it holds. */
 export type LeaseHolder = Readonly<{ name: string; holder: string; jobs: number; memoryBytes: number }>;
 
 /** What holds the CPU tokens (HEY-156; an older board serves none): the cores, how many are free, what is kept for short work, the live runs and heavy services that hold one each, and the leases. */
@@ -61,8 +61,8 @@ export function pressureRead({ sample, state, ledger, runs = 0, held, frozen }: 
 
 /** What holds the tokens of the host of `sample`, which `ledger` and the `runs` live hold. PURE. */
 function tokenRead(ledger: Ledger, runs: number, sample: HostSample): TokenRead {
-  const leases = ledger.map(({ name, unit, jobs, memoryBytes }) => ({ name, holder: unit === null ? "a shell" : runLabel({ unit }), jobs, memoryBytes })).sort((a, b) => b.jobs - a.jobs);
-  return { cores: sample.cores, free: freeTokens(ledger, sample, runs), reserve: reserveOf(sample), runs, services: serviceTokens(sample.services), leases };
+  const leases = ledger.map(({ name, unit, service, jobs, memoryBytes }) => ({ name, holder: unit === null ? service ?? "a shell" : runLabel({ unit }), jobs, memoryBytes })).sort((a, b) => b.jobs - a.jobs);
+  return { cores: sample.cores, free: freeTokens(ledger, sample, runs), reserve: reserveOf(sample), runs, services: serviceTokens(unleasedServices(ledger, sample.services)), leases };
 }
 
 /** The longest one service's state call may take before it is answered as failed. */

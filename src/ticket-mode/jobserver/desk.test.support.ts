@@ -10,13 +10,13 @@ import { type Answer, type Ask, Desk } from "./desk.ts";
 import { jobserverSocket } from "./socket.ts";
 
 /** What the desk of a test reads, each field moved by the test itself. `dead` processes are gone. */
-export type World = { sample: Sample; state: PressureState | null; runs: number; peaks: Peaks; now: number; units: Record<number, string>; dead: Set<number> };
+export type World = { sample: Sample; state: PressureState | null; runs: number; peaks: Peaks; now: number; units: Record<number, string>; services: Record<number, string>; dead: Set<number> };
 
 export const UNIT_A = "agent-org-run-HEY_1";
 export const UNIT_B = "agent-org-run-HEY_2";
 
 /** A calm host with two live runs: process 1 is in the first, process 2 in the second, and any other in none. */
-const calmWorld = (): World => ({ sample: hostSample(), state: { state: "calm", why: "nothing is stalling", quiet: 0 }, runs: 2, peaks: {}, now: 1000, units: { 1: UNIT_A, 2: UNIT_B }, dead: new Set() });
+const calmWorld = (): World => ({ sample: hostSample(), state: { state: "calm", why: "nothing is stalling", quiet: 0 }, runs: 2, peaks: {}, now: 1000, units: { 1: UNIT_A, 2: UNIT_B }, services: {}, dead: new Set() });
 
 /** A desk on a {@link calmWorld}, and the world the test moves. */
 export function madeUpDesk(): Readonly<{ desk: Desk; world: World }> {
@@ -31,6 +31,7 @@ function deskOn(world: World): Desk {
     look: () => ({ sample: world.sample, state: world.state, runs: world.runs }),
     peaks: () => world.peaks,
     unitOf: (pid) => world.units[pid] ?? null,
+    serviceOf: (pid) => world.services[pid] ?? null,
     isAlive: (pid) => !world.dead.has(pid),
     now: () => world.now,
     newId: () => `lease-${++made}`,

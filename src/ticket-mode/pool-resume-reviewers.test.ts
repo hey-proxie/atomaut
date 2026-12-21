@@ -9,7 +9,7 @@ import { newPoolContext } from "./pool-context.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { resumeAfterRestart, type RestartReads } from "./pool-resume.ts";
 import type { HostView } from "./host-pressure/admission.ts";
-import { GB, hostSample } from "./host-pressure/samples.test.support.ts";
+import { FLOOR, GB, hostSample } from "./host-pressure/samples.test.support.ts";
 import { reviewNewHeads } from "./pool-reviewers.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
 import { reviewerRestartsOf } from "./reviewer-after-restart/restart-reviewers.ts";
@@ -112,7 +112,7 @@ test("HEY-145: a re-review the board starts again after a restart counts its own
 
 /** A host with `free` GB available and one lease held, so it is not one with nothing under way, which always starts one. */
 const hostWith = (free: number): HostView => ({
-  sample: hostSample({ at: 100_000, availableBytes: free * GB }),
+  sample: hostSample({ at: 100_000, availableBytes: free * GB + FLOOR }),
   state: { state: "calm", why: "nothing stalls", quiet: 0 },
   ledger: [{ id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 }],
   peaks: {},

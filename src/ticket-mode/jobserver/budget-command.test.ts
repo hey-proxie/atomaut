@@ -10,7 +10,7 @@ import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV } from "./budget-command.ts";
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
-import { hostSample } from "../host-pressure/samples.test.support.ts";
+import { FLOOR, hostSample } from "../host-pressure/samples.test.support.ts";
 import { closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
 import { serveJobserver } from "./socket.ts";
 
@@ -180,7 +180,7 @@ test("HEY-143: a size is bytes, or a number of K, M, G or T", () => {
 
 test("HEY-246: a run that declares 12 jobs at 2 GB each on a host with 10 GB free is told it may use 4, on stderr and in its environment", async () => {
   const { deps, world, ran, err } = await command();
-  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   assert.equal(await main(["run", "--name=replay", "--jobs=12", "--memory=24G", "--", "make"], deps), 0);
   assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(8 * GB)]);
   assert.equal(err[0], "budget: 4 jobs, 8.0 GB for replay (12 asked; memory fits 4 at 2.0 GB each: start at most $ATOMAUT_BUDGET_JOBS)");
@@ -206,4 +206,34 @@ test("HEY-246: atomaut budget under pressure still says no jobs", async () => {
   const { deps, out } = await command({ served: false });
   await main(["--json"], { ...deps, local: async () => ({ jobs: 0, memoryBytes: 0, state: "pressure", reason: "" }) });
   assert.equal((JSON.parse(out[0]!) as { jobs: number }).jobs, 0);
+});
+
+const SHORT = { jobs: 0, memoryBytes: 0, state: "calm", reason: "waits for memory: the host is short", short: true } as const;
+
+test("HEY-249: with no board on a short host, run waits and goes on when the host is no longer short", async () => {
+  const { deps, ran, err } = await command({ served: false });
+  const local = [SHORT, SHORT, { jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" } as const];
+  const pauses: number[] = [];
+  const code = await main(["run", "--name=suite", "--", "true"], { ...deps, local: async () => local.shift()!, pause: async (ms) => void pauses.push(ms) });
+  assert.deepEqual([code, pauses, ran.length], [0, [5000, 5000], 1]);
+  assert.equal(err.filter((line) => line.includes("waiting")).length, 1, "said once");
+});
+
+test("HEY-249: with no board on a short host, an ask that does not wait is refused", async () => {
+  const { deps, out, err } = await command({ served: false });
+  assert.equal(await main(["acquire", "--name=suite"], { ...deps, local: async () => SHORT }), 1);
+  assert.deepEqual(out, []);
+  assert.equal(err.at(-1), `budget: ${NOT_ANSWERING}; ${SHORT.reason}`);
+});
+
+test("HEY-249: --single holds one token and the whole total, and waits for it though nobody holds a lease", async () => {
+  const { deps, desk, world, err } = await command();
+  world.sample = hostSample({ availableBytes: 8 * GB + FLOOR });
+  await main(["run", "--name=weekly", "--single", "--memory=4G", "--", "true"], { ...deps, run: async () => { assert.deepEqual(desk.leases().map(({ jobs, memoryBytes }) => [jobs, memoryBytes]), [[1, 4 * GB]]); return 0; } });
+  world.sample = hostSample({ availableBytes: 3 * GB + FLOOR });
+  const waiting = main(["run", "--name=weekly", "--single", "--memory=4G", "--", "true"], deps);
+  await until(() => err.some((line) => line.includes("waits for memory: needs about 4.0 GB")));
+  world.sample = hostSample();
+  desk.sweep();
+  assert.equal(await waiting, 0);
 });

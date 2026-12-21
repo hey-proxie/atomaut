@@ -20,6 +20,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor, gigabytes, reserveOf } from "../jobserver/budget.ts";
 import { connectJobserver } from "../jobserver/client.ts";
+import { ordinaryFloor } from "../jobserver/floor.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { jobserverSocket } from "../jobserver/socket.ts";
 import { emptyQueue } from "../queue.ts";
@@ -208,7 +209,7 @@ function assertQuietHostGivesMost(context: TestContext, sample: HostSample): voi
   context.diagnostic(`quiet host: ${budget.jobs} of ${sample.cores} cores, ${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)} available`);
   const reserve = reserveOf(sample);
   assert.ok(budget.jobs >= sample.cores - 1 - reserve.tokens, `jobs ${budget.jobs} of ${sample.cores} cores`);
-  assert.ok(budget.memoryBytes >= sample.availableBytes * 0.9 - reserve.memoryBytes, `${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)}`);
+  assert.ok(budget.memoryBytes >= sample.availableBytes * 0.9 - ordinaryFloor(sample) - reserve.memoryBytes, `${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)}`);
 }
 
 test("HEY-143: a quiet host's budget covers most of it, and memory ramped across three runs is held, frozen and thawed with nothing OOM-killed", { skip: whyNot(), timeout: RAMP_LIMIT_MS + 60_000 }, async (context) => {

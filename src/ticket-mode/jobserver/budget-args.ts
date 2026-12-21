@@ -3,8 +3,15 @@
 
 const UNIT_BYTES: Readonly<Record<string, number>> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
 
+/** What a command run under a share is told of it. */
+export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
+/** The memory of the share a command run under one has. */
+export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
+/** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
+export const RUN_ENV = "ATOMAUT_BUDGET_RUN";
+
 /** What the arguments asked: the flags, the words that are none, and the command after `--`. */
-export type BudgetRequest = Readonly<{ name?: string; jobs?: number; memoryBytes?: number; wait: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
+export type BudgetRequest = Readonly<{ name?: string; jobs?: number; memoryBytes?: number; wait: boolean; single: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
 
 /** The arguments before a `--`, which are `budget`'s own, of `argv`. PURE. */
 export const ownArguments = (argv: readonly string[]): readonly string[] => (argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv);
@@ -15,7 +22,7 @@ export function requestOf(argv: readonly string[]): BudgetRequest | string {
   const amounts = amountsOf(args);
   if (typeof amounts === "string") return amounts;
   const words = args.filter((each) => !each.startsWith("--"));
-  return { ...amounts, name: flag(args, "name"), wait: args.includes("--wait"), json: args.includes("--json"), words, command: argv.slice(args.length + 1) };
+  return { ...amounts, name: flag(args, "name"), wait: args.includes("--wait"), single: args.includes("--single"), json: args.includes("--json"), words, command: argv.slice(args.length + 1) };
 }
 
 /** The jobs and memory `args` name, or why one of them is wrong. PURE. */

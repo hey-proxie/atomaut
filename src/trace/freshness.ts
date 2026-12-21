@@ -31,6 +31,8 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rolloutId } from "./codex-turns.ts";
 import { hostEffects, INCIDENT_ROW, OWNER_SEAT, SENDER } from "./freshness-effects.ts";
+import { leaseTrace } from "./memory-share.ts";
+import type { Deferral } from "./freshness-run.ts";
 import { QUIET_MS } from "./store.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -84,32 +86,23 @@ const firstLine = (cause: unknown): string => String((cause as Error)?.message ?
 /** The episode's file: beside the store, named for it, so a scratch store has a scratch episode. */
 export const episodeFileFor = (storePath: string) => `${storePath}.freshness-episode.json`;
 
-/** The unit: ingest, then check. The exit code is the ingest's, so a unit that cannot ingest shows FAILED; a stale store is reported by the incident and is not a failed unit. */
+/** The unit (never awaited at the top level, since `freshness-run.ts` imports this module): lease, ingest, then check. The exit code is the ingest's, so a unit that cannot ingest shows FAILED; a stale store is reported by the incident and is not a failed unit, and neither is an ingest put off. */
 async function main() {
   const given = process.argv.slice(2).filter((word) => word !== "--");
   const store = given.indexOf("--store");
   const { defaultStore } = await import("./otel-receiver.ts");
   const storePath = store >= 0 ? given[store + 1] : defaultStore();
   const log = (line: string) => process.stderr.write(`${line}\n`);
-  const { reading, raised, ingested: ingest } = await ingestThenCheck({
-    storePath, roots: transcriptRoots(), effects: hostEffects(log),
+  const { freshnessRun } = await import("./freshness-run.ts");
+  const { said, failed } = await freshnessRun({
+    storePath, roots: transcriptRoots(), effects: hostEffects(log), lease: () => leaseTrace("trace-ingest"),
     ingest: () => spawnSync(process.execPath, [TRACE, "--", "--ingest", "--store", storePath], { stdio: "inherit", timeout: INGEST_TIMEOUT_MS }),
   });
-  process.stdout.write(`${freshnessLine(reading)}${raised.length > 0 ? `; raised: ${raised.join(", ")}` : ""}\n`);
-  if (ingest.error || ingest.status !== 0) {
-    log(`trace freshness: the ingest ${ingest.error ? `could not run (${ingest.error.message})` : `exited ${ingest.status ?? `by ${ingest.signal}`}`}`);
+  process.stdout.write(`${said}\n`);
+  if (failed !== null) {
+    log(`trace freshness: ${failed}`);
     process.exitCode = 1;
   }
-}
-
-/** The one line `trace -- --freshness` and the unit print. */
-export function freshnessLine(reading: Freshness): string {
-  const newest = reading.newestTurnAt === null || reading.ageMs === null ? "the store holds no turn event" : `newest turn ${new Date(reading.newestTurnAt).toISOString()} (${howLong(reading.ageMs)} ago)`;
-  const span = `written in the last ${minutesOf(STALE_AFTER_MS)} minutes and past the ${minutesOf(QUIET_MS)}-minute hold-back`;
-  const who = reading.working ? `a session is working (a message ${span})` : `no session is working (no message ${span})`;
-  const oldest = reading.unmet.reduce((min, message) => Math.min(min, message.at), Infinity);
-  const stale = reading.unmet.length === 0 ? "not stale" : `STALE (${reading.unmet.length} message${reading.unmet.length === 1 ? "" : "s"} owed a turn ${reading.unmet.length === 1 ? "has" : "have"} none; the oldest is from ${new Date(oldest).toISOString()})`;
-  return `trace store: ${newest}; ${who}: ${stale}`;
 }
 
 /**
@@ -128,18 +121,18 @@ export async function ingestThenCheck<Ingested>({ storePath, roots, effects, ing
 
 /**
  * ONE CHECK: the episode this reading leaves, written BEFORE the effects (a run killed between the two raises it again, and does not lose it), then each effect that has not landed,
- * then the episode with what landed. `raised` names the effects sent this run.
+ * then the episode with what landed. `raised` names the effects sent this run. A `deferral` is said in the incident.
  */
-export async function checkAndRaise({ storePath, now, roots, effects }: { storePath: string; now: number; roots: TranscriptRoot[]; effects: Effects; }): Promise<{ reading: Freshness; episode: Episode; raised: string[]; }> {
+export async function checkAndRaise({ storePath, now, roots, effects, deferral }: { storePath: string; now: number; roots: TranscriptRoot[]; effects: Effects; deferral?: Deferral; }): Promise<{ reading: Freshness; episode: Episode; raised: string[]; }> {
   const reading = storeFreshness({ storePath, now, roots });
   const path = episodeFileFor(storePath);
   const episode = advance(readEpisode(path, effects.log), reading, now);
   writeEpisode(path, episode);
   if (!episode.open || episode.since === null) return { reading, episode, raised: [] };
   const raised: string[] = [];
-  const commented = episode.commented || await landed(`comment on #${INCIDENT_ROW}`, () => effects.comment(incidentComment(reading, episode.since as number)), effects.log);
+  const commented = episode.commented || await landed(`comment on #${INCIDENT_ROW}`, () => effects.comment(incidentComment(reading, episode.since as number, deferral)), effects.log);
   if (commented && !episode.commented) raised.push("comment");
-  const ordered = episode.ordered || await landed(`order to ${OWNER_SEAT}`, () => effects.order(incidentOrder(reading, episode.since as number)), effects.log);
+  const ordered = episode.ordered || await landed(`order to ${OWNER_SEAT}`, () => effects.order(incidentOrder(reading, episode.since as number, deferral)), effects.log);
   if (ordered && !episode.ordered) raised.push("order");
   const after = { ...episode, commented, ordered };
   writeEpisode(path, after);
@@ -185,20 +178,34 @@ async function landed(what: string, send: () => void | Promise<void>, log: (line
   }
 }
 
-/** The order to the owning seat, whose `Class:` line is the one `prompt:session` records it under. */
-export function incidentOrder(reading: Freshness, since: number): string {
+/** What an incident says of the `deferral` of an ingest that has been put off; nothing for one that has not. */
+const deferralNote = (deferral?: Deferral): string => (deferral === undefined ? "" : ` The ingest has been put off since ${new Date(deferral.since).toISOString()}: ${deferral.reason}.`);
+
+/** The order to the owning seat on the `reading` of a store stale `since`, with any `deferral`, whose `Class:` line is the one `prompt:session` records it under. */
+export function incidentOrder(reading: Freshness, since: number, deferral?: Deferral): string {
   return `Class: ${INCIDENT_CLASS}\n\n`
-    + `The trace store has stopped being written (stale since ${new Date(since).toISOString()}). ${freshnessLine(reading)}.\n\n`
+    + `The trace store has stopped being written (stale since ${new Date(since).toISOString()}). ${freshnessLine(reading)}.${deferralNote(deferral)}\n\n`
     + `It is yours as the owning seat (chairman, ${homeProjectDeclaration().tracker[0].repo}#4437: "restore ingest and backfill"). Read \`journalctl --user -u a11ign-trace-ingest.service -n 50\` for why the ingest is not landing turns, `
     + `and say what you found on #${INCIDENT_ROW}. You are told once for this episode; the unit stays quiet until the store has recovered and gone stale again.`;
 }
 
-/** The comment on the standing row: a marker line first, so a reader can find the episode, then what to look at. */
-export function incidentComment(reading: Freshness, since: number): string {
+/** The comment on the standing row on the `reading` of a store stale `since`, with any `deferral`: a marker line first, so a reader can find the episode, then what to look at. */
+export function incidentComment(reading: Freshness, since: number, deferral?: Deferral): string {
   return `<!-- trace-freshness: stale since ${new Date(since).toISOString()} -->\n`
-    + `**The trace store is stale** (class \`${INCIDENT_CLASS}\`, ${homeProjectDeclaration().tracker[0].repo}#4437). ${freshnessLine(reading)}.\n\n`
+    + `**The trace store is stale** (class \`${INCIDENT_CLASS}\`, ${homeProjectDeclaration().tracker[0].repo}#4437). ${freshnessLine(reading)}.${deferralNote(deferral)}\n\n`
     + "Look at `systemctl --user status a11ign-trace-ingest.service` and `journalctl --user -u a11ign-trace-ingest.service -n 50`, and run `trace -- --freshness`. "
     + `The ingest runs every five minutes, so this is posted once for the episode and not again until the store has turned what it is owed, has been current since, and has gone stale again.`;
+}
+
+
+/** The one line `trace -- --freshness` and the unit print. */
+export function freshnessLine(reading: Freshness): string {
+  const newest = reading.newestTurnAt === null || reading.ageMs === null ? "the store holds no turn event" : `newest turn ${new Date(reading.newestTurnAt).toISOString()} (${howLong(reading.ageMs)} ago)`;
+  const span = `written in the last ${minutesOf(STALE_AFTER_MS)} minutes and past the ${minutesOf(QUIET_MS)}-minute hold-back`;
+  const who = reading.working ? `a session is working (a message ${span})` : `no session is working (no message ${span})`;
+  const oldest = reading.unmet.reduce((min, message) => Math.min(min, message.at), Infinity);
+  const stale = reading.unmet.length === 0 ? "not stale" : `STALE (${reading.unmet.length} message${reading.unmet.length === 1 ? "" : "s"} owed a turn ${reading.unmet.length === 1 ? "has" : "have"} none; the oldest is from ${new Date(oldest).toISOString()})`;
+  return `trace store: ${newest}; ${who}: ${stale}`;
 }
 
 /**
@@ -490,4 +497,4 @@ export function transcriptRoots(home: string = homedir()): TranscriptRoot[] {
   return [{ dir: join(home, ".claude", "projects"), depth: 1 }, { dir: join(home, ".codex", "sessions"), depth: 3, optional: true }];
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) void main();
