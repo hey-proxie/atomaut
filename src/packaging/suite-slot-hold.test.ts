@@ -21,6 +21,50 @@ const SELF = join(REPO, "src", "suite-slot-hold.ts");
 const CONFIGS = ["scripts/rstest/rstest.config.ts", "ui/rstest.config.ts"];
 const MAX_NICE = 19;
 const RELEASE_LIMIT_MS = 3000;
+/**
+ * How long a holder the file stopped stays stopped when the run of the file is killed: a resumer outside the run's
+ * process group sends it `SIGCONT` then. Far above `RELEASE_LIMIT_MS`, so a resume cannot free a slot the case is
+ * still measuring.
+ */
+const RESUME_AFTER_S = 60;
+
+/**
+ * Start a process that outlives this run, in a session of its own, and have it send `SIGCONT` to `pid` after
+ * `RESUME_AFTER_S`. A killed run executes no `finally` and no `after`, so this is the only bound on a stop.
+ * Returns its pid, which is also its process group (negate it to signal the shell and its `sleep` together).
+ */
+const startResumer = (pid: number): number => {
+  const resumer = spawn("sh", ["-c", 'sleep "$1"; kill -CONT "$0" 2>/dev/null', String(pid), String(RESUME_AFTER_S)], {
+    detached: true,
+    stdio: "ignore",
+  });
+  resumer.unref();
+  return resumer.pid as number;
+};
+
+/**
+ * Run `body` with the holder `holder` stopped, and leave it resumed: the resumer is started first, so no moment has a
+ * stopped holder that nothing will resume, and `finally` frees both on a pass and on a failed assertion.
+ */
+const whileStopped = async (holder: number, body: () => Promise<void>): Promise<void> => {
+  const resumer = startResumer(holder);
+  try {
+    process.kill(holder, "SIGSTOP");
+    await body();
+  } finally {
+    signalIfAlive(holder, "SIGCONT");
+    signalIfAlive(-resumer, "SIGKILL");
+  }
+};
+
+/** Send `signal` to `pid`; a process that is already gone is the outcome the caller wanted. */
+const signalIfAlive = (pid: number, signal: NodeJS.Signals): void => {
+  try {
+    process.kill(pid, signal);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+};
 
 const scratch = mkdtempSync(join(tmpdir(), "suite-slot-hold-"));
 const started: ChildProcess[] = [];
@@ -243,9 +287,10 @@ describe("the slot is released when the run ends, however it ends", () => {
     const run = await holding(dir);
     const holder = holderOf(run.child.pid as number);
     assert.equal(isFree(dir, 0), false, "CONTROL: held while the run lives");
-    process.kill(holder, "SIGSTOP");
-    await finish(run);
-    await until("the slot to be free", () => isFree(dir, 0), RELEASE_LIMIT_MS);
+    await whileStopped(holder, async () => {
+      await finish(run);
+      await until("the slot to be free", () => isFree(dir, 0), RELEASE_LIMIT_MS);
+    });
   });
 
   test("a run that has died and is not reaped does not keep its slot", async () => {
