@@ -73,16 +73,18 @@ export function declareCause(cause: string, group: string, profile: CauseProfile
  */
 export function declaredCauses(...lists: readonly (readonly CauseDeclaration[])[]): Readonly<CauseDeclaration[]> {
   const byName: Map<string, CauseDeclaration> = new Map();
-  for (const list of lists) {
-    for (const decl of list) {
-      if (byName.has(decl.cause)) {
-        throw new CauseDeclarationRefusal(decl.cause, "declared twice -- a project cause must not reuse "
-          + "a name the tool, or another project, already declared");
-      }
-      byName.set(decl.cause, decl);
-    }
-  }
+  for (const list of lists) noteDecls(list, byName);
   return Object.freeze([...byName.values()]);
+}
+
+function noteDecls(list: readonly CauseDeclaration[], byName: Map<string, CauseDeclaration>): void {
+  for (const decl of list) {
+    if (byName.has(decl.cause)) {
+      throw new CauseDeclarationRefusal(decl.cause, "declared twice -- a project cause must not reuse "
+        + "a name the tool, or another project, already declared");
+    }
+    byName.set(decl.cause, decl);
+  }
 }
 
 /** @param {readonly CauseDeclaration[]} declarations @returns {Readonly<string[]>} */
