@@ -252,6 +252,8 @@ describe("the Timeline's wake rows", () => {
 
   it("word each item of a wait, and show the wait as written when it holds a kind the page does not know (HEY-43)", () => {
     expect(rowOfWake({ wait: "pullRequest https://github.com/o/r/pull/7; ticket A11-9; session Run doctor" })[0]).toBe("The board woke the worker because pull request https://github.com/o/r/pull/7; ticket A11-9; the person's session: Run doctor finished");
+    expect(rowOfWake({ wait: "fleetLease A11-794" })[0]).toBe("The board woke the worker because fleet lease A11-794 finished");
+    expect(rowOfWake({ wait: "fleetFree" })[0]).toBe("The board woke the worker because the fleet to be free finished");
     expect(rowOfWake({ wait: "background" })[0]).toBe("The board woke the worker because background work finished");
     expect(rowOfWake({ wait: "fleetJob fj-1; rocket r-1" })[0]).toBe("The board woke the worker because fleetJob fj-1; rocket r-1 finished");
   });

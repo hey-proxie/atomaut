@@ -260,3 +260,23 @@ test("A11-275: an ask is remembered by its words, so a repeat of the same ask is
   assert.equal(waitKey({ kind: "session", ask: "run it" }), "session:run it");
   assert.notEqual(waitKey({ kind: "session", ask: "run it" }), waitKey({ kind: "session", ask: "run it again" }));
 });
+
+test("HEY-248: a lease reading names the leases that hold the wait, and ignores the queue and fields it does not know", async () => {
+  const listing = JSON.stringify({ at: "x", queue: [{ who: "else" }], leases: [{ id: "1", holder: "fleet-jobs:fj-9", kind: "capture", label: "A11-794", boxes: ["a", "b"], extra: true }, { id: "2", holder: "h2", kind: "read", label: "A11-1", boxes: 3 }] });
+  const seams = { ...seamsOf({}).seams, fleetLeases: async () => `banner\n${listing}` };
+  const lease: Wait = { kind: "fleetLease", name: "A11-794" };
+  assert.deepEqual(await readWait(lease, seams), { wait: lease, status: "pending", held: [{ holder: "fleet-jobs:fj-9", kind: "capture", label: "A11-794", boxes: 2 }] });
+  assert.equal((await readWait({ kind: "fleetLease", name: "fleet-jobs:fj-9" }, seams)).status, "pending");
+  assert.equal((await readWait({ kind: "fleetLease", name: "A11" }, seams)).status, "finished");
+  assert.equal((await readWait({ kind: "fleetFree" }, seams)).status, "pending");
+  assert.equal((await readWait({ kind: "fleetFree" }, { ...seams, fleetLeases: async () => JSON.stringify({ leases: [{ holder: "h", kind: "read", label: "x" }] }) })).status, "finished");
+});
+
+test("HEY-248: a listing that cannot be trusted, or no client at all, is unreadable and never ended", async () => {
+  const lease: Wait = { kind: "fleetLease", name: "A11-794" };
+  for (const text of ["", "[]", "{}", "{\"leases\":{}}", "{\"leases\":[{\"holder\":\"h\",\"kind\":\"capture\"}]}", "{\"leases\":[null]}"]) {
+    assert.equal((await readWait(lease, { ...seamsOf({}).seams, fleetLeases: async () => text })).status, "unreadable", text);
+  }
+  assert.equal((await readWait(lease, { ...seamsOf({}).seams, fleetLeases: async () => { throw new Error("boom"); } })).status, "unreadable");
+  assert.deepEqual(await readWait(lease, seamsOf({}).seams), { wait: lease, status: "unreadable", why: "the board has no client to list fleet leases here" });
+});

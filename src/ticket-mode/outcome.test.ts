@@ -131,7 +131,7 @@ test("A11-245: a declared wait is refused by name when an item is not one of the
   assert.match(refusal(declared([{ fleetJob: "fj-1", until: "done" }])), /^working waitingOn\[0\] \(fleetJob\) has until, which it does not take; until goes only with pullRequest and ticket$/);
   assert.match(refusal(declared([{ pullRequest: "https://github.com/a11ign/agent-org/pull/7" }])), /^working waitingOn\[0\] pullRequest needs until: one of merged or reviewed, you wrote nothing$/);
   assert.match(refusal(declared([{ fleetJob: "fj-1" }, { ciRun: "not-a-run" }])), /^working waitingOn\[1\] ciRun needs <owner>\/<repo>#<run id>/);
-  assert.match(refusal(declared([{ jira: "X-1" }])), /^working waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, you wrote jira$/);
+  assert.match(refusal(declared([{ jira: "X-1" }])), /^working waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, fleetLease, fleet, you wrote jira$/);
   assert.match(refusal(declared([{ fleetJob: "fj-1" }], { until: "2026-02-31T10:00:00Z" })), /^working until needs an ISO time/, "a day that does not exist is not rolled into March");
   const example = OUTCOME_EXAMPLES.working;
   assert.ok(Array.isArray(example.waitingOn), "the brief's working example is the declared form");

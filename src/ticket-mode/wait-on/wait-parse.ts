@@ -6,10 +6,12 @@ import { type SessionWait, type Wait, waitKey } from "./wait-types.ts";
 export const MAX_WAITS = 20;
 
 /** The item keys a declaration may carry, and the keys that go with each subject: a subject is exactly one of them, and `until` goes with `pullRequest` and `ticket` only. */
-const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session"] as const;
+const SUBJECTS = ["fleetJob", "ciRun", "pullRequest", "ticket", "session", "fleetLease", "fleet"] as const;
 
 /** The longest ask a `session` item may write. */
 export const MAX_ASK_CHARS = 1000;
+/** The longest lease name (a holder or a label) a `fleetLease` item may write. */
+export const MAX_LEASE_NAME_CHARS = 200;
 const UNTIL_VALUES: Readonly<Record<string, readonly string[]>> = { pullRequest: ["merged", "reviewed"], ticket: ["done"] };
 
 /** A fleet job ID: it starts with a letter or digit, so it can never be read as an option of the program it is handed to. */
@@ -29,7 +31,7 @@ const QUOTED_CHARS = 80;
 
 /**
  * The items a `working` outcome's `waitingOn` declares, in the order written with a repeat dropped, or why the value is not a declared wait: it must be a list of 1 to {@link MAX_WAITS} items, each with exactly one of `fleetJob`,
- * `ciRun`, `pullRequest`, `ticket` and `session`, and `until` on `pullRequest` and `ticket` only. A string `waitingOn` is not a declared wait (it names background work the worker's own shell holds), so the caller never hands one here. PURE.
+ * `ciRun`, `pullRequest`, `ticket`, `session`, `fleetLease` and `fleet`, and `until` on `pullRequest` and `ticket` only. A string `waitingOn` is not a declared wait (it names background work the worker's own shell holds), so the caller never hands one here. PURE.
  */
 export function parseWaits(value: unknown): readonly Wait[] | string {
   if (!Array.isArray(value)) return `waitingOn needs a list of events to wait on, you wrote ${wrote(value)}`;
@@ -102,6 +104,9 @@ function waitOf(subject: string, value: string, until: unknown, at: string): Wai
     }
     case "pullRequest":
       return PULL_REQUEST_URL.test(value) ? { kind: "pullRequest", url: value, until: until as "merged" | "reviewed" } : `${at} pullRequest needs a GitHub pull request address, you wrote ${wrote(value)}`;
+    case "fleetLease":
+    case "fleet":
+      return leaseWaitOf(subject, value, at);
     case "session": {
       const ask = value.trim();
       if (ask === "") return `${at} session needs the exact ask for the person's session, you wrote ${wrote(value)}`;
@@ -110,6 +115,20 @@ function waitOf(subject: string, value: string, until: unknown, at: string): Wai
     default:
       return TICKET_KEY.test(value) ? { kind: "ticket", key: value, until: "done" } : `${at} ticket needs a ticket key such as A11-1, you wrote ${wrote(value)}`;
   }
+}
+
+/**
+ * The lease item a `fleetLease` name or a `fleet` value names, or why it is not one.
+ * @param subject `fleetLease` or `fleet`
+ * @param value the string written for it
+ * @param at where the item sits in the declaration, for a refusal
+ * @returns the item, or the refusal
+ */
+function leaseWaitOf(subject: string, value: string, at: string): Wait | string {
+  if (subject === "fleet") return value === "free" ? { kind: "fleetFree" } : `${at} fleet needs "free", you wrote ${wrote(value)}`;
+  const name = value.trim();
+  if (name === "") return `${at} fleetLease needs the holder or the label of a lease, such as A11-794, you wrote ${wrote(value)}`;
+  return name.length > MAX_LEASE_NAME_CHARS ? `${at} fleetLease takes a name of up to ${MAX_LEASE_NAME_CHARS} characters, you wrote ${name.length}` : { kind: "fleetLease", name };
 }
 
 /** An ISO time written the way a worker writes one: a date, a `T`, a time and a zone or none. */

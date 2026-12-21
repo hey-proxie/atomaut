@@ -506,9 +506,16 @@ test("A11-236: the brief tells a worker to write the job and the time before a l
 
 test("A11-245: the brief tells a worker to declare a wait on a fleet job, a CI run, a pull request or a ticket, end its turn, and write no wait loop", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
-  assert.ok(brief.includes("\"waitingOn\": [ { \"fleetJob\": \"<id>\" } | { \"ciRun\": \"<owner/repo>#<runId>\" } | { \"pullRequest\": \"<url>\", \"until\": \"merged|reviewed\" } | { \"ticket\": \"<KEY>\", \"until\": \"done\" } ], \"until\": \"<ISO time>\" }` and END YOUR TURN"), "the shape, then end the turn");
+  assert.ok(brief.includes("\"waitingOn\": [ { \"fleetJob\": \"<id>\" } | { \"ciRun\": \"<owner/repo>#<runId>\" } | { \"pullRequest\": \"<url>\", \"until\": \"merged|reviewed\" } | { \"ticket\": \"<KEY>\", \"until\": \"done\" } | { \"fleetLease\": \"<holder or label>\" } | { \"fleet\": \"free\" } ], \"until\": \"<ISO time>\" }` and END YOUR TURN"), "the shape, then end the turn");
   assert.match(brief, /The board reads each event itself and prompts you once, when all of them have finished or any has failed, saying what happened \(a job's state and results path, a run's conclusion\), and once more if `until` passes with some still pending/);
   assert.match(brief, /Never write a loop, a `sleep`, an `until` or `while` poll or a `pgrep -f` to wait for any of these/);
+});
+
+test("HEY-248: the brief names both lease items and says to wait on the lease, not the ticket, when only the boxes are needed", () => {
+  const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
+  assert.match(brief, /\{ "fleetLease": "A11-794" \}` is over when no lease has that exact holder/);
+  assert.match(brief, /`\{ "fleet": "free" \}` when no `capture` or `maintain` lease is held \(`read` leases are shared and do not count\)/);
+  assert.match(brief, /wait on its lease, not on the ticket/);
 });
 
 test("A11-85: the brief says how to wait on a process started detached: a Monitor on its PID or its log, never a bare claim of working", () => {

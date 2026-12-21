@@ -29,11 +29,11 @@ import { deadlineOf, wakeRefused } from "./wait-on/wait-note.ts";
 import { wakePrompt } from "./wait-on/wait-prompt.ts";
 import { reseatMoved, resumeAfterRestart, sendToAgentAsync, watchIdle } from "./pool-resume.ts";
 import { sessionResultsFrom } from "./session-answers.ts";
-import { fleetJobStatusVia, type WaitSeams } from "./wait-on/wait-read.ts";
+import { fleetJobStatusVia, fleetLeasesVia, type WaitSeams } from "./wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "./wait-on/wait-watch.ts";
 import type { Judged } from "./wait-on/wait-verdict.ts";
 import { FLEET_COMMAND_HINT, isSpawnFailure } from "./wait-on/wait-text.ts";
-import { askCut, subjectOf, WAIT_ITEM_SEPARATOR, waitLabel, type Wait, type Woke } from "./wait-on/wait-types.ts";
+import { askCut, readsFleetClient, subjectOf, WAIT_ITEM_SEPARATOR, waitLabel, type Wait, type Woke } from "./wait-on/wait-types.ts";
 import { paneShowsBackground } from "./background-work.ts";
 import { transcriptBackground } from "./transcript-background.ts";
 import { holdAllowance, holdChanges, readAllowance, releaseAllowance, resumeAfterReset } from "./allowance.ts";
@@ -797,7 +797,7 @@ function isNewWake(before: WorkingNote | undefined, note: WorkingNote): note is 
  */
 function unreadableLine(said: Readonly<{ who: string; wait: Wait; why: string; until: number }>): string {
   const { who, wait, why, until } = said;
-  const hint = wait.kind === "fleetJob" && isSpawnFailure(why) ? `: ${FLEET_COMMAND_HINT}` : "";
+  const hint = readsFleetClient(wait) && isSpawnFailure(why) ? `: ${FLEET_COMMAND_HINT}` : "";
   return `${who} cannot read its wait on ${subjectOf(wait)}: ${why}; it will wait to ${new Date(until).toISOString()}${hint}`;
 }
 
@@ -818,7 +818,8 @@ function waitSeamsOf(ctx: PoolContext, entry: Entry, note: WorkingNote): WaitSea
   const { codeHost, source, deps, settings } = ctx;
   const keys = runMembers(ctx, entry).map((member) => member.ticket.key);
   return {
-    codeHost, source, fleetJobStatus: deps.waitSeams?.fleetJobStatus ?? fleetJobStatusVia({ command: settings.fleetCommand }), sessionResult: sessionResultsFrom(settings.stateDir, keys, note.at),
+    codeHost, source, fleetJobStatus: deps.waitSeams?.fleetJobStatus ?? fleetJobStatusVia({ command: settings.fleetCommand }),
+    fleetLeases: deps.waitSeams?.fleetLeases ?? fleetLeasesVia({ command: settings.fleetCommand }), sessionResult: sessionResultsFrom(settings.stateDir, keys, note.at),
     ...(deps.waitSeams?.readTimeoutMs === undefined ? {} : { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
   };
 }

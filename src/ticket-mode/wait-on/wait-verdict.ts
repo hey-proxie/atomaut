@@ -1,6 +1,6 @@
 // A leaf of ticket mode, run by no command: whether a worker's declared wait is over, and what the board tells it when it is (A11-245). PURE. All items finished: the wait is finished. Any item failed: the wait is failed at once, with the others still
 // pending. Otherwise it is pending. An item the board could not read counts as pending, so a flaky read never wakes a worker with a false alarm.
-import { type Reading, type Wait, askCut, failedWord, oneLine, subjectOf } from "./wait-types.ts";
+import { type Reading, type Wait, askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
 
 /** Where a wait stands, with the words for the prompt: `lines` has one per item (the failures first, then the rest), `reason` is the first failure's, and `ended` the items that are over, which a repeat guard compares a new declaration to. */
 export type Verdict =
@@ -27,6 +27,7 @@ export function lineOf(reading: Reading): string {
   if ("job" in reading) return jobLine(subject, reading);
   if ("run" in reading) return runLine(subject, reading);
   if ("pull" in reading) return pullLine(subject, reading);
+  if ("held" in reading) return leaseLine(subject, reading);
   if ("result" in reading) return resultLine(subject, reading);
   return stateLine(subject, reading);
 }
@@ -68,6 +69,18 @@ function pullLine(subject: string, reading: Extract<Reading, { pull: unknown }>)
   if (pull.state === "CLOSED") return `${subject} was closed without merging`;
   if (pull.review !== null) return `${subject} has ${pull.review === "APPROVED" ? "an approving review" : "a review asking for changes"} on its current head`;
   return `${subject} is still open${reading.wait.until === "reviewed" ? " and has no review on its current head" : ""}`;
+}
+
+/**
+ * What a lease reading says: that nothing is held (`no fleet lease is held by A11-794`, `the fleet is free`), or what is. PURE.
+ * @param subject the wait's subject, as the sentence opens with it
+ * @param reading the lease reading
+ * @returns the sentence
+ */
+function leaseLine(subject: string, reading: Extract<Reading, { held: unknown }>): string {
+  const { wait } = reading;
+  if (reading.status === "finished") return wait.kind === "fleetLease" ? `no fleet lease is held by ${wait.name}` : "the fleet is free: no capture or maintain lease is held";
+  return `${subject} is not over: ${heldWords(reading.held)}`;
 }
 
 /**

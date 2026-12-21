@@ -63,7 +63,7 @@ const TRACKER_WRITE_WORDS: Readonly<Record<TrackerWriteStep, string>> = { retryi
 const TRACKER_WRITE_TONES: Readonly<Record<TrackerWriteStep, DotTone>> = { retrying: "amber", refused: "red", "gave-up": "red" };
 
 /** The words for the kind an item of a `wake` event's `wait` begins with, as the board's card says them (HEY-43). */
-const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", background: "background work" } satisfies Record<Wait["kind"] | "background", string>;
+const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", fleetLease: "fleet lease", fleetFree: "the fleet to be free", background: "background work" } satisfies Record<Wait["kind"] | "background", string>;
 
 /** How long ago an event was: "just now" inside the first minute, then "5 min ago". */
 const agoOf = (at: number, now: number): string => (now - at < 60_000 ? "just now" : `${since(at, now)} ago`);
