@@ -14,6 +14,10 @@ refused (`erasableSyntaxOnly`), and a relative import names the `.ts` file.
 runs from a checkout outside `node_modules`, which is what `host/agent-org` and the `ATOMAUT_TOOL` clone are; a copy a package manager installs under `node_modules` can
 be read but not run.
 
+## Programs the tests need
+
+The tests of the review door, of auto-arm and of the reviewer's verdict script run `jq` (nine test files, found by `skipUnlessProgram("jq", ...)`). Off CI they skip with a reason that names it when `jq` is not on `PATH`, and on CI they fail instead, so a host without `jq` stays green while those tests do not run there. `atomaut doctor` prints a `test programs` warning on such a host (HEY-238); install `jq` with the system's package manager to run them locally.
+
 ## The board UI package (`ui/`)
 
 `ui/` is the board UI's foundation (A11-188, part of A11-187): **Astro with React islands**, strict TypeScript, built to **static files** (`output: "static"`, `base: "/"`) with no adapter and no server of its own. The instance's server stays the only server. It is the board: `ticket:ui` serves it at `/` (A11-202, which retired the old page, `src/ticket-mode/ui.html`, and moved the build up from `/next`). Its pages are the Atomaut shell (A11-194): the sidebar, the instance switcher, the connection pill and the design tokens, with the Tickets (A11-196), Runs (A11-197), Run detail (A11-198), New ticket (A11-199), Settings (A11-200) and Plugins (A11-201) pages (`docs/design/atomaut/BRIEF.md`; `docs/design/atomaut/PARITY.md` lists where each feature of the old board is now). The two self-hosted fonts (Inter and JetBrains Mono, bundled from Fontsource) load from the build, and nothing is fetched from another origin.
