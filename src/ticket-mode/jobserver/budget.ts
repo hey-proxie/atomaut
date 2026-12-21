@@ -60,7 +60,7 @@ function nothing(why: string): Budget {
 }
 
 /** A look at a host that can be read. */
-type ReadLook = Look & Readonly<{ sample: HostSample }>;
+export type ReadLook = Look & Readonly<{ sample: HostSample }>;
 
 /** The budget `asker` has on a busy host, as `look` reads it, busy for `why`: a fair share of what a lease may take, so a sole sharer is left the reserve too. PURE. */
 function share(asker: Asker, look: ReadLook, why: string): Budget {
@@ -88,6 +88,9 @@ function leasable(look: ReadLook): Readonly<{ tokens: number; memory: number }> 
   const reserve = reserveOf(look.sample);
   return { tokens: Math.max(0, tokens - reserve.tokens), memory: Math.max(memory - reserve.memoryBytes, Math.floor(memory / 2)) };
 }
+
+/** The memory of `look` that jobs may take together: what is free less the host's whole reserve, with no floor of half, so that a cut count of jobs never eats the reserve (HEY-246). PURE. */
+export const memoryRoom = (look: ReadLook): number => Math.max(0, free(look).memory - reserveOf(look.sample).memoryBytes);
 
 /** The tokens and memory free for the `runs` live runs and the leases of `ledger` on the host of `sample`. PURE. */
 const free = ({ ledger, sample, runs }: ReadLook): Readonly<{ tokens: number; memory: number }> => ({ tokens: freeTokens(ledger, sample, runs), memory: freeMemory(ledger, sample) });

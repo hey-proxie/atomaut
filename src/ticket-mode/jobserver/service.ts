@@ -132,7 +132,8 @@ export class Jobserver {
 
   #newLearner(): (sample: HostSample) => void {
     const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).map((lease) => commandKey(lease.name));
-    return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command }, (keys, peak) => this.#keep(keys, peak));
+    const jobs = (scope: string): number | null => this.#desk.leases().find((lease) => lease.scope === scope)?.jobs ?? null;
+    return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs }, (keys, peak) => this.#keep(keys, peak));
   }
 
   /** Add `peak` under each of `keys`, and write the file. A refused write is said once while it lasts. */

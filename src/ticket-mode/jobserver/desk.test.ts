@@ -34,21 +34,72 @@ test("HEY-143: a command with a history is given its learnt peak", () => {
   assert.equal(granted(asked(desk, { pid: 1, jobs: 2 })).memoryBytes, 6 * GB);
 });
 
-test("HEY-143: a learnt peak past what is free is cut to it while nobody else holds a lease, and is waited for otherwise", () => {
+test("HEY-246: a learnt peak past what is free cuts the jobs, down to one that takes what is free while nobody else holds a lease, and is waited for otherwise", () => {
   const { desk, world } = madeUpDesk();
   world.peaks = { "cmd:suite": [{ memoryBytes: 26 * GB, cores: 4, at: 0 }] };
-  assert.equal(granted(asked(desk, { pid: 1, jobs: 2 })).memoryBytes, 22 * GB);
+  const first = granted(asked(desk, { pid: 1, jobs: 2 }));
+  assert.deepEqual([first.jobs, first.memoryBytes], [1, Math.round((Math.ceil(26 * GB * 1.2) / 2))]);
   const second = asked(desk, { pid: 2, jobs: 1 });
   assert.equal(second.answers[0]!.ok, false);
   assert.deepEqual(desk.leases().length, 1);
 });
 
-test("HEY-143: a command with no history that asks for jobs waits for a gigabyte a job; one that asks for none takes what is free", () => {
+test("HEY-246: a command with no history that asks for jobs is given as many as a gigabyte each fits, and one that asks for none takes what is free", () => {
   const { desk, world } = madeUpDesk();
   world.sample = hostSample({ availableBytes: 10 * GB });
   granted(asked(desk, { pid: 2, jobs: 1, memoryBytes: 4 * GB }));
-  assert.deepEqual(asked(desk, { pid: 1, jobs: 8 }).answers, [{ ok: false, reason: "waits for memory: needs about 8.0 GB, 4.0 GB free" }]);
-  assert.equal(granted(asked(desk, { pid: 1 })).memoryBytes, 4 * GB);
+  const cut = granted(asked(desk, { pid: 1, jobs: 8 }));
+  assert.deepEqual([cut.jobs, cut.memoryBytes], [4, 4 * GB]);
+  const fresh = madeUpDesk();
+  fresh.world.sample = hostSample({ availableBytes: 10 * GB });
+  const whole = granted(asked(fresh.desk, { pid: 1 }));
+  assert.deepEqual([whole.jobs, whole.memoryBytes], [8, 8 * GB]);
+});
+
+test("HEY-246: a run declaring 12 jobs at 2 GB on a host with 10 GB free is admitted with 4 jobs and 8 GB, by the memory it names", () => {
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 10 * GB });
+  const lease = granted(asked(desk, { pid: 1, jobs: 12, memoryBytes: 24 * GB, name: "replay" }));
+  assert.deepEqual([lease.jobs, lease.memoryBytes], [4, 8 * GB]);
+});
+
+test("HEY-246: the same run is admitted with 4 jobs from a measured peak that says 12 jobs took 24 GB, and a peak with no jobs shares its total out", () => {
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.peaks = { "cmd:replay": [{ memoryBytes: 20 * GB, cores: 4, at: 0, jobs: 12 }] };
+  const measured = granted(asked(desk, { pid: 1, jobs: 12, name: "replay" }));
+  assert.equal(measured.jobs, 4);
+  assert.ok(measured.memoryBytes <= 8 * GB);
+  const old = madeUpDesk();
+  old.world.sample = hostSample({ availableBytes: 10 * GB });
+  old.world.peaks = { "cmd:replay": [{ memoryBytes: 20 * GB, cores: 4, at: 0 }] };
+  assert.equal(granted(asked(old.desk, { pid: 1, jobs: 12, name: "replay" })).jobs, 4);
+});
+
+test("HEY-246: the larger of the named and the measured memory for a job is taken", () => {
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.peaks = { "cmd:replay": [{ memoryBytes: 12 * GB, cores: 4, at: 0, jobs: 12 }] };
+  assert.equal(granted(asked(desk, { pid: 1, jobs: 12, memoryBytes: 12 * GB, name: "replay" })).jobs, 6);
+});
+
+test("HEY-246: a total named with no jobs stays a total that waits, with its jobs limited by the measured memory for each", () => {
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.peaks = { "cmd:replay": [{ memoryBytes: 2 * GB, cores: 4, at: 0, jobs: 1 }] };
+  const lease = granted(asked(desk, { pid: 1, memoryBytes: 6 * GB, name: "replay" }));
+  assert.equal(lease.memoryBytes, 6 * GB);
+  assert.equal(lease.jobs, 2);
+  assert.match(JSON.stringify(asked(madeUpDesk().desk, { pid: 1, memoryBytes: 40 * GB, wait: true }).answers), /asks for 40.0 GB/);
+});
+
+test("HEY-246: one job that alone could never fit is refused, and one that does not fit now waits when others hold leases", () => {
+  const { desk, world } = madeUpDesk();
+  assert.match(JSON.stringify(asked(desk, { pid: 1, jobs: 2, memoryBytes: 80 * GB, wait: true }).answers), /asks for 40.0 GB/);
+  world.sample = hostSample({ availableBytes: 10 * GB });
+  granted(asked(desk, { pid: 2, jobs: 1, memoryBytes: 8 * GB }));
+  const waiting = asked(desk, { pid: 1, jobs: 4, memoryBytes: 8 * GB, wait: true });
+  assert.deepEqual(waiting.answers, [{ ok: false, waiting: true, reason: "waits for memory: needs about 2.0 GB, 1.0 GB free" }]);
 });
 
 test("HEY-143: under pressure nothing is granted: a request is refused, or waits and is given when it passes", () => {
