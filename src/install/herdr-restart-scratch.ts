@@ -11,6 +11,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { herdrAnswer } from "../herdr-agents.ts";
+import type { Exposure } from "../plugins/contracts/exposure.ts";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { HERDR_CALL_MS, type ExecAsync, type HerdrAsync } from "../ticket-mode/pool-herdr.ts";
@@ -22,6 +23,8 @@ export type RestartCheckSeams = Readonly<{
   wait?: (ms: number) => Promise<void>;
   readEnviron?: (pid: number) => string;
   stopped?: AbortSignal;
+  /** The host's exposure, of which only `ports()` is asked. Without it the command reads the host's own, as `hostExposure` resolves it. */
+  exposure?: () => Promise<Pick<Exposure, "ports">>;
 }>;
 
 /** The scratch herdr of one run of the command: where it lives, what it is called, and how its programs are run. */

@@ -13,9 +13,12 @@
  * no outcome. It reports to herdr the command that resumes it, `env KEY=value … <stand-in> --resume <id>`: herdr 0.9.3 restores a pane from that command and not from the `--env` the pane was opened with, so
  * without the variables on the command the pass would start the run again instead of prompting it.
  *
- * It writes `runs.json` (each run before and after), `cards.txt`, `log.txt`, `serve-status.txt` (`tailscale serve status`, only read) and `summary.txt`, and prints the summary and then `<dir>`.
+ * It writes `runs.json` (each run before and after), `cards.txt`, `log.txt`, `serve-status.txt` (`tailscale serve status`, only read, and only on a host whose exposure serves) and `summary.txt`, and prints the summary and then `<dir>`.
  * Exit 0 when the pass saw a herdr restart and each run was sent the prompt once, with its card line and one log line. Exit 1 otherwise, with the reason on stderr. Exit 2 for no directory, more than one,
  * one that is not empty, or one that cannot be written. The serve status is reported and does not decide the exit code.
+ *
+ * WHICH SERVES TO EXPECT IS THE HOST'S EXPOSURE'S TO SAY (HEY-243), not the presence of a `tailscale` program: its `ports()` names the page's port and the terminals', or is null for a host that serves on loopback only,
+ * where no `tailscale` is run and the report says that no serve is expected. An exposure that cannot be read is reported with its reason. In each case the serve line is a report and never the verdict.
  *
  * NOTHING OF THE HOST'S HERDR IS CHANGED: `herdr-restart-scratch.ts` says how the scratch one is kept apart from it. SIGINT, SIGTERM and SIGHUP end the check, which then takes its unit and temporary directory with it.
  * A process killed outright leaves the unit to its own time limit, and the temporary directory where it is.
@@ -26,6 +29,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readAgentsAsync } from "../herdr-agents.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
+import { hostExposure } from "../plugins/host-exposure.ts";
 import { resumeLine } from "../ticket-mode/board-view/run-reason.ts";
 import { newPoolContext, type PoolContext, type PoolDeps } from "../ticket-mode/pool-context.ts";
 import { HERDR_CALL_MS } from "../ticket-mode/pool-herdr.ts";
@@ -61,8 +66,11 @@ const COMMAND = "herdr:restart-check";
 const USAGE = `usage: atomaut ${COMMAND} <dir>  (a directory that is absent or empty)`;
 /** The stand-in runs' ticket keys, which no tracker has. */
 const KEYS = ["HRC-1", "HRC-2"] as const;
-const BOARD_PORT = ":9443";
-const TERMINAL_PORT = ":9444";
+/** What the host's exposure says to expect of `tailscale serve status`: the ports it serves on, none when it serves on loopback only, or why it could not be read. */
+type Expected = Readonly<{ ports: ServedPorts | null } | { unreadable: string }>;
+/** What the report says of the serves: the text of `serve-status.txt`, and the serve line of the summary. */
+type ServeReport = Readonly<{ status: string; line: string }>;
+const LOOPBACK_ONLY = "no serve is expected: this host's exposure serves on loopback only";
 /** How the summary says that something held, or did not. */
 const IN_WORDS: ReadonlyMap<boolean, string> = new Map([[true, "yes"], [false, "no"]]);
 /**
@@ -111,19 +119,30 @@ const notStarted = (why: string): ScratchResult => ({ code: 1, out: "no run was 
  * @param seams what a test replaces
  */
 async function checkedIn(dir: string, herdrPath: string, seams: RestartCheckSeams): Promise<ScratchResult> {
+  const expected = await expectedServes(seams);
   const scratch = scratchIn(herdrPath, seams);
   try {
-    return await startedAndChecked(dir, scratch);
+    return await startedAndChecked(dir, scratch, expected);
   } finally {
     rmSync(scratch.tmp, { recursive: true, force: true });
   }
 }
 
-/** Starts the herdr of `scratch`, checks it into `dir`, and stops its unit. */
-async function startedAndChecked(dir: string, scratch: Scratch): Promise<ScratchResult> {
+/** What the host's exposure says to expect: the one of `seams`, else `hostExposure` over the command's environment. Only its `ports()` is asked: nothing is served, unserved or claimed. */
+async function expectedServes(seams: RestartCheckSeams): Promise<Expected> {
+  try {
+    const exposure: Pick<Exposure, "ports"> = await (seams.exposure ?? (() => hostExposure(seams.env ?? process.env)))();
+    return { ports: exposure.ports() };
+  } catch (error) {
+    return { unreadable: messageOf(error) };
+  }
+}
+
+/** Starts the herdr of `scratch`, checks it into `dir` with what is `expected` of the serves, and stops its unit. */
+async function startedAndChecked(dir: string, scratch: Scratch, expected: Expected): Promise<ScratchResult> {
   prepare(scratch);
   const refused = await startUnit(scratch);
-  return refused === null ? await stoppingAfter(scratch, () => checkStarted(dir, scratch)) : await abandoned(scratch, refused);
+  return refused === null ? await stoppingAfter(scratch, () => checkStarted(dir, scratch, expected)) : await abandoned(scratch, refused);
 }
 
 /** Stops the unit of `scratch` all the same, as `systemd-run` can give up on a unit systemd has taken, and says why it was `refused`. */
@@ -145,9 +164,9 @@ const brokenCheck = (error: unknown): ScratchResult => ({ code: 1, out: "", err:
 /** `result` as a failure that also says `left`. */
 const leftRunning = (result: ScratchResult, left: string): ScratchResult => ({ ...result, code: 1, err: result.err === undefined ? left : `${result.err}\n${left}` });
 
-/** Observes the restart over the started herdr of `scratch` and writes what it saw into `dir`. */
-async function checkStarted(dir: string, scratch: Scratch): Promise<ScratchResult> {
-  const serve = await serveStatusInto(dir, scratch);
+/** Observes the restart over the started herdr of `scratch` and writes what it saw into `dir`, with the serves reported as `expected` says. */
+async function checkStarted(dir: string, scratch: Scratch, expected: Expected): Promise<ScratchResult> {
+  const serve = await serveStatusInto(dir, scratch, expected);
   try {
     return report(dir, await observe(scratch), serve);
   } catch (error) {
@@ -155,13 +174,28 @@ async function checkStarted(dir: string, scratch: Scratch): Promise<ScratchResul
   }
 }
 
-/** Writes what `tailscale serve status` says into `dir`, and returns it. It only reads: no other tailscale command is run, through `scratch` or elsewhere. */
-async function serveStatusInto(dir: string, scratch: Scratch): Promise<string> {
+/**
+ * Writes what the serves of `expected` come to into `dir`, and returns it, `scratch` being what runs the programs. Only a host whose exposure serves has `tailscale serve status` run, once: it only reads, and no other tailscale command is run, through `scratch` or elsewhere.
+ */
+async function serveStatusInto(dir: string, scratch: Scratch, expected: Expected): Promise<ServeReport> {
+  const serve = await serveReport(scratch, expected);
+  replaceFile(join(dir, "serve-status.txt"), `${serve.status}\n`);
+  return serve;
+}
+
+/** The report on the serves `expected`, run through `scratch`: a sentence when none is expected or the exposure was not read, else `tailscale serve status` against the exposure's ports. */
+async function serveReport(scratch: Scratch, expected: Expected): Promise<ServeReport> {
+  if ("unreadable" in expected) return sentence(`the host's exposure could not be read: ${expected.unreadable}`);
+  if (expected.ports === null) return sentence(LOOPBACK_ONLY);
+  const { ui, terminal } = expected.ports;
   const answer = await runProgram(scratch, "tailscale", ["serve", "status"]);
   const status = answer.status === 0 ? answer.stdout.trimEnd() : `tailscale could not be run: ${reasonOf(answer)}`;
-  replaceFile(join(dir, "serve-status.txt"), `${status}\n`);
-  return status;
+  const lists = (port: number): string => IN_WORDS.get(status.includes(`:${port}`))!;
+  return { status, line: `serve status lists :${ui}: ${lists(ui)}; :${terminal}: ${lists(terminal)}` };
 }
+
+/** A serve report that is `said` and nothing else. */
+const sentence = (said: string): ServeReport => ({ status: said, line: said });
 
 /** Puts the stand-ins of `scratch` up, restarts its unit under them, and runs the board's restart pass once. */
 async function observe(scratch: Scratch): Promise<Observation> {
@@ -350,27 +384,24 @@ function failedCheck(dir: string, error: unknown): ScratchResult {
   return { code: 1, out: dir, err: `${COMMAND}: ${error.message}` };
 }
 
-/** Writes the evidence of `observation` and the `serve` status into `dir`, and says whether the pass resumed both runs. */
-function report(dir: string, observation: Observation, serve: string): ScratchResult {
+/** Writes the evidence of `observation` and the `serve` report into `dir`, and says whether the pass resumed both runs. */
+function report(dir: string, observation: Observation, serve: ServeReport): ScratchResult {
   const { summary, missing } = judge(observation, serve);
   writeEvidence(dir, observation, summary);
   const out = `${summary}\n${dir}`;
   return missing.length === 0 ? { code: 0, out } : { code: 1, out, err: `${COMMAND}: ${missing.join(", ")}` };
 }
 
-/** What the summary says of `observation` and the `serve` status, and what is missing of the resume. */
-function judge(observation: Observation, serve: string): { summary: string; missing: string[] } {
+/** What the summary says of `observation` and the `serve` report, and what is missing of the resume. */
+function judge(observation: Observation, serve: ServeReport): { summary: string; missing: string[] } {
   const { herdrStartedAt, runs, log } = observation;
   const restart = herdrStartedAt.before !== herdrStartedAt.after;
   const judged = Object.entries(runs).map(([key, { after }]) => judgedRun(key, after, log));
   const missing = [...(restart ? [] : ["the pass saw no herdr restart"]), ...judged.flatMap((run) => run.missing)];
   const read = `restart read: ${restart ? "herdr" : "none"} (herdr's start on record: ${herdrStartedAt.before} before, ${herdrStartedAt.after} after)`;
   const result = `resume result: ${missing.length === 0 ? "passed" : `failed: ${missing.join(", ")}`}`;
-  return { summary: [read, ...judged.map((run) => run.line), servedLine(serve), result].join("\n"), missing };
+  return { summary: [read, ...judged.map((run) => run.line), serve.line, result].join("\n"), missing };
 }
-
-/** Whether the `serve` status lists the board's port and the terminals'. */
-const servedLine = (serve: string): string => `serve status lists ${BOARD_PORT}: ${IN_WORDS.get(serve.includes(BOARD_PORT))}; ${TERMINAL_PORT}: ${IN_WORDS.get(serve.includes(TERMINAL_PORT))}`;
 
 /** What the summary says of the run of `key` as it is `after` the pass, with the pass's `log`, and what it lacks. */
 function judgedRun(key: string, after: RunState, log: readonly string[]): { line: string; missing: string[] } {
