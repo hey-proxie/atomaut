@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- runs `node` children and `git` over temporary directories; nothing reaches `gh`, `herdr` or the network
 /**
  * `check:changed` RUNS LINT AND TYPECHECK BESIDE THE TESTS, AND RECORDS HOW LONG EACH TOOK (HEY-232).
@@ -17,33 +18,67 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const SLEEP_MS = 1000;
 
-/** A child stage that runs the JavaScript `program`. */
+/**
+ * A child stage that runs the JavaScript `program`.
+ * @param name the stage's name
+ * @param program the JavaScript it runs
+ * @returns the stage
+ */
 const child = (name: string, program: string): Stage => ({ kind: "child", name, command: process.execPath, args: ["-e", program], cwd: process.cwd() });
 
-/** A child stage that sleeps a second, prints `marker` and exits with `status`. */
+/**
+ * A child stage that sleeps a second, prints `marker` and exits with `status`.
+ * @param name the stage's name
+ * @param marker what it prints
+ * @param status how it exits
+ * @returns the stage
+ */
 const sleeper = (name: string, marker: string, status = 0): Stage => child(name, `setTimeout(() => { console.log(${JSON.stringify(marker)}); process.exit(${status}); }, ${SLEEP_MS})`);
 
-/** An inline stage that sleeps a second in a child of its own, as the tests stage does, prints `marker` and exits with `status`. */
+/**
+ * An inline stage that sleeps a second in a child of its own, as the tests stage does, prints `marker` and exits with `status`.
+ * @param name the stage's name
+ * @param marker what it prints
+ * @param status how it exits
+ * @returns the stage
+ */
 const inlineSleeper = (name: string, marker: string, status = 0): Stage => ({
   kind: "inline",
   name,
   run: (out) => spawnSync(process.execPath, ["-e", `setTimeout(() => { console.log(${JSON.stringify(marker)}); process.exit(${status}); }, ${SLEEP_MS})`], { stdio: ["inherit", out, out] }).status ?? 1,
 });
 
-/** What `run` printed to stdout, and what it answered. */
+/**
+ * What `run` printed to stdout, and what it answered.
+ * @param run what to run
+ * @returns the output and the answer
+ */
 async function capture<T>(run: () => Promise<T>): Promise<{ printed: string; answer: T }> {
   const written: string[] = [];
-  const log = console.log;
-  const write = process.stdout.write.bind(process.stdout);
-  console.log = (...args: unknown[]) => void written.push(`${args.join(" ")}\n`);
-  process.stdout.write = ((chunk: string | Uint8Array) => void written.push(Buffer.from(chunk).toString()) || true) as typeof process.stdout.write;
+  const restore = divertStdout(written);
   try {
-    const answer = await run();
-    return { printed: written.join(""), answer };
+    return { answer: await run(), printed: written.join("") };
   } finally {
-    console.log = log;
-    process.stdout.write = write;
+    restore();
   }
+}
+
+/**
+ * Send what is printed to stdout, through `console.log` or directly, to `written`.
+ * @param written where the text goes
+ * @returns the function that puts stdout back
+ */
+function divertStdout(written: string[]): () => void {
+  const [log, write] = [console.log, process.stdout.write.bind(process.stdout)];
+  console.log = (...args: unknown[]) => void written.push(`${args.join(" ")}\n`);
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    written.push(Buffer.from(chunk).toString());
+    return true;
+  }) as typeof process.stdout.write;
+  return () => {
+    Object.assign(process.stdout, { write });
+    Object.assign(console, { log });
+  };
 }
 
 test("lint, typecheck and tests run side by side: the run takes about one stage's time, and the output is in the stages' order", async () => {
@@ -106,7 +141,11 @@ test("what an inline stage prints through console goes to its own section, not a
   assert.ok(printed.indexOf("== lint ==") < printed.indexOf("LINT-MARKER"), printed);
 });
 
-/** A repository on `main` with one commit whose `typecheck` script ends with `typecheckExit`. */
+/**
+ * A repository on `main` with one commit whose `typecheck` script ends with `typecheckExit`, and an uncommitted change.
+ * @param typecheckExit the exit status of its `typecheck` script
+ * @returns the repository's root
+ */
 function repository(typecheckExit = 0): string {
   const root = tmpDir("check-stages-repo-");
   gitOutput(root, ["init", "-q", "-b", "main"]);

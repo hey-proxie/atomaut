@@ -99,6 +99,10 @@ export interface RunOptions { record?: { dir: string; label: string } }
  *
  * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
  * (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
+ * @param argv the arguments after the script's name
+ * @param root the checkout to check
+ * @param runOptions where to record the run, when it is to be recorded
+ * @returns the exit code: 0 when every stage passed, 1 when one failed, 2 for a usage error
  */
 export async function main(argv: readonly string[], root: string, runOptions: RunOptions = {}): Promise<number> {
   const options = parseArguments(argv);
@@ -130,7 +134,12 @@ function treeToStamp(root: string): string | null {
   }
 }
 
-/** Run lint, typecheck and the tests side by side, every one whatever another does, so a single run reports every failure. Answers how each ended. */
+/**
+ * Run lint, typecheck and the tests side by side, every one whatever another does, so a single run reports every failure.
+ * @param root the checkout to check
+ * @param plan what to run
+ * @returns how each stage ended
+ */
 export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
   const stages: Stage[] = [
     lintStage(root, plan.lint),
@@ -140,7 +149,12 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
   return runStages(stages);
 }
 
-/** The lint stage: nothing to run when no file is in scope, else ESLint over the changed files, or the whole tree on a fallback, with the cache keyed by its inputs. */
+/**
+ * The lint stage: nothing to run when no file is in scope, else ESLint over the changed files, or the whole tree on a fallback, with the cache keyed by its inputs.
+ * @param root the checkout to lint
+ * @param scope what to lint
+ * @returns the stage
+ */
 function lintStage(root: string, scope: LintScope): Stage {
   if (scope.kind === "files" && scope.files.length === 0) return { kind: "inline", name: "lint", run: () => 0 };
   const key = lintCacheKey(root);
@@ -149,13 +163,23 @@ function lintStage(root: string, scope: LintScope): Stage {
   return { kind: "child", name: "lint", command: process.execPath, args: eslintArguments({ root, eslintEntry: eslintEntryOf(root), targets }, key), cwd: root };
 }
 
-/** How many test files `plan` runs: the whole suite on a fallback that reuses nothing, else the selected tests it does not skip. */
+/**
+ * How many test files `plan` runs: the whole suite on a fallback that reuses nothing, else the selected tests it does not skip.
+ * @param plan what to run
+ * @returns the number of test files
+ */
 export function testFilesRun(plan: CheckPlan): number {
   if (plan.reuse === undefined) return plan.tests.kind === "fallback" ? plan.suite : plan.tests.tests.length;
   return plan.tests.kind === "fallback" && plan.reuse.reused.length === 0 ? plan.suite : plan.reuse.run.length;
 }
 
-/** Run the tests of the plan that are not reused, or the whole suite when the selection fell back and none is. The runner gives them their fixture project (`runWithReuse` keeps the record). */
+/**
+ * Run the tests of the plan that are not reused, or the whole suite when the selection fell back and none is. The runner gives them their fixture project (`runWithReuse` keeps the record).
+ * @param root the checkout to test
+ * @param plan what to run
+ * @param out the file descriptor the output goes to
+ * @returns the exit status
+ */
 function runTests(root: string, plan: CheckPlan, out: number): number {
   const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest(root, files, suiteEnvironment(process.env, summaryPath), out);
   return runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run });
