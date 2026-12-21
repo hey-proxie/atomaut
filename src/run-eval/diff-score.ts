@@ -34,11 +34,15 @@ export function readDiff(diff: string): ReadDiff {
     } else if (line.startsWith("@@")) {
       inHunk = true;
     } else if (inHunk && lines !== null && isChangedLine(line)) {
-      const text = line.slice(1).trim();
-      if (text !== "") lines.push(`${line[0]}${text}`);
+      noteChanged(lines, line);
     }
   }
   return files;
+}
+
+function noteChanged(lines: string[], line: string): void {
+  const text = line.slice(1).trim();
+  if (text !== "") lines.push(`${line[0]}${text}`);
 }
 
 /** The list in `files` that the changed lines under the `diff --git` header `line` go to, added when new, or null when it names no path. */

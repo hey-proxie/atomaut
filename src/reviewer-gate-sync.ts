@@ -45,16 +45,20 @@ export function ensureReviewerToken(tree: string, app: AppIdentity | null, { now
     if (!tokenIsStale(dir, now)) return null;
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const scratch = mkdtempSync(join(dir, "mint-"));
-    try {
-      const minted = spawnSync(process.execPath, [script, "reviewer"], { encoding: "utf8", timeout: APP_TOKEN_MINT_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe"], env: mintEnvironment(app, scratch) });
-      if (minted.status !== 0) return mintRefusal(minted.stderr || minted.error);
-      renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
-      return null;
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
+    return mintInScratch({ app, dir, scratch, script });
   } catch (cause) {
     return tokenCacheRefusal(dir, cause);
+  }
+}
+
+function mintInScratch({ app, dir, scratch, script }: { app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
+  try {
+    const minted = spawnSync(process.execPath, [script, "reviewer"], { encoding: "utf8", timeout: APP_TOKEN_MINT_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe"], env: mintEnvironment(app, scratch) });
+    if (minted.status !== 0) return mintRefusal(minted.stderr || minted.error);
+    renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
+    return null;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
   }
 }
 

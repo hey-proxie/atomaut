@@ -71,9 +71,9 @@ function sourcesUnder(dir: string): string[] {
 test("the board thread's code makes no synchronous spawn or herdr call but the ones listed here, each with its loop and a rate", () => {
   const unlisted: string[] = [];
   for (const [file, lines] of hits()) {
-    for (const line of lines) {
+    lines.forEach((line) => {
       if (!(ALLOWED[file] ?? []).some(({ call }) => line.includes(call))) unlisted.push(`${file}: ${line.trim().slice(0, 120)}`);
-    }
+    });
   }
   assert.deepEqual(unlisted, [], "a synchronous call holds the board thread for as long as it takes: make it asynchronous (`ctx.herdrCall`, `realExecAsync`, the code host's promise operations), or list it with the loop that runs it and a rate");
 });

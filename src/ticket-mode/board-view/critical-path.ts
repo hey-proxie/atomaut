@@ -131,10 +131,15 @@ function longestBySet(graph: Graph, longest: (key: string) => number): ReadonlyM
   const sizes = new Map<string, number>();
   for (const start of graph.keys) {
     if (sizes.has(start)) continue;
-    const members = new Set([start]);
-    for (const key of members) for (const other of [...(graph.after.get(key) ?? []), ...(graph.before.get(key) ?? [])]) members.add(other);
+    const members = closureOf(graph, start);
     const size = Math.max(...[...members].map(longest));
     for (const key of members) sizes.set(key, size);
   }
   return sizes;
+}
+
+function closureOf(graph: Graph, start: string): Set<string> {
+  const members = new Set([start]);
+  for (const key of members) for (const other of [...(graph.after.get(key) ?? []), ...(graph.before.get(key) ?? [])]) members.add(other);
+  return members;
 }

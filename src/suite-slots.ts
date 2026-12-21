@@ -174,10 +174,10 @@ export async function main(argv: string[]): Promise<number> {
   try {
     if (sub === "suite" && rest.length === 0) return await runUnderSlot({ ...SUITE_COMMAND, label: "atomaut suite" });
     const split = rest.indexOf("--");
-    if (sub === "run" && split >= 0 && rest[split + 1] !== undefined) {
-      const label = rest.slice(0, split).find((flag) => flag.startsWith("--label="))?.slice("--label=".length);
-      const unknown = rest.slice(0, split).filter((flag) => !flag.startsWith("--label="));
-      if (unknown.length === 0) return await runUnderSlot({ command: rest[split + 1], args: rest.slice(split + 2), label });
+    const flags = sub === "run" && split >= 0 && rest[split + 1] !== undefined ? rest.slice(0, split) : null;
+    if (flags !== null && !flags.some((flag) => !flag.startsWith("--label="))) {
+      const label = flags.find((flag) => flag.startsWith("--label="))?.slice("--label=".length);
+      return await runUnderSlot({ command: rest[split + 1], args: rest.slice(split + 2), label });
     }
   } catch (error) {
     if (!(error instanceof SuiteSlotRefusal)) throw error;

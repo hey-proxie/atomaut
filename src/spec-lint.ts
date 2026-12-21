@@ -333,9 +333,9 @@ function checkScope(spec: SpecMap, report: Report): void {
 function checkVague(spec: SpecMap, report: Report): void {
   for (const [path, text] of stringsOf(spec, "")) {
     if (VERBATIM_FIELDS.has(path.split(/[.[]/)[0])) continue;
-    for (const { name, pattern } of VAGUE_PHRASES) {
+    VAGUE_PHRASES.forEach(({ name, pattern }) => {
       if (pattern.test(text)) report.findings.push(finding(path, "vague", `says "${name}" and names nothing; list the items, or say what is out of scope`));
-    }
+    });
   }
 }
 
