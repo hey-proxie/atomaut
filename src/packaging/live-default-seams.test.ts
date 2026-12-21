@@ -129,17 +129,15 @@ function findTestCalls(tests: Source[], live: Seam[], carriers: Carrier[]): { fi
   for (const testFile of tests) {
     const sf = parse(testFile);
     const imported = importsOf(sf, testFile.path);
-    for (const call of callsUnder(sf)) {
+    callsUnder(sf).forEach((call) => {
       const target = imported.get(call.expression.getText());
-      if (!target) continue;
+      if (!target) return;
       const seams = live.filter((s) => s.file === target.file && s.fn === target.name);
       const via = carriers.filter((k) => k.file === target.file && k.fn === target.name);
       examined += seams.length + via.length;
-      for (const seam of seams.filter((s) => !injects(call, s))) {
-        findings.push({ test: testFile.path, line: lineOf(sf, call), fn: seam.fn, via: `${seam.key} (${seam.shape})` });
-      }
-      for (const k of via) findings.push({ test: testFile.path, line: lineOf(sf, call), fn: k.fn, via: `carrier of ${k.calls}` });
-    }
+      seams.filter((s) => !injects(call, s)).forEach((seam) => findings.push({ test: testFile.path, line: lineOf(sf, call), fn: seam.fn, via: `${seam.key} (${seam.shape})` }));
+      via.forEach((k) => findings.push({ test: testFile.path, line: lineOf(sf, call), fn: k.fn, via: `carrier of ${k.calls}` }));
+    });
   }
   return { findings, examined };
 }
@@ -363,11 +361,11 @@ function topLevel(sf: ts.SourceFile): Functions {
       out.set(st.name.text, { node: st, exported: hasExportModifier(st) || listed.has(st.name.text) });
     }
     if (!ts.isVariableStatement(st)) continue;
-    for (const declaration of st.declarationList.declarations) {
+    st.declarationList.declarations.forEach((declaration) => {
       const name = identifierText(declaration.name);
-      if (name === null || !declaration.initializer || !isFunctionLike(declaration.initializer)) continue;
+      if (name === null || !declaration.initializer || !isFunctionLike(declaration.initializer)) return;
       out.set(name, { node: declaration.initializer, exported: hasExportModifier(st) || listed.has(name) });
-    }
+    });
   }
   return out;
 }

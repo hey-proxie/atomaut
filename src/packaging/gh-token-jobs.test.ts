@@ -54,7 +54,7 @@ function jobs(ciText: string): Job[] {
   let cur: Job | null = null;
   for (const line of ciText.split("\n")) {
     const head = line.match(/^ {2}([a-zA-Z][\w-]*):\s*$/);
-    if (head) { if (cur) found.push(cur); cur = { name: head[1], globs: [], hasToken: false }; continue; }
+    if (head) { found.push(...(cur === null ? [] : [cur])); cur = { name: head[1], globs: [], hasToken: false }; }
     if (!cur) continue;
     if (/GH_TOKEN:/.test(line)) cur.hasToken = true;
     for (const m of line.matchAll(/["'](packages\/[^"']*\.test\.ts)["']/g)) cur.globs.push(m[1]);

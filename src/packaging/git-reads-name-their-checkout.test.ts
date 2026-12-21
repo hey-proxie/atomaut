@@ -69,7 +69,7 @@ function skipBalanced(text: string, at: number, open: string, close: string): nu
     const char = text[cursor];
     if (char === '"' || char === "'" || char === "`") { cursor = skipString(text, cursor); continue; }
     if (char === open) depth += 1;
-    if (char === close) { depth -= 1; if (depth === 0) return cursor + 1; }
+    if (char === close && (depth -= 1) === 0) return cursor + 1;
     cursor += 1;
   }
   throw new Error(`unbalanced ${open}${close} at ${at}`);
