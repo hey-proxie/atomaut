@@ -35,10 +35,13 @@
 // other), and the full atomaut suite, `node src/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slot-hold.ts`, HEY-55).
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { accessSync, appendFileSync, constants, mkdirSync, readFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, mkdirSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { EndOnSignal, signalEach } from "./suite-slot-end.ts";
+import { Interrupts, SIGNALS } from "./suite-slot-interrupts.ts";
+import { span, type WaitReport, waitReport } from "./suite-slot-wait-report.ts";
 import { descendantsOf, labelWithTicket, lockFileOf, OVERRUNS_LOG, recordOverrun, recordRun, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 
 /** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
@@ -58,6 +61,7 @@ export const WAIT_REPORT_MS = 60_000;
 export const MAX_HOLD_MS = 3_600_000;
 /** How long a run that is being ended has after `SIGTERM` before it is sent `SIGKILL`. */
 export const END_GRACE_MS = 30_000;
+export { describeSlot, span, waitReport, type WaitReport } from "./suite-slot-wait-report.ts";
 export { SLOT_ENV, WAITS_LOG };
 /** Names the directory holding the slots, for a test or an operator; by default a directory under `/tmp` (see {@link slotDirectory}). */
 export const SLOT_DIR_ENV = "ATOMAUT_SUITE_SLOT_DIR";
@@ -75,9 +79,7 @@ export const REFUSED_EXIT = 201;
 export const SLOT_DIR_MODE = 0o700;
 const LABEL_LIMIT = 120;
 const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
 const SIGNAL_EXIT_BASE = 128;
-const SIGNALS = (["SIGINT", "SIGTERM", "SIGHUP"] as const);
 
 /**
  * What runs in place of the command, as `sh`: open the slot's lock file on fd 9 and take `flock` on it (`flock -n 9`, so a held slot is exit 200 and nothing else happens), record who
@@ -154,6 +156,9 @@ const exitStatus = (code: number | null, signal: NodeJS.Signals | null): number 
 /** The status of a command that was ended at the ceiling: its own `status`, but never 0, since one that exits 0 on the `SIGTERM` did not pass. */
 const endedStatus = (status: number): number => status || SIGNAL_EXIT_BASE + osConstants.signals.SIGTERM;
 
+/** The status of a run that was told to end by `signal`: the shell's 128 + the signal's number. */
+const signalStatus = (signal: NodeJS.Signals): number => SIGNAL_EXIT_BASE + (osConstants.signals[signal] ?? 0);
+
 /** @param {string} text @returns {string} one line, cut short: what a slot's record and a waiter's message say a command is */
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, LABEL_LIMIT);
 
@@ -213,12 +218,27 @@ export async function runUnderSlot({ command, args = [], env = process.env, cwd,
   const slotDir = dir ?? slotDirectory(env);
   mkdirSync(slotDir, { recursive: true, mode: SLOT_DIR_MODE });
   const named = oneLine(labelWithTicket(label ?? [command, ...args].join(" "), env));
-  const wait = waitReport({ slotDir, slots, write, reportMs, now });
-  return await waitForSlot({ tools, slotDir, slots, command, args, named, env, cwd, output, write, now, sleep, pollMs, maxHoldMs, graceMs, wait });
+  const wait = waitReport({ slotDir, slots, write, reportMs, now, label: named });
+  return await listeningForSignals(wait, (interrupts) => waitForSlot({ tools, slotDir, slots, command, args, named, env, cwd, output, write, now, sleep, pollMs, maxHoldMs, graceMs, wait, interrupts }));
+}
+
+/**
+ * The answer of `work`, run while this process listens for the signals that end a slot run, which it stops listening for, and whose wait `wait` it ends, when `work` is over however it ends.
+ * @param wait the run's wait for a slot
+ * @param work what runs, given the signals' listener
+ */
+async function listeningForSignals(wait: WaitReport, work: (interrupts: Interrupts) => Promise<number>): Promise<number> {
+  const interrupts = new Interrupts();
+  try {
+    return await work(interrupts);
+  } finally {
+    interrupts.stop();
+    wait.taken();
+  }
 }
 
 /** What the wait for a slot is made of: the tools and the slot directory it waits in, the command and its name, the seams a test gives, and the report of the wait. */
-type SlotTries = Readonly<{ tools: { flock: string; nice: string; ionice: string }; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: (text: string) => void; now: () => number; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; graceMs: number; wait: WaitReport }>;
+type SlotTries = Readonly<{ tools: { flock: string; nice: string; ionice: string }; slotDir: string; slots: number; command: string; args: string[]; named: string; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; write: (text: string) => void; now: () => number; sleep: (ms: number) => Promise<void>; pollMs: number; maxHoldMs: number; graceMs: number; wait: WaitReport; interrupts: Interrupts }>;
 
 /**
  * Wait for a free slot, trying them in turn and saying that all are held between rounds: the status of the run that takes a slot.
@@ -232,10 +252,12 @@ async function waitForSlot(tries: SlotTries): Promise<number> {
 }
 
 /**
- * The slots tried in turn: the status of the run of the slot that was taken, or, when all are held, null after saying so and waiting one poll.
+ * The slots tried in turn: the status of the run of the slot that was taken, or of the signal that ended the wait, or, when all are held, null after saying so and waiting one poll.
  * @param tries what the wait is made of
  */
 async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
+  const interrupted = tries.interrupts.received();
+  if (interrupted !== null) return signalStatus(interrupted);
   for (let index = 0; index < tries.slots; index += 1) {
     const taken = await trySlotInTurn(tries, index);
     if (taken !== null) return taken;
@@ -252,7 +274,8 @@ async function trySlotsInTurn(tries: SlotTries): Promise<number | null> {
  */
 async function trySlotInTurn(tries: SlotTries, index: number): Promise<number | null> {
   const onStart = (pid: number) => startSlot(tries, index, pid);
-  const outcome = await tryOnce({ index, tools: tries.tools, dir: tries.slotDir, command: tries.command, args: tries.args, label: tries.named, since: tries.now(), env: tries.env, cwd: tries.cwd, output: tries.output, onStart });
+  const outcome = await tryOnce({ index, tools: tries.tools, dir: tries.slotDir, command: tries.command, args: tries.args, label: tries.named, since: tries.now(), env: tries.env, cwd: tries.cwd, output: tries.output, onStart,
+    interrupts: tries.interrupts, write: tries.write });
   return outcome.held ? outcome.status : null;
 }
 
@@ -264,6 +287,7 @@ async function trySlotInTurn(tries: SlotTries, index: number): Promise<number | 
  */
 function startSlot(tries: SlotTries, index: number, pid: number): () => boolean {
   const waited = tries.wait.waited();
+  tries.wait.taken();
   if (waited !== null) recordWait({ slotDir: tries.slotDir, index, waited, label: tries.named, cwd: tries.cwd, at: tries.now(), write: tries.write });
   recordRun({ slotDir: tries.slotDir, slot: index, slots: tries.slots, pid, label: tries.named, at: tries.now(), write: tries.write });
   return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write });
@@ -284,67 +308,6 @@ function forwardSignals(child: ChildProcess): () => void {
   const forward = (signal: NodeJS.Signals) => child.kill(signal);
   for (const signal of SIGNALS) process.on(signal, forward);
   return () => { for (const signal of SIGNALS) process.off(signal, forward); };
-}
-
-/** A wait for a slot: `say` that all are held, and `waited`, the milliseconds since it began, or null while nothing has been said. */
-export interface WaitReport { say: () => void; waited: () => number | null }
-
-/** The report of a wait for the `slots` in `slotDir` on the clock `now`, written with `write` at the first `say` and then once every `reportMs`. */
-export function waitReport({ slotDir, slots, write, reportMs, now }: { slotDir: string; slots: number; write: (text: string) => void; reportMs: number; now: () => number }): WaitReport {
-  const began = now();
-  let reportedAt: number | null = null;
-  const say = () => {
-    if (reportedAt !== null && now() - reportedAt < reportMs) return;
-    write(waitingMessage({ slotDir, slots, waited: now() - began, now: now() }));
-    reportedAt = now();
-  };
-  return { say, waited: () => (reportedAt === null ? null : now() - began) };
-}
-
-/** @param {{ slotDir: string, slots: number, waited: number, now: number }} wait @returns {string} what a queued run prints: which slots are held, by what, and how long it has waited */
-function waitingMessage({ slotDir, slots, waited, now }: { slotDir: string; slots: number; waited: number; now: number; }): string {
-  const held = Array.from({ length: slots }, (_, index) => `  ${describeSlot(slotDir, index, now)}`).join("\n");
-  return `suite-slots: all ${slots} slots for a full test suite on this host are held; waiting for one (waited ${span(waited)}). It is not hung.\n${held}\n`;
-}
-
-/** @param {number} ms @returns {string} `4m12s` */
-export function span(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / MS_PER_SECOND));
-  return `${Math.floor(seconds / SECONDS_PER_MINUTE)}m${String(seconds % SECONDS_PER_MINUTE).padStart(2, "0")}s`;
-}
-
-/**
- * Who holds slot `index`, as the holder recorded it. The record is informational: the LOCK is the truth. A pid that cannot be seen from here is said to be so, and the label is
- * still shown: the holder may be in another pid namespace (a reviewer's sandbox hides the host's processes, and the host's from it), or the record is a dead holder's and the
- * one that has just taken the slot has not written its own.
- * @param {string} dir @param {number} index @param {number} now @returns {string}
- */
-export function describeSlot(dir: string, index: number, now: number): string {
-  let record = "";
-  try {
-    record = readFileSync(lockFileOf(dir, index), "utf8");
-  } catch {
-    // No record is a held slot whose holder has not written one yet (or one held by a plain `flock`): said as such.
-  }
-  const [pid, since, label] = record.trim().split("\t");
-  if (!label) return `slot ${index}: held (no live record of by whom)`;
-  return heldBy({ index, pid, label, age: span(now - Number(since)) });
-}
-
-/** What is said of slot `index`, whose record says the process `pid` took it `age` ago as `label`. */
-function heldBy({ index, pid, label, age }: { index: number; pid: string; label: string; age: string }): string {
-  if (alive(Number(pid))) return `slot ${index}: pid ${pid}, \`${label}\`, running ${age}`;
-  return `slot ${index}: held, last recorded ${age} ago for \`${label}\` (pid ${pid} is not visible from here)`;
-}
-
-/** @param {number} pid @returns {boolean} whether a process with this id exists */
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
 }
 
 /**
@@ -400,13 +363,14 @@ export function findOnPath(name: string, pathVar: string | undefined): string | 
 /**
  * One try at slot `index`: start the command under `flock` and, if the slot was free, run it to its end.
  * @param {{ index: number, tools: { flock: string, nice: string, ionice: string }, dir: string, command: string, args: string[], label: string, since: number,
- *   env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore", onStart: (pid: number) => () => boolean }} attempt `onStart` is called once, when the command has started in the slot,
- * and answers what is called when it has closed, which says whether the run was ended at the ceiling
+ *   env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore", onStart: (pid: number) => () => boolean, interrupts: Interrupts, write: (text: string) => void }} attempt
+ * `onStart` is called once, when the command has started in the slot, and answers what is called when it has closed, which says whether the run was ended at the ceiling. A signal this process
+ * gets while the command runs ends the command and everything it started (HEY-244), and the status is never 0.
  * @returns {Promise<{ held: false } | { held: true, status: number }>}
  */
-function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, output, onStart }: {
+function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, output, onStart, interrupts, write }: {
         index: number; tools: { flock: string; nice: string; ionice: string; }; dir: string; command: string; args: string[]; label: string; since: number;
-        env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => () => boolean;
+        env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => () => boolean; interrupts: Interrupts; write: (text: string) => void;
     }): Promise<{ held: false; } | { held: true; status: number; }> {
   const lockFile = lockFileOf(dir, index);
   return new Promise((settle, fail) => {
@@ -417,16 +381,29 @@ function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, out
     child.stdio[3]?.on("data", () => {
       close ??= onStart(child.pid as number);
     });
-    const stopForwarding = forwardSignals(child);
-    child.on("error", (cause) => { stopForwarding(); fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`)); });
+    const ending = new EndOnSignal(child, write);
+    const stopListening = interrupts.during((signal) => ending.end(signal));
+    child.on("error", (cause) => { stopListening(); fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`)); });
     child.on("close", (code, signal) => {
-      stopForwarding();
+      stopListening();
       const status = exitStatus(code, signal);
-      if (close !== undefined) return settle({ held: true, status: close() ? endedStatus(status) : status });
+      const signalled = ending.finish();
+      const overran = close?.() ?? false;
+      if (close !== undefined) return settle({ held: true, status: closedStatus({ status, signalled, overran }) });
+      if (signalled !== null) return settle({ held: false });
       if (code === CONFLICT_EXIT) return settle({ held: false });
       return fail(new SuiteSlotRefusal(`suite-slots: taking the slot ended with ${signal ?? code} before the command started (lock ${lockFile}), so nothing ran and no slot was taken`));
     });
   });
+}
+
+/** How a command in a slot closed: its own `status`, the signal that ended its run when one did, and whether it was ended at the ceiling. */
+type Closing = Readonly<{ status: number; signalled: NodeJS.Signals | null; overran: boolean }>;
+
+/** The status of the run of a command that `closing` says closed (its `status`, `signalled` and `overran`): never 0 for one that a signal or the ceiling ended. */
+function closedStatus(closing: Closing): number {
+  if (closing.signalled !== null) return closing.status || signalStatus(closing.signalled);
+  return closing.overran ? endedStatus(closing.status) : closing.status;
 }
 
 /**
@@ -468,19 +445,6 @@ function endTree(run: Watched, write: (text: string) => void): () => void {
     clearTimeout(grace);
     killNow();
   };
-}
-
-/** Send `signal` to each of `pids` that is still there; one that cannot be signalled is said on `write`, and the rest are still sent it. */
-function signalEach(pids: number[], signal: NodeJS.Signals, write: (text: string) => void): void {
-  for (const pid of new Set(pids)) signalOne(pid, signal, write);
-}
-
-function signalOne(pid: number, signal: NodeJS.Signals, write: (text: string) => void): void {
-  try {
-    process.kill(pid, signal);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ESRCH") write(`suite-slots: could not send ${signal} to pid ${pid}: ${(cause as Error).message}\n`);
-  }
 }
 
 /** What `run` is told when it is ended. */

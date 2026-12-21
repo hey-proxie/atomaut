@@ -5,7 +5,7 @@
  * A PROCESS'S `/proc/<pid>/environ` IS WHAT IT WAS STARTED WITH. A process that took a slot for itself sets `SLOT_ENV` afterwards, which that file never shows, so it is known
  * by the holder it started (`HOLDER_NAME`). Its workers and children do show the variable.
  */
-import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 /** Set in the environment of a command that is running in a slot, to the slot's number: how a script that re-runs itself under a slot knows it already is. */
@@ -16,6 +16,8 @@ export const WAITS_LOG = "waits.log";
 export const RUNS_LOG = "runs.log";
 /** The record of runs ended for holding a slot too long (HEY-147): ISO time, pid, milliseconds held, slot, label. The holder of `suite-slot-hold.ts` writes the same line from `sh`. */
 export const OVERRUNS_LOG = "overruns.log";
+/** The record a waiting run keeps in the slot directory while it waits, `waiting-<pid>` (HEY-244): when it began, the process's start time and its label. */
+export const WAITING_PREFIX = "waiting-";
 /** The `$0` of the shell that holds a slot for the process that started it: how that process is told apart from one that holds none. */
 export const HOLDER_NAME = "suite-slot-hold";
 
@@ -24,6 +26,7 @@ const HOLDER_ARGV_INDEX = 3;
 /** `/proc/<pid>/stat` after the `(comm)` field: state, ppid, and nice as the 17th. */
 const STAT_PPID = 1;
 const STAT_NICE = 16;
+const STAT_START = 19;
 /** A `flock` line of `/proc/locks`, with the inode of the locked file captured. */
 const FLOCK_LINE = /\bFLOCK\b.*\s[0-9a-f]+:[0-9a-f]+:(\d+)\s/;
 /** The script a `node` process runs when it is a test run or a typecheck. */
@@ -67,6 +70,86 @@ export function recordOverrun(run: Overrun): void {
   } catch (cause) {
     run.write(`suite-slots: could not record this run in ${join(run.slotDir, OVERRUNS_LOG)}: ${(cause as Error).message}\n`);
   }
+}
+
+/** A run that waits for a slot: its process, when it began waiting (ms), the process's start time as `/proc` counts it (to tell it from a later process with the same pid), and its label. */
+export interface Waiting { pid: number; began: number; startTime: string; label: string }
+
+/** A wait to record: the slot directory it is in, the waiting process, when it began, its label, and where a failure to record it is said. */
+export interface WaitRecord { dir: string; pid: number; began: number; label: string; write: (text: string) => void }
+
+/**
+ * Record that the process of `wait` waits for a slot, and delete the records of waiters that are gone. A record that cannot be written is said once on its `write`, and the run goes on: the record is how
+ * `suite-slot-waits` reads who waits, and the limit is the point.
+ */
+export function recordWaiting(wait: WaitRecord): void {
+  deleteGoneWaiting(wait.dir);
+  writeWaiting(wait);
+}
+
+/** Delete each record in `dir` of a waiter whose process is gone. */
+function deleteGoneWaiting(dir: string): void {
+  for (const gone of recordsIn(dir).filter((waiting) => !isLive(waiting))) clearWaiting(dir, gone.pid);
+}
+
+/** Write the record of `wait`. */
+function writeWaiting(wait: WaitRecord): void {
+  const file = waitingFileOf(wait.dir, wait.pid);
+  try {
+    writeFileSync(file, `${[wait.began, startTimeOf(wait.pid) ?? "", wait.label].join("\t")}\n`);
+  } catch (cause) {
+    wait.write(`suite-slots: could not record this wait in ${file}: ${(cause as Error).message}\n`);
+  }
+}
+
+/** The wait of `pid` in `dir` is over: its record is deleted. */
+export function clearWaiting(dir: string, pid: number): void {
+  rmSync(waitingFileOf(dir, pid), { force: true });
+}
+
+/** The runs that wait for a slot in `dir`, read from their records under `procDir`; a record whose process is gone is skipped, and the next waiter deletes it. */
+export function waitersIn(dir: string, procDir = "/proc"): Waiting[] {
+  return recordsIn(dir).filter((waiting) => isLive(waiting, procDir));
+}
+
+/** Every record of a waiter in `dir`, whether its process is there or not. */
+function recordsIn(dir: string): Waiting[] {
+  return entriesOf(dir).filter((name) => name.startsWith(WAITING_PREFIX)).flatMap((name) => waitingOf(name, textOf(join(dir, name))));
+}
+
+/** The waiter that the record `name`, holding `text`, says: none for a record that does not read. */
+function waitingOf(name: string, text: string): Waiting[] {
+  const pid = Number(name.slice(WAITING_PREFIX.length));
+  const [began, startTime, ...label] = text.replace(/\n$/, "").split("\t");
+  return Number.isInteger(pid) && Number.isFinite(Number(began)) && startTime !== undefined ? [{ pid, began: Number(began), startTime, label: label.join("\t") }] : [];
+}
+
+/** Whether the process of `waiting` is still the one that wrote it: its pid is there under `procDir` with the start time it recorded. */
+function isLive(waiting: Waiting, procDir = "/proc"): boolean {
+  return startTimeOf(waiting.pid, procDir) === waiting.startTime;
+}
+
+/** The start time of process `pid` under `procDir` in clock ticks since boot, `stat`'s 22nd field; null for a process that is gone. */
+export function startTimeOf(pid: number, procDir = "/proc"): string | null {
+  const stat = textOf(join(procDir, String(pid), "stat"));
+  const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  return stat === "" ? null : (fields[STAT_START] ?? null);
+}
+
+/** The record of the waiter `pid` in `dir`. */
+function waitingFileOf(dir: string, pid: number): string {
+  return join(dir, `${WAITING_PREFIX}${pid}`);
+}
+
+/** A slot that is locked now, and what its holder recorded: its process, when it took it (ms) and its label. */
+export interface Holder { slot: number; pid: number | null; since: number | null; label: string }
+
+/** Each of the first `slots` slots of `dir` that is locked now (`/proc/locks`), with what its holder recorded; a record of a holder that has gone, with the lock free, is no holder. */
+export function holdersIn(dir: string, slots: number): Holder[] {
+  return Array.from({ length: slots }, (_, slot) => slot).filter((slot) => lockedSlots(dir, [slot]) === 1).map((slot) => {
+    const [pid, since, ...label] = textOf(lockFileOf(dir, slot)).trim().split("\t");
+    return { slot, pid: pid ? Number(pid) : null, since: since ? Number(since) : null, label: label.join("\t") };
+  });
 }
 
 /** The pid of every process `pid` has started, and theirs, as `procDir` shows them now. */

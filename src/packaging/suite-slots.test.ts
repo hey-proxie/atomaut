@@ -310,3 +310,13 @@ describe("the entry points", () => {
     assert.match(run("nothing").stderr, /usage:/);
   });
 });
+
+describe("a command in a slot is started once (HEY-244)", () => {
+  test("a command that ends leaves ONE line in runs.log and its own status", async () => {
+    const dir = fresh("once");
+    const marks = join(dir, "marks");
+    assert.equal(await runUnderSlot({ command: "sh", args: ["-c", 'echo ran >> "$0"; exit 5', marks], dir, env: env(), ...quick }), 5);
+    assert.equal(readFileSync(marks, "utf8"), "ran\n");
+    assert.equal(readFileSync(join(dir, "runs.log"), "utf8").trim().split("\n").length, 1);
+  });
+});

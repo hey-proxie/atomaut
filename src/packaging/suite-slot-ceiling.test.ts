@@ -1,7 +1,8 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearBeforeOrder -- starts only `node`, `sh`, `sleep`, `mkfifo`, `dd` and `flock` on slot directories this file makes; nothing here prompts or clears a session
 /**
- * NO RUN HOLDS A SUITE SLOT FOR MORE THAN ITS CEILING (HEY-147). Each case uses a private slot directory, never the host's, and a ceiling of seconds. Both holders are here: the shell
+ * NO RUN HOLDS A SUITE SLOT FOR MORE THAN ITS CEILING (HEY-147). Each case uses a private slot directory, never the host's, and a ceiling of seconds. HEY-244: a child that ignores `SIGTERM` outlived this
+ * file when its pid file was overwritten or its parent was gone, so the teardown sends `SIGKILL` to every process of this file's slot directories, and the loops that ignore `SIGTERM` end by themselves after a minute. Both holders are here: the shell
  * that holds a slot for the process that asked (`holdSuiteSlot`), and the timer of a command started in one (`runUnderSlot`), with the watcher behind it.
  */
 import assert from "node:assert/strict";
@@ -22,11 +23,42 @@ const LIMIT_MS = 10_000;
 /** A grace period longer than a case waits: what is gone sooner was not left for the timer, which a CLI that exits with the command's status never reaches. */
 const LONG_GRACE_MS = 30_000;
 const CEILING = { maxHoldMs: 1500, graceMs: 1000 };
-const LOOP = "while :; do sleep 0.1; done";
+/** A loop that ends by itself after about a minute (600 rounds of 0.1 s): a worker that is killed runs no `after` hook, and what it started must still end. */
+const LOOP = "n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done";
 
 const scratch = tmpDirForFile("suite-ceiling-");
 const started: ChildProcess[] = [];
-after(() => { for (const child of started) child.kill("SIGKILL"); });
+
+/** The pid of every process whose environment names a slot directory under `root`: the children of this file's runs, wherever their parents are now. */
+function processesUnder(root: string): number[] {
+  const entry = `${SLOT_DIR_ENV}=${root}`;
+  return readdirSync("/proc").filter((name) => /^\d+$/.test(name) && Number(name) !== process.pid
+    && readFileText(join("/proc", name, "environ")).split("\0").some((line) => line === entry || line.startsWith(`${entry}/`))).map(Number);
+}
+
+/** The text of `path`, or nothing for a process that has ended or is another user's. */
+function readFileText(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+after(() => {
+  for (const child of started) child.kill("SIGKILL");
+  for (const pid of processesUnder(scratch)) killIfThere(pid);
+});
+
+/** Send `SIGKILL` to `pid`, which may have ended on its own since it was listed. */
+function killIfThere(pid: number): void {
+  try {
+    process.kill(pid, "SIGKILL");
+  } catch {
+    return;
+  }
+}
+
 let counter = 0;
 
 /** A new empty directory called `name` under this file's. */
@@ -83,7 +115,7 @@ await holdSuiteSlot({ label: "hung", pollMs: 20, maxHoldMs: 2000, graceMs: 1000 
 if (onTerm === "ends") process.exit(0);
 if (onTerm === "exits") process.on("SIGTERM", () => process.exit(3));
 if (onTerm === "stays") process.on("SIGTERM", () => {});
-const script = 'trap "" TERM; echo $$ > "$0.tmp"; mv "$0.tmp" "$0"; while :; do sleep 0.1; done';
+const script = 'trap "" TERM; echo $$ > "$0.tmp"; mv "$0.tmp" "$0"; n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done';
 spawn("sh", ["-c", script, childFile], { stdio: "ignore" });
 setInterval(() => {}, 1000);
 `);

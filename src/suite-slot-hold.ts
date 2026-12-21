@@ -89,10 +89,12 @@ async function holdSlot(hold: Hold): Promise<void> {
 /** The slot `hold` gets for this process, and how long it waited for it (null when a slot was free). It says what `runUnderSlot` says while it waits. */
 async function takeSlot(hold: Hold): Promise<{ index: number; waited: number | null }> {
   const { slotDir, write } = hold;
-  const wait = waitReport({ slotDir, slots: SLOT_COUNT, write, reportMs: WAIT_REPORT_MS, now: Date.now });
+  const wait = waitReport({ slotDir, slots: SLOT_COUNT, write, reportMs: WAIT_REPORT_MS, now: Date.now, label: hold.label });
   let index = await takeFreeSlot(hold);
   while (index === null) index = await takeFreeSlotAfter(wait.say, hold);
-  return { index, waited: wait.waited() };
+  const waited = wait.waited();
+  wait.taken();
+  return { index, waited };
 }
 
 /** One poll of a wait: `say` that all are held, pause, and try the slots of `hold` again. */
