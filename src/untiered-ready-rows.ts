@@ -92,18 +92,20 @@ export function untieredReadyRows({ trackers }: { trackers: TrackerReader[]; }):
       refused.push(`the ready rows of ${where} (${listed.length} rows reached the ${ROW_LIST_LIMIT} limit, so the list may be cut short)`);
       continue;
     }
-    for (const row of listed) {
-      if (!Array.isArray(row.labels) || !Array.isArray(row.comments)) {
-        refused.push(`the ${Array.isArray(row.labels) ? "comments" : "labels"} of ${nameOf(tracker, row.number)} in ${where}`);
-        continue;
-      }
-      if (!labelNames(row).includes(READY_LABEL) || hasTierDecision(row)) continue;
-      const listedRow = { number: row.number, name: nameOf(tracker, row.number), title: String(row.title ?? "") };
-      (isExcluded(row) ? apart : rows).push(listedRow);
-    }
+    for (const row of listed) noteReadyRow({ row, tracker, refused, rows, apart });
   }
   if (refused.length > 0) return { status: "unknown", reads: refused };
   return { status: "read", count: rows.length, rows, apart };
+}
+
+function noteReadyRow({ row, tracker, refused, rows, apart }: { row: ReadyRow; tracker: TrackerReader; refused: string[]; rows: UntieredRow[]; apart: UntieredRow[]; }): void {
+  if (!Array.isArray(row.labels) || !Array.isArray(row.comments)) {
+    refused.push(`the ${Array.isArray(row.labels) ? "comments" : "labels"} of ${nameOf(tracker, row.number)} in ${tracker.repo}`);
+    return;
+  }
+  if (!labelNames(row).includes(READY_LABEL) || hasTierDecision(row)) return;
+  const listedRow = { number: row.number, name: nameOf(tracker, row.number), title: String(row.title ?? "") };
+  (isExcluded(row) ? apart : rows).push(listedRow);
 }
 
 /** @param {ReadyRow} row @returns {boolean} the row has made a tier decision: the label, or the line in its body or a comment */

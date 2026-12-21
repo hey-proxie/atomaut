@@ -119,12 +119,12 @@ export function pluginToken(configDir: string, read: (path: string) => string | 
   for (const name of ["env", ".env"]) {
     const text = read(join(configDir, name));
     if (text === null) continue;
-    for (const line of text.split("\n")) {
+    text.split("\n").forEach((line) => {
       const trimmed = line.trim();
       const eq = trimmed.indexOf("=");
-      if (trimmed.length === 0 || trimmed.startsWith("#") || eq <= 0) continue;
+      if (trimmed.length === 0 || trimmed.startsWith("#") || eq <= 0) return;
       if (trimmed.slice(0, eq).trim() === "HERDR_WEB_TOKEN") token = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-    }
+    });
   }
   return token === undefined || token === "" ? null : token;
 }

@@ -235,23 +235,30 @@ export function unparkSatisfied({ rows, facts, now }: { rows: any[]; facts: impo
     if (satisfaction.verdict === "unread") result.unread.push({ number, reason: satisfaction.reason });
     if (satisfaction.verdict !== "satisfied") continue;
     if ((defer?.until(number) ?? 0) > now) continue;
-    try {
-      const done = transition(row, satisfaction.conditions, io, now);
-      if (done) {
-        row.labels = labelsShapedAs(row.labels, done.labels);
-        result.unparked.push(done.unparked);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
-      if (defer !== undefined && BUDGET_REFUSAL.test(message)) {
-        defer.hold(number, now + BUDGET_DEFER_MS);
-        result.deferred = [...(result.deferred ?? []), { number, message, until: now + BUDGET_DEFER_MS }];
-      } else {
-        result.errors.push({ number, message });
-      }
-    }
+    const outcome = unparkRow({ row, conditions: satisfaction.conditions, number, io, now, defer });
+    if (outcome.unparked !== undefined) { row.labels = outcome.labels; result.unparked.push(outcome.unparked); }
+    if (outcome.deferred !== undefined) result.deferred = [...(result.deferred ?? []), outcome.deferred];
+    if (outcome.failed !== undefined) result.errors.push(outcome.failed);
   }
   return result;
+}
+
+function unparkRow({ row, conditions, number, io, now, defer }: { row: any; conditions: Condition[]; number: number; io: UnparkIo; now: number; defer: Deferral | undefined; }): { unparked?: Unparked; labels?: string[] | { name: string; }[]; deferred?: { number: number; message: string; until: number }; failed?: { number: number; message: string }; } {
+  try {
+    const done = transition(row, conditions, io, now);
+    return done === null ? {} : { unparked: done.unparked, labels: labelsShapedAs(row.labels, done.labels) };
+  } catch (error) {
+    return unparkFailure({ error, number, now, defer });
+  }
+}
+
+function unparkFailure({ error, number, now, defer }: { error: unknown; number: number; now: number; defer: Deferral | undefined; }): { deferred?: { number: number; message: string; until: number }; failed?: { number: number; message: string }; } {
+  const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
+  if (defer !== undefined && BUDGET_REFUSAL.test(message)) {
+    defer.hold(number, now + BUDGET_DEFER_MS);
+    return { deferred: { number, message, until: now + BUDGET_DEFER_MS } };
+  }
+  return { failed: { number, message } };
 }
 
 /**

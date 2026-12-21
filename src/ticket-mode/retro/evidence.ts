@@ -46,15 +46,17 @@ export function retroEvidence({ records, runLog, since }: { records: readonly Ou
   for (const record of records.filter((each) => each.at >= since)) runsOf.set(record.ticket, [...(runsOf.get(record.ticket) ?? []), record]);
   const byRepo = new Map<string, RetroItem[]>();
   for (const [ticket, events] of Object.entries(runLog)) {
-    for (const event of events.filter((each) => each.at >= since)) {
-      const item = itemOf(event);
-      const record = runAt(runsOf.get(ticket) ?? [], event.at);
-      if (item === null || record === undefined) continue;
-      const read: RetroItem = { run: record.run, at: event.at, source: item.source, text: oneLine(item.text) };
-      for (const repo of record.repos) byRepo.set(repo, [...(byRepo.get(repo) ?? []), read]);
-    }
+    for (const event of events.filter((each) => each.at >= since)) noteEvidence({ ticket, event, runsOf, byRepo });
   }
   return new Map([...byRepo].map(([repo, items]) => [repo, items.sort((a, b) => a.at - b.at).slice(-ITEMS_MAX)]));
+}
+
+function noteEvidence({ ticket, event, runsOf, byRepo }: { ticket: string; event: RunEvent; runsOf: Map<string, OutcomeRecord[]>; byRepo: Map<string, RetroItem[]>; }): void {
+  const item = itemOf(event);
+  const record = runAt(runsOf.get(ticket) ?? [], event.at);
+  if (item === null || record === undefined) return;
+  const read: RetroItem = { run: record.run, at: event.at, source: item.source, text: oneLine(item.text) };
+  for (const repo of record.repos) byRepo.set(repo, [...(byRepo.get(repo) ?? []), read]);
 }
 
 /** The source and text `event` gives the retro, or null when it is not one the retro reads. PURE. */

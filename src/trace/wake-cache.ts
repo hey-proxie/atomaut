@@ -120,11 +120,11 @@ function seatReport({ seat, sessions, wakes, turns, compactions, window }: { sea
   let noTurn = 0;
   for (const session of sessions) {
     const firsts = firstTurnsOf(turns.get(session) ?? []);
-    for (const wake of wakes.filter((candidate) => candidate.session === session)) {
+    wakes.filter((candidate) => candidate.session === session).forEach((wake) => {
       const read = readWake({ wake, firsts, compactions: compactions.get(session) ?? [] });
       if (read === null) noTurn += 1;
       else firstTurns.push(read);
-    }
+    });
   }
   const own = sessions.flatMap((session) => turns.get(session) ?? []).filter((turn) => turn.at >= window.from && turn.at <= window.to);
   const written = own.reduce((sum, turn) => sum + writeOf(turn), 0);
@@ -226,7 +226,7 @@ function seatLines(seat: ReturnType<typeof seatReport>) {
   for (const action of seat.actions) {
     lines.push(`  ${action.action.padEnd(14)} ${figureLine(action)}`);
     if (typeof action.wakes === "number" && action.wakes > 0) {
-      for (const gap of action.byGap.filter((entry) => entry.wakes !== 0)) lines.push(`      ${gap.gap.padEnd(28)} ${figureLine(gap)}`);
+      action.byGap.filter((entry) => entry.wakes !== 0).forEach((gap) => lines.push(`      ${gap.gap.padEnd(28)} ${figureLine(gap)}`));
     }
   }
   return lines;

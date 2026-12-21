@@ -82,9 +82,8 @@ function closeOf(code: string, open: number): number | undefined {
       position = endOfLiteral(code, position);
     } else if (ch === opener) {
       depth++;
-    } else if (ch === closer[opener]) {
-      depth--;
-      if (depth === 0) return position + 1;
+    } else if (ch === closer[opener] && --depth === 0) {
+      return position + 1;
     }
   }
   return undefined;
@@ -112,9 +111,9 @@ function removingFunctions(code: string): Set<string> {
   let grew = true;
   while (grew) {
     grew = false;
-    for (const [name, body] of bodies) {
+    [...bodies].forEach(([name, body]) => {
       if (!removing.has(name) && removes(body, removing)) { removing.add(name); grew = true; }
-    }
+    });
   }
   return removing;
 }

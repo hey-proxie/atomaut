@@ -431,9 +431,9 @@ export function manualWaits({ items, now }: { items: WaitItem[]; now: number; })
 export function referencesOf(items: WaitItem[]): { key: string; repo: string | null; number: number; }[] {
   const seen = new Map();
   for (const item of items) {
-    for (const wait of declaredWaitsOf(item).waits) {
+    declaredWaitsOf(item).waits.forEach((wait) => {
       if (isItemWait(wait)) seen.set(wait.key, { key: wait.key, repo: wait.repo, number: wait.number });
-    }
+    });
   }
   return [...seen.values()];
 }
@@ -445,10 +445,10 @@ export function referencesOf(items: WaitItem[]): { key: string; repo: string | n
 export function releaseReferencesOf(items: WaitItem[]): ({ key: string; kind: "npm"; pkg: string; } | { key: string; kind: "tag"; tag: string; })[] {
   const seen = new Map();
   for (const item of items) {
-    for (const wait of declaredWaitsOf(item).waits) {
+    declaredWaitsOf(item).waits.forEach((wait) => {
       if (wait.state === "tagged") seen.set(wait.key, { key: wait.key, kind: "tag", tag: wait.tag });
       else if (wait.state === "published" || wait.state === "latest-next") seen.set(wait.key, { key: wait.key, kind: "npm", pkg: wait.pkg });
-    }
+    });
   }
   return [...seen.values()];
 }
