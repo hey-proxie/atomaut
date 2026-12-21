@@ -722,7 +722,7 @@ export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switche
 function readSeenHeads(file: string, log: (line: string) => void): Set<string> | null {
   const seen = new Set<string>();
   try {
-    for (const line of readFileSync(file, "utf8").split("\n")) { if (line === "") continue; seen.add(seenKeyOf(line)); }
+    readFileSync(file, "utf8").split("\n").forEach((line) => { if (line !== "") seen.add(seenKeyOf(line)); });
     return seen;
   } catch (cause) {
     if ((cause as { code?: string; })?.code !== "ENOENT") { log(`OUTSIDE-REFUSALS: COULD NOT READ ${file} (${errorLine(cause)}), so nothing was recorded this tick.\n`); return null; }

@@ -42,18 +42,21 @@ export function promoteReadyWhenUnblocked({ clearings, notStartable, now }: { cl
   const result: ReadyResult = { promoted: [], kept: [], errors: [] };
   for (const clearing of clearings) {
     if (!declaresReadyWhenUnblocked(clearing.row.body)) continue;
-    const number = Number(clearing.row.number);
-    try {
-      const why = tryPromote(clearing, io, notStartable, now);
-      if (why === null) {
-        result.promoted.push(number);
-        clearing.row.labels = [READY_LABEL, ...labelsOf(clearing.row).filter((label) => label !== BACKLOG_LABEL)].map((name) => ({ name }));
-      } else result.kept.push({ number, reason: why });
-    } catch (error) {
-      result.errors.push({ number, message: error instanceof Error ? error.message.split("\n")[0] : String(error) });
-    }
+    clearing.row.labels = stepClearing({ clearing, result, io, notStartable, now }) ?? clearing.row.labels;
   }
   return result;
+}
+
+function stepClearing({ clearing, result, io, notStartable, now }: { clearing: { row: any; }; result: ReadyResult; io: ReadyIo; notStartable: readonly string[]; now: number; }): { name: string; }[] | null {
+  try {
+    const why = tryPromote(clearing, io, notStartable, now);
+    if (why !== null) { result.kept.push({ number: Number(clearing.row.number), reason: why }); return null; }
+    result.promoted.push(Number(clearing.row.number));
+    return [READY_LABEL, ...labelsOf(clearing.row).filter((label) => label !== BACKLOG_LABEL)].map((name) => ({ name }));
+  } catch (error) {
+    result.errors.push({ number: Number(clearing.row.number), message: error instanceof Error ? error.message.split("\n")[0] : String(error) });
+    return null;
+  }
 }
 
 /**

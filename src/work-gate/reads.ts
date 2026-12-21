@@ -120,17 +120,17 @@ export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: { branch
  * whole list (the rule {@link OPEN_PRS_FIRST_PAGE} reads the open list by).
  */
 export function readBranchPrs(branches: readonly { branch: string; }[], run: (args: string[]) => string = defaultRun): { branch: string; number: number; state: string; }[] | null {
-  const found = [];
-  for (const { branch } of branches) {
-    try {
+  const found: { branch: string; number: number; state: string; }[] = [];
+  try {
+    branches.forEach(({ branch }) => {
       const parsed = rows().pullsOfBranch({ branch, limit: BRANCH_PRS_LIMIT, run });
-      if (parsed === null || parsed.length >= BRANCH_PRS_LIMIT) return null;
+      if (parsed === null || parsed.length >= BRANCH_PRS_LIMIT) throw new Error("a branch's pull-request list could not be read, or came back full");
       found.push(...parsed.map((pr) => ({ branch, number: pr.number, state: pr.state })));
-    } catch {
-      return null;
-    }
+    });
+    return found;
+  } catch {
+    return null;
   }
-  return found;
 }
 
 /**

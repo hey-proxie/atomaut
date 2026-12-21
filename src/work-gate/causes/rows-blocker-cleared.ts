@@ -183,10 +183,10 @@ export function readRecentlyClosed(run: (args: string[]) => string = defaultRun)
     const parsed = rows().recentlyClosedRowsOf({ limit: RECENTLY_CLOSED_LIMIT, run });
     if (parsed === null) return null;
     const closings: Closings = new Map();
-    for (const closedRow of parsed) {
+    parsed.forEach((closedRow) => {
       const at = Date.parse(String(closedRow?.closedAt));
       if (Number.isFinite(at)) closings.set(Number(closedRow.number), at);
-    }
+    });
     const bound = oldestUpdatedWhenOrdered(parsed);
     if (bound !== undefined) closings.closedNoLaterThan = bound;
     return closings;

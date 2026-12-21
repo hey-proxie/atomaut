@@ -632,14 +632,14 @@ function canaryWatching(stateDir: string, now: number): ReadonlySet<string> | nu
 function movesOfTick(home: { readings: { facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; }[]; skipped: Map<number, string>; }): ClaimFactsOfTick {
   const moves = new Map<number, ClaimMoves>();
   const skipped = new Map(home.skipped);
-  for (const { facts } of home.readings) {
+  home.readings.forEach(({ facts }) => {
     try {
       moves.set(facts.row, movesOf(facts));
     } catch (err) {
       if (!(err instanceof Unreadable)) throw err;
       skipped.set(facts.row, `#${facts.row}: ${err.message}`);
     }
-  }
+  });
   return { moves, skipped };
 }
 

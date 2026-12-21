@@ -93,11 +93,11 @@ test("#2405 THE HOST AS MEASURED: a few addresses have a worktree, the rest do n
   let creating = 0;
   for (const role of roles) {
     const text = addressed({ session: "engineers", prompt: gateOrder().prompt }, role, { exists: (p) => present.has(p) });
-    for (const path of new Set(paths(text))) {
-      if (path === PRIMARY_CHECKOUT || present.has(path)) continue;
+    new Set(paths(text)).forEach((path) => {
+      if (path === PRIMARY_CHECKOUT || present.has(path)) return;
       assert.ok(text.includes(`worktree add --detach ${path} origin/main`), `${role}: names ${path}, which is absent and not created`);
       creating += 1;
-    }
+    });
   }
   assert.equal(creating, roles.filter((r) => !present.has(`${HOST_REPOS}/role-${r}`)).length,
     "POSITIVE CONTROL: every role without a worktree was told to create it, so the loop above judged something");

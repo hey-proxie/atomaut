@@ -21,10 +21,8 @@ export function holdHolderOrdersNow({ prs, now = Date.now(), stateDir = REVIEWER
     const path = `${stateDir}/${HOLD_HOLDERS_FILE}`;
     const before = readJsonObject(path);
     const held = prs.some((pr) => holdersOf(labelsOf(pr)).length > 0);
-    if (!held) {
-      if (Object.keys(before).length > 0) writeJsonObject(path, {});
-      return [];
-    }
+    if (!held && Object.keys(before).length > 0) writeJsonObject(path, {});
+    if (!held) return [];
     const declarations = readDeclarations(`${stateDir}/${WORKER_STATE_DIR}`);
     if (declarations === null) {
       log("hold-holders: the worker-state directory could not be read -- no hold is judged idle this tick.\n");

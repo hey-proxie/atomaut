@@ -527,12 +527,12 @@ export function stampLookup(read: () => Map<string, string> | null = readWorktre
 export function readWorktreeStamps(run: (cmd: string, args: string[]) => string = defaultSpawn, owner: typeof worktreeOwner = worktreeOwner): Map<string, string> | null {
   try {
     const stamps = new Map();
-    for (const block of run("git", [...PROJECT_GIT, "worktree", "list", "--porcelain"]).split(/\n\s*\n/)) {
+    run("git", [...PROJECT_GIT, "worktree", "list", "--porcelain"]).split(/\n\s*\n/).forEach((block) => {
       const path = /^worktree (.+)$/m.exec(block)?.[1];
       const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
       const stamped = path && branch ? owner(path) : null;
       if (stamped) stamps.set(branch, stamped);
-    }
+    });
     return stamps;
   } catch {
     return null;

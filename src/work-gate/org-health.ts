@@ -459,7 +459,9 @@ export function readMilestoneMoves({ primary, openRows, since }: { primary: numb
   for (const repo of repos) {
     const closed = newestSince((page) => rows().closedPullsPage({ repo, page, pageSize: MOVE_PAGE_SIZE, run }), { since });
     if (closed === null) return null;
-    for (const c of closed) if (declaredClosedRows(c.body, { prRepo: repo, trackerRepo: tracker }).some((n) => owned.has(n))) moves.push(Date.parse(c.closedAt));
+    closed.forEach((c) => {
+      if (declaredClosedRows(c.body, { prRepo: repo, trackerRepo: tracker }).some((n) => owned.has(n))) moves.push(Date.parse(c.closedAt));
+    });
   }
   const inWindow = moves.filter((at) => Number.isFinite(at) && at >= since);
   return { at: inWindow.length === 0 ? null : Math.max(...inWindow) };
