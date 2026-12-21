@@ -14,10 +14,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
+import { type CheckedRun, settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
-import { insideSlot, runUnderSlot, SuiteSlotRefusal } from "../src/suite-slots.ts";
-import { eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, runKeyedEslint } from "./lint-cache.ts";
+import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots.ts";
+import { labelWithTicket } from "../src/suite-slot-record.ts";
+import { describeRun, failedStages, recordRun, runStages, type Stage, type StagedRun } from "./check-stages.ts";
+import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
 import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
 import { type Fallback, type LintScope, type SelectedTest, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
 import { describeReuse, hashFiles, planReuse, readRecord, type ReusePlan, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
@@ -40,9 +42,6 @@ const lines = (text: string): string[] => text.split("\n").filter(Boolean);
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-const spawnInherit = (root: string, command: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env): number =>
-  spawnSync(command, args, { cwd: root, env, stdio: "inherit" }).status ?? 1;
-
 /** The variables `npm run` adds to a script's environment. CI runs rstest outside npm, so the suite is not run with them. */
 const NPM_RUN_ENV_NAME = /^(npm_|INIT_CWD$)/;
 
@@ -50,7 +49,7 @@ const NPM_RUN_ENV_NAME = /^(npm_|INIT_CWD$)/;
 async function entry(argv: readonly string[], root: string): Promise<number> {
   if (needsSlot(argv, process.env, process.platform)) return runInSlot(root);
   if (process.platform !== "linux" && !insideSlot(process.env)) console.error("check:changed: not on Linux, so no host suite slot is taken (A11-513)");
-  return main(argv, root);
+  return main(argv, root, { record: { dir: slotDirectory(process.env), label: labelWithTicket(`check:changed (${root})`, process.env) } });
 }
 
 /**
@@ -93,12 +92,19 @@ function slotRefused(cause: unknown): number {
   return 2;
 }
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing.
+/** Where a run leaves the line that says how long each stage took (`check-changed.log`): the directory, and the label that names the run's ticket. A caller that gives none leaves no line. */
+export interface RunOptions { record?: { dir: string; label: string } }
+
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint, typecheck and the tests run side by side (`check-stages.ts`).
  *
  * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
  * (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
+ * @param argv the arguments after the script's name
+ * @param root the checkout to check
+ * @param runOptions where to record the run, when it is to be recorded
+ * @returns the exit code: 0 when every stage passed, 1 when one failed, 2 for a usage error
  */
-export function main(argv: readonly string[], root: string): number {
+export async function main(argv: readonly string[], root: string, runOptions: RunOptions = {}): Promise<number> {
   const options = parseArguments(argv);
   if (options === null) {
     console.error("usage: npm run check:changed -- [--base <ref>] [--plan] [--fresh]");
@@ -109,10 +115,31 @@ export function main(argv: readonly string[], root: string): number {
   console.log(describePlan(plan, root).join("\n"));
   if (options.plan) return 0;
   const tree = treeToStamp(root);
-  const failed = executePlan(root, plan);
-  settleStamp(root, failed, { tree, base: options.base });
-  console.log(failed.length === 0 ? "\ncheck:changed: passed" : `\ncheck:changed: FAILED: ${failed.join(", ")}`);
+  const at = Date.now();
+  const stamp = { tree, base: options.base };
+  const run = await executeOrUnstamp(root, plan, stamp);
+  const failed = failedStages(run);
+  settleStamp(root, failed, stamp);
+  console.log(`\n${describeRun(run)}`);
+  if (runOptions.record !== undefined) recordRun(runOptions.record.dir, { at, label: runOptions.record.label, run, testFiles: testFilesRun(plan), mode: plan.tests.kind });
   return failed.length === 0 ? 0 : 1;
+}
+
+/**
+ * Run `plan` in the checkout at `root`. A run that could not even start its stages (a temporary directory that cannot be made, say) checked nothing, so the stamp an earlier pass left is removed
+ * before the error goes on.
+ * @param root the checkout to check
+ * @param plan what to run
+ * @param stamp what the run settles the stamp with: the tree it started on, and the base it was run against
+ * @returns how each stage ended
+ */
+async function executeOrUnstamp(root: string, plan: CheckPlan, stamp: CheckedRun): Promise<StagedRun> {
+  try {
+    return await executePlan(root, plan);
+  } catch (cause) {
+    settleStamp(root, ["check:changed"], stamp);
+    throw cause;
+  }
 }
 
 /** The tree a pass in the checkout at `root` would be stamped with, or null when git cannot make one: the checks run all the same, and no stamp is left. */
@@ -125,36 +152,60 @@ function treeToStamp(root: string): string | null {
   }
 }
 
-/** Run every stage whatever the one before it did, so a single run reports every failure. Returns the failed stages. */
-export function executePlan(root: string, plan: CheckPlan): string[] {
-  const stages: Array<[string, () => number]> = [
-    ["lint", () => runLint(root, plan.lint)],
-    ["typecheck", () => spawnInherit(root, "npm", ["run", "--silent", "typecheck"])],
-    ["tests", () => runTests(root, plan)],
+/**
+ * Run lint, typecheck and the tests side by side, every one whatever another does, so a single run reports every failure.
+ * @param root the checkout to check
+ * @param plan what to run
+ * @returns how each stage ended
+ */
+export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
+  const stages: Stage[] = [
+    lintStage(root, plan.lint),
+    { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root },
+    { kind: "inline", name: "tests", run: (out) => runTests(root, plan, out) },
   ];
-  const failed: string[] = [];
-  for (const [name, run] of stages) {
-    console.log(`\n== ${name} ==`);
-    if (run() !== 0) failed.push(name);
-  }
-  return failed;
+  return runStages(stages);
 }
 
-function runLint(root: string, scope: LintScope): number {
-  if (scope.kind === "files" && scope.files.length === 0) return 0;
+/**
+ * The lint stage: nothing to run when no file is in scope, else ESLint over the changed files, or the whole tree on a fallback, with the cache keyed by its inputs.
+ * @param root the checkout to lint
+ * @param scope what to lint
+ * @returns the stage
+ */
+function lintStage(root: string, scope: LintScope): Stage {
+  if (scope.kind === "files" && scope.files.length === 0) return { kind: "inline", name: "lint", run: () => 0 };
+  const key = lintCacheKey(root);
+  removeStaleLintCaches(root, key);
   const targets = scope.kind === "fallback" ? LINT_TARGETS : scope.files;
-  return runKeyedEslint({ root, eslintEntry: eslintEntryOf(root), targets }).status;
+  return { kind: "child", name: "lint", command: process.execPath, args: eslintArguments({ root, eslintEntry: eslintEntryOf(root), targets }, key), cwd: root };
 }
 
-/** Run the tests of the plan that are not reused, or the whole suite when the selection fell back and none is. The runner gives them their fixture project (`runWithReuse` keeps the record). */
-function runTests(root: string, plan: CheckPlan): number {
-  const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest(root, files, suiteEnvironment(process.env, summaryPath));
+/**
+ * How many test files `plan` runs: the whole suite on a fallback that reuses nothing, else the selected tests it does not skip.
+ * @param plan what to run
+ * @returns the number of test files
+ */
+export function testFilesRun(plan: CheckPlan): number {
+  if (plan.reuse === undefined) return plan.tests.kind === "fallback" ? plan.suite : plan.tests.tests.length;
+  return plan.tests.kind === "fallback" && plan.reuse.reused.length === 0 ? plan.suite : plan.reuse.run.length;
+}
+
+/**
+ * Run the tests of the plan that are not reused, or the whole suite when the selection fell back and none is. The runner gives them their fixture project (`runWithReuse` keeps the record).
+ * @param root the checkout to test
+ * @param plan what to run
+ * @param out the file descriptor the output goes to
+ * @returns the exit status
+ */
+function runTests(root: string, plan: CheckPlan, out: number): number {
+  const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest(root, files, suiteEnvironment(process.env, summaryPath), out);
   return runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run });
 }
 
-/** Run rstest in the checkout at `root` on `files` (the whole suite when there are none) with `env`, and answer its exit status, or null when it was killed. */
-function spawnRstest(root: string, files: readonly string[], env: NodeJS.ProcessEnv): number | null {
-  return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], { cwd: root, env, stdio: "inherit" }).status;
+/** Run rstest in the checkout at `root` on `files` (the whole suite when there are none) with `env`, its output going to the file `out`, and answer its exit status, or null when it was killed. */
+function spawnRstest(root: string, files: readonly string[], env: NodeJS.ProcessEnv, out: number): number | null {
+  return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], { cwd: root, env, stdio: ["inherit", out, out] }).status;
 }
 
 /** The environment the suite runs in: the caller's without what `npm run` adds, and with the path rstest is asked to write its report to when `summaryPath` is given. */
