@@ -52,8 +52,7 @@ export async function finishCheckRun(ctx: PoolContext, run: WriterRun, text: str
     if (outcome.kind === "needs-human") return endWriter(ctx, run, `it could not decide: ${outcome.reason}`);
     if (!writerAgentRunning(ctx, run.id)) return;
     if (outcome.kind === "verified") {
-      const [id] = run.checks ?? [];
-      if (id !== undefined) closeVerified(ctx, id, outcome.verdict);
+      closeVerifiedCheck(ctx, run, outcome.verdict);
     } else if (outcome.kind === "migrated") {
       changeChecks(afterMergeChecksPath(settings.stateDir), (file) => applyMigration(file, answered(run, outcome.entries), now()));
     } else {
@@ -66,6 +65,11 @@ export async function finishCheckRun(ctx: PoolContext, run: WriterRun, text: str
   } finally {
     finishing.delete(run.id);
   }
+}
+
+function closeVerifiedCheck(ctx: PoolContext, run: WriterRun, verdict: VerifyOutcome): void {
+  const [id] = run.checks ?? [];
+  if (id !== undefined) closeVerified(ctx, id, verdict);
 }
 
 /** Close a check run's workspace, and forget its run. */
@@ -276,8 +280,8 @@ export function fileFollowUps(ctx: PoolContext, said: Set<string>): void {
   const failed = Object.values(loadChecks(path).checks).filter((check) => check.state === "failed" && check.followUp === undefined && (check.closedBy === "board" || check.closedBy === "agent"));
   for (const check of failed) {
     if (unfinishedTicketRequests(ctx) >= MAX_WRITER_RUNS - PLACES_KEPT_FOR_PEOPLE) return;
+    if (settings.writer === null && !said.has(check.id)) log(`${check.key}: its After-merge check ${check.id} failed, and this machine names no tickets.writer to file its follow-up`);
     if (settings.writer === null) {
-      if (!said.has(check.id)) log(`${check.key}: its After-merge check ${check.id} failed, and this machine names no tickets.writer to file its follow-up`);
       said.add(check.id);
       continue;
     }
@@ -285,7 +289,7 @@ export function fileFollowUps(ctx: PoolContext, said: Set<string>): void {
     try {
       update(ctx, (queue) => queueWriter(queue, { id, request: followUpText(check), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort }, now()));
     } catch (err) {
-      if (!said.has(`${check.id}:queue`)) log(`${check.key}: the follow-up of ${check.id} could not be queued, and is tried again at the next refresh: ${messageOf(err)}`);
+      sayOnce(said, `${check.id}:queue`, `${check.key}: the follow-up of ${check.id} could not be queued, and is tried again at the next refresh: ${messageOf(err)}`);
       said.add(`${check.id}:queue`);
       continue;
     }
@@ -294,6 +298,10 @@ export function fileFollowUps(ctx: PoolContext, said: Set<string>): void {
       return decided.ok ? decided.file : file;
     });
   }
+}
+
+function sayOnce(said: Set<string>, key: string, message: string): void {
+  if (!said.has(key)) log(message);
 }
 
 /**
@@ -305,8 +313,8 @@ export function fileCapabilityRequests(ctx: PoolContext, said: Set<string>): voi
   const { settings, now } = ctx;
   for (const [capability, checks] of missingCapabilities(loadChecks(path))) {
     if (unfinishedTicketRequests(ctx) >= MAX_WRITER_RUNS - PLACES_KEPT_FOR_PEOPLE) return;
+    if (settings.writer === null && !said.has(capability)) log(`${checks.map(({ id }) => id).join(", ")}: cannot run on this host for want of ${capability}, and this machine names no tickets.writer to file the ticket for it`);
     if (settings.writer === null) {
-      if (!said.has(capability)) log(`${checks.map(({ id }) => id).join(", ")}: cannot run on this host for want of ${capability}, and this machine names no tickets.writer to file the ticket for it`);
       said.add(capability);
       continue;
     }
@@ -314,7 +322,7 @@ export function fileCapabilityRequests(ctx: PoolContext, said: Set<string>): voi
     try {
       update(ctx, (queue) => queueWriter(queue, { id, request: capabilityRequest(capability, checks), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort }, now()));
     } catch (err) {
-      if (!said.has(`${capability}:queue`)) log(`the ticket for the missing ${capability} could not be queued, and is tried again at the next refresh: ${messageOf(err)}`);
+      sayOnce(said, `${capability}:queue`, `the ticket for the missing ${capability} could not be queued, and is tried again at the next refresh: ${messageOf(err)}`);
       said.add(`${capability}:queue`);
       continue;
     }

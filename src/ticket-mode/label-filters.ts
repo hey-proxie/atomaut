@@ -78,10 +78,10 @@ export function meetsLabels(ticket: Labelled, rows: readonly LabelRow[]): boolea
 export function labelRows(tickets: readonly Labelled[], chosen: ReadonlySet<string>, universe: readonly Labelled[] = tickets): LabelRow[] {
   const chips = new Map<string | null, LabelChip[]>(rowsOf(tickets, chosen).map((row) => [row.group, [...row.chips]]));
   for (const row of rowsOf(universe, chosen)) {
-    for (const chip of row.chips) {
+    row.chips.forEach((chip) => {
       const have = chips.get(row.group) ?? [];
       if (chip.pressed && !have.some((c) => c.choice === chip.choice)) chips.set(row.group, [...have, { ...chip, count: 0 }]);
-    }
+    });
   }
   const order = [...chips.keys()].sort((a, b) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)));
   return order.map((group) => {
@@ -96,13 +96,13 @@ function rowsOf(tickets: readonly Labelled[], chosen: ReadonlySet<string>): Labe
   for (const ticket of tickets) {
     // A ticket counts once for a label, however many times a tracker lists it.
     const seen = new Set<string>();
-    for (const { name, group } of ticket.labels ?? []) {
+    (ticket.labels ?? []).forEach(({ name, group }) => {
       const counts = groups.get(group) ?? new Map<string, number>();
       groups.set(group, counts);
-      if (seen.has(labelChoice(group, name))) continue;
+      if (seen.has(labelChoice(group, name))) return;
       seen.add(labelChoice(group, name));
       counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
+    });
   }
   return [...groups.keys()].map((group) => {
     const counts = groups.get(group) ?? new Map<string, number>();

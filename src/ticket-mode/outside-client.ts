@@ -249,16 +249,16 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
       ledger.record(service, failed);
       if (outageGoesOn) outage.begin(firstFailedAt ?? now());
     };
-    /** The breaker refused the call after its attempts failed: it failed for good. Its last attempt was observed already, so the refusal moves no last-call time (A11-399 reads them). */
-    const refusedPartWay = (): void => {
-      if (startedInBriefOutage) return;
+    // The breaker refused the call after its attempts failed: it failed for good. Its last attempt was observed already, so the refusal moves no last-call time (A11-399 reads them).
+    const refusedPartWay = (tries: number): void => {
+      if (tries === 0 || startedInBriefOutage) return;
       ledger.count(service, true);
       outage.begin(firstFailedAt ?? now());
     };
     for (let tries = 0; ; tries += 1) {
       const refusal = breaker.refusal();
       if (refusal !== null) {
-        if (tries > 0) refusedPartWay();
+        refusedPartWay(tries);
         throw refusal;
       }
       const tried = await tryOnce(service, options.attemptMs ?? attemptMs[service], attempt, options);
@@ -272,10 +272,8 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
       if (retry) ledger.observe(service, failed);
       else ended(tried);
       tellAttempt({ onAttempt: options.onAttempt, tried, failed, retry, waits: retryWaitsMs, tries });
-      if (!retry) {
-        if (tried.threw) throw tried.failure;
-        return tried.value as T;
-      }
+      if (!retry && tried.threw) throw tried.failure;
+      if (!retry) return tried.value as T;
       if (!tried.threw) await options.release?.(tried.value as T).catch(() => undefined);
       await sleep(retryWaitsMs[tries]);
     }

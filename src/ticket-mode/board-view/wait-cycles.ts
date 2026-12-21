@@ -118,13 +118,8 @@ function loopThrough(start: string, edges: readonly WaitEdge[]): string[] {
   const came = new Map<string, string>();
   const queue = [start];
   for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
-    for (const { to } of edges.filter(({ from }) => from === node)) {
-      if (to === start) return [...pathTo(node, came), start];
-      if (!came.has(to)) {
-        came.set(to, node);
-        queue.push(to);
-      }
-    }
+    if (edges.some(({ from, to }) => from === node && to === start)) return [...pathTo(node, came), start];
+    edges.forEach(({ from, to }) => { if (from === node && !came.has(to)) { came.set(to, node); queue.push(to); } });
   }
   return [start, start];
 }

@@ -18,19 +18,13 @@ export function planStepCount(markdown: string): number {
   let stepsLevel: number | null = null;
   let fenced = false;
   for (const line of markdown.split("\n")) {
-    if (FENCE.test(line)) {
-      fenced = !fenced;
-      continue;
-    }
+    if (FENCE.test(line)) { fenced = !fenced; continue; }
     if (fenced) continue;
     const heading = HEADING.exec(line);
     if (heading !== null) {
-      const [level, text] = [heading[1].length, heading[2]];
-      // A heading of the section's own level or higher ends it; a deeper one is inside it.
-      if (stepsLevel !== null && level <= stepsLevel) stepsLevel = null;
-      const numbered = STEP_HEADING.exec(text);
-      if (numbered !== null) highest = Math.max(highest, Number(numbered[1]));
-      else if (STEPS_SECTION.test(text)) stepsLevel = level;
+      const noted = noteHeading(heading, stepsLevel, highest);
+      highest = noted.highest;
+      stepsLevel = noted.stepsLevel;
       continue;
     }
     if (stepsLevel === null) continue;
@@ -38,4 +32,14 @@ export function planStepCount(markdown: string): number {
     if (item !== null) highest = Math.max(highest, Number(item[1]));
   }
   return highest;
+}
+
+function noteHeading(heading: RegExpExecArray, stepsLevel: number | null, highest: number): { highest: number; stepsLevel: number | null } {
+  const [level, text] = [heading[1].length, heading[2]];
+  // A heading of the section's own level or higher ends it; a deeper one is inside it.
+  const next = stepsLevel !== null && level <= stepsLevel ? null : stepsLevel;
+  const numbered = STEP_HEADING.exec(text);
+  if (numbered !== null) return { highest: Math.max(highest, Number(numbered[1])), stepsLevel: next };
+  if (STEPS_SECTION.test(text)) return { highest, stepsLevel: level };
+  return { highest, stepsLevel: next };
 }

@@ -40,10 +40,8 @@ function applied(root: Record<string, unknown>, edit: Edit): Record<string, unkn
   let object: Record<string, unknown> = copy;
   const { path } = edit;
   for (const key of path.slice(0, -1)) {
-    if (!(key in object)) {
-      if ("remove" in edit) return copy;
-      object[key] = {};
-    }
+    if (!(key in object) && "remove" in edit) return copy;
+    if (!(key in object)) object[key] = {};
     object = object[key] as Record<string, unknown>;
   }
   const last = path[path.length - 1];
@@ -91,38 +89,41 @@ function refuseListChange(node: Node, path: readonly string[]): void {
 /** The value that starts at `at`, with its span and, for an object or a list, what it holds. The text is valid JSON, so this reads it without checking it again. */
 function parseNode(text: string, at: number): Node {
   const start = skip(text, at);
-  if (text[start] === "{") {
-    const members: Member[] = [];
-    let cursor = skip(text, start + 1);
-    if (text[cursor] === "}") return { start, end: cursor + 1, members };
-    for (;;) {
-      const keyStart = cursor;
-      const keyEnd = stringEnd(text, cursor);
-      const key = JSON.parse(text.slice(keyStart, keyEnd)) as string;
-      const value = parseNode(text, skip(text, keyEnd) + 1);
-      members.push({ key, keyStart, value });
-      cursor = skip(text, value.end);
-      if (text[cursor] !== ",") return { start, end: cursor + 1, members };
-      cursor = skip(text, cursor + 1);
-    }
-  }
-  if (text[start] === "[") {
-    const items: Node[] = [];
-    let cursor = skip(text, start + 1);
-    if (text[cursor] === "]") return { start, end: cursor + 1, items };
-    for (;;) {
-      const item = parseNode(text, cursor);
-      items.push(item);
-      cursor = skip(text, item.end);
-      if (text[cursor] !== ",") return { start, end: cursor + 1, items };
-      cursor = skip(text, cursor + 1);
-    }
-  }
+  if (text[start] === "{") return parseMembers(text, start);
+  if (text[start] === "[") return parseItems(text, start);
   if (text[start] === "\"") return { start, end: stringEnd(text, start) };
   LITERAL.lastIndex = start;
   const literal = LITERAL.exec(text);
   if (literal === null) throw new Error(`not a JSON value at ${start}`);
   return { start, end: start + literal[0].length };
+}
+
+function parseMembers(text: string, start: number): Node {
+  const members: Member[] = [];
+  let cursor = skip(text, start + 1);
+  if (text[cursor] === "}") return { start, end: cursor + 1, members };
+  for (;;) {
+    const keyEnd = stringEnd(text, cursor);
+    const key = JSON.parse(text.slice(cursor, keyEnd)) as string;
+    const value = parseNode(text, skip(text, keyEnd) + 1);
+    members.push({ key, keyStart: cursor, value });
+    cursor = skip(text, value.end);
+    if (text[cursor] !== ",") return { start, end: cursor + 1, members };
+    cursor = skip(text, cursor + 1);
+  }
+}
+
+function parseItems(text: string, start: number): Node {
+  const items: Node[] = [];
+  let cursor = skip(text, start + 1);
+  if (text[cursor] === "]") return { start, end: cursor + 1, items };
+  for (;;) {
+    const item = parseNode(text, cursor);
+    items.push(item);
+    cursor = skip(text, item.end);
+    if (text[cursor] !== ",") return { start, end: cursor + 1, items };
+    cursor = skip(text, cursor + 1);
+  }
 }
 
 /** The index after the string that starts at `at`, honouring its escapes. The text is valid JSON, so the closing quote is there. */
