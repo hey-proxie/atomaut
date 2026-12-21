@@ -1,0 +1,23 @@
+/**
+ * The tracker contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 1.11 (A11-535) adds the optional `activeTicketCount`, `closedTickets` and `archive`: the board counts
+ * the tickets the tracker holds against its plan's limit, reports one near or at it, and archives a ticket some days after it closed, so a tracker on a plan with a limit (Linear's free plan, 250) keeps taking new tickets.
+ * Each is optional, so a 1.10 tracker still passes: the board then counts nothing and archives nothing. 1.12 (A11-507) adds the optional `unlink`: a person's session removes a relation `link` would have made, such as
+ * a stale blocker, through `atomaut mcp` and the board's route, never a tracker client of its own. It is optional, so a 1.11 tracker still passes: the board's route refuses the removal with a sentence naming the tracker.
+ * 1.13 (A11-559) adds the optional `labelled` and `Ticket.createdAt`: the open tickets that carry a label and have not started, which the board fills idle slots from. Both are optional, so a 1.12 tracker still passes: the board then fills nothing.
+ */
+export const TRACKER_CONTRACT_VERSION = "1.14";
+
+/** The reviewer contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 2.1 (A11-496) adds the optional `text` and `trust` of a `stuck` {@link ReviewerDialog}. 2.2 (A11-549) adds the optional `approvalOnlyRed` of a {@link ReviewBrief}. 2.3 (HEY-82) adds the optional `rereview.askedDecision` of a {@link ReviewBrief}. */
+export const REVIEWER_CONTRACT_VERSION = "2.3";
+
+/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`; 4.11 (HEY-23) adds the optional `readStackSettles`; 4.12 (HEY-171) adds the optional `readPullMerge`; 4.13 (HEY-198) adds the optional `BranchCiRun.attempt` and makes `readBranchCi`'s `settled` a map of run id to held attempt. */
+export const CODE_HOST_CONTRACT_VERSION = "4.13";
+
+/** The exposure contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). */
+export const EXPOSURE_CONTRACT_VERSION = "1.2";
+
+/** The messaging contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). What 1.2 adds is in `docs/messaging.md`. */
+export const MESSAGING_CONTRACT_VERSION = "1.2";
+
+/** The publisher contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). */
+export const PUBLISHER_CONTRACT_VERSION = "1.1";

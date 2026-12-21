@@ -26,14 +26,14 @@
 // lesson the prune report's ACTIVE column taught this repo twice in one morning. A hook that refused on
 // this would be answering the second with the first.
 
-import { readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs";
+import { writeFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { OWNER_FILE, worktreeOwner } from "./worktree-owner-file.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { resolutionLines } from "./worktree-scopes.ts";
 
-/** The stamp's filename, inside the worktree it names. */
-export const OWNER_FILE = ".a11y-owner";
+export { OWNER_FILE, worktreeOwner };
 
 /**
  * A11-464: THE OWNER THE PERSON'S OWN CLAUDE SESSION STAMPS ITS TREE WITH. A ticket run is its own owner and a row's session is named by its row; a session the
@@ -78,22 +78,6 @@ export function whoseWorktree(worktree: string, asking: string, { owner = worktr
   if (who === asking) return `${worktree}: yours (${who}).`;
   return `${worktree}: ${who}'s -- NOT yours. Moving HEAD here leaves their files correct for a different `
     + "commit, and their next command answers honestly about the wrong tree.";
-}
-
-/**
- * The session that stamped `worktree`, or null when nobody did.
- *
- * NULL IS NOT "nobody is using it" -- it is "nobody said". Every tree made before this shipped answers
- * null, and a caller that reads that as "free" has made the same substitution this row is about.
- *
- * @param {string} worktree @param {{ exists?: typeof existsSync, read?: (path: string) => string }} [deps]
- * @returns {string | null}
- */
-export function worktreeOwner(worktree: string, { exists = existsSync, read = (p: string) => readFileSync(p, "utf8") }: { exists?: typeof existsSync; read?: (path: string) => string; } = {}): string | null {
-  const path = join(worktree, OWNER_FILE);
-  if (!exists(path)) return null;
-  const owner = String(read(path)).trim();
-  return owner === "" ? null : owner;
 }
 
 /**

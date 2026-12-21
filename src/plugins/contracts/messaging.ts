@@ -10,8 +10,5 @@ import type { PluginDeps } from "../manifest.ts";
 
 export type { ListenOptions, MessagingProvider, MessagingCapabilities, Intent, InboundEvent } from "../../messaging/provider-contract.ts";
 
-/** The messaging contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). What 1.2 adds is in `docs/messaging.md`. */
-export const MESSAGING_CONTRACT_VERSION = "1.2";
-
 /** What the pairing command asks of the plugin (1.1): the files the project's `messaging` key resolves to, and where its words and the one-time code go. Resolves to the exit code: 0 paired, 1 not. */
 export type MessagingPair = (options: Readonly<{ tokenFile: string; chairmanFile: string; print: (line: string) => void }>, deps: PluginDeps) => Promise<number>;
