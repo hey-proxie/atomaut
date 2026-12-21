@@ -33,13 +33,23 @@ const directories = new Set<string>();
 /** `rmSync`'s own retries, which wait out a late writer in the tree. */
 const RETRIES = { maxRetries: 5, retryDelay: 100 };
 
-afterEach(() => {
-  for (const helper of [...running]) helper.quit();
+/** Removes every directory `shortDirectory` made, trying each whatever the one before did; the ones that could not go are named in the error, which is the file's own failure. */
+function removeDirectories(): void {
   const failures: string[] = [];
   for (const directory of directories) {
-    try { rmSync(directory, { recursive: true, force: true, ...RETRIES }); directories.delete(directory); } catch (error) { failures.push(`${directory}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`); }
+    try {
+      rmSync(directory, { recursive: true, force: true, ...RETRIES });
+      directories.delete(directory);
+    } catch (error) {
+      failures.push(`${directory}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
+    }
   }
   if (failures.length > 0) throw new Error(`fake-helper: could not remove ${failures.length} test director${failures.length === 1 ? "y" : "ies"}: ${failures.join("; ")}`);
+}
+
+afterEach(() => {
+  for (const helper of [...running]) helper.quit();
+  removeDirectories();
 });
 
 export class FakeHelper {
