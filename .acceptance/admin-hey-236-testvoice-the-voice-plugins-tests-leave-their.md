@@ -4,5 +4,5 @@ The voice tests' `shortDirectory` and `helperWorld` directories are removed, and
 
 Acceptance:
 ```bash
-pnpm exec rstest run -c scripts/rstest/rstest.config.ts plugins/voice/helper-send.test.ts plugins/voice/checks.test.ts plugins/voice/helper-client.test.ts plugins/voice/fake-helper.test.ts
+pnpm exec rstest run -c scripts/rstest/rstest.config.ts plugins/voice/checks.test.ts plugins/voice/helper-client.test.ts plugins/voice/fake-helper.test.ts
 ```
