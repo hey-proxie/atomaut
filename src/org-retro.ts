@@ -347,9 +347,7 @@ function dailyRetrospective({ now, stateDir, log, read, readLedger, record }: {
       return [];
     }
     if ("classPending" in inputs) {
-      const { stopped, files, read, of, elapsedMs } = inputs.classPending;
-      if (files) log(`org-retro: ${stopped} stopped after ${files.read} of ${files.of} files; no org-retrospective order until every class is read.\n`);
-      else log(`org-retro: read stopped at ${stopped} after ${Math.round(elapsedMs / MS_PER_SECOND)} s (${read} of ${of} classes read); no org-retrospective order until every class is read.\n`);
+      log(classPendingLine(inputs.classPending));
       return [];
     }
     log(`${retroReadsLine(memory)}\n`);
@@ -368,6 +366,11 @@ function dailyRetrospective({ now, stateDir, log, read, readLedger, record }: {
     log(`org-retro: could not build today's retrospective (${String(err?.message ?? err).split("\n")[0]}) -- no org-retrospective order this tick.\n`);
     return [];
   }
+}
+
+function classPendingLine(classPending: ClassPending): string {
+  if (classPending.files) return `org-retro: ${classPending.stopped} stopped after ${classPending.files.read} of ${classPending.files.of} files; no org-retrospective order until every class is read.\n`;
+  return `org-retro: read stopped at ${classPending.stopped} after ${Math.round(classPending.elapsedMs / MS_PER_SECOND)} s (${classPending.read} of ${classPending.of} classes read); no org-retrospective order until every class is read.\n`;
 }
 
 /**

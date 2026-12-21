@@ -642,7 +642,7 @@ export function pausedIntervals(text: string, { since, until }: { since: number;
   let open: number | null = null;
   for (const { kind, at } of events) {
     if (kind === "enter") open ??= at;
-    else { if (open !== null) spans.push({ from: open, to: at }); open = null; }
+    else if (open !== null) { spans.push({ from: open, to: at }); open = null; }
   }
   if (open !== null) spans.push({ from: open, to: until });
   return spans.map(({ from, to }) => ({ from: Math.max(from, since), to: Math.min(to, until) })).filter(({ from, to }) => to > from);

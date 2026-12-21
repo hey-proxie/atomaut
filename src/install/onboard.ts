@@ -280,17 +280,19 @@ export async function startServices(names: readonly ServiceName[], start: (name:
 /** Start `names`, in order. @returns what became of each */
 export async function startEach(names: readonly ServiceName[], start: (name: ServiceName) => Promise<Started>): Promise<ServiceOutcome[]> {
   const outcomes: ServiceOutcome[] = [];
-  for (const name of names) {
-    try {
-      const unit = await start(name);
-      outcomes.push({ name, ok: true, line: `started the ${name} service (${unit.manager} ${unit.id})${unit.address === null ? "" : `, served at ${unit.address}`}`, address: unit.address });
-    } catch (err) {
-      if (REQUIRED.includes(name) || !(err instanceof ServiceRefusal)) throw err;
-      // A service that started on loopback and that the exposure does not reach is running: its message says so, and is said as it is.
-      outcomes.push({ name, ok: false, line: err instanceof TailnetRefusal ? err.message : `did not start the ${name} service: ${err.message}`, address: null });
-    }
-  }
+  for (const name of names) outcomes.push(await startOutcome({ name, start }));
   return outcomes;
+}
+
+async function startOutcome({ name, start }: { name: ServiceName; start: (name: ServiceName) => Promise<Started>; }): Promise<ServiceOutcome> {
+  try {
+    const unit = await start(name);
+    return { name, ok: true, line: `started the ${name} service (${unit.manager} ${unit.id})${unit.address === null ? "" : `, served at ${unit.address}`}`, address: unit.address };
+  } catch (err) {
+    if (REQUIRED.includes(name) || !(err instanceof ServiceRefusal)) throw err;
+    // A service that started on loopback and that the exposure does not reach is running: its message says so, and is said as it is.
+    return { name, ok: false, line: err instanceof TailnetRefusal ? err.message : `did not start the ${name} service: ${err.message}`, address: null };
+  }
 }
 
 /** What a person calls each service. */
@@ -973,14 +975,7 @@ function jsonOrRefuse(path: string, text: string): unknown {
  */
 async function profileFor(options: OnboardOptions, held: Readonly<Record<string, string>>, deps: Session): Promise<Profile> {
   const path = profilePathOf(options.profile ?? "", deps.env, deps.home);
-  if (deps.exists(path)) {
-    try {
-      return parseProfile(deps.readFile(path), deps.catalog());
-    } catch (err) {
-      if (err instanceof ProfileRefusal) throw new OnboardRefusal(`${path}: ${err.message}`);
-      throw err;
-    }
-  }
+  if (deps.exists(path)) return readSavedProfile({ path, deps });
   if (!deps.interactive) {
     throw new OnboardRefusal(`there is no profile at ${path}. A profile is the answers onboard asks, saved as JSON with no secret in it; run \`atomaut onboard --profile ${options.profile}\` at a terminal to answer them and write it there, or copy one from another machine to ${path}.`);
   }
@@ -988,6 +983,15 @@ async function profileFor(options: OnboardOptions, held: Readonly<Record<string,
   deps.writeFile(path, profileText(profile));
   deps.say.done(`Answers saved to ${inHome(path, deps.home)}: copy it to set up another machine; it holds no secret`);
   return profile;
+}
+
+function readSavedProfile({ path, deps }: { path: string; deps: Session; }): Profile {
+  try {
+    return parseProfile(deps.readFile(path), deps.catalog());
+  } catch (err) {
+    if (err instanceof ProfileRefusal) throw new OnboardRefusal(`${path}: ${err.message}`);
+    throw err;
+  }
 }
 
 /** What the profile records of the repositories: `--repo`'s, else those picked from the folder and the code host (each with its repository, so a copy of the profile clones them), else those named by path. */

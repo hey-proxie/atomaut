@@ -514,10 +514,10 @@ describe("no other module can produce the branded value (done-when 5)", () => {
     const mintersByModule = /** @type {Record<string, string[]>} */ ({});
     for (const name of modules) {
       const exported = await import(pathToFileURL(join(here.pathname, name)).href);
-      for (const [exportName, value] of Object.entries(exported)) {
+      Object.entries(exported).forEach(([exportName, value]) => {
         assertMintsNothing({ name, exportName, value }, brand, native);
         if (typeof value === "function" && value === native.createInbound) (mintersByModule[name] ??= []).push(exportName);
-      }
+      });
     }
     assert.deepEqual(mintersByModule, { "inbound.ts": ["createInbound"] });
     assert.deepEqual(Object.keys(native).sort(), ["BUTTON_ACTIONS", "DROP_REASON", "acceptUpdate", "actionData", "chatsSeen", "createInbound", "isAccepted", "optionData", "parseButtonData"], "a new export of inbound.ts is a decision, and this list is where it is made");

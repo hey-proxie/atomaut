@@ -114,11 +114,10 @@ export function binariesToAsk({ pathNode, units, home }: { pathNode: string | nu
 export function unitNodeBinaries(units: Unit[], home: string = homedir()): NodeBinary[] {
   const callers = new Map<string, Set<string>>();
   for (const { name, text } of units) {
-    for (const command of execCommandsOf(text)) {
+    execCommandsOf(text).forEach((command) => {
       const program = programOf(command, home);
-      if (basename(program) !== NODE_NAME) continue;
-      callers.set(program, (callers.get(program) ?? new Set()).add(name));
-    }
+      if (basename(program) === NODE_NAME) callers.set(program, (callers.get(program) ?? new Set()).add(name));
+    });
   }
   return [...callers].map(([binary, names]) => ({ binary, callers: [...names].sort() }));
 }
