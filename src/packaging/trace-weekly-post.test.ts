@@ -38,7 +38,7 @@ const report = ({ reported, unread, filler = [] }: { reported: string; unread: n
 
 const DECLARED = { tracker: [{ repo: "acme/widgets" }], units: { traceWeeklyIssue: 4242 } };
 
-type Run = { status: number | null; stderr: string; stdout: string; comments: string[]; trace: string[]; gh: string[] };
+type Run = { status: number | null; stderr: string; stdout: string; comments: string[]; trace: string[]; gh: string[]; budget: string[] };
 type Setup = {
   declaration?: unknown; reports: string[]; remaining?: string[]; ghFails?: boolean; traceFails?: boolean; env?: Record<string, string>; resource?: string;
 };
@@ -76,6 +76,11 @@ case "$1" in
 esac
 `);
   writeFileSync(join(bin, "atomaut"), `#!/bin/sh
+if [ "$1" = budget ]; then
+  echo "$@" >> "${dir}/budget.log"
+  while [ "$1" != "--" ]; do shift; done
+  shift 2
+fi
 echo "$@" >> "${dir}/trace.log"
 [ -f "${dir}/trace-fails" ] && { echo "trace blew up" >&2; exit 1; }
 n=$(( $(cat "${dir}/counter" 2>/dev/null || echo 0) + 1 ))
@@ -94,7 +99,7 @@ cat "$f"
   });
   const lines = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean) : []);
   const comments = readdirSync(join(dir, "comments")).sort().map((name) => readFileSync(join(dir, "comments", name), "utf8"));
-  return { status: result.status, stderr: result.stderr, stdout: result.stdout, comments, trace: lines("trace.log"), gh: lines("gh.log") };
+  return { status: result.status, stderr: result.stderr, stdout: result.stdout, comments, trace: lines("trace.log"), gh: lines("gh.log"), budget: lines("budget.log") };
 }
 
 /** The text between a comment's fences: what was posted of the report. */
@@ -130,6 +135,13 @@ test("#3627: `trace` is asked for a window it can answer: a Monday (UTC) between
   const age = (Date.now() - sinceMs) / MS_PER_DAY;
   assert.ok(age >= 14 && age < 21 + 1, `${since} is the Monday two weeks before this week's (${age.toFixed(2)} days back)`);
   assert.match(asked, /^trace -- --aggregate --since \S+ --calls 1500$/, "the first pass spends at most a pass's worth of calls");
+});
+
+test("HEY-249: each pass runs under a lease of the host's memory, as one process", () => {
+  const result = run({ reports: [report({ reported: WEEK_COMPLETE, unread: 0 })] });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.budget.length, 1);
+  assert.match(result.budget[0]!, /^budget run --name=trace-weekly --single --memory=\d+M -- atomaut trace -- --aggregate /);
 });
 
 // --- the declaration is read, never defaulted

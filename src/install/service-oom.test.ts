@@ -40,6 +40,15 @@ test("HEY-141: herdr, the instance and the ui run at OOMScoreAdjust=100, herdr a
   assert.match(unitFor("herdr", services).text, /\[Service\][\s\S]*OOMScoreAdjust=100\nOOMPolicy=continue\n[\s\S]*\[Install\]/, "both in the service section");
 });
 
+test("HEY-249: the instance and the ui alone are kept out of swap, and an update writes it on an installed host", () => {
+  const { services } = stubServices(tmpDir("service-oom-"));
+  assert.deepEqual(ALL.filter((name) => /^MemorySwapMax=0$/m.test(textOf(name, services))), ["instance", "ui"]);
+  const made = installed(["herdr", "instance", "ui"]);
+  const rewired = { ...made.services, toolRoot: join(made.home, "tool", "current") };
+  migrateInstall({ oldRoot: join(made.home, "tool", "versions", "v0.1.0"), tool: join(made.home, "tool"), home: made.home, env: rewired.env, services: rewired, hostPath: join(made.home, ".agent-org", "host.json"), binDir: made.home });
+  for (const name of ["instance", "ui"]) assert.match(made.files.get(serviceFile(made.home, `atomaut-${name}.service`))!, /^MemorySwapMax=0$/m, name);
+});
+
 test("HEY-141: the launchd agents are unchanged", () => {
   const { services } = stubServices(tmpDir("service-oom-"), {}, "darwin");
   for (const name of ["herdr", "instance", "ui"] as const) assert.doesNotMatch(unitFor(name, services).text, /OOM|Memory/);

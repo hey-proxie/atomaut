@@ -31,3 +31,9 @@ export const serviceMemory = (services: readonly ServiceSample[]): number => hea
 
 /** The CPU tokens the `services` hold: one for each heavy one. PURE. */
 export const serviceTokens = (services: readonly ServiceSample[]): number => heavyServices(services).length;
+
+/** The `services` that no lease of `leases` is held by: a leased one's memory and token are its lease's (HEY-249). PURE. */
+export function unleasedServices(leases: readonly Readonly<{ service?: string }>[], services: readonly ServiceSample[]): ServiceSample[] {
+  const leased = new Set(leases.map((lease) => lease.service));
+  return services.filter((each) => !leased.has(each.service));
+}

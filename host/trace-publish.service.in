@@ -10,6 +10,10 @@ Description=Regenerate the trace pages when main has moved, or hourly (#3515)
 [Service]
 Type=oneshot
 
+# The trace reads the whole store, up to gigabytes (HEY-249): on a host short of memory it is the kernel's first choice, and it weighs less on the CPU than the board.
+OOMScoreAdjust=500
+CPUWeight=25
+
 # The checkout the repository-relative ExecStart resolves against, as the other units that run a script from this repository do.
 WorkingDirectory=@@checkout@@
 

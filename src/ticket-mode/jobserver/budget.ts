@@ -8,13 +8,16 @@
  * long starts, not from the pool (`host-pressure/admission.ts` lets short work use it).
  *
  * A CALLER THAT HOLDS NOTHING MAY ALWAYS TAKE ONE JOB, as each `make` has one token of its own: a full host slows it, and only memory or pressure holds it.
+ *
+ * A HOST SHORT OF ITS MEMORY FLOOR GIVES NOTHING (HEY-249, `floor.ts`), to the first caller as to any other.
  */
 import type { HostSample, Sample } from "../host-pressure/sample.ts";
 import type { Pressure, PressureState } from "../host-pressure/state.ts";
+import { ordinaryFloor, shortReason } from "./floor.ts";
 import { freeMemory, freeTokens, holderOf, type Ledger } from "./ledger.ts";
 
-/** `state` is null on a host that cannot be read. */
-export type Budget = Readonly<{ jobs: number; memoryBytes: number; state: Pressure | null; reason: string }>;
+/** `state` is null on a host that cannot be read. `short` says the host is under its memory floor. */
+export type Budget = Readonly<{ jobs: number; memoryBytes: number; state: Pressure | null; reason: string; short?: true }>;
 
 /** What a budget is worked out from: the host, its state, the leases and how many runs are live. */
 export type Look = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs: number }>;
@@ -50,6 +53,8 @@ export const reserveOf = ({ cores, totalBytes }: Pick<HostSample, "cores" | "tot
 export function budgetFor(asker: Asker, look: Look): Budget {
   const { sample, state } = look;
   if ("unavailable" in sample) return { jobs: sample.cores, memoryBytes: sample.freeBytes, state: null, reason: LOCAL_ESTIMATE };
+  const short = shortReason(sample);
+  if (short !== null) return { jobs: 0, memoryBytes: 0, state: state?.state ?? null, reason: short, short: true };
   if (state?.state === "pressure") return nothing(state.why);
   return state?.state === "busy" ? share(asker, { ...look, sample }, state.why) : allFree({ ...look, sample });
 }
@@ -104,9 +109,16 @@ export function neverFits(asker: Asker, { jobs, memoryBytes }: Wanted, sample: S
   const reserve = reserveOf(sample);
   const tooMany = tooManyJobs(asker, jobs, { cores: sample.cores, reserve });
   if (tooMany !== null) return tooMany;
-  const most = sample.totalBytes - reserve.memoryBytes;
+  return tooMuchMemory(memoryBytes, sample, reserve);
+}
+
+/** Why `memoryBytes` could never be given on the host of `sample` that keeps the `reserve`, or null. The ordinary floor counts, not the one low swap raises: swap that is full today may not be tomorrow. PURE. */
+function tooMuchMemory(memoryBytes: number, sample: HostSample, reserve: Reserve): string | null {
+  const floor = ordinaryFloor(sample);
+  const most = sample.totalBytes - floor - reserve.memoryBytes;
   if (memoryBytes <= most) return null;
-  return memoryBytes > sample.totalBytes ? `asks for ${gigabytes(memoryBytes)}, and the host has ${gigabytes(sample.totalBytes)}` : `asks for ${gigabytes(memoryBytes)}, and at most ${gigabytes(most)} can be given: the host has ${gigabytes(sample.totalBytes)} and ${gigabytes(reserve.memoryBytes)} are kept for short work`;
+  if (memoryBytes > sample.totalBytes) return `asks for ${gigabytes(memoryBytes)}, and the host has ${gigabytes(sample.totalBytes)}`;
+  return `asks for ${gigabytes(memoryBytes)}, and at most ${gigabytes(most)} can be given: the host has ${gigabytes(sample.totalBytes)}, keeps ${gigabytes(floor)} free and keeps ${gigabytes(reserve.memoryBytes)} for short work`;
 }
 
 /** What a caller can be given of a host: its `cores`, and the `reserve` kept from every lease. */
@@ -139,7 +151,7 @@ export function waitReason(asker: Asker, wanted: Wanted, look: Look): string | n
   const { sample, state } = look;
   if ("unavailable" in sample) return null;
   if (state?.state === "pressure") return `waits while the host is under pressure (${state.why})`;
-  return shortOfTokens(asker, wanted, { ...look, sample }) ?? shortOfMemory(wanted, { ...look, sample });
+  return shortReason(sample) ?? shortOfTokens(asker, wanted, { ...look, sample }) ?? shortOfMemory(wanted, { ...look, sample });
 }
 
 /** Why `asker` must wait for the `jobs` wanted, on `look`, or null. PURE. */

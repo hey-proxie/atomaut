@@ -31,10 +31,10 @@ const USAGE = [
   "usage: atomaut budget [--json]",
   "       atomaut budget acquire --name=<what> [--jobs=<n>] [--memory=<size>] [--wait]",
   "       atomaut budget release <lease>",
-  "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] -- <command>",
+  "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] [--single] -- <command>",
 ].join("\n");
 
-const FLAGS = ["--json", "--wait", "--name=", "--jobs=", "--memory="];
+const FLAGS = ["--json", "--wait", "--single", "--name=", "--jobs=", "--memory="];
 
 const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
@@ -92,9 +92,9 @@ async function acquire(deps: CommandDeps, request: BudgetRequest): Promise<numbe
   return 0;
 }
 
-/** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named. PURE. */
-function askOf({ pid }: CommandDeps, { jobs, memoryBytes }: BudgetRequest, name: string): Ask {
-  return { pid, name, ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
+/** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249). PURE. */
+function askOf({ pid }: CommandDeps, { jobs, memoryBytes, single }: BudgetRequest, name: string): Ask {
+  return { pid, name, ...(single ? { single } : {}), ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
 }
 
 /** The `jobs` and `memoryBytes` granted for what `ask` names, and when fewer jobs than it declared are granted, how many it asked and what each takes, so the command knows the number it may use (HEY-246). PURE. */

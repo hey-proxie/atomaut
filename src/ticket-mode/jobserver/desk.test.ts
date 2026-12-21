@@ -3,7 +3,7 @@
 /** HEY-143: leases are given when they fit, waited for when they do not, and taken back when their holder is done or gone */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
+import { FLOOR, GB, hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { DETACHED_IDLE_MS } from "./desk.ts";
 import { asked, madeUpDesk, UNIT_A } from "./desk.test.support.ts";
 
@@ -46,46 +46,46 @@ test("HEY-246: a learnt peak past what is free cuts the jobs, down to one that t
 
 test("HEY-246: a command with no history that asks for jobs is given as many as a gigabyte each fits, and one that asks for none takes what is free", () => {
   const { desk, world } = madeUpDesk();
-  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   granted(asked(desk, { pid: 2, jobs: 1, memoryBytes: 4 * GB }));
   const cut = granted(asked(desk, { pid: 1, jobs: 8 }));
   assert.deepEqual([cut.jobs, cut.memoryBytes], [4, 4 * GB]);
   const fresh = madeUpDesk();
-  fresh.world.sample = hostSample({ availableBytes: 10 * GB });
+  fresh.world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   const whole = granted(asked(fresh.desk, { pid: 1 }));
   assert.deepEqual([whole.jobs, whole.memoryBytes], [8, 8 * GB]);
 });
 
 test("HEY-246: a run declaring 12 jobs at 2 GB on a host with 10 GB free is admitted with 4 jobs and 8 GB, by the memory it names", () => {
   const { desk, world } = madeUpDesk();
-  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   const lease = granted(asked(desk, { pid: 1, jobs: 12, memoryBytes: 24 * GB, name: "replay" }));
   assert.deepEqual([lease.jobs, lease.memoryBytes], [4, 8 * GB]);
 });
 
 test("HEY-246: the same run is admitted with 4 jobs from a measured peak that says 12 jobs took 24 GB, and a peak with no jobs shares its total out", () => {
   const { desk, world } = madeUpDesk();
-  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   world.peaks = { "cmd:replay": [{ memoryBytes: 20 * GB, cores: 4, at: 0, jobs: 12 }] };
   const measured = granted(asked(desk, { pid: 1, jobs: 12, name: "replay" }));
   assert.equal(measured.jobs, 4);
   assert.ok(measured.memoryBytes <= 8 * GB);
   const old = madeUpDesk();
-  old.world.sample = hostSample({ availableBytes: 10 * GB });
+  old.world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   old.world.peaks = { "cmd:replay": [{ memoryBytes: 20 * GB, cores: 4, at: 0 }] };
   assert.equal(granted(asked(old.desk, { pid: 1, jobs: 12, name: "replay" })).jobs, 4);
 });
 
 test("HEY-246: the larger of the named and the measured memory for a job is taken", () => {
   const { desk, world } = madeUpDesk();
-  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   world.peaks = { "cmd:replay": [{ memoryBytes: 12 * GB, cores: 4, at: 0, jobs: 12 }] };
   assert.equal(granted(asked(desk, { pid: 1, jobs: 12, memoryBytes: 12 * GB, name: "replay" })).jobs, 6);
 });
 
 test("HEY-246: a total named with no jobs stays a total that waits, with its jobs limited by the measured memory for each", () => {
   const { desk, world } = madeUpDesk();
-  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   world.peaks = { "cmd:replay": [{ memoryBytes: 2 * GB, cores: 4, at: 0, jobs: 1 }] };
   const lease = granted(asked(desk, { pid: 1, memoryBytes: 6 * GB, name: "replay" }));
   assert.equal(lease.memoryBytes, 6 * GB);
@@ -96,7 +96,7 @@ test("HEY-246: a total named with no jobs stays a total that waits, with its job
 test("HEY-246: one job that alone could never fit is refused, and one that does not fit now waits when others hold leases", () => {
   const { desk, world } = madeUpDesk();
   assert.match(JSON.stringify(asked(desk, { pid: 1, jobs: 2, memoryBytes: 80 * GB, wait: true }).answers), /asks for 40.0 GB/);
-  world.sample = hostSample({ availableBytes: 10 * GB });
+  world.sample = hostSample({ availableBytes: 10 * GB + FLOOR });
   granted(asked(desk, { pid: 2, jobs: 1, memoryBytes: 8 * GB }));
   const waiting = asked(desk, { pid: 1, jobs: 4, memoryBytes: 8 * GB, wait: true });
   assert.deepEqual(waiting.answers, [{ ok: false, waiting: true, reason: "waits for memory: needs about 2.0 GB, 1.0 GB free" }]);
@@ -206,4 +206,43 @@ test("HEY-246: a learnt peak that no host could give is no reason to refuse a co
   const { desk, world } = madeUpDesk();
   world.peaks = { "cmd:suite": [{ memoryBytes: 30 * GB, cores: 4, at: 0 }] };
   assert.equal(granted(asked(desk, { pid: 1, jobs: 1, wait: true })).jobs, 1);
+});
+
+test("HEY-249: under the floor a lease waits, though nobody holds one, and is granted once memory is back", () => {
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 3 * GB });
+  const waiting = asked(desk, { pid: 1, jobs: 1, wait: true });
+  assert.deepEqual(waiting.answers, [{ ok: false, waiting: true, reason: "waits for memory: the host has 3.0 GB available and keeps 4.0 GB free" }]);
+  world.sample = hostSample({ availableBytes: 20 * GB });
+  desk.sweep();
+  assert.equal(granted(waiting).jobs, 1);
+});
+
+test("HEY-249: the lone job starts with less than it was measured to take, but not in under a gigabyte of room", () => {
+  const { desk, world } = madeUpDesk();
+  world.peaks = { "cmd:suite": [{ memoryBytes: 26 * GB, cores: 1, at: 0 }] };
+  world.sample = hostSample({ availableBytes: 4.5 * GB });
+  assert.match((asked(desk, { pid: 1, jobs: 1 }).answers[0] as { reason: string }).reason, /^waits for memory: needs about 1\.0 GB, 0\.3 GB free$/);
+  world.sample = hostSample({ availableBytes: 8 * GB });
+  assert.equal(granted(asked(desk, { pid: 1, jobs: 1 })).memoryBytes, 2 * GB);
+});
+
+test("HEY-249: one process that asks for a total holds one token and the whole total, or waits", () => {
+  const { desk, world } = madeUpDesk();
+  world.sample = hostSample({ availableBytes: 10 * GB });
+  assert.match((asked(desk, { pid: 3, name: "trace-ingest", memoryBytes: 6 * GB, single: true }).answers[0] as { reason: string }).reason, /^waits for memory: needs about 6\.0 GB, 4\.0 GB free$/);
+  world.sample = hostSample();
+  const lease = granted(asked(desk, { pid: 3, name: "trace-ingest", memoryBytes: 6 * GB, single: true }));
+  assert.deepEqual([lease.jobs, lease.memoryBytes], [1, 6 * GB]);
+});
+
+test("HEY-249: what a service grows by after its lease is the reservation in use, not held a second time, and it holds one token", () => {
+  const { desk, world } = madeUpDesk();
+  const service = "a11ign-trace-ingest.service";
+  world.services = { 3: service };
+  const lease = granted(asked(desk, { pid: 3, name: "trace-ingest", memoryBytes: 6 * GB, single: true }));
+  assert.equal(lease.service, service);
+  const before = desk.budget(null);
+  world.sample = hostSample({ availableBytes: 23 * GB, services: [{ service, bytes: 5 * GB, recentBytes: 5 * GB }] });
+  assert.deepEqual([desk.budget(null).memoryBytes, desk.budget(null).jobs], [before.memoryBytes, before.jobs]);
 });

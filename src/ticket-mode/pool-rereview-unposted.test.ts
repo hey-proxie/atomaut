@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { HostView } from "./host-pressure/admission.ts";
-import { GB, hostSample } from "./host-pressure/samples.test.support.ts";
+import { FLOOR, GB, hostSample } from "./host-pressure/samples.test.support.ts";
 import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
 import { BODY, clock, HEAD, MINUTE, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "./reviewer-port.ts";
@@ -296,7 +296,7 @@ test("HEY-145: a re-review started after the deciding agent's decision is retrie
 
 /** A host with `free` GB available, one lease held, so it is not a host with nothing under way, which always starts one. */
 const hostWith = (free: number): HostView => ({
-  sample: hostSample({ at: clock.ms, availableBytes: free * GB }),
+  sample: hostSample({ at: clock.ms, availableBytes: free * GB + FLOOR }),
   state: { state: "calm", why: "nothing stalls", quiet: 0 },
   ledger: [{ id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 }],
   peaks: {},

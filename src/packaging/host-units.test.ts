@@ -3181,6 +3181,14 @@ test("#3464: a tool command is the same command however its words are separated 
   assert.deepEqual(pre("npm\trun widgets:update"), [`ExecStartPre=-/usr/bin/env -C ${PROJECT_ROOT} npm\trun widgets:update`], "a project's own command is still run as written");
 });
 
+testEach("HEY-249: a trace unit is the kernel's first choice and weighs less than the board", [
+  { name: "trace-ingest.service.in" }, { name: "trace-publish.service.in" }, { name: "trace-weekly.service.in" },
+], ({ name }) => {
+  const unit = renderTemplate(readFileSync(join(SHIPPED_DIR, name), "utf8"), templateValues(plainHost3443(), readUnitsDeclaration()), name.replace(/\.service\.in$/, ""));
+  assert.match(unit, /^OOMScoreAdjust=500$/m);
+  assert.match(unit, /^CPUWeight=25$/m);
+});
+
 // a11ign/a11ign#3627: here and not in trace-weekly-post.test.ts, which must not import this module (that would charge it `History: full`, work-gate.test.ts #2174).
 testEach("#3627: installed as the tool, the weekly report's service runs the script from the tool and is told where the project's declaration is", [
   { name: "runs from the tool", check: (installed: string) => assert.match(installed, /^WorkingDirectory=\/tool$/m) },

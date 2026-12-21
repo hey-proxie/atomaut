@@ -16,8 +16,11 @@ const repos = ["a11ign/a11ign", "a11ign/agent-org"];
 
 const scratch = () => tmpDir("trace-publish-");
 const heads = (a: string, b: string) => (repo: string) => (repo === repos[0] ? a : b);
+/** A lease that is always given. */
+const held = { close: () => {}, killed: () => {} };
+const lease = async () => held;
 const wantedRows = [{ row: 3406, input: "2026-10-04T00:00:00Z" }, { row: 3512, input: "2026-10-05T00:00:00Z" }];
-const run = (out: string, over = {}) => publish({ out, repos, rows: () => wantedRows, readHead: heads("aaa111111", "bbb222222"), render: renderer().render, now: T0, maxAgeMs: HOUR, minGapMs: 0, ...over });
+const run = (out: string, over = {}) => publish({ out, repos, rows: () => wantedRows, readHead: heads("aaa111111", "bbb222222"), render: renderer().render, lease, now: T0, maxAgeMs: HOUR, minGapMs: 0, ...over });
 /** A renderer that writes a recognisable page and counts its calls, so "does nothing" is a count and not an inference. */
 function renderer() {
   const calls: string[] = [];
@@ -28,9 +31,9 @@ function renderer() {
   return { render, calls };
 }
 
-test("a run into an empty directory leaves both pages, an index that links them, and the stamp (#3515)", () => {
+test("a run into an empty directory leaves both pages, an index that links them, and the stamp (#3515)", async () => {
   const out = join(scratch(), "pages");
-  const result = run(out);
+  const result = await run(out);
   assert.equal(result.ran, true);
   assert.deepEqual(readdirSync(out).sort(), ["index.html", MAP_PAGE, "row-3406.html", "row-3512.html", STAMP_FILE].sort(), "the map, one swimlane per row, the index and the stamp, and no staging directory left behind");
   assert.match(readFileSync(join(out, MAP_PAGE), "utf8"), /<title>Across-rows process map<\/title>/);
@@ -40,20 +43,20 @@ test("a run into an empty directory leaves both pages, an index that links them,
   assert.deepEqual(readStamp(out), { at: T0, heads: { "a11ign/a11ign": "aaa111111", "a11ign/agent-org": "bbb222222" }, rows: { 3406: { input: wantedRows[0].input, at: T0 }, 3512: { input: wantedRows[1].input, at: T0 } } });
 });
 
-test("a run with no merge since the last one does nothing: no render, no write (no regeneration loop) (#3515)", () => {
+test("a run with no merge since the last one does nothing: no render, no write (no regeneration loop) (#3515)", async () => {
   const out = join(scratch(), "pages");
-  run(out);
+  await run(out);
   const { render, calls } = renderer();
   const before = readFileSync(join(out, "index.html"), "utf8");
-  const again = run(out, { render, now: T0 + 10 * MINUTE });
+  const again = await run(out, { render, now: T0 + 10 * MINUTE });
   assert.equal(again.ran, false);
   assert.deepEqual(calls, [], "POSITIVE CONTROL: the renderer counts its calls (the first test's run made some), and it was not called");
   assert.equal(readFileSync(join(out, "index.html"), "utf8"), before, "the index is byte-identical: nothing was written");
-  assert.equal(run(out, { render, now: T0 + 10 * MINUTE, readHead: heads("aaa111111", "ccc333333") }).ran, true, "POSITIVE CONTROL: a moved head in the SECOND repository does regenerate, so the case above is the stamp deciding");
+  assert.equal((await run(out, { render, now: T0 + 10 * MINUTE, readHead: heads("aaa111111", "ccc333333") })).ran, true, "POSITIVE CONTROL: a moved head in the SECOND repository does regenerate, so the case above is the stamp deciding");
   assert.deepEqual(calls, ["map"], "the map is drawn again, and the rows are not: nothing they were drawn from moved (#4077)");
 });
 
-test("the pages are regenerated at least hourly even when no merge moved a head, and not a minute before (#3515)", () => {
+test("the pages are regenerated at least hourly even when no merge moved a head, and not a minute before (#3515)", async () => {
   const stamp = { at: T0, heads: { "a11ign/a11ign": "a", "a11ign/agent-org": "b" } };
   const same = { "a11ign/a11ign": "a", "a11ign/agent-org": "b" };
   assert.equal(whyRun({ heads: same, stamp, now: T0 + HOUR - 1, maxAgeMs: HOUR }), null);
@@ -65,60 +68,60 @@ test("the pages are regenerated at least hourly even when no merge moved a head,
   assert.equal(DEFAULT_MAX_AGE_MINUTES, 60, "the default is the hour the row asks for");
 });
 
-test("a failure to write is an error, not an empty directory (#3515)", () => {
+test("a failure to write is an error, not an empty directory (#3515)", async () => {
   const dir = scratch();
   const blocker = join(dir, "not-a-directory");
   writeFileSync(blocker, "a file where the output directory should be");
-  assert.throws(() => run(join(blocker, "pages")), /ENOTDIR|EEXIST/, "the output cannot be created, and that is thrown");
+  await assert.rejects(() => run(join(blocker, "pages")), /ENOTDIR|EEXIST/, "the output cannot be created, and that is thrown");
   assert.equal(existsSync(join(blocker, "pages")), false);
 
   const out = join(dir, "pages");
   const silent = () => { /* returns having written nothing */ };
-  assert.throws(() => run(out, { render: silent }), /3 of 3 pages were not regenerated/, "a renderer that exits cleanly without writing is an error too");
+  await assert.rejects(() => run(out, { render: silent }), /3 of 3 pages were not regenerated/, "a renderer that exits cleanly without writing is an error too");
   assert.equal(existsSync(join(out, STAMP_FILE)), false, "and no stamp is written, so the next run retries");
   assert.match(readFileSync(join(out, "index.html"), "utf8"), /Not regenerated/, "the page says which were not regenerated rather than looking complete");
 });
 
-test("one failed row does not hold back the others, and the run still fails and does not stamp (#3515)", () => {
+test("one failed row does not hold back the others, and the run still fails and does not stamp (#3515)", async () => {
   const out = join(scratch(), "pages");
   const { render } = renderer();
   const flaky = (page: { row: any; kind?: any; out?: any; }) => (page.row === 3512 ? (() => { throw new Error("trace exited 1: gh: HTTP 403"); })() : render(page));
-  assert.throws(() => run(out, { render: flaky }), /1 of 3 pages were not regenerated[\s\S]*row-3512\.html: trace exited 1: gh: HTTP 403/);
+  await assert.rejects(() => run(out, { render: flaky }), /1 of 3 pages were not regenerated[\s\S]*row-3512\.html: trace exited 1: gh: HTTP 403/);
   assert.ok(existsSync(join(out, MAP_PAGE)) && existsSync(join(out, "row-3406.html")), "the pages that rendered are published");
   assert.equal(existsSync(join(out, "row-3512.html")), false);
   assert.equal(readStamp(out), null);
-  assert.equal(run(out, { render }).ran, true, "the next run regenerates, because nothing was stamped");
+  assert.equal((await run(out, { render })).ran, true, "the next run regenerates, because nothing was stamped");
 });
 
-test("a head that cannot be read is an error, never 'nothing moved' (#3515)", () => {
+test("a head that cannot be read is an error, never 'nothing moved' (#3515)", async () => {
   const out = join(scratch(), "pages");
-  run(out);
+  await run(out);
   const unreachable = () => { throw new Error("gh: HTTP 502"); };
-  assert.throws(() => run(out, { readHead: unreachable, now: T0 + MINUTE }), /HTTP 502/);
+  await assert.rejects(() => run(out, { readHead: unreachable, now: T0 + MINUTE }), /HTTP 502/);
 });
 
-test("a row that has fallen out of the recent set is retired, and nothing else in the directory is touched (#3515)", () => {
+test("a row that has fallen out of the recent set is retired, and nothing else in the directory is touched (#3515)", async () => {
   const out = join(scratch(), "pages");
-  run(out);
+  await run(out);
   writeFileSync(join(out, "notes.txt"), "not ours");
-  run(out, { rows: () => [wantedRows[1]], readHead: heads("new", "bbb222222"), now: T0 + MINUTE });
+  await run(out, { rows: () => [wantedRows[1]], readHead: heads("new", "bbb222222"), now: T0 + MINUTE });
   assert.deepEqual(readdirSync(out).sort(), ["index.html", MAP_PAGE, "notes.txt", "row-3512.html", STAMP_FILE].sort());
 });
 
-test("an unreadable stamp regenerates, and an index escapes what it prints (#3515)", () => {
+test("an unreadable stamp regenerates, and an index escapes what it prints (#3515)", async () => {
   const out = join(scratch(), "pages");
   mkdirSync(out);
   writeFileSync(join(out, STAMP_FILE), "{not json");
-  withoutErrorLog(() => assert.equal(readStamp(out), null));
+  await withoutErrorLog(() => assert.equal(readStamp(out), null));
   const page = indexPage({ generatedAt: T0, reason: "<b>x</b>", heads: { "a/b": "abcdefghijkl" }, pages: [{ file: "row-1.html", label: "a & b" }], failed: [] });
   assert.ok(page.includes("&lt;b&gt;x&lt;/b&gt;") && page.includes("a &amp; b") && page.includes("<code>abcdefghi</code>"));
 });
 
-function withoutErrorLog(body: () => void) {
+async function withoutErrorLog(body: () => unknown) {
   const loud = console.error;
   try {
     console.error = () => {};
-    body();
+    await body();
   } finally {
     console.error = loud;
   }
@@ -130,7 +133,7 @@ const reading = (reply: { (): { number: any; closed_at: any; updated_at: string;
   return { asked, read: (path: any, reduce: (arg0: any) => any) => (asked.push(path), reduce(reply(path))) };
 };
 
-test("recentClosedRows reads the issues LIST for rows closed in the window, newest closing first, drops pull requests and a row only commented on; --recent 0 asks nothing (#3515, #3695)", () => {
+test("recentClosedRows reads the issues LIST for rows closed in the window, newest closing first, drops pull requests and a row only commented on; --recent 0 asks nothing (#3515, #3695)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
   const item = (number: number, closed_at: string|any[], extra = {}) => ({ number, closed_at, updated_at: `${closed_at.slice(0, 10)}T09:00:00Z`, ...extra });
   // #6 is the record issue: closed a month ago, commented on all day, so the list `since` (by update) returns it and only `closed_at` keeps it out.
@@ -145,7 +148,7 @@ test("recentClosedRows reads the issues LIST for rows closed in the window, newe
   assert.ok(before > 0, "POSITIVE CONTROL: the earlier calls asked, so the zero case asking nothing is the count and not an unwired seam");
 });
 
-test("recentClosedRows reads newest-UPDATED first and stops once nothing unread can displace the answer; it reads on when something could (#4077)", () => {
+test("recentClosedRows reads newest-UPDATED first and stops once nothing unread can displace the answer; it reads on when something could (#4077)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
   const hours = (n: number) => new Date(Date.parse("2026-10-05T12:00:00Z") - n * 60 * MINUTE).toISOString();
   // A page of 100 issues, updated newest first, one hour apart; row n is closed 10 minutes before it was last updated.
@@ -160,7 +163,7 @@ test("recentClosedRows reads newest-UPDATED first and stops once nothing unread 
   assert.equal(more.asked.length, 2, "NEGATIVE CONTROL: asking for 100 rows, the page's last issue is not older than the 100th closing, so the next page is read");
 });
 
-test("the early stop returns exactly what reading the whole list would, over many shapes of list (#4077)", () => {
+test("the early stop returns exactly what reading the whole list would, over many shapes of list (#4077)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
   let seed = 7;
   const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -195,7 +198,7 @@ function pagesAskedForTheSameAnswer({ issues, served }: { issues: any[]; served:
   return asked.length;
 }
 
-test("recentClosedRows pages the list until a short page, and REFUSES a list it cannot finish rather than cutting it short (#3695)", () => {
+test("recentClosedRows pages the list until a short page, and REFUSES a list it cannot finish rather than cutting it short (#3695)", async () => {
   const since = Date.parse("2026-09-28T12:00:00Z");
   const full = (from: number) => Array.from({ length: 100 }, (_, index) => ({ number: from + index, closed_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" }));
   const twoPages = reading((path: string) => (path.endsWith("page=1") ? full(1000) : [{ number: 2000, closed_at: "2026-10-04T00:00:00Z", updated_at: "2026-10-04T00:00:00Z" }]));
@@ -233,20 +236,20 @@ function github({ heads: held, closed }) {
   };
   return { ask, log, heads: held, closed };
 }
-const go = (out: string, gh: { ask: any; log?: any[]; heads?: any; closed?: any; }, { render }: { render: (({ kind,row,out }: { kind: any; row: any; out: any; }) => void)|(() => never); calls?: any[]; }, at = T0, over = {}) => runPublisher({ out, repos, trackerRepo: repos[0], recent: 6, rows: [], ask: gh.ask, render, now: at, maxAgeMs: HOUR, minGapMs: 0, ...over });
+const go = (out: string, gh: { ask: any; log?: any[]; heads?: any; closed?: any; }, { render }: { render: (({ kind,row,out }: { kind: any; row: any; out: any; }) => void)|(() => never); calls?: any[]; }, at = T0, over = {}) => runPublisher({ out, repos, trackerRepo: repos[0], recent: 6, rows: [], ask: gh.ask, render, lease, now: at, maxAgeMs: HOUR, minGapMs: 0, ...over });
 const page = (out: string, file: string) => readFileSync(join(out, file), "utf8");
 
-test("a second run over unchanged responses sends the stored validators and, on a 304, rewrites no page (#4077)", () => {
+test("a second run over unchanged responses sends the stored validators and, on a 304, rewrites no page (#4077)", async () => {
   const out = join(scratch(), "pages");
   const gh = fixture();
   const first = numbered();
-  go(out, gh, first);
+  await go(out, gh, first);
   assert.ok(gh.log.length > 0 && gh.log.every(({ sent }) => sent === null), "NEGATIVE CONTROL: the first run had nothing stored and sent no validator");
   assert.deepEqual(first.calls, ["map", "row 3512", "row 3406"], "the first run draws everything, newest closing first");
   const before = readdirSync(out).sort().map((name) => [name, page(out, name)]);
   gh.log.length = 0;
   const second = numbered();
-  const result = go(out, gh, second, T0 + 10 * MINUTE);
+  const result = await go(out, gh, second, T0 + 10 * MINUTE);
   assert.equal(result.ran, false);
   assert.equal(gh.log.length, repos.length, "an idle run asks for the heads and nothing else");
   assert.ok(gh.log.every(({ sent, status }) => sent !== null && status === 304), "every request carried the stored validator and was answered 304");
@@ -255,53 +258,51 @@ test("a second run over unchanged responses sends the stored validators and, on 
   assert.deepEqual(readdirSync(out).sort().map((name) => [name, page(out, name)]), before.map(([name, text]) => [name, name === VALIDATORS_FILE ? page(out, name) : text]), "and no page was rewritten, the index included");
 });
 
-test("a changed input rewrites exactly the pages that read it, and a day later everything is drawn again (#4077)", () => {
+test("a changed input rewrites exactly the pages that read it, and a day later everything is drawn again (#4077)", async () => {
   const out = join(scratch(), "pages");
   const gh = fixture();
-  go(out, gh, numbered());
+  await go(out, gh, numbered());
   const rowBefore = { 3406: page(out, "row-3406.html"), 3512: page(out, "row-3512.html") };
   gh.closed[repos[0]][0] = issue(3406, "2026-10-03T00:00:00Z", "2026-10-05T11:00:00Z"); // a comment on #3406 only
   gh.log.length = 0;
   const edited = numbered();
-  go(out, gh, edited, T0 + 20 * MINUTE + HOUR);
+  await go(out, gh, edited, T0 + 20 * MINUTE + HOUR);
   assert.deepEqual(edited.calls, ["map", "row 3406"], "the map (the hour is up) and the one row whose issue moved");
   assert.equal(page(out, "row-3512.html"), rowBefore[3512], "POSITIVE CONTROL for the cache: the untouched row's page is byte-identical, so a 'held' page is not a render that happened to write the same bytes");
   assert.notEqual(page(out, "row-3406.html"), rowBefore[3406], "and the moved row's page is new");
   assert.equal(gh.log.filter(({ status }) => status === 200).length, 1, "the list (one page, asked without a validator) is the only 200: both heads were 304");
   const later = numbered();
-  go(out, gh, later, T0 + 20 * MINUTE + HOUR + ROW_PAGE_MAX_AGE_MS);
+  await go(out, gh, later, T0 + 20 * MINUTE + HOUR + ROW_PAGE_MAX_AGE_MS);
   assert.deepEqual(later.calls, ["map", "row 3512", "row 3406"], "a day on, a page is drawn again whatever its input says: what a validator cannot see is bounded");
 });
 
-test("a moved head redraws the map and no row whose own input did not move; a new row is drawn; one that left is retired (#4077)", () => {
+test("a moved head redraws the map and no row whose own input did not move; a new row is drawn; one that left is retired (#4077)", async () => {
   const out = join(scratch(), "pages");
   const gh = fixture();
-  go(out, gh, numbered());
+  await go(out, gh, numbered());
   gh.heads[repos[1]] = "ccc333333";
   gh.closed[repos[0]].push(issue(3600, "2026-10-05T10:00:00Z"));
   const second = numbered();
-  const result = go(out, gh, second, T0 + 5 * MINUTE);
+  const result = await go(out, gh, second, T0 + 5 * MINUTE);
   assert.deepEqual(second.calls, ["map", "row 3600"], "the map, and the row that was not on the page before");
   assert.deepEqual(result.held.sort(), ["row-3406.html", "row-3512.html"]);
   assert.deepEqual(readdirSync(out).filter((name) => name.startsWith("row-")).sort(), ["row-3406.html", "row-3512.html", "row-3600.html"]);
 });
 
-test("a missing or corrupt validator store falls back to an unconditional request and never to a skipped page (#4077)", () => {
-  withoutErrorLog(() => {
-    for (const [name, stored] of [["missing", null], ["not JSON", "{not json"], ["wrong shape", JSON.stringify({ "repos/a11ign/a11ign/branches/main": { etag: 5 }, "repos/a11ign/agent-org/branches/main": { etag: "W/\"x\"" } })]]) assertEveryPageDrawn(name as string, stored);
-  });
+test("a missing or corrupt validator store falls back to an unconditional request and never to a skipped page (#4077)", async () => {
+  for (const [name, stored] of [["missing", null], ["not JSON", "{not json"], ["wrong shape", JSON.stringify({ "repos/a11ign/a11ign/branches/main": { etag: 5 }, "repos/a11ign/agent-org/branches/main": { etag: "W/\"x\"" } })]]) await withoutErrorLog(() => assertEveryPageDrawn(name as string, stored));
   assert.throws(() => conditionalReader({ held: new Map(), ask: () => ({ status: 304, etag: null, body: null }), now: T0 }).read("repos/x/branches/main", () => 1), /HTTP 304 to a request that carried no validator/, "a 304 to a request that asked for nothing is refused, not answered with a value it does not have");
 });
 
 /** A publication over a validator store holding `stored` (none when `null`), named `name` in what it asserts. */
-function assertEveryPageDrawn(name: string, stored: string | null) {
+async function assertEveryPageDrawn(name: string, stored: string | null) {
   const out = join(scratch(), "pages");
   mkdirSync(out, { recursive: true });
   if (stored !== null) writeFileSync(join(out, VALIDATORS_FILE), stored);
   assert.deepEqual(readValidators(out), new Map(), `${name}: no validator survives`);
   const gh = fixture();
   const drawn = numbered();
-  const result = go(out, gh, drawn);
+  const result = await go(out, gh, drawn);
   assert.ok(gh.log.length > 0 && gh.log.every(({ sent }) => sent === null), `${name}: every request was unconditional`);
   assert.equal(result.ran, true);
   assert.deepEqual(drawn.calls, ["map", "row 3512", "row 3406"], `${name}: every page was drawn, none skipped`);
@@ -318,36 +319,36 @@ function numbered() {
   return { render, calls };
 }
 
-test("a stamp from before rows were remembered draws every row, and a page deleted from the directory is drawn again (#4077)", () => {
+test("a stamp from before rows were remembered draws every row, and a page deleted from the directory is drawn again (#4077)", async () => {
   const out = join(scratch(), "pages");
   const gh = fixture();
-  go(out, gh, numbered());
+  await go(out, gh, numbered());
   const stamp = JSON.parse(readFileSync(join(out, STAMP_FILE), "utf8"));
   writeFileSync(join(out, STAMP_FILE), JSON.stringify({ at: stamp.at, heads: stamp.heads }));
   assert.deepEqual(readStamp(out).rows, {});
   const old = numbered();
-  go(out, gh, old, T0 + HOUR);
+  await go(out, gh, old, T0 + HOUR);
   assert.deepEqual(old.calls, ["map", "row 3512", "row 3406"], "no remembered row, so no row is held");
   rmSyncOf(join(out, "row-3406.html"));
   const gone = numbered();
-  go(out, gh, gone, T0 + 2 * HOUR);
+  await go(out, gh, gone, T0 + 2 * HOUR);
   assert.deepEqual(gone.calls, ["map", "row 3406"], "POSITIVE CONTROL: with the stamp intact the only row drawn is the one whose file is gone");
 });
 
-test("a row named by --row that is not in the recent set is always drawn; one that is, is held (#4077)", () => {
+test("a row named by --row that is not in the recent set is always drawn; one that is, is held (#4077)", async () => {
   const out = join(scratch(), "pages");
   const gh = fixture();
-  go(out, gh, numbered(), T0, { rows: [4001, 3406] });
+  await go(out, gh, numbered(), T0, { rows: [4001, 3406] });
   const again = numbered();
-  go(out, gh, again, T0 + HOUR, { rows: [4001, 3406] });
+  await go(out, gh, again, T0 + HOUR, { rows: [4001, 3406] });
   assert.deepEqual(again.calls, ["map", "row 4001"], "4001 has no input and is drawn each time; 3406 is in the list, so its input holds");
 });
 
-test("the validators are written back when the publication fails, and an entry unused for two days is left out (#4077)", () => {
+test("the validators are written back when the publication fails, and an entry unused for two days is left out (#4077)", async () => {
   const out = join(scratch(), "pages");
   const gh = fixture();
   const broken = () => { throw new Error("trace exited 1"); };
-  assert.throws(() => go(out, gh, { render: broken }), /3 of 3 pages were not regenerated/);
+  await assert.rejects(() => go(out, gh, { render: broken }), /3 of 3 pages were not regenerated/);
   const kept = readValidators(out);
   assert.ok(kept.size > 0, "what GitHub said is kept though no page was");
   assert.equal(existsSync(join(out, `${VALIDATORS_FILE}.tmp`)), false, "and no temporary file is left behind");
@@ -355,7 +356,7 @@ test("the validators are written back when the publication fails, and an entry u
   assert.deepEqual([...readValidators(out).keys()].sort(), [...kept.keys()].sort(), "the stale entry was dropped, the fresh ones kept");
 });
 
-test("pageStillHolds: the same input, a young page and a file on disk, and nothing less (#4077)", () => {
+test("pageStillHolds: the same input, a young page and a file on disk, and nothing less (#4077)", async () => {
   const out = join(scratch(), "pages");
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "row-7.html"), "<title>7</title>");
@@ -371,7 +372,7 @@ test("pageStillHolds: the same input, a young page and a file on disk, and nothi
   assert.equal(holds({}), false, "an empty file is not a page");
 });
 
-test("parseReply reads the status line and not the exit code: a 200 with its ETag, a 304, and a failure (#4077)", () => {
+test("parseReply reads the status line and not the exit code: a 200 with its ETag, a 304, and a failure (#4077)", async () => {
   const ok = parseReply({ stdout: 'HTTP/2.0 200 OK\r\nEtag: W/"abc"\r\nX-Ratelimit-Resource: core\r\n\r\n{"commit":{"sha":"d34db33f"}}', stderr: "", path: "repos/x/branches/main", sent: null });
   assert.deepEqual(ok, { status: 200, etag: 'W/"abc"', body: { commit: { sha: "d34db33f" } } });
   assert.deepEqual(parseReply({ stdout: 'HTTP/2.0 304 Not Modified\r\nX-Ratelimit-Resource: core\r\n\r\n', stderr: "gh: HTTP 304", path: "p", sent: 'W/"abc"' }), { status: 304, etag: 'W/"abc"', body: null });
@@ -379,11 +380,35 @@ test("parseReply reads the status line and not the exit code: a 200 with its ETa
   assert.throws(() => parseReply({ stdout: "", stderr: "dial tcp: lookup api.github.com", path: "p", sent: null }), /dial tcp/, "no reply at all is a failure, never a 304");
 });
 
-test("parseArgs: defaults, repeated --row, and an unknown flag refused (#3515)", () => {
+test("parseArgs: defaults, repeated --row, and an unknown flag refused (#3515)", async () => {
   const given = parseArgs(["--out", "/srv/x", "--row", "3406", "--row", "3512", "--recent", "2", "--max-age-minutes", "30"]);
   assert.deepEqual({ out: given.out, rows: given.rows, recent: given.recent, maxAgeMs: given.maxAgeMs }, { out: "/srv/x", rows: [3406, 3512], recent: 2, maxAgeMs: 30 * MINUTE });
   assert.equal(parseArgs([]).maxAgeMs, HOUR);
   assert.equal(parseArgs([]).out, stateEntryPath("trace-pages"));
   assert.throws(() => parseArgs(["--recnet", "3"]), /unknown flag --recnet/);
   assert.throws(() => parseArgs(["--recent", "-1"]), /whole number/);
+});
+
+test("HEY-249: a publication that is put off renders nothing, writes no stamp and says why; the next tick publishes", async () => {
+  const out = join(scratch(), "pages");
+  const { render, calls } = renderer();
+  const result = await run(out, { render, lease: async () => ({ putOff: "waits for memory: needs about 6.0 GB, 2.0 GB free" }) });
+  assert.deepEqual([result.ran, result.putOff, calls], [false, "waits for memory: needs about 6.0 GB, 2.0 GB free", []]);
+  assert.equal(existsSync(out), false, "nothing is written, the stamp included, so it still knows it owes a publication");
+  assert.equal((await run(out, { render })).ran, true);
+});
+
+test("HEY-249: an idle tick takes no lease, and a publication takes one for its whole batch and gives it back, failed or not", async () => {
+  const out = join(scratch(), "pages");
+  const events: string[] = [];
+  const counting = async () => { events.push("lease"); return { ...held, close: () => void events.push("close") }; };
+  const { render } = renderer();
+  const drawing = (page: Parameters<typeof render>[0]) => { events.push("render"); render(page); };
+  await run(out, { render: drawing, lease: counting });
+  assert.deepEqual(events, ["lease", "render", "render", "render", "close"]);
+  events.length = 0;
+  await run(out, { lease: counting, now: T0 + MINUTE });
+  assert.deepEqual(events, [], "the idle tick");
+  await assert.rejects(() => run(out, { lease: counting, now: T0 + HOUR, render: () => {}, rows: () => [{ row: 1, input: null }] }), /pages were not regenerated/);
+  assert.deepEqual(events, ["lease", "close"]);
 });

@@ -9,7 +9,7 @@ import type { SampleSeams } from "../host-pressure/sample.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
 import { closedAfter, socketStateDir, UNIT_A } from "./desk.test.support.ts";
-import { Jobserver, processLives, unitOfProcess } from "./service.ts";
+import { Jobserver, processLives, serviceOfProcess, unitOfProcess } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
 
 const ENTRY = { phase: "running", ticket: { key: "HEY-1", description: "", projectSummary: "github.com/me/atomaut", labels: [{ name: "Feature" }] } } as unknown as Entry;
@@ -134,6 +134,15 @@ test("HEY-143: a process is in the run its cgroup's scope is named after", () =>
   assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-cmd-9.scope`)), "agent-org-run-HEY_1");
   assert.equal(unitOfProcess(5, cgroup("/user.slice/session-3.scope")), null);
   assert.equal(unitOfProcess(5, () => { throw new Error("gone"); }), null);
+});
+
+test("HEY-249: a process is in the service its cgroup is named after, and never one of the board's own", () => {
+  const cgroup = (path: string) => () => `0::${path}\n`;
+  const manager = "/user.slice/user-1000.slice/user@1000.service";
+  assert.equal(serviceOfProcess(5, cgroup(`${manager}/app.slice/a11ign-trace-ingest.service`)), "a11ign-trace-ingest.service");
+  for (const own of ["herdr", "instance", "ui"]) assert.equal(serviceOfProcess(5, cgroup(`${manager}/app.slice/atomaut-${own}.service`)), null, own);
+  assert.equal(serviceOfProcess(5, cgroup(`${manager}/app.slice/session-3.scope`)), null);
+  assert.equal(serviceOfProcess(5, () => { throw new Error("gone"); }), null);
 });
 
 test("HEY-143: a process that lives is told from one that cannot be", () => {

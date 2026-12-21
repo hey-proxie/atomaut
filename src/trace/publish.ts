@@ -32,6 +32,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stateEntryPath } from "../host-config.ts";
 import { rows as codeHostRows } from "../plugins/rows.ts";
+import { type Held, leaseTrace, type PutOff } from "./memory-share.ts";
 import { esc } from "./swimlane.ts";
 
 const MS_PER_MINUTE = 60 * 1000;
@@ -66,6 +67,12 @@ type DrawnRow = { input: string; at: number };
 type Stamp = { at: number; heads: Record<string, string>; rows: Record<string, DrawnRow> };
 /** One page to render: the map, or the swimlane of `row`. */
 type Page = { kind: "map" | "row"; row?: number; out: string };
+/** Renders one page, under the lease the batch holds. */
+type Render = (page: Page, share?: Held) => void;
+/** Takes the batch's lease, or says why it is put off. */
+type Lease = () => Promise<Held | PutOff>;
+/** What a run did: whether it published, why, which pages, and why it was put off when it was. */
+type Published = { ran: boolean; reason: string | null; pages: string[]; held: string[]; putOff?: string; };
 
 /** A stamp's rows, or none: a stamp from before row pages were remembered has no `rows`, and none means every row is drawn again. */
 const stampedRows = (rows: any): Record<string, DrawnRow> => Object.fromEntries(Object.entries<any>(rows ?? {}).filter(([, row]) => typeof row?.input === "string" && Number.isFinite(row.at)));
@@ -95,10 +102,11 @@ const closedSince = (issues: any[], since: number) => issues.filter((issue) => !
 const newestFirst = (issues: any[]) => [...issues].sort((one, other) => Date.parse(other.closed_at) - Date.parse(one.closed_at));
 
 /** Run `trace` for one page, as a child process: it is a command with its own ingest state, and a crash in it must not take the others down. */
-export const traceRenderer = ({ calls, now }: { calls: number; now: number; }) => ({ kind, row, out }: Page) => {
+export const traceRenderer = ({ calls, now }: { calls: number; now: number; }) => ({ kind, row, out }: Page, share?: Held) => {
   const since = new Date(now - MAP_WINDOW_DAYS * MS_PER_DAY).toISOString();
   const args = kind === "map" ? ["--", "--map", "--out", out, "--since", since, "--calls", String(calls)] : ["--", String(row), "--html", "--out", out, "--since", since];
   const ran = spawnSync(process.execPath, [TRACE, ...args], { encoding: "utf8", timeout: RENDER_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER });
+  if (ran.signal === "SIGKILL") share?.killed(kind);
   if (ran.status !== 0) throw new Error(`trace ${args.slice(1, 2).join("")} exited ${ran.status ?? ran.signal}: ${(ran.stderr || ran.error?.message || "").trim().split("\n").pop()}`);
 };
 
@@ -108,18 +116,25 @@ async function main() {
   const declaration = homeProjectDeclaration();
   const repos = [...new Set(declaration.code.map((entry: { repo: string; }) => entry.repo))];
   const now = Date.now();
-  const result = runPublisher({ out, repos, trackerRepo: declaration.tracker[0].repo, recent, rows, ask: ghAsk, render: traceRenderer({ calls, now }), now, maxAgeMs });
+  const lease = () => leaseTrace("trace-publish");
+  const result = await runPublisher({ out, repos, trackerRepo: declaration.tracker[0].repo, recent, rows, ask: ghAsk, render: traceRenderer({ calls, now }), lease, now, maxAgeMs });
+  console.log(saidOf(result, { out, maxAgeMs }));
+}
+
+/** The one line a run prints of its `result`: what it published into `out`, or why not, where `maxAgeMs` is the age a publication may reach. */
+function saidOf(result: Published & { reads: { asked: number; notModified: number; }; }, { out, maxAgeMs }: { out: string; maxAgeMs: number; }): string {
   const asked = `GitHub reads: ${result.reads.asked}, answered 304: ${result.reads.notModified}`;
-  console.log(result.ran
+  if (result.putOff !== undefined) return `put off: ${result.putOff}; ${asked}`;
+  return result.ran
     ? `published ${result.pages.join(", ")} into ${out}: ${result.reason}; kept as they were: ${result.held.join(", ") || "none"}; ${asked}`
-    : `nothing to do: no head moved and the last publication is under ${Math.round(maxAgeMs / MS_PER_MINUTE)} minutes old; ${asked}`);
+    : `nothing to do: no head moved and the last publication is under ${Math.round(maxAgeMs / MS_PER_MINUTE)} minutes old; ${asked}`;
 }
 
 /**
  * Everything a run does, with GitHub behind `ask` and the renderer behind `render`: read the validators, publish, and write the validators back WHETHER OR NOT the publication succeeded (what GitHub said is true either way,
- * and a failed render should not also cost the next run its 304s). `reads` is what the journal prints, so the share of 304s is on the unit's log and not only in the ledger.
+ * and a failed render should not also cost the next run its 304s). `lease` is taken only once a run is decided. `reads` is what the journal prints, so the share of 304s is on the unit's log and not only in the ledger.
  */
-export function runPublisher({ out, repos, trackerRepo, recent, rows, ask, render, now, maxAgeMs, minGapMs = MIN_GAP_MS }: { out: string; repos: string[]; trackerRepo: string; recent: number; rows: number[]; ask: Ask; render: Parameters<typeof publish>[0]["render"]; now: number; maxAgeMs: number; minGapMs?: number; }) {
+export async function runPublisher({ out, repos, trackerRepo, recent, rows, ask, render, lease, now, maxAgeMs, minGapMs = MIN_GAP_MS }: { out: string; repos: string[]; trackerRepo: string; recent: number; rows: number[]; ask: Ask; render: Render; lease: Lease; now: number; maxAgeMs: number; minGapMs?: number; }) {
   const held = readValidators(out);
   const { read, readFresh, reads } = conditionalReader({ held, ask, now });
   const since = now - MAP_WINDOW_DAYS * MS_PER_DAY;
@@ -129,21 +144,32 @@ export function runPublisher({ out, repos, trackerRepo, recent, rows, ask, rende
     return [...listed, ...rows.filter((row) => !listed.some((one) => one.row === row)).map((row) => ({ row, input: null }))];
   };
   try {
-    return { ...publish({ out, repos, rows: drawn, readHead: headReader(read), render, now, maxAgeMs, minGapMs }), reads };
+    return { ...await publish({ out, repos, rows: drawn, readHead: headReader(read), render, lease, now, maxAgeMs, minGapMs }), reads };
   } finally {
     saveValidators({ out, held, now });
   }
 }
 
 /**
- * One run: decide, render, move into place, stamp. Returns `{ ran: false }` when nothing moved and the stamp is fresh; THROWS when a head cannot be read, a write fails, or any page failed.
+ * One run: decide, take the `lease`, render, move into place, stamp. The lease is of the host's memory (HEY-249), one for the whole batch, so an idle tick takes none and a batch is never half published. Returns `{ ran: false }` when nothing moved and the stamp is fresh, or when the lease is put off; THROWS when a head cannot be read, a write fails, or any page failed.
  */
-export function publish({ out, repos, rows: wantedRows, readHead, render, now, maxAgeMs, minGapMs = MIN_GAP_MS }: { out: string; repos: string[]; rows: () => WantedRow[]; readHead: (repo: string) => string; render: (page: Page) => void; now: number; maxAgeMs: number; minGapMs?: number; }): { ran: boolean; reason: string | null; pages: string[]; held: string[]; } {
+export async function publish({ out, repos, rows: wantedRows, readHead, render, lease, now, maxAgeMs, minGapMs = MIN_GAP_MS }: { out: string; repos: string[]; rows: () => WantedRow[]; readHead: (repo: string) => string; render: Render; lease: Lease; now: number; maxAgeMs: number; minGapMs?: number; }): Promise<Published> {
   const heads = Object.fromEntries(repos.map((repo) => [repo, readHead(repo)]));
   const stamp = readStamp(out);
   const reason = whyRun({ heads, stamp, now, maxAgeMs, minGapMs });
   if (reason === null) return { ran: false, reason, pages: [], held: [] };
-  return regenerate({ out, rows: wantedRows, render, now, heads, stamp, reason });
+  const share = await lease();
+  if ("putOff" in share) return { ran: false, reason, pages: [], held: [], putOff: share.putOff };
+  return regenerateUnder(share, { out, rows: wantedRows, render: (page) => render(page, share), now, heads, stamp, reason });
+}
+
+/** The regeneration `run` under the lease `share`, which is given back however it ends. */
+function regenerateUnder(share: Held, run: Regeneration): Published {
+  try {
+    return regenerate(run);
+  } finally {
+    share.close();
+  }
 }
 
 type Regeneration = { out: string; rows: () => WantedRow[]; render: (page: Page) => void; now: number; heads: Record<string, string>; stamp: Stamp | null; reason: string; };

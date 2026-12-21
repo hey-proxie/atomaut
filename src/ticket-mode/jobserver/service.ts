@@ -7,6 +7,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { BudgetView } from "../budget-route.ts";
 import type { HostView } from "../host-pressure/admission.ts";
@@ -27,6 +28,7 @@ export type JobserverOptions = Readonly<{
   log: (line: string) => void;
   seams?: SampleSeams;
   unitOf?: (pid: number) => string | null;
+  serviceOf?: (pid: number) => string | null;
   isAlive?: (pid: number) => boolean;
   /** Told of each look, after it is judged. */
   onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
@@ -78,7 +80,7 @@ export class Jobserver {
 
   /** What `GET /api/budget` answers. */
   view(): BudgetView {
-    const leases = this.#desk.leases().map(({ id, unit, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at }));
+    const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service === undefined ? {} : { service }) }));
     return { budget: this.#desk.budget(null), runs: this.#runs(), leases };
   }
 
@@ -124,6 +126,7 @@ export class Jobserver {
       look: () => ({ sample: this.#sample, state: this.#pressure, runs: this.#runs() }),
       peaks: () => this.#peaks,
       unitOf: this.#options.unitOf ?? ((pid) => unitOfProcess(pid)),
+      serviceOf: this.#options.serviceOf ?? ((pid) => serviceOfProcess(pid)),
       isAlive: this.#options.isAlive ?? processLives,
       now: this.#seams.now,
       newId: () => randomBytes(4).toString("hex"),
@@ -148,11 +151,28 @@ export class Jobserver {
 /** The first line of what `err` says. PURE. */
 const firstLine = (err: unknown): string => messageOf(err).split("\n")[0]!;
 
+type ReadFile = (path: string) => string;
+
+const readText: ReadFile = (path) => readFileSync(path, "utf8");
+
 /** The run's unit of the scope the process `pid` is in, as `read` reads `/proc`, or null for a process in no run's scope. */
-export function unitOfProcess(pid: number, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string | null {
+export function unitOfProcess(pid: number, read: ReadFile = readText): string | null {
+  return RUN_SCOPE.exec(cgroupNameOf(pid, read))?.[1] ?? null;
+}
+
+/** The name of the cgroup the process `pid` is in, as `read` reads `/proc`, or "" when it cannot be read. */
+function cgroupNameOf(pid: number, read: ReadFile): string {
   const cgroup = attempt(() => /^0::(.*)$/m.exec(read(`/proc/${pid}/cgroup`))?.[1] ?? "");
-  if (!cgroup.ok) return null;
-  return RUN_SCOPE.exec(cgroup.value.slice(cgroup.value.lastIndexOf("/") + 1))?.[1] ?? null;
+  return cgroup.ok ? cgroup.value.slice(cgroup.value.lastIndexOf("/") + 1) : "";
+}
+
+/** The board's own services, which no lease is matched to: each holds far more than what a lease from it reserves, and herdr's holds people's shells. */
+const BOARD_SERVICES: readonly string[] = [HERDR_UNIT.systemd, "atomaut-instance.service", "atomaut-ui.service"];
+
+/** The service the process `pid` is in, as `read` reads `/proc`, or null for one in none and for the board's own (HEY-249). */
+export function serviceOfProcess(pid: number, read: ReadFile = readText): string | null {
+  const name = cgroupNameOf(pid, read);
+  return name.endsWith(".service") && !BOARD_SERVICES.includes(name) ? name : null;
 }
 
 /** Whether the process `pid` lives. */

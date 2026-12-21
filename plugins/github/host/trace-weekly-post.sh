@@ -71,13 +71,19 @@ unread_in_report() {
 # The Monday (UTC) `SINCE_DAYS_BACK` before this week's: `%u` is 1 on a Monday, so a Monday steps back exactly that many days.
 window_start() { date -u -d "-$(($(date -u +%u) - 1 + SINCE_DAYS_BACK)) days" +%F; }
 
+# 6 GB, and at most half the host's memory, so a small host is not refused every week. A host with no /proc/meminfo (macOS) is not read by the board either.
+pass_memory() {
+  awk '/^MemTotal:/ { half = int($2 / 2048); print (half < 6144 ? half : 6144) "M"; found = 1 } END { if (!found) print "6144M" }' /proc/meminfo 2>/dev/null || echo 6144M
+}
+
 run_pass() {
   local budget="$1" since
   since="$(window_start)"
   echo "trace-weekly-post: pass $((passes + 1)): --since ${since} --calls ${budget} at $(date -u +%FT%TZ)"
-  if ! atomaut trace -- --aggregate --since "${since}" --calls "${budget}" > "${REPORT}" 2> "${WORK}/trace.err"; then
-    cat "${WORK}/trace.err" >&2
-    fail "atomaut trace -- --aggregate exited non-zero"
+  # THE PASS HOLDS A LEASE OF THE HOST'S MEMORY (HEY-249): it reads the whole trace store, and it WAITS for it, since it runs once a week. `--single` holds one CPU
+  # token and never cuts the memory. What the wait says goes to the journal, so a unit that times out waiting says why.
+  if ! atomaut budget run --name=trace-weekly --single --memory="$(pass_memory)" -- atomaut trace -- --aggregate --since "${since}" --calls "${budget}" > "${REPORT}"; then
+    fail "atomaut trace -- --aggregate, under atomaut budget run, exited non-zero"
   fi
 }
 
