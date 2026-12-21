@@ -6,9 +6,6 @@
 // `publishConnectors` in `hook.ts`), what model and effort the run runs on, and how its outcome file reads (`publishResult`, `pool-outcome.ts`). The run itself stays the board's. A host
 // with no publisher publishes nothing: the board refuses to queue a publish run. 1.1 added `agent()`, which the plugin owns because the model and effort are its settings (A11-161).
 
-/** The publisher contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). */
-export const PUBLISHER_CONTRACT_VERSION = "1.1";
-
 /** The file a publish run writes in its folder, holding `{ "links": [...] }`: the protocol both the brief and the outcome reading name. */
 export const PUBLISHED_FILE = "published.json";
 

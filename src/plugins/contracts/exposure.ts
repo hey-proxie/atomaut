@@ -13,9 +13,6 @@
 // an `unserve` that names no `local` may now be refused. Core is the only caller and names it everywhere. A test whose plugin reached the real `tailscale` removed the agents host's live
 // serves because they proxied to the default ports; a second instance, or a test, with another local port now leaves them alone.
 
-/** The exposure contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). */
-export const EXPOSURE_CONTRACT_VERSION = "1.2";
-
 /** The machine's name for the board and the port the board is served on under it. */
 export type Address = Readonly<{ name: string; port: number }>;
 

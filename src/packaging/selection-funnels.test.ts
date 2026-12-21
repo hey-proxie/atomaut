@@ -9,6 +9,10 @@
  * - the outcome file and ticket references (1,113 tests) reached the queue's entry module for one four-line function, `declaredRemains`, which now lives in `declared-remains.ts`.
  * - the command table (`src/commands.ts`, about 990 tests) held two plugins' programs as relative path literals, which the graph reads as imports (HEY-237): it names them with `pluginProgram` now
  *   and reaches no file.
+ * - the plugins' deps (`code-host-slot.ts`, `fakes/deps.ts`) loaded the messaging files and the publish protocol to hand helpers that no code host and no test uses (HEY-237): row mode's code host and the fake
+ *   hand helpers that refuse by name, and `realPluginDeps` hands the real ones.
+ * - the registry (`built-in.ts`) loaded all six contracts for their versions and the whole fake tracker for its writer's tools: they are in `contracts/versions.ts` and `fakes/tracker-writing.ts`.
+ * - the reviewer gate's removal log loaded the `worktree:whose` command, and with it the scope check, to read a stamp: that is `worktree-owner-file.ts`.
  *
  * The graph is the one `check:changed` selects by, so an edge here is an edge there: an import, a re-export, a literal `import()`, or a relative path in a string. Each failure names the chain
  * of imports that brought a funnel back. THIS IS A TREE READER (`git ls-files`), so `check:changed` runs it on every source change.
@@ -39,7 +43,9 @@ const QUEUE_FILES = ["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree-removal.ts"],
   ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/outcome.ts"], ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
-  ["src/commands.ts", "src/command-program.ts"]] as const;
+  ["src/commands.ts", "src/command-program.ts"], ["src/plugins/contracts/versions.ts", "src/plugins/built-in.ts"], ["src/plugins/fakes/tracker-writing.ts", "src/plugins/built-in.ts"],
+  ["src/plugins/fakes/tracker-writing.ts", "src/plugins/fakes/tracker.ts"], ["src/worktree-owner-file.ts", "src/worktree-removal-log.ts"], ["src/worktree-owner-file.ts", "src/worktree-owner.ts"],
+  ["src/messaging/plugin-helpers.ts", "src/plugins/active.ts"], ["src/plugins/publishing-helpers.ts", "src/plugins/active.ts"]] as const;
 
 type Forward = ReadonlyMap<string, string[]>;
 
@@ -88,4 +94,21 @@ test("the outcome file and ticket references reach neither the queue's entry mod
 
 test("the command table reaches no file: its plugin programs are named by `pluginProgram`, not by a path literal", () => {
   assert.deepEqual(forward.get("src/commands.ts"), [], "the command table's imports (a relative path literal in it reads as one)");
+});
+
+test("the code host slot and the plugin fake reach neither the publish protocol, the outcome file nor the messaging files", () => {
+  const isHelperSource = (path: string): boolean => path === "src/ticket-mode/publish-protocol.ts" || path === "src/ticket-mode/outcome.ts" || path.startsWith("src/messaging/");
+  const chains = chainsFrom(forward, ["src/plugins/code-host-slot.ts", "src/plugins/fakes/deps.ts"], isHelperSource);
+  assert.deepEqual(chains, [], `these chains bring the helpers' modules into every plugin's test:\n${chains.join("\n")}`);
+});
+
+test("the registry reaches no contract file but the versions, and not the fake tracker", () => {
+  const isContractOrFake = (path: string): boolean => (path.startsWith("src/plugins/contracts/") && path !== "src/plugins/contracts/versions.ts") || path === "src/plugins/fakes/tracker.ts";
+  const chains = chainsFrom(forward, ["src/plugins/built-in.ts"], isContractOrFake);
+  assert.deepEqual(chains, [], `these chains bring the contracts or the fake tracker into every registry test:\n${chains.join("\n")}`);
+});
+
+test("the removal log reaches neither the `worktree:whose` command nor the scope check", () => {
+  const chains = chainsFrom(forward, ["src/worktree-removal-log.ts"], (path) => path === "src/worktree-owner.ts" || path === "src/worktree-scopes.ts");
+  assert.deepEqual(chains, [], `these chains bring the worktree commands into the reviewer gate:\n${chains.join("\n")}`);
 });

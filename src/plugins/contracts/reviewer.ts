@@ -43,9 +43,6 @@
 // A TYPE FILE: it imports nothing at run time. The atomic reviewer (`plugins/atomic-reviewer`, A11-161) implements it; `ticket-mode/reviewer-port.ts` re-exports these types,
 // so no caller changed when the contract moved. A machine with no enabled reviewer plugin starts none: "none" is the absence of one.
 
-/** The reviewer contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 2.1 (A11-496) adds the optional `text` and `trust` of a `stuck` {@link ReviewerDialog}. 2.2 (A11-549) adds the optional `approvalOnlyRed` of a {@link ReviewBrief}. 2.3 (HEY-82) adds the optional `rereview.askedDecision` of a {@link ReviewBrief}. */
-export const REVIEWER_CONTRACT_VERSION = "2.3";
-
 /** A pull request at one head: its url, and the commit the reviewer reads and the verdict is on. */
 export type ReviewerRef = Readonly<{ pr: string; head: string }>;
 
@@ -145,7 +142,6 @@ export type CloseAnswer = Readonly<{ state: "closed" | "gone" | "busy" }> | Read
  * seen), or a refusal naming the step that did not happen. A refusal leaves whatever is not yet removed in place for the next sweep.
  */
 export type RetireAnswer = Readonly<{ retired: true; report: string | null }> | Readonly<{ refusal: string }>;
-
 
 /**
  * A reviewer plugin: the port the pool holds, and the two calls before it. `load` prepares whatever the reviewer needs on this host and keeps a refusal rather

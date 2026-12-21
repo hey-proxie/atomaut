@@ -8,6 +8,7 @@ import { attempt } from "../lib/attempt.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
 import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusal, realExec, realMode, realPluginDeps } from "./active.ts";
+import { NO_MESSAGING_HELPERS, NO_PUBLISHING_HELPERS } from "./code-host-slot.ts";
 import { fakePluginDeps } from "./fakes/deps.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "./fakes/tracker.ts";
@@ -88,6 +89,28 @@ test("the real seams: a program that runs answers its status and output, one tha
   const deps = realPluginDeps({ reviewing: fakePluginDeps().reviewing, env: { A: "b" }, stateDir: dir, pick: "assigned" });
   assert.deepEqual([deps.env, deps.stateDir, deps.pick, deps.readFile(file), deps.clones], [{ A: "b" }, dir, "assigned", "secret", {}]);
   assert.deepEqual(realPluginDeps({ reviewing: fakePluginDeps().reviewing, env: {}, stateDir: dir, pick: "assigned", clones: { netbox: "/src/netbox" } }).clones, { netbox: "/src/netbox" });
+});
+
+test("HEY-237: realPluginDeps hands working messaging and publishing helpers", () => {
+  const dir = tmpDir("active-");
+  const { messaging, publishing } = realPluginDeps({ reviewing: fakePluginDeps().reviewing, env: {}, stateDir: dir, pick: "assigned" });
+  assert.match(messaging.secretFileProblem(join(dir, "absent-token")) ?? "", /absent-token/, "the real check answers a problem with a file that is not there");
+  assert.equal(messaging.readAnnouncementsChatId(null), undefined);
+  assert.match(publishing.briefText({ dir, prs: [], run: "publish" }), /./, "the real protocol writes a brief");
+});
+
+test("HEY-237: the helpers row mode's own code host is given refuse by name, and are plain functions that a plugin can destructure", () => {
+  const { readChairman, redactingFetch } = NO_MESSAGING_HELPERS;
+  assert.throws(() => readChairman("/c"), /the messaging helper readChairman is not loaded/);
+  assert.throws(() => redactingFetch(() => Promise.resolve(), {} as never), /the messaging helper redactingFetch is not loaded/);
+  assert.throws(() => NO_PUBLISHING_HELPERS.briefText({ dir: "/d", prs: [], run: "r" }), /the publishing helper briefText is not loaded/);
+  assert.throws(() => NO_PUBLISHING_HELPERS.result("{}", "/d"), /the publishing helper result is not loaded/);
+});
+
+test("HEY-237: the fake's messaging and publishing helpers refuse by name and say what to inject", () => {
+  const { messaging, publishing } = fakePluginDeps();
+  assert.throws(() => messaging.readSecretFile("/t"), /the messaging helper readSecretFile is not injected: a test that needs it gives `messaging: messagingHelpers\(\)`/);
+  assert.throws(() => publishing.result("{}", "/d"), /the publishing helper result is not injected: a test that needs it gives `publishing: publishingHelpers\(\)`/);
 });
 
 test("A11-160: a program runs with the environment it is given laid over this process's, for that run only, and a long answer is not cut off as a failure", () => {
