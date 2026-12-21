@@ -15,17 +15,14 @@ import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { ownArguments, type BudgetRequest, requestOf } from "./budget-args.ts";
+import { JOBS_ENV, ownArguments, type BudgetRequest, requestOf, RUN_ENV } from "./budget-args.ts";
 import { type CommandDeps, liveDeps } from "./budget-host.ts";
 import { type Budget, BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from "./budget-share.ts";
 import type { Ask } from "./desk.ts";
 
-/** What a command run under a share is told of it. */
-export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
+/** The memory of the share a command run under one has. */
 export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
-/** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
-export const RUN_ENV = "ATOMAUT_BUDGET_RUN";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
@@ -33,6 +30,8 @@ const USAGE = [
   "       atomaut budget release <lease>",
   "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] [--single] -- <command>",
 ].join("\n");
+
+export { JOBS_ENV, RUN_ENV };
 
 const FLAGS = ["--json", "--wait", "--single", "--name=", "--jobs=", "--memory="];
 

@@ -234,7 +234,6 @@ function keepPeak(argv: string[]): void {
   if (job !== null) recordPeak(job, process.resourceUsage().maxRSS * BYTES_PER_KB, { file: traceMemoryFile(), now: Date.now() });
 }
 
-
 /** The job whose peak memory a run of `argv` measures (HEY-249), or null for one that no lease is sized by. */
 function measuredJob(argv: string[]): TraceJob | null {
   if (isIngest(argv)) return "ingest";

@@ -27,6 +27,7 @@ import type { Catalog } from "../plugins/manifest.ts";
 import type { ReviewCommentMatcher } from "../plugins/contracts/review-comments.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../plugins/registry.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { defaultTicketStateDir } from "./jobserver/ticket-state-dir.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { DEFAULT_PUBLISH_WHEN, PUBLISH_WHEN, type PublishWhen } from "./board-view/publish-when.ts";
 import { defaultTakenStates } from "./pick-taken.ts";
@@ -385,7 +386,7 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
   const repos = clonesOf(host);
   const tickets = ticketsOf(host);
   refuseMessagingOfAHostWithAProject(host, tickets);
-  const stateDir = host.stateDir === undefined ? join(home, ".local", "state", "atomaut") : absolutePath(host.stateDir, "stateDir");
+  const stateDir = host.stateDir === undefined ? defaultTicketStateDir(home) : absolutePath(host.stateDir, "stateDir");
   const session = sessionOf(tickets);
   const instance = instanceOf(tickets.instance, machine);
   const plan = planPattern(tickets.plan);

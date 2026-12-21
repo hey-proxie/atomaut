@@ -3,6 +3,11 @@
 
 const UNIT_BYTES: Readonly<Record<string, number>> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
 
+/** What a command run under a share is told of it. */
+export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
+/** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
+export const RUN_ENV = "ATOMAUT_BUDGET_RUN";
+
 /** What the arguments asked: the flags, the words that are none, and the command after `--`. */
 export type BudgetRequest = Readonly<{ name?: string; jobs?: number; memoryBytes?: number; wait: boolean; single: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
 

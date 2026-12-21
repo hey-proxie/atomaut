@@ -11,10 +11,11 @@ import { totalmem } from "node:os";
 import { dirname } from "node:path";
 import { stateEntryPath } from "../host-config.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
-import { JOBS_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-command.ts";
-import { liveDeps } from "../ticket-mode/jobserver/budget-host.ts";
+import { JOBS_ENV, RUN_ENV } from "../ticket-mode/jobserver/budget-args.ts";
 import { LOCAL_LEASE, type Share, type ShareSeams, shareOf } from "../ticket-mode/jobserver/budget-share.ts";
 import { BYTES_PER_GB, gigabytes } from "../ticket-mode/jobserver/budget.ts";
+import { liveShareSeams } from "../ticket-mode/jobserver/share-seams.ts";
+import { ticketStateDirOf } from "../ticket-mode/jobserver/ticket-state-dir.ts";
 
 /** What is measured: the ingest, the process map, and one row's page. */
 export type TraceJob = "ingest" | "map" | "row";
@@ -32,8 +33,8 @@ const MARGIN = 1.2;
 /** How much more than its lease a job the kernel killed is taken to need. */
 const KILLED_MARGIN = 1.25;
 
-/** The largest peak of each day, by job. */
-type History = Partial<Record<TraceJob, Record<string, number>>>;
+/** The largest peak of each day of one job. */
+type History = Record<string, number>;
 
 /** What the lease is taken through: the jobserver, this process, the clock, the host's memory and the history's file. */
 export type TraceShareDeps = Readonly<{ seams: ShareSeams; env: NodeJS.ProcessEnv; pid: number; now: () => number; totalBytes: number; file: string }>;
@@ -43,7 +44,7 @@ export type Held = Readonly<{ close: () => void; killed: (job: TraceJob) => void
 
 export type PutOff = Readonly<{ putOff: string }>;
 
-/** The file the measured peaks are kept in. */
+/** The file the measured peaks are named for: one per job beside it ({@link peakFileOf}), so the ingest and the publisher ending together cannot lose one of them. */
 export const traceMemoryFile = (): string => stateEntryPath("trace-memory.json");
 
 /** A lease of nothing, for a trace inside a `budget run`, whose own lease counts it. */
@@ -70,13 +71,12 @@ async function unfitLocally(share: Share, memoryBytes: number, { seams }: TraceS
 
 /** This machine's jobserver, clock, memory and history, for this process with `env`. */
 export function liveTraceShare(env: NodeJS.ProcessEnv = process.env): TraceShareDeps {
-  return { seams: liveDeps(env), env, pid: process.pid, now: Date.now, totalBytes: totalmem(), file: traceMemoryFile() };
+  return { seams: liveShareSeams(env, () => ticketStateDirOf(env)), env, pid: process.pid, now: Date.now, totalBytes: totalmem(), file: traceMemoryFile() };
 }
 
 /** What the lease `name` asks for: the largest peak of its jobs in `file` that is recent by `now`, with a margin, or a figure for no history; never more than half the `totalBytes` of the host, so it can always be given. */
 export function needOf(name: TraceLease, { file, now, totalBytes }: Readonly<{ file: string; now: () => number; totalBytes: number }>): number {
-  const history = readHistory(file);
-  const peaks = LEASES[name].flatMap((job) => recent(history[job], now()).map(([, bytes]) => bytes));
+  const peaks = LEASES[name].flatMap((job) => recent(readHistory(peakFileOf(file, job)), now()).map(([, bytes]) => bytes));
   const need = peaks.length === 0 ? NO_HISTORY_BYTES : Math.max(LEAST_BYTES, Math.max(...peaks) * MARGIN);
   return Math.round(Math.min(need, totalBytes / 2));
 }
@@ -84,16 +84,19 @@ export function needOf(name: TraceLease, { file, now, totalBytes }: Readonly<{ f
 /** Keep `bytes` as the peak of `job`, on the day of `now`, in `file` when it is the day's largest. A write that fails is said, and never fails the job that measured it. */
 export function recordPeak(job: TraceJob, bytes: number, { file, now }: Readonly<{ file: string; now: number }>): void {
   const wrote = attempt(() => {
-    const history = readHistory(file);
-    const days = Object.fromEntries(recent(history[job], now));
+    const kept = peakFileOf(file, job);
+    const days = Object.fromEntries(recent(readHistory(kept), now));
     const today = dayOf(now);
     days[today] = Math.max(days[today] ?? 0, Math.round(bytes));
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify({ ...history, [job]: days }));
-    renameSync(`${file}.${process.pid}.tmp`, file);
+    writeFileSync(`${kept}.${process.pid}.tmp`, JSON.stringify(days));
+    renameSync(`${kept}.${process.pid}.tmp`, kept);
   });
   if (!wrote.ok) process.stderr.write(`trace: its peak memory cannot be written: ${messageOf(wrote.error)}\n`);
 }
+
+/** The file of the peaks of `job`, beside `file` and named for both. PURE. */
+export const peakFileOf = (file: string, job: TraceJob): string => file.replace(/\.json$/, `-${job}.json`);
 
 /** The history in `file`, or none for a file that is absent or unreadable: the need is then the one with no history, the safe side. */
 function readHistory(file: string): History {
@@ -102,9 +105,9 @@ function readHistory(file: string): History {
 }
 
 /** The days of `days` that are still kept at `now`, with their peaks. PURE. */
-function recent(days: Record<string, number> | undefined, now: number): [string, number][] {
+function recent(days: History, now: number): [string, number][] {
   const oldest = dayOf(now - (DAYS_KEPT - 1) * MS_PER_DAY);
-  return Object.entries(days ?? {}).filter(([day, bytes]) => day >= oldest && Number.isFinite(bytes));
+  return Object.entries(days).filter(([day, bytes]) => day >= oldest && Number.isFinite(bytes));
 }
 
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
