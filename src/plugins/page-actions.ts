@@ -63,8 +63,8 @@ function refuseUnlessGiven(request: ActionRequest, context: PlanContext): void {
   const { action, name, settings } = request;
   if (settings !== undefined && action !== "install") throw new PluginCommandRefusal(`settings are given only with install, not ${action}`);
   const plugin = pluginNamed(context.catalog, name);
-  const asked = plugin === undefined ? [] : Object.entries(plugin.settings).filter(([, entry]) => entry.atInstall !== undefined).map(([setting]) => setting);
-  if (action !== "install") return;
+  if (action !== "install" || plugin === undefined) return;
+  const asked = Object.entries(plugin.settings).filter(([, entry]) => entry.atInstall !== undefined).map(([setting]) => setting);
   const given = settings ?? {};
   const unasked = Object.keys(given).filter((setting) => !asked.includes(setting));
   if (unasked.length > 0) throw new PluginCommandRefusal(`${unasked.join(", ")} ${unasked.length === 1 ? "is" : "are"} not asked at install by ${name}: ${asked.length === 0 ? `${name} asks for none` : `it asks for ${asked.join(", ")}`}`);
