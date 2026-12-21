@@ -76,10 +76,10 @@ function restoreTmpdir(before: string | undefined): void {
   else process.env.TMPDIR = before;
 }
 
-test("a check that passes stamps the tree it checked, uncommitted changes included", () => {
+test("a check that passes stamps the tree it checked, uncommitted changes included", async () => {
   const root = repository();
   writeFileSync(join(root, "NOTES.md"), "two\n");
-  assert.equal(main([], root), 0);
+  assert.equal(await main([], root), 0);
   const stamp = readStamp(root);
   assert.ok(stamp);
   assert.notEqual(stamp.tree, headTree(root));
@@ -87,37 +87,37 @@ test("a check that passes stamps the tree it checked, uncommitted changes includ
   assert.equal(stamp.tree, headTree(root));
 });
 
-test("a check with a failed stage removes the stamp an earlier run left", () => {
+test("a check with a failed stage removes the stamp an earlier run left", async () => {
   const root = repository(1);
   mkdirSync(join(root, "node_modules", ".cache", "check-changed"), { recursive: true });
   writeFileSync(stampPathOf(root), JSON.stringify({ tree: headTree(root), at: 1 }));
-  assert.equal(main([], root), 1);
+  assert.equal(await main([], root), 1);
   assert.equal(existsSync(stampPathOf(root)), false);
 });
 
-test("--plan runs nothing: it writes no stamp and leaves the one that is there", () => {
+test("--plan runs nothing: it writes no stamp and leaves the one that is there", async () => {
   const root = repository();
-  assert.equal(main(["--plan"], root), 0);
+  assert.equal(await main(["--plan"], root), 0);
   assert.equal(existsSync(stampPathOf(root)), false);
-  assert.equal(main([], root), 0);
+  assert.equal(await main([], root), 0);
   const stamp = readStamp(root);
   writeFileSync(join(root, "NOTES.md"), "two\n");
-  assert.equal(main(["--plan"], root), 0);
+  assert.equal(await main(["--plan"], root), 0);
   assert.deepEqual(readStamp(root), stamp);
 });
 
-test("a run against a base the caller names writes no stamp: it may have checked nothing", () => {
+test("a run against a base the caller names writes no stamp: it may have checked nothing", async () => {
   const root = repository();
-  assert.equal(main(["--base", "HEAD"], root), 0);
+  assert.equal(await main(["--base", "HEAD"], root), 0);
   assert.equal(existsSync(stampPathOf(root)), false);
 });
 
-test("a working copy git cannot add still runs the check, and leaves no stamp", () => {
+test("a working copy git cannot add still runs the check, and leaves no stamp", async () => {
   const root = repository();
-  assert.equal(main([], root), 0);
+  assert.equal(await main([], root), 0);
   gitOutput(root, ["init", "-q", "nested"]);
   writeFileSync(join(root, "nested", "a.md"), "a\n");
-  assert.equal(main([], root), 0);
+  assert.equal(await main([], root), 0);
   assert.equal(existsSync(stampPathOf(root)), false);
 });
 
