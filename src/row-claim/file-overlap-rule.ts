@@ -306,10 +306,10 @@ const regionEntriesOf = (entries: string[]): string[] => entries.filter((entry) 
 function sharedRegionEntries(mine: string[], theirs: string[]): string[] {
   const shared = new Set<string>();
   for (const mineEntry of mine) {
-    for (const theirsEntry of theirs) {
+    theirs.forEach((theirsEntry) => {
       const met = moreSpecificOf(mineEntry, theirsEntry);
       if (met !== null) shared.add(met);
-    }
+    });
   }
   return [...shared];
 }

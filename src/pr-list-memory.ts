@@ -181,11 +181,17 @@ export function narrowedPrList({ repo, memory, scopes, view }: {
 function namedPullRequests(memory: Extract<PrListRead, { ok: true }>, repo: string, scopes: readonly Scope[]): { named: Set<number>; } | { whole: NarrowedPrList; } {
   const named = new Set<number>();
   for (const scope of scopes) {
-    if (scope.repo !== repo) continue;
-    if ("number" in scope) { if (scope.kind === "pr" || memory.prs.some((pr) => pr.number === scope.number)) named.add(scope.number); continue; }
-    const head = scope.kind === "sha" ? memory.prs.find((pr) => pr.headRefOid === scope.sha) : undefined;
-    if (head === undefined) return { whole: { mode: "whole", reason: "unnamed-scope", detail: `${scope.kind} ${scope.sha} names no remembered pull request` } };
-    named.add(head.number);
+    const outcome = scopeOutcome({ scope, memory, repo });
+    if ("whole" in outcome) return outcome;
+    outcome.named.forEach((number) => named.add(number));
   }
   return { named };
+}
+
+function scopeOutcome({ scope, memory, repo }: { scope: Scope; memory: Extract<PrListRead, { ok: true }>; repo: string; }): { named: number[]; } | { whole: NarrowedPrList; } {
+  if (scope.repo !== repo) return { named: [] };
+  if ("number" in scope) return scope.kind === "pr" || memory.prs.some((pr) => pr.number === scope.number) ? { named: [scope.number] } : { named: [] };
+  const head = scope.kind === "sha" ? memory.prs.find((pr) => pr.headRefOid === scope.sha) : undefined;
+  if (head === undefined) return { whole: { mode: "whole", reason: "unnamed-scope", detail: `${scope.kind} ${scope.sha} names no remembered pull request` } };
+  return { named: [head.number] };
 }

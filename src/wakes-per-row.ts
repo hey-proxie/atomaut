@@ -134,8 +134,7 @@ export function mergedTrackerRows(pulls: PullRequest[], window: { from: number; 
       const ref = rowRef(key, row);
       const known = rows.get(ref);
       const keyed = key === "" ? {} : { key };
-      if (known) rows.set(ref, laterMerge(known, { repo: pull.repo, number: pull.number, openedAt, mergedAt }));
-      else rows.set(ref, { row, ...keyed, repo: pull.repo, pulls: [pull.number], firstOpenedAt: openedAt, lastOpenedAt: openedAt, mergedAt });
+      rows.set(ref, known ? laterMerge(known, { repo: pull.repo, number: pull.number, openedAt, mergedAt }) : { row, ...keyed, repo: pull.repo, pulls: [pull.number], firstOpenedAt: openedAt, lastOpenedAt: openedAt, mergedAt });
     }
   }
   return [...rows.values()].filter((entry) => entry.mergedAt >= window.from && entry.mergedAt < window.to);
@@ -251,14 +250,19 @@ export function parseArgs(argv: string[]) {
 export function countCodexRollouts(root: string, window: { from: number; to: number; }) {
   let count = 0;
   for (let day = Math.floor(window.from / MS_PER_DAY) * MS_PER_DAY; day < window.to; day += MS_PER_DAY) {
-    const [year, month, date] = new Date(day).toISOString().slice(0, "YYYY-MM-DD".length).split("-");
-    try {
-      count += readdirSync(join(root, year, month, date)).filter((name) => name.startsWith("rollout-")).length;
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
-    }
+    count += rolloutsOfDay(root, day);
   }
   return count;
+}
+
+function rolloutsOfDay(root: string, day: number): number {
+  const [year, month, date] = new Date(day).toISOString().slice(0, "YYYY-MM-DD".length).split("-");
+  try {
+    return readdirSync(join(root, year, month, date)).filter((name) => name.startsWith("rollout-")).length;
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
+    return 0;
+  }
 }
 
 /**
@@ -298,11 +302,11 @@ export function readInstances(cache: string): { instances: Instance[], skipped: 
 export function readTranscripts(root: string, since: number): Transcript[] {
   const found: Transcript[] = [];
   for (const dir of readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory())) {
-    for (const name of readdirSync(join(root, dir.name)).filter((file) => file.endsWith(".jsonl"))) {
+    readdirSync(join(root, dir.name)).filter((file) => file.endsWith(".jsonl")).forEach((name) => {
       const file = join(root, dir.name, name);
-      if (statSync(file).mtimeMs < since) continue;
+      if (statSync(file).mtimeMs < since) return;
       found.push(readOneTranscript(file));
-    }
+    });
   }
   return found;
 }
@@ -372,10 +376,14 @@ export function readClaims(rows: { row: number; key?: string; }[], trackers: Tra
     } catch (cause) {
       claimedAt.set(refOf(entry), null);
       const name = tracker.key === "" ? tracker.repo : `${tracker.key} (${tracker.repo})`;
-      if (!unread.has(name)) unread.set(name, { tracker: name, reason: (cause instanceof Error ? cause.message : String(cause)).split("\n")[0] });
+      rememberUnread(unread, name, cause);
     }
   }
   return { claimedAt, unreadClaims: [...unread.values()] };
+}
+
+function rememberUnread(unread: Map<string, UnreadClaims>, name: string, cause: unknown): void {
+  if (!unread.has(name)) unread.set(name, { tracker: name, reason: (cause instanceof Error ? cause.message : String(cause)).split("\n")[0] });
 }
 
 /**
@@ -435,12 +443,12 @@ export function measure(input: {
   const readings = new Map(rows.map((row) => [refOf(row), emptyReading(row, claimants.get(refOf(row)) ?? [], bySession, transcripts)]));
   const remainder: { wake: SessionWake; reason: string; }[] = [];
   for (const [session, wakes] of bySession.wakes) {
-    for (const wake of wakes) {
+    wakes.forEach((wake) => {
       const placed = place(wake, { session, instances, claimedAt, rows, pulls, rowRepo, trackers });
       const reading = "row" in placed ? readings.get(placed.row) : undefined;
       if (reading && "row" in placed) readings.set(placed.row, withWake(reading, wake, rows.find((row) => refOf(row) === placed.row), placed.as));
       else if (wake.at >= window.from && wake.at < window.to) remainder.push({ wake, reason: "reason" in placed ? placed.reason : "on-a-row-not-merged-in-the-window" });
-    }
+    });
   }
   return report({ window, readings: [...readings.values()], remainder, transcripts, bySession, codexRollouts: input.codexRollouts ?? null, unreadClaims: input.unreadClaims ?? [], unreadInstances: input.unreadInstances ?? 0 });
 }

@@ -77,14 +77,14 @@ export function limitResetAt(text: string, writtenAt: number): number | null {
   try {
     const today = dateInZone(writtenAt, timeZone);
     const at = (date: object) => zonedInstant({ ...today, ...date, hour, minute: Number(minute) }, timeZone);
-    if (monthName) {
-      const month = MONTHS.indexOf(monthName);
-      if (month < 0) return null;
-      const dated = at({ month, day: Number(dayOfMonth) });
-      return dated > writtenAt ? dated : at({ year: today.year + 1, month, day: Number(dayOfMonth) });
+    if (!monthName) {
+      const sameDay = at({});
+      return sameDay > writtenAt ? sameDay : at({ day: today.day + 1 });
     }
-    const sameDay = at({});
-    return sameDay > writtenAt ? sameDay : at({ day: today.day + 1 });
+    const month = MONTHS.indexOf(monthName);
+    if (month < 0) return null;
+    const dated = at({ month, day: Number(dayOfMonth) });
+    return dated > writtenAt ? dated : at({ year: today.year + 1, month, day: Number(dayOfMonth) });
   } catch (err: any) {
     // An unknown zone name is the one thing `Intl` throws here; anything else is a bug and must not read as "no reset".
     if (err instanceof RangeError) return null;

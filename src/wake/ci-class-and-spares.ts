@@ -574,9 +574,8 @@ export function readDeliveredHandoffs(path: string, read: typeof readFileSync = 
     if (line.trim() === "") continue;
     const entry = JSON.parse(line);
     const id = deliveredId(entry);
-    if (id === null) {
-      if (typeof entry.id === "string") latest.set(entry.id, entry);
-    } else if (latest.has(id)) {
+    if (id === null && typeof entry.id === "string") latest.set(entry.id, entry);
+    if (id !== null && latest.has(id)) {
       const text = latest.get(id);
       delivered.push({ id, session: text.session, prompt: text.prompt, decision: declaresDecision(text), at: Number(entry.at) });
     }
@@ -817,7 +816,7 @@ export function performReleases<Order extends { causeKey: string, release?: impo
  *   `goneSeats` (#3568) is told every seat whose workspace a release closed, which is how the tick knows not to send it an order
  */
 export function performClaimReleases(requests: ReleaseRequest[], agents: { label: string; status: string; }[], { ledgerPath, host, now = Date.now(), goneSeats }: { ledgerPath: string; host: { worktreesDir: string; primary: string; }; now?: number; goneSeats?: Map<string, string>; }): string[] {
-  const lines = [];
+  const lines: string[] = [];
   const paths = sparePathsFrom(ledgerPath);
   const keptPath = keptClaimsPath(ledgerPath);
   for (const request of requests) {
@@ -845,13 +844,17 @@ export function performClaimReleases(requests: ReleaseRequest[], agents: { label
           if (kept === null) delete all[row]; else all[row] = kept;
           writeKeptClaims(keptPath, all);
         } });
-      if (result.gone === true) goneSeats?.set(request.session, `its workspace was closed by the release of #${request.row}`);
+      noteGoneSeat(goneSeats, request, result.gone);
       lines.push(`${result.released ? "RELEASED" : "NOT RELEASED"} ${result.why}`);
     } catch (err) {
       lines.push(`NOT RELEASED #${request.row}: release FAILED (${firstLine(err)})`);
     }
   }
   return lines;
+}
+
+function noteGoneSeat(goneSeats: Map<string, string> | undefined, request: ReleaseRequest, gone: boolean | undefined): void {
+  if (gone === true) goneSeats?.set(request.session, `its workspace was closed by the release of #${request.row}`);
 }
 
 /** Where the kept-worktree records live: beside the wake ledger, with the org's other state. */

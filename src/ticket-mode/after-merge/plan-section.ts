@@ -151,19 +151,19 @@ function sectionLines(plan: string): Line[] {
 
 /** The checks a section's lines write, or why a bullet is not one: a top-level bullet is a quoted line, and the bullets indented under it are its fields. PURE. */
 function writtenChecks(lines: readonly Line[]): Written[] | string {
+  const refusal = bulletRefusal(lines);
+  if (refusal !== null) return refusal;
   const written: Written[] = [];
   let top = -1;
   let field: string | null = null;
-  for (const { text, fenced } of lines) {
-    if (fenced || text.trim() === "") continue;
+  lines.forEach(({ text, fenced }) => {
+    if (fenced || text.trim() === "") return;
     const bullet = BULLET.exec(text);
     const last = written.at(-1);
     if (startsNewCheck(bullet, top)) {
-      const quote = QUOTE.exec(bullet[2]);
-      if (quote === null) return `its bullet "${bullet[2]}" is not \`\` - \`<the After-merge line>\` \`\``;
       top = bullet[1].length;
       field = null;
-      written.push({ line: quote[2].trim(), fields: new Map(), spilled: new Set() });
+      written.push({ line: QUOTE.exec(bullet[2])?.[2].trim() ?? "", fields: new Map(), spilled: new Set() });
     } else if (bullet !== null && last !== undefined) {
       const [, name, value] = FIELD.exec(bullet[2]) ?? [];
       field = name === undefined ? null : name.toLowerCase();
@@ -171,7 +171,7 @@ function writtenChecks(lines: readonly Line[]): Written[] | string {
     } else if (last !== undefined && field !== null && indentOf(text) > top) {
       last.spilled.add(field);
     }
-  }
+  });
   return written;
 }
 
@@ -184,6 +184,18 @@ function writtenChecks(lines: readonly Line[]): Written[] | string {
 function startsNewCheck(bullet: RegExpExecArray | null, top: number): bullet is RegExpExecArray {
   if (bullet === null) return false;
   return top === -1 || bullet[1].length <= top;
+}
+
+function bulletRefusal(lines: readonly Line[]): string | null {
+  let top = -1;
+  for (const { text, fenced } of lines) {
+    if (fenced || text.trim() === "") continue;
+    const bullet = BULLET.exec(text);
+    if (!startsNewCheck(bullet, top)) continue;
+    top = bullet[1].length;
+    if (QUOTE.exec(bullet[2]) === null) return `its bullet "${bullet[2]}" is not \`\` - \`<the After-merge line>\` \`\``;
+  }
+  return null;
 }
 
 /**
@@ -208,13 +220,21 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
 export function plannedChecks(plans: readonly string[]): { checks: PlannedCheck[] } | { refusal: string } {
   const checks: PlannedCheck[] = [];
   for (const plan of plans) {
-    const written = writtenChecks(sectionLines(plan));
-    if (typeof written === "string") return { refusal: `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section is not one the board can read: ${written}` };
-    for (const each of written) {
-      const planned = plannedOf(each);
-      if (typeof planned === "string") return { refusal: `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section is not one the board can record: ${planned}` };
-      checks.push(planned);
-    }
+    const read = planRead(plan);
+    if ("refusal" in read) return read;
+    checks.push(...read.checks);
+  }
+  return { checks };
+}
+
+function planRead(plan: string): { checks: PlannedCheck[] } | { refusal: string } {
+  const written = writtenChecks(sectionLines(plan));
+  if (typeof written === "string") return { refusal: `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section is not one the board can read: ${written}` };
+  const checks: PlannedCheck[] = [];
+  for (const each of written) {
+    const planned = plannedOf(each);
+    if (typeof planned === "string") return { refusal: `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section is not one the board can record: ${planned}` };
+    checks.push(planned);
   }
   return { checks };
 }

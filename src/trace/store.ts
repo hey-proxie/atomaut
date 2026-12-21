@@ -279,12 +279,12 @@ function settledBoundary({ records, groups, end, now }: { records: Rec[]; groups
   let boundary = Math.min(end, ...young.map((group) => records[group.first].start));
   for (let moved = true; moved;) {
     moved = false;
-    for (const group of groups) {
+    groups.forEach((group) => {
       if (records[group.first].start < boundary && records[group.last].start >= boundary) {
         boundary = records[group.first].start;
         moved = true;
       }
-    }
+    });
   }
   const held = groups.filter((group) => records[group.last].start >= boundary);
   const settleAt = young.length > 0 ? Math.max(...young.map((group) => records[group.last].at)) + QUIET_MS : null;
@@ -363,9 +363,9 @@ function turnsOf({ records, groups, session, transcript, owner, priorAt, sinceCa
 export function ghCommandsOf(blocks: Rec[]): number {
   let count = 0;
   for (const { record } of blocks) {
-    for (const block of Array.isArray(record?.message?.content) ? record.message.content : []) {
+    (Array.isArray(record?.message?.content) ? record.message.content : []).forEach((block: any) => {
       if (block?.type === "tool_use" && typeof block.input?.command === "string") count += block.input.command.match(GH_COMMAND)?.length ?? 0;
-    }
+    });
   }
   return count;
 }
@@ -1173,10 +1173,10 @@ export function wakeOutcomes({ events, sends, readable, now }: { events: TraceEv
   const corrected: TraceEvent[] = [];
   for (const wakes of wakesOf.values()) {
     wakes.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
-    for (const [index, wake] of wakes.entries()) {
+    wakes.forEach((wake, index) => {
       const copy = correctedWake(wake, wakes[index + 1], { turnsOfWake, callsOf, sends, readable, now });
       if (copy !== null) corrected.push(copy);
-    }
+    });
   }
   return corrected;
 }

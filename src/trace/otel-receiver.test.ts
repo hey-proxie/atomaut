@@ -31,7 +31,9 @@ function withoutAttributes(payload: { resourceLogs: { resource: { attributes: { 
   const copy = structuredClone(payload);
   for (const resourceLog of copy.resourceLogs) {
     resourceLog.resource.attributes = strip(resourceLog.resource.attributes);
-    for (const scope of resourceLog.scopeLogs) for (const record of scope.logRecords) record.attributes = strip(record.attributes);
+    resourceLog.scopeLogs.forEach((scope) => {
+      for (const record of scope.logRecords) record.attributes = strip(record.attributes);
+    });
   }
   return copy;
 }
@@ -42,7 +44,9 @@ function withAttribute(payload: { resourceLogs: { resource: { attributes: { key:
   const copy = structuredClone(payload);
   for (const resourceLog of copy.resourceLogs) {
     resourceLog.resource.attributes = set(resourceLog.resource.attributes);
-    for (const scope of resourceLog.scopeLogs) for (const record of scope.logRecords) record.attributes = set(record.attributes);
+    resourceLog.scopeLogs.forEach((scope) => {
+      for (const record of scope.logRecords) record.attributes = set(record.attributes);
+    });
   }
   return copy;
 }

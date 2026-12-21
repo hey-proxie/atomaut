@@ -303,20 +303,26 @@ test("A11-282: stopping the instance stops the plugin checks it started, and the
   const pid = Number(readFileSync(pidFile, "utf8"));
   try {
     assert.equal(outcome.code, 143, outcome.stderr);
-    let alive = true;
-    for (let waited = 0; alive && waited < 100; waited += 1) {
-      try {
-        process.kill(pid, 0);
-        await new Promise((done) => { setTimeout(done, 30); });
-      } catch {
-        alive = false;
-      }
-    }
+    const alive = await awaitEnded(pid);
     assert.equal(alive, false, "the gh a check started ended with the instance");
   } finally {
     try { process.kill(pid, "SIGKILL"); } catch { /* it ended */ }
   }
 });
+
+/** @param pid @returns true while `pid` is still alive, after at most 100 polls of 30ms. */
+async function awaitEnded(pid: number): Promise<boolean> {
+  let alive = true;
+  for (let waited = 0; alive && waited < 100; waited += 1) {
+    try {
+      process.kill(pid, 0);
+      await new Promise((done) => { setTimeout(done, 30); });
+    } catch {
+      alive = false;
+    }
+  }
+  return alive;
+}
 
 /*
  * A NEW TICKET ON A TICKET-ONLY HOST (A11-94, A11-124). A host file with only `clones` and `tickets`, naming `tickets.writer`, runs the whole path: a request, a

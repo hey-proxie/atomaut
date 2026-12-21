@@ -229,10 +229,10 @@ export function pathsOverlap(first: string, second: string): boolean {
 function overlapsBetween(mine: readonly string[], held: readonly string[], pair: Pair): Overlap[] {
   const found = new Map<string, Overlap>();
   for (const own of mine) {
-    for (const theirs of held.filter((claim) => pathsOverlap(own, claim))) {
+    held.filter((claim) => pathsOverlap(own, claim)).forEach((theirs) => {
       const overlap = overlapOf(own, theirs, pair);
       if (!found.has(overlap.path)) found.set(overlap.path, overlap);
-    }
+    });
   }
   return [...found.values()];
 }

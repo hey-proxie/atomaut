@@ -33,9 +33,9 @@ export function healthFlags(figures: HealthFigures | null | undefined, watchdog:
     const { lastMinute, lastHour } = figures.loop;
     const over = [lastMinute.p99Ms > LOOP_P99_WARN_MS ? `${delay(lastMinute.p99Ms)} over the last minute` : null, lastHour.p99Ms > LOOP_P99_WARN_MS ? `${delay(lastHour.p99Ms)} over the last hour` : null].filter((part) => part !== null);
     if (over.length > 0) flags.push({ figure: "loop", text: `Event loop lag p99 is ${over.join(" and ")}, over ${LOOP_P99_WARN_MS} ms: background work is holding the board` });
-    for (const [service, call] of Object.entries(figures.calls) as [CallService, HealthFigures["calls"][CallService]][]) {
+    (Object.entries(figures.calls) as [CallService, HealthFigures["calls"][CallService]][]).forEach(([service, call]) => {
       if (call.failuresPer100 > CALL_FAILURES_WARN_PER_100) flags.push({ figure: "calls", text: `${SERVICE_WORDS[service]} calls fail ${call.failuresPer100} in 100 (${call.failures} of ${call.calls} in the last hour), over ${CALL_FAILURES_WARN_PER_100}` });
-    }
+    });
     flags.push(...reviewerFlags(figures.reviewers));
   }
   if (watchdog?.unreadable !== undefined) flags.push({ figure: "watchdog", text: `The watchdog's record cannot be read (${watchdog.unreadable}), so its restarts are not counted` });

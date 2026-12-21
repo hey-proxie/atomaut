@@ -308,14 +308,20 @@ export function authorFallbackTimes({ host = homeHostConfig(), reviewerDir = REV
   ];
   const ledgers: AuthorLedger[] = [];
   for (const { home, path } of files) {
-    try {
-      ledgers.push({ home, lines: String(read(path, "utf8")).split("\n") });
-    } catch (cause) {
-      if ((cause as { code?: string }).code !== "ENOENT") return null;
-    }
+    const unreadable = noteLedger({ home, path, read, ledgers });
+    if (unreadable) return null;
   }
   const declared = GITHUB_ROLES.filter((role) => roleIdentity(host, role).mode === "github-apps");
   return accountAuthoringTimes(ledgers, declared);
+}
+
+function noteLedger({ home, path, read, ledgers }: { home: GithubRole; path: string; read: typeof readFileSync; ledgers: AuthorLedger[]; }): boolean {
+  try {
+    ledgers.push({ home, lines: String(read(path, "utf8")).split("\n") });
+    return false;
+  } catch (cause) {
+    return (cause as { code?: string }).code !== "ENOENT";
+  }
 }
 
 export function machineryCanaryNow({ unread, unarmed, releaseRuns, suppressions, stranded = [], ownerless, authorFallbacks, ejectedNetwork, conflictingIdle = null, verdictUndelivered = null, sessionPrOutside = null, boardTruthOffers = null, now = Date.now(), dir = REVIEWER_STATE_DIR, run = defaultRun, io }: {

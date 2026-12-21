@@ -128,11 +128,9 @@ function sequenced(order: Order, first: string, second: string): boolean {
     const seen = new Set<string>();
     const queue = [from];
     for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
-      for (const next of order.get(key)?.after ?? []) {
-        if (next === to) return true;
-        if (!seen.has(next)) queue.push(next);
-        seen.add(next);
-      }
+      const nexts = order.get(key)?.after ?? [];
+      if (nexts.includes(to)) return true;
+      nexts.forEach((next) => { if (!seen.has(next)) queue.push(next); seen.add(next); });
     }
     return false;
   };

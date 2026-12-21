@@ -605,7 +605,7 @@ export function ingestDeferrals({ logs, rowRepo, store, state, now }: { logs: st
     }
     try {
       const next = ingestDeferralLog({ file, entry: state.files[file], now }, { rowRepo, batch, report });
-      if (next) files[file] = next;
+      files[file] = next ?? files[file];
     } catch (cause) {
       report.failed.push(`${file}: ${(cause as Error).message}`);
     }
@@ -666,7 +666,7 @@ function ingest({ root, codexRoot = null, since, ledger, rowRepo, store, state, 
   for (const { kind, file, stat } of sources.flatMap((source) => source.files.map((found) => ({ kind: source.kind, ...found })))) {
     try {
       const next = ingestTranscript({ file, kind, stat, entry: state.files[file], ledger, rowRepo, now }, { meter, batch, reread, counts });
-      if (next) files[file] = next;
+      files[file] = next ?? files[file];
     } catch (cause) {
       failed.push(`${file}: ${(cause as Error).message}`);
     }
@@ -1298,19 +1298,16 @@ export function githubEventsOfNamed({ held, since, rowRepo, gh, validators = NO_
   const events: TraceEvent[] = [];
   const unread: string[] = [];
   const failed: { subject: string; message: string; }[] = [];
-  for (const subject of namedByWakes(held, since).filter((named) => !settled.has(nameOf(named)))) {
-    if (gh.stopped) {
-      unread.push(nameOf(subject));
-      continue;
-    }
+  namedByWakes(held, since).filter((named) => !settled.has(nameOf(named))).forEach((subject) => {
     try {
+      if (gh.stopped) { unread.push(nameOf(subject)); return; }
       events.push(...readNamed({ subject, rowRepo, gh, filedRows, validators }));
     } catch (error) {
       validators.forget(recordPathOf({ subject, rowRepo })); // read to the end or not at all: a validator kept for a half-read row would let the next run take it as read
       if (isSpent(error)) unread.push(nameOf(subject));
       else failed.push({ subject: nameOf(subject), message: String((error as Error).message) });
     }
-  }
+  });
   return { events, unread, failed };
 }
 

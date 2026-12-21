@@ -706,22 +706,27 @@ function refusalLines(refused: Verdict[]): string[] {
   const tally: Map<string, number> = new Map();
   const printed: Map<string, number> = new Map();
   for (const entry of refused) {
-    if (entry.family === "fixture" || entry.family === "aged") {
-      const seen = printed.get(entry.family) ?? 0;
-      if (seen >= FIXTURE_REFUSALS_PRINTED) {
-        const key = `${entry.family}\0${entry.reason}`;
-        tally.set(key, (tally.get(key) ?? 0) + 1);
-        continue;
-      }
-      printed.set(entry.family, seen + 1);
-    }
-    lines.push(`  ${entry.path}  [${entry.family}] -- ${entry.reason}`);
+    const outcome = refusalOutcome({ entry, printed });
+    if ("counted" in outcome) tally.set(outcome.key, (tally.get(outcome.key) ?? 0) + 1);
+    else lines.push(outcome.line);
   }
   for (const [key, count] of tally) {
     const [family, reason] = key.split("\0");
     lines.push(`  ...and ${count} more [${family}] -- ${reason}`);
   }
   return lines;
+}
+
+function refusalOutcome({ entry, printed }: { entry: Verdict; printed: Map<string, number>; }): { counted: true; key: string; } | { line: string; } {
+  if (entry.family === "fixture" || entry.family === "aged") {
+    const seen = printed.get(entry.family) ?? 0;
+    if (seen >= FIXTURE_REFUSALS_PRINTED) {
+      const key = `${entry.family}\0${entry.reason}`;
+      return { counted: true, key };
+    }
+    printed.set(entry.family, seen + 1);
+  }
+  return { line: `  ${entry.path}  [${entry.family}] -- ${entry.reason}` };
 }
 
 /**
@@ -878,13 +883,13 @@ export function processStrings(procRoot: string = "/proc"): string[] | "unknown"
   const strings: string[] = [];
   for (const pid of pids) {
     const dir = join(procRoot, pid);
-    for (const name of ["cmdline", "environ"]) {
+    ["cmdline", "environ"].forEach((name) => {
       try { strings.push(readFileSync(join(dir, name), "utf8").split("\0").join(" ")); } catch { /* gone or not ours */ }
-    }
+    });
     // `cwd` and `exe`: a daemon started as `./server` from /tmp/x that then moved away is still running that file.
-    for (const link of ["cwd", "exe"]) {
+    ["cwd", "exe"].forEach((link) => {
       try { strings.push(readlinkSync(join(dir, link))); } catch { /* gone or not ours */ }
-    }
+    });
     strings.push(...openFdTargets(join(dir, "fd")));
   }
   const sockets = boundSocketPaths(join(procRoot, "net", "unix"));

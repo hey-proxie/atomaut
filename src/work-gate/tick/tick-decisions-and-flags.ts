@@ -1392,23 +1392,27 @@ export function withStaleRefusals(prs: any[], required: string[] | null, { portF
     const pr = byNumber.get(number);
     const oid = staleRefusalOf(pr);
     if (oid === null) continue;
-    if (!staleRefusalRecorded(pr, oid)) {
-      const head = String(pr.headRefOid);
-      try {
-        portFor(scope).postDecision({ tracker: TRACKER, scope, id: number }, { role: "work-gate", runId: `tick-${now}`, kind: "pr-review-blocked", text:
-          `**work-gate, pr-review-blocked:** the review holding this pull request (\`CHANGES_REQUESTED\`) was posted at \`${oid.slice(0, 8)}\`, and the head is now \`${head.slice(0, 8)}\`, `
-          + "pushed after it. The review is not about this head, so neither its author nor a manager was ordered about it (agent-org#489). Only a newer review lifts it, and "
-          + "the reviewer seat is asked for one by `draft-awaiting-verdict`, as for any head with no review at its patch.\n\n"
-          + `<!-- ${staleRefusalMarker(oid)} -->` });
-        log(`pr-review-blocked: #${number} was refused at ${oid.slice(0, 8)}, the head is ${head.slice(0, 8)} -- recorded on it, no order.\n`);
-      } catch (err) {
-        log(`pr-review-blocked: COULD NOT RECORD the stale refusal on #${number} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}) -- it stays in the order.\n`);
-        continue;
-      }
+    if (staleRefusalRecorded(pr, oid)) { stamped.set(number, oid); continue; }
+    try {
+      const head = recordStaleRefusal({ pr, number, oid, portFor, scope, now });
+      log(`pr-review-blocked: #${number} was refused at ${oid.slice(0, 8)}, the head is ${head.slice(0, 8)} -- recorded on it, no order.\n`);
+    } catch (err) {
+      log(`pr-review-blocked: COULD NOT RECORD the stale refusal on #${number} (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}) -- it stays in the order.\n`);
+      continue;
     }
     stamped.set(number, oid);
   }
   return stamped.size === 0 ? prs : prs.map((pr) => (stamped.has(Number(pr?.number)) ? { ...pr, staleRefusal: stamped.get(Number(pr.number)) } : pr));
+}
+
+function recordStaleRefusal({ pr, number, oid, portFor, scope, now }: { pr: any; number: number; oid: string; portFor: (scope: string) => StaleRefusalPort; scope: string; now: number; }): string {
+  const head = String(pr.headRefOid);
+  portFor(scope).postDecision({ tracker: TRACKER, scope, id: number }, { role: "work-gate", runId: `tick-${now}`, kind: "pr-review-blocked", text:
+    `**work-gate, pr-review-blocked:** the review holding this pull request (\`CHANGES_REQUESTED\`) was posted at \`${oid.slice(0, 8)}\`, and the head is now \`${head.slice(0, 8)}\`, `
+    + "pushed after it. The review is not about this head, so neither its author nor a manager was ordered about it (agent-org#489). Only a newer review lifts it, and "
+    + "the reviewer seat is asked for one by `draft-awaiting-verdict`, as for any head with no review at its patch.\n\n"
+    + `<!-- ${staleRefusalMarker(oid)} -->` });
+  return head;
 }
 
 /**

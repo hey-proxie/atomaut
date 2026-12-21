@@ -81,21 +81,23 @@ function readLedgers(ledgers: readonly LedgerSource[], now: number): Readings {
   const lastApp = new Map<GithubRole, string>();
   const newestMint = new Map<GithubRole, MintFailure>();
   for (const { role: home, lines } of ledgers) {
-    for (const line of lines) {
-      const entry = parseLine(line);
-      if (entry === null) continue;
-      const at = Date.parse(entry.time);
-      if (Number.isNaN(at)) continue;
-      if (entry.resource === INCIDENT_RESOURCE) { noteMint(entry, newestMint); continue; }
-      const app = appOf(entry);
-      if (app !== null && (lastApp.get(app) ?? "") < entry.time) lastApp.set(app, entry.time);
-      if (at <= since) continue;
-      const role = roleOfCall(app, entry, home);
-      calls.set(role, (calls.get(role) ?? 0) + 1);
-      if (app !== null) appInWindow.add(app);
-    }
+    for (const line of lines) noteLedgerLine({ line, home, since, calls, appInWindow, lastApp, newestMint });
   }
   return { calls, appInWindow, lastApp, newestMint };
+}
+
+function noteLedgerLine({ line, home, since, calls, appInWindow, lastApp, newestMint }: { line: string; home: GithubRole; since: number; calls: Map<GithubRole, number>; appInWindow: Set<GithubRole>; lastApp: Map<GithubRole, string>; newestMint: Map<GithubRole, MintFailure>; }): void {
+  const entry = parseLine(line);
+  if (entry === null) return;
+  const at = Date.parse(entry.time);
+  if (Number.isNaN(at)) return;
+  if (entry.resource === INCIDENT_RESOURCE) { noteMint(entry, newestMint); return; }
+  const app = appOf(entry);
+  if (app !== null && (lastApp.get(app) ?? "") < entry.time) lastApp.set(app, entry.time);
+  if (at <= since) return;
+  const role = roleOfCall(app, entry, home);
+  calls.set(role, (calls.get(role) ?? 0) + 1);
+  if (app !== null) appInWindow.add(app);
 }
 
 /**

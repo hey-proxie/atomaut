@@ -1684,7 +1684,7 @@ function lanesAppliedBy(cell: (typeof LANE_CELLS)[number], typed: string[]) {
 test("#2147: the lanes a filing applies are the derived set exactly, and never `lane:any` beside an owned lane", { skip: SKIP_NO_PACKAGES }, () => {
   let filed = 0;
   for (const cell of LANE_CELLS) {
-    for (const typed of TYPED_LANES) {
+    TYPED_LANES.forEach((typed) => {
       const said = `${cell.region} + ${cell.acceptance} + typed [${typed.join(" ")}]`;
       const { code, applied } = lanesAppliedBy(cell, typed);
       if (labelValuesFromArgv(typed).every((lane) => cell.derived.includes(lane))) {
@@ -1696,7 +1696,7 @@ test("#2147: the lanes a filing applies are the derived set exactly, and never `
         assert.deepEqual(applied, [], `${said}: and nothing reaches gh`);
       }
       assert.equal(applied.includes("lane:any") && applied.length > 1, false, `${said}: an answer beside its negation`);
-    }
+    });
   }
   assert.equal(filed, 4 + 1 + 2 + 2,
     "positive control: the untyped filing of each of 4 cells, plus a typed lane wherever it IS derived "

@@ -49,7 +49,7 @@ export function changesOf(said: Said, rows: PluginRows): Readonly<{ lines: reado
   const next: Record<string, string> = Object.fromEntries(Object.entries(said).filter(([key]) => !(key.split("/")[0] in rows)));
   const lines: string[] = [];
   for (const [plugin, checks] of Object.entries(rows)) {
-    for (const { name, ok, detail, fix } of checks) {
+    checks.forEach(({ name, ok, detail, fix }) => {
       const key = `${plugin}/${name}`;
       if (!ok) {
         next[key] = detail;
@@ -57,7 +57,7 @@ export function changesOf(said: Said, rows: PluginRows): Readonly<{ lines: reado
       } else if (key in said) {
         lines.push(`plugin ${plugin}: ${name} passes now`);
       }
-    }
+    });
   }
   return { lines, said: next };
 }

@@ -7,7 +7,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { toolPinOf } from "../pool-pin.ts";
 import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-check-runs.ts";
-import type { BranchCiRun, StackSettle } from "../../plugins/contracts/code-host.ts";
+import type { BranchCiRun, CodeHost, StackSettle } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { planTexts } from "../pool-ticket-text.ts";
 import { ciDaysPath, emptyLedger, loadLedger, type CiLedger } from "../ci-spend/ledger.ts";
@@ -181,17 +181,24 @@ async function ciFailures(ctx: PoolContext, repository: string, workflow: string
   const known = memoryOf(ctx).runs;
   const sightings: Sighting[] = [];
   for (const run of runs.filter((each) => each.status === "completed").slice(0, CI_RUNS_READ)) {
-    const key = `${repository}#${run.id}`;
-    let read = known.get(key);
-    if (read === undefined) {
-      const ci = await codeHost.readCiRun(repository, run.id);
-      if (ci === null) return null;
-      read = { name: ci.name, failure: ci.conclusion === "failure" ? { id: key, at: Date.parse(run.createdAt), text: `${ci.name} run ${ci.url} failed on ${branch ?? "main"}` } : null };
-      known.set(key, read);
-    }
+    const read = await rememberCiRun({ codeHost, repository, run, branch, known });
+    if (read === null) return null;
     if (read.failure !== null && read.name.toLowerCase().includes(workflow.toLowerCase())) sightings.push(read.failure);
   }
   return sightings;
+}
+
+async function rememberCiRun({ codeHost, repository, run, branch, known }: { codeHost: Pick<CodeHost, "readCiRun">; repository: string; run: BranchCiRun; branch: string | undefined; known: Map<string, ReadRun>; }): Promise<ReadRun | null> {
+  const { readCiRun } = codeHost;
+  if (readCiRun === undefined) return null;
+  const key = `${repository}#${run.id}`;
+  const kept = known.get(key);
+  if (kept !== undefined) return kept;
+  const ci = await readCiRun(repository, run.id);
+  if (ci === null) return null;
+  const read = { name: ci.name, failure: ci.conclusion === "failure" ? { id: key, at: Date.parse(run.createdAt), text: `${ci.name} run ${ci.url} failed on ${branch ?? "main"}` } : null };
+  known.set(key, read);
+  return read;
 }
 
 /** The workflow runs of a branch, kept for {@link BRANCH_RUNS_EVERY_MS}; null when the host could not list them. */

@@ -243,14 +243,22 @@ export function lastTurnProfiles(ndjson: string): Map<string, LaunchProfile> {
   const last = new Map<string, LaunchProfile>();
   for (const line of ndjson.split("\n")) {
     if (!line.includes('"kind":"turn"')) continue;
-    try {
-      const turn = JSON.parse(line);
-      if (turn.transcript) last.set(turn.transcript, { model: turn.model, effort: turn.effort });
-    } catch {
-      continue;
-    }
+    noteTurnProfile(line, last);
   }
   return last;
+}
+
+function noteTurnProfile(line: string, last: Map<string, LaunchProfile>): void {
+  const turn = parseTurnLine(line);
+  if (turn !== null && turn.transcript) last.set(turn.transcript, { model: turn.model, effort: turn.effort });
+}
+
+function parseTurnLine(line: string) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return null;
+  }
 }
 
 function realGit(cwd: string, args: string[]): { ok: boolean; out: string } {
@@ -396,13 +404,17 @@ function resumePanes(ports: Ports, report: Report): void {
   const actions = planPaneActions({ agents: ports.herdrAgents(), seatProfiles: ports.seatProfiles(), traced: ports.traced() });
   for (const action of actions) {
     try {
-      if (action.kind === "skip") report.skipped.push(`${action.name}: ${action.why}`);
-      else if (action.kind === "close") { ports.herdr(["pane", "close", action.paneId]); report.closed.push(action.name); }
-      else { ports.herdr(["pane", "run", action.paneId, resumeCommand(action, ports.flagsFor(action), ports.hostPath())]); report.resumed.push(action.name); }
+      notePaneAction({ action, ports, report });
     } catch (cause) {
       report.skipped.push(`${action.name}: ${String((cause as Error).message).split("\n")[0]}`);
     }
   }
+}
+
+function notePaneAction({ action, ports, report }: { action: PaneAction; ports: Ports; report: Report }): void {
+  if (action.kind === "skip") report.skipped.push(`${action.name}: ${action.why}`);
+  else if (action.kind === "close") { ports.herdr(["pane", "close", action.paneId]); report.closed.push(action.name); }
+  else { ports.herdr(["pane", "run", action.paneId, resumeCommand(action, ports.flagsFor(action), ports.hostPath())]); report.resumed.push(action.name); }
 }
 
 /**

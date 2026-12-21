@@ -164,9 +164,9 @@ export function unresolvedAcceptancePaths(body: string, deps: { exists?: (path: 
   if (section.kind !== "commands") return [];
   const absent: { path: string; command: string; }[] = [];
   for (const command of section.commands) {
-    for (const path of acceptancePathTokens(command, trackedDirs ? { trackedDirs } : {})) {
+    acceptancePathTokens(command, trackedDirs ? { trackedDirs } : {}).forEach((path) => {
       if (!exists(path) && !absent.some((seen) => seen.path === path)) absent.push({ path, command });
-    }
+    });
   }
   if (absent.length === 0) return [];
   const region = regionEntries ?? declaredRegionFiles(body) ?? [];
@@ -838,10 +838,10 @@ export function unmetCommandRequirements(command: string, capabilities: JobCapab
   const byRequirement: Map<string, string[]> = new Map();
   for (const fileArg of testFilesRunBy(command).filter((arg) => !/[*?[{]/.test(arg) && isFile(arg))) {
     const text = readFileSync(fileArg, "utf8");
-    for (const req of unmetRequirements(testFileRequirements(text), capabilities)) {
+    unmetRequirements(testFileRequirements(text), capabilities).forEach((req) => {
       if (!byRequirement.has(req)) byRequirement.set(req, []);
       (byRequirement.get(req) as string[]).push(fileArg);
-    }
+    });
   }
   return [...byRequirement.entries()].map(([requirement, files]) => ({ requirement, files }));
 }

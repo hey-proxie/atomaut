@@ -445,10 +445,10 @@ function withFakeHerdr<T>(pane: string, home: string, body: () => T): { result: 
     const result = body();
     return { result, calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
   } finally {
-    for (const [key, value] of Object.entries(saved)) {
+    Object.entries(saved).forEach(([key, value]) => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
-    }
+    });
   }
 }
 

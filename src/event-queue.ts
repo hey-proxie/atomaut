@@ -41,17 +41,21 @@ export function readNewEvents({ queuePath, cursorPath }: { queuePath: string; cu
   let through = start;
   for (let end = bytes.indexOf(NEWLINE, through); end !== -1; end = bytes.indexOf(NEWLINE, through)) {
     const text = bytes.toString("utf8", through, end).trim();
-    if (text !== "") {
-      const event = parseEvent(text);
-      if (event === null) {
-        unreadable += 1;
-        process.stderr.write(`event-queue: ${queuePath} line ${lineNumber} is not an event; counted unreadable\n`);
-      } else events.push(event);
-    }
+    if (text !== "") unreadable += noteEventLine({ text, lineNumber, queuePath, events });
     through = end + 1;
     lineNumber += 1;
   }
   return { events, unreadable, through };
+}
+
+function noteEventLine({ text, lineNumber, queuePath, events }: { text: string; lineNumber: number; queuePath: string; events: QueueLine[] }): number {
+  const event = parseEvent(text);
+  if (event === null) {
+    process.stderr.write(`event-queue: ${queuePath} line ${lineNumber} is not an event; counted unreadable\n`);
+    return 1;
+  }
+  events.push(event);
+  return 0;
 }
 
 function parseEvent(text: string): QueueLine | null {

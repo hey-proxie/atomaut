@@ -281,7 +281,7 @@ export function installDependencies({ root, tag, run, exec = execFileSync, pnpm 
     try {
       renameSync(finished, live);
     } catch (err) {
-      if (existsSync(superseded)) renameSync(superseded, live);
+      restoreSuperseded({ superseded, live });
       throw err;
     }
     rmSync(superseded, { recursive: true, force: true });
@@ -292,6 +292,10 @@ export function installDependencies({ root, tag, run, exec = execFileSync, pnpm 
     const text = String((err as any)?.stderr || (err as any)?.message || err).trim();
     return { state: "failed", names, command, reason: text.split("\n").filter((line) => line.trim() !== "").slice(-3).join(" | ") || "no output" };
   }
+}
+
+function restoreSuperseded({ superseded, live }: { superseded: string; live: string; }): void {
+  if (existsSync(superseded)) renameSync(superseded, live);
 }
 
 /** @param {{ name: string, wanted: string, installed: string | null }[]} drift @returns {string} */
@@ -416,15 +420,17 @@ const NOT_INSTALLED = 5;
  * @param {{ exec?: (file: string, args: string[], options: object) => unknown, out?: Pick<Console, "log" | "error"> }} [deps] `systemctl` and where the lines go
  */
 export function restartLongRunning(units: string[], { exec = execFileSync, out = console }: { exec?: (file: string, args: string[], options: object) => unknown; out?: Pick<Console, "log" | "error">; } = {}) {
-  for (const unit of units) {
-    try {
-      exec("systemctl", ["--user", "try-restart", unit], { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] });
-      out.log(`restarted ${unit} (try-restart) so it runs the version above`);
-    } catch (err) {
-      // systemctl's exit 5 is "unit not found": a host with no `messaging` key has no listener, and there is nothing running the old version to restart.
-      if ((err as any)?.status === NOT_INSTALLED) { out.log(`${unit} is not installed; nothing to restart`); continue; }
-      out.error(`COULD NOT RESTART ${unit}: ${String((err as any)?.message ?? err)}. It still runs the PREVIOUS atomaut version.`);
-    }
+  for (const unit of units) restartUnit({ unit, exec, out });
+}
+
+function restartUnit({ unit, exec, out }: { unit: string; exec: (file: string, args: string[], options: object) => unknown; out: Pick<Console, "log" | "error">; }): void {
+  try {
+    exec("systemctl", ["--user", "try-restart", unit], { encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] });
+    out.log(`restarted ${unit} (try-restart) so it runs the version above`);
+  } catch (err) {
+    // systemctl's exit 5 is "unit not found": a host with no `messaging` key has no listener, and there is nothing running the old version to restart.
+    if ((err as any)?.status === NOT_INSTALLED) { out.log(`${unit} is not installed; nothing to restart`); return; }
+    out.error(`COULD NOT RESTART ${unit}: ${String((err as any)?.message ?? err)}. It still runs the PREVIOUS atomaut version.`);
   }
 }
 

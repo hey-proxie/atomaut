@@ -276,8 +276,7 @@ export function percentile(ascending: number[], percent: number): number | null 
  */
 export function parseCostLines(text: string): CostLine[] {
   const lines: CostLine[] = [];
-  for (const raw of text.split("\n")) {
-    if (raw.trim() === "") continue;
+  text.split("\n").filter((raw) => raw.trim() !== "").forEach((raw) => {
     try {
       const line = JSON.parse(raw);
       const isTimedLine = Number.isFinite(line?.at) && Number.isFinite(line?.wallMs) && line.cpuMs && typeof line.phases === "object";
@@ -285,7 +284,7 @@ export function parseCostLines(text: string): CostLine[] {
     } catch {
       // not a cost line
     }
-  }
+  });
   return lines;
 }
 

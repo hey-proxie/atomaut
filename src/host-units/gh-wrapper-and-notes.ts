@@ -578,14 +578,20 @@ function tailOf(fd: number): string {
 export function lastModelIn(text: string): string | null {
   const lines = text.split("\n");
   for (let lineIndex = lines.length - 1; lineIndex >= 0; lineIndex--) {
-    try {
-      const model = JSON.parse(lines[lineIndex])?.message?.model;
-      if (typeof model === "string" && model !== "<synthetic>") return model;
-    } catch {
-      // The first line of a tail can start mid-record, and a line being written may be cut short: neither is a model.
-    }
+    const model = modelOfLine(lines[lineIndex]);
+    if (model !== null) return model;
   }
   return null;
+}
+
+function modelOfLine(line: string): string | null {
+  try {
+    const model = JSON.parse(line)?.message?.model;
+    return typeof model === "string" && model !== "<synthetic>" ? model : null;
+  } catch {
+    // The first line of a tail can start mid-record, and a line being written may be cut short: neither is a model.
+    return null;
+  }
 }
 
 /**

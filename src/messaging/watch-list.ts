@@ -211,16 +211,21 @@ export function activeWatches(lines: Record<string, any>[]): Watch[] {
 export function foldWatches(lines: Record<string, any>[]): Map<string, Watch> {
   const watches: Map<string, Watch> = new Map();
   for (const line of lines) {
-    if (line.direction === WATCH_DIRECTION && typeof line.thing === "string") {
-      const existing = watches.get(line.thing);
-      if (line.op === "add") watches.set(line.thing, { ...splitThing(line.thing), thing: line.thing, messageRef: String(line.messageRef), addedAt: String(line.ts), baselineHash: String(line.stateHash), toldHash: null, active: true, ended: false });
-      else if (line.op === "remove" && existing !== undefined) existing.active = false;
-    } else if (typeof line.key === "string" && line.key.startsWith(KEY_PREFIX) && isTold(line)) {
-      const watch = watches.get(line.key.slice(KEY_PREFIX.length));
-      if (watch !== undefined && watch.active && !watch.ended) Object.assign(watch, { toldHash: String(line.stateHash), ended: isTerminalHash(watch.kind, String(line.stateHash)) });
-    }
+    if (line.direction === WATCH_DIRECTION && typeof line.thing === "string") noteWatchLine({ line, watches });
+    else if (typeof line.key === "string" && line.key.startsWith(KEY_PREFIX) && isTold(line)) noteToldLine({ line, watches });
   }
   return watches;
+}
+
+function noteWatchLine({ line, watches }: { line: Record<string, any>; watches: Map<string, Watch>; }): void {
+  const existing = watches.get(line.thing);
+  if (line.op === "add") watches.set(line.thing, { ...splitThing(line.thing), thing: line.thing, messageRef: String(line.messageRef), addedAt: String(line.ts), baselineHash: String(line.stateHash), toldHash: null, active: true, ended: false });
+  else if (line.op === "remove" && existing !== undefined) existing.active = false;
+}
+
+function noteToldLine({ line, watches }: { line: Record<string, any>; watches: Map<string, Watch>; }): void {
+  const watch = watches.get(line.key.slice(KEY_PREFIX.length));
+  if (watch !== undefined && watch.active && !watch.ended) Object.assign(watch, { toldHash: String(line.stateHash), ended: isTerminalHash(watch.kind, String(line.stateHash)) });
 }
 
 /** Returns whether `hash` is the fingerprint of a final state (a delivery line holds the hash, not the state) */

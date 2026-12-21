@@ -84,12 +84,12 @@ test("#2898: every family module exists, and a Region names it as itself", () =>
 test("#2898 DONE-WHEN 2, THE NEGATIVE: Regions naming two DIFFERENT family modules do NOT collide", () => {
   let compared = 0;
   for (const mine of FAMILIES) {
-    for (const theirs of FAMILIES) {
-      if (mine === theirs) continue;
+    FAMILIES.forEach((theirs) => {
+      if (mine === theirs) return;
       compared++;
       assert.equal(fileOverlapReason(regionOf(mine), [pr(2900 + compared, regionOf(theirs))]).reason, null,
         `a fix to ${mine} must not wait behind a fix to ${theirs}`);
-    }
+    });
   }
   // The positive control of THIS loop's emptiness: it compared every ordered pair, so a list that shrank to one module would fail here.
   assert.equal(compared, FAMILIES.length * (FAMILIES.length - 1));

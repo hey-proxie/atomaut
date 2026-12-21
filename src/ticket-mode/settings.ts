@@ -498,13 +498,13 @@ function absolutePath(value: unknown, field: string): string {
 function refuseRelativeSecretPaths(providers: Providers, catalog: Catalog): void {
   for (const block of PROVIDER_BLOCKS) {
     const report = providers.blocks[block];
-    for (const [name, entry] of Object.entries(pluginNamed(catalog, report.provider)?.settings ?? {})) {
-      if (!name.includes(".") || entry.secret !== "path") continue;
+    Object.entries(pluginNamed(catalog, report.provider)?.settings ?? {}).forEach(([name, entry]) => {
+      if (!name.includes(".") || entry.secret !== "path") return;
       const parent = report.settings[name.slice(0, name.lastIndexOf("."))];
       const part = name.slice(name.lastIndexOf(".") + 1);
       const value = parent !== undefined && isObject(parent.value) ? parent.value[part] : undefined;
       if (value !== undefined) absolutePath(value, `${parent.at}.${part}`);
-    }
+    });
   }
 }
 

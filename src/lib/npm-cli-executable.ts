@@ -158,10 +158,15 @@ export function pnpmCliInvocation(args: string[]): { command: string; args: stri
  */
 function onPath(name: string): string | null {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    if (dir === "") continue;
-    for (const candidate of [join(dir, name), join(dir, `${name}.cmd`)]) {
-      if (existsSync(candidate)) return candidate;
-    }
+    const found = dir === "" ? null : candidateOnPath({ dir, name });
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function candidateOnPath({ dir, name }: { dir: string; name: string; }): string | null {
+  for (const candidate of [join(dir, name), join(dir, `${name}.cmd`)]) {
+    if (existsSync(candidate)) return candidate;
   }
   return null;
 }

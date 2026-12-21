@@ -847,7 +847,7 @@ export function recentGitActivity(worktreePath: string, { run = defaultRun, now 
     try {
       const mtimeMs = statSync(path).mtimeMs;
       sawAny = true;
-      if (mtimeMs > newestMtimeMs) newestMtimeMs = mtimeMs;
+      newestMtimeMs = Math.max(newestMtimeMs, mtimeMs);
     } catch {
       // this particular file may legitimately not exist (e.g. no reflog yet) -- only ALL missing is unknown
     }

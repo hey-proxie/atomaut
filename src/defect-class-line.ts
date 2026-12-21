@@ -75,14 +75,17 @@ export function defectClassReport({ body, rows, rowLabels }: {
 function readDefects(rows: RowReference[], rowLabels: (row: RowReference) => string[]): { defects: RowReference[]; unreadable: { row: RowReference; why: string; }[]; } {
   const defects: RowReference[] = [];
   const unreadable: { row: RowReference; why: string; }[] = [];
-  for (const row of rows) {
-    try {
-      if (rowLabels(row).some((label) => sameLabel(label, DEFECT_LABEL))) defects.push(row);
-    } catch (error) {
-      unreadable.push({ row, why: String((error as Error)?.message ?? error).split("\n")[0] });
-    }
-  }
+  for (const row of rows) if (carriesDefect({ row, rowLabels, unreadable })) defects.push(row);
   return { defects, unreadable };
+}
+
+function carriesDefect({ row, rowLabels, unreadable }: { row: RowReference; rowLabels: (row: RowReference) => string[]; unreadable: { row: RowReference; why: string; }[]; }): boolean {
+  try {
+    return rowLabels(row).some((label) => sameLabel(label, DEFECT_LABEL));
+  } catch (error) {
+    unreadable.push({ row, why: String((error as Error)?.message ?? error).split("\n")[0] });
+    return false;
+  }
 }
 
 /**

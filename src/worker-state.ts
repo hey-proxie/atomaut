@@ -83,7 +83,7 @@ export function readDeclarations(dir: string): { byClaimant: Map<string, Declara
   }
   const byClaimant = new Map<string, Declaration>();
   const unreadable: string[] = [];
-  for (const name of names.filter((n) => n.endsWith(".json"))) {
+  names.filter((n) => n.endsWith(".json")).forEach((name) => {
     const session = name.slice(0, -".json".length);
     try {
       const parsed = JSON.parse(readFileSync(`${dir}/${name}`, "utf8"));
@@ -92,7 +92,7 @@ export function readDeclarations(dir: string): { byClaimant: Map<string, Declara
     } catch {
       unreadable.push(name);
     }
-  }
+  });
   return { byClaimant, unreadable };
 }
 

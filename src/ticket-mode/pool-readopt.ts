@@ -151,12 +151,16 @@ function reconcileWriters(ctx: PoolContext, withPane: (name: string) => ListedAg
     const name = writerPlace(ctx, run).name;
     const agent = withPane(name);
     if (run.phase === "starting" && agent !== undefined) {
-      const seat = seatOrLog(agent, "the new-ticket run");
-      if (seat !== null) update(ctx, (queue) => markWriterRunning(queue, run.id, seat.workspace, seat.pane));
+      seatStartingWriter(ctx, run.id, agent);
       continue;
     }
     if (unadoptable(run.phase, name, listed)) failWriter(ctx, run);
   }
+}
+
+function seatStartingWriter(ctx: PoolContext, runId: string, agent: ListedAgent): void {
+  const seat = seatOrLog(agent, "the new-ticket run");
+  if (seat !== null) update(ctx, (queue) => markWriterRunning(queue, runId, seat.workspace, seat.pane));
 }
 
 /**

@@ -73,13 +73,17 @@ export function rowsClosedUnderOpenHalf({ prs, trackers, homeRepo }: { prs: read
     if (pr?.isDraft === true || typeof pr?.body !== "string" || !Number.isFinite(Number(pr.number))) continue;
     const repo = String(pr.repo ?? homeRepo);
     for (const ref of closedRowsOf(pr.body, repo)) {
-      const open = trackers.find((tracker) => tracker.repo === ref.repo)?.rows;
-      if (open === null || open === undefined || open.length >= OPEN_ROWS_LIMIT) continue; // a list at the read's limit may be cut, and a row missing from a cut list is not a closed one
-      const row = `${ref.repo}#${ref.number}`;
-      if (!open.some((candidate) => Number(candidate?.number) === ref.number) && !found.has(row)) found.set(row, { row, half: `${repo}#${Number(pr.number)}`, ...halfKeyOf(pr, homeRepo) });
+      noteClosedRow({ pr, repo, ref, trackers, homeRepo, found });
     }
   }
   return [...found.values()];
+}
+
+function noteClosedRow({ pr, repo, ref, trackers, homeRepo, found }: { pr: any; repo: string; ref: { number: number; repo: string; }; trackers: readonly TrackerRows[]; homeRepo: string; found: Map<string, ClosedUnderHalf>; }): void {
+  const open = trackers.find((tracker) => tracker.repo === ref.repo)?.rows;
+  if (open === null || open === undefined || open.length >= OPEN_ROWS_LIMIT) return; // a list at the read's limit may be cut, and a row missing from a cut list is not a closed one
+  const row = `${ref.repo}#${ref.number}`;
+  if (!open.some((candidate) => Number(candidate?.number) === ref.number) && !found.has(row)) found.set(row, { row, half: `${repo}#${Number(pr.number)}`, ...halfKeyOf(pr, homeRepo) });
 }
 
 /**

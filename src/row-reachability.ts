@@ -313,11 +313,14 @@ export function refsCarryingSymbol(symbol: string, refs: string[], { run = git }
       // `symbolOnMain`, THIRTY LINES ABOVE, ALREADY DRAWS THIS LINE -- exit 1 is git grep's own "no match",
       // a real no; anything else (128 for an unreadable revision) is a failure that must reach `main()`'s
       // CANNOT_ASK path. The rule was stated once in this file and not followed by its neighbour.
-      if ((error as { status?: number }).status === 1) continue;
-      throw error;
+      rethrowIfUnreadable(error);
     }
   }
   return carrying;
+}
+
+function rethrowIfUnreadable(error: unknown): void {
+  if ((error as { status?: number }).status !== 1) throw error;
 }
 
 /**

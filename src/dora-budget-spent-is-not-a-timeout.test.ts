@@ -90,10 +90,19 @@ function cloneWithoutTags(from: string, to: string, clone: (from: string, to: st
   for (let attempt = 1; ; attempt += 1) {
     rmSync(to, { recursive: true, force: true });
     try { clone(from, to); return; } catch (error) {
-      const removedUnderIt = /failed to copy file to .*: No such file or directory/.test(String((error as { stderr?: unknown }).stderr ?? error));
-      if (attempt >= 2 || !removedUnderIt) throw error;
+      rethrowUnlessRetryable(attempt, error);
     }
   }
+}
+
+/** Rethrows `error` unless `attempt` is still under the retry budget and the clone directory was removed under git -- the only retry `retryAfterRemovedClone` allows. */
+function rethrowUnlessRetryable(attempt: number, error: unknown): void {
+  if (!retryAfterRemovedClone({ attempt, error })) throw error;
+}
+
+function retryAfterRemovedClone({ attempt, error }: { attempt: number; error: unknown }): boolean {
+  const removedUnderIt = /failed to copy file to .*: No such file or directory/.test(String((error as { stderr?: unknown }).stderr ?? error));
+  return attempt < 2 && removedUnderIt;
 }
 
 /** A clone that has the history and none of the tags, with the full one as its `origin`: the first tag asked fetches them. */

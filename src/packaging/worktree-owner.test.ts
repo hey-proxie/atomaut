@@ -43,7 +43,7 @@ test("#1128: two worktrees stamped differently, and the answer names the right o
       "the answer must name the OTHER session, not merely say 'not yours' -- the incident's reviewer "
       + "needed to know whom they were about to disturb");
   } finally {
-    for (const w of [treeA, treeB]) { try { git("worktree", "remove", "--force", w); } catch { /* already gone */ } }
+    [treeA, treeB].forEach((w) => { try { git("worktree", "remove", "--force", w); } catch { /* already gone */ } });
     rmSync(base, { recursive: true, force: true });
   }
 });

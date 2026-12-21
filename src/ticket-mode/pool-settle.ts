@@ -1049,9 +1049,7 @@ async function attachBatch(ctx: PoolContext, entry: Entry): Promise<void> {
   try {
     if (await sendBackIfAsked({ ctx, entry, members, planDir })) return;
     for (const { ticket: { key } } of members) {
-      const handBack = await planOneOfBatch(ctx, key, join(planDir, key));
-      if (handBack === null) attached.add(key);
-      else handedBack.set(key, handBack);
+      await planOne({ ctx, key, planDir, attached, handedBack });
     }
     const order = await recordOrder(ctx, planDir, members.map(({ ticket }) => ticket.key));
     // A repository of the organisation that this machine has not cloned is cloned now (A11-355). One that is no clone of this machine and not the organisation's is never stored: the ticket is planned with none and handed to a person, saying why.
@@ -1091,6 +1089,12 @@ async function sendBackIfAsked({ ctx, entry, members, planDir }: Readonly<{ ctx:
   const back = canSendBack(entry) ? toSendBack(ctx, entry, members.flatMap((member) => formatRefusalIn(ctx, member, join(planDir, member.ticket.key)) ?? [])) : [];
   // Awaited inside the `attaching` hold, as in `attachPlan`. A send herdr refused that ends the run goes on to the attach below, which hands each refused member to a person as before.
   return back.length > 0 && ((await sendBack(ctx, entry, back)) === null || !endsWhenUnsent(back));
+}
+
+async function planOne({ ctx, key, planDir, attached, handedBack }: { ctx: PoolContext; key: string; planDir: string; attached: Set<string>; handedBack: Map<string, HandBack>; }): Promise<void> {
+  const handBack = await planOneOfBatch(ctx, key, join(planDir, key));
+  if (handBack === null) attached.add(key);
+  else handedBack.set(key, handBack);
 }
 
 /** What a batch's attach that threw `err` leaves: the run's `members`, and those `handedBack` or `attached` in the pass that threw. */

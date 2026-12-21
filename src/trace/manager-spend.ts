@@ -125,7 +125,11 @@ export function managerSpendReading(events: TraceEvent[], { day, sessions = MANA
     rows.set(event.session, withWake(rows.get(event.session) as SpendRow, event));
   }
   const total = emptyRow("total");
-  for (const row of rows.values()) for (const key of Object.keys(total) as (keyof SpendRow)[]) if (key !== "session") total[key] = (total[key] as number) + (row[key] as number) as never;
+  for (const row of rows.values()) {
+    (Object.keys(total) as (keyof SpendRow)[]).forEach((key) => {
+      if (key !== "session") total[key] = (total[key] as number) + (row[key] as number) as never;
+    });
+  }
   total.usd = round(total.usd);
   total.usdAtClientRate = round(total.usdAtClientRate);
   const byCause = new Map<string | null, { wakes: number; servedByRun: number }>();

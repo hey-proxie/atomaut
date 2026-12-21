@@ -369,12 +369,16 @@ export function readPromptPanes(run: (args: string[]) => string): { session: str
     if (pane.agent_status === "working" || !labels.has(pane.workspace_id)) continue;
     try {
       const prompt = promptOnScreen(run(["--session", "org", "pane", "read", pane.pane_id, "--source", "visible"]));
-      if (prompt !== null) found.push({ session: String(labels.get(pane.workspace_id)), pane: pane.pane_id, prompt });
+      noteRaisedPrompt({ labels, pane, prompt, found });
     } catch {
       continue;
     }
   }
   return found;
+}
+
+function noteRaisedPrompt({ labels, pane, prompt, found }: { labels: Map<any, any>; pane: any; prompt: string | null; found: { session: string; pane: string; prompt: string; }[]; }): void {
+  if (prompt !== null) found.push({ session: String(labels.get(pane.workspace_id)), pane: pane.pane_id, prompt });
 }
 
 /** The name of the prompt `screen` shows, or `null` for a screen that shows none (an idle pane with no prompt is not raised). */
@@ -444,16 +448,16 @@ export function recentlyVoidedKeys(ledgerPath: string, since: number): Set<strin
  */
 export function escalatedRoutes(recordText: string, routes: ReadonlyMap<RouteKey, Routed>): Map<RouteKey, Routed> {
   const layered = new Map(routes);
-  for (const line of recordText.split("\n").filter(Boolean)) {
+  recordText.split("\n").filter(Boolean).forEach((line) => {
     try {
       const entry = JSON.parse(line);
       if (entry.kind === ESCALATION_KIND && Number.isInteger(entry.row)) {
         layered.set(entry.row, { route: "sonnet/high", via: "override", why: `escalated off Haiku (#4630): ${entry.reason ?? "a cap was reached"}`, profile: null });
       }
     } catch {
-      continue;
+      return;
     }
-  }
+  });
   return layered;
 }
 
@@ -484,7 +488,7 @@ export function performEscalations(live: readonly string[], deps: EscalationDeps
   }
   // agent-org#1307: A RESTART ON SONNET IS A CLAUDE START, so none is made while the account's pause holds; the escalation stays due and is made after it.
   if (deps.accountPause) return { lines, busied };
-  for (const escalation of escalationsNow(recordText, live, deps.counts ?? ((label) => instanceCounts(label)), deps.haikuDefault)) {
+  escalationsNow(recordText, live, deps.counts ?? ((label) => instanceCounts(label)), deps.haikuDefault).forEach((escalation) => {
     try {
       const { line, restarted } = restartOnSonnet(escalation, deps);
       lines.push(line);
@@ -492,7 +496,7 @@ export function performEscalations(live: readonly string[], deps: EscalationDeps
     } catch (err) {
       lines.push(`NOT ESCALATED #${escalation.row}: ${firstLine(err)} -- retried next tick`);
     }
-  }
+  });
   return { lines, busied };
 }
 
@@ -508,11 +512,9 @@ export function escalationsNow(recordText: string, live: readonly string[], coun
     const facts = claimFacts(recordText, row);
     const read = counts(session);
     const verdict = shouldEscalate({ model: facts.model, ciFailures: facts.ciFailures, turns: read?.turns ?? null, compactions: read?.compactions ?? null, escalated: facts.escalated }, caps);
-    if (verdict.action === "escalate") found.push({ row, session, reason: verdict.reason });
-    else {
-      const isRefusedHaiku = haikuDefault.on === true && !facts.escalated && isHaiku(facts.model) && haikuDefault.refused?.(session) === true;
-      if (isRefusedHaiku) found.push({ row, session, reason: "it was refused (its latest response ended in a refusal)" });
-    }
+    if (verdict.action === "escalate") { found.push({ row, session, reason: verdict.reason }); continue; }
+    const isRefusedHaiku = haikuDefault.on === true && !facts.escalated && isHaiku(facts.model) && haikuDefault.refused?.(session) === true;
+    if (isRefusedHaiku) found.push({ row, session, reason: "it was refused (its latest response ended in a refusal)" });
   }
   return found;
 }

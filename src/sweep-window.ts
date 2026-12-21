@@ -145,13 +145,13 @@ function listClaimedRows({ run, repo }: Required<Pick<SweepReads, "run" | "repo"
 /** When each row's pull request opened: the EARLIEST open one declaring `Closes #<row>`, in any code repository the project declares. */
 function prOpenTimes({ run, repo, repos }: Required<SweepReads>): Map<number, number> {
   const opened = new Map<number, number>();
-  for (const { repo: codeRepo } of repos) {
-    for (const pr of openRestListing<{ created_at?: string; body?: string | null }>(run, codeRepo, "pulls")) {
+  repos.forEach(({ repo: codeRepo }) => {
+    openRestListing<{ created_at?: string; body?: string | null }>(run, codeRepo, "pulls").forEach((pr) => {
       const at = Date.parse(String(pr.created_at ?? ""));
-      if (Number.isNaN(at)) continue;
-      for (const row of declaredClosedRows(pr.body, { prRepo: codeRepo, trackerRepo: repo })) opened.set(row, Math.min(at, opened.get(row) ?? at));
-    }
-  }
+      if (Number.isNaN(at)) return;
+      declaredClosedRows(pr.body, { prRepo: codeRepo, trackerRepo: repo }).forEach((row) => opened.set(row, Math.min(at, opened.get(row) ?? at)));
+    });
+  });
   return opened;
 }
 

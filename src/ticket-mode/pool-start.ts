@@ -235,7 +235,8 @@ export async function readHeads(ctx: PoolContext, keys: readonly string[]): Prom
   const heads = new Map<string, Map<string, string>>();
   for (const { entry, reads: read } of reads) {
     const found = new Map<string, string>();
-    for (const [blocker, head] of await Promise.all(read)) if (head !== null) found.set(blocker, head);
+    const settled = await Promise.all(read);
+    settled.forEach(([blocker, head]) => { if (head !== null) found.set(blocker, head); });
     heads.set(entry.ticket.key, found);
   }
   update(ctx, (queue) => recordHeads(queue, heads));
@@ -293,9 +294,7 @@ function pathsIn(files: readonly string[], plan: string | null): { paths: string
   for (const file of files) {
     if (!pattern.test(basename(file)) || statSync(file).size > PLAN_FILE_BYTES) continue;
     const text = readFileSync(file, "utf8");
-    for (const path of parsePaths(text)) {
-      if (!found.paths.includes(path)) found.paths.push(path);
-    }
+    parsePaths(text).forEach((path) => { if (!found.paths.includes(path)) found.paths.push(path); });
     for (const [step, paths] of Object.entries(stepPathsOf(text))) found.stepPaths[step] ??= paths;
   }
   return found;
@@ -462,14 +461,7 @@ async function openChosen(ctx: PoolContext, starts: readonly Entry[]): Promise<v
   let rounds: Promise<void> = Promise.resolve();
   for (const entry of starts) {
     // A talk session resumes a finished run's own session where it ran: no brief is written, and no plan or worktree is touched. A batch's tickets share that session: one pane (A11-171).
-    if (entry.talk) {
-      if (begun.has(entry.ticket.key)) continue;
-      // Every queued talk session of the batch starts with the one that is let start: the run is one, in one slot, and a member left behind would open a second pane.
-      const together = entry.batch === undefined ? [entry] : store.get().entries.filter((e) => e.batch === entry.batch && e.talk === true && e.phase === "queued");
-      for (const member of together) begun.add(member.ticket.key);
-      opening.push(startTalk(ctx, together));
-      continue;
-    }
+    if (entry.talk) { startTalkBatch({ ctx, entry, begun, opening, store }); continue; }
     if (begun.has(entry.ticket.key) || removing.has(entry.ticket.key) || rebasing.has(entry.ticket.key)) continue;
     const batch = entry.batch === undefined ? [entry] : starts.filter((e) => e.batch === entry.batch && !e.talk);
     for (const member of batch) begun.add(member.ticket.key);
@@ -478,6 +470,16 @@ async function openChosen(ctx: PoolContext, starts: readonly Entry[]): Promise<v
     else opening.push(batch.length > 1 ? startBatch(ctx, batch) : startOne(ctx, entry));
   }
   await allStarted([...opening, rounds]);
+}
+
+type StartTalkBatchPr = Readonly<{ ctx: PoolContext; entry: Entry; begun: Set<string>; opening: Promise<void>[]; store: PoolContext["store"]; }>;
+
+function startTalkBatch({ ctx, entry, begun, opening, store }: StartTalkBatchPr): void {
+  if (begun.has(entry.ticket.key)) return;
+  // Every queued talk session of the batch starts with the one that is let start: the run is one, in one slot, and a member left behind would open a second pane.
+  const together = entry.batch === undefined ? [entry] : store.get().entries.filter((e) => e.batch === entry.batch && e.talk === true && e.phase === "queued");
+  together.forEach((member) => begun.add(member.ticket.key));
+  opening.push(startTalk(ctx, together));
 }
 
 /**
@@ -611,10 +613,14 @@ async function startOnceShellReady(ctx: PoolContext, args: string[]): Promise<vo
       await ctx.herdrAsync(args, START_TIMEOUT_MS);
       return;
     } catch (err) {
-      if (!paneShellNotReady(err) || attempt >= SHELL_TRIES) throw err;
-      await ctx.wait(SHELL_TRY_MS);
+      await retryShellStart(ctx, err, attempt);
     }
   }
+}
+
+async function retryShellStart(ctx: PoolContext, err: unknown, attempt: number): Promise<void> {
+  if (!paneShellNotReady(err) || attempt >= SHELL_TRIES) throw err;
+  await ctx.wait(SHELL_TRY_MS);
 }
 
 /** Did herdr refuse because the pane's shell is not ready yet? PURE. */
@@ -858,15 +864,8 @@ async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Prom
   updateEach(ctx, batch, (queue, key) => recordToolPin(markStarting(queue, key, now(), workerOf(ctx)), [key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   try {
-    const members: Entry[] = [];
-    for (const entry of batch) {
-      if (await planReached(ctx, entry.ticket)) update(ctx, (queue) => planDone(queue, entry.ticket.key, { unattended: false, now: now() }));
-      else members.push(entry);
-    }
-    if (members.length < 2) {
-      for (const member of members) await startOne(ctx, member);
-      return;
-    }
+    const members = await planMembersOf(ctx, batch, now);
+    if (members.length < 2) { await startEachAlone(ctx, members); return; }
     const [lead] = members;
     const { folder, dir } = await prepareBatch(ctx, members);
     const { workspace, pane } = await start(ctx, lead, folder, dir);
@@ -878,6 +877,19 @@ async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Prom
   } catch (err) {
     endCrashed(ctx, batch.filter(({ ticket }) => phaseOf(ctx, ticket.key) === "starting").map(({ ticket }) => ticket.key), err);
   }
+}
+
+async function planMembersOf(ctx: PoolContext, batch: readonly Entry[], now: () => number): Promise<Entry[]> {
+  const members: Entry[] = [];
+  for (const entry of batch) {
+    if (await planReached(ctx, entry.ticket)) update(ctx, (queue) => planDone(queue, entry.ticket.key, { unattended: false, now: now() }));
+    else members.push(entry);
+  }
+  return members;
+}
+
+async function startEachAlone(ctx: PoolContext, members: readonly Entry[]): Promise<void> {
+  for (const member of members) await startOne(ctx, member);
 }
 
 /**
@@ -939,11 +951,15 @@ async function bestEffort<T>(ctx: PoolContext, write: () => Promise<T>): Promise
     try {
       return await write();
     } catch (err) {
-      if (!isTransient(err) || tried >= START_WRITE_WAITS_MS.length) throw err;
-      log(`a tracker write at a run's start failed (${messageOf(err)}); trying again in ${START_WRITE_WAITS_MS[tried] / MS_PER_SECOND} s`);
-      await ctx.wait(START_WRITE_WAITS_MS[tried]);
+      await retryWrite(ctx, err, tried);
     }
   }
+}
+
+async function retryWrite(ctx: PoolContext, err: unknown, tried: number): Promise<void> {
+  if (!isTransient(err) || tried >= START_WRITE_WAITS_MS.length) throw err;
+  log(`a tracker write at a run's start failed (${messageOf(err)}); trying again in ${START_WRITE_WAITS_MS[tried] / MS_PER_SECOND} s`);
+  await ctx.wait(START_WRITE_WAITS_MS[tried]);
 }
 
 /**

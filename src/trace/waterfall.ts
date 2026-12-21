@@ -187,13 +187,16 @@ function reviewRounds(ctx: Context, pull: Pull, { several }: { several: boolean;
   const tag = several ? `#${pull.number} ` : "";
   for (const item of items) {
     if (item.kind !== "ready-mark") unreviewed = item.kind === "push";
-    if (item.kind === "review") {
-      if (pending) rounds.push(cut(ctx, { phase: "review", label: `${tag}${pending.what} -> review`, from: pending.at, to: item.at }));
-      pending = null;
-    } else if (unreviewed) pending ??= { at: item.at, what: item.what };
+    if (item.kind === "review") pending = closeReview({ ctx, pending, item, tag, rounds });
+    else if (unreviewed) pending ??= { at: item.at, what: item.what };
   }
   if (pending) rounds.push(cut(ctx, { phase: "review", label: `${tag}${pending.what} -> review`, from: pending.at, to: null }));
   return rounds;
+}
+
+function closeReview({ ctx, pending, item, tag, rounds }: { ctx: Context; pending: { at: number; what: string; } | null; item: { kind: string; at: number; what: string; }; tag: string; rounds: Cut[]; }): { at: number; what: string; } | null {
+  if (pending !== null) rounds.push(cut(ctx, { phase: "review", label: `${tag}${pending.what} -> review`, from: pending.at, to: item.at }));
+  return null;
 }
 
 /** The heads a pull request's CI ran at, first run first. */

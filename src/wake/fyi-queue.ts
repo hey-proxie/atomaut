@@ -591,13 +591,14 @@ function notReadyWhy(run: (args: string[]) => string, label: string, sleep: (ms:
 function pollAgent(run: (args: string[]) => string, label: string, { met, boundMs, sleep }: { met: (facts: { status: string; ready: boolean; }) => boolean; boundMs: number; sleep: (ms: number) => void; }): { met: true; } | { met: false; last: string; } {
   let last = "herdr never answered";
   for (let waited = 0; ; waited += START_POLL_MS) {
+    let facts: { status: string; ready: boolean; } | null = null;
     try {
-      const facts = readAgent(run, label);
-      if (met(facts)) return { met: true };
+      facts = readAgent(run, label);
       last = `${facts.status}, interactive_ready=${facts.ready}`;
     } catch (err) {
       last = `unreadable: ${herdrReason(err)}`;
     }
+    if (facts !== null && met(facts)) return { met: true };
     if (waited >= boundMs) return { met: false, last };
     sleep(START_POLL_MS);
   }

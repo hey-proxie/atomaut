@@ -737,11 +737,11 @@ export function nonSuccessByName(merged: { number: number | null; sha?: string; 
   const unreadable = [];
   for (const pr of merged) {
     if (pr.checks === null) { unreadable.push(pr.number); continue; }
-    for (const check of pr.checks) {
-      if (!isRed(check)) continue;  // NOT_RED above states why.
+    pr.checks.forEach((check) => {
+      if (!isRed(check)) return;  // NOT_RED above states why.
       if (!byName.has(check.name)) byName.set(check.name, []);
       byName.get(check.name).push(pr.number);
-    }
+    });
   }
   return { byName, unreadable };
 }

@@ -79,9 +79,7 @@ test("the shadow pair is shipped as two templates, classified as the tool's, and
 test("installing the pair changes no byte of the work-tick unit: it matches today's digest AND a rendering of the host directory without the pair", { skip: SKIP_FIXTURE }, () => {
   const withoutPair = mkdtempSync(join(tmpdir(), "a11y-shadow-arm-without-"));
   try {
-    for (const name of readdirSync(SHIPPED_DIR)) {
-      if (!name.startsWith("shadow-window.")) cpSync(join(SHIPPED_DIR, name), join(withoutPair, name));
-    }
+    readdirSync(SHIPPED_DIR).forEach((name) => { if (!name.startsWith("shadow-window.")) cpSync(join(SHIPPED_DIR, name), join(withoutPair, name)); });
     assert.equal(readdirSync(withoutPair).length, readdirSync(SHIPPED_DIR).length - 2, "POSITIVE CONTROL: the copy lacks exactly the two shadow templates");
     for (const unit of ["a11ign-work-tick.service", "a11ign-work-tick.timer"]) {
       assert.equal(shippedUnitText(unit), shippedUnitText(unit, { shippedDir: withoutPair, projectUnitsDir: null }), `${unit}: the same text with and without the pair`);

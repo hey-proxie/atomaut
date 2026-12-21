@@ -84,9 +84,9 @@ test("gate rejects a failed or cancelled changeset on every event, push included
 test("gate rejects a skipped, failed or cancelled suite, typecheck, lint, ui, release dry run and release-age hold on every event, push included", () => {
   for (const event of EVENTS) {
     for (const job of ["suite", "typecheck", "lint", "ui", "release-dry-run", "release-age"]) {
-      for (const result of RESULTS.filter((candidate) => candidate !== "success")) {
+      RESULTS.filter((candidate) => candidate !== "success").forEach((result) => {
         assert.equal(gate(event, { ...allSuccess, [job]: result }).ok, false, `${event} / ${job} ${result}`);
-      }
+      });
     }
   }
 });

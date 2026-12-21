@@ -471,10 +471,10 @@ export function hostVariableAsRun(texts: string[]): string | null {
     const set = /^\s*Environment=(.*)$/.exec(line);
     if (set === null) continue;
     if (set[1].trim() === "") value = null;
-    for (const [, quoted, single, bare] of set[1].matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) {
+    [...set[1].matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].forEach(([, quoted, single, bare]) => {
       const assignment = quoted ?? single ?? bare;
       if (assignment.startsWith(`${HOST_ENV}=`)) value = assignment.slice(HOST_ENV.length + 1) || null;
-    }
+    });
   }
   return value;
 }

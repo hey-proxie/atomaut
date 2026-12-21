@@ -342,12 +342,15 @@ function firstArgument(text: string, start: number): string {
   for (; end < text.length; end++) {
     const char = text[end];
     if (char === "(" || char === "[" || char === "{") depth++;
-    else if (char === ")" || char === "]" || char === "}") {
-      if (depth === 0) break;
-      depth--;
-    } else if (char === "," && depth === 0) break;
+    else if (isCloser(char) && depth === 0) break;
+    else if (isCloser(char)) depth--;
+    else if (char === "," && depth === 0) break;
   }
   return text.slice(start, end).trim();
+}
+
+function isCloser(char: string): boolean {
+  return char === ")" || char === "]" || char === "}";
 }
 
 function commandVerdict(command: string, executable: string, hops: number): CommandVerdict {

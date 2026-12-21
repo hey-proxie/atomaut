@@ -65,13 +65,15 @@ export function loadSources(root: string, paths: readonly string[]): SourceText[
 export function buildImporterMap(root: string, sources: readonly SourceText[]): ImporterMap {
   const importers = new Map<string, string[]>();
   for (const source of sources) {
-    for (const target of readImportsOf(root, source)) {
-      const known = importers.get(target);
-      if (known === undefined) importers.set(target, [source.path]);
-      else known.push(source.path);
-    }
+    for (const target of readImportsOf(root, source)) noteImporter({ importers, target, path: source.path });
   }
   return importers;
+}
+
+function noteImporter({ importers, target, path }: { importers: Map<string, string[]>; target: string; path: string }): void {
+  const known = importers.get(target);
+  if (known === undefined) importers.set(target, [path]);
+  else known.push(path);
 }
 
 /** The repo-relative files `file` imports by a relative specifier, or names in a relative path string literal that resolves to a file. */
@@ -104,12 +106,19 @@ export function filesReaching(importers: ImporterMap, sources: readonly SourceTe
   const reached = new Map<string, Reach>();
   for (const seed of changed) walkImporters(importers, seed, importers.get(seed) ?? [], reached, "imports");
   for (const seed of changed) {
-    const naming = sourcesNaming(sources, seed).filter((path) => !reached.has(path));
-    // A file that names a path in prose (a prompt that says `AGENTS.md`) is reached, and the files that import IT are reached only when the name is a path something reads.
-    if (options.followNamers?.(seed) ?? true) for (const path of naming) walkImporters(importers, seed, [path], reached, "names");
-    else for (const path of naming) reached.set(path, { changed: seed, via: [seed], kind: "names" });
+    noteNamingSeed({ seed, sources, importers, reached, followNamers: options.followNamers });
   }
   return reached;
+}
+
+function noteNamingSeed({ seed, sources, importers, reached, followNamers }: { seed: string; sources: readonly SourceText[]; importers: ImporterMap; reached: Map<string, Reach>; followNamers?: (changed: string) => boolean; }): void {
+  const naming = sourcesNaming(sources, seed).filter((path) => !reached.has(path));
+  // A file that names a path in prose (a prompt that says `AGENTS.md`) is reached, and the files that import IT are reached only when the name is a path something reads.
+  if (followNamers?.(seed) ?? true) {
+    for (const path of naming) walkImporters(importers, seed, [path], reached, "names");
+  } else {
+    for (const path of naming) reached.set(path, { changed: seed, via: [seed], kind: "names" });
+  }
 }
 
 /** Walk the importers breadth-first from `seed`, recording for each file reached the chain that reached it. */

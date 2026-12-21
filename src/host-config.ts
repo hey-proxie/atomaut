@@ -505,23 +505,23 @@ function readGithub(host: Record<string, unknown>, source: string): Readonly<Git
   const { value, at } = codeHostSetting(host, "identity", source);
   if (value !== undefined) {
     const identity = requiredObject(value, at, source);
-    for (const key of Object.keys(identity)) {
-      if (!(GITHUB_ROLES as readonly string[]).includes(key)) {
-        throw new HostConfigRefusal(`${at}.${key}`, `it is not a role; the roles are ${GITHUB_ROLES.join(", ")}`, source);
-      }
-      roles[key as GithubRole] = readRoleIdentity(requiredObject(identity[key], `${at}.${key}`, source), `${at}.${key}.`, source);
-    }
+    for (const key of Object.keys(identity)) roles[key as GithubRole] = readGithubRoleKey({ key, identity, at, source });
   }
   return Object.freeze({ identity: Object.freeze(roles) });
+}
+
+function readGithubRoleKey({ key, identity, at, source }: { key: string; identity: Record<string, unknown>; at: string; source: string; }): Readonly<RoleIdentity> {
+  if (!(GITHUB_ROLES as readonly string[]).includes(key)) {
+    throw new HostConfigRefusal(`${at}.${key}`, `it is not a role; the roles are ${GITHUB_ROLES.join(", ")}`, source);
+  }
+  return readRoleIdentity(requiredObject(identity[key], `${at}.${key}`, source), `${at}.${key}.`, source);
 }
 
 /** @param {Record<string, unknown>} role @param {string} at @param {string} source @returns {Readonly<RoleIdentity>} */
 function readRoleIdentity(role: Record<string, unknown>, at: string, source: string): Readonly<RoleIdentity> {
   const mode = requiredString(role, "mode", at, source);
   if (mode === "user-accounts") {
-    for (const name of ["appId", "keyPath", "installationId", "slug"]) {
-      if (Object.hasOwn(role, name)) throw new HostConfigRefusal(`${at}${name}`, "it names an app, and `mode` is `user-accounts`, so it would be ignored", source);
-    }
+    for (const name of ["appId", "keyPath", "installationId", "slug"]) noteIgnoredAppField({ name, role, at, source });
     return USER_ACCOUNTS;
   }
   if (mode !== "github-apps") {
@@ -532,6 +532,10 @@ function readRoleIdentity(role: Record<string, unknown>, at: string, source: str
   const slug = Object.hasOwn(role, "slug") ? appSlug(role, at, source) : undefined;
   return Object.freeze({ mode, appId: githubId(role, "appId", at, source), keyPath, ...(installationId === undefined ? {} : { installationId }),
     ...(slug === undefined ? {} : { slug }) });
+}
+
+function noteIgnoredAppField({ name, role, at, source }: { name: string; role: Record<string, unknown>; at: string; source: string; }): void {
+  if (Object.hasOwn(role, name)) throw new HostConfigRefusal(`${at}${name}`, "it names an app, and `mode` is `user-accounts`, so it would be ignored", source);
 }
 
 function appSlug(from: Record<string, unknown>, at: string, source: string): string {

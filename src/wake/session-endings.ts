@@ -59,9 +59,9 @@ export function endedSessions({ cycles, endings, registries }: {
   for (const cycle of cycles) note(cycle.role, Number(cycle.at));
   for (const ending of endings) note(ending.session, Date.parse(ending.at));
   for (const registry of registries) {
-    for (const [label, started] of Object.entries(registry)) {
+    Object.entries(registry).forEach(([label, started]) => {
       if (started.spawnedAt >= (ended.get(label) ?? Infinity)) ended.delete(label);
-    }
+    });
   }
   return ended;
 }

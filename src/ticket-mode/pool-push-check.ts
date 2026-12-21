@@ -101,14 +101,19 @@ export async function checkPush(ctx: PoolContext, entry: Entry, repos: readonly 
   const pushable = repos.filter((_, at) => (heads[at] as { branch: string }).branch === entry.ticket.branch);
   if (pushable.length === 0) return { unchecked: true };
   for (const repo of pushable) {
-    let error: string | null = null;
-    for (let attempt = 0; attempt < PUSH_TRIES; attempt += 1) {
-      error = await pushOnce(ctx.git, join(folder, repo), entry.ticket.branch);
-      if (error === null) break;
-    }
+    const error = await pushRetried(ctx.git, join(folder, repo), entry.ticket.branch);
     if (error !== null) return { ok: false, repo, error: `${repo}: ${error}` };
   }
   return { ok: true, repos: pushable };
+}
+
+async function pushRetried(git: Git, worktree: string, branch: string): Promise<string | null> {
+  let error: string | null = null;
+  for (let attempt = 0; attempt < PUSH_TRIES; attempt += 1) {
+    error = await pushOnce(git, worktree, branch);
+    if (error === null) return null;
+  }
+  return error;
 }
 
 /** The branch a checkout is on, or git's error when it cannot be read (a broken repository, a missing `.git` target). */

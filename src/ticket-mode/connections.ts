@@ -55,13 +55,9 @@ const KEY_FILE_REMEDIES = { missing: "copy that instance's board.key there, with
 export function readConnections(dir: string = configDir(), read: (path: string) => string = (file) => readFileSync(file, "utf8"), home: string = homedir()): ConnectionsRead {
   for (const file of ["connections.json", "profiles.json"]) {
     const path = join(dir, file);
-    let text: string;
-    try {
-      text = read(path);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "ENOENT") continue;
-      return { connections: IMPLICIT, refusal: `${path} cannot be read, so only this machine's instance is shown: ${String((err as Error)?.message ?? err)}`, migrated: null };
-    }
+    const text = readOneFile(path, read);
+    if (text === null) continue;
+    if (typeof text !== "string") return text;
     const migrated = file === "profiles.json" ? `read ${path} as the connections file: rename it to connections.json, as profiles.json is read only until the next major version` : null;
     try {
       return { connections: parseConnections(JSON.parse(text), home), refusal: null, migrated };
@@ -71,6 +67,15 @@ export function readConnections(dir: string = configDir(), read: (path: string) 
     }
   }
   return { connections: IMPLICIT, refusal: null, migrated: null };
+}
+
+function readOneFile(path: string, read: (path: string) => string): string | ConnectionsRead | null {
+  try {
+    return read(path);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    return { connections: IMPLICIT, refusal: `${path} cannot be read, so only this machine's instance is shown: ${String((err as Error)?.message ?? err)}`, migrated: null };
+  }
 }
 
 /** The connections `value` names, in its order. THROWS naming the rule the first bad entry breaks. */

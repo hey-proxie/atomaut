@@ -70,16 +70,18 @@ function hangDifferences({ readFile }: HostReads): string[] {
     differs.push(codeOf(cause) === "ENOENT" ? `${HANG_CONF_PATH} does not exist` : `NOT READ: ${HANG_CONF_PATH} (${describe(cause)})`);
   }
   if (file !== undefined) {
-    for (const { key, value } of HANG_SETTINGS) if (file.get(key) !== value) differs.push(`the file has kernel.${key} = ${file.get(key) ?? "(absent)"}, wanted ${value}`);
-    for (const key of file.keys()) if (!HANG_SETTINGS.some((s) => s.key === key)) differs.push(`the file sets kernel.${key}, which it should not hold`);
+    HANG_SETTINGS.forEach(({ key, value }) => { if (file.get(key) !== value) differs.push(`the file has kernel.${key} = ${file.get(key) ?? "(absent)"}, wanted ${value}`); });
+    [...file.keys()].forEach((key) => { if (!HANG_SETTINGS.some((s) => s.key === key)) differs.push(`the file sets kernel.${key}, which it should not hold`); });
   }
   for (const { key, value } of HANG_SETTINGS) {
-    try {
-      const live = readFile(`/proc/sys/kernel/${key}`).trim();
-      if (live !== value) differs.push(`kernel.${key} is ${live} now, wanted ${value}`);
-    } catch (cause) { differs.push(`NOT READ: /proc/sys/kernel/${key} (${describe(cause)})`); }
+    try { noteLiveHangValue({ key, value, readFile, differs }); } catch (cause) { differs.push(`NOT READ: /proc/sys/kernel/${key} (${describe(cause)})`); }
   }
   return differs;
+}
+
+function noteLiveHangValue({ key, value, readFile, differs }: { key: string; value: string; readFile: (path: string) => string; differs: string[]; }): void {
+  const live = readFile(`/proc/sys/kernel/${key}`).trim();
+  if (live !== value) differs.push(`kernel.${key} is ${live} now, wanted ${value}`);
 }
 
 /** @param {unknown} cause */

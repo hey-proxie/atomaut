@@ -115,7 +115,7 @@ test("a share at the floor between two empty ones clears the memory too", () => 
 });
 
 test("a memory file that is absent, empty or unparseable prints, and never throws", () => {
-  for (const content of [null, "", "{not json", "[]", "null"]) {
+  [null, "", "{not json", "[]", "null"].forEach((content) => {
     const { stateDir, lines, pass, done } = harness();
     try {
       if (content !== null) writeFileSync(join(stateDir, SHARE_LINE_FILE), content);
@@ -124,7 +124,7 @@ test("a memory file that is absent, empty or unparseable prints, and never throw
     } finally {
       done();
     }
-  }
+  });
 });
 
 test("a memory that cannot be written prints every time and never throws", () => {

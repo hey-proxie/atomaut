@@ -30,17 +30,18 @@ export function lessonsRoute(board: LessonsBoard, method: string, path: string, 
   try {
     const repo = named(body, "repo");
     const id = named(body, "id");
-    if (path === LESSON_EDIT_PATH) {
-      if (typeof body.text !== "string") throw new LessonRefusal("text must be the lesson's new text");
-      editLesson(board.stateDir, repo, id, body.text);
-    } else {
-      deleteLesson(board.stateDir, repo, id);
-    }
+    if (path === LESSON_EDIT_PATH) editLesson(board.stateDir, repo, id, lessonTextOf({ text: body.text }));
+    else deleteLesson(board.stateDir, repo, id);
   } catch (error) {
     if (!(error instanceof LessonRefusal)) throw error;
     return [400, { error: error.message }];
   }
   return [200, lessonsView(board)];
+}
+
+function lessonTextOf({ text }: { text: unknown }): string {
+  if (typeof text !== "string") throw new LessonRefusal("text must be the lesson's new text");
+  return text;
 }
 
 /** The `field` of a request's body, a string that is not empty, or a refusal naming it. */

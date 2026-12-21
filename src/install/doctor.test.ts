@@ -1143,10 +1143,10 @@ async function restoringProcessEnv(saved: Record<string, string | undefined>, wo
     return await work();
   } finally {
     process.env.PATH = saved.PATH;
-    for (const name of ["TAILSCALE_STUB_STATE", TAILSCALE_OPT_IN_ENV] as const) {
+    ["TAILSCALE_STUB_STATE", TAILSCALE_OPT_IN_ENV].forEach((name) => {
       if (saved[name] === undefined) delete process.env[name];
       else process.env[name] = saved[name];
-    }
+    });
   }
 }
 

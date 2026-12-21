@@ -114,9 +114,9 @@ export function selectTests(args: { changed: readonly string[]; testFiles: reado
   }
   const treeContentChanged = changed.find((path) => TREE_CONTENT_FILE.test(path) && isUnder(path, OPAQUE_ROOTS));
   if (treeContentChanged !== undefined) {
-    for (const file of treeReaders(testFiles, importers, selfReadersFor([...changed, ...reached.keys()], suite, sources))) {
+    treeReaders(testFiles, importers, selfReadersFor([...changed, ...reached.keys()], suite, sources)).forEach((file) => {
       if (!chosen.has(file) && !tests.some((test) => test.file === file)) tests.push({ file, why: `reads the whole tree, and ${treeContentChanged} changed`, readsTree: true });
-    }
+    });
   }
   const reachedFrom = new Set([...reached.values()].map((reach) => reach.changed));
   const opaque = changed.filter((path) => isOpaqueData(path) && !reachedFrom.has(path));

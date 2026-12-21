@@ -94,7 +94,7 @@ function fakeCheckout() {
     keep: (ref: ReviewerRef, file: string | null): void => { if (file === null) files.delete(key(ref)); else files.set(key(ref), file); },
     fileOf: (ref: ReviewerRef): string | null => files.get(key(ref)) ?? null,
     /** Forgets what the checkout holds for `pr`, and the reviewers in `live` for it: its pull request is retired. */
-    forget: (pr: string, live: Map<string, unknown>): void => { for (const held of [files, live]) for (const each of [...held.keys()]) if (each.startsWith(`${pr}@`)) held.delete(each); },
+    forget: (pr: string, live: Map<string, unknown>): void => { for (const held of [files, live]) [...held.keys()].forEach((each) => { if (each.startsWith(`${pr}@`)) held.delete(each); }); },
   };
 }
 

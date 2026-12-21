@@ -63,17 +63,19 @@ function capReached(facts: Facts, caps: Caps): string | null {
  */
 export function haikuStarts(recordText: string, live: readonly string[]): { session: string; row: number }[] {
   const newest = new Map<string, { row: number; model: string | null }>();
-  for (const line of recordText.split("\n").filter(Boolean)) {
-    try {
-      const entry = JSON.parse(line);
-      if (entry.kind === "arm" && typeof entry.session === "string" && Number.isInteger(entry.row)) {
-        newest.set(entry.session, { row: entry.row, model: typeof entry.model === "string" ? entry.model : null });
-      }
-    } catch {
-      continue;
-    }
-  }
+  for (const line of recordText.split("\n").filter(Boolean)) noteArmLine(line, newest);
   return [...newest].filter(([session, { model }]) => live.includes(session) && isHaiku(model)).map(([session, { row }]) => ({ session, row }));
+}
+
+function noteArmLine(line: string, newest: Map<string, { row: number; model: string | null }>): void {
+  try {
+    const entry = JSON.parse(line);
+    if (entry.kind === "arm" && typeof entry.session === "string" && Number.isInteger(entry.row)) {
+      newest.set(entry.session, { row: entry.row, model: typeof entry.model === "string" ? entry.model : null });
+    }
+  } catch {
+    return;
+  }
 }
 
 /** What the claim-orders record says about one row's claim. */
@@ -112,15 +114,17 @@ export function claimFacts(recordText: string, row: number): ClaimRecord {
  * bound, and a lower bound must not look like a count.
  */
 export function transcriptCounts(text: string): { turns: number | null; compactions: number | null } {
-  let compactions = 0;
-  for (const line of text.split("\n").filter((entry) => entry.trim() !== "")) {
-    try {
-      if (JSON.parse(line)?.isCompactSummary === true) compactions += 1;
-    } catch {
-      return { turns: null, compactions: null };
-    }
+  const counted = text.split("\n").filter((entry) => entry.trim() !== "").map((line) => countCompaction(line));
+  if (counted.some((c) => c === null)) return { turns: null, compactions: null };
+  return { turns: claudeTurns(text).length, compactions: counted.filter((c) => c === 1).length };
+}
+
+function countCompaction(line: string): number | null {
+  try {
+    return JSON.parse(line)?.isCompactSummary === true ? 1 : 0;
+  } catch {
+    return null;
   }
-  return { turns: claudeTurns(text).length, compactions };
 }
 
 /** The sentence an escalated worker's brief and the row comment carry: who, why, and what is kept. */

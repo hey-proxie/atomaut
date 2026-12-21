@@ -392,41 +392,49 @@ export async function tick(ctx: PoolContext): Promise<void> {
   try {
     do {
       pass.again = false;
-      await watch(ctx);
-      // A run whose restored pane lost its environment is started again with it, before it is resumed (A11-279).
-      const reseating = reseatRuns(ctx);
-      if (reseating !== null) await reseating;
-      // The board's and the terminal's serves are checked and put back, at the instance's first pass and as it runs (A11-279).
-      const checking = reconcileExposure(ctx);
-      if (checking !== null) await checking;
-      // What is wrong with the host is put on the board's banner after the serves, so a serve that came back clears its alert in this pass; the slow reads of the host run beside the pass, not in it (A11-279).
-      refreshHostAlerts(ctx);
-      refreshClaudeLogin(ctx);
-      keepLiaisonSeat(ctx);
-      // The private temp directories of runs that hold no workspace any more are removed, within a budget of entries a pass (A11-279).
-      const sweeping = sweepRunTmp(ctx);
-      if (sweeping !== undefined) await sweeping;
-      // A draining update's deadline (A11-169): the runs still live are stopped and queued again before the pass fills slots, which a drain starts nothing in.
-      const draining = forceDrain(ctx);
-      if (draining !== null) await draining;
-      // A run whose worker waits on a ticket not done lets go of its slot and its files, and is queued behind it, before the pass fills slots (A11-272).
-      const releasing = releaseTicketWaits(ctx);
-      if (releasing !== null) await releasing;
-      // A run held for its ticket's CI spend has seen one more pass; after two it is released, and this pass's fill may start it (A11-261).
-      ageCiHolds(ctx);
-      // A run that crashed on a transient network error is queued again once its back-off has passed, so this pass's fill may start it (A11-345).
-      retryCrashed(ctx);
-      // One that used its retries is queued again once its back-off has passed and the board's own network calls succeed (A11-399).
-      recoverCrashed(ctx);
-      // What a start is decided on is read beside the pass, and a read that ends wakes it (A11-364): the fill below awaits none, and decides from what was last recorded.
-      refreshStartReads(ctx, () => tick(ctx));
-      await fill(ctx);
-      // After the fill, which decides who starts: what each queued run waits on, and since when, so a wait on the same ticket for hours is listed (A11-298). Written only when a wait began, changed or ended.
-      noteWaits(ctx);
+      await passOnce(ctx);
+      await fillPass(ctx);
     } while (pass.again);
   } finally {
     pass.busy = false;
   }
+}
+
+async function passOnce(ctx: PoolContext): Promise<void> {
+  await watch(ctx);
+  // A run whose restored pane lost its environment is started again with it, before it is resumed (A11-279).
+  const reseating = reseatRuns(ctx);
+  if (reseating !== null) await reseating;
+  // The board's and the terminal's serves are checked and put back, at the instance's first pass and as it runs (A11-279).
+  const checking = reconcileExposure(ctx);
+  if (checking !== null) await checking;
+  // What is wrong with the host is put on the board's banner after the serves, so a serve that came back clears its alert in this pass; the slow reads of the host run beside the pass, not in it (A11-279).
+  refreshHostAlerts(ctx);
+  refreshClaudeLogin(ctx);
+  keepLiaisonSeat(ctx);
+  // The private temp directories of runs that hold no workspace any more are removed, within a budget of entries a pass (A11-279).
+  const sweeping = sweepRunTmp(ctx);
+  if (sweeping !== undefined) await sweeping;
+}
+
+async function fillPass(ctx: PoolContext): Promise<void> {
+  // A draining update's deadline (A11-169): the runs still live are stopped and queued again before the pass fills slots, which a drain starts nothing in.
+  const draining = forceDrain(ctx);
+  if (draining !== null) await draining;
+  // A run whose worker waits on a ticket not done lets go of its slot and its files, and is queued behind it, before the pass fills slots (A11-272).
+  const releasing = releaseTicketWaits(ctx);
+  if (releasing !== null) await releasing;
+  // A run held for its ticket's CI spend has seen one more pass; after two it is released, and this pass's fill may start it (A11-261).
+  ageCiHolds(ctx);
+  // A run that crashed on a transient network error is queued again once its back-off has passed, so this pass's fill may start it (A11-345).
+  retryCrashed(ctx);
+  // One that used its retries is queued again once its back-off has passed and the board's own network calls succeed (A11-399).
+  recoverCrashed(ctx);
+  // What a start is decided on is read beside the pass, and a read that ends wakes it (A11-364): the fill below awaits none, and decides from what was last recorded.
+  refreshStartReads(ctx, () => tick(ctx));
+  await fill(ctx);
+  // After the fill, which decides who starts: what each queued run waits on, and since when, so a wait on the same ticket for hours is listed (A11-298). Written only when a wait began, changed or ended.
+  noteWaits(ctx);
 }
 
 /**
@@ -894,31 +902,37 @@ async function promptBackgroundGone(ctx: PoolContext, entry: Entry): Promise<voi
  * whose workspace is gone is unparked.
  */
 function watchParked(ctx: PoolContext, status: ReadonlyMap<string, string>): void {
-  const { misses, store } = ctx;
   const watched = new Set<string>();
-  for (const entry of store.get().entries.filter(isParked)) {
-    const { name } = runPlace(ctx, entry);
-    if (watched.has(name)) continue;
-    watched.add(name);
-    const seen = status.get(name);
-    if (seen === undefined) {
-      if (missedAgain(ctx, name)) {
-        misses.delete(name);
-        closeLeftWorkspace(ctx, entry);
-        updateEach(ctx, runMembers(ctx, entry), unpark);
-      }
-      continue;
+  for (const entry of ctx.store.get().entries.filter(isParked)) {
+    watchOneParked({ ctx, entry, status, watched });
+  }
+}
+
+type WatchOneParkedPr = Readonly<{ ctx: PoolContext; entry: Entry; status: ReadonlyMap<string, string>; watched: Set<string>; }>;
+
+function watchOneParked({ ctx, entry, status, watched }: WatchOneParkedPr): void {
+  const { misses } = ctx;
+  const { name } = runPlace(ctx, entry);
+  if (watched.has(name)) return;
+  watched.add(name);
+  const seen = status.get(name);
+  if (seen === undefined) {
+    if (missedAgain(ctx, name)) {
+      misses.delete(name);
+      closeLeftWorkspace(ctx, entry);
+      updateEach(ctx, runMembers(ctx, entry), unpark);
     }
-    misses.delete(name);
-    const fresh = newOutcome(ctx, entry);
-    if (seen === "working") {
-      if (fresh === null) resume(ctx, entry);
-      else markLive(ctx, entry);
-    }
-    else if (fresh !== null && stoppedWorking(seen)) {
-      markLive(ctx, entry);
-      settle(ctx, store.get().entries.find((e) => e.ticket.key === entry.ticket.key) ?? entry, fresh);
-    }
+    return;
+  }
+  misses.delete(name);
+  const fresh = newOutcome(ctx, entry);
+  if (seen === "working") {
+    if (fresh === null) resume(ctx, entry);
+    else markLive(ctx, entry);
+  }
+  else if (fresh !== null && stoppedWorking(seen)) {
+    markLive(ctx, entry);
+    settle(ctx, ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key) ?? entry, fresh);
   }
 }
 
@@ -1185,13 +1199,16 @@ async function answerReadPulls(ctx: PoolContext, entry: Entry, open: readonly { 
   clearResolvedConflict(ctx, entry, open);
   // An approved, armed pull request that sits BLOCKED behind a cancelled duplicate run of its required check has the run rerun, once for the head (A11-342): no worker is asked, and the run's log says so. A run a person stopped, one the tracker settled and one that
   // ended with nothing more to do are left alone, as the base merge leaves them (`mergesBase`).
-  if (mergesBase(entry)) {
-    for (const pull of open) {
-      if (finishedNow(ctx, entry) === undefined) return undefined;
-      await rerunCancelledGate(ctx, entry, pull);
-    }
-  }
+  if (mergesBase(entry) && !(await rerunCancelledGates(ctx, entry, open))) return undefined;
   return finishedNow(ctx, entry);
+}
+
+async function rerunCancelledGates(ctx: PoolContext, entry: Entry, open: readonly { url: string; read: PullFeedback }[]): Promise<boolean> {
+  for (const pull of open) {
+    if (finishedNow(ctx, entry) === undefined) return false;
+    await rerunCancelledGate(ctx, entry, pull);
+  }
+  return true;
 }
 
 /**

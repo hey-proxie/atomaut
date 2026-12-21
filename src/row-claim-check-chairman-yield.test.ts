@@ -203,10 +203,10 @@ test("(6) over the same world, `check` says it yields exactly when the claim let
     assert.equal(REFUSES.test(said), reason !== null, `${name}: refusal line iff the claim refuses`);
     if (reason === null && walked.length > 0) {
       yielded += 1;
-      for (const holder of walked) {
+      walked.forEach((holder) => {
         const named = holder.kind === "row" ? `row #${holder.number}` : `pull request #${holder.number} in ${holder.repo}`;
         assert.ok(said.includes(named), `${name}: names ${named}`);
-      }
+      });
     }
   }
   assert.equal(yielded, 3, "the control: three of the worlds yield, so the loop above compared something");

@@ -624,17 +624,9 @@ export function countable(list: any[]) {
  * asked, `owner/name`: the edition reads every declared tracker, and left out it is `REPO`, the home tracker, exactly as before. */
 export function issues({ run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}) {
   const nodes: any[] = [];
-  let after = null;
   let totalCount = 0;
   try {
-    for (let pageIndex = 0; pageIndex < MAX_ISSUE_PAGES; pageIndex++) {
-      const page = issuePage(run, after, repo);
-      totalCount = page.totalCount;
-      nodes.push(...page.nodes);
-      if (!page.pageInfo.hasNextPage) break;
-      if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw new Error("the cursor did not advance");
-      after = page.pageInfo.endCursor;
-    }
+    totalCount = walkIssuePages({ run, repo, nodes });
   } catch (cause) {
     throw new Error(`board-data: the issue listing failed after ${nodes.length} rows, so it could not be proved `
       + `complete and this document would report on part of the tracker: ${(cause as Error).message}`, { cause });
@@ -646,6 +638,19 @@ export function issues({ run = gh, repo = REPO }: { run?: (args: string[]) => st
       + "part of the tracker. Re-run; do not read a partial listing as the whole.");
   }
   return nodes.map(issueRow);
+}
+
+function walkIssuePages({ run, repo, nodes }: { run: (args: string[]) => string; repo: string; nodes: any[] }): number {
+  let after: string | null = null; let totalCount = 0;
+  for (let pageIndex = 0; pageIndex < MAX_ISSUE_PAGES; pageIndex++) {
+    const page = issuePage(run, after, repo);
+    totalCount = page.totalCount;
+    nodes.push(...page.nodes);
+    if (!page.pageInfo.hasNextPage) break;
+    if (!page.pageInfo.endCursor || page.pageInfo.endCursor === after) throw new Error("the cursor did not advance");
+    after = page.pageInfo.endCursor;
+  }
+  return totalCount;
 }
 
 /** @param {(args: string[]) => string} run @param {string | null} after @param {string} repo `owner/name` */

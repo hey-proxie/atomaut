@@ -36,14 +36,20 @@ export async function readPullDeclarations(ctx: PoolContext): Promise<void> {
 async function readBodies(entry: Entry, readFindings: (url: string) => Promise<MergedFindings | null>): Promise<{ url: string; body: string }[] | null> {
   const read: { url: string; body: string }[] = [];
   for (const url of mergedPullUrls(entry)) {
-    try {
-      const found = await readFindings(url);
-      if (found === null) return null;
-      read.push({ url, body: found.body });
-    } catch (err) {
-      log(`${entry.ticket.key}: what ${url} declared could not be read, and is asked again at the next refresh: ${messageOf(err)}`);
-      return null;
-    }
+    const body = await readBody({ entry, url, readFindings });
+    if (body !== null) read.push(body);
+    else return null;
   }
   return read;
+}
+
+async function readBody({ entry, url, readFindings }: { entry: Entry; url: string; readFindings: (url: string) => Promise<MergedFindings | null>; }): Promise<{ url: string; body: string } | null> {
+  try {
+    const found = await readFindings(url);
+    if (found === null) return null;
+    return { url, body: found.body };
+  } catch (err) {
+    log(`${entry.ticket.key}: what ${url} declared could not be read, and is asked again at the next refresh: ${messageOf(err)}`);
+    return null;
+  }
 }

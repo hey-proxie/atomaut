@@ -129,15 +129,18 @@ function readConfig(path: string): ClaudeConfig {
  */
 export function trustDirs(dirs: readonly string[], { path, beforeSwap = () => {} }: TrustWrite): boolean {
   try {
-    const target = fileOf(path);
-    for (let tries = 0; tries < SWAP_TRIES; tries += 1) {
-      const done = trySwap(target, dirs, beforeSwap);
-      if (done !== "raced") return done === "written";
-    }
-    throw new Error(`it changed under each of ${SWAP_TRIES} tries to write it, so it was left as another writer left it`);
+    return swapUntilSettled(fileOf(path), dirs, beforeSwap);
   } catch (err) {
     throw new Error(`${path}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
+}
+
+function swapUntilSettled(target: string, dirs: readonly string[], beforeSwap: () => void): boolean {
+  for (let tries = 0; tries < SWAP_TRIES; tries += 1) {
+    const done = trySwap(target, dirs, beforeSwap);
+    if (done !== "raced") return done === "written";
+  }
+  throw new Error(`it changed under each of ${SWAP_TRIES} tries to write it, so it was left as another writer left it`);
 }
 
 /**

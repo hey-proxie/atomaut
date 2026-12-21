@@ -11,7 +11,7 @@
 //
 // THREE STATES, NEVER TWO: a key that holds the value (no incident), a key that is absent or holds another value (an INCIDENT once the clock is past), and a file or key that could not be
 // READ (UNKNOWN: not an incident, not "present", and said so). Absence of a reading is not a finding.
-import { parseConsumerDeclarations, valueAtKey, valueMatches } from "./consumer-declaration.ts";
+import { parseConsumerDeclarations, valueAtKey, valueMatches, type ConsumerDeclaration } from "./consumer-declaration.ts";
 import type { FailureEvent } from "./failure-ledger.ts";
 
 const MINUTE_MS = 60_000;
@@ -59,8 +59,7 @@ export function inertOptionIncidents({ mergedPrs, readConsumerFile, now, recorde
     const id = `${repo}:${path}`;
     if (!files.has(id)) {
       const text = readConsumerFile(repo, path);
-      let parsed: unknown | Error | null = null;
-      if (text !== null) { try { parsed = JSON.parse(text); } catch (err) { parsed = err instanceof Error ? err : new Error(String(err)); } }
+      const parsed = text === null ? null : parseJson(text);
       files.set(id, parsed);
     }
     return files.get(id) as unknown | Error | null;
@@ -76,23 +75,39 @@ export function inertOptionIncidents({ mergedPrs, readConsumerFile, now, recorde
     if (declarations.length === 0) continue;
     const mergedAt = Date.parse(pr.mergedAt ?? "");
     for (const wanted of declarations) {
-      const ref = `${where}:${wanted.key}`;
-      if (already.has(ref)) continue;
-      if (!Number.isFinite(mergedAt)) { result.unknown.push({ ref, reason: "the merge time is absent or does not parse" }); continue; }
-      if (now - mergedAt <= INERT_OPTION_MS) continue;
-      const json = fileJson(wanted.repo, wanted.path);
-      if (json === null) { result.unknown.push({ ref, reason: `${wanted.repo}:${wanted.path} could not be read` }); continue; }
-      if (json instanceof Error) { result.unknown.push({ ref, reason: `${wanted.repo}:${wanted.path} is not JSON` }); continue; }
-      const got = valueAtKey(json, wanted.key);
-      if (got.found && valueMatches(got.value, wanted.value)) continue;
-      result.incidents.push({
-        ref, pr: { repo: pr.repo, number: pr.number }, consumer: wanted.repo, path: wanted.path, key: wanted.key, wanted: wanted.value,
-        found: got.found ? { state: "holds", value: got.value } : { state: "absent" },
-        openMinutes: Math.floor((now - mergedAt) / MINUTE_MS), switchRow: switchRowOf(pr.body),
-      });
+      noteWanted({ wanted, where, pr, already, mergedAt, now, fileJson, result });
     }
   }
   return result;
+}
+
+function parseJson(text: string): unknown | Error {
+  try { return JSON.parse(text); } catch (err) { return err instanceof Error ? err : new Error(String(err)); }
+}
+
+type NoteWantedPr = Readonly<{ wanted: ConsumerDeclaration; where: string; pr: MergedOptionPr; already: Set<string>; mergedAt: number; now: number; fileJson: (repo: string, path: string) => unknown | Error | null; result: InertOptionReading; }>;
+
+function noteWanted({ wanted, where, pr, already, mergedAt, now, fileJson, result }: NoteWantedPr): void {
+  const ref = `${where}:${wanted.key}`;
+  if (already.has(ref)) return;
+  if (!Number.isFinite(mergedAt)) { result.unknown.push({ ref, reason: "the merge time is absent or does not parse" }); return; }
+  if (now - mergedAt <= INERT_OPTION_MS) return;
+  const json = fileJson(wanted.repo, wanted.path);
+  if (json === null) { result.unknown.push({ ref, reason: `${wanted.repo}:${wanted.path} could not be read` }); return; }
+  if (json instanceof Error) { result.unknown.push({ ref, reason: `${wanted.repo}:${wanted.path} is not JSON` }); return; }
+  noteIncident({ ref, wanted, pr, mergedAt, now, json, result });
+}
+
+type NoteIncidentPr = Readonly<{ ref: string; wanted: ConsumerDeclaration; pr: MergedOptionPr; mergedAt: number; now: number; json: unknown; result: InertOptionReading; }>;
+
+function noteIncident({ ref, wanted, pr, mergedAt, now, json, result }: NoteIncidentPr): void {
+  const got = valueAtKey(json, wanted.key);
+  if (got.found && valueMatches(got.value, wanted.value)) return;
+  result.incidents.push({
+    ref, pr: { repo: pr.repo, number: pr.number }, consumer: wanted.repo, path: wanted.path, key: wanted.key, wanted: wanted.value,
+    found: got.found ? { state: "holds", value: got.value } : { state: "absent" },
+    openMinutes: Math.floor((now - mergedAt) / MINUTE_MS), switchRow: switchRowOf(pr.body),
+  });
 }
 
 /** The row the pull request's `Closes: none -- <reason>` names as the consumer's switch row, or `null`. A row in prose elsewhere in the body is not read. */

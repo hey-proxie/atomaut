@@ -457,10 +457,10 @@ function memoisedBatch<A extends { stdout: string; } | { failed: true; stdout: s
     readMemo.hits += 1;
   });
   if (wrote) forgetReads();
-  else for (const at of toSend) {
+  else toSend.forEach((at) => {
     const answer = answers[at] as A;
     if (!("failed" in answer)) rememberRead(keys[at] as string, answer.stdout);
-  }
+  });
   return answers as A[];
 }
 

@@ -52,23 +52,13 @@ import { namedOwner, recordsOfListed, runnerPhrase, type ChecksFile } from "./af
  * changes nothing.
  */
 export async function refreshTracker(ctx: PoolContext): Promise<void> {
-  const { source, store } = ctx;
+  const { store } = ctx;
   // A refused or hung read is recorded on the runs it was for and said in the log (A11-364); the next refresh asks again.
   await readBlockersRecorded(ctx, store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key));
   const keys = unsettledKeys(store.get());
   if (keys.length > 0) {
     try {
-      if (source.stateTypes !== undefined) {
-        const states = await source.stateTypes(keys);
-        update(ctx, (queue) => recordTrackerStates(queue, states));
-      }
-      if (source.pullStates !== undefined) {
-        const pulls = await source.pullStates(keys);
-        // Before the record: a needs-human run that holds no pull request waits on the ones its reason names, which it is told apart from context by having been read open (A11-258).
-        adoptNamedBlockers(ctx, pulls);
-        update(ctx, (queue) => recordPullStates(queue, pulls, ctx.now()));
-        await adoptNamingPulls(ctx);
-      }
+      await askTracker(ctx, keys);
     } catch {
       // the tracker could not be asked: the next refresh asks again
     }
@@ -103,6 +93,20 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
   await syncAfterMergeChecks(ctx);
   // Then the board-reliability tickets, each watched on the figure it names and reopened once when it does not hold (A11-366); last, the board's signals for `needs_attention` (A11-533), and the tickets filed for them (A11-554).
   await syncReliabilityWatches(ctx).then(() => syncBoardSignals(ctx)).then(() => syncBoardFiling(ctx));
+}
+
+async function askTracker(ctx: PoolContext, keys: readonly string[]): Promise<void> {
+  if (ctx.source.stateTypes !== undefined) {
+    const states = await ctx.source.stateTypes(keys);
+    update(ctx, (queue) => recordTrackerStates(queue, states));
+  }
+  if (ctx.source.pullStates !== undefined) {
+    const pulls = await ctx.source.pullStates(keys);
+    // Before the record: a needs-human run that holds no pull request waits on the ones its reason names, which it is told apart from context by having been read open (A11-258).
+    adoptNamedBlockers(ctx, pulls);
+    update(ctx, (queue) => recordPullStates(queue, pulls, ctx.now()));
+    await adoptNamingPulls(ctx);
+  }
 }
 
 /**
@@ -213,10 +217,7 @@ async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
   const ref = stackRef(key, found.key);
   const worktree = worktreePath(settings.worktreeRoot, key, found.repo);
   // A run whose pull requests all merged or closed, or whose tracker state settled it, no longer needs its base kept.
-  if (settledRun(entry)) {
-    await releaseSettledStack(ctx, entry, { record: found, clone, worktree });
-    return;
-  }
+  if (settledRun(entry)) { await releaseSettledStack(ctx, entry, { record: found, clone, worktree }); return; }
   // Without its worktree on this machine there is nothing to merge into, and no base to keep reachable for it: nothing is asked of the remote.
   if (!existsSync(worktree)) return;
   await protectStack(git, clone, ref, found.sha);
@@ -258,15 +259,9 @@ async function mergeMoved({ ctx, entry, found, record, head, worktree }: {
   const capped = conflictRoundLeft(latest, conflictOn) ? undefined : MAX_FEEDBACK_ROUNDS;
   const recorded: MergeResult = !result.ok && result.conflict !== undefined && !roundable ? { ok: false, reason: result.reason } : result;
   update(ctx, (queue) => recordStackBase(queue, key, afterMerge(stackBaseIn(queue, key, current), head, recorded, now(), capped)));
-  if (result.ok && result.pushed !== undefined) {
-    const { from, to } = result.pushed;
-    update(ctx, (queue) => moveOutcomeHeads(queue, key, from, to));
-  }
+  if (result.ok && result.pushed !== undefined) { const { from, to } = result.pushed; update(ctx, (queue) => moveOutcomeHeads(queue, key, from, to)); }
   if (result.ok) return;
-  if (result.conflict === undefined) {
-    log(`${key}: the merge of ${found.key} ${result.reason}`);
-    return;
-  }
+  if (result.conflict === undefined) { log(`${key}: the merge of ${found.key} ${result.reason}`); return; }
   if (!roundable) return;
   startStackConflictRound(ctx, key, conflictFeedback(urls, found, { files: result.conflict, generated: generatedOf(ctx, found.repo) }), conflictOn);
 }
@@ -341,23 +336,29 @@ function noteOf(urls: readonly string[], { bases, restacks, follows, merges }: {
  * A pull request that is not ready is not read at all, and a head the watch read is not the head GitHub says now is not ready either. A code host that has neither operation (before contract 1.16) asks the arm bot for nothing.
  */
 async function sweepStackMerges(ctx: PoolContext, entry: Entry, urls: readonly string[], { skip, facts: read }: { skip: ReadonlySet<string>; facts: Map<string, StackMergeFacts | null> }): Promise<Record<string, string>> {
-  const { codeHost, now, stackMergeAsked } = ctx;
+  const { codeHost } = ctx;
   const notes: Record<string, string> = {};
   if (codeHost.stackMergeFactsOf === undefined || codeHost.requestStackMerge === undefined) return notes;
   for (const url of urls) {
-    if (skip.has(url) || !isPullReadyToMerge(entry, url)) continue;
-    const facts = await factsOf(ctx, url, read);
-    if (facts === null) {
-      const kept = entry.retargets?.[url];
-      if (kept !== undefined && isStackMergeNote(kept)) notes[url] = kept;
-      continue;
-    }
-    const step = stackMergeStep({ url, facts, ready: entry.pullHeads?.[url]?.head === facts.head, asked: stackMergeAsked.get(url), now: now() });
-    if (step.note !== null) notes[url] = step.note;
-    const refused = step.ask ? await askArmBot(ctx, url, facts.head) : null;
-    if (refused !== null) notes[url] = refused;
+    const note = await mergeNoteOf({ ctx, entry, url, skip, read });
+    if (note !== null) notes[url] = note;
   }
   return notes;
+}
+
+async function mergeNoteOf({ ctx, entry, url, skip, read }: { ctx: PoolContext; entry: Entry; url: string; skip: ReadonlySet<string>; read: Map<string, StackMergeFacts | null> }): Promise<string | null> {
+  const { now, stackMergeAsked } = ctx;
+  if (skip.has(url) || !isPullReadyToMerge(entry, url)) return null;
+  const facts = await factsOf(ctx, url, read);
+  if (facts === null) return keptNoteOf(entry, url);
+  const step = stackMergeStep({ url, facts, ready: entry.pullHeads?.[url]?.head === facts.head, asked: stackMergeAsked.get(url), now: now() });
+  const refused = step.ask ? await askArmBot(ctx, url, facts.head) : null;
+  return refused ?? step.note;
+}
+
+function keptNoteOf(entry: Entry, url: string): string | null {
+  const kept = entry.retargets?.[url];
+  return kept !== undefined && isStackMergeNote(kept) ? kept : null;
 }
 
 /** Asks the arm bot to stack-merge the pull request at `head` and remembers that it did. @returns the note to show when the ask was refused (it is made again on the next sweep), or null once it was made. */

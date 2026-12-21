@@ -602,18 +602,24 @@ function readBack({ number, repo, run }: { number: string; repo: string; run?: R
 function readRedStreak({ repo, shas, run, error }: { repo: string; shas: string[]; run?: Run; error: (line: string) => void; }): ReturnType<typeof redStreak> | null {
   const runs: any[] = [];
   try {
-    for (let page = 1; page <= RED_STREAK_MAX_PAGES; page += 1) {
-      const answered = reads.trunkRunsPage({ repo, workflow: TRUNK_WORKFLOW, page, perPage: RED_STREAK_PAGE_SIZE, run });
-      runs.push(...answered);
-      const { streak, ended } = redStreakReading({ workflow_runs: runs });
-      if (ended || streakNames(streak, shas) || answered.length < RED_STREAK_PAGE_SIZE) return streak;
-    }
+    const streak = readRedStreakPages({ repo, shas, run, runs });
+    if (streak !== undefined) return streak;
   } catch (cause) {
     error(`arm-pr: could not read ${TRUNK_WORKFLOW}'s runs on main: ${(cause as Error).message}`);
     return null;
   }
   error(`arm-pr: ${TRUNK_WORKFLOW}'s red streak on main is longer than ${RED_STREAK_MAX_PAGES * RED_STREAK_PAGE_SIZE} runs and names none of ${shas.join(", ")} -- not read to its end`);
   return null;
+}
+
+function readRedStreakPages({ repo, shas, run, runs }: { repo: string; shas: string[]; run?: Run; runs: any[]; }): ReturnType<typeof redStreak> | undefined {
+  for (let page = 1; page <= RED_STREAK_MAX_PAGES; page += 1) {
+    const answered = reads.trunkRunsPage({ repo, workflow: TRUNK_WORKFLOW, page, perPage: RED_STREAK_PAGE_SIZE, run });
+    runs.push(...answered);
+    const { streak, ended } = redStreakReading({ workflow_runs: runs });
+    if (ended || streakNames(streak, shas) || answered.length < RED_STREAK_PAGE_SIZE) return streak;
+  }
+  return undefined;
 }
 
 /**
@@ -1163,27 +1169,41 @@ export function disarmRedLeg({ number, repo, run }: { number: string; repo: stri
 } {
   const port = { number, repo, run };
   try {
-    const before = readDisarmSeat(port);
-    if (before.merged) return { disarmed: false, outcome: "already merged", stuck: false };
-    // The exit code of `--disable-auto` is not read: the read-back below is the evidence (`disarmAutoMerge` in pr-hold.ts does the same).
-    try { disableAutoMergeOf(port); } catch { /* read back below */ }
-    let after = readDisarmSeat(port);
-    if (after.merged) return { disarmed: false, outcome: "already merged", stuck: false };
-    if (after.queued) {
-      // A queued PR is taken out of the queue by the same dequeue `pr:hold`'s queue path uses (`dequeuePullRequestOf`).
-      try {
-        dequeuePullRequestOf({ pullId: after.id, run: port.run });
-      } catch (cause) {
-        return { disarmed: false, outcome: `queued, and the dequeue failed (${(cause as Error).message}); to take it out of the queue run: ${dequeueByHand(after.id)}`, stuck: true };
-      }
-      after = readDisarmSeat(port);
-      if (after.merged) return { disarmed: false, outcome: "already merged", stuck: false };
-      if (after.queued) return { disarmed: false, outcome: `queued, and still queued after the dequeue; to take it out of the queue run: ${dequeueByHand(after.id)}`, stuck: true };
-    }
-    if (after.armed) return { disarmed: false, outcome: "auto-merge is still enabled after `gh pr merge --disable-auto`", stuck: true };
-    return { disarmed: true, outcome: before.queued ? "already in the queue" : "disarmed", stuck: false };
+    return disarmSeatReadback(port);
   } catch (cause) {
     return { disarmed: false, outcome: `the pull request could not be read back (${(cause as Error).message})`, stuck: true };
+  }
+}
+
+function disarmSeatReadback(port: { number: string; repo: string; run?: Run; }): { disarmed: boolean; outcome: string; stuck: boolean; } {
+  const before = readDisarmSeat(port);
+  if (before.merged) return { disarmed: false, outcome: "already merged", stuck: false };
+  // The exit code of `--disable-auto` is not read: the read-back below is the evidence (`disarmAutoMerge` in pr-hold.ts does the same).
+  disableAutoMergeQuietly(port);
+  let after = readDisarmSeat(port);
+  if (after.merged) return { disarmed: false, outcome: "already merged", stuck: false };
+  if (after.queued) {
+    // A queued PR is taken out of the queue by the same dequeue `pr:hold`'s queue path uses (`dequeuePullRequestOf`).
+    const refusal = dequeueQueuedPr({ port, after });
+    if (refusal !== null) return refusal;
+    after = readDisarmSeat(port);
+    if (after.merged) return { disarmed: false, outcome: "already merged", stuck: false };
+    if (after.queued) return { disarmed: false, outcome: `queued, and still queued after the dequeue; to take it out of the queue run: ${dequeueByHand(after.id)}`, stuck: true };
+  }
+  if (after.armed) return { disarmed: false, outcome: "auto-merge is still enabled after `gh pr merge --disable-auto`", stuck: true };
+  return { disarmed: true, outcome: before.queued ? "already in the queue" : "disarmed", stuck: false };
+}
+
+function disableAutoMergeQuietly(port: { number: string; repo: string; run?: Run; }): void {
+  try { disableAutoMergeOf(port); } catch { /* read back below */ }
+}
+
+function dequeueQueuedPr({ port, after }: { port: { number: string; repo: string; run?: Run; }; after: ReturnType<typeof readDisarmSeat>; }): { disarmed: boolean; outcome: string; stuck: boolean; } | null {
+  try {
+    dequeuePullRequestOf({ pullId: after.id, run: port.run });
+    return null;
+  } catch (cause) {
+    return { disarmed: false, outcome: `queued, and the dequeue failed (${(cause as Error).message}); to take it out of the queue run: ${dequeueByHand(after.id)}`, stuck: true };
   }
 }
 

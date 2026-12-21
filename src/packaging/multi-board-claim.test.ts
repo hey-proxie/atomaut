@@ -69,7 +69,7 @@ function fakeWorld({ region, prs, failing = [], row = { repo: FIRST.repo, number
   for (const [repo, list] of Object.entries(prs)) {
     const pulls = new Map((list as ReturnType<typeof ghPr>[]).map((pr): [number, FakeRowPull] => [pr.number, { number: pr.number, body: pr.body, headRefName: `agent/x-${pr.number}`, labels: [], isDraft: false, armed: false,
       merged: false, mergedAt: null, createdAt: "2026-10-04T00:00:00Z", comments: [], files: pr.files.map((file) => file.path) }]));
-    if (repo === FIRST.repo) for (const [number, pull] of pulls) world.pulls.set(number, pull);
+    if (repo === FIRST.repo) pulls.forEach((pull, number) => world.pulls.set(number, pull));
     else world.rules.otherRepos.set(repo, pulls);
   }
   for (const repo of failing) world.rules.listRefused.set(repo, new Error(`HTTP 502 from ${repo}`));

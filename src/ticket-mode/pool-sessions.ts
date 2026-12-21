@@ -64,12 +64,11 @@ async function settleSession(ctx: PoolContext, members: readonly Entry[], holder
   const waitingForPerson = holders.find((o) => parked.has(o.workspace));
   const closed: string[] = [];
   let refused: { workspace: string; why: string } | null = null;
-  if (working === undefined) {
-    for (const occupant of holders.filter((o) => !parked.has(o.workspace))) {
-      const why = await closeLeftover(ctx, entry, occupant);
-      if (why === null) closed.push(occupant.workspace);
-      else refused = { workspace: occupant.workspace, why };
-    }
+  const leftovers = working === undefined ? holders.filter((o) => !parked.has(o.workspace)) : [];
+  for (const occupant of leftovers) {
+    const why = await closeLeftover(ctx, entry, occupant);
+    if (why === null) closed.push(occupant.workspace);
+    else refused = { workspace: occupant.workspace, why };
   }
   const wait = working !== undefined ? `Waits for the Talk session in ${working.workspace} to end`
     : waitingForPerson !== undefined ? `Waits for the person to answer in ${waitingForPerson.workspace}`

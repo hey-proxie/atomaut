@@ -122,18 +122,24 @@ export function readStoreFor(path: string, prefixes: readonly string[], chunkByt
     const chunk = Buffer.allocUnsafe(chunkBytes);
     let carry: Buffer = Buffer.alloc(0);
     for (let read = readSync(fd, chunk, 0, chunkBytes, null); read > 0; read = readSync(fd, chunk, 0, chunkBytes, null)) {
-      let rest: Buffer = carry.length === 0 ? chunk.subarray(0, read) : Buffer.concat([carry, chunk.subarray(0, read)]);
-      for (let end = rest.indexOf(NEWLINE); end >= 0; end = rest.indexOf(NEWLINE)) {
-        take(rest.subarray(0, end));
-        rest = rest.subarray(end + 1);
-      }
-      carry = Buffer.from(rest);
+      const rest = carry.length === 0 ? chunk.subarray(0, read) : Buffer.concat([carry, chunk.subarray(0, read)]);
+      carry = Buffer.from(takeLines({ rest, take }));
     }
     take(carry);
   } finally {
     closeSync(fd);
   }
   return [...last.values()];
+}
+
+/** Takes each complete line of `rest` with `take`, and returns the partial line left after the last newline. */
+function takeLines({ rest, take }: { rest: Buffer; take: (line: Buffer) => void; }): Buffer {
+  let left = rest;
+  for (let end = left.indexOf(NEWLINE); end >= 0; end = left.indexOf(NEWLINE)) {
+    take(left.subarray(0, end));
+    left = left.subarray(end + 1);
+  }
+  return left;
 }
 
 /**

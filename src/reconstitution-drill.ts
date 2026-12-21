@@ -56,19 +56,17 @@ function main() {
   const outDir = flag("--out-dir");
   if (outDir) {
     mkdirSync(outDir, { recursive: true });
-    for (const a of report.agents) {
-      if (a.message) writeFileSync(join(outDir, `first-message-${a.agent}.md`), a.message + "\n");
-    }
+    report.agents.forEach((a) => { if (a.message) writeFileSync(join(outDir, `first-message-${a.agent}.md`), a.message + "\n"); });
   }
 
   if (has("--json")) {
     console.log(JSON.stringify(report, null, 2));
   } else {
-    for (const agent of report.agents) {
+    report.agents.forEach((agent) => {
       console.log(`\n${"=".repeat(60)}\n${agent.agent}\n${"=".repeat(60)}`);
       if (agent.gaps.length) console.log(`GAPS: ${agent.gaps.join("; ")}`);
       if (agent.message) console.log(agent.message);
-    }
+    });
   }
 
   const anyGaps = report.agents.some((a) => a.gaps.length > 0);

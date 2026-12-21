@@ -774,7 +774,7 @@ export function enqueue(queue: Queue, tickets: readonly Ticket[], choice: RunCho
   const batches = new Map<string, string>();
   for (let start = 0; planFirst?.batch === true && start < planned.length; start += PLAN_BATCH_MAX) {
     const run = planned.slice(start, start + PLAN_BATCH_MAX);
-    if (run.length > 1) for (const key of run) batches.set(key, `b${now}-${start / PLAN_BATCH_MAX}`);
+    if (run.length > 1) run.forEach((key) => batches.set(key, `b${now}-${start / PLAN_BATCH_MAX}`));
   }
   const plan = (ticket: Ticket) => (planFirst?.keys.has(ticket.key) ? { plan: planFirst.choice } : {});
   const batch = (ticket: Ticket) => (batches.has(ticket.key) ? { batch: batches.get(ticket.key) } : {});

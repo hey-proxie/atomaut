@@ -73,14 +73,14 @@ function run(dir: string, scenario: Scenario) {
       ledger: () => ledger, log: () => undefined, trackers: keyed ? [tracker] : [],
       read: () => JSON.parse(JSON.stringify(memory)), write: (_path: string, state: object) => { for (const k of Object.keys(memory)) delete memory[k]; Object.assign(memory, state); },
     } as never) as unknown as Order[];
-    for (const order of orders) {
-      if (order.release !== undefined) { releases.push(minute); continue; }
+    orders.forEach((order) => {
+      if (order.release !== undefined) { releases.push(minute); return; }
       if (nudgedMinute === null) {
         nudgedMinute = minute;
         const at = T0 + (minute + (scenario.deliverAfter ?? 1)) * MIN;
         ledger = ledgerLine(at, order.causeKey);
       }
-    }
+    });
     const count = eventsOf(dir).length;
     while (appeared.length < count) appeared.push(minute);
   }

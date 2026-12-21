@@ -232,14 +232,21 @@ export function readReadings(path: string): Readings {
 export function parseReadings(text: string): Readings {
   const entries: Reading[] = [];
   for (const line of text.split("\n")) {
-    if (line.trim() === "") continue;
-    try {
-      const parsed = JSON.parse(line);
-      if (isReading(parsed)) entries.push(parsed);
-    } catch { /* a line that is not JSON is skipped; a file where NO line reads is `unreadable` below */ }
+    const parsed = line.trim() === "" ? null : readLine(line);
+    if (parsed !== null) entries.push(parsed);
   }
   if (text.trim() === "") return { status: "none", entries, ioError: false, text };
   return { status: entries.length === 0 ? "unreadable" : "read", entries, ioError: false, text };
+}
+
+function readLine(line: string): Reading | null {
+  try {
+    const parsed = JSON.parse(line);
+    return isReading(parsed) ? parsed : null;
+  } catch {
+    /* a line that is not JSON is skipped; a file where NO line reads is `unreadable` below */
+    return null;
+  }
 }
 
 /** @param {unknown} value @returns {value is Reading} */

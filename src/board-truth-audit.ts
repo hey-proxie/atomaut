@@ -718,9 +718,7 @@ function readRoadmaps(repo: string, openRows: BoardRow[], run: (args: string[]) 
   try {
     for (let from = 0; from < openRows.length; from += ROADMAP_ROWS_PER_REQUEST) {
       const answer = rows().roadmapFactsOf({ repo, numbers: openRows.slice(from, from + ROADMAP_ROWS_PER_REQUEST).map((row) => row.number), run });
-      for (const row of openRows.slice(from, from + ROADMAP_ROWS_PER_REQUEST)) {
-        if (answer[`r${row.number}`]) found[row.number] = roadmapNodeOf(answer[`r${row.number}`]);
-      }
+      openRows.slice(from, from + ROADMAP_ROWS_PER_REQUEST).forEach((row) => { if (answer[`r${row.number}`]) found[row.number] = roadmapNodeOf(answer[`r${row.number}`]); });
     }
   } catch {
     return null;
@@ -751,32 +749,24 @@ function roadmapNodeOf(issue: any): RoadmapNode {
  * @param {string} repo `owner/name` @param {BoardRow[]} openRows @param {(args: string[]) => string} run @returns {{ epicChildren: EpicChildren } | { epicChildren: null, epicChildrenWhy: string }}
  */
 function readEpicChildren(repo: string, openRows: BoardRow[], run: (args: string[]) => string): { epicChildren: EpicChildren } | { epicChildren: null, epicChildrenWhy: string } {
-  const port = githubTicketAdapter({ run, scope: repo });
-  const byEpic: Record<number, BoardRow[]> = {};
-  const rulings: Record<string, string | null> = {};
+  const port = githubTicketAdapter({ run, scope: repo }); const byEpic: Record<number, BoardRow[]> = {}; const rulings: Record<string, string | null> = {};
   try {
-    for (const epic of openRows.filter(epicAllClosed)) {
-      const parent = port.readItem({ tracker: TRACKER, scope: repo, id: epic.number });
-      if (parent === null || parent.relations.children.length >= PORT_CHILDREN_CAP) {
-        throw new Error(`#${epic.number} came back without all of its children`);
-      }
-      const items: TicketItem[] = [];
-      for (const ref of parent.relations.children) {
-        const item = githubTicketAdapter({ run, scope: ref.scope }).readItem(ref);
-        if (item === null) throw new Error(`a child of #${epic.number}, ${ref.scope}#${ref.id}, was not returned by the ticket port`);
-        items.push(item);
-      }
-      const closed: BoardRow[] = items.filter((item) => item.state === "done")
-        .map((item) => ({ number: item.ref.id, title: item.title, body: item.body, state: "CLOSED" }));
-      byEpic[epic.number] = closed;
-      for (const child of closed.filter((c) => nonBuildKindOf(c) !== null)) {
-        for (const url of rulingUrlsOf(child.body)) rulings[url] ??= authorOfComment(url, run);
-      }
-    }
+    for (const epic of openRows.filter(epicAllClosed)) { const read = epicChildrenOf({ epic, port, repo, run }); byEpic[epic.number] = read.closed; read.rulingUrls.forEach((url) => { rulings[url] ??= authorOfComment(url, run); }); }
   } catch (error) {
     return { epicChildren: null, epicChildrenWhy: (error instanceof Error ? error.message : String(error)).split("\n")[0] };
   }
   return { epicChildren: { byEpic, rulings } };
+}
+
+type EpicPr = Readonly<{ epic: BoardRow; port: ReturnType<typeof githubTicketAdapter>; repo: string; run: (args: string[]) => string; }>;
+
+function epicChildrenOf({ epic, port, repo, run }: EpicPr): { closed: BoardRow[]; rulingUrls: string[] } {
+  const parent = port.readItem({ tracker: TRACKER, scope: repo, id: epic.number });
+  if (parent === null || parent.relations.children.length >= PORT_CHILDREN_CAP) throw new Error(`#${epic.number} came back without all of its children`);
+  const items: TicketItem[] = [];
+  parent.relations.children.forEach((ref) => { const item = githubTicketAdapter({ run, scope: ref.scope }).readItem(ref); if (item === null) throw new Error(`a child of #${epic.number}, ${ref.scope}#${ref.id}, was not returned by the ticket port`); items.push(item); });
+  const closed: BoardRow[] = items.filter((item) => item.state === "done").map((item) => ({ number: item.ref.id, title: item.title, body: item.body, state: "CLOSED" }));
+  return { closed, rulingUrls: closed.filter((c) => nonBuildKindOf(c) !== null).flatMap((child) => rulingUrlsOf(child.body)) };
 }
 
 /**

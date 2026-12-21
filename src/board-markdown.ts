@@ -114,9 +114,7 @@ export function toHtml(md: string) {
   for (let cursor = 0; cursor < lines.length;) {
     const claimed = HANDLERS.reduce((hit: [string, number] | null, handler) => hit ?? handler(lines, cursor), null);
     if (claimed) {
-      const [html, next] = claimed;
-      if (html) out.push(html);
-      cursor = next;
+      cursor = pushClaimed(claimed, out);
       continue;
     }
     // UNCONDITIONAL FALLBACK. Every handler has declined, so this is a paragraph -- the first line is
@@ -127,4 +125,10 @@ export function toHtml(md: string) {
     out.push(`<p>${inline(para.join(" "))}</p>`);
   }
   return out.join("\n");
+}
+
+function pushClaimed(claimed: [string, number], out: string[]): number {
+  const [html, next] = claimed;
+  if (html) out.push(html);
+  return next;
 }

@@ -44,14 +44,18 @@ export function removeAll(made: Set<string>, remove?: Remove): void {
   const failures: string[] = [];
   for (const dir of made) {
     try {
-      if (remove) remove(dir);
-      else rmSync(dir, { recursive: true, force: true, ...RETRIES });
+      removeOneFixtureDir(dir, remove);
       made.delete(dir);
     } catch (error) {
       failures.push(`${dir}: ${(error as NodeJS.ErrnoException).code ?? String(error)}`);
     }
   }
   if (failures.length > 0) throw new Error(`tmp-fixture: could not remove ${failures.length} test director${failures.length === 1 ? "y" : "ies"}: ${failures.join("; ")}`);
+}
+
+function removeOneFixtureDir(dir: string, remove?: Remove): void {
+  if (remove) remove(dir);
+  else rmSync(dir, { recursive: true, force: true, ...RETRIES });
 }
 
 afterEach(() => removeAll(perTest));

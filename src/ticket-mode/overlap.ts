@@ -54,14 +54,15 @@ function fencedRegionPaths(lines: string[]): string[] {
   const paths: string[] = [];
   let inFence = false;
   for (const line of lines) {
-    if (/^\s*```/.test(line)) {
-      inFence = !inFence;
-    } else if (inFence) {
-      const match = /^\s*([^\s:`]+):(\S+)\s*$/.exec(line);
-      if (match !== null) addOnce(paths, `${match[1]}:${match[2]}`);
-    }
+    if (/^\s*```/.test(line)) { inFence = !inFence; continue; }
+    if (inFence) noteFenced(paths, line);
   }
   return paths;
+}
+
+function noteFenced(paths: string[], line: string): void {
+  const match = /^\s*([^\s:`]+):(\S+)\s*$/.exec(line);
+  if (match !== null) addOnce(paths, `${match[1]}:${match[2]}`);
 }
 
 function addOnce(paths: string[], path: string): void {

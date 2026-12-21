@@ -48,15 +48,17 @@ export const isAuthoringCall = (first: string | undefined, second: string | unde
 export function accountAuthoringTimes(ledgers: readonly AuthorLedger[], declaredRoles: readonly GithubRole[]): number[] {
   const times: number[] = [];
   for (const { home, lines } of ledgers) {
-    for (const line of lines) {
-      const entry = parseLine(line);
-      if (entry === null || entry.resource === INCIDENT_RESOURCE || entry.account.startsWith(APP_ACCOUNT)) continue;
-      if (!AUTHORING.test(entry.command)) continue;
-      const role: GithubRole = entry.workspace === NO_WORKSPACE ? "scheduler" : home;
-      if (!declaredRoles.includes(role)) continue;
-      const at = Date.parse(entry.time);
-      if (!Number.isNaN(at)) times.push(at);
-    }
+    for (const line of lines) noteAuthoringTime({ line, home, declaredRoles, times });
   }
   return times;
+}
+
+function noteAuthoringTime({ line, home, declaredRoles, times }: { line: string; home: GithubRole; declaredRoles: readonly GithubRole[]; times: number[]; }): void {
+  const entry = parseLine(line);
+  if (entry === null || entry.resource === INCIDENT_RESOURCE || entry.account.startsWith(APP_ACCOUNT)) return;
+  if (!AUTHORING.test(entry.command)) return;
+  const role: GithubRole = entry.workspace === NO_WORKSPACE ? "scheduler" : home;
+  if (!declaredRoles.includes(role)) return;
+  const at = Date.parse(entry.time);
+  if (!Number.isNaN(at)) times.push(at);
 }

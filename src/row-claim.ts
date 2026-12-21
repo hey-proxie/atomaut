@@ -1928,31 +1928,28 @@ function preWriteChecks({ issueNumber, mySession, before, drained, instance, ado
   const alreadyMine = claimStatus(before.labels).sessions.includes(mySession);
   let blockedByNote = null;
   if (!alreadyMine) {
-    // #2324: A NEW ROW, which is the only kind a drained role is refused -- resuming its own is not one.
-    const drain = drainReason(mySession, drained);
-    if (drain) return { refusal: { claimed: false, reason: drain }, blockedByNote: null, scope: null };
-    // #2407: ONE INSTANCE, ONE ROW -- the same "new row only" placement, for a spare that holds or has held another.
-    const oneRow = oneRowReason(mySession, issueNumber, instance);
-    if (oneRow) return { refusal: { claimed: false, reason: oneRow }, blockedByNote: null, scope: null };
-    // #1281: A row whose `Waiting-for:` is still unmet is not finishable, and the gate releases a claim on one. Taking it again would hold the
-    // slot for the length of the wait, so the new claim is refused until the condition is true. A resume is not refused: the holder is there.
-    const unmet = unmetWaitingFor(body, repo, (ref) => readWaitRef(ref, preWrite));
-    if (unmet !== null) return { refusal: { claimed: false, reason: `\`Waiting-for: ${unmet}\` is not yet true: the row cannot be finished until it is, and a claim on it is released again. Claim it once the condition holds.` }, blockedByNote: null, scope: null };
-    const { reason: ineligible, walked, emergency } = sessionEligibility(issueNumber, mySession, { ghRun: preWrite, adoptedBranch, repo });
-    // #4793: a priority row that B4 let past holders SAYS SO on the row, through the note a `--blocked-by` exception already leaves (#989: and the incident, for an emergency one).
-    blockedByNote = walkedPastNote(issueNumber, walked, emergency);
-    if (ineligible) {
-      const eligibility = eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, blockedBy },
-        { ghRun: preWrite, repo });
-      // #1314: a refusal on a swept Region after that sweep's overrun notice is the failure (`sweep-overrun`), written at the final verdict only: a chairman's yield lets it past.
-      if (!eligibility.proceed) {
-        recordOverrunRefusal(eligibility.reason, { issueNumber, reads: { run: preWrite, repo } });
-        return { refusal: { claimed: false, reason: eligibility.reason }, blockedByNote: null, scope: null };
-      }
-      blockedByNote = eligibility.blockedByNote;
-    }
+    const outcome = newRowOutcome({ mySession, drained, issueNumber, instance, body, repo, adoptedBranch, blockedBy, preWrite });
+    if ("refusal" in outcome) return outcome;
+    blockedByNote = outcome.blockedByNote;
   }
   return { refusal: null, blockedByNote, scope: body === null ? null : scopeHash(body) };
+}
+
+function newRowOutcome({ mySession, drained, issueNumber, instance, body, repo, adoptedBranch, blockedBy, preWrite }: { mySession: string; drained: readonly string[]; issueNumber: number; instance: { spare: boolean; rows: readonly number[]; }; body: string | null; repo: string; adoptedBranch: string | undefined; blockedBy: string | undefined; preWrite: RowsRun; }): { refusal: { claimed: false; reason: string; }; blockedByNote: null; scope: null; } | { blockedByNote: string | null; } {
+  // #2324: A NEW ROW, which is the only kind a drained role is refused -- resuming its own is not one.
+  const drain = drainReason(mySession, drained); if (drain) return { refusal: { claimed: false, reason: drain }, blockedByNote: null, scope: null };
+  // #2407: ONE INSTANCE, ONE ROW -- the same "new row only" placement, for a spare that holds or has held another.
+  const oneRow = oneRowReason(mySession, issueNumber, instance); if (oneRow) return { refusal: { claimed: false, reason: oneRow }, blockedByNote: null, scope: null };
+  // #1281: A row whose `Waiting-for:` is still unmet is not finishable, and the gate releases a claim on one. Taking it again would hold the
+  // slot for the length of the wait, so the new claim is refused until the condition is true. A resume is not refused: the holder is there.
+  const unmet = unmetWaitingFor(body, repo, (ref) => readWaitRef(ref, preWrite)); if (unmet !== null) return { refusal: { claimed: false, reason: `\`Waiting-for: ${unmet}\` is not yet true: the row cannot be finished until it is, and a claim on it is released again. Claim it once the condition holds.` }, blockedByNote: null, scope: null };
+  const { reason: ineligible, walked, emergency } = sessionEligibility(issueNumber, mySession, { ghRun: preWrite, adoptedBranch, repo });
+  // #4793: a priority row that B4 let past holders SAYS SO on the row, through the note a `--blocked-by` exception already leaves (#989: and the incident, for an emergency one).
+  const note = walkedPastNote(issueNumber, walked, emergency);
+  const eligibility = ineligible ? eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, blockedBy }, { ghRun: preWrite, repo }) : null;
+  // #1314: a refusal on a swept Region after that sweep's overrun notice is the failure (`sweep-overrun`), written at the final verdict only: a chairman's yield lets it past.
+  if (eligibility?.proceed === false) { recordOverrunRefusal(eligibility.reason, { issueNumber, reads: { run: preWrite, repo } }); return { refusal: { claimed: false, reason: eligibility.reason }, blockedByNote: null, scope: null }; }
+  return { blockedByNote: eligibility === null ? note : eligibility.blockedByNote };
 }
 
 /**

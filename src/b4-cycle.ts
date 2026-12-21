@@ -39,12 +39,18 @@ function waitPath(from: number, to: number, blockersOf: (row: number) => number[
   const via = new Map<number, number | null>([[from, null]]);
   const queue = [from];
   for (const row of queue) {
-    for (const blocker of blockersOf(row)) {
-      if (via.has(blocker)) continue;
-      via.set(blocker, row);
-      if (blocker === to) return chainTo(to, via);
-      queue.push(blocker);
-    }
+    const found = noteBlockers({ row, to, via, queue, blockersOf });
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function noteBlockers({ row, to, via, queue, blockersOf }: { row: number; to: number; via: Map<number, number | null>; queue: number[]; blockersOf: (row: number) => number[] }): number[] | null {
+  for (const blocker of blockersOf(row)) {
+    if (via.has(blocker)) continue;
+    via.set(blocker, row);
+    if (blocker === to) return chainTo(to, via);
+    queue.push(blocker);
   }
   return null;
 }

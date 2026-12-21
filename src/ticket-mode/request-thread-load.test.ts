@@ -37,10 +37,10 @@ test("while a synchronous call holds the board thread, every read the request th
     // Each round reads every route at once: the held call cuts itself after HELD_CALL_LIMIT_MS, so the reads must fit well inside it.
     for (let round = 0; round < ROUNDS; round += 1) {
       const reads = await Promise.all(LOCAL_ROUTES.map(async (route) => [route, await timedRead(instance.port, route)] as const));
-      for (const [route, read] of reads) {
+      reads.forEach(([route, read]) => {
         assert.notEqual(read.status, 0, `${route} was answered while the board thread was held`);
         if (route === "/api/health") healths.push(JSON.parse(read.body) as Health);
-      }
+      });
       assert.deepEqual(callsIn(holdLog), ["held"], `round ${round + 1} was answered before the held call returned`);
     }
     assert.ok(Date.now() - heldAt < HELD_CALL_LIMIT_MS, `the reads took ${Date.now() - heldAt} ms, longer than the tick lets the held call run`);

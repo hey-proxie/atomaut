@@ -48,7 +48,7 @@ export function onboardOutput(sink: Pick<Console, "log">, { verbose, color }: Ou
     verbose,
     done(label, ...details) {
       sink.log(`  ${paint(GREEN, "✓")} ${label}`);
-      if (verbose) for (const detail of details.filter((each) => each !== "")) for (const line of indented(detail)) sink.log(line);
+      if (verbose) for (const detail of details.filter((each) => each !== "")) indented(detail).forEach((line) => sink.log(line));
     },
     failed(label, fix) {
       failed += 1;

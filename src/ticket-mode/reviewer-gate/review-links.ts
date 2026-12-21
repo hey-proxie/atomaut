@@ -184,9 +184,9 @@ export function linkCloneEntries({ fs, path, modules }: { fs: LinkFs; path: stri
   if (!fs.existsSync(modules)) return null;
   try {
     fs.mkdirSync(`${path}/node_modules`, { recursive: true });
-    for (const entry of fs.readdirSync(modules)) {
+    fs.readdirSync(modules).forEach((entry) => {
       if (isLinkableEntry(entry)) relink(fs, `${modules}/${entry}`, `${path}/node_modules/${entry}`);
-    }
+    });
     return null;
   } catch (err) {
     return `could not link dependencies into ${path}/node_modules: ${firstLine(err)}`;
@@ -350,16 +350,20 @@ function linkOnePackageModules(fs: LinkFs, where: { from: string; to: string; pa
   ensureRealDir(fs, where.to);
   const wanted = new Set<string>();
   for (const entry of fs.readdirSync(where.from).filter((name) => !name.startsWith("."))) {
-    if (!entry.startsWith("@")) {
-      if (linkPackageEntry(fs, where, entry)) wanted.add(entry);
-      continue;
-    }
-    ensureRealDir(fs, `${where.to}/${entry}`);
-    for (const child of fs.readdirSync(`${where.from}/${entry}`)) {
-      if (linkPackageEntry(fs, where, `${entry}/${child}`)) wanted.add(`${entry}/${child}`);
-    }
+    linkModulesEntry({ fs, where, entry, wanted });
   }
   removeStalePackageLinks(fs, where.to, wanted);
+}
+
+function linkModulesEntry({ fs, where, entry, wanted }: { fs: LinkFs; where: { from: string; to: string; path: string; packagesDirs: string[]; treePackages: Map<string, string>; }; entry: string; wanted: Set<string>; }): void {
+  if (!entry.startsWith("@")) {
+    if (linkPackageEntry(fs, where, entry)) wanted.add(entry);
+    return;
+  }
+  ensureRealDir(fs, `${where.to}/${entry}`);
+  for (const child of fs.readdirSync(`${where.from}/${entry}`)) {
+    if (linkPackageEntry(fs, where, `${entry}/${child}`)) wanted.add(`${entry}/${child}`);
+  }
 }
 
 /**
@@ -369,16 +373,22 @@ function linkOnePackageModules(fs: LinkFs, where: { from: string; to: string; pa
  * only a scope that is still wanted, and so was made real by {@link ensureRealDir}, is swept child by child. Dot-entries are never ours.
  */
 function removeStalePackageLinks(fs: LinkFs, to: string, wanted: Set<string>) {
-  const drop = (entry: string) => fs.rmSync(`${to}/${entry}`, { recursive: true, force: true });
   for (const entry of fs.readdirSync(to).filter((name) => !name.startsWith("."))) {
-    if (!entry.startsWith("@")) {
-      if (!wanted.has(entry)) drop(entry);
-    } else if ([...wanted].some((name) => name.startsWith(`${entry}/`))) {
-      for (const child of fs.readdirSync(`${to}/${entry}`).filter((name) => !wanted.has(`${entry}/${name}`))) drop(`${entry}/${child}`);
-    } else {
-      drop(entry);
-    }
+    removeStaleEntry({ fs, to, entry, wanted });
   }
+}
+
+function removeStaleEntry({ fs, to, entry, wanted }: { fs: LinkFs; to: string; entry: string; wanted: Set<string>; }): void {
+  const drop = (name: string) => fs.rmSync(`${to}/${name}`, { recursive: true, force: true });
+  if (!entry.startsWith("@")) {
+    if (!wanted.has(entry)) drop(entry);
+    return;
+  }
+  if ([...wanted].some((name) => name.startsWith(`${entry}/`))) {
+    for (const child of fs.readdirSync(`${to}/${entry}`).filter((name) => !wanted.has(`${entry}/${name}`))) drop(`${entry}/${child}`);
+    return;
+  }
+  drop(entry);
 }
 
 /**

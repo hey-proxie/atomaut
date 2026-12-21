@@ -197,11 +197,8 @@ function filesUnder(root: string, directories: readonly string[], wanted: (path:
   const walk = (directory: string): void => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        if (!SKIPPED_DIRECTORIES.has(entry.name)) walk(path);
-      } else if (wanted(path, entry.name)) {
-        found.push(relative(root, path).split(sep).join("/"));
-      }
+      if (!entry.isDirectory() && wanted(path, entry.name)) found.push(relative(root, path).split(sep).join("/"));
+      else if (entry.isDirectory() && !SKIPPED_DIRECTORIES.has(entry.name)) walk(path);
     }
   };
   for (const directory of directories) if (existsSync(join(root, directory))) walk(join(root, directory));

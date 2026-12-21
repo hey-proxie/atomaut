@@ -155,9 +155,9 @@ export function candidateClosure(entry: string): string[] {
   const seen = new Set([resolve(entry)]);
   const queue = [resolve(entry)];
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
-    for (const next of localImports(file)) {
+    localImports(file).forEach((next) => {
       if (!seen.has(next)) { seen.add(next); queue.push(next); }
-    }
+    });
   }
   return [...seen].sort();
 }

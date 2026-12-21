@@ -801,28 +801,33 @@ function specFieldProblems(spec: SpecValue): string[] {
   };
   if (need("files", root.files)) strings("files", root.files!);
   const tests = root.tests;
-  if (need("tests", tests)) {
-    const map = asMap(tests);
-    if (map) {
-      if (need("tests.path", map.path) && typeof map.path !== "string") problems.push("tests.path: must be one path");
-      if (need("tests.cases", map.cases)) {
-        const cases = asList(map.cases);
-        if (cases) cases.forEach((one, caseIndex) => {
-          const fields = asMap(one);
-          if (!fields) { problems.push(`tests.cases[${caseIndex}]: must be a map with \`given\`, \`when\` and \`then\``); return; }
-          for (const name of ["given", "when", "then"] as const) checkCaseSentence(`tests.cases[${caseIndex}].${name}`, name, fields[name]);
-        });
-        else problems.push("tests.cases: must be a list");
-      }
-    }
-    else problems.push("tests: must be a map with `path` and `cases`");
-  }
+  if (need("tests", tests)) noteTestsProblems({ tests, problems, checkCaseSentence, need });
   const runRefused = need("run", root.run) && (typeof root.run !== "string" || /\n/.test(root.run.trim()));
   if (runRefused) problems.push("run: must be ONE command on one line");
   const scopeRefused = need("out_of_scope", root.out_of_scope) && !(typeof root.out_of_scope === "string" || asList(root.out_of_scope));
   if (scopeRefused) problems.push("out_of_scope: must be a sentence or a list");
   problems.push(...optionalFieldProblems(root));
   return problems;
+}
+
+type NoteTestsPr = Readonly<{ tests: SpecValue; problems: string[]; checkCaseSentence: (at: string, name: "given" | "when" | "then", value: SpecValue | undefined) => void; need: (path: string, value: SpecValue | undefined) => boolean; }>;
+
+function noteTestsProblems({ tests, problems, checkCaseSentence, need }: NoteTestsPr): void {
+  const map = asMap(tests);
+  if (!map) { problems.push("tests: must be a map with `path` and `cases`"); return; }
+  if (need("tests.path", map.path) && typeof map.path !== "string") problems.push("tests.path: must be one path");
+  if (!need("tests.cases", map.cases)) return;
+  const cases = asList(map.cases);
+  if (!cases) { problems.push("tests.cases: must be a list"); return; }
+  cases.forEach((one, caseIndex) => noteCaseProblems({ one, caseIndex, problems, checkCaseSentence }));
+}
+
+type NoteCasePr = Readonly<{ one: SpecValue; caseIndex: number; problems: string[]; checkCaseSentence: (at: string, name: "given" | "when" | "then", value: SpecValue | undefined) => void; }>;
+
+function noteCaseProblems({ one, caseIndex, problems, checkCaseSentence }: NoteCasePr): void {
+  const fields = asMap(one);
+  if (!fields) { problems.push(`tests.cases[${caseIndex}]: must be a map with \`given\`, \`when\` and \`then\``); return; }
+  for (const name of ["given", "when", "then"] as const) checkCaseSentence(`tests.cases[${caseIndex}].${name}`, name, fields[name]);
 }
 
 /**
@@ -953,12 +958,17 @@ export function openCheckTranscriptRefusal(body: string): string | null {
  */
 function hasAdjacentTranscript(section: string): boolean {
   for (const fence of section.match(/```[\s\S]*?```/g) ?? []) {
-    const lines = fence.split("\n").slice(1, -1).filter((line) => line.trim() !== "");
-    for (let lineIndex = 0; lineIndex < lines.length - 1; lineIndex += 1) {
-      // A command with a NON-command line straight after it, inside one fence. Two commands in a row are
-      // two commands; a command as the last line of a fence printed nothing here.
-      if (isCommandLine(lines[lineIndex]) && lines[lineIndex + 1] !== undefined && !isCommandLine(lines[lineIndex + 1])) return true;
-    }
+    if (fenceHasAdjacentPair(fence)) return true;
+  }
+  return false;
+}
+
+function fenceHasAdjacentPair(fence: string): boolean {
+  const lines = fence.split("\n").slice(1, -1).filter((line) => line.trim() !== "");
+  for (let lineIndex = 0; lineIndex < lines.length - 1; lineIndex += 1) {
+    // A command with a NON-command line straight after it, inside one fence. Two commands in a row are
+    // two commands; a command as the last line of a fence printed nothing here.
+    if (isCommandLine(lines[lineIndex]) && lines[lineIndex + 1] !== undefined && !isCommandLine(lines[lineIndex + 1])) return true;
   }
   return false;
 }

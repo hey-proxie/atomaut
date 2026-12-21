@@ -399,13 +399,16 @@ function nextEpisodes(previous: BlockingRecord | null, { now, holdings, continuo
 export function holdingsOf(blocked: Shelved[], resolve: (ref: Ref) => Held | null, named: ReadonlySet<number | string> = new Set()): { holdings: Map<string, Holding>; unattributed: number } {
   const holdings = new Map<string, Holding>();
   let unattributed = 0;
-  for (const shelving of blocked) {
-    const ref = refOfShelving(shelving);
-    const held = ref === null ? null : resolve(ref);
-    if (held === null) { if (ref !== null && !named.has(rowKey(shelving.number, shelving.repo))) unattributed += 1; continue; }
-    holdings.set(held.holder, holdingAfter(holdings.get(held.holder), shelving.number, held));
-  }
+  for (const shelving of blocked) unattributed += holdOne({ shelving, resolve, named, holdings });
   return { holdings, unattributed };
+}
+
+function holdOne({ shelving, resolve, named, holdings }: { shelving: Shelved; resolve: (ref: Ref) => Held | null; named: ReadonlySet<number | string>; holdings: Map<string, Holding> }): number {
+  const ref = refOfShelving(shelving);
+  const held = ref === null ? null : resolve(ref);
+  if (held === null) return ref !== null && !named.has(rowKey(shelving.number, shelving.repo)) ? 1 : 0;
+  holdings.set(held.holder, holdingAfter(holdings.get(held.holder), shelving.number, held));
+  return 0;
 }
 
 /** The holding `held`'s holder ends with after `number` is shelved onto `prior`: the holder's rows so far plus `number`, its held row once, and `heldIn` where the prior holding named no other repo. */
@@ -473,12 +476,16 @@ function raiseDeadlock(move: DeadlockMove, { logPath, now, io }: { logPath: stri
     const { deadlock, since, woke } = move;
     io.record({ logPath, classKey: B4_DEADLOCK_KIND, ref: `${deadlockKey(deadlock)}@${new Date(since).toISOString()}`, now, report: io.log });
     const body = deadlockRowComment(deadlock, { woke, since, minutes: minutesSince(since, now) });
-    for (const row of [deadlock.path[0], deadlock.shelved]) {
-      const written = attempt(() => io.comment(row, body, deadlock.repo));
-      if (!written.ok) io.log(`blocking-impact: the row write on #${row} was refused (${firstLine(written.error)})`);
-    }
+    noteDeadlockRows({ deadlock, body, io });
   }
   return deadlockOrder(move, now);
+}
+
+function noteDeadlockRows({ deadlock, body, io }: { deadlock: Sighting; body: string; io: Required<BlockingIo> }): void {
+  for (const row of [deadlock.path[0], deadlock.shelved]) {
+    const written = attempt(() => io.comment(row, body, deadlock.repo));
+    if (!written.ok) io.log(`blocking-impact: the row write on #${row} was refused (${firstLine(written.error)})`);
+  }
 }
 
 /** The order for one move: the holder's wake, or the escalation. Both reuse `ready-row-unclaimable`, as the gridlock wake does: a new cause is a change to the closed vocabulary. */

@@ -2,7 +2,7 @@ import { subjectRef } from "../../review-attribution.ts";
 import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
 import { MAX_TICK_GAP_MS, type BlockingOrder } from "../../blocking-impact.ts";
 import { brokenChecks } from "../../red-pr.ts";
-import { declaredWaitsOf, isItemWait, waitItemOf } from "../../wait-condition.ts";
+import { declaredWaitsOf, isItemWait, type Wait, waitItemOf } from "../../wait-condition.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "../../claim-stall.ts";
 import { CONFLICT_STATE, conflictStateOf } from "../pr-state.ts";
@@ -139,18 +139,22 @@ export function chainWaitsOf({ prs, rows }: { prs: readonly any[]; rows: readonl
   const holders = [...prs.map((raw) => ({ raw, kind: "pr" as const })), ...rows.map((raw) => ({ raw, kind: "row" as const }))];
   for (const { raw, kind } of holders) {
     for (const wait of declaredWaitsOf(waitItemOf(raw, kind)).waits) {
-      const notSettled = !isItemWait(wait) || (wait.state !== "merged" && wait.state !== "closed");
-      if (notSettled) continue;
-      const target = blocked.get(`${wait.repo ?? ""}#${wait.number}`);
-      if (target === undefined || target.raw === raw) continue;
-      const session = sessionOf(raw);
-      const key = `${session ?? `${kind}:${refOf(raw)}`}->${refOf(target.raw)}`;
-      if (found.has(key)) continue;
-      const display = (item: any) => `${repoOf(item) === "" ? "" : repoOf(item)}#${Number(item.number)}`;
-      found.set(key, { key, holder: display(raw), holderKind: kind === "pr" ? "pull request" : "row", session, target: display(target.raw), targetRef: subjectRef(target.raw.repoKey, target.raw.number), reason: target.reason });
+      noteChainWait({ raw, kind, wait, blocked, found });
     }
   }
   return [...found.values()];
+}
+
+function noteChainWait({ raw, kind, wait, blocked, found }: { raw: any; kind: "pr" | "row"; wait: Wait; blocked: Map<string, { raw: any; reason: string }>; found: Map<string, ChainWait>; }): void {
+  const notSettled = !isItemWait(wait) || (wait.state !== "merged" && wait.state !== "closed");
+  if (notSettled) return;
+  const target = blocked.get(`${wait.repo ?? ""}#${wait.number}`);
+  if (target === undefined || target.raw === raw) return;
+  const session = sessionOf(raw);
+  const key = `${session ?? `${kind}:${refOf(raw)}`}->${refOf(target.raw)}`;
+  if (found.has(key)) return;
+  const display = (item: any) => `${repoOf(item) === "" ? "" : repoOf(item)}#${Number(item.number)}`;
+  found.set(key, { key, holder: display(raw), holderKind: kind === "pr" ? "pull request" : "row", session, target: display(target.raw), targetRef: subjectRef(target.raw.repoKey, target.raw.number), reason: target.reason });
 }
 
 /** PURE. Why a pull request is not moving, or `null` when it is not blocked. The three are the states a person must act on; a pull request still waiting for its checks is not one. */

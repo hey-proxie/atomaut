@@ -74,9 +74,9 @@ function writeProblems(workflow: Workflow): string[] {
   for (const step of stepsOf(workflow)) {
     if (step.uses !== undefined && !ALLOWED_ACTIONS.some((prefix) => step.uses?.startsWith(prefix))) problems.push(`step uses ${step.uses}, which is not a checkout, pnpm or Node setup`);
     const run = step.run ?? "";
-    for (const forbidden of [/\bgit\s+push\b/, /\bgit\s+(?:tag|commit)\b/, /\bgh\s/, /\$\{\{\s*(?:secrets|github\.token)/i, /GITHUB_TOKEN|GH_TOKEN|NODE_AUTH_TOKEN/, /id-token/]) {
+    [/\bgit\s+push\b/, /\bgit\s+(?:tag|commit)\b/, /\bgh\s/, /\$\{\{\s*(?:secrets|github\.token)/i, /GITHUB_TOKEN|GH_TOKEN|NODE_AUTH_TOKEN/, /id-token/].forEach((forbidden) => {
       if (forbidden.test(run)) problems.push(`step "${step.name}" matches ${forbidden}: the dry run writes and pushes nothing`);
-    }
+    });
   }
   return problems;
 }

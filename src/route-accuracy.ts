@@ -177,18 +177,24 @@ export function mergesOf(rows: ReadonlySet<number>, repos: readonly string[], { 
   const merges = new Map<number, number>();
   for (const repo of repos) {
     for (const entry of run(repo, ["log", "--first-parent", "--merges", "--format=%H%x09%s", ref]).split("\n")) {
-      const [hash, subject = ""] = entry.split("\t");
-      const row = rowOfMergeSubject(subject);
-      if (row === undefined || !rows.has(row)) continue;
-      const stat = numstat(repo, hash, run);
-      const seen = files.get(row) ?? new Set<string>();
-      for (const { path } of stat) seen.add(`${repo}\u0000${path}`);
-      files.set(row, seen);
-      lines.set(row, (lines.get(row) ?? 0) + stat.reduce((total, { lines: n }) => total + n, 0));
-      merges.set(row, (merges.get(row) ?? 0) + 1);
+      mergeEntry({ repo, entry, rows, files, lines, merges, run });
     }
   }
   return new Map([...merges].map(([row, count]) => [row, { files: files.get(row)?.size ?? 0, lines: lines.get(row) ?? 0, merges: count }]));
+}
+
+type MergeEntryPr = Readonly<{ repo: string; entry: string; rows: ReadonlySet<number>; files: Map<number, Set<string>>; lines: Map<number, number>; merges: Map<number, number>; run: Run; }>;
+
+function mergeEntry({ repo, entry, rows, files, lines, merges, run }: MergeEntryPr): void {
+  const [hash, subject = ""] = entry.split("\t");
+  const row = rowOfMergeSubject(subject);
+  if (row === undefined || !rows.has(row)) return;
+  const stat = numstat(repo, hash, run);
+  const seen = files.get(row) ?? new Set<string>();
+  stat.forEach(({ path }) => seen.add(`${repo}\u0000${path}`));
+  files.set(row, seen);
+  lines.set(row, (lines.get(row) ?? 0) + stat.reduce((total, { lines: n }) => total + n, 0));
+  merges.set(row, (merges.get(row) ?? 0) + 1);
 }
 
 /** The row a merge's branch was cut for: `agent/<slug>-<row>`. A tail naming another tracker (`…-agent-org-688`) is that tracker's row. */
@@ -284,11 +290,9 @@ export function routeAccuracy(decisions: readonly RoutingDecision[], merges: Rea
       const tally = tallies[bucketOf(given.confidence)];
       tally.n += 1;
       if (question === "score") {
-        const truth = truthScore(diff, criteria);
-        if (typeof given.value === "number" && truth !== undefined) {
-          if (given.value === truth) tally.agreed += 1;
-          if (Math.abs(given.value - truth) <= 1) tally.near += 1;
-        }
+        const scored = scoreAnswer(given, diff, criteria);
+        tally.agreed += scored.agreed;
+        tally.near += scored.near;
       } else if ((given.value === "yes") === truthMechanical(diff)) tally.agreed += 1;
     }
     const withNear = question === "score";
@@ -314,6 +318,12 @@ export function routeAccuracy(decisions: readonly RoutingDecision[], merges: Rea
     notMeasured: (Object.entries(NOT_MEASURED) as [keyof typeof NOT_MEASURED, string][]).map(([question, why]) => ({ question, why })),
     unreadable,
   };
+}
+
+function scoreAnswer(given: Given, diff: MergedDiff, criteria: Criteria): { agreed: number; near: number } {
+  const truth = truthScore(diff, criteria);
+  if (typeof given.value !== "number" || truth === undefined) return { agreed: 0, near: 0 };
+  return { agreed: given.value === truth ? 1 : 0, near: Math.abs(given.value - truth) <= 1 ? 1 : 0 };
 }
 
 /** THE SCORE A DIFF EARNS: the level of the nearest example by files and lines each on a log scale, the lower level on a tie. */
@@ -350,31 +360,23 @@ export function routingDecisionsIn(lines: readonly unknown[]): { decisions: Rout
   const decisions: RoutingDecision[] = [];
   let unreadable = 0;
   for (const raw of lines) {
-    let line = raw;
-    if (typeof raw === "string") {
-      if (raw.trim() === "") continue;
-      try {
-        line = JSON.parse(raw);
-      } catch {
-        unreadable += 1;
-        continue;
-      }
-    }
+    if (typeof raw === "string" && raw.trim() === "") continue;
+    const parsed = typeof raw === "string" ? parseDecision(raw) : { ok: true, line: raw };
+    if (!parsed.ok) { unreadable += 1; continue; }
+    const line = parsed.line;
     if (!isRecord(line) || line.use !== "model-routing" || !isRecord(line.answers)) continue;
     if (line.via !== "jev") continue;
     const row = typeof line.id === "string" ? Number(ROW_ID.exec(line.id)?.[1]) : Number.NaN;
-    if (!Number.isInteger(row) || typeof line.at !== "number") {
-      unreadable += 1;
-      continue;
-    }
+    if (!Number.isInteger(row) || typeof line.at !== "number") { unreadable += 1; continue; }
     const answers: RoutingDecision["answers"] = {};
-    for (const question of SCORED) {
-      const given = givenOf((line.answers as Record<string, unknown>)[question]);
-      if (given !== undefined) answers[question] = given;
-    }
+    SCORED.forEach((question) => { const given = givenOf((line.answers as Record<string, unknown>)[question]); if (given !== undefined) answers[question] = given; });
     decisions.push({ row, at: line.at, answers });
   }
   return { decisions, unreadable };
+}
+
+function parseDecision(raw: string): { ok: true; line: unknown } | { ok: false } {
+  try { return { ok: true, line: JSON.parse(raw) }; } catch { return { ok: false }; }
 }
 
 /** The provider's answer to one question, or `undefined` when it gave none: a held-back answer is its `asked`, and an answer with no confidence was never the provider's. */

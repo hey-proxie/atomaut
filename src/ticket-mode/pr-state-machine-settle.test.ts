@@ -108,7 +108,7 @@ test("A11-437: from every start state of the settle, merged, closed and needs-a-
   for (const [name, make] of Object.entries(START_STATES)) {
     const want = reachable(make());
     const reached = new Set<string>();
-    for (let seed = 1; seed <= SEQUENCES && reached.size < want.length; seed += 1) for (const end of assertSequenceSettles(seed, make())) reached.add(end);
+    for (let seed = 1; seed <= SEQUENCES && reached.size < want.length; seed += 1) assertSequenceSettles(seed, make()).forEach((end) => reached.add(end));
     assert.deepEqual([...reached].sort(), [...want], `from ${name}`);
   }
 });
