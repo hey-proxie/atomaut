@@ -36,6 +36,27 @@ export type FleetSeams = Readonly<{
 /** What the relief asks of the guard: a look at each sample of the host, and whether a run is protected at a time. */
 export type FleetWatch = Readonly<{ look: (sample: HostSample) => Promise<void>; protects: (unit: string, at: number) => boolean }>;
 
+/** The guard over `seams`: it looks at the processes at each sample of the host and keeps when each run was last seen driving the fleet. */
+export function fleetWatch(seams: FleetSeams): FleetWatch {
+  const lastSeen = new Map<string, number>();
+  const look = async (sample: HostSample): Promise<void> => {
+    const seen = await within(LOOK_MS, () => driving(seams, sample));
+    for (const unit of seen ?? []) lastSeen.set(unit, seams.now());
+  };
+  const protects = (unit: string, at: number): boolean => {
+    const seen = lastSeen.get(unit);
+    return (seen !== undefined && at - seen < PROTECTED_MS) || seams.waitsOnJob(unit);
+  };
+  return { look, protects };
+}
+
+/** The units of the runs in `sample` that drive the fleet now, by the processes `seams` reads. Rejects when the processes cannot be read. */
+async function driving(seams: FleetSeams, sample: HostSample): Promise<Set<string>> {
+  const processes = await seams.processes(sample.scopes.map(({ scope }) => scope));
+  const fleetCommand = seams.fleetCommand();
+  return new Set(processes.filter(({ argv }) => drivesFleet(argv, fleetCommand)).map(({ unit }) => unit));
+}
+
 /** Whether a process with the arguments `argv` drives the fleet, the client being `fleetCommand`. PURE. */
 export function drivesFleet(argv: readonly string[], fleetCommand: readonly string[]): boolean {
   if (argv.some((arg) => FLEET_SCRIPT.test(arg))) return true;
@@ -48,29 +69,6 @@ export function drivesFleet(argv: readonly string[], fleetCommand: readonly stri
 function startsWith(argv: readonly string[], prefix: readonly string[]): boolean {
   if (argv.length < prefix.length) return false;
   return prefix.every((word, at) => argv[at] === word || (at === 0 && basename(argv[at]!) === word));
-}
-
-/** The guard over `seams`: it looks at the processes at each sample of the host and keeps when each run was last seen driving the fleet. */
-export function fleetWatch(seams: FleetSeams): FleetWatch {
-  const lastSeen = new Map<string, number>();
-  return {
-    look: async (sample) => {
-      const seen = await within(LOOK_MS, () => driving(seams, sample));
-      if (seen === null) return;
-      for (const unit of seen) lastSeen.set(unit, seams.now());
-    },
-    protects: (unit, at) => {
-      const seen = lastSeen.get(unit);
-      return (seen !== undefined && at - seen < PROTECTED_MS) || seams.waitsOnJob(unit);
-    },
-  };
-}
-
-/** The units of the runs in `sample` that drive the fleet now, by their processes. Rejects when the processes cannot be read. */
-async function driving(seams: FleetSeams, sample: HostSample): Promise<Set<string>> {
-  const processes = await seams.processes(sample.scopes.map(({ scope }) => scope));
-  const fleetCommand = seams.fleetCommand();
-  return new Set(processes.filter(({ argv }) => drivesFleet(argv, fleetCommand)).map(({ unit }) => unit));
 }
 
 /** What `read` gives within `ms`, or null when it fails or is late. A late answer is left unused. */

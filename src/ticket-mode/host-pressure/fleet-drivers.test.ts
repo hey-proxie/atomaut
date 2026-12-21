@@ -31,7 +31,7 @@ test("HEY-246: the fleet client drives the fleet as the whole argv prefix, direc
   assert.equal(drivesFleet(["fleet"], []), false);
 });
 
-/** A guard over processes made up for each unit, a clock the test moves, and the units whose outcome declares a job wait. */
+/** A guard over the `processes` made up for each unit, a clock the test moves, and the units whose outcome declares a job wait. */
 function watched(processes: Record<string, string[][]>) {
   const clock = { now: 1_000_000, reads: 0, failing: false, slow: false };
   const waits = new Set<string>();

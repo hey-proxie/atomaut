@@ -114,8 +114,7 @@ export class Relief {
 
   /** Freeze the largest run of `sample` that may be frozen, or say once that none is left. */
   async #freezeLargest(sample: HostSample): Promise<void> {
-    const taken = new Set([this.#seams.ownUnit, ...this.#frozen.map(({ unit }) => unit)]);
-    const candidates = runUsage(sample.scopes).filter(({ unit }) => this.#isFreezable(unit) && !taken.has(unit));
+    const candidates = this.#candidates(sample);
     const target = candidates.find(({ unit }) => !this.#drivesFleet(unit, sample.at));
     if (target === undefined) return candidates.length > 0 ? this.#sayOnlyFleet() : this.#sayExhausted();
     this.#pressured = 0;
@@ -130,6 +129,12 @@ export class Relief {
   /** Thaw the scopes `written` of a `run` that froze only in part. It is kept as frozen while that too is refused, so a later calm look tries again. */
   async #putBack(run: FrozenRun, written: readonly string[]): Promise<void> {
     if (!(await this.#write(written, "0")).refused) this.#keep(this.#frozen.filter((each) => each !== run));
+  }
+
+  /** The runs of `sample` that may be frozen and are not yet, the largest first. */
+  #candidates(sample: HostSample): ReturnType<typeof runUsage> {
+    const taken = new Set([this.#seams.ownUnit, ...this.#frozen.map(({ unit }) => unit)]);
+    return runUsage(sample.scopes).filter(({ unit }) => this.#isFreezable(unit) && !taken.has(unit));
   }
 
   /** Whether `unit` is a run that may be frozen: a ticket's, or one the queue names, as a batch is. The board's own publish, new-ticket and reviewer runs are neither. */

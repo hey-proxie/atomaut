@@ -217,7 +217,7 @@ test("HEY-143: a host that cannot be read freezes nothing, and thaws what is fro
   assert.deepEqual([units(relief), host.writes.at(-1)], [[], `${BIG}-1.scope=0`]);
 });
 
-/** A fleet watch that protects the `driving` runs, which the test changes. */
+/** A fleet watch that protects the runs of `units`, which the test changes. */
 const driving = (...units: string[]): { units: Set<string> } & ReliefSeams["fleet"] => {
   const set = new Set(units);
   return { units: set, look: async () => {}, protects: (unit) => set.has(unit) };

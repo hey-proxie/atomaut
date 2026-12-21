@@ -31,7 +31,7 @@ const HEADROOM = 1.2;
 /** What to expect a key to take, and from how many peaks. */
 export type Expected = Readonly<{ memoryBytes: number; cores: number; samples: number }>;
 
-/** What one job of the command known by `key` took, from the newest peaks that say how many jobs made them, with {@link HEADROOM}; null while none does. PURE. */
+/** What one job of the command known by `key` in `peaks` took, from the newest peaks that say how many jobs made them, with {@link HEADROOM}; null while none does. PURE. */
 export function expectedPerJob(peaks: Peaks, key: string): number | null {
   const judged = (peaks[key] ?? []).filter(hasJobs).slice(-PEAKS_JUDGED);
   if (judged.length === 0) return null;
@@ -148,7 +148,7 @@ function cpuAfter(tracked: Tracked | undefined, { scopes }: Seen): Tracked["cpu"
   return cpu;
 }
 
-/** The peak of a run or command tracked `from` one time `to` another, with its `memoryBytes` and each scope's `cpu`, gone `at` a time. PURE. */
+/** The peak of a run or command tracked `from` one time `to` another, with its `memoryBytes`, the `jobs` its lease held and each scope's `cpu`, gone `at` a time. PURE. */
 function peakOf({ memoryBytes, from, to, cpu, jobs }: Tracked, at: number): Peak {
   const usec = [...cpu.values()].reduce((sum, { first, last }) => sum + (last - first), 0);
   const wallUsec = (to - from) * 1000;

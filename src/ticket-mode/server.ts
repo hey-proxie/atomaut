@@ -82,7 +82,7 @@ import { Jobserver, unitOfProcess } from "./jobserver/service.ts";
 import { defaultHostDeps, type PressureRead, pressureRead, readHost } from "./host-route.ts";
 import { privateBase } from "../private-tmp.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
-import { liveScopeSeams } from "./run-scope/live.ts";
+import { liveProcessSeams, liveScopeSeams } from "./run-scope/live.ts";
 import { PRIORITIES } from "./writer.ts";
 import { sectionsNeeded } from "./open-decisions.ts";
 import { ciDaysPath } from "./ci-spend/ledger.ts";
@@ -287,11 +287,11 @@ async function serve(): Promise<void> {
   // The reliability watches read the figures `/api/health` serves (A11-366), which are worked out from the board once it is made: the pool is made inside it, so it is given a reader that is pointed at them below.
   const served = servedFigures();
   const savedChoice = (): RunChoice => { const { model, effort } = readChoice(paths.choicePath); return { model, effort }; };
-  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), () => settings.fleetCommand);
+  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, { keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand });
   const hostView = (): HostView => jobserver.hostView();
   const pressure = (): PressureRead => pressureRead({ ...hostView(), held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
   const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostView,
+    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), strayProcesses: liveProcessSeams(), hostView,
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);
   served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);
@@ -336,15 +336,18 @@ async function serve(): Promise<void> {
  * The instance's jobserver and the pressure guard it hands each look to (HEY-143), for the state at `stateDir`. `board` gives the board once it is made, and `keys` what runs are named by.
  *
  * @param stateDir the board's state directory
- * @param fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
+ * @param board the board, once it is made
+ * @param named what runs are named by, and where the fleet client's argv is read
+ * @param named.keys what runs are named by
+ * @param named.fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
  */
-function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, keys: () => Omit<KeySource, "reviewers">, fleetCommand: () => readonly string[]): Readonly<{ jobserver: Jobserver; relief: Relief }> {
+function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[] }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
   const log = (line: string): void => void process.stderr.write(`ticket:serve: ${line}\n`);
   const relief = new Relief({ stateDir, log, sliceDir: liveMemorySeams().sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
-    fleet: fleetWatch({ processes: liveProcessReads(liveMemorySeams().sliceDir).processes, fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
+    fleet: fleetWatch({ processes: liveProcessReads(liveMemorySeams().sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
   const watch = pressureWatchOf({ stateDir, log, relief, board });
-  const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...keys(), reviewers: board().pool.reviewerRunKeys?.() }),
+  const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
     onSample: async (sample, state) => { await relief.onSample(sample, state); await watch.onSample(sample); } });
   return { jobserver, relief };
 }

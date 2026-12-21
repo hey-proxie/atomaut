@@ -114,7 +114,7 @@ export class Desk {
     return { jobs: 1, memoryBytes: Math.round(this.#ledger.length === 0 ? Math.min(perJob, budget.memoryBytes) : perJob) };
   }
 
-  /** What one job of `ask` takes: the larger of the memory it named for each of its jobs and what its command was measured to take for each, else a gigabyte. */
+  /** What one job of `ask` takes, of the `declared` jobs: the larger of the memory it named for each of its jobs and what its command was measured to take for each, else a gigabyte. */
   #perJob(ask: Ask, declared: number): number {
     const named = ask.memoryBytes !== undefined && ask.jobs !== undefined ? ask.memoryBytes / ask.jobs : 0;
     return Math.max(named, this.#measured(ask.name, declared) ?? 0) || BYTES_PER_JOB;

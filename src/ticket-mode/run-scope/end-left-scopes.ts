@@ -30,7 +30,7 @@ const RUN_SCOPE = /^(agent-org-run-[^-]+)-(\d+)\.scope$/;
 const COMMAND_SCOPE = /^(agent-org-run-[^-]+)-cmd-(\d{13})\d*\.scope$/;
 
 /** What the name of a scope of the runs' slice says: its unit, the time in it, and whether it is a command's. */
-type ScopeName = Readonly<{ unit: string; time: number; command: boolean }>;
+export type ScopeName = Readonly<{ unit: string; time: number; command: boolean }>;
 
 /** Which scopes' names have a refusal said already, for each board: a refused stop is said once for each scope and tried again at the next pass. */
 const refusedBy = new WeakMap<PoolContext, Set<string>>();
@@ -58,14 +58,14 @@ async function passOver(ctx: PoolContext, seams: ScopeSeams, listScopes: () => P
 }
 
 /** What the open panes show: the run scopes their shells are in, and the units their environments name that are in no run scope. */
-type OpenPanes = Readonly<{ scopes: ReadonlySet<string>; unscopedUnits: ReadonlySet<string> }>;
+export type OpenPanes = Readonly<{ scopes: ReadonlySet<string>; unscopedUnits: ReadonlySet<string> }>;
 
 /**
  * Read every open pane's shell and its cgroup. THROWS when the panes cannot be listed or one shell cannot be read: the pass then stops nothing.
  * @param ctx the board
  * @param seams what the machine is read and called through
  */
-async function openPanes(ctx: PoolContext, seams: ScopeSeams): Promise<OpenPanes> {
+export async function openPanes(ctx: PoolContext, seams: ScopeSeams): Promise<OpenPanes> {
   const listed = await ctx.herdrCall(["--session", ctx.settings.herdrSession, "pane", "list"], HERDR_CALL_MS);
   const shells: PaneShell[] = [];
   for (const pane of paneIdsOf(listed)) shells.push(await paneShell(ctx, seams, pane));
@@ -100,10 +100,10 @@ function unitOfEnvironment(seams: ScopeSeams, pid: number): string[] {
 }
 
 /** What the board knows of its runs: the units it has a run folder for, and the units of the runs its queue holds as live or parked. */
-type Board = Readonly<{ units: ReadonlySet<string>; live: ReadonlySet<string> }>;
+export type Board = Readonly<{ units: ReadonlySet<string>; live: ReadonlySet<string> }>;
 
 /** The board of `ctx`: its run folders, a ticket's or a batch's, named as `runUnitName` names their run, and its live and parked runs. */
-function boardOf(ctx: PoolContext): Board {
+export function boardOf(ctx: PoolContext): Board {
   const tickets = join(ctx.settings.stateDir, "tickets");
   const running = ctx.store.get().entries.filter((entry) => isLive(entry) || isParked(entry));
   return { units: new Set([...foldersIn(tickets), ...foldersIn(dirname(batchDir(ctx.settings, "x")))].map(runUnitName)), live: new Set(running.map((entry) => runUnitName(entry.batch ?? entry.ticket.key))) };
@@ -119,7 +119,7 @@ function foldersIn(path: string): string[] {
 }
 
 /** The unit and the time in the `name` of a scope of the runs' slice, or null for a name that is neither a run's nor a command's. PURE. */
-function nameOf(name: string): ScopeName | null {
+export function nameOf(name: string): ScopeName | null {
   const command = COMMAND_SCOPE.exec(name);
   if (command !== null) return { unit: command[1]!, time: Number(command[2]), command: true };
   const run = RUN_SCOPE.exec(name);
@@ -144,7 +144,7 @@ export function leftScopes(scopes: readonly SliceScope[], panes: OpenPanes, boar
 }
 
 /** The time in the name of the newest run scope an open pane's shell is in (`panes` show them), for each unit. PURE. */
-function currentScopeTimes(panes: OpenPanes): Map<string, number> {
+export function currentScopeTimes(panes: OpenPanes): Map<string, number> {
   const current = new Map<string, number>();
   for (const parsed of [...panes.scopes].map(nameOf)) {
     if (parsed !== null && !parsed.command) current.set(parsed.unit, Math.max(parsed.time, current.get(parsed.unit) ?? 0));

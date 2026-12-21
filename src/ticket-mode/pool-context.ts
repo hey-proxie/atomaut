@@ -56,6 +56,7 @@ import { callOutcomes, type CallLedger } from "./call-outcomes.ts";
 import { DEPENDENCY_TICKETS_FILE } from "./dependency-updates/board.ts";
 import { fixReadsOf, type FixReads } from "./main-red/fix-owners.ts";
 import { defaultTrustDirs, trustRoots } from "./claude-trust.ts";
+import type { ProcessSeams } from "./run-scope/end-left-processes.ts";
 import type { ScopeSeams } from "./run-scope/scope.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
@@ -163,6 +164,8 @@ export type PoolDeps = Readonly<{
   trustDirs?: (dirs: readonly string[]) => void;
   /** Puts each run in a scope of its own (HEY-141, `run-scope/`); the instance passes the machine's. Absent: no run is scoped, as in every test that does not give one. */
   runScopes?: ScopeSeams;
+  /** The machine's own processes, read and signalled to end what a finished run left (HEY-246, `run-scope/end-left-processes.ts`). Absent, as in every test that names none: none is looked at. */
+  strayProcesses?: ProcessSeams;
   /** The host as the jobserver last looked at it (HEY-143), which each start is admitted on. Without it, as in every test that names none, nothing waits to fit; the instance gives the jobserver's. */
   hostView?: () => HostView;
 }>;
