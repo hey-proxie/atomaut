@@ -48,7 +48,7 @@
     "eslint": "10.17.0",
     "eslint-plugin-astro": "3.2.3",
     "eslint-plugin-clean-code-book": "file:vendor/eslint-plugin-clean-code-book-0.0.0-main.5e93434.tgz",
-    "eslint-plugin-jsdoc": "65.8.0",
+    "eslint-plugin-jsdoc": "65.8.2",
     "jiti": "2.7.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "8.75.0"
