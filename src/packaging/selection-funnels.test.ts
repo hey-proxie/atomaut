@@ -7,6 +7,8 @@
  *   and a test's fake hands none.
  * - the reviewer gate reached row mode (`src/claim-stall/`, `src/plugins/rows.ts`) for `cloneOfKey` and for the removal log, which now live in `clone-of-key.ts` and `worktree-removal-log.ts`.
  * - the outcome file and ticket references (1,113 tests) reached the queue's entry module for one four-line function, `declaredRemains`, which now lives in `declared-remains.ts`.
+ * - the command table (`src/commands.ts`, about 990 tests) held two plugins' programs as relative path literals, which the graph reads as imports (HEY-237): it names them with `pluginProgram` now
+ *   and reaches no file.
  *
  * The graph is the one `check:changed` selects by, so an edge here is an edge there: an import, a re-export, a literal `import()`, or a relative path in a string. Each failure names the chain
  * of imports that brought a funnel back. THIS IS A TREE READER (`git ls-files`), so `check:changed` runs it on every source change.
@@ -36,7 +38,8 @@ const QUEUE_FILES = ["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
 const CONTROL_EDGES = [["src/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree-removal.ts"],
-  ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/outcome.ts"], ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"]] as const;
+  ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/outcome.ts"], ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"],
+  ["src/commands.ts", "src/command-program.ts"]] as const;
 
 type Forward = ReadonlyMap<string, string[]>;
 
@@ -81,4 +84,8 @@ test("the reviewer gate reaches no module of row mode's `rows` or claim readings
 test("the outcome file and ticket references reach neither the queue's entry module nor its run log", () => {
   const chains = chainsFrom(forward, ["src/ticket-mode/outcome.ts", "src/ticket-mode/ticket-references.ts"], (path) => QUEUE_FILES.some((file) => file === path));
   assert.deepEqual(chains, [], `these chains bring the queue into every test of the outcome file:\n${chains.join("\n")}`);
+});
+
+test("the command table reaches no file: its plugin programs are named by `pluginProgram`, not by a path literal", () => {
+  assert.deepEqual(forward.get("src/commands.ts"), [], "the command table's imports (a relative path literal in it reads as one)");
 });
