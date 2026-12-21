@@ -27,6 +27,7 @@ export type TrackerWriteDeps = Readonly<{
   movedRepo?: (repo: string) => Readonly<{ movedTo: string }> | undefined;
   say?: (line: string) => void;
   fileElsewhere?: (movedTo: string, filing: ElsewhereFiling) => Promise<OwnerAnswer>;
+  unlinked?: (blocker: string, waiter: string) => void;
 }>;
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
@@ -92,7 +93,15 @@ async function unlinkTickets(deps: TrackerWriteDeps, key: string, body: Body): P
   if (unchecked !== null) return unchecked;
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
   return decidedThen(deps, key, { text: `Removed the relation: ${said}: ${(body.reason as string).trim()}`, ...whoOf(body) },
-    async () => ({ other, kind, ...(await source.unlink!(key, other, kind)) }), `did not remove the relation: ${said}`);
+    () => removeRelation(deps, { key, other, kind }), `did not remove the relation: ${said}`);
+}
+
+/** The tracker's answer to the removal of `relation` through `deps`, then, for a `blocks` relation, the board told that `relation.key` no longer blocks `relation.other` (HEY-248), also when the tracker answered `removed: false`. */
+async function removeRelation(deps: TrackerWriteDeps, relation: Readonly<{ key: string; other: string; kind: LinkKind }>): Promise<Record<string, unknown>> {
+  const { key, other, kind } = relation;
+  const answered = await deps.source.unlink!(key, other, kind);
+  if (kind === "blocks") deps.unlinked?.(key, other);
+  return { other, kind, ...answered };
 }
 
 /** Why a link's or an unlink's `body` is refused before anything is read: what {@link commonRefusal} refuses for `what`, an `other` that is no key, a kind not of {@link LINK_KINDS}, or no reason. Null when none. PURE. */

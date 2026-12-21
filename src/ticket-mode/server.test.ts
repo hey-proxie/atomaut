@@ -1415,6 +1415,19 @@ test("A11-476: the board serves the tracker write routes through its tracker sou
   assert.equal(tracker.comments.length, 1);
 });
 
+test("HEY-248: removing the blocks relation through the board's route lets go of the wait its blocked run was queued for, and the pool is woken", async () => {
+  const tracker = createFakeTracker([ticket("NBF-1"), ticket("NBF-2")]);
+  const served = board(4747, {}, {}, tracker);
+  served.queueTickets([ticket("NBF-2")], { model: "sonnet", effort: "high" }, { plan: false });
+  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, stoppedForBlocker: { at: 1, keys: ["NBF-1", "NBF-3"], others: [] } })) });
+  const ticksBefore = served.ticks.length;
+  const [status] = await served.api("POST", "/api/tracker/NBF-1/unlink", { other: "NBF-2", kind: "blocks", reason: "its lease ended", confirm: true });
+  assert.equal(status, 200);
+  const stopped = served.store.get().entries.find((entry) => entry.ticket.key === "NBF-2")?.stoppedForBlocker;
+  assert.deepEqual([stopped?.keys, stopped?.released?.map(({ key, by }) => [key, by])], [["NBF-3"], [["NBF-1", "unlink"]]]);
+  assert.ok(served.ticks.length > ticksBefore, "the pool was woken");
+});
+
 test("preflight: the queue the page reads says why runs are held, in every answer that carries the queue, and null while none is", async () => {
   const served = board();
   const [, calm] = await served.api("GET", "/api/queue", {}) as [number, any];

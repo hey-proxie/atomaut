@@ -44,6 +44,7 @@ import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "./brie
 import { decisionsChange, decisionsChangedSection } from "./decisions-change.ts";
 import { diffText, type Finding, findingsText, lostText, type OpenedPull, openedText, readLine, type Replan, replanText } from "./brief-ticket-text.ts";
 import { replacedLine } from "./fallback-once.ts";
+import type { ReleasedWait } from "./queue/queue-blocker-wait.ts";
 import type { TicketRead } from "./ticket-read.ts";
 import { commentsText, type CommentsRead } from "./ticket-comments.ts";
 import { localReviewStep } from "./local-review-record.ts";
@@ -552,14 +553,14 @@ const DESIGN_CHECK_DONE = "7. If a design gate asks for a design check, do it: r
  * `continues` is what merged and what remains, for a run a person's Queue started for work no numbered step names (HEY-225): the brief says to build only that.
  * `numberedSteps` is true when the run's plan numbers its steps, which has the worker write the step it is on in its outcome file (A11-219).
  * `localReviewCommand` is the command that runs the reviewer on the worker's local diff (`ticket:review-local`), given when the machine has `tickets.localReview: true` (A11-440); absent, the brief asks for no such review.
- * `replaced` is why the board replaced the run's agent with this fresh one (A11-490), when it did: the brief opens with it, and with where the earlier agent's work is.
+ * `replaced` is why the board replaced the run's agent with this fresh one (A11-490), when it did: the brief opens with it, and with where the earlier agent's work is. `released` lists the tickets the run no longer waits on (HEY-248): the brief says which, and what ended each wait.
  */
 export function briefText({ ticket, folder, ticketDir, attachments, parent = null, blockers = [], stackedOn = [], overlapStack, steps = [], continues, stepBase, clones, worktreeCommand, prOpenCommand, notes,
-  connectors = [], planned = false, drafts = true, designTools = false, capture = false, prReview = null, keywords = DEFAULT_KEYWORDS, repo = null, read, comments, findings = [], closed = [], numberedSteps = false, opened = [], held, lost, replaced, localReviewCommand, lessons = [] }: {
+  connectors = [], planned = false, drafts = true, designTools = false, capture = false, prReview = null, keywords = DEFAULT_KEYWORDS, repo = null, read, comments, findings = [], closed = [], numberedSteps = false, opened = [], held, released = [], lost, replaced, localReviewCommand, lessons = [] }: {
   ticket: Ticket; folder: string; ticketDir: string; attachments: readonly string[]; parent?: ParentTicket | null; blockers?: readonly Blocker[];
   stackedOn?: readonly StackBase[]; overlapStack?: OverlapStackRecord; steps?: readonly MergedStep[]; continues?: Continues; stepBase?: StepBase; clones: Readonly<Record<string, string>>; worktreeCommand: string; prOpenCommand: string; notes?: string;
   connectors?: readonly string[]; planned?: boolean; drafts?: boolean; designTools?: boolean; capture?: boolean; prReview?: string | null; keywords?: Keywords; repo?: string | null;
-  read?: TicketRead; comments?: CommentsRead; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; numberedSteps?: boolean; opened?: readonly OpenedPull[]; held?: string;
+  read?: TicketRead; comments?: CommentsRead; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; numberedSteps?: boolean; opened?: readonly OpenedPull[]; held?: string; released?: readonly ReleasedWait[];
   /** When the board found the run lost in a restart and queued it again (A11-279), for the section that says its worktree holds the earlier run's work. */
   lost?: number;
   replaced?: string;
@@ -571,7 +572,7 @@ export function briefText({ ticket, folder, ticketDir, attachments, parent = nul
   const repos = Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\``).join("\n");
   return `# ${ticket.key}: ${ticket.title}
 
-${heldText(held)}${lostText(lost)}${replacedText(replaced)}You are an unattended worker. Nobody will answer you in this run. Decide anything that is not on the escalation list yourself, in line with the plan and the ticket's Decisions, and list each such choice under "Decisions made without a person" in the pull request body. End with \`needs-human\` only for an item on the list, naming its id.
+${heldText(held)}${releasedWaitText(released)}${lostText(lost)}${replacedText(replaced)}You are an unattended worker. Nobody will answer you in this run. Decide anything that is not on the escalation list yourself, in line with the plan and the ticket's Decisions, and list each such choice under "Decisions made without a person" in the pull request body. End with \`needs-human\` only for an item on the list, naming its id.
 
 ${WORKER_DECISIONS}
 
@@ -804,6 +805,27 @@ ${gone.map((blocker) => `- ${blocker.key}, ${blocker.status}`).join("\n")}
 ${waitedText}${goneText}${findings.length === 0 ? "" : `\nWhat their merged pull requests found is saved in these files. Read each: it may change how this ticket is worked.\n\n${findings.map(({ key, number, file }) => `- \`${file}\` (${key}, #${number})`).join("\n")}\n`}`;
 }
 
+/** How an ended wait reads in a brief (HEY-248). */
+const RELEASED_BY: Readonly<Record<ReleasedWait["by"], string>> = { unlink: "a person removed the relation that made it block this ticket", decision: "a person added a decision to this ticket after you declared the wait" };
+
+/**
+ * The section a brief opens with when the board let the run go from a wait its worker declared on other tickets (HEY-248), given `released`, the waits it let go: which ticket it no longer waits on, what ended the wait, and what to do now. It asks for the ticket's Decisions to be read,
+ * and for the same wait not to be declared again unless they still require the ticket to be done. Empty when no wait was released. PURE.
+ */
+export function releasedWaitText(released: readonly ReleasedWait[]): string {
+  if (released.length === 0) return "";
+  const lines = released.map(({ key, by }) => `- ${key}: ${RELEASED_BY[by]}.`).join("\n");
+  return `## A wait you declared has ended
+
+You declared a wait on another ticket, and the board no longer holds this run for it:
+
+${lines}
+
+Read the ticket's Decisions before you go on: they say why. Do not declare a wait on ${released.map(({ key }) => key).join(", ")} again unless the Decisions still require that ticket to be done. If you only need part of what it holds, such as a fleet lease, say so in your plan rather than waiting on the whole ticket.
+
+`;
+}
+
 /** The paragraph a fresh agent's brief starts with, saying `why` the board replaced the agent before it (A11-490); empty for any other start. PURE. */
 const replacedText = (why: string | undefined): string => (why === undefined ? "" : `${replacedLine(why)}\n\n`);
 
@@ -816,11 +838,11 @@ const replacedText = (why: string | undefined): string => (why === undefined ? "
  * handed the run back for at its round cap, when it was (`conflictsIn`). `prReview` is the skill `tickets.prReview`
  * names, which each round runs on its whole diff before it pushes, or null for none. `decisions` is set on a round the board started because the ticket's Decisions changed (A11-305). Whatever started a round, a brief opens with the lines of the Decisions that differ
  * from the text `previous` holds, when they do. `standoff` is set on the worker's round for a stand-off (A11-290): the re-review stayed not convinced at an unchanged head, and `feedback` carries its reasons. `replaced` is why
- * the board replaced the run's agent with this fresh one (A11-490), when it did: the brief opens with it.
+ * the board replaced the run's agent with this fresh one (A11-490), when it did: the brief opens with it. `released` lists the tickets the run no longer waits on (HEY-248): the brief says which, and what ended each wait.
  */
-export function reviewBriefText({ ticket, folder, ticketDir, prs, notes, reviewNotes, connectors = [], resumed, feedback, asked = false, decisions = false, standoff = false, conflict, prReview = null, read, previous, held, replaced }: {
+export function reviewBriefText({ ticket, folder, ticketDir, prs, notes, reviewNotes, connectors = [], resumed, feedback, asked = false, decisions = false, standoff = false, conflict, prReview = null, read, previous, held, released = [], replaced }: {
   ticket: Ticket; folder: string; ticketDir: string; prs: readonly PullRequest[]; notes?: string; reviewNotes?: string;
-  connectors?: readonly string[]; resumed: boolean; feedback?: string; asked?: boolean; decisions?: boolean; standoff?: boolean; conflict?: string; prReview?: string | null; read?: TicketRead; previous?: TicketRead; held?: string;
+  connectors?: readonly string[]; resumed: boolean; feedback?: string; asked?: boolean; decisions?: boolean; standoff?: boolean; conflict?: string; prReview?: string | null; read?: TicketRead; previous?: TicketRead; held?: string; released?: readonly ReleasedWait[];
   replaced?: string;
 }): string {
   const list = prs.map(({ repo, url }) => `- ${url}, worked in \`${folder}/${repo}\``).join("\n");
@@ -831,7 +853,7 @@ export function reviewBriefText({ ticket, folder, ticketDir, prs, notes, reviewN
   const round = reviewRoundOf({ who, standoff, feedback, asked, decisions, conflict, prReview });
   return `# ${ticket.key}: ${round.title} for ${ticket.title}
 
-${change === null ? "" : `${decisionsChangedSection(change)}\n`}${heldText(held)}${replacedText(replaced)}${round.opening}
+${change === null ? "" : `${decisionsChangedSection(change)}\n`}${heldText(held)}${releasedWaitText(released)}${replacedText(replaced)}${round.opening}
 
 ## The ticket
 

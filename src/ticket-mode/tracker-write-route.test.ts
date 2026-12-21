@@ -13,6 +13,14 @@ import { withoutKeys } from "../lib/without-keys.ts";
 const NOW = new Date(2026, 11, 4, 12).getTime();
 const HEADING = "## Decisions (the chairman, 2026-12-04)";
 
+/** An unlink asked of `body` over a tracker that `over` changes, with what the route told the board: each `[blocker, waiter]` pair. */
+async function unlinkedPairs(body: Record<string, unknown>, over: Parameters<typeof overTracker>[0] = () => ({})): Promise<[number, readonly (readonly [string, string])[]]> {
+  const told: (readonly [string, string])[] = [];
+  const { tracker } = overTracker(over);
+  const answer = await trackerWriteRoute({ source: { ...tracker, ...over(tracker) } as TicketSource, now: () => NOW, unlinked: (blocker, waiter) => void told.push([blocker, waiter]) }, "POST", "/api/tracker/A11-1/unlink", body);
+  return [answer![0], told];
+}
+
 /** A fake tracker of team A11 holding A11-475 and A11-1, with the label `Ticket mode`, and the routes over it; `over` replaces operations of the source. */
 function overTracker(over: (tracker: ReturnType<typeof createFakeTracker>) => Partial<TicketSource> = () => ({})) {
   const tracker = createFakeTracker([fakeTicket("A11-475", { team: "A11", title: "Epic" }), fakeTicket("A11-1", { team: "A11", description: "## Problem\n\nIt is red.\n" }), fakeTicket("A11-2", { team: "A11" })]);
@@ -188,6 +196,19 @@ test("A11-507: unlink of a relation the tracker does not have answers removed: f
   assert.equal(status, 200);
   assert.deepEqual(answer, { key: "A11-1", heading: HEADING, other: "A11-2", kind: "related", removed: false });
   assert.match(tracker.ticketOf("A11-1")?.description ?? "", /Removed the relation: A11-1 is related to A11-2: A11-2 no longer waits on it\n$/);
+});
+
+test("HEY-248: removing a blocks relation tells the board which ticket no longer blocks which, also when the tracker had no such relation", async () => {
+  assert.deepEqual(await unlinkedPairs(UNLINK), [200, [["A11-1", "A11-2"]]]);
+  const [status, told] = await unlinkedPairs(UNLINK, () => ({ unlink: async () => ({ removed: false }) }));
+  assert.deepEqual([status, told], [200, [["A11-1", "A11-2"]]], "the tracker may have refused the board's own relation, and the person's intent is the same");
+});
+
+test("HEY-248: a related or duplicate relation, a refused unlink and a refusal before any write tell the board nothing", async () => {
+  assert.deepEqual(await unlinkedPairs({ ...UNLINK, kind: "related" }), [200, []]);
+  assert.deepEqual(await unlinkedPairs({ ...UNLINK, kind: "duplicate" }), [200, []]);
+  assert.deepEqual(await unlinkedPairs(UNLINK, () => ({ unlink: async () => { throw new Error("Linear answered 500"); } })), [502, []]);
+  assert.deepEqual(await unlinkedPairs({ ...UNLINK, confirm: undefined }), [400, []]);
 });
 
 testEach("A11-507: unlink is refused before anything is recorded or removed", [
