@@ -9,15 +9,13 @@
 import { readFileSync } from "node:fs";
 import { freshFetch } from "../fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
-import { messagingHelpers } from "../messaging/plugin-helpers.ts";
 import type { PickScope } from "../ticket-mode/settings.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import type { CodeHost } from "./contracts/code-host.ts";
 import type { RowsHelpers, RowsProjectHelpers, RowsReadHelpers } from "./contracts/code-host-rows.ts";
-import type { CodeHostPolicy, LoadedPlugin, PluginDeps, ReviewerHelpers } from "./manifest.ts";
+import type { CodeHostPolicy, LoadedPlugin, MessagingHelpers, PluginDeps, PublishingHelpers, ReviewerHelpers } from "./manifest.ts";
 import { countedFetch } from "../ticket-mode/call-outcomes.ts";
 import { corePolicy } from "./policy.ts";
-import { publishingHelpers } from "./publishing-helpers.ts";
 import { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
 
 /** A plugin that cannot run the host, or a concern with nothing to run it: the start is refused with the reason, naming the concern and the plugin. */
@@ -116,18 +114,37 @@ const NO_REVIEWER_HELPERS = new Proxy({}, {
 }) as ReviewerHelpers;
 
 /**
+ * A helper the code host row mode loads on its own is not given: it throws, naming the helper, and a program that needs one activates its plugins first (`realPluginDeps` hands the real ones).
+ *
+ * @param group the kind of helper, `messaging` or `publishing`
+ * @param name the helper's own name
+ */
+const refusedHelper = (group: string, name: string) => (): never => {
+  throw new Error(`the ${group} helper ${name} is not loaded: the code host row mode loads on its own is given none, and a program that needs it activates its plugins first`);
+};
+
+/** The messaging helpers a code host loaded on row mode's own is given: plain functions that refuse by name, so a plugin that destructures them still builds. */
+export const NO_MESSAGING_HELPERS: MessagingHelpers = {
+  redactingFetch: refusedHelper("messaging", "redactingFetch"), readSecretFile: refusedHelper("messaging", "readSecretFile"), secretFileProblem: refusedHelper("messaging", "secretFileProblem"),
+  readChairman: refusedHelper("messaging", "readChairman"), readAnnouncementsChatId: refusedHelper("messaging", "readAnnouncementsChatId"),
+};
+
+/** The publishing helpers a code host loaded on row mode's own is given: none, refused by name. */
+export const NO_PUBLISHING_HELPERS: PublishingHelpers = { briefText: refusedHelper("publishing", "briefText"), result: refusedHelper("publishing", "result") };
+
+/**
  * THE CODE HOST FOR CODE THAT CANNOT AWAIT ONE (A11-160, step 4): row mode's operations, and the argument lists onboard and the conventions install ask of it. the one a test substituted, else the one an activation built, else the host file's code host, loaded once by `require` (`activate-host-sync.ts`). Row mode's
  * GitHub operations are reached from about 150 programs that are synchronous from their first line, so none can await an activation first. REFUSES, naming the plugin, a code host that cannot be loaded.
  */
 export function loadedCodeHost(env: NodeJS.ProcessEnv = process.env): CodeHost {
   if (substitute !== null) return substitute;
   if (activated !== null && activated.loaded.some(({ plugin }) => plugin.concern === "codeHost")) return activated.codeHost();
-  loadedForRows ??= loadCodeHostSync(hostFileReader(env), env, (own) => ({ ...lightPluginDeps({ env: own, stateDir: "", pick: "assigned" }), reviewing: NO_REVIEWER_HELPERS }));
+  loadedForRows ??= loadCodeHostSync(hostFileReader(env), env, (own) => ({ ...lightPluginDeps({ env: own, stateDir: "", pick: "assigned" }), reviewing: NO_REVIEWER_HELPERS, messaging: NO_MESSAGING_HELPERS, publishing: NO_PUBLISHING_HELPERS }));
   return loadedForRows;
 }
 
-/** Every dep a plugin is given except the reviewer's helpers, which are the gate's and so are `active.ts`'s to give. */
-export function lightPluginDeps({ env, stateDir, pick, clones = {}, review, recordCalls }: Readonly<{ env: Readonly<Record<string, string | undefined>>; stateDir: string; pick: PickScope; clones?: Readonly<Record<string, string>>; review?: CodeHostPolicy["review"]; recordCalls?: boolean }>): Omit<PluginDeps, "reviewing"> {
+/** Every dep a plugin is given except the reviewer's, messaging and publishing helpers: the gate's, the messaging files' and the publish protocol's modules are heavy, so `active.ts` gives them. */
+export function lightPluginDeps({ env, stateDir, pick, clones = {}, review, recordCalls }: Readonly<{ env: Readonly<Record<string, string | undefined>>; stateDir: string; pick: PickScope; clones?: Readonly<Record<string, string>>; review?: CodeHostPolicy["review"]; recordCalls?: boolean }>): Omit<PluginDeps, "reviewing" | "messaging" | "publishing"> {
   return { env, stateDir, pick, clones, policy: corePolicy(review), log: (line) => process.stderr.write(`${line}\n`), fetch: countedFetch((input, init) => fetch(input, init)), freshFetch, ...(recordCalls === true ? { recordCalls } : {}), exec: realExec, execAsync: realExecAsync, readFile: (path) => readFileSync(path, "utf8"), mode: realMode,
-    probe: realProbe, messaging: messagingHelpers(), publishing: publishingHelpers(), rows: coreRowsHelpers, place: realPlace };
+    probe: realProbe, rows: coreRowsHelpers, place: realPlace };
 }

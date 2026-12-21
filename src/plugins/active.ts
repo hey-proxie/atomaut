@@ -17,6 +17,8 @@ import type { Publisher } from "./contracts/publisher.ts";
 import type { Reviewer } from "./contracts/reviewer.ts";
 import type { TicketSource } from "./contracts/tracker.ts";
 import { type ImportModule, loadDefault, loadEnabled } from "./loader.ts";
+import { messagingHelpers } from "../messaging/plugin-helpers.ts";
+import { publishingHelpers } from "./publishing-helpers.ts";
 import { activatedHost, forgetSlot, lightPluginDeps, PluginActivationRefusal, setActivated, substituteHost, substitutedHost } from "./code-host-slot.ts";
 import type { Catalog, CodeHostPolicy, LoadedPlugin, PluginDeps, ReviewerHelpers } from "./manifest.ts";
 
@@ -135,5 +137,5 @@ export function substituteCodeHost(host: CodeHost | null): void {
  * (`gateHelpers()` of `reviewing-gate.ts` in a process that is not a board, the board's `reviewingHelpers` in one), so this module imports no gate and the tests of every plugin do not load it (HEY-154).
  */
 export function realPluginDeps({ env, stateDir, pick, clones = {}, review, reviewing, recordCalls }: Readonly<{ env: Readonly<Record<string, string | undefined>>; stateDir: string; pick: PickScope; clones?: Readonly<Record<string, string>>; review?: CodeHostPolicy["review"]; reviewing: ReviewerHelpers; recordCalls?: boolean }>): PluginDeps {
-  return { ...lightPluginDeps({ env, stateDir, pick, clones, recordCalls, ...(review === undefined ? {} : { review }) }), reviewing };
+  return { ...lightPluginDeps({ env, stateDir, pick, clones, recordCalls, ...(review === undefined ? {} : { review }) }), messaging: messagingHelpers(), publishing: publishingHelpers(), reviewing };
 }

@@ -7,13 +7,8 @@
 // core's own tests build on (`src/plugins/fakes/`); they run no host, so a host file cannot enable one.
 import type { Concern } from "./concerns.ts";
 import { CONCERNS } from "./concerns.ts";
-import { CODE_HOST_CONTRACT_VERSION } from "./contracts/code-host.ts";
-import { EXPOSURE_CONTRACT_VERSION } from "./contracts/exposure.ts";
-import { MESSAGING_CONTRACT_VERSION } from "./contracts/messaging.ts";
-import { PUBLISHER_CONTRACT_VERSION } from "./contracts/publisher.ts";
-import { REVIEWER_CONTRACT_VERSION } from "./contracts/reviewer.ts";
-import { TRACKER_CONTRACT_VERSION } from "./contracts/tracker.ts";
-import { FAKE_TRACKER_WRITING } from "./fakes/tracker.ts";
+import { CODE_HOST_CONTRACT_VERSION, EXPOSURE_CONTRACT_VERSION, MESSAGING_CONTRACT_VERSION, PUBLISHER_CONTRACT_VERSION, REVIEWER_CONTRACT_VERSION, TRACKER_CONTRACT_VERSION } from "./contracts/versions.ts";
+import { FAKE_TRACKER_WRITING } from "./fakes/tracker-writing.ts";
 import { type CatalogPlugin, NO_TOOLING, type Tooling } from "./manifest.ts";
 
 /** The version of each concern's contract in this release: what a plugin written now declares. */
