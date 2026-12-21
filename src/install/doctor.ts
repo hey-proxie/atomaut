@@ -90,6 +90,7 @@ import { corePolicy, reviewClaimIdentities } from "../plugins/policy.ts";
 import { loadedCodeHost } from "../plugins/code-host-slot.ts";
 import { readOrganisation, unclonedOf } from "../ticket-mode/org-repos.ts";
 import { claudeRows } from "./doctor-claude-login.ts";
+import { testProgramChecks } from "./doctor-test-programs.ts";
 import { readSpans, spanRows, type SpansRead } from "./doctor-spans.ts";
 import { readWaitDays, waitDayRows, type WaitDaysRead } from "./doctor-wait-days.ts";
 import { cloneOfDeclared, repositoryOfClone, type DeclaredRepository } from "../declared-clone.ts";
@@ -404,6 +405,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...runVersionChecks(settings, deps),
     ...[flakyTestsCheck(settings, deps)].filter((check): check is Check => check !== null),
     ...chromiumChecks(deps),
+    ...testProgramChecks(settings?.clones ?? {}, deps),
   ];
 }
 

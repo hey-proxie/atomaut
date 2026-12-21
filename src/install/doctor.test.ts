@@ -131,6 +131,16 @@ test("doctor fails a Chromium build with no binary by the browser install, which
   assert.doesNotMatch(check.fix ?? "", /sudo/, "the browser install needs no root");
 });
 
+test("HEY-238: diagnose adds the `test programs` warning on a host whose clone is atomaut's and which has no jq, and no row when the clone is another repository", async () => {
+  const readWith = (name: string) => (path: string): string => (path === "/src/netbox/package.json" ? JSON.stringify({ name }) : HOST);
+  const noJq = (name: string): string | null => (name === "jq" ? null : `/home/me/.local/bin/${name}`);
+  const warns = byName(await diagnose(deps({ readFile: readWith("atomaut"), which: noJq })))["test programs"];
+  assert.deepEqual([warns.ok, warns.warning], [true, true]);
+  assert.match(warns.detail, /jq is not on PATH/);
+  assert.equal(byName(await diagnose(deps({ readFile: readWith("atomaut") })))["test programs"].detail, "jq is at /home/me/.local/bin/jq");
+  assert.equal(byName(await diagnose(deps({ readFile: readWith("netbox"), which: noJq })))["test programs"], undefined);
+});
+
 test("doctor passes both Chromium builds when they start", async () => {
   const checks = byName(await diagnose(deps()));
   assert.equal(checks.chromium.ok, true);
