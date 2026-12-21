@@ -81,7 +81,8 @@ export function actionTools(deps: ActionDeps): Tool[] {
       inputSchema: objectSchema({ key: KEY_SCHEMA, text: { type: "string", description: "the person's decision, as they gave it (at most 4000 characters)" },
         who: { type: "string", description: "the name the entry is headed with; the tracker's name for the key's person when left out" } }, ["key", "text"]),
       description: "Append a person's decision to the ticket's Decisions section through the board's tracker, so it is recorded in the ticket before anything acts on it. Needs no run on the board; "
-        + "a run whose pull requests are open is started on a round that answers it. Then retry or respond to act on it." }, (args) => addDecision(deps, args)),
+        + "a run whose pull requests are open is started on a round that answers it. Then retry or respond to act on it. A run with a merged plan step keeps its plan when only a decision is added and starts its next step on it; "
+        + "start the text with `Re-plan` (such as `Re-plan: drop step 3`) to have the plan written again." }, (args) => addDecision(deps, args)),
   ];
 }
 

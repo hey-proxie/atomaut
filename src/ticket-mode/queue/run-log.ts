@@ -10,6 +10,7 @@ import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventio
 import { boardStopReason, itemAsked } from "../escalation.ts";
 import type { Verdict } from "../../review-verdict.ts";
 import type { Woke } from "../wait-on/wait-types.ts";
+import type { MergedStep } from "../board-view/plan-steps.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 
 /** The most events kept for one ticket: its last ones. */
@@ -112,8 +113,11 @@ type EventBody =
   /** The round's transcript could not be read, so no outcome record was written for it (A11-430): `reason` says why. Its tokens are unknown, never 0. */
   | Readonly<{ kind: "outcome-unread"; reason: string }>
   | Readonly<{ kind: "dismissed" }>
-  | Readonly<{ kind: "removed" }>
+  | Readonly<{ kind: "removed" }> & PlanKept
   | Readonly<{ kind: "requeued"; why: RequeueWhy; from?: EventChoice; to?: EventChoice; next?: true }>;
+
+/** What a removed run held of its ticket's plan (HEY-248): the merged steps, none marked `open`, and the plan's step count, so that queueing the ticket again resumes at the next step. */
+export type PlanKept = Readonly<{ steps?: readonly MergedStep[]; planSteps?: number }>;
 
 /** One thing that happened to a run, at `at` (milliseconds). */
 export type RunEvent = EventBody & Readonly<{ at: number }>;

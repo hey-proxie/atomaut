@@ -1,7 +1,7 @@
 // no-token: none -- pure text
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decisionsOf, unsupportedClaims } from "./ticket-decisions.ts";
+import { decisionsOf, unsupportedClaims, withoutDecisions } from "./ticket-decisions.ts";
 
 /** A ticket as A11-203 wrote its decision: one line in the Problem, marked as the chairman's. */
 const A11_203 = [
@@ -87,4 +87,19 @@ test("A11-250: a ticket with no address (an empty one) supports nothing, as a ti
 
 test("A11-250: a ticket that records no decision (ticketUrl null) leaves every claim unsupported, link or not", () => {
   assert.deepEqual(unsupportedClaims([`decided by the chairman ${TICKET}`], null), [`decided by the chairman ${TICKET}`]);
+});
+
+test("HEY-248: withoutDecisions drops each Decisions section and keeps Behaviour, so a decision alone leaves the rest the same", () => {
+  const body = "## Problem\n\nIt fails.\n\n## Behaviour\n\nIt says so.\n\n## Done-when\n\n- it works";
+  const decided = `${body}\n\n## Decisions (Daniel, 2026-12-21)\n\n* **Decision:** go on\n`;
+  assert.equal(withoutDecisions(decided), withoutDecisions(body));
+  assert.equal(withoutDecisions(`## Decisions\n\n* a\n\n${body}`), withoutDecisions(body), "a section above the rest is dropped to the next heading of its level");
+  assert.notEqual(withoutDecisions(body.replace("It says so.", "It says more.")), withoutDecisions(body), "Behaviour stays");
+  assert.ok(withoutDecisions(decided).includes("It says so."));
+});
+
+test("HEY-248: withoutDecisions leaves a Decisions heading inside a code fence, and the sections below a deeper decision heading", () => {
+  const fenced = "## Problem\n\n```\n## Decisions\n* example\n```\n\n## Done-when\n\n- ok";
+  assert.equal(withoutDecisions(fenced), fenced);
+  assert.equal(withoutDecisions("## Problem\n\nx\n\n### Decisions\n\n* a\n\n## Done-when\n\n- ok"), "## Problem\n\nx\n\n## Done-when\n\n- ok");
 });

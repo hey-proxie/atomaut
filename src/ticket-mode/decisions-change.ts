@@ -36,6 +36,12 @@ export function decisionsChange(before: string | null | undefined, after: string
 /** Whether the change asks for work: it adds a line. A decision taken out leaves nothing for a pull request to meet. PURE. */
 export const asksForWork = (change: DecisionsChange | null): change is DecisionsChange => change !== null && change.added.length > 0;
 
+/** A decision's own words, after its list mark and its bold label (`* **Decision:** `): a decision asks for a re-plan when they start with `Re-plan`, in any case and with or without the hyphen. */
+const REPLAN_ASK = /^\s*(?:[-*+]\s+)?(?:\*\*[^*\n]+:\*\*\s*)?re-?plan\b/i;
+
+/** Whether any of the `added` lines of a Decisions change asks for the plan to be written again (HEY-248): it starts with `Re-plan`. The board cannot judge from other wording whether a decision changes a plan step. PURE. */
+export const asksForReplan = (added: readonly string[]): boolean => added.some((line) => REPLAN_ASK.test(line));
+
 /** The brief's first section when the Decisions changed (A11-305): the instruction, the lines that differ, and what a reply that disputes the change must hold. PURE. */
 export function decisionsChangedSection(change: DecisionsChange): string {
   return `## The ticket's Decisions changed
