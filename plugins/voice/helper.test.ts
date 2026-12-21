@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseDocument } from "yaml";
 import { HELPER_PROTOCOL_VERSION } from "./helper-client.ts";
 
 const helper = new URL("./helper/", import.meta.url).pathname;
@@ -139,8 +140,13 @@ test("the capture, run by the helper's own --self-test with a stand-in engine an
   assert.deepEqual([run.status, run.stdout.trim()], [0, "self-test: the capture lifecycle holds"]);
 });
 
-test("the workflow runs the helper's self-test on the app it built", () => {
-  assert.match(readFileSync(workflow, "utf8"), /run: "\$VOICE_HELPER_INSTALL_DIR\/VoiceHelper\.app\/Contents\/MacOS\/VoiceHelper" --self-test/);
+test("the workflow runs the helper's self-test on the app it built, after the signing check and before the second build", () => {
+  const steps: { run?: string }[] = parseDocument(readFileSync(workflow, "utf8")).toJS().jobs.build.steps;
+  const at = (needle: string) => steps.findIndex((step) => step.run?.includes(needle));
+  const selfTest = steps.findIndex((step) => step.run?.trim() === '"$VOICE_HELPER_INSTALL_DIR/VoiceHelper.app/Contents/MacOS/VoiceHelper" --self-test');
+  assert.ok(selfTest > at("codesign --verify"), "after the codesign step");
+  assert.ok(at("codesign --verify") >= 0);
+  assert.ok(selfTest < at("grep -q 'up to date'") && selfTest >= 0, "before the second build");
 });
 
 test("the workflow builds on macOS only for a change to the helper, and never for a draft, and is not a required check", () => {
@@ -154,6 +160,7 @@ test("the workflow builds on macOS only for a change to the helper, and never fo
 
 test("the workflow is one GitHub accepts: it has no runner context expression, and the install folder reaches the later steps through GITHUB_ENV", () => {
   const text = readFileSync(workflow, "utf8");
+  assert.deepEqual(parseDocument(text).errors.map((error) => error.message), [], "the file is valid YAML");
   assert.doesNotMatch(text, /\$\{\{\s*runner\./);
   assert.match(text, /echo "VOICE_HELPER_INSTALL_DIR=\$RUNNER_TEMP\/voice-helper" >> "\$GITHUB_ENV"/);
 });

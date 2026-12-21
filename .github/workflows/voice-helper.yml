@@ -38,6 +38,7 @@ jobs:
           plutil -lint "$app/Contents/Info.plist"
           plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist"
       - name: The capture lifecycle holds, against a stand-in engine, with no microphone
-        run: "$VOICE_HELPER_INSTALL_DIR/VoiceHelper.app/Contents/MacOS/VoiceHelper" --self-test
+        run: |
+          "$VOICE_HELPER_INSTALL_DIR/VoiceHelper.app/Contents/MacOS/VoiceHelper" --self-test
       - name: A second build changes nothing, so the grant stays
         run: sh plugins/voice/helper/build.sh | grep -q 'up to date'
