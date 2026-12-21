@@ -533,7 +533,9 @@ async function repositoryCloneChecks(settings: TicketSettings | null, deps: Doct
   const read = await declaredOrWhy(deps);
   if ("why" in read) return [failed("repository clones", `the project's repositories cannot be read (${read.why})`, "fix project.json, or set ATOMAUT_HOST to the host file of the project")];
   const { code } = read;
-  return Promise.all(code.filter(({ key }) => key !== "").map((declared) => cloneCheckOf(declared, code, settings.clones, deps)));
+  const rows: Check[] = [];
+  for (const declared of code.filter(({ key }) => key !== "")) rows.push(await cloneCheckOf(declared, code, settings.clones, deps));
+  return rows;
 }
 
 async function declaredOrWhy(deps: DoctorDeps): Promise<{ code: readonly DeclaredRepository[] } | { why: string }> {

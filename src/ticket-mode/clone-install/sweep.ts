@@ -39,7 +39,7 @@ export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, 
 export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectCheckouts = projectCheckoutPass(), say = log }: CloneInstallDeps): () => Promise<void> {
   const sayOnce = onceSaid(say);
   return async () => {
-    sayOnce("project-checkout", await projectCheckouts().then(() => null, (error: unknown) => `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`));
+    sayOnce("(project checkouts)", await projectCheckouts().then(() => null, (error: unknown) => `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`));
     for (const [repo, clone] of Object.entries(clones())) sayOnce(repo, await lineOf(repo, clone, refresh));
   };
 }
