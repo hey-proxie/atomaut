@@ -35,7 +35,7 @@ test("A11-245: a list of 1 to 20 items is accepted, and nothing else is", () => 
 });
 
 test("A11-245: an item with no subject, two subjects or a stranger's key is refused by name", () => {
-  assert.match(parseWaits([{}]) as string, /waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, you wrote no keys/);
+  assert.match(parseWaits([{}]) as string, /waitingOn\[0\] needs exactly one of fleetJob, ciRun, pullRequest, ticket, session, fleetLease, fleet, you wrote no keys/);
   assert.match(parseWaits([{ fleetJob: "a", ciRun: "o/r#1" }]) as string, /you wrote fleetJob and ciRun/);
   assert.match(parseWaits([{ job: "a" }]) as string, /you wrote job/);
   assert.match(parseWaits([{ fleetJob: "ok" }, "fj-1"]) as string, /waitingOn\[1\] needs an object.*you wrote "fj-1"/);
@@ -96,4 +96,19 @@ test("A11-275: a session item is read as the ask it names, trimmed, and an empty
   assert.equal(parseWaits([{ session: "x".repeat(1001) }]), "waitingOn[0] session takes an ask of up to 1000 characters, you wrote 1001");
   assert.equal(parseWaits([{ session: 7 }]), "waitingOn[0] session needs a string, you wrote a number");
   assert.match(parseWaits([{ session: ask, until: "done" }]) as string, /^waitingOn\[0\] \(session\) has until, which it does not take; until goes only with pullRequest and ticket$/);
+});
+
+test("HEY-248: a fleet lease and a free fleet are read as the events they name", () => {
+  assert.deepEqual(parseWaits([{ fleetLease: "A11-794" }, { fleetLease: " fleet-jobs:fj-1 " }, { fleet: "free" }, { fleet: "free" }]), [
+    { kind: "fleetLease", name: "A11-794" }, { kind: "fleetLease", name: "fleet-jobs:fj-1" }, { kind: "fleetFree" },
+  ]);
+});
+
+test("HEY-248: until on a lease item, an empty name, a long name and a fleet that is not free are refused by name", () => {
+  assert.match(parseWaits([{ fleetLease: "A11-794", until: "done" }]) as string, /waitingOn\[0\] \(fleetLease\) has until, which it does not take/);
+  assert.match(parseWaits([{ fleet: "free", until: "done" }]) as string, /waitingOn\[0\] \(fleet\) has until, which it does not take/);
+  assert.match(parseWaits([{ fleetLease: "  " }]) as string, /fleetLease needs the holder or the label of a lease.*you wrote an empty string/);
+  assert.match(parseWaits([{ fleetLease: "x".repeat(201) }]) as string, /fleetLease takes a name of up to 200 characters, you wrote 201/);
+  assert.match(parseWaits([{ fleet: "busy" }]) as string, /waitingOn\[0\] fleet needs "free", you wrote "busy"/);
+  assert.match(parseWaits([{ fleet: 1 }]) as string, /fleet needs a string, you wrote a number/);
 });

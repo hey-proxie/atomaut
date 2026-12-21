@@ -11,11 +11,16 @@ export type PullRequestWait = Readonly<{ kind: "pullRequest"; url: string; until
 /** A ticket, by its key, until the tracker has it done. */
 export type TicketWait = Readonly<{ kind: "ticket"; key: string; until: "done" }>;
 
+/** A fleet lease, by its exact holder (`fleet-jobs:<job id>`) or its exact label (a job's label is its ticket key), until no lease in the list has it (HEY-248). */
+export type FleetLeaseWait = Readonly<{ kind: "fleetLease"; name: string }>;
+/** The fleet as a whole, until no `capture` or `maintain` lease is held: `read` leases are shared with captures and do not count (HEY-248). */
+export type FleetFreeWait = Readonly<{ kind: "fleetFree" }>;
+
 /** Something only the person's own session can do (run a command on their machine, read the board): the exact ask, and the session answers it through the board's API (A11-275). */
 export type SessionWait = Readonly<{ kind: "session"; ask: string; escalation?: string }>;
 
 /** One event a worker declared it waits on. */
-export type Wait = FleetJobWait | CiRunWait | PullRequestWait | TicketWait | SessionWait;
+export type Wait = FleetJobWait | CiRunWait | PullRequestWait | TicketWait | SessionWait | FleetLeaseWait | FleetFreeWait;
 
 /** Why the board woke a worker: what it waited on finished, one of it failed, or the wait passed its deadline (`on` says what was still pending then, when the wait was declared). */
 export type Woke = Readonly<{ at: number; why: "finished" | "failed" | "late"; on?: string }>;
@@ -25,6 +30,9 @@ export type Progress = Readonly<{ done: number; total: number }>;
 
 /** What the job service says of a fleet job. `estimatedFinish` is epoch milliseconds; `reason` is why it failed or was cancelled, and `results` where its results are. */
 export type JobFacts = Readonly<{ state: string; reason: string | null; results: string | null; progress: Progress | null; estimatedFinish: number | null }>;
+
+/** One lease the fleet holds, as far as the board reads it: who holds it, of which kind, under which label, and on how many boxes (null when the listing does not say). */
+export type HeldLease = Readonly<{ holder: string; kind: string; label: string; boxes: number | null }>;
 
 /** What the code host says of a pull request: its state, and the review on its current head (only read for a `reviewed` wait on an open one). */
 export type PullFacts = Readonly<{ state: "OPEN" | "MERGED" | "CLOSED"; review: "APPROVED" | "CHANGES_REQUESTED" | null }>;
@@ -42,7 +50,8 @@ export type Reading =
   | Readonly<{ wait: CiRunWait; status: Settled; run: CiRun }>
   | Readonly<{ wait: PullRequestWait; status: Settled; pull: PullFacts }>
   | Readonly<{ wait: TicketWait; status: Settled; stateType: string }>
-  | Readonly<{ wait: SessionWait; status: "pending" | "finished"; result: string | null }>;
+  | Readonly<{ wait: SessionWait; status: "pending" | "finished"; result: string | null }>
+  | Readonly<{ wait: FleetLeaseWait | FleetFreeWait; status: "pending" | "finished"; held: readonly HeldLease[] }>;
 
 /** An item's identity, the same for the same event however it was spelt: what a reading is remembered by, and what a repeated declaration is compared on. PURE. */
 export function waitKey(wait: Wait): string {
@@ -52,6 +61,8 @@ export function waitKey(wait: Wait): string {
     case "pullRequest": return `pullRequest:${wait.url}:${wait.until}`;
     case "ticket": return `ticket:${wait.key}:${wait.until}`;
     case "session": return `${wait.kind}:${wait.ask}`;
+    case "fleetLease": return `fleetLease:${wait.name}`;
+    case "fleetFree": return "fleet:free";
   }
 }
 
@@ -78,13 +89,15 @@ export function subjectOf(wait: Wait): string {
     case "pullRequest": return `pull request ${wait.url}`;
     case "ticket": return `ticket ${wait.key}`;
     case "session": return `the person's session: ${askCut(wait.ask)}`;
+    case "fleetLease": return `the fleet lease of ${wait.name}`;
+    case "fleetFree": return "the fleet to be free";
   }
 }
 
 /** What separates the items of a `wake` event's `wait`: its writer joins on it, and its readers split on it. */
 export const WAIT_ITEM_SEPARATOR = "; ";
 
-/** The item `wait` as the run's log names it (HEY-43), which a reader of the log matches on: `fleetJob fj-1`, `ciRun owner/repo#9`, `pullRequest <address>`, `ticket A11-1`, `session <ask>`. PURE. */
+/** The item `wait` as the run's log names it (HEY-43), which a reader of the log matches on: `fleetJob fj-1`, `ciRun owner/repo#9`, `pullRequest <address>`, `ticket A11-1`, `session <ask>`, `fleetLease A11-794`, `fleetFree`. PURE. */
 export function waitLabel(wait: Wait): string {
   switch (wait.kind) {
     case "fleetJob": return `${wait.kind} ${wait.id}`;
@@ -92,6 +105,8 @@ export function waitLabel(wait: Wait): string {
     case "pullRequest": return `${wait.kind} ${wait.url}`;
     case "ticket": return `${wait.kind} ${wait.key}`;
     case "session": return `${wait.kind} ${askCut(wait.ask)}`;
+    case "fleetLease": return `${wait.kind} ${wait.name}`;
+    case "fleetFree": return wait.kind;
   }
 }
 
@@ -101,3 +116,17 @@ export function waitLabel(wait: Wait): string {
  * when the pull request is clear of it. A changes-requested review that stands for an hour with the worker idle reads Needs you (`pool-wait-pulls.ts`).
  */
 export type FedTrouble = Readonly<{ sig: string; since: number; told?: number; refusal?: string }>;
+
+/** The leases a lease reading holds, in words: `2 boxes held by A11-794`, `held by A11-794` when the listing gives no box count, or `held` when it names no label. PURE. */
+export function heldWords(held: readonly HeldLease[]): string {
+  const boxes = held.every((lease) => lease.boxes !== null) ? held.reduce((sum, lease) => sum + (lease.boxes ?? 0), 0) : null;
+  const who = [...new Set(held.map((lease) => (lease.label === "" ? lease.holder : lease.label)))].join(", ");
+  return `${boxes === null ? "" : `${boxes} ${boxes === 1 ? "box" : "boxes"} `}held${who === "" ? "" : ` by ${who}`}`;
+}
+
+/**
+ * Whether an item is read through the job service's client (`tickets.fleetCommand`): a job, a lease or the free fleet. Only a setting mends a client that cannot start. PURE.
+ * @param wait the item
+ * @returns whether the client reads it
+ */
+export const readsFleetClient = (wait: Wait): boolean => wait.kind === "fleetJob" || wait.kind === "fleetLease" || wait.kind === "fleetFree";

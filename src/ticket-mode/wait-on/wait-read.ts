@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.ts";
-import type { CiRunWait, FleetJobWait, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./wait-types.ts";
+import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./wait-types.ts";
 import { isFleetJobId } from "./wait-parse.ts";
 import { waitKey } from "./wait-types.ts";
 
@@ -18,6 +18,8 @@ export type WaitSeams = Readonly<{
   codeHost: Pick<CodeHost, "readPullState" | "readReviewState" | "readCiRun">;
   source: Pick<TicketSource, "stateTypes">;
   fleetJobStatus: (id: string) => Promise<string>;
+  /** The text `lease list --json` prints (HEY-248), for a lease wait. It THROWS when the program fails, cannot start or runs out of time. Absent where the board has no client to ask. */
+  fleetLeases?: () => Promise<string>;
   /** What the person's session answered to an ask (A11-275), or null while it has not. It THROWS when the board's record of answers cannot be read. Absent where the board keeps no answers. */
   sessionResult?: (ask: string) => string | null;
   /** How long the tracker may take to answer, in milliseconds. {@link READ_TIMEOUT_MS} when absent. */
@@ -40,6 +42,18 @@ export function fleetJobStatusVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs =
       if (error === null) return resolve(stdout);
       const cut = (error as NodeJS.ErrnoException & { killed?: boolean }).killed === true;
       reject(new Error(cut ? `fleet job status ${id} did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet job status ${id} failed: ${firstLine(stderr) || firstLine(error.message)}`));
+    });
+  });
+}
+
+/** Runs `command` with `lease list --json` (no shell) and answers what it printed, in `env`. Rejects, saying so, when it exits non-zero, cannot start or outlives `timeoutMs` (HEY-248). */
+export function fleetLeasesVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env = process.env }: FleetRun = {}): () => Promise<string> {
+  const [program = "fleet", ...prefix] = command;
+  return () => new Promise((resolve, reject) => {
+    execFile(program, [...prefix, "lease", "list", "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env }, (error, stdout, stderr) => {
+      if (error === null) return resolve(stdout);
+      const cut = (error as NodeJS.ErrnoException & { killed?: boolean }).killed === true;
+      reject(new Error(cut ? `fleet lease list did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet lease list failed: ${firstLine(stderr) || firstLine(error.message)}`));
     });
   });
 }
@@ -86,6 +100,7 @@ export async function readWait(wait: Wait, seams: WaitSeams): Promise<Reading> {
       case "pullRequest": return await readPullRequest(wait, seams);
       case "ticket": return await readTicket(wait, seams);
       case "session": return readSession(wait, seams);
+      case "fleetLease": case "fleetFree": return await readLeases(wait, seams);
     }
   } catch (error) {
     return unreadable(wait, whyOf(error));
@@ -220,4 +235,77 @@ function readSession(wait: SessionWait, seams: WaitSeams): Reading {
   } catch (error) {
     return unreadable(wait, whyOf(error));
   }
+}
+
+/** The lease kinds a free fleet may hold alongside a capture: a `read` lease is shared. A kind the board does not know is not listed, so it counts as held. */
+const SHARED_KINDS: ReadonlySet<string> = new Set(["read"]);
+
+/**
+ * A lease wait, read once from `lease list --json`: finished when no lease it names is held (HEY-248). A listing that cannot be trusted is unreadable, never "ended".
+ * @param wait the lease or free-fleet item
+ * @param seams the seams a test answers; only `fleetLeases` is read
+ * @returns the reading
+ */
+async function readLeases(wait: FleetLeaseWait | FleetFreeWait, seams: WaitSeams): Promise<Reading> {
+  if (seams.fleetLeases === undefined) return unreadable(wait, "the board has no client to list fleet leases here");
+  const text = await listingOf(seams.fleetLeases);
+  if (text instanceof Error) return unreadable(wait, whyOf(text));
+  const leases = leasesOf(text);
+  if (leases === null) return unreadable(wait, "the lease list is not JSON with a list of leases that each name a holder, a kind and a label");
+  const held = leases.filter((lease) => holdsWait(wait, lease));
+  return { wait, status: held.length === 0 ? "finished" : "pending", held };
+}
+
+/**
+ * The text `lease list --json` printed, or the error that stopped it. Never throws.
+ * @param list the seam that runs the client
+ * @returns the listing text, or the error
+ */
+async function listingOf(list: () => Promise<string>): Promise<string | Error> {
+  try {
+    return await list();
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+}
+
+/**
+ * Whether a lease holds a lease wait: it has the exact holder or label, or, for a free fleet, it is not shared.
+ * @param wait the lease or free-fleet item
+ * @param lease one lease of the listing
+ * @returns whether the lease keeps the wait pending
+ */
+function holdsWait(wait: FleetLeaseWait | FleetFreeWait, lease: HeldLease): boolean {
+  return wait.kind === "fleetLease" ? lease.holder === wait.name || lease.label === wait.name : !SHARED_KINDS.has(lease.kind);
+}
+
+/**
+ * The leases a listing holds, or null when it is not a listing with a `leases` list whose every lease has a string `holder`, `kind` and `label`. Fields it does not know, and the queue, are ignored.
+ * @param text what the client printed, possibly after a banner
+ * @returns the leases, or null
+ */
+function leasesOf(text: string): readonly HeldLease[] | null {
+  const answer = parsedStatus(text);
+  if (!isObject(answer) || !Array.isArray(answer.leases)) return null;
+  const entries: unknown[] = answer.leases;
+  return entries.every(isReadableLease) ? entries.map((lease) => ({ holder: lease.holder, kind: lease.kind, label: lease.label, boxes: boxCount(lease.boxes) })) : null;
+}
+
+/**
+ * Whether a parsed lease names a string holder, kind and label.
+ * @param lease one entry of the listing's `leases`
+ * @returns whether it is a lease the board can read
+ */
+function isReadableLease(lease: unknown): lease is Record<string, unknown> & { holder: string; kind: string; label: string } {
+  return isObject(lease) && [lease.holder, lease.kind, lease.label].every((field) => typeof field === "string");
+}
+
+/**
+ * How many boxes a lease holds: the length of a list of boxes, or a count.
+ * @param boxes the listing's `boxes` of one lease
+ * @returns the count, or null when the listing says neither
+ */
+function boxCount(boxes: unknown): number | null {
+  if (Array.isArray(boxes)) return boxes.length;
+  return typeof boxes === "number" && Number.isInteger(boxes) && boxes >= 0 ? boxes : null;
 }
