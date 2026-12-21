@@ -533,7 +533,12 @@ async function watchStall(ctx: PoolContext, entry: Entry, seen: string): Promise
   const note = find();
   if (before?.stalled !== true && note?.stalled === true) log(stallLine(entry.batch ?? entry.ticket.key, note, settings.stallMinutes));
   if (!wasResumed && note?.resumed === true) await promptBackgroundGone(ctx, entry);
-  if (before?.woke === undefined && note?.woke !== undefined) await wakeWorker(ctx, entry, note, note.woke, judged);
+  if (note !== undefined && isNewWake(before, note)) await wakeWorker(ctx, entry, note, note.woke, judged);
+}
+
+/** Whether this pass wrote a wake the worker has not been prompted for: the `note` read after the pass has a `woke` its `before` note lacked. A repeat note carries the earlier wake's `woke` (HEY-233), so the wakes are told apart by their `at`, not by `woke` being unset. PURE. */
+function isNewWake(before: WorkingNote | undefined, note: WorkingNote): note is WorkingNote & { woke: Woke } {
+  return note.woke !== undefined && note.woke.at !== before?.woke?.at;
 }
 
 /**

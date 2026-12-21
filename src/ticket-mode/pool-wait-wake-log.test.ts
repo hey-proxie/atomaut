@@ -112,6 +112,23 @@ test("HEY-43: a prompt herdr refuses is a `wake` event with its refusal, and the
   ]);
 });
 
+test("HEY-233: a CI run rerun under the same ID and declared again, already past its deadline at its first reading, wakes the worker as late", async () => {
+  const run = await waitingRun("A11-231", [{ ciRun: `${REPO}#8812` }], { codeHost: hostWithRun("failure") });
+  await run.passes(3);
+  assert.equal(run.taken.length, 1);
+  run.seams.codeHost.ciRuns.runs.set(`${REPO}#8812`, { ...ciRun(null), status: "in_progress" });
+  run.status.set(run.name, "working");
+  writeFileSync(run.file, JSON.stringify({ kind: "working", reason: "waiting for the rerun", waitingOn: [{ ciRun: `${REPO}#8812` }], until: new Date(run.now() + 30_000).toISOString() }));
+  utimesSync(run.file, new Date(run.now()), new Date(run.now()));
+  await run.passes(3);
+  run.status.set(run.name, "idle");
+  await run.passes(5);
+  assert.equal(run.taken.length, 2);
+  assert.match(run.taken[1] ?? "", /deadline/);
+  assert.match(run.taken[1] ?? "", /CI run a11ign\/agent-org#8812/);
+  assert.deepEqual(run.wakes().map(({ why, accepted }) => [why, accepted]), [["failed", true], ["late", true]]);
+});
+
 test("HEY-43: a board that restarts after a wake watches the run again and logs no second accepted `wake` event", async () => {
   const run = await waitingRun("A11-231", [{ ciRun: `${REPO}#8812` }], { codeHost: hostWithRun("success") });
   await run.passes(3);
