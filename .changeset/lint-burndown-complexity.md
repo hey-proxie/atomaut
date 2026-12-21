@@ -1,5 +1,0 @@
----
-"atomaut": patch
----
-
-Every `complexity` violation in the tree but one is fixed -- 255 reports across 182 files -- by decomposing each function that reported above the fifteen into named helpers placed beside their caller, with the side-effect order preserved exactly. `eslint-suppressions.json` drops 255 of the rule's 256 entries and prunes the stale counts the decompositions and repairs left, 72,306 instances down to 71,397, nothing grown. The one left is `briefText` in `src/ticket-mode/worker-files.ts` (complexity 32): its signature carries 17 destructured parameter defaults, which count past the cap before a single body operator, and its call sites pass partial objects, so it needs a signature change rather than a decomposition and is deferred to a follow-up ticket. No behavior changes.
