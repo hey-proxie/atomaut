@@ -132,6 +132,8 @@ stops: run `atomaut stop listener`, wait a minute, and `atomaut start listener`.
 - **Stop** works over a reply: say "stop", "stop Claude" or "Claude stop" and the playback stops at once, and the liaison is interrupted as before.
 - **Barge-in:** talk over a reply for 300 ms and it stops while you are still talking. What you said is then heard as any utterance is: forwarded if the listener is awake, and acted on if it was a stop phrase. Barge-in cuts the speech and not the liaison:
   it sends no stop unless you said one. It works asleep too, and then only "hey Claude" or a stop phrase does anything.
+- **Other apps' sound is not turned down while the helper listens, and the echo canceller does not remove it** (it removes only what the plugin plays). With `voiceprint` off, speech in a video or a song is heard as yours: awake it is sent to the liaison and keeps the listener awake, and over a reply it cuts it after 0.3 s.
+  When media plays on the speakers, use "Only your voice" (`"voiceprint": "on"`). The listener log shows it happening, with a length and a level and never words: `voice: forwarded an utterance voiced for 0.9 s (-30 dBFS)` and `voice: talk over a playing sound for 300 ms cut it (-30 dBFS)`.
 - The helper starts when the listener, or a reply from another process, first needs it, through `open`, and **opens the microphone only while a listener reads it**: `atomaut stop listener` is still the hard mute. It quits 60 s after its last connection.
 - It talks over a Unix socket at `<state>/voice/helper.sock`, readable by you alone. Its path must be under 104 bytes (macOS's limit), which a long state directory can break: the plugin then says so by name.
 - **It records from the system's default input** (System Settings › Sound › Input), not from `inputDevice`: macOS voice processing always uses the default input, and the helper cannot choose another.
@@ -146,7 +148,7 @@ With `"voiceprint": "on"`, the listener hears only your voice. A video, a TikTok
 2. Run `atomaut voice:enrol --device "MacBook Pro Microphone"` (or `atomaut voice:enrol --helper` when `capture` is `"helper"`, so it hears you as the listener does) and read the lines it shows, for about a minute. It downloads the voice model once (27 MB), and keeps only your voiceprint, never the recording.
 3. Set `"voiceprint": "on"` in `messaging`, and start the listener again.
 
-Each utterance is compared with your voiceprint on this machine. Your own voice scores about 0.5 to 0.9 and other voices under about 0.25, so anything under `voiceprintThreshold` (0.35) is ignored, and the listener log says so with its score. With a voiceprint on, talking over a reply cuts it after 0.7 seconds, not 0.3: that is how long it takes to tell a voice. It needs the optional dependency `sherpa-onnx-node`.
+Each utterance is compared with your voiceprint on this machine. Your own voice scores about 0.5 to 0.9 and other voices under about 0.25, so anything under `voiceprintThreshold` (0.35) is ignored, and the listener log says so with its score. With a voiceprint on, talking over a reply cuts it after 0.7 seconds, not 0.3: that is how long it takes to tell a voice. It needs the optional dependency `sherpa-onnx-node`. It also keeps out what other apps play, which the helper does not turn down.
 
 
 All are keys of `messaging`.

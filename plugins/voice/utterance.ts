@@ -4,8 +4,8 @@
  */
 import { FRAME_MS, framesIn, levelDb, VAD } from "./levels.ts";
 
-/** One utterance: its audio (pre-roll and trailing silence included), how long somebody spoke in it, and whether it began over a playing reply. */
-export type Segment = Readonly<{ samples: Int16Array; voicedMs: number; overPlayback: boolean }>;
+/** One utterance: its audio (pre-roll and trailing silence included), how long somebody spoke in it, the mean level of that voiced part in dBFS, and whether it began over a playing reply. */
+export type Segment = Readonly<{ samples: Int16Array; voicedMs: number; level: number; overPlayback: boolean }>;
 
 /** An utterance in progress. It starts with the pre-roll, and `#voicedUntil` is one past the last frame loud enough to be speech. */
 export class Utterance {
@@ -62,8 +62,9 @@ export class Utterance {
   segment(): Segment | null {
     const voiced = this.#frames.slice(this.#voicedFrom, this.#voicedUntil);
     const { voicedMs } = this;
-    if (voicedMs < VAD.minVoicedMs || levelDb(joined(voiced)) < VAD.gateDb) return null;
-    return { samples: joined(this.#frames), voicedMs, overPlayback: this.#overPlayback };
+    const level = levelDb(joined(voiced));
+    if (voicedMs < VAD.minVoicedMs || level < VAD.gateDb) return null;
+    return { samples: joined(this.#frames), voicedMs, level, overPlayback: this.#overPlayback };
   }
 }
 

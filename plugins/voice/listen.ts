@@ -49,6 +49,13 @@ const MICROSECONDS_PER_MS = 1000;
 /** What a frame answers when the listener ends at a quiet moment. */
 const ENDING = "ending";
 
+/** What was heard of an utterance and how it was heard: whether it cut a reply, how long it was voiced and how loud it was. Never its words. */
+type Said = Readonly<{ overReply: boolean; voicedMs: number; level: number }>;
+
+/** The log's way to say how long (one decimal, in seconds) and how loud (whole dBFS) something was. */
+const secondsOf = (ms: number): string => (ms / MS_PER_SECOND).toFixed(1);
+const wholeDb = (db: number): number => Math.round(db);
+
 export type ListenerPorts = Readonly<{
   settings: Pick<VoiceSettings, "capture" | "duplex" | "sleepAfterSeconds" | "wakePhrases" | "stopPhrases" | "endSilenceMs"> & Partial<Pick<VoiceSettings, "quickEndMs">>;
   frames: AsyncIterable<Int16Array>;
@@ -90,6 +97,7 @@ async function hearUntilEnding(listener: Listener, frames: AsyncIterable<Int16Ar
 /** The listener's state: awake or asleep, and what it has in hand. */
 class Listener {
   readonly #options: ListenOptions;
+  readonly #log: (line: string) => void;
   readonly #ports: ListenerPorts;
   readonly #matcher: IntentMatcher;
   readonly #vad = new Vad();
@@ -121,6 +129,7 @@ class Listener {
   constructor(options: ListenOptions, ports: ListenerPorts) {
     const log = options.log ?? (() => undefined);
     this.#options = options;
+    this.#log = log;
     this.#ports = ports;
     this.#matcher = ports.matcher ?? createIntentMatcher(ports.settings);
     this.#turnAsk = ports.finishedTurn === undefined ? null : new TurnAsk(ports.finishedTurn);
@@ -251,7 +260,15 @@ class Listener {
   #bargeIn(): void {
     this.#hasBargedIn = true;
     this.#hasCutReply = this.#ports.queue.isBusy();
-    if (this.#hasCutReply) this.#cuts.add("cutting the speech", () => this.#ports.interrupt());
+    if (!this.#hasCutReply) return;
+    this.#cuts.add("cutting the speech", () => this.#ports.interrupt());
+    this.#logCut();
+  }
+
+  /** Says that talk over a playing sound cut it, with how long it was voiced and how loud, so a sound that is not the person's can be told from their voice. No words are logged. */
+  #logCut(): void {
+    const segment = this.#vad.sofar?.segment ?? null;
+    if (segment !== null) this.#log(`voice: talk over a playing sound for ${segment.voicedMs} ms cut it (${wholeDb(segment.level)} dBFS)`);
   }
 
   /** Queues `segment`, which `hasCut` the speech when the person talked over it (`cutReply` when a reply was still playing to cut), with `text`, its transcript when the quick end made one. What began over a playing sound waits behind nothing else, since all it can do is stop it, unless it cut it: then it is an utterance like any other. */
@@ -266,8 +283,8 @@ class Listener {
     const text = given ?? await this.#ports.transcribe(segment.samples, this.#options.signal);
     if (text === null) return;
     const match = this.#matcher.match(text);
-    const said = { overReply: hasCut && cutReply };
-    await (this.#isAwake ? this.#heardAwake(text, match, said) : this.#heardAsleep(this.#asleepMatch(text, match), { hasCut }));
+    const said = { overReply: hasCut && cutReply, voicedMs: segment.voicedMs, level: segment.level };
+    await (this.#isAwake ? this.#heardAwake(text, match, said) : this.#heardAsleep(this.#asleepMatch(text, match), { hasCut, said }));
   }
   /** Whether `segment` is one to transcribe now: asleep, not past `ASLEEP_MAX_UTTERANCE_MS`, and the enrolled voice. */
   #mayTranscribe(segment: Segment): boolean {
@@ -288,22 +305,22 @@ class Listener {
   }
 
   /** Acts on `text`, which `match` read, awake; `said` says whether it cut a reply that was playing (`overReply`). */
-  async #heardAwake(text: string, match: Match, said: Readonly<{ overReply: boolean }> = { overReply: false }): Promise<void> {
+  async #heardAwake(text: string, match: Match, said: Said): Promise<void> {
     this.#lastActivity = this.#ports.now();
     if (match.kind === "stop") return this.#stopAndSleep();
     if (match.kind === "sleep") return this.#sleepOnRequest();
-    if (match.kind === null) return this.#forward(said.overReply ? `${TALKED_OVER} ${text}` : text);
+    if (match.kind === null) return this.#forward(said.overReply ? `${TALKED_OVER} ${text}` : text, said);
     if (match.rest === "") return this.#sounds.start(this.#ports.earcon("wake"));
     await this.#heardAwake(match.rest, this.#matcher.match(match.rest), said);
   }
 
   /** Asleep, a stop phrase acts only while there is speech to stop; `hasCut` says there was, and `match` is what was said. */
-  async #heardAsleep(match: Match, { hasCut }: Readonly<{ hasCut: boolean }>): Promise<void> {
+  async #heardAsleep(match: Match, { hasCut, said }: Readonly<{ hasCut: boolean; said: Said }>): Promise<void> {
     const hasSpeechToStop = hasCut || this.#ports.queue.isBusy();
     if (match.kind === "stop" && hasSpeechToStop) return this.#stop();
     if (match.kind !== "wake") return;
     await this.#wake({ answered: match.rest !== "" });
-    if (match.rest !== "") await this.#heardAwake(match.rest, this.#matcher.match(match.rest));
+    if (match.rest !== "") await this.#heardAwake(match.rest, this.#matcher.match(match.rest), { ...said, overReply: false });
   }
 
   /** Wakes. The wake cue is played only when `answered` is false, "hey Claude" on its own: a question said with it gets the acknowledgement instead, so it is not answered twice. */
@@ -347,8 +364,9 @@ class Listener {
   }
 
   /** Puts `text` through core's door. The classifier's answer, such as the refusal of a secret, is spoken back. */
-  #forward(text: string): void {
+  #forward(text: string, said: Said): void {
     const handled = acceptUtterance(text, { options: this.#options, now: this.#ports.now });
+    if (handled.action === "forward") this.#log(`voice: forwarded an utterance voiced for ${secondsOf(said.voicedMs)} s (${wholeDb(said.level)} dBFS)`);
     if (handled.action === "forward") this.#forwarding.add("forwarding a message", () => this.#frontThenForward(text, handled.accepted));
     if (handled.action === "reply") this.#sounds.start(this.#ports.send({ text: handled.text }));
   }
