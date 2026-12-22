@@ -82,7 +82,6 @@ export const PER_PR_REVIEWERS_FROM = "2026-09-25T00:00:00Z";
  * The context string the door must write for `session`. ONE SPELLING, EXPORTED, because the writer is
  * a shell script and the reader is this file: the only thing that can keep them in step is a test that
  * reads the script and compares it against this function (`review-attribution.test.ts`).
- * @param {string} session
  */
 export function attributionContext(session: string) {
   return `${ATTRIBUTION_CONTEXT_PREFIX}${session}`;
@@ -93,12 +92,14 @@ export function attributionContext(session: string) {
  */
 export type RepoKey = string | undefined;
 
-/** @param {RepoKey} key @returns {boolean} */
+/** @param key @returns {boolean} */
 const isPrimary = (key: RepoKey): boolean => key === undefined || key === "";
 
 /**
  * How a session or a person is TOLD about the subject: `#7`, or `agent-org#7`.
- * @param {{ repoKey?: RepoKey, number: number | string }} subject @returns {string}
+ * @param subject @returns {string}
+ * @param subject.repoKey the RepoKey
+ * @param subject.number the number or string
  */
 export function subjectMention(subject: { repoKey?: RepoKey; number: number | string; }): string {
   return isPrimary(subject.repoKey) ? `#${Number(subject.number)}` : subjectRef(subject.repoKey, subject.number);
@@ -106,7 +107,7 @@ export function subjectMention(subject: { repoKey?: RepoKey; number: number | st
 
 /**
  * The token a ledger, marker or queue key carries for subject `number` of repository `key`: `7`, or `agent-org#7`.
- * @param {RepoKey} key @param {number | string} number @returns {string}
+ * @param key @param {number | string} number @returns {string}
  */
 export function subjectRef(key: RepoKey, number: number | string): string {
   return isPrimary(key) ? String(Number(number)) : `${key}#${Number(number)}`;
@@ -115,7 +116,9 @@ export function subjectRef(key: RepoKey, number: number | string): string {
 /**
  * The fields that say WHICH repository a pull request or row came from, to spread into a record built FROM one: nothing for
  * the primary project (so its records are byte-for-byte what they were), `{ repoKey, repo }` for any other.
- * @param {{ repoKey?: RepoKey, repo?: string }} subject @returns {{ repoKey?: string, repo?: string }}
+ * @param subject @returns {{ repoKey?: string, repo?: string }}
+ * @param subject.repoKey the RepoKey
+ * @param subject.repo the string
  */
 export function subjectIdentity(subject: { repoKey?: RepoKey; repo?: string; }): { repoKey?: string; repo?: string; } {
   return isPrimary(subject.repoKey) ? {} : { repoKey: subject.repoKey, repo: subject.repo };
@@ -124,7 +127,9 @@ export function subjectIdentity(subject: { repoKey?: RepoKey; repo?: string; }):
 /**
  * The reviewing session of pull request `pr.number` in repository `pr.repoKey`: `reviewer-<n>` for the primary project
  * and `reviewer-<key>-<n>` for any other, so PR 7 in two repositories is two seats.
- * @param {{ repoKey?: RepoKey, number: number | string }} pr @returns {string}
+ * @param pr @returns {string}
+ * @param pr.repoKey the RepoKey
+ * @param pr.number the number or string
  */
 export function reviewerSeat(pr: { repoKey?: RepoKey; number: number | string; }): string {
   return seatName("reviewer", pr.repoKey, pr.number);
@@ -132,7 +137,7 @@ export function reviewerSeat(pr: { repoKey?: RepoKey; number: number | string; }
 
 /**
  * A session name: `<role>-<n>` for the empty key, `<role>-<key>-<n>` otherwise.
- * @param {string} role @param {RepoKey} key @param {number | string} number @returns {string}
+ * @param role @param {RepoKey} key @param {number | string} number @returns {string}
  */
 export function seatName(role: string, key: RepoKey, number: number | string): string {
   return isPrimary(key) ? `${role}-${Number(number)}` : `${role}-${key}-${Number(number)}`;
@@ -142,8 +147,7 @@ export function seatName(role: string, key: RepoKey, number: number | string): s
  * The pull request number of a PRIMARY-project reviewer instance label, or `null` for anything else -- including
  * `reviewer-agent-org-12`, whose number alone would name the wrong pull request. A caller that must act on the
  * pull request asks {@link reviewerInstance}, which says which repository it is in.
- * @param {string} label
- * @returns {number | null}
+ * @returns
  */
 export function reviewerInstanceNumber(label: string): number | null {
   const instance = reviewerInstance(label);
@@ -159,8 +163,7 @@ export function reviewerInstanceNumber(label: string): number | null {
  * `sessions.json`'s `retired`), and treating it as PR 2's instance would let the teardown close a pane this
  * row promises to leave running and would count it against the ceiling. Pull request 2 closed long ago. The
  * retirement is of that ONE name: `reviewer-agent-org-2` is an ordinary instance.
- * @param {string} label
- * @returns {{ key: string, number: number } | null}
+ * @returns
  */
 export function reviewerInstance(label: string): { key: string; number: number; } | null {
   const match = /^reviewer-(?:(.+)-)?([1-9][0-9]*)$/.exec(label);
@@ -176,11 +179,9 @@ export function reviewerInstance(label: string): { key: string; number: number; 
  * REST spells it `target_url`, GraphQL `targetUrl`, and the same status arrives through both: the gate
  * reads `statusCheckRollup` (GraphQL) while a one-off check reads `commits/{sha}/statuses` (REST).
  * Accepting both here is the same choice `NO_VERDICT` made for its two cases in `work-gate.ts`.
- * @param {any} status
  */
 const targetUrlOf = (status: any) => String(status?.target_url ?? status?.targetUrl ?? "");
 
-/** @param {any} review */
 const reviewUrlOf = (review: any) => String(review?.html_url ?? review?.htmlUrl ?? "");
 
 /**
@@ -193,8 +194,7 @@ const reviewUrlOf = (review: any) => String(review?.html_url ?? review?.htmlUrl 
  *
  * `retired` IS THE FOURTH (#2401): a retired standing reviewer's review, stamped before the cutover.
  *
- * @param {{prNumber: number | string, review: any, statuses: any[] | null | undefined}} args
- * @returns {string} one of `PARITY`
+ * @returns one of `PARITY`
  */
 export function parityOfReview({ prNumber, review, statuses }: { prNumber: number | string; review: any; statuses: any[] | null | undefined; }): string {
   const session = reviewingSession(review, statuses);
@@ -211,8 +211,7 @@ export function parityOfReview({ prNumber, review, statuses }: { prNumber: numbe
  * a session this file has not heard of is a fact about who reviewed, and a violation is "not the
  * parity owner" rather than "not on the roster". Filtering here would turn a new reviewer instance
  * into silence, which is the failure this whole file is about.
- * @param {any} status
- * @returns {string | null}
+ * @returns
  */
 export function attributedSession(status: any): string | null {
   const context = String(status?.context ?? "");
@@ -223,8 +222,8 @@ export function attributedSession(status: any): string | null {
 
 /**
  * The attribution statuses that name this review, matched on its own `html_url` and nothing else.
- * @param {any} review @param {any[] | null | undefined} statuses
- * @returns {any[]}
+ * @param review @param {any[] | null | undefined} statuses
+ * @returns
  */
 function statusesNaming(review: any, statuses: any[] | null | undefined): any[] {
   const url = reviewUrlOf(review);
@@ -237,9 +236,9 @@ function statusesNaming(review: any, statuses: any[] | null | undefined): any[] 
  * `user.login` is never consulted, and could not help if it were: every review here carries the same
  * one. The join is the review's `html_url` against each attribution status's `target_url`.
  *
- * @param {any} review a review object (REST or GraphQL), needing only its html url
- * @param {any[] | null | undefined} statuses the commit statuses on that review's commit
- * @returns {string | null}
+ * @param review a review object (REST or GraphQL), needing only its html url
+ * @param statuses the commit statuses on that review's commit
+ * @returns
  */
 export function reviewingSession(review: any, statuses: any[] | null | undefined): string | null {
   const named = sessionsNamedBy(statusesNaming(review, statuses));
@@ -250,8 +249,7 @@ export function reviewingSession(review: any, statuses: any[] | null | undefined
 
 /**
  * The distinct sessions these statuses attribute, in first-seen order, with the non-attributions gone.
- * @param {any[]} statuses
- * @returns {string[]}
+ * @returns
  */
 function sessionsNamedBy(statuses: any[]): string[] {
   const named: string[] = [];
@@ -264,7 +262,6 @@ function sessionsNamedBy(statuses: any[]): string[] {
 
 /**
  * Is this status valid history rather than a violation: a retired standing reviewer, stamped before the cutover.
- * @param {any} status
  */
 function isRetiredHistory(status: any) {
   const session = attributedSession(status);
@@ -276,8 +273,7 @@ function isRetiredHistory(status: any) {
 /**
  * When a status was stamped, as epoch milliseconds, or `null` when it carries no readable time. REST spells
  * it `created_at` and GraphQL `createdAt`, for `targetUrlOf`'s reason.
- * @param {any} status
- * @returns {number | null}
+ * @returns
  */
 function statusTime(status: any): number | null {
   const at = Date.parse(String(status?.created_at ?? status?.createdAt ?? ""));
@@ -294,8 +290,7 @@ function statusTime(status: any): number | null {
  * ONE ARGUMENT, DELIBERATELY: callers pass it to `Array.prototype.map`, which hands a second argument (the index), and
  * a `key` parameter here would turn every such call into a seat named for its position. The seat of a pull request in
  * another repository is {@link reviewerSeat}.
- * @param {number | string} prNumber
- * @returns {string}
+ * @returns
  */
 export function parityOwner(prNumber: number | string): string {
   return seatName("reviewer", "", prNumber);
@@ -309,8 +304,7 @@ export function parityOwner(prNumber: number | string): string {
  * review, and a counter of violations wants the whole commit at once. It needs no review objects,
  * because a status naming the wrong session is already the violation.
  *
- * @param {{prNumber: number | string, statuses: any[] | null | undefined}} args
- * @returns {string[]} the offending session names, distinct, in first-seen order
+ * @returns the offending session names, distinct, in first-seen order
  */
 export function parityViolationsOnCommit({ prNumber, statuses }: { prNumber: number | string; statuses: any[] | null | undefined; }): string[] {
   const owner = parityOwner(prNumber);

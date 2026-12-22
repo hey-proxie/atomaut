@@ -82,9 +82,10 @@ const REFUSED_KINDS: string[] = [RESOLUTION.OTHER_CHECKOUT, RESOLUTION.STALE_COP
  *
  * The `env` to read the override from, and the `deps` of the resolution, are injectable.
  *
- * @param {string} worktree
- * @param {{ scope?: string, env?: Record<string, string | undefined>, exists?: typeof existsSync, list?: typeof readdirSync, realpath?: typeof realpathSync }} [options]
- * @returns { action: "refuse" | "warn" | "proceed", line: string | null }
+ * @param worktree the string
+ * @param [options]
+ * @param options.env The `env` to read the override from, and the `deps` of the resolution, are injectable.
+ * @returns
  */
 export function suiteStartVerdict(worktree: string, { env = process.env, ...deps }: ResolutionDeps & { env?: Record<string, string | undefined>; } = {}): { action: "refuse" | "warn" | "proceed"; line: string | null; } {
   const result = worktreeResolution(worktree, deps);
@@ -97,9 +98,9 @@ export function suiteStartVerdict(worktree: string, { env = process.env, ...deps
 /**
  * The answer for `worktree` itself: the most severe kind any of its `<scope>/*` shows, and the entries behind it, from `deps`.
  *
- * @param {string} worktree
- * @param {{ scope?: string, exists?: typeof existsSync, list?: typeof readdirSync, realpath?: typeof realpathSync }} [deps]
- * @returns { kind: string, scope: string, entries: ReturnType<typeof resolvedScopeEntries>, checkouts: string[] }
+ * @param worktree the string
+ * @param [deps]
+ * @returns
  */
 export function worktreeResolution(worktree: string, deps: ResolutionDeps = {}): { kind: string; scope: string; entries: ReturnType<typeof resolvedScopeEntries>; checkouts: string[]; } {
   const scope = rootScope(worktree, deps.scope);
@@ -126,9 +127,13 @@ function rootScope(root: string, scope?: string): string {
  * Every `<scope>/*` link in `worktree`, classified, with what it resolved to. The `scope` and the `exists`,
  * `list` and `realpath` calls behind them are injectable.
  *
- * @param {string} worktree
- * @param {{ scope?: string, exists?: typeof existsSync, list?: typeof readdirSync, realpath?: typeof realpathSync }} [deps]
- * @returns {Array<{ name: string, kind: string, resolved: string | null, checkout: string | null }>}
+ * @param worktree the string
+ * @param [deps]
+ * @param deps.scope The `scope` and the `exists`, `list` and `realpath` calls behind them are injectable.
+ * @param deps.exists The `scope` and the `exists`, `list` and `realpath` calls behind them are injectable.
+ * @param deps.list The `scope` and the `exists`, `list` and `realpath` calls behind them are injectable.
+ * @param deps.realpath The `scope` and the `exists`, `list` and `realpath` calls behind them are injectable.
+ * @returns
  */
 export function resolvedScopeEntries(worktree: string, { scope, exists = existsSync, list = readdirSync, realpath = realpathSync }: ResolutionDeps = {}): Array<{ name: string; kind: string; resolved: string | null; checkout: string | null; }> {
   const scopeDir = join(worktree, "node_modules", rootScope(worktree, scope));
@@ -148,7 +153,7 @@ export function resolvedScopeEntries(worktree: string, { scope, exists = existsS
  * deleted leaves exactly that, and throwing would make the report unavailable in the one tree most likely
  * to need it.
  *
- * @param {string} path @param {{ realpath?: typeof realpathSync }} [deps] @returns {string | null}
+ * @param path @param {{ realpath?: typeof realpathSync }} [deps] @returns {string | null}
  */
 function realOrNull(path: string, { realpath = realpathSync }: { realpath?: typeof realpathSync; } = {}): string | null {
   try {
@@ -165,8 +170,8 @@ function realOrNull(path: string, { realpath = realpathSync }: { realpath?: type
  * ORDER IS THE WHOLE CONTENT OF THIS FUNCTION. `node_modules` is asked before containment, because a copy
  * under the tree's own `node_modules` is INSIDE the tree and is not the tree's source.
  *
- * @param {string} realWorktree the worktree's own real path @param {string} resolved
- * @returns { kind: string, checkout: string | null }
+ * @param realWorktree the worktree's own real path @param {string} resolved
+ * @returns
  */
 export function classifyResolvedPath(realWorktree: string, resolved: string): { kind: string; checkout: string | null; } {
   if (isUnder(resolved, join(realWorktree, "node_modules"))) return { kind: RESOLUTION.STALE_COPY, checkout: null };
@@ -177,7 +182,7 @@ export function classifyResolvedPath(realWorktree: string, resolved: string): { 
 /**
  * The checkout a resolved package belongs to, for naming it back to the reader.
  *
- * @param {string} resolved @returns {string}
+ * @param resolved @returns {string}
  */
 function checkoutOf(resolved: string): string {
   for (const marker of ["/packages/", "/node_modules/"]) {
@@ -191,7 +196,7 @@ function checkoutOf(resolved: string): string {
  * True when `path` is `prefix` itself or sits under it -- never a bare `startsWith`, which matches
  * `packages-old` from `packages`.
  *
- * @param {string} path @param {string} prefix @returns {boolean}
+ * @param path @param {string} prefix @returns {boolean}
  */
 function isUnder(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
@@ -202,7 +207,7 @@ function isUnder(path: string, prefix: string): boolean {
  * `entries` counted, and -- for the outside case -- the `checkouts` actually being read, because that is the
  * fact that ends the reader's investigation.
  *
- * @param {string} worktree @param {ReturnType<typeof worktreeResolution>} result @returns {string}
+ * @param worktree @param {ReturnType<typeof worktreeResolution>} result @returns {string}
  */
 export function resolutionLine(worktree: string, { kind, scope, entries, checkouts }: ReturnType<typeof worktreeResolution>): string {
   const total = entries.length;
@@ -232,7 +237,7 @@ export function resolutionLine(worktree: string, { kind, scope, entries, checkou
 /**
  * How many of `entries` carry `kind`.
  *
- * @param {Array<{ kind: string }>} entries @param {string} kind @returns {number}
+ * @param entries @param {string} kind @returns {number}
  */
 function countOf(entries: Array<{ kind: string; }>, kind: string): number {
   return entries.filter((e) => e.kind === kind).length;

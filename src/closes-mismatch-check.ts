@@ -192,7 +192,7 @@ function cliFacts(body: string, prNumber: number, prRepo: string): ClosesFacts {
  * the default branch, raw. It is the code host's `consumerFileTextOf` now (A11-160, step 9); it is not a fifth ticket operation (ADR 0046 decision 3). The parser's
  * closed character set for `repo` and `path` is what lets them into the address. `ref` (agent-org#839) names a commit; absent is the default branch. `null` on any
  * failure: "could not read" is never "read, and it held it".
- * @param {string} repo @param {string} path @returns {string | null}
+ * @param repo @param {string} path @returns {string | null}
  */
 export function lookupConsumerFile(repo: string, path: string, ref?: string): string | null {
   // agent-org#839: the detector reads a file AS A MERGE LEFT IT; a caller's `ref` is a validated commit oid
@@ -203,9 +203,9 @@ export function lookupConsumerFile(repo: string, path: string, ref?: string): st
  * Pure. The trackers a pull request of `prRepo` can close a row of: the one its repository files into (the tracker of the same key, when the
  * project declares one) first, then EVERY declared tracker -- a layer repository's pull request closes a row of the primary tracker by the full
  * form of `Closes`, so the tracker its own key names is not the only place its branch can be claimed.
- * @param {string} prRepo
- * @param {Pick<import("./project-config.ts").ProjectDeclaration, "tracker" | "code">} [declaration]
- * @returns {string[]}
+ * @param prRepo the string
+ * @param [declaration]
+ * @returns
  */
 export function trackerReposFor(prRepo: string, declaration: Pick<ReturnType<typeof homeProjectDeclaration>, "tracker" | "code"> = homeProjectDeclaration()): string[] {
   const key = declaration.code.find((entry) => entry.repo === prRepo)?.key;
@@ -216,9 +216,9 @@ export function trackerReposFor(prRepo: string, declaration: Pick<ReturnType<typ
 /**
  * The open claimed rows of each of `repos`, with the ones that could not be read named and never read as empty (agent-org#744). One tracker's
  * failure costs only its own rows: the others' are still returned, so a match among them still decides.
- * @param {readonly string[]} repos
- * @param {(repo: string) => ClaimedRow[] | null} [read]
- * @returns {ClaimedRows}
+ * @param repos the readonly list of string
+ * @param [read]
+ * @returns
  */
 export function lookupClaimedRowsOfTrackers(repos: readonly string[], read: (repo: string) => ClaimedRow[] | null = lookupOpenClaimedRows): ClaimedRows {
   const rows: ClaimedRow[] = [];
@@ -235,9 +235,9 @@ export function lookupClaimedRowsOfTrackers(repos: readonly string[], read: (rep
  * The open claimed rows of ONE tracker with the comments their claim records are read from -- ONE query. `null` on failure or when the
  * page is not the whole population (`totalCount` beyond it): an unread row is not an unclaimed one, the same rule as every lookup in
  * `merge-guard/lookups.ts`. Each row carries the repository it was read from. `lookupClaimedRowsOfTrackers` is the one over several.
- * @param {string} [repo] the tracker's `owner/name`; the default tracker's when absent
- * @param {(args: string[]) => string} [run] the caller's own `gh` (agent-org#1501: the host gate asks through its own)
- * @returns {ClaimedRow[] | null}
+ * @param [repo] the tracker's `owner/name`; the default tracker's when absent
+ * @param [run] the caller's own `gh` (agent-org#1501: the host gate asks through its own)
+ * @returns
  */
 export function lookupOpenClaimedRows(repo: string = REPO, run: (args: string[]) => string = gh): ClaimedRow[] | null {
   return lookup(() => {
@@ -249,7 +249,7 @@ export function lookupOpenClaimedRows(repo: string = REPO, run: (args: string[])
 
 /**
  * The PR's head branch and whether it is a fork's, by REST (`core`, not the GraphQL pool the closing-reference lookup spends). `null` on failure.
- * @param {number} prNumber @param {string} prRepo @returns {PrHead | null}
+ * @param prNumber @param {string} prRepo @returns {PrHead | null}
  */
 export function lookupPrHead(prNumber: number, prRepo: string): PrHead | null {
   return lookup(() => rows().headBranchAndForkOf({ repo: prRepo, number: prNumber, run: gh }));
@@ -326,11 +326,11 @@ function mismatchOf({ declaration, resolved, prRepo, prNumber, facts, report, li
  *
  * #2995: A ROW IS A REPOSITORY AND A NUMBER: both sides are compared as `owner/repo#N`, a bare `#N` taking `prRepo` (the tracker's by default).
  * A bare `#N` in a PR of any other repository is refused even when GitHub resolved it: it names an issue of THAT repository, never the row.
- * @param {import("./acceptance-commands.ts").ClosesDeclaration} declaration
- * @param {ResolvedIssue[] | null} resolved
- * @param {string} body
- * @param {string} [prRepo]
- * @returns {MismatchReport}
+ * @param declaration the declaration value
+ * @param resolved the list of ResolvedIssue or literal
+ * @param body the string
+ * @param [prRepo]
+ * @returns
  */
 export function closesMismatchReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, resolved: ResolvedIssue[] | null, body: string, prRepo: string = REPO): MismatchReport {
   if (resolved === null) {
@@ -378,10 +378,10 @@ export function closesMismatchReport(declaration: import("./acceptance-commands/
  * narrower, single-repo) view of GitHub's keyword grammar -- the closure can still be real; it may be a
  * cross-reference this scan does not model (a linked commit, a different repo). Named as such in the
  * caller's message rather than treated as "not found, so nothing to report".
- * @param {string} body
- * @param {number} number
- * @param {string | null} [repo] (#2995) set, looks for the FULL form (`owner/name#N`)
- * @returns {{ line: number, text: string } | null}
+ * @param body the string
+ * @param number the number value
+ * @param [repo] (#2995) set, looks for the FULL form (`owner/name#N`)
+ * @returns
  */
 export function findClosingPhrase(body: string, number: number, repo: string | null = null): { line: number; text: string; } | null {
   const pattern = new RegExp(`\\b(?:${CLOSING_KEYWORDS})\\s+${(repo ?? "").replace(/\./g, "\\.")}#${number}\\b`, "i");
@@ -396,9 +396,9 @@ export function findClosingPhrase(body: string, number: number, repo: string | n
  * Pure. The newest `REPO_WIDE_SIBLINGS` OTHER open or merged PRs whose body declares a non-empty `Closes` (drafts
  * included), each with the numbers GitHub resolved for it. `recentPrs` is newest first, as the lookup
  * returns it. `null` in, `null` out: a lookup that could not ask has no siblings to name (#2810).
- * @param {{ number: number, body: string, resolved: number[] }[] | null} recentPrs
- * @param {number} prNumber the PR under test, never its own sibling
- * @returns {ClosesSibling[] | null}
+ * @param recentPrs the list of object with `number`, `body`, `resolved` or literal
+ * @param prNumber the PR under test, never its own sibling
+ * @returns
  */
 export function recentClosesSiblings(recentPrs: { number: number; body: string; resolved: number[]; }[] | null, prNumber: number): ClosesSibling[] | null {
   if (recentPrs === null) return null;
@@ -418,10 +418,7 @@ export function recentClosesSiblings(recentPrs: { number: number; body: string; 
  * `REPO_WIDE_SIBLINGS` recent siblings resolved none either. Every other mismatch -- an accidental closure even
  * while the condition is repo-wide, a lone mismatch, too few siblings, an unreadable sibling lookup, a partial
  * resolution -- is `refusal`, byte for byte. Absence of evidence never passes: `siblings: null` is refused.
- * @param {{ ok: false, reasons: string[] }} report
- * @param {{ declared: number[], resolved: ResolvedIssue[] }} underTest
- * @param {ClosesSibling[] | null} siblings
- * @returns {{ exit: 0 | 1, lines: string[] }}
+ * @returns
  */
 export function mismatchVerdict(report: { ok: false; reasons: string[]; }, underTest: { declared: number[]; resolved: ResolvedIssue[]; }, siblings: ClosesSibling[] | null): { exit: 0 | 1; lines: string[]; } {
   if (isRepoWideResolutionFault(underTest, siblings)) return { exit: 0, lines: [...REPO_WIDE_WARNING] };
@@ -432,8 +429,7 @@ export function mismatchVerdict(report: { ok: false; reasons: string[]; }, under
  * Pure. What a REFUSED report prints and exits with. The exit is the literal 1 for every refusal, and the words
  * are today's for every one of them (#2810). The repo-wide case is not refused any more (#2822) -- see
  * `repoWideWarning` -- so `refusal` is never asked about it and cannot turn a refusal into a pass.
- * @param {{ ok: false, reasons: string[] }} report
- * @returns {{ exit: 1, lines: string[] }}
+ * @returns
  */
 export function refusal(report: { ok: false; reasons: string[]; }): { exit: 1; lines: string[]; } {
   const head = "CLOSES MISMATCH: REFUSED -- what you declared and what GitHub will actually close disagree:";
@@ -446,9 +442,7 @@ export function refusal(report: { ok: false; reasons: string[]; }): { exit: 1; l
  * one of exactly `REPO_WIDE_SIBLINGS` recent siblings resolves none. `siblings: null` (could not ask) and
  * fewer than three siblings are both "cannot say", which reads as NOT repo-wide: unread data is never
  * evidence of a fault. #2822: it is the ONE condition `mismatchVerdict` passes on (with a warning); it decides nothing else.
- * @param {{ declared: number[], resolved: ResolvedIssue[] }} underTest
- * @param {ClosesSibling[] | null} siblings
- * @returns {boolean}
+ * @returns
  */
 export function isRepoWideResolutionFault(underTest: { declared: number[]; resolved: ResolvedIssue[]; }, siblings: ClosesSibling[] | null): boolean {
   if (underTest.declared.length === 0 || underTest.resolved.length > 0) return false;
@@ -458,10 +452,12 @@ export function isRepoWideResolutionFault(underTest: { declared: number[]; resol
 
 /**
  * The third direction end to end: asks only when the declaration is `none` (every well-formed PR with a `Closes` costs nothing extra).
- * @param {import("./acceptance-commands.ts").ClosesDeclaration} declaration
- * @param {{ prNumber: number, prRepo: string }} pr
- * @param {ClaimedBranchReads} [reads]
- * @returns {{ exit: 0 | 1, lines: string[] } | null}
+ * @param declaration the declaration value
+ * @param pr the object with `prNumber`, `prRepo`
+ * @param pr.prNumber the number
+ * @param pr.prRepo the string
+ * @param [reads]
+ * @returns
  */
 export function claimedBranchStep(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, pr: { prNumber: number; prRepo: string; },
   reads: ClaimedBranchReads = { head: lookupPrHead, rows: (prRepo) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepo)) }): { exit: 0 | 1; lines: string[]; } | null {
@@ -472,8 +468,7 @@ export function claimedBranchStep(declaration: import("./acceptance-commands/com
 /**
  * Pure. What the third direction prints and exits with. Only a refusal exits 1: a skip prints its reason and exits 0 so the check's two other
  * directions still run after it; `null` when the declaration is not `none` and this direction has nothing to say.
- * @param {ClaimedBranchReport} report
- * @returns {{ exit: 0 | 1, lines: string[] } | null}
+ * @returns
  */
 export function claimedBranchVerdict(report: ClaimedBranchReport): { exit: 0 | 1; lines: string[]; } | null {
   if (report.ok === null) return { exit: 0, lines: [`CLOSES MISMATCH: skipped the claimed-branch comparison -- ${report.reason}`] };
@@ -492,11 +487,11 @@ export function claimedBranchVerdict(report: ClaimedBranchReport): { exit: 0 | 1
  *
  * A row is named in full (`owner/repo#n`) unless both it and the PR are the default tracker's: a bare `Closes #n` in a pull request of any
  * other repository names THAT repository's issue (#2995), which is not what the refusal asks the author to write.
- * @param {import("./acceptance-commands.ts").ClosesDeclaration} declaration
- * @param {PrHead | null} head
- * @param {ClaimedRow[] | ClaimedRows | null} rows
- * @param {string} [prRepo]
- * @returns {ClaimedBranchReport}
+ * @param declaration the declaration value
+ * @param head the PrHead or literal
+ * @param rows the list of ClaimedRow or ClaimedRows or literal
+ * @param [prRepo]
+ * @returns
  */
 export function claimedBranchReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, head: PrHead | null, rows: ClaimedRow[] | ClaimedRows | null, prRepo: string = REPO): ClaimedBranchReport {
   if (declaration.kind !== "none") return { ok: true, note: null };
@@ -526,10 +521,10 @@ export function claimedBranchReport(declaration: import("./acceptance-commands/c
 /**
  * The fourth direction end to end: the acceptance text is asked of `readText` (null when the source could not be resolved, which is reported and
  * not read as "no declaration"), and no consumer file is asked for unless a declaration line exists and a row is closed.
- * @param {import("./acceptance-commands.ts").ClosesDeclaration} declaration
- * @param {() => { text: string | null, named: string }} readText
- * @param {ConsumerFileReader} [read]
- * @returns {{ exit: 0 | 1, lines: string[] } | null}
+ * @param declaration the declaration value
+ * @param readText the function
+ * @param [read]
+ * @returns
  */
 export function consumerDeclarationStep(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, readText: () => { text: string | null; named: string; }, read: ConsumerFileReader = lookupConsumerFile): { exit: 0 | 1; lines: string[]; } | null {
   const { text, named } = readText();
@@ -539,8 +534,7 @@ export function consumerDeclarationStep(declaration: import("./acceptance-comman
 
 /**
  * Pure. What the fourth direction prints and exits with: a refusal exits 1 and names both ways out; `null` when nothing was declared.
- * @param {ConsumerDeclarationReport} report
- * @returns {{ exit: 0 | 1, lines: string[] } | null}
+ * @returns
  */
 export function consumerDeclarationVerdict(report: ConsumerDeclarationReport): { exit: 0 | 1; lines: string[]; } | null {
   if (report.ok) return report.note === null ? null : { exit: 0, lines: [`CLOSES MISMATCH: consumer declaration ok -- ${report.note}`] };
@@ -559,10 +553,7 @@ export function consumerDeclarationVerdict(report: ConsumerDeclarationReport): {
  * consumer's own switch row closes it); the malformed lines are still named. Each distinct file is read once.
  *
  * `declaration` is the BODY's: GitHub acts on it at merge. `acceptanceText` is the file the pull request adds, as `acceptanceSourceOf` resolves it.
- * @param {import("./acceptance-commands.ts").ClosesDeclaration} declaration
- * @param {string} acceptanceText
- * @param {ConsumerFileReader} read
- * @returns {ConsumerDeclarationReport}
+ * @returns
  */
 export function consumerDeclarationReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, acceptanceText: string, read: ConsumerFileReader): ConsumerDeclarationReport {
   const { declarations, errors } = parseConsumerDeclarations(acceptanceText);

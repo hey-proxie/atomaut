@@ -27,7 +27,7 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-core-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextLedger = 0;
 
-/** @param {number} number @param {Record<string, unknown>} [more] */
+/** @param number @param {Record<string, unknown>} [more] */
 function request(number: number, more: Record<string, unknown> = {}) {
   return { key: `request:a11ign/a11ign#${number}`, kind: "request", severity: "warning", firstSeenAt: START, text: `row ${number} needs the chairman`, links: [`https://example.test/${number}`], ...more };
 }
@@ -500,7 +500,7 @@ function announcement(more: Record<string, unknown> = {}) {
   return incident({ firstSeenAt: START - 2 * HOUR, ...more });
 }
 
-/** @param {Record<string, unknown>} [more] */
+/** @param [more] */
 function incident(more: Record<string, unknown> = {}) {
   return { key: "incident:trunk-red", kind: "incident", severity: "critical", firstSeenAt: START, text: "trunk is red", links: [], ...more };
 }

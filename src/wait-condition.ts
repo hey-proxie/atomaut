@@ -109,7 +109,7 @@ const LATEST_IS_NEXT = /^(@[\w.-]+\/[\w.-]+|[\w.-]+)[ \t]+latest[ \t]*=[ \t]*nex
 const TAGGED = /^tagged[ \t]+([\w.@/+-]+)$/;
 const FENCE = /^[ \t]*(```|~~~)/;
 
-/** @param {Wait} wait @returns {wait is ReadableWait} the wait names a row or a pull request, so it has a `number` and a `repo` */
+/** @param wait @returns {wait is ReadableWait} the wait names a row or a pull request, so it has a `number` and a `repo` */
 export const isItemWait = (wait: Wait): wait is ReadableWait => ITEM_STATES.includes(wait.state);
 
 /**
@@ -117,22 +117,22 @@ export const isItemWait = (wait: Wait): wait is ReadableWait => ITEM_STATES.incl
  */
 export type WaitItem = { kind: "pr" | "row", number: number, repoKey?: string, repo?: string, labels: string[], body: string, comments: { body: string, createdAt: number }[], openBlockers: number, blockers?: number[], updatedAt: number | null };
 
-/** @param {any} label @returns {string} `gh --json labels` gives `{ name }` objects; fixtures give strings */
+/** @param label @returns {string} `gh --json labels` gives `{ name }` objects; fixtures give strings */
 const labelName = (label: any): string => String(label?.name ?? label);
 
-/** @param {any} raw @returns {{ body: string, createdAt: number }[]} */
+/** @param raw @returns {{ body: string, createdAt: number }[]} */
 const commentsOf = (raw: any): { body: string; createdAt: number; }[] => (raw?.comments ?? []).map((c: any) => ({ body: String(c?.body ?? ""), createdAt: Date.parse(c?.createdAt ?? "") }));
 
-/** @param {any} raw @returns {number} the blockers GitHub still lists as open: a closed one is a condition that has cleared */
+/** @param raw @returns {number} the blockers GitHub still lists as open: a closed one is a condition that has cleared */
 const openBlockersOf = (raw: any): number => (raw?.blockedBy?.nodes ?? []).filter((n: any) => String(n?.state ?? "OPEN").toUpperCase() === "OPEN").length;
 
-/** @param {any} raw @returns {number[]} the numbers of the open blockers, for a reader that must know WHICH row an edge names */
+/** @param raw @returns {number[]} the numbers of the open blockers, for a reader that must know WHICH row an edge names */
 const openBlockerNumbersOf = (raw: any): number[] => (raw?.blockedBy?.nodes ?? [])
   .filter((n: any) => String(n?.state ?? "OPEN").toUpperCase() === "OPEN" && Number.isInteger(Number(n?.number))).map((n: any) => Number(n.number));
 
 /**
  * A raw `gh` row or pull request, as a `WaitItem`.
- * @param {any} raw @param {"pr" | "row"} kind @returns {WaitItem}
+ * @param raw @param {"pr" | "row"} kind @returns {WaitItem}
  */
 export function waitItemOf(raw: any, kind: "pr" | "row"): WaitItem {
   const updated = Date.parse(raw?.updatedAt ?? "");
@@ -150,7 +150,10 @@ export type StaleWait = { item: WaitItem, wait: ReadableWait | NpmWait | TagWait
 /**
  * EVERY WAIT WHOSE CONDITION IS NOW TRUE WHILE THE WAIT STANDS. "Stands" is a wait FIELD still on the item: a `Waiting-for:` line
  * on an item nothing holds is a leftover and stops nothing. An unknown condition is never stale.
- * @param {{ items: WaitItem[], facts: WaitFacts, now: number }} input @returns {StaleWait[]}
+ * @param input @returns {StaleWait[]}
+ * @param input.items the list of WaitItem
+ * @param input.facts the WaitFacts
+ * @param input.now the number
  */
 export function staleWaits({ items, facts, now }: { items: WaitItem[]; facts: WaitFacts; now: number; }): StaleWait[] {
   return items.flatMap((item) => {
@@ -166,8 +169,8 @@ export function staleWaits({ items, facts, now }: { items: WaitItem[]; facts: Wa
 /**
  * THE WAIT FIELDS THIS ITEM CARRIES, by `WAIT_FIELDS` kind, with the label that is the field where it is one.
  * A clock field counts only while it is still in the future, as `waitingOn` reads it.
- * @param {WaitItem} item @param {number} now
- * @returns {{ kind: string, label: string | null }[]}
+ * @param item @param {number} now
+ * @returns
  */
 export function waitFieldsOf(item: WaitItem, now: number): { kind: string; label: string | null; }[] {
   const found: { kind: string; label: string | null; }[] = [];
@@ -186,7 +189,7 @@ export function waitFieldsOf(item: WaitItem, now: number): { kind: string; label
 
 /**
  * THE EXACT FIELDS TO REMOVE, one instruction each: the `Waiting-for:` line, and every wait field that does not clear itself.
- * @param {WaitItem} item @param {Wait} wait @param {number} now @returns {string[]}
+ * @param item @param {Wait} wait @param {number} now @returns {string[]}
  */
 export function fieldsToRemove(item: WaitItem, wait: Wait, now: number): string[] {
   const labels = waitFieldsOf(item, now).flatMap((f) => (f.label ? [`the \`${f.label}\` label`] : []));
@@ -196,7 +199,7 @@ export function fieldsToRemove(item: WaitItem, wait: Wait, now: number): string[
 /**
  * WHO MUST REMOVE THE WAIT: the session whose `hold:` label it is; else the row's lane owner; else `product-manager`, the first
  * reader for rows and process (`org-routing-and-timers.md`). `lane:any` is nobody's.
- * @param {WaitItem} item @returns {string}
+ * @param item @returns {string}
  */
 export function setterOf(item: WaitItem): string {
   const hold = item.labels.find((label) => label.startsWith("hold:"));
@@ -218,8 +221,8 @@ export function declaredWaitsOf(item: WaitItem): { waits: Wait[]; markedAt: numb
 /**
  * EVERY `Waiting-for:` THE TEXT DECLARES, in order, as parsed waits. A value outside the grammar is `unreadable` and is KEPT, not
  * dropped: `Waiting-for: soon` is a wait that says nothing, and silence about it is the defect (`wait-without-reason`).
- * @param {string | null | undefined} text a row or PR body, or a hold marker comment
- * @returns {Wait[]}
+ * @param text a row or PR body, or a hold marker comment
+ * @returns
  */
 export function parseWaits(text: string | null | undefined): Wait[] {
   return linesOutsideFences(String(text ?? "")).flatMap((line) => {
@@ -228,7 +231,7 @@ export function parseWaits(text: string | null | undefined): Wait[] {
   });
 }
 
-/** @param {string} value the text after `Waiting-for:` @returns {Wait} */
+/** @param value the text after `Waiting-for:` @returns {Wait} */
 function waitOf(value: string): Wait {
   if (value === "manual") return { state: "manual", text: value };
   const release = releaseWaitOf(value);
@@ -241,14 +244,14 @@ function waitOf(value: string): Wait {
   return { state: (labelled?.[1] as "labelled" | "unlabelled"), label: labelled?.[2] ?? null, text: value, ...ref };
 }
 
-/** @param {string} ref @returns {{ repo: string | null, number: number, key: string } | null} */
+/** @param ref @returns {{ repo: string | null, number: number, key: string } | null} */
 function referenceOf(ref: string): { repo: string | null; number: number; key: string; } | null {
   const match = REFERENCE.exec(ref);
   if (!match) return null;
   return { repo: match[1] ?? null, number: Number(match[2]), key: `${match[1] ?? ""}#${match[2]}` };
 }
 
-/** @param {string} value the text after `Waiting-for:` @returns {NpmWait | TagWait | null} */
+/** @param value the text after `Waiting-for:` @returns {NpmWait | TagWait | null} */
 function releaseWaitOf(value: string): NpmWait | TagWait | null {
   const published = PUBLISHED.exec(value);
   if (published) return { state: "published", pkg: published[1], distTag: published[2], ...(published[3] && { floor: published[3] }), key: `npm:${published[1]}`, text: value };
@@ -258,7 +261,7 @@ function releaseWaitOf(value: string): NpmWait | TagWait | null {
   return tagged ? { state: "tagged", tag: tagged[1], key: `tag:${tagged[1]}`, text: value } : null;
 }
 
-/** @param {string} text @returns {string[]} the lines outside every fenced code block */
+/** @param text @returns {string[]} the lines outside every fenced code block */
 function linesOutsideFences(text: string): string[] {
   let fenced = false;
   return text.split("\n").filter((line) => {
@@ -274,7 +277,7 @@ function linesOutsideFences(text: string): string[] {
  * A BARE `#n` NAMES THE ITEM'S OWN REPOSITORY, not the first one's (#3479): `merged #148` on an `agent-org` pull request means `agent-org#148`, whose state differs
  * from `a11ign/a11ign#148`'s, and reading it against the first would lift or keep a hold on the wrong repository's answer. An item of the first repository carries no
  * `repo`, so its waits read exactly as before.
- * @param {WaitItem} item @param {Wait} wait @returns {Wait}
+ * @param item @param {Wait} wait @returns {Wait}
  */
 function ownedBy(item: WaitItem, wait: Wait): Wait {
   if (item.repo === undefined || !isItemWait(wait) || wait.repo !== null) return wait;
@@ -288,7 +291,7 @@ function ownedBy(item: WaitItem, wait: Wait): Wait {
  *
  * `merged` on an item that closed UNMERGED is `false`, not `true`: the condition can no longer come true, which is a different
  * defect (a wait that will never end) and is not decided here.
- * @param {Wait} wait @param {WaitFacts} facts @returns {boolean | null}
+ * @param wait @param {WaitFacts} facts @returns {boolean | null}
  */
 export function conditionHolds(wait: Wait, facts: WaitFacts): boolean | null {
   if (wait.state === "manual" || wait.state === "unreadable") return null;
@@ -304,7 +307,7 @@ export function conditionHolds(wait: Wait, facts: WaitFacts): boolean | null {
 /**
  * A RELEASE FACT, READ OFF THE FACTS THE TICK GATHERED. `published` is a version on that dist-tag; `latest = next` is both dist-tags naming
  * the SAME version (and so false while `next` is ahead, the state a release channel sits in until qualification promotes it).
- * @param {NpmWait | TagWait} wait @param {WaitFacts} facts @returns {boolean | null} `null` when the fact was not read
+ * @param wait @param {WaitFacts} facts @returns {boolean | null} `null` when the fact was not read
  */
 function releaseHolds(wait: NpmWait | TagWait, facts: WaitFacts): boolean | null {
   const fact = facts.releases !== undefined && Object.hasOwn(facts.releases, wait.key) ? facts.releases[wait.key] : null;
@@ -320,7 +323,7 @@ function releaseHolds(wait: NpmWait | TagWait, facts: WaitFacts): boolean | null
 
 /**
  * WHETHER A VERSION IS AT LEAST A FLOOR, by `major.minor.patch`; a PRERELEASE sorts below the release it precedes (`0.2.0-next.1` is below `0.2.0`). `null` when either is not a version.
- * @param {string} version @param {string} floor @returns {boolean | null}
+ * @param version @param {string} floor @returns {boolean | null}
  */
 export function versionAtLeast(version: string, floor: string): boolean | null {
   const versionMatch = SEMVER.exec(version);
@@ -336,7 +339,7 @@ export function versionAtLeast(version: string, floor: string): boolean | null {
 /**
  * WHEN A TRUE CONDITION BECAME TRUE, as far as anything dated it. A release fact carries no date of its own (the dist-tags say WHICH version, not since when), so it is
  * dated by the item's last update, the same bound a label condition uses: the item changed no EARLIER than the wait was written, so the grace it earns is never too short.
- * @param {WaitItem} item @param {Wait} wait @param {WaitFacts} facts @returns {number | null}
+ * @param item @param {Wait} wait @param {WaitFacts} facts @returns {number | null}
  */
 function resolvedAtOf(item: WaitItem, wait: Wait, facts: WaitFacts): number | null {
   if (!isItemWait(wait)) return item.updatedAt;
@@ -344,7 +347,7 @@ function resolvedAtOf(item: WaitItem, wait: Wait, facts: WaitFacts): number | nu
   return wait.state === "labelled" || wait.state === "unlabelled" ? fact.changedAt : fact.resolvedAt;
 }
 
-/** @param {string} kind @returns {boolean} the wait field is one somebody must remove (`selfClears: false`) */
+/** @param kind @returns {boolean} the wait field is one somebody must remove (`selfClears: false`) */
 const needsRemoving = (kind: string): boolean => WAIT_FIELDS.find((w) => w.kind === kind)?.selfClears === false;
 
 /**
@@ -358,10 +361,10 @@ export type HoldLift = { item: WaitItem, holders: string[], stale: StaleWait[] }
  * DECLARES (`pr-hold.ts` is the release, and it is aimed at the repository by key, #3479); EVERY `Waiting-for:` it declares is `merged` or `closed` and true (one still open, a label condition, or a
  * line the gate could not read keeps the hold, because the hold may be waiting for that one); and the only wait fields that need removing are
  * `hold:*` (an `answer:*` label's removal IS the answer, and `blocked` has no referent, so an item carrying either stays with a session whole).
- * @param {StaleWait[]} stale
+ * @param stale the list of StaleWait
  * @param now the time the waits are read at
- * @param {ReadonlySet<string>} [declared] the repository keys the project declares besides the first; none by default, so a keyed item is not lifted unless the caller says it is declared
- * @returns {{ lifts: HoldLift[], remaining: StaleWait[] }}
+ * @param [declared] the repository keys the project declares besides the first; none by default, so a keyed item is not lifted unless the caller says it is declared
+ * @returns
  */
 export function liftableHolds(stale: StaleWait[], now: number, declared: ReadonlySet<string> = new Set()): { lifts: HoldLift[]; remaining: StaleWait[]; } {
   const byItem: Map<WaitItem, StaleWait[]> = new Map();
@@ -375,7 +378,7 @@ export function liftableHolds(stale: StaleWait[], now: number, declared: Readonl
   return { lifts, remaining: stale.filter((entry) => !lifted.has(entry.item)) };
 }
 
-/** @param {WaitItem} item @param {StaleWait[]} group @param {{ now: number, declared: ReadonlySet<string> }} io @returns {string[]} the sessions to release, empty when the gate must not lift this item */
+/** @param item @param {StaleWait[]} group @param {{ now: number, declared: ReadonlySet<string> }} io @returns {string[]} the sessions to release, empty when the gate must not lift this item */
 function gateLiftHolders(item: WaitItem, group: StaleWait[], { now, declared }: { now: number; declared: ReadonlySet<string>; }): string[] {
   const notLiftable = item.kind !== "pr" || (item.repoKey !== undefined && !declared.has(item.repoKey));
   if (notLiftable) return [];
@@ -394,7 +397,9 @@ export type BareWait = { item: WaitItem, fields: string[], quietSince: number | 
  * EVERY ITEM HOLDING A WAIT NOBODY SAID THE REASON FOR: a `hold:*`, `answer:*`, `parked` or blocked field (the kinds that do not clear
  * themselves) with no readable `Waiting-for:` and no `manual` one. `Waiting-for: soon` is here, never a pass. A `manual` wait is not
  * bare: it is counted by `manualWaits`.
- * @param {{ items: WaitItem[], now: number }} input @returns {BareWait[]}
+ * @param input @returns {BareWait[]}
+ * @param input.items the list of WaitItem
+ * @param input.now the number
  */
 export function bareWaits({ items, now }: { items: WaitItem[]; now: number; }): BareWait[] {
   return items.flatMap((item) => {
@@ -410,7 +415,7 @@ export function bareWaits({ items, now }: { items: WaitItem[]; now: number; }): 
  * THE WAIT FIELDS THAT NEED A REASON, `parked` only when it stands alone without one. A park is excused by any other thing that says why the row is held: another wait field
  * (named in its own right), a `Not-before:` the gate can read (past or future: a passed date is `unpark-satisfied`'s to act on, not a park without reason), or `needs:chairman`
  * (the chairman's brief IS the reason, `board-truth-audit.ts` rule 2).
- * @param {WaitItem} item @param {number} now @returns {{ kind: string, label: string | null }[]}
+ * @param item @param {number} now @returns {{ kind: string, label: string | null }[]}
  */
 function fieldsNeedingAReason(item: WaitItem, now: number): { kind: string; label: string | null; }[] {
   const needing = waitFieldsOf(item, now).filter((f) => !WAIT_FIELDS.find((w) => w.kind === f.kind)?.selfClears);
@@ -419,14 +424,18 @@ function fieldsNeedingAReason(item: WaitItem, now: number): { kind: string; labe
   return excused ? needing.filter((f) => f.kind !== PARKED_LABEL) : needing;
 }
 
-/** @param {{ items: WaitItem[], now: number }} input @returns {number} how many items stand on a `manual` wait, which is COUNTED */
+/**
+ * @param input @returns {number} how many items stand on a `manual` wait, which is COUNTED
+ * @param input.items the list of WaitItem
+ * @param input.now the number
+ */
 export function manualWaits({ items, now }: { items: WaitItem[]; now: number; }): number {
   return items.filter((item) => waitFieldsOf(item, now).length > 0 && declaredWaitsOf(item).waits.some((w) => w.state === "manual")).length;
 }
 
 /**
  * Every distinct reference the items' readable waits name, with the repo `null` for this one: what the gate must read.
- * @param {WaitItem[]} items @returns {{ key: string, repo: string | null, number: number }[]}
+ * @param items @returns {{ key: string, repo: string | null, number: number }[]}
  */
 export function referencesOf(items: WaitItem[]): { key: string; repo: string | null; number: number; }[] {
   const seen = new Map();
@@ -440,7 +449,7 @@ export function referencesOf(items: WaitItem[]): { key: string; repo: string | n
 
 /**
  * Every distinct RELEASE fact the items' waits name (#4005): a package's dist-tags or a tag of the remote, what the gate must read besides the items.
- * @param {WaitItem[]} items @returns {({ key: string, kind: "npm", pkg: string } | { key: string, kind: "tag", tag: string })[]}
+ * @param items @returns {({ key: string, kind: "npm", pkg: string } | { key: string, kind: "tag", tag: string })[]}
  */
 export function releaseReferencesOf(items: WaitItem[]): ({ key: string; kind: "npm"; pkg: string; } | { key: string; kind: "tag"; tag: string; })[] {
   const seen = new Map();
@@ -462,8 +471,7 @@ const WAITS_ON_DONE_WHEN = /^[ \t]*#{0,6}[ \t]*Waits-on-done-when:[ \t]*#?(\d+)\
  * IS THIS EDGE AN UMBRELLA EDGE? An edge onto a row of MORE THAN ONE done-when that names neither WHICH one it waits on (`Waits-on-done-when: <row>.<k>` with `k` a
  * clause the blocker has) nor a readable `Waiting-for:` condition in its place. A native edge clears when the blocker CLOSES, and says nothing about which of the
  * blocker's done-whens the holder needs: the rest of them are waited for too (#4005).
- * @param {{ holderBody: string, blocker: { number: number, body: string } }} edge
- * @returns {{ doneWhens: number } | null} the blocker's done-when count when the edge is an umbrella one
+ * @returns the blocker's done-when count when the edge is an umbrella one
  */
 export function umbrellaEdge({ holderBody, blocker }: { holderBody: string; blocker: { number: number; body: string; }; }): { doneWhens: number; } | null {
   const doneWhens = doneWhenCount(blocker.body);
@@ -476,7 +484,7 @@ export function umbrellaEdge({ holderBody, blocker }: { holderBody: string; bloc
 /**
  * THE DONE-WHENS A HOLDER SAYS IT WAITS ON: `Waits-on-done-when: <row>.<k>` lines (a line at the start of the body, outside a fence, like `Waiting-for:`). It is the
  * spelling an edge added later with `gh issue edit --add-blocked-by` can carry, since a native edge names a row and nothing finer.
- * @param {string} body @returns {{ row: number, clause: number }[]}
+ * @param body @returns {{ row: number, clause: number }[]}
  */
 export function namedDoneWhens(body: string): { row: number; clause: number; }[] {
   return linesOutsideFences(String(body ?? "")).flatMap((line) => {
@@ -488,7 +496,7 @@ export function namedDoneWhens(body: string): { row: number; clause: number; }[]
 /**
  * HOW MANY DONE-WHENS A ROW HAS: the numbered clauses under its `## Done-when` heading (the shape #3778's five are written in), `0` for a row with no such
  * section. `0` is not "one": a row that does not say is not an umbrella, and absence is not proof (a row of one done-when has nothing to choose between).
- * @param {string} body @returns {number}
+ * @param body @returns {number}
  */
 export function doneWhenCount(body: string): number {
   let inSection = false;
@@ -501,8 +509,8 @@ export function doneWhenCount(body: string): number {
   return count;
 }
 
-/** @param {number} at @param {number} now @returns {number} whole hours between, never negative */
+/** @param at @param {number} now @returns {number} whole hours between, never negative */
 export const hoursSince = (at: number, now: number): number => Math.max(0, now - at) / MS_PER_HOUR;
 
-/** @param {number} at @param {number} now @returns {boolean} the grace after a condition became true has passed */
+/** @param at @param {number} now @returns {boolean} the grace after a condition became true has passed */
 export const pastGrace = (at: number, now: number): boolean => now - at >= STALE_WAIT_GRACE_MINUTES * MS_PER_MINUTE;

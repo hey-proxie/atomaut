@@ -203,8 +203,7 @@ function reportMutexViolations() {
 /**
  * Pure: which open issues carry `ready` together with a label that already means "not pickable"?
  *
- * @param {LabelledIssue[]} issues
- * @returns {Array<{ number: number, title: string, conflicting: string[] }>}
+ * @returns
  */
 function mutexViolations(issues: LabelledIssue[]): Array<{ number: number; title: string; conflicting: string[]; }> {
   const violations = [];
@@ -233,7 +232,7 @@ function mutexViolations(issues: LabelledIssue[]): Array<{ number: number; title
  * (which rows raced, and that a second read agreed), never silently swallowed: the audit proceeds, but
  * the fact that it needed a second look is part of the record, not folded into a plain "OK".
  *
- * @returns {{ issues: LabelledIssue[], reportedCount: number }}
+ * @returns
  */
 export function fetchOpenIssuesChecked(): { issues: LabelledIssue[]; reportedCount: number; } {
   const issues = fetchOpenIssues();
@@ -263,7 +262,7 @@ export function fetchOpenIssuesChecked(): { issues: LabelledIssue[]; reportedCou
  * through to an empty issue list, which would report "audited: 0 violations" having examined nothing. A
  * clean sweep and a broken query must never print the same thing.
  *
- * @returns {LabelledIssue[]}
+ * @returns
  */
 function fetchOpenIssues(): LabelledIssue[] {
   return fetchIssues({ state: "open", limit: 200 });
@@ -277,8 +276,7 @@ function fetchOpenIssues(): LabelledIssue[] {
  * LISTING READ AS AN ANSWER, this repo's own most-repeated shape, and 51 open + 174 closed already exceeds
  * the audit's old 200 cap once both populations are read together.
  *
- * @param {{ state: "open" | "all", limit?: number }} args
- * @returns {(LabelledIssue & { state?: "OPEN" | "CLOSED" })[]}
+ * @returns
  */
 function fetchIssues({ state, limit = FIRST_ASK }: { state: "open" | "all"; limit?: number; }): (LabelledIssue & { state?: "OPEN" | "CLOSED"; })[] {
   // #1090: THE REFUSAL WAS RIGHT AND "RAISE THE LIMIT" WAS NOT A FIX.
@@ -326,9 +324,12 @@ function fetchIssues({ state, limit = FIRST_ASK }: { state: "open" | "all"; limi
  * dark LOUDLY by refusing. **A guarded cap fails closed; an unguarded one fails quiet.**
  *
  * @template Row
- * @param {{ list: (limit: number, what: string) => { rows: Row[] } | { unreadable: string }, what: string,
- *           first?: number, repo?: string }} spec `repo` is only what a refusal NAMES (the tracker's by default; a pull-request list passes `codeRepo()`): `list` is what asks, one page of `limit` at a time, and is told `what`
- * @returns {Row[]}
+ * @param spec `repo` is only what a refusal NAMES (the tracker's by default; a pull-request list passes `codeRepo()`): `list` is what asks, one page of `limit` at a time, and is told `what`
+ * @param spec.list a pull-request list passes `codeRepo()`): `list` is what asks, one page of `limit` at a time, and is told `what`
+ * @param spec.what a pull-request list passes `codeRepo()`): `list` is what asks, one page of `limit` at a time, and is told `what`
+ * @param spec.first the number
+ * @param spec.repo `repo` is only what a refusal NAMES (the tracker's by default
+ * @returns
  */
 function listUntilShort<Row>({ list, what, first = FIRST_ASK, repo = trackerRepo() }: {
         list: (limit: number, what: string) => { rows: Row[] } | { unreadable: string }; what: string;
@@ -356,8 +357,8 @@ function listUntilShort<Row>({ list, what, first = FIRST_ASK, repo = trackerRepo
  * A read of the code host, refused in this file's words: a read that throws is `${refusal} <its message>`, and an answer that is not the shape the operation reads (`{ unreadable }`) is its own words. Neither falls
  * through to an empty answer.
  * @template Answer
- * @param {() => Answer | { unreadable: string }} read @param {string} refusal
- * @returns {Answer}
+ * @param read @param {string} refusal
+ * @returns
  */
 function readRefusing<Answer extends object>(read: () => Answer | { unreadable: string; }, refusal: string): Answer {
   let answer: Answer | { unreadable: string; };
@@ -384,8 +385,7 @@ function readRefusing<Answer extends object>(read: () => Answer | { unreadable: 
  * exhausting it throws and names itself. I had already met this shape and re-spelled the MUTATION around
  * it, which made the measurement possible and left the code able to hang.
  *
- * @param {number} first
- * @returns {number}
+ * @returns
  */
 function asksToCeiling(first: number): number {
   return Math.ceil(Math.log2(MAX_ISSUE_FETCH / Math.max(first, 1))) + 1;
@@ -408,7 +408,7 @@ function asksToCeiling(first: number): number {
  * THROWS on any failure or an unparseable number, same discipline as every other fetcher here: a silent
  * empty list would read as "no issues are open", the opposite of an honest "could not ask".
  *
- * @returns {number[]}
+ * @returns
  */
 export function fetchReportedOpenIssueNumbers(): number[] {
   return readRefusing(() => hostRows().reportedOpenIssueNumbersOf({ repo: trackerRepo(), run: ghRun() }),
@@ -421,9 +421,7 @@ export function fetchReportedOpenIssueNumbers(): number[] {
  * count of 66 vs 65 says nothing about WHICH row, and cannot distinguish a genuine population shrink
  * from the two sides each naming 65 of the same 66 rows plus one different straggler apiece (a count
  * that could, by coincidence, even agree while the sets do not).
- * @param {number[]} examined
- * @param {number[]} reported
- * @returns {{ agree: boolean, onlyExamined: number[], onlyReported: number[] }}
+ * @returns
  */
 function openIssueSetSummary(examined: number[], reported: number[]): { agree: boolean; onlyExamined: number[]; onlyReported: number[]; } {
   const examinedSet = new Set(examined);
@@ -475,8 +473,7 @@ function reportHandClaims() {
 /**
  * #2151: the finding for one `ready` + `in-progress` row, naming every remaining cause and its remedy.
  * Pure, so a test reads the sentence rather than a reporter's side effects.
- * @param {{ number: number, title: string, sessions: string[] }} claim
- * @returns {string}
+ * @returns
  */
 function handClaimFinding({ number, title, sessions }: { number: number; title: string; sessions: string[]; }): string {
   const who = sessions.length > 0 ? sessions.join(", ") : "an unknown session";
@@ -494,8 +491,7 @@ function handClaimFinding({ number, title, sessions }: { number: number; title: 
  * filter, which is the mutation the issue itself names: claim one through `row-claim` and confirm this
  * stays silent. `HAND_CLAIM_CAUSES` names what it can still be.
  *
- * @param {LabelledIssue[]} issues
- * @returns {Array<{ number: number, title: string, sessions: string[] }>}
+ * @returns
  */
 function handClaims(issues: LabelledIssue[]): Array<{ number: number; title: string; sessions: string[]; }> {
   const claims = [];
@@ -566,8 +562,7 @@ function reportBothBoardLabels() {
  * packed an add and a remove into one `gh issue edit` and called that atomic, which #677's reproduction
  * had already disproved). This check is what says so when a promotion happened some other way.
  *
- * @param {LabelledIssue[]} issues
- * @returns {Array<{ number: number, title: string, labels: string[] }>}
+ * @returns
  */
 function bothBoardLabels(issues: LabelledIssue[]): Array<{ number: number; title: string; labels: string[]; }> {
   return (issues ?? [])
@@ -616,7 +611,7 @@ function reportStatusLabelDisagreements() {
  * hand-moved kinds have two readings and only whoever moved the field knows which is right, so both are
  * printed and neither is picked. `--promote` is the repair whenever the row SHOULD be `Ready`: it writes
  * the Status and every label together and is idempotent (`row-file.ts`), though it refuses a claimed row.
- * @param {number} number @param {string} kind
+ * @param number @param {string} kind
  */
 function statusLabelRemedy(number: number, kind: string) {
   const promote = `\`pnpm run row-file --promote=${number} --session=<you>\``;
@@ -656,9 +651,8 @@ function statusLabelRemedy(number: number, kind: string) {
  * them can be reported once and clear on the next run. That is the ordinary cost of a live tracker and the
  * same one `fetchOpenIssuesChecked` names for its own two reads.
  *
- * @param {LabelledIssue[]} issues the open issues, as `fetchOpenIssuesChecked` returns them
- * @param {Array<{ number: number | null, status: string | null }>} boardItems
- * @returns {Array<{ number: number, title: string, status: string, labels: string[], kind: string }>}
+ * @param issues the open issues, as `fetchOpenIssuesChecked` returns them
+ * @returns
  */
 function statusLabelDisagreements(issues: LabelledIssue[], boardItems: Array<{ number: number | null; status: string | null; }>): Array<{ number: number; title: string; status: string; labels: string[]; kind: string; }> {
   const openByNumber = new Map((issues ?? []).map((i) => [Number(i.number), i]));
@@ -675,8 +669,8 @@ function statusLabelDisagreements(issues: LabelledIssue[], boardItems: Array<{ n
 }
 
 /**
- * @param {string} status a non-null board Status @param {string[]} labels
- * @returns {string | null} one of `STATUS_LABEL_KINDS`, or `null` when the two agree
+ * @param status a non-null board Status @param {string[]} labels
+ * @returns one of `STATUS_LABEL_KINDS`, or `null` when the two agree
  */
 function statusLabelKind(status: string, labels: string[]): string | null {
   const labelSaysReady = labels.includes(READY_LABEL);
@@ -728,7 +722,7 @@ function reportUnclaimableReadyRows() {
  * a row unclaimable on the strength of a field nobody read (the same distinction `lookupIssueBody` draws
  * on the claim path).
  *
- * @returns {ReadyRowWithBody[]}
+ * @returns
  */
 export function fetchReadyRowsWithBodies(): ReadyRowWithBody[] {
   const parsed = readLabelledRows({ what: "open ready rows with bodies", label: READY_LABEL, select: "number title body labels(first:50){nodes{name}}" })
@@ -755,8 +749,7 @@ export function fetchReadyRowsWithBodies(): ReadyRowWithBody[] {
 
 /**
  * The open rows of the tracker carrying `label`, as `readRowsByLabel` gives them, THROWN as this file's refusal when they could not be read.
- * @param {{ what: string, label: string, select: string }} spec
- * @returns {any[]}
+ * @returns
  */
 function readLabelledRows({ what, label, select }: { what: string; label: string; select: string; }): any[] {
   try {
@@ -788,8 +781,7 @@ function readLabelledRows({ what, label, select }: { what: string; label: string
  * different state from `ready` beside `blocked`, and the remedy differs -- add the missing section, not
  * remove a label.
  *
- * @param {ReadyRowWithBody[]} rows
- * @returns {Array<{ number: number, title: string, missing: string[], reason: string }>}
+ * @returns
  */
 function unclaimableReadyRows(rows: ReadyRowWithBody[]): Array<{ number: number; title: string; missing: string[]; reason: string; }> {
   return (rows ?? [])
@@ -883,8 +875,6 @@ const REACHED_BY_A_CAUSE = [BACKLOG_LABEL, READY_LABEL, "epic", "meta", "parked"
  * `in-progress` row on its own label and reports the ones with no open PR, no push and no comment in the
  * window -- `ceo`'s three legs (#723). That is the check that owns a stale claim; this one never could,
  * because a label cannot say whether the session behind it is alive.
- *
- * @param {LabelledIssue[]} issues
  */
 export function invisibleRows(issues: LabelledIssue[]) {
   return (issues ?? [])
@@ -933,8 +923,7 @@ function reportLabelless() {
  * rows (#623, #644, #600), fixed by hand -- #623 was the most irreversible row on the 15 September
  * transfer milestone and reachable by no label query at all. Nothing stops a fourth: filing requires no
  * label, and every check that would notice reads by label.
- * @param {LabelledIssue[]} openIssues
- * @returns {LabelledIssue[]}
+ * @returns
  */
 export function labellessRows(openIssues: LabelledIssue[]): LabelledIssue[] {
   return openIssues.filter((i) => i.labels.length === 0);
@@ -946,7 +935,7 @@ export function labellessRows(openIssues: LabelledIssue[]): LabelledIssue[] {
  * `lane:any`: "no label" is a smaller population than "no STATE label". Eight more held two (`backlog` with `parked` or `epic`).
  * The rule is `stateLabelFindings`' (the leaf), so the org-health tick reads the same one. As #788: it STATES the count examined against
  * the count GitHub reports open (`fetchOpenIssuesChecked` refuses a partial read), the half of #788 that mattered.
- * @returns {number} how many rows are not in exactly one state
+ * @returns how many rows are not in exactly one state
  */
 export function reportStateLabels(): number {
   const { issues, reportedCount } = fetchOpenIssuesChecked();
@@ -1005,8 +994,7 @@ function reportClosedDebris() {
  * `mutexViolations`, reported with separate wording -- collapsing the two would bury the real open-row
  * contradictions under however many closed rows carry stale bookkeeping (measured 2026-09-07: 119).
  *
- * @param {(LabelledIssue & { state?: "OPEN" | "CLOSED" })[]} issues
- * @returns {Array<{ number: number, title: string, debris: string[] }>}
+ * @returns
  */
 function closedDebris(issues: (LabelledIssue & { state?: "OPEN" | "CLOSED"; })[]): Array<{ number: number; title: string; debris: string[]; }> {
   const found = [];
@@ -1036,8 +1024,7 @@ function closedDebris(issues: (LabelledIssue & { state?: "OPEN" | "CLOSED"; })[]
  * contradiction (see `mutexViolations`'s own doc for why `runner:` must NOT join `MUTEX_LABELS` instead),
  * it is the identical stale-bookkeeping shape `session:*` debris already is -- reported here, never
  * stripped by either function.
- * @param {string} label
- * @returns {boolean}
+ * @returns
  */
 function isClosedDebrisLabel(label: string): boolean {
   return labelsToStrip([label]).length > 0 || label.startsWith("runner:");
@@ -1046,7 +1033,7 @@ function isClosedDebrisLabel(label: string): boolean {
 /**
  * Every issue, open and closed, in ONE call -- `--state all`. #378's own population: `mutexViolations`
  * keeps reading only what `fetchOpenIssues` returns, unchanged; this is additive.
- * @returns {(LabelledIssue & { state?: "OPEN" | "CLOSED" })[]}
+ * @returns
  */
 function fetchAllIssues(): (LabelledIssue & { state?: "OPEN" | "CLOSED"; })[] {
   return fetchIssues({ state: "all" });
@@ -1085,8 +1072,8 @@ function reportStrandedByIncompleteDecline() {
  * matching this filter is either a live instance of the restore failing, or a hand-edited label; either
  * way, worth a look rather than a silent gap.
  *
- * @param {LabelledIssue[]} issues open issues
- * @returns {LabelledIssue[]}
+ * @param issues open issues
+ * @returns
  */
 function strandedByIncompleteDecline(issues: LabelledIssue[]): LabelledIssue[] {
   return issues.filter((issue) =>
@@ -1134,9 +1121,9 @@ function reportAbsentFromBoard() {
  * was only ever asked about the `ready` subset. Project 2 is the view the chairman reads, so a row off
  * it is invisible there exactly as a labelless row was invisible to the label-keyed checks -- the same
  * shape at a different layer, closed the same way: widen the population, not the label list.
- * @param {LabelledIssue[]} openIssues
- * @param {Set<number>} boardNumbers issue numbers that have an item on the Project
- * @returns {LabelledIssue[]}
+ * @param openIssues the list of LabelledIssue
+ * @param boardNumbers issue numbers that have an item on the Project
+ * @returns
  */
 export function openRowsAbsentFromBoard(openIssues: LabelledIssue[], boardNumbers: Set<number>): LabelledIssue[] {
   return openIssues.filter((i) => !boardNumbers.has(i.number));
@@ -1172,8 +1159,6 @@ function reportDeadClaims() {
  * did -- so a reader who sees DEAD-CLAIM and later sees the row alive can tell "the rule changed" from
  * "the row changed" without going to read `claimsNobodyIsWorking` itself. Pulled out to a pure formatter
  * so the string is unit-testable without spawning `gh` the way `reportDeadClaims` itself would require.
- *
- * @param {{ number: number, title: string, sessions: string[], minutes: number | null }} claim
  */
 function formatDeadClaimLine({ number, title, sessions, minutes }: { number: number; title: string; sessions: string[]; minutes: number | null; }) {
   const held = sessions.length > 0 ? sessions.join(", ") : "nobody (no session label)";
@@ -1188,8 +1173,9 @@ function formatDeadClaimLine({ number, title, sessions, minutes }: { number: num
  * SEPARATED FROM THE DECISION so the decision can be driven by fixtures -- the live tracker is clean
  * most of the time, so a check exercised only against it is one that has never been seen to fire.
  *
- * @param {number[]} numbers
- * @param {{ run?: typeof defaultRun }} [deps] `run` runs `git` (the branches' ages) and nothing else: the GitHub reads go through the code host
+ * @param numbers the list of number
+ * @param [deps] `run` runs `git` (the branches' ages) and nothing else: the GitHub reads go through the code host
+ * @param deps.run `run` runs `git` (the branches' ages) and nothing else: the GitHub reads go through the code host
  */
 function fetchClaimActivity(numbers: number[], { run = defaultRun }: { run?: typeof defaultRun; } = {}) {
   const hasOpenPr: Map<number, boolean> = new Map();
@@ -1251,9 +1237,7 @@ function commentMinuteOf(number: number): number | null {
 /**
  * A branch whose name ends in the row number, newest first. ABSENT means no branch at all, and stays
  * absent rather than becoming a large age -- the caller must tell "not pushed yet" from "never existed".
- * @param {number[]} numbers
- * @param {typeof defaultRun} run
- * @returns {Map<number, number>}
+ * @returns
  */
 function branchAges(numbers: number[], run: typeof defaultRun): Map<number, number> {
   const ages: Map<number, number> = new Map();
@@ -1307,12 +1291,14 @@ function branchAges(numbers: number[], run: typeof defaultRun): Map<number, numb
  * `behind` is deliberately NOT a signal here: during a drain every merge puts every branch behind, and
  * #406 sat at behind=55 while entirely healthy.
  *
- * @param {{ number: number, title: string, labels: string[] }[]} issues
- * @param {{ hasOpenPr: Map<number, boolean>, lastPushMinutes: Map<number, number>,
- *           claimedMinutes: Map<number, number>, lastCommentMinutes?: Map<number, number> }} activity
+ * @param issues the list of object with `number`, `title`, `labels`
+ * @param activity
  *   the facts, which travel together. `lastCommentMinutes` is OPTIONAL so an older caller's three-fact
  *   shape still type-checks and still decides -- absent reads as "no comment seen", never as "fresh".
- * @param {number} staleAfterMinutes
+ * @param activity.hasOpenPr the Map
+ * @param activity.lastPushMinutes the Map
+ * @param activity.claimedMinutes the Map
+ * @param activity.lastCommentMinutes `lastCommentMinutes` is OPTIONAL so an older caller's three-fact shape still type-checks and still decides -- absent reads as "no comment seen", never as "fresh".
  */
 function claimsNobodyIsWorking(issues: { number: number; title: string; labels: string[]; }[], activity: {
         hasOpenPr: Map<number, boolean>; lastPushMinutes: Map<number, number>;
@@ -1404,8 +1390,7 @@ function reportAlreadyMerged() {
  * map would read as "never reopened" for every issue, which turns every ALREADY-MERGED row into a
  * guaranteed false conclusion rather than an honest refusal.
  *
- * @param {number[]} issueNumbers
- * @returns {Map<number, string | null>} issue number -> its latest reopen's ISO timestamp, or null if
+ * @returns issue number -> its latest reopen's ISO timestamp, or null if
  *   the issue has never been reopened
  */
 function fetchLatestReopenedAt(issueNumbers: number[]): Map<number, string | null> {
@@ -1422,8 +1407,7 @@ function fetchLatestReopenedAt(issueNumbers: number[]): Map<number, string | nul
  * THROWS on any failure or unrecognised shape, same discipline as every other fetcher in this file: a
  * silently empty map would read as "no row is already merged", the opposite of an honest "could not ask".
  *
- * @param {number[]} issueNumbers
- * @returns {Map<number, ClosingPrRef[]>}
+ * @returns
  */
 function fetchClosingPrRefs(issueNumbers: number[]): Map<number, ClosingPrRef[]> {
   return readRefusing(() => hostRows().closingReferencesOf({ repo: trackerRepo(), numbers: issueNumbers, run: ghRun() }),
@@ -1432,7 +1416,7 @@ function fetchClosingPrRefs(issueNumbers: number[]): Map<number, ClosingPrRef[]>
 
 /** A row that ADVERTISES A LIVE STATE -- pickable or claimed. Both are claims about the present, and both
  * are falsified the same way: by the work already being on main.
- * @param {string[]} labels */
+ */
 function livesStateLabels(labels: string[]) {
   return labels.includes(READY_LABEL) || labels.includes(CLAIM_LABEL);
 }
@@ -1460,13 +1444,13 @@ function livesStateLabels(labels: string[]) {
  * latest events on each side are the ones actually in a race. Comparing against the first reopen or the
  * first merge is right by luck whenever there is only one of each, and wrong the moment there are two.
  *
- * @param {LabelledIssue[]} readyIssues open issues already filtered to a live-state label
- * @param {Map<number, ClosingPrRef[]>} closingRefsByIssue issue number -> the PRs that would close it
- * @param {Map<number, string | null>} [latestReopenByIssue] issue number -> its LATEST `reopened` event's
+ * @param readyIssues open issues already filtered to a live-state label
+ * @param closingRefsByIssue issue number -> the PRs that would close it
+ * @param [latestReopenByIssue] issue number -> its LATEST `reopened` event's
  *   timestamp, from the issue's own timeline (never from a label -- a label records what somebody SET,
  *   the timeline records WHEN the row actually came back, and this whole distinction is about ordering
  *   in time). Absent or null means the issue has never been reopened.
- * @returns {AlreadyMergedRow[]}
+ * @returns
  */
 function readyRowsAlreadyMerged(readyIssues: LabelledIssue[], closingRefsByIssue: Map<number, ClosingPrRef[]>, latestReopenByIssue: Map<number, string | null> = new Map()): AlreadyMergedRow[] {
   const flagged: AlreadyMergedRow[] = [];
@@ -1551,10 +1535,12 @@ const PROVENANCE_MARK = { worker: "ATTRIBUTED", work: "WORK, NOT WORKER", undecl
  * "second derivation that shares a source" shape one level down. The seam matches `provenanceVerdicts`'
  * `closingPrFor`: a default that reaches the network, overridden in the test.
  *
- * @param {ReturnType<typeof reportableUnattributable>} gated
- * @param {{ closingPrFor?: (number: number) => ReturnType<typeof fetchClosingPullRequest>,
- *          out?: (text: string) => void, err?: (text: string) => void }} [deps]
- * @returns {number}
+ * @param gated the ReturnType
+ * @param [deps]
+ * @param deps.closingPrFor The seam matches `provenanceVerdicts`' `closingPrFor`: a default that reaches the network, overridden in the test.
+ * @param deps.out the function
+ * @param deps.err the function
+ * @returns
  */
 function reportProvenanceOf(gated: ReturnType<typeof reportableUnattributable>, { closingPrFor = fetchClosingPullRequest,
   out = (text) => process.stdout.write(text), err = (text) => process.stderr.write(text) }: {
@@ -1579,9 +1565,6 @@ function reportProvenanceOf(gated: ReturnType<typeof reportableUnattributable>, 
  * Every reportable row with its verdict. PURE given `closingPrFor`, and exported so the finding count is
  * tested without the network -- the first version counted by `!attributed`, which put the middle verdict
  * in the finding, and nothing that ran it could see that.
- *
- * @param {ReturnType<typeof reportableUnattributable>} gated
- * @param {(number: number) => ReturnType<typeof fetchClosingPullRequest>} closingPrFor
  */
 function provenanceVerdicts(gated: ReturnType<typeof reportableUnattributable>, closingPrFor: (number: number) => ReturnType<typeof fetchClosingPullRequest>) {
   return gated.map(({ number, title, closedAt }) => {
@@ -1606,7 +1589,7 @@ function provenanceVerdicts(gated: ReturnType<typeof reportableUnattributable>, 
  *
  * The two sub-cases are already apart in the per-row output above; only this summary collapsed them.
  *
- * @param {ReturnType<typeof provenanceVerdicts>} verdicts @returns {string}
+ * @param verdicts @returns {string}
  */
 function provenanceRemedySummary(verdicts: ReturnType<typeof provenanceVerdicts>): string {
   const undeclared = verdicts.filter((v) => v.verdict === "undeclared");
@@ -1638,7 +1621,7 @@ function provenanceRemedySummary(verdicts: ReturnType<typeof provenanceVerdicts>
  * repair differs between them. `ready-label-audit.test.ts` runs the two over the same fixtures and
  * asserts they agree, so the copy cannot drift in silence.
  *
- * @param {import("./claim-provenance.ts").ClosingPr | null} [pr]
+ * @param [pr]
  */
 function labellablePr(pr?: import("./claim-provenance.ts").ClosingPr | null) {
   return pr && pr.merged ? pr : null;
@@ -1648,7 +1631,7 @@ function labellablePr(pr?: import("./claim-provenance.ts").ClosingPr | null) {
  * The rows the provenance check returns as its FINDING: `undeclared` only. Its own function so the count the
  * audit exits with is the one the test reads -- a test that recomputed it would pass whatever the audit did.
  *
- * @param {ReturnType<typeof provenanceVerdicts>} verdicts @returns {number[]}
+ * @param verdicts @returns {number[]}
  */
 function provenanceFindings(verdicts: ReturnType<typeof provenanceVerdicts>): number[] {
   return verdicts.filter((v) => v.verdict === "undeclared").map((v) => v.number);
@@ -1726,11 +1709,11 @@ function reportSoleUnmergedCloser() {
  * `unmergedClosingRefsByPr` may name more than one PR per issue; "sole closing reference" means exactly
  * one closed-unmerged PR names it AND no merged PR does.
  *
- * @param {ClosedIssue[]} closedIssues
- * @param {Map<number, number[]>} unmergedClosingRefsByPr PR number -> issue numbers it would close
- * @param {Map<number, ClosingPrRef[]>} mergedRefsByIssue issue number -> PRs GitHub currently recognises
+ * @param closedIssues the list of ClosedIssue
+ * @param unmergedClosingRefsByPr PR number -> issue numbers it would close
+ * @param mergedRefsByIssue issue number -> PRs GitHub currently recognises
  *   as closing it (from `fetchClosingPrRefs`)
- * @returns {SoleUnmergedCloserRow[]}
+ * @returns
  */
 function soleUnmergedCloserRows(closedIssues: ClosedIssue[], unmergedClosingRefsByPr: Map<number, number[]>, mergedRefsByIssue: Map<number, ClosingPrRef[]>): SoleUnmergedCloserRow[] {
   const closersByIssue: Map<number, number[]> = new Map();
@@ -1758,8 +1741,7 @@ function soleUnmergedCloserRows(closedIssues: ClosedIssue[], unmergedClosingRefs
  * `closingIssuesReferences`, never the issue-side `closedByPullRequestsReferences` this file's own
  * `fetchClosingPrRefs` reads for a DIFFERENT question (`readyRowsAlreadyMerged`'s "is a merge already
  * done"), which cannot see a reference from a PR that closed without merging.
- * @param {number[]} prNumbers
- * @returns {Map<number, number[]>} PR number -> the issue numbers it would have closed
+ * @returns PR number -> the issue numbers it would have closed
  */
 function fetchClosingIssueRefs(prNumbers: number[]): Map<number, number[]> {
   return readRefusing(() => hostRows().closingIssueReferencesOf({ repo: codeRepo(), numbers: prNumbers, run: ghRun() }),
@@ -1769,7 +1751,7 @@ function fetchClosingIssueRefs(prNumbers: number[]): Map<number, number[]> {
 /**
  * Every CLOSED PR that never merged -- `mergedAt`, never `merge_commit_sha`, which is populated on both
  * states and would make this list indistinguishable from "every closed PR".
- * @returns {ClosedPr[]}
+ * @returns
  */
 function fetchClosedUnmergedPrs(): ClosedPr[] {
   const parsed = listUntilShort({ what: "closed PRs", repo: codeRepo(), list: pullPages({ state: "closed", fields: ["number", "mergedAt"] }) });
@@ -1797,7 +1779,7 @@ type CoverageDisagreement = { criterion: string, status: string, row: ClosedIssu
 /**
  * Every issue closed `COMPLETED` -- `stateReason`, never bare `state`, because a row closed
  * `NOT_PLANNED` is a decision this check has nothing to say about.
- * @returns {ClosedIssue[]}
+ * @returns
  */
 function fetchClosedCompletedIssues(): ClosedIssue[] {
   const parsed = listUntilShort({ what: "closed issues", list: issuePages({ state: "closed", fields: ["number", "title", "closedAt", "stateReason"] }) });
@@ -1851,9 +1833,7 @@ function reportCoverageTrackerDisagreement() {
  * title convention is not a GitHub field, and a criterion nobody filed a row for at all is not evidence
  * of anything, but a reader should be told the check could not look rather than assume it looked and
  * found nothing.
- * @param {Map<string, string>} statuses
- * @param {ClosedIssue[]} closedIssues
- * @returns {string[]}
+ * @returns
  */
 function reachableCriteriaWithoutRow(statuses: Map<string, string>, closedIssues: ClosedIssue[]): string[] {
   const without = [];
@@ -1870,9 +1850,7 @@ function reachableCriteriaWithoutRow(statuses: Map<string, string>, closedIssues
  * this names it as a convention rather than a fact and returns `undefined` when no title matches --
  * "no row found" and "found and it agrees" must never read the same, which is why the caller reports the
  * first explicitly rather than treating it as silence.
- * @param {string} criterion
- * @param {ClosedIssue[]} closedIssues
- * @returns {ClosedIssue | undefined}
+ * @returns
  */
 function criterionOwningRow(criterion: string, closedIssues: ClosedIssue[]): ClosedIssue | undefined {
   const prefix = new RegExp(`^${criterion.replace(/\./g, "\\.")}(?:\\s|$)`);
@@ -1885,9 +1863,7 @@ function criterionOwningRow(criterion: string, closedIssues: ClosedIssue[]): Clo
  * A FLOOR IS THE CALLER'S JOB, NOT THIS FUNCTION'S -- `reportCoverageTrackerDisagreement` asserts the
  * examined count itself, because a floor belongs beside the population it counts, not inside a function
  * that also has to stay pure and testable against a handful of synthetic statuses.
- * @param {Map<string, string>} statuses
- * @param {ClosedIssue[]} closedIssues
- * @returns {CoverageDisagreement[]}
+ * @returns
  */
 function coverageTrackerDisagreements(statuses: Map<string, string>, closedIssues: ClosedIssue[]): CoverageDisagreement[] {
   const disagreements: CoverageDisagreement[] = [];
@@ -1905,8 +1881,7 @@ function coverageTrackerDisagreements(statuses: Map<string, string>, closedIssue
  * Comments before `status:` are skipped (several entries carry a paragraph explaining the status before
  * the field itself), so this reads what a `tsc`-checked object literal actually assigns rather than the
  * first quoted word after the key.
- * @param {string} source
- * @returns {Map<string, string>}
+ * @returns
  */
 function criterionStatusesFromSource(source: string): Map<string, string> {
   const map: Map<string, string> = new Map();
@@ -1971,9 +1946,9 @@ function reportReleaseDrift() {
  *
  * PURE, with the two sets passed in, so the test drives it without reaching GitHub.
  *
- * @param {{number: number}[]} labelled  open rows carrying the label
- * @param {{number: number}[]} milestoned  open rows in the milestone
- * @returns {{ labelOnly: number[], milestoneOnly: number[] }}
+ * @param labelled  open rows carrying the label
+ * @param milestoned  open rows in the milestone
+ * @returns
  */
 function releaseDeclarationDrift(labelled: { number: number; }[], milestoned: { number: number; }[]): { labelOnly: number[]; milestoneOnly: number[]; } {
   const inMilestone = new Set(milestoned.map((row) => row.number));
@@ -2086,9 +2061,9 @@ export function readRowFilingDoc() {
  * unreadable rather than as drift: a token without the scope, or a renamed milestone, must not read as "the
  * description dropped the rule", which is a different fault with a different fix.
  *
- * @param {string} doc `docs/row-filing.md`'s text
- * @param {string | null} description the `Out of release` milestone's description
- * @returns {{ readable: boolean, missingFromDoc: string[], missingFromMilestone: string[] }}
+ * @param doc `docs/row-filing.md`'s text
+ * @param description the `Out of release` milestone's description
+ * @returns
  */
 function guidanceDrift(doc: string, description: string | null): { readable: boolean; missingFromDoc: string[]; missingFromMilestone: string[]; } {
   // WHITESPACE COLLAPSED BEFORE MATCHING, and this check found that out by failing on its own doc. Markdown
@@ -2164,7 +2139,7 @@ function reportNewUmbrellaEdges() {
   return found.length;
 }
 
-/** @param {number} holder @param {number} blocker @returns {string} the newest `blocked_by_added` of this edge in the holder's timeline */
+/** @param holder @param {number} blocker @returns {string} the newest `blocked_by_added` of this edge in the holder's timeline */
 function edgeAddedAt(holder: number, blocker: number): string {
   const added = hostRows().blockedByAddedAtOf({ repo: trackerRepo(), holder, blocker, run: ghRun() });
   if (added === null) throw new Error(`#${holder}'s timeline has no blocked_by_added event for #${blocker}, so when the edge was added is not known`);
@@ -2172,8 +2147,10 @@ function edgeAddedAt(holder: number, blocker: number): string {
 }
 
 /**
- * @param {{ rows: RowWithEdges[], addedAt: (holder: number, blocker: number) => string }} input `addedAt` is when the edge was added (it THROWS when it cannot be read: an unknown date is a check that did not answer, never a pass)
- * @returns {{ holder: number, blocker: number, doneWhens: number, addedAt: string }[]}
+ * @param input `addedAt` is when the edge was added (it THROWS when it cannot be read: an unknown date is a check that did not answer, never a pass)
+ * @param input.rows the list of RowWithEdges
+ * @param input.addedAt `addedAt` is when the edge was added (it THROWS when it cannot be read: an unknown date is a check that did not answer, never a pass)
+ * @returns
  */
 export function newUmbrellaEdges({ rows, addedAt }: { rows: RowWithEdges[]; addedAt: (holder: number, blocker: number) => string; }): { holder: number; blocker: number; doneWhens: number; addedAt: string; }[] {
   const bodyOf = new Map(rows.map((row) => [row.number, row.body ?? ""]));
@@ -2268,8 +2245,8 @@ function main() {
  * RUN THE CHECKS ONCE PER DECLARED TRACKER (#4080, row 2 of #4056). With ONE tracker nothing is added to the output: no heading, no suffix, the same separators. With several, each
  * tracker's checks follow a heading and every check is named with its tracker (`COULD NOT AUDIT <what> (agent-org)`), so a read that fails on one is reported for THAT tracker and the
  * others' findings still count. A check in `PRIMARY_ONLY` is said to be not run for a keyed tracker and listed in `skipped`.
- * @param {AuditScope[]} scopes @param {{ checks?: [string, () => number][] }} [options]
- * @returns {{ findings: number, refused: string[], notRun: string[], skipped: string[], total: number }}
+ * @param scopes @param {{ checks?: [string, () => number][] }} [options]
+ * @returns
  */
 export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: { checks?: [string, () => number][]; } = {}): { findings: number; refused: string[]; notRun: string[]; skipped: string[]; total: number; } {
   const several = scopes.length > 1;
@@ -2301,7 +2278,7 @@ export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: { check
  * refusal, unchanged: an unnamed, unexplained failure stays exactly as alarming as it always was. The
  * moment the credential exists, this same code path throws nothing and the check's real findings fail
  * the job again, unchanged.
- * @param {string} what @param {() => number} check @param {string[]} refused @param {string[]} [notRun]
+ * @param what @param {() => number} check @param {string[]} refused @param {string[]} [notRun]
  */
 function runCheck(what: string, check: () => number, refused: string[], notRun: string[] = []) {
   try {
@@ -2349,8 +2326,7 @@ function runCheck(what: string, check: () => number, refused: string[], notRun: 
  * `ready-label-audit.test.ts` fixtures the exact text from run 34386872582 (2026-09-09T18:05:19Z), not a
  * paraphrase, and asserts `runCheck`'s OUTCOME against it (`NOT RUN`, never `refused`), not merely that
  * this function returns `true`.
- * @param {string} message
- * @returns {boolean}
+ * @returns
  */
 function isProjectsCredentialGap(message: string): boolean {
   return /projectv2/i.test(message);
@@ -2370,8 +2346,10 @@ function inScope<T>(scope: AuditScope, read: () => T): T {
 /**
  * The trackers this run audits: EVERY declared tracker, each with the code repository of the same key (its pull requests are read there; a tracker with no code repository of its
  * own is read for pull requests in its own repository, where its rows' closing references resolve). `declaration` is the seam a test injects; the default is the host's project.
- * @param {{ tracker: readonly { key: string, repo: string }[], code: readonly { key: string, repo: string }[] }} [declaration]
- * @returns {AuditScope[]}
+ * @param [declaration]
+ * @param declaration.tracker the readonly list of object with `key`, `repo`
+ * @param declaration.code the readonly list of object with `key`, `repo`
+ * @returns
  */
 export function trackersOf(declaration: { tracker: readonly { key: string; repo: string; }[]; code: readonly { key: string; repo: string; }[]; } = homeProjectDeclaration()): AuditScope[] {
   return declaration.tracker.map(({ key, repo }) => ({ key, repo, codeRepo: declaration.code.find((code) => code.key === key)?.repo ?? repo }));

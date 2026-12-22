@@ -627,7 +627,9 @@ function canaryWatching(stateDir: string, now: number): ReadonlySet<string> | nu
  * The home tracker's moves for `onFacts`, the ONE reader that asks every row for its commit and push (its consumers, `org-health` and
  * `blockerClearedOrders`, hold them as plain numbers). A row whose git would not answer is left out of `moves` and named in `skipped`, as it was when the
  * build itself read git: its reading is `holding` (agent-org#1083), and a missing move is "not read", never "no commit".
- * @param {{ readings: { facts: ClaimFacts }[], skipped: Map<number, string> }} home @returns {ClaimFactsOfTick}
+ * @param home @returns {ClaimFactsOfTick}
+ * @param home.readings the list of object with `facts`
+ * @param home.skipped A row whose git would not answer is left out of `moves` and named in `skipped`, as it was when the build itself read git: its reading is `holding` (agent-org#1083), and a missing move is "not read", never "no commit".
  */
 function movesOfTick(home: { readings: { facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; }[]; skipped: Map<number, string>; }): ClaimFactsOfTick {
   const moves = new Map<number, ClaimMoves>();

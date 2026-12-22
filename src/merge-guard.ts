@@ -178,7 +178,7 @@ function main() {
  * `refuseUnknownFlags` for the entire command. Moving it into the rule module would make that module a
  * second, untracked CLI entry point -- `cli-flags.test.ts`'s argv-reading census discovers exactly this
  * shape and failed on it the first time this was tried, correctly.
- * @returns {string | null}
+ * @returns
  */
 function readAllowClaimedClose(): string | null {
   if (process.argv.includes("--allow-claimed-close") && flagValue(process.argv, "allow-claimed-close") === undefined) {
@@ -194,7 +194,6 @@ function readAllowClaimedClose(): string | null {
  * `--armed-check=<branch>`: is THIS branch's own open PR armed with auto-merge AND already green?
  * #386's pre-push wiring calls this on the pushing branch itself -- never a PR number, since the hook
  * only ever knows its own branch, not whether a PR exists for it yet.
- * @param {string} branch
  */
 function armedCheckCommand(branch: string) {
   const status = lookupArmedPrStatus(branch);
@@ -234,7 +233,6 @@ function reconcileCommand(number: number) {
   process.exit(EXIT.READY);
 }
 
-/** @param {number} number */
 function facts(number: number) {
   const { pr, prLabels, body, author } = reads.pullForGuard({ repo: REPO, number });
   const required = lookupRequiredContexts();
@@ -277,8 +275,6 @@ function ciGateCommand(number: number) {
  * `prLabels` is `null` when the read failed, NEVER `[]`. The two need opposite responses: an empty list
  * means nobody holds this PR and it may proceed; a failed lookup means nobody LOOKED, and this whole tool
  * exists because a merge happened when nothing looked (#294's "Unreadable is not unheld").
- *
- * @param {number} number
  */
 function ciGateFacts(number: number) {
   const { pr, prLabels, body, author } = reads.pullForCiGate({ repo: REPO, number });
@@ -298,16 +294,7 @@ function ciGateFacts(number: number) {
  * empty answer. `[]` and `null` are the difference between "nothing ran" and "I could not ask", and this
  * whole tool exists because two states that need opposite responses were being reported as one.
  *
- * @param {{pr: {number: number, state: string, baseRefName: string, headRefOid: string},
- *          required: string[] | null,
- *          runs: {name: string, status: string, conclusion: string | null, completedAt: string | null}[] | null,
- *          mainTipIso: string | null,
- *          behindBy: number | null,
- *          branchTip: string | null,
- *          closes?: {number: number, title?: string, labels: string[]}[] | null,
- *          prLabels?: string[] | null,
- *          session?: string | null}} facts
- * @returns {{code: number, reasons: string[], notes: string[]}}
+ * @returns
  */
 export function mergeReadiness({ pr, required, runs, mainTipIso, behindBy, branchTip, closes = [],
   prLabels = [],

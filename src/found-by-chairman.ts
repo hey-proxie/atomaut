@@ -39,13 +39,17 @@ export type Week = { since: string, until: string };
 /** an issue as `board-data.ts`'s `issues()` returns it */
 export type Row = { number: number, createdAt?: string, labelNames: string[] };
 
-/** @param {Date} date @returns {string} `YYYY-MM-DDT00:00:00Z` */
+/** @param date @returns {string} `YYYY-MM-DDT00:00:00Z` */
 const midnight = (date: Date): string => `${date.toISOString().slice(0, DAY_LENGTH)}T00:00:00Z`;
 
-/** @param {Week} week @returns {string} `2026-10-01 to 2026-10-07`: the last day INCLUDED, not the exclusive bound */
+/**
+ * @param week @returns {string} `2026-10-01 to 2026-10-07`: the last day INCLUDED, not the exclusive bound
+ * @param week.since the since
+ * @param week.until the until
+ */
 const spanOf = ({ since, until }: Week): string => `${since.slice(0, DAY_LENGTH)} to ${new Date(Date.parse(until) - MS_PER_DAY).toISOString().slice(0, DAY_LENGTH)}`;
 
-/** @param {ReturnType<typeof foundByChairman>} report @returns {string} one line: the count, the target beside it, the rows, and the previous week with its direction word */
+/** @param report @returns {string} one line: the count, the target beside it, the rows, and the previous week with its direction word */
 export function foundByChairmanLine(report: ReturnType<typeof foundByChairman>): string {
   const shown = report.count === null ? "unknown" : String(report.count);
   const rows = report.numbers.length === 0 ? "" : ` (${report.numbers.map((n) => `#${n}`).join(", ")})`;
@@ -54,9 +58,8 @@ export function foundByChairmanLine(report: ReturnType<typeof foundByChairman>):
 }
 
 /**
- * @param {Row[]} rows every issue of the tracker, the listing `issues()` proved complete
- * @param {Date} now
- * @returns {{ week: Week, previousWeek: Week, count: number | null, numbers: number[], previousCount: number | null, verdict: string }}
+ * @param rows every issue of the tracker, the listing `issues()` proved complete
+ * @returns
  */
 export function foundByChairman(rows: Row[], now: Date): { week: Week; previousWeek: Week; count: number | null; numbers: number[]; previousCount: number | null; verdict: string; } {
   const { current, previous } = weeksBefore(now);
@@ -72,7 +75,7 @@ export function foundByChairman(rows: Row[], now: Date): { week: Week; previousW
 
 /**
  * The seven whole UTC days before `now`'s day (`scripts/ci-health.mjs`'s `weeklyWindow`, so a Monday run reads Monday to Sunday), and the seven before those.
- * @param {Date} now @returns {{ current: Week, previous: Week }}
+ * @param now @returns {{ current: Week, previous: Week }}
  */
 export function weeksBefore(now: Date): { current: Week; previous: Week; } {
   const today = Date.parse(midnight(now));
@@ -82,7 +85,7 @@ export function weeksBefore(now: Date): { current: Week; previous: Week; } {
 
 /**
  * The numbers of the labelled rows opened in `week`, or `null` when a labelled row's opening cannot be read (that row might belong to the week).
- * @param {Row[]} rows @param {Week} week @returns {number[] | null}
+ * @param rows @param {Week} week @returns {number[] | null}
  */
 function opened(rows: Row[], week: Week): number[] | null {
   const labelled = rows.filter((r) => r.labelNames.includes(LABEL));
@@ -98,7 +101,11 @@ export type Day = { day: string, count: DayCount };
 /** The ledger key this metric counts, and only this one. */
 export const CORRECTION_KIND = "chairman-correction";
 
-/** @param {ReturnType<typeof correctionsPerDay>} report @returns {string} one line: each day with its date, the target, the trend, and what is counted */
+/**
+ * @param report @returns {string} one line: each day with its date, the target, the trend, and what is counted
+ * @param report.days the days
+ * @param report.verdict the verdict
+ */
 export function correctionsLine({ days, verdict }: ReturnType<typeof correctionsPerDay>): string {
   const perDay = days.map(({ day, count }) => `${day.slice(DAY_LENGTH - "MM-DD".length)} ${count}`).join(", ");
   return `Chairman corrections per UTC day (target ${TARGET}): ${perDay}; last day against the one before: ${verdict} (counts \`${CORRECTION_KIND}\` ledger entries; \`unidentified-caller-order\` is not a correction)`;
@@ -108,8 +115,8 @@ export function correctionsLine({ days, verdict }: ReturnType<typeof corrections
  * Corrections per UTC day for the seven whole days before `now`'s day, oldest first, and the day-over-day trend of the last two.
  * ABSENCE IS NOT ZERO: `entries` is `null` when the ledger could not be read (every day `unknown`), and a day before the ledger's first line, of any kind, is
  * `no baseline`. A ledger that was read and holds no line has no first line, so every day is `no baseline`.
- * @param {FailureEntry[] | null} entries the parsed ledger, `null` when unreadable @param {Date} now
- * @returns {{ days: Day[], verdict: string }}
+ * @param entries the parsed ledger, `null` when unreadable @param {Date} now
+ * @returns
  */
 export function correctionsPerDay(entries: FailureEntry[] | null, now: Date): { days: Day[]; verdict: string; } {
   const today = Date.parse(midnight(now));
@@ -125,7 +132,7 @@ export function correctionsPerDay(entries: FailureEntry[] | null, now: Date): { 
   return { days, verdict: dayOverDay(days) };
 }
 
-/** @param {Day[]} days @returns {string} the last day against the one before it, by `verdictFor`; a day that is not a number is `unknown` or `no baseline`, never a delta against 0 */
+/** @param days @returns {string} the last day against the one before it, by `verdictFor`; a day that is not a number is `unknown` or `no baseline`, never a delta against 0 */
 function dayOverDay(days: Day[]): string {
   const [before, last] = days.slice(-2).map((d) => d.count);
   if (last === "unknown" || before === "unknown") return "unknown";

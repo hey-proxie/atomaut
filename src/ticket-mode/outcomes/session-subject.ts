@@ -16,9 +16,9 @@ export function subjectOfSession(session: string, rowRepo: string) {
 
 /**
  * `reviewer-3402` is pull request 3402 of the primary repository, `reviewer-agent-org-141` is agent-org#141.
- * @param {string} session
- * @param {string} rowRepo the primary repository; a keyed reviewer's repository is named in the same organisation
- * @returns {{ repo: string, number: number } | null}
+ * @param session the string
+ * @param rowRepo the primary repository; a keyed reviewer's repository is named in the same organisation
+ * @returns
  */
 export function reviewerTarget(session: string, rowRepo: string): { repo: string; number: number; } | null {
   const named = /^reviewer-(?:([a-z0-9-]+?)-)?(\d+)$/.exec(session);

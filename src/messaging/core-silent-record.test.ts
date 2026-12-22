@@ -22,7 +22,8 @@ let nextLedger = 0;
 
 /**
  * @param events the events the messenger ticks over
- * @param {{ send?: (message: any) => Promise<any> }} [override] replaces the fake provider's `send`, to model a provider that misreports
+ * @param [override] replaces the fake provider's `send`, to model a provider that misreports
+ * @param override.send replaces the fake provider's `send`, to model a provider that misreports
  */
 async function sendThrough(/** @type {Record<string, any>[]} */ events: Record<string, any>[], override: { send?: (message: any) => Promise<any>; } = {}) {
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);

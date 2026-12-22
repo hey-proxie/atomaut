@@ -50,9 +50,12 @@ const reads = delegates("openPullsOfBranch", "behindByOf");
  * a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed. The defaults are exercised only
  * by `merge-guard.ts`'s own call, through the real pre-push hook; if that wiring broke, the hook's armed-PR refusal
  * (or its absence) is where it would show.
- * @param {string} branchName
- * @param {{ run?: (args: string[]) => string, requiredContexts?: typeof lookupRequiredContexts, checkRuns?: typeof lookupCheckRuns }} [deps]
- * @returns {{ number: number | null, armed: boolean, green: boolean | null, behindBy: number | null, reviewDecision?: string | null } | null}
+ * @param branchName the string
+ * @param [deps]
+ * @param deps.run #1408: `run`, `requiredContexts` and `checkRuns` are the real lookups unless a caller injects them -- the test does, so a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed.
+ * @param deps.requiredContexts #1408: `run`, `requiredContexts` and `checkRuns` are the real lookups unless a caller injects them -- the test does, so a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed.
+ * @param deps.checkRuns #1408: `run`, `requiredContexts` and `checkRuns` are the real lookups unless a caller injects them -- the test does, so a local suite never asks GitHub, and an ARMED PR's path is driven rather than assumed.
+ * @returns
  */
 export function lookupArmedPrStatus(branchName: string,
   { run, requiredContexts = lookupRequiredContexts, checkRuns = lookupCheckRuns }: { run?: (args: string[]) => string; requiredContexts?: typeof lookupRequiredContexts; checkRuns?: typeof lookupCheckRuns; } = {}): { number: number | null; armed: boolean; green: boolean | null; behindBy: number | null; reviewDecision?: string | null; } | null {
@@ -101,8 +104,7 @@ export function lookupArmedPrStatus(branchName: string,
  * names APPROVED alone, and whether an empty decision (no review required) should refuse is a question for
  * product-manager, not this change. An absent decision allows, as every unknown does here.
  *
- * @param {{ armed: boolean, green: boolean | null, behindBy?: number | null, reviewDecision?: string | null } | null} status
- * @returns {boolean}
+ * @returns
  */
 export function racesAnArmedMerge(status: { armed: boolean; green: boolean | null; behindBy?: number | null; reviewDecision?: string | null; } | null): boolean {
   if (!status) return false;

@@ -101,7 +101,6 @@ const MISSING_PROGRAM_DETAIL: Record<InstalledCopyState, (path: string, dir: str
     + "path. Settle what the unit is first; only then is a missing program a fault of ours.",
 };
 
-/** @param {string} sentence */
 const capitalised = (sentence: string) => sentence.charAt(0).toUpperCase() + sentence.slice(1);
 
 /** Where `systemd-tmpfiles --user` reads its rules from, which is what `systemd-tmpfiles-clean.timer` (a USER unit on this host) runs over. */
@@ -223,8 +222,14 @@ function hostConfigRefusal(): string | null {
  * Install the skill: each file written ATOMICALLY (a temp file, then a rename, as every owned file is) into the directory THIS file decided, so the check and the
  * install cannot name two places. Refuses rather than writing an unreadable source. IDEMPOTENT: a file already equal is rewritten with the same bytes, or left alone with `onlyChanged`
  * (the org's own unattended pass, A11-354). A file it replaces is kept beside the new one as `<file>.bak-<stamp>`.
- * @param {Parameters<typeof rowReviewSkillState>[0] & { mkdir?: typeof mkdirSync, write?: typeof writeFileSync, chmod?: typeof chmodSync, rename?: typeof renameSync, out?: (line: string) => void, onlyChanged?: boolean }} [deps]
- * @returns {string[]} the paths it wrote
+ * @param [deps]
+ * @param deps.mkdir the mkdir
+ * @param deps.write the write
+ * @param deps.chmod the chmod
+ * @param deps.rename the rename
+ * @param deps.out the out
+ * @param deps.onlyChanged IDEMPOTENT: a file already equal is rewritten with the same bytes, or left alone with `onlyChanged` (the org's own unattended pass, A11-354).
+ * @returns the paths it wrote
  */
 export function rowReviewSkillInstall({ mkdir = mkdirSync, write = writeFileSync, chmod = chmodSync, rename = renameSync, out = (text) => process.stdout.write(text), onlyChanged = false, ...where }: Parameters<typeof rowReviewSkillState>[0] & {
   mkdir?: typeof mkdirSync; write?: typeof writeFileSync; chmod?: typeof chmodSync; rename?: typeof renameSync; out?: (line: string) => void; onlyChanged?: boolean;
@@ -253,7 +258,7 @@ export function rowReviewSkillPath(deps: ShippedDeps & { skillDir?: string; } = 
 /**
  * Is the installed skill the shipped one. `SOURCE UNREADABLE` is not `STALE`: two unreadable files must not compare equal (the door's rule). `NOT INSTALLED` is every
  * file absent; some absent and some present is `STALE`, because a half-installed skill is one Codex loads without its licence or without its body.
- * @param {ShippedDeps & { read?: typeof readFileSync, source?: string, skillDir?: string }} [deps]
+ * @param [deps]
  */
 export function rowReviewSkillState(deps: ShippedDeps & { read?: typeof readFileSync; source?: string; skillDir?: string; } = {}): RowReviewSkillState {
   const { read = readFileSync, source = ROW_REVIEW_SKILL_SOURCE } = deps;
@@ -274,7 +279,9 @@ export function rowReviewSkillState(deps: ShippedDeps & { read?: typeof readFile
  *
  * WHAT IT LEAVES ALONE, because the finding stays the person's: a timer installed and `disabled` (somebody stopped it), an orphan (deleting is a person's), the kdump and pstore settings (root),
  * and the Codex trust table (a person's dotfile). None of them is written, and none is reported installed.
- * @param {{ steps?: UpkeepStep[], err?: (line: string) => void }} [deps] @returns {string[]} one line for each step that failed
+ * @param [deps] @returns {string[]} one line for each step that failed
+ * @param deps.steps the readonly list of UpkeepStep
+ * @param deps.err the function
  */
 export function hostInstallUnattended({ steps = upkeepSteps(), err }: { steps?: readonly UpkeepStep[]; err?: (line: string) => void; } = {}): string[] {
   return runInstallSteps(steps, err);
@@ -313,8 +320,8 @@ export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
  * THE ORG RUNNING THE UNITS' INSTALL ITSELF AFTER AN UPDATE (A11-354), which does less than a person's `host:install`: it writes only the units that differ, starts only a unit that was not
  * installed before (a unit that is installed and `disabled` was stopped by somebody, and stays so: `NOT ENABLED` is still its finding), restarts a changed timer that is running so that it
  * runs the new schedule, and removes nothing (an orphan is still its finding). A pass that finds every unit current runs no `systemctl` that changes anything (it only reads where a long-running service runs, `restartStaleLongRunning`), and one whose manager fails puts the files back.
- * @param {ShippedDeps & { installedDir?: string, systemctl?: (args: string[]) => string, write?: typeof writeFileSync, mkdir?: typeof mkdirSync, rm?: typeof rmSync, out?: (line: string) => void }} [deps]
- * @returns {string[]} the units the release ships
+ * @param [deps]
+ * @returns the units the release ships
  */
 export function hostUnitsUpkeep(deps: UnitsInstallDeps = {}): string[] {
   const { installedDir = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync } = deps;
@@ -359,7 +366,6 @@ function refuseUnclassified(deps: Parameters<typeof unclassifiedInLiveTree>[0]) 
 /**
  * The classification, asked of the LIVE trees, or of a fixture whose caller HANDS the project's declaration (`units`): a test's own
  * directory of stand-in units is not a place `TOOL_ENTRIES` has an opinion about unless it says whose partition to read it against.
- * @param {ShippedDeps & { units?: UnitsDeclaration }} deps
  */
 function unclassifiedInLiveTree(deps: ShippedDeps & { units?: UnitsDeclaration; }) {
   return deps.shippedDir === undefined || deps.units !== undefined ? unclassifiedEntries(deps) : [];
@@ -370,8 +376,8 @@ function unclassifiedInLiveTree(deps: ShippedDeps & { units?: UnitsDeclaration; 
  * the project's directory one its declaration lists (`units.own`); a file that is neither is REFUSED, named, rather than adopted by
  * whichever glob it happens to match -- `shippedUnits` matches on a suffix, so a stray `.service` would otherwise be installed as the
  * tool's or the project's on nothing but its extension. `gh-leads-workspaces.txt` is refused too, saying where it went.
- * @param {ShippedDeps & { units?: UnitsDeclaration }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @returns
  */
 export function unclassifiedEntries(deps: ShippedDeps & { units?: UnitsDeclaration; } = {}): Finding[] {
   const { shippedDir = SHIPPED_DIR, readDir = readdirSync, units } = deps;
@@ -402,7 +408,7 @@ function refuseUnitsWithoutHostVariable(deps: Parameters<typeof shippedUnitsWith
 /**
  * The same question asked of what `host:install` is ABOUT TO WRITE: the shipped text, with the drop-ins already on the host (they are not
  * ours to remove, and they are what is left running). Asked before any write, so a refusal leaves the host as it was.
- * @param {ShippedDeps & { installedDir?: string }} deps @returns {Finding[]}
+ * @param deps @returns {Finding[]}
  */
 function shippedUnitsWithoutHostVariable(deps: ShippedDeps & { installedDir?: string; }): Finding[] {
   const { installedDir = INSTALLED_DIR, readDir = readdirSync, read = readFileSync } = deps;
@@ -430,7 +436,11 @@ function unitToolDirectories(deps: ShippedDeps): string[] {
  * The question is asked of the unit AS IT WOULD RUN (`hostVariableAsRun`), and a unit whose working directory is anything else is not
  * this check's: the monorepo form resolves its project from the tree it sits in.
  * `tools` are the directories that count as the tool (`unitToolDirectories`): the installed `current` link is one, so a unit that runs the installed release is still covered (HEY-110).
- * @param {{ unit: string, text: string, dropIns: string[], tools: string[] }} unit @returns {Finding[]}
+ * @param unit @returns {Finding[]}
+ * @param unit.unit the string
+ * @param unit.text the string
+ * @param unit.dropIns the list of string
+ * @param unit.tools `tools` are the directories that count as the tool (`unitToolDirectories`): the installed `current` link is one, so a unit that runs the installed release is still covered (HEY-110).
  */
 function unitWithoutHostVariable({ unit, text, dropIns, tools }: { unit: string; text: string; dropIns: string[]; tools: string[]; }): Finding[] {
   const tool = workingDirectoryOf(text);
@@ -449,7 +459,7 @@ function unitWithoutHostVariable({ unit, text, dropIns, tools }: { unit: string;
  * later `WorkingDirectory=` overrides an earlier one, and an EMPTY one resets it to the default, which
  * is a unit that declares no base directory and so is skipped. A first-match read would check a path
  * against a directory the service manager has already discarded.
- * @param {string} unitText @returns {string | null}
+ * @param unitText @returns {string | null}
  */
 export function workingDirectoryOf(unitText: string): string | null {
   const matches = [...String(unitText ?? "").matchAll(/^WorkingDirectory=(.*)$/gm)]
@@ -463,7 +473,7 @@ export function workingDirectoryOf(unitText: string): string | null {
  * and then its drop-ins', IN ORDER, because that is the order systemd applies them. LAST WINS for a repeated variable, and a bare
  * `Environment=` RESETS the list, both systemd's rules and not ours. An EMPTY value is `null` too: `resolveHomeCheckout` reads empty as
  * unset, so a unit that starts the tool with `ATOMAUT_HOST=` starts it the way an unset one does.
- * @param {string[]} texts the unit file, then each `<unit>.d/*.conf` in name order @returns {string | null}
+ * @param texts the unit file, then each `<unit>.d/*.conf` in name order @returns {string | null}
  */
 export function hostVariableAsRun(texts: string[]): string | null {
   let value: string | null = null;
@@ -482,7 +492,7 @@ export function hostVariableAsRun(texts: string[]): string | null {
 /**
  * THE DROP-INS A UNIT RUNS WITH, which the chairman's own hand fix lives in (`a11ign-work-tick.service.d/agent-org-host.conf`): a check that read
  * only the unit file would refuse the one host that works. An absent directory is no drop-ins; an unreadable one is not guessed at.
- * @param {string} installedDir @param {string} unit @param {{ readDir: typeof readdirSync, read: typeof readFileSync }} deps @returns {string[]}
+ * @param installedDir @param {string} unit @param {{ readDir: typeof readdirSync, read: typeof readFileSync }} deps @returns {string[]}
  */
 function dropInTexts(installedDir: string, unit: string, { readDir, read }: { readDir: typeof readdirSync; read: typeof readFileSync; }): string[] {
   const dir = join(installedDir, `${unit}.d`);
@@ -498,8 +508,7 @@ function dropInTexts(installedDir: string, unit: string, { readDir, read }: { re
 /**
  * Copies each shipped tmpfiles rule into the user's rule directory (a11ign/a11ign#3849). VERBATIM, never rendered: the rule says `%h`, which
  * systemd expands, so there is no host value to fill in and the installed bytes are the shipped bytes. Idempotent, like the units beside it.
- * @param {ShippedDeps & { tmpfilesDir?: string, write?: typeof writeFileSync, mkdir?: typeof mkdirSync, out?: (line: string) => void }} deps
- * @returns {string[]} the rule files it wrote
+ * @returns the rule files it wrote
  */
 export function installTmpfiles(deps: ShippedDeps & { tmpfilesDir?: string; write?: typeof writeFileSync; mkdir?: typeof mkdirSync; out?: (line: string) => void; onlyChanged?: boolean; } = {}): string[] {
   const { shippedDir = SHIPPED_DIR, readDir = readdirSync, tmpfilesDir = USER_TMPFILES_DIR, write = writeFileSync, mkdir = mkdirSync,
@@ -521,8 +530,6 @@ export function installTmpfiles(deps: ShippedDeps & { tmpfilesDir?: string; writ
 /**
  * WRITTEN, NOT COPIED (#2620): three of the units are rendered from templates, so there is no file to copy, and one path for every unit
  * means the installed bytes are always the ones `unitState` compared.
- * @param {string[]} units
- * @param {ShippedDeps & { installedDir?: string, write?: typeof writeFileSync, out?: (line: string) => void }} deps
  */
 function writeShippedUnits(units: string[], deps: ShippedDeps & { installedDir?: string; write?: typeof writeFileSync; out?: (line: string) => void; onlyChanged?: boolean; }): UnitWrites {
   const { installedDir = INSTALLED_DIR, write = writeFileSync, out = (text) => process.stdout.write(text), read = readFileSync, onlyChanged = false } = deps;
@@ -593,7 +600,7 @@ function startUnits(units: string[], deps: ShippedDeps & { installedDir: string;
  * installer cannot disagree about one unit. Only a timer systemd reports `disabled` WITH a `stop` row is declined: a timer disabled with no
  * record, or one whose stop a later marker superseded, is somebody's deliberate stop or a re-armed window and keeps `enable --now`, and an
  * enabled one is enabled again as before (idempotent, and what restarts one that is enabled but dead -- #1858).
- * @param {string} unit @param {Parameters<typeof unitState>[1]} deps @returns {WindowEnd | null}
+ * @param unit @param {Parameters<typeof unitState>[1]} deps @returns {WindowEnd | null}
  */
 function windowEndedOnPurpose(unit: string, deps: Parameters<typeof unitState>[1]): WindowEnd | null {
   const state = unitState(unit, deps);
@@ -615,7 +622,9 @@ function undoWrites({ before }: UnitWrites, { installedDir, write, rm }: { insta
 /**
  * The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no
  * `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
- * @param {ShippedDeps} [deps] @returns {string | null}
+ * @param [deps] @returns {string | null}
+ * @param deps.shippedDir The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
+ * @param deps.projectUnitsDir The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
  */
 function projectUnitsDirOf({ shippedDir, projectUnitsDir }: ShippedDeps = {}): string | null {
   if (projectUnitsDir !== undefined) return projectUnitsDir;
@@ -647,9 +656,7 @@ function hostFindings() {
  * the host; a unit copied perfectly from the tree agrees on both sides and reads clean while the file its
  * `ExecStart` names -- resolved against the unit's OWN `WorkingDirectory`, a different tree again -- is
  * absent. "Installed and current" was never the same claim as "the program it names exists".
- * @param {Parameters<typeof unitState>[1] & Parameters<typeof supersededHostScripts>[0]
- *   & Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & Parameters<typeof humanLoginOnHost>[0] & Parameters<typeof codexTrustDrift>[0]
- *   & { pnpm?: Parameters<typeof pnpmDrift>[0], codexDrift?: Partial<Parameters<typeof codexClientDaemonDrift>[0]> }} [deps]
+ * @param [deps]
  */
 export function hostUnitDrift(deps: Parameters<typeof unitState>[1] & Parameters<typeof supersededHostScripts>[0] &
 Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & Parameters<typeof humanLoginOnHost>[0] & Parameters<typeof codexTrustDrift>[0] &
@@ -670,7 +677,7 @@ Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & 
 /**
  * Every INSTALLED unit that would start without `ATOMAUT_HOST`, read as the service manager would run it (#3039). An unreadable unit is
  * `unitDrift`'s finding and is skipped here, and a host that names no `tool` has no unit this applies to.
- * @param {ShippedDeps & { installedDir?: string }} [deps] @returns {Finding[]}
+ * @param [deps] @returns {Finding[]}
  */
 export function unitsWithoutHostEnv(deps: ShippedDeps & { installedDir?: string; } = {}): Finding[] {
   const { installedDir = INSTALLED_DIR, readDir = readdirSync, read = readFileSync } = deps;
@@ -683,7 +690,7 @@ export function unitsWithoutHostEnv(deps: ShippedDeps & { installedDir?: string;
 
 /**
  * Units the project's prefix says are ours. The host runs others; those are not ours to have an opinion about.
- * @param {string} dir @param {typeof readdirSync} readDir @param {string} prefix @returns {string[]}
+ * @param dir @param {typeof readdirSync} readDir @param {string} prefix @returns {string[]}
  */
 function installedOrgUnits(dir: string, readDir: typeof readdirSync, prefix: string): string[] {
   try {
@@ -703,7 +710,7 @@ function installedOrgUnits(dir: string, readDir: typeof readdirSync, prefix: str
  * `update-tool` would move to lacks, and (a11ign/agent-org#714) one `package.json` finding when the release declares `dependencies` the tool's `node_modules` does not hold, which
  * `update-tool` installs itself and so reports only after that install failed. The questions live in `update-tool.ts`, which asks them before every move, so the hold and this report cannot disagree; it is in `hostUnitDrift`
  * so the gate's `hostDriftOrders` wakes `orchestrator` with the unit names from a tick that still runs. A host naming no `tool` has no checkout to hold, and reports nothing.
- * @param {ShippedDeps & { installedDir?: string, run?: (args: string[]) => string }} [deps] @returns {Finding[]}
+ * @param [deps] @returns {Finding[]}
  */
 export function hostInstallPending(deps: ShippedDeps & { installedDir?: string; run?: (args: string[]) => string } = {}): Finding[] {
   const host = deps.host ?? homeHostConfig();
@@ -789,9 +796,8 @@ function installedUnitTexts(deps: UnitReadDeps): { name: string; text: string }[
  * again"*) is false too: re-installing REPLACES a stale text, and the repository's copy may name a
  * program that is there. The state is measured here and rendered by `missingProgramFinding`, so no
  * sentence in this file asserts a comparison that was never made.
- * @param {ShippedDeps & { shippedDir?: string, installedDir?: string, readDir?: typeof readdirSync,
- *           read?: typeof readFileSync, exists?: typeof existsSync }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @returns
  */
 export function missingUnitPrograms(deps: ShippedDeps & {
     shippedDir?: string; installedDir?: string; readDir?: typeof readdirSync;
@@ -806,13 +812,16 @@ export function missingUnitPrograms(deps: ShippedDeps & {
 }
 
 /**
- * @param {string} unit
+ * @param unit the string
  * @param text the INSTALLED unit's text, or `null` if unreadable
  * `installedCopy` HAS NO DEFAULT, deliberately. The sentence this function's findings print depends on
  * it, and a default would let a future caller re-acquire the exact false claim review caught in #2184 --
  * "matches the repository" said by a reader that never compared -- silently and by omission.
- * @param {{ installedCopy: InstalledCopyState, read?: typeof readFileSync,
- *           exists?: typeof existsSync, home?: string }} deps @returns {Finding[]}
+ * @param deps @returns {Finding[]}
+ * @param deps.installedCopy the InstalledCopyState
+ * @param deps.read the read
+ * @param deps.exists the exists
+ * @param deps.home the string
  */
 function missingForUnit(unit: string, text: string | null, { installedCopy, read = readFileSync, exists = existsSync, home = homedir() }: {
         installedCopy: InstalledCopyState; read?: typeof readFileSync;
@@ -835,8 +844,7 @@ function missingForUnit(unit: string, text: string | null, { installedCopy, read
  * ONE FAULT, THREE SENTENCES -- because the fault is the same in all three ("the program the service
  * manager will run is not there") and the REMEDY is not. The path is read off the INSTALLED text either
  * way; what changes is what this finding is entitled to say about the unit around it.
- * @param {{ unit: string, path: string, dir: string, installedCopy: InstalledCopyState }} finding
- * @returns {Finding}
+ * @returns
  */
 function missingProgramFinding({ unit, path, dir, installedCopy }: { unit: string; path: string; dir: string; installedCopy: InstalledCopyState; }): Finding {
   return { unit, problem: "PROGRAM MISSING", missingProgram: path, installedCopy,
@@ -850,7 +858,7 @@ function missingProgramFinding({ unit, path, dir, installedCopy }: { unit: strin
  * nothing to be stale against. `textOf` returns null for BOTH an absent and an unreadable shipped file;
  * an unreadable one is `unitDrift`'s finding and lands here as `unshipped`, whose sentence claims only
  * that this repository has no copy to compare -- which is what a reader that could not read one knows.
- * @param {string | null} shippedText @param {string | null} installedText @returns {InstalledCopyState}
+ * @param shippedText @param {string | null} installedText @returns {InstalledCopyState}
  */
 function installedCopyState(shippedText: string | null, installedText: string | null): InstalledCopyState {
   if (shippedText === null) return "unshipped";
@@ -859,8 +867,8 @@ function installedCopyState(shippedText: string | null, installedText: string | 
 
 /**
  * The skill against the repository's: nothing when CURRENT. `host:install` copies it, so the remedy line is honest here.
- * @param {Parameters<typeof rowReviewSkillState>[0]} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @returns
  */
 export function rowReviewSkillDrift(deps: Parameters<typeof rowReviewSkillState>[0] = {}): Finding[] {
   const { state, target, differing } = rowReviewSkillState(deps);
@@ -877,7 +885,7 @@ export function rowReviewSkillDrift(deps: Parameters<typeof rowReviewSkillState>
  * THE PROJECT'S UNITS DIRECTORY IS THERE AND HOLDS NONE OF ITS UNITS, while the host has installed some (#1505, the third line of the change).
  * That is what deleting a host's whole project timer set looks like from the inside: `host:install` removes every installed unit no shipped set
  * names, and an empty directory names none of the project's. A directory that does not exist is silence here, since the missing-unit check asks that.
- * @param {ShippedDeps & { installedDir?: string, readDir?: typeof readdirSync }} [deps] @returns {Finding[]}
+ * @param [deps] @returns {Finding[]}
  */
 export function emptyProjectUnitsFinding(deps: ShippedDeps & { installedDir?: string; readDir?: typeof readdirSync; } = {}): Finding[] {
   const dir = projectUnitsDirOf(deps);
@@ -936,8 +944,11 @@ export function emptyProjectUnitsFinding(deps: ShippedDeps & { installedDir?: st
  *
  * SO THIS CHECKS AND CANNOT FIX. The file is outside the repository, which is exactly why it needs a
  * check: nothing here can enforce it, and nothing here would have noticed it revert.
- * @param {{ settingsPath?: string, read?: typeof readFileSync, exists?: typeof existsSync }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @param deps.settingsPath the string
+ * @param deps.read the read
+ * @param deps.exists the exists
+ * @returns
  */
 export function permissionModeDrift({ settingsPath = `${process.env.HOME ?? ""}/.claude/settings.json`,
   read = readFileSync, exists = existsSync }: { settingsPath?: string; read?: typeof readFileSync; exists?: typeof existsSync; } = {}): Finding[] {
@@ -975,9 +986,12 @@ export function permissionModeDrift({ settingsPath = `${process.env.HOME ?? ""}/
  * CHECKS AND CANNOT FIX, for `permissionModeDrift`'s reason: the file is outside the repository. An absent or
  * unparseable file is `permissionModeDrift`'s finding and is not repeated here -- it already says the posture is
  * unknown, and a second copy would only send a reader to the same file twice.
- * @param {{ settingsPath?: string, read?: typeof readFileSync, exists?: typeof existsSync,
- *   declared?: Record<string, { id: string, effortLevel: string }> }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @param deps.settingsPath the string
+ * @param deps.read the read
+ * @param deps.exists the exists
+ * @param deps.declared the Record
+ * @returns
  */
 export function modelEffortDrift({ settingsPath = `${process.env.HOME ?? ""}/.claude/settings.json`,
   read = readFileSync, exists = existsSync, declared = DECLARED_CLAUDE_MODELS }: {
@@ -1004,7 +1018,7 @@ export function modelEffortDrift({ settingsPath = `${process.env.HOME ?? ""}/.cl
   });
 }
 
-/** @param {SessionModelDeps} [deps] @returns {Finding[]} */
+/** @param [deps] @returns {Finding[]} */
 export function sessionModelDrift(deps: SessionModelDeps = {}): Finding[] {
   const sessions = readSessionModels(deps);
   const seatModels = sessions.length === 0 ? null : (deps.seatModels ?? readSeatModels)();
@@ -1048,8 +1062,8 @@ function modelDriftDetail(model: string, expected: ExpectedModels): string {
  *   exists for (#2783), and the roster entry above is how a seat declares Haiku. A keyed worker's row is another tracker's, which `readRowLabels` cannot read
  *   (it would read the first tracker's row of that number), so it takes no tier from a label. A name that is not one of these is judged below.
  * - **The org's declared models.** Every other session, a seat declaring nothing.
- * @param {string} name @param {SessionModelDeps} deps @param {Record<string, string> | null} seatModels {@link readSeatModels}, read once per check
- * @returns {ExpectedModels | null}
+ * @param name @param {SessionModelDeps} deps @param {Record<string, string> | null} seatModels {@link readSeatModels}, read once per check
+ * @returns
  */
 function expectedModels(name: string, { declared = DECLARED_CLAUDE_MODELS, rowLabels = readRowLabels, trackerKeys = readTrackerKeys }: SessionModelDeps, seatModels: Readonly<Record<string, string>> | null): ExpectedModels | null {
   const seatModel = seatModels?.[name];
@@ -1067,7 +1081,7 @@ function expectedModels(name: string, { declared = DECLARED_CLAUDE_MODELS, rowLa
 /**
  * The labels of the row a worker is named for, or `null` when GitHub would not say. `gh api` spends the REST pool and not GraphQL's, which
  * the gate's every-tick reads already strain (#4148).
- * @param {number} row @returns {string[] | null}
+ * @param row @returns {string[] | null}
  */
 function readRowLabels(row: number): string[] | null {
   try {
@@ -1080,7 +1094,7 @@ function readRowLabels(row: number): string[] | null {
 /**
  * The keys of the trackers beyond the first that the project declares, or `[]` when the declaration could not be read: an unreadable declaration
  * is "no key is known", so a keyed name is judged against the org's models alone, which fails toward the finding. Read lazily and on a keyed name only.
- * @returns {readonly string[]}
+ * @returns
  */
 function readTrackerKeys(): readonly string[] {
   try {
@@ -1094,8 +1108,8 @@ function readTrackerKeys(): readonly string[] {
  * The (tracker key, row) an engineer instance is named for, or `null` when the name is none: `worker-<n>` for the first tracker's row (key `""`) and
  * `worker-<key>-<n>` for a declared tracker's, the grammar `row-claim`'s `claimNames` writes. A key is never one that ends in `-<digits>`, so a name
  * cannot parse two ways, and a key no tracker declares (`worker-capture-2407`) names no worker's row.
- * @param {string} name @param {() => readonly string[]} trackerKeys
- * @returns {{ key: string, number: number } | null}
+ * @param name @param {() => readonly string[]} trackerKeys
+ * @returns
  */
 function workerInstance(name: string, trackerKeys: () => readonly string[]): { key: string; number: number } | null {
   const found = /^worker-(?:([a-z0-9-]+)-)?([1-9][0-9]*)$/.exec(name);
@@ -1110,8 +1124,8 @@ function workerInstance(name: string, trackerKeys: () => readonly string[]): { k
  * The model id a roster `model` stands for, or `null` when this file knows no id for it. The launcher passes the value to `--model` UNCHANGED
  * (`seatStartFlags`, wake.ts) and the `claude` CLI resolves it, so what can be resolved here is what the org itself names: a full id as written,
  * `haiku` as `HAIKU_MODEL_ID`, and the aliases `declared` is keyed by. A context suffix (`opus[1m]`) names a window, not a model, so it is dropped before comparing (not checked against a live transcript).
- * @param {string} model @param {Record<string, { id: string }>} declared
- * @returns {string | null}
+ * @param model @param {Record<string, { id: string }>} declared
+ * @returns
  */
 function declaredModelId(model: string, declared: Record<string, { id: string }>): string | null {
   const base = model.replace(/\[[^\]]*\]$/, "");
@@ -1123,7 +1137,7 @@ function declaredModelId(model: string, declared: Record<string, { id: string }>
 /**
  * The `model` each persistent seat's roster entry DECLARES (#4740), by seat name, or `null` when the roster would not be read. A seat that declares
  * none is absent from the table, and a malformed one is too: the launcher refuses it (`SEAT NOT STARTED`) and says so itself.
- * @returns {Record<string, string> | null}
+ * @returns
  */
 function readSeatModels(): Record<string, string> | null {
   try {
@@ -1133,7 +1147,7 @@ function readSeatModels(): Record<string, string> | null {
   }
 }
 
-/** @param {SeatDeps} [deps] @returns {Finding[]} */
+/** @param [deps] @returns {Finding[]} */
 export function persistentSeatDrift(deps: SeatDeps = {}): Finding[] {
   const { seats, agents } = readSeats(deps);
   if (seats === null || agents === null) return [];
@@ -1206,7 +1220,7 @@ export function hostUnitsNotChecked(): string {
  * THE FIRST LINE OF `host:check` AND `host:install` (#1505): which checkout the project's units were read from, and its HEAD. Two directories on one
  * host gave one reading `1 problem` and another `14 files not shipped`, and neither said which checkout it had read. The checkout is the one `dir`
  * belongs to (`git rev-parse --show-toplevel`), so the line names the directory actually read, even one a test hands in.
- * @param {string | null} dir the project's units directory, or null for a run that reads none @returns {string}
+ * @param dir the project's units directory, or null for a run that reads none @returns {string}
  */
 export function projectUnitsLine(dir: string | null, { read = readdirSync }: { read?: typeof readdirSync } = {}): string {
   if (dir === null) return "project units: none read -- this run reads no project units directory.\n";
@@ -1242,10 +1256,8 @@ export function hostUnitsInstallWithNode(deps: UnitsInstallDeps & { err?: (line:
  * an installer. For the listener the SERVICE is what is enabled: no timer starts it, so a bare `enable` would leave it dead until a reboot.
  *
  * A COPY IT REPLACES IS KEPT BESIDE THE NEW ONE as `<unit>.bak-<stamp>`, with the lines that changed said (A11-354).
- * @param {ShippedDeps & { installedDir?: string, systemctl?: (args: string[]) => string,
- *           write?: typeof writeFileSync, mkdir?: typeof mkdirSync, rm?: typeof rmSync,
- *           git?: (args: string[]) => string, out?: (line: string) => void }} [deps]
- * @returns {string[]} the units it installed
+ * @param [deps]
+ * @returns the units it installed
  */
 export function hostUnitsInstall(deps: UnitsInstallDeps = {}): string[] {
   const { installedDir = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync, out = (text) => process.stdout.write(text) } = deps;

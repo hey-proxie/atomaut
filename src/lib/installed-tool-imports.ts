@@ -22,8 +22,7 @@ const TOOL_IMPORT = new RegExp(String.raw`import\s+(?:([^;]*?)\s+from\s+)?['"]($
  * Every `agent-org/...` import `file` makes that resolves to an installed file, with the local names it binds (empty for a side-effect or dynamic
  * import, exactly as `importedNamesFor` answers for a relative one). An import no installed copy holds is absent from the result: with the package
  * not installed there is no tool code to run, so the test could not reach a reader through it either.
- * @param {string} file
- * @returns {{ target: string, names: string[] }[]}
+ * @returns
  */
 export function toolImports(file: string): { target: string; names: string[]; }[] {
   const src = blankComments(readFileSync(file, "utf8"));
@@ -38,8 +37,7 @@ export function toolImports(file: string): { target: string; names: string[]; }[
 /**
  * The names an import clause binds: `{ a, b as c }`, a default, or `* as ns`. Same reading as `importedNamesFor`'s, for the one specifier shape
  * it does not handle.
- * @param {string} clause
- * @returns {string[]}
+ * @returns
  */
 function boundNames(clause: string): string[] {
   const names = /** @type {string[]} */ ([]);
@@ -57,9 +55,8 @@ function boundNames(clause: string): string[] {
  * The file `specifier` (`agent-org/src/x.mjs`) names under the nearest `node_modules` above `from`, or `null` when no installed copy holds it.
  * Walks up the way node does, so a worktree with its own `node_modules` and a project with a hoisted one both resolve. `from` is made absolute first:
  * callers pass entries relative to the cwd, and `dirname` of a relative path reaches `.` and stays there, which is a loop with no exit (#3103, the hung gate).
- * @param {string} from directory of the importing file
- * @param {string} specifier
- * @returns {string | null}
+ * @param from directory of the importing file
+ * @returns
  */
 function installedFile(from: string, specifier: string): string | null {
   const candidateIn = (dir: string) => join(dir, "node_modules", specifier);

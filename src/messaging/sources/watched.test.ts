@@ -40,7 +40,7 @@ async function watchAll(watches: ReturnType<typeof setup>["watches"], things: [s
   for (const [kind, id] of things) await watches.add({ kind, id, ref: MESSAGE });
 }
 
-/** @param {Record<string, string>} states a world with a ledger, a provider and a watch list over them */
+/** @param states a world with a ledger, a provider and a watch list over them */
 function setup(states: Record<string, string>) {
   const fixture = world(states);
   const ledger = freshLedger(now);
@@ -55,7 +55,7 @@ function setup(states: Record<string, string>) {
 
 /**
  * A ledger file of its own, holding the chairman's accepted message `MESSAGE` as the listener writes it. The clock is the test's, so a tick is a number.
- * @param {() => number} now @param {{ holdsMessage?: boolean }} [options]
+ * @param now @param {{ holdsMessage?: boolean }} [options]
  */
 function freshLedger(now: () => number, { holdsMessage = true }: { holdsMessage?: boolean; } = {}) {
   const ledger = createLedger({ path: join(scratch, `ledger-${nextFile += 1}.jsonl`), now });
@@ -66,11 +66,10 @@ function freshLedger(now: () => number, { holdsMessage = true }: { holdsMessage?
 /**
  * The vocabulary's readers over a table of states, keyed `row:<n>`, `pr:<n>`, `run:<n>`, `unit:<name>`. A thing not in the table THROWS, as a reader that cannot
  * answer does, and `asked` says what was read so an empty result is shown to have come from a source that looked.
- * @param {Record<string, string>} states
  */
 function world(states: Record<string, string>) {
   const asked: string[] = /** @type {string[]} */ ([]);
-  /** @param {string} thing @returns {string} */
+  /** @param thing @returns {string} */
   const read = (thing: string): string => {
     asked.push(thing);
     if (states[thing] === undefined) throw new Error(`HTTP 404: no ${thing}`);

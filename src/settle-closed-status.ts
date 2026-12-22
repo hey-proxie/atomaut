@@ -24,8 +24,7 @@ export type SettleableRow = { number: number, status: string | null };
 /**
  * THE BRIDGE'S WHOLE DECISION, PURE: a run is DEGRADED -- not failed -- only when it has refusals and EVERY one
  * is `project-unreadable`. `other` names the refusals that still fail the run; empty refusals are neither.
- * @param {Refusal[]} unsettled
- * @returns {{ degraded: boolean, other: Refusal[] }}
+ * @returns
  */
 export function unsettledVerdict(unsettled: Refusal[]): { degraded: boolean; other: Refusal[]; } {
   const other = unsettled.filter((r) => r.cause !== PROJECT_UNREADABLE);
@@ -61,13 +60,7 @@ export function unsettledVerdict(unsettled: Refusal[]): { degraded: boolean; oth
  * (`settle-closed-rows.ts`) is a third path, and a log that cannot tell it from a merge's settle cannot
  * answer whether the board pass is now doing all the work.
  *
- * @param {number} rowNumber
- * @param {{ moveStatus: (n: number, status: string) =>
- *   ({ moved: true } | { moved: false, reason: string, notOnBoard: boolean }),
- *   currentStatus?: (n: number) => string | null,
- *   prefix?: string,
- *   log?: (line: string) => void }} deps
- * @returns {SettleOutcome} `settled` is whether the row's Status is SETTLED -- moved, or not on the board so
+ * @returns `settled` is whether the row's Status is SETTLED -- moved, or not on the board so
  *   there is none to move -- and `refused` is empty then. A refused move carries its classified refusal there: a caller that discards it reports a
  *   repair that did not happen (both close-rows paths exited 0 with no Status moved until #1299), and a caller
  *   that cannot see its cause fails every CI run on a token that cannot read the Project.
@@ -114,8 +107,8 @@ export function settleClosedStatus(rowNumber: number, { moveStatus, currentStatu
  * Project until the transfer (#546), so every move in CI is refused with it (trunk run 34769927592, `02ae7420`,
  * four rows, one message). Anchored on the GraphQL error's own shape, `NOT_FOUND (<owner>.projectV2)`, so a
  * NOT_FOUND for anything else -- a repository, an item -- stays `other`.
- * @param {string} message the refusal's reason, as `moveProjectStatus` reported it
- * @returns {Refusal["cause"]}
+ * @param message the refusal's reason, as `moveProjectStatus` reported it
+ * @returns
  */
 export function refusalCause(message: string): Refusal["cause"] {
   return /NOT_FOUND \(\w+\.projectV2\): Could not resolve to a ProjectV2 with the number \d+/.test(message)
@@ -133,10 +126,7 @@ export function refusalCause(message: string): Refusal["cause"] {
  * THE CENSUS IS PRINTED WHATEVER THE VERDICT, for `statusCensus`'s reason: "no closed row is drifted" and
  * "no item was examined" are the same empty result, and a pass that settled nothing must say which it was.
  *
- * @param {BoardItem[]} items
- * @param {{ settle: (n: number, heldStatus: string | null) => SettleOutcome,
- *   log?: (line: string) => void }} deps
- * @returns {{ attempted: number[], unsettled: Refusal[] }} every row a move was issued for, and the
+ * @returns every row a move was issued for, and the
  *   classified refusal for each one whose Status did not move
  */
 export function settleBoardRows(items: BoardItem[], { settle, log = console.log }: {
@@ -186,8 +176,8 @@ export function settleBoardRows(items: BoardItem[], { settle, log = console.log 
  * narrowing below is what makes that this function's own contract against its DECLARED input type, where
  * `number` and `state` are independently nullable, rather than an inherited property of one producer.
  *
- * @param {BoardItem[]} items the board, as the caller read it
- * @returns {{ atLiveStatus: SettleableRow[], withNoStatus: SettleableRow[] }}
+ * @param items the board, as the caller read it
+ * @returns
  */
 export function closedRowsToSettle(items: BoardItem[]): { atLiveStatus: SettleableRow[]; withNoStatus: SettleableRow[]; } {
   const { closedButLive, closedUnboarded } = statusContradictions(items);
@@ -212,8 +202,8 @@ export function closedRowsToSettle(items: BoardItem[]): { atLiveStatus: Settleab
  * carries GraphQL's `NOT_FOUND (<owner>.projectV2)` verbatim (`board-snapshot.ts` attaches it via
  * `graphqlErrorFromFailedRun`, #555).
  *
- * @param {string} message the message `fetchBoardItems` threw
- * @returns {{ degraded: boolean, line: string }} `degraded` is "stop, but do not fail the run"
+ * @param message the message `fetchBoardItems` threw
+ * @returns `degraded` is "stop, but do not fail the run"
  */
 export function boardReadRefusal(message: string): { degraded: boolean; line: string; } {
   return refusalCause(message) === PROJECT_UNREADABLE
@@ -242,9 +232,9 @@ export function boardReadRefusal(message: string): { degraded: boolean; line: st
  * is not -- and it is the STRONGER check for this pass, because a read missing a closed row is a read
  * that would silently leave that row drifted while reporting the pass complete.
  *
- * @param {BoardItem[]} items the board, as the read returned it
- * @param {number[]} closedRowsOnBoard closed rows GitHub itself reports as items on this Project
- * @returns {string | null} the refusal, or `null` when the read accounts for every one of them
+ * @param items the board, as the read returned it
+ * @param closedRowsOnBoard closed rows GitHub itself reports as items on this Project
+ * @returns the refusal, or `null` when the read accounts for every one of them
  */
 export function shortReadRefusal(items: BoardItem[], closedRowsOnBoard: number[]): string | null {
   const seen = new Set(items.filter((i) => i.number !== null).map((i) => i.number));
@@ -267,8 +257,8 @@ export function shortReadRefusal(items: BoardItem[], closedRowsOnBoard: number[]
  * inline in `main()` for `boardReadRefusal`'s reason: a decision that lives only in an entry point is one
  * no test holds.
  *
- * @param {string} message the message the population read threw
- * @returns {{ degraded: boolean, line: string }} `degraded` is always false, and that is the decision
+ * @param message the message the population read threw
+ * @returns `degraded` is always false, and that is the decision
  */
 export function floorReadRefusal(message: string): { degraded: boolean; line: string; } {
   return { degraded: false, line: "SETTLE-BOARD: CANNOT ASK -- the floor's own population could not be "

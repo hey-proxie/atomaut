@@ -37,11 +37,17 @@ const ARCHIVE_BUFFER_BYTES = 256 * 1024 * 1024;
 
 /**
  * The whole ratchet for one pinned population.
- * @param {{ repo: string, paths: string[], scan: Scan, current: string[], declared: Declaration[], env?: NodeJS.ProcessEnv }} pin
+ * @param pin
  *   `scan(root, { changed })` lists the population under a tree laid out as `repo` is (`root/<path>`); `changed` is `changedSince` the base (`null`:
  *   scan everything), which a scan may ignore; `current` is what the live tree holds. `repo` is
  *   the tool's directory; `env[TOOL_REPO_ENV]`, where set, replaces it as the repository the base is read from.
- * @returns {{ undeclared: string[], judged: string }} `judged` says WHICH form ran, for the assertion message
+ * @param pin.repo `scan(root, { changed })` lists the population under a tree laid out as `repo` is (`root/<path>`)
+ * @param pin.paths the list of string
+ * @param pin.scan the Scan
+ * @param pin.current `current` is what the live tree holds.
+ * @param pin.declared the list of Declaration
+ * @param pin.env the env
+ * @returns `judged` says WHICH form ran, for the assertion message
  */
 export function judgePin({ repo, paths, scan, current, declared, env = process.env }: { repo: string; paths: string[]; scan: Scan; current: string[]; declared: Declaration[]; env?: NodeJS.ProcessEnv; }): { undeclared: string[]; judged: string; } {
   const repository = env[TOOL_REPO_ENV] || repo;
@@ -53,8 +59,7 @@ export function judgePin({ repo, paths, scan, current, declared, env = process.e
 
 /**
  * The entries of `current` that the base did not hold and that no declaration WITH A REASON covers. `base: null` grandfathers nothing.
- * @param {{ current: string[], base: string[] | null, declared: Declaration[] }} population
- * @returns {string[]}
+ * @returns
  */
 export function undeclaredGrowth({ current, base, declared }: { current: string[]; base: string[] | null; declared: Declaration[]; }): string[] {
   const held = new Set(base ?? []);
@@ -65,8 +70,7 @@ export function undeclaredGrowth({ current, base, declared }: { current: string[
 /**
  * `scan` run over `paths` as they were at `ref`, extracted into a throwaway directory (so the SAME scan that reads the live tree reads the base).
  * `changed` is handed to `scan` untouched, for a scan that can reuse what it already answered about the live tree (`changedSince`).
- * @param {{ repo: string, ref: string, paths: string[], scan: Scan, changed?: Set<string> | null }} at
- * @returns {string[]}
+ * @returns
  */
 export function scanAtBase({ repo, ref, paths, scan, changed = null }: { repo: string; ref: string; paths: string[]; scan: Scan; changed?: Set<string> | null; }): string[] {
   const root = mkdtempSync(join(tmpdir(), "pin-ratchet-"));
@@ -88,8 +92,8 @@ function extractAt(root: string, { repo, ref, paths }: { repo: string; ref: stri
  * uncommitted tracked edits) plus every untracked file. `null` when the answer is not a plain set of edits and additions: a DELETION or a rename
  * removes a file the base held and the live tree no longer shows, so "no visited file was touched" no longer proves a base entry unchanged, and the
  * caller must scan the whole base. Never a guess: when git cannot say, it is `null` too.
- * @param {string} repo @param {string} ref
- * @returns {Set<string> | null}
+ * @param repo @param {string} ref
+ * @returns
  */
 export function changedSince(repo: string, ref: string): Set<string> | null {
   try {
@@ -104,7 +108,7 @@ function untrackedIn(repo: string): string[] {
   return git(repo, ["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
 }
 
-/** @param {string} repo @param {string[]} args @returns {string} */
+/** @param repo @param {string[]} args @returns {string} */
 function git(repo: string, args: string[]): string {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
@@ -112,9 +116,9 @@ function git(repo: string, args: string[]): string {
 /**
  * The commit this change merges into, or why it cannot be read. `repo` must BE a repository (its own top level), not a directory inside another:
  * the tool laid out under a project's `packages/agent-org` sits inside the PROJECT's repository, whose first parent is not the tool's base.
- * @param {string} repo
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {Base}
+ * @param repo the string
+ * @param [env]
+ * @returns
  */
 export function resolveBase(repo: string, env: NodeJS.ProcessEnv = process.env): Base {
   try {

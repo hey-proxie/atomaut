@@ -13,7 +13,7 @@ const NOW = new Date("2026-10-08T13:00:00Z");
 // A Monday run, whose previous week lies wholly after the label's first use.
 const LATER = new Date("2026-10-19T06:43:00Z");
 
-/** @param {number} number @param {string} createdAt @param {string[]} [labelNames] */
+/** @param number @param {string} createdAt @param {string[]} [labelNames] */
 const row = (number: number, createdAt: string, labelNames: string[] = [LABEL]) => ({ number, createdAt, labelNames });
 
 test("the window is the seven whole UTC days before the run's day, and the week before that", () => {

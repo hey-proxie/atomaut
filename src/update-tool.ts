@@ -65,7 +65,7 @@ import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 /** The directory this file is in, real-pathed: the tool is reached through a symlink on some hosts, and git resolves the real one. */
 const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
 
-/** @param {(args: string[]) => string} run @returns {string[]} */
+/** @param run @returns {string[]} */
 const tagNames = (run: (args: string[]) => string): string[] => run(["tag", "--list"]).split("\n").filter((name) => name !== "");
 
 /**
@@ -78,8 +78,7 @@ const tagNames = (run: (args: string[]) => string): string[] => run(["tag", "--l
  * advance are ONE command line, the second only if the first succeeded, to keep the window in which the units name programs the old tree lacks to seconds with a session awake.
  *
  * `[]` ALSO WHEN IT COULD NOT LOOK (a checkout git cannot read), SAID on stderr: this finding is raised on evidence, and its absence is not a clean reading.
- * @param {{ tool: string, toolVersion: string, binDir: string, prefix: string, installedDir: string, read?: typeof readFileSync, readDir?: typeof readdirSync, run?: (args: string[]) => string }} where
- * @returns {{ unit: string, problem: string, detail: string }[]}
+ * @returns
  */
 export function installPendingFindings({ tool, toolVersion, binDir, prefix, installedDir, read, readDir, run = gitIn(tool) }: {
   tool: string; toolVersion: string; binDir: string; prefix: string; installedDir: string;
@@ -98,7 +97,11 @@ export function installPendingFindings({ tool, toolVersion, binDir, prefix, inst
   }
 }
 
-/** @param {LostPrograms} lost @param {{ tag: string, tool: string }} where @returns {{ unit: string, problem: string, detail: string }} */
+/**
+ * @param lost @param {{ tag: string, tool: string }} where @returns {{ unit: string, problem: string, detail: string }}
+ * @param lost.holder the holder
+ * @param lost.programs the programs
+ */
 function hostInstallPendingFinding({ holder, programs }: LostPrograms, { tag, tool }: { tag: string; tool: string }): { unit: string; problem: string; detail: string } {
   const fresh = `${tool}-install-${tag}`;
   return { unit: holder, problem: "host-install-pending",
@@ -120,8 +123,10 @@ export type ProgramHolder = { holder: string; text: string };
 /**
  * Every installed service of the project's prefix and the installed launcher, as text. A launcher that is not there is skipped (a host without one has nothing to break);
  * any other read failure is thrown, so the caller says it could not look rather than reading "no holders" as "nothing at risk".
- * @param {{ installedDir: string, prefix: string, launcher: string }} where
- * @param {{ read?: typeof readFileSync, readDir?: typeof readdirSync }} [deps] @returns {ProgramHolder[]}
+ * @param [deps] @returns {ProgramHolder[]}
+ * @param deps.installedDir the string
+ * @param deps.prefix the string
+ * @param deps.launcher the string
  */
 export function readProgramHolders({ installedDir, prefix, launcher }: { installedDir: string; prefix: string; launcher: string },
   { read = readFileSync, readDir = readdirSync }: { read?: typeof readFileSync; readDir?: typeof readdirSync } = {}): ProgramHolder[] {
@@ -141,7 +146,11 @@ export type LostPrograms = { holder: string; programs: string[] };
 /**
  * The programs the holders run that the tracked tree has at HEAD and `tag` lacks. Git's tree, not the disk: an untracked `node_modules/tsx/...` is named by the same unit
  * line and is not the release's to keep. Empty when the move takes nothing a holder runs, which includes a program that is already absent (nothing left to lose).
- * @param {{ tag: string, holders: ProgramHolder[], root: string, run: (args: string[]) => string }} move @returns {LostPrograms[]}
+ * @param move @returns {LostPrograms[]}
+ * @param move.tag The programs the holders run that the tracked tree has at HEAD and `tag` lacks.
+ * @param move.holders the list of ProgramHolder
+ * @param move.root the string
+ * @param move.run the function
  */
 export function programsLostByMove({ tag, holders, root, run }: { tag: string; holders: ProgramHolder[]; root: string; run: (args: string[]) => string }): LostPrograms[] {
   const filesAt = (ref: string) => new Set(run(["ls-tree", "-r", "--name-only", ref]).split("\n"));
@@ -155,7 +164,7 @@ export function programsLostByMove({ tag, holders, root, run }: { tag: string; h
  * The tracked files, relative to `root`, that a unit's `Exec*=` lines or the launcher's `exec` line name. Read by SHAPE (a token ending in a source extension, resolved against
  * the unit's last `WorkingDirectory=`), because this file must not import `host-units.ts` (see `longRunningUnits`); `node_modules/...` and the like are named by the same
  * tokens and are dropped later by `programsLostByMove`, which asks git rather than the disk.
- * @param {string} text @param {string} root @returns {string[]}
+ * @param text @param {string} root @returns {string[]}
  */
 export function programsNamedBy(text: string, root: string): string[] {
   const directory = [...text.matchAll(/^WorkingDirectory=-?(.*)$/gm)].map((m) => m[1].trim()).at(-1) || NO_DIRECTORY;
@@ -174,7 +183,11 @@ export type DependencyDrift = { name: string; wanted: string; installed: string 
  * THE DEPENDENCIES OF RELEASE `tag` THAT `node_modules` IN `root` DOES NOT HOLD. Asked by the move before it advances and by `host:check` (through `installPendingFindings`), so the hold and the
  * report cannot disagree. A range `satisfies` cannot read is judged by what it CAN tell: absent is drift, and a range that differs from the one the checkout's own HEAD declares is drift; an
  * unchanged one that has something installed is not, or an exotic range would reinstall on every tick.
- * @param {{ root: string, tag: string, run: (args: string[]) => string, read?: typeof readFileSync }} where @returns {DependencyDrift[]}
+ * @param where @returns {DependencyDrift[]}
+ * @param where.root THE DEPENDENCIES OF RELEASE `tag` THAT `node_modules` IN `root` DOES NOT HOLD.
+ * @param where.tag THE DEPENDENCIES OF RELEASE `tag` THAT `node_modules` IN `root` DOES NOT HOLD.
+ * @param where.run the function
+ * @param where.read the read
  */
 export function dependencyDrift({ root, tag, run, read = readFileSync }: { root: string; tag: string; run: (args: string[]) => string; read?: typeof readFileSync }): DependencyDrift[] {
   const wanted = dependenciesAt(run, `refs/tags/${tag}`);
@@ -252,7 +265,13 @@ export const installCommand = (root: string, tag: string): string =>
  * that succeeded, so a failed or killed install leaves the host exactly as it was (the fresh tree is removed at the start of the next run). The superseded `node_modules` is removed, not kept:
  * the long-running units are restarted by the caller. A failed install is the returned `failed`, with pnpm's last lines as the reason; only a git that cannot be read throws, as it does
  * for every other step of the move.
- * @param {{ root: string, tag: string, run: (args: string[]) => string, exec?: (file: string, args: string[], options: object) => unknown, pnpm?: (args: string[]) => { command: string, args: string[] }, read?: typeof readFileSync }} where @returns {DependencyInstall}
+ * @param where @returns {DependencyInstall}
+ * @param where.root the string
+ * @param where.tag the string
+ * @param where.run the function
+ * @param where.exec the function
+ * @param where.pnpm the function
+ * @param where.read the read
  */
 export function installDependencies({ root, tag, run, exec = execFileSync, pnpm = pnpmCliInvocation, read }: {
   root: string; tag: string; run: (args: string[]) => string; exec?: (file: string, args: string[], options: object) => unknown;
@@ -298,10 +317,10 @@ function restoreSuperseded({ superseded, live }: { superseded: string; live: str
   if (existsSync(superseded)) renameSync(superseded, live);
 }
 
-/** @param {{ name: string, wanted: string, installed: string | null }[]} drift @returns {string} */
+/** @param drift @returns {string} */
 const describeDrift = (drift: DependencyDrift[]): string => drift.map(({ name, wanted, installed }) => `${name}@${wanted} (node_modules holds ${installed ?? "none"})`).join(", ");
 
-/** @param {DependencyDrift[]} drift @param {{ tag: string, tool: string }} where @returns {{ unit: string, problem: string, detail: string }} */
+/** @param drift @param {{ tag: string, tool: string }} where @returns {{ unit: string, problem: string, detail: string }} */
 function dependenciesPendingFinding(drift: DependencyDrift[], { tag, tool }: { tag: string; tool: string }): { unit: string; problem: string; detail: string } {
   return { unit: "package.json", problem: "host-install-pending",
     detail: `release ${tag} declares dependencies the tool's \`node_modules\` (${tool}) does not hold: ${describeDrift(drift)}, so \`update-tool\` HOLDS the checkout where it is and the tick runs the last good version. `
@@ -312,12 +331,12 @@ function dependenciesPendingFinding(drift: DependencyDrift[], { tag, tool }: { t
 
 /**
  * Move the tool's checkout to the release `toolVersion` names, and say which: `atomaut vX.Y.Z (<sha>)`.
- * @param {string} [root] the tool's checkout; the one holding this file when left to default
- * @param {(args: string[]) => string} [run] git, run in `root`
- * @param {string} [toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
- * @param {(tag: string) => LostPrograms[]} [lostByMove] what moving to `tag` would take from the installed units; none by default, so a caller that cannot read them moves as before
- * @param {(tag: string) => DependencyInstall} [installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
- * @returns {string}
+ * @param [root] the tool's checkout; the one holding this file when left to default
+ * @param [run] git, run in `root`
+ * @param [toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
+ * @param [lostByMove] what moving to `tag` would take from the installed units; none by default, so a caller that cannot read them moves as before
+ * @param [installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
+ * @returns
  */
 export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), run: (args: string[]) => string = gitIn(root), toolVersion: string = LATEST,
   lostByMove: (tag: string) => LostPrograms[] = () => [], installDeps: (tag: string) => DependencyInstall = () => ({ state: "current" })): string {
@@ -345,14 +364,14 @@ export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-topl
   return `atomaut ${tag} (${run(["rev-parse", "HEAD"]).trim()})`;
 }
 
-/** @param {string} tag @param {string} sha @param {LostPrograms[]} lost @returns {string} */
+/** @param tag @param {string} sha @param {LostPrograms[]} lost @returns {string} */
 function heldRefusal(tag: string, sha: string, lost: LostPrograms[]): string {
   const holders = lost.map(({ holder, programs }) => `${holder} runs ${programs.join(", ")}`).join("; ");
   return `atomaut HELD at ${sha}, NOT moved to ${tag} (host-install-pending): the move deletes or renames programs the installed units run -- ${holders}. `
     + "`host:check` reports host-install-pending and the gate wakes the installer; the checkout advances on the next update once the install has run.";
 }
 
-/** @param {string} tag @param {string} sha @param {{ names: string[], command: string, reason: string }} install @returns {string} */
+/** @param tag @param {string} sha @param {{ names: string[], command: string, reason: string }} install @returns {string} */
 function heldOnInstall(tag: string, sha: string, { names, command, reason }: { names: string[]; command: string; reason: string }): string {
   return `atomaut HELD at ${sha}, NOT moved to ${tag} (host-install-pending): its dependencies (${names.join(", ")}) are not in node_modules and the install FAILED: ${reason}. `
     + `The command was \`${command}\`. \`host:check\` reports host-install-pending with it; the checkout advances on the next update once the install succeeds.`;
@@ -360,7 +379,7 @@ function heldOnInstall(tag: string, sha: string, { names, command, reason }: { n
 
 /**
  * WHY NO TAG WAS CHOSEN, naming the pin or the missing release, and saying that nothing moved and that `origin/main` was not used instead.
- * @param {string} root @param {string} toolVersion @param {string[]} tags
+ * @param root @param {string} toolVersion @param {string[]} tags
  */
 function noTagRefusal(root: string, toolVersion: string, tags: string[]) {
   const why = toolVersion === LATEST
@@ -371,7 +390,7 @@ function noTagRefusal(root: string, toolVersion: string, tags: string[]) {
 
 /**
  * The tracked files a checkout has modified, staged or not: what makes it dirty. A list, so a refusal can name them.
- * @param {(args: string[]) => string} run @returns {string[]}
+ * @param run @returns {string[]}
  */
 function dirtyPaths(run: (args: string[]) => string): string[] {
   return run(["status", "--porcelain", "--untracked-files=no"]).split("\n").filter((line) => line !== "");
@@ -381,7 +400,7 @@ function dirtyPaths(run: (args: string[]) => string): string[] {
  * The long-running units' rendered names, read BEFORE the checkout moves: after it, `import()` would load the NEW tree's modules into this old process, and a
  * module that changed its exports would fail the restart this exists for. A host that cannot name them (no `units` declaration) is TOLD so and restarts none; the
  * move itself stands.
- * @returns {Promise<string[]>}
+ * @returns
  */
 async function longRunningUnits(): Promise<string[]> {
   try {
@@ -397,7 +416,7 @@ async function longRunningUnits(): Promise<string[]> {
 /**
  * The installed units and launcher, read BEFORE the checkout moves (for `longRunningUnits`' reason). A host that cannot name them is TOLD so and moves as it always did:
  * holding on a read that failed would hold for ever.
- * @returns {Promise<ProgramHolder[]>}
+ * @returns
  */
 async function installedProgramHolders(): Promise<ProgramHolder[]> {
   try {
@@ -416,8 +435,10 @@ const NOT_INSTALLED = 5;
  * `try-restart` EACH LONG-RUNNING UNIT, because a process holding the old modules is a second version. It does nothing to a unit that is not running (a host
  * with no `messaging` key has no listener). A restart that fails is SAID on stderr and does not undo the move: the checkout is the version, and the listener
  * keeps running the old one until somebody reads this line.
- * @param {string[]} units
- * @param {{ exec?: (file: string, args: string[], options: object) => unknown, out?: Pick<Console, "log" | "error"> }} [deps] `systemctl` and where the lines go
+ * @param units the list of string
+ * @param [deps] `systemctl` and where the lines go
+ * @param deps.exec the function
+ * @param deps.out the Pick
  */
 export function restartLongRunning(units: string[], { exec = execFileSync, out = console }: { exec?: (file: string, args: string[], options: object) => unknown; out?: Pick<Console, "log" | "error">; } = {}) {
   for (const unit of units) restartUnit({ unit, exec, out });

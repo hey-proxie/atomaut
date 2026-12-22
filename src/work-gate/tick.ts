@@ -271,7 +271,7 @@ export function offerHierarchyNow(rows: any[], openRows: any[], { run, stateDir 
  * refused the second (#4793). A claimed holder is read exactly as a Ready row is -- the newest labeller decides, and an unreadable history fails closed. The offer
  * tier and the share floor read candidate rows only, so a claimed row in the set changes nothing but what a holder is.
  * @param rows the Ready rows
- * @param {any[]} openRows every open row the gate read
+ * @param openRows every open row the gate read
  * @param [run]
  */
 export function readChairmanPriorityOfOffer(rows: any[], openRows: any[] = [], run?: (args: string[]) => string) {

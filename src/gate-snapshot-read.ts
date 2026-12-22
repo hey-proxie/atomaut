@@ -50,7 +50,7 @@ const USAGE = "usage: atomaut gate-snapshot-read <prs|rows|board> [--repo <owner
 
 /**
  * The command. Returns the exit status; prints to stdout and stderr only. Nothing here calls `gh`: the stores are files the gate wrote.
- * @param {string[]} argv @returns {number}
+ * @param argv @returns {number}
  */
 export function main(argv: readonly string[], { nowMs = Date.now(), env = process.env, root = process.cwd() }: { nowMs?: number; env?: NodeJS.ProcessEnv; root?: string; } = {}): number {
   const [what, ...rest] = argv;

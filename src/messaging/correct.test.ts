@@ -32,7 +32,7 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-correct-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextCase = 0;
 
-/** @param {string} text @returns {string} */
+/** @param text @returns {string} */
 const sha256Of = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 async function assertRefusedUnwritten(order: Parameters<ReturnType<typeof corrector>["correct"]>[0], why: string) {
@@ -70,19 +70,24 @@ async function assertResumedAtSecondStep(as: string, second: string) {
   assert.deepEqual(github.calls, ["comment", second, second], `${as}: the comment was not repeated`);
 }
 
-/** @param {{ledger?: import("./record.ts").Ledger, github?: ReturnType<typeof fakeGithub>}} [ports] */
+/**
+ * @param [ports]
+ * @param ports.ledger the ledger
+ * @param ports.github the ReturnType
+ */
 function corrector({ ledger = ledgerWithMessage(), github = fakeGithub() }: { ledger?: import("./record.ts").Ledger; github?: ReturnType<typeof fakeGithub>; } = {}) {
   return { ledger, github, correct: createCorrector({ ledger, github, now: () => NOW, rerouteLabel: REROUTE_LABEL }).correct };
 }
 
 /**
  * A GitHub that is an object: the labels and comments a row holds (an old brief to begin with), every call made, and a step that fails once when named.
- * @param {{labels?: string[], failOnce?: string[]}} [options]
+ * @param [options]
+ * @param options.labels the list of string
+ * @param options.failOnce the list of string
  */
 function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: { labels?: string[]; failOnce?: string[]; } = {}) {
   const row = { labels: [...labels], comments: [{ body: OLD_BRIEF, createdAt: new Date(NOW - 1000).toISOString(), authorAssociation: "MEMBER" }] };
   const [calls, failing] = [/** @type {string[]} */ ([]), new Set(failOnce)];
-  /** @param {string} step */
   const attempt = (step: string) => {
     calls.push(step);
     if (failing.delete(step)) throw new Error(`${step} failed`);
@@ -105,7 +110,7 @@ function fakeGithub({ labels = [NEEDS, "backlog"], failOnce = [] }: { labels?: s
   };
 }
 
-/** @returns {import("./record.ts").Ledger} a ledger holding message 45 and its receipt, in its own file, with the clock at NOW */
+/** @returns a ledger holding message 45 and its receipt, in its own file, with the clock at NOW */
 function ledgerWithMessage(): import("./record.ts").Ledger {
   const ledger = createLedger({ path: join(scratch, `ledger-${nextCase += 1}.jsonl`), now: () => NOW });
   ledger.append({ direction: "in", updateId: 11, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: WORDS.length, sha256: sha256Of(WORDS) });
@@ -113,7 +118,7 @@ function ledgerWithMessage(): import("./record.ts").Ledger {
   return ledger;
 }
 
-/** @param {import("./record.ts").Ledger} ledger @param {string} verb */
+/** @param ledger @param {string} verb */
 const linesOf = (ledger: import("./record.ts").Ledger, verb: string) => ledger.read().filter((line) => line.direction === verb);
 
 describe("chairman:correct", () => {

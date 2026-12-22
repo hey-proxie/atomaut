@@ -4,7 +4,6 @@
 // #148 invisible to everything else: `ci.yml` used to trigger on `pull_request: branches: [main]` (A11-370 removed the filter), so a PR based
 // on another open PR's branch runs no workflow and the branch protection covering `main` protects nothing.
 
-/** @param {{baseRefName: string}} pr */
 export function baseReason(pr: { baseRefName: string; }) {
   if (pr.baseRefName === "main") return [];
   return [`BASE IS NOT main — it is \`${pr.baseRefName}\`.\n`

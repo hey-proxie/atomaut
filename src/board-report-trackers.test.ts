@@ -54,7 +54,7 @@ const MINIMAL_FACTS = {
 const homeSeven = { number: 7, title: "home seven", url: "https://github.com/a11ign/a11ign/issues/7", labelNames: ["ready"], state: "OPEN" };
 const render = (d: any) => report.render(d, new Date(NOW), () => "atomaut vTEST");
 
-/** @param {any[]} otherTrackers @param {any[]} [ready] */
+/** @param otherTrackers @param {any[]} [ready] */
 const edition = (otherTrackers: any[], ready: any[] = []) => render({ ...MINIMAL_FACTS, open: ready, ready, blockers: ready, otherTrackers });
 
 test("a row that exists only in the SECOND tracker appears in the edition", () => {

@@ -35,7 +35,6 @@ function main() {
     { entry: import.meta.url, command: "node packages/agent-org/src/reconstitution-drill.ts" });
   const argv = process.argv.slice(2);
   const flag: (name: string) => string | undefined = (name): string | undefined => argv.find((a) => a.startsWith(`${name}=`))?.split("=").slice(1).join("=");
-  /** @param {string} name */
   const has = (name: string) => argv.includes(name);
 
   let checkoutPath = flag("--checkout") ?? process.cwd();
@@ -73,7 +72,6 @@ function main() {
   process.exit(anyGaps ? 1 : 0);
 }
 
-/** @param {string} repoUrl */
 function cloneFresh(repoUrl: string) {
   const dir = mkdtempSync(join(tmpdir(), "a11y-reconstitution-drill-"));
   const target = join(dir, "checkout");
@@ -83,7 +81,6 @@ function cloneFresh(repoUrl: string) {
 
 /**
  * Runs the drill against one checkout path, returning a report -- gaps included, never thrown past.
- * @param {string} checkoutPath
  */
 export function runDrill(checkoutPath: string) {
   const readmePath = resolve(checkoutPath, README_REL);
@@ -122,7 +119,6 @@ export function runDrill(checkoutPath: string) {
  * the time this was written, so importing from it would couple two unrelated units' history. Kept small
  * and pinned by this script's own test against a realistic fixture, per this repo's own rule for forced
  * duplication ("pin them equal with a test" -- CLAUDE.md, "a fact stated twice").
- * @param {string} readmeSource
  */
 function parseRoster(readmeSource: string) {
   const rows = [];
@@ -144,7 +140,6 @@ function parseRoster(readmeSource: string) {
  * "## The first message for each agent, ready to paste" section. Two header shapes exist there:
  * a single backtick-quoted agent (`` **`orchestrator`:** ``), and one shared worker template
  * (`` **Each worker** (`worker-audit`, ...): ``) whose body uses `<name>` as a placeholder.
- * @param {string} readmeSource
  */
 function firstMessages(readmeSource: string) {
   const lines = readmeSource.split("\n");
@@ -183,7 +178,6 @@ function firstMessages(readmeSource: string) {
 
 /**
  * Reuses MEMORY.md's own `- [Title](file) — hook` index shape rather than re-deriving it.
- * @param {string} indexSource
  */
 function memoryEntries(indexSource: string) {
   const entries: { title: string; hook: string; }[] = [];
@@ -194,7 +188,6 @@ function memoryEntries(indexSource: string) {
   return entries;
 }
 
-/** @param {{ title: string, hook: string }[]} entries */
 function composeMemorySection(entries: { title: string; hook: string; }[]) {
   if (entries.length === 0) {
     return "\n\n(No accumulated memory found at " + MEMORY_INDEX_REL + " -- a real gap, not expected.)";

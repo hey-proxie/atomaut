@@ -52,8 +52,8 @@ const NEAR = 4;
  *
  * Kept as `.slice`, matching the fourteen rather than the one, and `fleet-discover.mjs` converted to it.
  *
- * @param {readonly string[]} argv @param {string} name
- * @returns {string | undefined}
+ * @param argv @param {string} name
+ * @returns
  */
 export function flagValue(argv: readonly string[], name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -68,10 +68,13 @@ export function flagValue(argv: readonly string[], name: string): string | undef
  * retype. Defaults to the script's basename, which is right for the ones invoked directly.
  */
 /**
- * @param {string[]} known  Every flag this command reads, `--name` or `--name=`.
- * @param {{entry: string, argv?: string[], command?: string}} options
+ * @param known  Every flag this command reads, `--name` or `--name=`.
+ * @param options
  *   `entry` is the caller's `import.meta.url`, and it is REQUIRED. `command` names the thing a HUMAN
  *   typed — the npm script, not the file — because that is what they will retype.
+ * @param options.entry `entry` is the caller's `import.meta.url`, and it is REQUIRED.
+ * @param options.argv the list of string
+ * @param options.command `command` names the thing a HUMAN typed — the npm script, not the file — because that is what they will retype.
  */
 // NO `= {}` DEFAULT, because `entry` is required and the docstring above has always said so. A default
 // that lets the whole options object be omitted contradicts that: it produces `entry === undefined`, and
@@ -154,7 +157,7 @@ function invokedUrl(): string {
 
 /**
  * The flag name alone: `--shard=0/4` and `--shard` both name `--shard`.
- * @param {string} argument @returns {string}
+ * @param argument @returns {string}
  */
 export function nameOf(argument: string): string {
   const equals = argument.indexOf("=");
@@ -163,7 +166,7 @@ export function nameOf(argument: string): string {
 
 /**
  * The closest known flag, when there is one close enough to be a likely typo rather than a guess.
- * @param {string} flag @param {string[]} known @returns {string | undefined}
+ * @param flag @param {string[]} known @returns {string | undefined}
  */
 export function didYouMean(flag: string, known: string[]): string | undefined {
   const ranked = known.map(nameOf)
@@ -174,7 +177,7 @@ export function didYouMean(flag: string, known: string[]): string | undefined {
 
 /**
  * Levenshtein, small and iterative — the inputs are flag names, never long strings.
- * @param {string} typed @param {string} known @returns {number}
+ * @param typed @param {string} known @returns {number}
  */
 function distance(typed: string, known: string): number {
   let previous = Array.from({ length: known.length + 1 }, (_unused, index) => index);
@@ -214,7 +217,7 @@ function nextRow(previous: number[], typed: string, { known, typedIndex }: { kno
  * with a dash followed by a letter, which is what makes this safe to refuse rather than merely warn on.
  */
 /**
- * @param {string[]} argv @param {string[]} known @returns {string[]}
+ * @param argv @param {string[]} known @returns {string[]}
  */
 export function unknownFlags(argv: string[], known: string[]): string[] {
   const accepted = new Set(known.map(nameOf));

@@ -45,10 +45,7 @@ export const SATISFIED = new Set(["success", "skipped", "neutral"]);
 export const NO_VERDICT = "cancelled";
 
 /**
- * @param {{headRefOid: string}} pr
- * @param {string[]} required
- * @param {{id?: number, name: string, status: string, conclusion: string | null}[]} runs
- * @returns {string[]}
+ * @returns
  */
 export function checkReasons(pr: { headRefOid: string; }, required: string[], runs: { id?: number; name: string; status: string; conclusion: string | null; }[]): string[] {
   if (runs.length === 0) {
@@ -101,7 +98,7 @@ export function checkReasons(pr: { headRefOid: string; }, required: string[], ru
       + "  never triggered. Go and find out which.",
     unfinished.length > 0 && `STILL RUNNING: ${unfinished.join(", ")}. Not a refusal forever — ask again.`,
     failing.length > 0 && `FAILING: ${failing.join(", ")}.`,
-  ].filter(/** @returns {reason is string} */ (reason): reason is string => Boolean(reason));
+  ].filter(/** @returns */ (reason): reason is string => Boolean(reason));
 }
 
 /**
@@ -112,9 +109,7 @@ export function checkReasons(pr: { headRefOid: string; }, required: string[], ru
  * remedy. Taking only `inFlight` here would report an absence on a head whose replacement run has not
  * yet produced its check-runs -- the exact moment this is for.
  *
- * @param {string[]} inFlight
- * @param {string[]} superseded
- * @returns {boolean}
+ * @returns
  */
 function unfinishedElsewhere(inFlight: string[], superseded: string[]): boolean {
   return inFlight.length > 0 || superseded.length > 0;
@@ -135,8 +130,7 @@ function unfinishedElsewhere(inFlight: string[], superseded: string[]): boolean 
  * sentence exists to report. A run carrying no id sorts oldest and ties go to array order, so a caller
  * that does not supply ids keeps precisely its previous behaviour rather than silently losing runs.
  *
- * @param {{id?: number, name: string, status: string, conclusion: string | null}[]} runs
- * @returns {{id?: number, name: string, status: string, conclusion: string | null}[]}
+ * @returns
  */
 export function newestPerName(runs: { id?: number; name: string; status: string; conclusion: string | null; }[]): { id?: number; name: string; status: string; conclusion: string | null; }[] {
   /** @type {Map<string, {id?: number, name: string, status: string, conclusion: string | null}>} */

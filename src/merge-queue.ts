@@ -83,8 +83,7 @@ function main() {
 /**
  * #1482: THE ENTRY POINT WITH ITS SEAMS INJECTED. `main` is this plus the unknown-flag refusal and `process.exitCode`,
  * so a test drives the path `--merge` runs -- the order of the writes and the code the process exits with.
- * @param {{ argv: string[] } & Partial<QueueIo>} args
- * @returns {number} one of `EXIT`
+ * @returns one of `EXIT`
  */
 export function runMergeQueue({ argv, append = appendFileSync, logPath = orphanedBranchLogPath,
   out = (text) => { process.stdout.write(text); }, err = (text) => { process.stderr.write(text); } }: { argv: string[]; } & Partial<QueueIo>): number {
@@ -130,9 +129,7 @@ export function runMergeQueue({ argv, append = appendFileSync, logPath = orphane
  * conflicts and still failing, and it can be green and still conflicting. Reporting one as the other is
  * how "it looked ready" happens.
  *
- * @param {{number: number, mergeable: string, mergeStateStatus: string, isDraft: boolean,
- *          statusCheckRollup?: {conclusion?: string, name?: string}[] | null}} pr
- * @returns {string | null}
+ * @returns
  */
 export function refusalFor(pr: {
         number: number; mergeable: string; mergeStateStatus: string; isDraft: boolean;
@@ -171,8 +168,7 @@ export function refusalFor(pr: {
  * failure, one step past the guard built for it. A flag-name guard cannot see this; only reading the
  * value in both shapes can.
  *
- * @param {string[]} argv
- * @returns {string | null}
+ * @returns
  */
 export function wantedPrNumber(argv: string[]): string | null {
   const equalsForm = argv.find((arg) => arg.startsWith("--merge="));
@@ -191,9 +187,7 @@ export function orphanedBranchLogPath() {
  * later commit was left behind. Every check is recorded, clean or not, for the same reason #201 records
  * agreement as well as disagreement: an absent line here would be indistinguishable from "never checked".
  *
- * @param {{number: number, headRefName: string}} pr
- * @param {QueueIo} io
- * @returns {number} the exit code
+ * @returns the exit code
  */
 function mergeAndCheckOrphans(pr: { number: number; headRefName: string; }, io: QueueIo): number {
   io.out(reads.mergeQueuedPull({ number: pr.number }));
@@ -213,9 +207,7 @@ function mergeAndCheckOrphans(pr: { number: number; headRefName: string; }, io: 
 
 /**
  * #1482: everything AFTER the merge landed -- the compare, the orphaned-branch record, and the branch deletion.
- * @param {{number: number, headRefName: string}} pr
- * @param {QueueIo} io
- * @returns {number}
+ * @returns
  */
 function checkOrphansAfterMerge(pr: { number: number; headRefName: string; }, { append, logPath, err }: QueueIo): number {
   const compareResult = lookup(() => reads.compareWithMain({ repo: REPO, branch: pr.headRefName }));
@@ -249,9 +241,9 @@ function checkOrphansAfterMerge(pr: { number: number; headRefName: string; }, { 
 
 /**
  * Never a silent no-op -- the record is the point, exactly like #201's disagreement log.
- * @param {string} path
- * @param {object} entry
- * @param {(path: string, data: string) => void} [append]
+ * @param path the string
+ * @param entry the entry value
+ * @param [append]
  */
 function appendJsonl(path: string, entry: object, append: (path: string, data: string) => void = appendFileSync) {
   try {
@@ -279,8 +271,7 @@ function appendJsonl(path: string, entry: object, append: (path: string, data: s
  * `compare/main...<branch>` is that fact, asked of GitHub directly -- no local fetch of an arbitrary
  * contributor's branch required.
  *
- * @param {{ahead_by?: number, commits?: {sha: string, commit?: {message?: string}}[]} | null} compareResult
- * @returns {{count: number, commits: {sha: string, message: string}[]} | null} null means INCONCLUSIVE
+ * @returns null means INCONCLUSIVE
  */
 export function orphanedCommitsFrom(compareResult: { ahead_by?: number; commits?: { sha: string; commit?: { message?: string; }; }[]; } | null): { count: number; commits: { sha: string; message: string; }[]; } | null {
   if (!compareResult || typeof compareResult.ahead_by !== "number") return null;
@@ -295,8 +286,7 @@ export function orphanedCommitsFrom(compareResult: { ahead_by?: number; commits?
 /**
  * Each lookup returns null on failure rather than an empty answer -- "could not ask" is not "found nothing".
  * @template T
- * @param {() => T} fn
- * @returns {T | null}
+ * @returns
  */
 function lookup<T>(fn: () => T): T | null {
   try {

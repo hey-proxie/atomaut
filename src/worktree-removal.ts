@@ -56,9 +56,14 @@ export const defaultGh: Gh = (args) => {
  *
  * Costs one `gh issue view` per row, and only for a tree every other check has already passed for removal.
  *
- * @param {{ path: string, branch?: string | null }} tree
- * @param {{ gh?: Gh, except?: string, trackers?: readonly Tracker[] }} [deps] `except` is the session entitled to remove its own tree (a `decline`); `trackers` is the declaration's, read from the home project when not given
- * @returns {{ refused: false } | { refused: true, reason: string }}
+ * @param tree the object with `path`, `branch`
+ * @param tree.path the string
+ * @param tree.branch the string or literal
+ * @param [deps] `except` is the session entitled to remove its own tree (a `decline`); `trackers` is the declaration's, read from the home project when not given
+ * @param deps.gh the Gh
+ * @param deps.except `except` is the session entitled to remove its own tree (a `decline`)
+ * @param deps.trackers `trackers` is the declaration's, read from the home project when not given
+ * @returns
  */
 export function claimRefusal(tree: { path: string; branch?: string | null; }, { gh = defaultGh, except, trackers = homeProjectDeclaration().tracker }: { gh?: Gh; except?: string; trackers?: readonly Tracker[]; } = {}): { refused: false; } | { refused: true; reason: string; } {
   const candidates = rowCandidates(tree);
@@ -83,7 +88,7 @@ export function claimRefusal(tree: { path: string; branch?: string | null; }, { 
 /**
  * The `session:` claims on one row: `[]` when it is open and unclaimed or closed, else the sessions. Throws when the row
  * cannot be read -- the caller turns that into a refusal, never into "unclaimed".
- * @param {number} row @param {string} repo @param {Gh} gh @returns {string[]}
+ * @param row @param {string} repo @param {Gh} gh @returns {string[]}
  */
 function sessionsHolding(row: number, repo: string, gh: Gh): string[] {
   const read = rows().rowStateAndLabelsOf({ repo, number: row, run: gh });
@@ -97,7 +102,8 @@ function sessionsHolding(row: number, repo: string, gh: Gh): string[] {
  * The repository a tree's row lives in (#1216). A `wt-<key>-<n>` directory is row `<n>` of the tracker `<key>`; a `wt-<n>` directory,
  * or one that names no row this way, is the first tracker's (key `""`). A key no tracker declares is `undetermined`: the number
  * alone names a different row in every repository that has one, so reading the primary's would answer for the wrong row.
- * @param {{ path: string }} tree @param {readonly Tracker[]} trackers @returns {{ repo: string } | { undetermined: string }}
+ * @param tree @param {readonly Tracker[]} trackers @returns {{ repo: string } | { undetermined: string }}
+ * @param tree.path the string
  */
 export function treeRepo(tree: { path: string; }, trackers: readonly Tracker[]): { repo: string; } | { undetermined: string; } {
   const key = KEYED_DIRECTORY.exec(basename(tree.path))?.[1];
@@ -109,7 +115,9 @@ export function treeRepo(tree: { path: string; }, trackers: readonly Tracker[]):
 /**
  * The rows a tree could belong to, read off its name and its branch: `agent/<slug>-<n>`, the older
  * `agent/<n>-<slug>`, and the directory `wt-<n>`. More than one is possible and any claimed one refuses.
- * @param {{ path: string, branch?: string | null }} tree @returns {number[]}
+ * @param tree @returns {number[]}
+ * @param tree.path the string
+ * @param tree.branch the string or literal
  */
 export function rowCandidates({ path, branch }: { path: string; branch?: string | null; }): number[] {
   const name = (branch ?? "").replace(/^refs\/heads\//, "");
@@ -124,9 +132,13 @@ export function rowCandidates({ path, branch }: { path: string; branch?: string 
  * Every candidate must be closed (a trailing number in a branch name need not be a row), and a row that cannot be read is not
  * closed: the tristate every remover here keeps.
  *
- * @param {{ path: string, branch?: string | null }} tree
- * @param {{ gh?: Gh, trackers?: readonly Tracker[] }} [deps]
- * @returns {{ closed: true } | { closed: false, reason: string }}
+ * @param tree the object with `path`, `branch`
+ * @param tree.path the string
+ * @param tree.branch the string or literal
+ * @param [deps]
+ * @param deps.gh the Gh
+ * @param deps.trackers the readonly list of Tracker
+ * @returns
  */
 export function rowsClosed(tree: { path: string; branch?: string | null; }, { gh = defaultGh, trackers = homeProjectDeclaration().tracker }: { gh?: Gh; trackers?: readonly Tracker[]; } = {}): { closed: true; } | { closed: false; reason: string; } {
   const candidates = rowCandidates(tree);
@@ -152,7 +164,7 @@ function rowCloseReason({ row, repo, run }: { row: number; repo: string; run: Gh
 /**
  * Every directory at or under `dir` that IS a worktree (its `.git` is a file), for a remover that deletes a whole directory
  * and so can take worktrees with it: `prune-tmp.ts` removes scratchpads recursively.
- * @param {string} dir @param {number} [depth] @returns {string[]}
+ * @param dir @param {number} [depth] @returns {string[]}
  */
 export function nestedWorktrees(dir: string, depth: number = NESTED_DEPTH): string[] {
   if (depth < 0) return [];
@@ -170,7 +182,7 @@ export function nestedWorktrees(dir: string, depth: number = NESTED_DEPTH): stri
 
 /**
  * The branch a worktree has checked out, read from its gitdir's `HEAD` with no `git` spawn -- `null` when detached or unreadable.
- * @param {string} worktree @returns {string | null}
+ * @param worktree @returns {string | null}
  */
 export function worktreeBranch(worktree: string): string | null {
   try {

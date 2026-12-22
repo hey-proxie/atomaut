@@ -54,7 +54,7 @@ const require = createRequire(import.meta.url);
  *
  * The declaration is a settings file (read under the settings root); the plugin is the project's CODE, which imports the project's own modules, so its
  * `.agent-org/<module>` is read in the CHECKOUT even when the settings are kept apart from it (HEY-2). With the settings inside the checkout both are one folder, as before.
- * @param {string | HomeProject} where the project's checkout (one folder), or both its folders @returns {ReturnType<typeof declareCause>[]}
+ * @param where the project's checkout (one folder), or both its folders @returns {ReturnType<typeof declareCause>[]}
  */
 export function projectCauseDeclarations(where: string | Readonly<HomeProject> = HOME_PROJECT): ReturnType<typeof declareCause>[] {
   const { checkout, settings } = typeof where === "string" ? oneFolder(where) : where;
@@ -86,8 +86,8 @@ export function projectCauseDeclarations(where: string | Readonly<HomeProject> =
  * Read `.agent-org/project.json`'s `causes` key, PURE: a test drives every refusal with a plain object,
  * `project-vocabulary.ts`'s `parseVocabulary` discipline. ABSENT reads as no plugin -- a project with no
  * fleet, lab or corpus has no causes of its own and loses no other rule, `readResources`'s own reason.
- * @param {unknown} parsed the whole parsed JSON document
- * @returns {string | undefined} the plugin module's path, relative to `.agent-org/`
+ * @param parsed the whole parsed JSON document
+ * @returns the plugin module's path, relative to `.agent-org/`
  */
 export function parseProjectCauseModule(parsed: unknown): string | undefined {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {

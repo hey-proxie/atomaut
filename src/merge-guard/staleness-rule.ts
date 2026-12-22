@@ -14,9 +14,7 @@
 // `ancestry-rule.ts`'s own comment for the incident (#182) that separating them exists to fix.
 
 /**
- * @param {{completedAt: string | null}[]} runs
- * @param {string} mainTipIso
- * @returns {string[]}
+ * @returns
  */
 export function stalenessReason(runs: { completedAt: string | null; }[], mainTipIso: string): string[] {
   const finished = runs.map((run) => run.completedAt).filter(Boolean).sort();

@@ -156,9 +156,7 @@ function textBeforeNextHeading(lines: readonly string[]): string {
  * refusing the NORMAL case from CI. A hold cannot: the normal case is a PR with no `hold:` label, and the
  * refusal is only ever the state somebody asked for by hand.
  *
- * @param {{pr: {headRefOid: string, number?: number, state?: string}, branchTip: string | null,
- *   prLabels?: string[] | null}} facts
- * @returns {{code: number, reasons: string[]}}
+ * @returns
  */
 export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, testsFirst }: {
         pr: VerdictPr; branchTip: string | null;

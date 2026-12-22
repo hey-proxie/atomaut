@@ -97,8 +97,7 @@ export const METRICS: { key: string; label: string; baseline: string; target: st
  *
  * AN ALL-CANCELLED POPULATION RETURNS `null`, NOT 100% OR 0%. Every run cancelled means `ci` was never
  * asked, and both of those numbers are confident answers to a question nobody put.
- * @param {{ conclusion: string | null }[]} runs
- * @returns {{ value: string | null, examined: number, denominator: string, note: string }}
+ * @returns
  */
 export function passRate(runs: { conclusion: string | null; }[]): { value: string | null; examined: number; denominator: string; note: string; } {
   const cancelled = runs.filter((r) => r.conclusion === "cancelled").length;
@@ -142,10 +141,8 @@ export const RUNS_PAGE_SIZE = 20;
  * action. `redFor` is how many merge cycles it has been red, which the caller supplies because this
  * function does not know what a cycle is -- a threshold computed inside a reporter is a threshold nobody
  * can change without reading it.
- * @param {{ number: number, checks: { name: string, conclusion: string | null, status: string }[] }[]
- *          | null} prs `null` means the read was REFUSED -- see the note in the body.
- * @returns {{ refused: boolean, counts: Record<string, number>,
- *             failing: { number: number, jobs: string[] }[], examined: number | null, why?: string }}
+ * @param prs `null` means the read was REFUSED -- see the note in the body.
+ * @returns
  */
 export function queueReport(prs: { number: number; checks: { name: string; conclusion: string | null; status: string; }[]; }[] |
     null): {
@@ -180,8 +177,7 @@ export function queueReport(prs: { number: number; checks: { name: string; concl
 /**
  * THE QUEUE, AGGREGATED BY CONCLUSION -- never `head`, `tail` or `grep -v` and then a conclusion over the
  * remainder. That hid two failing rows on #900 and turned a partial read into an apparently exhaustive one.
- * @param {{ name?: string, conclusion?: string | null, status?: string | null }[]} checks
- * @returns {Record<string, number>}
+ * @returns
  */
 export function byConclusion(checks: { name?: string; conclusion?: string | null; status?: string | null; }[]): Record<string, number> {
   // NEWEST PER NAME FIRST is deliberately NOT done here: this takes the checks it is given, and the caller
@@ -212,8 +208,7 @@ export function byConclusion(checks: { name?: string; conclusion?: string | null
  * A counter whose whole job is "count the population by outcome" must not invent an outcome, and the
  * empty-string bucket is exactly that. Lower-cased and emptiness-tolerant here, once, rather than at each
  * of the three call sites this will grow.
- * @param {{ conclusion?: string | null, status?: string | null }} check
- * @returns {string}
+ * @returns
  */
 function outcomeOf({ conclusion, status }: { conclusion?: string | null; status?: string | null; }): string {
   const present = (value: string | null | undefined) =>
@@ -228,8 +223,7 @@ function outcomeOf({ conclusion, status }: { conclusion?: string | null; status?
  *
  * The two states are deliberately distinguished. `idle` means there IS work and they are not on it;
  * `starved` means there is not, which is the board's problem.
- * @param {{ session: string, openPrs: number, readyRows: number }[]} engineers
- * @returns {{ idle: string[], starved: string[], examined: number }}
+ * @returns
  */
 export function utilisation(engineers: { session: string; openPrs: number; readyRows: number; }[]): { idle: string[]; starved: string[]; examined: number; } {
   return {
@@ -246,8 +240,7 @@ export function utilisation(engineers: { session: string; openPrs: number; ready
  * Pure over a London wall-clock time and whether the summary exists, so the hour arithmetic is tested
  * rather than the clock. The caller converts; this decides. A timezone conversion inside a decision is how
  * a deadline comes to be measured in the wrong hour twice a year.
- * @param {{ londonHour: number, londonMinute: number, written: boolean }} now
- * @returns {string | null} the report, or `null` when nothing needs saying
+ * @returns the report, or `null` when nothing needs saying
  */
 export function boardDeadline({ londonHour, londonMinute, written }: { londonHour: number; londonMinute: number; written: boolean; }): string | null {
   if (written) return null;
@@ -260,7 +253,6 @@ export function boardDeadline({ londonHour, londonMinute, written }: { londonHou
       + "This is the most urgent item on this watch.";
 }
 
-/** @param {number} n */
 const pad = (n: number) => String(n).padStart(2, "0");
 
 function main() {
@@ -416,10 +408,7 @@ export function mainColour({ repo, workflow = "trunk", now = new Date(), run = d
  *   across M runs examined" rather than reporting a clean sheet it did not earn. A field empty by
  *   construction is not evidence of absence.
  *
- * @param {{ conclusion?: string | null, created_at: string }[]} runs
- * @param {Date} now
- * @returns {{ windows: { since: string, until: string | null, hours: number, open: boolean }[],
- *             examined: number, pageBeginsMidRed: boolean }}
+ * @returns
  */
 export function redWindows(runs: { conclusion?: string | null; created_at: string; }[], now: Date): {
     windows: { since: string; until: string | null; hours: number; open: boolean; }[];
@@ -465,7 +454,7 @@ export function redWindows(runs: { conclusion?: string | null; created_at: strin
   return { windows, examined: settled.length, pageBeginsMidRed };
 }
 
-/** @param {string} from @param {string} to @returns {number} hours to one decimal */
+/** @param from @param {string} to @returns {number} hours to one decimal */
 function hoursBetween(from: string, to: string): number {
   return Math.round(((Date.parse(to) - Date.parse(from)) / 3_600_000) * 10) / 10;
 }
@@ -476,9 +465,7 @@ function hoursBetween(from: string, to: string): number {
  * `null` reads as "the log did not name one", which is a different report from "the job failed" -- and the
  * caller prints it as such rather than falling back to the job name, which is the fallback #928 proved
  * useless.
- * @param {number} runId
- * @param {{ repo: string, run?: typeof defaultRun }} deps
- * @returns {string | null}
+ * @returns
  */
 export function firstFailingAssertion(runId: number, { repo, run = defaultRun }: { repo: string; run?: typeof defaultRun; }): string | null {
   try {
@@ -503,8 +490,7 @@ export function firstFailingAssertion(runId: number, { repo, run = defaultRun }:
  * The two facts come from different GitHub subsystems (git data and Actions), so the frozen-entity failure
  * cannot produce both halves. A shared source would only prove the source agrees with itself.
  *
- * @param {{ newestRunAt: string, mainTipAt: string | null, lagHours?: number }} args
- * @returns {boolean | null} `null` when main's tip could not be read -- unknown is not "fine"
+ * @returns `null` when main's tip could not be read -- unknown is not "fine"
  */
 export function runsHaveStopped({ newestRunAt, mainTipAt, lagHours = STOPPED_AFTER_LAG_HOURS }: { newestRunAt: string; mainTipAt: string | null; lagHours?: number; }): boolean | null {
   if (!mainTipAt) return null;
@@ -519,9 +505,7 @@ export function runsHaveStopped({ newestRunAt, mainTipAt, lagHours = STOPPED_AFT
  * a pass, because #912's finding on this very file is that an unreadable main and a green main must never
  * return the same thing.
  *
- * @param {string} repo
- * @param {typeof defaultRun} run
- * @returns {string | null}
+ * @returns
  */
 function mainTipCommittedAt(repo: string, run: typeof defaultRun): string | null {
   try {
@@ -558,8 +542,6 @@ function mainTipCommittedAt(repo: string, run: typeof defaultRun): string | null
  * conclusion (`cancelled` and `skipped` included) and an unfinished one `null`, so the conclusion alone
  * answers it; requiring `status` as well adds no discrimination and rejects a caller passing only the
  * field this function reads.
- *
- * @param {{ conclusion: string | null, created_at: string, databaseId?: number, id?: number }[]} runs
  */
 function splitByCompletion(runs: { conclusion: string | null; created_at: string; databaseId?: number; id?: number; }[]) {
   const completed = runs.filter((r) => r.conclusion !== null && r.conclusion !== undefined);
@@ -580,9 +562,6 @@ function splitByCompletion(runs: { conclusion: string | null; created_at: string
  * `slice(0, lastSuccess)` puts it INSIDE the streak -- with an unfinished run between the last success
  * and the newest failure, `oldest` IS that run, so the streak is reported as starting early and
  * `firstFailing` goes looking for the failing assertion of a run that never ran.
- *
- * @param {{ conclusion: string | null, created_at: string, databaseId?: number, id?: number }[]} completed
- * @param {Date} now
  */
 function redStreak(completed: { conclusion: string | null; created_at: string; databaseId?: number; id?: number; }[], now: Date) {
   const lastSuccess = completed.findIndex((r) => r.conclusion === "success");
@@ -596,8 +575,7 @@ function redStreak(completed: { conclusion: string | null; created_at: string; d
  * SILENT WHEN CLEAN. The hourly watch prints only what needs attention, so a quiet hour costs a reader
  * nothing and a noisy one is worth opening -- the property that makes 24 runs a day affordable. Exit 1
  * when there is something, 0 when there is not.
- * @param {{ colour: ReturnType<typeof mainColour> }} reads
- * @returns {string[]}
+ * @returns
  */
 export function watchReport({ colour }: { colour: ReturnType<typeof mainColour>; }): string[] {
   const lines = [];
@@ -617,7 +595,7 @@ export function watchReport({ colour }: { colour: ReturnType<typeof mainColour>;
   return lines;
 }
 
-/** @returns {{ weekly: boolean }} */
+/** @returns */
 function parseArgs(): { weekly: boolean; } {
   refuseUnknownFlags(["--weekly"], { entry: import.meta.url, command: "node packages/agent-org/src/org-watch.ts" });
   return { weekly: process.argv.includes("--weekly") };
@@ -635,8 +613,7 @@ function parseArgs(): { weekly: boolean; } {
  *
  * `examined` is the settled runs the windows were read from, and the window names the page, because a sum over
  * the newest RUNS_PAGE_SIZE runs is not "since the last trunk success".
- * @param {ReturnType<typeof mainColour>} colour
- * @returns {ReturnType<typeof figure>}
+ * @returns
  */
 export function weeklyRedHoursFigure(colour: ReturnType<typeof mainColour>): ReturnType<typeof figure> {
   if (!colour.readable) {
@@ -660,8 +637,7 @@ export function weeklyRedHoursFigure(colour: ReturnType<typeof mainColour>): Ret
  *
  * `value === null` means the measurement could not be made -- an empty population, a failed read -- and it
  * is NOT rendered as 0, 100% or a dash. See `renderFigure`.
- * @param {{ value: string | null, examined: number, window: string, denominator?: string, note?: string }} f
- * @returns {{ value: string | null, examined: number, window: string, denominator: string, note: string }}
+ * @returns
  */
 export function figure({ value, examined, window, denominator = "", note = "" }: { value: string | null; examined: number; window: string; denominator?: string; note?: string; }): { value: string | null; examined: number; window: string; denominator: string; note: string; } {
   return { value, examined, window, denominator, note };
@@ -673,8 +649,7 @@ export function figure({ value, examined, window, denominator = "", note = "" }:
  *
  * The rendered text names the window count AND the runs examined, because a week with few merges has few
  * conclusions to read and must say so rather than presenting a quiet sheet as a clean one.
- * @param {ReturnType<typeof redWindows>} read
- * @returns {{ value: string, note: string }}
+ * @returns
  */
 export function redHoursFigure({ windows, examined, pageBeginsMidRed = false }: ReturnType<typeof redWindows>): { value: string; note: string; } {
   const total = Math.round(windows.reduce((sum, w) => sum + w.hours, 0) * 10) / 10;
@@ -695,8 +670,7 @@ export function redHoursFigure({ windows, examined, pageBeginsMidRed = false }: 
  * The whole table. A metric with no figure renders as NOT MEASURED rather than being omitted -- a row that
  * disappears from a table reads as a metric nobody needed, which is how the seventh number came to be
  * missing for the 27.8 hours it exists to measure.
- * @param {Record<string, ReturnType<typeof figure>>} figures
- * @returns {string}
+ * @returns
  */
 export function renderTable(figures: Record<string, ReturnType<typeof figure>>): string {
   const header = "| metric | baseline, 9 Sept | target | this week | window and denominator |\n|---|---|---|---|---|";
@@ -710,8 +684,7 @@ export function renderTable(figures: Record<string, ReturnType<typeof figure>>):
 /**
  * One table row: the value beside its baseline and target, so a number that moved the wrong way is visible
  * without arithmetic. **A figure with no value says what was examined instead**, never a blank or a zero.
- * @param {{ metric: typeof METRICS[number], figure: ReturnType<typeof figure> }} row
- * @returns {string}
+ * @returns
  */
 export function renderFigure({ metric, figure: measurement }: { metric: typeof METRICS[number]; figure: ReturnType<typeof figure>; }): string {
   const parts = [measurement.window, measurement.denominator, measurement.note].filter(Boolean).join("; ");

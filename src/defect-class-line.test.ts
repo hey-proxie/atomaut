@@ -25,7 +25,6 @@ const EM = "—";
 const GOOD = `Class: stale-reading ${EM} any reader that caches a label it is asked for later; guard: #4122 child B's class-repeat reading`;
 const NONE = `Class: none ${EM} a one-off typo in a doc, no mechanism behind it`;
 
-/** @param {string[]} lines */
 const bodyWith = (...lines: string[]) => `## Acceptance\n\nnode -e "process.exit(0)"\n\nCloses #4107\n${lines.join("\n")}\n`;
 const LABELS = { "a11ign/a11ign#4107": ["defect", "ready"], "a11ign/a11ign#4108": ["ready"] };
 /** The reader `pr-open` is handed: `(number, repo)`. */

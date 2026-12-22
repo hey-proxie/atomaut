@@ -60,9 +60,13 @@ const firstLine = (cause: unknown) => String((cause as Error)?.message ?? cause)
  * `cannot-ask` IS A REFUSAL TO ARM, as for an unreadable label list: a log or a run that could not be read is not a red that is
  * inherited. It is never `clear`.
  *
- * @param {{ number: string | number, repo: string, prBody: string | null | undefined, run: Run,
- *   codeRepositories?: readonly { key: string, repo: string }[] }} pr `codeRepositories` is the project's declared set, read from its declaration when omitted
- * @returns {CrossRepoRedVerdict}
+ * @param pr `codeRepositories` is the project's declared set, read from its declaration when omitted
+ * @param pr.number the string or number
+ * @param pr.repo the string
+ * @param pr.prBody the string or literal
+ * @param pr.run the Run
+ * @param pr.codeRepositories `codeRepositories` is the project's declared set, read from its declaration when omitted
+ * @returns
  */
 export function crossRepoRedVerdict({ number, repo, prBody, run, codeRepositories }: {
   number: string | number; repo: string; prBody: string | null | undefined; run: Run; codeRepositories?: readonly { key: string; repo: string }[];
@@ -143,7 +147,7 @@ function prBodyVerdict({ added, trunk, number, prBody }: { added: string[]; trun
   return { kind: "clear" };
 }
 
-/** @returns {{ files: string[] } | { cannotAsk: string }} the failing files of one job of one run, read from the run's failed log */
+/** @returns the failing files of one job of one run, read from the run's failed log */
 function filesOfLeg({ repo, runId, jobName, run }: { repo: string; runId: string; jobName: string; run: Run }): { files: string[] } | { cannotAsk: string } {
   try {
     const files = failingFilesFromRstestLog(failedLogOfRun(repo, runId, run), jobName);
@@ -157,9 +161,7 @@ function filesOfLeg({ repo, runId, jobName, run }: { repo: string; runId: string
  * The test FILES that failed, from the lines of the named job inside a `gh run view --log-failed` dump (`job\tstep\tline`): distinct and
  * sorted. `null` when the job has no lines here or none of them is a `FAIL` line -- which is "could not tell" and never "none failed",
  * so a TAP log (`not ok N`) and an empty one are `null` too.
- * @param {string} logFailed
- * @param {string} jobName
- * @returns {string[] | null}
+ * @returns
  */
 export function failingFilesFromRstestLog(logFailed: string, jobName: string): string[] | null {
   const prefix = `${jobName}\t`;
@@ -185,8 +187,7 @@ function legSourceOf(repo: string, codeRepositories: readonly { key: string; rep
 
 /**
  * Every `Cross-repo-red:` line of a body, read. `malformed` carries the text after the colon of each line that is not exactly one ticket key.
- * @param {string} body
- * @returns {{ tickets: string[], malformed: string[] }}
+ * @returns
  */
 export function declaredTickets(body: string): { tickets: string[]; malformed: string[] } {
   const tickets: string[] = [];

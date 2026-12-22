@@ -127,8 +127,7 @@ export type HostState = {compressedMb: number, inactiveMb: number, freeMb: numbe
  * The live `run` that `collect()` hands `apiBudget`. Not counted in `ghCalls`, as it never was: the table's own
  * cost is what it spent learning the queue, and reading the meter is reported beside it, not inside it.
  *
- * @param {string[]} args
- * @returns {string}
+ * @returns
  */
 export const ghHeaders: RowsRun = (args) => rows().runnerWith({ echo: false })(args);
 
@@ -180,7 +179,7 @@ export function collect(now = new Date()) {
   return { ...data, budget: apiBudget({ run: ghHeaders }), spent: ghCallsMade() };
 }
 
-/** @returns {number} */
+/** @returns */
 export function ghCallsMade(): number { return ghCalls; }
 
 /**
@@ -194,8 +193,9 @@ export function ghCallsMade(): number { return ghCalls; }
  * segment, same as `main`, but not the trunk -- invisible to any check that only ever asks "what is this
  * branch's prefix" and never "does it have one at all".
  *
- * @param {{ run?: typeof defaultRunGit }} [deps]
- * @returns {{ branches: string[], remoteCount: number }}
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function fetchRemoteBranchesChecked({ run = defaultRunGit }: { run?: typeof defaultRunGit; } = {}): { branches: string[]; remoteCount: number; } {
   let localRaw: string;
@@ -241,12 +241,6 @@ export function fetchRemoteBranchesChecked({ run = defaultRunGit }: { run?: type
  * heading says behind is COUNTED rather than read off it. Everything the row prints -- how far behind,
  * whether armed, which checks are red -- now comes from git and from `check-runs`, neither of which can
  * be rate-limited out from under the table.
- *
- * @param {{number: number, headRefName: string, headRefOid: string,
- *   armed: boolean | null, queue?: {state?: string, position?: number} | null, holders?: string[],
- *   updatedAt: string, redChecks: string[] | null, draft?: boolean | null}} pr
- * @param {number | null} behind
- * @param {Date} now
  */
 export function prRow(pr: {
         number: number; headRefName: string; headRefOid: string;
@@ -292,7 +286,7 @@ export function prRow(pr: {
   };
 }
 
-/** @returns {{sha: string, runId: string, conclusion: string, status: string} | null} */
+/** @returns */
 export function trunkState(): { sha: string; runId: string; conclusion: string; status: string; } | null {
   const sha = ask(() => rows().mainShaOf({ repo: REPO, run: gh }));
   if (!sha) return null;
@@ -408,7 +402,7 @@ export function openPRs() {
  * The reading is the queue field REST cannot carry (`mergeQueueEntry` is a GraphQL-only object), for every open
  * pull request in ONE call -- the code host's `pullQueueStatesOf` asks it -- and `autoMergeRequest` rides along so
  * a single node answers `armedFromApi`'s whole question. First 100, matching the REST page of `openPRs`.
- * @returns {Map<number, {autoMergeRequest?: unknown, mergeQueueEntry?: {state?: string, position?: number} | null}> | null}
+ * @returns
  */
 export function queueEntries(): Map<number, PullQueueNode> | null {
   const nodes = ask(() => rows().pullQueueStatesOf({ repo: REPO, run: gh }));
@@ -424,9 +418,10 @@ export function queueEntries(): Map<number, PullQueueNode> | null {
  * when the queue reading is missing for this PR (unreadable, or the PR was past the first 100) and REST
  * alone shows no auto-merge -- the state in which "not armed" would be an answer nobody had made.
  *
- * @param {{ number: number, auto_merge?: unknown }} pr one element of the REST pulls list
- * @param {ReturnType<typeof queueEntries>} queue
- * @returns {{ armed: boolean | null, queue: { state?: string, position?: number } | null }}
+ * @param pr one element of the REST pulls list
+ * @param pr.number the number
+ * @param pr.auto_merge the auto_merge
+ * @returns
  */
 export function armedState(pr: { number: number; auto_merge?: unknown; }, queue: ReturnType<typeof queueEntries>): { armed: boolean | null; queue: { state?: string; position?: number; } | null; } {
   const node = queue?.get(pr.number);
@@ -446,9 +441,7 @@ export function armedState(pr: { number: number; auto_merge?: unknown; }, queue:
  * `completedAt`). The mapping happens here so `HOLD_OWN_JOBS` is never copied into a second file. `null` stays `null`: an unreadable sha is
  * not an empty list of reds.
  *
- * @param {{name?: string}[] | undefined} labels
- * @param {{name: string, conclusion: string}[] | null} checks
- * @returns {string[] | null}
+ * @returns
  */
 export function brokenCheckNames(labels: { name?: string; }[] | undefined, checks: { name: string; conclusion: string; }[] | null): string[] | null {
   if (checks === null) return null;
@@ -460,8 +453,7 @@ export function brokenCheckNames(labels: { name?: string; }[] | undefined, check
  * Every check-run on one sha, newest per name. `null` when the lookup fails, never an empty list -- an
  * unreadable sha and a sha with no checks are different facts and the caller reports them differently.
  *
- * @param {string} sha
- * @returns {{name: string, conclusion: string}[] | null}
+ * @returns
  */
 export function checksOnSha(sha: string): { name: string; conclusion: string; }[] | null {
   const runs = ask(() => rows().checkRunBriefsOf({ repo: REPO, sha, run: gh }));
@@ -503,8 +495,7 @@ export function recentlyMerged(limit = MERGED_HEADS_EXAMINED) {
  * pinned to a sha, and every non-code event was equally invisible, which is the entire class of check
  * that CAN be red on main without blocking anything -- the class this section exists to surface.
  *
- * @param {number} limit
- * @returns {{sha: string, pr: number | null, date: string | null}[] | null}
+ * @returns
  */
 export function mergeCommitsOnMain(limit: number, { run = defaultGitLog } = {}): { sha: string; pr: number | null; date: string | null; }[] | null {
   const log = ask(() => run(limit));
@@ -516,7 +507,6 @@ export function mergeCommitsOnMain(limit: number, { run = defaultGitLog } = {}):
   });
 }
 
-/** @param {number} limit */
 function defaultGitLog(limit: number) {
   return execFileSync("git",
     ["log", "--first-parent", "-n", String(limit), "--format=%H%x09%cI%x09%s", "origin/main"],
@@ -558,9 +548,10 @@ export function requiredContexts() {
  * shared pools this line reports. A defaulted `run` would be those two calls again, so none is given; `collect()`
  * hands in `ghHeaders`, and a test hands in its own.
  *
- * @param {{run?: (args: string[]) => string}} [deps] `run` returns a `gh ... -i` call's raw output, and throws with
+ * @param [deps] `run` returns a `gh ... -i` call's raw output, and throws with
  *   the response on `error.stdout` when gh exits non-zero, as `execFileSync` does
- * @returns {{core: Pool | null, graphql: Pool | null} | null}
+ * @param deps.run `run` returns a `gh ...
+ * @returns
  */
 export function apiBudget({ run }: { run?: RowsRun; } = {}): { core: Pool | null; graphql: Pool | null; } | null {
   if (typeof run !== "function") {
@@ -637,7 +628,7 @@ export function hostState() {
  * good news.** `top -l 2` and discarding the first sample works, and costs a second of wall clock for a
  * number `ps` already has.
  *
- * @returns {{pid: string, cpu: number, command: string}[] | null}
+ * @returns
  */
 export function topConsumers(): { pid: string; cpu: number; command: string; }[] | null {
   const out = ask(() => execFileSync("ps", ["-Ao", "pid,pcpu,comm", "-r"], { encoding: "utf8" }));
@@ -691,7 +682,7 @@ export function topConsumers(): { pid: string; cpu: number; command: string; }[]
  * shares the failure mode of the thing it controls for is not a control**, which is the same shape as a
  * verification sharing a failure mode with its action (#645).
  *
- * @returns {number | null}
+ * @returns
  */
 function gitProcessCount(): number | null {
   try {
@@ -713,8 +704,7 @@ function gitProcessCount(): number | null {
  * journal with no bound, or a check-run rollup that unions superseded runs. Ask the source, and first
  * make sure it has been told.
  *
- * @param {(args: string[]) => {status: number, stdout: string}} runGit
- * @returns {boolean} whether the fetch succeeded; a failed fetch is reported, never silently tolerated
+ * @returns whether the fetch succeeded; a failed fetch is reported, never silently tolerated
  */
 export function fetchRefs(runGit: (args: string[]) => { status: number; stdout: string; }): boolean {
   return runGit(["fetch", "--quiet", "origin", "+refs/heads/*:refs/remotes/origin/*"]).status === 0;
@@ -729,8 +719,7 @@ export function fetchRefs(runGit: (args: string[]) => { status: number; stdout: 
  * A commit's `number` is NULL when nothing merged it -- a direct push to main is a real thing and its red
  * check is exactly the kind this section exists to surface, so it is carried rather than dropped.
  *
- * @param {{number: number | null, sha?: string, checks: {name: string, conclusion: string}[] | null}[]} merged
- * @returns {{byName: Map<string, (number | null)[]>, unreadable: (number | null)[]}}
+ * @returns
  */
 export function nonSuccessByName(merged: { number: number | null; sha?: string; checks: { name: string; conclusion: string; }[] | null; }[]): { byName: Map<string, (number | null)[]>; unreadable: (number | null)[]; } {
   const byName = new Map();
@@ -749,16 +738,11 @@ export function nonSuccessByName(merged: { number: number | null; sha?: string; 
 /**
  * SECTION 4's decider only (merged commits on `main`, which carry no `hold:` label). Section 2's open-PR `red` is `brokenCheckNames` since
  * #2981: a hold turns two jobs red on purpose, and this predicate cannot say so.
- * @param {{conclusion?: string | null}} check
  */
 export function isRed(check: { conclusion?: string | null; }) {
   return !NOT_RED.includes((check.conclusion ?? "").toUpperCase());
 }
 
-/** @param {{trunk: any, prs: any[] | null, merged: any[] | null, now: Date, fetched?: boolean,
- *   required?: string[] | null, host?: ReturnType<typeof hostState> | null,
- *   branchCensus?: { branches: string[], remoteCount: number } | null,
- *   budget?: ReturnType<typeof apiBudget>, spent?: number}} data */
 export function render({ trunk, prs, merged, now, fetched = true, required = null, host = null,
   branchCensus = null, budget = null, spent = 0 }: {
         trunk: any; prs: any[] | null; merged: any[] | null; now: Date; fetched?: boolean;
@@ -806,8 +790,7 @@ export function render({ trunk, prs, merged, now, fetched = true, required = nul
 }
 
 /**
- * @param {{ branches: string[], remoteCount: number } | null} census
- * @returns {{ lines: string[], incomplete: boolean }}
+ * @returns
  */
 export function renderBranchPrefixes(census: { branches: string[]; remoteCount: number; } | null): { lines: string[]; incomplete: boolean; } {
   // NOT `incomplete: true` -- unlike a section this table's own job is to examine every run (trunk, open
@@ -836,8 +819,7 @@ export function renderBranchPrefixes(census: { branches: string[]; remoteCount: 
  * it is the trunk, not an unattributed stray -- so it is the sole accepted exception rather than a second
  * unnamed rule living beside the real one.
  *
- * @param {string[]} branchNames
- * @returns {{ total: number, noPrefix: string[] }}
+ * @returns
  */
 export function branchPrefixCensus(branchNames: string[]): { total: number; noPrefix: string[]; } {
   const noPrefix = branchNames.filter((name) => name !== "main" && !name.includes("/"));
@@ -850,7 +832,7 @@ export function branchPrefixCensus(branchNames: string[]): { total: number; noPr
  * Each returns its lines and whether it had to report an unknown, so "could not ask" propagates to the
  * exit code from wherever it happened rather than being remembered by the caller.
  *
- * @param {any} trunk @returns {{lines: string[], incomplete: boolean}}
+ * @param trunk @returns {{lines: string[], incomplete: boolean}}
  */
 export function renderTrunk(trunk: any): { lines: string[]; incomplete: boolean; } {
   if (!trunk) return { lines: ["   ? could not read main's tip"], incomplete: true };
@@ -863,7 +845,7 @@ export function renderTrunk(trunk: any): { lines: string[]; incomplete: boolean;
   return { lines, incomplete: false };
 }
 
-/** @param {any[] | null} prs @returns {{lines: string[], incomplete: boolean}} */
+/** @param prs @returns {{lines: string[], incomplete: boolean}} */
 export function renderOpenPRs(prs: any[] | null): { lines: string[]; incomplete: boolean; } {
   if (!prs) return { lines: ["   ? could not list open PRs"], incomplete: true };
   if (prs.length === 0) return { lines: ["   none open"], incomplete: false };
@@ -887,8 +869,6 @@ export function renderOpenPRs(prs: any[] | null): { lines: string[]; incomplete:
  * different facts and the table is read by people (#2245) -- auto-merge is waiting for its checks, a
  * queued pull request is already merging. `armed?` is a read this row could not make, never `UNARMED`:
  * the queue was unreadable and REST shows no auto-merge, which is silence rather than an answer.
- *
- * @param {{armed: boolean | null, queue?: {position?: number} | null}} row
  */
 function armedWord(row: { armed: boolean | null; queue?: { position?: number; } | null; }) {
   if (row.armed === null) return "armed? ";
@@ -896,7 +876,7 @@ function armedWord(row: { armed: boolean | null; queue?: { position?: number; } 
   return row.queue ? `QUEUED(${row.queue.position ?? "?"})` : "armed  ";
 }
 
-/** @param {any[]} prs @returns {string[]} */
+/** @param prs @returns {string[]} */
 export function renderStalled(prs: any[]): string[] {
   const lines = [
     ...prs.filter((r) => r.absorbed).map((r) =>
@@ -909,8 +889,8 @@ export function renderStalled(prs: any[]): string[] {
 }
 
 /**
- * @param {any[] | null} merged @param {string[] | null} required
- * @returns {{lines: string[], incomplete: boolean}}
+ * @param merged @param {string[] | null} required
+ * @returns
  */
 export function renderMergedChecks(merged: any[] | null, required: string[] | null): { lines: string[]; incomplete: boolean; } {
   if (!merged) return { lines: ["   ? could not list merged PRs"], incomplete: true };
@@ -938,7 +918,6 @@ export function renderMergedChecks(merged: any[] | null, required: string[] | nu
 
 /**
  * The window these merged PRs span: the oldest merge time among them.
- * @param {{mergedAt?: string | null}[]} merged
  */
 export function windowOf(merged: { mergedAt?: string | null; }[]) {
   const stamps = merged.map((pr) => pr.mergedAt).filter((t: any) => typeof t === "string");
@@ -946,9 +925,9 @@ export function windowOf(merged: { mergedAt?: string | null; }[]) {
 }
 
 /**
- * @param {HostState | null} host
- * @param {number | null} previousPageouts a prior table's reading, so paging reads as a DELTA
- * @returns {{lines: string[], incomplete: boolean}}
+ * @param host the HostState or literal
+ * @param previousPageouts a prior table's reading, so paging reads as a DELTA
+ * @returns
  */
 export function renderHost(host: HostState | null, previousPageouts: number | null = null): { lines: string[]; incomplete: boolean; } {
   if (!host) return { lines: ["   ? could not read the host"], incomplete: true };
@@ -991,8 +970,7 @@ export function renderHost(host: HostState | null, previousPageouts: number | nu
  * bottleneck and nothing said so. A metric that fails into the reassuring answer is worse than no
  * metric, because it is believed.
  *
- * @param {{load: number | null, gitProcesses: number | null}} host
- * @returns {{contended: boolean, unknown: string[]}}
+ * @returns
  */
 export function hostContention(host: { load: number | null; gitProcesses: number | null; }): { contended: boolean; unknown: string[]; } {
   const unknown = [];
@@ -1014,8 +992,7 @@ export function hostContention(host: { load: number | null; gitProcesses: number
  * WindowServer at 51% and Zoom at 39% -- **not one of them ours**. Advice that names the wrong cause is
  * worse than none, because sessions act on it and the load does not move.
  *
- * @param {{command: string, cpu: number}[] | null} consumers
- * @returns {string[]}
+ * @returns
  */
 export function reliefFor(consumers: { command: string; cpu: number; }[] | null): string[] {
   if (consumers === null) return ["     No CPU reading, so no cause -- do not guess at a remedy."];
@@ -1059,10 +1036,7 @@ export function reliefFor(consumers: { command: string; cpu: number; }[] | null)
  *
  * The budget is HANDED in, never read here (#1405): `collect()` reads it, so drawing a table calls no `gh`.
  *
- * @param {{lines: string[], incomplete: boolean}} host
- * @param {ReturnType<typeof apiBudget>} budget
- * @param {number} spent
- * @returns {{lines: string[], incomplete: boolean}}
+ * @returns
  */
 function withBudget(host: { lines: string[]; incomplete: boolean; }, budget: ReturnType<typeof apiBudget>, spent: number): { lines: string[]; incomplete: boolean; } {
   return { lines: [...host.lines, renderBudget(budget, spent)], incomplete: host.incomplete };
@@ -1077,13 +1051,13 @@ function withBudget(host: { lines: string[]; incomplete: boolean; }, budget: Ret
  * reaches five other modules -- so the reader moved to a leaf and both callers import it. The move is why
  * there is still only one place that knows what "exhausted" looks like.
  *
- * @param {{core: Pool | null, graphql: Pool | null} | null} budget
- * @param {number} spent how many `gh` calls this table itself made
- * @returns {string}
+ * @param budget the object with `core`, `graphql` or literal
+ * @param spent how many `gh` calls this table itself made
+ * @returns
  */
 export function renderBudget(budget: { core: Pool | null; graphql: Pool | null; } | null, spent: number): string {
   if (budget === null) return `   api budget: could not read either pool (this table spent ${spent} call(s))`;
-  /** @param {string} name @param {ReturnType<typeof poolFromHeaders>} pool */
+  /** @param name @param {ReturnType<typeof poolFromHeaders>} pool */
   // EVERY NUMBER CARRIES ITS WORD, AND A BARE FRACTION IS BANNED HERE.
   //
   // This line read `core 4961/5000` until 2026-09-09 17:2xZ, and I read my own line as used-of-limit --

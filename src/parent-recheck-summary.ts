@@ -23,8 +23,7 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
  * between them, so raw `node:test` numbering is not a safe key for "is this the same test". `"not ok 722
  * - the README's quickstart workflow is one a stranger can actually paste"` becomes `"the README's
  * quickstart workflow is one a stranger can actually paste"`.
- * @param {string} notOkLine
- * @returns {string}
+ * @returns
  */
 export function testIdentity(notOkLine: string): string {
   return notOkLine.replace(/^not ok \d+\s*-?\s*/, "").trim();
@@ -59,8 +58,7 @@ function main() {
  * could. See `trunk-red.ts`'s `attributionOf`: `unknown` is its own answer, never read as inherited (which
  * would send the fix to nobody in particular) and never as this merge's own (which would blame it).
  *
- * @param {string} text
- * @returns {{ verdict: "fail" | "unknown", notOkLines: string[], failCount: number | null, reason: string | null }}
+ * @returns
  */
 export function summarizeTestLog(text: string): { verdict: "fail" | "unknown"; notOkLines: string[]; failCount: number | null; reason: string | null; } {
   const notOkLines = text.split("\n").filter((line) => /^not ok \d+/.test(line));

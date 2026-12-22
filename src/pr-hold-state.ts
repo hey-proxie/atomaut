@@ -50,9 +50,7 @@ export { HOLD_PREFIX, holdersOf } from "./hold-label.ts";
  *
  * A condition that cannot be read is excused, not released: a refused read must not end a freeze (#1286). The age of a hold with no
  * date is likewise unknown and excused.
- * @param {{ body?: string, comments?: any[], labels?: any[], updatedAt?: string }} pr
- * @param {{ facts: WaitFacts, now: number }} context
- * @returns {boolean}
+ * @returns
  */
 export function holdExcused(pr: { body?: string; comments?: any[]; labels?: any[]; updatedAt?: string; }, { facts, now }: { facts: WaitFacts; now: number; }): boolean {
   if (holdersOf((pr.labels ?? []).map((label) => String(label?.name ?? label))).length === 0) return false;
@@ -67,8 +65,7 @@ export function holdExcused(pr: { body?: string; comments?: any[]; labels?: any[
  * "closed #2867"`, or a `Waiting-for:` line in the body), `"manual"` when it said so out loud, `"none"` when it said nothing --
  * every hold taken before #2996 is `none`. `since` is when the marker comment was posted, the only date a hold carries.
  * `holdersOf` is unchanged: WHETHER a PR is held is the label's, WHY it is held is this.
- * @param {{ body?: string, comments?: any[], labels?: any[] }} pr
- * @returns {{ reason: "until" | "manual" | "none", waits: Wait[], since: number | null }}
+ * @returns
  */
 export function holdReasonOf(pr: { body?: string; comments?: any[]; labels?: any[]; }): { reason: "until" | "manual" | "none"; waits: Wait[]; since: number | null; } {
   const { waits, markedAt } = declaredWaitsOf(waitItemOf(pr, "pr"));
@@ -106,10 +103,11 @@ export type IdleHoldIncident = { class: typeof IDLE_HOLD_CLASS, key: string, pr:
  * That can only make an incident late, never wrong: GitHub carries no "unclaimed since", and a detector that calls an incident early files noise nobody reads.
  *
  * The call site (the gate's hold-lift, which also lifts the label) is NOT here: this reads facts passed in and calls nothing.
- * @param {{ pr: PullRequestRef, labels: string[], since: number | null }} hold `since` is the hold marker's date, `holdReasonOf`'s
- * @param {HoldTarget} target
- * @param {{ now: number, openPullRequests: PullRequestRef[] }} facts
- * @returns {IdleHoldIncident | null}
+ * @param hold `since` is the hold marker's date, `holdReasonOf`'s
+ * @param hold.pr the PullRequestRef
+ * @param hold.labels the list of string
+ * @param hold.since `since` is the hold marker's date, `holdReasonOf`'s
+ * @returns
  */
 export function idleHoldIncident(hold: { pr: PullRequestRef; labels: string[]; since: number | null; }, target: HoldTarget,
   { now, openPullRequests }: { now: number; openPullRequests: PullRequestRef[]; }): IdleHoldIncident | null {
@@ -137,9 +135,10 @@ export function idleHoldIncident(hold: { pr: PullRequestRef; labels: string[]; s
  * "waiting for a claimant", and a refusal there would be a rule about something else. CLAIMED is the claim vocabulary's own: `in-progress`, or any `session:` label
  * (a claim recorded before its owner is named has the first and not the second, and is still a claim). `openPullRequests` are the pull requests that close the
  * target: a row with one is in flight whoever claimed it.
- * @param {HoldTarget} target
- * @param {{ openPullRequests: PullRequestRef[] }} facts what the caller read; this calls nothing
- * @returns {string | null}
+ * @param target the HoldTarget
+ * @param facts what the caller read; this calls nothing
+ * @param facts.openPullRequests `openPullRequests` are the pull requests that close the target: a row with one is in flight whoever claimed it.
+ * @returns
  */
 export function holdTargetIdleReason(target: HoldTarget, { openPullRequests }: { openPullRequests: PullRequestRef[]; }): string | null {
   const { wait, fact } = target;
@@ -273,7 +272,7 @@ function decisionPrompt(hold: HoldFacts, { idleMinutes, gone }: { idleMinutes: n
 /**
  * THE DIRECTIONS AS THE ORDER QUOTES THEM: the newest {@link DIRECTIONS_QUOTED}, oldest first, each verbatim up to {@link DIRECTION_CHARS} and named by its seat and author.
  * The rest are counted, not quoted. `""` for none, so a hold with no direction after it reads exactly as it did.
- * @param {ManagerDirection[]} directions @returns {string}
+ * @param directions @returns {string}
  */
 function directionsText(directions: ManagerDirection[]): string {
   if (directions.length === 0) return "";
@@ -321,9 +320,9 @@ export function holderWakeOrder(hold: HoldFacts, { idleMinutes, gone }: { idleMi
  * A comment is a direction when a manager login posted it (one of {@link MANAGER_LOGINS}) AND its LAST `decided-by` marker names a manager seat.
  * The seat is the marker's and not the login's, because one App serves all three seats. A manager comment with no marker names no seat and is not attributed to one:
  * absence is not proof. A comment at or before the hold's marker is an earlier word and is not quoted.
- * @param {unknown[]} comments the pull request's comments, as `gh pr list --json comments` gives them
- * @param {number | null} since the hold marker's date (`holdReasonOf`'s); `null`, an undated hold, quotes nothing
- * @returns {ManagerDirection[]} oldest first
+ * @param comments the pull request's comments, as `gh pr list --json comments` gives them
+ * @param since the hold marker's date (`holdReasonOf`'s); `null`, an undated hold, quotes nothing
+ * @returns oldest first
  */
 export function managerDirectionsAfter(comments: unknown[], since: number | null): ManagerDirection[] {
   if (since === null) return [];
@@ -409,8 +408,7 @@ export function holdHolderKey({ pr, holder }: { pr: HeldPr; holder: string }): s
  * thing they must do. Two different faults must not print the same word, and two different REASONS for
  * one state must not either.
  *
- * @param {{ labels: string[], holdReason?: string | null }} pr
- * @returns {{ arm: boolean, reason: string }}
+ * @returns
  */
 export function armabilityOf({ labels, holdReason = null }: { labels: string[]; holdReason?: string | null; }): { arm: boolean; reason: string; } {
   const holders = holdersOf(labels);
@@ -447,8 +445,7 @@ export const REARM_LABEL = "rearm-on-release";
  * UNARMED with nothing in the log, and an unarmed PR is indistinguishable from an armed one until the
  * queue fails to take it. Reading `autoMergeRequest` back is what caught it.
  *
- * @param {{ autoMergeRequest?: unknown, state?: unknown, merged?: unknown } | null} prAfterArm
- * @returns {{ armed: boolean, reason: string }}
+ * @returns
  */
 export function armVerdict(prAfterArm: { autoMergeRequest?: unknown; state?: unknown; merged?: unknown; } | null): { armed: boolean; reason: string; } {
   // MERGED IS NOT UNARMED, the mirror of the rule in `disarmVerdict` below. A PR that merged between the
@@ -478,8 +475,7 @@ export function armVerdict(prAfterArm: { autoMergeRequest?: unknown; state?: unk
  * why both spellings are checked and why REST's `merged` boolean is preferred when present: `closed`
  * alone does not distinguish a merged PR from one somebody shut.
  *
- * @param {{ state?: unknown, merged?: unknown } | null | undefined} pr
- * @returns {boolean}
+ * @returns
  */
 function isMerged(pr: { state?: unknown; merged?: unknown; } | null | undefined): boolean {
   if (pr?.merged === true) return true;
@@ -497,9 +493,9 @@ function isMerged(pr: { state?: unknown; merged?: unknown; } | null | undefined)
  * A hold that labelled and failed to disarm is the most dangerous of the three states, because it LOOKS
  * held.
  *
- * @param {{ autoMergeRequest?: unknown, state?: unknown, merged?: unknown } | null} prAfterDisarm
+ * @param prAfterDisarm
  *   as read back from the API
- * @returns {{ disarmed: boolean, reason: string }}
+ * @returns
  */
 export function disarmVerdict(prAfterDisarm: { autoMergeRequest?: unknown; state?: unknown; merged?: unknown; } | null): { disarmed: boolean; reason: string; } {
   // MERGED IS NOT DISARMED, AND THIS IS THE ONE THAT WOULD HAVE HURT. `autoMergeRequest` reads null on a

@@ -196,7 +196,7 @@ export function doneWhenItems(body: string | null | undefined): string[] {
 
 /**
  * THE REFUSAL, with the split offered: for each item, the exact second row's Done-when and the data it carries. `null` means proceed.
- * @returns {string | null}
+ * @returns
  */
 export function unsplitDoneWhenRefusal(body: string, options: { now?: Date; declared?: RowDeclarations; } = {}): string | null {
   const items = unfinishableItems(body, options);

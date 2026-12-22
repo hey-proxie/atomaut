@@ -94,10 +94,10 @@ export const ANSWER_LABEL_GRACE_MS = 5 * 60 * 1000;
  * "post the question" then is noise. Measured on #3566 (2026-10-05): label 06:32:28Z, the order to the
  * labeller 06:34:23Z, the question itself 06:34:30Z -- seven seconds after the order.
  *
- * @param {{event?: string, label?: {name?: string}, created_at?: string}[] | null | undefined} timeline
- * @param {string} session
- * @param {number} [nowMs] the caller's clock; injected so a test moves time without a global stub
- * @returns {{labelledAt: string} | null}
+ * @param timeline the list of object with `event`, `label`, `created_at` or literal
+ * @param session the string
+ * @param [nowMs] the caller's clock; injected so a test moves time without a global stub
+ * @returns
  */
 export function bareAnswerLabel(timeline: { event?: string; label?: { name?: string; }; created_at?: string; }[] | null | undefined, session: string, nowMs: number = Date.now()): { labelledAt: string; } | null {
   const name = `${ANSWER_PREFIX}${session}`;
@@ -140,10 +140,10 @@ export const ANSWER_GIVEN_WINDOW_MS = 90 * 60 * 1000;
  * claimant itself is skipped too: the claimant is not waiting on themselves. Returned oldest first, one
  * entry per removal, so a label re-applied and removed again is a second answer and one answer is one.
  *
- * @param {{event?: string, label?: {name?: string}, actor?: string, id?: number, created_at?: string}[] | null | undefined} timeline
- * @param {string} claimant the `session:` label's holder
- * @param {number} [nowMs] the caller's clock
- * @returns {{answered: string, removedAt: string, removedBy: string | null, commentId: number | null}[]}
+ * @param timeline the list of object with `event`, `label`, `actor`, and 2 more or literal
+ * @param claimant the `session:` label's holder
+ * @param [nowMs] the caller's clock
+ * @returns
  */
 export function answersGiven(timeline: { event?: string; label?: { name?: string; }; actor?: string; id?: number; created_at?: string; }[] | null | undefined, claimant: string, nowMs: number = Date.now()): { answered: string; removedAt: string; removedBy: string | null; commentId: number | null; }[] {
   const events = (timeline ?? []).filter((e) => e?.created_at);
@@ -192,7 +192,7 @@ const DATE_ONLY_LENGTH = 10;
  * `waiting-condition.test.ts` pins that equivalence against the lexical rule it replaces rather than
  * against a handful of remembered cases.
  *
- * @param {string} declared a value `notBeforeDate` returned
+ * @param declared a value `notBeforeDate` returned
  */
 export const notBeforeIso = (declared: string) =>
   declared.length === DATE_ONLY_LENGTH ? `${declared}T00:00:00Z` : declared;
@@ -214,8 +214,7 @@ export const notBeforeIso = (declared: string) =>
  * without dragging `control` along, so the same `a11y-worker-[0-9]{1,3}` shape is inlined here rather than
  * shared. `fleet-playbook.test.ts` pins both against real worker names so the two cannot drift silently.
  *
- * @param {string | null | undefined} body
- * @returns {string[]}
+ * @returns
  */
 export function fleetHoldWorkers(body: string | null | undefined): string[] {
   const match = FLEET_HOLD_LINE.exec(String(body ?? ""));
@@ -242,12 +241,14 @@ const FLEET_HOLD_LINE = /^[ \t]*#{0,6}[ \t]*Fleet-hold-until:[ \t]*(\d{4}-\d{2}-
  * wait reports the same one, so this can only ever change the answer for a row previously reported as
  * waiting on NOTHING.
  *
- * @param {{blockedBy?: {nodes?: {number?: number, state?: string}[]}, body?: string,
- *   labels?: ({name?: string} | string)[]}} row
- * @param {string} [today] an ISO `YYYY-MM-DD`
- * @param {number} [nowMs] injected for the same reason `todayIso` takes `now` -- a test moves the clock
- * @returns {{kind: "row", numbers: number[]} | {kind: "date", date: string}
- *   | {kind: "answer", session: string} | {kind: "fleet-hold", until: string} | null}
+ * @param row the object with `blockedBy`, `body`, `labels`
+ * @param row.blockedBy the object with `nodes`
+ * @param row.blockedBy.nodes the list of object with `number`, `state`
+ * @param row.body the string
+ * @param row.labels the list of object with `name` or string
+ * @param [today] an ISO `YYYY-MM-DD`
+ * @param [nowMs] injected for the same reason `todayIso` takes `now` -- a test moves the clock
+ * @returns
  */
 export function fleetWaitingOn(row: {
         blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; body?: string;
@@ -308,8 +309,7 @@ export function fleetWaitingOn(row: {
  * a hold whose trailing text does not fit either shape must fail exactly as open as a bad timestamp does --
  * see `fleetHoldWorkers`'s own comment for why a typo'd worker name is not read as "unscoped".
  *
- * @param {string | null | undefined} body
- * @returns {string | null}
+ * @returns
  */
 export function fleetHoldUntil(body: string | null | undefined): string | null {
   const match = FLEET_HOLD_LINE.exec(String(body ?? ""));
@@ -341,14 +341,17 @@ export function fleetHoldUntil(body: string | null | undefined): string | null {
  * answer for a row that was previously reported as waiting on NOTHING -- which is the whole defect and
  * nothing else.
  *
- * @param {{blockedBy?: {nodes?: {number?: number, state?: string}[]}, body?: string, comments?: {body?: string}[],
- *   labels?: ({name?: string} | string)[]}} row
- * @param {string} [today] an ISO `YYYY-MM-DD`
- * @param {number} [nowMs] the caller's clock, injected the way `fleetWaitingOn` already injects one --
+ * @param row the object with `blockedBy`, `body`, `comments`, and 1 more
+ * @param row.blockedBy PURE, and the three kinds are deliberately different mechanisms: a row -> GITHUB'S OWN `blockedBy`.
+ * @param row.blockedBy.nodes the list of object with `number`, `state`
+ * @param row.body the string
+ * @param row.comments the list of object with `body`
+ * @param row.labels the list of object with `name` or string
+ * @param [today] an ISO `YYYY-MM-DD`
+ * @param [nowMs] the caller's clock, injected the way `fleetWaitingOn` already injects one --
  *   a test moves time without a global stub. ONLY A TIMESTAMPED `Not-before:` READS IT; a date-only
  *   value is measured against `today`, so every caller that never had a clock is unchanged.
- * @returns {{kind: "row", numbers: number[]} | {kind: "date", date: string}
- *   | {kind: "answer", session: string} | null}
+ * @returns
  */
 export function waitingOn(row: {
         blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; body?: string; comments?: { body?: string; }[];
@@ -383,8 +386,7 @@ export function waitingOn(row: {
  * and if it ever does, naming one owner beats naming none -- the row is held either way, and the
  * `answer-owed` cause wakes BOTH of them independently.
  *
- * @param {{labels?: ({name?: string} | string)[]}} row
- * @returns {string | null}
+ * @returns
  */
 export function answerOwedBy(row: { labels?: ({ name?: string; } | string)[]; }): string | null {
   return answersOwedBy(row)[0] ?? null;
@@ -404,8 +406,7 @@ export function answerOwedBy(row: { labels?: ({ name?: string; } | string)[]; })
  * `answer:<session>`"). A waiting condition must clear ITSELF, and being answered is the only event that
  * may do it.
  *
- * @param {{labels?: ({name?: string} | string)[]}} row
- * @returns {string[]}
+ * @returns
  */
 export function answersOwedBy(row: { labels?: ({ name?: string; } | string)[]; }): string[] {
   const sessions = [];
@@ -469,8 +470,7 @@ function declaredNotBefore(row: { body?: string; comments?: { body?: string }[] 
  * THE NAME STAYS `notBeforeDate` THOUGH THE VALUE MAY CARRY AN HOUR: it is the parser of the
  * `Not-before:` field, which is the thing every caller and every row body names.
  *
- * @param {string | null | undefined} body
- * @returns {string | null}
+ * @returns
  */
 export function notBeforeDate(body: string | null | undefined): string | null {
   const match = /^[ \t]*#{0,6}[ \t]*Not-before:[ \t]*(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}Z)?)[ \t]*$/im
@@ -488,7 +488,7 @@ export function notBeforeDate(body: string | null | undefined): string | null {
  * value declares an INSTANT, so it is measured against the caller's clock; nothing else can tell 00:20Z
  * from 07:14Z on the same date, which is the whole of #2113.
  *
- * @param {string} declared @param {string} today an ISO `YYYY-MM-DD` @param {number} nowMs
+ * @param declared @param {string} today an ISO `YYYY-MM-DD` @param {number} nowMs
  */
 function notBeforeIsFuture(declared: string, today: string, nowMs: number) {
   const measuredAgainst = declared.length === DATE_ONLY_LENGTH
@@ -513,8 +513,6 @@ export const todayIso = (now = new Date(Date.now())) => now.toISOString().slice(
  * THE SESSION IS NAMED, not counted. #2005's own done-when asks for the shelving reason to name who owes
  * the answer "the same way `blocked by #1918` is reported today" -- and it has to, because unlike a date
  * this condition is cleared by a PERSON, so the report is only actionable if it says which one.
- *
- * @param {{kind: string, numbers?: number[], date?: string, session?: string, until?: string}} waiting
  */
 export function describeWaiting(waiting: { kind: string; numbers?: number[]; date?: string; session?: string; until?: string; }) {
   if (waiting.kind === "row") return `blocked by ${(waiting.numbers ?? []).map((n) => `#${n}`).join(", ")}`;
@@ -542,8 +540,7 @@ export function describeWaiting(waiting: { kind: string; numbers?: number[]; dat
  * NIGHTLY RATHER THAN PER-TICK, deliberately: it is a hygiene question about the whole tracker, not a
  * question about whether there is work right now, and the gate's per-tick reads must stay small.
  *
- * @param {{number?: number, body?: string, blockedBy?: {totalCount?: number}}[]} issues
- * @returns {{number: number, quote: string}[]}
+ * @returns
  */
 export function proseBlockers(issues: { number?: number; body?: string; blockedBy?: { totalCount?: number; }; }[]): { number: number; quote: string; }[] {
   const found = [];

@@ -33,7 +33,7 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-selftest-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDir = 0;
 
-/** @param {string} path @returns {Record<string, any>[]} */
+/** @param path @returns {Record<string, any>[]} */
 const entries = (path: string): Record<string, any>[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
 const handoffId = (/** @type {string} */ session: string, /** @type {string} */ prompt: string) => `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
 const attributed = (/** @type {string} */ text: string, /** @type {string | null} */ sender: string | null) => `Sent to you by \`${sender}\`:\n\n${text}`;
@@ -49,7 +49,6 @@ async function judgeHarness(options?: Parameters<typeof harness>[0]) {
   return judgeWaiting(await sendSelftest(rig.deps), { now: rig.now, sleep: rig.sleep });
 }
 
-/** @param {{ roster?: { label: string, status: string }[] | null, port?: ReturnType<typeof fakePort>, recorder?: ReturnType<typeof createRecorder>, prefill?: Record<string, number> }} [options] */
 function harness({ roster = WORKING, port = fakePort(), recorder = createRecorder(), prefill = {} }: { roster?: { label: string; status: string; }[] | null; port?: ReturnType<typeof fakePort>; recorder?: ReturnType<typeof createRecorder>; prefill?: Record<string, number>; } = {}) {
   const home = freshHome("home");
   const queuePath = join(home, "queue");
@@ -67,7 +66,8 @@ function harness({ roster = WORKING, port = fakePort(), recorder = createRecorde
  * The fake queue port: `promptOrQueue` reduced to its branches (an idle seat is typed into, a seat that is not on the roster or whose inbox is full is refused, anything else is queued).
  * `lies` makes it print QUEUED and write nothing, which is the "queue says it held the message and holds nothing" case.
  *
- * @param {{ lies?: boolean }} [options]
+ * @param [options]
+ * @param options.lies `lies` makes it print QUEUED and write nothing, which is the "queue says it held the message and holds nothing" case.
  */
 function fakePort({ lies = false }: { lies?: boolean; } = {}) {
   /** @type {{ label: string, text: string }[]} */
@@ -98,7 +98,7 @@ function fakePort({ lies = false }: { lies?: boolean; } = {}) {
   return { port, typed, useQueue: (path: string) => { port.defaultQueuePath = () => path; } };
 }
 
-/** @param {string} path @param {number} count @param {string} session an inbox already holding `count` orders */
+/** @param path @param {number} count @param {string} session an inbox already holding `count` orders */
 function fillQueue(path: string, count: number, session: string) {
   for (let index = 0; index < count; index += 1) appendFileSync(path, `${JSON.stringify({ id: handoffId(session, `earlier ${index}`), session, prompt: `earlier ${index}`, queuedAt: START })}\n`);
 }
@@ -470,7 +470,7 @@ const ENTRY = fileURLToPath(new URL("./selftest.ts", import.meta.url));
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;
 
 describe("the entry run as a process, which is how the tick starts it", () => {
-  /** @returns {import("node:child_process").SpawnSyncReturns<string>} */
+  /** @returns */
   function runTick(): import("node:child_process").SpawnSyncReturns<string> {
     const home = freshHome("entry-home");
     const { state } = selftestPaths(home);

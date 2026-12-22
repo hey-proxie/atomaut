@@ -31,9 +31,13 @@ const COMMENT_4090 = [
   "**Asked of `product-manager`:** (1) file the defect: the Action's multi-line `urls` scans one page on Windows. (2) Close #4090 on this reading.",
 ].join("\n");
 
-/** @param {string} body @param {string} [login] */
+/** @param body @param {string} [login] */
 const comment = (body: string, login = AUTHOR) => ({ body, createdAt: new Date(AT).toISOString(), author: { login }, url: "https://github.com/a11ign/a11ign/issues/4090#issuecomment-1" });
-/** @param {{ body: string, evidence?: any }} input @returns {typeof PROSE_QUESTIONS[keyof typeof PROSE_QUESTIONS][]} the questions the audit raised for one comment on #4090 */
+/**
+ * @param input @returns {typeof PROSE_QUESTIONS[keyof typeof PROSE_QUESTIONS][]} the questions the audit raised for one comment on #4090
+ * @param input.body the string
+ * @param input.evidence the evidence
+ */
 const raised = ({ body, evidence = { rows: [], labelEvents: [] } }: { body: string; evidence?: any }) =>
   boardTruthAudit({ now: NOW, openRows: [{ number: 4090, labels: ["ready"], comments: [comment(body)] }], closedRows: [], mergedPrs: [], liveSessions: [],
     waitFacts: { items: {} }, proseEvidence: evidence }).findings.filter((f) => (Object.values(PROSE_QUESTIONS) as string[]).includes(f.question)).map((f) => f.question) as any;

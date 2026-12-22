@@ -43,7 +43,7 @@ export type Order = { causeKey: string, session?: string, cause?: string, subjec
  * Every file directly under `dir`, by name, with its bytes -- so a caller can prove a run touched none of
  * them by snapshotting before and after and comparing. Not recursive: every state entry decision 5 names
  * (`wake-ledger`, `prompt-session-handoffs`, `claim-stalls.json`, ...) sits directly in the directory.
- * @param {string} dir @returns {Record<string, string>}
+ * @param dir @returns {Record<string, string>}
  */
 export function stateSnapshot(dir: string): Record<string, string> {
   const snapshot: Record<string, string> = {};
@@ -64,8 +64,6 @@ export type GateFn = (reads: unknown, stateDir: string) => Order[];
  * tick, decision 5's "because both gates read the SAME reads, the shadow adds no GitHub calls of its
  * own" -- this function makes none either; `liveGate`/`candidateGate` are the only things that read
  * anything.
- * @param {{ ticks: { tick: number, reads: unknown }[], liveGate: GateFn, candidateGate: GateFn,
- *   stateDir: string, liveStateDir?: string, realpath?: typeof realpathSync }} args
  */
 export function shadowRun({ ticks, liveGate, candidateGate, stateDir, liveStateDir, realpath }: {
         ticks: { tick: number; reads: unknown; }[]; liveGate: GateFn; candidateGate: GateFn;
@@ -86,8 +84,8 @@ export function shadowRun({ ticks, liveGate, candidateGate, stateDir, liveStateD
  * dedupes by and the ledger keys on, so a difference reported here is a difference a real delivery would
  * also see. An order present on only one side, or present on both with any other field different, is a
  * difference; the same orders in a different array order are not.
- * @param {Order[]} liveOrders @param {Order[]} candidateOrders
- * @returns {{ causeKey: string, live: Order | null, candidate: Order | null }[]}
+ * @param liveOrders @param {Order[]} candidateOrders
+ * @returns
  */
 export function diffOrders(liveOrders: Order[], candidateOrders: Order[]): { causeKey: string; live: Order | null; candidate: Order | null; }[] {
   const live = new Map(liveOrders.map((order) => [order.causeKey, order]));
@@ -106,7 +104,7 @@ export function diffOrders(liveOrders: Order[], candidateOrders: Order[]): { cau
  * REFUSES before any read: `dir` (or a symlink chain from it) must not resolve to the live state
  * directory. Throws rather than returning a verdict, because every caller here has exactly one thing to
  * do with a positive answer -- stop.
- * @param {string} dir @param {{ liveStateDir?: string, realpath?: typeof realpathSync }} [opts]
+ * @param dir @param {{ liveStateDir?: string, realpath?: typeof realpathSync }} [opts]
  */
 export function refuseLiveStateDir(dir: string, { liveStateDir = LIVE_STATE_DIR, realpath = realpathSync }: { liveStateDir?: string; realpath?: typeof realpathSync; } = {}) {
   const resolvedDir = resolvedOrLiteral(dir, realpath);
@@ -126,7 +124,7 @@ export function refuseLiveStateDir(dir: string, { liveStateDir = LIVE_STATE_DIR,
  * throwing, the same shape `worktree-resolution.ts`'s `realOrNull` uses one level up (there returning
  * `null` for the caller to classify; here the caller is a single equality check, so the fallback value
  * itself is the answer).
- * @param {string} dir @param {typeof realpathSync} realpath
+ * @param dir @param {typeof realpathSync} realpath
  */
 function resolvedOrLiteral(dir: string, realpath: typeof realpathSync) {
   try {
@@ -144,8 +142,6 @@ function resolvedOrLiteral(dir: string, realpath: typeof realpathSync) {
  * either gate produced appears in `allOrders`); it does not itself deliver anything -- delivery is
  * `wake.ts`'s job, out of scope for a read-only rehearsal instrument (decision 5, "and never writes a
  * state file, a marker or the queue").
- * @param {{ ticks: { tick: number, reads: unknown }[], cutAtTick: number, oldGate: GateFn, newGate: GateFn,
- *   stateDir: string, liveStateDir?: string, realpath?: typeof realpathSync }} args
  */
 export function simulateCutover({ ticks, cutAtTick, oldGate, newGate, stateDir, liveStateDir, realpath }: {
         ticks: { tick: number; reads: unknown; }[]; cutAtTick: number; oldGate: GateFn; newGate: GateFn;

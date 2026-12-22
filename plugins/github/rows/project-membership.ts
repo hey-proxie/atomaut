@@ -9,8 +9,8 @@ export const PROJECT_ITEMS_PAGE = 100;
 /**
  * #5405: is issue `issueNumber` on the tracker's Project AT ALL, whatever its Status? `fetchIssueBoardStatus` cannot answer that: its `null` is
  * "not on the board" AND "on it with no Status", and a retry that cannot tell them apart adds an item that is already there. Throws when unreadable.
- * @param {number} issueNumber @param {{ read: ReadGh, tracker?: Tracker }} deps
- * @returns {boolean}
+ * @param issueNumber @param {{ read: ReadGh, tracker?: Tracker }} deps
+ * @returns
  */
 export function isIssueOnBoard(issueNumber: number, { read, tracker }: { read: ReadGh; tracker: Tracker; }): boolean {
   return boardItemOf(issueNumber, read, tracker) !== undefined;
@@ -36,8 +36,8 @@ function searchPage(issueNumber: number, cursor: string | null, { read, tracker 
 
 /**
  * One page of the issue's `projectItems`. Throws, never guesses, on a failed call or an unexpected shape.
- * @param {number} issueNumber @param {string | null} cursor @param {ReadGh} read @param {string} repo the tracker the issue lives in
- * @returns {{ nodes: any[], hasNextPage: boolean, endCursor: string | null }}
+ * @param issueNumber @param {string | null} cursor @param {ReadGh} read @param {string} repo the tracker the issue lives in
+ * @returns
  */
 function projectItemsPage(issueNumber: number, cursor: string | null, read: ReadGh, repo: string): { nodes: any[]; hasNextPage: boolean; endCursor: string | null; } {
   const [owner, name] = repo.split("/");
@@ -87,7 +87,7 @@ function parsedMembership(issueNumber: number, raw: string): unknown {
   }
 }
 
-/** @param {Tracker} tracker @param {{ number?: unknown, owner?: { login?: unknown } } | undefined} project @returns {boolean} */
+/** @param tracker @param {{ number?: unknown, owner?: { login?: unknown } } | undefined} project @returns {boolean} */
 function isBoardOf(tracker: Tracker, project: { number?: unknown; owner?: { login?: unknown; }; } | undefined): boolean {
   if (project?.number !== tracker.board.number) return false;
   const login = project.owner?.login;

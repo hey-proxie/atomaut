@@ -50,7 +50,7 @@ export type DialogLines = { dialog: Dialog; paragraph: string[]; above: string[]
  * claimed to show none -- the caller keeps what it knew.
  *
  * PURE. @param {string | null} pane
- * @returns {Dialog | null} the question as the pane words it (its paragraph, joined) and the choices without their numbers or selectors
+ * @returns the question as the pane words it (its paragraph, joined) and the choices without their numbers or selectors
  */
 export const readDialog = (pane: string | null): Dialog | null => readDialogLines(pane)?.dialog ?? null;
 

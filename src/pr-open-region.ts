@@ -35,8 +35,7 @@ const OUTSIDE_REGION_SHAPE = /^`?([^\s`]+)`?\s+—\s+(\S.*)$/;
 /**
  * #2417: THE ESCAPE -- every `Outside-Region: <path> — <reason>` line in the body. `malformed` keeps the lines that
  * name the escape and miss its shape (a hyphen, no reason), so the refusal can say why one did not clear.
- * @param {string} body
- * @returns {{ declared: { path: string, reason: string }[], malformed: string[] }}
+ * @returns
  */
 export function outsideRegionDeclarations(body: string): { declared: { path: string; reason: string; }[]; malformed: string[]; } {
   const declared: { path: string; reason: string; }[] = [];
@@ -56,9 +55,7 @@ export function outsideRegionDeclarations(body: string): { declared: { path: str
  * escape, so a path in the Region is never counted as an escape the author did not need to write.
  * #2617: `treeKey` is the declared key of the repository THIS tree is (default the first), so `nvda-worker:src/x.ts` in a Region covers
  * `src/x.ts` of that repository's tree and of no other -- and a bare entry is the first repository's, as it always was.
- * @param {string} file
- * @param {{ region: readonly string[], declared: readonly { path: string }[], treeKey?: string }} against
- * @returns {"inside" | "exempt" | "declared" | "outside"}
+ * @returns
  */
 export function standingAgainstRegion(file: string, { region, declared, treeKey = "" }: { region: readonly string[]; declared: readonly { path: string; }[]; treeKey?: string; }): "inside" | "exempt" | "declared" | "outside" {
   if (region.some((entry) => regionCoversIn(entry, treeKey, file))) return "inside";
@@ -69,8 +66,7 @@ export function standingAgainstRegion(file: string, { region, declared, treeKey 
 
 /**
  * The refusal, whole, so an author never learns the escape or the exempt set from a SECOND refusal.
- * @param {{ rows: string, outside: string[], region: readonly string[], base: string, malformed: string[] }} at
- * @returns {string}
+ * @returns
  */
 export function regionRefusalText({ rows, outside, region, base, malformed }: { rows: string; outside: string[]; region: readonly string[]; base: string; malformed: string[]; }): string {
   const ignored = malformed.map((line) => `\n  IGNORED, not the declared shape (an em dash and a reason are required): ${line}`);
@@ -87,8 +83,7 @@ export function regionRefusalText({ rows, outside, region, base, malformed }: { 
 
 /**
  * The one line a passing check prints, so a green reading is not silence either.
- * @param {{ rows: string, changed: string[], standing: string[], base: string }} at
- * @returns {string}
+ * @returns
  */
 export function regionPassLine({ rows, changed, standing, base }: { rows: string; changed: string[]; standing: string[]; base: string; }): string {
   const count = (kind: string) => standing.filter((s) => s === kind).length;

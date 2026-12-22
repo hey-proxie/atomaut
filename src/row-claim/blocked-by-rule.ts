@@ -31,11 +31,12 @@ export const MEASUREMENT_MARKER = "Blocked-by measurement:";
  * THE VERDICT: given the claimant's own (unhealthy, per `ownPrHealthReason`) open PR and the raw
  * `--blocked-by=` flag value, may B2 be released for this claim? Every refusal names exactly what is
  * missing, per #741's own acceptance ("refuses ... naming what the comment must contain").
- * @param {{ number: number, state: "OPEN" | "MERGED" | "CLOSED", reasons: string[] } | null} ownPr
- * @param {string} blockedByFlagValue
- * @param {{ run: (args: string[]) => string, repo?: string }} deps `repo` is the tracker, threaded to both reads below
- * @returns {{ ok: true, blockedByIssueNumber: number, ownPrNumber: number, measurementComment: string }
- *   | { ok: false, reason: string }}
+ * @param ownPr the object with `number`, `state`, `reasons` or literal
+ * @param blockedByFlagValue the string
+ * @param deps `repo` is the tracker, threaded to both reads below
+ * @param deps.run the function
+ * @param deps.repo `repo` is the tracker, threaded to both reads below
+ * @returns
  */
 export function resolveBlockedByOverride(ownPr: { number: number; state: "OPEN" | "MERGED" | "CLOSED"; reasons: string[]; } | null, blockedByFlagValue: string, { run, repo = REPO }: { run: (args: string[]) => string; repo?: string; }): { ok: true; blockedByIssueNumber: number; ownPrNumber: number; measurementComment: string; } |
 { ok: false; reason: string; } {
@@ -81,9 +82,11 @@ export function resolveBlockedByOverride(ownPr: { number: number; state: "OPEN" 
 }
 
 /**
- * @param {number} issueNumber
- * @param {{ run: (args: string[]) => string, repo?: string }} deps `repo` is the tracker the issue lives in
- * @returns {string | null}
+ * @param issueNumber the number
+ * @param deps `repo` is the tracker the issue lives in
+ * @param deps.run the function
+ * @param deps.repo `repo` is the tracker the issue lives in
+ * @returns
  */
 export function lookupIssueOpenState(issueNumber: number, { run, repo = REPO }: { run: (args: string[]) => string; repo?: string; }): string | null {
   return lookup(() => rows().stateOfRow(repo, issueNumber, run));
@@ -92,9 +95,7 @@ export function lookupIssueOpenState(issueNumber: number, { run, repo = REPO }: 
 /**
  * #2617: `repo` is the TRACKER the claimant's rows live in (default the first) -- the own pull request B2 found is one that tracker's
  * `closedByPullRequestsReferences` named, so it is read where that lookup read it.
- * @param {number} prNumber
- * @param {{ run: (args: string[]) => string, repo?: string }} deps
- * @returns {string[] | null}
+ * @returns
  */
 export function lookupOwnPrComments(prNumber: number, { run, repo = REPO }: { run: (args: string[]) => string; repo?: string; }): string[] | null {
   return lookup(() => rows().readPullComments({ repo, number: prNumber, run }).map((comment) => comment.body));
@@ -105,8 +106,7 @@ export function lookupOwnPrComments(prNumber: number, { run, repo = REPO }: { ru
  * listed assertions sit outside the diff, and at least one bulleted line naming one of them (deduplicated
  * per check name is a property of HOW the comment was written, not something this shape-check can see;
  * that is exactly the part the tool does not judge). Returns the FIRST qualifying body, or `null`.
- * @param {readonly string[]} comments
- * @returns {string | null}
+ * @returns
  */
 export function findMeasurementComment(comments: readonly string[]): string | null {
   return comments.find(isMeasurementComment) ?? null;
@@ -122,8 +122,7 @@ function isMeasurementComment(body: string): boolean {
 
 /**
  * Pure: `"#731"` or `"731"` -> `731`; anything else -> `null`.
- * @param {string | undefined} value
- * @returns {number | null}
+ * @returns
  */
 export function parseBlockedByFlag(value: string | undefined): number | null {
   if (typeof value !== "string") return null;
@@ -137,8 +136,7 @@ export function parseBlockedByFlag(value: string | undefined): number | null {
  * The exception text `writeRowLabels` posts as an issue comment on the ROW being claimed, once
  * `resolveBlockedByOverride` has accepted it -- #741's own acceptance: "writes the exception into the
  * claim comment ... and names #N".
- * @param {{ blockedByIssueNumber: number, ownPrNumber: number }} accepted
- * @returns {string}
+ * @returns
  */
 export function blockedByExceptionNote({ blockedByIssueNumber, ownPrNumber }: { blockedByIssueNumber: number; ownPrNumber: number; }): string {
   return `--blocked-by=#${blockedByIssueNumber} accepted: #${ownPrNumber} (this session's own open PR) `

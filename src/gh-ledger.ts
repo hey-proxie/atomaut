@@ -48,12 +48,12 @@ export const SESSION_SHELL = "(a session's shell)";
 /** (agent-org#1618) `plugins/github/wrapper/gh` widens the command of an `api graphql` call with the name of the read (`api graphql repository.issue.closedByPullRequestsReferences`); a line from before it says `api graphql` and no more. */
 const GRAPHQL_QUERY = /^api graphql (\S+)$/;
 
-/** @returns {number} the points a RESPONSE or the pool's counter said this call spent; a share of a movement that covered several calls is not read */
+/** @returns the points a RESPONSE or the pool's counter said this call spent; a share of a movement that covered several calls is not read */
 const readCost = (e: LedgerEntry) => (e.settled === "shared" ? 0 : e.cost ?? 0);
 
 /**
  * The report a person reads. Names the window it covers, because a ledger is bounded and a reading with no window is not one.
- * @param {LedgerEntry[]} entries @param {{account?: string, resource?: string, limit?: number}} [where]
+ * @param entries @param {{account?: string, resource?: string, limit?: number}} [where]
  */
 export function renderReport(entries: LedgerEntry[], where: { account?: string; resource?: string; limit?: number; } = {}) {
   const rows = topCallers(settle(entries), where);
@@ -70,8 +70,11 @@ export function renderReport(entries: LedgerEntry[], where: { account?: string; 
  * The callers ranked by points, within one account (and one resource, if named).
  * `measured` counts the points a response REPORTED, and `points` adds the one-point floor for every call that did not, so a
  * caller whose number is mostly floor can be told from one whose number was read.
- * @param {LedgerEntry[]} entries
- * @param {{account?: string, resource?: string, limit?: number}} [where]
+ * @param entries the list of LedgerEntry
+ * @param [where]
+ * @param where.account the string
+ * @param where.resource the string
+ * @param where.limit the number
  */
 export function topCallers(entries: LedgerEntry[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}) {
   const byKey: Map<string, { caller: string; command: string; calls: number; points: number; measured: number; failed: number; }> = new Map();
@@ -89,7 +92,6 @@ export function topCallers(entries: LedgerEntry[], { account, resource, limit = 
  * The script a call came from, read off the calling process's command line (`node /x/src/work-gate.ts --json` ->
  * `work-gate.ts`), past any `--import` preload; a session's shell is `SESSION_SHELL`, and any other caller that is no script
  * (`herdr`) is named by its first word.
- * @param {string} caller
  */
 export function callerScript(caller: string) {
   if (HARNESS_SHELL.test(caller)) return SESSION_SHELL;
@@ -105,7 +107,6 @@ function withCall<Row extends { calls: number; points: number; measured: number;
 /**
  * A call's points: the cost the response carried, else ONE for a call known (`graphql`) or inferred (`graphql?`) to spend
  * the GRAPHQL pool, else none. An empty cost is "at least one point", never zero, so the floor under-reads and never over-reads.
- * @param {LedgerEntry} entry
  */
 function points(entry: LedgerEntry) {
   if (entry.cost !== null) return entry.cost;
@@ -124,7 +125,7 @@ function points(entry: LedgerEntry) {
  * giving it the whole counter would charge a handful of calls with an hour. A line whose response carried its own `cost` keeps it and is taken out of the movement.
  * What a movement holds beyond that and has no call to go to is `unplaced`, on the reading that closed it: spend by a holder of the token that is not in the
  * ledger, which is the one thing a counter shows and a ledger line cannot.
- * @param {LedgerEntry[]} entries @returns {LedgerEntry[]} the same lines in the same order; the argument is not changed
+ * @param entries @returns {LedgerEntry[]} the same lines in the same order; the argument is not changed
  */
 export function settle(entries: LedgerEntry[]): LedgerEntry[] {
   const out = entries.map((e) => ({ ...e }));
@@ -181,7 +182,7 @@ function placeMovement({ out, index, gap, moved }: PlacePr): void {
 /** What a graphql call is called when its line names no read: written by a `plugins/github/wrapper/gh` from before the name was kept, or a call whose body was not in its arguments. Never given a guess. */
 export const UNNAMED_QUERY = "(query not named)";
 
-/** @param {ReturnType<typeof topQueries>} rows @param {{account?: string, since?: number, until?: number}} [where] */
+/** @param rows @param {{account?: string, since?: number, until?: number}} [where] */
 export function renderByQuery(rows: ReturnType<typeof topQueries>, where: { account?: string; since?: number; until?: number; } = {}): string {
   const window = `${where.since === undefined || where.since === -Infinity ? "the start of the ledger" : new Date(where.since).toISOString()} .. ${where.until === undefined || where.until === Infinity ? "its end" : new Date(where.until).toISOString()}`;
   if (rows.length === 0) return `gh ledger by query: no graphql calls in ${window}${where.account ? `, account ${where.account}` : ""}\n`;
@@ -196,7 +197,7 @@ export function renderByQuery(rows: ReturnType<typeof topQueries>, where: { acco
  * (agent-org#1618) WHICH READ SPENT IT: the graphql calls grouped by the read they made (`LedgerEntry.query`), whoever the caller, ranked by points. `calls` and `points` are the
  * same figures `topCallers` gives (`settle`d, with the one-point floor for a call nobody read); a call whose line names no read is `UNNAMED_QUERY`, so a table that
  * does not add up to the pool says so in a row and not in a footnote. Only `api graphql` calls carry a name; `resource` defaults to graphql for that reason.
- * @param {LedgerEntry[]} entries @param {{account?: string, resource?: string, limit?: number, since?: number, until?: number}} [where] `since`/`until` bound the window in epoch ms
+ * @param entries @param {{account?: string, resource?: string, limit?: number, since?: number, until?: number}} [where] `since`/`until` bound the window in epoch ms
  */
 export function topQueries(entries: LedgerEntry[], { account, resource = "graphql", limit = DEFAULT_TOP, since = -Infinity, until = Infinity }: { account?: string; resource?: string; limit?: number; since?: number; until?: number; } = {}) {
   const byQuery: Map<string, { query: string; calls: number; points: number; measured: number; failed: number; }> = new Map();
@@ -217,7 +218,6 @@ export function topQueries(entries: LedgerEntry[], { account, resource = "graphq
  * (a11ign/a11ign#4148 residual: without it a per-caller reading existed only for the 80 minutes the raw ledger holds) and, 8th, what the pool's counter moved (agent-org#1420, `HourRow.moved`). A six-field line is one written before the caller was
  * kept: it is read as it always was and its calls have no caller to name. A reading for an hour is the two files added, and they never overlap, because a line is dropped from
  * the ledger in the same step that puts it in the rollup.
- * @param {string} ledgerPath
  */
 export const rollupPathOf = (ledgerPath: string) => `${ledgerPath}.hourly`;
 
@@ -228,7 +228,7 @@ export const rollupPathOf = (ledgerPath: string) => `${ledgerPath}.hourly`;
  */
 type HourRow = {hour: string, account: string, resource: string, calls: number, read: number, floor: number, caller?: string, moved?: number};
 
-/** @param {string} text @returns {HourRow[]} a line that is not six to eight fields with numbers is skipped, as a half ledger line is */
+/** @param text @returns {HourRow[]} a line that is not six to eight fields with numbers is skipped, as a half ledger line is */
 export function parseRollup(text: string): HourRow[] {
   const rows: HourRow[] = [];
   for (const line of text.split("\n")) {
@@ -242,7 +242,7 @@ export function parseRollup(text: string): HourRow[] {
   return rows;
 }
 
-/** @param {LedgerEntry} e @returns {HourRow} one call as the row it adds to its hour */
+/** @param e @returns {HourRow} one call as the row it adds to its hour */
 const hourRowOf = (e: LedgerEntry): HourRow => ({ hour: e.time.slice(0, HOUR_CHARS), account: e.account, resource: e.resource.replace(/\?$/, ""), calls: 1, read: readCost(e), floor: points(e), caller: callerScript(e.caller), ...(e.moved ? { moved: e.moved } : {}) });
 
 /** The rollup's rows and the ledger's lines, as the one kind of row they are, for one account's one resource if named. */
@@ -257,10 +257,13 @@ type HourCallers = { hour: string; callers: { caller: string; calls: number; rea
 /**
  * WHO SPENT EACH HOUR: per UTC hour, the `limit` callers with the most floor points, from the same two files `perHour` adds. A caller is the script (`callerScript`),
  * so the ledger's lines and the rollup's rows land in one bucket; a row with no caller is `NO_CALLER` and is never folded into a script it may not belong to.
- * @param {LedgerEntry[]} entries the ledger's lines
+ * @param entries the ledger's lines
  * @param rollup the rollup's rows
- * @param {{account?: string, resource?: string, limit?: number}} [where]
- * @returns {HourCallers[]} oldest hour first
+ * @param [where]
+ * @param where.account the string
+ * @param where.resource the string
+ * @param where.limit WHO SPENT EACH HOUR: per UTC hour, the `limit` callers with the most floor points, from the same two files `perHour` adds.
+ * @returns oldest hour first
  */
 export function perHourCallers(entries: LedgerEntry[], rollup: HourRow[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}): HourCallers[] {
   const byKey: Map<string, { hour: string; caller: string; calls: number; read: number; floor: number }> = new Map();
@@ -279,8 +282,8 @@ export function perHourCallers(entries: LedgerEntry[], rollup: HourRow[], { acco
 }
 
 /**
- * @param {ReturnType<typeof perHour>} hours @param {HourCallers[]} [callers] when given (`--top`), each hour's line is followed by its top callers
- * @returns {string} one line per hour; a ledger and a rollup with nothing for the account say so, never print an empty reading
+ * @param hours @param {HourCallers[]} [callers] when given (`--top`), each hour's line is followed by its top callers
+ * @returns one line per hour; a ledger and a rollup with nothing for the account say so, never print an empty reading
  */
 export function renderPerHour(hours: ReturnType<typeof perHour>, callers?: HourCallers[]): string {
   if (hours.length === 0) return "gh ledger: no calls recorded for that account and resource\n";
@@ -296,11 +299,13 @@ export function renderPerHour(hours: ReturnType<typeof perHour>, callers?: HourC
 /**
  * One reading per UTC hour for one account's one resource: the calls, the points the responses REPORTED (`read`) and the floor, which adds one point for every
  * graphql call that did not report (`points`). The ledger's lines and the rollup's rows are the same quantity in two forms, so they are added, never chosen between.
- * @param {LedgerEntry[]} entries the ledger's lines
+ * @param entries the ledger's lines
  * @param rollup the rollup's rows
- * @param {{account?: string, resource?: string}} [where]
+ * @param [where]
  * (agent-org#1420) `moved` is what the pool's own counter moved over the hour, present only for an hour a counter reading closed a movement in: a floor is not called a measurement.
- * @returns {{hour: string, calls: number, read: number, floor: number, moved?: number}[]} oldest hour first
+ * @param where.account the string
+ * @param where.resource the string
+ * @returns oldest hour first
  */
 export function perHour(entries: LedgerEntry[], rollup: HourRow[], { account, resource }: { account?: string; resource?: string; } = {}): { hour: string; calls: number; read: number; floor: number; moved?: number; }[] {
   const byHour: Map<string, { hour: string; calls: number; read: number; floor: number; moved?: number; }> = new Map();
@@ -317,7 +322,7 @@ export function perHour(entries: LedgerEntry[], rollup: HourRow[], { account, re
 
 const APP_LOGIN = /^(.+)\[bot\]$/;
 
-/** @param {string} login @returns {boolean} an App installation's login (`<slug>[bot]`), which no ledger line is written under */
+/** @param login @returns {boolean} an App installation's login (`<slug>[bot]`), which no ledger line is written under */
 export const isAppLogin = (login: string): boolean => APP_LOGIN.test(login);
 
 /** `used` is the pool's own used points (`limit - remaining`, agent-org#1420), when the caller has them; the sentence states them beside the ledger's total. */
@@ -329,10 +334,10 @@ const ACCOUNTED_FLOOR = 0.9;
 /**
  * The sentence `api-pool-low` appends: who spent the account's last hour, from the ledger beside the config the call ran under. A ledger that is absent or unreadable is
  * `null`, not a guess: the caller leaves the detail as it was. ONE ledger and an ordinary account; `spenderPhraseFor` is the form that reads an App.
- * @param {string} ledgerPath the account's ledger file
+ * @param ledgerPath the account's ledger file
  * @param account the account whose last hour is read
  * @param [now] the clock the hour is read at
- * @param {(path: string) => string} [read]
+ * @param [read]
  */
 export function spenderPhrase(ledgerPath: string, account: string, now: number = Date.now(), read: (path: string) => string = (path) => readFileSync(path, "utf8")) {
   return spenderPhraseFor({ ledgers: [ledgerPath], login: account, now, read });
@@ -343,7 +348,6 @@ export function spenderPhrase(ledgerPath: string, account: string, now: number =
  * reviewer's config directories each hold their own, and a role's calls land in the directory of whichever session made them). "No graphql point is recorded" is
  * said ONLY when every ledger named was read; one that could not be makes the reading UNREADABLE, since an unread directory may hold the spend. `null` is "no ledger
  * could be read at all", which the caller words.
- * @param {SpenderQuestion} question
  */
 export function spenderPhraseFor({ ledgers, login, appRoles = [], now = Date.now(), read = (path) => readFileSync(path, "utf8"), used }: SpenderQuestion): string | null {
   const account = ledgerAccountOf(login, appRoles);
@@ -367,11 +371,11 @@ export function spenderPhraseFor({ ledgers, login, appRoles = [], now = Date.now
 /**
  * (#4148) WHO SPENT THE LAST HOUR: the caller with the most points in the window ending at `now`, as the line `api-pool-low` quotes. Names the SCRIPT, never the
  * pid; a window with no points says so rather than naming a caller of nothing.
- * @param {LedgerEntry[]} entries @param {{account?: string, resource?: string, now?: number, windowMs?: number}} [where]
+ * @param entries @param {{account?: string, resource?: string, now?: number, windowMs?: number}} [where]
  * (agent-org#1395) `counted` is how `total` was arrived at when the pool's counter was read for any line in the window (`settle`): the points the counter said a call
  * spent (`read`), the points shared between calls it could not be read for (`shared`), the floor of the calls after the last reading (`floor`), and the movement no
  * call accounts for (`unplaced`). It is absent for a window with no counter reading, which is a floor and says so.
- * @returns {{caller: string, command: string, points: number, share: number, total: number, counted?: {read: number, shared: number, floor: number, unplaced: number}} | null}
+ * @returns
  */
 export function topSpender(entries: LedgerEntry[], { account, resource = "graphql", now = Date.now(), windowMs = HOUR_MS }: { account?: string; resource?: string; now?: number; windowMs?: number; } = {}): { caller: string; command: string; points: number; share: number; total: number; counted?: { read: number; shared: number; floor: number; unplaced: number; }; } | null {
   const inWindow = settle(entries).filter((entry) => {
@@ -402,8 +406,8 @@ export function topSpender(entries: LedgerEntry[], { account, resource = "graphq
  * (the role's token, not a name GitHub gave it), so the login a pool's headers report (`a11ign-scheduler[bot]`) never equals a ledger account and every
  * App pool read as spent by nobody. `appRoles` is the roles `host.json` declares as `github-apps`. THE DECLARATION HOLDS NO SLUG (only `appId`, `keyPath`
  * and `installationId`), so the slug is matched to the role it names: the slug IS the role, or ends `-<role>` (`a11ign-scheduler` for `scheduler`).
- * @param {string} login @param {readonly string[]} appRoles
- * @returns {string | null} the ledger account; `null` for an App no declared role owns, which is an unknown and never "nobody spent it"
+ * @param login @param {readonly string[]} appRoles
+ * @returns the ledger account; `null` for an App no declared role owns, which is an unknown and never "nobody spent it"
  */
 export function ledgerAccountOf(login: string, appRoles: readonly string[]): string | null {
   const slug = APP_LOGIN.exec(login)?.[1];
@@ -412,7 +416,7 @@ export function ledgerAccountOf(login: string, appRoles: readonly string[]): str
   return owner === undefined ? null : `app:${owner}`;
 }
 
-/** @param {readonly string[]} paths @param {(path: string) => string} read @returns {{entries: LedgerEntry[], unread: string[]}} each distinct path once, so a ledger named twice is not counted twice */
+/** @param paths @param {(path: string) => string} read @returns {{entries: LedgerEntry[], unread: string[]}} each distinct path once, so a ledger named twice is not counted twice */
 function readLedgers(paths: readonly string[], read: (path: string) => string): { entries: LedgerEntry[]; unread: string[]; } {
   const entries: LedgerEntry[] = [];
   const unread: string[] = [];
@@ -426,14 +430,14 @@ function readLedgers(paths: readonly string[], read: (path: string) => string): 
   return { entries, unread };
 }
 
-/** @param {string} text @returns {LedgerEntry[]} */
+/** @param text @returns {LedgerEntry[]} */
 export function parseLedger(text: string): LedgerEntry[] {
   return text.split("\n").map(parseLine).filter((e) => e !== null);
 }
 
 /**
  * One ledger line, or null for a line that is not one (a half line left by a trim or a crash is skipped, never guessed at).
- * @param {string} line @returns {LedgerEntry | null}
+ * @param line @returns {LedgerEntry | null}
  */
 export function parseLine(line: string): LedgerEntry | null {
   const fields = line.split("\t");
@@ -488,7 +492,7 @@ function countedTail({ fields, shaped }: { fields: string[]; shaped: boolean; })
  * (agent-org#1420) THE LEDGER'S TOTAL BESIDE THE POOL'S OWN COUNT: `used` is what the pool says it spent, `total` what the ledger accounts for, and the share is stated rather
  * than left to a reader to compute. Under 90% the sentence says the rest was spent by calls this ledger does not hold. The last hour of the ledger is not the pool's
  * window, so a share over 100% is possible and is printed as it is. Nothing is said for a pool with no used points: `used` of 0 is no divisor.
- * @param {number} total @param {number | undefined} used @returns {string} empty, or `; the pool's own used points are N and the ledger accounts for P% of them ...`
+ * @param total @param {number | undefined} used @returns {string} empty, or `; the pool's own used points are N and the ledger accounts for P% of them ...`
  */
 function usedClause(total: number, used: number | undefined): string {
   if (used === undefined || !(used > 0)) return "";
@@ -536,16 +540,18 @@ export type QueuedCall = {
 
 const NONE = "-";
 
-/** @param {string} text @returns {string[]} NUL-separated arguments; the last NUL ends the final argument and starts none */
+/** @param text @returns {string[]} NUL-separated arguments; the last NUL ends the final argument and starts none */
 const argvOf = (text: string): string[] => (text === "" ? [] : text.replace(/\0$/, "").split("\0"));
 
-/** @returns {QueuedCall[]} the entries whose reset has passed at `nowMs`: the gate asks nothing of GitHub to find them */
+/** @returns the entries whose reset has passed at `nowMs`: the gate asks nothing of GitHub to find them */
 export const dueCalls = (calls: QueuedCall[], nowMs: number): QueuedCall[] => calls.filter((c) => c.resetAtS * 1000 <= nowMs);
 
 /**
  * Attach follow-up calls to a queued one: they run after it succeeds, in order, and never when it did not (`pr:open`'s arm and label
  * of a PR that does not exist yet). A follow-up that fails is reported and does not stop the ones after it.
- * @param {{ dir: string, id: string }} entry @param {string[][]} steps
+ * @param entry @param {string[][]} steps
+ * @param entry.dir the string
+ * @param entry.id the string
  */
 export function attachFollowUps({ dir, id }: { dir: string; id: string; }, steps: string[][]) {
   steps.forEach((step, n) => writeFileSync(join(dir, `${id}.then.${n + 1}`), step.map((a) => `${a}\0`).join("")));
@@ -589,7 +595,7 @@ export const spawnQueued: RunQueued = (call, argv) => {
 /** A call's points against its pool: the cost the response carried, else ONE (a REST call is one; a GraphQL call with no `rateLimit` is its floor). A conditional request that answered 304 costs none and is counted as one, so a REST reading is an upper bound. */
 const spend = (e: LedgerEntry) => (poolOf(e) === null ? 0 : e.cost ?? 1);
 
-/** @returns {"graphql" | "core" | null} the pool a ledger line spent: `graphql?` is a graphql call inferred from its command family; a cache hit, an incident and a queue event spend none */
+/** @returns the pool a ledger line spent: `graphql?` is a graphql call inferred from its command family; a cache hit, an incident and a queue event spend none */
 function poolOf(entry: LedgerEntry): "graphql" | "core" | null {
   const resource = entry.resource.replace(/\?$/, "");
   return resource === "graphql" || resource === "core" ? resource : null;
@@ -617,7 +623,11 @@ const accountDirs = (home: string = homedir()) => [join(home, "workers", "gh"), 
 /**
  * ONCE PER TICK: make every queued call whose reset has passed, write the 70% incident for any pool past it. Returns the lines for the tick log, none when nothing
  * was queued and nothing alarmed. A queue that cannot be read is said, never skipped silently, and the ledger and the other account are still read.
- * @param {{ home?: string, nowMs?: number, run?: RunQueued, poolLeftOf?: PoolLeftOf }} [deps]
+ * @param [deps]
+ * @param deps.home the string
+ * @param deps.nowMs the number
+ * @param deps.run the RunQueued
+ * @param deps.poolLeftOf the PoolLeftOf
  */
 export function ghQueueTick({ home = process.env.A11Y_GH_QUEUE_HOME ?? homedir(), nowMs = Date.now(), run = spawnQueued, poolLeftOf = poolLeftOfQueued(run) }: { home?: string; nowMs?: number; run?: RunQueued; poolLeftOf?: PoolLeftOf; } = {}): string[] {
   if (process.env.A11Y_GH_QUEUE === "off") return [];
@@ -643,7 +653,7 @@ function tickOneDir({ dir, isAccount, nowMs, run, poolLeftOf, said }: TickDirPr)
  * Appends one incident line per pool past the line, and one per session past `SESSION_POINTS` in a ten-minute window, at most once an hour per pool
  * and per session: the ledger already holds the last one, so the check reads the ledger and no state file is kept. A ledger that is not there is
  * nothing to alarm on.
- * @param {string} ledgerPath @param {number} nowMs @returns {string[]} the lines written
+ * @param ledgerPath @param {number} nowMs @returns {string[]} the lines written
  */
 export function recordPoolAlarms(ledgerPath: string, nowMs: number): string[] {
   if (!existsSync(ledgerPath)) return [];
@@ -662,7 +672,7 @@ export function recordPoolAlarms(ledgerPath: string, nowMs: number): string[] {
  * THE POOLS THAT PASSED `fraction` OF THEIR LIMIT in the hour ending at `now`, one per account and resource, each with its top callers.
  * The window is the last 60 minutes, not the pool's own (GitHub starts a user's hour at that user's first call and the ledger cannot
  * see it), so a reading can include points from before the reset: the alarm errs early, which is the side an alarm should err on.
- * @param {LedgerEntry[]} entries @param {{ nowMs?: number, limit?: number, fraction?: number }} [where]
+ * @param entries @param {{ nowMs?: number, limit?: number, fraction?: number }} [where]
  */
 export function poolAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit = POOL_POINTS, fraction = ALARM_FRACTION }: { nowMs?: number; limit?: number; fraction?: number; } = {}): PoolAlarm[] {
   const pools = new Map<string, { account: string; resource: "graphql" | "core"; used: number; byCaller: Map<string, { caller: string; command: string; points: number }> }>();
@@ -697,7 +707,7 @@ export function alarmLine(alarm: PoolAlarm, nowMs: number): string {
  * that window. A line is counted at its settled cost (`settle`): a priced call is its movement off the pool's counter, and a line with no counter is its
  * floor of one. A line with no session (`-`, from before the session was kept) is no session and is counted nowhere here.
  * The window is the ten minutes ending at a line's own time, `(end - window, end]`. Exactly `limit` is not over it.
- * @param {LedgerEntry[]} entries @param {{ nowMs?: number, limit?: number, windowMs?: number }} [where]
+ * @param entries @param {{ nowMs?: number, limit?: number, windowMs?: number }} [where]
  */
 export function sessionAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit = SESSION_POINTS, windowMs = SESSION_WINDOW_MS }: { nowMs?: number; limit?: number; windowMs?: number; } = {}): SessionAlarm[] {
   const sessions = sessionsOf({ entries: settle(entries), nowMs });
@@ -810,13 +820,13 @@ function probeFor(stderr: string): string[] | null {
 /**
  * THE GATE'S RETRY: every call whose reset has passed, oldest first, at most `limit` per tick. Nothing here asks GitHub whether the limit
  * is over; the call itself is the question, and a refusal costs nothing.
- * @param {string} dir a queue directory @param {{ nowMs: number, run: RunQueued, limit?: number }} deps
+ * @param dir a queue directory @param {{ nowMs: number, run: RunQueued, limit?: number }} deps
  */
 export function retryDue(dir: string, { nowMs, run, poolLeftOf = NO_READING, limit = MAX_RETRIES_PER_TICK }: { nowMs: number; run: RunQueued; poolLeftOf?: PoolLeftOf; limit?: number; }): RetryOutcome[] {
   return dueCalls(readQueue(dir), nowMs).slice(0, limit).map((call) => attemptCall(call, { nowMs, run, poolLeftOf }));
 }
 
-/** @returns {QueuedCall[]} every whole entry of a queue directory, oldest first; an absent directory is an empty queue */
+/** @returns every whole entry of a queue directory, oldest first; an absent directory is an empty queue */
 export function readQueue(dir: string): QueuedCall[] {
   if (!existsSync(dir)) return [];
   const calls: QueuedCall[] = [];
@@ -827,7 +837,7 @@ export function readQueue(dir: string): QueuedCall[] {
   return calls.sort((a, b) => a.queuedAtS - b.queuedAtS || a.id.localeCompare(b.id));
 }
 
-/** @returns {QueuedCall | null} null for an entry that is not whole (no argv, or a number that is not one): skipped, never guessed at */
+/** @returns null for an entry that is not whole (no argv, or a number that is not one): skipped, never guessed at */
 function readEntry(dir: string, id: string): QueuedCall | null {
   const argvPath = join(dir, `${id}.argv`);
   if (!existsSync(argvPath)) return null;
@@ -841,7 +851,7 @@ function readEntry(dir: string, id: string): QueuedCall | null {
     workspace: meta.workspace ?? NONE, session: meta.session ?? NONE };
 }
 
-/** @param {string} text @returns {Record<string, string>} the `key<TAB>value` lines of a `.meta` file */
+/** @param text @returns {Record<string, string>} the `key<TAB>value` lines of a `.meta` file */
 function metaOf(text: string): Record<string, string> {
   const fields: Record<string, string> = {};
   for (const line of text.split("\n")) {
@@ -920,7 +930,7 @@ function failEntry(call: QueuedCall, reason: string) {
 /**
  * @param stderr the stderr the refused `gh` call wrote
  * @param poolLeft the refused pool's `x-ratelimit-remaining`, read the same way `plugins/github/wrapper/gh` reads it (`pool_probe`), or null when no head said
- * @returns {"primary" | "secondary" | null} what kind of rate limit `gh`'s stderr reports, or null: any other failure is NOT retried.
+ * @returns what kind of rate limit `gh`'s stderr reports, or null: any other failure is NOT retried.
  * (#1518) an hourly phrase with calls left in its pool is a per-minute refusal, so it is secondary; a pool at zero is primary.
  */
 export function refusalKind(stderr: string, poolLeft: number | null = null): RefusalKind | null {
@@ -957,8 +967,8 @@ const missesOf = (g: ReadGroup) => Object.values(g.misses).reduce((n, c) => n + 
  * THE READS, GROUPED: by caller script, subcommand, repository and arguments' digest (the key's digest is left out on purpose, so "the same
  * question with M different keys" is one group). Per group: its calls, its hits and its misses by `why`. The busiest first, at most `limit`;
  * the totals are over all of them. Hits join to their group's calls (see the section note), and `resource` and `account` narrow the reads.
- * @param {LedgerEntry[]} entries @param {{account?: string, resource?: string, limit?: number}} [where]
- * @returns {ReadReport}
+ * @param entries @param {{account?: string, resource?: string, limit?: number}} [where]
+ * @returns
  */
 export function readGroups(entries: LedgerEntry[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}): ReadReport {
   const own = entries.filter((e) => account === undefined || e.account === account);
@@ -985,7 +995,7 @@ export function readGroups(entries: LedgerEntry[], { account, resource, limit = 
     misses: sum(missesOf), unknown: sum((g) => g.unknown), uncached };
 }
 
-/** @returns {ReadLine | null} null for a line that is not a read: an incident, or a call the cache did not look at (`-`), which is counted apart */
+/** @returns null for a line that is not a read: an incident, or a call the cache did not look at (`-`), which is counted apart */
 function readLineOf(entry: LedgerEntry): ReadLine | null {
   if (entry.resource === "incident" || entry.cache === "-") return null;
   const caller = callerScript(entry.caller);
@@ -997,7 +1007,7 @@ function readLineOf(entry: LedgerEntry): ReadLine | null {
     outcome: verdict?.outcome ?? "unknown", why: verdict?.why ?? NO_VERDICT };
 }
 
-/** @returns {Verdict | null} null for a field that is not the wrapper's grammar: a line that cannot say is never given an answer */
+/** @returns null for a field that is not the wrapper's grammar: a line that cannot say is never given an answer */
 export function verdictOf(cache: string): Verdict | null {
   const match = VERDICT.exec(cache);
   return match === null ? null : { outcome: match[1] === "hit" ? "hit" : "miss", why: match[2], argv: match[3], repository: match[5] };
@@ -1006,7 +1016,7 @@ export function verdictOf(cache: string): Verdict | null {
 /**
  * The report `--by-read` prints: a header naming the window, the totals and the calls the cache did not read, then one line per group with
  * its misses by why. A reading with no reads says so; it never prints an empty table.
- * @param {ReadReport} report @param {{account?: string, resource?: string}} [where]
+ * @param report @param {{account?: string, resource?: string}} [where]
  */
 export function renderByRead(report: ReadReport, where: { account?: string; resource?: string; } = {}): string {
   const scope = `${where.account ? `, account ${where.account}` : ""}${where.resource ? `, resource ${where.resource}` : ""}`;
@@ -1023,7 +1033,6 @@ export function renderByRead(report: ReadReport, where: { account?: string; reso
   return `${head}${rows.join("\n")}\n`;
 }
 
-/** @param {string[]} argv */
 function cliOptions(argv: string[]) {
   const out: { file?: string; account?: string; resource?: string; limit?: number; perHour?: boolean; byRead?: boolean; byQuery?: boolean; since?: number; until?: number; } = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -1040,7 +1049,7 @@ function cliOptions(argv: string[]) {
   return out;
 }
 
-/** @param {string} path @returns {string} "" for a file that is not there: a ledger with no rollup yet is a ledger */
+/** @param path @returns {string} "" for a file that is not there: a ledger with no rollup yet is a ledger */
 const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
 if (import.meta.url === `file://${process.argv[1]}`) {

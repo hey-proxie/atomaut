@@ -28,20 +28,20 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-record-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextCase = 0;
 
-/** @param {string} text @returns {string} */
+/** @param text @returns {string} */
 const sha256Of = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 /** The check case 1 makes. @param {string} body @returns {boolean} true when the comment carries the line only the listener may write */
 const speaksAsChairman = (body: string): boolean => body.includes(PROVENANCE) || /Chairman answered via Telegram/i.test(body);
 
-/** @returns {import("./record.ts").Ledger} an empty ledger in its own file, with the clock at NOW */
+/** @returns an empty ledger in its own file, with the clock at NOW */
 function freshLedger(): import("./record.ts").Ledger {
   return createLedger({ path: join(scratch, `ledger-${nextCase += 1}.jsonl`), now: () => NOW });
 }
 
 /**
  * What `inbound.ts` writes for a message (the receipt, with a hash and no words) and `converse.ts` after it (the ref).
- * @param {import("./record.ts").Ledger} ledger @param {{ref?: string, updateId?: number, words?: string, sha256?: string | null}} [message]
+ * @param ledger @param {{ref?: string, updateId?: number, words?: string, sha256?: string | null}} [message]
  */
 function takeIn(ledger: import("./record.ts").Ledger, { ref = REF, updateId = 11, words = WORDS, sha256 = sha256Of(words) }: { ref?: string; updateId?: number; words?: string; sha256?: string | null; } = {}) {
   ledger.append({ direction: "in", updateId, verdict: "forward", reason: null, kind: "message", userId: 7, chatId: 7, chatType: "private", length: words.length, sha256 });
@@ -50,12 +50,14 @@ function takeIn(ledger: import("./record.ts").Ledger, { ref = REF, updateId = 11
 
 /**
  * A GitHub that is an object: the labels and comments a row holds, every call made, and a step that fails once when named.
- * @param {{labels?: string[], failOnce?: string[], readFails?: boolean}} [options]
+ * @param [options]
+ * @param options.labels the list of string
+ * @param options.failOnce the list of string
+ * @param options.readFails the boolean
  */
 function fakeGithub({ labels = ["needs:chairman"], failOnce = [], readFails = false }: { labels?: string[]; failOnce?: string[]; readFails?: boolean; } = {}) {
   const row = { labels: [...labels], comments: /** @type {{body: string, createdAt: string, authorAssociation: string}[]} */ ([]) };
   const [calls, failing] = [/** @type {string[]} */ ([]), new Set(failOnce)];
-  /** @param {string} step */
   const attempt = (step: string) => {
     calls.push(step);
     if (failing.delete(step)) throw new Error(`${step} failed`);
@@ -189,7 +191,7 @@ describe("chairman:record", () => {
 describe("chairman:record as a command", () => {
   /**
    * The command with everything injected. `inbound` seeds the ledger the command reads, in the file it reads it from.
-   * @param {string[]} argv @param {{messaging?: boolean, env?: Record<string, string | undefined>, stdin?: string, inbound?: boolean, github?: ReturnType<typeof fakeGithub>}} [options]
+   * @param argv @param {{messaging?: boolean, env?: Record<string, string | undefined>, stdin?: string, inbound?: boolean, github?: ReturnType<typeof fakeGithub>}} [options]
    */
   async function run(argv: string[], { messaging = true, env = GH_ACCOUNT, stdin = WORDS, inbound = true, github = fakeGithub() }: { messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; inbound?: boolean; github?: ReturnType<typeof fakeGithub>; } = {}) {
     const base = join(scratch, `command-${nextCase += 1}`);

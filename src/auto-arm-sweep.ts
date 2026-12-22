@@ -391,9 +391,11 @@ function sweepCandidate(number: string, { repo, outside, failed }: { repo: strin
  * #1595: the decision for one PR, with a warning printed for each hold lookalike FIRST. The warnings never change
  * the answer: this returns `sweepDecision`'s own result, so a lookalike on a green, unheld PR still arms.
  *
- * @param {{ number: string | number, labels: string[], checkRunCount: number }} pr
- * @param {{ log?: (line: string) => void }} [io]
- * @returns {{ arm: boolean, reason: string }}
+ * @param [io]
+ * @param io.number the string or number
+ * @param io.labels the list of string
+ * @param io.checkRunCount the number
+ * @returns
  */
 export function decideAndWarn({ number, labels, checkRunCount }: { number: string | number; labels: string[]; checkRunCount: number; }, { log = console.log }: { log?: (line: string) => void; } = {}): { arm: boolean; reason: string; } {
   for (const label of holdLookalikes(labels)) {
@@ -415,8 +417,7 @@ export function decideAndWarn({ number, labels, checkRunCount }: { number: strin
  * is on the list because it was the hold label until 2026-09-09 and is ownership now. Warning only: the ONE hold
  * spelling is `HOLD_PREFIX`, and a second spelling that also refused would be the fact stated twice again.
  *
- * @param {string[]} labels
- * @returns {string[]} the lookalikes, in the PR's own label order
+ * @returns the lookalikes, in the PR's own label order
  */
 export function holdLookalikes(labels: string[]): string[] {
   return labels.filter((label) => !label.startsWith(HOLD_PREFIX)
@@ -437,9 +438,7 @@ export function holdLookalikes(labels: string[]): string[] {
  * the defect. #2079 was armed on an off-parity approval and the parity owner's refusal landed 61s later.
  * `parityOwner` and `reviewedBy` only make the refusal say WHO -- the author needs both to re-prompt.
  *
- * @param {{ labels: string[], checkRunCount: number, holdReason?: string | null, parity?: string,
- *           parityOwner?: string, reviewedBy?: string[] }} pr
- * @returns {{ arm: boolean, reason: string }}
+ * @returns
  */
 export function sweepDecision({ labels, checkRunCount, holdReason = null, parity, parityOwner, reviewedBy = [] }: {
         labels: string[]; checkRunCount: number; holdReason?: string | null; parity?: string;
@@ -468,7 +467,6 @@ export function sweepDecision({ labels, checkRunCount, holdReason = null, parity
  * WHY AN OFF-PARITY REVIEW DOES NOT ARM, saying by whom and who should have (#2195). A bare "refused" costs the
  * author the re-prompt this refusal exists to make possible. Names are optional so a caller that knows only
  * the verdict still gets a reason that says what rule was broken.
- * @param {{ parityOwner?: string, reviewedBy: string[] }} who
  */
 function parityViolationReason({ parityOwner, reviewedBy }: { parityOwner?: string; reviewedBy: string[]; }) {
   const by = reviewedBy.length > 0 ? reviewedBy.map((s) => `\`${s}\``).join(", ") : "a session other than its parity owner";
@@ -483,9 +481,7 @@ function parityViolationReason({ parityOwner, reviewedBy }: { parityOwner?: stri
  * because `arm-pr` refuses it and the sweep would arm on the same event what `arm-pr` just refused. Then #3544: a row the PR
  * closes with an open `blocked-by` edge. Last, agent-org#992: a lab PR whose cross-repo leg fails on a file the newest trunk run passed,
  * with no `Cross-repo-red: <row>` line. `prBody` is the PR's body as read; a body that was not read is `cannot-ask`.
- * @param {{ number: string, repo: string, author: string, prBody: string | null, run: (ghArgs: string[]) => string }} pr
- * @returns {{ kind: "clear" } | { kind: "refused" | "ejected" | "cannot-ask", why: string } | { kind: "open-blocker", why: string, blockers: number[] }
- *   | { kind: "cross-repo-red", why: string, files: string[] }}
+ * @returns
  */
 export function refusalBeforeArming({ number, repo, author, prBody, run }: { number: string; repo: string; author: string; prBody: string | null; run?: (ghArgs: string[]) => string; }): { kind: "clear"; } | { kind: "refused" | "ejected" | "cannot-ask"; why: string; } | { kind: "open-blocker"; why: string; blockers: number[]; } | { kind: "cross-repo-red"; why: string; files: string[]; } | { kind: "deliberate"; why: string; } {
   const runner = runOrOwn(run);
@@ -513,11 +509,13 @@ export function refusalBeforeArming({ number, repo, author, prBody, run }: { num
  * and this read, same race `mergedMeanwhile` answers for the mirror case, so a landed PR counts as
  * confirmed rather than forcing a read of a field that a merged PR may no longer carry.
  *
- * @param {string} number
+ * @param number the string
  * @param repo the repository the pull request is in
- * @param {{ read?: (number: string, repo: string) => boolean, sleep?: (ms: number) => void,
- *           log?: (line: string) => void }} [deps]
- * @returns {boolean}
+ * @param [deps]
+ * @param deps.read the function
+ * @param deps.sleep the function
+ * @param deps.log the function
+ * @returns
  */
 export function confirmArmed(number: string, repo: string, { read = readArmed, sleep = sleepSync, log = console.log }: {
     read?: (number: string, repo: string) => boolean; sleep?: (ms: number) => void;
@@ -532,10 +530,7 @@ export function confirmArmed(number: string, repo: string, { read = readArmed, s
  * same race, asked of a different field. Believes the first `true`; a throw is logged WITH ITS CAUSE and
  * counts as `false` for that attempt, never short-circuiting the loop, because not knowing why a read
  * failed is not the same as knowing the thing it was asking about is false.
- * @param {{ number: string, repo: string, label: string, reads: number, waitMs: number,
- *           read: (number: string, repo: string) => boolean, sleep: (ms: number) => void,
- *           log: (line: string) => void }} args
- * @returns {boolean}
+ * @returns
  */
 function retryRead({ number, repo, label, reads, waitMs, read, sleep, log }: {
         number: string; repo: string; label: string; reads: number; waitMs: number;
@@ -561,7 +556,7 @@ function retryRead({ number, repo, label, reads, waitMs, read, sleep, log }: {
  * Production leaves it unset, and no unit file, workflow or script sets it (`sweep-wait-override.test.ts` reads them),
  * so an unset or unreadable value is the real wait: a value that is not a whole number of milliseconds is ignored
  * rather than guessed at, because a typo must not turn the race window into zero.
- * @param {number} realMs @param {NodeJS.ProcessEnv} [env]
+ * @param realMs @param {NodeJS.ProcessEnv} [env]
  */
 export function waitBetweenReads(realMs: number, env: NodeJS.ProcessEnv = process.env) {
   const given = env[SWEEP_WAIT_ENV];
@@ -597,9 +592,11 @@ function readArmed(number: string, repo: string) {
  * one -- both answers must be `false` before FAILED TO ARM is believed -- and a PR that merged or armed
  * meanwhile short-circuits on the first `true`.
  *
- * @param {{ number: string, repo: string, cause: unknown }} attempt
- * @param {{ merged?: (n: string, r: string) => boolean, armed?: (n: string, r: string) => boolean }} [deps]
- * @returns {{ failed: boolean, line: string }}
+ * @param [deps]
+ * @param deps.number the string
+ * @param deps.repo the string
+ * @param deps.cause the cause
+ * @returns
  */
 export function armFailureVerdict({ number, repo, cause }: { number: string; repo: string; cause: unknown; }, { merged = mergedMeanwhile, armed = confirmArmed }: { merged?: (n: string, r: string) => boolean; armed?: (n: string, r: string) => boolean; } = {}): { failed: boolean; line: string; } {
   if (merged(number, repo)) {
@@ -632,11 +629,13 @@ export function armFailureVerdict({ number, repo, cause }: { number: string; rep
  * failure is PRINTED WITH ITS CAUSE: a bare `catch` made "the lookup failed" and "not merged yet" the same
  * FAILED TO ARM line, which is why #1306 could not say which of the two its third case was.
  *
- * @param {string} number
+ * @param number the string
  * @param repo the repository the pull request is in
- * @param {{ read?: (number: string, repo: string) => boolean, sleep?: (ms: number) => void,
- *           log?: (line: string) => void }} [deps]
- * @returns {boolean}
+ * @param [deps]
+ * @param deps.read the function
+ * @param deps.sleep the function
+ * @param deps.log the function
+ * @returns
  */
 export function mergedMeanwhile(number: string, repo: string, { read = readMerged, sleep = sleepSync, log = console.log }: {
     read?: (number: string, repo: string) => boolean; sleep?: (ms: number) => void;
@@ -664,8 +663,7 @@ function readOpenPullRequests(repo: string) {
  * because `isDraft` is the sweep's own precondition (`gh pr merge --auto` refuses a draft), not part of
  * what "armed" means.
  *
- * @param {Array<{ number: number | string, isDraft?: boolean } & Parameters<typeof armedFromApi>[0]> | null} nodes
- * @returns {string[]} PR numbers as strings, in the order the API returned them
+ * @returns PR numbers as strings, in the order the API returned them
  */
 export function unarmedCandidates(nodes: Array<{ number: number | string; isDraft?: boolean; } & Parameters<typeof armedFromApi>[0]> | null): string[] {
   return (nodes ?? [])

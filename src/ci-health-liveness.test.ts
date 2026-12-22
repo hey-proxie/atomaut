@@ -37,7 +37,6 @@ const RATE_LIMIT = new Error("HTTP 403: API rate limit exceeded");
 
 afterEach(() => forgetActivation());
 
-/** @param {Partial<Parameters<typeof ciHealthLiveness>[0]>} over */
 const read = (over: Partial<Parameters<typeof ciHealthLiveness>[0]>) => ciHealthLiveness({ now: AFTER_GRACE, slot: MONDAY_SLOT, runs: [], comments: [], workflowState: "active", ...over });
 
 test("the grace is six hours, the row's floor from #965's five-hour lateness", () => {

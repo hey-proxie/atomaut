@@ -121,19 +121,18 @@ function assertAlertNotSent(comment: ReturnType<typeof brief>) {
 
 /**
  * One row's newest brief, read as `requestEvent` reads it: the event (none when it is refused), its options and its problem, if any.
- * @param {any} input
  */
 function observeOne({ number = 7, comments, ...more }: any): { events: Record<string, unknown>[]; options: { id: string; label: string; }[]; problems: string[]; } {
   const { event, options, problem } = requestEvent({ repo: REPO, row: row(number, comments === undefined ? more : { comments, ...more }), now: START });
   return { events: event === null ? [] : [event], options, problems: problem === null ? [] : [problem] };
 }
 
-/** @param {number} number @param {Record<string, unknown>} [more] a labelled row whose newest brief is complete, unless `comments` says otherwise */
+/** @param number @param {Record<string, unknown>} [more] a labelled row whose newest brief is complete, unless `comments` says otherwise */
 function row(number: number, more: Record<string, unknown> = {}) {
   return { number, title: `Row ${number} needs a decision`, url: `https://github.com/${REPO}/issues/${number}`, comments: [brief("**ceo — BRIEF for the chairman: decide.**")], ...more };
 }
 
-/** @param {string} body @param {{ lines?: string } & Record<string, unknown>} [more] `lines` replaces the required lines; `""` writes a brief with none */
+/** @param body @param {{ lines?: string } & Record<string, unknown>} [more] `lines` replaces the required lines; `""` writes a brief with none */
 function brief(body: string, { lines = /chairman-options/.test(body) ? OPTION_LINES : LINES, ...more }: { lines?: string; } & Record<string, unknown> = {}) {
   return { body: lines === "" ? body : `${body}\n${lines}`, createdAt: "2026-10-01T18:00:00Z", authorAssociation: "MEMBER", ...more };
 }
@@ -295,7 +294,6 @@ const goodReads = () => ({
   redPulls: async () => [],
 });
 
-/** @param {{ github: any, startIso?: string }} input */
 function watched({ github, startIso = "2026-10-02T09:00:00Z" }: { github: any; startIso?: string; }) {
   let now = Date.parse(startIso);
   const path = freshLedgerPath("watch");
@@ -487,7 +485,7 @@ describe("a source that fails is skipped for the tick, and the others run", () =
 });
 
 describe("main", () => {
-  /** @param {unknown} projectJson @returns {{ root: string, home: string }} */
+  /** @param projectJson @returns {{ root: string, home: string }} */
   function checkout(projectJson: unknown): { root: string; home: string; } {
     const root = mkdtempSync(join(scratch, "root-"));
     mkdirSync(join(root, ".agent-org"));
@@ -497,7 +495,7 @@ describe("main", () => {
   const ON = { tracker: [{ key: "", repo: REPO }], messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman" } };
   // The summary is opt-in (#3410): this is the declaration that asks for the 08:00 London one, for the test that expects both kinds sent.
   const ON_WITH_SUMMARY = { ...ON, messaging: { ...ON.messaging, summary: {} } };
-  /** @returns {{ out: string[], err: string[] }} */
+  /** @returns */
   const quiet = (): { out: string[]; err: string[]; } => ({ out: [], err: [] });
 
   test("no `messaging` key is SILENT and constructs nothing: no reader, no provider, no ledger directory", async () => {

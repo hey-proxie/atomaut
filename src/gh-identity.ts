@@ -53,9 +53,11 @@ export type DeclaredAccount = { login: string | null, source: string };
  * already failed, and a second, unrelated throw on that path would turn "the org could not be asked" into
  * an uncaught exception instead of a report.
  *
- * @param {{ env?: Record<string, string | undefined>, host?: import("./host-config.ts").HostConfig,
- *           read?: typeof readFileSync }} [deps]
- * @returns {DeclaredAccount}
+ * @param [deps]
+ * @param deps.env the Record
+ * @param deps.host the host
+ * @param deps.read the read
+ * @returns
  */
 export function declaredGhAccount({ env = process.env, host, read = readFileSync }: {
     env?: Record<string, string | undefined>; host?: import("./host-config.ts").HostConfig;
@@ -130,8 +132,8 @@ export function declaredGhAccount({ env = process.env, host, read = readFileSync
  * THE OAUTH TOKEN IS NEVER READ. `oauth_token:` sits one line above `user:` in every `hosts.yml` this repo
  * has seen, and reading it would mean a credential could reach a diagnostic line by accident; this
  * function has no path that can return one.
- * @param {string} configDir @param {typeof readFileSync} read
- * @returns {string | null}
+ * @param configDir @param {typeof readFileSync} read
+ * @returns
  */
 function loginInConfigDir(configDir: string, read: typeof readFileSync): string | null {
   let text: string;
@@ -149,7 +151,7 @@ function loginInConfigDir(configDir: string, read: typeof readFileSync): string 
  * The `user:` a `hosts.yml`'s OWN block for `host` names, or `null` when that host has no block or the
  * block names no login. A block runs from its own `<host>:` line (column 0) up to, but not including,
  * the next line that starts at column 0 -- another host's block, or nothing, at the file's end.
- * @param {string} text @param {string} host @returns {string | null}
+ * @param text @param {string} host @returns {string | null}
  */
 function loginForHost(text: string, host: string): string | null {
   const lines = String(text).split(/\r?\n/);

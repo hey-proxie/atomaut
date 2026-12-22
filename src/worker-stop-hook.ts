@@ -85,7 +85,7 @@ const boundReason = (answered: { reason: string } | null): string =>
 /**
  * The hook. Exit 0 allows the stop (and may say why on stderr); exit 2 refuses it with the reason on stderr; anything else Claude Code treats as a failed hook that
  * does not block, so a crash here fails open and a throw is turned into a said allowance below rather than left to be one.
- * @param {string} stdin the payload @param {string[]} argv @param {NodeJS.ProcessEnv} env @param {(env) => Promise<Seams>} [seams]
+ * @param stdin the payload @param {string[]} argv @param {NodeJS.ProcessEnv} env @param {(env) => Promise<Seams>} [seams]
  */
 export async function main(stdin: string, argv: string[] = process.argv.slice(2), env: NodeJS.ProcessEnv = process.env, seams: (argv: string[], env: NodeJS.ProcessEnv) => Promise<Seams> = liveSeams): Promise<HookResult> {
   const parsed = parsePayload(stdin);
@@ -100,7 +100,7 @@ export async function main(stdin: string, argv: string[] = process.argv.slice(2)
 
 /**
  * The seams the real hook runs with, each imported when it is first needed (`worker-state.ts`'s rule): a hook that is allowed on `stop_hook_active` pays for none.
- * @param {string[]} argv @param {NodeJS.ProcessEnv} env
+ * @param argv @param {NodeJS.ProcessEnv} env
  */
 async function liveSeams(argv: string[], env: NodeJS.ProcessEnv): Promise<Seams> {
   let session = sessionFlag(argv);
@@ -151,7 +151,7 @@ export function pullsOfRepository(repo: string, gh: Gh): StopPr[] {
 
 /**
  * The payload as the hook receives it. A body that is not a JSON object is NOT a refusal's licence and not a crash: the stop is allowed and the body is said.
- * @param {string} text @returns {{ payload: HookPayload } | { unreadable: string }}
+ * @param text @returns {{ payload: HookPayload } | { unreadable: string }}
  */
 export function parsePayload(text: string): { payload: HookPayload } | { unreadable: string } {
   try {
@@ -165,7 +165,7 @@ export function parsePayload(text: string): { payload: HookPayload } | { unreada
 
 /**
  * The decision, and its effects on the count file and the failure ledger. Never throws: every read that fails is an allowance that says so.
- * @param {HookPayload} payload @param {Seams} seams
+ * @param payload @param {Seams} seams
  */
 export function runHook(payload: HookPayload, seams: Seams): HookResult {
   const allow = (...say: string[]): HookResult => ({ code: 0, say });
@@ -264,7 +264,7 @@ function satisfiedResult(session: string, countPath: string, row: string): HookR
 /**
  * PURE. The tracker key and row a worker's NAME stands for: `worker-<n>` for the first tracker's row (key `""`) and `worker-<key>-<n>` for a declared tracker's,
  * the grammar `row-claim`'s `claimNames` writes. A key that ends in `-<digits>` cannot be one (a name must parse one way) and an undeclared key names no row.
- * @param {string} session @param {readonly TrackerRef[]} trackers
+ * @param session @param {readonly TrackerRef[]} trackers
  */
 export function claimedRowOf(session: string, trackers: readonly TrackerRef[]): { key: string; row: number; repo: string } | null {
   const found = /^worker-(?:([a-z0-9-]+)-)?([1-9][0-9]*)$/.exec(session);
@@ -355,8 +355,8 @@ function declareAtBound(session: string, claim: { key: string; row: number }, se
  * on the row that owes an answer (`Owed by \`<to>\``), when `answer:<to>` is no longer on the row. Its reason is the FIRST line of that comment, so a long reason is
  * quoted by its first line only. `null` when there is no such comment, when the label is still there (no answer has come), or when the comment's time cannot be
  * read (the bound then says what it always said: it cannot tell which block is newest).
- * @param {RowComment[]} comments @param {string} session @param {string[]} labels the row's labels @param {string} answerPrefix
- * @returns {{ reason: string, to: string } | null}
+ * @param comments @param {string} session @param {string[]} labels the row's labels @param {string} answerPrefix
+ * @returns
  */
 export function answeredBlockOf(comments: RowComment[], session: string, labels: string[], answerPrefix: string): { reason: string; to: string } | null {
   const header = `BLOCKED (\`${session}\`, declared with \`worker:state\`): `;

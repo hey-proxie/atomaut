@@ -78,7 +78,7 @@ export type Run = { id: number, event: string, created_at: string, conclusion?: 
 /** one tracker's repository to look in; `key` is the tracker's (#4080), absent for a flag-named one */
 export type Declared = { repo: string, workflow: string, issue: number, key?: string };
 
-/** @param {Date} date @returns {string} `YYYY-MM-DD` in UTC */
+/** @param date @returns {string} `YYYY-MM-DD` in UTC */
 const dayOf = (date: Date): string => date.toISOString().slice(0, "YYYY-MM-DD".length);
 
 /** `scripts/ci-health.mjs`'s `commentHeading`, restated here because that file is the project's and this is the tool's. @param {string} date */
@@ -86,7 +86,7 @@ export const commentHeading = (date: string) => `## CI health, week of ${date}`;
 
 export type Reading = { verdict: string, slotAt: string | null, graceEndsAt: string | null, heading: string | null, runId: number | null, detail: string };
 
-/** @param {string[]} unread what could not be read, so the line says WHICH half is unknown @returns {Reading} */
+/** @param unread what could not be read, so the line says WHICH half is unknown @returns {Reading} */
 const cannotTell = (unread: string[]): Reading => ({ verdict: VERDICT.CANNOT_TELL, slotAt: null, graceEndsAt: null, heading: null, runId: null,
   detail: `could not read ${unread.join("; ")}. This is INCONCLUSIVE, not healthy.` });
 
@@ -107,7 +107,7 @@ function main() {
   process.exit(exitFor(readings.map(({ reading }) => reading)));
 }
 
-/** @returns {{ declared: Declared[] } | { refusal: string }} the three flags together override the declaration, so a live reading needs no a11ign edit */
+/** @returns the three flags together override the declaration, so a live reading needs no a11ign edit */
 function declaredByFlags(): { declared: Declared[]; } | { refusal: string; } {
   const [repo, workflow, issue] = ["repo", "workflow", "issue"].map((name) => flagValue(process.argv.slice(2), name));
   if (repo === undefined && workflow === undefined && issue === undefined) return declaredByProject();
@@ -131,7 +131,7 @@ function declaredByProject(): { declared: Declared[]; } | { refusal: string; } {
 /**
  * The project's declaration of WHICH workflow and WHICH issue, beside `units.traceWeeklyIssue`'s own: `units.ciHealthWorkflow` and
  * `units.ciHealthIssue`, looked for in the repository of EVERY declared tracker (#4080), each answering for itself. An absent or malformed declaration is a reason, never a default.
- * @param {string} text the project's `.agent-org/project.json` @returns {{ declared: Declared[] } | { refusal: string }}
+ * @param text the project's `.agent-org/project.json` @returns {{ declared: Declared[] } | { refusal: string }}
  */
 export function declarationFrom(text: string): { declared: Declared[]; } | { refusal: string; } {
   let parsed: any;
@@ -149,7 +149,7 @@ export function declarationFrom(text: string): { declared: Declared[]; } | { ref
 /**
  * THE EXIT OF SEVERAL READINGS: the most alarming one decides, so a healthy tracker never excuses another. A finding (SILENT, NO COMMENT) is KNOWN to be wrong and outranks
  * CANNOT TELL, which may be nothing; CANNOT TELL outranks NOT YET, which is only early; only all PRESENT is a pass. One reading gives the code it always did.
- * @param {Reading[]} readings @returns {number}
+ * @param readings @returns {number}
  */
 export function exitFor(readings: Reading[]): number {
   const code = { [VERDICT.PRESENT]: EXIT.PRESENT, [VERDICT.NOT_YET]: EXIT.NOT_YET, [VERDICT.SILENT]: EXIT.SILENT,
@@ -161,8 +161,8 @@ export function exitFor(readings: Reading[]): number {
 /**
  * One reading per declared tracker (#4080), in declaration order. A tracker whose lookup fails is CANNOT TELL for THAT tracker, and the others are read all the same:
  * a refusal on one repository is never allowed to hide another's verdict.
- * @param {{ declared: Declared[] } | { refusal: string }} where @param {Date} now
- * @returns {{ repo: string, reading: Reading }[]} `repo` is `""` for a refusal, which belongs to no tracker
+ * @param where @param {Date} now
+ * @returns `repo` is `""` for a refusal, which belongs to no tracker
  */
 export function readCiHealthAll(where: { declared: Declared[]; } | { refusal: string; }, now: Date): { repo: string; reading: Reading; }[] {
   if ("refusal" in where) return [{ repo: "", reading: readCiHealth(where, now) }];
@@ -177,7 +177,7 @@ export function readCiHealthAll(where: { declared: Declared[]; } | { refusal: st
 
 /**
  * The whole reading: declared or flagged facts in, one `Reading` out. Never throws for a failed lookup.
- * @param {{ declared: Declared } | { refusal: string }} where @param {Date} now @returns {Reading}
+ * @param where @param {Date} now @returns {Reading}
  */
 export function readCiHealth(where: { declared: Declared; } | { refusal: string; }, now: Date): Reading {
   if ("refusal" in where) return cannotTell([where.refusal]);
@@ -187,7 +187,10 @@ export function readCiHealth(where: { declared: Declared; } | { refusal: string;
 /**
  * Everything the verdict needs, read from GitHub. `gh api` spends the CORE pool, so the account that runs this must be named by
  * the caller (`gh-api-budget.md`); this reads no other pool.
- * @param {Declared} declared @param {Date} now
+ * @param declared @param {Date} now
+ * @param declared.repo the repo
+ * @param declared.workflow the workflow
+ * @param declared.issue the issue
  */
 export function readFacts({ repo, workflow, issue }: Declared, now: Date) {
   const meta = attempt("the workflow's state", () => rows().workflowDefinitionOf({ repo, workflow, run: gh }));
@@ -206,7 +209,7 @@ export function readFacts({ repo, workflow, issue }: Declared, now: Date) {
 /**
  * The one cron of a workflow file, as a UTC slot. `null` when there is not exactly one numeric `m h * * d` cron, because a slot
  * this cannot name is not one to guess: the verdict for it is CANNOT TELL.
- * @param {string} workflowText @returns {Slot | null}
+ * @param workflowText @returns {Slot | null}
  */
 export function slotFromWorkflow(workflowText: string): Slot | null {
   const crons = [...workflowText.matchAll(/^\s*-\s*cron:\s*["']([^"'\n]+)["']/gm)].map((m) => m[1]);
@@ -245,11 +248,17 @@ export function latestSlot(now: Date, { minute, hour, weekday }: Slot): Date {
 
 /**
  * THE VERDICT, PURE: a run list and a comment list are handed in, and `null` for either means that lookup failed.
- * @param {{ now: Date, slot: Slot | null, runs: Run[] | null, comments: string[] | null, workflowState?: string | null,
- *           graceHours?: number, unread?: string[] }} facts
+ * @param facts
  * `workflowState` is printed beside SILENT and decides nothing: a disabled schedule and a schedule that never fired are
  * both SILENT, and which one it is changes what `product-manager` does about it.
- * @returns {Reading}
+ * @param facts.now the Date
+ * @param facts.slot the Slot or literal
+ * @param facts.runs the list of Run or literal
+ * @param facts.comments the list of string or literal
+ * @param facts.workflowState `workflowState` is printed beside SILENT and decides nothing: a disabled schedule and a schedule that never fired are both SILENT, and which one it is changes what `product-manager` does about it.
+ * @param facts.graceHours the number
+ * @param facts.unread the list of string
+ * @returns
  */
 export function ciHealthLiveness({ now, slot, runs, comments, workflowState = null, graceHours = GRACE_HOURS, unread = [] }: {
         now: Date; slot: Slot | null; runs: Run[] | null; comments: string[] | null; workflowState?: string | null;
@@ -315,7 +324,7 @@ export function headingForRun(runCreatedAt: string) {
 /**
  * One line a person or a tick log can read. `repo` names the tracker's repository when more than one is read (#4080), so two lines are told apart; with one it is left out
  * and the line is the one it always was.
- * @param {Reading} reading @param {string} [repo]
+ * @param reading @param {string} [repo]
  */
 export function readingLine(reading: Reading, repo: string = "") {
   return `ci-health liveness${repo === "" ? "" : ` (${repo})`}: ${reading.verdict}${reading.slotAt ? ` -- slot ${reading.slotAt}` : ""}: ${reading.detail}`;
@@ -328,8 +337,8 @@ export function readingLine(reading: Reading, repo: string = "") {
  *
  * KEYED ON THE SLOT AND THE VERDICT, so a settled question is the same string and the wake ledger does not re-ask it, while a
  * SILENT week that becomes NO COMMENT (or a new week) is a new question.
- * @param {Reading} reading @param {string} [repo]
- * @returns {{ session: string, cause: string, subject: string, discriminator: string, prompt: string, causeKey: string }[]}
+ * @param reading @param {string} [repo]
+ * @returns
  */
 export function ciHealthOrders(reading: Reading, repo: string = ""): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   if (reading.verdict !== VERDICT.SILENT && reading.verdict !== VERDICT.NO_COMMENT) return [];

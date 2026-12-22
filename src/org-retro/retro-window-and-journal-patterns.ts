@@ -52,12 +52,12 @@ export const IDLE_OFFER = /^(?:UNDELIVERED|DEFERRED) \S*\/?ready-row-unclaimed\/
 /** A claim the org took back from its holder. `merged` is the ordinary end of a row, every other reason is a claim that stopped. */
 export const RELEASE = /^RELEASED #(\d+) \(([^,)]+), ([^)]+)\)/;
 
-/** @param {number} ms @returns {string} the UTC date, `YYYY-MM-DD` */
+/** @param ms @returns {string} the UTC date, `YYYY-MM-DD` */
 export function utcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** @param {number} minutes @returns {string} `1h30m`, or `45m` under an hour */
+/** @param minutes @returns {string} `1h30m`, or `45m` under an hour */
 export function duration(minutes: number): string {
   const whole = Math.round(minutes);
   if (whole < MINUTES_PER_HOUR) return `${whole}m`;
@@ -66,9 +66,7 @@ export function duration(minutes: number): string {
 
 /**
  * Pull requests merged in the window and the median open-to-merge. `null` input is a refused read.
- * @param {{ number: number, createdAt: string, mergedAt: string }[] | null} merged
- * @param {{ since: number, until: number }} window
- * @returns {{ count: number, medianMinutes: number | null } | null}
+ * @returns
  */
 export function mergedStats(merged: { number: number; createdAt: string; mergedAt: string; }[] | null, { since, until }: { since: number; until: number; }): { count: number; medianMinutes: number | null; } | null {
   if (merged === null) return null;
@@ -80,7 +78,7 @@ export function mergedStats(merged: { number: number; createdAt: string; mergedA
   return { count: inWindow.length, medianMinutes: median(minutes) };
 }
 
-/** @param {number[]} numbers @returns {number | null} `null` for none, never `0` */
+/** @param numbers @returns {number | null} `null` for none, never `0` */
 export function median(numbers: number[]): number | null {
   if (numbers.length === 0) return null;
   const sorted = [...numbers].sort((a, b) => a - b);
@@ -100,7 +98,7 @@ export const MERGED_LIMIT_HIT = "limit-hit";
 /**
  * The connection readers take a `run` that answers text; this file's seam answers parsed JSON and `null` for a refusal, so the text is its re-serialisation and a refusal is a
  * THROW, the reader's own "could not read" (the cause is not narrated per read, as `ghJson` says).
- * @param {(args: string[]) => any} read @returns {(args: string[]) => string}
+ * @param read @returns {(args: string[]) => string}
  */
 const runThrough = (read: (args: string[]) => any) => (args: string[]): string => {
   const answer = read(args);
@@ -110,8 +108,7 @@ const runThrough = (read: (args: string[]) => any) => (args: string[]): string =
 
 /**
  * Every population repository's merged list since `since`. `prs` is `null` for one that could not be read, and `limitHit` says why when it was the limit.
- * @param {{ declaration: Parameters<typeof mergedPopulation>[0], since: number, readPrs?: (repo: string, since: number) => any[] | null }} input
- * @returns {{ repo: string, prs: any[] | null, limitHit: boolean }[]}
+ * @returns
  */
 export function readMerged({ declaration, since, readPrs = (repo, from) => readMergedSince(repo, from) }: { declaration: Parameters<typeof mergedPopulation>[0]; since: number; readPrs?: (repo: string, since: number) => any[] | null | typeof MERGED_LIMIT_HIT; }): { repo: string; prs: any[] | null; limitHit: boolean; }[] {
   return mergedPopulation(declaration).map((repo) => {
@@ -124,7 +121,9 @@ export function readMerged({ declaration, since, readPrs = (repo, from) => readM
 /**
  * THE REPOSITORIES WHOSE MERGES ARE COUNTED: the project's primary plus every `dora` entry, the primary first and once (#3593). The primary leads because the
  * count before this change was its alone, and its entry is that old figure.
- * @param {{ repo: string, dora: { repo: string }[] }} declaration @returns {string[]}
+ * @param declaration @returns {string[]}
+ * @param declaration.repo the string
+ * @param declaration.dora THE REPOSITORIES WHOSE MERGES ARE COUNTED: the project's primary plus every `dora` entry, the primary first and once (#3593).
  */
 export function mergedPopulation({ repo, dora }: { repo: string; dora: { repo: string; }[]; }): string[] {
   return [...new Set([repo, ...dora.map((entry) => entry.repo)])];
@@ -133,7 +132,7 @@ export function mergedPopulation({ repo, dora }: { repo: string; dora: { repo: s
 /**
  * One repository's merged pull requests since `since`, as the connection gives them (#5076: `pr list -R repo --search merged:>=` was a GitHub SEARCH). `-R` NAMED the repository
  * because a read with none answers for the working directory's alone; the connection names it in its variables. {@link MERGED_LIMIT_HIT} for a window of more than the limit.
- * @param {string} repo @param {number} since @param {(args: string[]) => any} [read] the seam: parsed JSON, `null` when refused
+ * @param repo @param {number} since @param {(args: string[]) => any} [read] the seam: parsed JSON, `null` when refused
  */
 export function readMergedSince(repo: string, since: number, read: (args: string[]) => any = ghJson): any[] | null | typeof MERGED_LIMIT_HIT {
   try {
@@ -163,7 +162,7 @@ export type Reading = { date: string, numbers: Record<string, number | null>, me
 export type ReadClass = "pages" | "lists" | "contents";
 export const RETRO_TALLY: Record<ReadClass, { n: number; ms: number; }> = { pages: { n: 0, ms: 0 }, lists: { n: 0, ms: 0 }, contents: { n: 0, ms: 0 } };
 
-/** @param {string[]} args @returns {any[] | null} */
+/** @param args @returns {any[] | null} */
 export function ghJson(args: string[]): any[] | null {
   return tallied(args[0] === "api" && args[1] === "graphql" ? "pages" : "lists", () => {
     try {
@@ -194,7 +193,7 @@ export function attemptDora<T>(read: () => T): T | null {
   try { return read(); } catch { return null; }
 }
 
-/** @param {number} now @returns {ReturnType<typeof readDora>} every repository the project declares, through the real readers */
+/** @param now @returns {ReturnType<typeof readDora>} every repository the project declares, through the real readers */
 export const readDeclaredDora = (now: number): ReturnType<typeof readDora> => readDora({ repositories: homeProjectDeclaration().dora, now });
 
 /** Rows at or past this many are a list that may have been cut short, so it is refused, never a count quietly too low (`LIST_LIMIT`'s reason). */
@@ -203,7 +202,7 @@ const CLOSED_SHARED_ROWS_LIMIT = 500;
 /**
  * THE CLOSED SHARED-FAILURE ROWS, each with its comments, for the "not the same failure" count (agent-org#997). `null` when the read is refused, or when the rows
  * cannot be read whole (`readableClosedSharedRows`). A refusal is `unknown` in the report, not 0.
- * @returns {any[] | null}
+ * @returns
  */
 export const readClosedSharedRows = (): any[] | null => {
   try {
@@ -218,8 +217,8 @@ export const readClosedSharedRows = (): any[] | null => {
 /**
  * The closed shared-failure rows as read, or `null` when they cannot be counted whole (agent-org#997). A row whose comments run past the first page has a closing
  * comment this read may not have seen, so the list is refused rather than counted as 0 for that row; so is a list at its ceiling.
- * @param {Record<string, unknown>[]} raw the rows as `readRowsByLabel` returned them, comments still in their connection shape
- * @returns {any[] | null}
+ * @param raw the rows as `readRowsByLabel` returned them, comments still in their connection shape
+ * @returns
  */
 export function readableClosedSharedRows(raw: Record<string, unknown>[]): any[] | null {
   if (raw.length >= CLOSED_SHARED_ROWS_LIMIT) return null;
@@ -230,7 +229,7 @@ export function readableClosedSharedRows(raw: Record<string, unknown>[]): any[] 
   return whole ? raw.map(asListJson) : null;
 }
 
-/** @param {number} since @returns {any[] | null} `null` only when NO transcript root could be listed at all */
+/** @param since @returns {any[] | null} `null` only when NO transcript root could be listed at all */
 export function readTurns(since: number): any[] | null {
   const home = process.env.HOME ?? "";
   const claudeRoot = join(home, ".claude", "projects");
@@ -248,7 +247,7 @@ export function readTurns(since: number): any[] | null {
 
 /**
  * Transcripts untouched since before the window cannot hold a turn inside it, so their (large) text is never parsed.
- * @param {string} root @param {number} since @returns {string[]}
+ * @param root @param {number} since @returns {string[]}
  */
 function recentTranscripts(root: string, since: number): string[] {
   return transcriptFiles(root).filter((file) => {
@@ -259,7 +258,9 @@ function recentTranscripts(root: string, since: number): string[] {
 /**
  * THE LIVE READ OF THE SAFETY-CHECK DENIALS (a11ign#4957): every Claude transcript touched since `since`, through the pure `safetyCheckDenials`. `null` only when the transcript root
  * could not be listed at all; a transcript that cannot be read or parsed is counted in `unreadable` and contributes nothing. Codex transcripts are not read: the denial is Claude Code's.
- * @param {{ since: number, root?: string }} read @returns {SafetyCheckDenialReading | null}
+ * @param read @returns {SafetyCheckDenialReading | null}
+ * @param read.since THE LIVE READ OF THE SAFETY-CHECK DENIALS (a11ign#4957): every Claude transcript touched since `since`, through the pure `safetyCheckDenials`.
+ * @param read.root the string
  */
 export function readSafetyCheckDenials({ since, root = join(process.env.HOME ?? "", ".claude", "projects") }: { since: number; root?: string; }): SafetyCheckDenialReading | null {
   if (!attempt(() => readdirSync(root)).ok) return null;
@@ -271,7 +272,7 @@ export function readSafetyCheckDenials({ since, root = join(process.env.HOME ?? 
   return reading;
 }
 
-/** @param {string} unit @returns {string | null} */
+/** @param unit @returns {string | null} */
 export function readJournal(unit: string): string | null {
   try {
     return execFileSync("journalctl", ["--user", "-u", unit, "--since", "-24h", "--no-pager", "-o", "short-iso"],
@@ -288,7 +289,6 @@ const PR_RUNNING_STATUSES = ["IN_PROGRESS", "QUEUED", "PENDING"];
  * THE CLAIMS ARE THE GATE'S MEMORY, so a holder with a declared row wait is not among them (the gate drops its memory the tick it reads a wait; at most one tick stale).
  * A PULL REQUEST IS ATTRIBUTED TO A HOLDER BY ITS `session:` LABEL, as the gate does, so a session holding two rows credits its pull request to both: a quiet row of that
  * session can be hidden, never invented. The pure decision is `idle-claim-incident.ts`'s.
- * @param {{ now: number, stateDir: string, openPrs: any[] | null, agents: Agent[] | null }} reads
  */
 export function readIdleClaims({ now, stateDir, openPrs, agents }: { now: number; stateDir: string; openPrs: any[] | null; agents: Agent[] | null; }): IdleClaimIncident[] | null {
   if (openPrs === null || agents === null) return null;
@@ -321,7 +321,7 @@ export const MERGED_ROW_OPEN_LOOKBACK_MS = 7 * WINDOW_MS;
 const LIST_LIMIT = 1000;
 const CLAIMED_BRANCH = /^Claimed-branch:\s*(.+)$/m;
 
-/** @param {() => any[]} ask a list read of the code host's rows @returns {any[] | null} `null` for a refused list, a list at its ceiling included */
+/** @param ask a list read of the code host's rows @returns {any[] | null} `null` for a refused list, a list at its ceiling included */
 const listRead = (ask: () => any[]): any[] | null => {
   try {
     const list = ask();
@@ -366,7 +366,6 @@ const INERT_SELECT = "number body mergeCommit{oid} files(first:100){nodes{path}}
  * THE LIVE READ OF THE ROWS LEFT OPEN AFTER THEIR DELIVERABLE MERGED (#4769): every declared tracker's open rows against every declared code repository's merged and open
  * pull requests. `null` when ANY of those lists was refused (`unknown` in the report, never 0): a repository that could not be listed is a deliverable nobody could see.
  * The pure decision is `merged-row-open-incident.ts`'s. `read` is the seam (`ghJson` by default).
- * @param {{ now: number, declaration?: ReturnType<typeof homeProjectDeclaration>, read?: (args: string[]) => any[] | null }} reads
  */
 export function readMergedRowOpen({ now, declaration = homeProjectDeclaration(), read = ghJson, memory = freshRetroReads() }: { now: number; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (args: string[]) => any[] | null; memory?: RetroReads; }): MergedRowOpenIncident[] | null {
   const rowLists = declaration.tracker.map(({ repo }) => readOpenRows({ repo, read }));
@@ -523,7 +522,6 @@ function admitItem(memory: RetroReads, { cached = false }: { cached?: boolean; }
  * text of the `.acceptance/` file it touched, against the consumer's file on its default branch. `null` when a list was refused (`unknown`, never 0). A pull request whose acceptance file
  * could not be read carries `acceptanceText: null`, which the leaf reports as unknown. The pure decision is `inert-option-incident.ts`'s. `read`, `readFile` (the consumer's file on its default branch) and `readAcceptance` (the acceptance file at the merge commit) are the seams (`ghJson` and
  * `lookupConsumerFile`, which is the one reader of a file's text the refusal already uses, so this adds no `gh` call site). `recorded` are the refs the ledger already holds.
- * @param {{ now: number, declaration?: ReturnType<typeof homeProjectDeclaration>, read?: (args: string[]) => any[] | null, readFile?: (repo: string, path: string) => string | null, recorded?: Iterable<string> }} reads
  */
 export function readInertOptions({ now, declaration = homeProjectDeclaration(), read = ghJson, readFile = lookupConsumerFile, readAcceptance = readFileAt, recorded = [], memory = freshRetroReads() }: {
   now: number; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (args: string[]) => any[] | null; readFile?: (repo: string, path: string, ref?: string) => string | null; readAcceptance?: typeof readFileAt; recorded?: Iterable<string>; memory?: RetroReads;
@@ -578,7 +576,6 @@ function claimedAtOf(comments: { body?: string; createdAt?: string; }[]): number
  * claim), every declared code repository's open pull requests by `session:` label, and the worker declarations and wake ledger of `stateDir`. IT SHARES `readOpenRows` AND
  * `readNamingPrs` WITH THE ROWS-LEFT-OPEN READ and adds no `gh` call site (`gh-call-ratchet.test.ts`). `null` when ANY list or the declarations could not be read (`unknown`,
  * never 0). The pure decision is `idle-claim-incident.ts`'s `idleClaimedHours`. `read` is the seam (`ghJson` by default).
- * @param {{ now: number, stateDir: string, declaration?: ReturnType<typeof homeProjectDeclaration>, read?: (args: string[]) => any[] | null }} reads
  */
 export function readIdleClaimedHours({ now, stateDir, declaration = homeProjectDeclaration(), read = ghJson, memory = freshRetroReads() }: { now: number; stateDir: string; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (args: string[]) => any[] | null; memory?: RetroReads; }): IdleClaimedHours | null {
   const rowLists = declaration.tracker.map(({ repo }) => readOpenRows({ repo, read }));
@@ -600,7 +597,7 @@ export function readIdleClaimedHours({ now, stateDir, declaration = homeProjectD
   return idleClaimedHours({ claims, sessionsWithPr, holders, since: now - WINDOW_MS, now, paused });
 }
 
-/** @param {string} path @returns {string | null} */
+/** @param path @returns {string | null} */
 export function readText(path: string): string | null {
   try { return readFileSync(path, "utf8"); } catch { return null; }
 }
@@ -608,7 +605,7 @@ export function readText(path: string): string | null {
 /**
  * The Claude pause's log. NO FILE is `""`, which is "not paused": nothing has ever been entered. A file that is there and cannot be read (a directory
  * at its path included) is `null`, which is unknown and never "not paused".
- * @param {string} stateDir @returns {string | null}
+ * @param stateDir @returns {string | null}
  */
 export function readAccountLimitLog(stateDir: string): string | null {
   const path = accountLimitLogPath(stateDir);
@@ -616,8 +613,8 @@ export function readAccountLimitLog(stateDir: string): string | null {
 }
 
 /**
- * @param {string | null | undefined} text the log's text: `null` when it could not be read, `undefined` when nobody read it (both are unknown)
- * @returns {PauseReading | null}
+ * @param text the log's text: `null` when it could not be read, `undefined` when nobody read it (both are unknown)
+ * @returns
  */
 export function pauseOf(text: string | null | undefined, now: number): PauseReading | null {
   if (text === undefined || text === null) return null;
@@ -631,9 +628,8 @@ export function pauseOf(text: string | null | undefined, now: number): PauseRead
  * THE CLAUDE PAUSE, read from `account-limit.ndjson`: one `enter` and one `leave` line each time the allowance is spent and resumed, and the pause
  * runs from an `enter` to the next `leave`. An `enter` with NO `leave` after it runs to `until`, the end of the window: the pause has not been said to end.
  * Clipped to the window, so a pause that began before it counts only from its start.
- * @param {string} text the log's text, which the caller has read
- * @param {{ since: number, until: number }} window
- * @returns {PausedInterval[] | null} `null` when a line does not parse: UNKNOWN, never "not paused"
+ * @param text the log's text, which the caller has read
+ * @returns `null` when a line does not parse: UNKNOWN, never "not paused"
  */
 export function pausedIntervals(text: string, { since, until }: { since: number; until: number; }): PausedInterval[] | null {
   const events = text.split("\n").filter((line) => line.trim() !== "").map(pauseEventOf);
@@ -658,7 +654,7 @@ function pauseEventOf(line: string): { kind: "enter" | "leave"; at: number; } | 
   return isPauseEvent ? { kind, at } : null;
 }
 
-/** @param {PausedInterval[]} intervals @returns {number} the share of a window `WINDOW_MS` long that the intervals cover */
+/** @param intervals @returns {number} the share of a window `WINDOW_MS` long that the intervals cover */
 function pausedShare(intervals: PausedInterval[]): number {
   return intervals.reduce((sum, { from, to }) => sum + (to - from), 0) / WINDOW_MS;
 }

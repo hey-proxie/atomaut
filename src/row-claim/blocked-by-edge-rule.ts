@@ -29,9 +29,8 @@ import { REPO } from "../project-identity.ts";
 /**
  * #2617: `repo` is the TRACKER the row lives in -- the one the project's declaration names for it (default: the first).
  *
- * @param {number} issueNumber the row about to be claimed
- * @param {{ run?: typeof gh, repo?: string }} deps
- * @returns {{blockedBy?: {nodes?: {number?: number, state?: string}[]}} | null} `null` on a failed lookup
+ * @param issueNumber the row about to be claimed
+ * @returns `null` on a failed lookup
  */
 export function lookupBlockedByEdge(issueNumber: number, { run = gh, repo = REPO }: { run?: typeof gh; repo?: string; } = {}): { blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; } | null {
   return lookup(() => rows().blockedByOf({ repo, number: issueNumber, run }));
@@ -44,9 +43,7 @@ export function lookupBlockedByEdge(issueNumber: number, { run = gh, repo = REPO
  *
  * a11ign/a11ign#4737: `repo` names the repository the edge was read from, and is given for a row of a KEYED tracker only -- its blockers are
  * that repository's issues, and a bare `#12` in the refusal would read as the first tracker's row 12. Absent, the line is the line it was.
- * @param {{blockedBy?: {nodes?: {number?: number, state?: string}[]}} | null} row
- * @param {{ repo?: string }} where
- * @returns {string | null}
+ * @returns
  */
 export function blockedByEdgeReason(row: { blockedBy?: { nodes?: { number?: number; state?: string; }[]; }; } | null, { repo }: { repo?: string; } = {}): string | null {
   if (row === null) return null;

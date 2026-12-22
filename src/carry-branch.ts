@@ -90,19 +90,18 @@ export const EXIT = Object.freeze({ CARRIED: 0, NOT_CARRIED: 1, USAGE: 2, CARRIE
  * held or not, so this exists for a caller (a human, or `row-claim.ts check`'s own branch-naming) to
  * decide WHETHER a carry is even the right move, not to be consulted by the carry itself.
  *
- * @param {string} branch
- * @param {string} repoRoot
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {boolean}
+ * @param branch the string
+ * @param repoRoot the string
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function branchCheckedOutLocally(branch: string, repoRoot: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean {
   const porcelain = run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
   return parseWorktreeList(porcelain).some((entry) => entry.branch === branch);
 }
 
-/** @param {string} text */
 const writeOut = (text: string) => { process.stdout.write(text); };
-/** @param {string} text */
 const writeErr = (text: string) => { process.stderr.write(text); };
 
 function main() {
@@ -115,10 +114,15 @@ function main() {
  * #1477: THE CLI'S WHOLE DECISION, returning its exit code instead of setting `process.exitCode`, so a test
  * drives the real entry path with an injected `run`. `main` below only guards the flags, reads argv and
  * applies the code. See this file's header, and `EXIT`, for what each code means.
- * @param {string[]} argv the arguments after the script's own path
- * @param {{ run?: typeof defaultRun, stamp?: typeof stampWorktree, workDir?: string, cwd?: string,
- *   out?: (text: string) => void, err?: (text: string) => void }} [deps]
- * @returns {number}
+ * @param argv the arguments after the script's own path
+ * @param [deps]
+ * @param deps.run #1477: THE CLI'S WHOLE DECISION, returning its exit code instead of setting `process.exitCode`, so a test drives the real entry path with an injected `run`.
+ * @param deps.stamp the stamp
+ * @param deps.workDir the string
+ * @param deps.cwd the string
+ * @param deps.out the function
+ * @param deps.err the function
+ * @returns
  */
 export function carryMain(argv: string[], { run = defaultRun, stamp = stampWorktree, workDir, cwd = process.cwd(),
   out = writeOut, err = writeErr }: {
@@ -165,13 +169,17 @@ export function carryMain(argv: string[], { run = defaultRun, stamp = stampWorkt
  * owner's own worktree while this carry is running still wins outright, and `carried: false` reports
  * that refusal rather than this function reaching past it.
  *
- * @param {string} repoRoot a real checkout of this repository to run `git worktree add` FROM
- * @param {string} branch bare branch name, e.g. "agent/pre-push-delete-583" -- no `origin/` prefix
- * @param {{ run?: typeof defaultRun, workDir?: string, stamp?: typeof stampWorktree, record?: typeof recordRemoval }} [deps]
+ * @param repoRoot a real checkout of this repository to run `git worktree add` FROM
+ * @param branch bare branch name, e.g. "agent/pre-push-delete-583" -- no `origin/` prefix
+ * @param [deps]
  *   `workDir`: an existing directory to use
  *   instead of a fresh temp one, and skip the automatic cleanup of it -- for tests that want to inspect
  *   the carrying worktree afterward. `record` is #2827's removal log, a seam so a test can read the line.
- * @returns {{ carried: true, diffstat: string } | { carried: false, reason: string, diffstat?: string }}
+ * @param deps.run the run
+ * @param deps.workDir `workDir`: an existing directory to use instead of a fresh temp one, and skip the automatic cleanup of it -- for tests that want to inspect the carrying worktree afterward.
+ * @param deps.stamp the stamp
+ * @param deps.record `record` is #2827's removal log, a seam so a test can read the line.
+ * @returns
  */
 export function carryBranch(repoRoot: string, branch: string, { run = defaultRun, workDir, stamp = stampWorktree, record = recordRemoval }: { run?: typeof defaultRun; workDir?: string; stamp?: typeof stampWorktree; record?: typeof recordRemoval; } = {}): { carried: true; diffstat: string; } | { carried: false; reason: string; diffstat?: string; } {
   const dir = workDir ?? realpathSync(mkdtempSync(join(tmpdir(), "carry-branch-")));
@@ -221,7 +229,7 @@ export function carryBranch(repoRoot: string, branch: string, { run = defaultRun
   }
 }
 
-/** @param {unknown} error @returns {string} */
+/** @param error @returns {string} */
 function errMsg(error: unknown): string {
   return (error as Error).message;
 }
@@ -237,9 +245,9 @@ function errMsg(error: unknown): string {
  * the carry's own result. So a line that cannot be written leaves the tree in place (a delete nobody can see is the defect
  * the log exists to end) and says so on stderr, and a removal git refuses is recorded as `failed` rather than swallowed.
  * Nothing of value survives only in the scratch tree, since a successful carry has already pushed everything that mattered.
- * @param {string} dir the carry's throwaway detached worktree
+ * @param dir the carry's throwaway detached worktree
  * @param repoRoot the repository the worktree is removed from
- * @param {{ run: typeof defaultRun, record: typeof recordRemoval }} deps
+ * @param deps the object with `run`, `record`
  * @param deps.run the command runner, for the removal git call
  * @param deps.record the removal log's writer, `removing` before and `removed` or `failed` after
  */
@@ -269,11 +277,12 @@ function removeCarryScratch(dir: string, repoRoot: string, { run, record }: { ru
  * point: the owner learns from the OBJECT (the PR), not only from a message that may go unread or arrive
  * to a session that has since ended.
  *
- * @param {string} branch
- * @param {string} carrier this session's own name
- * @param {string} reason why the carry happened -- the escalation window, named
- * @param {{ gh?: RowsRun }} [deps] the code host's program as this tool runs it (the git variables of a hook taken off, the leak guard); absent: made when it is first needed
- * @returns {{ commented: true, prNumber: number } | { commented: false, reason: string }}
+ * @param branch the string
+ * @param carrier this session's own name
+ * @param reason why the carry happened -- the escalation window, named
+ * @param [deps] the code host's program as this tool runs it (the git variables of a hook taken off, the leak guard); absent: made when it is first needed
+ * @param deps.gh the RowsRun
+ * @returns
  */
 export function noteCarryOnPr(branch: string, carrier: string, reason: string, { gh }: { gh?: RowsRun; } = {}): { commented: true; prNumber: number; } | { commented: false; reason: string; } {
   // Made inside each guarded step: a code host that cannot be reached is a lookup that failed, reported as one, and never a throw after the push landed.
@@ -304,8 +313,7 @@ function usage() {
 
 /**
  * The carry's arguments, or `null` when the usage is not met.
- * @param {string[]} argv
- * @returns {{ branch: string, carrier: string, reason: string, repoRoot: string | undefined } | null}
+ * @returns
  */
 function carryArgs(argv: string[]): { branch: string; carrier: string; reason: string; repoRoot: string | undefined; } | null {
   const flag = (name: string) => {

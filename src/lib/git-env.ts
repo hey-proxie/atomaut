@@ -47,8 +47,8 @@ export const KNOWN_GIT_REDIRECT_VARS: readonly string[] = [
  * `process.env` with every `GIT_*` key removed, `extra` applied on top. A prefix strip, never a list
  * lookup, so a git version, CI shim, or wrapper introducing a new `GIT_*` variable tomorrow is still
  * caught without this file needing to know its name.
- * @param {Record<string, string>} [extra]
- * @returns {Record<string, string | undefined>}
+ * @param [extra]
+ * @returns
  */
 export function sandboxGitEnv(extra: Record<string, string> = {}): Record<string, string | undefined> {
   /** @type {Record<string, string | undefined>} */

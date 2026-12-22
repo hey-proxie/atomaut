@@ -21,7 +21,7 @@ export type CycleParty = { key: string, home: string, waits: Wait[], closes: str
  * The chain that closes the cycle, or `null` when the hold closes none. `held` is the pull request the hold is taken on, `target` the row its `--until=closed` names, and `closing`
  * the open pull requests that close the target. The path starts and ends at the held pull request: `[held, target, closing, held]` when a closing pull request waits on it, or
  * `[held, target, held]` when the target itself does. The held pull request is excluded from `closing` (a pull request that closes its own target is not a second party).
- * @param {CycleParty} held @param {CycleParty} target @param {CycleParty[]} closing @returns {string[] | null}
+ * @param held @param {CycleParty} target @param {CycleParty[]} closing @returns {string[] | null}
  */
 export function holdCycleOf(held: CycleParty, target: CycleParty, closing: CycleParty[]): string[] | null {
   const direct = leadsBack(target, held);
@@ -37,7 +37,7 @@ export function holdCycleOf(held: CycleParty, target: CycleParty, closing: Cycle
 /**
  * The waiter's own path to `held`: `[waiter, held]` for `merged <held>`, or `[waiter, row, held]` for `closed <row>` where `held` closes `row`. Only the two item states
  * name a cycle: a release fact or a label is not a wait on a pull request's merge.
- * @param {CycleParty} waiter @param {CycleParty} held @returns {string[] | null}
+ * @param waiter @param {CycleParty} held @returns {string[] | null}
  */
 function leadsBack(waiter: CycleParty, held: CycleParty): string[] | null {
   for (const wait of waiter.waits) {
@@ -51,7 +51,7 @@ function leadsBack(waiter: CycleParty, held: CycleParty): string[] | null {
 
 /**
  * `owner/repo#n` for a reference, lower-cased: GitHub's names are case-insensitive and `closedRefsOf` lower-cases the repository it reads. A bare `#n` (`repo` `null`) names `home`.
- * @param {string | null} repo @param {number} number @param {string} home @returns {string}
+ * @param repo @param {number} number @param {string} home @returns {string}
  */
 export function refKey(repo: string | null, number: number, home: string): string {
   return `${(repo ?? home).toLowerCase()}#${number}`;
@@ -60,7 +60,7 @@ export function refKey(repo: string | null, number: number, home: string): strin
 /**
  * The cycle as prose for a refusal: `a11ign/agent-org#1365, which waits on a11ign/a11ign#1325, which waits on a11ign/agent-org#1378, which waits on a11ign/agent-org#1365`. Every step is a
  * wait in the sense that matters here: a row closed by a pull request cannot be done before that pull request merges.
- * @param {string[]} path @returns {string}
+ * @param path @returns {string}
  */
 export function holdCycleText(path: string[]): string {
   const [first, ...waits] = path;

@@ -55,8 +55,8 @@ const MS_PER_MINUTE = 60_000;
 /**
  * One pool, from a call made here. The spelling `queue-table.ts`'s `apiBudget` has always used.
  *
- * @param {string[]} args @param {(args: string[]) => string} run
- * @returns {Pool | null}
+ * @param args @param {(args: string[]) => string} run
+ * @returns
  */
 export function poolFromHeaders(args: string[], run: (args: string[]) => string): Pool | null {
   return poolFromResponse(rawResponse(args, run));
@@ -67,8 +67,8 @@ export function poolFromHeaders(args: string[], run: (args: string[]) => string)
  * headers cannot be parsed -- NEVER a zero, because "I could not ask" and "nothing is left" are the two
  * states this whole module exists to keep apart.
  *
- * @param {string | null} raw @param {number} [now]
- * @returns {Pool | null}
+ * @param raw @param {number} [now]
+ * @returns
  */
 export function poolFromResponse(raw: string | null, now: number = Date.now()): Pool | null {
   if (!raw) return null;
@@ -89,13 +89,13 @@ export function poolFromResponse(raw: string | null, now: number = Date.now()): 
   };
 }
 
-/** @param {string} raw @param {string} name @returns {string | null} */
+/** @param raw @param {string} name @returns {string | null} */
 function header(raw: string, name: string): string | null {
   const found = new RegExp(`^${name}:[ \\t]*(.+?)[ \\t]*$`, "im").exec(raw);
   return found ? found[1] : null;
 }
 
-/** @param {string} raw @param {string} name @returns {number | null} */
+/** @param raw @param {string} name @returns {number | null} */
 function numericHeader(raw: string, name: string): number | null {
   const value = header(raw, name);
   return value !== null && /^\d+$/.test(value) ? Number(value) : null;
@@ -112,8 +112,8 @@ function numericHeader(raw: string, name: string): number | null {
  * `execFileSync` puts the response on the thrown error's `stdout`, and GitHub sends `X-Ratelimit-*` on a
  * rate-limited response like any other, so the answer is there either way.
  *
- * @param {readonly string[]} args @param {(args: string[]) => string} run
- * @returns {string | null}
+ * @param args @param {(args: string[]) => string} run
+ * @returns
  */
 export function rawResponse(args: readonly string[], run: (args: string[]) => string): string | null {
   try {
@@ -131,8 +131,8 @@ export function rawResponse(args: readonly string[], run: (args: string[]) => st
  * `null` when the answer has no usable `rateLimit` (an `errors` answer, a schema change): "could not ask" and "nothing is left" stay apart, as in
  * {@link poolFromResponse}. `account` is `null` when the answer named none.
  *
- * @param {any} data a parsed GraphQL response's `data`
- * @returns {{ account: string | null, resource: string, remaining: number, limit: number, resetAt: string | null } | null}
+ * @param data a parsed GraphQL response's `data`
+ * @returns
  */
 export function poolFromRateLimitField(data: any): { account: string | null; resource: string; remaining: number; limit: number; resetAt: string | null; } | null {
   const field = data?.rateLimit;
@@ -161,8 +161,7 @@ export function poolFromRateLimitField(data: any): { account: string | null; res
  *
  * `probe` is the GraphQL pool's probe, which the code host names (`ticket-port/graphql-pool-probe.ts`): this file sends it through `run` and reads what it answered, and holds no command line of its own.
  *
- * @param {{run: (args: string[]) => string, probe: readonly string[]}} deps
- * @returns {{login: string | null, userId: string | null, pool: Pool | null, calls: number}}
+ * @returns
  */
 export function poolDiagnosis({ run, probe }: { run: (args: string[]) => string; probe: readonly string[]; }): { login: string | null; userId: string | null; pool: Pool | null; calls: number; } {
   if (typeof run !== "function") {
@@ -192,8 +191,7 @@ export function poolDiagnosis({ run, probe }: { run: (args: string[]) => string;
  * `null` and the line would read a bare `account UNREADABLE`, which is the correct degradation and the
  * same one an unparseable body already gets.
  *
- * @param {string | null} raw
- * @returns {string | null}
+ * @returns
  */
 export function userIdFromResponse(raw: string | null): string | null {
   const body = responseBody(raw);
@@ -207,8 +205,7 @@ export function userIdFromResponse(raw: string | null): string | null {
  * The body follows the blank line that ends the headers. Splitting on the FIRST one is what keeps a
  * `\r\n\r\n` inside a body from being read as the separator.
  *
- * @param {string | null} raw
- * @returns {string | null}
+ * @returns
  */
 function responseBody(raw: string | null): string | null {
   if (!raw) return null;
@@ -224,8 +221,7 @@ function responseBody(raw: string | null): string | null {
  * `userIdFromResponse` covers -- so `null` here means "this response did not say", never "there is no
  * account".
  *
- * @param {string | null} raw
- * @returns {string | null}
+ * @returns
  */
 export function loginFromResponse(raw: string | null): string | null {
   const body = responseBody(raw);
@@ -257,8 +253,7 @@ export function loginFromResponse(raw: string | null): string | null {
  * none -- `work-gate.ts` fills that second case with the DECLARED identity `gh-identity.ts` reads off
  * disk, at no extra call, and passes it here beside whatever `userId` the response itself carried.
  *
- * @param {{login: string | null, userId?: string | null, pool: Pool | null}} diagnosis
- * @returns {string}
+ * @returns
  */
 export function refusalPoolLine({ login, userId = null, pool }: { login: string | null; userId?: string | null; pool: Pool | null; }): string {
   const account = accountPhrase(login, userId);
@@ -273,7 +268,6 @@ export function refusalPoolLine({ login, userId = null, pool }: { login: string 
   return `REFUSED ON: ${account}, ${poolPhrase(pool)}. ${verdict}`;
 }
 
-/** @param {Pool} pool */
 function poolPhrase(pool: Pool) {
   // `?? null` because `resetAt` is optional: an ABSENT reset and a null one are the same answer here --
   // the window is unreadable -- and a bare `=== null` would print `undefined` for the first of them.
@@ -305,8 +299,8 @@ function poolPhrase(pool: Pool) {
  * away the other's answer. When they disagree, that disagreement IS #1974/#1967's confusion made visible,
  * so both are kept rather than one replacing the other.
  *
- * @param {string | null} login @param {string | null} userId
- * @returns {string}
+ * @param login @param {string | null} userId
+ * @returns
  */
 function accountPhrase(login: string | null, userId: string | null): string {
   if (login !== null && userId !== null) return `account ${login} (user ID ${userId})`;

@@ -7,7 +7,7 @@
  * (agent-org#486; the role alphabet is the one it accepts), or `null` for a body that carries none. The last line is the wrapper's own, appended
  * after whatever the author wrote, so a marker quoted earlier in the body does not speak for the comment.
  *
- * @param {unknown} body @returns {string | null}
+ * @param body @returns {string | null}
  */
 export function decidedBy(body: unknown): string | null {
   const marks = [...String(body ?? "").matchAll(/<!--\s*decided-by:\s*([A-Za-z0-9._-]+)(?:\s+run:\s*\S+)?\s*-->/g)];

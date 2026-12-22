@@ -71,8 +71,6 @@ export type Raising = {
  *   - a pane that could not be read keeps what was known: absence of a reading is not a reading of absence;
  *   - a session no longer listed is forgotten.
  * `order` returns whether the owner's order was accepted (delivered or queued) and may throw: a throw is a refusal.
- *
- * @param {{ roster: {label: string}[], read: (label: string) => string | null, memory: Memory, order: (owner: string, text: string) => boolean, report?: (line: string) => void }} tick
  */
 export function raisePaneDialogs({ roster, read, memory, order, report = () => {} }: {
   roster: readonly { label: string }[]; read: (label: string) => string | null; memory: Memory;
@@ -116,7 +114,10 @@ function orderSent({ label, owner, dialog, order, report }: { label: string; own
  * The order. `Class:` alone on its first line is the token `prompt:session` records the order under in the failure ledger, so the incident is one `recordFailure` line of kind
  * `tool-drift-interactive-prompt` when the order is accepted (delivered or queued) and none when it is refused, which the tick retries. It quotes the question and the choices
  * and says which pane to read, and for a seat that owns its own pane it says so rather than telling it to message itself.
- * @param {{ label: string, owner: string, dialog: Dialog }} what @returns {string}
+ * @param what @returns {string}
+ * @param what.label the string
+ * @param what.owner the string
+ * @param what.dialog the Dialog
  */
 export function dialogOrder({ label, owner, dialog }: { label: string; owner: string; dialog: Dialog }): string {
   const read = `\`herdr --session org agent read ${herdrAgentName(label)} --source recent\``;
@@ -134,7 +135,7 @@ export function dialogOrder({ label, owner, dialog }: { label: string; owner: st
 /**
  * THE SEAT THAT OWNS A SESSION, which is the seat the org already names for it: a `reviewer-<n>` and a `worker-<n>` are re-prompted by the first reader for rows
  * (`DEFAULT_ANSWERER`, `product-manager`), and a standing seat owns its own pane.
- * @param {string} label @returns {string}
+ * @param label @returns {string}
  */
 export function dialogOwner(label: string): string {
   return isWorkerSession(label) || /^reviewer-/.test(label) ? DEFAULT_ANSWERER : label;

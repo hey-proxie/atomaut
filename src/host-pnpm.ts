@@ -19,9 +19,13 @@ import { join } from "node:path";
  * A PROJECT THAT DECLARES NO pnpm IS NOT ASKED. An unreadable `package.json` is not "declares none" either, but it is
  * `missingUnitPrograms`'s kind of finding and is not repeated here.
  * CHECKS AND CANNOT FIX: `host:install` installs units, never programs.
- * @param {{ path?: string, repoRoot: string, read?: typeof readFileSync, exists?: typeof existsSync,
- *   version?: (pnpm: string) => string }} deps `repoRoot` is REQUIRED: the project this host serves, which this leaf does not resolve itself
- * @returns {import("./host-units.ts").Finding[]}
+ * @param deps `repoRoot` is REQUIRED: the project this host serves, which this leaf does not resolve itself
+ * @param deps.path the string
+ * @param deps.repoRoot `repoRoot` is REQUIRED: the project this host serves, which this leaf does not resolve itself
+ * @param deps.read the read
+ * @param deps.exists the exists
+ * @param deps.version the function
+ * @returns
  */
 export function pnpmDrift({ path = process.env.PATH ?? "", repoRoot, read = readFileSync, exists = existsSync,
   version = installedPnpmVersion }: {
@@ -54,7 +58,7 @@ export function pnpmDrift({ path = process.env.PATH ?? "", repoRoot, read = read
 /**
  * The version `packageManager` pins when it names pnpm (`pnpm@10.34.5` or `pnpm@10.34.5+sha512...`), else null: no manifest, no
  * field or another manager all mean this project asks nothing of pnpm.
- * @param {string} repoRoot @param {typeof readFileSync} read @returns {string | null}
+ * @param repoRoot @param {typeof readFileSync} read @returns {string | null}
  */
 function declaredPnpmVersion(repoRoot: string, read: typeof readFileSync): string | null {
   try {

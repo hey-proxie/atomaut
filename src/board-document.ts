@@ -54,7 +54,6 @@ export const BODY_WORD_CAP = 925;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
   "October", "November", "December"];
 /** "20 September 2026" -- a board reads dates, not timestamps. */
-/** @param {string} iso */
 const longDate = (iso: string) => {
   const date = new Date(iso);
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
@@ -110,11 +109,10 @@ export const RISKS = [
     + "The list of open work moved off it today; the credentials have not. |",
 ];
 
-/** @param {string} s */
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
 /** "2026-09-06", or the honest word for a missing one — never a guess.
- * @param {string | null | undefined} at */
+ */
 const dateLabel = (at: string | null | undefined) => {
   const parsed = at ? Date.parse(at) : NaN;
   return Number.isNaN(parsed) ? "unknown date" : (at as string).slice(0, 10);
@@ -122,7 +120,7 @@ const dateLabel = (at: string | null | undefined) => {
 
 const MAX_CLAIM_PREVIEW = 70;
 /** A claim, shortened for a refusal message that has to stay scannable, not published.
- * @param {string} text */
+ */
 const preview = (text: string) =>
   text.length > MAX_CLAIM_PREVIEW ? `${text.slice(0, MAX_CLAIM_PREVIEW - 1)}…` : text;
 
@@ -258,7 +256,6 @@ function main() {
  * an investigation. `--allow-dirty-read-set` deliberately does NOT override it: that flag is about which
  * COPY of the read set is quoted, and this is about whether a quoted sentence still describes the world.
  */
-/** @param {any[]} achievements */
 function refuseIfTheWorldMoved(achievements: any[]) {
   const cited = achievements.map((a) => a.issue).filter((n: any) => n !== undefined);
   if (!cited.length) return;
@@ -327,7 +324,7 @@ function requireWithinWordCap(summary: { words: number; } | null, today: string)
  * The SCHEDULE delivers that (the summary is written at 07:25 and the edition renders at 08:00); this is
  * the backstop that catches a stale one reaching the board, so it is the wider sixty.
  *
- * @param {{text: string} | null | undefined} summary @param {string} today @param {Date} [now]
+ * @param summary @param {string} today @param {Date} [now]
  */
 export function requireSummaryIsFresh(summary: { text: string; } | null | undefined, today: string, now: Date = new Date()) {
   if (!summary) return;
@@ -357,7 +354,7 @@ export function requireSummaryIsFresh(summary: { text: string; } | null | undefi
  * which is what a reader should do about them today. So it is a file a person writes, and its absence
  * stops the edition rather than degrading it.
  */
-/** @param {string} day @param {string} [root] */
+/** @param day @param {string} [root] */
 export function summaryFor(day: string, root: string = ROOT) {
   const file = path.join(root, "docs/board/summaries", `${day}.md`);
   if (!existsSync(file)) return null;
@@ -377,7 +374,7 @@ function previewSummary() {
   return summary;
 }
 
-/** @param {any} factSet @param {string} md */
+/** @param factSet @param {string} md */
 function requireBodyWithinCap(factSet: any, md: string) {
   const refusal = bodyCapRefusal(factSet, md);
   if (!refusal) return;
@@ -404,7 +401,7 @@ function requireBodyWithinCap(factSet: any, md: string) {
  * fits. Split from `requireBodyWithinCap` below purely so a test can assert on the TEXT without spawning
  * the CLI or trapping `process.exit`.
  */
-/** @param {any} factSet @param {string} md */
+/** @param factSet @param {string} md */
 export function bodyCapRefusal(factSet: any, md: string) {
   const words = wordCount(bodyOnly(md));
   if (words <= BODY_WORD_CAP) return null;
@@ -434,7 +431,6 @@ export function bodyCapRefusal(factSet: any, md: string) {
  * ask "is my own output too long" without duplicating the boundary logic a second time. One copy now feeds
  * both the test and `requireBodyWithinCap` below.
  */
-/** @param {string} md */
 export function bodyOnly(md: string) {
   const start = md.indexOf("\n## ", md.indexOf("## Executive summary") + 1);
   const from = start === -1 ? md.indexOf("\n## ") : start;
@@ -443,7 +439,7 @@ export function bodyOnly(md: string) {
 }
 
 /** @param {any} factSet @param {{text: string} | null} [summary] */
-/** @param {any} factSet @param {{text: string} | null} [summary] @param {{ lateAt?: string }} [opts] */
+/** @param factSet @param {{text: string} | null} [summary] @param {{ lateAt?: string }} [opts] */
 export function document(factSet: any, summary?: { text: string; } | null, opts?: { lateAt?: string; }) {
   return [
     `# a11ign — board report, ${longDate(new Date().toISOString())}`,
@@ -460,7 +456,6 @@ export function document(factSet: any, summary?: { text: string; } | null, opts?
   ].join("\n");
 }
 
-/** @param {any} factSet */
 function releaseDateSection(factSet: any) {
   const { word, days, unbounded } = trackStatus(factSet.release, factSet.open);
   const due = factSet.release?.due_on ? longDate(factSet.release.due_on) : "no date";
@@ -486,7 +481,7 @@ function releaseDateSection(factSet: any) {
  * The rule is printed with the verdict every time. A status word whose derivation is not on the page is
  * an opinion wearing a measurement's clothes, which is the exact defect this reporting was built after.
  */
-/** @param {any} release @param {any[]} open */
+/** @param release @param {any[]} open */
 function trackStatus(release: any, open: any[]) {
   if (!release?.due_on) return { word: "has no date", why: "no date has been set." };
   const unbounded = open.filter((i: any) => i.milestone?.title === MILESTONE
@@ -522,7 +517,6 @@ function outsideUserSection() {
   ].join("\n");
 }
 
-/** @param {any} factSet */
 function demonstrableSection(factSet: any) {
   // THE COUNT COMES FROM THE LIST, and this line is why the rule exists. It read "four" as a literal
   // while the section rendered THREE bullets, and it went to the board that way on 2026-09-07 -- read
@@ -567,7 +561,6 @@ function demonstrableSection(factSet: any) {
  * ABSENT MEANS IN THE BODY. A record written before this rule existed, or by anyone who has not read it,
  * renders exactly as it did -- so the rule can never silently empty section 3 by being forgotten. Only an
  * explicit `inBody: false` retires one.
- * @param {any[]} achievements
  */
 function inBody(achievements: any[]) {
   return achievements.filter((a: any) => a.inBody !== false);
@@ -575,13 +568,11 @@ function inBody(achievements: any[]) {
 
 /** Small counts read as words in prose; the number still comes from the data. Exported so
  * `board-style.test.ts` renders the SAME word a real count produces, rather than re-deriving the mapping.
- * @param {number} n
  */
 export function numberWord(n: number) {
   return ["zero", "one", "Two", "Three", "Four", "Five", "Six", "Seven"][n] ?? String(n);
 }
 
-/** @param {any} factSet */
 function decisionsSection(factSet: any) {
   const blockers = factSet.open.filter((i: any) => i.milestone?.title === MILESTONE);
   return [
@@ -612,7 +603,6 @@ function decisionsSection(factSet: any) {
   ].join("\n");
 }
 
-/** @param {any} factSet */
 function fleetAskSection(factSet: any) {
   const fh = factSet.fleetHours;
   // THE HEADING COMES FROM THE SAME SOURCE AS THE BODY, and the CLAIM comes before the caveats.
@@ -686,11 +676,9 @@ function fleetAskSection(factSet: any) {
  * honest state and was the TRUE state until the re-run landed. What must never happen is the section
  * saying it is missing while the record holds it.
  */
-/** @param {any} factSet */
 function scalingArms(factSet: any) {
   const gate = (factSet.gates ?? []).find((g: any) => /medianSeconds/.test(g.output ?? ""));
   if (!gate) return null;
-  /** @param {string} name */
   const arm = (name: string) => {
     const line = (gate.output.split("\n").find((outputLine: string) => outputLine.trim().startsWith(name)) ?? "");
     const json = line.slice(line.indexOf("{"));
@@ -704,7 +692,6 @@ function scalingArms(factSet: any) {
   return ratio ? { ten, five, ratio } : null;
 }
 
-/** @param {any} factSet */
 function appendix(factSet: any) {
   const lines = [
     "## Appendix: every figure above, and where it came from.",
@@ -747,7 +734,6 @@ function appendix(factSet: any) {
 }
 
 /** Why re-reading the library is expensive, and the programme opened for it. */
-/** @param {string[]} lines */
 function throughputBackground(lines: string[]) {
   renameBackground(lines);
   pushBlock(lines, "### The architect's two findings, and what was done with each.");
@@ -797,14 +783,13 @@ function throughputBackground(lines: string[]) {
 }
 
 /** Adds one block of Markdown and the blank line the document keeps after it. */
-/** @param {string[]} lines @param {string} text */
+/** @param lines @param {string} text */
 function pushBlock(lines: string[], text: string) {
   lines.push(text);
   lines.push("");
 }
 
 /** What the rename costs, and why the naming rule is more than a coat of paint. */
-/** @param {string[]} lines */
 function renameBackground(lines: string[]) {
   const counts = criteriaCounts();
   if (counts) {
@@ -862,7 +847,6 @@ function criteriaCounts(root = ROOT) {
   const file = path.join(root, "packages/judge/src/criterion-coverage.ts");
   if (!existsSync(file)) return null;
   const text = readFileSync(file, "utf8");
-  /** @param {string} status */
   const count = (status: string) => (text.match(new RegExp(`status: "${status}"`, "g")) ?? []).length;
   const assessed = count("assessed");
   const partial = count("partial");
@@ -870,10 +854,10 @@ function criteriaCounts(root = ROOT) {
 }
 
 /** The source table: every figure the body states, with where it came from.
- * @param {any} factSet */
+ */
 function sourceTable(factSet: any) {
   const rows: string[] = [];
-  /** @param {string} what @param {string} value @param {string} source */
+  /** @param what @param {string} value @param {string} source */
   const push = (what: string, value: string, source: string) => rows.push(`| ${what} | ${value} | ${source} |`);
   push("First public release, planned date", factSet.release?.due_on ? longDate(factSet.release.due_on) : "no date",
     "the project's issue tracker, on the release milestone; every change of this date is logged against "
@@ -949,7 +933,6 @@ function sourceTable(factSet: any) {
  * defined to, so it could never fail, verified nothing, and looked exactly like a check. Counting it
  * independently means the four can genuinely disagree -- and the sentence says so when they do, rather
  * than printing a total that hides it.
- * @param {any} factSet
  */
 function reconciliation(factSet: any) {
   const onRelease = factSet.open.filter((i: any) => i.milestone?.title === MILESTONE).length;
@@ -980,7 +963,7 @@ function reconciliation(factSet: any) {
  * So a non-passing verdict that HAS an authored explanation says so -- a fact about the entry, not an
  * interpretation of the result -- and one that does NOT stands alone deliberately, because an unexplained
  * failure should look like one.
- * @param {any} gate @param {any} worst @param {boolean} fresh
+ * @param gate @param {any} worst @param {boolean} fresh
  */
 function gateHeadline(gate: any, worst: any, { fresh }: { fresh: boolean; }) {
   const explained = worst && worst.verdict !== "PASS" && gate.note ? ", explained below" : "";
@@ -992,7 +975,7 @@ function gateHeadline(gate: any, worst: any, { fresh }: { fresh: boolean; }) {
  *
  * Extracted so `sourceTable` builds a table rather than also composing prose about verdicts -- the same
  * split as `reconciliation`, and for the same reason it kept tripping the complexity limit.
- * @param {any} gate @param {string | null} captureAge @param {any} worst
+ * @param gate @param {string | null} captureAge @param {any} worst
  */
 function gateSource(gate: any, captureAge: string | null, worst: any) {
   // Pulled from the gate's OWN printed line, never retyped -- issue #128. `rules:real-pages` prints its
@@ -1023,8 +1006,8 @@ function gateSource(gate: any, captureAge: string | null, worst: any) {
 /**
  * THE SAME REFUSAL AS THE GITHUB EDITION, for every copy that reaches the board. A published document is
  * harder to retract than a comment, so the read set must be `main`'s or nothing is published.
- * @param {string} md @param {{ allowDirty: boolean }} opts
- * @returns {string} the document, stamped with the fact when a read set that is not `main`'s was allowed
+ * @param md @param {{ allowDirty: boolean }} opts
+ * @returns the document, stamped with the fact when a read set that is not `main`'s was allowed
  */
 function stampedForPublishing(md: string, { allowDirty }: { allowDirty: boolean; }): string {
   const dirt = readSetIsNotMain();
@@ -1045,7 +1028,6 @@ function stampedForPublishing(md: string, { allowDirty }: { allowDirty: boolean;
 /**
  * THE EDITION ITSELF (#1290). A refusal exits 6, a code of its own, so a failed run's status says which step
  * refused before anyone opens the log.
- * @param {string} md
  */
 function publishDiscussion(md: string) {
   try {
@@ -1060,7 +1042,7 @@ function publishDiscussion(md: string) {
 /**
  * THE PDF, OPTIONAL SINCE #1290: kept for a day a file is wanted, and `--release` still means something only
  * beside it. The scheduled edition renders none and creates no release draft.
- * @param {string} stamped @param {{ outFlag: string | undefined, release: boolean }} opts
+ * @param stamped @param {{ outFlag: string | undefined, release: boolean }} opts
  */
 function renderPdfEdition(stamped: string, { outFlag, release }: { outFlag: string | undefined; release: boolean; }) {
   // WHERE THE CHAIRMAN LOOKS, which is the only requirement this path has.
@@ -1097,7 +1079,7 @@ function renderPdfEdition(stamped: string, { outFlag, release }: { outFlag: stri
  * fleet needs a Chromium; pandoc is not installed and would make the board's daily document depend on
  * an operator running `brew install`. A dependency the board's report cannot be produced without is a
  * worse risk than a slightly plainer typeface.
- * @param {string} html @param {string} pdf
+ * @param html @param {string} pdf
  */
 function renderPdfWithChrome(html: string, pdf: string) {
   let chrome;
@@ -1127,10 +1109,13 @@ function renderPdfWithChrome(html: string, pdf: string) {
  * input, so there is nothing here for a shell to interpret unsafely.
  */
 /**
- * @param {{ env?: NodeJS.ProcessEnv, exists?: (p: string) => boolean, which?: (name: string) => string }} [deps]
+ * @param [deps]
  *   Injectable for the "not found" and "found on PATH" branches, which cannot be exercised
  *   deterministically against this machine's REAL filesystem and PATH -- this Mac has the real Chrome
  *   installed at the real candidate path, so a test asserting "not found" would have to delete it.
+ * @param deps.env the env
+ * @param deps.exists the function
+ * @param deps.which the function
  */
 export function resolveChromeBinary(deps: { env?: NodeJS.ProcessEnv; exists?: (p: string) => boolean; which?: (name: string) => string; } = {}) {
   const env = deps.env ?? process.env;
@@ -1160,8 +1145,7 @@ export function resolveChromeBinary(deps: { env?: NodeJS.ProcessEnv; exists?: (p
  * THE LATE GATE RUNS BEFORE ANYTHING IS COLLECTED OR RENDERED (#607). Every one of its four conditions is
  * knowable without the document, and a refusal that arrives after a render has spent a minute reading
  * GitHub is a refusal somebody learns to pre-empt by not running it.
- * @param {{ text: string } | null | undefined} summary
- * @returns {string} London's `HH:MM` at this moment, for the header
+ * @returns London's `HH:MM` at this moment, for the header
  */
 function requireLateEditionPermitted(summary: { text: string; } | null | undefined): string {
   const lateAt = londonNowHHMM();
@@ -1182,9 +1166,7 @@ function requireLateEditionPermitted(summary: { text: string; } | null | undefin
  * different and the wrong one sends them to the wrong place. A missing summary reported as "too late"
  * would have somebody widening a time window over a paragraph nobody wrote.
  *
- * @param {{ summary: { text: string } | null | undefined, stated: string | null,
- *           editionExists: boolean, londonNow: string }} state
- * @returns {string | null}
+ * @returns
  */
 export function lateEditionRefusal({ summary, stated, editionExists, londonNow }: {
         summary: { text: string; } | null | undefined; stated: string | null;
@@ -1227,7 +1209,7 @@ export function lateEditionRefusal({ summary, stated, editionExists, londonNow }
 
 /**
  * Pure: `"08:05"` -> 485. `null` for anything that is not HH:MM.
- * @param {string | undefined | null} hhmm @returns {number | null}
+ * @param hhmm @returns {number | null}
  */
 export function minutesOfDay(hhmm: string | undefined | null): number | null {
   const match = typeof hhmm === "string" ? hhmm.match(/^(\d{2}):(\d{2})$/) : null;
@@ -1253,7 +1235,6 @@ export function londonNowHHMM() {
  * no git tag until it is published, so nothing here can be mistaken for a product version or picked up by
  * the changesets machinery -- which matters in a repo whose first npm publish has not happened yet and
  * whose release workflow reads tags.
- * @param {string} pdf
  */
 function publishToDraftRelease(pdf: string) {
   const tag = `board/${editionDay()}`;

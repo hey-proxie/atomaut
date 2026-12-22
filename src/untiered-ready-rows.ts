@@ -60,10 +60,10 @@ const TIER_LINE = /^[ \t]*Tier:[ \t]+sonnet[ \t]+--[ \t]+\S/i;
 const labelNames = (row: ReadyRow): string[] => (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
 const textOf = (entry: { body?: string | null } | string): string => (typeof entry === "string" ? entry : String(entry?.body ?? ""));
 
-/** @param {ReadyRow} row @returns {boolean} a label the Haiku rule already excludes the row by */
+/** @param row @returns {boolean} a label the Haiku rule already excludes the row by */
 const isExcluded = (row: ReadyRow): boolean => labelNames(row).some((label) => EXCLUDED_LABELS.includes(label) || label.startsWith(HOLD_LABEL_PREFIX));
 
-/** @param {unknown} err @returns {string} the first line, so a refusal is named and a stack is not printed */
+/** @param err @returns {string} the first line, so a refusal is named and a stack is not printed */
 const firstLine = (err: unknown): string => String((err as any)?.message ?? err).split("\n")[0];
 
 const nameOf = (tracker: TrackerReader, number: number): string => `${tracker.key}#${number}`;
@@ -71,8 +71,7 @@ const nameOf = (tracker: TrackerReader, number: number): string => `${tracker.ke
 /**
  * Every untiered `ready` row of every tracker, or `unknown` naming each read that was refused. All trackers are read before the verdict, so the unknown names every
  * unreadable one and not the first.
- * @param {{ trackers: TrackerReader[] }} input
- * @returns {UntieredReady}
+ * @returns
  */
 export function untieredReadyRows({ trackers }: { trackers: TrackerReader[]; }): UntieredReady {
   if (trackers.length === 0) return { status: "unknown", reads: ["the declared trackers (none is declared)"] };
@@ -108,14 +107,14 @@ function noteReadyRow({ row, tracker, refused, rows, apart }: { row: ReadyRow; t
   (isExcluded(row) ? apart : rows).push(listedRow);
 }
 
-/** @param {ReadyRow} row @returns {boolean} the row has made a tier decision: the label, or the line in its body or a comment */
+/** @param row @returns {boolean} the row has made a tier decision: the label, or the line in its body or a comment */
 export function hasTierDecision(row: ReadyRow): boolean {
   return labelNames(row).includes(HAIKU_TIER_LABEL)
     || hasTierLine(String(row.body ?? ""))
     || (row.comments ?? []).some((comment) => hasTierLine(textOf(comment)));
 }
 
-/** @param {string} text @returns {boolean} some line outside every fenced code block opens `Tier: sonnet -- <reason>` */
+/** @param text @returns {boolean} some line outside every fenced code block opens `Tier: sonnet -- <reason>` */
 function hasTierLine(text: string): boolean {
   let fenced = false;
   for (const line of text.split(/\r?\n/)) {
@@ -130,26 +129,26 @@ export type UntieredMemory = { count: number | null };
 /** Kept in the state dir (`stateEntryPath("")`), beside `dora-reading.json`. */
 export const UNTIERED_MEMORY_FILE = "untiered-ready-reading.json";
 
-/** @param {unknown} kept the parsed file @returns {UntieredMemory} anything that is not `{ count: <non-negative integer> }` is no count */
+/** @param kept the parsed file @returns {UntieredMemory} anything that is not `{ count: <non-negative integer> }` is no count */
 export function parseUntieredMemory(kept: unknown): UntieredMemory {
   const count = (kept as { count?: unknown } | null)?.count;
   return { count: typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null };
 }
 
-/** @param {UntieredRow} left @param {UntieredRow} right @returns {number} by tracker (the project's own first), then row number */
+/** @param left @param {UntieredRow} right @returns {number} by tracker (the project's own first), then row number */
 const byTrackerThenNumber = (left: UntieredRow, right: UntieredRow): number => {
   const trackerOf = (row: UntieredRow) => row.name.slice(0, row.name.lastIndexOf("#"));
   const [leftTracker, rightTracker] = [trackerOf(left), trackerOf(right)];
   return leftTracker === rightTracker ? left.number - right.number : leftTracker < rightTracker ? -1 : 1;
 };
 
-/** @param {UntieredRow[]} rows @returns {string} the rows' names, sorted, so the same stock is the same key in any order */
+/** @param rows @returns {string} the rows' names, sorted, so the same stock is the same key in any order */
 export const untieredSweepKey = (rows: UntieredRow[]): string => [...rows].sort(byTrackerThenNumber).map((r) => r.name).join(",");
 
 /**
  * Is the sweep owed this tick, and what is the memory to keep? Pure. `rows` is the stock to name, sorted, or `null` when nothing is offered.
- * @param {UntieredReady | null | undefined} ready this tick's reading @param {UntieredMemory | null} previous the last tick's, `null` when there is none
- * @returns {{ rows: UntieredRow[] | null, memory: UntieredMemory }}
+ * @param ready this tick's reading @param {UntieredMemory | null} previous the last tick's, `null` when there is none
+ * @returns
  */
 export function untieredOffer(ready: UntieredReady | null | undefined, previous: UntieredMemory | null): { rows: UntieredRow[] | null; memory: UntieredMemory; } {
   if (ready === null || ready === undefined || ready.status !== "read") return { rows: null, memory: { count: null } };
@@ -161,8 +160,8 @@ const names = (rows: UntieredRow[]): string => rows.slice(0, LISTED_ROWS).map((r
 
 /**
  * The printed lines: the number and the first ten rows, or the reads that made it unknown.
- * @param {UntieredReady | null | undefined} ready `null`/`undefined` is a read nobody made, which is `unknown` too
- * @returns {string[]}
+ * @param ready `null`/`undefined` is a read nobody made, which is `unknown` too
+ * @returns
  */
 export function untieredLines(ready: UntieredReady | null | undefined): string[] {
   const label = `Ready rows with no tier decision (no \`${HAIKU_TIER_LABEL}\` label, no \`Tier: sonnet -- <reason>\` line)`;
@@ -178,7 +177,9 @@ const ghRead: RowsRun = (args) => rows().runnerWith({ timeoutMs: READ_TIMEOUT_MS
 
 /**
  * THE REAL READER of one declared tracker: its open `ready` rows (a connection read, #5076), carrying the fields read. A failure throws; `untieredReadyRows` names it.
- * @param {{ key: string, repo: string }} tracker `repo` is `owner/name` @returns {TrackerReader}
+ * @param tracker `repo` is `owner/name` @returns {TrackerReader}
+ * @param tracker.key the string
+ * @param tracker.repo `repo` is `owner/name` @returns {TrackerReader}
  */
 export function ghReadyReader({ key, repo }: { key: string; repo: string; }): TrackerReader {
   return {

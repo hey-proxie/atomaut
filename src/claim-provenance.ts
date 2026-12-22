@@ -70,8 +70,7 @@ export type Claim = { session: string, from: string, to: string | null };
  * Pure: render one row's provenance as the sentence #683's acceptance asks for, or say plainly that the
  * record is missing. THE TWO SENTENCES ARE DIFFERENT ON PURPOSE -- "nobody claimed this" and "the record
  * is missing" are the states this row exists to stop producing the identical blank.
- * @param {Claim[]} claims
- * @returns {string}
+ * @returns
  */
 export function describeClaims(claims: Claim[]): string {
   if (claims.length === 0) return "no session ever claimed this row -- UNATTRIBUTABLE";
@@ -102,8 +101,8 @@ export const PROVENANCE_REQUIRED_FROM = "2026-09-09T13:00:00Z";
  *
  * ABSENT `stateReason` IS REPORTABLE, deliberately: see `parseClosedRows`.
  *
- * @param {ClosedRowEvents[]} rows @param {{ since?: string }} [opts]
- * @returns {ClosedRowEvents[]}
+ * @param rows @param {{ since?: string }} [opts]
+ * @returns
  */
 export function reportableUnattributable(rows: ClosedRowEvents[], { since }: { since?: string; } = {}): ClosedRowEvents[] {
   return unattributableClosedRows(rows, { since }).filter((r) => r.stateReason !== "NOT_PLANNED");
@@ -116,9 +115,10 @@ export function reportableUnattributable(rows: ClosedRowEvents[], { since }: { s
  * closed after that instant are returned. Omit it and you get the whole census, which is what the
  * measurement above was taken with.
  *
- * @param {ClosedRowEvents[]} rows
- * @param {{ since?: string }} [opts]
- * @returns {ClosedRowEvents[]}
+ * @param rows the list of ClosedRowEvents
+ * @param [opts]
+ * @param opts.since `since` splits the population the check GATES on from the one it merely reports: pass it and only rows closed after that instant are returned.
+ * @returns
  */
 export function unattributableClosedRows(rows: ClosedRowEvents[], { since }: { since?: string; } = {}): ClosedRowEvents[] {
   return rows.filter((r) => claimsFromEvents(r.events).length === 0
@@ -133,8 +133,7 @@ export function unattributableClosedRows(rows: ClosedRowEvents[], { since }: { s
  * windows rather than one spanning the gap it was not held: the gap is where another session could have
  * held it, which is the whole question this answers.
  *
- * @param {LabelEvent[]} events
- * @returns {Claim[]}
+ * @returns
  */
 export function claimsFromEvents(events: LabelEvent[]): Claim[] {
   const sorted = [...events].filter((e) => e.label.startsWith(SESSION_PREFIX))
@@ -191,8 +190,7 @@ export function claimsFromEvents(events: LabelEvent[]): Claim[] {
  * which UNDER-attributes a PR opened before #839 and armed after it. That direction is deliberate: a
  * missed attribution is a row a person looks at, and a wrong one is a row nobody looks at again.
  *
- * @param {ClosingPr | null} pr
- * @returns {{ verdict: "worker" | "work" | "undeclared", line: string }}
+ * @returns
  */
 export function attributionFor(pr: ClosingPr | null): { verdict: "worker" | "work" | "undeclared"; line: string; } {
   if (pr === null || !pr.merged) {
@@ -226,8 +224,8 @@ export type ClosingPr = { number: number, headRefName: string, merged: boolean, 
  * `null` when nothing closed it. A FAILED READ THROWS: returning `null` would report "no PR declared
  * this" -- the most serious of the three verdicts -- on a network error.
  *
- * @param {number} number @param {{ run?: RowsRun }} [deps]
- * @returns {ClosingPr | null}
+ * @param number @param {{ run?: RowsRun }} [deps]
+ * @returns
  */
 export function fetchClosingPullRequest(number: number, { run = defaultRun }: { run?: RowsRun; } = {}): ClosingPr | null {
   let raw: string;
@@ -243,8 +241,8 @@ export function fetchClosingPullRequest(number: number, { run = defaultRun }: { 
 /**
  * Pure: the closing PR out of `fetchClosingPullRequest`'s response, or `null` when the closer was not a
  * pull request. A response this cannot parse THROWS rather than reading as "nothing closed it".
- * @param {string} raw @param {number} number
- * @returns {ClosingPr | null}
+ * @param raw @param {number} number
+ * @returns
  */
 export function closingPrFromResponse(raw: string, number: number): ClosingPr | null {
   let parsed: any;
@@ -297,8 +295,10 @@ export const ARM_LABELS_FROM = "2026-09-09T17:11:53Z";
  * `gh` failing THROWS at either -- an empty list here would report every closed row as unattributable at
  * once, turning one broken query into 293 false findings.
  *
- * @param {{ run?: RowsRun, openIssues?: { number: number, labels: string[] }[] }} [deps]
- * @returns {ClosedRowEvents[]}
+ * @param [deps]
+ * @param deps.run the RowsRun
+ * @param deps.openIssues the list of object with `number`, `labels`
+ * @returns
  */
 export function fetchClosedRowEvents({ run = defaultRun, openIssues }: { run?: RowsRun; openIssues?: { number: number; labels: string[]; }[]; } = {}): ClosedRowEvents[] {
   let listRaw: string;
@@ -344,9 +344,7 @@ export function fetchClosedRowEvents({ run = defaultRun, openIssues }: { run?: R
  * on the issue itself; if the event log does not contain the `labeled` event for it, the log is short and
  * every "unattributable" verdict drawn from it is worthless.
  *
- * @param {{ number: number, labels: string[] }[]} openIssues
- * @param {Map<number, LabelEvent[]>} byNumber
- * @returns {number[]} rows whose live claim label has no event -- empty is the passing answer
+ * @returns rows whose live claim label has no event -- empty is the passing answer
  */
 export function claimsWithNoEvent(openIssues: { number: number; labels: string[]; }[], byNumber: Map<number, LabelEvent[]>): number[] {
   const missing = [];
@@ -364,8 +362,8 @@ export function claimsWithNoEvent(openIssues: { number: number; labels: string[]
  * Parses `gh issue list --json number,title,closedAt,stateReason`. A response of exactly `limit` rows THROWS: it is
  * indistinguishable from a truncated one, and a closed row missing from this listing is silently not
  * audited rather than reported.
- * @param {string} raw @param {number} limit
- * @returns {{ number: number, title: string, closedAt: string, stateReason?: string }[]}
+ * @param raw @param {number} limit
+ * @returns
  */
 export function parseClosedRows(raw: string, limit: number): { number: number; title: string; closedAt: string; stateReason?: string; }[] {
   let parsed: unknown;
@@ -402,8 +400,8 @@ export function parseClosedRows(raw: string, limit: number): { number: number; t
 
 /**
  * Pure: group the projected repository event log into `issue number -> label events`.
- * @param {unknown[]} events the event log's lines, parsed
- * @returns {Map<number, LabelEvent[]>}
+ * @param events the event log's lines, parsed
+ * @returns
  */
 export function labelEventsByIssue(events: unknown[]): Map<number, LabelEvent[]> {
   const byNumber: Map<number, LabelEvent[]> = new Map();
@@ -425,8 +423,7 @@ export function labelEventsByIssue(events: unknown[]): Map<number, LabelEvent[]>
 /**
  * Pure: one JSON object per line into a list. A line that does not parse THROWS -- skipping it would drop
  * a claim and report the row it belonged to as unattributable.
- * @param {string} raw
- * @returns {unknown[]}
+ * @returns
  */
 export function parseEventLines(raw: string): unknown[] {
   return raw.split("\n").filter((line) => line.trim().length > 0).map((line, index) => {

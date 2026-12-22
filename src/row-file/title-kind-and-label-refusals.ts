@@ -15,8 +15,8 @@ import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KIND_LABELS, READY_FLAG, ROADMAP_FIEL
 /**
  * #4294: THE REFUSAL AT THE DOOR for a title an open row in the SAME tracker already carries -- the second copy of a filing run launched twice.
  * `null` lets the filing go on: no title, the override given, or no open row has it. A read that failed refuses: it cannot say there is no twin.
- * @param {string[]} argv @param {Tracker} tracker @param {(cmd: string, args: string[]) => string} run
- * @returns {string | null}
+ * @param argv @param {Tracker} tracker @param {(cmd: string, args: string[]) => string} run
+ * @returns
  */
 export function duplicateTitleRefusal(argv: string[], tracker: Tracker, run: (cmd: string, args: string[]) => string): string | null {
   const title = titleFromArgv(argv);
@@ -33,8 +33,7 @@ export function duplicateTitleRefusal(argv: string[], tracker: Tracker, run: (cm
 
 /**
  * The refusal for a `--kind` this tool does not know, or null. Before anything is filed.
- * @param {string[]} argv
- * @returns {string | null}
+ * @returns
  */
 export function kindRefusal(argv: string[]): string | null {
   const unknown = kindValuesFromArgv(argv).filter((value) => !Object.hasOwn(KIND_LABELS, value));
@@ -45,8 +44,7 @@ export function kindRefusal(argv: string[]): string | null {
 
 /**
  * Every `--kind` value given, in either spelling (`--kind X`, `--kind=X`); a `--kind` with nothing after it is the empty string.
- * @param {string[]} argv
- * @returns {string[]}
+ * @returns
  */
 export function kindValuesFromArgv(argv: string[]): string[] {
   return argv.flatMap((arg, i) => arg === KIND_FLAG ? [argv[i + 1] ?? ""] : arg.startsWith(`${KIND_FLAG}=`) ? [arg.slice(KIND_FLAG.length + 1)] : []);
@@ -55,8 +53,7 @@ export function kindValuesFromArgv(argv: string[]): string[] {
 /**
  * `argv` with `--kind` taken out (`gh issue create` would refuse it) and the label it means put in, once: a filer who also wrote
  * `--label defect` does not get it twice.
- * @param {string[]} argv
- * @returns {string[]}
+ * @returns
  */
 export function withKindLabel(argv: string[]): string[] {
   const labels = kindValuesFromArgv(argv).map((value) => KIND_LABELS[(value as keyof typeof KIND_LABELS)]).filter(Boolean);
@@ -72,11 +69,11 @@ export type AdopterDeclaration = Parameters<typeof adopterRowKind>[1] & { tracke
  * #4078: THE PROJECT'S OWN TRACKER -- the first declared, which is also what `REPO`, `PROJECT_OWNER` and `PROJECT_NUMBER` name. Promotion
  * (`--promote=`) and `--board=` act on a row that ALREADY EXISTS, found by its number in this tracker, and take it; filing takes the one
  * `rowTracker` names.
- * @returns {Tracker}
+ * @returns
  */
 export const homeTracker = (): Tracker => homeProjectDeclaration().tracker[0];
 
-/** @param {Tracker} a @param {Tracker} b @returns {boolean} */
+/** @param a @param {Tracker} b @returns {boolean} */
 export const sameTracker = (a: Tracker, b: Tracker): boolean => a.repo === b.repo && a.board.owner === b.board.owner && a.board.number === b.board.number;
 
 /**
@@ -86,7 +83,7 @@ export const sameTracker = (a: Tracker, b: Tracker): boolean => a.repo === b.rep
  * EXPORTED WITH `outOfReleaseMilestone` INJECTABLE (#2619, child 3d of #69): a11ign's own value is the
  * default, and a test states a fixture project's DIFFERENT milestone title to show this same comparison,
  * unchanged, would refuse (or not) by that project's own word rather than a11ign's.
- * @param {string | null} milestone @param {string} [outOfReleaseMilestone] @returns {boolean}
+ * @param milestone @param {string} [outOfReleaseMilestone] @returns {boolean}
  */
 export const saysOutOfRelease = (milestone: string | null, outOfReleaseMilestone: string = OUT_OF_RELEASE_MILESTONE): boolean =>
   milestone !== null && sameLabel(milestone, outOfReleaseMilestone);
@@ -108,7 +105,7 @@ export const saysOutOfRelease = (milestone: string | null, outOfReleaseMilestone
  * asked to be outside every release, and the label is the other spelling of that same answer. A caller who
  * names a REAL milestone still gets no label -- only this one is two-faced.
  *
- * @param {string[]} argv @returns {string[]}
+ * @param argv @returns {string[]}
  */
 export function outOfReleaseArgv(argv: string[]): string[] {
   const byLabel = labelsOutOfRelease(argv);
@@ -124,8 +121,8 @@ export function outOfReleaseArgv(argv: string[]): string[] {
  * nothing confirms: a `--label out-of-release` filing expects no milestone and so never checks the
  * milestone `outOfReleaseArgv` just asked for. That leaves the remedy for the drift unverified, which is
  * the drift wearing the remedy's clothes.
- * @param {string[]} filedArgv the argv that reached `gh issue create`
- * @returns {{ milestone: string | null, releaseLabel: string | null, kindLabel: string | null }}
+ * @param filedArgv the argv that reached `gh issue create`
+ * @returns
  */
 export function releaseExpectation(filedArgv: string[]): { milestone: string | null; releaseLabel: string | null; kindLabel: string | null; } {
   return { milestone: milestoneFromArgv(filedArgv),
@@ -134,8 +131,7 @@ export function releaseExpectation(filedArgv: string[]): { milestone: string | n
 
 /**
  * #4123: the `defect` label the filing carries, read from what was FILED (as `releaseExpectation` is), so the read-back asks for it.
- * @param {string[]} filedArgv
- * @returns {string | null}
+ * @returns
  */
 export function kindLabelOf(filedArgv: string[]): string | null {
   return labelValuesFromArgv(filedArgv).some((label) => sameLabel(label, DEFECT_LABEL)) ? DEFECT_LABEL : null;
@@ -157,7 +153,7 @@ export function kindLabelOf(filedArgv: string[]): string | null {
  * `gh` ACCEPTING a flag is not evidence the field is set, which is this repo's own recorded defect
  * (silently discarded, the default runs, success reported).
  * The milestone this filing asked for, or `null` -- what the read-back expects to find on the filed row.
- * @param {string[]} argv @returns {string | null}
+ * @param argv @returns {string | null}
  */
 export function milestoneFromArgv(argv: string[]): string | null {
   for (let argIndex = 0; argIndex < argv.length; argIndex += 1) {
@@ -183,13 +179,13 @@ function milestoneAt(argv: string[], argIndex: number): string | undefined {
  *
  * `outOfReleaseLabel` INJECTABLE for the same reason `saysOutOfRelease`'s `outOfReleaseMilestone` is
  * (#2619, child 3d of #69): a11ign's own value by default, a fixture project's own label in a test.
- * @param {string[]} argv @param {string} [outOfReleaseLabel] @returns {boolean}
+ * @param argv @param {string} [outOfReleaseLabel] @returns {boolean}
  */
 export function labelsOutOfRelease(argv: string[], outOfReleaseLabel: string = OUT_OF_RELEASE): boolean {
   return labelValuesFromArgv(argv).some((label) => sameLabel(label, outOfReleaseLabel));
 }
 
-/** @param {string[]} argv @returns {boolean} */
+/** @param argv @returns {boolean} */
 export function declaresRelease(argv: string[]): boolean {
   if (labelsOutOfRelease(argv)) return true;
   // `--milestone=X`, `--milestone X`, `-m X`: a flag with no value declares nothing, which is why the
@@ -202,7 +198,9 @@ export function declaresRelease(argv: string[]): boolean {
  * The repository's own open milestones, FETCHED rather than listed here -- a literal list is a second copy
  * of something GitHub already holds, and the day it drifts the refusal names milestones that do not exist.
  * `null` when the list could not be read: the RULE still stands, only the SUGGESTION degrades.
- * @param {{ run?: typeof defaultRun, repo?: string }} [deps] `repo` is the tracker the row is filed in (#4078) @returns {string[] | null}
+ * @param [deps] `repo` is the tracker the row is filed in (#4078) @returns {string[] | null}
+ * @param deps.run the run
+ * @param deps.repo `repo` is the tracker the row is filed in (#4078) @returns {string[] | null}
  */
 export function openMilestones({ run = defaultRun, repo = REPO }: { run?: typeof defaultRun; repo?: string; } = {}): string[] | null {
   try {
@@ -225,8 +223,8 @@ function milestoneTitlesIn(repo: string, run: typeof defaultRun): string[] {
  * IT NEVER GUESSES ONE. A milestone chosen by a tool looks decided, and a wrong one is worse than an
  * absent one because the health check goes quiet. Nothing in a row -- its labels, its parent, its Region --
  * determines a release; a person picks.
- * @param {string[] | null} milestones @param {string} [repo] the tracker whose milestones these are (#4078); the home repository by default
- * @returns {string}
+ * @param milestones @param {string} [repo] the tracker whose milestones these are (#4078); the home repository by default
+ * @returns
  */
 export function milestoneRefusal(milestones: string[] | null, repo: string = REPO): string {
   // THE UNREADABLE CASE GETS ITS OWN LINE, not the list's slot -- worker-capture's review of #1016. Reading
@@ -248,7 +246,7 @@ export function milestoneRefusal(milestones: string[] | null, repo: string = REP
  * #1322 review (worker-capture): `gh` resolves a `--label` name CASE-INSENSITIVELY (`strings.EqualFold`,
  * api/queries_repo.go at v2.100.0), so `--label=Ready` IS the `ready` label. Every comparison here folds case,
  * or `Ready` boards Backlog and `Lane:Orchestrator` files unrefused.
- * @param {string} a @param {string} b
+ * @param a @param {string} b
  */
 export const sameLabel = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -274,8 +272,7 @@ const splitLabels = (value: string) => value.split(",").map((label) => label.tri
 /**
  * #1322: EVERY LABEL THE FILER GAVE, in any spelling. `row-file` composed its own labels beside these without
  * reading them, so every filer who said what they meant got both meanings.
- * @param {string[]} argv
- * @returns {string[]}
+ * @returns
  */
 export function labelValuesFromArgv(argv: string[]): string[] {
   return labelOccurrences(argv).flatMap((occurrence) => occurrence.values);
@@ -284,8 +281,7 @@ export function labelValuesFromArgv(argv: string[]): string[] {
 /**
  * Where each `--label` sits in argv, in every spelling `gh issue create` takes: `--label X`, `--label=X`,
  * `-l X`, `-l=X`. `span` is how many argv entries the occurrence occupies.
- * @param {string[]} argv
- * @returns {{ start: number, span: 1 | 2, values: string[] }[]}
+ * @returns
  */
 function labelOccurrences(argv: string[]): { start: number; span: 1 | 2; values: string[]; }[] {
   const found: { start: number; span: 1 | 2; values: string[]; }[] = [];
@@ -314,8 +310,8 @@ function labelFlagWith(argv: string[], argIndex: number): boolean {
 /**
  * #1322: argv with `drop`'s labels taken out of every `--label`, in place. An occurrence left with no value is
  * removed whole, so `gh` is never handed an empty `--label`; one left untouched keeps its original spelling.
- * @param {string[]} argv @param {readonly string[]} drop
- * @returns {string[]}
+ * @param argv @param {readonly string[]} drop
+ * @returns
  */
 export function withoutLabels(argv: string[], drop: readonly string[]): string[] {
   const out = [];
@@ -345,8 +341,8 @@ function occurrenceWithout(argv: string[], { start, span, values }: ReturnType<t
  *
  * A typed lane EQUAL to a derived one is not refused; it is dropped from the create call, and the derived set
  * is applied once, after the Status.
- * @param {string[]} argv @param {readonly string[]} laneLabels the derived set
- * @returns {string | null}
+ * @param argv @param {readonly string[]} laneLabels the derived set
+ * @returns
  */
 export function labelRefusal(argv: string[], laneLabels: readonly string[]): string | null {
   const given = labelValuesFromArgv(argv);
@@ -371,8 +367,7 @@ export function labelRefusal(argv: string[], laneLabels: readonly string[]): str
  * Acceptance, Open-check already checked above) can go straight to the Ready lane; every other row
  * starts in Backlog, matching this repo's own convention that `ready` is a judgement about pickability
  * a filer states on purpose, never a default.
- * @param {string[]} argv
- * @returns {{ label: string, status: "Backlog" | "Ready" }}
+ * @returns
  */
 export function boardingFor(argv: string[]): { label: string; status: "Backlog" | "Ready"; } {
   // #1322: a filer who writes `--label=ready` means `--ready`. Read as anything else it came out `backlog`
@@ -386,8 +381,8 @@ export function boardingFor(argv: string[]): { label: string; status: "Backlog" 
  * #3942: A FILING GETS EXACTLY ONE STATE LABEL, and `boardingFor` already gives it `backlog` or `ready`, so a `--label` naming ANOTHER of
  * `STATE_LABELS` (`parked`, `epic`, `blocked`, `in-progress`) is a second one: eight open rows carry `backlog` beside `parked` or `epic`
  * that way. A state that is not the board label is set by the act that means it (a claim, a hold, a parking) once the row exists.
- * @param {string[]} argv @param {string[]} given the filer's own labels
- * @returns {string | null}
+ * @param argv @param {string[]} given the filer's own labels
+ * @returns
  */
 function secondStateRefusal(argv: string[], given: string[]): string | null {
   const boarding = boardingFor(argv).label;
@@ -413,9 +408,7 @@ function secondStateRefusal(argv: string[], given: string[]): string | null {
  * `except` is subtracted the way the retired `laneVerdict` subtracted it: a path excepted from a lane (a
  * generated file whose source lives elsewhere) must not pull that lane's label onto a row just because
  * the file happens to sit under the lane's directory.
- * @param {string[]} regionFiles
- * @param {{ lanes: import("./lane-ownership.ts").Lane[] }} lanes
- * @returns {string[]}
+ * @returns
  */
 export function laneLabelsFor(regionFiles: string[], lanes: { lanes: import("../lane-ownership.ts").Lane[]; }): string[] {
   const owners = lanes.lanes
@@ -434,7 +427,7 @@ export function laneLabelsFor(regionFiles: string[], lanes: { lanes: import("../
  * (`.github/workflows/nested/`). Read as a file, `.github/` is in no lane's prefix, and a row declaring the
  * whole directory would have been labelled `lane:any` by omission. An `except` names a file, so it cannot
  * cover a directory.
- * @param {string} directory ends in `/` @param {string[]} paths the lane's own prefixes and files
+ * @param directory ends in `/` @param {string[]} paths the lane's own prefixes and files
  */
 function directoryTouchesLane(directory: string, paths: string[]) {
   return paths.some((path) => path.startsWith(directory) || (path.endsWith("/") && directory.startsWith(path)));
@@ -444,8 +437,7 @@ function directoryTouchesLane(directory: string, paths: string[]) {
  * The issue number from `gh issue create`'s own stdout -- a bare URL, nothing else, on success. `null`
  * for anything that does not end in `/issues/<digits>`, so a caller can tell "filed, but I could not
  * read back what number it got" from a genuine number, rather than guessing.
- * @param {string} output
- * @returns {number | null}
+ * @returns
  */
 export function issueNumberFromUrl(output: string): number | null {
   const match = /\/issues\/(\d+)\s*$/.exec(output.trim());
@@ -456,13 +448,23 @@ export function issueNumberFromUrl(output: string): number | null {
  * #844/#883: does a FRESH read-back confirm every record this filing wrote -- the board label, the
  * `lane:<owner>` label(s), the Filed-by line, and the Project Status? Named, not just a boolean: a
  * reader fixing a half-boarded row needs to know WHICH did not stick, not merely that something did not.
- * @param {{ labels: string[], body: string | null, boardStatus: string | null,
- *           milestone?: string | null }} after
- * @param {{ session: string | null, label: string, status: string, laneLabels: string[],
- *           milestone?: string | null, releaseLabel?: string | null, kindLabel?: string | null, projectNumber?: number }} expected `projectNumber` is the
+ * @param after the object with `labels`, `body`, `boardStatus`, and 1 more
+ * @param after.labels the list of string
+ * @param after.body the string or literal
+ * @param after.boardStatus the string or literal
+ * @param after.milestone the string or literal
+ * @param expected `projectNumber` is the
  *   board the filing was added to (#4078), the home board by default; `session: null` is a
  *   row someone else filed (`--board=`), whose Filed-by line this act did not write and does not assert
- * @returns {string[]} empty when everything is confirmed
+ * @param expected.session the string or literal
+ * @param expected.label the string
+ * @param expected.status the string
+ * @param expected.laneLabels the list of string
+ * @param expected.milestone the string or literal
+ * @param expected.releaseLabel the string or literal
+ * @param expected.kindLabel the string or literal
+ * @param expected.projectNumber `projectNumber` is the board the filing was added to (#4078), the home board by default
+ * @returns empty when everything is confirmed
  */
 export function unverifiedFilingFields(after: {
         labels: string[]; body: string | null; boardStatus: string | null;
@@ -524,9 +526,11 @@ function labelLanded(labels: string[], label: string | null | undefined): boolea
  * #4078: THE BOARD IS THE TRACKER'S, and a read of the OTHER tracker's board does not satisfy it. A board is its owner AND its number: two
  * trackers may each have a Project 1, so the number alone would read the wrong board's item as this one's. (The owner is compared when the
  * response carries one, which GitHub's always does.)
- * @param {number} issueNumber
- * @param {{ run?: typeof defaultRun, tracker?: Tracker }} [deps]
- * @returns {string | null} the Status option name, or `null` if the issue is not on this tracker's Project at all
+ * @param issueNumber the number
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.tracker the Tracker
+ * @returns the Status option name, or `null` if the issue is not on this tracker's Project at all
  */
 export function fetchIssueBoardStatus(issueNumber: number, { run = defaultRun, tracker = homeTracker() }: { run?: typeof defaultRun; tracker?: Tracker; } = {}): string | null {
   return boardItemOf(issueNumber, rows().argumentsRunOf(run), tracker)?.fieldValueByName?.name ?? null;
@@ -543,7 +547,7 @@ export function fetchIssueBoardStatus(issueNumber: number, { run = defaultRun, t
 export type RoadmapItem = { id: string; number: number; owner: string; value: string | null };
 export type RoadmapField = { projectId: string; fieldId: string; options: { id: string; name: string }[] };
 
-/** @param {string} parent a `--parent` value: `516`, `#516`, a GitHub issue URL or `owner/repo#516` @param {string} repo the tracker the row is filed in @returns {{ repo: string, number: number } | null} */
+/** @param parent a `--parent` value: `516`, `#516`, a GitHub issue URL or `owner/repo#516` @param {string} repo the tracker the row is filed in @returns {{ repo: string, number: number } | null} */
 export function parentRef(parent: string, repo: string): { repo: string; number: number } | null {
   const value = parent.trim();
   const bare = /^#?(\d+)$/.exec(value);
@@ -564,14 +568,16 @@ export function parentFromArgv(argv: string[]): string | null {
   return found;
 }
 
-/** @param {string[]} argv @returns {string | null} the `--roadmap=` value, `null` when the flag is absent */
+/** @param argv @returns {string | null} the `--roadmap=` value, `null` when the flag is absent */
 export function roadmapFromArgv(argv: string[]): string | null {
   return flagValue(argv, "roadmap") ?? null;
 }
 
 /**
  * Every project item of one issue with its `Roadmap` value, paged. THROWS on a failed call or an unexpected shape.
- * @param {{ repo: string, number: number }} issue @param {typeof defaultRun} run @returns {RoadmapItem[]}
+ * @param issue @param {typeof defaultRun} run @returns {RoadmapItem[]}
+ * @param issue.repo the string
+ * @param issue.number the number
  */
 export function roadmapItemsOf(issue: { repo: string; number: number }, run: typeof defaultRun): RoadmapItem[] {
   const { argumentsRunOf, roadmapItemsOf: itemsOf } = rows();
@@ -581,7 +587,7 @@ export function roadmapItemsOf(issue: { repo: string; number: number }, run: typ
 /**
  * The `Roadmap` field of a tracker's board, with the ids a write needs and the OPTIONS the project holds now (`ceo` adds options, so none is
  * copied into this file). `null` when the board has no such single-select field; THROWS when the board cannot be read.
- * @param {Tracker} tracker @param {typeof defaultRun} run @returns {RoadmapField | null}
+ * @param tracker @param {typeof defaultRun} run @returns {RoadmapField | null}
  */
 export function roadmapFieldOf(tracker: Tracker, run: typeof defaultRun): RoadmapField | null {
   const { argumentsRunOf, roadmapFieldOf: fieldOf } = rows();

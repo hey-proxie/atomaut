@@ -17,7 +17,10 @@ const UNIDENTIFIED = "unidentified-caller-order";
 
 const entry = (classKey: string, at: string, ref = `${classKey}@${at}`): FailureEntry => ({ classKey, at: Date.parse(at), ref });
 const correction = (at: string) => entry(CORRECTION_KIND, at);
-/** @param {ReturnType<typeof correctionsPerDay>} report @returns {Record<string, number | string>} day -> count */
+/**
+ * @param report @returns {Record<string, number | string>} day -> count
+ * @param report.days the days
+ */
 const byDay = ({ days }: ReturnType<typeof correctionsPerDay>) => Object.fromEntries(days.map(({ day, count }) => [day, count]));
 /** the ledger text `parseFailureLedger` reads */
 const ledgerText = (entries: FailureEntry[]) => entries.map((e) => `${e.classKey}\t${e.at}\t${e.ref}\n`).join("");

@@ -7,7 +7,9 @@ import { homeHostConfig, type HostConfig } from "./host-config.ts";
 /**
  * Where the door RUNS from: `$A11Y_REVIEWER_BIN` else `<home>/reviewer/bin`, the installer's own default, which a test reads out of
  * the script. The directory the reviewers' execpolicy names. `host-units.ts` re-exports this, so its callers are unchanged.
- * @param {{ host?: HostConfig, reviewerBin?: string }} [deps]
+ * @param [deps]
+ * @param deps.host the HostConfig
+ * @param deps.reviewerBin the string
  */
 export function reviewerDoorPath(deps: { host?: HostConfig; reviewerBin?: string; } = {}) {
   const bin = deps.reviewerBin ?? process.env.A11Y_REVIEWER_BIN ?? join((deps.host ?? homeHostConfig()).home, "reviewer", "bin");

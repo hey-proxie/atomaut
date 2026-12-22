@@ -16,14 +16,13 @@ export const DEFERRAL_LOG_FILE = "wake-deferral-log";
 
 export type EndedDeferral = { key: string, startMs: number, endMs: number, how: "delivered" | "gone" };
 
-/** @param {EndedDeferral[]} ended @returns {string} */
+/** @param ended @returns {string} */
 export const deferralLogText = (ended: EndedDeferral[]): string => ended.map(({ key, startMs, endMs, how }) => `${key}\t${startMs}\t${endMs}\t${how}\n`).join("");
 
 /**
  * Append the spans that ended this tick. Called BEFORE `wake-deferred` is rewritten: a run killed between the two leaves the old file, so the next tick finds the same ending and appends it again (the store keys a span by
  * its key and start, so a repeated line is one event), where the other order would lose the span for good.
- * @param {{ logPath: string, previous: Map<string, number>, current: Map<string, number>, deliveries: () => { at: number, key: string }[], now: number, append?: typeof appendFileSync }} tick
- * @returns {EndedDeferral[]}
+ * @returns
  */
 export function recordEndedDeferrals({ logPath, previous, current, deliveries, now, append = appendFileSync }: { logPath: string; previous: Map<string, number>; current: Map<string, number>; deliveries: () => { at: number; key: string; }[]; now: number; append?: typeof appendFileSync; }): EndedDeferral[] {
   const ended = endedDeferrals({ previous, current, deliveries, now });
@@ -35,8 +34,12 @@ export function recordEndedDeferrals({ logPath, previous, current, deliveries, n
 
 /**
  * The deferrals that ended between two readings of `wake-deferred`. PURE. `deliveries` is a thunk because the ledger is read only when something ended, which the quiet tick's common case never does.
- * @param {{ previous: Map<string, number>, current: Map<string, number>, deliveries: () => { at: number, key: string }[], now: number }} readings `previous` and `current` are each key's first-deferred ms
- * @returns {EndedDeferral[]}
+ * @param readings `previous` and `current` are each key's first-deferred ms
+ * @param readings.previous `previous` and `current` are each key's first-deferred ms
+ * @param readings.current `previous` and `current` are each key's first-deferred ms
+ * @param readings.deliveries `deliveries` is a thunk because the ledger is read only when something ended, which the quiet tick's common case never does.
+ * @param readings.now the number
+ * @returns
  */
 export function endedDeferrals({ previous, current, deliveries, now }: { previous: Map<string, number>; current: Map<string, number>; deliveries: () => { at: number; key: string; }[]; now: number; }): EndedDeferral[] {
   const ended = [...previous].filter(([key]) => !current.has(key));
@@ -47,8 +50,8 @@ export function endedDeferrals({ previous, current, deliveries, now }: { previou
 
 /**
  * The log's lines. A line that does not parse THROWS, as `readDeferralHistory` does: a span read wrong is a wait drawn wrong, and a skipped line would be a wait that never happened.
- * @param {string} text @param {string} [source] the file, for the message
- * @returns {EndedDeferral[]}
+ * @param text @param {string} [source] the file, for the message
+ * @returns
  */
 export function parseDeferralLog(text: string, source: string = DEFERRAL_LOG_FILE): EndedDeferral[] {
   return text.split("\n").filter((line) => line.trim() !== "").map((line) => {

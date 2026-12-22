@@ -46,8 +46,12 @@ export const SPAWN_MEMORY_FLOOR_KB = 5 * KB_PER_GB;
  * AN UNREADABLE READING IS NEITHER A HOLD NOR A SILENT PASS: it spawns as before and `warn`s, so "I could not look" and
  * "memory is fine" are different lines in the tick log (Done-when 4). Holding on it would stop the org on any host
  * without `/proc/meminfo`, which is a worse outage than the one this guards.
- * @param {{read?: (path: string) => string, path?: string, floorKb?: number, warn?: (line: string) => void}} [seams]
- * @returns {() => string | null}
+ * @param [seams]
+ * @param seams.read the function
+ * @param seams.path the string
+ * @param seams.floorKb the number
+ * @param seams.warn AN UNREADABLE READING IS NEITHER A HOLD NOR A SILENT PASS: it spawns as before and `warn`s, so "I could not look" and "memory is fine" are different lines in the tick log (Done-when 4).
+ * @returns
  */
 export function spawnMemoryGate({ read, path = process.env[MEMINFO_ENV] || MEMINFO_PATH, floorKb = SPAWN_MEMORY_FLOOR_KB,
   warn = (line) => { process.stderr.write(`${line}\n`); } }: { read?: (path: string) => string; path?: string; floorKb?: number; warn?: (line: string) => void; } = {}): () => string | null {
@@ -65,8 +69,10 @@ export function spawnMemoryGate({ read, path = process.env[MEMINFO_ENV] || MEMIN
 /**
  * The reading, or WHY there is none -- never a number standing in for an unreadable file. A missing file (a non-Linux
  * host, a stub) and a file with no `MemAvailable` line are different faults and are told apart.
- * @param {{read?: (path: string) => string, path?: string}} [seams]
- * @returns {{availableKb: number} | {unavailable: string}}
+ * @param [seams]
+ * @param seams.read the function
+ * @param seams.path the string
+ * @returns
  */
 export function readMemAvailable({ read = (p) => readFileSync(p, "utf8"), path = MEMINFO_PATH }: { read?: (path: string) => string; path?: string; } = {}): { availableKb: number; } | { unavailable: string; } {
   let text;
@@ -84,7 +90,7 @@ export function readMemAvailable({ read = (p) => readFileSync(p, "utf8"), path =
  * kernel's own estimate of what can be started without swapping -- NOT `MemFree`, which counts the page cache as used
  * and would hold a spawn on an idle host that has simply been busy reading files (7.4 GB of `buff/cache` on the reading
  * above).
- * @param {string} text @returns {number | null}
+ * @param text @returns {number | null}
  */
 export function parseMemAvailableKb(text: string): number | null {
   const line = /^MemAvailable:\s+(\d+)\s+kB\s*$/m.exec(text);
@@ -97,7 +103,9 @@ export function parseMemAvailableKb(text: string): number | null {
  *
  * THE SENTENCE NAMES THE READING, THE FLOOR AND WHERE THE READING CAME FROM, and says the floor is chosen, so a person
  * reading the tick log needs nothing else to judge whether the hold was right.
- * @param {{availableKb: number, floorKb: number}} reading @returns {string | null}
+ * @param reading @returns {string | null}
+ * @param reading.availableKb the number
+ * @param reading.floorKb the number
  */
 export function holdForMemory({ availableKb, floorKb }: { availableKb: number; floorKb: number; }): string | null {
   if (availableKb >= floorKb) return null;
@@ -106,7 +114,7 @@ export function holdForMemory({ availableKb, floorKb }: { availableKb: number; f
     + "process to a host the kernel may already be choosing victims on, so the order is offered again next tick";
 }
 
-/** @param {number} kb @returns {string} */
+/** @param kb @returns {string} */
 function inGb(kb: number): string {
   return kb >= KB_PER_GB ? `${(kb / KB_PER_GB).toFixed(1)} GB` : `${Math.round(kb / KB_PER_MB)} MB`;
 }

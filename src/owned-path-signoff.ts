@@ -148,9 +148,7 @@ function orgSideVerdictOf(verdict: { code: number; reasons: string[]; }, head: s
  * A fact whose naming lines disagree on which state holds is a REAL FINDING, never silently resolved by
  * document order: refused with every disagreeing line quoted, distinct from a fact nobody stated at all.
  *
- * @param {{changed: string[] | null, body: string | null,
- *          facts: {owned: string[], facts: {id: string, states: string[]}[]} | null}} input
- * @returns {{code: number, reasons: string[]}}
+ * @returns
  */
 export function signoffVerdict({ changed, body, facts }: {
         changed: string[] | null; body: string | null;
@@ -209,7 +207,7 @@ export function signoffVerdict({ changed, body, facts }: {
  * Prefix matching on a directory boundary, so `packages/nvda-worker-notes/x` does not match
  * `packages/nvda-worker/`. A bare file path in the list matches exactly.
  *
- * @param {string} changed @param {string[]} owned
+ * @param changed @param {string[]} owned
  */
 export function isOwned(changed: string, owned: string[]) {
   if (isAcceptancePath(changed)) return false; // ADR 0044: a pull request's own acceptance file is no owner's path
@@ -224,9 +222,8 @@ export function isOwned(changed: string, owned: string[]) {
  * that actually declares it; this walks every owned line, so a declaration anywhere in the body satisfies
  * the fact regardless of what comes before it.
  *
- * @param {string[]} lines @param {{id: string, states: string[]}} fact
- * @param {{id: string, states: string[]}[]} allFacts
- * @returns {{declaringLines: string[], statesNamed: Set<string>}}
+ * @param lines @param {{id: string, states: string[]}} fact
+ * @returns
  */
 function factDeclarations(lines: string[], fact: { id: string; states: string[]; }, allFacts: { id: string; states: string[]; }[]): { declaringLines: string[]; statesNamed: Set<string>; } {
   const declaringLines = lines.filter((line) => owningFact(line, allFacts) === fact
@@ -244,8 +241,8 @@ function factDeclarations(lines: string[], fact: { id: string; states: string[];
  * a false contradiction when provisionRevision's real declaration elsewhere disagrees with prose it never
  * made. Only the first-named fact on a line may claim that line's state word.
  *
- * @param {string} line @param {{id: string, states: string[]}[]} allFacts
- * @returns {{id: string, states: string[]} | null}
+ * @param line @param {{id: string, states: string[]}[]} allFacts
+ * @returns
  */
 function owningFact(line: string, allFacts: { id: string; states: string[]; }[]): { id: string; states: string[]; } | null {
   let owner = null;
@@ -263,7 +260,7 @@ function owningFact(line: string, allFacts: { id: string; states: string[]; }[])
  * spelling contains another's (`environmentKey`'s real states are exactly this pair). Word boundaries are
  * what a reader uses to tell them apart, so the check must too.
  *
- * @param {string} line @param {string} state
+ * @param line @param {string} state
  */
 function mentionsState(line: string, state: string) {
   return new RegExp(`\\b${state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(line);
@@ -276,7 +273,7 @@ function mentionsState(line: string, state: string) {
  * ownership. A copy in this file would be a second spelling of it, and the two would drift -- which is
  * the shape this repository pays for most.
  *
- * @returns {{owned: string[], facts: {id: string, states: string[]}[]} | null}
+ * @returns
  */
 export function loadFacts(path = resolve(REPO, "docs/owned-path-facts.json")): { owned: string[]; facts: { id: string; states: string[]; }[]; } | null {
   try {
@@ -302,7 +299,7 @@ export function shadowOwnedPathsVerdict<PR>(pr: PR, { switches, job = null, verd
   return { on: true, blocks: false, verdict, job, agreement };
 }
 
-/** @param {string | undefined} path @returns {string | null} */
+/** @param path @returns {string | null} */
 const readOrNull = (path: string | undefined): string | null => {
   if (!path) return null;
   try { return readFileSync(path, "utf8"); } catch { return null; }

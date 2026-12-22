@@ -31,18 +31,19 @@ export const CLASS_FORMAT = "Class: <id> — <where else it can occur>; guard: <
 export type ClassDeclaration = { id: string, where: string, guard: string } | { id: "none", reason: string };
 export type RowReference = { repo: string | null, number: number };
 
-/** @param {string} label @param {string} wanted gh folds label case, so a comparison here does too */
+/** @param label @param {string} wanted gh folds label case, so a comparison here does too */
 const sameLabel = (label: string, wanted: string) => label.toLowerCase() === wanted.toLowerCase();
 
-/** @param {RowReference} row */
 const rowName = (row: RowReference) => `${row.repo ?? ""}#${row.number}`;
 
 /**
  * THE VERDICT. `rows` is what the body's `Closes` names (empty for `Closes: none`, missing or malformed, which `closes` refuses in its own
  * words). A body with exactly one well-formed line passes WITHOUT a label read: the read could only change the answer for a body that lacks it.
- * @param {{ body: string | null | undefined, rows: RowReference[],
- *   rowLabels?: (row: RowReference) => string[] }} input `rowLabels` throws when the read is refused; absent when the caller cannot ask
- * @returns {{ ok: boolean, line: string }}
+ * @param input `rowLabels` throws when the read is refused; absent when the caller cannot ask
+ * @param input.body the string or literal
+ * @param input.rows `rows` is what the body's `Closes` names (empty for `Closes: none`, missing or malformed, which `closes` refuses in its own words).
+ * @param input.rowLabels `rowLabels` throws when the read is refused
+ * @returns
  */
 export function defectClassReport({ body, rows, rowLabels }: {
         body: string | null | undefined; rows: RowReference[];
@@ -69,8 +70,8 @@ export function defectClassReport({ body, rows, rowLabels }: {
 
 /**
  * Which of `rows` carry the defect label, and which could not be read. A row is read once.
- * @param {RowReference[]} rows @param {(row: RowReference) => string[]} rowLabels
- * @returns {{ defects: RowReference[], unreadable: { row: RowReference, why: string }[] }}
+ * @param rows @param {(row: RowReference) => string[]} rowLabels
+ * @returns
  */
 function readDefects(rows: RowReference[], rowLabels: (row: RowReference) => string[]): { defects: RowReference[]; unreadable: { row: RowReference; why: string; }[]; } {
   const defects: RowReference[] = [];
@@ -90,8 +91,10 @@ function carriesDefect({ row, rowLabels, unreadable }: { row: RowReference; rowL
 
 /**
  * The refusal text for a body that closes a defect row and does not carry exactly one well-formed `Class:` line.
- * @param {{ declared: ClassDeclaration[], malformed: string[] }} reading @param {RowReference[]} defects
- * @returns {string}
+ * @param reading @param {RowReference[]} defects
+ * @param reading.declared the list of ClassDeclaration
+ * @param reading.malformed the list of string
+ * @returns
  */
 function refusalLine(reading: { declared: ClassDeclaration[]; malformed: string[]; }, defects: RowReference[]): string {
   const named = defects.map(rowName).join(", ");
@@ -109,8 +112,7 @@ function refusalLine(reading: { declared: ClassDeclaration[]; malformed: string[
 /**
  * Every `Class:` line in a body. `malformed` keeps the lines that NAME the field and miss its shape, so a refusal can quote them and a
  * count never silently drops one.
- * @param {string | null | undefined} body
- * @returns {{ declared: ClassDeclaration[], malformed: string[] }}
+ * @returns
  */
 export function classLinesIn(body: string | null | undefined): { declared: ClassDeclaration[]; malformed: string[]; } {
   const declared: ClassDeclaration[] = [];

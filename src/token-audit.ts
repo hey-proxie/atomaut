@@ -93,7 +93,6 @@ function main() {
 
 /**
  * `12345` -> `12.3k`. Exact under 1,000, because a turn count of 7 must not read as `0.0k`.
- * @param {number} count
  */
 export function human(count: number) {
   if (count < 1000) return String(count);
@@ -103,8 +102,6 @@ export function human(count: number) {
 
 /**
  * One markdown table. `label` names the first column so the caller says what it grouped by.
- * @param {Map<string, {turns: number, fresh: number, cacheRead: number, cacheWrite: number, output: number, thinking: number}>} rows
- * @param {string} label
  */
 export function table(rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }>, label: string) {
   const lines = [`| ${label} | turns | fresh in | cache read | cache write | output | thinking |`,
@@ -124,7 +121,7 @@ export function table(rows: Map<string, { turns: number; fresh: number; cacheRea
  * started this measured 672 model turns a day answering a question a script answers in one API call; a
  * token total alone cannot tell a cheap tick from an expensive one it never had to make.
  *
- * @param {Turn[]} turns @param {(t: Turn) => string} by
+ * @param turns @param {(t: Turn) => string} by
  */
 export function summarise(turns: Turn[], by: (t: Turn) => string) {
   const rows: Map<string, { turns: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }> = new Map();
@@ -145,7 +142,6 @@ export function summarise(turns: Turn[], by: (t: Turn) => string) {
 
 /**
  * Every `*.jsonl` under `root`, recursively. A missing root is [], not a crash.
- * @param {string} root
  */
 export function transcriptFiles(root: string) {
   const found: string[] = [];
@@ -166,8 +162,8 @@ export function transcriptFiles(root: string) {
  * the cached portion, where `claude` reports the two separately. Subtracting gives the fresh count both
  * sides mean, and forgetting to would double-count every cached token on the codex side alone.
  *
- * @param {string} text @param {string} session
- * @returns {Turn[]}
+ * @param text @param {string} session
+ * @returns
  */
 export function codexTurns(text: string, session: string): Turn[] {
   return turnsOf(text, (d, seen) => codexTurn(d, session, seen));
@@ -176,8 +172,8 @@ export function codexTurns(text: string, session: string): Turn[] {
 /**
  * One `codex` record as a Turn, or `null` when it is not a usage record or is a repeat.
  *
- * @param {any} record @param {string} session @param {Set<string>} seen
- * @returns {Turn | null}
+ * @param record @param {string} session @param {Set<string>} seen
+ * @returns
  */
 function codexTurn(record: any, session: string, seen: Set<string>): Turn | null {
   if (record?.type !== "token_usage_record") return null;
@@ -206,7 +202,7 @@ function codexTurn(record: any, session: string, seen: Set<string>): Turn | null
  * Measured: 3,314 lines with usage against 1,615 distinct ids. A line carrying no id is counted, because
  * dropping it under-reports where double-counting over-reports, and under-reporting is the quieter lie.
  *
- * @param {Set<string>} seen @param {string} id
+ * @param seen @param {string} id
  */
 function alreadyCounted(seen: Set<string>, id: string) {
   if (!id) return false;
@@ -222,7 +218,7 @@ function alreadyCounted(seen: Set<string>, id: string) {
  * past `complexity` 15 -- a rule measuring branches, and `??` is a branch. One place to read a field is
  * also one place to be wrong about a field name.
  *
- * @param {any} obj @param {string} key
+ * @param obj @param {string} key
  */
 function num(obj: any, key: string) {
   const value = obj?.[key];
@@ -232,7 +228,6 @@ function num(obj: any, key: string) {
 /**
  * A record's timestamp as epoch milliseconds, or `0` for one that will not parse -- never `NaN`, which
  * would make every `>=` comparison against it false and silently drop the turn from every window.
- * @param {unknown} timestamp
  */
 function instantOf(timestamp: unknown) {
   const at = Date.parse(String(timestamp ?? ""));
@@ -243,8 +238,8 @@ function instantOf(timestamp: unknown) {
  * The Turns of one transcript: each record `turnOf` reads, kept when it is a Turn, with one `seen` set shared
  * across the whole file so a response written twice is counted once.
  *
- * @param {string} text @param {(d: any, seen: Set<string>) => Turn | null} turnOf
- * @returns {Turn[]}
+ * @param text @param {(d: any, seen: Set<string>) => Turn | null} turnOf
+ * @returns
  */
 function turnsOf(text: string, turnOf: (d: any, seen: Set<string>) => Turn | null): Turn[] {
   const turns: Turn[] = [];
@@ -261,8 +256,6 @@ function turnsOf(text: string, turnOf: (d: any, seen: Set<string>) => Turn | nul
  *
  * A LINE THAT WILL NOT PARSE IS SKIPPED, NOT FATAL: a transcript being written while this reads it ends
  * in a partial line, and refusing the whole file for its last byte would report a live session as silent.
- *
- * @param {string} text
  */
 function* records(text: string) {
   for (const line of text.split("\n")) {
@@ -286,8 +279,8 @@ function* records(text: string) {
  * tokens, which is what a doubled denominator and a doubled numerator look like when they cancel. A
  * number that survives its own arithmetic being wrong is the kind worth distrusting.
  *
- * @param {string} text @param {string} [fallbackSession]
- * @returns {Turn[]}
+ * @param text @param {string} [fallbackSession]
+ * @returns
  */
 export function claudeTurns(text: string, fallbackSession: string = "unattributed"): Turn[] {
   const session = sessionOf(text) ?? fallbackSession;
@@ -297,8 +290,8 @@ export function claudeTurns(text: string, fallbackSession: string = "unattribute
 /**
  * One `claude` record as a Turn, or `null` when it is not a billed response or is a repeat.
  *
- * @param {any} record @param {string} session @param {Set<string>} seen
- * @returns {Turn | null}
+ * @param record @param {string} session @param {Set<string>} seen
+ * @returns
  */
 function claudeTurn(record: any, session: string, seen: Set<string>): Turn | null {
   const message = record?.message;
@@ -327,7 +320,6 @@ function claudeTurn(record: any, session: string, seen: Set<string>): Turn | nul
  * `[order:<wake id> session:<session> cause:<cause>]`. A transcript written before the header changed still opens on the
  * old phrase, so both are read; when a text holds both (an order body that quotes the other form) the one that comes
  * FIRST is the delivery's own, because the header is the first thing a delivery writes.
- * @param {string} text
  */
 export function sessionOf(text: string) {
   const found = [/You are `([a-z0-9-]+)`/, /\[(?:order:\S+ )?session:([a-z0-9-]+)[ \]]/]

@@ -72,17 +72,15 @@ const spanOf = (ticks: number) => {
   return minutes >= MINUTES_PER_HOUR * 2 ? `${Math.round(minutes / MINUTES_PER_HOUR)} hours` : `${minutes} minutes`;
 };
 
-/** @param {RepeatingGroup} g */
 const headline = (g: RepeatingGroup) => g.lines[0];
 
-/** @param {string} line a stable, short id for one group's headline -- the ledger's key must not carry the line itself */
+/** @param line a stable, short id for one group's headline -- the ledger's key must not carry the line itself */
 const lineId = (line: string) => createHash("sha1").update(normaliseLine(line)).digest("hex").slice(0, 10);
 
 /**
  * One line with what varies between two copies of the SAME line replaced: ISO timestamps, then hex ids (a commit sha, a
  * handoff id -- seven or more hex digits with at least one digit, so an English word is not touched), then every digit
  * run. `#2623` and `#2624`, `worker-2623` and `worker-2624`, and the same sha in different words are one line.
- * @param {string} line
  */
 export function normaliseLine(line: string) {
   return line
@@ -91,7 +89,6 @@ export function normaliseLine(line: string) {
     .replace(/\d+/g, "N");
 }
 
-/** @param {string[]} args */
 const journalctl = (args: string[]) => execFileSync("journalctl", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 10_000 });
 
 /**
@@ -103,8 +100,12 @@ const journalctl = (args: string[]) => execFileSync("journalctl", args, { encodi
  * is answered there, and the caller says so. IT IS FAILED OPEN HERE -- a `settle` that throws offers every group, because a lookup that
  * could not be made is not an answer, and the other failure (no order) is the silence this detector exists to end.
  *
- * @param {{ run?: (args: string[]) => string, allow?: ReturnType<typeof loadAllowlist> | (() => ReturnType<typeof loadAllowlist>),
- *           minTicks?: number, log?: (line: string) => void, settle?: (groups: RepeatingGroup[]) => RepeatingGroup[] }} [io]
+ * @param [io]
+ * @param io.run the function
+ * @param io.allow the ReturnType or function
+ * @param io.minTicks the number
+ * @param io.log the function
+ * @param io.settle `settle` (agent-org#492) is handed every group that repeats and returns the ones that still need a session: a line an open row already cites is answered there, and the caller says so.
  */
 export function repeatingLinesTick({ run = journalctl, allow = loadAllowlist, minTicks = REPEAT_TICKS,
   log = (line) => process.stderr.write(line), settle }: {
@@ -148,8 +149,7 @@ function settledGroups({ settle, groups, log }: { settle: ((groups: RepeatingGro
  * key that moved with them would re-ask every two minutes instead of once per judgment window. THE PROMPT CARRIES THE
  * OTHER GROUPS, because a session is delivered one order per tick (`alsoOwned`'s argument in `work-gate.ts`).
  *
- * @param {RepeatingGroup[]} groups
- * @returns {{session: string, cause: string, subject: string, discriminator: string, prompt: string, causeKey: string}[]}
+ * @returns
  */
 export function repeatingLineOrders(groups: RepeatingGroup[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   return groups.slice(0, MAX_GROUPS_PER_TICK).map((group) => {
@@ -186,9 +186,7 @@ export function repeatingLineOrders(groups: RepeatingGroup[]): { session: string
  *
  * `minTicks - 1` is not offered, a line that stopped and restarted counts only from its restart (the walk back ends at the
  * first tick without it), and an allowlisted line is never offered.
- * @param {{ ticks: { at: string, lines: Map<string, string> }[], minTicks?: number,
- *           allow?: { pattern: RegExp, reason: string }[] }} input
- * @returns {RepeatingGroup[]} longest-running first
+ * @returns longest-running first
  */
 export function repeatingLines({ ticks, minTicks = REPEAT_TICKS, allow = [] }: {
         ticks: { at: string; lines: Map<string, string>; }[]; minTicks?: number;
@@ -212,7 +210,7 @@ export function repeatingLines({ ticks, minTicks = REPEAT_TICKS, allow = [] }: {
     .sort((a, b) => b.count - a.count);
 }
 
-/** @param {URL | string} [path] */
+/** @param [path] */
 export function loadAllowlist(path: URL | string = ALLOWLIST_FILE) {
   return parseAllowlist(JSON.parse(readFileSync(path, "utf8")));
 }
@@ -220,8 +218,8 @@ export function loadAllowlist(path: URL | string = ALLOWLIST_FILE) {
 /**
  * The allowlist, parsed. A line with no `reason` is refused: an exemption nobody explained is a silence, and the file
  * exists so each one can be argued with.
- * @param {unknown} parsed the whole parsed JSON document
- * @returns {{ pattern: RegExp, reason: string }[]}
+ * @param parsed the whole parsed JSON document
+ * @returns
  */
 export function parseAllowlist(parsed: unknown): { pattern: RegExp; reason: string; }[] {
   const entries = (parsed as any)?.allow;
@@ -245,8 +243,7 @@ export function parseAllowlist(parsed: unknown): { pattern: RegExp; reason: stri
  * A tick is complete when it carries systemd's `Finished`/`Failed` line.
  *
  * The tick's own boilerplate lines (the start and end markers) are dropped here, so no allowlist entry is needed for them.
- * @param {string} journal
- * @returns {{ at: string, lines: Map<string, string> }[]}
+ * @returns
  */
 export function parseTicks(journal: string): { at: string; lines: Map<string, string>; }[] {
   const ticks: { at: string; lines: Map<string, string>; done: boolean; }[] = [];

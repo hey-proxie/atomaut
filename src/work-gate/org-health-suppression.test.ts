@@ -18,7 +18,7 @@ const HOUR = 3_600_000;
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-/** @param {string} cls @param {string} key @param {string} [session] */
+/** @param cls @param {string} key @param {string} [session] */
 const order = (cls: string, key: string, session: string = "ceo") => ({ session, cause: "org-health", subject: cls, discriminator: key, prompt: `ORG HEALTH: ${cls}`, causeKey: `${session}/org-health/${cls}@${key}` });
 const other = (session = "ceo") => ({ session, cause: "pr-green", subject: "x", discriminator: "1", prompt: "a green PR", causeKey: `${session}/pr-green/1` });
 
@@ -186,7 +186,7 @@ const literalClasses = () => {
   return found;
 };
 
-/** @param {string} dir @returns {string[]} every non-test `.mjs` or `.ts` under `dir` */
+/** @param dir @returns {string[]} every non-test `.mjs` or `.ts` under `dir` */
 function sourcesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);

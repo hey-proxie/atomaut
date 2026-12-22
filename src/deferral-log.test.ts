@@ -18,7 +18,6 @@ const T0 = 1_000_000_000_000;
 const MINUTE = 60_000;
 const KEY = "orchestrator/pr-review-blocked/pr-3406";
 
-/** @param {(dir: string) => void} body */
 function inTmp(body: (dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "deferral-log-"));
   try { body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }

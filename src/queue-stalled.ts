@@ -86,10 +86,7 @@ export const DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS = 5 * 60 * 1000;
  * count `gh pr list` does not expose, computed locally the same way `mergeTreeConflict` computes
  * conflicts rather than trusting GitHub's lazily-computed `mergeable`/`mergeStateStatus`.
  *
- * @param {string} base
- * @param {string} headSha
- * @param {(args: string[]) => { status: number, stdout: string }} runGit
- * @returns {number}
+ * @returns
  */
 export function behindByCount(base: string, headSha: string, runGit: (args: string[]) => { status: number; stdout: string; }): number {
   const { status, stdout } = runGit(["rev-list", "--count", `${headSha}..${base}`]);
@@ -155,13 +152,11 @@ function main() {
  * The whole per-PR examination `main()`'s loop used to inline, pulled out to keep the caller's complexity
  * under this repo's ceiling.
  *
- * @param {QueuedPr} pr
- * @param {number} now
- * @param {(args: string[]) => { status: number, stdout: string }} runGit injectable so tests can supply a
+ * @param pr the QueuedPr
+ * @param now the number
+ * @param runGit injectable so tests can supply a
  *   fake git reader instead of depending on real commit objects being present in the checkout. Defaults to the real git binary.
- * @returns {{ conflicting?: { number: number, reason: string, files: string[] },
- *   superseded?: { number: number, reason: string },
- *   neverScheduled?: { number: number, reason: string }, examined: boolean }}
+ * @returns
  */
 export function examinePr(pr: QueuedPr, now: number, runGit: (args: string[]) => { status: number; stdout: string; } = runGitForReal): {
     conflicting?: { number: number; reason: string; files: string[]; };
@@ -223,8 +218,7 @@ export function examinePr(pr: QueuedPr, now: number, runGit: (args: string[]) =>
  * the one fact this predicate exists to test for. Whether that run is healthy is every other predicate's
  * question, not this one's.
  *
- * @param {{ isDraft: boolean, ageMs: number, checkRunCount: number, thresholdMs?: number }} input
- * @returns {{ stalled: boolean, code: string, reason: string }}
+ * @returns
  */
 export function neverScheduledVerdict({
   isDraft, ageMs, checkRunCount, thresholdMs = DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS,
@@ -270,8 +264,7 @@ export function neverScheduledVerdict({
  * missing, or one run holding both -- "newest" is `newestRun`'s completion-time fallback, the very guess that read
  * #1617 backwards. Such a pair is UNORDERED: not reported, and never a re-run instruction naming a run nobody can name.
  *
- * @param {{ armed: boolean, runs: CheckRun[] | null | undefined }} input
- * @returns {{ code: "NOT_ARMED" | "NO_GATE" | "RUNNING" | "GREEN" | "RED" | "UNORDERED" | "SUPERSEDED", reason: string }}
+ * @returns
  */
 export function supersedingGateVerdict({ armed, runs }: { armed: boolean; runs: CheckRun[] | null | undefined; }): { code: "NOT_ARMED" | "NO_GATE" | "RUNNING" | "GREEN" | "RED" | "UNORDERED" | "SUPERSEDED"; reason: string; } {
   if (!armed) return { code: "NOT_ARMED", reason: "not armed -- not this check's concern" };
@@ -296,7 +289,6 @@ export function supersedingGateVerdict({ armed, runs }: { armed: boolean; runs: 
     + `${conclusion} after run ${succeededId}'s gate succeeded at this head -- re-run workflow run ${newestId} to clear it` };
 }
 
-/** @param {string[]} args */
 function runGitForReal(args: string[]) {
   try {
     const stdout = execFileSync("git", args,
@@ -319,9 +311,7 @@ function runGitForReal(args: string[]) {
  * PR's age, not the head's. Reading `headRefOid`'s own committer date instead answers the question this
  * check actually asks: how long has GITHUB HAD THIS COMMIT, not how long has the pull request existed.
  *
- * @param {string} headSha
- * @param {(args: string[]) => { status: number, stdout?: string }} runGit
- * @returns {string | null}
+ * @returns
  */
 export function headCommittedAt(headSha: string, runGit: (args: string[]) => { status: number; stdout?: string; }): string | null {
   const result = runGit(["log", "-1", "--format=%cI", headSha]);
@@ -334,10 +324,7 @@ export function headCommittedAt(headSha: string, runGit: (args: string[]) => { s
  * Runs the real `git merge-tree`, never re-implements its logic. `runGit` is injectable so the parsing
  * below is tested against captured, real output rather than a guessed shape.
  *
- * @param {string} base
- * @param {string} headSha
- * @param {(args: string[]) => { status: number, stdout: string }} runGit
- * @returns {{ conflict: boolean, files: string[] }}
+ * @returns
  */
 export function mergeTreeConflict(base: string, headSha: string, runGit: (args: string[]) => { status: number; stdout: string; }): { conflict: boolean; files: string[]; } {
   const { status, stdout } = runGit(["merge-tree", "--write-tree", "--name-only", base, headSha]);
@@ -353,9 +340,7 @@ export function mergeTreeConflict(base: string, headSha: string, runGit: (args: 
 /**
  * PURE. Does this PR need reporting, and why? Never decides to act -- only to speak.
  *
- * @param {{ armed: boolean, gateConclusion: string | null, conflict: boolean, ageMs: number,
- *   thresholdMs?: number }} input
- * @returns {{ stalled: boolean, code: string, reason: string }}
+ * @returns
  */
 export function stalledVerdict({ armed, gateConclusion: rawConclusion, conflict, ageMs,
   thresholdMs = DEFAULT_STALL_THRESHOLD_MS }: {
@@ -394,9 +379,6 @@ export function stalledVerdict({ armed, gateConclusion: rawConclusion, conflict,
  * reason `examinePr` was: this file keeps adding one more independent check per PR
  * (#1810 is the fourth), and inlining each one's report step in the loop is what pushes `main()` back over
  * this repo's own complexity ceiling.
- *
- * @param {ReturnType<typeof examinePr>} result
- * @param {{ stalled: number[], superseded: number[], neverScheduled: number[] }} sinks
  */
 function reportExaminedPr(result: ReturnType<typeof examinePr>, sinks: { stalled: number[]; superseded: number[]; neverScheduled: number[]; }) {
   if (result.superseded) {
@@ -419,8 +401,8 @@ function reportExaminedPr(result: ReturnType<typeof examinePr>, sinks: { stalled
  * rollup is indistinguishable from a rollup that has not filled yet" gap this predicate exists to close
  * must not reappear in its own silence.
  *
- * @param {number[]} flagged PR numbers
- * @returns {string}
+ * @param flagged PR numbers
+ * @returns
  */
 export function neverScheduledLine(flagged: number[]): string {
   return flagged.length === 0
@@ -431,8 +413,8 @@ export function neverScheduledLine(flagged: number[]): string {
 
 /**
  * The one summary line for #1623's check, stated whether or not anything was found.
- * @param {number[]} blocked PR numbers
- * @returns {string}
+ * @param blocked PR numbers
+ * @returns
  */
 export function supersededLine(blocked: number[]): string {
   return blocked.length === 0

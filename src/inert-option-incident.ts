@@ -47,8 +47,7 @@ const NAMED_ROW = /(?:[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?#\d+/;
  * `<repo>#<pr>:<key>`, so a second pull request on the same key is a second incident and one pull request's key is one.
  * UNKNOWN: the acceptance text, the consumer's file or its JSON could not be read, or `mergedAt` does not parse. Neither an incident nor a pass.
  * A key already satisfied is reported as nothing at all.
- * @param {{ mergedPrs: MergedOptionPr[], readConsumerFile: ConsumerFileReader, now: number, recorded?: Iterable<string> }} input
- * @returns {InertOptionReading}
+ * @returns
  */
 export function inertOptionIncidents({ mergedPrs, readConsumerFile, now, recorded = [] }: {
   mergedPrs: MergedOptionPr[], readConsumerFile: ConsumerFileReader, now: number, recorded?: Iterable<string>,

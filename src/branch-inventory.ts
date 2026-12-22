@@ -41,9 +41,6 @@ const RETIRED_PREFIXES = new Set(["lead", "dispatcher", "pm", "measure", "market
  * used to print a one-read sum under the word `reconcile` while this function had no caller at all;
  * worker-judge found it on #1273, and it is the exported-writer-with-no-caller shape made worse by output
  * that claims the missing thing was done.
- *
- * @param {{ candidates: number, noOpenPR: number, merged: number, unmerged: number }} start
- * @param {{ candidates: number, noOpenPR: number, merged: number, unmerged: number }} end
  */
 export function reconcile(start: { candidates: number; noOpenPR: number; merged: number; unmerged: number; }, end: { candidates: number; noOpenPR: number; merged: number; unmerged: number; }) {
   const balanced = (c: any) => c.merged + c.unmerged === c.noOpenPR;
@@ -75,8 +72,6 @@ export function renderInventory(facts: any) {
  * The list, as the row wants to read it: grouped by owner, because the row's whole mechanism is that each
  * owner answers for their OWN branches. Unknown sorts LAST and is never omitted -- an unattributed branch
  * is exactly the one nobody will claim, so burying it at the top of a long table is how it goes unanswered.
- *
- * @param {ReturnType<typeof branchFacts>[]} facts
  */
 export function groupByOwner(facts: ReturnType<typeof branchFacts>[]) {
   const groups = new Map();
@@ -99,10 +94,6 @@ export function groupByOwner(facts: ReturnType<typeof branchFacts>[]) {
  * The four facts, for one branch. `rowState` distinguishes three things a reader will otherwise conflate:
  * a branch naming an OPEN row is live work, one naming a CLOSED row is work whose row is finished (so the
  * commits are either landed elsewhere or abandoned), and one naming NO row cannot be traced at all.
- *
- * @param {{ branch: string, ahead: number, lastCommit: { sha: string, at: string },
- *           row: { number: number, state: string, labels: string[], isPullRequest?: boolean } | null,
- *           timeline?: { event: string, label?: { name: string } }[] }} input
  */
 export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: {
         branch: string; ahead: number; lastCommit: { sha: string; at: string; };
@@ -131,10 +122,7 @@ export function branchFacts({ branch, ahead, lastCommit, row, timeline = [] }: {
  * the row is a record somebody wrote, and a branch prefix is an inference from a naming habit. A list that
  * flattened them would read as 93 attributions when it holds two kinds of claim.
  *
- * @param {{ branch: string, row: { number: number, state: string, labels: string[], isPullRequest?: boolean } | null | undefined,
- *           timeline?: { event: string, label?: { name: string } }[] }} input
- * @returns {{ owner: string | null,
- *             source: "row-label" | "claim-history" | "retired-role" | "unknown" }}
+ * @returns
  */
 export function ownerOfBranch({ branch, row, timeline = [] }: {
         branch: string; row: { number: number; state: string; labels: string[]; isPullRequest?: boolean; } | null | undefined;
@@ -177,8 +165,6 @@ export function sessionFromLabels(labels: string[] = []) {
  * THE LAST ONE ADDED WINS, because a row can change hands and the most recent claim is the live one. An
  * `unlabeled` event is deliberately NOT treated as a disowning: that is what closing does to every row, so
  * reading it as "no owner" would throw away exactly the population this is for.
- *
- * @param {{ event: string, label?: { name: string } }[]} timeline
  */
 export function sessionFromTimeline(timeline: { event: string; label?: { name: string; }; }[] = []) {
   const claims = timeline.filter((e) => e.event === "labeled" && (e.label?.name ?? "").startsWith(SESSION_PREFIX));

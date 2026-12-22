@@ -58,7 +58,9 @@ let nextLedger = 0;
  * The listener as it stands: a ledger, a provider that records what the chairman would have received, the real inbound, answers and forwarder. The first message is sent by the REAL watcher over a
  * fixture reader, so it is the message the chairman gets. `restart()` is a new process over the same ledger file; `failSendOnce()` makes the provider's next send throw.
  *
- * @param {{ body?: string, readers?: any }} [options] `readers: null` builds a listener with none, as one that could not read would be
+ * @param [options] `readers: null` builds a listener with none, as one that could not read would be
+ * @param options.body the string
+ * @param options.readers the readers
  */
 async function harness({ body = BRIEF, readers }: { body?: string; readers?: any; } = {}) {
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
@@ -110,13 +112,13 @@ async function harness({ body = BRIEF, readers }: { body?: string; readers?: any
     confirmed: () => readLedgerLines(path).filter((line) => line.direction === "walk" && line.event === "confirmed").map((line) => line.step),
     restart() { listener = build(); },
     failSendOnce() { failing = true; },
-    /** @param {string} name a button word @param {number} messageId @param {number} id */
+    /** @param name a button word @param {number} messageId @param {number} id */
     async push(name: string, messageId: number, id: number) {
       const handled = listener.inbound.handle(press(id, actionData(name), messageId));
       assert.equal(handled.action, "forward", `the press was not forwarded: ${JSON.stringify(handled)}`);
       await listener.forward(handled.accepted);
     },
-    /** @param {number} id @param {string} text @param {number} replyTo */
+    /** @param id @param {string} text @param {number} replyTo */
     async say(id: number, text: string, replyTo: number) {
       const update = { update_id: id, message: { message_id: 900 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text, reply_to_message: { message_id: replyTo } } };
       const handled = listener.inbound.handle(update);
@@ -127,7 +129,7 @@ async function harness({ body = BRIEF, readers }: { body?: string; readers?: any
   };
 }
 
-/** @param {string} body @returns {any} a row as `gh issue list` returns it, labelled and holding one org brief */
+/** @param body @returns {any} a row as `gh issue list` returns it, labelled and holding one org brief */
 function row(body: string = BRIEF): any {
   return { number: ROW, title: "worker-6 is off", url: `https://github.com/${REPO}/issues/${ROW}`, comments: [{ body, createdAt: "2026-10-05T08:00:00Z", authorAssociation: "OWNER" }] };
 }
@@ -166,12 +168,12 @@ function fixtureReaders() {
   };
 }
 
-/** @param {number} id @param {string} data @param {number} messageId a button press under bot message `messageId` */
+/** @param id @param {string} data @param {number} messageId a button press under bot message `messageId` */
 function press(id: number, data: string, messageId: number) {
   return { update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data, message: { message_id: messageId, chat: { id: CHAIRMAN.chatId, type: "private" } } } };
 }
 
-/** @param {any[] | undefined} actions @returns {string[]} the words of a keyboard, in order */
+/** @param actions @returns {string[]} the words of a keyboard, in order */
 const wordsOf = (actions: any[] | undefined): string[] => (actions ?? []).map((action) => action.data.replace(/^act:/, ""));
 
 describe("the brief's steps are read (the walk's input)", () => {

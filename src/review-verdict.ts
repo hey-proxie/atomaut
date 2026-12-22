@@ -101,7 +101,7 @@ const AUTHOR_IN_CONVENTION = /,\s*by\s+`?([A-Za-z][\w-]*)`?:/;
  *
  * A REFUSAL AT AN OLDER HEAD THAT `refusalLifted` says no longer applies IS NOT A VERDICT HERE (a11ign#3199): the pull request is then
  * as unreviewed as at a head nobody answered, so the reviewer is asked for a fresh look instead of the author being told the work is theirs.
- * @param {any} pr @param {string[]} heads
+ * @param pr @param {string[]} heads
  */
 export function verdictAmong(pr: any, heads: string[]) {
   // #3030: comments AND review bodies, since the door posts the verdict as a review alone.
@@ -121,7 +121,7 @@ export function verdictAmong(pr: any, heads: string[]) {
  * a11ign#3199: whether the refusal posted at `oid` is lifted at this pull request's current head, from `pr.failingChecks` (oid -> the names
  * of the check runs that concluded `failure` there, attached by `withFailingChecks` for the equal-patch refusals only). A commit nobody read
  * is absent from it, and absent is not green (`refusalLifted`).
- * @param {any} pr @param {string | null | undefined} oid @returns {boolean}
+ * @param pr @param {string | null | undefined} oid @returns {boolean}
  */
 export function refusalLiftedAt(pr: any, oid: string | null | undefined): boolean {
   const checks = pr?.failingChecks ?? {};
@@ -135,7 +135,7 @@ export function refusalLiftedAt(pr: any, oid: string | null | undefined): boolea
 
 /**
  * Whether a verdict's head names the PR's head. PREFIX, EITHER WAY ROUND -- see the header.
- * @param {string | null} stated @param {string} actual
+ * @param stated @param {string} actual
  */
 export function headMatches(stated: string | null, actual: string) {
   if (!stated || !actual) return false;
@@ -161,9 +161,12 @@ export function headMatches(stated: string | null, actual: string) {
  * AN UNREAD CHECK IS NOT A GREEN ONE. `null`/`undefined` (the read was refused, or never made) is never an empty list, so a lift needs both
  * lists READ: absence of a reading is not a reading of change.
  *
- * @param {{ refused: boolean, failingThen: readonly string[] | null | undefined, failingNow: readonly string[] | null | undefined }} q
+ * @param q
  *   `failingThen`: the names of the check runs that concluded `failure` at the commit the refusal was posted at; `failingNow`: at the head.
- * @returns {boolean}
+ * @param q.refused the boolean
+ * @param q.failingThen `failingThen`: the names of the check runs that concluded `failure` at the commit the refusal was posted at
+ * @param q.failingNow `failingNow`: at the head.
+ * @returns
  */
 export function refusalLifted({ refused, failingThen, failingNow }: { refused: boolean; failingThen: readonly string[] | null | undefined; failingNow: readonly string[] | null | undefined; }): boolean {
   return refused === true
@@ -198,9 +201,7 @@ export function refusalLifted({ refused, failingThen, failingNow }: { refused: b
  * comment matching ``at `<head8>` ``) while the API returns forty, and `reviewVerdict` accepts 7-40. The
  * shorter being a prefix of the longer is the whole test; equality would find nothing.
  *
- * @param {{ comments: { body: string, id?: number | string }[], head: string, prAuthor?: string | null }} q
- * @returns {{ verdict: Verdict | null, by: string | null,
- *             byIsAuthor: boolean | null, id: number | string | null, examined: number }}
+ * @returns
  */
 export function verdictAtHead({ comments, head, prAuthor = null }: { comments: { body: string; id?: number | string; author?: string | null; review?: boolean; }[]; head: string; prAuthor?: string | null; }): {
     verdict: Verdict | null; by: string | null;
@@ -253,7 +254,7 @@ function sameAccount(a: string | null | undefined, b: string | null | undefined)
   return !!a && !!b && a.toLowerCase() === b.toLowerCase();
 }
 
-/** @param {string} text @returns {string | null} the first line that opens like a verdict */
+/** @param text @returns {string | null} the first line that opens like a verdict */
 function openerLine(text: string): string | null {
   return text.split("\n").find((line) => OPENER.test(line)) ?? null;
 }
@@ -273,9 +274,7 @@ function openerLine(text: string): string | null {
  *
  * `head` and `author` come from the opener line only (#1259) and are `null` when that line does not carry them.
  *
- * @param {string} body
- * @returns {{ verdict: Verdict | "unrecognised" | "none", word: string | null,
- *             head: string | null, author: string | null }}
+ * @returns
  */
 export function reviewVerdict(body: string): {
     verdict: Verdict | "unrecognised" | "none"; word: string | null;
@@ -300,7 +299,7 @@ export function reviewVerdict(body: string): {
     : { verdict: "none", word: null, head, author };
 }
 
-/** @param {string} line @param {RegExp[]} patterns @returns {string | null} the first pattern's capture that matches */
+/** @param line @param {RegExp[]} patterns @returns {string | null} the first pattern's capture that matches */
 function firstCapture(line: string, patterns: RegExp[]): string | null {
   for (const pattern of patterns) {
     const match = pattern.exec(line);
@@ -323,8 +322,7 @@ function firstCapture(line: string, patterns: RegExp[]): string | null {
  * no readable time sorts OLDEST and keeps its place among its peers (the sort is stable), so a list with
  * no times at all reads in the order it was given, as `verdictAtHead` did before.
  *
- * @param {{ comments?: any[] | null, reviews?: any[] | null }} pr
- * @returns {{ body: string, id?: number | string }[]}
+ * @returns
  */
 export function verdictBearers(pr: { comments?: any[] | null; reviews?: any[] | null; }): { body: string; id?: number | string; author: string | null; review: boolean; }[] {
   // agent-org#1381: `author` is the login (`gh` gives `{ login }`, a test may give the string), and `review` marks a review body,
@@ -349,7 +347,7 @@ export function verdictBearers(pr: { comments?: any[] | null; reviews?: any[] | 
 /**
  * a11ign#3199: THE OLDER EQUAL-PATCH HEADS AT WHICH A REFUSAL STANDS -- the only commits whose check runs are worth a read, so the common
  * path (no refusal at an equal patch) makes no call. Newest verdict per head, as `verdictAmong` reads it.
- * @param {any} pr @returns {string[]}
+ * @param pr @returns {string[]}
  */
 export function refusalHeads(pr: any): string[] {
   const bearers = verdictBearers(pr);
@@ -381,7 +379,7 @@ const FILE_HEADER_LINE = /^(diff --git |rename |new file mode|deleted file mode|
  * `null` for anything that is not text, which is "could not read", never "the empty patch": an empty string is a real diff
  * (head equal to base) and hashes to its own id.
  *
- * @param {unknown} diff @returns {string | null} 64 hex characters
+ * @param diff @returns {string | null} 64 hex characters
  */
 export function patchIdOfDiff(diff: unknown): string | null {
   if (typeof diff !== "string") return null;
@@ -410,7 +408,7 @@ export const MAX_EVIDENCE_HEADS = 6;
  * (`reviews[].commit.oid`, a full sha) and where a verdict says it was written (the opener's `at <head8>`, an abbreviation the
  * compare API resolves). A head nobody reviewed or answered at cannot carry a verdict, so reading it would be a call for nothing.
  *
- * @param {any} pr @returns {string[]}
+ * @param pr @returns {string[]}
  */
 export function evidenceHeads(pr: any): string[] {
   const head = String(pr?.headRefOid ?? "");
@@ -427,7 +425,7 @@ export function evidenceHeads(pr: any): string[] {
  * AN UNREAD PATCH IS NEVER AN EQUAL ONE: when the current head's id is missing the answer is the current head alone, which is what
  * a gate without this read did, and a head whose own id is missing is left out. Absence of a reading is not a reading of equality.
  *
- * @param {any} pr @returns {string[]}
+ * @param pr @returns {string[]}
  */
 export function equivalentHeads(pr: any): string[] {
   const head = String(pr?.headRefOid ?? "");

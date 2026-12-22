@@ -117,7 +117,7 @@ const unique: (values: string[]) => string[] = (values): string[] => [...new Set
 let prMap: Map<string, string[]> | undefined;
 
 /** @param {string} path */
-/** @param {string} path @param {{ run?: (args: string[]) => string }} [deps] @returns {boolean} */
+/** @param path @param {{ run?: (args: string[]) => string }} [deps] @returns {boolean} */
 export const onMain = (path: string, deps?: { run?: (args: string[]) => string; }): boolean => {
   // #772: `cat-file -e` RETURNS 128 FOR BOTH "no such path" AND "no such revision", measured against this
   // repository — so the `status === 1` test that fixes `symbolOnMain` and `refsCarryingSymbol` cannot fix
@@ -139,7 +139,8 @@ let originMainProved: boolean | null = null;
 
 /**
  * Throws so `main()`'s CANNOT_ASK path reports it, rather than every path reading as absent.
- * @param {{ run?: (args: string[]) => string }} [deps]
+ * @param [deps]
+ * @param deps.run the function
  */
 function assertOriginMainReadable({ run }: { run?: (args: string[]) => string; } = ({} as { run?: (args: string[]) => string })) {
   // THE MEMO IS FOR THE REAL GIT ONLY. A caller that injects `run` is asking about a different world, so
@@ -162,7 +163,8 @@ function assertOriginMainReadable({ run }: { run?: (args: string[]) => string; }
  * assertion that this function is CALLED catches its deletion and misses a swallowing `try` inside it --
  * still called, still named, unable to fail. That is the proof that proves nothing, which is the shape
  * this row exists to end, so the test drives a `run` that throws rather than reading the source.
- * @param {{ run?: (args: string[]) => string }} [deps] @returns {void}
+ * @param [deps] @returns {void}
+ * @param deps.run That is the proof that proves nothing, which is the shape this row exists to end, so the test drives a `run` that throws rather than reading the source.
  */
 export function proveOriginMainReadable(deps?: { run?: (args: string[]) => string; }): void {
   assertOriginMainReadable(deps);
@@ -194,7 +196,6 @@ function main() {
   process.exit(verdict.code);
 }
 
-/** @param {number} row */
 function facts(row: number) {
   const issue = rows().rowFactsIn({ repo: REPO, number: row });
   const body = issue.body ?? "";
@@ -214,12 +215,15 @@ function facts(row: number) {
  * handed in directly as a regression fixture (`#687`'s own text, verbatim) without a live network call
  * standing between a test and the git tree it actually needs to exercise. `facts(row)` below is now a
  * thin wrapper: fetch the body and the board's own record (label, state), then hand off here.
- * @param {string} body
- * @param {{run?: (args: string[]) => string, refs?: () => string[], state?: (ref: string) => string,
- *   regionFiles?: (body: string) => string[] | null}} [deps] (#1054) injected so the CONTENTION WALK
+ * @param body the string
+ * @param [deps] (#1054) injected so the CONTENTION WALK
  *   be driven over a synthetic repository with synthetic refs. The walk's own logic -- the two-diff
  *   conjunction, the MERGED filter -- is the part that must be exercised; a test that reached only the
  *   extraction would prove a directory prefix is PARSED and never that it is SEARCHED.
+ * @param deps.run the function
+ * @param deps.refs the function
+ * @param deps.state the function
+ * @param deps.regionFiles the function
  */
 export function subjectAndRegionFacts(body: string, deps: {
     run?: (args: string[]) => string; refs?: () => string[]; state?: (ref: string) => string;
@@ -288,9 +292,10 @@ export function subjectAndRegionFacts(body: string, deps: {
  * which is a red herring the row's own issue names outright — nothing about that branch is where the
  * symbol lives, and a worker sent to "take the row with its branch" would take the wrong one. Searching
  * the ref's whole tree is the same fix as `symbolOnMain`, aimed at "wait for it" instead of "is it here".
- * @param {string} symbol
- * @param {string[]} refs
- * @param {{ run?: (args: string[]) => string }} [deps] (#1566) as `symbolOnMain`.
+ * @param symbol the string
+ * @param refs the list of string
+ * @param [deps] (#1566) as `symbolOnMain`.
+ * @param deps.run the function
  */
 export function refsCarryingSymbol(symbol: string, refs: string[], { run = git }: { run?: (args: string[]) => string; } = {}) {
   const carrying: string[] = [];
@@ -337,9 +342,10 @@ function rethrowIfUnreadable(error: unknown): void {
  * symbol cannot be misread as an option. Exit 1 is git grep's own "no match", a real no; anything else
  * (128 for an unreadable revision, say) is a genuine failure and must reach `main()`'s CANNOT_ASK path
  * rather than being read as "not on main".
- * @param {string} name
- * @param {{ run?: (args: string[]) => string }} [deps] (#1566) the same git runner `subjectAndRegionFacts` injects,
+ * @param name the string
+ * @param [deps] (#1566) the same git runner `subjectAndRegionFacts` injects,
  *   so the subject half can be driven over a synthetic repository instead of this checkout's `origin/main`.
+ * @param deps.run the function
  */
 export function symbolOnMain(name: string, { run = git }: { run?: (args: string[]) => string; } = {}) {
   try {
@@ -365,7 +371,6 @@ function unmergedRefs() {
     .map((r) => r.trim()).filter((r) => r && r !== "origin/main" && !r.startsWith("origin/HEAD"));
 }
 
-/** @param {string} ref */
 function prState(ref: string) {
   const branch = ref.replace(/^origin\//, "");
   const known = prStateMap().get(branch);
@@ -400,9 +405,7 @@ function prStateMap() {
  * Pulled out of `subjectAndRegionFacts` when that function went past the 90-physical-line ceiling, which
  * is the lint rule naming something true: the two halves ask different questions of different
  * populations, and reading one no longer means reading past the other.
- * @param {{present: string[], refs: string[], run: (args: string[]) => string,
- *   stateOf: (ref: string) => string}} inputs
- * @returns {{path: string, refs: string[], openPrs: string[]}[]}
+ * @returns
  */
 function heldRegionsFor({ present, refs, run, stateOf }: {
         present: string[]; refs: string[]; run: (args: string[]) => string;
@@ -424,7 +427,7 @@ function heldRegionsFor({ present, refs, run, stateOf }: {
   // A ref genuinely holds a path when it has changed that path since the merge base AND the result still
   // differs from `main`: its own work, not yet landed. Neither condition is sufficient; the pair is.
   const heldRegions: { path: string; refs: string[]; openPrs: string[]; }[] = [];
-  /** @param {string[]} range @param {string} path */
+  /** @param range @param {string} path */
   const changed = (range: string[], path: string) => {
     try {
       return run(["diff", "--numstat", ...range, "--", path]).trim().length > 0;
@@ -472,8 +475,7 @@ function heldRegionsFor({ present, refs, run, stateOf }: {
  * IT IS NOT A TRUNCATION. The count is stated, the states behind it are stated, and nothing is dropped
  * silently -- a list cut to fit reads as a complete list, which is the failure this repo has recorded
  * against `tail` and `head` more than once.
- * @param {{ref: string, state: string}[]} live
- * @returns {string[]}
+ * @returns
  */
 export function heldRefsSummary(live: { ref: string; state: string; }[]): string[] {
   const open = live.filter(({ state }) => /\bOPEN\b/.test(state));
@@ -564,9 +566,7 @@ export function startability({ row, subjectsMissing, heldRegions, examined, bloc
  * Extracted from `startability` because adding the second branch took that function past the complexity
  * ceiling, which is the lint rule doing its job rather than an obstacle to route around.
  *
- * @param {number} row
- * @param {{paths: number, symbols: number, prose?: number, refs?: number, region?: number | null, declaredNoCommit?: boolean}} examined
- * @returns {{code: number, lines: string[]} | null} null when there IS something to check.
+ * @returns null when there IS something to check.
  */
 function examinedNothing(row: number, examined: { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; }): { code: number; lines: string[]; } | null {
   // #1054: THE REGION POPULATION COUNTS AS SOMETHING EXAMINED. A row whose Region is only directories
@@ -603,9 +603,7 @@ function examinedNothing(row: number, examined: { paths: number; symbols: number
  *
  * This still does not RUN B4 -- it cannot, from here -- so it names the rule and what it will say rather
  * than pretending to have applied it.
- * @param {number} row
- * @param {{path: string, refs: string[], openPrs?: string[]}[]} heldRegions
- * @returns {string[]}
+ * @returns
  */
 function contendedVerdict(row: number, heldRegions: { path: string; refs: string[]; openPrs?: string[]; }[]): string[] {
   const contested = heldRegions.filter(({ openPrs }) => (openPrs ?? []).length > 0);
@@ -635,9 +633,7 @@ function contendedVerdict(row: number, heldRegions: { path: string; refs: string
  * and `claim` additionally applies B4 -- no two open PRs touching one file -- which lives on the claim
  * path and is not reachable from here. A pre-check that answers in the deciding rule's vocabulary and
  * omits the deciding rule is worse than no pre-check, because nothing tells the reader to ask again.
- * @param {number} row
- * @param {{paths: number, symbols: number, prose?: number, refs?: number, region?: number | null, declaredNoCommit?: boolean}} examined
- * @returns {string[]}
+ * @returns
  */
 function startableLines(row: number, examined: { paths: number; symbols: number; prose?: number; refs?: number; region?: number | null; declaredNoCommit?: boolean; }): string[] {
   const counted = `${examined.paths} path(s), ${examined.symbols} symbol(s), `
@@ -678,8 +674,9 @@ function startableLines(row: number, examined: { paths: number; symbols: number;
  * to "check the section names files" sends them to add paths that do not exist, which `row-file` would
  * then reserve under B4 for a row that changes nothing. The declaration is the one `row-file` demands,
  * read through the same `declaresNoCommit`.
- * @param {number | null | undefined} region
- * @param {boolean} [declaredNoCommit] @returns {string[]}
+ * @param region the number or literal
+ * @param [declaredNoCommit] @returns {string[]}
+ * @param declaredNoCommit.declaredNoCommit the boolean
  */
 function unreadRegionNote(region: number | null | undefined, { declaredNoCommit = false }: { declaredNoCommit?: boolean; } = {}): string[] {
   if (region === null || region === undefined) {
@@ -703,7 +700,7 @@ function unreadRegionNote(region: number | null | undefined, { declaredNoCommit 
  * `unmergedRefs()` reads what this checkout has FETCHED, not what the remote holds, so a fresh clone
  * searches nothing: every symbol comes back carried by nobody and every region unheld. The verdict is
  * still the honest one available here — what it must not do is read like a search that happened.
- * @param {number} refs @returns {string[]}
+ * @param refs @returns {string[]}
  */
 function unsearchedPopulationNote(refs: number): string[] {
   if (refs > 0) return [];

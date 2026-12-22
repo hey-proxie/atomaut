@@ -26,9 +26,12 @@ const REPO = "a11ign/a11ign";
 const HANDOFF = "**ceo, reading 1 of 1 on #4568.** The defect goes to `product-manager` as a row.\n\nDefect-row: none -- the reader files it.";
 const NO_FIELD = "**ceo, reading 1 of 1 on #4568.** The page scanned clean.";
 
-/** @param {string} body */
 const comment = (body: string) => ({ body, createdAt: new Date(AT).toISOString(), author: { login: AUTHOR }, url: "https://github.com/a11ign/a11ign/issues/4568#issuecomment-1" });
-/** @param {{ body: string, state?: string }} input @returns {string[]} the questions `proseAudit` raised for one comment on #4568, whose state is the one given (none when omitted) */
+/**
+ * @param input @returns {string[]} the questions `proseAudit` raised for one comment on #4568, whose state is the one given (none when omitted)
+ * @param input.body the string
+ * @param input.state the string
+ */
 const raised = ({ body, state }: { body: string; state?: string }) => {
   const row = { number: 4568, labels: [], comments: [comment(body)], ...(state === undefined ? {} : { state }) };
   return proseAudit({ now: NOW, openRows: [row], closedRows: null, mergedPrs: null, liveSessions: null, waitFacts: null, proseEvidence: { rows: [], labelEvents: [] } }).findings.map((f) => f.question);

@@ -31,8 +31,8 @@ export const LS_REMOTE_ARGS: readonly string[] = Object.freeze(["ls-remote", "--
 /**
  * PURE. The branches in that listing that belong to ONE row -- #2014's shape, unchanged, and the shape
  * `row-claim.test.ts` already pins.
- * @param {string} listing @param {number} issueNumber
- * @returns {{ branch: string, head: string }[]}
+ * @param listing @param {number} issueNumber
+ * @returns
  */
 export function branchesForRow(listing: string, issueNumber: number): { branch: string; head: string; }[] {
   return rowBranchesInListing(listing)
@@ -49,8 +49,8 @@ export function branchesForRow(listing: string, issueNumber: number): { branch: 
  * a branch whose name merely ends in a number that happens to match is a coincidence this rule cannot
  * tell from the real thing, and both callers say so in their own words rather than pretending otherwise.
  *
- * @param {string} listing raw stdout of `git ls-remote --heads origin`
- * @returns {{ branch: string, head: string, row: number }[]}
+ * @param listing raw stdout of `git ls-remote --heads origin`
+ * @returns
  */
 export function rowBranchesInListing(listing: string): { branch: string; head: string; row: number; }[] {
   return String(listing ?? "").split("\n").flatMap((line) => {

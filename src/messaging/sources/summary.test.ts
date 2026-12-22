@@ -25,7 +25,6 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-summary-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextLedger = 0;
 
-/** @param {string} iso */
 const at = (iso: string) => Date.parse(iso);
 
 async function assertBuiltOnlyFrom(early: string, onTime: string) {
@@ -36,7 +35,6 @@ async function assertBuiltOnlyFrom(early: string, onTime: string) {
   assert.equal(rig.provider.sent.length, 1);
 }
 
-/** @param {number} startMs */
 function world(startMs: number) {
   let now = startMs;
   const path = join(scratch, `ledger-${nextLedger += 1}.jsonl`);
@@ -45,7 +43,7 @@ function world(startMs: number) {
   return {
     provider,
     set: (/** @type {number} */ ms: number) => { now = ms; },
-    /** @param {number} ms @param {ReturnType<typeof reader>} [github] */
+    /** @param ms @param {ReturnType<typeof reader>} [github] */
     async tick(ms: number, github: ReturnType<typeof reader> = reader({}, ms)) {
       now = ms;
       const { events } = await observeSummary({ github: github.github, repo: REPO, now: ms, summary: LONDON });
@@ -58,7 +56,7 @@ function world(startMs: number) {
  * A fixture reader. Every number below is DIFFERENT, so a summary that put the merged count on the ready line would fail: waiting 2,
  * ready 3, merged 7, red 1, stalled 4 (of six in-progress rows, two touched within the day).
  *
- * @param {Partial<Record<"issuesLabelled" | "mergedPullsSince" | "redPulls", (query: any) => Promise<any>>>} [overrides]
+ * @param [overrides]
  */
 function reader(overrides: Partial<Record<"issuesLabelled" | "mergedPullsSince" | "redPulls", (query: any) => Promise<any>>> = {}, nowMs = at("2026-10-02T07:00:00Z")) {
   const stale = new Date(nowMs - 30 * HOUR).toISOString();
@@ -79,7 +77,7 @@ function reader(overrides: Partial<Record<"issuesLabelled" | "mergedPullsSince" 
   return { github: /** @type {any} */ (wrapped), calls };
 }
 
-/** @param {number} count @param {Record<string, unknown>} [more] @returns {Record<string, unknown>[]} */
+/** @param count @param {Record<string, unknown>} [more] @returns {Record<string, unknown>[]} */
 function rows(count: number, more: Record<string, unknown> = {}): Record<string, unknown>[] {
   return Array.from({ length: count }, (_, index) => ({ number: index + 1, ...more }));
 }

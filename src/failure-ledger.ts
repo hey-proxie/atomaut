@@ -89,7 +89,7 @@ const lineOf = ({ classKey, at, ref }: FailureEntry): string => `${classKey}\t${
 /**
  * Every class key seen with TWO OR MORE DISTINCT refs, newest ref last. `windowMs` looks back from `now` (default: the newest entry's time, so the answer is a function of the log alone).
  * The same ref twice is NOT a repeat.
- * @param {FailureEntry[]} entries @param {{ windowMs: number, now?: number }} window
+ * @param entries @param {{ windowMs: number, now?: number }} window
  */
 export function repeatsIn(entries: FailureEntry[], { windowMs, now }: { windowMs: number, now?: number }): { classKey: string, refs: string[] }[] {
   const end = now ?? Math.max(0, ...entries.map((entry) => entry.at));
@@ -105,7 +105,6 @@ export function repeatsIn(entries: FailureEntry[], { windowMs, now }: { windowMs
 /**
  * Record what one tick saw. AN EVENT ALREADY IN THE LOG (same key, same ref) IS NOT WRITTEN AGAIN: a red `main` is seen by every tick until it is fixed, and one standing event
  * is one line, so running a tick twice appends nothing twice. Never throws.
- * @param {{ logPath: string, events: FailureEvent[], now: number } & Io} tick
  */
 export function recordFailures({ logPath, events, now, append = appendFileSync, read = (path) => readFileSync(path, "utf8"), report = reportToStderr }: { logPath: string, events: FailureEvent[], now: number } & Io): RecordResult {
   const result: RecordResult = { appended: 0, skipped: 0, refused: null };
@@ -134,7 +133,7 @@ function loggedPairs(logPath: string, { read, report }: Required<Pick<Io, "read"
 
 /**
  * The log's lines. A line that does not parse THROWS, as `parseDeferralLog` does: an event read wrong is a repeat drawn wrong, and a skipped line would be an event that never happened.
- * @param {string} text @param {string} [source] the file, for the message
+ * @param text @param {string} [source] the file, for the message
  */
 export function parseFailureLedger(text: string, source: string = FAILURE_LEDGER_FILE): FailureEntry[] {
   return text.split("\n").filter((line) => line.trim() !== "").map((line) => {
@@ -149,7 +148,6 @@ export function parseFailureLedger(text: string, source: string = FAILURE_LEDGER
 
 /**
  * Append ONE event. Never throws: an unwritable path comes back as `refused` and goes to `report`, so the tick that called it goes on.
- * @param {{ logPath: string, classKey: string, ref: string, now: number, append?: typeof appendFileSync, report?: (line: string) => void }} event
  */
 export function recordFailure({ logPath, classKey, ref, now, append = appendFileSync, report = reportToStderr }: { logPath: string, classKey: string, ref: string, now: number } & Pick<Io, "append" | "report">): RecordResult {
   const refused = unwritable({ classKey, ref }) ?? appendRefusal(logPath, lineOf({ classKey, at: now, ref }), append);

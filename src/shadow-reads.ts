@@ -32,7 +32,6 @@ export const KEEP_TICKS = 30;
 
 const RECORD_NAME = /^(\d+)\.json$/;
 /** A temp name never matches `RECORD_NAME`, so the runner listing the directory cannot mistake one for a tick. */
-/** @param {number} tick */
 const tempName = (tick: number) => `.${tick}.json.tmp`;
 const TEMP_NAME = /^\.\d+\.json\.tmp$/;
 
@@ -47,7 +46,6 @@ const MAX_DIAGNOSTICS = 10;
  */
 export type Walk = { diagnostics: string[], ancestors: object[] };
 
-/** @param {unknown} value */
 const isPlainObject = (value: unknown) => {
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
@@ -55,11 +53,11 @@ const isPlainObject = (value: unknown) => {
 
 /**
  * Encode the children of one object. `path` names where each sits IN THE FILE AS WRITTEN (`.entries[0][1]`), so a diagnostic can be followed there.
- * @param {object} value @param {string} path @param {Walk} walk
- * @returns {unknown}
+ * @param value @param {string} path @param {Walk} walk
+ * @returns
  */
 function encodeObject(value: object, path: string, walk: Walk): unknown {
-  /** @param {unknown} item @param {string} at */
+  /** @param item @param {string} at */
   const child = (item: unknown, at: string) => encodeShadowAt(item, `${path}${at}`, walk);
   if (value instanceof Date) return { [TYPE_TAG]: "Date", iso: Number.isNaN(value.getTime()) ? null : value.toISOString() };
   if (value instanceof Map) return { [TYPE_TAG]: "Map", entries: [...value].map(([k, v], i) => [child(k, `.entries[${i}][0]`), child(v, `.entries[${i}][1]`)]) };
@@ -70,27 +68,26 @@ function encodeObject(value: object, path: string, walk: Walk): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, child(item, `.${key}`)]));
 }
 
-/** @param {string} path @param {string} what @param {Walk} walk */
+/** @param path @param {string} what @param {Walk} walk */
 function note(path: string, what: string, walk: Walk) {
   if (walk.diagnostics.length < MAX_DIAGNOSTICS) walk.diagnostics.push(`${path} ${what}`);
   else if (walk.diagnostics.length === MAX_DIAGNOSTICS) walk.diagnostics.push("and more values the tap cannot encode, not listed");
 }
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
+/** @param value @returns {value is Record<string, unknown>} */
 const isTagged = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value) && isPlainObject(value);
 
 /**
  * Read one record's text back, with its Map, Set and Date restored. This is what the shadow runner calls, instead of keeping a copy of the reviver.
  * The result is `any`: a record is `{ tick, args, orders }`, but the text is whatever JSON was handed in.
- * @param {string} text
- * @returns {any}
+ * @returns
  */
 export const parseShadowRecord = (text: string): any => JSON.parse(text, reviveShadowValue);
 
 /**
  * The `JSON.parse` reviver that undoes `encodeShadowValue`. `JSON.parse` calls it children first, so a tagged object arrives with its contents already revived.
  * An object it does not recognise -- no tag, another tag, or a known tag with the wrong shape -- is returned AS IT WAS, so a record written before #2858 still reads.
- * @param {string} _key @param {unknown} value
+ * @param _key @param {unknown} value
  */
 export function reviveShadowValue(_key: string, value: unknown) {
   if (!isTagged(value)) return value;
@@ -104,7 +101,6 @@ export function reviveShadowValue(_key: string, value: unknown) {
   return value;
 }
 
-/** @param {unknown} cause */
 const causeText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 /**
@@ -113,8 +109,7 @@ const causeText = (cause: unknown) => (cause instanceof Error ? cause.message : 
  *
  * NEVER THROWS, and never changes what the tick does: a failure is written to `log` with its cause and returned in `diagnostic`.
  * That includes a failed PRUNE after a good write: `recorded` is then true, and `diagnostic` carries the pruning failures.
- * @param {{ args: unknown, orders: unknown, tick?: number, stateDir?: string, keep?: number, log?: (line: string) => void }} tap
- * @returns {{ recorded: boolean, path?: string, diagnostic?: string }}
+ * @returns
  */
 export function tapShadowReads({ args, orders, tick = Date.now(), stateDir = stateEntryPath(""), keep = KEEP_TICKS, log = (line) => process.stderr.write(line) }: { args: unknown; orders: unknown; tick?: number; stateDir?: string; keep?: number; log?: (line: string) => void; }): { recorded: boolean; path?: string; diagnostic?: string; } {
   try {
@@ -136,8 +131,8 @@ export function tapShadowReads({ args, orders, tick = Date.now(), stateDir = sta
 /**
  * Keep the newest `keep` records and delete the rest, OLDEST first by tick id; also sweep temp debris an interrupted write left.
  * Never throws: a file that will not go is named in `diagnostics` and the others are still tried.
- * @param {string} dir @param {{ keep?: number }} [options]
- * @returns {{ removed: string[], diagnostics: string[] }}
+ * @param dir @param {{ keep?: number }} [options]
+ * @returns
  */
 export function pruneShadowReads(dir: string, { keep = KEEP_TICKS }: { keep?: number; } = {}): { removed: string[]; diagnostics: string[]; } {
   const removed: string[] = [];
@@ -163,8 +158,7 @@ export function pruneShadowReads(dir: string, { keep = KEEP_TICKS }: { keep?: nu
 
 /**
  * Write one tick's record atomically, and return its path with whatever `args` held that the tap could not encode.
- * @param {{ dir: string, tick: number, args: unknown, orders: unknown }} record
- * @returns {{ path: string, diagnostics: string[] }}
+ * @returns
  */
 function writeRecord({ dir, tick, args, orders }: { dir: string; tick: number; args: unknown; orders: unknown; }): { path: string; diagnostics: string[]; } {
   mkdirSync(dir, { recursive: true });
@@ -180,15 +174,15 @@ function writeRecord({ dir, tick, args, orders }: { dir: string; tick: number; a
  * Turn `value` into something `JSON.stringify` writes faithfully: a Map, a Set and a Date as tagged objects (recursively, so a Map inside a Map or an array
  * survives), everything plain as it was. Anything else non-plain comes back in `diagnostics`, naming its key path and its constructor, and does not throw;
  * only a CYCLE throws, which `tapShadowReads` turns into its own diagnostic.
- * @param {unknown} value @param {string} [root]
- * @returns {{ encoded: unknown, diagnostics: string[] }}
+ * @param value @param {string} [root]
+ * @returns
  */
 export function encodeShadowValue(value: unknown, root: string = "args"): { encoded: unknown; diagnostics: string[]; } {
   const walk: Walk = { diagnostics: [], ancestors: [] };
   return { encoded: encodeShadowAt(value, root, walk), diagnostics: walk.diagnostics };
 }
 
-/** @param {unknown} value @param {string} path @param {Walk} walk */
+/** @param value @param {string} path @param {Walk} walk */
 function encodeShadowAt(value: unknown, path: string, walk: Walk) {
   if (typeof value === "bigint" || typeof value === "function" || typeof value === "symbol") return leaveOut(path, value, walk);
   if (value === null || typeof value !== "object") return value;
@@ -204,7 +198,7 @@ function encodeShadowAt(value: unknown, path: string, walk: Walk) {
 /**
  * A `bigint`, a function or a symbol cannot be written as JSON at all (`JSON.stringify` throws on the first and silently drops the others).
  * It is named and left out, so the file is still written and the gap is on the log.
- * @param {string} path @param {unknown} value @param {Walk} walk
+ * @param path @param {unknown} value @param {Walk} walk
  */
 function leaveOut(path: string, value: unknown, walk: Walk) {
   note(path, `is a ${typeof value}, which cannot be written as JSON; it was left out of the record`, walk);

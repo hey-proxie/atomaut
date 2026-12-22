@@ -43,10 +43,11 @@
 import { holdersOf, HOLD_PREFIX } from "../pr-hold-state.ts";
 
 /**
- * @param {{number: number}} pr
- * @param {string[]} prLabels
- * @param {string | null} session  who is running this check; omitted means every holder is somebody else
- * @returns {string[]}
+ * @param pr the object with `number`
+ * @param pr.number the number
+ * @param prLabels the list of string
+ * @param session  who is running this check; omitted means every holder is somebody else
+ * @returns
  */
 export function prHoldReasons(pr: { number: number; }, prLabels: string[], session: string | null): string[] {
   const holders = holdersOf(prLabels)

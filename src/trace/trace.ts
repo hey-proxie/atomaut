@@ -921,7 +921,7 @@ export function parseAggregateArgs(argv: string[]) {
 /**
  * agent-org#1208 (a11ign#928): THE TICK'S TWO HEALTH SIGNALS, tick wall p50/p95 and `tick-overran` wakes per day, read from the SAME cost file and ledger the standing row's table is drawn
  * from (`tickHealthOf`), so the weekly report and `org-health` print one measurement. A slow tick wakes nobody, so that case reads 0; a file that cannot be read is said, never a zero.
- * @param {string} cache the directory the wake ledger and the cost file are in @param {number} now
+ * @param cache the directory the wake ledger and the cost file are in @param {number} now
  */
 export function tickHealthFooter(cache: string, now: number): string[] {
   const read = (file: string): string | null => {

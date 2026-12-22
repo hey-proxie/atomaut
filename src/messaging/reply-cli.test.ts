@@ -57,11 +57,22 @@ function seedWorld(world: FakeRowsWorld): void {
 
 /**
  * Runs the command with everything injected and collects what it said.
- * @param {string[]} argv
- * @param {{messaging?: boolean, env?: Record<string, string | undefined>, stdin?: string, seed?: (world: FakeRowsWorld) => void, provider?: ReturnType<typeof createFakeProvider>,
- *   providers?: Record<string, any>, fetch?: typeof fetch, home?: string, root?: string, wakeLedgerPath?: () => Promise<string>, inbound?: string[]}} [options] `inbound` seeds the ledger with a message from the chairman
+ * @param argv the list of string
+ * @param [options] `inbound` seeds the ledger with a message from the chairman
  *   under each ref, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those); with `fetch` given and no `providers`, the command builds the
  *   REAL Telegram provider, which is how the secret-file wiring is exercised; otherwise it is handed `provider`
+ * @param options.messaging the boolean
+ * @param options.env the Record
+ * @param options.stdin the string
+ * @param options.seed the function
+ * @param options.provider otherwise it is handed `provider`
+ * @param options.providers with `fetch` given and no `providers`, the command builds the REAL Telegram provider, which is how the secret-file wiring is exercised
+ * @param options.fetch with `fetch` given and no `providers`, the command builds the REAL Telegram provider, which is how the secret-file wiring is exercised
+ * @param options.home the string
+ * @param options.root the string
+ * @param options.wakeLedgerPath the function
+ * @param options.inbound `inbound` seeds the ledger with a message from the chairman under each ref, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those)
+ * @param options.spoken the boolean
  */
 async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: {
     messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; seed?: (world: FakeRowsWorld) => void; provider?: ReturnType<typeof createFakeProvider>;
@@ -80,13 +91,13 @@ async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/
   return { code, out: out.join("\n"), err: err.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
 }
 
-/** @param {string[]} argv @returns {Promise<string>} */
+/** @param argv @returns {Promise<string>} */
 async function fixtureSystemctl(argv: string[]): Promise<string> {
   assertReadOnlySystemctl(argv);
   return "ActiveState=active\nLoadState=loaded\n";
 }
 
-/** @param {string} path @param {string} content */
+/** @param path @param {string} content */
 function writePrivate(path: string, content: string) {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, content, { mode: PRIVATE_MODE });
@@ -95,7 +106,8 @@ function writePrivate(path: string, content: string) {
 
 /**
  * A project and a home, as the command finds them: `<root>/.agent-org/project.json` and the secret files under `<home>/.config/agent-org/`.
- * @param {{messaging?: boolean}} [options] `messaging: false` is a project that declares none
+ * @param [options] `messaging: false` is a project that declares none
+ * @param options.messaging the boolean
  */
 function project({ messaging = true }: { messaging?: boolean; } = {}) {
   const base = join(scratch, `case-${nextCase += 1}`);
@@ -259,7 +271,12 @@ describe("#3411 `--to` records the inbound message a reply answers, and refuses 
 });
 
 describe("#3564 text that looks like a flag is refused, and `--dry-run` does everything but send", () => {
-  /** @param {Awaited<ReturnType<typeof run>>} result the three things every not-sent case asserts */
+/**
+ * @param result the three things every not-sent case asserts
+ * @param result.code the code
+ * @param result.provider the provider
+ * @param result.ledger the ledger
+ */
   function assertNothingSent({ code, provider, ledger }: Awaited<ReturnType<typeof run>>) {
     assert.equal(code, EXIT.refused);
     assert.deepEqual(provider.sent, []);
@@ -329,7 +346,10 @@ function assertSentAsWritten(text: string, { code, provider, ledger }: CliRun) {
 }
 
 describe("the real Telegram provider, built from the configured secret files, with a fake `fetch`", () => {
-  /** @param {{ok?: boolean}} [options] @returns {{fetch: typeof fetch, calls: {url: string, body: any}[]}} */
+/**
+ * @param [options] @returns {{fetch: typeof fetch, calls: {url: string, body: any}[]}}
+ * @param options.ok the boolean
+ */
   function fakeTelegram({ ok = true }: { ok?: boolean; } = {}): { fetch: typeof fetch; calls: { url: string; body: any; }[]; } {
     /** @type {{url: string, body: any}[]} */
     const calls: { url: string; body: any; }[] = [];
@@ -379,7 +399,9 @@ describe("#3446 the fleet-watch files and the gate record reach the readers, so 
   /**
    * A project with the two files `fleet-watch` writes under `<root>/runs/` (polled 10 minutes ago) and, unless `gate` is false, a tick that completed 4 minutes ago,
    * recorded beside a wake ledger the injected `wakeLedgerPath` names: the test never resolves the host, and never touches the host's own state directory.
-   * @param {{files?: boolean, gate?: boolean}} [options]
+   * @param [options]
+ * @param options.files the boolean
+ * @param options.gate A project with the two files `fleet-watch` writes under `<root>/runs/` (polled 10 minutes ago) and, unless `gate` is false, a tick that completed 4 minutes ago, recorded beside a wake ledger the injected `wakeLedgerPath` names: the test never resolves the host, and never touches the host's own state directory.
    */
   function withHostFiles({ files = true, gate = true }: { files?: boolean; gate?: boolean; } = {}) {
     const fixture = project();
@@ -436,7 +458,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
   const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../install/paths.ts", "../lib/tick-completion.ts", "./config.ts", "./ledger.ts", "./placeholders.ts",
     "./plugin.ts", "./reply.ts", "./secret.ts", "./state.ts", "../plugins/contracts/code-host-rows.ts", "../plugins/contracts/code-host-rows-facts.ts", "../plugins/rows.ts"]);
 
-  /** @param {string} source @returns {string[]} what breaks the done-when, one string per rule broken */
+  /** @param source @returns {string[]} what breaks the done-when, one string per rule broken */
   function scanProblems(source: string): string[] {
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
     const problems = imports.filter((specifier) => !ALLOWED_IMPORTS.has(specifier)).map((specifier) => `imports ${specifier}`);
@@ -495,7 +517,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
 describe("state.ts is a leaf: nothing it loads resolves the checkout or reads the project declaration", () => {
   const FORBIDDEN = /(?:^|\/)(?:host-config|project-config)\.ts$/;
 
-  /** @param {string} file @param {Set<string>} seen @returns {string[]} every module reachable from `file` through relative imports that is forbidden */
+  /** @param file @param {Set<string>} seen @returns {string[]} every module reachable from `file` through relative imports that is forbidden */
   function forbiddenReachableFrom(file: string, seen: Set<string> = new Set()): string[] {
     if (seen.has(file)) return [];
     seen.add(file);

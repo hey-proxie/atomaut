@@ -60,23 +60,23 @@ export type Repository = { repo: string, release: { kind: "npm", package: string
 
 // --- the verdicts: a function of the facts and `now`
 
-/** @param {number} at @returns {string} */
+/** @param at @returns {string} */
 const iso = (at: number): string => new Date(at).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-/** @param {number} ms @returns {number} whole tenths of a day */
+/** @param ms @returns {number} whole tenths of a day */
 const daysOld = (ms: number): number => Math.floor((ms / BEHIND_AFTER_MS) * 10) / 10;
 
-/** @param {Release | null} release @returns {string} */
+/** @param release @returns {string} */
 const releaseText = (release: Release | null): string => (release === null ? "never released" : `${release.name}@${release.version} (${iso(release.at)})`);
 
-/** @param {Commit} commit @returns {string} */
+/** @param commit @returns {string} */
 const commitText = (commit: Commit): string => `${commit.sha.slice(0, SHORT_SHA)} (${iso(commit.at)}${commit.pr === null ? ", no pull request found" : `, #${commit.pr}`})`;
 
-/** @param {Commit[]} declared @returns {string} */
+/** @param declared @returns {string} */
 const declaredText = (declared: Commit[]): string => (declared.length === 0 ? ""
   : `; ${declared.length} more DECLARED no-release and read as not behind: ${declared.slice(0, SHOWN).map((c) => `${c.sha.slice(0, SHORT_SHA)} ("${c.declared}")`).join(", ")}${declared.length > SHOWN ? ", ..." : ""}`);
 
-/** @param {Extract<RepoFact, { release: unknown }>} fact @returns {string} what was not looked at, if anything, so a clear is never read as more than it is */
+/** @param fact @returns {string} what was not looked at, if anything, so a clear is never read as more than it is */
 const limitsText = (fact: Extract<RepoFact, { release: unknown; }>): string => [
   fact.unexamined > 0 ? `${fact.unexamined} newer commit(s) not examined` : "",
   fact.truncated ? `only the newest ${COMMIT_PAGE * MAX_PAGES} commits per path were listed` : "",
@@ -88,7 +88,7 @@ const limitsText = (fact: Extract<RepoFact, { release: unknown; }>): string => [
  * `BEHIND_AFTER_MS`. `firstTrippedAt` is that commit's time plus the window, and the discriminator names it, so a LATER commit does not re-raise the signal.
  * A list cut short with nothing yet found cannot say clear: the commits not examined are NEWER than the ones that were, so they cannot make the oldest older, but nothing was found
  * either way for them, and "clear" is read as "nothing unreleased is old", which is not known.
- * @param {RepoFact} fact @param {number} now @returns {Verdict}
+ * @param fact @param {number} now @returns {Verdict}
  */
 export function repoVerdict(fact: RepoFact, now: number): Verdict {
   const { repo } = fact;
@@ -110,20 +110,27 @@ export function repoVerdict(fact: RepoFact, now: number): Verdict {
 
 // --- the fact reader: gh and the registry are handed in
 
-/** @param {unknown} err @returns {string} */
+/** @param err @returns {string} */
 const firstLine = (err: unknown): string => String((err as any)?.message ?? err).split("\n")[0].slice(0, MAX_REASON_CHARS);
 
 export type Gh = (args: string[]) => string;
 export type Registry = (npmPackage: string) => { status: string, body: string };
 
-/** @param {{ gh: Gh, registry: Registry, repositories: Repository[] }} input @returns {RepoFact[]} every declared repository, each read on its own */
+/**
+ * @param input @returns {RepoFact[]} every declared repository, each read on its own
+ * @param input.gh the Gh
+ * @param input.registry the Registry
+ * @param input.repositories the list of Repository
+ */
 export function readReleaseBehind({ gh, registry, repositories }: { gh: Gh; registry: Registry; repositories: Repository[]; }): RepoFact[] {
   return repositories.map((repository) => readRepoFact({ gh, registry }, repository));
 }
 
 /**
  * ONE REPOSITORY, NEVER THROWING: a refused or unparseable read is `{ unreadable }`, a stated gap and never "nothing unreleased" (absence is not zero), and it does not stop the others.
- * @param {{ gh: Gh, registry: Registry }} io @param {Repository} repository @returns {RepoFact}
+ * @param io @param {Repository} repository @returns {RepoFact}
+ * @param io.gh the Gh
+ * @param io.registry the Registry
  */
 export function readRepoFact({ gh, registry }: { gh: Gh; registry: Registry; }, repository: Repository): RepoFact {
   try {
@@ -136,7 +143,7 @@ export function readRepoFact({ gh, registry }: { gh: Gh; registry: Registry; }, 
 
 /**
  * THE NEWEST NON-RESERVATION VERSION BY PUBLISH TIME. A 404 is a package never published and is a reading (`null`); any other status is a refusal and throws.
- * @param {Registry} registry @param {string} npmPackage @returns {Release | null}
+ * @param registry @param {string} npmPackage @returns {Release | null}
  */
 function npmRelease(registry: Registry, npmPackage: string): Release | null {
   const { status, body } = registry(npmPackage);
@@ -151,7 +158,7 @@ function npmRelease(registry: Registry, npmPackage: string): Release | null {
 
 /**
  * THE LATEST GITHUB RELEASE that is not a draft, by its published time. An empty list is a repository that never released.
- * @param {Gh} gh @param {string} repo @returns {Release | null}
+ * @param gh @param {string} repo @returns {Release | null}
  */
 function tagRelease(gh: Gh, repo: string): Release | null {
   const listed = rows().publishedReleasesOf({ repo, window: RELEASES_WINDOW, run: gh });
@@ -161,7 +168,7 @@ function tagRelease(gh: Gh, repo: string): Release | null {
   return newest === undefined ? null : { name: repo, version: newest.version, at: newest.at };
 }
 
-/** @param {Gh} gh @param {Repository} repository @param {Release | null} release @returns {Extract<RepoFact, { release: unknown }>} */
+/** @param gh @param {Repository} repository @param {Release | null} release @returns {Extract<RepoFact, { release: unknown }>} */
 function readCommits(gh: Gh, repository: Repository, release: Release | null): Extract<RepoFact, { release: unknown; }> {
   const since = release === null ? null : release.at;
   const listed = repository.releasablePaths.map((path) => pathCommits(gh, repository.repo, path, since));
@@ -174,14 +181,14 @@ function readCommits(gh: Gh, repository: Repository, release: Release | null): E
   return { repo: repository.repo, release, commits, unexamined: oldestFirst.length - commits.length, truncated: listed.some((listing) => listing.truncated) };
 }
 
-/** @param {Gh} gh @param {string} repo @param {string} sha @returns {{ pr: number | null, declared: string | null }} the pull request(s) the commit came in by, and the first `no-release:` reason among them */
+/** @param gh @param {string} repo @param {string} sha @returns {{ pr: number | null, declared: string | null }} the pull request(s) the commit came in by, and the first `no-release:` reason among them */
 function pullOf(gh: Gh, repo: string, sha: string): { pr: number | null; declared: string | null; } {
   const pulls = rows().commitPullsOf({ repo, sha, run: gh });
   const declared = pulls.map((p) => noReleaseReason(String(p.body ?? ""))).find((reason) => reason !== null) ?? null;
   return { pr: pulls[0]?.number ?? null, declared };
 }
 
-/** @param {string} body @returns {string | null} the reason of the first `no-release:` line that has one, else null */
+/** @param body @returns {string | null} the reason of the first `no-release:` line that has one, else null */
 export function noReleaseReason(body: string): string | null {
   for (const line of body.split(/\r?\n/)) {
     const reason = NO_RELEASE_LINE.exec(line)?.[1];
@@ -190,22 +197,22 @@ export function noReleaseReason(body: string): string | null {
   return null;
 }
 
-/** @param {Gh} gh @param {string} repo @param {string} sha @param {string[]} releasablePaths @returns {boolean} the commit touches a shipped file, a cut file list counting as yes */
+/** @param gh @param {string} repo @param {string} sha @param {string[]} releasablePaths @returns {boolean} the commit touches a shipped file, a cut file list counting as yes */
 function touchesShipped(gh: Gh, repo: string, sha: string, releasablePaths: string[]): boolean {
   const files = rows().commitFilesOf({ repo, sha, run: gh });
   if (files.length >= FILE_LIST_LIMIT) return true;
   return files.some((f) => [f.filename, f.previous_filename].some((p) => typeof p === "string" && isShipped(p, releasablePaths)));
 }
 
-/** @param {string} path @param {string[]} releasablePaths @returns {boolean} the file counts: under a releasable path, not a test file, not a changeset */
+/** @param path @param {string[]} releasablePaths @returns {boolean} the file counts: under a releasable path, not a test file, not a changeset */
 export function isShipped(path: string, releasablePaths: string[]): boolean {
   return !TEST_FILE.test(path) && !path.startsWith(CHANGESET_DIR) && releasablePaths.some((entry) => path.startsWith(entry));
 }
 
 /**
  * ONE PATH'S COMMITS ON `main` made since the release, newest first, up to `MAX_PAGES` pages. A merge commit is left out: its own commits are listed and carry the pull request.
- * @param {Gh} gh @param {string} repo @param {string} path @param {number | null} since
- * @returns {{ commits: { sha: string, at: number }[], truncated: boolean }}
+ * @param gh @param {string} repo @param {string} path @param {number | null} since
+ * @returns
  */
 function pathCommits(gh: Gh, repo: string, path: string, since: number | null): { commits: { sha: string; at: number; }[]; truncated: boolean; } {
   const commits: { sha: string; at: number; }[] = [];
@@ -233,7 +240,10 @@ export function npmRegistryRead(npmPackage: string) {
  * THE FACTS, READ AT MOST ONCE AN HOUR. The verdicts are a function of the facts and `now`, so a tick between reads re-judges the kept facts against the clock and the 24 h line is
  * crossed on the tick it is crossed, not on the next read. Written to a sibling and renamed, so a tick killed mid-write leaves the facts it had. A cache that cannot be written is a
  * miss and the next tick reads again; a `readAt` in the FUTURE is a miss too, or a clock set back would keep a stale read for ever.
- * @param {{ stateDir: string, now: number, read: () => RepoFact[] }} input @returns {RepoFact[]}
+ * @param input @returns {RepoFact[]}
+ * @param input.stateDir the string
+ * @param input.now The verdicts are a function of the facts and `now`, so a tick between reads re-judges the kept facts against the clock and the 24 h line is crossed on the tick it is crossed, not on the next read.
+ * @param input.read the function
  */
 export function cachedReleaseBehind({ stateDir, now, read }: { stateDir: string; now: number; read: () => RepoFact[]; }): RepoFact[] {
   const path = join(stateDir, CACHE_FILE);

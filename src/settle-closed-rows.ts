@@ -116,8 +116,8 @@ function main() {
  * exactly the read the board sweep above has already made for every row at once, so answering from it is
  * #1360's own instruction ("answers from data the caller ALREADY HOLDS ... never from a new read per
  * row"), not a weakening of it.
- * @param {number} n @param {string | null} heldStatus
- * @returns {import("./settle-closed-status.ts").SettleOutcome}
+ * @param n @param {string | null} heldStatus
+ * @returns
  */
 function settleOne(n: number, heldStatus: string | null): import("./settle-closed-status.ts").SettleOutcome {
   return settleClosedStatus(n, { ...LIVE_SETTLE_DEPS, currentStatus: () => heldStatus, prefix: LOG_PREFIX });
@@ -134,7 +134,7 @@ function settleOne(n: number, heldStatus: string | null): import("./settle-close
  * (a page it cannot read to the end THROWS); this function is the walk over its pages, and it is the only thing
  * here that spends a token.
  *
- * @returns {number[]}
+ * @returns
  */
 export function closedRowsOnProject(): number[] {
   const [owner, name] = REPO.split("/");

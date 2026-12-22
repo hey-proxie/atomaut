@@ -28,10 +28,10 @@ export type Tracker = import("./project-config.ts").Tracker;
  * repository's would send the tool's own rows away. An entry under the tool's key, an unknown key, an empty Region and a mix all file as above.
  * `unreadable` is `rowKind`'s own word for a Region it found no entries in, said back so the caller can SAY the row went to the org
  * tracker by default rather than by reading.
- * @param {string[] | null} entries
- * @param {Parameters<typeof productRegionsOf>[0]} dora what `productRegionsOf` reads: the declaration's `code` and `dora` lists
- * @param {readonly Tracker[]} trackers the declaration's `tracker` list, home first
- * @returns {{ tracker: Tracker, unreadable: boolean }}
+ * @param entries the list of string or literal
+ * @param dora what `productRegionsOf` reads: the declaration's `code` and `dora` lists
+ * @param trackers the declaration's `tracker` list, home first
+ * @returns
  */
 export function rowTracker(entries: string[] | null, dora: Parameters<typeof productRegionsOf>[0], trackers: readonly Tracker[]): { tracker: Tracker; unreadable: boolean; } {
   const [home] = trackers;
@@ -52,8 +52,8 @@ function namesOtherCodeRepository(entry: string, code: { key: string; repo: stri
 /**
  * `--tracker=<key>`: the declared tracker with that key, or the refusal naming every key that IS declared. The home tracker's key is
  * the empty string, which is why the keys are printed quoted: `--tracker=` alone names it.
- * @param {readonly Tracker[]} trackers @param {string} key
- * @returns {{ tracker: Tracker } | { refusal: string }}
+ * @param trackers @param {string} key
+ * @returns
  */
 export function trackerNamed(trackers: readonly Tracker[], key: string): { tracker: Tracker; } | { refusal: string; } {
   const tracker = trackers.find((candidate) => candidate.key === key);

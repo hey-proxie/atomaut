@@ -62,7 +62,6 @@ export function recordEmergencyPriority<Ignored extends { number: number; actor:
  * none reads as an empty one, so only the cursor is written), and `say` is where its count line and refusals go -- stderr with the other recorders', never stdout, which is the orders.
  * A RED `main` IS COUNTED ONCE PER STANDING RED, NOT ONCE PER RUN (agent-org#674): `readMainRedReadings` holds what is standing between ticks, in `failure-ledger-main-red`, so a green
  * reading of a repository (which carries no repository itself, hence `keyedTrunkReds`' `repo`) can end the right one. The standing reds are saved only after the ledger took its lines.
- * @param {{ trunkRed: TrunkReading, keyedTrunkReds: { repo: string | undefined, red: TrunkReading }[], prs: any[], stateDir: string, now: number, ownerOf: Parameters<typeof unresolvedOwnerEvents>[1], homeRepo: string, home?: string, say?: (line: string) => void }} seen
  */
 export function recordTickFailures({ trunkRed, keyedTrunkReds, prs, stateDir, now, ownerOf, homeRepo, home = homedir(), say = sayOnStderr }: { trunkRed: TrunkReading; keyedTrunkReds: { repo: string | undefined; red: TrunkReading; }[]; prs: any[]; stateDir: string; now: number; ownerOf: Parameters<typeof unresolvedOwnerEvents>[1]; homeRepo: string; home?: string; say?: (line: string) => void; }): void {
   const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;

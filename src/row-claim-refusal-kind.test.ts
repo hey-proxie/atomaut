@@ -111,7 +111,7 @@ test("class-repeat groups a repeat of claim-guard-held as no class, and a repeat
 const LITERAL = /\b(reason|refusal): (`(?:[^`\\\n]|\\.)*`|"(?:[^"\\\n]|\\.)*")/g;
 const RETURNS_REFUSAL = /\b(?:claimed|proceed|ok): false\b/;
 
-/** @returns {string[]} each refusal literal in `source`, its `${...}` read as `X` and its escapes undone; a literal that opens with a variable is left out (its text is classed where the variable is built) */
+/** @returns each refusal literal in `source`, its `${...}` read as `X` and its escapes undone; a literal that opens with a variable is left out (its text is classed where the variable is built) */
 function refusalLiterals(source: string): string[] {
   const lines = source.split("\n");
   return lines.flatMap((line, lineIndex) => /^\s*(?:\/\/|\/?\*)/.test(line) ? [] : [...line.matchAll(LITERAL)]

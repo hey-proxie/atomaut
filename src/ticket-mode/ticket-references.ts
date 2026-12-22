@@ -131,8 +131,8 @@ const keyOfFirstWord = (word: string): string | undefined => {
  * ticket by its FIRST word, as a worker writes it (`Closes A11-127`), so `Closes the SHA-256 bug` names none. That ticket is the one the first closing line names, else the
  * first a non-closing line does. Null, so the row report's verdict stands, when the body names no ticket, or when any closing line names something else first: a row's
  * `#N` (a row that was tried and got wrong must not be read past), `none` with no reason, or prose. A `Closes: none — <reason>` line declares no row and names no ticket (HEY-185), so it is not a closing line that names something else. PURE.
- * @param {string} body @param {Keywords} keywords the tracker's two words
- * @returns {{ ok: boolean, lines: string[] } | null}
+ * @param body @param {Keywords} keywords the tracker's two words
+ * @returns
  */
 export function namedTicketClosesReport(body: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
   const references = referencesIn(body, keywords).map(({ verb, first, reason }) => ({ verb, first, reason, key: keyOfFirstWord(first) }));
@@ -147,8 +147,8 @@ export function namedTicketClosesReport(body: string, keywords: Keywords): { ok:
  * or with its non-closing keyword and a `Partial: <what remains>` line when it is partial (A11-92). The closing keyword completes the ticket when the pull
  * request merges, so the report says which it found. `Closes: none`, a `Partial:` line that says nothing remains (the last step closes), a closing keyword of any other ticket, a partial pull request that says it is
  * complete, and a body that names no ticket are refused. A non-closing keyword of another ticket is no refusal.
- * @param {string} body @param {string} key the ticket's key @param {Keywords} keywords the tracker's two words
- * @returns {{ ok: boolean, lines: string[] }}
+ * @param body @param {string} key the ticket's key @param {Keywords} keywords the tracker's two words
+ * @returns
  */
 export function ticketClosesReport(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } {
   const { closing, nonClosing } = keywords;

@@ -94,10 +94,10 @@ function usage() {
 /**
  * Writes the record — ONLY after the refusal has come back `null`. The ordering is the acceptance's own
  * mutation: assert no file was created.
- * @param {any} draft the record to write
+ * @param draft the record to write
  * @param dir the directory the record is written into
- * @param {{ order: unknown }[]} [records] the records already on disk, for assigning a free `order`
- * @returns {{ file: string, order: unknown }} the path written and the order it landed on
+ * @param [records] the records already on disk, for assigning a free `order`
+ * @returns the path written and the order it landed on
  */
 export function writeRecord(draft: any, dir: string, records: { order: unknown; }[] = []): { file: string; order: unknown; } {
   // ASSIGNED HERE, not required of the author: a draft with no `order` gets the next free value, and one
@@ -112,8 +112,7 @@ export function writeRecord(draft: any, dir: string, records: { order: unknown; 
  * Pure: the file this record lands in. Deterministic from the issue number and the claim, so writing the
  * same record twice is visibly the same file rather than a second copy with a different name — the
  * duplicate-record shape `board-summary-check.ts` keys `achievements` on `issue` to detect.
- * @param {any} draft
- * @returns {string}
+ * @returns
  */
 export function recordFilename(draft: any): string {
   const digest = createHash("sha256").update(String(draft.claim)).digest("hex").slice(0, 8);
@@ -128,7 +127,6 @@ export function recordFilename(draft: any): string {
  * refusal fired, the cap was cleared, the file was written, and the tree failed
  * `board-style.test.ts`'s "no two recorded entries share an identity or an order". A tool whose stated
  * property is that a record cannot be written into a state the guards reject wrote one.
- * @param {{ order: unknown }[]} records
  */
 export function nextFreeOrder(records: { order: unknown; }[]) {
   const used = records.map((r) => r.order).filter((o) => typeof o === "number");
@@ -138,8 +136,10 @@ export function nextFreeOrder(records: { order: unknown; }[]) {
 /**
  * The board data as it WOULD be with this draft included — the whole point, since the question is not
  * "does the body fit today" but "does it fit once this is in it".
- * @param {any} draft
- * @param {{ collectData?: typeof collect, reportedData?: typeof reported }} [deps]
+ * @param draft the draft value
+ * @param [deps]
+ * @param deps.collectData the collectData
+ * @param deps.reportedData the reportedData
  */
 export function boardWithDraft(draft: any, { collectData = collect, reportedData = reported }: { collectData?: typeof collect; reportedData?: typeof reported; } = {}) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
@@ -155,11 +155,13 @@ export function boardWithDraft(draft: any, { collectData = collect, reportedData
  * would otherwise be reported as "the body is too long", which names a real problem that is not this
  * draft's, and sends the writer to retire somebody else's achievement over their own typo.
  *
- * @param {any} draft
- * @param {(d: any, md: string) => string | null} capRefusal
- * @param {{ data: any, render: (d: any) => string }} board  the board as it would be WITH this draft
- * @param {{ issue: unknown, order: unknown, file: string }[]} [records] the records already on disk
- * @returns {string | null}
+ * @param draft the draft value
+ * @param capRefusal the function
+ * @param board  the board as it would be WITH this draft
+ * @param board.data the data
+ * @param board.render the function
+ * @param [records] the records already on disk
+ * @returns
  */
 export function refusalForDraft(draft: any, capRefusal: (d: any, md: string) => string | null, board: { data: any; render: (d: any) => string; }, records: { issue: unknown; order: unknown; file: string; }[] = []): string | null {
   const missing = missingFields(draft);
@@ -187,8 +189,7 @@ export function refusalForDraft(draft: any, capRefusal: (d: any, md: string) => 
  * Pure: which required fields is this draft missing? NAMED, never counted — a refusal that says "3 fields
  * missing" sends the reader back to the template to work out which, which is the shape #603's owned-path
  * sign-off and #655's refusal rule both already forbid.
- * @param {any} draft
- * @returns {string[]}
+ * @returns
  */
 export function missingFields(draft: any): string[] {
   return REQUIRED_FIELDS.filter((field) => {
@@ -204,8 +205,8 @@ export function missingFields(draft: any): string[] {
  *
  * An explicit `order` is HONOURED when free. Deliberate placement is what the field is for, and a tool
  * that overrode it would trade one silent wrong for another.
- * @param {any} draft @param {{ issue: unknown, order: unknown, file: string }[]} records
- * @returns {string | null}
+ * @param draft @param {{ issue: unknown, order: unknown, file: string }[]} records
+ * @returns
  */
 export function collisionRefusal(draft: any, records: { issue: unknown; order: unknown; file: string; }[]): string | null {
   const sameIssue = records.find((r) => r.issue === draft.issue);
@@ -227,8 +228,7 @@ export function collisionRefusal(draft: any, records: { issue: unknown; order: u
 /**
  * Pure: the records already on disk, as `{ issue, order }` — the only two fields anything enforces
  * uniqueness on, and the two `board-style.test.ts` asserts in one breath.
- * @param {string} dir
- * @returns {{ issue: unknown, order: unknown, file: string }[]}
+ * @returns
  */
 export function existingRecords(dir: string): { issue: unknown; order: unknown; file: string; }[] {
   if (!existsSync(dir)) return [];

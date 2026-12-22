@@ -47,9 +47,7 @@ import { join, dirname, delimiter } from "node:path";
  * argument, then the caller's original arguments unchanged -- exactly what the `npx`/`npm` executables do
  * internally, one layer removed. There is no `.cmd`, no `.bat`, no shell, and therefore nothing for
  * CVE-2024-27980 to refuse, on any platform.
- * @param {"npx" | "npm"} name
- * @param {string[]} args
- * @returns {{ command: string, args: string[] }}
+ * @returns
  */
 export function npmCliInvocation(name: "npx" | "npm", args: string[]): { command: string; args: string[]; } {
   return { command: process.execPath, args: [resolveNpmCliScript(name), ...args] };
@@ -59,8 +57,7 @@ export function npmCliInvocation(name: "npx" | "npm", args: string[]): { command
  * Resolves npm's own CLI script to a real, existing path. Throws NAMING EVERY CANDIDATE TRIED -- "npm's
  * CLI was not found" sends nobody anywhere; this repo's own rule is that a guard which stops a job and
  * explains nothing gets bypassed.
- * @param {"npx" | "npm"} name
- * @returns {string}
+ * @returns
  */
 export function resolveNpmCliScript(name: "npx" | "npm"): string {
   const candidates = npmCliScriptCandidates(name);
@@ -73,8 +70,7 @@ export function resolveNpmCliScript(name: "npx" | "npm"): string {
 }
 
 /**
- * @param {"npx" | "npm"} name
- * @returns {string}
+ * @returns
  */
 function cliScriptName(name: "npx" | "npm"): string {
   return name === "npx" ? "npx-cli.js" : "npm-cli.js";
@@ -83,8 +79,7 @@ function cliScriptName(name: "npx" | "npm"): string {
 /**
  * The two candidate paths for npm's own CLI script, Windows layout first. Exported (not just used
  * internally) so the unit test can assert the exact candidates without duplicating the path-join logic.
- * @param {"npx" | "npm"} name
- * @returns {string[]}
+ * @returns
  */
 export function npmCliScriptCandidates(name: "npx" | "npm"): string[] {
   const script = cliScriptName(name);
@@ -104,9 +99,7 @@ export function npmCliScriptCandidates(name: "npx" | "npm"): string[] {
  * (the upstream tarball's `bin/npx` wrapper). Tried LAST so the two fixed layouts keep their order on
  * the platforms they were measured on; `null` when nothing named `name` is on PATH, so the candidate
  * list never carries a path that cannot exist. Found by the first `npm ci` on the agents host.
- * @param {"npx" | "npm"} name
- * @param {string} script
- * @returns {string | null}
+ * @returns
  */
 function pathDerivedCandidate(name: "npx" | "npm", script: string): string | null {
   const executable = (process.env.PATH ?? "").split(delimiter)
@@ -131,8 +124,7 @@ function pathDerivedCandidate(name: "npx" | "npm", script: string): string | nul
  *      through `process.execPath` on Windows.
  *
  * Throws NAMING WHAT WAS TRIED, for the reason `resolveNpmCliScript` does.
- * @param {string[]} args
- * @returns {{ command: string, args: string[] }}
+ * @returns
  */
 export function pnpmCliInvocation(args: string[]): { command: string; args: string[]; } {
   const fromParent = process.env.npm_execpath ?? "";
@@ -153,8 +145,7 @@ export function pnpmCliInvocation(args: string[]): { command: string; args: stri
 /**
  * The first executable called `name` on PATH, or `null`. On Windows the executable is `name.cmd`, which
  * `existsSync` finds only when the extension is tried, so both spellings are.
- * @param {string} name
- * @returns {string | null}
+ * @returns
  */
 function onPath(name: string): string | null {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
@@ -175,10 +166,9 @@ function candidateOnPath({ dir, name }: { dir: string; name: string; }): string 
  * A POSIX shim is spawned as it is; a `.cmd` shim is never spawned (CVE-2024-27980, see the header), so the
  * package script it wraps is run through `process.execPath`, found beside the shim (the layout `pnpm add -g`
  * and `pnpm/action-setup` share) or beside `node` (corepack's).
- * @param {string} shim
- * @param {string} script the wrapped script, relative to the shim's directory or to `node`'s
- * @param {string[]} args
- * @returns {{ command: string, args: string[] }}
+ * @param shim the string
+ * @param script the wrapped script, relative to the shim's directory or to `node`'s
+ * @returns
  */
 function shimInvocation(shim: string, script: string, args: string[]): { command: string; args: string[]; } {
   if (!shim.endsWith(".cmd")) return { command: shim, args };

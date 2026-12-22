@@ -56,9 +56,7 @@ const NATIVE_BLOCKER_FLAGS = ["--blocked-by", "--blocking"];
  * THE VERDICT, PURE -- a warning string when `body` reads as waiting on something in prose and neither a
  * `## Not-before:` field nor a valued `--blocked-by`/`--blocking` flag in `argv` (either spelling) gives
  * that wait a machine-readable form; `null` otherwise.
- * @param {string} body
- * @param {string[]} argv
- * @returns {string | null}
+ * @returns
  */
 export function waitingLanguageWarning(body: string, argv: string[]): string | null {
   if (!WAITING_LANGUAGE_PATTERNS.some((pattern) => pattern.test(body))) return null;
@@ -90,8 +88,7 @@ export function waitingLanguageWarning(body: string, argv: string[]): string | n
  * THE VALUE IS WHAT IS CHECKED, not the flag's presence, for the same reason `declaresRelease` checks it:
  * a trailing bare `--blocked-by`, or an empty `--blocked-by=`, declares nothing and still warns. There is
  * no short form to add -- unlike `--label`/`-l` and `--milestone`/`-m`, neither flag has an alias.
- * @param {string[]} argv
- * @returns {boolean}
+ * @returns
  */
 function declaresNativeBlocker(argv: string[]): boolean {
   const args = argv ?? [];

@@ -147,10 +147,10 @@ export interface Watched { pid: number; slot: number; slotDir: string; label: st
 /** Refused before anything runs, and the message names what is missing: this is the error a caller prints and exits on. */
 export class SuiteSlotRefusal extends Error {}
 
-/** @param {Record<string, string | undefined>} env @returns {boolean} true on a GitHub runner (or anything else that sets `CI`): not this host, so no slot */
+/** @param env @returns {boolean} true on a GitHub runner (or anything else that sets `CI`): not this host, so no slot */
 const onRunner = (env: Record<string, string | undefined>): boolean => Boolean(env.CI);
 
-/** @param {number | null} code @param {NodeJS.Signals | null} signal @returns {number} the shell's convention: the exit code, or 128 + the signal's number for a command a signal ended */
+/** @param code @param {NodeJS.Signals | null} signal @returns {number} the shell's convention: the exit code, or 128 + the signal's number for a command a signal ended */
 const exitStatus = (code: number | null, signal: NodeJS.Signals | null): number => (signal ? SIGNAL_EXIT_BASE + (osConstants.signals[signal] ?? 0) : (code ?? 1));
 
 /** The status of a command that was ended at the ceiling: its own `status`, but never 0, since one that exits 0 on the `SIGTERM` did not pass. */
@@ -159,10 +159,10 @@ const endedStatus = (status: number): number => status || SIGNAL_EXIT_BASE + osC
 /** The status of a run that was told to end by `signal`: the shell's 128 + the signal's number. */
 const signalStatus = (signal: NodeJS.Signals): number => SIGNAL_EXIT_BASE + (osConstants.signals[signal] ?? 0);
 
-/** @param {string} text @returns {string} one line, cut short: what a slot's record and a waiter's message say a command is */
+/** @param text @returns {string} one line, cut short: what a slot's record and a waiter's message say a command is */
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, LABEL_LIMIT);
 
-/** @param {Record<string, string | undefined>} env @returns {boolean} whether this process is already running in a slot, so a script that re-runs itself under one does not do it twice */
+/** @param env @returns {boolean} whether this process is already running in a slot, so a script that re-runs itself under one does not do it twice */
 export const insideSlot = (env: Record<string, string | undefined> = process.env): boolean => env[SLOT_ENV] !== undefined;
 
 /** The root of this repository's checkout: where the full suite's globs are relative to. */
@@ -173,7 +173,7 @@ export const SUITE_COMMAND = Object.freeze({ command: process.execPath, args: ["
 const USAGE = "usage: node src/suite-slots.ts suite                     (the full atomaut suite, in a slot)\n"
   + "       node src/suite-slots.ts run [--label=<text>] -- <command> [args...]   (any full run, in a slot)\n";
 
-/** @param {string[]} argv @returns {Promise<number>} the exit code */
+/** @param argv @returns {Promise<number>} the exit code */
 export async function main(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   try {
@@ -200,10 +200,7 @@ export async function main(argv: string[]): Promise<number> {
  *
  * `now` and `sleep` are for a test, which must not wait a minute to see the minute's message, and so are `maxHoldMs` and `graceMs`.
  *
- * @param {{ command: string, args?: string[], env?: Record<string, string | undefined>, cwd?: string, label?: string, slots?: number, dir?: string,
- *   write?: (text: string) => void, output?: "inherit" | "ignore", now?: () => number, sleep?: (ms: number) => Promise<void>,
- *   pollMs?: number, reportMs?: number, maxHoldMs?: number, graceMs?: number }} run
- * @returns {Promise<number>}
+ * @returns
  * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, before anything runs
  */
 export async function runUnderSlot({ command, args = [], env = process.env, cwd, label, slots = SLOT_COUNT, dir, write = (text) => process.stderr.write(text),
@@ -293,7 +290,14 @@ function startSlot(tries: SlotTries, index: number, pid: number): () => boolean 
   return endAtCeiling({ pid, slot: index, slotDir: tries.slotDir, label: tries.named, since: Date.now(), maxHoldMs: tries.maxHoldMs, graceMs: tries.graceMs }, { output: tries.output, write: tries.write });
 }
 
-/** @param {{ command: string, args: string[], env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore" }} run @returns {Promise<number>} */
+/**
+ * @param run @returns {Promise<number>}
+ * @param run.command the string
+ * @param run.args the list of string
+ * @param run.env the Record
+ * @param run.cwd the string
+ * @param run.output the literal or literal
+ */
 export function runAsIs({ command, args, env, cwd, output }: { command: string; args: string[]; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; }): Promise<number> {
   return new Promise((settle, fail) => {
     const child = spawn(command, args, { cwd, env, stdio: output });
@@ -313,7 +317,6 @@ function forwardSignals(child: ChildProcess): () => void {
 /**
  * Append the line that says a run waited: ISO time, pid, cwd, milliseconds waited, slot, label. A record that cannot be written is said on `write` and the suite still runs: the limit
  * is the point, and the record is how it is read afterwards.
- * @param {{ slotDir: string, index: number, waited: number, label: string, cwd?: string, at: number, write: (text: string) => void }} wait
  */
 export function recordWait({ slotDir, index, waited, label, cwd, at, write }: { slotDir: string; index: number; waited: number; label: string; cwd?: string; at: number; write: (text: string) => void; }) {
   const where = (cwd ?? process.cwd()).replace(/\s/g, " ");
@@ -328,14 +331,14 @@ export function recordWait({ slotDir, index, waited, label, cwd, at, write }: { 
 /**
  * The directory holding the slots: the SAME path for every caller on the host, whatever its `HOME`, `XDG_CACHE_HOME` or `TMPDIR`, because a path that varies with them is a limit per caller and
  * not per host (#3536). Per user (the uid in the name) so one user's directory, made 0700, cannot refuse another's; the agent host runs everything as one.
- * @param {Record<string, string | undefined>} env @returns {string}
+ * @param env @returns {string}
  */
 export function slotDirectory(env: Record<string, string | undefined> = process.env): string {
   if (env[SLOT_DIR_ENV]) return env[SLOT_DIR_ENV];
   return join(SHARED_TMP, `agent-org-suite-slots-${process.getuid?.() ?? "shared"}`);
 }
 
-/** @param {Record<string, string | undefined>} env @returns {{ flock: string, nice: string, ionice: string }} @throws {SuiteSlotRefusal} naming every tool that is missing */
+/** @param env @returns {{ flock: string, nice: string, ionice: string }} @throws {SuiteSlotRefusal} naming every tool that is missing */
 export function requiredTools(env: Record<string, string | undefined>): { flock: string; nice: string; ionice: string; } {
   const found = { flock: findOnPath("flock", env.PATH), nice: findOnPath("nice", env.PATH), ionice: findOnPath("ionice", env.PATH) };
   const missing = Object.entries(found).filter(([, path]) => path === null).map(([name]) => `\`${name}\``);
@@ -346,7 +349,7 @@ export function requiredTools(env: Record<string, string | undefined>): { flock:
   return (found as { flock: string, nice: string, ionice: string });
 }
 
-/** @param {string} name @param {string | undefined} pathVar @returns {string | null} the first executable called `name` on `pathVar`, or null */
+/** @param name @param {string | undefined} pathVar @returns {string | null} the first executable called `name` on `pathVar`, or null */
 export function findOnPath(name: string, pathVar: string | undefined): string | null {
   for (const dir of (pathVar ?? "").split(delimiter).filter(Boolean)) {
     const candidate = join(dir, name);
@@ -362,11 +365,26 @@ export function findOnPath(name: string, pathVar: string | undefined): string | 
 
 /**
  * One try at slot `index`: start the command under `flock` and, if the slot was free, run it to its end.
- * @param {{ index: number, tools: { flock: string, nice: string, ionice: string }, dir: string, command: string, args: string[], label: string, since: number,
- *   env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore", onStart: (pid: number) => () => boolean, interrupts: Interrupts, write: (text: string) => void }} attempt
+ * @param attempt
  * `onStart` is called once, when the command has started in the slot, and answers what is called when it has closed, which says whether the run was ended at the ceiling. A signal this process
  * gets while the command runs ends the command and everything it started (HEY-244), and the status is never 0.
- * @returns {Promise<{ held: false } | { held: true, status: number }>}
+ * @param attempt.index One try at slot `index`: start the command under `flock` and, if the slot was free, run it to its end.
+ * @param attempt.tools the object with `flock`, `nice`, `ionice`
+ * @param attempt.tools.flock One try at slot `index`: start the command under `flock` and, if the slot was free, run it to its end.
+ * @param attempt.tools.nice the string
+ * @param attempt.tools.ionice the string
+ * @param attempt.dir the string
+ * @param attempt.command the string
+ * @param attempt.args the list of string
+ * @param attempt.label the string
+ * @param attempt.since the number
+ * @param attempt.env the Record
+ * @param attempt.cwd the string
+ * @param attempt.output the literal or literal
+ * @param attempt.onStart `onStart` is called once, when the command has started in the slot, and answers what is called when it has closed, which says whether the run was ended at the ceiling.
+ * @param attempt.interrupts the Interrupts
+ * @param attempt.write the function
+ * @returns
  */
 function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, output, onStart, interrupts, write }: {
         index: number; tools: { flock: string; nice: string; ionice: string; }; dir: string; command: string; args: string[]; label: string; since: number;

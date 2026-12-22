@@ -79,7 +79,6 @@ export type TopBlocker = { holder: string; row: number | null; rows: number; min
  * its body `Closes`); `#N in <repo>` is a pull request of that repository only. `null` is a thing nobody is known to hold, which `holdingsOf` counts as unattributed.
  * A ref with a `tracker` is a keyed tracker's bare row number: the row is looked for in THAT tracker's open rows (`trackers`, keyed by repository) and never the home tracker's, then in that repository's pull requests.
  * The resolver also carries `waits` (the pull request's whole `Closes` and the rows' `blockedBy` edges, held or not), which is what `deadlocksOf` reads.
- * @param {{ rows: { number: number, blockedBy?: unknown }[], prs: { number: number, repo?: string }[], trackers?: Record<string, { number: number, blockedBy?: unknown }[]>, sessionOf: (item: any) => string | null, closesOf: (pr: any) => number[] }} open
  */
 export function resolverOf({ rows, prs, trackers = {}, sessionOf, closesOf }: { rows: { number: number; blockedBy?: unknown }[]; prs: { number: number; repo?: string; reviewDecision?: string | null }[]; trackers?: Record<string, { number: number; blockedBy?: unknown }[]>; sessionOf: (item: any) => string | null; closesOf: (pr: any) => number[] }): Resolver {
   const rowsOf = (tracker?: string) => (tracker === undefined ? rows : Object.hasOwn(trackers, tracker) ? trackers[tracker] : []);
@@ -125,7 +124,7 @@ const TOUCHED_FILES = /which already touches: (.+?)\. B4:/;
 /**
  * THE DAILY PASS'S LINE: the holder with the most ROW-MINUTES (rows shelved times minutes shelved) in the 24 hours to `now`, with the row it holds, the most rows it shelved at a
  * tick and the minutes it shelved anything. `null` when nothing was shelved behind anyone in the window (which is a reading, and the caller says so).
- * @param {BlockingRecord} record @param {number} now
+ * @param record @param {number} now
  */
 export function topBlocker(record: BlockingRecord, now: number): TopBlocker | null {
   const byHolder = new Map<string, TopBlocker>();
@@ -174,7 +173,6 @@ const firstLine = (cause: unknown): string => String((cause as Error)?.message ?
  * THE ONE CALL THE GATE MAKES. Sums this tick's `blocked` per holder, advances the record in `stateDir`, and for each incident newly due records it, writes the held rows and
  * returns the holder's wake order. Never throws. A record that could not be WRITTEN raises the incident's ledger event and order (the wake and the ledger de-duplicate by key) but
  * writes no row comment, which would otherwise be repeated every tick. A circular wait (agent-org#5009) is the other way: with no record there is no "second tick", so it makes no order at all and says so.
- * @param {{ blocked: Shelved[], resolve: (ref: Ref) => Held | null, stateDir: string, now: number } & BlockingIo} tick
  */
 export function blockingImpactTick({ blocked, resolve, stateDir, now, ...seams }: { blocked: Shelved[]; resolve: Resolver; stateDir: string; now: number } & BlockingIo): BlockingOrder[] {
   const io: Required<BlockingIo> = { read: readText, write: writeAtomic, comment: () => {}, record: recordFailure, log: logToStderr, ...seams };
@@ -232,7 +230,6 @@ function refOfShelving({ reason, repo }: Shelved): Ref | null {
 /**
  * The row or pull request a B4 reason names, or `null` for any other shelving (a template gap, a branch on `origin`, a declared wait). The two B4 texts are
  * `overlaps the Region of #N, a row already claimed ...` and `overlaps #N[ in repo], which already touches ...` (`file-overlap-rule.ts`).
- * @param {string} reason
  */
 export function heldRefOf(reason: string): Ref | null {
   const found = /^overlaps (?:the Region of )?#(\d+)(?: in (\S+?),)?/.exec(reason);
@@ -269,7 +266,7 @@ export function escalationText(incident: Incident, pullRequest: PullRequestState
     + `(2) ${holder}'s Region splits or narrows, a row amendment for you to make; (3) the shelved rows are re-sequenced behind ${held} by blocked-by. This order releases no claim.`;
 }
 
-/** @param {number[]} numbers `#1 #2 ...`, cut after `NAMED_ROWS` with the count of the rest */
+/** @param numbers `#1 #2 ...`, cut after `NAMED_ROWS` with the count of the rest */
 function rowList(numbers: number[]): string {
   const named = numbers.slice(0, NAMED_ROWS).map((n) => `#${n}`).join(" ");
   return numbers.length > NAMED_ROWS ? `${named} +${numbers.length - NAMED_ROWS} more` : named;
@@ -353,8 +350,7 @@ export function holdingLines(holdings: Map<string, Holding>, { episodes, unattri
  * ended and a new one has lasted as long. An escalation (agent-org#1426) is due the first tick a FIRED episode has lasted `BLOCKING_ESCALATE_MINUTES`, once per episode: the holder was woken and the
  * shelving still stands. `samples` accrue for EVERY holder shelving anything, below the incident threshold too, so the daily top blocker is not limited to
  * holders that were ever an incident; they are kept for 24 hours.
- * @param {BlockingRecord | null} previous `null` for a record nobody could read, which starts every episode afresh
- * @param {{ now: number, holdings: Map<string, Holding> }} tick
+ * @param previous `null` for a record nobody could read, which starts every episode afresh
  */
 export function advance(previous: BlockingRecord | null, { now, holdings }: { now: number; holdings: Map<string, Holding> }): { record: BlockingRecord; incidents: Incident[]; escalations: Incident[] } {
   const continuous = previous !== null && now >= previous.at && now - previous.at <= MAX_TICK_GAP_MS;
@@ -394,7 +390,7 @@ function nextEpisodes(previous: BlockingRecord | null, { now, holdings, continuo
  * COUNTED in `unattributed` rather than dropped, so a resolver that cannot place anything shows as a number and not as an empty gridlock. `named` is the shelved rows another line already
  * names (a DEADLOCK, #4625, as `rowKey` strings), which are not counted again as unattributed.
  * A shelving of a keyed tracker's row (`repo`) is a row of that tracker: the holdings are per holder across trackers, and `rows` are the shelved rows' numbers in their own trackers.
- * @param {Shelved[]} blocked @param {(ref: Ref) => Held | null} resolve
+ * @param blocked @param {(ref: Ref) => Held | null} resolve
  */
 export function holdingsOf(blocked: Shelved[], resolve: (ref: Ref) => Held | null, named: ReadonlySet<number | string> = new Set()): { holdings: Map<string, Holding>; unattributed: number } {
   const holdings = new Map<string, Holding>();
@@ -425,7 +421,7 @@ function holdingAfter(prior: Holding | undefined, number: number, held: Held): H
 /**
  * THE CYCLES THIS TICK, EACH WITH WHO TO PUT IT TO: `deadlocksAmong`'s, plus the session holding the pull request that shelves (`null` when the resolver knows none) and the overlap B4 named, which is
  * what the holder is told to narrow away.
- * @param {Shelved[]} blocked @param {Resolver} resolve
+ * @param blocked @param {Resolver} resolve
  */
 export function sightingsAmong(blocked: Shelved[], resolve: Resolver): Sighting[] {
   return deadlocksAmong(blocked, resolve).map((deadlock) => {
@@ -440,7 +436,7 @@ export function sightingsAmong(blocked: Shelved[], resolve: Resolver): Sighting[
  * THE DEADLOCKS AMONG THIS TICK'S SHELVINGS (#4625): a row shelved by a pull request that closes a row waiting on it. A shelving whose reason names no open pull request the resolver can read (a
  * claimed row, a template gap, a pull request outside the open list) is not one, because no path was read. Each tracker's shelvings are walked over THAT tracker's `blockedBy` edges, so two
  * trackers' row numbers never meet; a keyed one's deadlock carries its `repo`.
- * @param {Shelved[]} blocked @param {Resolver} resolve
+ * @param blocked @param {Resolver} resolve
  */
 export function deadlocksAmong(blocked: Shelved[], resolve: Resolver): (Deadlock & { repo?: string })[] {
   const waits = resolve.waits;

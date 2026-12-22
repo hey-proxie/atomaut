@@ -91,8 +91,7 @@ export const NOT_A_HAND_FIX_FORMAT = `Not-a-hand-fix: <${NOT_A_HAND_FIX.join("|"
 
 /**
  * The refusal `pr-open.ts` prints for a malformed declaration, or null when the body has none.
- * @param {string} body
- * @returns {string | null}
+ * @returns
  */
 export function declarationRefusal(body: string): string | null {
   const { malformed } = declarationsIn(body);
@@ -106,9 +105,7 @@ export function declarationRefusal(body: string): string | null {
 /**
  * Every `Hand-fix:` and `Not-a-hand-fix:` line in a body. `malformed` keeps the lines that NAME a declaration and miss
  * its shape (a hyphen, one half missing), so a refusal can quote them and a count never silently drops one.
- * @param {string | null | undefined} body
- * @returns {{ handFixes: { did: string, gate: string }[], notHandFixes: { kind: string, reason: string }[],
- *   malformed: string[] }}
+ * @returns
  */
 export function declarationsIn(body: string | null | undefined): {
     handFixes: { did: string; gate: string; }[]; notHandFixes: { kind: string; reason: string; }[];
@@ -143,8 +140,7 @@ export type Run = (args: string[]) => string;
 /**
  * `git` run IN `cwd`, which the caller must name (#3363). The tick's working directory is the TOOL's checkout, so a `git` with no `cwd`
  * answered about `a11ign/agent-org` while `gh` answered about the project: two repositories, one count, and a refusal on every tick.
- * @param {string} cwd
- * @returns {Run}
+ * @returns
  */
 const gitIn = (cwd: string): Run => (args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: sandboxGitEnv() });
@@ -169,8 +165,7 @@ export const HAND_REROUTE_READ_EVERY_MS = DAY_MS;
 /**
  * Record the hand fixes of the window into the failure ledger, at most once per `HAND_REROUTE_READ_EVERY_MS` (`markerPath` holds when it last ran, and is written even when the read was refused, so a refusal is not retried on every tick).
  * NEVER THROWS INTO THE TICK: a refused read or write is reported through `report`.
- * @param {{ logPath: string, markerPath: string, now: number, read?: ReturnType<typeof gatherChanges>, report?: (line: string) => void }} tick
- * @returns {number} how many events were appended
+ * @returns how many events were appended
  */
 export function recordHandReroutes({ logPath, markerPath, now, read = gatherChanges(), report = (line) => process.stderr.write(`${line}\n`) }: { logPath: string; markerPath: string; now: number; read?: ReturnType<typeof gatherChanges>; report?: (line: string) => void; }): number {
   try {
@@ -189,8 +184,6 @@ export function recordHandReroutes({ logPath, markerPath, now, read = gatherChan
  * THE READING: this window's count and the window before it, or `unknown` with the reason when the read was refused.
  * `read` is the seam -- a function from a time range to the changes in it -- so a refusal is a thrown error here, and
  * reaches the report as "unknown", never as a zero.
- * @param {{ read: (range: { from: Date, to: Date }) => Change[], now?: Date, days?: number,
- *   lists?: { org?: readonly string[], automation?: readonly string[] } }} deps
  */
 export function readLedger({ read, now = new Date(), days = WINDOW_DAYS, lists }: {
         read: (range: { from: Date; to: Date; }) => Change[]; now?: Date; days?: number;
@@ -220,17 +213,15 @@ export function readLedger({ read, now = new Date(), days = WINDOW_DAYS, lists }
 
 /**
  * Keep the changes that reached `main` in `[from, to)`.
- * @param {Change[]} changes
- * @param {{ from: Date, to: Date }} window
- * @returns {Change[]}
+ * @returns
  */
 export function inWindow(changes: Change[], { from, to }: { from: Date; to: Date; }): Change[] {
   return changes.filter((c) => new Date(c.at) >= from && new Date(c.at) < to);
 }
 
 /**
- * @param {number | null} previous @param {number | null} current
- * @returns {"falling" | "flat" | "rising" | "unknown"}
+ * @param previous @param {number | null} current
+ * @returns
  */
 export function trendOf(previous: number | null, current: number | null): "falling" | "flat" | "rising" | "unknown" {
   if (previous === null || current === null) return "unknown";
@@ -239,8 +230,10 @@ export function trendOf(previous: number | null, current: number | null): "falli
 
 /**
  * THE COUNT over a set of changes. A change is counted once, keyed by `key`, whatever carried it in.
- * @param {Change[]} changes
- * @param {{ org?: readonly string[], automation?: readonly string[] }} [lists]
+ * @param changes the list of Change
+ * @param [lists]
+ * @param lists.org the readonly list of string
+ * @param lists.automation the readonly list of string
  */
 export function buildLedger(changes: Change[], lists?: { org?: readonly string[]; automation?: readonly string[]; }) {
   const counted: Map<string, LedgerEntry> = new Map();
@@ -262,10 +255,11 @@ export function buildLedger(changes: Change[], lists?: { org?: readonly string[]
 
 /**
  * ONE CHANGE, AS THE LEDGER SEES IT: counted (and by which mechanism), excluded (and why), unread, or clean.
- * @param {Change} change
- * @param {{ org?: readonly string[], automation?: readonly string[] }} [lists]
- * @returns {{ verdict: "counted", entry: LedgerEntry } | { verdict: "excluded", key: string, kind: string, reason: string }
- *   | { verdict: "unread", key: string, why: string } | { verdict: "clean" }}
+ * @param change the change value
+ * @param [lists]
+ * @param lists.org the readonly list of string
+ * @param lists.automation the readonly list of string
+ * @returns
  */
 export function judgeChange(change: Change, lists?: { org?: readonly string[]; automation?: readonly string[]; }): { verdict: "counted"; entry: LedgerEntry; } | { verdict: "excluded"; key: string; kind: string; reason: string; } |
 { verdict: "unread"; key: string; why: string; } | { verdict: "clean"; } {
@@ -289,9 +283,11 @@ export function judgeChange(change: Change, lists?: { org?: readonly string[]; a
 /**
  * Whose is a login: the org's, automation, a human-side account, or unknown (GitHub resolved the commit to no account).
  * Unknown is a FOURTH state and shares a value with none of the others.
- * @param {string | null | undefined} login
- * @param {{ org?: readonly string[], automation?: readonly string[] }} [lists]
- * @returns {"org" | "automation" | "human" | "unknown"}
+ * @param login the string or literal
+ * @param [lists]
+ * @param lists.org the readonly list of string
+ * @param lists.automation the readonly list of string
+ * @returns
  */
 export function classifyLogin(login: string | null | undefined, { org = ORG_LOGINS, automation = AUTOMATION_LOGINS }: { org?: readonly string[]; automation?: readonly string[]; } = {}): "org" | "automation" | "human" | "unknown" {
   if (!login || UNATTRIBUTABLE_LOGINS.includes(login)) return "unknown";
@@ -302,8 +298,8 @@ export function classifyLogin(login: string | null | undefined, { org = ORG_LOGI
 
 /**
  * The refusal for a window that left too much unread, or null when its count can be stood behind.
- * @param {ReturnType<typeof buildLedger>} ledger @param {string} which the window, named so the report says which one
- * @returns {string | null}
+ * @param ledger @param {string} which the window, named so the report says which one
+ * @returns
  */
 function unreadRefusal(ledger: ReturnType<typeof buildLedger>, which: string): string | null {
   if (ledger.unread.length <= UNREAD_SHARE_BOUND * ledger.examined) return null;
@@ -314,7 +310,7 @@ function unreadRefusal(ledger: ReturnType<typeof buildLedger>, which: string): s
 
 /**
  * `hand-reroute` events (#4450): one per counted hand fix, REFED BY THE CHANGE and DATED BY IT, so a change read on two days is one event.
- * @param {ReturnType<typeof readLedger>} reading `unknown` gives none: an unread window is not a quiet one
+ * @param reading `unknown` gives none: an unread window is not a quiet one
  */
 export function handRerouteEvents(reading: ReturnType<typeof readLedger>): FailureEvent[] {
   return (reading.current?.entries ?? []).map((entry) => ({ classKey: "hand-reroute", ref: entry.key, at: Date.parse(entry.at) })).filter((event) => !Number.isNaN(event.at));
@@ -325,8 +321,12 @@ export function handRerouteEvents(reading: ReturnType<typeof readLedger>): Failu
  * carried; a null author is silence, not an actor, #1672) and one per commit that no merge groups. The commits a merge carries are `<first parent>..<second parent>`, read
  * locally; their LOGINS come from the commits API.
  * `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
- * @param {{ checkout?: string, git?: Run, repo?: string, base?: string }} [seams]
- * @returns {(range: { from: Date, to: Date }) => Change[]}
+ * @param [seams]
+ * @param seams.checkout `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
+ * @param seams.git `git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3363).
+ * @param seams.repo the string
+ * @param seams.base the string
+ * @returns
  */
 export function gatherChanges({ checkout = HOME_CHECKOUT, git = gitIn(checkout), repo = REPO, base = "origin/main" }: { checkout?: string; git?: Run; repo?: string; base?: string; } = {}): (range: { from: Date; to: Date; }) => Change[] {
   return ({ from }) => {
@@ -349,8 +349,8 @@ export function gatherChanges({ checkout = HOME_CHECKOUT, git = gitIn(checkout),
 
 /**
  * Every commit on `main`'s first-parent line since `since`, with its parents, so a merge is told from a commit.
- * @param {Run} git @param {string} base @param {Date} since
- * @returns {{ sha: string, parents: string[], subject: string, at: string }[]}
+ * @param git @param {string} base @param {Date} since
+ * @returns
  */
 function firstParentLine(git: Run, base: string, since: Date): { sha: string; parents: string[]; subject: string; at: string; }[] {
   const raw = git(["log", base, "--first-parent", `--since=${since.toISOString()}`, "--format=%H%x09%P%x09%cI%x09%s"]);
@@ -362,8 +362,8 @@ function firstParentLine(git: Run, base: string, since: Date): { sha: string; pa
 
 /**
  * sha -> GitHub login for every commit on `main` since `since`; an unmatched email gives an EMPTY login, kept as null.
- * @param {string} repo @param {Date} since
- * @returns {Map<string, string | null>}
+ * @param repo @param {Date} since
+ * @returns
  */
 function loginsBySha(repo: string, since: Date): Map<string, string | null> {
   return new Map(rows().mainCommitLoginsSince({ repo, since, run: hostRun }).map((commit) => [commit.sha, commit.login]));
@@ -379,8 +379,8 @@ function mergedPullRequests(repo: string, since: Date): Map<number, { author: st
  * The branch commits a first-parent commit stands for. A merge the PR subject names carries its branch's commits; any
  * other commit (a squash, a direct push, a manual merge) stands for itself, so its own login is an actor and is never
  * silently dropped.
- * @param {Run} git @param {{ sha: string, parents: string[], subject: string }} commit
- * @returns {string[]}
+ * @param git @param {{ sha: string, parents: string[], subject: string }} commit
+ * @returns
  */
 function carriedShas(git: Run, commit: { sha: string; parents: string[]; subject: string; }): string[] {
   if (!MERGE_SUBJECT.test(commit.subject) || commit.parents.length !== 2) return [commit.sha];
@@ -389,8 +389,7 @@ function carriedShas(git: Run, commit: { sha: string; parents: string[]; subject
 
 /**
  * The pull request a first-parent commit belongs to: a merge's `#N`, or a single-parent commit's `(#N)` suffix.
- * @param {{ subject: string, parents: string[] }} commit
- * @returns {number | null}
+ * @returns
  */
 function pullRequestNumber({ subject, parents }: { subject: string; parents: string[]; }): number | null {
   const merge = MERGE_SUBJECT.exec(subject);
@@ -404,7 +403,6 @@ function pullRequestNumber({ subject, parents }: { subject: string; parents: str
  * `primary:update` is `ExecStartPre=-`, so a failed update is ignored and the log is read as of whenever it last worked,
  * while the logins come live. Throws, naming both shas, when `base` is not the head `main` has now -- and says whether the
  * checkout is behind or is not the project's at all (#3363: the tick ran git in the tool's checkout, and "stale" was false).
- * @param {{ git: Run, repo: string, base: string }} where
  */
 export function assertBaseIsLive({ git, repo, base }: { git: Run; repo: string; base: string; }) {
   const local = git(["rev-parse", base]).trim();
@@ -416,8 +414,7 @@ export function assertBaseIsLive({ git, repo, base }: { git: Run; repo: string; 
  * WHY a base is not main's head, which is two different facts with two different remedies (#3363): the checkout is the
  * project's and BEHIND (update it), or it is ANOTHER REPOSITORY's (point the read at the project's). Told apart by the
  * checkout's `origin`; one that cannot be read says so and claims neither.
- * @param {{ git: Run, repo: string, base: string, local: string, live: string }} facts
- * @returns {string}
+ * @returns
  */
 function whyNotLive({ git, repo, base, local, live }: { git: Run; repo: string; base: string; local: string; live: string; }): string {
   const seen = `the base ref ${base} is ${local} but main is ${live} on GitHub`;
@@ -437,7 +434,7 @@ function whyNotLive({ git, repo, base, local, live }: { git: Run; repo: string; 
 /**
  * Whether a remote URL names `repo` (`https://github.com/o/r.git`, `git@github.com:o/r`): the LAST two path segments, so `o/r-fork` and
  * `x/o/r` are other repositories.
- * @param {string} url @param {string} repo
+ * @param url @param {string} repo
  */
 function namesRepository(url: string, repo: string) {
   const escaped = repo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -447,9 +444,12 @@ function namesRepository(url: string, repo: string) {
 /**
  * The CLI: print the line (`--list` adds one row per counted change, `--json` the whole reading). Exit 0 when the read succeeded, 1 when it was refused --
  * the count is "unknown", and a caller must be able to tell.
- * @param {string[]} [argv]
- * @param {{ read?: ReturnType<typeof gatherChanges>, now?: Date, out?: (s: string) => void }} [deps]
- * @returns {number}
+ * @param [argv]
+ * @param [deps]
+ * @param deps.read the ReturnType
+ * @param deps.now the Date
+ * @param deps.out the function
+ * @returns
  */
 export function main(argv: string[] = process.argv.slice(2), { read = gatherChanges(), now = new Date(), out = console.log }: { read?: ReturnType<typeof gatherChanges>; now?: Date; out?: (s: string) => void; } = {}): number {
   const { days, json, list } = parseArgs(argv);
@@ -463,7 +463,6 @@ export function main(argv: string[] = process.argv.slice(2), { read = gatherChan
 
 /**
  * Parse `--days N`, `--json` and `--list`; the rest is refused rather than ignored.
- * @param {string[]} argv
  */
 function parseArgs(argv: string[]) {
   const days = argv.includes("--days") ? Number(argv[argv.indexOf("--days") + 1]) : WINDOW_DAYS;
@@ -477,8 +476,7 @@ function parseArgs(argv: string[]) {
 /**
  * The line a state reading and the daily retrospective carry. Names the counts by mechanism, what was left out and
  * why, and the trend -- a bare number is a reading with no way to tell whether it is falling.
- * @param {ReturnType<typeof readLedger>} reading
- * @returns {string}
+ * @returns
  */
 export function ledgerLine(reading: ReturnType<typeof readLedger>): string {
   if (reading.status === "unknown" || reading.current === null) {

@@ -41,15 +41,15 @@ const NOW = Date.parse("2026-10-08T12:00:00Z");
 const MINUTE = 60_000;
 const DAY = "2026-10-08";
 
-/** @param {number} number @param {string[]} labels @param {Record<string, any>} [more] */
+/** @param number @param {string[]} labels @param {Record<string, any>} [more] */
 const row = (number: number, labels: string[], more: Record<string, any> = {}) => ({ number, title: ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta"].map((w) => `${w}${number}`).join(" "), body: "", state: "OPEN", labels, ...more });
-/** @param {number} number @param {number} minutesAgo */
+/** @param number @param {number} minutesAgo */
 const claimRecord = (number: number, minutesAgo: number) => ({ body: `<!-- row-claim: claim record -->\n**Claim record** -- claimed by \`worker-${number}\`.`,
   createdAt: new Date(NOW - minutesAgo * MINUTE).toISOString() });
 
-/** @param {Partial<import("./board-truth-audit.ts").BoardFacts>} over @returns {import("./board-truth-audit.ts").BoardFacts} */
+/** @param over @returns {import("./board-truth-audit.ts").BoardFacts} */
 const facts = (over: Partial<import("./board-truth-audit.ts").BoardFacts>): import("./board-truth-audit.ts").BoardFacts => ({ now: NOW, openRows: [], closedRows: [], mergedPrs: [], liveSessions: [], waitFacts: { items: {} }, ...over });
-/** @param {Partial<import("./board-truth-audit.ts").BoardFacts>} over @param {string} question @returns {number[]} the rows found for one question */
+/** @param over @param {string} question @returns {number[]} the rows found for one question */
 const found = (over: Partial<import("./board-truth-audit.ts").BoardFacts>, question: string): number[] => boardTruthAudit(facts(over)).findings.filter((f) => f.question === question).map((f) => f.number);
 
 
@@ -446,7 +446,7 @@ writeFileSync(join(SCRATCH, "gh"), `#!/bin/sh\necho "$@" >> "${GH_LOG}"\nexit 1\
 chmodSync(join(SCRATCH, "gh"), 0o755);
 process.env.PATH = `${SCRATCH}:${process.env.PATH}`;
 
-/** @param {any[] | null} openRowsRead @param {Record<string, any>} [io] the whole tick, every read a seam: nothing here reaches GitHub, herdr or the fleet */
+/** @param openRowsRead @param {Record<string, any>} [io] the whole tick, every read a seam: nothing here reaches GitHub, herdr or the fleet */
 function tick(openRowsRead: any[] | null, io: Record<string, any> = {}) {
   const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: openRowsRead ?? [], primaryDrift: null, claimRefusals: [] };
   const waits = { facts: { items: {} }, stale: [], bare: [], manual: [], umbrella: [] };
@@ -454,7 +454,6 @@ function tick(openRowsRead: any[] | null, io: Record<string, any> = {}) {
     readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined, readWaits: () => waits,
     readHolderAgents: () => null, ...io } as any));
 }
-/** @param {any[]} orders */
 const boardTruthOrders = (orders: any[]) => orders.filter((o) => o.subject === SIGNALS.BOARD_TRUTH);
 const wire = (over: any = {}) => ({ repo: "a/b", agents: () => [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }, { label: "worker-11", status: "working" }], post: () => "posted", log: () => {}, ...over });
 /** The tick's row as `readOpenRows` returns it: labels are objects, and there is no `state` and no `comments`. */
@@ -570,7 +569,7 @@ test("no test above reached a remote: the recording gh was never called", () => 
 });
 
 // ---- the seventh question: a `parked` row with no condition the gate can read (a11ign/a11ign#4049, chairman rule 1, 2026-10-08) ----
-/** @param {number} number @param {string[]} labels @param {Record<string, any>} [more] a row read WITH its `blockedBy` edges, as the tick reads them */
+/** @param number @param {string[]} labels @param {Record<string, any>} [more] a row read WITH its `blockedBy` edges, as the tick reads them */
 const edged = (number: number, labels: string[], more: Record<string, any> = {}) => row(number, labels, { blockedBy: { nodes: [] }, ...more });
 const bare = (over: any) => found({ openRows: [edged(3449, ["parked"], over)] }, QUESTIONS.PARKED_BARE);
 

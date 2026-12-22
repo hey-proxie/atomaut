@@ -120,14 +120,12 @@ function main() {
   process.exit(0);
 }
 
-/** @param {number} bytes */
 function humanMb(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(0)} MB`;
 }
 
 /** The `/tmp` quota row of the report. `read` is injectable so a test never touches the real host.
- * @param {(path: string) => QuotaReading} read
- * @returns {[string, string, string]}
+ * @returns
  */
 export function tmpQuotaRow(read: (path: string) => QuotaReading = readTmpQuota): [string, string, string] {
   const reading = read(TMP);
@@ -145,9 +143,7 @@ export function tmpQuotaRow(read: (path: string) => QuotaReading = readTmpQuota)
  * What the host says about the quota on `path`, each part read separately so a part that could not be read is
  * `null` rather than a guess. `exec` is injectable: a test that shells out to the real `/tmp` reports whatever
  * the host happens to be that minute.
- * @param {string} path
- * @param {typeof execFileSync} exec
- * @returns {QuotaReading}
+ * @returns
  */
 export function readTmpQuota(path: string = TMP, exec: typeof execFileSync = execFileSync): QuotaReading {
   const reading: QuotaReading = { mountOptions: null, quota: null, quotaError: null, dfFreeBytes: null };
@@ -174,7 +170,6 @@ export function readTmpQuota(path: string = TMP, exec: typeof execFileSync = exe
   return reading;
 }
 
-/** @param {unknown} cause */
 function errorLine(cause: unknown) {
   return String(cause instanceof Error ? cause.message : cause).split("\n")[0];
 }
@@ -183,8 +178,7 @@ function errorLine(cause: unknown) {
  * EXHAUSTED | CONSTRAINED | OK | NOT MEASURABLE, from the QUOTA alone. `dfFreeBytes` is deliberately never
  * consulted: a verdict that read it would reproduce the blindness this exists to fix. NOT MEASURABLE is not a
  * pass -- "no quota" and "quota fine" are different answers and only one of them is healthy.
- * @param {QuotaReading} reading
- * @returns {{ state: "EXHAUSTED" | "CONSTRAINED" | "OK" | "NOT MEASURABLE", detail: string }}
+ * @returns
  */
 export function classifyTmpQuota(reading: QuotaReading): { state: "EXHAUSTED" | "CONSTRAINED" | "OK" | "NOT MEASURABLE"; detail: string; } {
   const notMeasurable = (why: string) => ({ state: ("NOT MEASURABLE" as const), detail: why });
@@ -204,8 +198,7 @@ export function classifyTmpQuota(reading: QuotaReading): { state: "EXHAUSTED" | 
  * The refusal MESSAGE, as a pure function of the rendered rows -- or `null` when every row has a real
  * decision. #655: the first draft counted the undecided rows without naming which ones, so a reader had
  * to re-scan the whole table above to find the offender; this names them directly.
- * @param {Array<[string, string, string]>} rows
- * @returns {string | null}
+ * @returns
  */
 export function undecidedRefusal(rows: Array<[string, string, string]>): string | null {
   const undecided = rows.filter(([, , rule]) => /we should clean|TODO|tidy/i.test(rule));
@@ -217,7 +210,6 @@ export function undecidedRefusal(rows: Array<[string, string, string]>): string 
     + "or an explicit threshold -- the table's own job is to make that decision legible, not to defer it.";
 }
 
-/** @param {string} repoRoot */
 export function distTrapReport(repoRoot: string) {
   const packages = workspacePackages(repoRoot);
   const needed = packagesImportedByName(repoRoot, packages);
@@ -235,7 +227,6 @@ export function distTrapReport(repoRoot: string) {
  * matters: `nvda-worker`'s bare import resolves through `exports["."]` straight to `src/index.mjs`
  * (ADR 0031, no build step by design), so it needs no install-time build guarantee at all -- flagging it
  * on "resolves into dist/" alone was this check's own first false positive.
- * @param {string} repoRoot
  */
 export function workspacePackages(repoRoot: string) {
   const dir = join(repoRoot, "packages");
@@ -260,7 +251,6 @@ export function workspacePackages(repoRoot: string) {
  * identical lifecycle hook, just at the top level rather than per-workspace) runs the SAME coordinated
  * `tsc --build` `pnpm run build` already uses everywhere else -- one process, so there is nothing left to
  * race with itself.
- * @param {string} repoRoot
  */
 export function rootPrepareBuildsEverything(repoRoot: string) {
   const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
@@ -278,8 +268,6 @@ export function rootPrepareBuildsEverything(repoRoot: string) {
  * to reach raw `.mjs` source with no build step at all (ADR 0031), so flagging it would be a false
  * positive -- checked against the real repo while building this, which is what found the false positives
  * a cruder "does the name appear" search produced first.
- * @param {string} repoRoot
- * @param {WorkspacePackage[]} packages
  */
 export function packagesImportedByName(repoRoot: string, packages: WorkspacePackage[]) {
   const bareQuoted = packages.map((p) => `from "${p.name}"`);
@@ -304,7 +292,6 @@ export function packagesImportedByName(repoRoot: string, packages: WorkspacePack
 
 /** real | symlink | missing, for a path that is meant to hold either a real directory or a symlink to
  * one -- `node_modules` and `.venv` are both this shape across this repo's worktrees. */
-/** @param {string} path */
 export function linkState(path: string) {
   if (!existsSync(path)) return "missing";
   return lstatSync(path).isSymbolicLink() ? "symlink" : "real";
@@ -322,7 +309,6 @@ export function worktrees(repoRoot = REPO_ROOT) {
   return paths;
 }
 
-/** @param {string} path */
 function du(path: string) {
   if (!existsSync(path)) return 0;
   try {

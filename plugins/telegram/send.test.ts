@@ -214,7 +214,7 @@ test("a reply that is not Telegram's JSON is a failure with its status, not a cr
   assert.match(error.message, /502/);
 });
 
-/** @param {string[]} strings @returns {string[]} the ones that hold the token or a recognisable piece of it */
+/** @param strings @returns {string[]} the ones that hold the token or a recognisable piece of it */
 const leaking = (strings: string[]): string[] => strings.filter((text) => text.includes(TOKEN) || text.includes("AAFk3x9Q") || text.includes("123456789:"));
 
 test("done-when 6: the token is in no logged or thrown string when fetch itself fails, cause chain included", async () => {
@@ -395,7 +395,11 @@ test("edit and pin go to the chat the message is in: the ask chat unless the ann
 
 /** @typedef {{ url: string, body: Record<string, any> }} Request */
 /** @typedef {{ status?: number, body?: Record<string, any>, headers?: Record<string, string> } | Error | "hang"} Reply `"hang"` never answers, and rejects only when the request's own signal aborts, as a real fetch does */
-/** @param {{ script?: Reply[], token?: string }} [options] */
+/**
+ * @param [options]
+ * @param options.script the list of Reply
+ * @param options.token the string
+ */
 function harness({ script, token = TOKEN }: { script?: Reply[]; token?: string; } = {}) {
   const telegram = fakeTelegram(script);
   /** @type {number[]} */
@@ -412,7 +416,7 @@ function harness({ script, token = TOKEN }: { script?: Reply[]; token?: string; 
   return { provider, requests: telegram.requests, sleeps, logged, deadlines };
 }
 
-/** @param {() => Promise<unknown>} action @returns {Promise<any>} what it rejected with, failing if it did not */
+/** @param action @returns {Promise<any>} what it rejected with, failing if it did not */
 async function rejection(action: () => Promise<unknown>): Promise<any> {
   const thrown = await thrownBy(action);
   return thrown === null ? assert.fail("expected a rejection and there was none") : thrown.error;
@@ -430,7 +434,7 @@ async function thrownBy(action: () => Promise<unknown>): Promise<{ error: unknow
 
 /**
  * A fetch that answers from a script, then with success. `requests` is what was sent; each success carries a fresh message id.
- * @param {Reply[]} [script]
+ * @param [script]
  */
 function fakeTelegram(script: Reply[] = []) {
   /** @type {Request[]} */

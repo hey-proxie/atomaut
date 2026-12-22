@@ -26,9 +26,8 @@ export type Milestones = { roadToVersionOne: string, outOfRelease: string };
 export type TemplateFields = { acceptance: string, closes: string, fleet: string };
 export type Vocabulary = { labels: Labels, prefixes: Prefixes, milestones: Milestones, lanesFile: string, templateFields: TemplateFields, fleetQuestion: string, resources: ResourcePattern[] };
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
+/** @param value @returns {value is Record<string, unknown>} */
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-/** @param {unknown} value */
 const describe = (value: unknown) => (value === null ? "null" : Array.isArray(value) ? "an array" : `a ${typeof value}`);
 
 let cached: Readonly<Vocabulary> | undefined;
@@ -58,8 +57,8 @@ export function homeVocabulary(): Readonly<Vocabulary> {
 /**
  * Parse the `vocabulary` key of an already-`JSON.parse`d `.agent-org/project.json`. PURE: a test drives
  * every refusal with a plain object, the discipline `parseProjectDeclaration` holds itself to.
- * @param {unknown} parsed the whole parsed JSON document
- * @returns {Readonly<Vocabulary>}
+ * @param parsed the whole parsed JSON document
+ * @returns
  */
 export function parseVocabulary(parsed: unknown): Readonly<Vocabulary> {
   if (!isObject(parsed)) throw new ProjectDeclarationRefusal("(file)", `it must be a JSON object, not ${describe(parsed)}`, SOURCE);
@@ -95,7 +94,7 @@ export function parseVocabulary(parsed: unknown): Readonly<Vocabulary> {
   });
 }
 
-/** @param {Record<string, unknown>} holder @param {string} name @param {string} path */
+/** @param holder @param {string} name @param {string} path */
 function requiredString(holder: Record<string, unknown>, name: string, path: string) {
   if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", SOURCE);
   const value = holder[name];
@@ -109,8 +108,7 @@ function requiredString(holder: Record<string, unknown>, name: string, path: str
  * `vocabulary.resources`: `FLEET_LAB_PATTERNS`' own values, moved out of `acceptance-commands.ts`. An
  * ABSENT list reads as empty -- a project with no fleet or lab has none of its own, and adds to no floor
  * the tool enforces itself, because every entry here is a11ign's alone.
- * @param {Record<string, unknown>} vocabulary
- * @returns {ResourcePattern[]}
+ * @returns
  */
 function readResources(vocabulary: Record<string, unknown>): ResourcePattern[] {
   if (!Object.hasOwn(vocabulary, "resources")) return [];
@@ -133,7 +131,7 @@ function readResources(vocabulary: Record<string, unknown>): ResourcePattern[] {
   });
 }
 
-/** @param {Record<string, unknown>} holder @param {string} name @param {string} path */
+/** @param holder @param {string} name @param {string} path */
 function requiredObject(holder: Record<string, unknown>, name: string, path: string) {
   if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", SOURCE);
   const value = holder[name];
@@ -144,7 +142,7 @@ function requiredObject(holder: Record<string, unknown>, name: string, path: str
 /**
  * What a ticket-only run reads (`isTicketOnlyHost`): the project's GitHub labels and files, which a ticket worker never touches. Parsed through
  * `parseVocabulary`, so its shape is checked like a declared one.
- * @returns {Readonly<Vocabulary>}
+ * @returns
  */
 function ticketOnlyVocabulary(): Readonly<Vocabulary> {
   return parseVocabulary({ vocabulary: {

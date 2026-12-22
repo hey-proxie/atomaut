@@ -34,8 +34,8 @@ export const HUMAN_ACCOUNT_ALLOWED: Record<string, string> = {};
 /**
  * The findings: a unit that never says as whom (so it gets the fallback account), spawning `gh` or not (#3643), and a
  * unit that says the answer is the PERSON, which no unit may since #2332 unless a named entry says why.
- * @param {Parameters<typeof unitsSpendingGh>[0] & { humanAllowed?: Record<string, string> }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @returns
  */
 export function identityDrift(deps: Parameters<typeof unitsSpendingGh>[0] & { humanAllowed?: Record<string, string>; } = {}): Finding[] {
   return [...undeclaredIdentity(deps), ...humanAccountDeclared(deps)];
@@ -47,13 +47,11 @@ export function identityDrift(deps: Parameters<typeof unitsSpendingGh>[0] & { hu
  * The population, exported separately from the finding, because an emptiness assertion over it passes
  * when a glob matches nothing -- so the test asserts this is non-empty and `identityDrift` is empty, and
  * a `shippedDir` typo can no longer read as compliance.
- * @param {ShippedDeps & { shippedDir?: string, readDir?: typeof readdirSync, read?: typeof readFileSync,
- *           exists?: typeof existsSync, imports?: typeof localImports, repoRoot?: string,
- *           scripts?: Record<string, string> }} [deps]
+ * @param [deps]
  * TWO WAYS IN, and the second is #1993's: `opaque` says whether the `gh` spawn was READ or merely
  * NOT RULED OUT. A unit whose `ExecStart` this repository cannot follow is charged for an identity on
  * the second footing, which is the only reading that does not score "we did not look" as "it is fine".
- * @returns {{unit: string, via: string, opaque: boolean, declared: boolean}[]}
+ * @returns
  */
 export function unitsSpendingGh(deps: ShippedDeps & {
     shippedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync;
@@ -89,10 +87,14 @@ export function unitsSpendingGh(deps: ShippedDeps & {
  * A THIRD EDGE KIND SINCE #1998: an `ExecStart` that starts a shipped `.sh`. `SPAWNS_GH` cannot answer
  * for one -- it matches `execFileSync("gh", ...)`, and a shell script writes the word -- so a `.sh`
  * entry is read by `shellSpawnsGh` instead.
- * @param {string} entry
- * @param {{ read?: typeof readFileSync, exists?: typeof existsSync, imports?: typeof localImports,
- *           repoRoot?: string, scripts?: Record<string, string> }} [deps]
- * @returns {string | null} the file whose `gh` spawn it reaches, or null
+ * @param entry the string
+ * @param [deps]
+ * @param deps.read the read
+ * @param deps.exists the exists
+ * @param deps.imports the imports
+ * @param deps.repoRoot the string
+ * @param deps.scripts the Record
+ * @returns the file whose `gh` spawn it reaches, or null
  */
 export function ghSpawnReachedFrom(entry: string, { read = readFileSync, exists = existsSync,
   imports = localImports, repoRoot = REPO_ROOT, scripts = packageScripts(repoRoot) }: {
@@ -139,7 +141,7 @@ function leadsFrom(file: string, code: string, { imports, repoRoot, scripts, exi
  * answers "does it spend a rate limit TODAY"; it cannot answer "is it one `pnpm run` from doing so", and a unit that spawns nothing
  * it can see still acts as the person the moment a script it starts grows a `gh` call. `a11ign-corpus-snapshot.service` read clean
  * on exactly that footing while it acted as the chairman with admin.
- * @param {Parameters<typeof unitsSpendingGh>[0]} deps @returns {Finding[]}
+ * @param deps @returns {Finding[]}
  */
 function undeclaredIdentity(deps: Parameters<typeof unitsSpendingGh>[0]): Finding[] {
   const spending = new Map(unitsSpendingGh(deps).map((u) => [u.unit, u]));
@@ -156,7 +158,7 @@ function undeclaredIdentity(deps: Parameters<typeof unitsSpendingGh>[0]): Findin
 /**
  * The account a unit DECLARES: the LAST `GH_CONFIG_DIR` its `Environment=` lines leave in force (systemd
  * applies them in order), or `null` when it declares none.
- * @param {string} unitText @returns {string | null}
+ * @param unitText @returns {string | null}
  */
 function declaredConfigDir(unitText: string): string | null {
   const declared = identityDeclarations(unitText);
@@ -166,7 +168,7 @@ function declaredConfigDir(unitText: string): string | null {
 /**
  * Why an undeclared unit is a finding, from what `unitsSpendingGh` read of it: a spawn found, a command it could not follow, or
  * NOTHING -- which is still a finding, because declaring is cheap and "no spawn reached" is a reading at a moment (#3643).
- * @param {ReturnType<typeof unitsSpendingGh>[number] | undefined} spends @returns {string}
+ * @param spends @returns {string}
  */
 function undeclaredReach(spends: ReturnType<typeof unitsSpendingGh>[number] | undefined): string {
   if (spends === undefined) {
@@ -187,7 +189,9 @@ export const HUMAN_LOGIN_ON_HOST = "HUMAN LOGIN ON THE HOST";
  * and no `GH_CONFIG_DIR`, so a human login there means every plain ssh shell and every undeclared unit acts as them, with their admin.
  * THE HUMAN IS "A LOGIN THAT IS NOT ONE OF THE TWO BOT ACCOUNTS'", read from `workers/gh` and `leads/gh`, never a literal name, so a
  * renamed person is still caught. A missing `~/.config/gh` is a pass; an unreadable one is a finding that says it does not know.
- * @param {{ host?: HostConfig, readGhHosts?: typeof readFileSync }} [deps] @returns {Finding[]}
+ * @param [deps] @returns {Finding[]}
+ * @param deps.host the HostConfig
+ * @param deps.readGhHosts the readGhHosts
  */
 export function humanLoginOnHost(deps: { host?: HostConfig; readGhHosts?: typeof readFileSync; } = {}): Finding[] {
   const { readGhHosts = readFileSync } = deps;
@@ -215,8 +219,8 @@ export function humanLoginOnHost(deps: { host?: HostConfig; readGhHosts?: typeof
 /**
  * ONE `gh` config directory's logins, in three states that never share a value: `absent` (no `hosts.yml`, which is an answer),
  * `unreadable` (it is there and could not be read or is not a file, which is NOT "clean"), or the logins read.
- * @param {string} dir @param {typeof readFileSync} read
- * @returns {{ state: "absent" } | { state: "unreadable", cause: string } | { state: "read", logins: Set<string> }}
+ * @param dir @param {typeof readFileSync} read
+ * @returns
  */
 function readGhLogins(dir: string, read: typeof readFileSync): { state: "absent"; } | { state: "unreadable"; cause: string; } | { state: "read"; logins: Set<string>; } {
   try {
@@ -230,7 +234,7 @@ function readGhLogins(dir: string, read: typeof readFileSync): { state: "absent"
 /**
  * The logins a `gh` `hosts.yml` holds: the active `user:` of each host and the keys under a multi-account `users:` block. A line
  * scanner and not a YAML parser, because `yaml` is a devDependency and this file runs from the tool's checkout without one.
- * @param {string} text @returns {Set<string>}
+ * @param text @returns {Set<string>}
  */
 function ghLogins(text: string): Set<string> {
   let users: UsersBlock = OUTSIDE_USERS;
@@ -269,7 +273,9 @@ function readUsersEntry(users: UsersBlock, indent: number, key: string): { users
  * configuration for a reviewer running with `approval_policy = "never"`, so it is a grant a ruling makes per repository, not a tool's
  * act (`product-manager`, #3702). A host with no `clones` has nothing to check; an absent or unreadable config is a finding that
  * says which, because absent is not "trusts everything" and unreadable is not "trusts nothing".
- * @param {{ host?: HostConfig, readCodexConfig?: (path: string) => string }} [deps] @returns {Finding[]}
+ * @param [deps] @returns {Finding[]}
+ * @param deps.host the HostConfig
+ * @param deps.readCodexConfig the function
  */
 export function codexTrustDrift(deps: { host?: HostConfig; readCodexConfig?: (path: string) => string; } = {}): Finding[] {
   const host = deps.host ?? homeHostConfig();
@@ -298,7 +304,7 @@ function codexTrustIn(config: string, readCodexConfig: (path: string) => string)
  * THE PATHS A CODEX CONFIG TRUSTS, read from `[projects."<path>"]` tables whose `trust_level` is `"trusted"` (#3702). A line scan and not
  * a TOML parser: the tool has none, and the only shape Codex writes for a project is that table header. A path in another spelling
  * (an inline table, a dotted key) is simply not found, which reads as untrusted and is the safe way to be wrong.
- * @param {string} text @returns {Set<string>}
+ * @param text @returns {Set<string>}
  */
 export function codexTrustedProjects(text: string): Set<string> {
   const trusted = new Set<string>();
@@ -319,8 +325,7 @@ export function codexTrustedProjects(text: string): Set<string> {
  * EVERY SHIPPED `.service`, not only the ones that reach `gh`: a unit that declares the person's config and
  * spawns nothing today is one `pnpm run` away from spending it. The chairman's rule (#1950) is that no agent
  * acts as them unless something explicitly asks, and a unit is an agent.
- * @param {Parameters<typeof unitsSpendingGh>[0] & { humanAllowed?: Record<string, string> }} deps
- * @returns {Finding[]}
+ * @returns
  */
 function humanAccountDeclared(deps: Parameters<typeof unitsSpendingGh>[0] & { humanAllowed?: Record<string, string>; } = {}): Finding[] {
   const { humanAllowed = HUMAN_ACCOUNT_ALLOWED } = deps;
@@ -343,7 +348,6 @@ function humanAccountDeclared(deps: Parameters<typeof unitsSpendingGh>[0] & { hu
  * The person's own `gh` config, however a unit spells the home directory -- or an EMPTY value, which
  * declares nothing (`GH_CONFIG_DIR=` reads as unset to the wrapper, so it routes as a shell with no
  * workspace id: the person). The home is the HOST's (`host.json`), never a literal.
- * @param {string} home
  */
 function humanConfigDir(home: string) {
   const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -366,8 +370,8 @@ const HOME_CACHE_DIRECTORY = /^(?:%h|\/home\/[A-Za-z0-9._-]+)\/\.cache\/[^/\s]+/
 /**
  * EVERY SHIPPED `.service` whose compile cache is not under a home's `.cache`, the unit that says nothing
  * included: it gets the default, which is the system temp directory.
- * @param {ShippedDeps & { shippedDir?: string, readDir?: typeof readdirSync, read?: typeof readFileSync }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @returns
  */
 export function compileCacheDrift(deps: ShippedDeps & { shippedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; } = {}): Finding[] {
   return shippedUnitNames(deps)
@@ -386,7 +390,7 @@ export function compileCacheDrift(deps: ShippedDeps & { shippedDir?: string; rea
 
 /**
  * The compile-cache directory a unit's `Environment=` lines leave in force, or `null` when it declares none.
- * @param {string | null} unitText @returns {string | null}
+ * @param unitText @returns {string | null}
  */
 export function declaredCompileCache(unitText: string | null): string | null {
   const declared = environmentDeclarations(unitText, COMPILE_CACHE_ENV);
@@ -405,7 +409,12 @@ export type WindowEnd = { cause: string, ticks: number, at: string };
 /** The marker `shadow-window.ts --arm` creates, by name; `shadow-reads.ts` owns the constant and this file does not import it (its closure is the candidate's). */
 const SHADOW_WINDOW_MARKER_NAME = "shadow-window-open";
 
-/** A timer systemd reports `disabled` whose window record says it ended itself: expected, so not a finding (#2971). @param {{ enabled: string | null, windowEnded?: WindowEnd | null }} state */
+/**
+ * A timer systemd reports `disabled` whose window record says it ended itself: expected, so not a finding (#2971).
+ * @param state the object with `enabled`, `windowEnded`
+ * @param state.enabled the object with `enabled`, `windowEnded`
+ * @param state.windowEnded the object with `enabled`, `windowEnded`
+ */
 export const endedOnPurpose = (state: { enabled: string | null; windowEnded?: WindowEnd | null; }) => state.enabled === "disabled" && Boolean(state.windowEnded);
 
 /**
@@ -417,8 +426,7 @@ export const endedOnPurpose = (state: { enabled: string | null; windowEnded?: Wi
  * a day, taking the real finding with it. The signal is a unit that IS shipped on a host that DOES run
  * systemd; everywhere else this is silent by construction.
  *
- * @param {ReturnType<typeof unitState>[]} states
- * @returns {Finding[]}
+ * @returns
  */
 export function unitDrift(states: ReturnType<typeof unitState>[]): Finding[] {
   return (states ?? []).flatMap((state) => {
@@ -470,12 +478,9 @@ export function unitDrift(states: ReturnType<typeof unitState>[]): Finding[] {
  * distinction `a11ign-corpus-snapshot.timer` fell through: `is-enabled` said `enabled` and `is-active`
  * said `inactive`, and a single "is it on?" flag would have had to pick one and would have picked wrong.
  *
- * @param {string} unit
- * @param {ShippedDeps & { shippedDir?: string, installedDir?: string,
- *           read?: typeof readFileSync, exists?: typeof existsSync,
- *           systemctl?: (args: string[]) => string }} [deps]
- * @returns {{ unit: string, present: boolean, current: boolean | null, identityRevert: string[],
- *             enabled: string | null, active: string | null, windowEnded?: WindowEnd | null }}
+ * @param unit the string
+ * @param [deps]
+ * @returns
  */
 export function unitState(unit: string, deps: ShippedDeps & {
     shippedDir?: string; installedDir?: string;
@@ -512,7 +517,7 @@ export function unitState(unit: string, deps: ShippedDeps & {
  * is a reviewed decision the install carries out, not an identity the host holds and the repository forgot:
  * the corpus release moving from the person's config to `a11ign-ai-leads` is exactly that, and shouting
  * "DO NOT RUN THE REMEDY" at the one command that lands it would train a reader to ignore the shout.
- * @param {string | null} shippedText @param {string | null} installedText @returns {string[]}
+ * @param shippedText @param {string | null} installedText @returns {string[]}
  */
 function installedOnlyIdentity(shippedText: string | null, installedText: string | null): string[] {
   const shipped = new Set(identityLines(shippedText));
@@ -520,7 +525,7 @@ function installedOnlyIdentity(shippedText: string | null, installedText: string
   return identityLines(installedText);
 }
 
-/** @param {string | null} text @returns {string[]} */
+/** @param text @returns {string[]} */
 function identityLines(text: string | null): string[] {
   return [...new Set(identityDeclarations(text).map(({ line }) => line))];
 }
@@ -538,8 +543,8 @@ export function failedUnits(units: readonly string[], systemctl: (args: string[]
  * `systemctl` answers on stdout AND exits non-zero for the interesting answers -- `is-active` exits 3 for
  * `inactive`, `is-enabled` exits 1 for `disabled`. Reading only the exit code loses the word, and letting
  * the throw escape would turn "this timer is off", the finding, into a crash.
- * @param {(args: string[]) => string} systemctl @param {string} verb @param {string} unit
- * @returns {string | null} the word systemd used, or null when systemd could not be asked at all
+ * @param systemctl @param {string} verb @param {string} unit
+ * @returns the word systemd used, or null when systemd could not be asked at all
  */
 function ask(systemctl: (args: string[]) => string, verb: string, unit: string): string | null {
   try {
@@ -561,7 +566,7 @@ function ask(systemctl: (args: string[]) => string, verb: string, unit: string):
  * `ExecStart`, so a timer that names no record is never excused, and a window that is armed again is seen again -- a marker whose T0 is
  * LATER than the stop means the stop is history. `null` is "not ended", and also "could not tell": an unreadable or unparsable record or
  * marker keeps the finding, because excusing a timer on a reading nobody could make is the substitution this file warns about.
- * @param {string} unit @param {ShippedDeps & { read?: typeof readFileSync, markerPath?: string }} deps @returns {WindowEnd | null}
+ * @param unit @param {ShippedDeps & { read?: typeof readFileSync, markerPath?: string }} deps @returns {WindowEnd | null}
  */
 export function windowEnd(unit: string, deps: ShippedDeps & { read?: typeof readFileSync; markerPath?: string; } = {}): WindowEnd | null {
   const { read = readFileSync, markerPath = stateEntryPath(SHADOW_WINDOW_MARKER_NAME) } = deps;
@@ -575,7 +580,7 @@ export function windowEnd(unit: string, deps: ShippedDeps & { read?: typeof read
   return Number.isNaN(t0) || t0 > Date.parse(stop.at) ? null : stop;
 }
 
-/** @param {string} text @returns {any} the parsed JSON, or null when it is not JSON */
+/** @param text @returns {any} the parsed JSON, or null when it is not JSON */
 function parsedOrNull(text: string): any {
   try {
     return JSON.parse(text);
@@ -605,7 +610,7 @@ function windowRecordPath(unit: string, deps: ShippedDeps): string | null {
  * A LONG-RUNNING SERVICE THAT IS NOT RUNNING (#3025), in words that say what it MEANS: no firing is missed when it is off, a conversation is.
  * The two states a timer reports apart stay apart (`enabled` and `active` are different questions), and `activating` is NOT read as running:
  * for a `Restart=on-failure` service it is the wait between a crash and the next start, which is a crash loop and not a listener.
- * @param {ReturnType<typeof unitState>} state @returns {Finding[]}
+ * @param state @returns {Finding[]}
  */
 function longRunningDrift(state: ReturnType<typeof unitState>): Finding[] {
   if (state.enabled !== "enabled") {
@@ -631,7 +636,6 @@ function longRunningDrift(state: ReturnType<typeof unitState>): Finding[] {
  *
  * `systemctl --user show-environment` is the probe rather than `which systemctl`, because the binary
  * exists on machines with no user manager running (a container, a CI runner) and answers there too.
- * @param {(args: string[]) => string} systemctl
  */
 export function systemdUserAvailable(systemctl: (args: string[]) => string = defaultSystemctl) {
   try {
@@ -677,9 +681,8 @@ export function systemdUserAvailable(systemctl: (args: string[]) => string = def
  * daily board dispatch, firing at 07:10 every morning. The remedy it named deletes them, and nothing
  * would have reported the loss except an edition that never arrived. `git log --diff-filter=D` is what
  * separates the two, so the report says which it found rather than assuming the safe-looking one.
- * @param {ShippedDeps & { shippedDir?: string, installedDir?: string, readDir?: typeof readdirSync,
- *           git?: (args: string[]) => string }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @returns
  */
 export function orphanedUnits(deps: ShippedDeps & {
     shippedDir?: string; installedDir?: string; readDir?: typeof readdirSync;
@@ -727,9 +730,8 @@ function installedFileNames(installedDir: string, readDir: typeof readdirSync): 
  * repository owns `~/.config/systemd/user`'s `a11ign-*`; it owns nothing in `~/.local/bin`, which also
  * holds `gh`, `gh-real` and `herdr`. A remedy that reached in there would be this file's own
  * conservative doctrine pointed the wrong way, so the report says to read it and remove it by hand.
- * @param {ShippedDeps & { shippedDir?: string, scriptDir?: string, readDir?: typeof readdirSync,
- *           read?: typeof readFileSync, exists?: typeof existsSync }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @returns
  */
 export function supersededHostScripts(deps: ShippedDeps & {
     shippedDir?: string; scriptDir?: string; readDir?: typeof readdirSync;
@@ -747,7 +749,7 @@ export function supersededHostScripts(deps: ShippedDeps & {
  * IDENTICAL AND DIVERGED ARE DIFFERENT FINDINGS, because only one of them can be removed without
  * reading it. An identical leftover is a second copy with no check on it; a diverged one means somebody
  * edited one of the two, and which one holds the change is a question this file cannot answer.
- * @param {string} name @param {string} scriptDir @param {{ same: boolean, shipped: string }} where `shipped` is the tool's directory that holds the script @returns {Finding}
+ * @param name @param {string} scriptDir @param {{ same: boolean, shipped: string }} where `shipped` is the tool's directory that holds the script @returns {Finding}
  */
 function supersededFinding(name: string, scriptDir: string, { same, shipped }: { same: boolean; shipped: string; }): Finding {
   const path = `${scriptDir}/${name}`;
@@ -814,7 +816,6 @@ export function requiredWrapper(): CodeHostWrapper {
 /**
  * THE ROUTING WRAPPER IS THE CODE HOST PLUGIN'S (A11-160): the text, the install target and the rules about writing it are asked of the wrapper of the code host this process activated, or of `deps.wrapper`
  * (a test's). `null` is a code host that installs none, which this host then owns no `gh` file for.
- * @param {{ wrapper?: CodeHostWrapper }} deps
  */
 export function wrapperOf({ wrapper }: { wrapper?: CodeHostWrapper } = {}): CodeHostWrapper | null {
   return wrapper ?? activeCodeHost().wrapper ?? null;
@@ -823,7 +824,7 @@ export function wrapperOf({ wrapper }: { wrapper?: CodeHostWrapper } = {}): Code
 /**
  * The routing wrapper as an owned file: where it is installed (`scriptDir`, the host's bin directory unless a caller moved it) and the text the plugin renders for this host. `expected` is `null` when the
  * plugin's shipped copy cannot be read. THROWS what the render refuses (a placeholder no value fills).
- * @param {CodeHostWrapper} wrapper @param {Parameters<typeof ownedIdentityFiles>[0]} [deps]
+ * @param wrapper @param {Parameters<typeof ownedIdentityFiles>[0]} [deps]
  */
 export function wrapperFile(wrapper: CodeHostWrapper, deps: Parameters<typeof ownedIdentityFiles>[0] = {}): { label: string; target: string; mode: number; expected: string | null; } {
   const { scriptDir = binDirectory(deps) } = deps;
@@ -837,9 +838,8 @@ export function wrapperFile(wrapper: CodeHostWrapper, deps: Parameters<typeof ow
  *
  * **ONE FINDING PER FILE, AND `host:install` FIXES EVERY ONE.** Unlike `supersededHostScripts`, these are
  * files the remedy writes, so the shared remedy line is honest for them.
- * @param {Parameters<typeof ownedIdentityFiles>[0] & { gitConfigPath?: string,
- *           gitConfig?: typeof defaultGitConfig }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @returns
  */
 export function hostIdentityDrift(deps: Parameters<typeof ownedIdentityFiles>[0] & {
     gitConfigPath?: string;
@@ -866,9 +866,8 @@ export function hostIdentityDrift(deps: Parameters<typeof ownedIdentityFiles>[0]
 /**
  * The files this repository owns on the host for the identity policy, each with the text it must hold.
  * `expected` is `null` when the shipped source cannot be read, which is NOT the empty string.
- * @param {ShippedDeps & { shippedDir?: string, scriptDir?: string, workersDir?: string, leadsDir?: string,
- *           read?: typeof readFileSync }} [deps]
- * @returns {{ label: string, target: string, mode: number, expected: string | null }[]}
+ * @param [deps]
+ * @returns
  */
 export function ownedIdentityFiles(deps: ShippedDeps & {
     shippedDir?: string; scriptDir?: string; workersDir?: string; leadsDir?: string; seatDir?: string;
@@ -893,7 +892,7 @@ export type OwnedIdentityFile = { label: string; target: string; mode: number; e
  * The `agent-org` command in `binDir` (#3532): the launcher, so a workspace can say `atomaut <cmd>` from any directory with the project holding no copy of the tool. It runs the installed tool's
  * `current` link when this machine has one, else host.json's `tool` checkout. A host that names a `tool` owns it. One that names none owns only a launcher that is known to run another copy than
  * `current`, so a stale one is brought onto `current`, and none is created or taken over otherwise (A11-310).
- * @param {string} scriptDir @param {ShippedDeps} deps @returns {OwnedIdentityFile[]}
+ * @param scriptDir @param {ShippedDeps} deps @returns {OwnedIdentityFile[]}
  */
 function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFile[] {
   const { host } = shippedContext(deps);
@@ -910,8 +909,7 @@ function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFi
 /**
  * The seat wrapper as an owned file. OWNED ONLY WHERE THE CALLER MEANT THE REAL HOST: a caller that moved `scriptDir` (a fixture) and named no
  * `seatDir` is not asking about the real home's `~/.opencode/bin`, and owning it would let a test overwrite the wrapper every pane runs.
- * @param {ShippedDeps & { scriptDir?: string, seatDir?: string }} deps
- * @returns {{ label: string, target: string, mode: number, expected: string | null }[]}
+ * @returns
  */
 function seatWrapperFiles(deps: ShippedDeps & { scriptDir?: string; seatDir?: string; }): { label: string; target: string; mode: number; expected: string | null; }[] {
   if (deps.seatDir === undefined && deps.scriptDir !== undefined) return [];
@@ -923,7 +921,7 @@ function seatWrapperFiles(deps: ShippedDeps & { scriptDir?: string; seatDir?: st
  * Where the `claude` seat wrapper is installed: the first directory on a pane's PATH, which is `~/.opencode/bin` (`~/.zshenv` puts it ahead of
  * `~/.local/bin`). NOT `binDir`: `~/.local/bin/claude` is a symlink into `~/.local/share/claude/versions/<v>` and the CLI's self-update rewrites
  * it, so a wrapper installed there is replaced by the next update, and the wrapper execs that symlink to follow one.
- * @param {ShippedDeps} deps @returns {string}
+ * @param deps @returns {string}
  */
 function seatWrapperDirectory(deps: ShippedDeps): string {
   return join((deps.host ?? homeHostConfig()).home, ".opencode", "bin");
@@ -932,7 +930,7 @@ function seatWrapperDirectory(deps: ShippedDeps): string {
 /**
  * `git config --file <path> --get-all <key>`, or `null` when git could not read it. Exit 1 is git's "no such
  * key", which is an answer (an empty list) and not a failure.
- * @param {string} path @param {string} key @returns {string[] | null}
+ * @param path @param {string} key @returns {string[] | null}
  */
 function defaultGitConfig(path: string, key: string): string[] | null {
   try {
@@ -957,8 +955,12 @@ const wrapperHelper = (scriptDir: string) => `!${scriptDir}/gh auth git-credenti
  * a second helper (`cache`, `store`) could answer with a credential the wrapper would never have chosen.
  * READS THE GLOBAL FILE ONLY: a repository's own `.git/config` or `/etc/gitconfig` can still add a helper,
  * and this cannot see them.
- * @param {{ scriptDir?: string, gitConfigPath?: string, gitConfig?: typeof defaultGitConfig, host?: HostConfig }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @param deps.scriptDir the string
+ * @param deps.gitConfigPath the string
+ * @param deps.gitConfig the gitConfig
+ * @param deps.host the HostConfig
+ * @returns
  */
 export function credentialHelperDrift(deps: { scriptDir?: string; gitConfigPath?: string; gitConfig?: typeof defaultGitConfig; host?: HostConfig; } = {}): Finding[] {
   const { scriptDir = binDirectory(deps), gitConfigPath = GLOBAL_GITCONFIG, gitConfig = defaultGitConfig } = deps;
@@ -986,8 +988,10 @@ const MACHINE_IDENTITY = /\[bot\]|ai-workers/i;
  * `.git/config` overrides them (this one sets `github-actions[bot]`), so commits HERE are not authored as
  * the chairman -- but any repository, or worktree of one, without the override is. Not a failure because the
  * remedy is a choice about a person's dotfile that `host:install` must not make.
- * @param {{ gitConfigPath?: string, gitConfig?: typeof defaultGitConfig }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @param deps.gitConfigPath the string
+ * @param deps.gitConfig the gitConfig
+ * @returns
  */
 export function hostIdentityNotes({ gitConfigPath = GLOBAL_GITCONFIG, gitConfig = defaultGitConfig }: { gitConfigPath?: string; gitConfig?: typeof defaultGitConfig; } = {}): Finding[] {
   const set = ["user.name", "user.email"].flatMap((key) => {
@@ -1008,8 +1012,11 @@ export function hostIdentityNotes({ gitConfigPath = GLOBAL_GITCONFIG, gitConfig 
  * RAM-backed tmpfs: 895 files from one `pnpm run lint`) and nothing said so. Not a failure for
  * `hostIdentityNotes`'s reason: the remedy is an edit to a person's dotfile that `host:install` must not make.
  * A file that cannot be read is a finding here too, since its absence is exactly the regression.
- * @param {{ zshenvPath?: string, home?: string, read?: typeof readFileSync }} [deps]
- * @returns {Finding[]}
+ * @param [deps]
+ * @param deps.zshenvPath the string
+ * @param deps.home the string
+ * @param deps.read the read
+ * @returns
  */
 export function compileCacheNotes({ zshenvPath = GLOBAL_ZSHENV, home = process.env.HOME ?? "",
   read = readFileSync }: { zshenvPath?: string; home?: string; read?: typeof readFileSync; } = {}): Finding[] {
@@ -1035,7 +1042,7 @@ function readZshenv(zshenvPath: string, read: typeof readFileSync): { text: stri
 /**
  * The value of the LAST `export NODE_COMPILE_CACHE=` line in a `.zshenv` (the one zsh leaves in force), or
  * `null` when there is none. Comments are skipped, and one surrounding pair of quotes is dropped.
- * @param {string} text @returns {string | null}
+ * @param text @returns {string | null}
  */
 function zshenvCompileCache(text: string): string | null {
   const values = text.split("\n").flatMap((line) => {
@@ -1045,7 +1052,7 @@ function zshenvCompileCache(text: string): string | null {
   return values.at(-1) ?? null;
 }
 
-/** @param {string} unit @param {string} why @returns {Finding} */
+/** @param unit @param {string} why @returns {Finding} */
 function zshenvNote(unit: string, why: string): Finding {
   return { unit, problem: "INTERACTIVE SHELLS GET NO COMPILE CACHE UNDER THE HOME",
     detail: `${why}, so \`tsc\`/\`eslint\`/\`rstest\` in an agent session write the compile cache under /tmp, one `
@@ -1058,7 +1065,10 @@ function zshenvNote(unit: string, why: string): Finding {
  * the PATH in a person's dotfile, which `host:install` must not edit. A wrapper that is installed and shadowed is the vacuous form of this
  * guard (every comparison of its bytes is clean and no seat is switched), so the resolution itself is read. `resolve` is `null` for "could not
  * be asked", which is its own reading and never "resolved to something else".
- * @param {{ host?: HostConfig, seatDir?: string, resolve?: () => string | null }} [deps] @returns {Finding[]}
+ * @param [deps] @returns {Finding[]}
+ * @param deps.host the HostConfig
+ * @param deps.seatDir the string
+ * @param deps.resolve `resolve` is `null` for "could not be asked", which is its own reading and never "resolved to something else".
  */
 export function seatWrapperNotes({ host, seatDir, resolve = zshResolvesClaude }: { host?: HostConfig; seatDir?: string; resolve?: () => string | null; } = {}): Finding[] {
   const target = join(seatDir ?? seatWrapperDirectory({ host }), "claude");
@@ -1089,7 +1099,10 @@ export function toolVersionFindings(reading: ReturnType<typeof readToolVersionAg
  * #3533: WHICH `agent-org` RELEASE EVERY RUNNER RUNS, read from the machine: the tool checkout, each worktree's resolved copy and the last `ci.yml` run, against the newest release tag of the
  * tool's remote. `null` is a host that declares no tool (nothing to compare). It is NOT part of `--json`: that is the gate's instrument and the org-health tick reads the same comparison itself
  * (`readToolAgreement`), so a finding here would wake a session twice for one fact. Both call `lib/tool-version-agreement.ts`, so the two print one reading.
- * @param {{ host?: HostConfig, now?: number, facts?: ReturnType<typeof readFacts> }} [deps] @returns {{ now: number, result: ReturnType<typeof agreement> } | null}
+ * @param [deps] @returns {{ now: number, result: ReturnType<typeof agreement> } | null}
+ * @param deps.host the HostConfig
+ * @param deps.now the number
+ * @param deps.facts the ReturnType
  */
 export function readToolVersionAgreement({ host = homeHostConfig(), now = Date.now(), facts }: { host?: HostConfig; now?: number; facts?: ReturnType<typeof readFacts>; } = {}): { now: number; result: ReturnType<typeof agreement>; } | null {
   if (host.tool === undefined) return null;
@@ -1119,9 +1132,11 @@ export type OrphanOrigin = { state: "retired" | "never" | "unreadable" } | { sta
  *
  * `null` FROM `retiredHere` STILL SHORT-CIRCUITS. A history that cannot say "never" cannot say "not
  * anywhere either", and asking `--all` on it would turn an honest UNKNOWN into a confident NEVER.
- * @param {string} unit
- * @param {{ shippedDir?: string, git?: (args: string[]) => string }} [deps]
- * @returns {OrphanOrigin}
+ * @param unit the string
+ * @param [deps]
+ * @param deps.shippedDir the string
+ * @param deps.git the function
+ * @returns
  */
 export function orphanOrigin(unit: string, { shippedDir = SHIPPED_DIR, git = defaultGit }: { shippedDir?: string; git?: (args: string[]) => string; } = {}): OrphanOrigin {
   const retired = retiredHere(unit, { shippedDir, git });
@@ -1148,9 +1163,11 @@ export function orphanOrigin(unit: string, { shippedDir = SHIPPED_DIR, git = def
  * `--diff-filter=A` AND NOT A BARE `log`, so a commit that merely TOUCHED the path cannot answer a
  * question about the file coming into existence -- the same substitution one level down that this whole
  * function exists to undo.
- * @param {string} unit
- * @param {{ shippedDir?: string, git?: (args: string[]) => string }} [deps]
- * @returns {string | null}
+ * @param unit the string
+ * @param [deps]
+ * @param deps.shippedDir the string
+ * @param deps.git the function
+ * @returns
  */
 export function addedOnSomeRef(unit: string, { shippedDir = SHIPPED_DIR, git = defaultGit }: { shippedDir?: string; git?: (args: string[]) => string; } = {}): string | null {
   try {
@@ -1172,9 +1189,11 @@ function addingCommit(path: string, git: (args: string[]) => string): string | n
  * THREE VALUES AND NOT TWO, because a `git` that cannot answer (no history, a stub path in a test, a
  * checkout without the pack) would otherwise fall into whichever of the two branches the `catch` picked
  * -- and if it picked `retired` the check would recommend deleting a live unit for a second reason.
- * @param {string} unit
- * @param {{ shippedDir?: string, git?: (args: string[]) => string }} [deps]
- * @returns {boolean | null}
+ * @param unit the string
+ * @param [deps]
+ * @param deps.shippedDir the string
+ * @param deps.git THREE VALUES AND NOT TWO, because a `git` that cannot answer (no history, a stub path in a test, a checkout without the pack) would otherwise fall into whichever of the two branches the `catch` picked -- and if it picked `retired` the check would recommend deleting a live unit for a second reason.
+ * @returns
  */
 export function retiredHere(unit: string, { shippedDir = SHIPPED_DIR, git = defaultGit }: { shippedDir?: string; git?: (args: string[]) => string; } = {}): boolean | null {
   try {
@@ -1208,7 +1227,7 @@ const STILL_RUNNING = "A unit file is not a schedule: removing one from the repo
 
 /** ONE ORIGIN, ONE FINDING -- the four states and nothing else.
  * @param unit the unit file the orphan finding is about
- * @param {OrphanOrigin} origin @returns {Finding} */
+ * @param origin @returns {Finding} */
 function orphanFinding(unit: string, origin: OrphanOrigin): Finding {
   if (origin.state === "retired") return retiredFinding(unit);
   if (origin.state === "unmerged") return unmergedRefFinding(unit, origin.sha);
@@ -1219,7 +1238,7 @@ function orphanFinding(unit: string, origin: OrphanOrigin): Finding {
  * THE ONE ORPHAN WHOSE REMEDY IS THE PLAIN REMEDY. A commit here deleted the unit file, so removing it
  * from the host is what somebody already decided -- and this is the branch that must stay off both
  * do-not-run lists, or the warning fires on every report and therefore on none.
- * @param {string} unit @returns {Finding}
+ * @param unit @returns {Finding}
  */
 function retiredFinding(unit: string): Finding {
   return { unit, problem: "ORPHANED -- RETIRED HERE",
@@ -1236,7 +1255,7 @@ function retiredFinding(unit: string): Finding {
  * was already open. `host:install` is still the wrong command -- it copies this tree over the host, and
  * the unit is not in THIS tree, so it would delete a unit whose own PR is in flight -- but it is wrong
  * for a reason with an expiry date, and the finding says which.
- * @param {string} unit @param {string} sha @returns {Finding}
+ * @param unit @param {string} sha @returns {Finding}
  */
 function unmergedRefFinding(unit: string, sha: string): Finding {
   const short = sha.slice(0, SHORT_SHA_LENGTH);
@@ -1255,7 +1274,7 @@ function unmergedRefFinding(unit: string, sha: string): Finding {
  * THE TWO ORPHANS THIS REPOSITORY CAN SAY NOTHING ABOUT -- no ref adds the file, or the history could not
  * be read at all. Since #2013 the `never` half is EARNED rather than inferred: it is the answer to
  * `git log --all --diff-filter=A`, an addition question, where it used to be read off a deletion one.
- * @param {string} unit @param {boolean} never @returns {Finding}
+ * @param unit @param {boolean} never @returns {Finding}
  */
 function unknownOriginFinding(unit: string, { never }: { never: boolean; }): Finding {
   return { unit, removesUnit: true,
@@ -1276,12 +1295,10 @@ function unknownOriginFinding(unit: string, { never }: { never: boolean; }): Fin
  * `GIT_*`, because `git` exports `GIT_DIR` into every hook environment -- and `host:check` is exactly
  * the kind of command a hook or a merge worktree runs, where an inherited `GIT_DIR` would answer the
  * "was this unit ever shipped?" question about a different repository entirely.
- * @param {string[]} args
  */
 export const defaultGit = (args: string[]) =>
   execFileSync("git", ["-C", REPO_ROOT, ...args], { encoding: "utf8", env: sandboxGitEnv() });
 
-/** @param {string[]} args */
 export const defaultSystemctl = (args: string[]) =>
   execFileSync("systemctl", ["--user", ...args], { encoding: "utf8" });
 
@@ -1301,7 +1318,7 @@ export const defaultSystemctl = (args: string[]) =>
  * be deleted -- but the SENTENCE `removesUnit` prints is *"this repository has no record of ever shipping
  * it"*, which is the exact overstatement the row is about, printed in the one place the careless reader
  * does read. Sharing the flag would have moved the wrong claim rather than fixed it.
- * @param {Finding[]} drift @returns {string}
+ * @param drift @returns {string}
  */
 export function remedy(drift: Finding[]): string {
   // An unreadable directory's contents are unknown, so no install is named as the fix: `host:install` acts on exactly those contents.
@@ -1342,7 +1359,7 @@ export function remedy(drift: Finding[]): string {
  * and a reader who has been told that four times will read it the fifth time too. A superseded script
  * survives the remedy untouched, so the report has to say so in the same place the remedy is offered
  * rather than only in a `detail` line the reader already scrolled past.
- * @param {Finding[]} drift @returns {string}
+ * @param drift @returns {string}
  */
 function uncovered(drift: Finding[]): string {
   return drift.filter((finding) => finding.runnerVersions)

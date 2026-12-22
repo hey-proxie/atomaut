@@ -35,7 +35,6 @@ const real = (v: string | null | undefined) => (v && v !== ZERO_DATE ? v : "");
 /**
  * When a run last said anything. `completedAt` if it has finished, else `startedAt`.
  * ISO-8601 sorts lexically, so string comparison is a real ordering here rather than a shortcut.
- * @param {{completedAt?: string | null, startedAt?: string | null}} check
  */
 const stampOf = (check: { completedAt?: string | null; startedAt?: string | null; }) => real(check.completedAt) || real(check.startedAt) || "";
 
@@ -47,9 +46,7 @@ const stampOf = (check: { completedAt?: string | null; startedAt?: string | null
  * making the caller decide what an absent answer means — is what keeps "has not answered" and "answered
  * badly" from being the same word.
  *
- * @param {{name?: string, conclusion?: string, completedAt?: string, startedAt?: string}[]} rollup
- * @param {string} name
- * @returns {string | null}
+ * @returns
  */
 export function newestConclusionOf(rollup: { name?: string; conclusion?: string; completedAt?: string; startedAt?: string; }[], name: string): string | null {
   const newest = newestPerName(rollup).find((c) => c.name === name);
@@ -65,8 +62,7 @@ export function newestConclusionOf(rollup: { name?: string; conclusion?: string;
  * `queue-table.ts`'s `.map((c) => c.name)` produce `(string | undefined)[]` where a `string[]` was
  * wanted -- a type describing what the input might be rather than what the output IS.
  *
- * @param {{name?: string, conclusion?: string, completedAt?: string, startedAt?: string}[]} rollup
- * @returns {{name: string, conclusion?: string, completedAt?: string, startedAt?: string}[]}
+ * @returns
  */
 export function newestPerName(rollup: { name?: string; conclusion?: string; completedAt?: string; startedAt?: string; }[]): { name: string; conclusion?: string; completedAt?: string; startedAt?: string; }[] {
   const best = new Map();
@@ -92,9 +88,7 @@ export function newestPerName(rollup: { name?: string; conclusion?: string; comp
  * The fallback is today's rule exactly -- `completedAt`, else `startedAt`, the ZERO_DATE read as absence, and an
  * untimed entry losing to a timed one. It applies to a MIXED pair (one run id, one not) and to two entries in the
  * SAME run (a re-run job), because neither pair has an order the ids can state.
- * @param {{completedAt?: string | null, startedAt?: string | null, detailsUrl?: string | null}} subject
- * @param {{completedAt?: string | null, startedAt?: string | null, detailsUrl?: string | null}} reference
- * @returns {boolean}
+ * @returns
  */
 export function isAtLeastAsNew(subject: { completedAt?: string | null; startedAt?: string | null; detailsUrl?: string | null; }, reference: { completedAt?: string | null; startedAt?: string | null; detailsUrl?: string | null; }): boolean {
   const [subjectRun, referenceRun] = [workflowRunIdOf(subject), workflowRunIdOf(reference)];
@@ -108,8 +102,7 @@ export function isAtLeastAsNew(subject: { completedAt?: string | null; startedAt
  * the URL (`queue-table.ts`'s `checksOnSha` selects only name, conclusion and completion time).
  *
  * Workflow run ids are issued in creation order and stay below 2^53, so they compare as numbers.
- * @param {{detailsUrl?: string | null}} check
- * @returns {number | null}
+ * @returns
  */
 export function workflowRunIdOf(check: { detailsUrl?: string | null; }): number | null {
   const match = /\/actions\/runs\/(\d+)(?:[/?#]|$)/.exec(check?.detailsUrl ?? "");
@@ -128,10 +121,7 @@ export const SUCCESS = "success";
  * The newest `name` run's conclusion, normalised -- or `null` for a run still in flight, which GitHub reports as
  * `conclusion: ""` (#488), and for a name with no run at all.
  *
- * @param {{name?: string, conclusion?: string | null, completedAt?: string | null,
- *          startedAt?: string | null}[] | null | undefined} runs
- * @param {string} name
- * @returns {string | null}
+ * @returns
  */
 export function newestConclusion(runs: {
         name?: string; conclusion?: string | null; completedAt?: string | null;
@@ -147,11 +137,7 @@ export function newestConclusion(runs: {
  * ONE SCAN, so a conclusion and the run that produced it can never come from two derivations of "newest" that
  * disagree on a head whose runs tie or carry no stamps (#1126).
  *
- * @param {{name?: string, conclusion?: string | null, completedAt?: string | null,
- *          startedAt?: string | null, detailsUrl?: string | null}[] | null | undefined} runs
- * @param {string} name
- * @returns {{conclusion?: string | null, completedAt?: string | null, startedAt?: string | null,
- *   detailsUrl?: string | null} | null}
+ * @returns
  */
 export function newestRun(runs: {
         name?: string; conclusion?: string | null; completedAt?: string | null;
@@ -175,8 +161,7 @@ export function newestRun(runs: {
  * `gh` spells absence three ways across its own sources (`null`, `""`, UPPER CASE), and a population read
  * across them sums correctly and reports wrongly.
  *
- * @param {string | null | undefined} conclusion
- * @returns {string | null} lower-cased, with every spelling of absence collapsed to `null`
+ * @returns lower-cased, with every spelling of absence collapsed to `null`
  */
 export function normaliseConclusion(conclusion: string | null | undefined): string | null {
   return conclusion ? conclusion.toLowerCase() : null;

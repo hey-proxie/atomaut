@@ -30,7 +30,6 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-pair-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDirectory = 0;
 
-/** @param {{ id?: number, chat?: number, type?: string, text: string, updateId: number }} fields */
 function message({ id = 11, chat = id, type = "private", text, updateId }: { id?: number; chat?: number; type?: string; text: string; updateId: number; }) {
   return { update_id: updateId, message: { message_id: updateId, from: { id, is_bot: false }, chat: { id: chat, type }, text } };
 }
@@ -38,7 +37,11 @@ function message({ id = 11, chat = id, type = "private", text, updateId }: { id?
 /**
  * A pairing run on a clock the test owns. `batches` are what successive `getUpdates` calls return; a call after the script ends returns
  * nothing, and every sleep moves the clock, so a run with no correct code reaches its expiry instead of waiting for it.
- * @param {{ batches?: (any[] | Error)[], ttlMs?: number, onCall?: (call: number, clock: { advance(ms: number): void }) => void, token?: string }} [options]
+ * @param [options]
+ * @param options.batches `batches` are what successive `getUpdates` calls return
+ * @param options.ttlMs the number
+ * @param options.onCall the function
+ * @param options.token the string
  */
 function harness({ batches = [], ttlMs, onCall, token = TOKEN }: { batches?: (any[] | Error)[]; ttlMs?: number; onCall?: (call: number, clock: { advance(ms: number): void; }) => void; token?: string; } = {}) {
   let at = START;
@@ -64,7 +67,7 @@ function harness({ batches = [], ttlMs, onCall, token = TOKEN }: { batches?: (an
   return { run, clock, chairmanFile, directory, requests, printed };
 }
 
-/** @param {string} file @returns {{ userId: number, chatId: number, pairedAt: string }} */
+/** @param file @returns {{ userId: number, chatId: number, pairedAt: string }} */
 const readChairman = (file: string): { userId: number; chatId: number; pairedAt: string; } => JSON.parse(readFileSync(file, "utf8"));
 
 test("done-when 5: the right code from a sender writes chairmanFile, mode 0600, with that sender's user id and chat id", async () => {

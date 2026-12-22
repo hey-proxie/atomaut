@@ -58,9 +58,10 @@ export const WRITTEN_STATUSES = Object.freeze([
  * ONE DIRECTION ONLY, deliberately. A name the board offers and nothing writes (`Blocked`,
  * `Fleet-gated`) is not a defect and reporting it would bury the one that is under permanent noise.
  *
- * @param {string[]} offered the live `Status` option names, in the board's own order
- * @param {{ written?: readonly string[] }} [vocabulary]
- * @returns {{ missing: string[] }} the written names the board cannot accept, in `written` order
+ * @param offered the live `Status` option names, in the board's own order
+ * @param [vocabulary]
+ * @param vocabulary.written the readonly list of string
+ * @returns the written names the board cannot accept, in `written` order
  */
 export function vocabularyDrift(offered: string[], { written = WRITTEN_STATUSES }: { written?: readonly string[]; } = {}): { missing: string[]; } {
   if (!Array.isArray(offered)) {
@@ -85,13 +86,15 @@ export function vocabularyDrift(offered: string[], { written = WRITTEN_STATUSES 
  * not test. A one-directional pin is satisfied by whichever half you did not look at — the same shape
  * #1193 found in a manifest six hours earlier, in the instrument that was watching for it.
  *
- * @param {BoardItem[]} items
- * @param {{ done?: string, live?: string[] }} [vocabulary] the Status names, injected so this file
+ * @param items the list of BoardItem
+ * @param [vocabulary] the Status names, injected so this file
  *   states no board's column names as fact -- a renamed column must fail LOUDLY at the caller, not
  *   silently reclassify every row here. #1996: the default is `RESTING_STATUS` rather than a second
  *   `"Done"` literal, so the name this classifies by and the name the settle path WRITES cannot drift
  *   apart -- which is what let both agree on a name the board did not offer.
- * @returns {{ closedButLive: BoardItem[], openButDone: BoardItem[], closedUnboarded: BoardItem[] }}
+ * @param vocabulary.done the string
+ * @param vocabulary.live the list of string
+ * @returns
  */
 export function statusContradictions(items: BoardItem[], { done = RESTING_STATUS, live = undefined }: { done?: string; live?: string[]; } = {}): { closedButLive: BoardItem[]; openButDone: BoardItem[]; closedUnboarded: BoardItem[]; } {
   const closedButLive = items.filter((i) =>
@@ -119,7 +122,7 @@ export function statusContradictions(items: BoardItem[], { done = RESTING_STATUS
  * makes that distinction visible, and it is why clause 4 asks for it before the assertion rather than
  * in the failure message.
  *
- * @param {BoardItem[]} items @returns {string}
+ * @param items @returns {string}
  */
 export function statusCensus(items: BoardItem[]): string {
   const byPair = new Map();

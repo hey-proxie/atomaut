@@ -14,8 +14,7 @@ const ASSESSED_CALLS = /\bcalls=(\d+)\b/;
  * `ROW_CALL_COUNT_ASSESSED_MARKER` -- `null` for no such comment, or one whose count cannot be read
  * (`claimRecordOf`'s own rule: an assessment that cannot be read is never guessed at, so it signals again
  * rather than staying silent).
- * @param {any[]} comments
- * @returns {number | null}
+ * @returns
  */
 export function rowCallCountAssessedCalls(comments: any[]): number | null {
   const newest = comments.filter((c) => String(c?.body ?? "").includes(ROW_CALL_COUNT_ASSESSED_MARKER)).at(-1);
@@ -34,8 +33,11 @@ export function rowCallCountAssessedCalls(comments: any[]): number | null {
  * `calls=N` comes straight after the marker and BEFORE the free-text note: `ASSESSED_CALLS` takes the first
  * match, so a note that happens to quote another `calls=` figure cannot displace the real one. A count that
  * is not a non-negative integer throws rather than posting a comment the reader would read back as `null`.
- * @param {{ calls: number, split: boolean, note?: string }} verdict `calls` is the figure named in the signal's prompt
- * @returns {string}
+ * @param verdict `calls` is the figure named in the signal's prompt
+ * @param verdict.calls `calls` is the figure named in the signal's prompt
+ * @param verdict.split the boolean
+ * @param verdict.note the string
+ * @returns
  */
 export function formatRowCallCountAssessment({ calls, split, note = "" }: { calls: number; split: boolean; note?: string; }): string {
   if (!Number.isInteger(calls) || calls < 0) throw new RangeError(`calls must be a non-negative integer, got ${calls}`);

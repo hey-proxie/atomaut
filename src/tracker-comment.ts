@@ -94,8 +94,8 @@ function usage() {
 /**
  * Reads a comment. THROWS on a non-zero exit AND on a response that is not a comment -- both, because the
  * status is the reliable signal and the shape is the one that survives a caller who dropped it.
- * @param {number} id @param {{ run?: RowsRun }} [deps]
- * @returns {string}
+ * @param id @param {{ run?: RowsRun }} [deps]
+ * @returns
  */
 export function readComment(id: number, { run = defaultRun }: { run?: RowsRun; } = {}): string {
   let read: CommentBodyRead;
@@ -116,8 +116,8 @@ export function readComment(id: number, { run = defaultRun }: { run?: RowsRun; }
 /**
  * Pure: is this answer a COMMENT, or something else that happens to be JSON? THE CODE HOST TELLS WHICH (`commentBodyOf`): GitHub's error documents carry `message` and no `body`, a comment carries `body`
  * -- possibly empty, which is a real state and must not be confused with absent. Returns the body, or throws naming what it found instead.
- * @param {CommentBodyRead} read @param {number} id
- * @returns {string}
+ * @param read @param {number} id
+ * @returns
  */
 export function bodyOfCommentRead(read: CommentBodyRead, id: number): string {
   if (read.kind === "body") return read.body;
@@ -133,8 +133,8 @@ export function bodyOfCommentRead(read: CommentBodyRead, id: number): string {
 /**
  * Reads, checks, then writes -- IN THAT ORDER, which is the acceptance. A refusal at any step writes
  * nothing.
- * @param {number} id @param {{ next: string, expect: string | undefined, run?: RowsRun }} args
- * @returns {{ written: true, from: string, to: string } | { written: false, reason: string }}
+ * @param id @param {{ next: string, expect: string | undefined, run?: RowsRun }} args
+ * @returns
  */
 export function editComment(id: number, { next, expect, run = defaultRun }: { next: string; expect: string | undefined; run?: RowsRun; }): { written: true; from: string; to: string; } | { written: false; reason: string; } {
   const current = readComment(id, { run });
@@ -146,8 +146,7 @@ export function editComment(id: number, { next, expect, run = defaultRun }: { ne
 
 /**
  * Pure: may this edit proceed? `null` to proceed; a refusal STRING otherwise.
- * @param {{ current: string, expect: string | undefined, next: string }} state
- * @returns {string | null}
+ * @returns
  */
 export function editRefusal({ current, expect, next }: { current: string; expect: string | undefined; next: string; }): string | null {
   // #891: checked first, and independently of the compare-and-swap state below -- a leak in the proposed

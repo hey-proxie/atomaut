@@ -87,11 +87,16 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  * @param run how herdr is called
  * @param label the seat the text goes to
  * @param text what is submitted to the seat
- * @param {{sender?: string | null, sleep?: (ms: number) => void, contextRoot?: string, sessions?: string | URL,
- *   clock?: import("./wake.ts").OrderClock}} [options] `clock` is the seat's last-order record and the time (#3440); `sleep` is
+ * @param [options] `clock` is the seat's last-order record and the time (#3440); `sleep` is
  *   the clear's settle ({@link prepareContext}): real by default, injected only by a test that is not about
  *   the delay (#2546); `contextRoot` is the compact check's transcript root (#2688), and `sessions` the roster
  *   a persistent seat is read from (#3415), both the same way; `session` is the herdr session the seat lives in, `org` by default (HEY-103)
+ * @param options.sender `sender` is `null` (the default) for a caller that is not a known session -- a systemd unit such as the nightly firing is named as unidentified, never guessed.
+ * @param options.sleep `sleep` is the clear's settle ({@link prepareContext}): real by default, injected only by a test that is not about the delay (#2546)
+ * @param options.contextRoot `contextRoot` is the compact check's transcript root (#2688), and `sessions` the roster a persistent seat is read from (#3415), both the same way
+ * @param options.sessions `contextRoot` is the compact check's transcript root (#2688), and `sessions` the roster a persistent seat is read from (#3415), both the same way
+ * @param options.clock `clock` is the seat's last-order record and the time (#3440)
+ * @param options.session `session` is the herdr session the seat lives in, `org` by default (HEY-103)
  */
 export function clearThenPrompt(run: (args: string[]) => string, label: string, text: string, options: {
     sender?: string | null; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
@@ -355,8 +360,14 @@ function typePrompt({ run, session, label }: { run: (args: string[]) => string; 
  * @param run how herdr is called
  * @param label the seat the text goes to
  * @param text what is submitted to the seat
- * @param {Parameters<typeof clearThenPrompt>[3]} [options] its `session` is the herdr session the seat lives in, `org` by default
- * @returns {{action: string, report: string | null}}
+ * @param [options] its `session` is the herdr session the seat lives in, `org` by default
+ * @param options.sender the sender
+ * @param options.sleep the sleep
+ * @param options.contextRoot the contextRoot
+ * @param options.sessions the sessions
+ * @param options.clock the clock
+ * @param options.session its `session` is the herdr session the seat lives in, `org` by default
+ * @returns
  */
 export function promptWithContext(run: (args: string[]) => string, label: string, text: string, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: Parameters<typeof clearThenPrompt>[3] = {}): { action: string; report: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock, session });
@@ -380,7 +391,9 @@ export function promptWithContext(run: (args: string[]) => string, label: string
  * @param label the seat the text is delivered to
  * @param text the one-line header or the standing seat's whole text
  * @param sender the session that asked, `null` for one that is not a known session
- * @param {{followUp?: boolean, context?: string}} [how] `context` is what {@link prepareContext} did to the window (#3440)
+ * @param [how] `context` is what {@link prepareContext} did to the window (#3440)
+ * @param how.followUp A SESSION NOT CLEARED FIRST is a per-row instance mid-row (#2483), whose window already holds the first-contact preamble, so `followUp` gives it the one-line header instead (#2538)
+ * @param how.context `context` is what {@link prepareContext} did to the window (#3440)
  */
 export function deliveredText(label: string, text: string, sender: string | null, { followUp = false, context }: { followUp?: boolean; context?: string; } = {}) {
   return addressed({ session: label, prompt: attributed(text, sender) }, label, { followUp, context });
@@ -394,8 +407,8 @@ export function deliveredText(label: string, text: string, sender: string | null
  * the asker still on it. Recording it anywhere the delivery does not read would be this defect one hop
  * later.
  *
- * @param {string} text @param {string | null} sender
- * @returns {string}
+ * @param text @param {string | null} sender
+ * @returns
  */
 export function attributed(text: string, sender: string | null): string {
   const from = sender
@@ -430,9 +443,7 @@ export function attributed(text: string, sender: string | null): string {
  * THE ENTRY CARRIES ITS SENDER (#2344): the asker is known only at this call, so the queued `prompt` is
  * {@link attributed} text and the gate's later delivery names who asked. `sender` is `null` when unknown.
  *
- * @param {{label: string, text: string, why: string, agents: {label: string, status: string}[] | null,
- *          path: string, stance?: Stance, sender?: string | null}} refusal
- * @returns {number}
+ * @returns
  */
 export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UNDECLARED, sender = null }: {
         label: string; text: string; why: string; agents: { label: string; status: string; }[] | null;
@@ -460,7 +471,7 @@ export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UN
  * row to label `answer:<session>`, or "reply on #928". Where a row exists the label is the answer and
  * this order is the pointer to it, which is why this only advises and refuses nothing.
  *
- * @param {Stance} stance @returns {string}
+ * @param stance @returns {string}
  */
 export function stanceNote(stance: Stance): string {
   if (stance === STANCE.DECISION) {
@@ -488,7 +499,7 @@ export function stanceNote(stance: Stance): string {
  * throw would turn a queued order into a crash and send the author back to retrying, which is the one
  * thing this command tells them not to do.
  *
- * @param {string} label @param {string} path @returns {string}
+ * @param label @param {string} path @returns {string}
  */
 export function queueDepthNote(label: string, path: string): string {
   const { mine, unreadable } = queueDepth(label, path);
@@ -512,10 +523,8 @@ export function queueDepthNote(label: string, path: string): string {
  * decide that for itself -- and an `unreadable` that is a STRING rather than a thrown error is also why
  * neither of them has an empty `catch`.
  *
- * @param {string} label @param {string} path
- * @returns {{mine?: {session: string, waiting: number, oldestMs: number, stale: number,
- *              decisions: number},
- *            unreadable?: string}}
+ * @param label @param {string} path
+ * @returns
  */
 export function queueDepth(label: string, path: string): {
     mine?: {
@@ -535,9 +544,16 @@ export function queueDepth(label: string, path: string): {
  * THE SHARED HALF OF QUEUEING: refuse a name the org does not know, refuse a pile that is too deep, write the entry. Returns the entry, or the exit code
  * of a refusal that has already been printed -- so the two callers differ only in what they SAY about a queued order.
  *
- * @param {{label: string, text: string, why: string, agents: {label: string, status: string}[] | null,
- *          path: string, stance: Stance, sender: string | null, fyi?: boolean}} order `fyi` marks an entry {@link holdFyi} wrote, for the tick to hold
- * @returns {{entry: {id: string}} | {code: number}}
+ * @param order `fyi` marks an entry {@link holdFyi} wrote, for the tick to hold
+ * @param order.label the string
+ * @param order.text the string
+ * @param order.why the string
+ * @param order.agents the list of object with `label`, `status` or literal
+ * @param order.path the string
+ * @param order.stance the Stance
+ * @param order.sender the string or literal
+ * @param order.fyi `fyi` marks an entry {@link holdFyi} wrote, for the tick to hold
+ * @returns
  */
 function appendOrder({ label, text, why, agents, path, stance, sender, fyi = false }: {
         label: string; text: string; why: string; agents: { label: string; status: string; }[] | null;
@@ -589,10 +605,9 @@ function appendOrder({ label, text, why, agents, path, stance, sender, fyi = fal
  * the author one declaration and is not checked -- it cannot be. What it buys is that the DEFAULT stopped
  * being "add it to the pile".
  *
- * @param {{session: string, waiting: number, oldestMs: number, stale: number} | undefined} mine
+ * @param mine
  *   what is already waiting for the target, or `undefined` for a queue this target is not in
- * @param {{label: string, text: string, decision: boolean}} order
- * @returns {string | null} the refusal to print, or `null` when this order may queue
+ * @returns the refusal to print, or `null` when this order may queue
  */
 export function deepQueueRefusal(mine: { session: string; waiting: number; oldestMs: number; stale: number; } | undefined, { label, text, decision }: { label: string; text: string; decision: boolean; }): string | null {
   if (decision) return null;
@@ -625,8 +640,8 @@ export function deepQueueRefusal(mine: { session: string; waiting: number; oldes
  * order survives. Queueing on a refusal we could not classify errs toward the order existing somewhere,
  * which is this file's whole subject.
  *
- * @param {string} label @param {{label: string, status: string}[] | null} agents
- * @returns {boolean}
+ * @param label @param {{label: string, status: string}[] | null} agents
+ * @returns
  */
 export function queueable(label: string, agents: { label: string; status: string; }[] | null): boolean {
   if (agents === null) return true;
@@ -638,8 +653,7 @@ export function queueable(label: string, agents: { label: string; status: string
  * next real order -- a declared decision, a row order, a gate cause -- rides in it, and is dropped if it is still waiting after {@link FYI_STALE_MS}.
  * The sender is told exactly that, because "QUEUED" alone is the line an author reads as "it will be delivered soon" and then asks again.
  *
- * @param {{label: string, text: string, agents: {label: string, status: string}[] | null, path: string, stance: Stance, sender: string | null}} fyi
- * @returns {number}
+ * @returns
  */
 export function holdFyi({ label, text, agents, path, stance, sender }: { label: string; text: string; agents: { label: string; status: string; }[] | null; path: string; stance: Stance; sender: string | null; }): number {
   const why = `an order that declares no decision never wakes or clears "${label}"`;
@@ -668,14 +682,13 @@ export function holdFyi({ label, text, agents, path, stance, sender }: { label: 
  * A FAILED APPEND DOES NOT FAIL THE DELIVERY: the order has gone, and reporting it lost would send the
  * author back to retrying, which #1966 says never to do. The loss of the record is one stderr line.
  *
- * @param {string} queuePath the handoff queue's path; the record lands in its directory
+ * @param queuePath the handoff queue's path; the record lands in its directory
  * `decision` IS THE SENDER'S DECLARATION AT THE MOMENT OF DELIVERY (#3562): a line written before it existed has none, and a reading of how many wakes and clears
  * an FYI caused could only be bounded from above by every direct delivery to a lead seat. Absent is "not recorded", never "an FYI".
  *
  * `live` marks an order typed into a working seat (HEY-69), and is left out of every other line.
  *
- * @param {{label: string, text: string, sender: string | null, cleared: boolean, decision?: boolean, live?: boolean, now?: number}} delivery
- * @returns {boolean}
+ * @returns
  */
 export function recordDirectDelivery(queuePath: string, { label, text, sender, cleared, decision, live, now = Date.now() }: { label: string; text: string; sender: string | null; cleared: boolean; decision?: boolean; live?: boolean; now?: number; }): boolean {
   const path = directRecordPath(queuePath);
@@ -691,7 +704,7 @@ export function recordDirectDelivery(queuePath: string, { label, text, sender, c
   }
 }
 
-/** @param {string} queuePath the handoff queue's path @returns {string} */
+/** @param queuePath the handoff queue's path @returns {string} */
 export function directRecordPath(queuePath: string): string {
   return `${dirname(queuePath)}/${DIRECT_RECORD_FILE}`;
 }
@@ -735,8 +748,7 @@ export function failureLedgerPath(queuePath: string): string {
  * BOTH FLAGS AT ONCE IS REFUSED, not resolved: an order cannot be both, and picking one for the sender
  * would be inferring the thing this row exists to stop inferring.
  *
- * @param {readonly string[]} args
- * @returns {{stance: Stance, rest: string[], refusal?: undefined} | {refusal: string}}
+ * @returns
  */
 export function parseStance(args: readonly string[]): { stance: Stance; rest: string[]; refusal?: undefined; } | { refusal: string; } {
   const asks = args.some((a) => a === DECISION_FLAG || a === NEEDS_DECISION_FLAG);
@@ -755,8 +767,8 @@ export function parseStance(args: readonly string[]): { stance: Stance; rest: st
  * not a failed prompt: the order is worth delivering with its asker unnamed.
  *
  * `session` is the herdr session the workspace list is asked in, `org` by default.
- * @param {(args: string[]) => string} run @param {string | undefined} workspaceId
- * @returns {string | null}
+ * @param run @param {string | undefined} workspaceId
+ * @returns
  */
 export function resolveSender(run: (args: string[]) => string, workspaceId: string | undefined, session: string = ORG_SESSION): string | null {
   if (!workspaceId) return null;
@@ -780,9 +792,8 @@ export function resolveSender(run: (args: string[]) => string, workspaceId: stri
  * too (#3060): a workspace labelled `chairman via Telegram` must not read as the chairman, whose queued messages
  * (#2909) carry exactly that sender. Every real label is a bare role or `<role>-<key>-<n>`, lowercase with hyphens.
  *
- * @param {unknown} workspaces `result.workspaces` from `herdr workspace list`
- * @param {string | undefined} workspaceId
- * @returns {string | null}
+ * @param workspaces `result.workspaces` from `herdr workspace list`
+ * @returns
  */
 export function senderName(workspaces: unknown, workspaceId: string | undefined): string | null {
   if (!workspaceId || !Array.isArray(workspaces)) return null;
