@@ -178,23 +178,23 @@ function stallWords(runs: RunFigures, health: HealthRead | null): string | null 
 const startlessFor = (ms: number): string => `no run has started for ${Math.round(ms / MINUTE_MS)} min`;
 
 /**
- * Whether a run of `runs` could start more than {@link STUCK_MINUTES} after the last start, and `health` says the watchdog restarted the board for `no-start` since that start. Each restart resets what {@link noStartForMs} counts
- * from, and the watchdog restarts again before that count reaches the item's limit, so restarts that do not help would otherwise never be listed (HEY-251). PURE.
+ * Whether a run of `runs` could start, none has for more than {@link STUCK_MINUTES}, and `health` says the watchdog restarted the board for `no-start` lately ({@link restartedForNoStartLately}). Each restart resets what
+ * {@link noStartForMs} counts from, and the watchdog restarts again before that count reaches the item's limit, so restarts that do not help would otherwise never be listed (HEY-251). PURE.
  */
 function restartsDidNotHelp(runs: RunFigures, health: HealthRead | null): boolean {
   const couldStart = runs.startable > 0 && runs.freeSlots > 0;
-  return couldStart && startedNothingLately(runs) && restartedSinceLastStart(runs, health);
+  return couldStart && startedNothingLately(runs) && restartedForNoStartLately(health);
 }
 
 /**
- * Whether the last restart `health` records was for `no-start` and came after the last start in `runs`. With no start on record there is nothing to come after, and only a restart of the last {@link STUCK_MINUTES} counts, so that an
- * old one does not list a run queued just now. PURE.
+ * Whether the last restart `health` records was for `no-start`, less than {@link STUCK_MINUTES} ago, so that an old one does not list a run queued just now (HEY-259). Where nothing has started for longer than that, such a
+ * restart is also later than the last start. PURE.
  */
-function restartedSinceLastStart(runs: RunFigures, health: HealthRead | null): boolean {
+function restartedForNoStartLately(health: HealthRead | null): boolean {
   const last = health?.watchdog?.last;
   const at = health?.figures?.at;
   if (last?.reason !== "no-start" || at === undefined) return false;
-  return at - last.at < (runs.sinceLastStartMs ?? STUCK_MINUTES * MINUTE_MS);
+  return at - last.at < STUCK_MINUTES * MINUTE_MS;
 }
 
 /**
