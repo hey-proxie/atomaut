@@ -29,20 +29,18 @@ const STRANGER = "agent-org-run-HOSTTEST_1-1797800000000.scope";
 
 /**
  * What a board's host is: the `scopes` it lists, an open pane for each of the `shells`, the `folders` the board has for runs, the keys of the runs its queue holds as `live`, the reason a stop is `refuse`d,
- * whether the pane list fails (`listFails`), and the pane whose shell cannot be read (`shellFails`).
+ * whether the pane list fails (`listFails`), the pane whose shell cannot be read (`shellFails`), the herdr sessions and the command names each scope's processes show, the new-ticket and publish runs the queue holds,
+ * the passes whose pane list fails (`failedPasses`, counted from 0), the pass from which the panes are closed (`closedFrom`), and whether a stopped scope stays listed, as one still in its stop timeout does (`lingers`).
  */
-type Setup = Readonly<{ scopes: string[]; shells: Record<string, ReturnType<typeof shellIn>>; folders?: string[]; live?: string[]; refuse?: string; listFails?: boolean; shellFails?: string } & Facts>;
-
-/**
- * What else the host is: the herdr sessions and the command names each scope's processes show, the new-ticket and publish runs the queue holds, the passes whose pane list fails (`failedPasses`, counted from 0),
- * the passes before which the panes close (`closedFrom`), and whether a stopped scope stays listed, as one still in its stop timeout does (`lingers`).
- */
-type Facts = Readonly<{ sessions?: Record<string, string[]>; commands?: Record<string, string[]>; writers?: { id: string; phase: string }[]; publish?: { id: string; phase: string }; failedPasses?: number[]; closedFrom?: number; lingers?: boolean }>;
+type Setup = Readonly<{
+  scopes: string[]; shells: Record<string, ReturnType<typeof shellIn>>; folders?: string[]; live?: string[]; refuse?: string; listFails?: boolean; shellFails?: string;
+  sessions?: Record<string, string[]>; commands?: Record<string, string[]>; writers?: { id: string; phase: string }[]; publish?: { id: string; phase: string }; failedPasses?: number[]; closedFrom?: number; lingers?: boolean;
+}>;
 
 /** A board over the host of `setup`, passed over `passes` times: what it was asked to stop, the scopes left and the log. */
 async function pass(setup: Setup, passes = 1) {
   const { scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
-  let at = 0;
+  let passNumber = 0;
   const stateDir = tmpDir("left-scopes-");
   for (const folder of folders) mkdirSync(join(stateDir, "tickets", folder), { recursive: true });
   const live = [...scopes];
@@ -64,8 +62,8 @@ async function pass(setup: Setup, passes = 1) {
   };
   const panes = Object.keys(shells);
   const paneList = (): string => {
-    if (listFails || failedPasses.includes(at)) throw new Error("herdr is not answering");
-    const open = closedFrom !== undefined && at >= closedFrom ? [] : panes;
+    if (listFails || failedPasses.includes(passNumber)) throw new Error("herdr is not answering");
+    const open = closedFrom !== undefined && passNumber >= closedFrom ? [] : panes;
     return JSON.stringify({ result: { panes: open.map((pane_id) => ({ pane_id })) } });
   };
   const herdrCall = async (args: readonly string[]): Promise<string> => {
@@ -76,7 +74,7 @@ async function pass(setup: Setup, passes = 1) {
   };
   const store = { get: () => ({ entries: runs.map((key) => ({ ticket: { key }, phase: "running" })), writers, publish }) };
   const ctx = { deps: { runScopes: seams }, settings: { stateDir, worktreeRoot: join(stateDir, "w"), herdrSession: "s" }, herdrCall, store } as unknown as PoolContext;
-  const lines = await logged(async () => { for (at = 0; at < passes; at += 1) await endLeftScopes(ctx); });
+  const lines = await logged(async () => { for (passNumber = 0; passNumber < passes; passNumber += 1) await endLeftScopes(ctx); });
   return { stopped, lines, live };
 }
 
@@ -164,7 +162,7 @@ test("HEY-292: a finished reviewer's leftover command is stopped at the second p
   assert.deepEqual((await pass(facts)).stopped, [], "one pane listing does not end a review");
   const made = await pass(facts, 2);
   assert.deepEqual(made.stopped, [REVIEWER]);
-  assert.deepEqual(made.lines.filter((line) => line.includes("ended its left scope")).map((line) => line.slice(line.indexOf("reviewer_2540:"))).map((line) => line.trim()), [`reviewer_2540: ended its left scope ${REVIEWER}, which held 3 processes (codex-linux-san, zsh, rg, head)`]);
+  assert.deepEqual(made.lines.filter((line) => line.includes("ended its left scope")).map((line) => line.slice(line.indexOf("reviewer_2540:")).trim()), [`reviewer_2540: ended its left scope ${REVIEWER}, which held 3 processes (codex-linux-san, zsh, rg, head)`]);
   const slow = await pass({ ...facts, lingers: true }, 4);
   assert.equal(slow.stopped.length, 3, "asked again while the scope is still there");
   assert.equal(slow.lines.filter((line) => line.includes("ended its left scope")).length, 1, slow.lines.join(""));

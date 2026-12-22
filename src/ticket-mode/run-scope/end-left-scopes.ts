@@ -68,10 +68,10 @@ async function passOver(ctx: PoolContext, seams: ScopeSeams, listScopes: () => P
   const scopes = await listScopes();
   const panes = await openPanes(ctx, seams);
   const memory = memoryOf(ctx);
-  memory.seen = new Set([...scopes.map(({ name }) => name).filter((name) => memory.seen.has(name)), ...panes.scopes]);
+  memory.seen = seenNow(memory.seen, scopes, panes);
   const board = boardOf(ctx);
   const left = leftScopes(scopes, panes, board);
-  const due = left.filter(({ name }) => board.units.has(nameOf(name)!.unit) || memory.leftLast.has(name));
+  const due = dueOf(left, board, memory.leftLast);
   memory.leftLast = new Set(left.map(({ name }) => name));
   for (const scope of due) await stopLeft(ctx, seams, scope);
 }
@@ -81,6 +81,17 @@ function memoryOf(ctx: PoolContext): Memory {
   const memory = memories.get(ctx) ?? { said: new Set<string>(), seen: new Set<string>(), leftLast: new Set<string>() };
   memories.set(ctx, memory);
   return memory;
+}
+
+/** The run scopes seen in a pane: those of `before` still among the listed `scopes`, and those the open `panes` show now. PURE. */
+function seenNow(before: ReadonlySet<string>, scopes: readonly SliceScope[], panes: OpenPanes): Set<string> {
+  const stillListed = scopes.map(({ name }) => name).filter((name) => before.has(name));
+  return new Set([...stillListed, ...panes.scopes]);
+}
+
+/** The scopes of `left` to stop now: those of a run `board` has a folder for, and those the previous completed pass found left too (`leftLast`). PURE. */
+function dueOf(left: readonly SliceScope[], board: Board, leftLast: ReadonlySet<string>): SliceScope[] {
+  return left.filter(({ name }) => board.units.has(nameOf(name)!.unit) || leftLast.has(name));
 }
 
 /** What the open panes show: the run scopes their shells are in, and the units their environments name that are in no run scope. */
@@ -130,7 +141,7 @@ function unitOfEnvironment(seams: ScopeSeams, pid: number): string[] {
  */
 export type Board = Readonly<{ units: ReadonlySet<string>; live: ReadonlySet<string>; session: string; seen: ReadonlySet<string> }>;
 
-/** The board of `ctx`: its run folders, a ticket's or a batch's, named as `runUnitName` names their run, and its live and parked runs. */
+/** The board of `ctx`: the units of its run folders (a ticket's or a batch's) and of its live and parked runs, named as `runUnitName` names them, its herdr session and the scopes its passes saw in a pane. */
 export function boardOf(ctx: PoolContext): Board {
   const tickets = join(ctx.settings.stateDir, "tickets");
   const folders = [...foldersIn(tickets), ...foldersIn(dirname(batchDir(ctx.settings, "x")))];
