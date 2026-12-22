@@ -67,7 +67,7 @@ test("A11-163: a required concern with no plugin running says the board cannot r
   assert.deepEqual(concernOf(health, "tracker").empty, { text: "No tracker enabled: the board cannot run", commands: ["atomaut plugin enable linear", "atomaut plugin install github-issues --replace"] });
   assert.equal(concernOf(health, "codeHost").empty, null);
   const none = concernOf(healthOf(FRESH), "publisher").empty;
-  assert.deepEqual(none, { text: "None", commands: ["atomaut plugin install slack"] });
+  assert.deepEqual(none, { text: "None", commands: ["atomaut plugin install slack --set 'run=<your instruction, naming {prs} and {dir}>' --confirm"] });
   assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: [`atomaut plugin install telegram --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'`, "atomaut plugin install voice"] });
   const empty = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish: { provider: "slack", enabled: false, run: "post {prs} into {dir}" } } } });
   assert.deepEqual(concernOf(empty, "publisher").empty, { text: "None", commands: ["atomaut plugin enable slack"] }, "a disabled plugin is enabled, not installed again");

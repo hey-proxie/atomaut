@@ -10,8 +10,8 @@
  */
 import type { AttentionItem } from "../needs-attention.ts";
 
-/** The lanes, in the order an answer lists them. */
-export const ATTENTION_LANES = ["needs-you", "findings-waiting", "watching", "health"] as const;
+/** The lanes, in the order an answer lists them. Findings waiting is last (HEY-265): it is the longest, and an answer cut to its size must not lose the lanes somebody acts on, nor the item that says how many findings wait. */
+export const ATTENTION_LANES = ["needs-you", "watching", "health", "findings-waiting"] as const;
 export type AttentionLane = (typeof ATTENTION_LANES)[number];
 
 /** The kinds of item that wait on a person. */

@@ -118,9 +118,18 @@ export function planInstall(name: string, options: Readonly<{ sets: readonly str
   const dropped: Change[] = replaced !== null && report.from === "block" ? [{ key: keyOf(place), remove: true }] : [];
   // The concern's own settings (`required`) are not the replaced plugin's: they are written back after the block is dropped.
   const concernKept: Change[] = dropped.length === 0 ? [] : [...concernSettingsKept(target), ...coreMessagingKept(target)].map(([setting, value]) => ({ key: keyOf(place, setting), value }));
+  refuseUneditedPlaceholders(plugin, options.sets);
   const changes: Change[] = [...dropped, { key: keyOf(place, "provider"), value: plugin.name }, { key: keyOf(place, "enabled"), value: true }, ...concernKept, ...settingChanges(place, options.sets), ...givenChanges(place, options.given ?? {})];
   const said = replaced === null ? `installed ${name} as the ${CONCERN_LABEL[plugin.concern]}` : `installed ${name} as the ${CONCERN_LABEL[plugin.concern]}, replacing ${replaced}`;
   return { changes, said, file: place.file, ...(replaced === null ? {} : { leaves: leavingOf(target, context.catalog) }) };
+}
+
+/** Refuses the printed install command pasted as it stands (HEY-268): a `--set` of `sets` still holding `plugin`'s placeholder. The reader would accept Slack's as `run`, since it names `{prs}` and `{dir}`. */
+function refuseUneditedPlaceholders(plugin: CatalogPlugin, sets: readonly string[]): void {
+  for (const [name, value] of sets.map(settingOf)) {
+    const placeholder = plugin.settings[name]?.placeholder;
+    if (placeholder !== undefined && value === placeholder) refuse(`${name} still holds its placeholder: put your own value in place of \`${placeholder}\``);
+  }
 }
 
 /** The plugin the place leaves when it stops naming it, with the settings it has, or nothing when it was not the enabled one. */
@@ -220,12 +229,17 @@ function refuseUnlessInstalled(target: Target): void {
 
 /**
  * The command that installs `plugin` as the CLI accepts it, `report` being its concern's place (HEY-255): `--replace` over another plugin, and a `--set` of the suggested value for each
- * `atInstall` setting. Each is quoted whole, so a `~` is stored as `~` and not as the home of whoever runs it, in a project.json others share.
+ * `atInstall` setting. A `placeholder` setting is set to its placeholder, which the person replaces (HEY-268), and a dangerous one among those set adds `--confirm`.
+ * Each is quoted whole, so a `~` is stored as `~` and not as the home of whoever runs it, in a project.json others share.
  */
 export function installCommandOf(plugin: CatalogPlugin, report: BlockReport): string {
   const replace = otherNamed(report, plugin.name) === null ? [] : ["--replace"];
-  const sets = Object.entries(plugin.settings).flatMap(([setting, { atInstall }]) => (atInstall === undefined ? [] : ["--set", singleQuoted(`${setting}=${atInstall}`)]));
-  return ["atomaut plugin install", plugin.name, ...replace, ...sets].join(" ");
+  const printed = Object.entries(plugin.settings).flatMap(([setting, { atInstall, placeholder, edit }]) => {
+    const value = atInstall ?? placeholder;
+    return value === undefined ? [] : [{ word: singleQuoted(`${setting}=${value}`), dangerous: edit.editable && edit.dangerous !== undefined }];
+  });
+  const confirm = printed.some(({ dangerous }) => dangerous) ? ["--confirm"] : [];
+  return ["atomaut plugin install", plugin.name, ...replace, ...printed.flatMap(({ word }) => ["--set", word]), ...confirm].join(" ");
 }
 
 /** What a concern does with no plugin: the board publishes nothing, starts no reviewer, serves on loopback only, or tells the chairman nothing. */

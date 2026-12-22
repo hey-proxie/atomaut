@@ -121,7 +121,7 @@ test("HEY-217: with no connection naming where the repository went, nothing is f
   assert.deepEqual(board.filedHere(), []);
   assert.deepEqual(board.sent, []);
   const id = `ticketless-pull:${PULL}`;
-  assert.deepEqual(board.heldFilings(), [{ id, title: `ticketless-pull: ${PULL}`, runKey: null, why: "moved", escalation: null, since: null }]);
+  assert.deepEqual(board.heldFilings(), [{ id, title: `ticketless-pull: ${PULL}`, runKey: null, why: "moved", escalation: null, since: T0 }]);
   assert.deepEqual(board.held().map(({ target, reason }) => [target, reason]), [[id,
     `the board's detector item "ticketless-pull: ${PULL}" is about a11ign/agent-org, which moved to ${MOVED_TO}: not filed on this board`]]);
   assert.ok(board.held()[0].act.includes(`add "${MOVED_TO}" to the repos`));

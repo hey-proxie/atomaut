@@ -450,7 +450,7 @@ test("a drafts-off brief opens a ready pull request: its command has no --draft,
 test("a worker may end on checked when nothing needs to change, and is told needs-human is only for an item on the escalation list", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.ok(brief.includes(outcomeExamples(["checked"])), "checked is one of the outcomes, with an example");
-  assert.match(brief, /Write `checked` when you looked at what the ticket asks and nothing needs to change, but the ticket is \*\*not finished\*\*/);
+  assert.match(brief, /Write `checked` when you looked at what the ticket asks and nothing needs to change, but you cannot write `done`/);
   assert.match(brief, /the ticket is only a parent whose work is all in its child tickets \(name them, so the person queues them\)/);
   assert.match(brief, /Write `needs-human` only for an item on the escalation list, with its id in `escalation`/);
 });
@@ -463,7 +463,8 @@ test("A11-91: the worker's brief says when to write done and when checked, lists
   assert.match(brief, /A prediction is not evidence/, "done: a prediction never fills evidence");
   assert.match(brief, /Never write `done` for a ticket with open sub-issues, which complete it, and never after you opened a pull request/, "done: never for a parent, nor after a pull request");
   for (const [pattern, why] of [
-    [/Write `checked` when you looked at what the ticket asks and nothing needs to change, but the ticket is \*\*not finished\*\*/, "checked: the ticket is not finished"],
+    [/Write `checked` when you looked at what the ticket asks and nothing needs to change, but you cannot write `done`/, "checked: not done"],
+    [/say whether the ticket is finished.*"finished": true.*"finished": false.*"left".*"who"/, "HEY-273: checked says whether the ticket is finished"],
     [/a Done-when item is not verifiable by you, or the ticket is only a parent whose work is all in its child tickets/, "checked: why it is not finished"],
     [/"edit": \{ "title": "<the title it should have>", "description": "<the whole description it should have>", "why": "<what is wrong, and what shows it>" \}/, "the edit field"],
     [/A ticket's own title or description may be what is wrong/, "when to propose an edit"],

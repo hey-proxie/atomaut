@@ -8,6 +8,7 @@
  * that names the call that moves it. The source replaces its whole list each pass, so a run is listed once, and no more when its hold is released or it leaves the queue.
  */
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { isCheckedRunSignal } from "../checked-runs/detect.ts";
 import { readConnections } from "../connections.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -31,9 +32,12 @@ export async function syncRepoMoves(ctx: PoolContext, read: typeof readConnectio
   await withoutSettled(ctx, before.entries.filter((entry) => isListed(entry, before)));
   let connections: ReturnType<typeof readConnections> | undefined;
   const signals = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, (connections ??= read()))?.name);
-  const last = loadSignals(stateDir).filter(({ kind }) => kind === "needs-you");
+  const last = loadSignals(stateDir).filter(isOwnSignal);
   if (JSON.stringify(last) !== JSON.stringify(signals)) setSignals(stateDir, "repo-moves", signals);
 }
+
+/** Whether `signal` is one this source wrote: a `needs-you`, and not a `checked` run's item, which is one too, under another source. PURE. */
+const isOwnSignal = (signal: BoardSignal): boolean => signal.kind === "needs-you" && !isCheckedRunSignal(signal);
 
 /**
  * Whether `entry` is a queued run `movedSignals` lists: one a repository holds, or one filed elsewhere and not closed here. PURE.

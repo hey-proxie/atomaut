@@ -40,6 +40,7 @@ import { fileOnOwningBoard, movedRepoNamed, owningBoardDeps, type OwningBoardDep
 import { gateReviewJudge, loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import { defaultHerdr } from "./pool-herdr.ts";
+import { log } from "./pool-state.ts";
 import { defaultDrainStore, updateNoteOf } from "./pool-drain.ts";
 import { runningToolVersion, toolDir } from "../install/tool-versions.ts";
 import { nextVersion, toolFolderReads } from "./update-next.ts";
@@ -117,6 +118,7 @@ import { answerKeyed, holdsRun, plansOf, readChoice, type ReadBoard, readinessAn
 import { queueView, type QueueView } from "./queue-view.ts";
 import { startBoardThread } from "./board-thread.ts";
 import { startExitCode } from "./start-exit.ts";
+import { createQueueStore, flushAtExit, onceSaved } from "./queue-store/store.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
 import { agentOrgVersionDefault } from "./plugin-contract.ts";
@@ -298,6 +300,7 @@ async function serve(): Promise<void> {
     poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView,
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);
+  flushAtExit(board.store, log);
   served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);
   await jobserver.start();
   // The request thread kills the checks it started before the instance ends: its own exit handlers do not run when this thread exits.
@@ -470,8 +473,7 @@ export async function checkGhWrapperAtStart({ err = (line: string) => process.st
 export function createBoard(deps: BoardDeps) {
   const { settings, source, codeHost, key } = deps;
   const now = deps.now ?? Date.now;
-  let queue: Queue = loadQueue(deps.queuePath, settings.max);
-  const store = { get: () => queue, set: (next: Queue) => { queue = next; saveQueue(deps.queuePath, next); deps.queueChanged?.(next); } };
+  const store = createQueueStore(loadQueue(deps.queuePath, settings.max), { save: (queue) => saveQueue(deps.queuePath, queue), changed: deps.queueChanged, err: log });
   // A new-ticket run queues its tickets through the board's own checks (A11-420), which exist once the board does: the pool calls this only as a run ends.
   const queueWritten = (keys: readonly string[], after: QueueAfter, stillWanted: () => boolean): Promise<QueuedWritten> => queueWrittenOf(board, keys, after, stillWanted);
   const pool = deps.pool ?? createPool(store, { queueWritten, ...deps.poolDeps, settings, source, codeHost, hook: { node: process.execPath, bin: BIN } });
@@ -503,6 +505,7 @@ export function createBoard(deps: BoardDeps) {
    */
   function queueTickets(tickets: readonly Ticket[], choice: RunChoice, { plan, again = false, keepExisting = false, origin }: { plan: boolean; again?: boolean; keepExisting?: boolean; origin?: QueuedOrigin }): readonly QueuedChoice[] {
     const first = plan ? planFirst(tickets) : null;
+    const queue = store.get();
     const queued = again ? queueOnChoice(queue, { tickets, choice, now: now(), planFirst: first, keepExisting }) : { queue: enqueue(queue, tickets, choice, now(), first), choices: [] };
     const added = tickets.filter((ticket) => find(queue, ticket.key) === undefined).map(({ key }) => key);
     store.set(origin === undefined ? queued.queue : markQueuedBy(queued.queue, added, origin));
@@ -534,7 +537,10 @@ export function createBoard(deps: BoardDeps) {
   }
 
   async function api(method: string, path: string, body: Json, query = new URLSearchParams()): Promise<[number, unknown]> {
-    return boardWrites.during({ method, path }, () => routeApi(board, method, path, body, query));
+    return boardWrites.during({ method, path }, () => {
+      const answer = routeApi(board, method, path, body, query);
+      return method === "GET" ? answer : onceSaved(store, answer);
+    });
   }
 
   // `known`, `terminalAddress` and `update` are what the board thread's snapshot reads, and where a forwarded write's copies of the page's tickets are kept (`board-thread.ts`).

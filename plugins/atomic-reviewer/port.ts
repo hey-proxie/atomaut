@@ -340,7 +340,7 @@ async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, 
   // A reviewer still holding the label is one for an earlier head: its workspace is closed before the next one starts under the same label.
   const stale = agents.some((agent) => agent.label === seat.label);
   if (stale) await closeWorkspace(board.runAsync, board.session, seat.label);
-  const tree = await onClone(context, seat, () => checkoutSeam(context)({ pr: seat.number, session: seat.label, trust: trust.INSIDE, ...rootOf(seat) }));
+  const tree = await onClone(context, seat, () => checkoutSeam(context)({ pr: seat.number, session: seat.label, trust: trust.INSIDE, ...expectedHeadOf(state.view, head), ...rootOf(seat) }));
   if ("refusal" in tree) return tree;
   const diff = await reviewDiffOf(context, seat, { view: state.view, head: tree.head });
   if ("refusal" in diff) return { refusal: `no reviewer for ${pr}: ${diff.refusal}` };
@@ -365,6 +365,12 @@ async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, 
   }
   board.heads.set(seat.label, head);
   return startedDecision({ seat, claimed });
+}
+
+/** The checkout's `expected` for the head `head` of the pull request `view` describes, so it can be fetched from its branch (HEY-262): none when the view names no branch. PURE. */
+function expectedHeadOf(view: ReviewState["view"], head: string): Readonly<{ expected?: Readonly<{ head: string; branch: string }> }> {
+  const branch = view.headRefName;
+  return typeof branch === "string" && branch !== "" ? { expected: { head, branch } } : {};
 }
 
 function peekedReviewState(context: Context, pr: string): ReviewState | null {

@@ -19,6 +19,7 @@ import type { Tool, ToolAnswer } from "./protocol.ts";
 export type FilingDeps = ActionDeps & Readonly<{ now?: () => number }>;
 
 const ID_SCHEMA = { type: "string", description: "a held filing's id as `filings` lists it (found:<run>:<64 hex>), or a prefix of it of at least 12 characters that names only one" } as const;
+const IDS_SCHEMA = { type: "array", items: ID_SCHEMA, minItems: 1, maxItems: 50, description: "several held filings, in place of id: all are done, or none when one is refused" } as const;
 const STATES = ["held", "released", "dismissed", "all"] as const;
 const GROUPS: TrimmableList = { path: ["groups"], drop: "back", get: () => "filings with a state, or filing_dismiss on the ones that are not wanted" };
 
@@ -39,7 +40,7 @@ export function filingTools(deps: FilingDeps): Tool[] {
 function filingsTool(deps: FilingDeps, now: () => number): Tool {
   return readTool({ board: deps.board, now }, { name: "filings", title: "Held filings", inputSchema: objectSchema({ state: { type: "string", enum: STATES, description: "held (the default), released, dismissed or all" }, detail: DETAIL_SCHEMA }),
     description: "The tickets the board would file for what its workers found but holds back: because the daily cap of agent-filed tickets is reached, the tracker is near its issue limit, the finding is in an escalation item's area "
-      + "(a person decides), or it was sent to the board that owns a moved repository. The same defect found by several workers is one group, listed once with the others named. Each line starts with the id that filing_release, "
+      + "(a person decides), or it was sent to the board that owns a moved repository. The same defect found by several workers is one group, listed once with the others named. They are listed in the order they are filed. Each line starts with the id that filing_release, "
       + "filing_dismiss and filing_merge take." }, (_, args) => filings(deps, now(), args));
 }
 
@@ -48,9 +49,9 @@ function filingsTool(deps: FilingDeps, now: () => number): Tool {
  * @param deps the board
  */
 function releaseTool(deps: FilingDeps): Tool {
-  return actionTool({ name: "filing_release", title: "Release a held filing", annotations: CHANGES, inputSchema: objectSchema({ id: ID_SCHEMA, confirm: CONFIRM_SCHEMA }, ["id", "confirm"]),
-    description: "File a held filing now, past the daily cap, with the others of its group (the same defect found by other workers) related to it. The board files it at its next tracker refresh, not inside this call, and the tracker's "
-      + "issue limit still holds it. Releasing a finding in an escalation item's area is the person's yes to it: call this only on their decision. The board refuses a filing sent to another board. Needs confirm: true." }, (args) => release(deps, args));
+  return actionTool({ name: "filing_release", title: "Release a held filing", annotations: CHANGES, inputSchema: objectSchema({ id: ID_SCHEMA, ids: IDS_SCHEMA, confirm: CONFIRM_SCHEMA }, ["confirm"]),
+    description: "Give id, or ids for up to 50 at once. File a held filing now, past the daily cap, with the others of its group (the same defect found by other workers) related to it. The board files it at its next tracker refresh, not inside this call, and the tracker's "
+      + "issue limit still holds it, and a request to the ticket writer waits until the writer has room, listed by `filings` as waiting for it. Releasing a finding in an escalation item's area is the person's yes to it: call this only on their decision. The board refuses a filing sent to another board. Needs confirm: true." }, (args) => release(deps, args));
 }
 
 /**
@@ -58,8 +59,8 @@ function releaseTool(deps: FilingDeps): Tool {
  * @param deps the board
  */
 function dismissTool(deps: FilingDeps): Tool {
-  return actionTool({ name: "filing_dismiss", title: "Dismiss a held filing", annotations: CHANGES, inputSchema: objectSchema({ id: ID_SCHEMA, reason: { type: "string", description: "why it is dropped, on one line (at most 500 characters)" }, confirm: CONFIRM_SCHEMA }, ["id", "reason", "confirm"]),
-    description: "Drop a held filing, with the others of its group, for good: it is never filed, and `filings` with state dismissed lists it with the reason. Needs confirm: true." }, (args) => dismiss(deps, args));
+  return actionTool({ name: "filing_dismiss", title: "Dismiss a held filing", annotations: CHANGES, inputSchema: objectSchema({ id: ID_SCHEMA, ids: IDS_SCHEMA, reason: { type: "string", description: "why it is dropped, on one line (at most 500 characters)" }, confirm: CONFIRM_SCHEMA }, ["reason", "confirm"]),
+    description: "Give id, or ids for up to 50 at once, with one reason for all. Drop a held filing, with the others of its group, for good: it is never filed, and `filings` with state dismissed lists it with the reason. Needs confirm: true." }, (args) => dismiss(deps, args));
 }
 
 /**
@@ -104,35 +105,65 @@ function stateArg(args: Args): FilingState {
  */
 function groupLine(group: FilingGroupView, now: number): string {
   const decided = group.state === "dismissed" ? `dismissed ${agoWords(group.at ?? now, now)} ago: ${oneLine(group.reason ?? "", 120)}` : group.state === "released" ? `released ${agoWords(group.at ?? now, now)} ago` : null;
+  const held = [group.severity, whyWords(group.why, group.escalation)].filter((part) => part !== undefined).join("; ");
   const found = `found by ${foundByWords(group.members[0]?.runKey ?? null)}`;
   const more = moreLikeIt(group.members);
-  return `- ${group.id} [${decided ?? whyWords(group.why, group.escalation)}] ${oneLine(group.title, 140)} (${[found, more].filter((part) => part !== "").join("; ")})`;
+  return `- ${group.id} [${decided ?? held}] ${oneLine(group.title, 140)} (${[found, more].filter((part) => part !== "").join("; ")})`;
 }
 
 /**
- * `filing_release(id, confirm)`: the route's sentence.
+ * `filing_release(id or ids, confirm)`: the route's sentences.
  * @param deps the board
  * @param args the call's arguments
  */
 async function release(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
-  const id = textArg(args, "id");
-  const unconfirmed = confirmRefusal(args, `releasing the held filing ${id}`);
+  const named = namedArg(args);
+  const unconfirmed = confirmRefusal(args, `releasing ${namedWords(named)}`);
   if (unconfirmed !== null) return unconfirmed;
-  return { text: ((await deps.board.send("/api/filings/release", { id })) as FilingActionView).sentence };
+  return { text: ((await deps.board.send("/api/filings/release", named)) as FilingActionView).sentence };
 }
 
 /**
- * `filing_dismiss(id, reason, confirm)`: the route's sentence.
+ * `filing_dismiss(id or ids, reason, confirm)`: the route's sentences.
  * @param deps the board
  * @param args the call's arguments
  */
 async function dismiss(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
-  const id = textArg(args, "id");
+  const named = namedArg(args);
   const reason = textArg(args, "reason");
-  const unconfirmed = confirmRefusal(args, `dismissing the held filing ${id}`);
+  const unconfirmed = confirmRefusal(args, `dismissing ${namedWords(named)}`);
   if (unconfirmed !== null) return unconfirmed;
-  return { text: ((await deps.board.send("/api/filings/dismiss", { id, reason })) as FilingActionView).sentence };
+  return { text: ((await deps.board.send("/api/filings/dismiss", { ...named, reason })) as FilingActionView).sentence };
 }
+
+/** The held filings a call names, as the routes take them: one `id`, which a board older than HEY-265 also takes, or several `ids`. */
+type Named = Readonly<{ id: string }> | Readonly<{ ids: readonly string[] }>;
+
+/**
+ * The held filings `args` names. THROWS when it gives both `id` and `ids`, neither, or a list that is not 1 to 50 ids.
+ * @param args the call's arguments
+ */
+function namedArg(args: Args): Named {
+  const { id, ids } = args;
+  if (ids === undefined) return { id: textArg(args, "id") };
+  if (id !== undefined) throw new Error("name either id or ids, not both");
+  if (!isIdList(ids)) throw new Error("ids must be a list of 1 to 50 held filings' ids");
+  return ids.length === 1 ? { id: ids[0] } : { ids };
+}
+
+/**
+ * Whether `value` is a list of 1 to 50 ids. PURE.
+ * @param value what a call gave as `ids`
+ */
+function isIdList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= 50 && value.every(isId);
+}
+
+/**
+ * The filings of `named`, as a refusal says them. PURE.
+ * @param named the held filings a call names
+ */
+const namedWords = (named: Named): string => ("id" in named ? `the held filing ${named.id}` : `${named.ids.length} held filings`);
 
 /**
  * `filing_merge(ids, into)`: the route's sentence.

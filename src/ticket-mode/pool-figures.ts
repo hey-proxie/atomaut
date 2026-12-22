@@ -53,7 +53,7 @@ export function noteRunStarted({ fillState, now }: Pick<PoolContext, "fillState"
   fillState.started(now());
 }
 
-/** The figures the pool gives `/api/health`: the runs (the latest start, who could start and for how long (HEY-49, counted here, the one place the count is taken), the free slots, and how long a hold has stood), the passes, and, where the pool has a reviewer, its starts and restarts of the last hour (A11-519). */
+/** The figures the pool gives `/api/health`: the runs (the latest start, who could start, for how long (HEY-49) and for how long in all since the last start (HEY-271), both counted here, the one place the count is taken, the free slots, and how long a hold has stood), the passes, and, where the pool has a reviewer, its starts and restarts of the last hour (A11-519). */
 export function poolFigures(ctx: Pick<PoolContext, "store" | "deps" | "fillState" | "now" | "reviewerOn" | "reviewerMemory">): PoolFigures {
   const now = ctx.now();
   const startable = startableNow(ctx);
@@ -64,7 +64,7 @@ export function poolFigures(ctx: Pick<PoolContext, "store" | "deps" | "fillState
   const startableForMs = startableSince === null ? null : Math.max(0, now - startableSince);
   const holdingForMs = holdingSince === null ? null : Math.max(0, now - holdingSince);
   const reviewers = ctx.reviewerOn ? { reviewers: reviewerRestartFigures(ctx.reviewerMemory.starts, now) } : {};
-  return { runs: { ...runFiguresOf(queue, startable, holding, lastStartAt, now), holdingForMs, startableForMs, queued: queue.entries.filter((entry) => entry.phase === "queued").length }, fill: fillFiguresOf(fill, now), ...reviewers };
+  return { runs: { ...runFiguresOf(queue, startable, holding, lastStartAt, now), holdingForMs, startableForMs, startableInAllMs: ctx.fillState.startableInAllMs(now), queued: queue.entries.filter((entry) => entry.phase === "queued").length }, fill: fillFiguresOf(fill, now), ...reviewers };
 }
 
 /** The queued entries a pass would start now: the ones `nextStarts` lets start, whose blockers and plan paths are known and not too old (A11-364), but for those the last pass found do not fit the host (HEY-143). */

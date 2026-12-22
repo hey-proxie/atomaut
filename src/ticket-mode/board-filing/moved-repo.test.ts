@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -23,6 +23,8 @@ import { trackerWriteRoute } from "../tracker-write-route.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 
 const T0 = Date.UTC(2026, 11, 16, 8);
+/** When the run wrote its findings, which is how long they have waited. */
+const WRITTEN = T0 - 3 * 60 * 60 * 1000;
 const MOVED_TO = "hey-proxie/atomaut";
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: T0, configured: "a11ign/agent-org", movedTo: MOVED_TO };
 const PUSH: RepoHold = { kind: "push", reason: "denied", since: T0 };
@@ -59,10 +61,12 @@ function boardOf(findings: unknown, options: Options = {}) {
     },
   };
   mkdirSync(ticketDir(settings as never, "X-1"), { recursive: true });
-  writeFileSync(join(ticketDir(settings as never, "X-1"), FOUND_FILE), JSON.stringify(findings));
+  const file = join(ticketDir(settings as never, "X-1"), FOUND_FILE);
+  writeFileSync(file, JSON.stringify(findings));
+  utimesSync(file, WRITTEN / 1000, WRITTEN / 1000);
   const said: string[] = [];
   return {
-    sent, said, tracker,
+    sent, said, tracker, leave: () => { queue.entries = []; },
     pass: () => syncBoardFiling(ctx, (line) => { said.push(line); }, owning),
     advance: (ms: number) => { clock.ms += ms; },
     ledger: () => loadLedger(stateDir),
@@ -78,7 +82,7 @@ test("HEY-138: with no connection naming where the repository went, nothing is f
   await board.pass();
   assert.deepEqual(board.filedHere(), []);
   assert.deepEqual(board.sent, []);
-  assert.deepEqual(board.held(), [{ kind: "filing-held", key: null, since: null, target: ID,
+  assert.deepEqual(board.held(), [{ kind: "filing-held", key: null, since: WRITTEN, target: ID,
     reason: `X-1's worker found "the board drops a note" in agent-org, which moved to ${MOVED_TO}: not filed on this board`,
     act: `file it on the board that owns ${MOVED_TO}, or add "${MOVED_TO}" to the repos of that board's connection in connections.json and the board files it there on its next pass` }]);
 });
@@ -86,7 +90,7 @@ test("HEY-138: with no connection naming where the repository went, nothing is f
 test("HEY-160: a finding held while no board owns its repository is a held filing that says it was sent to another board", async () => {
   const board = boardOf([FINDING]);
   await board.pass();
-  assert.deepEqual(board.heldFilings(), [{ id: ID, title: FINDING.title, runKey: "X-1", why: "moved", escalation: null, since: null }]);
+  assert.deepEqual(board.heldFilings(), [{ id: ID, title: FINDING.title, runKey: "X-1", why: "moved", escalation: null, since: WRITTEN }]);
 });
 
 test("HEY-138: with a connection that owns it, the finding is filed there once, counted against no cap here, and a second pass sends nothing", async () => {
@@ -167,8 +171,19 @@ test("HEY-138: a filing the owning board refuses is said with its words, left al
   assert.equal(board.sent.length, 1);
   assert.deepEqual(board.said, [`board filing: ${ID} was not filed: atomaut did not file it: the tracker did not file the ticket: no`]);
   assert.equal(board.ledger().filed[ID], undefined);
+  assert.deepEqual(board.heldFilings().map(({ id, why }) => [id, why]), [[ID, "moved"]], "HEY-265: it is still held meanwhile, so it is known once its run has left the queue");
   board.advance(QUIET_MS + 1);
   await board.pass();
   assert.equal(board.sent.length, 2);
   assert.deepEqual(board.filedHere(), []);
+});
+
+test("HEY-265: a finding held as moved whose run left the queue stays held, and says that a person files it there", async () => {
+  const board = boardOf([FINDING]);
+  await board.pass();
+  board.leave();
+  await board.pass();
+  assert.deepEqual(board.filedHere(), []);
+  assert.deepEqual(board.heldFilings().map(({ id, why, since }) => ({ id, why, since })), [{ id: ID, why: "moved", since: WRITTEN }]);
+  assert.match(board.held()[0].act, /^its run has left the queue, so the board does not send it: file it by hand/);
 });

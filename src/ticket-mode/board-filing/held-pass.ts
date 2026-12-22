@@ -57,6 +57,12 @@ export function writeHeld(stateDir: string, marked: Marked, held: Held): void {
 export const runOf = (id: string): string | null => (id.startsWith(FOUND_PREFIX) ? (id.split(":")[1] ?? null) : null);
 
 /**
+ * The line of a ticket's description for a filing that was filed as one with it. PURE.
+ * @param filing what it was found as, and the run that found it
+ */
+export const alsoFoundLine = (filing: Readonly<{ title: string; runKey: string | null }>): string => `Also found as "${filing.title}" by ${filing.runKey ?? "the board"}'s worker`;
+
+/**
  * A line for each filing a person merged into `id`: what it was found as, and by whom, as the last pass held it.
  * @param marked what the pass started from
  * @param id the item's or finding's id
@@ -64,6 +70,6 @@ export const runOf = (id: string): string | null => (id.startsWith(FOUND_PREFIX)
 export function alsoFoundLines(marked: Marked, id: string): string[] {
   return mergedInto(marked.marks, id).flatMap((member) => {
     const entry = marked.lastHeld.find((held) => held.id === member);
-    return entry === undefined ? [] : [`Also found as "${entry.title}" by ${entry.runKey ?? "the board"}'s worker`];
+    return entry === undefined ? [] : [alsoFoundLine(entry)];
   });
 }

@@ -220,6 +220,13 @@ test("HEY-49: startableForMs is null with nothing startable, counts from the fir
   assert.deepEqual([made.pool.figures().runs.startable, forMs()], [1, 30_000]);
   made.store.set(read([blocker]));
   assert.equal(forMs(), null, "held again");
+  const inAllMs = () => made.pool.figures().runs.startableInAllMs;
+  assert.equal(inAllMs(), 30_000, "HEY-271: the ended stretch is kept");
+  clock += 60_000;
+  made.store.set(read([]));
+  assert.equal(inAllMs(), 30_000, "HEY-271: the time it was held does not count");
+  clock += 10_000;
+  assert.equal(inAllMs(), 40_000, "HEY-271: and grows once it is startable again");
 });
 
 test("HEY-49: the figures count the queued entries, startable or not", () => {

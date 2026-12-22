@@ -76,7 +76,7 @@ export type PluginEntry = Readonly<{
   checks: readonly PluginCheck[];
   failure: Failure | null;
   controls: Controls;
-  /** `atomaut plugin install <name>`, with `--replace` over another plugin and a `--set` of each suggested value. A setting with no suggested value (Slack's `run`) is still the person's to add. */
+  /** `atomaut plugin install <name>`, with `--replace` over another plugin and a `--set` of each suggested value or placeholder, as `installCommandOf` says. */
   installCommand: string;
   /** The command for each secret the plugin takes. Empty for a plugin that needs none. */
   secrets: readonly SecretCommand[];

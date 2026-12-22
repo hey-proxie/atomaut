@@ -5,9 +5,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { statSync, utimesSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import { loadSignals } from "../board-signals/store.ts";
+import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
 import type { Connection } from "../connections.ts";
 import type { PoolContext } from "../pool-context.ts";
@@ -32,7 +33,7 @@ function boardOf() {
   };
   const ctx = { settings: { stateDir, stallTimeoutHours: { run: 1, pull: 1 } }, store: { get: () => queue }, now: () => NOW } as unknown as PoolContext;
   const read = () => ({ connections: [OWNER], refusal: null, migrated: null });
-  return { queue, ctx, sync: () => syncRepoMoves(ctx, read), signals: () => loadSignals(stateDir) };
+  return { queue, ctx, stateDir, sync: () => syncRepoMoves(ctx, read), signals: () => loadSignals(stateDir) };
 }
 
 test("HEY-138: two held queued runs and a running one give one item for each queued run, naming the call that moves it", async () => {
@@ -50,6 +51,16 @@ test("HEY-138: a held run old enough to be stalled is still listed once, as the 
   await board.sync();
   await syncStalls(board.ctx);
   assert.deepEqual(board.signals().filter(({ key }) => key === "X-1").map(({ kind }) => kind), ["needs-you"]);
+});
+
+test("HEY-273: a checked run's item, a needs-you of another source, causes no rewrite", async () => {
+  const board = boardOf();
+  await board.sync();
+  setSignals(board.stateDir, "tracker-upkeep", [{ kind: "needs-you", key: "X-9", target: "checked-run:X-9", reason: "r", since: NOW, act: "a" }]);
+  const path = boardSignalsPath(board.stateDir);
+  utimesSync(path, 0, 0);
+  await board.sync();
+  assert.equal(statSync(path).mtimeMs, 0);
 });
 
 test("HEY-138: releasing the hold ends the items, and a run that leaves the queue ends its own", async () => {

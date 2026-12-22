@@ -4,20 +4,25 @@
  * nothing needs any more, every {@link ARCHIVE_EVERY_MS}, so a tracker on a plan with a limit (Linear's free plan, 250) keeps taking new tickets. Last, it writes a `tracker-full` signal for a tracker near or at its
  * limit, or one that refused a new ticket (`../board-signals/store.ts`), which `needs_attention` lists. A tracker that implements none of contract 1.11's upkeep is left alone and given no signal.
  *
+ * A count that reaches the warning mark ({@link warnAt}) asks for an archive pass then, rather than in up to 6 hours, once until the count falls to {@link PRESSED_SHARE} of the limit (HEY-273). The same source holds the items of the runs that ended `checked`
+ * (`../checked-runs/sweep.ts`), which each refresh writes first, for every tracker.
+ *
  * A refused create reaches the signal at once, not at the next count: the write route calls {@link noteRefused}, and a ticket filed afterwards calls {@link noteFiled}.
  */
 import type { ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
-import { setSignals } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
+import { isCheckedRunSignal } from "../checked-runs/detect.ts";
+import { syncCheckedRuns } from "../checked-runs/sweep.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { unsettledKeys } from "../queue/queue-transitions.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWatches, reliabilityWatchesPath } from "../reliability/store.ts";
 import type { ClosedTicket, PullState, TicketSource } from "../source.ts";
-import { type ArchiveWaits, archiveWaits, oldEnough, shortestWait, toArchive } from "./archive-choice.ts";
-import { limitSignals } from "./limit.ts";
-import { changeUpkeep, loadUpkeep, type TrackerUpkeep } from "./state.ts";
+import { type ArchiveWaits, archiveWaits, oldEnough, PRESSED_SHARE, shortestWait, toArchive } from "./archive-choice.ts";
+import { limitSignals, warnAt } from "./limit.ts";
+import { changeUpkeep, loadUpkeep, type MarkPass, type TrackerUpkeep } from "./state.ts";
 
 /** How often the tracker's tickets are counted: a count costs one or two calls. */
 export const COUNT_EVERY_MS = 15 * 60 * 1000;
@@ -31,13 +36,19 @@ type Say = (line: string) => void;
 const running = new WeakSet<PoolContext>();
 
 /**
- * Count, archive and write the tracker-upkeep signals of `ctx`'s board, unless its upkeep is running already. A count or an archive pass that fails is said through `say`, the board's log unless a test replaces it, and
+ * Settle the `checked` runs of `ctx`'s board, then count, archive and write its tracker-upkeep signals, unless its upkeep is running already. A count or an archive pass that fails is said through `say`, the board's log unless a test replaces it, and
  * the signals are still written from what the record holds; each is tried again at the next refresh it is due.
  */
 export async function syncTrackerUpkeep(ctx: PoolContext, say: Say = log): Promise<void> {
-  if (!keepsUp(ctx.source) || running.has(ctx)) return;
+  if (running.has(ctx)) return;
   running.add(ctx);
-  await upkeep(ctx, say).finally(() => running.delete(ctx));
+  await refresh(ctx, say).finally(() => running.delete(ctx));
+}
+
+/** The `checked` runs of `ctx`'s board, whatever its tracker, then the upkeep of a tracker that has any; each failure is said through `say`, and neither stops the other. */
+async function refresh(ctx: PoolContext, say: Say): Promise<void> {
+  await syncCheckedRuns(ctx, say).catch((err: unknown) => say(`tracker upkeep: the checked runs could not be settled: ${messageOf(err)}`));
+  if (keepsUp(ctx.source)) await upkeep(ctx, say);
 }
 
 /** Whether `source` implements any of contract 1.11's upkeep: a count, or the closed list with the archive. PURE. */
@@ -53,11 +64,15 @@ async function upkeep(ctx: PoolContext, say: Say): Promise<void> {
   if (source.activeTicketCount !== undefined && isDue(before.countedAt, COUNT_EVERY_MS, now())) {
     await countTickets(source, stateDir, now()).catch((err: unknown) => say(`tracker upkeep: could not count the tracker's tickets: ${messageOf(err)}`));
   }
-  if (archives(source) && isDue(before.archivedAt, ARCHIVE_EVERY_MS, now())) {
+  const counted = loadUpkeep(stateDir);
+  if (archives(source) && isPassDue(counted, now())) {
     await archivePass(ctx, say).catch((err: unknown) => say(`tracker upkeep: the archive pass could not read what it needs: ${messageOf(err)}`));
   }
   writeSignals(stateDir, loadUpkeep(stateDir));
 }
+
+/** Whether an archive pass is due at `now`: the record's `markPass` asks for one, or {@link ARCHIVE_EVERY_MS} have passed since `archivedAt`, the last. PURE. */
+const isPassDue = ({ markPass, archivedAt }: TrackerUpkeep, now: number): boolean => markPass === "due" || isDue(archivedAt, ARCHIVE_EVERY_MS, now);
 
 /** Whether the time `last` (ms, or null for never) is `every` or more before `now`. PURE. */
 const isDue = (last: number | null, every: number, now: number): boolean => last === null || now - last >= every;
@@ -71,8 +86,19 @@ async function countTickets(source: TicketSource, stateDir: string, at: number):
   const roomNow = limit === null || active < limit;
   changeUpkeep(stateDir, ({ refused, ...kept }) => {
     const keep = refused !== undefined && (!roomNow || refused.at > at);
-    return { ...kept, countedAt: at, active, limit, ...(keep ? { refused } : {}) };
+    const { markPass, ...rest } = kept;
+    const mark = markAfter(markPass, active, limit);
+    return { ...rest, countedAt: at, active, limit, ...(keep ? { refused } : {}), ...(mark === undefined ? {} : { markPass: mark }) };
   });
+}
+
+/**
+ * Where the mark's archive pass stands after a count of `active` against `limit`, from where it stood (`before`): asked for when the count first reaches the warning mark, left alone while the count stays above {@link PRESSED_SHARE} of the limit,
+ * and dropped at or below it, so the next reach asks again. A tracker with no limit has none. PURE.
+ */
+function markAfter(before: MarkPass | undefined, active: number, limit: number | null): MarkPass | undefined {
+  if (limit === null || active <= PRESSED_SHARE * limit) return undefined;
+  return before ?? (active >= warnAt(limit) ? "due" : undefined);
 }
 
 /**
@@ -85,7 +111,7 @@ async function archivePass(ctx: PoolContext, say: Say): Promise<void> {
   const count = loadUpkeep(stateDir);
   const waits = archiveWaits(count);
   const closed = oldEnough(await source.closedTickets!(at - shortestWait(waits)), at, waits);
-  changeUpkeep(stateDir, (record) => ({ ...record, archivedAt: at }));
+  changeUpkeep(stateDir, (record) => ({ ...record, archivedAt: at, ...(record.markPass === "due" ? { markPass: "done" as const } : {}) }));
   if (source.pullStates === undefined) return sayUnchecked(closed, say);
   const archived = closed.length === 0 ? 0 : await archiveEach(ctx, await chosen(ctx, { closed, at, waits }), say);
   say(passLine({ archived, old: closed.length, count, waits }));
@@ -185,5 +211,5 @@ function recorded(write: () => void): string | null {
 
 /** Write `stateDir`'s tracker-upkeep signals from its record `record`. */
 function writeSignals(stateDir: string, record: TrackerUpkeep): void {
-  setSignals(stateDir, "tracker-upkeep", limitSignals(record));
+  setSignals(stateDir, "tracker-upkeep", [...limitSignals(record), ...loadSignals(stateDir).filter(isCheckedRunSignal)]);
 }

@@ -259,7 +259,7 @@ Every file under `plugins/` that speaks to a person was read in full (see "Cover
 ## H. Terminal outcomes and refusals that are not hand-offs
 
 - `wrong-repo` (`pool-settle.ts:121`, `:136-149`, `pool-org-repos.ts:80-90`): an organisation repository is cloned and the run is queued there; up to `REROUTE_LIMIT` (2) times. Otherwise the run ends with the outcome as written. Item: none. Fallback: automatic.
-- `checked` (`pool-settle.ts:124`): "the ticket waits for a person to close it". Item: none. By design: the ticket is not finished, and a `checked` says why.
+- `checked` (`checked-runs/sweep.ts`, HEY-273): the board closes the ticket of a run that says it is finished and has nothing left. Item: `needs-you` for one it leaves open, with what is left and who acts, and one for all the runs that did not say. Addressee: the managing session.
 - `pr-open` refusals (`src/pr-open.ts`, `src/pr-open-region.ts:77`, `pr-open-ticket.ts:205-296`, `ticket-references.ts:147-187`): go back to the worker that ran `pr-open`, not to a person.
 - The hook's tool refusals (`hook.ts:111-174`: merge, review, `gh pr ready`, `gh workflow run`) say the action is "the person's". Those are `outward` or the person's own acts, and nothing changes.
 - Briefs that tell a worker when to stop (`worker-files.ts`, `standoff-brief.ts`, `cap-brief.ts:64`): instruction text, not a path.

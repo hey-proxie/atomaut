@@ -20,15 +20,6 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const check = (key: string, state: CheckRecord["state"]): CheckRecord => ({ id: `${key}#1`, key, url: null, line: "a line", owner: null, runner: "agent", listedAt: 1, state });
 
-/** A board over `source` with its state in a fresh directory, on a clock a test moves, and `queue` on it; every line the upkeep says is kept. */
-function boardOver(source: TicketSource, queue: Queue = emptyQueue(3)) {
-  const dir = tmpDir("tracker-upkeep-");
-  const clock = { ms: NOW };
-  const said: string[] = [];
-  const ctx = { source, settings: { stateDir: dir }, now: () => clock.ms, store: { get: () => queue, set: () => undefined } } as unknown as PoolContext;
-  return { dir, clock, said, sweep: () => syncTrackerUpkeep(ctx, (line) => { said.push(line); }) };
-}
-
 test("A11-535: a ticket completed 8 days ago, with no open sub-issue or pull request and its After-merge checks passed, is archived, and the log says so", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-1")]);
   tracker.closeAt("A11-1", "completed", NOW - 8 * DAY);
@@ -258,4 +249,67 @@ test("HEY-189: at 212 of 250, a ticket canceled 3 days ago and one completed 3 d
   assert.deepEqual(["A11-1", "A11-3", "A11-5", "A11-6"].filter((key) => tracker.isArchived(key)), []);
   assert.deepEqual(closedReads, [NOW - 7 * DAY]);
   assert.deepEqual(board.said, ["tracker upkeep: archive pass archived 0 of 0 closed tickets old enough; the tracker held 212 of 250, so closed tickets wait 7 days"]);
+});
+
+/** A fake tracker of 210 active tickets under a limit of 250, with its count set by a test, its closed reads recorded, and A11-1 canceled 2 days ago. */
+function markedTracker() {
+  const tracker = createFakeTracker([fakeTicket("A11-1"), fakeTicket("A11-2")]);
+  tracker.closeAt("A11-1", "canceled", NOW - 2 * DAY);
+  const count = { active: 210 };
+  const reads = { closed: 0, failing: false };
+  const source: TicketSource = { ...tracker,
+    activeTicketCount: async () => ({ active: count.active, limit: 250 }),
+    closedTickets: (before) => {
+      reads.closed += 1;
+      return reads.failing ? Promise.reject(new Error("fetch failed")) : tracker.closedTickets!(before);
+    } };
+  const board = boardOver(source);
+  const countReads = async (active: number) => {
+    count.active = active;
+    board.clock.ms += COUNT_EVERY_MS;
+    await board.sweep();
+  };
+  return { tracker, board, reads, countReads };
+}
+
+/** A board over `source` with its state in a fresh directory, on a clock a test moves, and `queue` on it; every line the upkeep says is kept. */
+function boardOver(source: TicketSource, queue: Queue = emptyQueue(3)) {
+  const dir = tmpDir("tracker-upkeep-");
+  const clock = { ms: NOW };
+  const said: string[] = [];
+  const ctx = { source, settings: { stateDir: dir }, now: () => clock.ms, store: { get: () => queue, set: () => undefined } } as unknown as PoolContext;
+  return { dir, clock, said, sweep: () => syncTrackerUpkeep(ctx, (line) => { said.push(line); }) };
+}
+
+test("HEY-273: a count reaching 225 of 250 runs one archive pass then, with the short waits, and the counts after it run none", async () => {
+  const { tracker, board, reads, countReads } = markedTracker();
+  await board.sweep();
+  assert.deepEqual([reads.closed, tracker.isArchived("A11-1")], [1, false], "at 210 closed tickets wait 7 days");
+  await countReads(225);
+  assert.deepEqual([reads.closed, tracker.isArchived("A11-1")], [2, true]);
+  for (const active of [226, 224, 225]) await countReads(active);
+  assert.equal(reads.closed, 2);
+});
+
+test("HEY-273: the mark is armed again once a count falls to 212, 85% of 250 or below", async () => {
+  const { board, reads, countReads } = markedTracker();
+  await board.sweep();
+  await countReads(225);
+  await countReads(213);
+  await countReads(225);
+  assert.equal(reads.closed, 2, "213 is above 85%, so nothing is armed");
+  await countReads(212);
+  await countReads(225);
+  assert.equal(reads.closed, 3);
+});
+
+test("HEY-273: a mark pass whose read of the closed tickets fails is tried again at the next refresh", async () => {
+  const { tracker, board, reads, countReads } = markedTracker();
+  await board.sweep();
+  reads.failing = true;
+  await countReads(225);
+  assert.equal(loadUpkeep(board.dir).markPass, "due");
+  reads.failing = false;
+  await board.sweep();
+  assert.deepEqual([reads.closed, tracker.isArchived("A11-1"), loadUpkeep(board.dir).markPass], [3, true, "done"]);
 });
