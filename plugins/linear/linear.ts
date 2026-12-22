@@ -12,14 +12,16 @@
 // own GitHub integration links each pull request, because the worker's branch is the ticket's `branchName`.
 //
 // THE KEY NEVER LEAVES THIS MODULE. It is read once, from the macOS Keychain or a file the host file names, and sent only to api.linear.app and uploads.linear.app.
+import { randomUUID } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import { upkeepOf } from "./archive.ts";
+import { logged } from "./call-line.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
 import { linearSetup, OPEN } from "./setup.ts";
-import { type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
+import { type Create, type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
 import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
 
 export const LINEAR_API = "https://api.linear.app/graphql";
@@ -140,34 +142,46 @@ function reportAnswered<T>(value: T, onAttempt: NonNullable<Parameters<ServiceCa
   return value;
 }
 
-/** The reason an attempt that did not answer failed, such as `ECONNRESET`: the code `fetch failed` carries in its cause, the status Linear answered with, or the error's own message. */
+/** The code `freshFetch` gives a call that ran past its time, whose message says which phase it waited in (HEY-272). */
+const TIMED_OUT = "UND_ERR_HEADERS_TIMEOUT";
+
+/** The reason an attempt that did not answer failed, of its error `err`: the sentence of a timeout, else the code `fetch failed` carries in its cause, such as `ECONNRESET`, the status Linear answered with, or the error's own message. */
 const reasonOf = (err: unknown): string => {
-  const code = ((err as { cause?: { code?: unknown } } | null)?.cause)?.code;
-  return typeof code === "string" ? code : String((err as Error)?.message ?? err);
+  const cause = (err as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
+  if (cause?.code === TIMED_OUT && typeof cause.message === "string") return cause.message;
+  return typeof cause?.code === "string" ? cause.code : String((err as Error)?.message ?? err);
 };
+
+/** A call's address and request, and who is told when an attempt of it may have reached Linear and got no answer. */
+type Sent = Readonly<{ url: string; init: RequestInit; unanswered?: () => void }>;
 
 /**
  * Send one call to Linear through the board's outside client (A11-436), which owns when it is tried again: a call that fails to reach Linear, runs past its time, or is answered with a 429 or a 5xx is tried again
- * on a new connection, and a refusal (a 4xx, an error in a 200) is not. A mutation is tried again too: the board's mutations are each made safe to repeat by the caller that makes them (a state set twice is the
- * same state; a comment that was applied before its answer was lost may be posted twice, which is the lesser harm against a result or an After-merge comment that is never posted). Every attempt is counted
- * in the call log doctor reads (but an error thrown before Linear was asked), and a failed one that is tried again is logged with the rate (A11-359); the board's own figure counts the call once, in the client (A11-345).
+ * on a new connection, and a refusal (a 4xx, an error in a 200) is not. A mutation is tried again too: the board's mutations are each safe to repeat, because a state set twice is the same state and a comment or a
+ * ticket is created with an id of its own, which Linear holds once ({@link createOnce}, HEY-272). Every attempt is counted in the call log doctor reads (but an error thrown before Linear was asked), and a failed
+ * one that is tried again is logged with the rate (A11-359); the board's own figure counts the call once, in the client (A11-345). `client` sends the call to `url` with `init`, and `unanswered` is told of an
+ * attempt that got no answer.
  */
-const send = (client: Client, url: string, init: RequestInit): Promise<Response> => client.outside((signal) => client.request(url, { ...init, signal }), {
+const send = (client: Client, { url, init, unanswered }: Sent): Promise<Response> => client.outside((signal) => logged({ url, init: { ...init, signal }, request: client.request, log: client.log, reason: reasonOf }), {
   statusOf: (response) => response.status,
   release: (response) => response.arrayBuffer(),
   onAttempt: ({ failed, failure, kind, threw, retryInMs }) => {
     // An error of this process's own (a bad body, a programming error) is not a call that Linear failed: it is thrown on, and doctor's rate does not count it (A11-359).
     if (threw && kind === "refused") return;
+    if (threw || kind === "server") unanswered?.();
     const counts = client.calls.record(failed);
     if (retryInMs !== null) client.log(`Linear: a call failed (${reasonOf(failure)}), trying again on a new connection in ${retryInMs} ms; ${describeCounts(counts)}`);
   },
 });
 
-/** A GraphQL call: `text` and its `variables` posted to Linear with the key. */
-const post = (client: Client, text: string, variables: Record<string, unknown>): Promise<Response> => send(client, LINEAR_API, {
-  method: "POST",
-  headers: { "Content-Type": "application/json", Authorization: client.key },
-  body: JSON.stringify({ query: text, variables }),
+/** A GraphQL operation: its text and its variables, and who is told of an attempt that got no answer. */
+type Operation = Readonly<{ text: string; variables: Record<string, unknown>; unanswered?: () => void }>;
+
+/** A GraphQL call: the operation, its `text` and `variables`, posted to Linear with the key of `client`, telling `unanswered` as {@link send} does. */
+const post = (client: Client, { text, variables, unanswered }: Operation): Promise<Response> => send(client, {
+  url: LINEAR_API,
+  init: { method: "POST", headers: { "Content-Type": "application/json", Authorization: client.key }, body: JSON.stringify({ query: text, variables }) },
+  unanswered,
 });
 
 /** A move Linear's history records: when, the states it left and entered, and who made it. A person is its `actor`; an integration is its `botActor`, with no person. */
@@ -232,17 +246,38 @@ const NOT_OPEN = ["completed", "canceled", "duplicate"];
 const callsOf = (client: Client): LinearCalls => ({
   query: (text, variables) => query(client, text, variables),
   issue: (identifier, fields) => issue(client, identifier, fields),
+  create: (creation) => createOnce(client, creation),
   setState: (identifier, id, stateId, state) => setState(client, identifier, id, stateId, state),
   noMatchFor,
 });
 
-async function query<T>(client: Client, text: string, variables: Record<string, unknown>): Promise<T> {
-  const response = await post(client, text, variables);
+const query = <T>(client: Client, text: string, variables: Record<string, unknown>): Promise<T> => operate<T>(client, { text, variables });
+
+/** The data of the `operation`'s answer from Linear, asked through `client`. THROWS what Linear answered when it is not data. */
+async function operate<T>(client: Client, operation: Operation): Promise<T> {
+  const response = await post(client, operation);
   const body = await response.json().catch(() => null) as { data?: T; errors?: { message: string }[] } | null;
   if (!response.ok || body === null || body.errors?.length) {
     throw answered(`Linear answered ${response.status}: ${body?.errors?.map((e) => e.message).join("; ") ?? "no JSON"}`, response.status);
   }
   return body.data as T;
+}
+
+/**
+ * Run through `client` a create whose input names its own id (HEY-272) -- the mutation `text` with its `variables`, what its answer `made`, and how to `find` the thing by that id -- and answer what it made, or null when Linear did not make it. An attempt that got no answer may have been applied, so a create that then ends in any way but
+ * success, the same id refused as taken included, asks for the thing by that id: found, the create succeeded. A lookup that fails leaves the create's own end.
+ */
+async function createOnce<T>(client: Client, { text, variables, made, find }: Create<T>): Promise<T | null> {
+  let lost = false;
+  const found = async (): Promise<T | null> => (lost ? find().catch(() => null) : null);
+  const run = async (): Promise<T | null> => made(await operate(client, { text, variables, unanswered: () => { lost = true; } }));
+  return run().then(async (answer) => answer ?? found(), async (err: unknown) => orThrow(await found(), err));
+}
+
+/** `found`, or a throw of `err` when nothing was. */
+function orThrow<T>(found: T | null, err: unknown): T {
+  if (found === null) throw err;
+  return found;
 }
 
 /**
@@ -553,7 +588,7 @@ async function downloadTicket(client: Client, ticket: Ticket, dir: string): Prom
 
 /** Saves the `upload`, fetched by `client`, in `dir` under its download name, and answers the path, or null when Linear's storage refuses it. */
 async function downloadUpload(client: Client, upload: Readonly<{ url: string; title: string | null; position: number }>, dir: string): Promise<string | null> {
-  const response = await send(client, upload.url, { headers: { Authorization: client.key } });
+  const response = await send(client, { url: upload.url, init: { headers: { Authorization: client.key } } });
   if (!response.ok) return null;
   const path = join(dir, downloadName(upload.position, upload.url, upload.title, response.headers.get("content-type") ?? ""));
   writeFileSync(path, Buffer.from(await response.arrayBuffer()));
@@ -644,21 +679,26 @@ async function claimTicket(client: Client, identifier: string, claimant: string)
   const found = await issue<{ id: string } & Claims>(client, identifier, `id ${CLAIMS}`);
   if (found === null) throw new Error(noMatchFor(identifier));
   if (latestClaimant(found) === claimant) return;
-  await postComment(client, identifier, found.id, `${CLAIM_PREFIX}${claimant}`);
+  await postComment(client, { identifier, id: found.id }, `${CLAIM_PREFIX}${claimant}`);
 }
 
-/** Post `body` as a comment on the ticket `id`, which is named `identifier` for the error that says so. */
-async function postComment(client: Client, identifier: string, id: string, body: string): Promise<void> {
-  const { commentCreate }: { commentCreate: { success: boolean } } = await query(client,
-    "mutation($issueId: String!, $body: String!) { commentCreate(input: { issueId: $issueId, body: $body }) { success } }", { issueId: id, body });
-  if (!commentCreate.success) throw new Error(`Linear did not post a comment on ${identifier}`);
+/** Post, through `client`, `body` as a comment on the ticket `id`, which is named `identifier` for the error that says so. The comment has an id of its own, so it is posted once however often the call is tried (HEY-272). */
+async function postComment(client: Client, { identifier, id }: Readonly<{ identifier: string; id: string }>, body: string): Promise<void> {
+  const comment = randomUUID();
+  const posted = await createOnce(client, {
+    text: "mutation($id: String!, $issueId: String!, $body: String!) { commentCreate(input: { id: $id, issueId: $issueId, body: $body }) { success } }",
+    variables: { id: comment, issueId: id, body },
+    made: (data) => ((data as { commentCreate: { success: boolean } }).commentCreate.success ? true : null),
+    find: async () => ((await query<{ comment: { id: string } | null }>(client, "query($id: String!) { comment(id: $id) { id } }", { id: comment })).comment === null ? null : true),
+  });
+  if (posted === null) throw new Error(`Linear did not post a comment on ${identifier}`);
 }
 
 /** Post `body` on the ticket `identifier`, in whatever state it is in (A11-173). */
 async function commentOn(client: Client, identifier: string, body: string): Promise<void> {
   const found = await issue<{ id: string }>(client, identifier, "id");
   if (found === null) throw new Error(noMatchFor(identifier));
-  await postComment(client, identifier, found.id, body);
+  await postComment(client, { identifier, id: found.id }, body);
 }
 
 async function completeTicket(client: Client, identifier: string, comment: string): Promise<string | null> {
@@ -671,7 +711,7 @@ async function completeTicket(client: Client, identifier: string, comment: strin
   if (target === undefined) return `${identifier}'s team has no completed state, so it stays in ${found.state.name}`;
   // The move comes first: if the comment then fails, the next refresh finds the ticket completed and does nothing, rather than posting the comment twice.
   await setState(client, identifier, found.id, target.id, target.name);
-  await postComment(client, identifier, found.id, comment);
+  await postComment(client, { identifier, id: found.id }, comment);
   return null;
 }
 
@@ -695,7 +735,7 @@ async function undoAutomaticCompletionOf(client: Client, identifier: string, com
   if (target === undefined) return { reopened: null, by, note: `${identifier}'s team has no state ${from.name} any more, so it stays in ${found.state.name}` };
   // The move comes first, as `completeTicket`'s does: a comment that then fails leaves the ticket put back, and the next refresh finds nothing completed to undo.
   await setState(client, identifier, found.id, target.id, target.name);
-  await postComment(client, identifier, found.id, comment);
+  await postComment(client, { identifier, id: found.id }, comment);
   return { reopened: { from: target.name, to: found.state.name }, by, note: null };
 }
 
@@ -787,8 +827,8 @@ async function attachFile(client: Client, issueId: string, path: string, title: 
   if (!fileUpload.success || fileUpload.uploadFile === null) throw new Error(`Linear would not take the upload of ${title}`);
   const { uploadUrl, assetUrl, headers } = fileUpload.uploadFile;
   // The file goes to the storage address Linear signed, without the key: the signature is the permission.
-  const put = await send(client, uploadUrl, { method: "PUT", body, headers: { "Content-Type": "text/markdown", "Cache-Control": "public, max-age=31536000",
-    ...Object.fromEntries(headers.map(({ key: name, value }) => [name, value])) } });
+  const put = await send(client, { url: uploadUrl, init: { method: "PUT", body, headers: { "Content-Type": "text/markdown", "Cache-Control": "public, max-age=31536000",
+    ...Object.fromEntries(headers.map(({ key: name, value }) => [name, value])) } } });
   if (!put.ok) throw answered(`the upload of ${title} was refused (${put.status})`, put.status);
   const { attachmentCreate }: { attachmentCreate: { success: boolean } } = await query(client,
     "mutation($issueId: String!, $url: String!, $title: String!) { attachmentCreate(input: { issueId: $issueId, url: $url, title: $title }) { success } }",

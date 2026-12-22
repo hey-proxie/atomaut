@@ -3,6 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { freshFetchWith } from "../../src/fresh-fetch.ts";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import type { Ticket } from "../../src/plugins/contracts/tracker.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
@@ -10,6 +13,7 @@ import { depsFor } from "../../src/plugins/loader.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { createCallLedger, type CallLedger } from "../../src/ticket-mode/call-outcomes.ts";
 import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../src/ticket-mode/outside-client.ts";
+import { operationOf } from "./call-line.ts";
 import { LINEAR_API, completionOf, downloadName, labelledQuery, linearSource, pickQuery, scopedQuery, pullState, uploadLinks } from "./linear.ts";
 
 const node = (identifier: string, extra: Record<string, unknown> = {}) => ({
@@ -555,13 +559,17 @@ const finishable = (type: string, name: string, completed: { id: string; name: s
   ] } } }] } } });
 const moved = { data: { issueUpdate: { success: true } } };
 const commented = { data: { commentCreate: { success: true } } };
+/** What a call's line says of the event loop. */
+const HELD = "loop held \\d+ ms at longest, \\d+ ms in all";
+/** A create's variables, the `rest` of them, but for the `id` it names itself by, which is new on every run (HEY-272). */
+const withoutId = ({ id, ...rest }: Record<string, unknown>): Record<string, unknown> => (assert.equal(typeof id, "string"), rest);
 
 test("A11-92: complete() moves a started ticket to its team's completed state, and posts the comment on it", async () => {
   const { fetch, requests } = linear([finishable("started", "In Progress"), moved, commented]);
   assert.equal(await linearSource({ key: "k", fetch }).complete!("NBF-1", "PR merged without closing NBF-1"), null);
   const bodies = requests.map((r) => JSON.parse(String(r.init.body)));
   assert.deepEqual(bodies[1].variables, { id: "uuid-1", stateId: "s-done" }, "moved to the completed state");
-  assert.deepEqual(bodies[2].variables, { issueId: "uuid-1", body: "PR merged without closing NBF-1" }, "the comment is on the ticket");
+  assert.deepEqual(withoutId(bodies[2].variables), { issueId: "uuid-1", body: "PR merged without closing NBF-1" }, "the comment is on the ticket");
   assert.match(bodies[2].query, /commentCreate/);
 });
 
@@ -600,7 +608,7 @@ test("A11-173: comment() posts the body through commentCreate on the ticket's id
   await linearSource({ key: "k", fetch }).comment!("NBF-1", "After-merge checks for NBF-1");
   const bodies = requests.map((r) => JSON.parse(String(r.init.body)));
   assert.equal(requests.length, 2, "one read of the ticket, one comment");
-  assert.deepEqual(bodies[1].variables, { issueId: "uuid-1", body: "After-merge checks for NBF-1" });
+  assert.deepEqual(withoutId(bodies[1].variables), { issueId: "uuid-1", body: "After-merge checks for NBF-1" });
   assert.match(bodies[1].query, /commentCreate/);
 });
 
@@ -672,7 +680,7 @@ test("A11-178: undoAutomaticCompletion() moves a ticket the integration complete
   assert.deepEqual(await linearSource({ key: "k", fetch }).undoAutomaticCompletion!("NBF-1", "put back"), { reopened: { from: "In Progress", to: "Done" }, by: "integration", note: null });
   const sent = requests.map((r) => JSON.parse(String(r.init.body)));
   assert.deepEqual(sent[1].variables, { id: "uuid-1", stateId: "s-progress" }, "the move back is to the state the history says it left, by id");
-  assert.deepEqual(sent[2].variables, { issueId: "uuid-1", body: "put back" }, "and the comment follows the move");
+  assert.deepEqual(withoutId(sent[2].variables), { issueId: "uuid-1", body: "put back" }, "and the comment follows the move");
   assert.match(sent[0].query, /history\(first: 100\)/, "the history is read with the ticket, in the one request");
 });
 
@@ -816,7 +824,7 @@ test("A11-168: claim() posts `atomaut: claimed by <claimant>` on the ticket when
   await linearSource({ key: "k", fetch }).claim!("NBF-1", "laptop.ab12cd34");
   const bodies = requests.map((r) => JSON.parse(String(r.init.body)));
   assert.match(bodies[0].query, /comments\(first: 50, filter: \{ body: \{ startsWith: "atomaut: claimed by " \} \}\)/);
-  assert.deepEqual(bodies[1].variables, { issueId: "uuid-1", body: "atomaut: claimed by laptop.ab12cd34" });
+  assert.deepEqual(withoutId(bodies[1].variables), { issueId: "uuid-1", body: "atomaut: claimed by laptop.ab12cd34" });
   assert.match(bodies[1].query, /commentCreate/);
 });
 
@@ -951,9 +959,10 @@ test("A11-359: every attempt is counted, a failed one is logged with the rate, a
   const { fetch } = dropping(2, staleSocket(), FOUND);
   let clock = 0;
   await boardSource(fetch, { stateDir: dir, log: (line) => lines.push(line), now: () => (clock += 2_000) }).read("NBF-1");
-  assert.equal(lines.length, 2, "one line for each failed attempt");
-  assert.match(lines[0], /^Linear: a call failed \(UND_ERR_SOCKET\), trying again on a new connection in 200 ms; 1 of 1 calls failed in the last hour \(100\.0%\)$/);
-  assert.match(lines[1], /in 800 ms; 2 of 2 calls failed/);
+  const retries = lines.filter((line) => line.includes("a call failed"));
+  assert.equal(retries.length, 2, "one retry line for each failed attempt");
+  assert.match(retries[0], /^Linear: a call failed \(UND_ERR_SOCKET\), trying again on a new connection in 200 ms; 1 of 1 calls failed in the last hour \(100\.0%\)$/);
+  assert.match(retries[1], /in 800 ms; 2 of 2 calls failed/);
   const written = JSON.parse(readFileSync(join(dir, "linear-calls.json"), "utf8")) as { calls: number; failures: number };
   assert.deepEqual([written.calls, written.failures], [2, 2], "a failure is written at once, so the file holds the two that failed and not the call that then succeeded");
 });
@@ -1077,6 +1086,49 @@ test("readComments() names an integration with no name as such, and says so when
   assert.equal((await linearSource({ key: "k", fetch }).readComments!("ABC-7")).comments[0].author, "an unnamed integration");
   const gone = linear([{ data: { issues: { nodes: [{ id: "uuid-7", comments: commentPage([], "c1") }] } } }, { data: { issue: null } }]);
   await assert.rejects(linearSource({ key: "k", fetch: gone.fetch }).readComments!("ABC-7"), /ABC-7 was gone from Linear while its comments were read/);
+});
+
+test("HEY-272: a call that ran out of time says which phase it waited in, in its own line and in the retry's", async () => {
+  const silent = createServer(() => undefined);
+  await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+  const request = freshFetchWith(50);
+  const lines: string[] = [];
+  const fetch = ((_url: string, init: RequestInit) => request(`http://127.0.0.1:${(silent.address() as AddressInfo).port}`, init)) as typeof globalThis.fetch;
+  await assert.rejects(boardSource(fetch, { log: (line) => lines.push(line), sleep: async () => {} }).viewer!(), /fetch failed/).finally(() => { silent.closeAllConnections(); silent.close(); });
+  const phases = "no answer within 0\\.05 s \\(connected \\d+ ms, sent \\d+ ms, no first byte; timer \\d+ ms late\\)";
+  assert.match(lines[0], new RegExp(`^Linear: query viewer: \\d+ ms \\(${HELD}\\), sent \\d+ B, no answer \\(${phases}\\)$`));
+  assert.match(lines[1], new RegExp(`^Linear: a call failed \\(${phases}\\), trying again`));
+});
+
+test("HEY-272: a call's line says how long the event loop was held while it was out", async () => {
+  const lines: string[] = [];
+  const fetch = (async () => {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    for (const until = performance.now() + 200; performance.now() < until;);
+    return new Response(JSON.stringify({ data: { issues: { nodes: [] } } }), { status: 200 });
+  }) as typeof globalThis.fetch;
+  await linearSource({ key: "k", fetch, log: (line) => lines.push(line) }).read("NBF-1");
+  const [, longest, total] = /\(loop held (\d+) ms at longest, (\d+) ms in all\)/.exec(lines[0])!;
+  assert.ok(Number(longest) >= 150 && Number(total) >= Number(longest), lines[0]);
+});
+
+test("HEY-272: each call says its operation, time, sizes and Linear's limit headers, and never the key or a variable", async () => {
+  const lines: string[] = [];
+  const answer = JSON.stringify({ data: { issues: { nodes: [] } } });
+  const headers = { "X-Complexity": "12", "X-RateLimit-Requests-Remaining": "2400", "X-RateLimit-Complexity-Remaining": "2900000", "Set-Cookie": "session=1" };
+  const fetch = (async () => new Response(answer, { status: 200, headers })) as typeof globalThis.fetch;
+  await linearSource({ key: "lin_api_secret", fetch, log: (line) => lines.push(line) }).read("NBF-1");
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], new RegExp(`^Linear: query issues: \\d+ ms \\(${HELD}\\), sent \\d+ B, status 200, received ${answer.length} B, complexity 12, ratelimit-complexity-remaining 2900000, ratelimit-requests-remaining 2400$`));
+  assert.doesNotMatch(lines[0], /secret|NBF|session/);
+});
+
+test("HEY-272: a call's operation is its kind and first field, a batch's count, or the method and host alone", () => {
+  const graphql = (query: string): RequestInit => ({ method: "POST", body: JSON.stringify({ query }) });
+  assert.equal(operationOf(LINEAR_API, graphql("query($t0: String!) { k0: issues(first: 1) { nodes { id } } k1: issues(first: 1) { nodes { id } } }")), "query issues x2");
+  assert.equal(operationOf(LINEAR_API, graphql("query($after: String) { viewer { assignedIssues(first: 100) { nodes { id } } } }")), "query viewer.assignedIssues");
+  assert.equal(operationOf(LINEAR_API, graphql("mutation($id: String!) { commentCreate(input: { id: $id }) { success } }")), "mutation commentCreate");
+  assert.equal(operationOf("https://uploads.linear.app/a/b?signature=x", { method: "PUT", body: "# plan" }), "PUT uploads.linear.app");
 });
 
 /** A Linear that answers GraphQL from `pages` in order, and recording every request. */

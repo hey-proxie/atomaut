@@ -2176,7 +2176,7 @@
       "count": 26
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 61
+      "count": 55
     },
     "max-lines": {
       "count": 1
@@ -2185,7 +2185,7 @@
       "count": 4
     },
     "max-params": {
-      "count": 7
+      "count": 6
     }
   },
   "plugins/linear/onboard.test.ts": {
@@ -5000,7 +5000,7 @@
       "count": 10
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 7
+      "count": 4
     },
     "clean-code-book/max-block-statements": {
       "count": 1

@@ -9,6 +9,7 @@
 // through make each `gh` through it: step 2), then herdr (the pool's herdr seams make each `herdr` through it, `pool-herdr.ts`: step 3). `/api/health` serves the calls of every service as one failure figure
 // beside each service's own (`health-figures.ts`).
 import { basename } from "node:path";
+import { boardWrites, type PersonWrites } from "./person-writes.ts";
 import { callOutcomes, type CallLedger, type CallService } from "./call-outcomes.ts";
 
 /**
@@ -186,6 +187,7 @@ export type OutsideClientDeps = Readonly<{
   breakerFailures?: number;
   breakerOpenMs?: number;
   outageCountedOnceMs?: number;
+  writes?: PersonWrites;
 }>;
 
 /** A service's circuit breaker: whether it refuses a call now, and what an attempt came to. */
@@ -215,7 +217,8 @@ type Tried<T> = Readonly<{ value?: T; failure: unknown; kind: FailureKind | null
 const isServiceFailing = (kind: FailureKind | null): boolean => kind !== null && kind !== "refused";
 
 /**
- * The client. A call whose breaker is open fails at once with {@link ServiceUnavailable}, and is neither made nor counted. Otherwise each attempt is cut at the service's {@link ATTEMPT_MS}; a failure of a kind
+ * The client. A call whose breaker is open fails at once with {@link ServiceUnavailable}, and is neither made nor counted, unless it is part of a person's write, which is always tried: background reads that failed
+ * must not refuse it. A call to Linear outside a person's write waits while one is under way (HEY-272, `person-writes.ts`). Otherwise each attempt is cut at the service's {@link ATTEMPT_MS}; a failure of a kind
  * in {@link RETRIED} is tried again after a wait that grows ({@link RETRY_WAITS_MS}), up to three times, and any other failure is the caller's at once. The last answer, or the last throw, is the caller's: an
  * answer whose status failed it after the last try is returned, for the caller to read as it reads any answer. The call is counted once in the ledger when it ends, as failed only when it failed for good
  * (A11-345: a host that loses its network for half a minute fails one call four times, and that is one failed call; a stale connection that times out once and is answered on a new one is no failed call at all);
@@ -224,7 +227,7 @@ const isServiceFailing = (kind: FailureKind | null): boolean => kind !== null &&
  */
 export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient {
   const { ledger = callOutcomes, now = Date.now, sleep = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms); }), attemptMs = ATTEMPT_MS, retryWaitsMs = RETRY_WAITS_MS,
-    breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS } = deps;
+    breakerFailures = BREAKER_FAILURES, breakerOpenMs = BREAKER_OPEN_MS, outageCountedOnceMs = OUTAGE_COUNTED_ONCE_MS, writes = boardWrites } = deps;
   const breakers = new Map<OutsideService, Breaker>();
   const breakerOf = (service: OutsideService): Breaker => breakers.get(service) ?? breakers.set(service, breakerFor(service, breakerFailures, breakerOpenMs, now)).get(service) as Breaker;
   const outages = new Map<OutsideService, Outage>();
@@ -256,7 +259,7 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
       outage.begin(firstFailedAt ?? now());
     };
     for (let tries = 0; ; tries += 1) {
-      const refusal = breaker.refusal();
+      const refusal = await refusalFor({ writes, service, breaker });
       if (refusal !== null) {
         refusedPartWay(tries);
         throw refusal;
@@ -279,6 +282,18 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
     }
   }
   return { call };
+}
+
+/**
+ * The breaker's refusal of an attempt about to be made, once it may start: a call to Linear waits its turn behind a person's writes, and a person's write is never refused (HEY-272).
+ * @param attempt what is about to be made
+ * @param attempt.writes the person's writes under way
+ * @param attempt.service the service it calls
+ * @param attempt.breaker that service's breaker
+ */
+async function refusalFor({ writes, service, breaker }: { writes: PersonWrites; service: OutsideService; breaker: Breaker }): Promise<ServiceUnavailable | null> {
+  if (service === "linear") await writes.turn();
+  return writes.ahead() ? null : breaker.refusal();
 }
 
 /**

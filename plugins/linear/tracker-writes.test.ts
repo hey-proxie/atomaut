@@ -1,7 +1,10 @@
 // no-token: none -- Linear is a recorded `fetch` that answers GraphQL from pages in order; nothing reaches Linear
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
+import { createCallLedger } from "../../src/ticket-mode/call-outcomes.ts";
+import { createOutsideClient } from "../../src/ticket-mode/outside-client.ts";
 import { ticketLabelOf } from "./index.ts";
 import { LINEAR_API, linearSource, searchQuery } from "./linear.ts";
 import { alreadyLinked, LINEAR_PRIORITIES, unlinkIssues } from "./tracker-writes.ts";
@@ -33,7 +36,9 @@ test("createTicket files under the parent's team, with the ticket label as the t
   assert.deepEqual(sent[0].variables, { team: "A11", number: 475 }, "the parent is read by team and number");
   assert.deepEqual(sent[1].variables, { name: "Ticket mode" });
   assert.equal(sent[2].query, "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier url } } }");
-  assert.deepEqual(sent[2].variables, { input: { teamId: "team-a11", title: NEW.title, description: "Cancel me.", priority: 4, labelIds: ["label-team"], parentId: "uuid-475" } });
+  const { id, ...input } = sent[2].variables.input as { id: string };
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/, "the create names its own id");
+  assert.deepEqual({ input }, { input: { teamId: "team-a11", title: NEW.title, description: "Cancel me.", priority: 4, labelIds: ["label-team"], parentId: "uuid-475" } });
   assert.ok(!sent.some(({ query }) => query.includes("file_ticket check")), "the title is never written into a query's text");
 });
 
@@ -132,7 +137,7 @@ test("A11-507: unlink of a relation Linear does not have answers removed: false 
 });
 
 test("A11-507: unlink throws when Linear does not delete the relation", async () => {
-  const calls = { query: async () => ({ issueRelationDelete: { success: false } }) as never, issue: async (identifier: string) => (identifier === "A11-1" ? RELATED([{ id: "rel-1", type: "blocks", relatedIssue: { identifier: "A11-2" } }]).data.issues.nodes[0] : { id: "uuid-2" }) as never,
+  const calls = { create: async () => null, query: async () => ({ issueRelationDelete: { success: false } }) as never, issue: async (identifier: string) => (identifier === "A11-1" ? RELATED([{ id: "rel-1", type: "blocks", relatedIssue: { identifier: "A11-2" } }]).data.issues.nodes[0] : { id: "uuid-2" }) as never,
     setState: async () => {}, noMatchFor: (identifier: string) => `no ${identifier}` };
   await assert.rejects(unlinkIssues(calls, "A11-1", { other: "A11-2", kind: "blocks" }), /^Error: Linear did not remove the relation: A11-1 blocks A11-2$/);
 });
@@ -153,4 +158,62 @@ test("A11-535: a create Linear refuses for the plan's limit throws with Linear's
   const thrown = await linearSource({ key: "k", fetch, ticketLabel: "Ticket mode" }).createTicket!(NEW).then(() => null, (err: unknown) => err as Error);
   assert.ok(thrown !== null, "the create throws");
   assert.match(thrown.message.split("\n")[0], /usage limit exceeded/);
+});
+
+/** A Linear that applies each create and loses its answer, then refuses the same id as taken: what the plugin then asks by id, it holds. */
+function losingLinear() {
+  const made = new Map<string, unknown>();
+  const sent: string[] = [];
+  const json = (data: unknown): Response => new Response(JSON.stringify(data), { status: 200 });
+  const apply = (id: string): Response => {
+    if (made.has(id)) return json({ errors: [{ message: "Entity already exists" }] });
+    made.set(id, { id, identifier: "A11-482", url: "https://linear.app/a11ign/issue/A11-482" });
+    throw new TypeError("fetch failed", { cause: Object.assign(new Error("reset"), { code: "ECONNRESET" }) });
+  };
+  const fetch = (async (_url: string, init: RequestInit = {}) => {
+    const { query, variables } = JSON.parse(String(init.body)) as { query: string; variables: { id?: string; input?: { id: string } } };
+    sent.push(query);
+    if (query.startsWith("mutation")) return apply(variables.input?.id ?? variables.id!);
+    if (query.includes("issue(id: $id)")) return json({ data: { issue: made.get(variables.id!) ?? null } });
+    if (query.includes("comment(id: $id)")) return json({ data: { comment: made.get(variables.id!) ?? null } });
+    if (query.includes("issueLabels")) return json(LABELS([{ id: "label", team: null }]));
+    return json({ data: { issues: { nodes: [{ id: "uuid-475", team: TEAM }] } } });
+  }) as typeof globalThis.fetch;
+  return { fetch, made, sent };
+}
+
+/** The board's client with no real waits, so a lost create is tried again at once. */
+const retrying = (): ServiceCall => {
+  const client = createOutsideClient({ sleep: async () => {}, ledger: createCallLedger() });
+  return (attempt, options) => client.call("linear", attempt, options);
+};
+
+test("HEY-272: a ticket whose create was applied and its answer lost is filed once, and the call succeeds", async () => {
+  const world = losingLinear();
+  const filed = await linearSource({ key: "k", fetch: world.fetch, outside: retrying(), ticketLabel: "Ticket mode" }).createTicket!(NEW);
+  assert.equal(filed.key, "A11-482");
+  assert.equal(world.made.size, 1, "one ticket");
+  assert.equal(world.sent.filter((query) => query.startsWith("mutation")).length, 2, "the create was tried again");
+});
+
+test("HEY-272: a comment that was applied and its answer lost is posted once, and the call succeeds", async () => {
+  const world = losingLinear();
+  await linearSource({ key: "k", fetch: world.fetch, outside: retrying() }).comment!("A11-475", "body");
+  assert.equal(world.made.size, 1, "one comment");
+});
+
+test("HEY-272: a create whose every answer is lost and whose thing Linear does not hold fails with the create's own error", async () => {
+  const fetch = (async (_url: string, init: RequestInit = {}) => {
+    const { query } = JSON.parse(String(init.body)) as { query: string };
+    if (query.startsWith("mutation")) throw new TypeError("fetch failed", { cause: Object.assign(new Error("reset"), { code: "ECONNRESET" }) });
+    if (query.includes("comment(id: $id)")) return new Response(JSON.stringify({ errors: [{ message: "Entity not found" }] }), { status: 200 });
+    return new Response(JSON.stringify({ data: { issues: { nodes: [{ id: "uuid-475" }] } } }), { status: 200 });
+  }) as typeof globalThis.fetch;
+  await assert.rejects(linearSource({ key: "k", fetch, outside: retrying() }).comment!("A11-475", "body"), /^TypeError: fetch failed$/);
+});
+
+test("HEY-272: a create Linear refuses at once is not looked up by id", async () => {
+  const { fetch, sent } = linear([{ data: { issues: { nodes: [{ id: "uuid-475" }] } } }, { errors: [{ message: "not allowed" }] }]);
+  await assert.rejects(linearSource({ key: "k", fetch }).comment!("A11-475", "body"), /not allowed/);
+  assert.equal(sent.length, 2);
 });

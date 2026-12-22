@@ -29,6 +29,7 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "./pool.ts";
 import { decisionRoute } from "./decision-route.ts";
+import { boardWrites } from "./person-writes.ts";
 import { decisionLanded } from "./pool-decisions-change.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import { releaseWait } from "./queue/queue-blocker-wait.ts";
@@ -533,7 +534,7 @@ export function createBoard(deps: BoardDeps) {
   }
 
   async function api(method: string, path: string, body: Json, query = new URLSearchParams()): Promise<[number, unknown]> {
-    return routeApi(board, method, path, body, query);
+    return boardWrites.during({ method, path }, () => routeApi(board, method, path, body, query));
   }
 
   // `known`, `terminalAddress` and `update` are what the board thread's snapshot reads, and where a forwarded write's copies of the page's tickets are kept (`board-thread.ts`).
