@@ -65,6 +65,8 @@ export const SERVICE_COMMANDS = Object.freeze({
 
 export const SERVICE_NAMES = Object.freeze(["herdr", "instance", "ui", "terminal", "auto-update", "watchdog", "listener"] as const);
 export type ServiceName = (typeof SERVICE_NAMES)[number];
+/** The service that runs `atomaut update`, and so the one whose own units an update may be running in. */
+export const UPDATER: ServiceName = "auto-update";
 /** The services that run the tool's code, which `update` restarts once `current` has moved. herdr is never restarted by an update; the terminal runs the plugin's, and the updater is the one moving it. */
 export const TOOL_SERVICES: readonly ServiceName[] = Object.freeze(["instance", "ui", "listener"]);
 export { UPDATE_INTERVAL_SECONDS };
@@ -581,28 +583,31 @@ export async function serviceStateAsync(name: ServiceName, deps: ServiceDeps, ru
  * {@link startService} does the same and is asynchronous only for the exposure.
  */
 export function registerService(name: Exclude<ServiceName, "ui" | "terminal">, deps: ServiceDeps): void {
-  installUnit(name, unitFor(name, deps), deps);
+  installUnit(name, { unit: unitFor(name, deps) }, deps);
 }
 
 /**
- * The one-time rename migration an update runs: each service whose OLD-named unit is on this machine has it torn down (stopped, disabled,
- * deleted) and its new-named unit written, enabled and started in its place, carrying the old unit's `PATH` and `GH_CONFIG_DIR` (HEY-179),
+ * The rename migration an update runs: each service whose OLD-named unit is on this machine has it stopped, its new-named unit written, enabled
+ * and started in its place, and only then the old one disabled and deleted, carrying the old unit's `PATH` and `GH_CONFIG_DIR` (HEY-179),
  * because the caller's environment — an updater's — may be a shell's.
  *
- * HERDR IS MOVED ONLY WHEN NO RUN IS LIVE: a new unit started beside a running old server ends every pane, and while runs are live the
- * migration waits for the next quiet update. A queue that cannot be read (null) is a machine with no org to hold, so herdr migrates. One
- * service's refusal is said on `warn` and the others go on.
+ * THE OLD FILE IS THE MARK OF AN UNFINISHED RENAME (HEY-280): it goes last, so a run that was killed anywhere before leaves it, and the next run
+ * does that service again from the start, whatever stands beside it.
+ *
+ * HERDR IS MOVED ONLY WHEN NO RUN IS LIVE IN IT: a new unit started beside a running old server ends every pane, and while runs are live the
+ * migration waits for the next quiet update. An old unit that is already stopped holds no pane, so its rename is finished. A queue that cannot
+ * be read (null) is a machine with no org to hold, so herdr migrates. One service's refusal is said on `warn` and the others go on.
  * @param deps the machine
- * @param opts the live-runs reader and where warnings go
+ * @param opts the services to rename, the live-runs reader and where warnings go
+ * @param opts.names the services to rename, or every one when none are given
  * @param opts.liveRuns the reader of the instance's live runs, or the queue's own when none is given
  * @param opts.warn where warnings go
  * @returns one line per migrated service; none when nothing carried an old name
  */
-export function migrateRenamedUnits(deps: ServiceDeps, opts: { liveRuns?: () => number | null; warn?: (line: string) => void } = {}): string[] {
-  const liveRuns = opts.liveRuns ?? (() => readLiveRuns(deps.env));
-  const warn = opts.warn ?? console.error;
+export function migrateRenamedUnits(deps: ServiceDeps, opts: { names?: readonly ServiceName[]; liveRuns?: () => number | null; warn?: (line: string) => void } = {}): string[] {
+  const { names = SERVICE_NAMES, liveRuns = () => readLiveRuns(deps.env), warn = console.error } = opts;
   const lines: string[] = [];
-  for (const name of SERVICE_NAMES) {
+  for (const name of names) {
     const moved = attempt(() => migrateOneRenamedUnit(name, deps, { liveRuns, warn }));
     if (!moved.ok) warn(`atomaut update: the unit rename for ${name} was not finished: ${(moved.error as Error).message}`);
     else lines.push(...moved.value);
@@ -611,8 +616,8 @@ export function migrateRenamedUnits(deps: ServiceDeps, opts: { liveRuns?: () => 
 }
 
 /**
- * One service's rename: the old-named units are torn down and the new-named unit takes their place. Returns the line to say, or none when
- * the service carries no old name here, or herdr's runs are live.
+ * One service's rename: the new-named unit takes the place of the old-named ones. Returns the line to say, or none when
+ * the service carries no old name here, or its old herdr server holds live runs.
  * @param name the service
  * @param deps the machine
  * @param seams the live-runs reader and where warnings go
@@ -622,10 +627,9 @@ export function migrateRenamedUnits(deps: ServiceDeps, opts: { liveRuns?: () => 
 function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { liveRuns: () => number | null; warn: (line: string) => void }): string[] {
   const old = oldUnitNames(name);
   if (oldUnitFiles(name, deps).length === 0) return [];
-  if (name === "herdr" && liveRunsHold(seams)) return [];
+  if (name === "herdr" && isOldHerdrUp(deps) && liveRunsHold(seams)) return [];
   const moved = unitFor(name, { ...deps, env: keepingOwnEnv(deps.env, oldUnitEnv(name, deps)) });
-  removeOldUnits(name, deps);
-  installUnit(name, moved, deps);
+  installUnit(name, { unit: moved, warn: seams.warn }, deps);
   return [`moved ${name} from its old unit (${old.systemd}, ${old.launchd}) to the new name, enabled and started`];
 }
 
@@ -636,6 +640,19 @@ function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { li
  */
 export function oldUnitNames(name: ServiceName): { systemd: string; timer: string; launchd: string } {
   return { systemd: `agent-org-${name}.service`, timer: `agent-org-${name}.timer`, launchd: `io.github.agent-org.${name}` };
+}
+
+/**
+ * Whether the old-named herdr unit may still hold panes: anything but an answer that says it is stopped.
+ * @param deps the machine
+ */
+function isOldHerdrUp(deps: ServiceDeps): boolean {
+  const old = oldUnitNames("herdr");
+  if (deps.platform === "darwin") {
+    const printed = deps.run("launchctl", ["print", `gui/${deps.uid}/${old.launchd}`]);
+    return !LABEL_NOT_LOADED.includes(printed.status) && !/^\s*state = not running\s*$/m.test(printed.stdout);
+  }
+  return !["inactive", "failed", "unknown"].includes(deps.run("systemctl", ["--user", "is-active", old.systemd]).stdout.trim());
 }
 
 /**
@@ -650,6 +667,13 @@ function liveRunsHold(seams: { liveRuns: () => number | null; warn: (line: strin
   seams.warn(`atomaut update: the herdr unit keeps its old name while ${live} ${live === 1 ? "run is" : "runs are"} live; it migrates on the next quiet update`);
   return true;
 }
+
+/**
+ * Whether `name` still has an old-named unit on this machine, so its rename is not finished.
+ * @param name the service
+ * @param deps the machine
+ */
+export const hasOldUnit = (name: ServiceName, deps: ServiceDeps): boolean => oldUnitFiles(name, deps).length > 0;
 
 /**
  * The old-named unit files `name` has on this machine: those the service manager's directory holds. None when the service never had an
@@ -690,75 +714,106 @@ function keepingOwnEnv(env: Env, own: UnitEnvironment | null): Env {
 }
 
 /**
- * Stops, disables and deletes the old-named units of `name`, so the new-named unit that follows is the only one the service manager knows.
- * A stop that fails is a refusal and nothing is deleted: the old unit keeps running, and a second copy beside it is worse than saying why.
+ * Write the unit (and the oneshot service a timer starts), register it to start at login, and start it. herdr is STARTED, never restarted: a start leaves a running server alone, and a restart ends every worker's
+ * pane and agent. An old-named unit of the same service is stopped first and deleted last, so a start on a machine that has not run the rename migration cannot leave the service registered twice.
+ * The auto-update's old timer is stopped only once the new one runs, so a run that is killed between the two leaves a timer that starts the next.
  * @param name the service
+ * @param install the unit to put in place, and where a warning goes
+ * @param install.unit the unit
+ * @param install.warn where a warning goes: stderr when it is not given
  * @param deps the machine
  */
-function removeOldUnits(name: ServiceName, deps: ServiceDeps): void {
-  if (deps.platform === "darwin") { removeLaunchdOldUnit(name, deps); return; }
-  removeSystemdOldUnits(name, deps);
+function installUnit(name: ServiceName, { unit, warn = console.error }: { unit: Unit; warn?: (line: string) => void }, deps: ServiceDeps): void {
+  prepareUnit(unit, deps);
+  if (name !== UPDATER) stopOldUnits(name, deps);
+  writeAndStart(name, unit, deps);
+  if (name === UPDATER) stopOldUnits(name, deps);
+  deleteOldUnits(name, deps, warn);
 }
 
 /**
- * The old-named timer before the old-named oneshot service it starts, so no tick runs from a unit about to be deleted.
+ * Stops the old-named units of `name` and leaves their files. A stop that fails is a refusal: the old unit keeps running, and a second copy
+ * beside it is worse than saying why.
+ *
+ * THE OLD AUTO-UPDATE SERVICE IS NEVER STOPPED (HEY-280): the update may be running in it, and on 2026-12-19 it killed itself that way. It is a
+ * oneshot that ends by itself, and the update lock keeps a second update out. Its timer is stopped, so nothing starts it again.
  * @param name the service
  * @param deps the machine
  */
-function removeSystemdOldUnits(name: ServiceName, deps: ServiceDeps): void {
+function stopOldUnits(name: ServiceName, deps: ServiceDeps): void {
+  if (oldUnitFiles(name, deps).length === 0) return;
   const old = oldUnitNames(name);
-  removeOneOldSystemdUnit(old.timer, deps);
-  removeOneOldSystemdUnit(old.systemd, deps);
+  if (deps.platform === "darwin") {
+    if (!isOwnJob(old.launchd, deps)) bootOutOldJob(old.launchd, deps);
+    return;
+  }
+  const stopped = name === UPDATER ? [old.timer] : [old.timer, old.systemd];
+  for (const unitName of stopped.filter((candidate) => deps.exists(join(systemdUserDir(deps), candidate)))) {
+    must(deps.run("systemctl", ["--user", "stop", unitName]), `systemctl --user stop ${unitName}`);
+  }
 }
 
 /**
- * One old unit file: stopped, disabled and deleted when the service manager's directory holds it. A failing disable is said and carried
- * past — a dangling enable symlink is cosmetic — but a failing stop leaves the old unit running, and deleting under it would put a second
- * copy beside it, so it is a refusal.
- * @param unitName the old unit's name, timer or service
+ * The old-named job is booted out. A bootout the manager answers with "not loaded" is the job that was never running, and goes on; any other
+ * refusal is said.
+ * @param label the old job's label
  * @param deps the machine
  */
-function removeOneOldSystemdUnit(unitName: string, deps: ServiceDeps): void {
-  const path = join(systemdUserDir(deps), unitName);
-  if (!deps.exists(path)) return;
-  must(deps.run("systemctl", ["--user", "stop", unitName]), `systemctl --user stop ${unitName}`);
-  deps.run("systemctl", ["--user", "disable", unitName]);
-  rmSync(path);
-}
-
-/**
- * The old-named plist is booted out and deleted. A bootout the manager answers with "not loaded" is the job that was never running, and
- * goes on; any other refusal is said and nothing is deleted.
- * @param name the service
- * @param deps the machine
- */
-function removeLaunchdOldUnit(name: ServiceName, deps: ServiceDeps): void {
-  const old = oldUnitNames(name);
-  const path = join(deps.home, "Library", "LaunchAgents", `${old.launchd}.plist`);
-  if (!deps.exists(path)) return;
-  const target = `gui/${deps.uid}/${old.launchd}`;
+function bootOutOldJob(label: string, deps: ServiceDeps): void {
+  const target = `gui/${deps.uid}/${label}`;
   const booted = deps.run("launchctl", ["bootout", target]);
   if (booted.status !== 0 && !LABEL_NOT_LOADED.includes(booted.status)) {
     throw new ServiceRefusal(`launchctl bootout ${target} failed: ${(booted.stderr || booted.stdout).trim() || `exit ${booted.status}`}`);
   }
-  rmSync(path);
 }
 
 /**
- * Write the unit (and the oneshot service a timer starts), register it to start at login, and start it. herdr is STARTED, never restarted: a start leaves a running server alone, and a restart ends every worker's
- * pane and agent. An old-named unit of the same service is torn down first, so a start on a machine that has not run the rename migration
- * cannot leave the service registered twice.
+ * Whether the launchd job `label` is the one this process runs in. Booting it out would kill this process.
+ * @param label the job's label
+ * @param deps the machine, whose `env` holds the name launchd gives a job
  */
-function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
-  prepareUnit(unit, deps);
-  removeOldUnits(name, deps);
+const isOwnJob = (label: string, deps: ServiceDeps): boolean => deps.env.XPC_SERVICE_NAME === label;
+
+/**
+ * Disables and deletes the old-named unit files of `name`, once the new-named unit runs. A failing disable is carried past: a dangling enable
+ * symlink is cosmetic. The timer goes before the service, whose file holds the environment a repeated rename reads. A launchd job this process runs in keeps its plist, which is said, and the next update, which the new job runs, deletes it.
+ * @param name the service
+ * @param deps the machine
+ * @param warn where a job that was kept is said
+ */
+function deleteOldUnits(name: ServiceName, deps: ServiceDeps, warn: (line: string) => void): void {
+  const files = oldUnitFiles(name, deps);
+  if (files.length === 0) return;
+  const { launchd } = oldUnitNames(name);
+  if (deps.platform === "linux") deleteSystemdUnits(files.toReversed(), deps);
+  else if (isOwnJob(launchd, deps)) warn(`atomaut update: ${launchd} is the job running this update, so it was not unloaded; the next update removes it`);
+  else files.forEach((path) => rmSync(path));
+}
+
+/**
+ * Disables and deletes the unit files at `paths`, in that order, and has systemd forget them.
+ * @param paths the unit files
+ * @param deps the machine
+ */
+function deleteSystemdUnits(paths: readonly string[], deps: ServiceDeps): void {
+  for (const path of paths) {
+    deps.run("systemctl", ["--user", "disable", basename(path)]);
+    rmSync(path);
+  }
+  deps.run("systemctl", ["--user", "daemon-reload"]);
+}
+
+/** Write the files of `unit`, which runs `name`, register it with the service manager of `deps` and start it. */
+function writeAndStart(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
   const previous = deps.read(unit.path);
   if (unit.companion !== null) deps.write(unit.companion.path, unit.companion.text);
   deps.write(unit.path, unit.text);
-  if (unit.manager === "launchd") {
-    installLaunchd({ name, unit, deps }, previous);
-    return;
-  }
+  if (unit.manager === "launchd") installLaunchd({ name, unit, deps }, previous);
+  else installSystemd(name, unit, deps);
+}
+
+/** Have systemd, through `deps`, read `unit`, which runs `name`, start it at login and start it now. */
+function installSystemd(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
   if (name === "herdr") { writeRunsSlice(deps); writeRunsWeights(deps); }
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
   if (name === "herdr") { liftRunsSliceCaps(deps); deps.run("systemctl", [...APPLY_WEIGHTS]); }
@@ -805,12 +860,12 @@ function writeRunsSlice(deps: ServiceDeps): readonly string[] {
   return [path];
 }
 
-/** Registers the `agent`'s plist, just written over the `previous` text, with launchd and loads it. */
+/** Registers the `agent`'s plist, just written over the `previous` text, with launchd and loads it. The job this process runs in is not loaded again, because that ends the process. */
 function installLaunchd(agent: LaunchdAgent, previous: string | null): void {
   const { unit, deps } = agent;
   mkdirSync(dirname(unit.log as string), { recursive: true, mode: 0o700 });
   launchctlMust(agent, "enable", ["enable", launchdTarget(unit, deps)]);
-  loadLaunchd(agent, previous);
+  if (!isOwnJob(unit.id, deps)) loadLaunchd(agent, previous);
 }
 
 /** What every writer of a unit does first: REFUSES `unit` when it has nothing to run, and copies the release it names into place with `deps`. */
@@ -1153,7 +1208,7 @@ export async function startService(name: ServiceName, deps: ServiceDeps): Promis
     const taken = served.exposure.claim(served.port, served.local, served.name);
     if (taken !== null) throw new ServiceRefusal(taken);
   }
-  installUnit(name, unit, deps);
+  installUnit(name, { unit }, deps);
   if (served === null || dns === null) return { ...unit, address: null };
   const result = served.exposure.serve(served.port, served.local);
   if (result.status !== 0) throw new TailnetRefusal(`the ${name} service started on 127.0.0.1, but the exposure does not reach it: ${result.refusal ?? result.stderr}`);

@@ -3,7 +3,7 @@
 /** HEY-258: a unit left naming the tool's old home is re-pointed at the new one, only for a path that is gone there and stands here. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { repointUnitHomes } from "./unit-home-references.ts";
@@ -158,4 +158,13 @@ test("an update tells systemd once when only a stale unit changed, and not at al
   assert.equal(update(rig).reloads, 0);
   rig.unit("a11ign-trace-weekly.service", STALE(rig.home));
   assert.equal(update(rig).reloads, 1);
+});
+
+test("HEY-280: once the old home is only the link a move leaves, a unit that names it is still re-pointed", () => {
+  const rig = movedHome();
+  update(rig);
+  assert.ok(lstatSync(join(rig.home, ".agent-org")).isSymbolicLink());
+  const file = rig.unit("a11ign-trace-weekly.service", `${STALE(rig.home)}WorkingDirectory=${rig.home}/.agent-org\n`);
+  update(rig);
+  assert.equal(readFileSync(file, "utf8"), `${STALE(rig.home)}WorkingDirectory=${rig.home}/.agent-org\n`.replaceAll(".agent-org", ".atomaut"));
 });
