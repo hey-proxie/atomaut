@@ -31,8 +31,8 @@ const USAGE = "usage: node src/monitoring/install.ts --role=store|shipper [--tun
 /** An ssh target as `ssh` takes one, with nothing that could be read as an option or split the unit's command line. */
 const SSH_TARGET = /^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/;
 
-type Unit = "monitoring-vector.service" | "monitoring-tunnel.service";
-const EVERY_UNIT: readonly Unit[] = ["monitoring-vector.service", "monitoring-tunnel.service"];
+const EVERY_UNIT = ["monitoring-vector.service", "monitoring-tunnel.service"] as const;
+type Unit = (typeof EVERY_UNIT)[number];
 
 export interface Options {
   role: "store" | "shipper";
@@ -84,7 +84,7 @@ export async function install(options: Options, place: Place, seams: Seams): Pro
   checkBeforeInstalling(options, seams);
   await installVector(options, place, seams);
   if (options.role === "store") startStore(place, seams);
-  startServices(options, place, seams);
+  replaceServices(options, place, seams);
   await checkStillRunning(options, seams);
   sayInstalled(options, place, seams);
 }
@@ -173,7 +173,7 @@ function composeArgs(place: Place): string[] {
   return ["compose", "--project-name", PROJECT, "--project-directory", place.dir, "--file", join(place.dir, "compose.yaml")];
 }
 
-function startServices(options: Options, place: Place, seams: Seams): void {
+function replaceServices(options: Options, place: Place, seams: Seams): void {
   mkdirSync(place.unitDir, { recursive: true });
   const units = unitsOf(options);
   const dropped = installedUnits(place).filter((unit) => !units.includes(unit));
