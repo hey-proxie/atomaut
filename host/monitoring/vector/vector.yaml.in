@@ -1,0 +1,79 @@
+# Vector on one host: the journal to VictoriaLogs, and load, memory and disk to VictoriaMetrics, both on 127.0.0.1 (on a shipping host, through the SSH tunnel the store opens).
+# Rendered by `src/monitoring/install.ts`, which fills in the checkpoint folder, the condition built from secret-patterns.json and the two ports.
+# A sink acknowledges, so the journal checkpoint moves only past lines the store took: while the store is away the lines wait in the journal, not in a buffer on disk.
+data_dir: "@DATA_DIR@"
+
+sources:
+  journal:
+    type: journald
+    current_boot_only: false
+    since_now: true
+  host:
+    type: host_metrics
+    collectors: [load, memory, filesystem]
+    scrape_interval_secs: 30
+    filesystem:
+      mountpoints:
+        includes: ["/"]
+  internal:
+    type: internal_metrics
+    scrape_interval_secs: 60
+
+transforms:
+  # A line that holds a secret is dropped whole, before anything else reads it. Vector counts what a filter discards, under this component's id.
+  drop_secrets:
+    type: filter
+    inputs: [journal]
+    condition:
+      type: vrl
+      source: |-
+        @HOLDS_NO_SECRET@
+  # Only these fields leave the host: the journal's others (the command line, the environment) are never sent.
+  shape:
+    type: remap
+    inputs: [drop_secrets]
+    source: |-
+      line = string(.message) ?? encode_json(.message)
+      unit = .USER_UNIT || .UNIT || ._SYSTEMD_USER_UNIT || ._SYSTEMD_UNIT || .SYSLOG_IDENTIFIER || "unknown"
+      event = "log"
+      if .MESSAGE_ID == "d9b373ed55a64feb8242e02dbe79a49c" { event = "failed" }
+      if .MESSAGE_ID == "39f53479d3a045ac8e11786248231fbf" { event = "started" }
+      if .MESSAGE_ID == "5eb03494b6584870a536b337290809b3" { event = "restart" }
+      priority = to_int(.PRIORITY || "6") ?? 6
+      level = "info"
+      if event == "failed" || priority <= 3 || match(line, r'(?i)(error|fail(ed|ure|s)?\b|exception|refused|denied|not found|cannot|could not|timed out|unreachable|in use)') { level = "error" }
+      . = { "timestamp": .timestamp, "message": line, "host": .host, "unit": unit, "event": event, "level": level }
+  dropped_secrets:
+    type: filter
+    inputs: [internal]
+    condition: '.name == "component_discarded_events_total" && .tags.component_id == "drop_secrets"'
+  name_dropped_secrets:
+    type: remap
+    inputs: [dropped_secrets]
+    source: |-
+      .tags.host = get_hostname!()
+
+sinks:
+  logs:
+    type: http
+    inputs: [shape]
+    uri: "http://127.0.0.1:@LOGS_PORT@/insert/jsonline?_stream_fields=host,unit&_msg_field=message&_time_field=timestamp"
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    compression: gzip
+    healthcheck:
+      enabled: false
+    batch:
+      timeout_secs: 10
+    acknowledgements:
+      enabled: true
+  metrics:
+    type: prometheus_remote_write
+    inputs: [host, name_dropped_secrets]
+    endpoint: "http://127.0.0.1:@METRICS_PORT@/api/v1/write"
+    healthcheck:
+      enabled: false
+    batch:
+      timeout_secs: 30

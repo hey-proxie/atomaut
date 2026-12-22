@@ -1,0 +1,13 @@
+# Rendered and installed by src/monitoring/install.ts on the store. It opens the store's two ingest ports on the shipping host's own loopback.
+# It needs an SSH key of this user's that the shipping host accepts without a passphrase prompt.
+[Unit]
+Description=SSH tunnel: the monitoring store's ingest ports on @TARGET@
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:9428:127.0.0.1:9428 -R 127.0.0.1:8428:127.0.0.1:8428 @TARGET@
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

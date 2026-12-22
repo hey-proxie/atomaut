@@ -1,0 +1,15 @@
+# Rendered and installed by src/monitoring/install.ts. Its name does not start with `atomaut-`, so atomaut's own unit install leaves it alone.
+[Unit]
+Description=Vector: this host's journal and load to the monitoring store
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart="@DIR@/vector" --config "@DIR@/vector.yaml"
+Environment=VECTOR_LOG=warn
+MemoryMax=128M
+Nice=10
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

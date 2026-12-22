@@ -1,0 +1,137 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { fetchVector, install, optionsOf, type Place, type Seams } from "./install.ts";
+import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+import { holdsNoSecret, serviceText } from "./render.ts";
+
+interface Service {
+  image: string;
+  ports: string[];
+  mem_limit: string;
+  memswap_limit: string;
+  command?: string[];
+  environment?: Record<string, string>;
+  logging: { driver: string };
+}
+
+const compose = parse(readFileSync(join(MONITORING_DIR, "compose.yaml"), "utf8"), { merge: true }) as { services: Record<string, Service> };
+const services = Object.values(compose.services);
+const megabytesOf = (limit: string): number => Number(/^(\d+)[mM]$/.exec(limit)?.[1] ?? Number.NaN);
+
+test("every published port is on 127.0.0.1", () => {
+  const ports = services.flatMap((service) => service.ports);
+  assert.equal(ports.length, 3);
+  for (const port of ports) assert.match(port, /^127\.0\.0\.1:/);
+});
+
+test("the memory limits of the stack and Vector add up to at most 1 GB, with no swap beyond them", () => {
+  const vector = /^MemoryMax=(\S+)$/m.exec(serviceText("monitoring-vector.service", { DIR: "/d" }))?.[1] ?? "";
+  const total = services.reduce((sum, service) => sum + megabytesOf(service.mem_limit), megabytesOf(vector));
+  assert.ok(total <= 1024, `${total} MB`);
+  for (const service of services) assert.equal(service.memswap_limit, service.mem_limit);
+});
+
+test("logs and metrics are kept 30 days, and the logs have a size cap under the 20 GB budget", () => {
+  const { victorialogs, victoriametrics } = compose.services;
+  for (const store of [victorialogs, victoriametrics]) assert.ok(store.command?.includes("-retentionPeriod=30d"));
+  assert.ok(victorialogs.command?.includes("-retention.maxDiskSpaceUsageBytes=15GiB"));
+});
+
+test("Grafana has a sign-in and reports nothing, images are pinned by digest, and no container logs to the journal", () => {
+  const environment = compose.services.grafana.environment ?? {};
+  const off = ["GF_AUTH_ANONYMOUS_ENABLED", "GF_USERS_ALLOW_SIGN_UP", "GF_ANALYTICS_REPORTING_ENABLED", "GF_ANALYTICS_CHECK_FOR_UPDATES", "GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES"];
+  for (const name of off) assert.equal(environment[name], "false", name);
+  for (const service of services) {
+    assert.match(service.image, /@sha256:[0-9a-f]{64}$/);
+    assert.equal(service.logging.driver, "local");
+  }
+});
+
+test("Vector's filter holds every pattern, with its case flag", () => {
+  const condition = holdsNoSecret(secretPatterns());
+  for (const pattern of secretPatterns()) assert.ok(condition.includes(`r'${pattern.ignoreCase ? "(?i)" : ""}${pattern.regex}'`), pattern.name);
+  assert.ok(secretPatterns().every((pattern) => !pattern.regex.includes("'") && !pattern.regex.includes("$")), "a quote or a $ would break Vector's configuration");
+});
+
+test("a template with a value missing is refused", () => {
+  assert.throws(() => serviceText("monitoring-tunnel.service", {}), /nothing to put in @TARGET@/);
+});
+
+test("the ssh target of the tunnel cannot be an option or a second word, and only the store has one", () => {
+  assert.equal(optionsOf(["--role=store", "--tunnel-to=me@agents"]).tunnelTo, "me@agents");
+  assert.throws(() => optionsOf(["--role=store", "--tunnel-to=-oProxyCommand=x"]), /ssh target/);
+  assert.throws(() => optionsOf(["--role=store", "--tunnel-to=agents rm"]), /ssh target/);
+  assert.throws(() => optionsOf(["--role=shipper", "--tunnel-to=agents"]), /store only/);
+  assert.throws(() => optionsOf([]), /usage:/);
+});
+
+function fakeHost() {
+  const root = tmpDir("monitoring-install-");
+  const place: Place = { dir: join(root, "install"), unitDir: join(root, "units") };
+  const ran: string[] = [];
+  const said: string[] = [];
+  const seams: Seams = {
+    run: (command, args) => void ran.push([command, ...args].join(" ")),
+    fetchVector: async (path) => writeFileSync(path, "binary"),
+    scan: async () => "scan: 0 lines",
+    say: (line) => void said.push(line),
+    uid: 1234,
+  };
+  return { place, ran, said, seams };
+}
+
+test("--dry-run scans and changes nothing", async () => {
+  const { place, ran, said, seams } = fakeHost();
+  await install(optionsOf(["--role=store", "--tunnel-to=agents", "--dry-run"]), place, seams);
+  assert.equal(said[0], "scan: 0 lines");
+  assert.deepEqual(ran, []);
+  assert.ok(!existsSync(place.dir) && !existsSync(place.unitDir));
+});
+
+test("the store gets Vector, the stack and the tunnel, with a private password that is never said and is kept on a second install", async () => {
+  const { place, ran, said, seams } = fakeHost();
+  const options = optionsOf(["--role=store", "--tunnel-to=agents"]);
+  await install(options, place, seams);
+  const passwordFile = join(place.dir, "admin_password");
+  const password = readFileSync(passwordFile, "utf8");
+  assert.equal(statSync(passwordFile).mode & 0o777, 0o600);
+  assert.ok(!said.join("\n").includes(password));
+  assert.equal(readFileSync(join(place.dir, ".env"), "utf8"), "MONITORING_UID=1234\n");
+  assert.ok(existsSync(join(place.dir, "grafana/dashboards/hosts-and-failures.json")));
+  assert.match(readFileSync(join(place.unitDir, "monitoring-tunnel.service"), "utf8"), /-R 127\.0\.0\.1:9428:127\.0\.0\.1:9428 .* agents$/m);
+  assert.ok(ran.some((line) => line.startsWith(`${place.dir}/vector validate`)));
+  assert.ok(ran.some((line) => line.startsWith("docker compose --project-name atomaut-monitoring") && line.endsWith("up --detach --force-recreate")));
+  assert.ok(ran.includes("systemctl --user restart monitoring-tunnel.service"));
+  await install(options, place, seams);
+  assert.equal(readFileSync(passwordFile, "utf8"), password);
+});
+
+test("a shipper gets Vector only", async () => {
+  const { place, ran, seams } = fakeHost();
+  await install(optionsOf(["--role=shipper"]), place, seams);
+  assert.ok(existsSync(join(place.unitDir, "monitoring-vector.service")));
+  assert.ok(!existsSync(join(place.unitDir, "monitoring-tunnel.service")));
+  assert.ok(!ran.some((line) => line.startsWith("docker")));
+});
+
+test("--uninstall removes the services and containers and leaves the data", async () => {
+  const { place, ran, seams } = fakeHost();
+  await install(optionsOf(["--role=store"]), place, seams);
+  ran.length = 0;
+  await install(optionsOf(["--role=store", "--uninstall"]), place, seams);
+  assert.ok(!existsSync(join(place.unitDir, "monitoring-vector.service")));
+  assert.ok(existsSync(join(place.dir, "admin_password")) && existsSync(join(place.dir, "vector-data")));
+  const down = ran.find((line) => line.startsWith("docker"));
+  assert.ok(down?.endsWith(" down"), "no --volumes: the stored data stays");
+});
+
+test("an archive that is not the pinned one installs nothing", async () => {
+  const path = join(tmpDir("monitoring-vector-"), "vector");
+  await assert.rejects(fetchVector(path, async () => Buffer.from("not vector"), "x64"), /not the pinned/);
+  assert.ok(!existsSync(path));
+  await assert.rejects(fetchVector(path, async () => Buffer.alloc(0), "riscv64"), /no Vector archive is pinned/);
+});

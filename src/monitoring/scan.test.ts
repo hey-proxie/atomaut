@@ -1,0 +1,35 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { secretPatterns, unitOf } from "./journal.ts";
+import { compiledPatterns, SecretScan } from "./scan.ts";
+import { MADE_UP_SECRETS, ORDINARY_LINES } from "./secrets.test.support.ts";
+
+const patterns = compiledPatterns(secretPatterns());
+const matching = (line: string): string[] => patterns.filter(([, regex]) => regex.test(line)).map(([name]) => name);
+
+test("every secret pattern has a made-up secret, and matches it", () => {
+  assert.deepEqual(Object.keys(MADE_UP_SECRETS).sort(), secretPatterns().map((pattern) => pattern.name).sort());
+  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) assert.ok(matching(`a line with ${secret} in it`).includes(name), name);
+});
+
+test("an ordinary line matches no pattern", () => {
+  for (const line of ORDINARY_LINES) assert.deepEqual(matching(line), [], line);
+});
+
+test("a scan counts by unit and pattern, and its report never prints the text", () => {
+  const scan = new SecretScan(patterns);
+  const secret = MADE_UP_SECRETS["github-token"];
+  scan.add(JSON.stringify({ _SYSTEMD_USER_UNIT: "a.service", MESSAGE: `pushing with ${secret}` }));
+  scan.add(JSON.stringify({ _SYSTEMD_USER_UNIT: "a.service", MESSAGE: [...Buffer.from(`again ${secret}`)] }));
+  scan.add(JSON.stringify({ _SYSTEMD_USER_UNIT: "a.service", MESSAGE: "nothing to hide" }));
+  const report = scan.report();
+  assert.equal(report, "2 of 3 journal lines match a secret pattern and would be dropped.\n  2  a.service  github-token");
+  assert.ok(!report.includes(secret));
+});
+
+test("a line systemd wrote about a unit is that unit's, not the manager's", () => {
+  assert.equal(unitOf({ USER_UNIT: "a.service", _SYSTEMD_UNIT: "user@1000.service" }), "a.service");
+  assert.equal(unitOf({ UNIT: "b.service", _SYSTEMD_UNIT: "init.scope" }), "b.service");
+  assert.equal(unitOf({ SYSLOG_IDENTIFIER: "kernel" }), "kernel");
+  assert.equal(unitOf({}), "unknown");
+});

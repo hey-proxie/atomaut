@@ -54,7 +54,7 @@ import { TEMPLATE_SUFFIX, homeHostConfig, readUnitsDeclaration } from "./host-co
 import { ticketOnlyHostLine } from "./host-units/ticket-only-host-line.ts";
 import { activateCodeHost } from "./plugins/activate-host.ts";
 import { rows } from "./plugins/rows.ts";
-import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, startedByEnable, textOf, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
+import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, startedByEnable, textOf, TOOL_FOLDERS, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./host-units/keep-previous.ts";
 import { restartStaleLongRunning, type RestartDeps } from "./host-units/long-running-restart.ts";
 import { installUnitNode, runnable, unitNodePaths } from "./host-units/unit-node.ts";
@@ -382,7 +382,7 @@ function unclassifiedInLiveTree(deps: ShippedDeps & { units?: UnitsDeclaration; 
 export function unclassifiedEntries(deps: ShippedDeps & { units?: UnitsDeclaration; } = {}): Finding[] {
   const { shippedDir = SHIPPED_DIR, readDir = readdirSync, units } = deps;
   const { projectDir } = shippedContext(deps);
-  const tool = new Set(TOOL_ENTRIES);
+  const tool = new Set([...TOOL_ENTRIES, ...TOOL_FOLDERS]);
   const own = new Set((units ?? readUnitsDeclaration()).own);
   const strays = namesIn(shippedDir, readDir).filter((name) => !tool.has(name)).map((name) => ({
     unit: name, problem: "UNCLASSIFIED ENTRY",

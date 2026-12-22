@@ -1,0 +1,81 @@
+# Monitoring: what failed, how often, on which host
+
+A ready-made, self-hosted stack that reads each host's journal and shows the failed units, the repeated errors and each host's load, memory and disk on one dashboard. Nothing leaves your machines. It is optional: atomaut works the same without it ([why it is outside the board](../adr/0027-failures-are-counted-outside-the-board.md)).
+
+| Part | Runs on | Does | Memory limit |
+| --- | --- | --- | --- |
+| Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, memory and disk | 128 MB |
+| VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 256 MB |
+| VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 128 MB |
+| Grafana 13.4.1 (AGPL-3.0), in Docker | the store | the dashboard | 512 MB |
+
+The images are used unmodified, pinned by digest. Grafana also downloads the VictoriaLogs data source 0.36.1 (Apache-2.0) from grafana.com when it first starts; its usage reporting and update checks are off.
+
+**The store** is one host with Docker Compose and disk to spare. **A shipper** is any other host. Every port listens on 127.0.0.1 only: Grafana 3300, VictoriaLogs 9428, VictoriaMetrics 8428. A shipper's lines travel through an SSH tunnel that the store opens to the shipper's own loopback, so nothing is sent in the clear and the store needs no open port.
+
+## Install
+
+Each host needs `node` 24, an installed atomaut that has these files, and a user who can read the whole journal (the `adm` or `systemd-journal` group) and keeps user services running after logout (`loginctl enable-linger`). The store also needs Docker with Compose.
+
+The store opens the tunnel without a prompt, so before you install, `ssh -o BatchMode=yes agents true` must work from the store (a key without a passphrase that the shipper accepts, and a `Host agents` entry in `~/.ssh/config` if the name does not resolve). Ports 9428 and 8428 must be free on the shipper.
+
+First on the store (here `ai-server`):
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=agents
+```
+
+Then on each shipper (here `agents`):
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper
+```
+
+The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`, so a later atomaut update changes nothing until you run it again.
+
+Vector reads the journal from the moment it is installed: earlier lines are not loaded.
+
+## Open it
+
+From your own machine:
+
+```bash
+ssh -L 3300:127.0.0.1:3300 ai-server
+```
+
+Then open <http://127.0.0.1:3300> and sign in as `admin` with the password in `~/.local/share/atomaut-monitoring/admin_password` on the store. Your private network's own proxy to the store's 127.0.0.1:3300 works too.
+
+The home page is **Hosts and failures**: the last 24 hours, with a host picker and a "Last 7 days" link.
+
+- **Last line received** turns red after 10 minutes of silence from a host: its shipper or the tunnel stopped.
+- **Units that failed or restarted** and **Top 20 repeated errors**: the unit's name opens its matching lines. Numbers and ids are collapsed, so one error with many ids is one row.
+- A line counts as an error when systemd marks a unit failed, its priority is `err` or worse, or its text says so (`error`, `failed`, `refused`, `not found` and the like).
+
+## Secrets
+
+Vector drops the whole line when it matches a pattern of [`secret-patterns.json`](../../host/monitoring/vector/secret-patterns.json), before the line leaves the host, and sends only its time, text, host, unit and kind of event. The dashboard counts the dropped lines. A pattern list cannot know every secret, so scan a host and add what is missing:
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/scan.ts
+```
+
+It prints counts by unit and pattern, never the text.
+
+## What it costs
+
+On the store, while the stack runs:
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/load.ts --minutes=30
+```
+
+It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted, which `docker inspect` shows as `OOMKilled`: report what it needed before raising a limit.
+
+## Remove it
+
+```bash
+node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --uninstall
+node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --uninstall
+```
+
+The stored lines and numbers (the `atomaut-monitoring_*` Docker volumes), the password and Vector's checkpoints stay.
