@@ -13,7 +13,7 @@ import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, keysArg, objectSchema, optionalFlag, optionalText, textArg } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
-import { entryOf, type QueueRead, readAsks, readConfig, readEntry } from "./board-reads.ts";
+import { entryOf, type QueueRead, readAsks, readConfig, readEntry, readQueue } from "./board-reads.ts";
 import { oneLine } from "./cap.ts";
 import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
 
@@ -145,7 +145,7 @@ function openPullRefusal(entry: ViewEntry, doing: string, instead: string): Tool
  * @param args the call's arguments
  */
 async function dismiss(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
-  const requests = requestIds(args);
+  const requests = await requestIds(deps, args);
   if (requests !== null) return dismissRequests(deps, args, requests);
   const key = keyArg(args);
   const unconfirmed = confirmRefusal(args, `dismissing ${key}`);
@@ -157,28 +157,49 @@ async function dismiss(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   return takenOff(deps, entry, "dismiss");
 }
 
-/** The new-ticket request ids `dismiss` was given, or null when it names a ticket. THROWS for a `requests` that is not a list of ids, or one given beside `key`. PURE. */
-function requestIds({ key, requests }: Args): readonly string[] | null {
-  if (requests === undefined) return typeof key === "string" && REQUEST_ID.test(key) ? [key] : null;
+/**
+ * The new-ticket request ids `dismiss` was given, or null when it names a ticket: a `key` that reads as a request id is one only when the queue holds no ticket by it, since a tracker's key may read so too. THROWS for a
+ * `requests` that is not a list of ids, or one given beside `key`.
+ * @param deps the board
+ * @param args the call's arguments
+ * @param args.key the ticket's key or one request's id
+ * @param args.requests the requests' ids
+ */
+async function requestIds(deps: ActionDeps, { key, requests }: Args): Promise<readonly string[] | null> {
+  if (requests === undefined) return typeof key === "string" && REQUEST_ID.test(key) && !(await readQueue(deps.board)).entries.some(({ ticket }) => ticket.key === key) ? [key] : null;
   if (key !== undefined) throw new Error("give key or requests, not both");
   if (!Array.isArray(requests) || requests.length === 0 || !requests.every((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id))) throw new Error("requests must be a list of new-ticket request ids");
   return [...new Set(requests)];
 }
 
-/** Dismiss each of the new-ticket requests `ids`, and say which went and why each other did not, in the board's own words. */
+/**
+ * Dismiss each of the new-ticket requests, and say which went and why each other did not, in the board's own words.
+ * @param deps the board
+ * @param args the call's arguments
+ * @param ids the requests' ids
+ */
 async function dismissRequests(deps: ActionDeps, args: Args, ids: readonly string[]): Promise<ToolAnswer> {
   const unconfirmed = confirmRefusal(args, `dismissing ${ids.join(", ")}`);
   if (unconfirmed !== null) return unconfirmed;
-  const gone: string[] = [];
-  const kept: string[] = [];
-  for (const id of ids) {
-    try {
-      await deps.board.send(`/api/writer/${encodeURIComponent(id)}/dismiss`, {});
-      gone.push(id);
-    } catch (err) {
-      kept.push(`${id}: ${(err as Error).message}`);
-    }
-  }
+  const failures: (string | null)[] = [];
+  for (const id of ids) failures.push(await dismissalFailure(deps, id));
+  return dismissedAnswer(ids.filter((_, index) => failures[index] === null), failures.filter((failure): failure is string => failure !== null));
+}
+
+/**
+ * Null when the board dismissed the request, else its id with the board's words.
+ * @param deps the board
+ * @param id the request's id
+ */
+const dismissalFailure = (deps: ActionDeps, id: string): Promise<string | null> =>
+  deps.board.send(`/api/writer/${encodeURIComponent(id)}/dismiss`, {}).then(() => null, (err: Error) => `${id}: ${err.message}`);
+
+/**
+ * What `dismiss` says of the requests that went and those that did not. PURE.
+ * @param gone the ids dismissed
+ * @param kept each other with why
+ */
+function dismissedAnswer(gone: readonly string[], kept: readonly string[]): ToolAnswer {
   const text = [...(gone.length === 0 ? [] : [`dismissed ${gone.join(", ")}`]), ...(kept.length === 0 ? [] : [`not dismissed: ${kept.join("; ")}`])].join(". ");
   return kept.length === 0 ? { text } : refused(text);
 }

@@ -228,7 +228,7 @@ test("A11-163: doctor's sections are the plugins a block names and any that fail
   const health = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, exposure: { provider: "tailscale", enabled: false } } } });
   const tracker = concernOf(health, "tracker");
   assert.deepEqual(sectionPlugins(tracker).map(({ name }) => name), ["linear"]);
-  assert.equal(sectionHeader(tracker.label, sectionPlugins(tracker)[0]), "tracker: linear (enabled, contract 1.14, plugins/linear)");
+  assert.equal(sectionHeader(tracker.label, sectionPlugins(tracker)[0]), "tracker: linear (enabled, contract 1.15, plugins/linear)");
   assert.deepEqual(sectionPlugins(concernOf(health, "exposure")).map(({ name }) => name), ["tailscale"], "a disabled plugin still has its section");
   assert.deepEqual(sectionPlugins(concernOf(health, "publisher")), [], "an optional concern with none has no plugin section");
 });

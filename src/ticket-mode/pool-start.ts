@@ -1024,7 +1024,6 @@ async function writeWriterFiles(ctx: PoolContext, { queued, writer, checkRun }: 
   const model = checkRun ? VERIFIER_MODEL : queued.model ?? writer!.model; const effort = checkRun ? VERIFIER_EFFORT : queued.effort ?? writer!.effort;
   const place = writerPlace(ctx, queued);
   const writing = checkRun ? null : trackerWritingOf(ctx.settings.providers);
-  // A tracker the board can file through leaves the run no filing tool (HEY-285).
   const boardFiles = ctx.source.runFiling !== undefined;
   // A Grill run's ticket is read as it is now: its brief is the grill of that text, and the run may file nothing (A11-134).
   const grilled = queued.ticket === undefined ? undefined : await readGrilled(ctx.source, queued.ticket);

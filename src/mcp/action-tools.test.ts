@@ -306,7 +306,7 @@ test("HEY-225: queue words a run queued for what remains, with no step, by what 
 });
 
 test("HEY-285: dismiss takes a new-ticket request's id, or a list of them, and says which the board would not take off", async () => {
-  const routes: Routes = { "POST /api/writer/wmxyz2cjs-2/dismiss": {}, "POST /api/writer/wmxyz2cjs-retry/dismiss": {} };
+  const routes: Routes = { "GET /api/queue": { entries: [] }, "POST /api/writer/wmxyz2cjs-2/dismiss": {}, "POST /api/writer/wmxyz2cjs-retry/dismiss": {} };
   const one = await act("dismiss", { key: "wmxyz2cjs-2", confirm: true }, routes);
   assert.deepEqual([one.text, posts(one.calls).map(({ path }) => path)], ["dismissed wmxyz2cjs-2", ["/api/writer/wmxyz2cjs-2/dismiss"]]);
   const many = await act("dismiss", { requests: ["wmxyz2cjs-retry", "wgone1", "wmxyz2cjs-2"], confirm: true }, routes);
@@ -314,4 +314,10 @@ test("HEY-285: dismiss takes a new-ticket request's id, or a list of them, and s
   assert.equal(many.text, "dismissed wmxyz2cjs-retry, wmxyz2cjs-2. not dismissed: wgone1: no route POST /api/writer/wgone1/dismiss");
   const unconfirmed = await act("dismiss", { requests: ["wmxyz2cjs-retry"] }, routes);
   assert.deepEqual([unconfirmed.isError, unconfirmed.calls], [true, []]);
+});
+
+test("HEY-285: dismiss reads a ticket key that looks like a request id as the ticket's, when the queue holds it", async () => {
+  const routes: Routes = { "GET /api/queue": { entries: [{ ticket: { key: "website-12" } }] } };
+  const answer = await act("dismiss", { key: "website-12", confirm: true }, routes);
+  assert.deepEqual(posts(answer.calls).filter(({ path }) => path.startsWith("/api/writer/")), []);
 });

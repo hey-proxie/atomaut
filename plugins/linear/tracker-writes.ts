@@ -140,7 +140,14 @@ export function createIssueOnce<T>(calls: Pick<LinearCalls, "query" | "create">,
   return createIssueUnder<T>(calls, { id: randomUUID(), input, fields });
 }
 
-/** {@link createIssueOnce} under the id `id` the caller chose, which it keeps so that a board that restarted files the issue once (HEY-285). */
+/**
+ * {@link createIssueOnce} under an id the caller chose, which it keeps so that a board that restarted files the issue once (HEY-285).
+ * @param calls the calls to Linear
+ * @param filing the issue to file
+ * @param filing.id the id it is filed under
+ * @param filing.input the issue's fields
+ * @param filing.fields what of the issue to answer
+ */
 export function createIssueUnder<T>(calls: Pick<LinearCalls, "query" | "create">, { id, input, fields }: Readonly<{ id: string; input: Readonly<Record<string, unknown>>; fields: string }>): Promise<T | null> {
   return calls.create<T>({
     text: `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${fields} } } }`,

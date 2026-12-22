@@ -20,6 +20,7 @@ type FailedRun = ListedRun & Readonly<{ failure: string }>;
 /**
  * What two failures share when they have one cause: the failure's words with what differs between requests taken out, such as ids, ticket keys, numbers and quoted names. Failures a run wrote in its own words, which say one
  * thing differently, stay apart. PURE.
+ * @param failure a run's failure
  */
 export const causeOf = (failure: string): string => failure.toLowerCase()
   .replace(/[0-9a-f]{8}-[0-9a-f-]{27}|\bw[a-z0-9]{6,}(?:-retry|-\d+)*\b|\b[a-z][a-z0-9]*-\d+\b|"[^"]*"|\d+/g, "#").replace(/\s+/g, " ").trim();
@@ -45,12 +46,18 @@ function itemOf(failed: readonly FailedRun[], runs: readonly ListedRun[]): Atten
   return { kind: "request-failed", key: null, target: first.id, since: since.length === 0 ? null : Math.min(...since), reason: failed.length === 1 ? reasonFor(first) : reasonForAll(failed), act: actFor(failed, runs) };
 }
 
-/** Why one request is listed: its failure on one line, any ticket it did file, and the request's text. PURE. */
+/**
+ * Why one request is listed: its failure on one line, any ticket it did file, and the request's text. PURE.
+ * @param run the failed request
+ */
 function reasonFor(run: FailedRun): string {
   return `new-ticket request ${run.id} failed and nothing asks again: ${oneLined(run.failure)}${filedBy(run)}. Request: ${quoted(run)}`;
 }
 
-/** Why several are listed as one: how many, their failure, and each with the start of its text and any ticket it filed. PURE. */
+/**
+ * Why several are listed as one: how many, their failure, and each with the start of its text and any ticket it filed. PURE.
+ * @param failed the failed requests of one cause
+ */
 function reasonForAll(failed: readonly FailedRun[]): string {
   const each = failed.map((run) => `${run.id} (${oneLined(run.request).slice(0, LISTED_REQUEST_CHARS)}${filedBy(run)})`);
   return `${failed.length} new-ticket requests failed with one cause and nothing asks again: ${oneLined(failed[0].failure)}. Requests: ${each.join("; ")}`;
@@ -69,6 +76,8 @@ const quoted = (run: ListedRun): string =>
  * How the requests `failed` are asked again, and dismissed once nothing is missing. The tracker is checked first whatever a record holds: a ticket filed before the run failed would be filed twice. A request that filed nothing is
  * asked again whole, outside the daily cap; one that filed some is asked for what is missing. The first run of a pair is dismissed with its retry: left on the board without it, a run from before `retried` was recorded would
  * be listed again. PURE.
+ * @param failed the requests of the item
+ * @param runs the board's new-ticket runs
  */
 function actFor(failed: readonly FailedRun[], runs: readonly ListedRun[]): string {
   const ids = failed.flatMap((run) => [run.id, ...runs.filter(({ id }) => id === run.retryOf?.id).map(({ id }) => id)]);

@@ -302,6 +302,14 @@ export function writerFailed(queue: Queue, id: string, failure: string, now: num
   return replaceWriter(queue, id, (run) => ({ ...notWaiting(run), phase: "finished", finishedAt: now, failure }));
 }
 
+/**
+ * The tickets the board had filed for a run that ended while it was filing them (HEY-285): a finished run shows them.
+ * @param queue the queue the run is on
+ * @param id the run's id
+ * @param tickets the tickets its record holds
+ */
+export const writerFiled = (queue: Queue, id: string, tickets: readonly WriterTicket[]): Queue => replaceWriter(queue, id, (run) => ({ ...run, tickets }));
+
 /** The failure a writer run the person stopped begins with: a sweep that reads it leaves the run's tickets as the person left them (A11-498). */
 export const STOPPED_ON_THE_BOARD = "stopped on the board";
 

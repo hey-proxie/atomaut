@@ -16,7 +16,7 @@ import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFla
 import { type BoardClient, BoardRefusal, failureText } from "./board-client.ts";
 import { placeWords } from "../ticket-mode/start-order/place-words.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
-import { type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, readSearch } from "./board-reads.ts";
+import { type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch } from "./board-reads.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import { minuteText } from "../ticket-mode/board-load/words.ts";
@@ -387,18 +387,11 @@ async function boardStatus(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const [queue, config, health, host, signals] = await Promise.all([settled(readQueue(deps.board)), settled(readConfig(deps.board)), settled(readHealth(deps.board)), settled(within(readHost(deps.board), HOST_READ_MS)), settled(readBoardSignals(deps.board))]);
   if (queue.value === null) return { text: `Board: not answering: ${queue.failure}` };
   const request = optionalText(args, "request");
-  if (request !== undefined) return requestText(queue.value, request);
+  if (request !== undefined) return { text: requestText(queue.value, request) };
   if (wantsDetail(args)) {
     return { text: detailText({ ...queueDetail(queue.value, ask), config: config.value, health: health.value, host: host.value }, [BOARD_RUNS], "board_status without detail, or ticket with a run's key") };
   }
   return { text: statusText({ queue: queue.value, config: config.value, health: health.value, healthFailure: health.failure, host: host.value, hostFailure: host.failure, signals: signals.value?.signals ?? null }, deps.now()) };
-}
-
-/** The new-ticket request `id` of `queue` as JSON, its text whole (HEY-285): the board's detail is cut at 200 KB and drops requests to fit. PURE. */
-function requestText({ writers = [] }: QueueRead, id: string): ToolAnswer {
-  const run = writers.find((each) => each.id === id);
-  if (run === undefined) throw new Error(`no new-ticket request ${id} on the board`);
-  return { text: JSON.stringify(run, null, 1) };
 }
 
 /** `read`, or a failure that says the board thread did not answer within `ms`. */

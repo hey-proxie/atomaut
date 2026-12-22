@@ -4920,17 +4920,16 @@ test("a run that files its ticket and attaches its plan ends done, with the key 
   assert.deepEqual(unplanned.run().tickets.map(({ key }) => key), ["NBF-2"], "and the ticket is still shown");
 });
 
-/** A tracker the board files a run's tickets through (HEY-285); `refusing` makes every create throw. */
-function filingTracker(refusing = false): TicketSource {
-  return { ...trackerOf({ "NBF-1": { url: "https://linear.app/x/NBF-1" } }), runFiling: {
-    resolve: async () => ({ team: "NBF", input: {} }),
-    create: async () => {
-      if (refusing) throw new Error("Linear refused");
-      return { key: "NBF-1", url: "https://linear.app/x/NBF-1" };
-    } } };
+/** A tracker the board files a run's tickets through (HEY-285), each create answered by `create`. */
+function filingTracker(create: () => Promise<{ key: string; url: string }> = async () => ({ key: "NBF-1", url: "https://linear.app/x/NBF-1" })): TicketSource {
+  return { ...trackerOf({ "NBF-1": { url: "https://linear.app/x/NBF-1" } }), runFiling: { resolve: async () => ({ team: "NBF", input: {} }), create } };
 }
 
-/** A run of `id` under a tracker the board files through, started, whose agent writes one ticket and goes idle. */
+/**
+ * A run of `id` under a tracker the board files through, started, whose agent writes one ticket and goes idle.
+ * @param id the request's id
+ * @param tracker the tracker the board files through
+ */
 async function writesOneTicket(id: string, tracker: TicketSource) {
   const fixture = writing({ id }, WRITER, tracker);
   await fixture.pool.tick();
@@ -4951,9 +4950,21 @@ test("HEY-285: with a tracker the board can file through, a writer run is grante
 });
 
 test("HEY-285: a create the tracker refused fails the run with the reason, and the run is not asked again, since the ticket may be there", async () => {
-  const fixture = await writesOneTicket("f2", filingTracker(true));
+  const fixture = await writesOneTicket("f2", filingTracker(async () => { throw new Error("Linear refused"); }));
   assert.equal(fixture.run().failure, "the board could not file its tickets: Linear refused");
   assert.equal(writerOf(fixture.store.get(), "f2-retry"), undefined);
+});
+
+test("HEY-285: a run stopped while the board files its ticket shows the ticket that was filed, and is not asked again", async () => {
+  let stop = (): void => {};
+  const fixture = writing({ id: "f3" }, WRITER, filingTracker(async () => (stop(), { key: "NBF-1", url: "https://linear.app/x/NBF-1" })));
+  stop = () => fixture.pool.stopWriterRun("f3");
+  await fixture.pool.tick();
+  leaveOutcome(fixture.dir, { kind: "tickets", tickets: [{ ref: "a", title: "A", description: "B", priority: "low" }] });
+  await agentIs(fixture, fixture.name, "working");
+  await agentIs(fixture, fixture.name, "idle");
+  await writerSettled();
+  assert.deepEqual([fixture.run().tickets.map(({ key }) => key), writerOf(fixture.store.get(), "f3-retry")], [["NBF-1"], undefined]);
 });
 
 test("a run whose record cannot be read shows no ticket and fails, and a run whose outcome names no ticket fails as it says", async () => {

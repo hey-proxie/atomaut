@@ -42,7 +42,7 @@ function expectTicket(value: unknown, where: string): asserts value is Ticket {
   expect(value.parent === null || isString(value.parent), `${where}.parent must be a ticket key or null`);
 }
 
-const has = (name: keyof TicketSource) => (subject: Subject): boolean => typeof subject.source[name] === "function";
+const has = (name: keyof TicketSource) => (subject: Subject): boolean => subject.source[name] !== undefined;
 const optional = (name: keyof TicketSource, run: Conditional<Subject>["run"]): Conditional<Subject> => ({ applies: has(name), reason: `the tracker has no ${name}, which is optional`, run });
 
 async function expectMap(promise: Promise<unknown>, what: string): Promise<Map<unknown, unknown>> {
@@ -289,6 +289,10 @@ async function throws(attempt: () => Promise<unknown>): Promise<boolean> {
  * blocker. Each is checked only where the source has it. They run after the others, on the tickets the probe names.
  */
 const FILING: Readonly<Record<string, Conditional<Subject>>> = {
+  "runFiling resolves nothing under a parent the tracker has none of": optional("runFiling", async ({ source, probe }) => {
+    const ticket = { title: "conformance", description: "conformance", priority: "low", team: null, parent: probe.missing, project: null, labels: [] } as const;
+    expect(await throws(() => source.runFiling!.resolve(ticket)), `runFiling.resolve() must throw for the parent ${probe.missing}`);
+  }),
   "createTicket files a ticket under its parent, in the parent's team, which read gives back with its title": optional("createTicket", async ({ source, probe }) => {
     const parent = await source.read(probe.known);
     expectTicket(parent, `read(${probe.known})`);

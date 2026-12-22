@@ -5,14 +5,14 @@ import { type PublishRun, type WriterRun, type WriterTicket } from "./queue/queu
 import { notQueued, type AfterWriting } from "./queue/queue-after-writing.ts";
 import { type RunPlace } from "./pool-paths.ts";
 import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
-import { fileRunTickets, type Filed } from "./run-filing/file.ts";
+import { fileRunTickets, FILING_FILE } from "./run-filing/file.ts";
 import { type WrittenTicket } from "./run-filing/tickets.ts";
 import { sectionsNeeded, settledDescription } from "./open-decisions.ts";
 import { type Ticket } from "./source.ts";
 import { inPickScope } from "./pick-scope.ts";
 import { joined, writerOf } from "./queue.ts";
 import { forgetRun, log, messageOf, publishPlace, update, writerPlace, writerAgentRunning } from "./pool-state.ts";
-import { writerEnded, writerWaiting } from "./queue.ts";
+import { writerEnded, writerFiled, writerWaiting } from "./queue.ts";
 import { QUESTION_CHARS } from "./pool-outcome.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { publishDone, publishFailed } from "./queue/queue-transitions.ts";
@@ -29,26 +29,17 @@ import { publishRetryable, retryIdOf, retryPublish, retryWriter, writerRetryable
  * and keeps the tickets it made. A grill run's `needs-human` is its question, which it waits on (`askPerson`). A run whose request asked for it queues its tickets as it ends (A11-420).
  */
 export async function finishWriter(ctx: PoolContext, run: WriterRun, place: RunPlace, text: string): Promise<void> {
-  const { finishing, now } = ctx;
+  const { finishing } = ctx;
   finishing.add(run.id);
   try {
     const outcome = parseWriterOutcome(text);
     if (typeof outcome === "string") return endWriter(ctx, run, outcome);
     if (outcome.kind === "decided") return await settleGrill(ctx, run, place, outcome.ticket);
     if (outcome.kind === "needs-human" && run.mode === "grill" && outcome.created.length === 0) return askPerson(ctx, run, place, outcome.reason);
-    const filed = outcome.kind === "tickets" ? await fileWritten(ctx, run, place, outcome.tickets) : null;
-    if (!writerAgentRunning(ctx, run.id)) return;
-    const made = await ticketsMade(ctx, place, filed?.keys ?? outcome.created);
-    const reason = outcome.kind === "needs-human" ? outcome.reason.slice(0, QUESTION_CHARS) : filed?.problem ?? undefined;
-    const failure = [reason, ...made.problems].filter((part): part is string => part !== undefined).join("; ");
-    // Queued before the run is closed, so the run's record says how it went. A run stopped while its tickets are read queues none (`queueAfterWriting`).
-    const afterWriting = await queueAfterWriting(ctx, run, made.tickets, failure);
-    if (!writerAgentRunning(ctx, run.id)) return;
-    closeWriter(ctx, run);
-    update(ctx, (queue) => writerEnded(queue, run.id, { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, now()));
-    // A run whose ticket the tracker was asked to create is not asked again, whatever the record holds: the ticket may be there.
-    const unsure = [...made.problems, ...(filed?.attempted === true && filed.problem !== null ? [filed.problem] : [])];
-    retryWriterOnce(ctx, run.id, unsure.length === 0 ? null : unsure.join("; "));
+    if (outcome.kind === "tickets") return await fileAndEnd(ctx, run, { dir: place.dir, tickets: outcome.tickets });
+    const made = await ticketsMade(ctx, place, outcome.created);
+    const reason = outcome.kind === "needs-human" ? outcome.reason.slice(0, QUESTION_CHARS) : undefined;
+    await endWithTickets(ctx, run, { made, reason });
   } catch (err) {
     endWriter(ctx, run, messageOf(err).split("\n")[0]);
   } finally {
@@ -57,11 +48,37 @@ export async function finishWriter(ctx: PoolContext, run: WriterRun, place: RunP
 }
 
 /**
- * File the tickets a run wrote (HEY-285). A Grill of an existing ticket files none. A run stopped while its tickets are filed files no more.
+ * File the tickets a run wrote (HEY-285), and end the run with them. A Grill of an existing ticket files none. A run stopped while its tickets are filed files no more, and shows those it filed.
+ * @param ctx the pool
+ * @param run the run that ended on its tickets
+ * @param written what the run wrote
+ * @param written.dir its folder
+ * @param written.tickets its tickets
  */
-async function fileWritten(ctx: PoolContext, run: WriterRun, place: RunPlace, tickets: readonly WrittenTicket[]): Promise<Filed> {
-  if (run.ticket !== undefined) return { keys: [], problem: `it grills ${run.ticket}, and a grill of an existing ticket files none`, attempted: false };
-  return fileRunTickets({ source: ctx.source, dir: place.dir, tickets, team: run.team ?? null, stopped: () => !writerAgentRunning(ctx, run.id) });
+async function fileAndEnd(ctx: PoolContext, run: WriterRun, { dir, tickets }: Readonly<{ dir: string; tickets: readonly WrittenTicket[] }>): Promise<void> {
+  if (run.ticket !== undefined) return endWriter(ctx, run, `it grills ${run.ticket}, and a grill of an existing ticket files none`);
+  const filed = await fileRunTickets({ source: ctx.source, dir, tickets, team: run.team ?? null, stopped: () => !writerAgentRunning(ctx, run.id) });
+  if (!writerAgentRunning(ctx, run.id)) return update(ctx, (queue) => writerFiled(queue, run.id, filedOf(ctx, run).tickets));
+  const made = await ticketsMade(ctx, { dir }, filed.keys);
+  await endWithTickets(ctx, run, { made, reason: filed.problem ?? undefined });
+}
+
+/**
+ * End the run with the tickets it made: failed when it gave a reason or a ticket has a problem.
+ * @param ctx the pool
+ * @param run the run to close
+ * @param ending how it ended
+ * @param ending.made the tickets as read back
+ * @param ending.reason why the run failed, if it gave a reason
+ */
+async function endWithTickets(ctx: PoolContext, run: WriterRun, { made, reason }: Readonly<{ made: Made; reason: string | undefined }>): Promise<void> {
+  const failure = [reason, ...made.problems].filter((part): part is string => part !== undefined).join("; ");
+  // Queued before the run is closed, so the run's record says how it went. A run stopped while its tickets are read queues none (`queueAfterWriting`).
+  const afterWriting = await queueAfterWriting(ctx, run, made.tickets, failure);
+  if (!writerAgentRunning(ctx, run.id)) return;
+  closeWriter(ctx, run);
+  update(ctx, (queue) => writerEnded(queue, run.id, { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, ctx.now()));
+  retryWriterOnce(ctx, run.id, made.problems.length === 0 ? null : made.problems.join("; "));
 }
 
 /**
@@ -89,12 +106,15 @@ async function queueAfterWriting(ctx: PoolContext, run: WriterRun, tickets: read
   }
 }
 
+/** The tickets a run made, as read back, and what is wrong with them. */
+type Made = Readonly<{ tickets: WriterTicket[]; problems: string[] }>;
+
 /**
  * The tickets a new-ticket run made, as the board shows them (A11-135). The run's record names each ticket the hook saw it create, and each is read back
  * from the tracker for its address, title, priority and project. When `tickets.plan` is set, each must have a plan attached. A key the outcome names that the record does not hold is
  * a problem, and is not shown: the run named a ticket it did not create. A record that cannot be read shows nothing and is the problem.
  */
-async function ticketsMade(ctx: PoolContext, place: RunPlace, named: readonly string[]): Promise<Readonly<{ tickets: WriterTicket[]; problems: string[] }>> {
+async function ticketsMade(ctx: PoolContext, place: Pick<RunPlace, "dir">, named: readonly string[]): Promise<Made> {
   const recorded = readCreatedKeys(place.dir);
   if (recorded === null) return { tickets: [], problems: [`${CREATED_FILE} cannot be read, so the tickets it made cannot be checked`] };
   const unrecorded = named.filter((key) => !recorded.includes(key)).map((key) => `it names ${key}, a ticket it did not create`);
@@ -225,10 +245,12 @@ export function endWriter(ctx: PoolContext, run: WriterRun, failure: string): vo
 /**
  * Queue the finished writer run `id` of the pool `ctx` again once, as `<id>-retry`, when it failed and {@link writerRetryable} holds (A11-494): the board's one automatic retry, whatever the cause. `filedProblem` is why
  * the record of the tickets it made could not be read, or null. The failed run keeps its record, and the log says why it failed, or why the retry was refused.
+ * A run the board began filing for is never queued again (HEY-285): it records an id before each create, so the ticket may be at the tracker, whatever the record of keys holds and however the run ended.
  */
 export function retryWriterOnce(ctx: PoolContext, id: string, filedProblem: string | null): void {
   const run = writerOf(ctx.store.get(), id);
   if (run === undefined || filedProblem !== null || !writerRetryable(run)) return;
+  if (existsSync(join(writerPlace(ctx, run).dir, FILING_FILE))) return log(`new-ticket run ${id} failed (${run.failure}) after the board began filing its tickets: not queued again`);
   let refused: string | undefined;
   update(ctx, (queue) => {
     const retried = retryWriter(queue, id, ctx.now());

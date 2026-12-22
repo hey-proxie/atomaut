@@ -1134,7 +1134,7 @@ function writerRetryRoute(board: Board, run: string, body: Json): [number, unkno
   const trackerFull = isTrackerFull(loadSignals(settings.stateDir));
   if (trackerFull) return [429, { error: "held because the tracker is near or at its issue limit" }];
   const id = freshId(store.get(), now());
-  store.set(askedAgain(store.get(), run, { agent, as: id }, now()));
+  store.set(askedAgain(store.get(), run, { agent, as: id, now: now() }));
   wake();
   return [200, { ...writersViewOf(store.get()), id }];
 }

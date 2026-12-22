@@ -192,8 +192,10 @@ export type RunFiling = Readonly<{
   /** Find every name `ticket` uses, creating nothing. THROWS a sentence naming the team, project, label or parent the tracker has none of. */
   resolve(ticket: RunTicket): Promise<ResolvedRunTicket>;
   /**
-   * File `ticket` under the UUID `id`, as a child of the ticket whose UUID is `parentId` when the run filed its parent. A ticket already filed under `id` is answered and not filed again, so a board that restarted
+   * File `ticket` under the UUID `at.id`, as a child of the ticket whose UUID is `at.parentId` when the run filed its parent. A ticket already filed under that id is answered and not filed again, so a board that restarted
    * part way repeats the call. THROWS when the tracker refuses.
+   * @param ticket the ticket with its names found
+   * @param at the id to file it under, and its parent's
    */
   create(ticket: ResolvedRunTicket, at: Readonly<{ id: string; parentId: string | null }>): Promise<Readonly<{ key: string; url: string }>>;
 }>;
