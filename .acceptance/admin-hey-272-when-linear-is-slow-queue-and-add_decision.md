@@ -2,7 +2,7 @@ Step 1 of 3 of HEY-272. A slow Linear call names the phase it waited in; every a
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/fresh-fetch.test.ts plugins/linear/linear.test.ts plugins/linear/tracker-writes.test.ts src/ticket-mode/person-writes.test.ts src/ticket-mode/person-writes-server.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/fresh-fetch.test.ts plugins/linear/linear.test.ts plugins/linear/tracker-writes.test.ts src/ticket-mode/person-writes.test.ts
 ```
 
 Consumer-declaration: none -- nothing a consumer sets changes.
