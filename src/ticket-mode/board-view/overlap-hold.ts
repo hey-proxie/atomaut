@@ -175,8 +175,10 @@ export function holderClaimOf(entry: ViewEntry): Claim {
   // A run with a pull request holds that pull request's files, which are exact: the committed files read before it opened are no longer its own.
   const committedFiles = openPulls(entry).length > 0 ? [] : (entry.committedFiles ?? []);
   const committed = committedFiles.filter((path) => countsForOverlap(entry, path));
+  // A commit of only docs or tests is still work begun: the run keeps its Region's paths beside it, and holds its repository for none of them (HEY-297).
+  const written = committedFiles.filter((path) => namesContestedFile(repoPath(path)[1]) && !(entry.generated ?? []).includes(path));
   const footprint = [...new Set([...footprintOf(entry), ...committed])];
-  const worksOnCommits = committed.length > 0 && isLive(entry) && entry.plan === undefined;
+  const worksOnCommits = written.length > 0 && isLive(entry) && entry.plan === undefined;
   if (worksOnCommits) return { paths: [...new Set([...footprint, ...regionPathsOf(entry)])], repoWide: null };
   if (footprint.length > 0 || knowsItsFiles(entry, committedFiles)) return { paths: footprint, repoWide: null };
   const region = namedRegionPaths(entry);
@@ -184,16 +186,9 @@ export function holderClaimOf(entry: ViewEntry): Claim {
   return waitsOnPerson(entry) && entry.committedFiles !== undefined ? NO_CLAIM : { paths: [], repoWide: repoOf(entry) };
 }
 
-/**
- * Whether the files of `entry` are known without reading its worktree: it is not at work, it is planning, or its plan, its pull requests and the files it has `committed` name only files no run contests (A11-558). Committed files
- * alone say that only when all are generated: a worker that has committed a page or a test so far may change any source file next (HEY-297). PURE.
- */
-function knowsItsFiles(entry: ViewEntry, committed: readonly string[]): boolean {
-  if (!isLive(entry) || entry.plan !== undefined) return true;
-  const listed = [...heldPlanPaths(entry), ...pulledPaths(entry)];
-  const saysWhole = listed.length > 0 || committed.every((path) => (entry.generated ?? []).includes(path));
-  return saysWhole && namesOnlyUncontested(entry, [...listed, ...committed]);
-}
+/** Whether the files of `entry` are known without reading its worktree: it is not at work, it is planning, or its plan, its pull requests and the files it has `committed` name only files no run contests (A11-558, HEY-297). PURE. */
+const knowsItsFiles = (entry: ViewEntry, committed: readonly string[]): boolean =>
+  !isLive(entry) || entry.plan !== undefined || namesOnlyUncontested(entry, [...heldPlanPaths(entry), ...pulledPaths(entry), ...committed]);
 
 /** The paths of {@link namedRegionPaths} that count for overlap for the run `entry`. PURE. */
 const regionPathsOf = (entry: ViewEntry): string[] => namedRegionPaths(entry).filter((path) => countsForOverlap(entry, path));

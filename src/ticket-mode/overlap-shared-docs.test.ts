@@ -69,8 +69,10 @@ test("HEY-297: a pull request or a Region of only docs claims nothing either, wh
   assert.deepEqual(holderClaimOf(run({ phase: "running", regionPaths: [":docs/a.md"] })), NOTHING);
 });
 
-test("HEY-297: a run at work with no plan that has committed only a help page still holds its repository: it may change any file next", () => {
-  assert.deepEqual(holderClaimOf(run({ phase: "running", committedFiles: inRepo("docs/a.md") })), { paths: [], repoWide: REPO });
+test("HEY-297: a run at work with no plan that has committed only a test or a help page holds no repository, and keeps the source its Region names", () => {
+  const committed = inRepo("src/a.test.ts", "docs/a.md");
+  assert.deepEqual(holderClaimOf(run({ phase: "running", committedFiles: committed })), NOTHING);
+  assert.deepEqual(holderClaimOf(run({ phase: "running", committedFiles: committed, regionPaths: [":src/b.ts"] })), { paths: inRepo("src/b.ts"), repoWide: null });
 });
 
 test("HEY-297: a source folder claim holds its source files and no test file in it", () => {
