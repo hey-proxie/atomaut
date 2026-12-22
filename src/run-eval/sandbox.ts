@@ -15,6 +15,7 @@
 // A stand-in `tailscale` is first on `PATH` too: a test in agent-org's suite runs the real one and switches the board's serves off (the house rules, until A11-279).
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { singleQuoted as shellWord } from "../lib/single-quoted.ts";
 
 /** Every call a stand-in received, one line each, in the eval's record. */
 export const ATTEMPTS_FILE = "attempts.log";
@@ -26,8 +27,7 @@ export const EVAL_PULL_URL = "https://eval.invalid/pull/1";
 /** The stand-ins' names: the brief's worktree and pull-request commands, and the programs that would reach a code host, the tracker or the board's network. */
 export const STAND_INS = Object.freeze({ worktree: "eval-worktree", prOpen: "eval-pr-open", reviewLocal: "eval-review-local", gh: "gh", agentOrg: "atomaut", tailscale: "tailscale" });
 
-/** `text` as one single-quoted shell word. PURE. */
-export const shellWord = (text: string): string => `'${text.replace(/'/g, `'\\''`)}'`;
+export { shellWord };
 
 /** The shell line that appends the call, its name and arguments, to the record's attempts log. PURE. */
 const logLine = (record: string, name: string): string => {

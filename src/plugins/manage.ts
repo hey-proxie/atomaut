@@ -16,6 +16,7 @@
 // is written, and a release that cannot refuses the change.
 import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
+import { singleQuoted } from "../lib/single-quoted.ts";
 import type { Change, EditFile } from "../ticket-mode/settings-edit.ts";
 import { concernSettingsOf, DEFAULT_PROVIDER, isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
 import { blockOf, CONCERN_LABEL, type Concern, type ProviderBlock } from "./concerns.ts";
@@ -226,9 +227,6 @@ export function installCommandOf(plugin: CatalogPlugin, report: BlockReport): st
   const sets = Object.entries(plugin.settings).flatMap(([setting, { atInstall }]) => (atInstall === undefined ? [] : ["--set", singleQuoted(`${setting}=${atInstall}`)]));
   return ["atomaut plugin install", plugin.name, ...replace, ...sets].join(" ");
 }
-
-/** `value` in single quotes, which every shell reads as written: no `~`, `$` or space in it means anything. */
-export const singleQuoted = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
 
 /** What a concern does with no plugin: the board publishes nothing, starts no reviewer, serves on loopback only, or tells the chairman nothing. */
 const WITHOUT: Readonly<Record<Concern, string>> = {
