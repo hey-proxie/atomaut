@@ -33,6 +33,7 @@ It needs Node 24 or newer; the [Install](docs/guide/install.md) page lists every
 | [Voice cut-over](docs/guide/voice-cut-over.md) | moving a Mac from Voice Control and Shortcuts to the voice plugin, in four steps, each with its check and its way back |
 | [Other machines](docs/guide/other-machines.md) | showing another machine's instance on this board, over SSH or https |
 | [Troubleshooting](docs/guide/troubleshooting.md) | `atomaut doctor`, the watchdog and the board's health |
+| [Monitoring](docs/guide/monitoring.md) | the optional self-hosted stack that counts failed units and repeated errors on each host, and how to install and remove it |
 | [Working on atomaut](docs/guide/development.md) | the TypeScript source and the board UI package (`ui/`) |
 
 ## Driving the board from an AI agent (MCP)

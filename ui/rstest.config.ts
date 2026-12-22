@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 import { holdSuiteSlot } from "../src/suite-slot-hold.ts";
+import { runLimitReporters } from "./test/run-limit/run-limit.ts";
 
 const root = fileURLToPath(new URL("./", import.meta.url));
 
@@ -17,8 +18,11 @@ const hosted = { ...project, globalSetup: [fileURLToPath(new URL("../src/test-ho
 
 await holdSuiteSlot({ label: `rstest (${root})` });
 
+const shared = defineToolchainConfig({ root, include: ["src/**/*.test.{ts,tsx}", "dev/**/*.test.ts", "test/**/*.test.ts"] });
+
 export default {
-  ...defineToolchainConfig({ root, include: ["src/**/*.test.{ts,tsx}", "dev/**/*.test.ts", "test/**/*.test.ts"] }),
+  ...shared,
+  reporters: [...[shared.reporters ?? []].flat(), ...runLimitReporters(process.env)],
   projects: [
     { name: "components", ...hosted, include: ["src/**/*.test.{ts,tsx}"], setupFiles: [hostSetup, "./test/clear-tab-storage.ts"], testEnvironment: "happy-dom", tools: { swc: { jsc: { transform: { react: { runtime: "automatic" } } } } } },
     { name: "node", ...hosted, include: ["dev/**/*.test.ts", "test/**/*.test.ts"], exclude: ["test/**/*.page.test.ts"], testEnvironment: "node" },

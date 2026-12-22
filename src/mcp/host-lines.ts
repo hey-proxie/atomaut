@@ -6,6 +6,7 @@
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/host-route.ts";
 import type { StatusFile } from "../install/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
+import { shareWords } from "../ticket-mode/board-load/words.ts";
 import { amountWords, gbWords } from "../ticket-mode/host-memory/words.ts";
 import { agoWords } from "./cap.ts";
 
@@ -21,7 +22,7 @@ export function hostLines(host: HostRead | null, failure: string | null, { now }
 /** The pressure line of a host read: its `pressure` as the state with what stalls, the memory and swap free and the load, with what waits to fit and what is frozen, as at `now`. None from a board that serves none. PURE. */
 function pressureLines({ pressure }: HostRead, now: number): string[] {
   if (pressure === undefined) return [];
-  const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...heavyServiceWords(pressure), ...tokenWords(pressure)];
+  const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...boardWords(pressure), ...heavyServiceWords(pressure), ...tokenWords(pressure)];
   return [`Pressure: ${[...figures, ...heldWords(pressure), ...frozenWords(pressure, now)].join("; ")}`];
 }
 
@@ -31,6 +32,13 @@ function figureWords(pressure: Extract<PressureRead, Readonly<{ state: string }>
   const stalled = (["memory", "cpu", "io"] as const).map((name) => `${name} ${Number(psi[name].some.avg10.toFixed(1))}%`).join(", ");
   const memory = amountWords({ availableBytes, totalBytes, swapTotalBytes, swapFreeBytes: swapTotalBytes - swapUsedBytes });
   return `${state} (${stalled}); ${memory}; load ${load.toFixed(1)} of ${cores} cores`;
+}
+
+/** The `board`'s part in a host's pressure (HEY-274): its share of the disk's writes and the CPU used, and that what it causes itself holds no start. None from an older board. PURE. */
+function boardWords({ board }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
+  if (board === undefined) return [];
+  const own = board.setAside.filter((each) => each !== "load");
+  return [...shareWords(board.share), ...(own.length === 0 ? [] : [`the board is the main cause of the ${own.join(" and ")} stall, which holds no start`])];
 }
 
 /** The `services` outside the runs that hold a token, when any does, of a host's pressure: what each uses, and the most it lately used when that is more. PURE. */
@@ -98,8 +106,12 @@ function serviceWords({ name, state, why }: ServiceRow): string {
   return `${name.toUpperCase()} ${state.replace("-", " ")}${why === undefined ? "" : ` (${why.split("\n")[0].slice(0, 80)})`}`;
 }
 
-/** The load line: the 1-minute load of the cores, and that the board starts nothing while the load is past them. PURE. */
-function loadLine({ load, cores }: HostRead): string {
+/** Whether the load past the cores was set aside as the board's own (HEY-274), as `pressure` says. PURE. */
+const loadIsOwn = (pressure: PressureRead | undefined): boolean => pressure !== undefined && "state" in pressure && pressure.board?.setAside.includes("load") === true;
+
+/** The load line of `host`: the 1-minute load of the cores, and that the board starts nothing while the load is past them, unless it causes that load itself. PURE. */
+function loadLine(host: HostRead): string {
+  const { load, cores, pressure } = host;
   const minute = load[0] ?? 0;
-  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? ", past them: the board starts nothing" : ""}`;
+  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${loadIsOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}`;
 }

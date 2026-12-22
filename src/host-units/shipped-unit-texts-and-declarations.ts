@@ -123,6 +123,9 @@ export const isLongRunning = (unit: string, prefix: string) => LONG_RUNNING_TEMP
 /** The units `enable --now` starts: every timer, and every long-running service. @param {string} unit @param {string} prefix */
 export const startedByEnable = (unit: string, prefix: string) => unit.endsWith(".timer") || isLongRunning(unit, prefix);
 
+/** The folders in `SHIPPED_DIR`, apart from its files: nothing renders them or installs a unit from them. `monitoring` is installed by `src/monitoring/install.ts` alone (HEY-289). */
+export const TOOL_FOLDERS: readonly string[] = Object.freeze(["monitoring"]);
+
 /** The host-data entry that is no longer a file, and where its content lives now. */
 export const HOST_DATA_ENTRIES = (Object.freeze({ "gh-leads-workspaces.txt": "gh.leadsWorkspaces" }) as Readonly<Record<string, string>>);
 

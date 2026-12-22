@@ -10,6 +10,8 @@
 // browser pairs with, for this machine or for another one it reaches over SSH or https. A browser's cookie opens nothing here. A `Host` that
 // is not this server's is refused, which stops a DNS-rebinding page from reaching it, and a write from another origin is refused. The Linear
 // key never leaves this process.
+import { createKeeper, type Keeper, type KeeperDeps } from "./accepted-writes/keeper.ts";
+import { unwatched } from "./accepted-writes/scope.ts";
 import { boardGuard } from "./missing-tickets/board.ts";
 import { forgetMissing } from "./missing-tickets/post.ts";
 import { existsSync, realpathSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
@@ -77,7 +79,11 @@ import { pageAddressOf } from "./page-address-route.ts";
 import { paneInputRoute } from "./pane-input-route.ts";
 import { liveHostAlertReads } from "./host-alerts.ts";
 import { liveMemorySeams } from "./host-memory/reading.ts";
+import { BoardLoad } from "./board-load/board-load.ts";
+import { liveUsageSeams } from "./board-load/usage.ts";
 import type { HostView } from "./host-pressure/admission.ts";
+import type { Sample } from "./host-pressure/sample.ts";
+import { heldLoad, type PressureState } from "./host-pressure/state.ts";
 import { fleetWatch } from "./host-pressure/fleet-drivers.ts";
 import { Relief } from "./host-pressure/relief.ts";
 import { liveProcessReads, signalProcess } from "./host-pressure/run-processes.ts";
@@ -149,6 +155,8 @@ export const REVIEW_START_MS = 60_000;
 const TERMINAL_PAIR_MS = 5_000;
 
 export type BoardDeps = Readonly<{
+  /** The waits and limits of the writes answered "not yet" (HEY-272), which a test shortens. */
+  writeLimits?: Pick<KeeperDeps, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
   settings: TicketSettings;
   source: TicketSource;
   /** The enabled code host plugin's implementation, which the pool reads every pull request through (A11-160). */
@@ -267,7 +275,8 @@ async function serve(): Promise<void> {
   // `--no-open` opened no browser when the instance served the page. It is still taken, so a script that passes it keeps working.
   refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:serve" });
   // First, so every synchronous spawn from start-up on is in `/api/health`'s ledger (A11-282).
-  const health = startHealth("ticket:serve");
+  const load = new BoardLoad(liveUsageSeams());
+  const health = startHealth("ticket:serve", load);
   const settings = readTicketSettings();
   writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
   // The gate's modules load only for an instance that starts reviewers or must say its open pull requests wait on one (reviews required), and before its pool is made, which reads them
@@ -297,11 +306,12 @@ async function serve(): Promise<void> {
   // The reliability watches read the figures `/api/health` serves (A11-366), which are worked out from the board once it is made: the pool is made inside it, so it is given a reader that is pointed at them below.
   const served = servedFigures();
   const savedChoice = (): RunChoice => { const { model, effort } = readChoice(paths.choicePath); return { model, effort }; };
-  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, { keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand });
+  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, { keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load });
   const hostView = (): HostView => jobserver.hostView();
-  const pressure = (): PressureRead => pressureRead({ ...hostView(), held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
+  const pressure = (): PressureRead => pressureRead({ ...hostView(), share: load.view().share, held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
   const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView,
+    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView, boardLoad: () => load.view(),
+      load: () => heldLoad({ load: loadavg()[0]!, cores: availableParallelism() }, hostView().state),
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);
   flushAtExit(board.store, log);
@@ -331,6 +341,7 @@ async function serve(): Promise<void> {
     data: { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() },
     start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
     listening: (port) => {
+      board.resumeWrites();
       process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: atomaut ticket:ui\n`
         + `  watch the workers: herdr session attach ${settings.herdrSession}\n  worktrees under ${settings.worktreeRoot}\n`);
     } });
@@ -351,17 +362,30 @@ async function serve(): Promise<void> {
  * @param board the board, once it is made
  * @param named what runs are named by, and where the fleet client's argv is read
  * @param named.keys what runs are named by
+ * @param named.load the board's own load, which says what of the host's stalls the board causes itself (HEY-274)
  * @param named.fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
  */
-function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[] }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
+function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
   const log = (line: string): void => void process.stderr.write(`ticket:serve: ${line}\n`);
   const relief = new Relief({ stateDir, log, sliceDir: liveMemorySeams().sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(liveMemorySeams().sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
   const watch = pressureWatchOf({ stateDir, log, relief, board });
   const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
-    onSample: async (sample, state) => { await relief.onSample(sample, state); await watch.onSample(sample); } });
+    own: () => named.load.look(),
+    onSample: (sample, state) => afterLook({ relief, watch, load: named.load }, sample, state) });
   return { jobserver, relief };
+}
+
+/** What each look at the host is handed to: the board's load, which keeps the stalls it caused, and the two guards. */
+type LookedOn = Readonly<{ relief: Relief; watch: PressureWatch; load: BoardLoad }>;
+
+/** Hand a look at the host, `sample` judged `state`, to each of `parts`. */
+async function afterLook(parts: LookedOn, sample: Sample, state: PressureState | null): Promise<void> {
+  const setAside = state?.setAside ?? [];
+  parts.load.noteSetAside(setAside, sample.at);
+  await parts.relief.onSample(sample, state);
+  await parts.watch.onSample(sample, setAside);
 }
 
 /**
@@ -509,7 +533,7 @@ export function createBoard(deps: BoardDeps) {
     return effectiveTerminal(settings.terminal, name === null ? null : deps.exposure.terminal({ name, port: ports.terminal }));
   }
 
-  const wake = () => { boardWrites.background(() => { void pool.tick(); }); };
+  const wake = () => { boardWrites.background(() => { unwatched(() => { void pool.tick(); }); }); };
   /**
    * Add tickets to the queue as Queue does, with `choice`, and planned first when `plan` is on, then wake the pool. The one place a queue add is made. A ticket already on the
    * queue is left as it is, unless `again` is set, which is a person's Queue: it is queued again on `choice` (A11-543), unless `keepExisting` is set, which leaves it on the choice it has. The choices answer each ticket as the queue holds it now.
@@ -548,7 +572,15 @@ export function createBoard(deps: BoardDeps) {
     return answerKeyed(request, response, { port: settings.port, key, api });
   }
 
+  const writes = keeperOf({ queuePath: deps.queuePath, limits: deps.writeLimits, now, run: (path, body) => routed({ method: "POST", path, body, query: new URLSearchParams() }) });
+
   async function api(method: string, path: string, body: Json, query = new URLSearchParams()): Promise<[number, unknown]> {
+    const within = Number(query.get("answerWithin"));
+    const inTime = method === "POST" && within > 0 ? writes.answer(path, body, within) : undefined;
+    return inTime ?? routed({ method, path, body, query });
+  }
+
+  function routed({ method, path, body, query }: Readonly<{ method: string; path: string; body: Json; query: URLSearchParams }>): Promise<[number, unknown]> {
     return boardWrites.during({ method, path }, () => {
       const answer = routeApi(board, method, path, body, query);
       return method === "GET" ? answer : onceSaved(store, answer);
@@ -558,7 +590,12 @@ export function createBoard(deps: BoardDeps) {
   // `known`, `terminalAddress` and `update` are what the board thread's snapshot reads, and where a forwarded write's copies of the page's tickets are kept (`board-thread.ts`).
   // `queueWritten` is the pool's way to queue a new-ticket run's tickets (A11-420), returned so a test of the board drives it as the pool does.
   // `readiness` is returned so a test of the board can wait for its background scoring (A11-443).
-  return { handle, api, pool, store, queueTickets, queueWritten, wake, plugins, known, terminalAddress, update, readiness };
+  return { handle, api, resumeWrites: writes.resume, pool, store, queueTickets, queueWritten, wake, plugins, known, terminalAddress, update, readiness };
+}
+
+/** The keeper of the writes this board accepted, those a POST with `answerWithin` asks for (HEY-272), saved beside the queue file at `queuePath`, told the time by `now`, with `limits` in place of its own, running each route by `run`. */
+function keeperOf({ queuePath, limits, now, run }: Readonly<{ queuePath: string; limits: BoardDeps["writeLimits"]; now: () => number; run: (path: string, body: Json) => Promise<[number, unknown]> }>): Keeper {
+  return createKeeper({ ...limits, path: join(dirname(queuePath), "accepted-writes.json"), now, run: (path, body) => run(path, body as Json) });
 }
 
 /**

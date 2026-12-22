@@ -9,7 +9,7 @@ import { branchOf, keyOf, numberInUrl, priorityOf, stateOf, ticketLabelsOf } fro
 
 /** What the plugin reads of an issue, as GitHub's REST API answers it. */
 export type IssueJson = Readonly<{
-  id: number; number: number; title: string; body: string | null; updated_at: string; html_url: string; repository_url: string;
+  id: number; number: number; title: string; body: string | null; updated_at: string; created_at?: string; html_url: string; repository_url: string;
   state: string; state_reason: string | null; labels: readonly (string | { name: string })[];
   assignee: { id: number; login: string } | null; milestone: { number: number; title: string; description: string | null } | null;
   parent_issue_url?: string | null; sub_issues_summary?: { total: number; completed: number }; pull_request?: unknown;
@@ -73,7 +73,7 @@ export function ticketOf(at: Repository, issue: IssueJson, extra: Readonly<{ chi
   const state = stateOf(issue, labels);
   const parent = numberInUrl(issue.parent_issue_url);
   return Object.freeze({
-    key: keyOf(at.prefix, issue.number), title: issue.title, description: issue.body ?? "", updatedAt: issue.updated_at, url: issue.html_url, branch: branchOf(at.prefix, issue.number),
+    key: keyOf(at.prefix, issue.number), title: issue.title, description: issue.body ?? "", updatedAt: issue.updated_at, ...(issue.created_at === undefined ? {} : { createdAt: issue.created_at }), url: issue.html_url, branch: branchOf(at.prefix, issue.number),
     status: state.name, statusType: state.type, statusOrder: state.position, team: at.prefix, project: issue.milestone?.title ?? null, projectSummary: issue.milestone?.description ?? null,
     priority: priorityOf(labels), parent: parent === null ? null : keyOf(at.prefix, parent),
     assignee: issue.assignee === null ? null : { id: issue.assignee.login, name: issue.assignee.login }, labels: ticketLabelsOf(labels), ...extra,

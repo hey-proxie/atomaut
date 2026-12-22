@@ -8,6 +8,7 @@
 // `isError: true` with its sentence, which the agent reads. A tool that throws is answered the same way, with the thrown message.
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
+import { BoardPending, noted } from "./board-pending.ts";
 
 /** The protocol versions this server speaks, newest first: a client that asks for one of them is answered in it, any other in the newest. */
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
@@ -95,12 +96,18 @@ async function callTool(tool: Tool, args: Readonly<Record<string, unknown>>): Pr
   return { content: [{ type: "text", text: answer.text }], isError: answer.isError === true };
 }
 
-/** `run`, with anything it throws answered as a refusal in the thrown sentence: a board's refusal, an argument's, or why the board was not reached. Every tool is called through it. */
+/** `run`, with anything it throws answered as a refusal in the thrown sentence: a board's refusal, an argument's, or why the board was not reached. A write the board has not finished is no refusal. Every tool is called through it. */
 export async function answerOrRefusal(run: () => Promise<ToolAnswer>): Promise<ToolAnswer> {
+  const { answer, note } = await noted(() => answerOrThrown(run));
+  return note === "" ? answer : { ...answer, text: `${answer.text}${note}` };
+}
+
+/** What `run` answers, or the sentence it threw. */
+async function answerOrThrown(run: () => Promise<ToolAnswer>): Promise<ToolAnswer> {
   try {
     return await run();
   } catch (error) {
-    return { text: String((error as Error)?.message ?? error), isError: true };
+    return { text: String((error as Error)?.message ?? error), isError: !(error instanceof BoardPending) };
   }
 }
 

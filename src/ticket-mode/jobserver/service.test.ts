@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { test } from "node:test";
+import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/peaks.ts";
 import type { SampleSeams } from "../host-pressure/sample.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -218,4 +219,23 @@ test("HEY-291: the view says what a small lease could hold", async () => {
   host.clock = 600_000;
   await jobserver.tick();
   assert.deepEqual(jobserver.view().leases.map((lease) => [lease.name, lease.couldHold, lease.heldMinutes]), [["replay", 5, 10]]);
+});
+
+/** Whether a worker's start is admitted on a host whose disk stalls while the board is the main cause of what `looks` says at each look, in order: "starts", or why it waits. */
+async function startWhileDiskStalls(...looks: readonly (readonly "io"[])[]): Promise<string> {
+  let own: readonly "io"[] = [];
+  const pressure = async (resource: string): Promise<string> => ["some", "full"].map((kind) => `${kind} avg10=${resource === "io" ? 25 : 0} avg60=0.00 avg300=0.00 total=0\n`).join("");
+  const jobserver = new Jobserver({ stateDir: socketStateDir(), keys: () => ({ queue: QUEUE, clones: ["atomaut"], plans: false }), log: () => undefined, seams: { ...seams({ some: 0, scopes: {}, clock: 0 }), pressure }, own: async () => own });
+  for (own of looks) await jobserver.tick();
+  const admitted = admit({ role: "worker", keys: [] }, jobserver.hostView(), { runs: 1, claims: [] });
+  return "wait" in admitted ? admitted.brief : "starts";
+}
+
+test("HEY-274: a start is admitted on a host whose disk the board alone stalls, and waits on the same host when something else does", async () => {
+  assert.equal(await startWhileDiskStalls(["io"]), "starts");
+  assert.equal(await startWhileDiskStalls([]), "host under pressure");
+});
+
+test("HEY-274: a start held by a disk stall is admitted at the look that finds the board to be its cause", async () => {
+  assert.equal(await startWhileDiskStalls([], ["io"]), "starts");
 });

@@ -3312,6 +3312,7 @@ test("#4071: the OTel receiver's unit is listed where this guard looks -- classi
   // POSITIVE CONTROL for that empty list: the same directory plus a stray copy of the unit under a name nobody classified IS refused.
   const stray = tmpDir("otel-shipped-");
   for (const name of TOOL_ENTRIES) if (existsSync(join(SHIPPED_DIR, name))) copyFileSync(join(SHIPPED_DIR, name), join(stray, name));
+  mkdirSync(join(stray, "monitoring"));
   assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: null }), []);
   copyFileSync(join(SHIPPED_DIR, "otel-receiver.service.in"), join(stray, "stray-otel.service.in"));
   assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: null }).map((finding) => finding.unit), ["stray-otel.service.in"]);

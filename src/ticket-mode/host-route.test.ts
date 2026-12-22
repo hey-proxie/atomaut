@@ -52,7 +52,9 @@ test("HEY-143: the pressure read gives the state, the figures, what waits to fit
   const sample = hostSample({ availableBytes: 18 * GB, swapFreeBytes: 5 * GB, load: 9.1, services: [{ service: "dbus.service", bytes: 5, recentBytes: 5 }, heavy] });
   const held = [{ run: "HEY-12", wait: "waits for memory: needs about 6.0 GB (assumed), 4.1 GB free", brief: "needs 6.0 GB" }];
   const frozen = [{ unit: "agent-org-run-HEY_7", since: 5, bytes: 6 * GB }];
-  assert.deepEqual(pressureRead({ sample, state: { state: "busy", why: "cpu", quiet: 0 }, ledger: [], held, frozen }), {
+  const share = { disk: null, cpu: 0.5 };
+  assert.deepEqual(pressureRead({ sample, state: { state: "busy", why: "cpu", quiet: 0, setAside: ["cpu"] }, ledger: [], share, held, frozen }), {
+    board: { share, setAside: ["cpu"] },
     state: "busy", psi: sample.psi, availableBytes: 18 * GB, totalBytes: 32 * GB, swapUsedBytes: 3 * GB, swapTotalBytes: 8 * GB, load: 9.1, cores: 16, services: [heavy],
     tokens: { cores: 16, free: 15, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 0, services: 1, leases: [] },
     held: [{ run: "HEY-12", reason: held[0]!.wait, brief: "needs 6.0 GB" }], frozen: [{ run: "HEY-7", since: 5, bytes: 6 * GB }],

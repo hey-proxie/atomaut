@@ -40,6 +40,13 @@ const repoOf = (issue: FakeIssue): string => issue.repo ?? FAKE_REPO;
 /** Whether `issue` is one of the fake repository's own, not another repository's. */
 const isOwn = (issue: FakeIssue): boolean => repoOf(issue) === FAKE_REPO;
 
+/** The fake repository's own issues whose title holds the words of the search `query`, only those open when it says `is:open`; `held` is every issue the fake has. */
+const searched = ({ held }: World, query: string): FakeIssue[] => {
+  const words = query.split(" ").filter((word) => !word.includes(":")).join(" ").toLowerCase();
+  const openOnly = query.includes("is:open");
+  return [...held.values()].filter((issue) => isOwn(issue) && (!openOnly || issue.state === "open") && issue.title.toLowerCase().includes(words));
+};
+
 const listIssues = ({ held }: World, query: URLSearchParams) => [...held.values()].filter((issue) => isOwn(issue) && (query.get("state") !== "open" || issue.state === "open")
   && (query.get("assignee") === null || issue.assignee === query.get("assignee")) && (query.get("milestone") === null || String(issue.milestone) === query.get("milestone")));
 
@@ -103,13 +110,12 @@ function answer(world: World, url: URL, request: FakeRequest): Answer {
  * @returns the answer, or `null` for a path this function does not list
  */
 function listedAnswer(world: World, url: URL, request: FakeRequest): Answer | null {
-  const { held, milestones, json } = world;
+  const { milestones, json } = world;
   const { method } = request;
   const path = url.pathname;
   if (path === "/user" && method === "GET") return { status: 200, body: { login: VIEWER } };
   if (path === "/search/issues" && method === "GET") {
-    const words = (url.searchParams.get("q") ?? "").split(" ").filter((word) => !word.includes(":")).join(" ").toLowerCase();
-    return { status: 200, body: { items: [...held.values()].filter((issue) => isOwn(issue) && issue.state === "open" && issue.title.toLowerCase().includes(words)).map(json) } };
+    return { status: 200, body: { items: searched(world, url.searchParams.get("q") ?? "").map(json) } };
   }
   if (path === `${BASE}/milestones` && method === "GET") return { status: 200, body: paged([...milestones], url.searchParams) };
   if (path === `${BASE}/issues` && method === "GET") return { status: 200, body: paged(listIssues(world, url.searchParams).map(json), url.searchParams) };

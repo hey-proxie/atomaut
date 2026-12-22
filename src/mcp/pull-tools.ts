@@ -72,7 +72,7 @@ async function closePull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
   const who = optionalText(args, "who");
   const unconfirmed = confirmRefusal(args, `closing ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const closed = (await deps.board.send("/api/pulls/close", { pull, key, ...(successor === undefined ? {} : { successor }), ...(who === undefined ? {} : { who }), confirm: true })) as Closed;
+  const closed = (await deps.board.send("/api/pulls/close", { pull, key, ...(successor === undefined ? {} : { successor }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Closed;
   const part = closed.filesComplete ? "" : ", the host listed part of the files";
   return { text: `closed ${closed.url}; carry-over (${closed.commits} commits, ${closed.files} files${part}) recorded in ${closed.key}'s Decisions under "${closed.heading}"; branch ${closed.branch} left in place` };
 }

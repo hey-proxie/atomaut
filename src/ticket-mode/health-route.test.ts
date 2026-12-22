@@ -65,7 +65,7 @@ test("an interval override is a whole number of ms above 0 in ATOMAUT_<name>, an
 test("the request thread's health is both loops, how old the board thread's snapshot is, the board thread's spawns, and the request thread's own count", () => {
   const requests = { ...READING, p99Ms: 4 };
   const latest = { snapshot: { loop: READING, blocking: SITES.slice(0, 2), githubCalls: GH_CALLS }, receivedAt: 1_000 };
-  assert.deepEqual(requestHealthView(requests, latest, 3_500, 0), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, githubCalls: GH_CALLS });
+  assert.deepEqual(requestHealthView(requests, latest, 3_500, 0), { loop: { requests, board: READING }, boardSnapshotAgeMs: 2_500, blocking: SITES.slice(0, 2), requestThreadSyncCalls: 0, figures: null, watchdog: null, load: null, githubCalls: GH_CALLS });
   assert.equal(requestHealthView(requests, latest, 900, 0).boardSnapshotAgeMs, 0, "a clock that steps back never reads a negative age");
 });
 
@@ -153,4 +153,12 @@ test("A11-365: startHealth serves the code host's count once the instance has a 
   const run = spawnSync(process.execPath, [probe], { encoding: "utf8", timeout: 30_000 });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), { before: null, after: { total: 7 } });
+});
+
+test("HEY-274: the board's own load crosses to the request thread in the snapshot, and /api/health serves it", () => {
+  const load = { minutes: [{ endedAt: 60_000, writtenBytes: 1_200_000, blockMs: 140 }], share: null, ownStalls: [] };
+  const health: HealthView = { loop: { board: READING }, blocking: [], measured: measuredOver(READING), githubCalls: null, load };
+  const board = { store: { get: () => ({ entries: [], max: 3, paused: false }) }, update: () => null, pool: {} } as unknown as Parameters<typeof snapshotOf>[0];
+  const snapshot = snapshotOf(board, null, health, 1_000);
+  assert.deepEqual(requestHealthView(READING, { snapshot, receivedAt: 1_000 }, 1_000, 0).load, load);
 });

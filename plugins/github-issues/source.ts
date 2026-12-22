@@ -10,7 +10,7 @@
 import { basename, join } from "node:path";
 import { writeFileSync } from "node:fs";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
-import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketSource, TicketText } from "../../src/plugins/contracts/tracker.ts";
+import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketSource, TicketText, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
 import { type Client, PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
 import { type IssueJson, type Repository, CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, ownRepoPath, repoPath, ticketOf } from "./issues.ts";
 import { branchOf, isOpenType, keyOf, numberOf, stateNamed } from "./mapping.ts";
@@ -164,6 +164,9 @@ async function fetchBlocker(scope: Scope, issue: IssueJson): Promise<Blocker> {
   return { key: keyOf(scope.at.prefix, issue.number), state: state.type, status: state.name, branch: branchOf(scope.at.prefix, issue.number), pulls, titles };
 }
 
+/** Whether a search as `options` say leaves out the ticket `exact`: a finished one, unless closed ones are asked for. */
+const isLeftOut = (exact: Ticket, options: SearchOptions): boolean => options.closed !== true && !isOpenType(exact.statusType);
+
 /** The Pick view's reads: the list, the viewer, the milestones as projects, and search. */
 function pickOperations(scope: Scope): Pick<TicketSource, "assigned" | "viewer" | "me" | "projects" | "projectPage" | "search"> {
   return {
@@ -181,14 +184,14 @@ function pickOperations(scope: Scope): Pick<TicketSource, "assigned" | "viewer" 
     },
     projects: async () => (await scope.fetchMilestones()).map(({ number, title }) => ({ id: String(number), name: title })),
     projectPage: (project, after) => fetchMilestonePage(scope, project, after),
-    async search(text) {
+    async search(text, options = {}) {
       const words = text.trim();
       if (words === "") return [];
       const exact = scope.numberFor(words) === null ? null : await scope.fetchTicket(words);
-      const query = encodeURIComponent(`${words} repo:${scope.at.owner}/${scope.at.repo} is:issue is:open`);
+      const query = encodeURIComponent(`${words} repo:${scope.at.owner}/${scope.at.repo} is:issue${options.closed === true ? "" : " is:open"}`);
       const found = await scope.call<{ items: IssueJson[] }>("GET", `/search/issues?q=${query}&per_page=${SEARCH_PAGE}`);
       const tickets = await fetchTicketsOf(scope.at, found.items);
-      return exact === null || !isOpenType(exact.statusType) ? tickets : [exact, ...tickets.filter((ticket) => ticket.key !== exact.key)];
+      return exact === null || isLeftOut(exact, options) ? tickets : [exact, ...tickets.filter((ticket) => ticket.key !== exact.key)];
     },
   };
 }

@@ -9,6 +9,7 @@
 // keep copies (`known`), and the request thread's are the page's, since it answers the lists. So a forwarded request carries the request thread's copies of the tickets its body
 // names, the board thread routes on them, and the answer carries back what the route left for those tickets.
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
+import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { BlockingSite } from "./blocking-ledger.ts";
 import type { Json } from "./local-http.ts";
 import type { HealthFigures } from "./health-figures.ts";
@@ -38,6 +39,8 @@ export type BoardSnapshot = Readonly<{
   figures: HealthFigures | null;
   /** The code host's count of its calls to GitHub (A11-365), null for a host that counts none. */
   githubCalls: GithubCallCounts | null;
+  /** The board's own load (HEY-274), null from a board thread that does not measure it. */
+  load: BoardLoadView | null;
   at: number;
 }>;
 

@@ -17,6 +17,7 @@ import type { Publisher } from "../plugins/contracts/publisher.ts";
 import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
 import { log } from "./pool-state.ts";
+import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { HostView } from "./host-pressure/admission.ts";
 import { type FitState, newFitState } from "./host-pressure/pool-fit.ts";
 import { newHostAlertState, type HostAlertReads, type HostAlertState } from "./host-alerts.ts";
@@ -170,6 +171,8 @@ export type PoolDeps = Readonly<{
   strayProcesses?: ProcessSeams;
   /** The host as the jobserver last looked at it (HEY-143), which each start is admitted on. Without it, as in every test that names none, nothing waits to fit; the instance gives the jobserver's. */
   hostView?: () => HostView;
+  /** The board's own load (HEY-274), which the `board-load` item is judged from; the instance gives its own. Absent, as in every test that names none: nothing is judged. */
+  boardLoad?: () => BoardLoadView;
 }>;
 
 /** A run the board will start again where it is, because its pane lacks the environment the board set at start (A11-279): by ticket key, with the resume note its card will carry. */

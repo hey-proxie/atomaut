@@ -14,7 +14,7 @@ const TASK_PAGES = ["install", "onboard", "services", "ticket-mode", "plugins", 
 /** Every guide page, spelled out: check:changed selects a test that names a changed file's path, and selects none for a docs/ file a test only lists (scripts/rstest/select-tests.ts). */
 const GUIDE_PAGES = [
   "docs/guide/install.md", "docs/guide/onboard.md", "docs/guide/services.md", "docs/guide/ticket-mode.md", "docs/guide/configuration.md",
-  "docs/guide/plugins.md", "docs/guide/other-machines.md", "docs/guide/troubleshooting.md", "docs/guide/development.md", "docs/guide/voice-cut-over.md",
+  "docs/guide/plugins.md", "docs/guide/other-machines.md", "docs/guide/troubleshooting.md", "docs/guide/development.md", "docs/guide/voice-cut-over.md", "docs/guide/monitoring.md",
   "docs/guide/elastic-commands.md",
 ];
 

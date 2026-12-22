@@ -6,6 +6,8 @@
 // The pair that is already the description's last entry is not added again, so a retry after a failed delivery writes nothing twice. A decision a person records with no question (A11-467, `withDecision`) is one
 // `**Decision:**` bullet under the same heading, placed and de-duplicated the same way.
 
+import { type Line, linesOf, sectionEnd } from "./ticket-decisions.ts";
+
 /** What the entry records: the question the run asked as the board held it, the answer the person gave as they gave it, whom it is from and the day (`YYYY-MM-DD`). */
 export type AnsweredDecision = Readonly<{ question: string; answer: string; who: string; date: string }>;
 
@@ -68,3 +70,37 @@ export type RecordedDecision = Readonly<{ text: string; who: string; date: strin
  */
 export const withDecision = (description: string, decision: RecordedDecision): Readonly<{ description: string; added: boolean; heading: string }> =>
   withEntry(description, bulletOf("Decision", decision.text), decisionHeading(decision));
+
+/** The name an entry is headed with when none is given and the tracker cannot say whose key it holds. */
+export const UNNAMED = "a person";
+const DATED_HEADING = /^## Decisions \((.*), (\d{4}-\d{2}-\d{2})\)\s*$/;
+
+/** `text` as its letters and digits only, since a tracker may reformat markdown. PURE. */
+export const wordsOf = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+
+/**
+ * Whether the `description`'s Decisions already hold the `decision`'s text under its name, dated on or after its date, in any position (HEY-272): what a repeat of a write that may have landed asks, since another
+ * person's entry can stand after it. PURE.
+ */
+export function holdsDecision(description: string, decision: RecordedDecision): boolean {
+  const wanted = wordsOf(bulletOf("Decision", decision.text));
+  return sectionsSince(description, decision).some((section) => section.split(/^(?=[*-] \*\*)/m).some((bullet) => wordsOf(bullet) === wanted));
+}
+
+/** The body of each Decisions section of `description` headed with the name `since` gives and its day or a later one. PURE. */
+function sectionsSince(description: string, since: Pick<RecordedDecision, "who" | "date">): string[] {
+  const lines = linesOf(description);
+  return lines.flatMap(({ text, fenced }, at) => (!fenced && isHeadedSince(text, since) ? [bodyUnder(lines, at)] : []));
+}
+
+/** Whether `line` heads a Decisions section of the name `since` gives, dated its day or later. PURE. */
+function isHeadedSince(line: string, since: Pick<RecordedDecision, "who" | "date">): boolean {
+  const heading = DATED_HEADING.exec(line);
+  return heading !== null && heading[2] >= since.date && isSameName(heading[1], since.who);
+}
+
+/** Whether an entry headed `written` may be the one of `who`: a name the tracker could not be asked for, then or now, matches any. PURE. */
+const isSameName = (written: string, who: string): boolean => written === who || written === UNNAMED || who === UNNAMED;
+
+/** The text of the section whose heading is at `from` in `lines`. PURE. */
+const bodyUnder = (lines: readonly Line[], from: number): string => lines.slice(from + 1, sectionEnd(lines, from, 2)).map(({ text }) => text).join("\n");
