@@ -147,12 +147,12 @@ export function queueEntryView(board: ViewBoard, key: string): QueueEntryView | 
 }
 
 /**
- * A run as its own page is sent it, without the copies of its ticket's text the board keeps to tell a change by (`briefedAgainst`, `plannedAgainst`; A11-167): the page draws a change from `ticketChange` and
+ * A run as its own page is sent it, without the copies of its ticket's text the board keeps to tell a change by (`briefedAgainst`, `plannerRead`, `plannedAgainst`; A11-167, HEY-253): the page draws a change from `ticketChange` and
  * `ticketChanges`, which hold the two texts of a change, and each run already carries its ticket. The step a conflict round holds back (`afterRound`, A11-286) is a whole entry of its own, and is not sent.
  */
 export function shownEntry(entry: Entry): Entry {
   const { ticketChanges, talkFrom } = entry;
-  const shown = withoutKeys(entry, "briefedAgainst", "plannedAgainst", "afterRound", "ticketChanges", "talkFrom");
+  const shown = withoutKeys(entry, "briefedAgainst", "plannerRead", "plannedAgainst", "afterRound", "ticketChanges", "talkFrom");
   // Only the latest change is drawn; and a talk session's copy of the run it replaced is shown as that run is.
   return { ...shown, ...(ticketChanges ? { ticketChanges: ticketChanges.slice(-1) } : {}), ...(talkFrom ? { talkFrom: shownEntry(talkFrom as Entry) } : {}) };
 }

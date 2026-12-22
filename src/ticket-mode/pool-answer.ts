@@ -13,7 +13,8 @@ import { WHO_CHARS, withAnswer } from "./answer-decision.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import { SETTLED, find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswer } from "./queue/auto-answer-record.ts";
-import { logAnswered, moveBriefing, recordAnswer, recordPersonAfterAuto } from "./queue/queue-answer.ts";
+import { logAnswered, moveBriefing, movePlannerRead, recordAnswer, recordPersonAfterAuto } from "./queue/queue-answer.ts";
+import { isPlannersRound, planReadOf } from "./queue/queue-decisions.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { runPlace, update } from "./pool-state.ts";
@@ -132,11 +133,12 @@ async function writeAnswer(ctx: PoolContext, entry: Entry, given: Answer, overru
       throw new Error(`${key}'s Decisions could not be written (${String((err as Error)?.message ?? err).split("\n")[0]}): nothing was sent to the run`);
     }
   }
-  const briefed = entry.briefedAgainst?.hash === descriptionHash(fresh.description);
+  const briefed = planReadOf(entry)?.hash === descriptionHash(fresh.description);
+  const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
   const read = ticketReadOf({ description: entered.description, updatedAt: fresh.updatedAt }, at);
   // Recorded with the write, delivered or not: the answer is the person's from now on, and an automatic answer the run still holds is overruled by it, or closed by an answer to a later question.
   const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, at, overruled ? "overruled" : "closed");
-  update(ctx, (queue) => (briefed ? moveBriefing(recorded(queue), key, read) : recorded(queue)));
+  update(ctx, (queue) => (briefed ? move(recorded(queue), key, read) : recorded(queue)));
   return { question, answer: given.answer, heading: entered.heading, overruled };
 }
 

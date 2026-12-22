@@ -1746,9 +1746,12 @@ test("A11-167: the queue is sent to the page without the copies of the ticket's 
   await served.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high" });
   const read = { updatedAt: "2026-10-21T09:00:00.000Z", hash: "0".repeat(64), description: "The ticket as it was.", readAt: 1 };
   const change = { at: 5, from: "The ticket as it was.", to: "The ticket now." };
-  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, briefedAgainst: read, plannedAgainst: { ...read, files: [], named: [] }, ticketChange: change })) });
+  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, briefedAgainst: read, plannerRead: read, plannedAgainst: { ...read, files: [], named: [] }, ticketChange: change })) });
   const [, queue] = await served.api("GET", "/api/queue", {}) as [number, { entries: Record<string, unknown>[] }];
   assert.deepEqual([queue.entries[0].briefedAgainst, queue.entries[0].plannedAgainst], [undefined, undefined]);
+  assert.equal(queue.entries[0].plannerRead, undefined, "nor the planner's read (HEY-253)");
+  const [, page] = await served.api("GET", "/api/queue/NBF-1", {}) as [number, { entry: Record<string, unknown> }];
+  assert.equal(page.entry.plannerRead, undefined, "and the run's own page is not sent it either");
   assert.deepEqual(queue.entries[0].ticketChange, change, "the page draws What changed from the change");
   assert.ok(served.store.get().entries[0].briefedAgainst !== undefined, "the board's own copy is kept");
   const more = [change, { ...change, at: 6, to: "The ticket later." }];

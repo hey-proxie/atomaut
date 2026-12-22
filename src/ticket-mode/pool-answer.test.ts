@@ -176,6 +176,17 @@ test("A11-250: a run briefed with an older text keeps it, so an edit made meanwh
   assert.ok(made.entry("NBF-1").ticket.description.includes("and the tooltip.") && made.entry("NBF-1").ticket.description.includes("* **Answer:** Keep it."));
 });
 
+test("HEY-253: a person's answer to a parked planner's round moves the planner's read and not the worker's briefing", async () => {
+  const made = answerFixture();
+  await made.endsOn(ASKED);
+  const worker = made.entry("NBF-1").briefedAgainst!;
+  const queue = made.store.get();
+  made.store.set({ ...queue, entries: [{ ...queue.entries[0], review: [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }], capRound: { latest: "again" }, plannerRead: worker }] });
+  await made.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" });
+  assert.equal(made.entry("NBF-1").plannerRead?.hash, descriptionHash(made.held.description));
+  assert.equal(made.entry("NBF-1").briefedAgainst?.hash, worker.hash);
+});
+
 test("A11-250: the same question answered one way, then another, then the first way again is written the third time", async () => {
   const made = answerFixture();
   await made.endsOn(ASKED);

@@ -45,7 +45,7 @@ import { type FindingsGiven } from "./blocker-findings-check.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type HeldClaim } from "./path-claims.ts";
 import { SENT_BACK_FILE } from "./pool-plan-send-back.ts";
 import { OUTCOME_SENT_BACK_FILE } from "./pool-outcome-send-back.ts";
-import { recordBriefed, recordFindingsGiven } from "./queue/queue-ticket-text.ts";
+import { recordBriefed, recordFindingsGiven, recordPlannerRead } from "./queue/queue-ticket-text.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import { writeDecisionsMark } from "./pool-decisions-change.ts";
 import { briefLessons, type RepoLessons } from "./retro/lessons-brief.ts";
@@ -139,7 +139,7 @@ export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder:
   } else {
     await workerRound();
   }
-  if (!isPlannersRound(entry)) update(ctx, (queue) => recordBriefed(queue, [ticket.key], read));
+  update(ctx, (queue) => (isPlannersRound(entry) ? recordPlannerRead(queue, ticket.key, read) : recordBriefed(queue, [ticket.key], read)));
   await writeRunFiles(ctx, entry, folder, dir);
   recordPluginCopies(ctx, [entry.ticket.key], folder);
   return { folder, dir, ...(resume ? { resume } : {}) };

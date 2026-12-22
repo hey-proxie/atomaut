@@ -45,6 +45,11 @@ export function recordBriefed(queue: Queue, keys: readonly string[], read: Ticke
   return { ...queue, entries: queue.entries.map((entry) => (keys.includes(entry.ticket.key) ? { ...entry, briefedAgainst: read } : entry)) };
 }
 
+/** `queue` with `read` recorded on ticket `key`'s run as the text the agent of its planner's round read (HEY-253). The worker's `briefedAgainst` is not moved: that agent is not the worker. PURE. */
+export function recordPlannerRead(queue: Queue, key: string, read: TicketRead): Queue {
+  return replace(queue, key, (entry) => ({ ...entry, plannerRead: read }));
+}
+
 /** Mark a queued run's plan stale with the change that made it so, or clear the mark with `undefined` once the ticket holds the text it was planned against again (A11-167). */
 export function markTicketChanged(queue: Queue, key: string, change: TicketChange | undefined): Queue {
   return replace(queue, key, (entry) => {
