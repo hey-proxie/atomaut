@@ -129,11 +129,15 @@ testEach("HEY-251: watchdog restarts that start nothing do not hide the stall, t
   { name: "a restart for another reason", sinceLastStartMs: 25 * MINUTE, reason: "no-fill", words: null },
   { name: "nothing startable", sinceLastStartMs: 25 * MINUTE, startable: 0, words: null },
   { name: "no free slot", sinceLastStartMs: 25 * MINUTE, freeSlots: 0, words: null },
-], ({ sinceLastStartMs, restartedAgo = RESTARTED_AGO, reason = "no-start", startable = 1, freeSlots = 1, words }) => {
-  const { figures } = healthOf({ startable, freeSlots, sinceLastStartMs, startableForMs: RESTARTED_AGO });
+  { name: "a restart 9 h old and a run startable for 30 s", sinceLastStartMs: 10 * HOUR, restartedAgo: 9 * HOUR, startableForMs: 30_000, words: null },
+  { name: "a restart exactly 20 min old", sinceLastStartMs: 10 * HOUR, restartedAgo: 20 * MINUTE, startableForMs: 30_000, words: null },
+  { name: "a restart 19 min old still counts (accepted limit)", sinceLastStartMs: 10 * HOUR, restartedAgo: 19 * MINUTE, startableForMs: 30_000, words: "no run has started for 600 min" },
+  { name: "a restart too old to count hands over to the ordinary count", sinceLastStartMs: 45 * MINUTE, restartedAgo: 21 * MINUTE, startableForMs: 21 * MINUTE, uptimeMs: 21 * MINUTE, words: "no run has started for 21 min" },
+], ({ sinceLastStartMs, restartedAgo = RESTARTED_AGO, reason = "no-start", startable = 1, freeSlots = 1, startableForMs = RESTARTED_AGO, uptimeMs = RESTARTED_AGO, words }) => {
+  const { figures } = healthOf({ startable, freeSlots, sinceLastStartMs, startableForMs });
   assert.ok(figures);
   const watchdog = { restartsLastHour: 2, restartsLastDay: 2, restartsTotal: 2, last: { at: NOW - restartedAgo, reason: reason as WatchdogReason, detail: "d" } };
-  const health = { watchdog, figures: { ...figures, uptimeMs: RESTARTED_AGO } };
+  const health = { watchdog, figures: { ...figures, uptimeMs } };
   const reasons = attentionItems({ asks: [], queue: queueOf([QUEUED]), health }, NOW).map((item) => item.reason);
   assert.deepEqual(reasons, words === null ? [] : [`1 queued run could start and 1 slot is free, but ${words}`]);
 });
