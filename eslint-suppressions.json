@@ -21687,7 +21687,7 @@
   },
   "src/ticket-mode/queue/queue-entries-and-outcomes.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 11
+      "count": 10
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 34
