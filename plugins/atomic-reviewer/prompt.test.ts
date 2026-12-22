@@ -45,7 +45,9 @@ test("HEY-275: a first review, a reprompt and a re-review say that an install li
     /`pnpm install` or `pnpm i`, with any flags, `--dir ui` included\) counts as met when the pull request changes no `pnpm-lock\.yaml`/,
     /Do not run that command\. Run every other command of the block, including what follows it on the same line after `&&`\./,
     /Say in your verdict that the install was taken as met\. An install that fails because the packages are read-only is not a finding, and not a reason to give no verdict\./,
-    /When the pull request changes a `pnpm-lock\.yaml`, run the command as written\./,
+    /When it changes dependencies in a `package\.json`, a `pnpm-workspace\.yaml` or an `\.npmrc` but no `pnpm-lock\.yaml`, check that an install passed in the pull request's own checks: a lockfile it forgot to update is a finding\./,
+    /When a command fails because this checkout lacks a package, that is not a finding either: judge that command from the pull request's checks/,
+    /When the pull request changes a `pnpm-lock\.yaml`, run the command as written; if it fails because the packages are read-only, judge the change of packages from the pull request's checks/,
   ];
   for (const words of says) assert.match(INSTALL_LINE_RULE, words);
 });

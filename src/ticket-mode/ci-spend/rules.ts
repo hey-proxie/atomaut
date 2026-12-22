@@ -11,13 +11,13 @@ export const PUSH_ONCE_RULE = "Run the repository's tests, typecheck and lint lo
 
 /**
  * What a worker is told about install commands in its acceptance (HEY-275): leave them out. Its brief tells it to use the repository's install command, and workers copied that into the block the reviewer runs, where pnpm cannot
- * replace the read-only packages. It ends {@link CHECK_CHANGED_RULE}, so the brief says it right after the install sentence, and a host whose house notes are never overwritten still gives it to its workers.
+ * replace the read-only packages. It ends {@link CHECK_CHANGED_RULE}, so the brief says it in the step that names the install command, and a host whose house notes are never overwritten still gives it to its workers.
  */
 export const ACCEPTANCE_INSTALL_RULE = "Leave install commands out of the `Acceptance:` block: the reviewer's checkout already has its packages, and they are read-only.";
 
 /**
  * What a worker is told about re-running checks while it works (A11-307): one cached check of the change, and the full commands only on a fallback. Said once and quoted by the worker brief and the shipped
- * house notes, like the rule above. It is for a repository that has the command, so another repository's worker reads it as "use yours": its own `AGENTS.md` names the commands.
+ * house notes, like {@link PUSH_ONCE_RULE}. It is for a repository that has the command, so another repository's worker reads it as "use yours": its own `AGENTS.md` names the commands.
  */
 export const CHECK_CHANGED_RULE = "Where the repository's `AGENTS.md` names a `check:changed` command (atomaut's is `pnpm run check:changed`), run it while you work and before you push, instead of the full test and lint commands: "
   + "it lints the changed files with a cache, typechecks the whole program, and runs the tests that import a changed file at any depth, and it prints what it ran and why. "

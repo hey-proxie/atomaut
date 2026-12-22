@@ -39,13 +39,16 @@ export const IMPOSSIBLE_BEFORE_MERGE_RULE = "A Done-when line under the ticket's
   + "As for any After-merge line, check that the pull request says how that line will be run after merge and by whom. A pull request that says neither has a defect, and that line names it. That is the only finding you raise on such a line.";
 
 /**
- * What the reviewer is told about an acceptance command that installs packages (HEY-275): with an unchanged lockfile it counts as met, and every other command still runs. The checkout's packages are links into the shared clone,
- * which the sandbox may only read, so pnpm fails there with EROFS, and under `set -e` nothing after it ran: control#210 and screenreader-fleet#106 ended with no verdict for that alone.
+ * What the reviewer is told about an acceptance command that installs packages (HEY-275): with an unchanged lockfile it counts as met, and every other command still runs. The checkout's packages are mostly links into the shared clone,
+ * which the sandbox may only read, so pnpm fails there with EROFS, and under `set -e` nothing after it runs: reviewers of control#210 and screenreader-fleet#106 ended with no verdict there. An unchanged lockfile does not prove that the
+ * install would pass (a dependency added without it), and a checkout can lack a package, so the rule sends the reviewer to the pull request's checks for both.
  */
 export const INSTALL_LINE_RULE = "An acceptance command that installs packages (`pnpm install` or `pnpm i`, with any flags, `--dir ui` included) counts as met when the pull request changes no `pnpm-lock.yaml`: "
-  + "the board has already given this checkout its packages, and they are read-only. Do not run that command. Run every other command of the block, including what follows it on the same line after `&&`. "
+  + "the board gives this checkout its packages, and you may not be able to write to them. Do not run that command. Run every other command of the block, including what follows it on the same line after `&&`. "
   + "Say in your verdict that the install was taken as met. An install that fails because the packages are read-only is not a finding, and not a reason to give no verdict. "
-  + "When the pull request changes a `pnpm-lock.yaml`, run the command as written.";
+  + "When it changes dependencies in a `package.json`, a `pnpm-workspace.yaml` or an `.npmrc` but no `pnpm-lock.yaml`, check that an install passed in the pull request's own checks: a lockfile it forgot to update is a finding. "
+  + "When a command fails because this checkout lacks a package, that is not a finding either: judge that command from the pull request's checks, and say so. "
+  + "When the pull request changes a `pnpm-lock.yaml`, run the command as written; if it fails because the packages are read-only, judge the change of packages from the pull request's checks, and say so.";
 
 /**
  * What a first review is told about the verdict door's refusal at an equal patch (A11-482), and where its verdict file goes. A stacked pull request rebased onto main after the one below it merged has a new head and the same patch:
