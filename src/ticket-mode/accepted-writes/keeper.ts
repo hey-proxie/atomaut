@@ -50,11 +50,12 @@ const pause = (ms: number): Promise<void> => new Promise((done) => { setTimeout(
 /** What `answer` says went wrong. */
 const errorOf = (answer: Answer): string => String((answer[1] as { error?: unknown })?.error ?? `the board answered ${answer[0]}`);
 
-/** The part of the queue's view that a queue's `answer` is read from, for the tickets `keys`: the whole view is too large to keep. */
+/** The part of the queue's view that a queue's `answer` is read from, for the tickets `keys` and those it recorded a choice for (a parent's sub-issues): the whole view is too large to keep. */
 function slimmed(answer: Answer, keys: readonly string[]): Answer {
   const { entries, choices } = (answer[1] ?? {}) as { entries?: unknown; choices?: unknown };
   if (!Array.isArray(entries)) return answer;
-  const named = entries.filter((each: { ticket?: { key?: string } }) => keys.includes(String(each.ticket?.key).toUpperCase()));
+  const wanted = new Set([...keys, ...(Array.isArray(choices) ? choices.map((each: { key?: string }) => String(each.key).toUpperCase()) : [])]);
+  const named = entries.filter((each: { ticket?: { key?: string } }) => wanted.has(String(each.ticket?.key).toUpperCase()));
   return [answer[0], { entries: named, ...(choices === undefined ? {} : { choices }) }];
 }
 
@@ -156,19 +157,20 @@ class Writes implements Keeper {
     for (const earlier of before) await entry.waitFor(earlier);
   }
 
-  /** Makes a try of `entry`, and ends it unless it is to be tried again, which is answered true. */
+  /** Makes a try of `entry`, and ends it unless it is to be tried again, which is answered true. A write the board cannot keep is not tried again. */
   async #tryOnce(entry: Entry): Promise<boolean> {
     const end = await this.#try(entry);
-    const again = end.transient && entry.write.kept;
-    if (again) this.#putOff(entry);
+    const again = end.transient && entry.write.kept && this.#putOff(entry);
     const overdue = again && this.#isOverdue(entry);
     if (!again || overdue) this.#finish(entry, overdue ? this.#givenUp(entry, end) : end);
     return again && !overdue;
   }
 
-  #putOff(entry: Entry): void {
+  /** Puts `entry` off to be tried again, and answers whether it is held for that. */
+  #putOff(entry: Entry): boolean {
     this.#acceptOrSay(entry);
     entry.putOff();
+    return entry.acceptedAt !== null;
   }
 
   #acceptOrSay(entry: Entry): void {
@@ -212,7 +214,7 @@ class Writes implements Keeper {
   }
 
   #finish(entry: Entry, end: Tried): void {
-    entry.finish({ ...end, answer: slimmed(end.answer, entry.write.keys) }, this.#deps.now());
+    entry.finish(entry.acceptedAt === null ? end : { ...end, answer: slimmed(end.answer, entry.write.keys) }, this.#deps.now());
     for (const key of entry.write.keys) if (this.#lanes.get(key) === entry) this.#lanes.delete(key);
     if (entry.acceptedAt === null) this.#entries.delete(entry.signature);
     else this.#record(entry, end);

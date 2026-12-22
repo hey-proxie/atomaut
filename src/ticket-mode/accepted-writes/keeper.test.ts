@@ -112,3 +112,29 @@ test("HEY-272: a decision counts as held under its own name and date or later, i
   assert.equal(holdsDecision(description, { ...decision, who: "Sam" }), false);
   assert.equal(holdsDecision(description, { ...decision, text: "Ship it." }), false);
 });
+
+test("HEY-272: a setting's preview is no write, so the confirmed call is not answered with it", () => {
+  const { keeper: writes } = keeper(async () => [200, {}]);
+  assert.equal(writes.answer("/api/settings/set", { key: "a", value: 1 }, 10), undefined);
+});
+
+test("HEY-272: a write the board cannot keep is not tried again", async () => {
+  let runs = 0;
+  const client = createOutsideClient({ retryWaitsMs: [], breakerFailures: 1000 });
+  const lines: string[] = [];
+  const writes = createKeeper({ path: "/dev/null/accepted-writes.json", waitsMs: [5], log: (line) => void lines.push(line), run: async () => {
+    runs += 1;
+    await client.call("linear", async () => { throw Object.assign(new Error("reset"), { code: "ECONNRESET" }); }).catch(() => {});
+    return [502, { error: "the tracker did not post the comment" }];
+  } });
+  const [status] = await writes.answer(COMMENT, { body: "hi" }, 1000)!;
+  await new Promise((done) => setTimeout(done, 40));
+  assert.deepEqual([status, runs], [502, 1]);
+});
+
+test("HEY-272: a repeat finds its decision under a name the tracker could not be asked for, then or now", () => {
+  const entry = (who: string) => `## Decisions (${who}, 2026-12-04)\n\n* **Decision:** Ship it.\n`;
+  const decision = { text: "Ship it.", date: "2026-12-04" };
+  assert.equal(holdsDecision(entry("Dana"), { ...decision, who: "a person" }), true);
+  assert.equal(holdsDecision(entry("a person"), { ...decision, who: "Dana" }), true);
+});

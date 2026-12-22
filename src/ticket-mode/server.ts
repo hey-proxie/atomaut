@@ -329,13 +329,13 @@ async function serve(): Promise<void> {
   }
   await board.pool.ensureSession();
   await board.pool.reconcile();
-  board.resumeWrites();
   // The HTTP server runs on the request thread (A11-282), so the pool's synchronous calls below hold no request. This thread stays the queue's one writer.
   health.counting(() => codeHost.readCallCounts?.() ?? null);
   thread = startBoardThread({ board, health: health.view, terminal: settings.terminal,
     data: { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() },
     start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
     listening: (port) => {
+      board.resumeWrites();
       process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: atomaut ticket:ui\n`
         + `  watch the workers: herdr session attach ${settings.herdrSession}\n  worktrees under ${settings.worktreeRoot}\n`);
     } });

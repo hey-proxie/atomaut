@@ -71,6 +71,8 @@ export type RecordedDecision = Readonly<{ text: string; who: string; date: strin
 export const withDecision = (description: string, decision: RecordedDecision): Readonly<{ description: string; added: boolean; heading: string }> =>
   withEntry(description, bulletOf("Decision", decision.text), decisionHeading(decision));
 
+/** The name an entry is headed with when none is given and the tracker cannot say whose key it holds. */
+export const UNNAMED = "a person";
 const DATED_HEADING = /^## Decisions \((.*), (\d{4}-\d{2}-\d{2})\)\s*$/;
 
 /** `text` as its letters and digits only, since a tracker may reformat markdown. PURE. */
@@ -94,8 +96,11 @@ function sectionsSince(description: string, since: Pick<RecordedDecision, "who" 
 /** Whether `line` heads a Decisions section of the name `since` gives, dated its day or later. PURE. */
 function isHeadedSince(line: string, since: Pick<RecordedDecision, "who" | "date">): boolean {
   const heading = DATED_HEADING.exec(line);
-  return heading !== null && heading[1] === since.who && heading[2] >= since.date;
+  return heading !== null && heading[2] >= since.date && isSameName(heading[1], since.who);
 }
+
+/** Whether an entry headed `written` may be the one of `who`: a name the tracker could not be asked for, then or now, matches any. PURE. */
+const isSameName = (written: string, who: string): boolean => written === who || written === UNNAMED || who === UNNAMED;
 
 /** The text of the section whose heading is at `from` in `lines`. PURE. */
 const bodyUnder = (lines: readonly Line[], from: number): string => lines.slice(from + 1, sectionEnd(lines, from, 2)).map(({ text }) => text).join("\n");

@@ -233,7 +233,7 @@ export const SEARCH_RESULTS = 25;
  * archived tickets too, since Linear archives a closed ticket after a while. PURE.
  */
 export const searchQuery = (options: SearchOptions = {}): string =>
-  `query($term: String!) { searchIssues(term: $term, first: ${SEARCH_RESULTS}${options.closed === true ? ", includeArchived: true" : `, filter: { ${OPEN} }`}) { nodes { ${ISSUE_FIELDS} } } }`;
+  `query($term: String!) { searchIssues(term: $term, first: ${SEARCH_RESULTS}${options.closed === true ? ", includeArchived: true" : `, filter: { ${OPEN} }`}) { nodes { ${ISSUE_FIELDS} createdAt } } }`;
 
 /** The state types of a ticket that is not open, as {@link OPEN} leaves them out. */
 const NOT_OPEN = ["completed", "canceled", "duplicate"];

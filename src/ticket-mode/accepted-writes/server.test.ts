@@ -177,3 +177,33 @@ test("HEY-272: a request that does not say how long it waits is answered as befo
   tracker.state.fault = "503";
   assert.deepEqual(await post("/api/queue/HEY-1/decision", { text: "Ship it." }, null), [503, { error: "could not read HEY-1 from the tracker (Linear answered 503): nothing was recorded" }]);
 });
+
+test("HEY-272: a queued parent's quick answer keeps the whole queue, so its sub-issues are not said to be gone, and so does the held one", async () => {
+  const tracker = flakyTracker();
+  tracker.fake.seed(fakeTicket("HEY-1", { children: ["HEY-2"] }));
+  const { post } = boardOver(tracker);
+  const queue = () => post("/api/queue", { keys: ["HEY-1"], model: "sonnet", effort: "high" }, 1_000);
+  const keysOf = (body: unknown): string[] => (body as { entries: { ticket: { key: string } }[] }).entries.map((each) => each.ticket.key);
+  assert.deepEqual(keysOf((await queue())[1]), ["HEY-2"]);
+  tracker.state.fault = "held";
+  tracker.fake.seed(fakeTicket("HEY-3", { children: ["HEY-4"] }));
+  tracker.fake.seed(fakeTicket("HEY-4"));
+  const later = () => post("/api/queue", { keys: ["HEY-3"], model: "sonnet", effort: "high" });
+  assert.equal((await later())[0], 202);
+  tracker.answering();
+  await until(async () => (await later())[0] !== 202);
+  assert.deepEqual(keysOf((await later())[1]), ["HEY-4"]);
+});
+
+test("HEY-272: a repeated filing over a search that does not date its tickets files nothing again", async () => {
+  const tracker = flakyTracker();
+  const undated: TicketSource = { ...tracker.source, search: tracker.fake.search };
+  const { post } = boardOver({ ...tracker, source: undated });
+  const file = () => post("/api/tracker/tickets", { title: "A new one", description: "What is wrong.", who: "Dana", confirm: true });
+  tracker.state.lose = "createTicket";
+  await file();
+  await until(async () => (await file())[0] !== 202);
+  const [status, body] = await file();
+  assert.deepEqual([status, tracker.filed.length], [502, 1]);
+  assert.match((body as { error: string }).error, /was not filed again: look for the ticket/);
+});

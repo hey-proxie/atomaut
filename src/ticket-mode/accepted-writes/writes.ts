@@ -40,17 +40,17 @@ function queueing(body: Body): Write {
 }
 
 /** The routes, by path. */
-const ROUTES: readonly (readonly [RegExp, (match: RegExpExecArray, body: Body) => Write])[] = [
+const ROUTES: readonly (readonly [RegExp, (match: RegExpExecArray, body: Body) => Write | null])[] = [
   [/^\/api\/queue$/, (_, body) => queueing(body)],
   [/^\/api\/queue\/([\w-]+)\/decision$/, ([, key]) => onTicket("add_decision", key)],
   [/^\/api\/tracker\/tickets$/, (_, body) => filing(body)],
   [/^\/api\/tracker\/([\w-]+)\/(comment|state|link|unlink)$/, ([, key, verb]) => onTicket(TOOL_OF_VERB[verb], key)],
   [/^\/api\/tracker\/([\w-]+)\/move$/, ([, key]) => answeredOnly(`move ${key}`)],
   [/^\/api\/pulls\/(close|arm)$/, ([, verb], body) => answeredOnly(`${verb === "close" ? "close_pr" : "arm"} ${textOf(body.pull)}`)],
-  [/^\/api\/settings\/set$/, (_, body) => answeredOnly(`config ${textOf(body.key)}`)],
+  [/^\/api\/settings\/set$/, (_, body) => (body.confirm === true ? answeredOnly(`config ${textOf(body.key)}`) : null)],
 ];
 
-/** The write a POST to `path` with `body` is, or null for a route that answers as it always has. PURE. */
+/** The write a POST to `path` with `body` is, or null for a route that answers as it always has, as a setting's preview does. PURE. */
 export function writeOf(path: string, body: Body): Write | null {
   for (const [pattern, of] of ROUTES) {
     const match = pattern.exec(path);

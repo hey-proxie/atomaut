@@ -16,7 +16,7 @@ import { coveredBy } from "./board-filing/covering.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { badName, dateOf, nameOf } from "./pool-answer.ts";
 import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "./repo-holds/owning-board.ts";
-import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type TicketSource } from "./source.ts";
+import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "./source.ts";
 
 /**
  * What the routes write through, and the clock a Decisions entry is dated by. `noteRefused` is told the tracker's words when it refuses a new ticket for its plan's limit, and `noteFiled` when it files one (A11-535), so
@@ -356,13 +356,19 @@ async function earlierTicket(source: TicketSource, filing: TicketFiling): Promis
 /** {@link earlierTicket}'s search of `source` for `filing`: the `unsearched` answer `asked` holds when the search fails, to be tried later. */
 async function filedSince(source: TicketSource, filing: TicketFiling, asked: Readonly<{ since: number; unsearched: Answer }>): Promise<Answer | null> {
   try {
-    const found = (await source.search!(filing.title, { closed: true }))
-      .find((each) => each.title === filing.title && isSince(each.createdAt, asked.since) && wordsOf(each.description).startsWith(wordsOf(filing.description)));
-    return found === undefined ? null : [200, { key: found.key, url: found.url, team: found.team, label: "", title: found.title }];
+    return answerFrom(await source.search!(filing.title, { closed: true }), filing, asked);
   } catch {
     retryLater();
     return asked.unsearched;
   }
+}
+
+/** What the `tickets` a search found say of `filing`: its own ticket, the `unsearched` answer `asked` holds when one alike is not dated, else null, and it is to be filed. PURE. */
+function answerFrom(tickets: readonly Ticket[], filing: TicketFiling, asked: Readonly<{ since: number; unsearched: Answer }>): Answer | null {
+  const alike = tickets.filter((each) => each.title === filing.title && wordsOf(each.description).startsWith(wordsOf(filing.description)));
+  const found = alike.find((each) => isSince(each.createdAt, asked.since));
+  if (found !== undefined) return [200, { key: found.key, url: found.url, team: found.team, label: "", title: found.title }];
+  return alike.some((each) => each.createdAt === undefined) ? asked.unsearched : null;
 }
 
 /** The answer to a ticket the tracker filed, `filed` with its title, under the Decisions `heading`: told to `deps`, which ends a report of a full tracker, and with a note when that could not be recorded. */

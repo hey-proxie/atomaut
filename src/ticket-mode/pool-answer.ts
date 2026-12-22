@@ -9,7 +9,7 @@
 // sends. A run whose workspace is gone has nothing waiting: the answer stays in the ticket, and the run that works the ticket next reads it first.
 
 import { isParked } from "./board-view/pull-status-and-notes.ts";
-import { WHO_CHARS, withAnswer } from "./answer-decision.ts";
+import { WHO_CHARS, withAnswer, UNNAMED } from "./answer-decision.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import { SETTLED, find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswer } from "./queue/auto-answer-record.ts";
@@ -146,9 +146,9 @@ async function writeAnswer(ctx: PoolContext, entry: Entry, given: Answer, overru
 export async function nameOf(source: TicketSource, who: string | undefined): Promise<string> {
   if (who !== undefined) return who.trim();
   try {
-    return (await source.viewer?.())?.trim() || "a person";
+    return (await source.viewer?.())?.trim() || UNNAMED;
   } catch {
-    return "a person";
+    return UNNAMED;
   }
 }
 
