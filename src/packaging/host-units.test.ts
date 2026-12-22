@@ -673,7 +673,7 @@ test("#2458: the last declaration wins, as in systemd, and a cache in a differen
  * "did a commit delete this" and "does any ref add this" -- are both TRUE of `a11ign-gone.timer`, so the
  * precedence between them can only be tested where both answers exist at once. A second fixture holding
  * one shape each could not have caught the ordering.
- * @returns {{ dir: string, git: (args: string[]) => string, pendingSha: string }}
+ * @returns
  */
 const repoWithARetirement = () => {
   const dir = tmpDir("host-units-retirement-");

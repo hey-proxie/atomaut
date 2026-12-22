@@ -84,7 +84,7 @@ export type ProjectDeclaration = { schema: number, tracker: Tracker[], code: Cod
 /** A refusal that carries the field it is about, so a caller (and a test) can tell WHICH rule fired and not merely that one did. */
 export class ProjectDeclarationRefusal extends Error {
   field: string;
-  /** @param {string} field @param {string} reason @param {string} source @param {{ cause?: unknown }} [options] */
+  /** @param field @param {string} reason @param {string} source @param {{ cause?: unknown }} [options] */
   constructor(field: string, reason: string, source: string, options?: { cause?: unknown; }) {
     super(`${source}: field \`${field}\` REFUSED: ${reason}. Nothing is defaulted to another project's value.`, options);
     this.name = "ProjectDeclarationRefusal";
@@ -92,10 +92,9 @@ export class ProjectDeclarationRefusal extends Error {
   }
 }
 
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
+/** @param value @returns {value is Record<string, unknown>} */
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** @param {unknown} value */
 const describe = (value: unknown) => (value === null ? "null" : Array.isArray(value) ? "an array" : `a ${typeof value}`);
 
 const ROUTING_KEYS = ["question", "routes", "guidance", "cheaperMinP", "dearerMinP", "sonnetVetoMinP"];
@@ -124,7 +123,7 @@ const TICKET_ONLY_DECLARATION: Readonly<ProjectDeclaration> = Object.freeze({
  * only one whose directory says nothing about the project: pnpm links the package from a store path
  * (`<project>/node_modules/.pnpm/agent-org@<hash>/node_modules/agent-org/src`), so `src` up three is a directory inside the store. Read off the
  * path and not off a flag, because a flag is one more thing a unit could forget to set.
- * @param {string} toolDir the directory the tool's modules are in @returns {boolean}
+ * @param toolDir the directory the tool's modules are in @returns {boolean}
  */
 const isInstalled = (toolDir: string): boolean => toolDir.split(sep).includes("node_modules");
 
@@ -194,7 +193,7 @@ export const oneFolder = (checkout: string): HomeProject => ({ checkout, setting
  * it, so the refusal stays a refusal and no project is defaulted. The checkout is the repository's main clone, which a linked worktree's git common
  * directory names; the declarations are the `.agent-org/host.json` files beside that clone (the layout the tool serves). A file that cannot be read, or
  * that names no clone of this one, is skipped, so an absent answer is a refusal without the hint and never a guess.
- * @param {string} cwd @returns {string | null}
+ * @param cwd @returns {string | null}
  */
 function hostDeclaringClone(cwd: string): string | null {
   let clone: string;
@@ -225,7 +224,7 @@ function hostDeclaringClone(cwd: string): string | null {
  * The root of the git repository `cwd` is inside, or `null` when it is inside none. `git` exits 128 for "not a repository", and that is an
  * ANSWER; anything else (git absent, a signal) is a failure and is rethrown with its cause. `GIT_*` is stripped so a hook's exported `GIT_DIR`
  * cannot make the answer be somebody else's checkout.
- * @param {string} cwd @returns {string | null}
+ * @param cwd @returns {string | null}
  */
 function gitToplevel(cwd: string): string | null {
   try {
@@ -240,7 +239,7 @@ function gitToplevel(cwd: string): string | null {
 /**
  * The project of an INSTALLED tool: the repository the command is run in. Nothing is guessed from where the tool sits, and a directory
  * with no declaration is REFUSED naming the file and where it was looked for.
- * @param {string} cwd @returns {string}
+ * @param cwd @returns {string}
  */
 function installedProject(cwd: string): string {
   const top = gitToplevel(cwd);
@@ -257,7 +256,7 @@ function installedProject(cwd: string): string {
  * and every command (HEY-101): `update`'s host install step and `messaging:listen` are no ticket run, and are as valid on this host as `ticket:*`.
  * A file that names a `primary`, or names projects without one (a row-mode file that lost its `primary`), still resolves its primary checkout and
  * refuses as before.
- * @param {string} hostPath @returns {boolean}
+ * @param hostPath @returns {boolean}
  */
 export function isTicketOnlyHost(hostPath: string): boolean {
   try {
@@ -300,7 +299,7 @@ function primaryEntryFolders(host: unknown, hostPath: string): HomeProject {
   return { checkout, settings };
 }
 
-/** @param {Record<string, unknown>} holder @param {string} name @param {string} path @param {string} source */
+/** @param holder @param {string} name @param {string} path @param {string} source */
 function requiredString(holder: Record<string, unknown>, name: string, path: string, source: string) {
   const value = requiredField(holder, name, path, source);
   if (typeof value !== "string") {
@@ -310,8 +309,8 @@ function requiredString(holder: Record<string, unknown>, name: string, path: str
 }
 
 /**
- * @param {Record<string, unknown>} holder @param {string} name @param {string} path @param {string} source
- * @returns {unknown}
+ * @param holder @param {string} name @param {string} path @param {string} source
+ * @returns
  */
 function requiredField(holder: Record<string, unknown>, name: string, path: string, source: string): unknown {
   if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", source);
@@ -376,7 +375,7 @@ export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
 /**
  * Read the declaration of the project whose settings root is `root`. An absent file is REFUSED naming the path; it is never
  * answered with a project the caller did not declare.
- * @param {string} root @returns {Readonly<ProjectDeclaration>}
+ * @param root @returns {Readonly<ProjectDeclaration>}
  */
 export function readProjectDeclaration(root: string): Readonly<ProjectDeclaration> {
   const path = join(projectRootOrRefuse(root, "the project declaration (.agent-org/project.json)"), PROJECT_DECLARATION_PATH);
@@ -393,8 +392,8 @@ export function readProjectDeclaration(root: string): Readonly<ProjectDeclaratio
  * Parse one declaration's text. PURE: no file is read, so a test drives every refusal with a string.
  * The FIRST tracker and the FIRST code repository are the project's own (decision 2: the empty key belongs to the primary
  * project's first of each), so `repo`, `boardOwner` and `boardNumber` are those entries' values.
- * @param {string} text @param {string} [source] what to call it in a refusal
- * @returns {Readonly<ProjectDeclaration>}
+ * @param text @param {string} [source] what to call it in a refusal
+ * @returns
  */
 export function parseProjectDeclaration(text: string, source: string = PROJECT_DECLARATION_PATH): Readonly<ProjectDeclaration> {
   let parsed: unknown;
@@ -428,11 +427,10 @@ export function parseProjectDeclaration(text: string, source: string = PROJECT_D
  * The entries of one list, each read by `readEntry`, with every key checked and unique WITHIN the list. (A tracker and a
  * code repository may share a key -- a11ign's are both empty -- because they are different lists of different things.)
  * @template T
- * @param {Record<string, unknown>} declaration
+ * @param declaration the Record
  * @param listName the name of the list read from the declaration
  * @param source what to call the declaration in a refusal
- * @param {(entry: Record<string, unknown>, at: string) => T & { key: string }} readEntry
- * @returns {Array<T & { key: string }>}
+ * @returns
  */
 function readList<T>(declaration: Record<string, unknown>, listName: string, source: string, readEntry: (entry: Record<string, unknown>, at: string) => T & { key: string; }): Array<T & { key: string; }> {
   const list = requiredField(declaration, listName, "", source);
@@ -453,7 +451,7 @@ function readList<T>(declaration: Record<string, unknown>, listName: string, sou
   });
 }
 
-/** @param {string} field @param {string} key @param {string} source */
+/** @param field @param {string} key @param {string} source */
 function checkKey(field: string, key: string, source: string) {
   if (!KEY_PATTERN.test(key)) {
     throw new ProjectDeclarationRefusal(field, `key \`${key}\` must be [a-z0-9-] or empty`, source);
@@ -464,7 +462,7 @@ function checkKey(field: string, key: string, source: string) {
   }
 }
 
-/** @param {Record<string, unknown>} entry @param {string} at @param {string} source */
+/** @param entry @param {string} at @param {string} source */
 function readCode(entry: Record<string, unknown>, at: string, source: string) {
   const key = requiredString(entry, "key", `${at}.`, source);
   const repo = requiredString(entry, "repo", `${at}.`, source);
@@ -472,12 +470,12 @@ function readCode(entry: Record<string, unknown>, at: string, source: string) {
   return { key, repo };
 }
 
-/** @param {string} field @param {string} repo @param {string} source */
+/** @param field @param {string} repo @param {string} source */
 function checkRepo(field: string, repo: string, source: string) {
   if (!REPO_PATTERN.test(repo)) throw new ProjectDeclarationRefusal(field, `\`${repo}\` is not \`owner/name\``, source);
 }
 
-/** @param {Record<string, unknown>} entry @param {string} at @param {string} source */
+/** @param entry @param {string} at @param {string} source */
 function readTracker(entry: Record<string, unknown>, at: string, source: string) {
   const { key, repo } = readCode(entry, at, source);
   const board = requiredField(entry, "board", `${at}.`, source);
@@ -497,8 +495,8 @@ function readTracker(entry: Record<string, unknown>, at: string, source: string)
  * with none of its own, so an ABSENT field reads as an empty list -- and that is the one field here that does, because it adds to a floor the
  * tool already enforces rather than answering a question about WHICH project this is. A present field is held to the same rule as every
  * other: each entry needs a non-empty `name` and a `pattern` that compiles, and it is REFUSED naming the entry when it does not.
- * @param {Record<string, unknown>} declaration @param {string} source
- * @returns {LeakPattern[]}
+ * @param declaration @param {string} source
+ * @returns
  */
 function readLeakPatterns(declaration: Record<string, unknown>, source: string): LeakPattern[] {
   if (!Object.hasOwn(declaration, "leakPatterns")) return [];
@@ -523,8 +521,8 @@ function readLeakPatterns(declaration: Record<string, unknown>, source: string):
  * The repositories the daily DORA reading covers (`dora.ts`), and where each one's releases are read. `agent-org` names no project, so which
  * repositories and where is DECLARED here. An ABSENT field reads as an empty list, for the reason `leakPatterns` does: it adds a report and answers
  * no question about WHICH project this is. A PRESENT entry is held to the same rule as every other, and a repository declared twice is refused.
- * @param {Record<string, unknown>} declaration @param {string} source
- * @returns {DoraRepository[]}
+ * @param declaration @param {string} source
+ * @returns
  */
 function readDora(declaration: Record<string, unknown>, source: string): DoraRepository[] {
   if (!Object.hasOwn(declaration, "dora")) return [];
@@ -545,7 +543,7 @@ function readDora(declaration: Record<string, unknown>, source: string): DoraRep
 /**
  * a11ign/a11ign#4084: `adopterDocs` when the entry names it: a non-empty list of non-empty path prefixes, refused on an entry declared `adopterFacing: false` (a tooling repository's documents reach no
  * outside adopter, so naming them is a contradiction and not an override). Absent stays absent, so nothing that does not name it changes.
- * @param {Record<string, unknown>} entry @param {string} at @param {string} source @returns {{ adopterDocs?: string[] }}
+ * @param entry @param {string} at @param {string} source @returns {{ adopterDocs?: string[] }}
  */
 function readAdopterDocs(entry: Record<string, unknown>, at: string, source: string): { adopterDocs?: string[]; } {
   if (!Object.hasOwn(entry, "adopterDocs")) return {};
@@ -562,7 +560,7 @@ function readAdopterDocs(entry: Record<string, unknown>, at: string, source: str
 
 /**
  * #4378: `adopterFacing` when the entry names it, which must be a boolean: a string `"false"` is refused rather than read as truthy, since the key exists to take a repository OUT of a count.
- * @param {Record<string, unknown>} entry @param {string} at @param {string} source @returns {{ adopterFacing?: boolean }}
+ * @param entry @param {string} at @param {string} source @returns {{ adopterFacing?: boolean }}
  */
 function readAdopterFacing(entry: Record<string, unknown>, at: string, source: string): { adopterFacing?: boolean; } {
   if (!Object.hasOwn(entry, "adopterFacing")) return {};
@@ -571,7 +569,7 @@ function readAdopterFacing(entry: Record<string, unknown>, at: string, source: s
   return { adopterFacing: value };
 }
 
-/** @param {Record<string, unknown>} entry @param {string} at @param {string} source @returns {string[]} */
+/** @param entry @param {string} at @param {string} source @returns {string[]} */
 function readReleasablePaths(entry: Record<string, unknown>, at: string, source: string): string[] {
   const paths = requiredField(entry, "releasablePaths", `${at}.`, source);
   const isMalformedPaths = !Array.isArray(paths) || paths.length === 0 || paths.some((path) => typeof path !== "string" || path === "");
@@ -581,7 +579,7 @@ function readReleasablePaths(entry: Record<string, unknown>, at: string, source:
   return paths;
 }
 
-/** @param {Record<string, unknown>} entry @param {string} at @param {string} source @returns {DoraRelease} */
+/** @param entry @param {string} at @param {string} source @returns {DoraRelease} */
 function readDoraRelease(entry: Record<string, unknown>, at: string, source: string): DoraRelease {
   const release = requiredField(entry, "release", `${at}.`, source);
   if (!isObject(release)) throw new ProjectDeclarationRefusal(`${at}.release`, `it must be an object, not ${describe(release)}`, source);
@@ -598,8 +596,8 @@ function readDoraRelease(entry: Record<string, unknown>, at: string, source: str
  * (a string either way, so a later tracker's project identifier fits the same list). An ABSENT field reads as an empty list, for the reason `leakPatterns` does: it
  * orders offers and answers no question about WHICH project this is, and with no ranking every row is in the same tier as before. A PRESENT field is held to the
  * rule of every other: a list of non-empty strings, none twice, since a milestone ranked twice has no single rank.
- * @param {Record<string, unknown>} declaration @param {string} source
- * @returns {string[]}
+ * @param declaration @param {string} source
+ * @returns
  */
 function readOfferMilestones(declaration: Record<string, unknown>, source: string): string[] {
   if (!Object.hasOwn(declaration, "offerMilestones")) return [];

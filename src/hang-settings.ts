@@ -35,9 +35,9 @@ export const HANG_APPLY = `node src/host-kernel.ts --hang-conf | sudo tee ${HANG
 export type HostReads = { readFile: (path: string) => string, listDir: (path: string) => string[] };
 export const realHostReads: HostReads = { readFile: (path) => readFileSync(path, "utf8"), listDir: (path) => readdirSync(path) };
 
-/** @param {unknown} cause @returns {string | undefined} */
+/** @param cause @returns {string | undefined} */
 export const codeOf = (cause: unknown) => (cause as NodeJS.ErrnoException | null)?.code;
-/** @param {unknown} cause @returns {string | undefined} the path the file system refused, when it says */
+/** @param cause @returns {string | undefined} the path the file system refused, when it says */
 export const pathOf = (cause: unknown) => (cause as NodeJS.ErrnoException | null)?.path;
 
 /**
@@ -52,7 +52,7 @@ export const asRoot = (finding: Finding, command: string): Finding => ({ ...find
 /**
  * THE HANG SETTINGS AGAINST {@link HANG_CONF}: the file's values and the live ones. Both are compared because the file is read only at boot, and a value set by hand
  * (`sysctl -w`) is gone at the next one. Comments and spacing are not compared. A refused read is `NOT READ`; a difference carries the command either way.
- * @param {HostReads} reads @returns {Finding[]}
+ * @param reads @returns {Finding[]}
  */
 export function hangConfFindings(reads: HostReads): Finding[] {
   const differs = hangDifferences(reads);
@@ -62,7 +62,10 @@ export function hangConfFindings(reads: HostReads): Finding[] {
   return [asRoot(standing("hang settings", "HANG SETTINGS DIFFER", `${differs.join("; ")}. A soft lockup is meant to be logged, not rebooted (A11-279). ${apply}`), HANG_APPLY)];
 }
 
-/** @param {HostReads} reads @returns {string[]} what differs from {@link HANG_SETTINGS}, one phrase each; a refused read is phrased `NOT READ: ...`, an absent file is a difference */
+/**
+ * @param reads @returns {string[]} what differs from {@link HANG_SETTINGS}, one phrase each; a refused read is phrased `NOT READ: ...`, an absent file is a difference
+ * @param reads.readFile the readFile
+ */
 function hangDifferences({ readFile }: HostReads): string[] {
   const differs: string[] = [];
   let file: Map<string, string> | undefined;
@@ -84,7 +87,6 @@ function noteLiveHangValue({ key, value, readFile, differs }: { key: string; val
   if (live !== value) differs.push(`kernel.${key} is ${live} now, wanted ${value}`);
 }
 
-/** @param {unknown} cause */
 export function describe(cause: unknown) { return cause instanceof Error ? cause.message : String(cause); }
 
 /** The `kernel.<key> = <value>` lines of a sysctl file, comments and blanks dropped. @param {string} text @returns {Map<string, string>} */

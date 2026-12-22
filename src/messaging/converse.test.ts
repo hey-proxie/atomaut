@@ -48,7 +48,7 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-converse-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDir = 0;
 
-/** @returns {Promise<{ port: any } | { reason: string }>} the real queue's pieces, or why it would not load here */
+/** @returns the real queue's pieces, or why it would not load here */
 async function loadReal(): Promise<{ port: any; } | { reason: string; }> {
   try {
     const [session, wake] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts")]);
@@ -113,7 +113,6 @@ const fakeQueue = {
 
 /** What a chairman must never read in what he is told: the queue's vocabulary, a handoff, a path, an error class, or a session he does not know by name. */
 const INTERNAL = /NOT PROMPTED|NOT QUEUED|queue|handoff|\.ts|[/\\]|Error|\b(worker|reviewer)-\d+|\bwork:tick\b|prompt:session/i;
-/** @param {string} text */
 const plain = (text: string) => {
   assert.ok(!INTERNAL.test(text), `plain words, no internal text: ${JSON.stringify(text)}`);
   const names = text.match(/\b(liaison|ceo|orchestrator|product-manager|engineer|worker|reviewer)\b/g) ?? [];
@@ -132,7 +131,7 @@ type CaseKit = {
 /**
  * `skip` is the reason the real queue cannot load here, or false. It is on each test and not on the `describe()` that holds them, because rstest's shim refuses a `describe()`
  * option by name (a dropped `{ skip }` would RUN what node:test skips).
- * @param {Record<string, any>} queue @param {string} label @param {string | false} skip
+ * @param queue @param {string} label @param {string | false} skip
  */
 function cases(queue: Record<string, any>, label: string, skip: string | false) {
   const test = (/** @type {string} */ name: string, /** @type {() => void | Promise<void>} */ body: () => void | Promise<void>) => skippableTest(name, { skip }, body);
@@ -177,7 +176,7 @@ function harness({ queue, roster = ROSTER, send, live, until } = /** @type {Reco
   const said = recordingQueue(queue, events);
   const tellChairman = send ?? ((message: any) => provider.send(message));
   const converse = createConverse({ chairman: CHAIRMAN, queuePath, ledger, send: (message) => { events.push(`send: ${message.text}`); return tellChairman(message); }, agents: () => roster, now: () => clock.at, queue: said.port, live, until });
-  /** @param {unknown} update @returns {any} the accepted value `handle` minted for it */
+  /** @param update @returns {any} the accepted value `handle` minted for it */
   const accept = (update: unknown): any => {
     const action = inbound.handle(update);
     assert.equal(action.action, "forward", `the fixture update must be forwarded by the inbound core (it said ${action.action})`);
@@ -186,7 +185,7 @@ function harness({ queue, roster = ROSTER, send, live, until } = /** @type {Reco
   return { queuePath, provider, clock, converse, accept, events, said: said.words, ledgerLines: () => readLedgerLines(ledgerPath), queued: () => entries(queuePath), delivered: () => [...delivered] };
 }
 
-/** @param {string} path @returns {Record<string, any>[]} what the queue file holds */
+/** @param path @returns {Record<string, any>[]} what the queue file holds */
 function entries(path: string): Record<string, any>[] {
   return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
 }
@@ -194,7 +193,6 @@ function entries(path: string): Record<string, any>[] {
 /**
  * The queue, watched: what it printed on its own stderr is read HERE, independently of the module, so "sent unchanged" compares the chairman's phone with the queue's
  * own words and not with the module's idea of them. `queue` undefined is the module's default, the real port, which is not watched.
- * @param {Record<string, any> | undefined} queue
  */
 function recordingQueue(queue: Record<string, any> | undefined, events = /** @type {string[]} */ ([])) {
   let words = "";
@@ -255,7 +253,7 @@ function promptingEdgeCases({ test, queue }: CaseKit): void {
   });
 }
 
-/** @param {number} id @param {Record<string, any>} [more] */
+/** @param id @param {Record<string, any>} [more] */
 function chairmanUpdate(id: number, more: Record<string, any> = {}) {
   return { update_id: id, message: { message_id: 100 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "why did the merge queue stall?", ...more } };
 }
@@ -314,7 +312,7 @@ function promptingSeats({ test, ready }: CaseKit): void {
   });
 }
 
-/** @param {string} path @param {number} count a queue already holding `count` orders for `session` (the liaison unless said) @param {string} [session] */
+/** @param path @param {number} count a queue already holding `count` orders for `session` (the liaison unless said) @param {string} [session] */
 function fillQueue(path: string, count: number, session: string = RECIPIENT) {
   for (let index = 0; index < count; index += 1) queueEarlierOrder(path, session, `earlier order ${index}`);
 }
@@ -699,17 +697,17 @@ const MESSAGING = fileURLToPath(new URL(".", import.meta.url));
 /** What reaches an order to a session: the queue's writers and the two modules that own them. `herdr ... agent prompt` is the direct path. */
 const QUEUE_CALLERS = /\b(queueOrLose|queueHandoff|promptOrQueue|clearThenPrompt)\b|prompt-session\.ts|\/wake\.ts|["']agent["']\s*,\s*["']prompt["']/;
 
-/** @param {string} dir @returns {string[]} the files under `dir` that call the queue, comments aside */
+/** @param dir @returns {string[]} the files under `dir` that call the queue, comments aside */
 function queueCallersIn(dir: string): string[] {
   return sourceFiles(dir).filter((file) => QUEUE_CALLERS.test(withoutComments(readFileSync(join(dir, file), "utf8"))));
 }
 
-/** @param {string} source @returns {string} the code with comment lines removed: the call is judged by what it does and not by what the header says */
+/** @param source @returns {string} the code with comment lines removed: the call is judged by what it does and not by what the header says */
 function withoutComments(source: string): string {
   return source.split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
 }
 
-/** @param {string} dir @param {string} [base] @returns {string[]} every non-test `.ts` under `dir`, as paths relative to `base` (`dir` itself unless a caller walks a subdirectory) */
+/** @param dir @param {string} [base] @returns {string[]} every non-test `.ts` under `dir`, as paths relative to `base` (`dir` itself unless a caller walks a subdirectory) */
 function sourceFiles(dir: string, base: string = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);

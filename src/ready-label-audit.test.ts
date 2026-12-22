@@ -22,7 +22,6 @@ afterEach(() => forgetActivation());
 /**
  * The fake code host holding `fixture`: the open rows of each repository (the home one is the world's own, the others are held beside it), and a repository marked `fail` refused (its list and its search count), as
  * `gh` refused it. The audit's stdout and stderr are captured while `body` runs.
- * @param {Record<string, { open: { number: number, title: string, labels: string[] }[], fail?: boolean }>} fixture
  */
 function withFakeHost(fixture: Record<string, { open: { number: number; title: string; labels: string[]; }[]; fail?: boolean; }>, body: any) {
   const host = createFakeCodeHost();

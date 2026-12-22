@@ -39,7 +39,7 @@ const RECORD = `${PSTORE_ROOT}/1792941657/001/dmesg.txt`;
 /**
  * A host's files as `readFile` and `listDir` see them, held in a map: a string is a file's text, an Error is what a read of it throws. A directory is any prefix of a path, and
  * one nothing lies under throws ENOENT. The default is a CLEAN host: the file as {@link HANG_CONF} prints it, the live values equal to it, kdump loaded, a record this user can read.
- * @param {Record<string, string | Error | null>} [over] a path set to null is removed
+ * @param [over] a path set to null is removed
  */
 function cleanHost(over: Record<string, string | Error | null> = {}): HostReads {
   const files = new Map<string, string | Error>([[HANG_CONF_PATH, HANG_CONF], [KDUMP, "1\n"], [RECORD, "Panic#1 Part1"],
@@ -64,13 +64,21 @@ function cleanHost(over: Record<string, string | Error | null> = {}): HostReads 
 }
 const refusal = (path: string) => Object.assign(new Error(`EACCES: permission denied, open '${path}'`), { code: "EACCES", path });
 
-/** @param {string} running @param {string[]} [boot] */
+/** @param running @param {string[]} [boot] */
 const notesFor = (running: string, boot: string[] = BOOT) => kernelNotes({ uname: () => `${running}\n`, bootEntries: () => boot });
 
 /**
  * A host to reboot: `run` RECORDS every argv (and answers the host-job listing from `jobs`), `agents` is the seat listing, the clock moves only when `sleep` is called.
- * @param {{ running?: string, boot?: string[], agents?: ReturnType<typeof import("./herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("./herdr-agents.ts").readAgents>),
- *   jobs?: string, record?: any, failReboot?: boolean, failStop?: boolean, unreadableRecord?: boolean, ignoreSeats?: string[] }} [over]
+ * @param [over]
+ * @param over.running the string
+ * @param over.boot the list of string
+ * @param over.agents A host to reboot: `run` RECORDS every argv (and answers the host-job listing from `jobs`), `agents` is the seat listing, the clock moves only when `sleep` is called.
+ * @param over.jobs A host to reboot: `run` RECORDS every argv (and answers the host-job listing from `jobs`), `agents` is the seat listing, the clock moves only when `sleep` is called.
+ * @param over.record the record
+ * @param over.failReboot the boolean
+ * @param over.failStop the boolean
+ * @param over.unreadableRecord the boolean
+ * @param over.ignoreSeats the list of string
  */
 function host(over: {
     running?: string; boot?: string[]; agents?: ReturnType<typeof import("./herdr-agents.ts").readAgents> | (() => ReturnType<typeof import("./herdr-agents.ts").readAgents>);
@@ -384,7 +392,7 @@ describe("the read-back after boot", () => {
     assert.deepEqual(looped.map((f) => f.problem), ["NOT READ", "REBOOTED INSIDE 24 H, NEWER KERNEL STILL NOT RUNNING"]);
   });
 
-  /** @param {Partial<Parameters<typeof readBack>[0]>} [over] */
+  /** @param [over] */
   const deps = (over: Partial<Parameters<typeof readBack>[0]> = {}) => ({
     run: (argv: string[]) => (argv.includes("show") ? "747554924\n" : "active\n"),
     uname: () => "7.0.0-38-generic\n", agents: () => [{ label: "ceo", status: "idle" }], seats: () => ["ceo"],

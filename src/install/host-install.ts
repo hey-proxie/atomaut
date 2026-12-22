@@ -23,8 +23,12 @@ const linesOf = (text: string): string[] => text.split("\n").map((line) => line.
 
 /**
  * The host install of the release `current` names, as an update's upkeep step: what it printed, and what failed. Never throws.
- * @param {string} tool the tool's install directory (`<agent-org home>/tool`)
- * @param {{ run?: (file: string, args: string[], env?: Record<string, string | undefined>) => ReturnType<Run>, exists?: (path: string) => boolean, node?: string, env?: NodeJS.ProcessEnv }} [seams] the program runner, the file test, the node binary and the environment
+ * @param tool the tool's install directory (`<agent-org home>/tool`)
+ * @param [seams] the program runner, the file test, the node binary and the environment
+ * @param seams.run the function
+ * @param seams.exists the function
+ * @param seams.node the string
+ * @param seams.env the env
  */
 export function hostInstallUpkeep(tool: string, { run = runProgram, exists = existsSync, node = process.execPath, env = process.env }: {
   run?: (file: string, args: string[], env?: Record<string, string | undefined>) => ReturnType<Run>; exists?: (path: string) => boolean; node?: string; env?: NodeJS.ProcessEnv;

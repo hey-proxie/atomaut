@@ -42,7 +42,7 @@ function gate(event: any, results: any, { draft = false }: { draft?: boolean } =
   return { ok: ran.status === 0, output: ran.stdout + ran.stderr };
 }
 
-/** @param {string} text @param {Record<string, string>} values */
+/** @param text @param {Record<string, string>} values */
 function fill(text: string, values: Record<string, string>) {
   return String(text).replace(/\$\{\{\s*([\w.-]+)\s*\}\}/g, (_, name) => {
     if (!(name in values)) throw new Error(`gate uses \${{ ${name} }}, which this test does not fill`);

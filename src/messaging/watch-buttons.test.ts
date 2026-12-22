@@ -47,7 +47,7 @@ const press = (id: number, data: string, messageId: string) => ({
   update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data, message: { message_id: Number(messageId), chat: { id: CHAIRMAN.chatId, type: "private" } } },
 });
 
-/** @param {ReturnType<typeof watcher>} rig @param {Record<string, any>} github @returns {{ press: (data: string, id: number) => Promise<any> }} the listener's half, over the same ledger */
+/** @param rig @param {Record<string, any>} github @returns {{ press: (data: string, id: number) => Promise<any> }} the listener's half, over the same ledger */
 function listener(rig: ReturnType<typeof watcher>, github: Record<string, any>): { press: (data: string, id: number) => Promise<any>; } {
   const inbound = createInbound({ ledger: rig.ledger(), chairman: CHAIRMAN });
   const answers = createAnswers({ ledger: rig.ledger(), github: /** @type {import("./answers.ts").GithubWriter} */ (github), chairman: CHAIRMAN, answerLabel: "answer:ceo", now: rig.now });
@@ -75,7 +75,7 @@ function watcher({ rows, provider }: { rows: Record<string, unknown>[]; provider
   };
 }
 
-/** @returns {Record<string, any>} a writer over one row that is asking, recording nothing it must not */
+/** @returns a writer over one row that is asking, recording nothing it must not */
 function rowWriter(): Record<string, any> {
   const labels = new Set(["ready", NEEDS_CHAIRMAN]);
   return {
@@ -84,7 +84,7 @@ function rowWriter(): Record<string, any> {
   };
 }
 
-/** @returns {Record<string, unknown>} a labelled row whose newest brief is complete, with the chairman's options in it when `withOptions` */
+/** @returns a labelled row whose newest brief is complete, with the chairman's options in it when `withOptions` */
 function row({ withOptions = false }: { withOptions?: boolean } = {}): Record<string, unknown> {
   const head = withOptions ? "**ceo — BRIEF for the chairman: decide.**\n<!-- chairman-options: A=publish now; B=hold -->" : "**ceo — BRIEF for the chairman: decide.**";
   return {

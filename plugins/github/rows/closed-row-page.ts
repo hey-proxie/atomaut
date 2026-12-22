@@ -41,9 +41,9 @@ export function closedRowPageOf({ owner, name, after, projectNumber, run }: { ow
  * cannot call either "on the board" or "not on the board" -- and guessing either way is the exact defect
  * the floor exists to catch, so it refuses instead.
  *
- * @param {string} raw `gh`'s stdout for one page
- * @param {number} projectNumber the Project this pass narrows to
- * @returns {{ numbers: number[], hasNextPage: boolean, endCursor: string | null }}
+ * @param raw `gh`'s stdout for one page
+ * @param projectNumber the Project this pass narrows to
+ * @returns
  */
 export function closedRowsPageFromRead(raw: string, projectNumber: number): ClosedRowPage {
   const parsed = parsedPageOf(raw);
@@ -81,7 +81,7 @@ export function closedRowsPageFromRead(raw: string, projectNumber: number): Clos
         + `Refusing to guess.`);
     }
     return onThisProject ? node.number : null;
-  }).filter(/** @returns {n is number} */ (n): n is number => n !== null);
+  }).filter(/** @returns */ (n): n is number => n !== null);
   return {
     numbers,
     hasNextPage: nodes.pageInfo.hasNextPage === true,
@@ -123,8 +123,7 @@ function parsedPageOf(raw: string): unknown {
  * Project. **It is `gh issue list`'s replacement, never `gh pr list`** -- this pass's population must not
  * depend on any PR existing, which is the whole of #2081.
  *
- * @param {{ owner: string, name: string, after: string | null }} repo
- * @returns {string[]} the argv, so the identity that names the repository is asserted rather than described
+ * @returns the argv, so the identity that names the repository is asserted rather than described
  */
 export function closedRowsPageQuery({ owner, name, after }: { owner: string; name: string; after: string | null; }): string[] {
   const args = ["api", "graphql", "-f", `query=${CLOSED_ROWS_QUERY}`, "-F", `owner=${owner}`, "-F", `name=${name}`];

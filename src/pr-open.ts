@@ -97,8 +97,7 @@ type RegionRow = { reference: import("./acceptance-commands/command-classes-and-
 
 /**
  * #2617: a row as its body wrote it -- `#7`, or `owner/repo#7` when it named a repository.
- * @param {import("./acceptance-commands.ts").ClosesReference} reference
- * @returns {string}
+ * @returns
  */
 const referenceName = (reference: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesReference): string => `${reference.repo ?? ""}#${reference.number}`;
 
@@ -114,9 +113,8 @@ const MUTATE_COMMAND = /^p?npm run mutate(?:\s|$)/;
 const SESSION_LABEL_DESCRIPTION = "The session that owns the pull request (pr:open)";
 
 /** `err` returns nothing, so a caller collecting lines cannot accidentally satisfy it with a length.
- * @param {string} line */
+ */
 const writeErr = (line: string) => { process.stderr.write(line); };
-/** @param {string} line */
 const writeOut = (line: string) => { process.stdout.write(line); };
 
 /** @param {string[]} args */
@@ -124,7 +122,6 @@ export const PR_OPEN_ENV = "A11Y_PR_OPEN";
 /**
  * `plugins/github/wrapper/gh` refuses `gh pr create` unless this variable is set (#4397), so the one create that may pass is this tool's. It is set on the `gh`
  * child alone: the row's Acceptance command runs from `process.env`, which never carries it.
- * @param {string[]} args
  */
 export const defaultGh = (args: string[]) => {
   rmSync(QUEUED_TO, { force: true });
@@ -141,24 +138,22 @@ const readerRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER
 const quietRun = (): RowsRun => rows().runnerWith({ maxBuffer: EXEC_FILE_BUFFER, echo: false });
 /**
  * PR N's head, over REST (`gh api`, the core pool) rather than `gh pr view --json` (GraphQL, the pool that runs out).
- * @param {string} repo
- * @param {string} number
- * @returns {{ ref: string, oid: string } | null}
+ * @returns
  */
 const defaultPrHead = (repo: string, number: string): { ref: string; oid: string; } | null => rows().pullHeadForOpening({ repo, number, run: readerRun() });
 /**
  * Row N's body, over REST like `defaultPrHead` (the core pool, not the GraphQL one that runs out), as the caller. It is
  * a sibling of `run` and not a use of it: `run` is `stdio: "inherit"` and returns nothing, so it cannot hand a body back.
  * #2617: from `repo` when the body's `Closes` named one, else the default tracker.
- * @param {number} number
- * @param {string} [repo]
- * @returns {string}
+ * @param number the number value
+ * @param [repo]
+ * @returns
  */
 const defaultRowBody = (number: number, repo: string = REPO): string => rows().rowBodyForOpening({ repo, number, run: readerRun() });
 /**
  * #3639: a row's labels over REST like `defaultRowBody`. `repo` is always qualified by `rowOwnerLabel`'s caller.
- * @param {number} number @param {string} repo
- * @returns {string[]}
+ * @param number @param {string} repo
+ * @returns
  */
 const defaultRowLabels = (number: number, repo: string): string[] => rows().restLabelNamesOf({ repo, number, run: readerRun() });
 /** #3215: the stamp of the tree `pr-open` runs from, read against the body being sent. @param {string} body */
@@ -170,8 +165,8 @@ const defaultGit = (args: string[]) =>
 /**
  * agent-org#753: the commit `repo` holds `branch` at, over REST like `defaultRowBody`; null when the repository answers 404 (it holds no such
  * branch), a throw for any other failure -- which `otherRepositoryHeadRefusal` refuses on rather than read as absent.
- * @param {string} repo @param {string} branch
- * @returns {string | null}
+ * @param repo @param {string} branch
+ * @returns
  */
 const defaultBranchHead = (repo: string, branch: string): string | null => rows().branchHeadForOpening({ repo, branch, run: quietRun() });
 
@@ -195,9 +190,9 @@ const defaultLogin = () => loginThrough((args) => quietRun()(args), process.env.
  * AN IDENTITY NONE OF THE READS ANSWERS THROWS, naming the failures: `authorshipRefusal` refuses on it, because a login that
  * cannot be read is never read as "not the owner" (#3254). An empty answer is a failure too, not a login.
  *
- * @param {(args: string[]) => string} gh runs `gh` with the args and returns its stdout, or throws
- * @param {string | undefined} role the caller's declared App role; absent in a test unless it is the subject, so the environment cannot reach it
- * @returns {string}
+ * @param gh runs `gh` with the args and returns its stdout, or throws
+ * @param role the caller's declared App role; absent in a test unless it is the subject, so the environment cannot reach it
+ * @returns
  */
 export function loginThrough(gh: (args: string[]) => string, role?: string): string {
   const found = rows().authoringLoginOf({ run: gh });
@@ -240,8 +235,7 @@ const NONE_WITH_REASON = /^none[ \t]*(?:—|--)[ \t]*\S.*$/;
  * THE CLI'S SEAMS, WIRED FOR WHAT RUNS IT. A row's checks read GitHub. A ticket-mode run (`ATOMAUT_TICKET`, which the pool sets for every worker)
  * reads its ticket from the tracker first, and its checks read no row, claim or session: they are `ticket-mode/pr-open-ticket.ts`'s (A11-74).
  * An unreadable ticket refuses the create before anything is sent, as an unreadable row does.
- * @param {NodeJS.ProcessEnv} env
- * @returns {Promise<number>} the header's exit code
+ * @returns the header's exit code
  */
 export async function runFromCli(env: NodeJS.ProcessEnv): Promise<number> {
   if (!env[TICKET_ENV.key]) {
@@ -267,7 +261,6 @@ export async function runFromCli(env: NodeJS.ProcessEnv): Promise<number> {
   return main(undefined, { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write });
 }
 
-/** @param {unknown} error */
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -275,18 +268,31 @@ function messageOf(error: unknown) {
 /**
  * The CLI, returning the header's exit code, with every spawn injectable so the path that matters most, a
  * write that landed and a step after it that failed, is driven end to end (#1479).
- * @param {string[]} [argv]
- * @param {{ run?: (args: string[]) => void, git?: (args: string[]) => string,
- *           prHead?: (repo: string, number: string) => { ref: string, oid: string } | null,
- *           runAcceptance?: (command: string) => number, runMutation?: (command: string) => number,
- *           owner?: () => string | null, rowBody?: (number: number, repo?: string) => string, rootFiles?: Set<string>,
- *           rowLabels?: (number: number, repo: string) => string[], labelExists?: (name: string, repo?: string) => boolean,
- *           claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null,
- *           code?: readonly { key: string, repo: string }[], login?: () => string, lanes?: {lanes: import("./lane-ownership.ts").Lane[]} | null,
- *           verifyStamp?: (body: string) => import("./verify-stamp.ts").VerifyReading, write?: (path: string, text: string) => void,
- *           readFile?: (path: string) => string, branchHead?: (repo: string, branch: string) => string | null,
- *           out?: (line: string) => void, err?: (line: string) => void }} [deps]
- * @returns {number}
+ * @param [argv]
+ * @param [deps]
+ * @param deps.run the function
+ * @param deps.git the function
+ * @param deps.prHead the function
+ * @param deps.runAcceptance the function
+ * @param deps.runMutation the function
+ * @param deps.owner the function
+ * @param deps.rowBody the function
+ * @param deps.rootFiles the Set
+ * @param deps.rowLabels the function
+ * @param deps.labelExists the function
+ * @param deps.claimedRows the function
+ * @param deps.code the readonly list of object with `key`, `repo`
+ * @param deps.login the function
+ * @param deps.lanes the object with `lanes` or literal
+ * @param deps.verifyStamp the function
+ * @param deps.write the function
+ * @param deps.readFile the function
+ * @param deps.branchHead the function
+ * @param deps.openPulls the function
+ * @param deps.ticket the TicketContext
+ * @param deps.out the function
+ * @param deps.err the function
+ * @returns
  */
 export function main(argv: string[] = process.argv.slice(2),
   { run, git, prHead, runAcceptance, runMutation = runForReal, owner, rowBody, rowLabels, labelExists, rootFiles, code, login, lanes,
@@ -426,9 +432,7 @@ function ownerStampedSend(deps: OwnerSendDeps): number {
 
 /**
  * The value after a `--flag` (or `--flag=value`), or null.
- * @param {string[]} args
- * @param {string} flag
- * @returns {string | null}
+ * @returns
  */
 function flagAfter(args: string[], flag: string): string | null {
   const eq = args.find((a) => a.startsWith(`${flag}=`));
@@ -445,9 +449,9 @@ function flagAfter(args: string[], flag: string): string | null {
  *
  * UNREADABLE IS `ok: false`, NEVER AN EMPTY LIST: `mutationRecordReport` turns that into a loud `UNCHECKED` that does
  * not refuse, because a git hiccup is not the author's to fix, while an empty list would read as "no test, nothing owed".
- * @param {string[]} rest the args handed to `gh pr <mode>`
- * @param {(args: string[]) => string} [git]
- * @returns {import("./acceptance-commands.ts").DiffReading}
+ * @param rest the args handed to `gh pr <mode>`
+ * @param [git]
+ * @returns
  */
 export function localDiffReading(rest: string[], git: (args: string[]) => string = defaultGit): import("./acceptance-commands/acceptance-report-and-closure.ts").DiffReading {
   const base = diffBaseOf(rest, git);
@@ -463,7 +467,7 @@ export function localDiffReading(rest: string[], git: (args: string[]) => string
 /**
  * The ref a pull request's diff is taken against: `--base`, else the branch `origin/HEAD` names, else `main`. A repository whose default branch is
  * `develop` has no `origin/main`, so a diff against it read nothing and refused every create.
- * @param {string[]} rest the args handed to `gh pr <mode>` @param {(args: string[]) => string} git @returns {string}
+ * @param rest the args handed to `gh pr <mode>` @param {(args: string[]) => string} git @returns {string}
  */
 export function diffBaseOf(rest: string[], git: (args: string[]) => string): string {
   const named = flagAfter(rest, "--base");
@@ -479,13 +483,10 @@ export function diffBaseOf(rest: string[], git: (args: string[]) => string): str
 /**
  * The checks made before the body is read, in the places they always ran: a row's Region and claim (#2417, agent-org#744), or a ticket run's owner,
  * draft policy, Region and changeset (A11-74). A refusal is printed and its exit code returned; a passing check prints its note. `null` is "go on".
- * @param {string} mode
+ * @param mode the string
  * @param rest the caller's arguments
  * @param body the row body, or the ticket run's, the checks read
- * @param {{ ticket?: TicketContext, git?: (args: string[]) => string, rootFiles?: Set<string>, rowBody?: (number: number, repo?: string) => string,
- *   code?: readonly { key: string, repo: string }[], openPulls?: (repo: string) => OpenPull[] | null, claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null,
- *   out: (line: string) => void, err: (line: string) => void }} deps
- * @returns {number | null}
+ * @returns
  */
 function beforeBodyCheck(mode: string, rest: string[], body: string, { ticket, git, rootFiles, rowBody, code, openPulls, claimedRows, out, err }: {
     ticket?: TicketContext; git?: (args: string[]) => string; rootFiles?: Set<string>; rowBody?: (number: number, repo?: string) => string;
@@ -510,11 +511,7 @@ function beforeBodyCheck(mode: string, rest: string[], body: string, { ticket, g
  * #2417: `checkRegion` in `main`'s terms: prints its note, or its refusal, and returns the exit code only for a refusal.
  * OFF when no `rowBody` is wired, which is every direct caller of `main` and none of the shipped CLI: the entry block
  * passes the real reader (#1352's `launchGate` is placed the same way, and `pr-open-region.test.ts` pins the wiring).
- * @param {string} body
- * @param {string[]} rest
- * @param {{ git?: (args: string[]) => string, rowBody?: (number: number, repo?: string) => string, rootFiles?: Set<string>,
- *           code?: readonly { key: string, repo: string }[], out: (line: string) => void, err: (line: string) => void }} deps
- * @returns {number | null} EXIT_NOTHING_SENT for a refusal, else null
+ * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
 function regionStep(body: string, rest: string[], { git, rowBody, rootFiles, code, openPulls, out, err }: {
         git?: (args: string[]) => string; rowBody?: (number: number, repo?: string) => string; rootFiles?: Set<string>;
@@ -540,12 +537,16 @@ function regionStep(body: string, rest: string[], { git, rowBody, rootFiles, cod
  * DECISIONS THE ROW MADE AND THE PR STATES: the row is the one `Closes #N` names (several: the union of their
  * Regions); `Closes: none` has no row and so no Region, and says so; a row that cannot be read REFUSES, because the
  * alternative is a check that passes exactly when GitHub is down.
- * @param {string} body
- * @param {string[]} rest the args handed to `gh pr <mode>`
- * @param {{ git?: (args: string[]) => string, rowBody: (number: number, repo?: string) => string, rootFiles?: Set<string>,
- *   code?: readonly { key: string, repo: string }[], openPulls?: (repo: string) => OpenPull[] | null }} deps `code` is the project's code
+ * @param body the string
+ * @param rest the args handed to `gh pr <mode>`
+ * @param deps `code` is the project's code
  *   repositories, for which one THIS tree is (`--repo`); `openPulls` is wired for `create` only, and OFF when absent (agent-org#923)
- * @returns {{ refusal: string | null, note: string | null }}
+ * @param deps.git THE REGION CHECK (#2417), pure over its seams: the row's body (`rowBody`, GitHub) and the diff (`git`, the local tree, which #1344/#1446 already require to be the head being sent).
+ * @param deps.rowBody THE REGION CHECK (#2417), pure over its seams: the row's body (`rowBody`, GitHub) and the diff (`git`, the local tree, which #1344/#1446 already require to be the head being sent).
+ * @param deps.rootFiles the Set
+ * @param deps.code `code` is the project's code repositories, for which one THIS tree is (`--repo`)
+ * @param deps.openPulls `openPulls` is wired for `create` only, and OFF when absent (agent-org#923)
+ * @returns
  */
 export function checkRegion(body: string, rest: string[], { git = defaultGit, rowBody, rootFiles, code, openPulls }: {
         git?: (args: string[]) => string; rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>;
@@ -616,8 +617,8 @@ function bareClosesRefusal(deps: BareClosesDeps): { refusal: string; note: null;
  * because that half is still open: a11ign#4969 closed its row with the second half unmerged. Only `create` asks, and the refusal says what to write
  * instead (`Closes: none -- first half of <row>`). A repository whose open pull requests cannot be listed REFUSES too, as an unread row does: an
  * empty answer after a failed read would pass exactly when GitHub is down. Every repository of the Region but this tree's is asked.
- * @param {RegionRow[]} rows @param {{ prRepo: string, openPulls: (repo: string) => OpenPull[] | null }} deps
- * @returns {string | null}
+ * @param rows @param {{ prRepo: string, openPulls: (repo: string) => OpenPull[] | null }} deps
+ * @returns
  */
 function otherHalfRefusal(rows: RegionRow[], { prRepo, openPulls }: { prRepo: string; openPulls: (repo: string) => OpenPull[] | null; }): string | null {
   for (const row of rows) {
@@ -658,8 +659,8 @@ function refusalOfOtherRepo({ row, repo, spans, key, openPulls }: { row: RegionR
 /**
  * agent-org#923: whether an open pull request NAMES the row `rowKey` (`owner/repo#N`): its `Closes` list, a `Closes: none` reason, or a `Refs` line. A
  * bare number is the pull request's own repository's, as GitHub reads it (`pullRepo`), so it names the row only from the row's repository.
- * @param {OpenPull} pull @param {string} rowKey @param {string} pullRepo the repository the pull request is open in
- * @returns {boolean}
+ * @param pull @param {string} rowKey @param {string} pullRepo the repository the pull request is open in
+ * @returns
  */
 function namesRow(pull: OpenPull, rowKey: string, pullRepo: string): boolean {
   const declaration = extractClosesDeclaration(pull.body);
@@ -676,12 +677,11 @@ function namesRow(pull: OpenPull, rowKey: string, pullRepo: string): boolean {
  * #2617: a row is read from the repository the body NAMES (`Closes owner/repo#N`) and from the default tracker when it names none, so
  * `rowBody` is called with the repository only for a qualified row -- a bare one is asked exactly as before. `row` in a `no-section` is the
  * row as written (`#7`, `owner/repo#7`).
- * @param {import("./acceptance-commands.ts").ClosesReference[]} references
+ * @param references
  * #3083: a row that STATES its repository (`statedRepository`) and is opened in THAT repository's tree (`tree.repo`, the `--repo`) wrote its
  * bare paths relative to that root, so they are read as its key's; stated or opened elsewhere, a bare path is the first repository's as ever.
  * #1182: and so does a row QUALIFIED to that repository (`Closes owner/repo#N`) when its body states none.
- * @param {{ rowBody: (number: number, repo?: string) => string, rootFiles?: Set<string>, tree: { key: string, repo: string | undefined } }} deps
- * @returns {{ kind: "region", region: string[] } | { kind: "unread", why: string } | { kind: "no-section", row: string }}
+ * @returns
  */
 function readRegions(references: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesReference[], { rowBody, rootFiles, tree, code = homeProjectDeclaration().code }: { rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; tree: { key: string; repo: string | undefined; }; code?: readonly { key: string; repo: string; }[]; }): { kind: "region"; region: string[]; rows: RegionRow[]; } | { kind: "unread"; why: string; } | { kind: "no-section"; row: string; } {
   const union: Set<string> = new Set();
@@ -719,8 +719,8 @@ function repositoryOfEntries({ declared, text, code }: { declared: string[]; tex
  * agent-org#923: THE REPOSITORY A REGION ENTRY IS READ IN -- the one `regionRepository` and `readRegions` both ask. An entry whose key names one of the
  * project's code repositories is that repository's; a bare path is the row's stated repository, else the project's first. Undefined for a key the
  * project does not declare, which is no repository to read and so is skipped, not refused.
- * @param {string} entry @param {string} text the row's body @param {readonly { key: string, repo: string }[]} code
- * @returns {string | undefined}
+ * @param entry @param {string} text the row's body @param {readonly { key: string, repo: string }[]} code
+ * @returns
  */
 function repositoryOfEntry(entry: string, text: string, code: readonly { key: string; repo: string; }[]): string | undefined {
   const { key } = splitRegionEntry(entry);
@@ -730,9 +730,9 @@ function repositoryOfEntry(entry: string, text: string, code: readonly { key: st
 /**
  * #2617: WHICH DECLARED REPOSITORY THIS TREE IS, by `--repo` (the flag `gh pr` takes to name one), as its key -- the first repository's,
  * the empty key, when the flag is absent or names none the declaration lists. It is what makes a Region entry's prefix mean a tree.
- * @param {string[]} rest the args handed to `gh pr <mode>`
- * @param {readonly { key: string, repo: string }[]} [code] the project's code repositories; absent, the declaration's
- * @returns {string}
+ * @param rest the args handed to `gh pr <mode>`
+ * @param [code] the project's code repositories; absent, the declaration's
+ * @returns
  */
 function treeKeyOf(rest: string[], code: readonly { key: string; repo: string; }[] = homeProjectDeclaration().code): string {
   const repo = flagAfter(rest, "--repo");
@@ -743,8 +743,8 @@ function treeKeyOf(rest: string[], code: readonly { key: string; repo: string; }
  * #3149/#4469: THE DECLARED REPOSITORY THIS CHECKOUT'S `origin` IS, or undefined when `origin` cannot be read or is no repository the project
  * declares. Shared by the `--repo` hint and by the bare `Closes #N` test, which must not fall back to the tracker for a PR opened from
  * another repository's checkout (lab#39: `Closes: #4305, #4372` accepted, #4372 shelved by B4 for 71 ticks).
- * @param {(args: string[]) => string} git @param {readonly { key: string, repo: string }[]} code the project's code repositories
- * @returns {string | undefined}
+ * @param git @param {readonly { key: string, repo: string }[]} code the project's code repositories
+ * @returns
  */
 export function originRepoOf(git: (args: string[]) => string, code: readonly { key: string; repo: string; }[]): string | undefined {
   let remote;
@@ -763,10 +763,9 @@ export function originRepoOf(git: (args: string[]) => string, code: readonly { k
  * its own paths, in words that never named the flag; and followed the refusal's remedy (`Outside-Region:`) into false statements. The hint
  * is a line on the refusal, not an inference: `gh pr` picks its repository from the same remote, but WHICH TREE the Region is read against
  * stays a thing the caller says.
- * @param {string[]} rest
+ * @param rest the list of string
  * @param prRepo the repository the PR is read as opened in
- * @param {{ git: (args: string[]) => string, code?: readonly { key: string, repo: string }[] }} deps
- * @returns {string}
+ * @returns
  */
 function repoFlagHint(rest: string[], prRepo: string, { git, code = homeProjectDeclaration().code }: { git: (args: string[]) => string; code?: readonly { key: string; repo: string; }[]; }): string {
   if (flagAfter(rest, "--repo") !== null) return "";
@@ -786,11 +785,9 @@ function repoFlagHint(rest: string[], prRepo: string, { git, code = homeProjectD
  * a pull request that finishes no row. A body that is not `Closes: none` is not asked (no read is made for it), and so is a pull request on
  * a branch no claim names, which passes with `Closes: none -- <reason>` as before. OFF when no `claimedRows` is wired, which is every direct
  * caller of `main` and none of the shipped CLI (the entry block wires it, as `regionStep`'s `rowBody` is).
- * @param {string} body
+ * @param body the string
  * @param rest the caller's arguments
- * @param {{ git?: (args: string[]) => string, code?: readonly { key: string, repo: string }[],
- *           claimedRows?: (prRepo: string) => ClaimedRow[] | ClaimedRows | null, out: (line: string) => void, err: (line: string) => void }} io
- * @returns {number | null} EXIT_NOTHING_SENT for a refusal, else null
+ * @returns EXIT_NOTHING_SENT for a refusal, else null
  */
 function claimedRowStep(body: string, rest: string[], { git = defaultGit, code, claimedRows, out, err }: {
         git?: (args: string[]) => string; code?: readonly { key: string; repo: string; }[];
@@ -823,8 +820,8 @@ function claimedRowStep(body: string, rest: string[], { git = defaultGit, code, 
 /**
  * a11ign#5100: A PULL REQUEST THAT TOUCHES THE MACHINERY IS REFUSED WITHOUT ITS FLAG, SIGNALS AND REVERT, before anything is sent. `null` is "go on": no machinery in the diff, or a whole declaration.
  * AN UNREADABLE DIFF IS `null` TOO, and not a refusal: `checkBody`'s own read of it says `UNCHECKED` loudly, and a git hiccup is not the author's to fix (the rule `localDiffReading` documents).
- * @param {import("./acceptance-commands.ts").DiffReading} diff @param {string} body
- * @returns {string | null}
+ * @param diff @param {string} body
+ * @returns
  */
 export function machineryRefusal(diff: import("./acceptance-commands/acceptance-report-and-closure.ts").DiffReading, body: string): string | null {
   if (!diff.ok) return null;
@@ -865,8 +862,8 @@ export function machineryDeclarationProblems(body: string): string[] {
  * "not now" costs one line, `Draft-because: <reason>` (for example `work in progress, do not review`), which the reviewer then reads.
  * A body-line and never an override flag: it is a declaration a reader can argue with, like `Closes: none -- <reason>`. Pure; `create`
  * only, because `gh pr edit` has no `--draft`. `null` is "go on".
- * @param {string} mode @param {string[]} rest @param {string} body
- * @returns {string | null}
+ * @param mode @param {string[]} rest @param {string} body
+ * @returns
  */
 export function draftRefusal(mode: string, rest: string[], body: string): string | null {
   if (mode !== "create" || !rest.includes("--draft")) return null;
@@ -889,11 +886,12 @@ export function draftRefusal(mode: string, rest: string[], body: string): string
  * tree's branch or commit is not that head. The commit compared is the PR's own `head.sha`: GitHub's, not a local
  * remote-tracking ref, so a push this checkout has not fetched reads as a mismatch, never as a match.
  *
- * @param {string} mode
- * @param {string[]} rest `<pr-number> <gh pr edit args...>`
- * @param {{ git?: (args: string[]) => string,
- *           prHead?: (repo: string, number: string) => { ref: string, oid: string } | null }} [deps]
- * @returns {string | null} the refusal, or null when the tree under test is PR N's head
+ * @param mode the string
+ * @param rest `<pr-number> <gh pr edit args...>`
+ * @param [deps]
+ * @param deps.git the function
+ * @param deps.prHead `edit` names only a PR, so its head is READ, from GitHub, through the injected `prHead`.
+ * @returns the refusal, or null when the tree under test is PR N's head
  */
 export function editTreeRefusal(mode: string, rest: string[], { git = defaultGit, prHead = defaultPrHead }: {
     git?: (args: string[]) => string;
@@ -926,10 +924,7 @@ export function editTreeRefusal(mode: string, rest: string[], { git = defaultGit
 /**
  * PR N's head through `prHead`, or null when the read throws or answers without both a ref and a commit -- a
  * failed read is never a head this tree could match.
- * @param {(repo: string, number: string) => { ref: string, oid: string } | null} prHead
- * @param {string} repo
- * @param {string} number
- * @returns {{ ref: string, oid: string } | null}
+ * @returns
  */
 function readPrHead(prHead: (repo: string, number: string) => { ref: string; oid: string; } | null, repo: string, number: string): { ref: string; oid: string; } | null {
   try {
@@ -949,10 +944,13 @@ function readPrHead(prHead: (repo: string, number: string) => { ref: string; oid
  * that cannot be read refuses, for `headTreeRefusal`'s reason: the pass this would otherwise print is for a PR nobody
  * checked. `edit` never refuses: it opens nothing, and `arm-pr` reads the PR's own author and files.
  *
- * @param {string} mode
- * @param {string[]} rest the args handed to `gh pr <mode>`
- * @param {{ git?: (args: string[]) => string, login?: () => string, lanes?: {lanes: import("./lane-ownership.ts").Lane[]} | null }} [deps]
- * @returns {string | null}
+ * @param mode the string
+ * @param rest the args handed to `gh pr <mode>`
+ * @param [deps]
+ * @param deps.git the function
+ * @param deps.login the function
+ * @param deps.lanes the object with `lanes` or literal
+ * @returns
  */
 export function authorshipRefusal(mode: string, rest: string[], { git = defaultGit, login = defaultLogin, lanes = loadLanes() }: { git?: (args: string[]) => string; login?: () => string; lanes?: { lanes: import("./lane-ownership.ts").Lane[]; } | null; } = {}): string | null {
   if (mode !== "create") return null;
@@ -975,12 +973,10 @@ export function authorshipRefusal(mode: string, rest: string[], { git = defaultG
  * path is the row's stated repository or else the project's first -- or an explicit `--repo`, which outranks it. Compared with the repository
  * this tree's `origin` is; `Closes: none`, a row that cannot be read or has no Region, and Regions spread over several repositories name none,
  * and the tree's own `origin/<head>` is read as ever. OFF when no `branchHead` is wired, which is every direct caller of `main` (the entry block wires it).
- * @param {string} mode
+ * @param mode the string
  * @param rest the caller's arguments
  * @param body the row body whose Regions name the repository
- * @param {{ git?: (args: string[]) => string, rowBody?: (number: number, repo?: string) => string, rootFiles?: Set<string>,
- *   code?: readonly { key: string, repo: string }[], branchHead?: (repo: string, branch: string) => string | null }} deps
- * @returns {string | null}
+ * @returns
  */
 export function otherRepositoryOf(mode: string, rest: string[], body: string, { git = defaultGit, rowBody, rootFiles, code, branchHead }: {
         git?: (args: string[]) => string; rowBody?: (number: number, repo?: string) => string; rootFiles?: Set<string>;
@@ -1000,9 +996,7 @@ export function otherRepositoryOf(mode: string, rest: string[], body: string, { 
 
 /**
  * agent-org#753: the ONE repository the Regions of the rows a body closes are written against, or null. Pure over `rowBody`.
- * @param {string} body
- * @param {{ rowBody: (number: number, repo?: string) => string, rootFiles?: Set<string>, code?: readonly { key: string, repo: string }[] }} deps
- * @returns {string | null}
+ * @returns
  */
 function regionRepository(body: string, { rowBody, rootFiles, code = homeProjectDeclaration().code }: {
         rowBody: (number: number, repo?: string) => string; rootFiles?: Set<string>; code?: readonly { key: string; repo: string; }[];
@@ -1054,10 +1048,13 @@ function repositoriesOfDeclared({ declared, text, code }: { declared: string[]; 
  * `origin/B` is the local remote-tracking ref, as fresh as the last fetch or push from this checkout; a push
  * made elsewhere since then reads as a mismatch, which refuses, never as a match.
  *
- * @param {string} mode
- * @param {string[]} rest the args handed to `gh pr <mode>`
- * @param {{ git?: (args: string[]) => string }} [deps]
- * @returns {string | null} the refusal, or null when the tree under test is the head being sent
+ * @param mode the string
+ * @param rest the args handed to `gh pr <mode>`
+ * @param [deps]
+ * @param deps.git Pure over an injected `git`, and it refuses rather than guesses: a checkout on another branch, a detached HEAD, an unreadable ref, or a tree whose HEAD is not `origin/B`'s commit (behind it, or ahead of it with commits GitHub does not have) each name both sides.
+ * @param deps.crossRepo the string or literal
+ * @param deps.branchHead the function
+ * @returns the refusal, or null when the tree under test is the head being sent
  */
 export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit, crossRepo = null, branchHead }: {
         git?: (args: string[]) => string; crossRepo?: string | null; branchHead?: (repo: string, branch: string) => string | null;
@@ -1103,11 +1100,11 @@ function whereTreeStands(read: (args: string[]) => string | null, branch: string
  * for a row whose Region is another repository's (a11ign#4889: `atomaut:` paths, branch pushed to a11ign/agent-org) it is "unreadable --
  * push the branch first" whatever was pushed, so the row stalled with finished work. A branch the repository does not hold, one it holds at
  * another commit, and a read that fails each refuse and name the repository; none is read as a match. `null` is "this tree is that head".
- * @param {string} head
+ * @param head the string
  * @param repo the repository the pull request opens in
  * @param local the commit the Acceptance runs on
- * @param {(repo: string, branch: string) => string | null} branchHead the commit `repo` holds `branch` at, or null when it holds none
- * @returns {string | null}
+ * @param branchHead the commit `repo` holds `branch` at, or null when it holds none
+ * @returns
  */
 function otherRepositoryHeadRefusal(head: string, repo: string, local: string | null, branchHead: (repo: string, branch: string) => string | null): string | null {
   const nothingRan = "Nothing ran and nothing was sent (agent-org#753).";
@@ -1135,7 +1132,7 @@ function otherRepositoryHeadRefusal(head: string, repo: string, local: string | 
  * owner the gate can name, so every order about it (agent-org#436: a red check, then a review verdict) went to `ceo` to be routed by hand.
  * The two ways to be stamped: the tree's `.a11y-owner`, or a `Closes <owner/repo>#<n>` line naming a row that carries `session:<name>`.
  * An edit never creates a label, so it is not asked. `null` when the owner is a live session.
- * @param {string} mode @param {string | null} owner
+ * @param mode @param {string | null} owner
  */
 export function unstampableRefusal(mode: string, owner: string | null): string | null {
   const notRefusable = mode !== "create" || (owner !== null && isOwnerSession(owner));
@@ -1156,8 +1153,7 @@ function isOwnerSession(name: string): boolean {
  * leading `cd` into the primary checkout run there instead) -- this is the injectable execution seam `acceptanceReport` was built to take, not
  * a second parser: nothing here interprets the body or classifies a command, it only runs the ones the real parser already decided are runnable.
  * #1578: with `acceptanceEnv`'s `PATH`.
- * @param {string} command
- * @returns {number}
+ * @returns
  */
 function runForReal(command: string): number {
   return runAcceptanceCommand(command, { env: acceptanceEnv(process.env) });
@@ -1175,8 +1171,7 @@ function runForReal(command: string): number {
  *
  * runs the Acceptance against the shim's `gh` while pr-open's own calls keep the real one. Unset or empty, the
  * child's environment is the process's, unchanged.
- * @param {NodeJS.ProcessEnv} env
- * @returns {NodeJS.ProcessEnv}
+ * @returns
  */
 export function acceptanceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const prefix = env.A11Y_ACCEPTANCE_PATH;
@@ -1192,13 +1187,17 @@ export function acceptanceEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  *
  * `diff` is what `mutationRecordReport` needs and the only thing a body check reads from the tree. A caller that has
  * none gets `UNCHECKED`, which is loud and not a refusal, exactly as CI treats a diff it could not read.
- * @param {string} body
+ * @param body
  * #4123: `rowLabels` is the reader of a closed row's labels, for the `Class:` line a defect row's pull request owes; a caller with none gets
  * `CLASS: NOT CHECKED`, printed. ADR 0044: `readFile` reads the acceptance file the diff adds, from the head's tree (the working directory, by default).
  * A ticket-mode run passes `reports`, CI's list with its `closes` report replaced for the ticket (A11-74); absent, it is CI's list.
- * @param {{ run?: (command: string) => number, diff?: import("./acceptance-commands.ts").DiffReading,
- *   rowLabels?: import("./acceptance-commands.ts").BodyReportInput["rowLabels"], reports?: import("./acceptance-commands.ts").BodyReport[] }} [deps]
- * @returns {{ ok: boolean, lines: string[] }}
+ * @param [deps]
+ * @param deps.run the function
+ * @param deps.diff `diff` is what `mutationRecordReport` needs and the only thing a body check reads from the tree.
+ * @param deps.rowLabels the rowLabels
+ * @param deps.readFile the function
+ * @param deps.reports the list
+ * @returns
  */
 export function checkBody(body: string, { run = runForReal, diff = { ok: false, why: "no diff was handed to checkBody" }, rowLabels, readFile, reports }: {
     run?: (command: string) => number; diff?: import("./acceptance-commands/acceptance-report-and-closure.ts").DiffReading;
@@ -1221,8 +1220,7 @@ export function checkBody(body: string, { run = runForReal, diff = { ok: false, 
  * The body to check, read from the SAME flags `gh pr create`/`gh pr edit` themselves read -- never a
  * shape this wrapper invents. `null` when neither is given, which `main` treats as a hard refusal: a body
  * typed into `gh`'s own interactive editor cannot be checked synchronously before it is sent.
- * @param {readonly string[]} args
- * @returns {string | null}
+ * @returns
  */
 export function bodyFromArgs(args: readonly string[]): string | null {
   const bodyIndex = args.indexOf("--body");
@@ -1243,7 +1241,7 @@ function usage() {
 /**
  * The session that stamped the tree this is running in, or null. Separated from `labelAfterCreate` so that
  * function stays pure and testable without a filesystem -- the same split `armAfterCreate` has.
- * @returns {string | null}
+ * @returns
  */
 function ownerOfTree(): string | null {
   try {
@@ -1256,12 +1254,19 @@ function ownerOfTree(): string | null {
 /**
  * The spawn, with its deps injected so the failure path has a test. `head` and `branch` are read only
  * when something has already gone wrong, so the happy path pays nothing for them.
- * @param {string} mode
- * @param {string[]} rest
+ * @param mode the string
+ * @param rest
  * `arm` false (a ticket-mode run, which never merges) sends the create and nothing after it: no arm, and no label where `owner` names none.
- * @param {{ run?: (args: string[]) => void, git?: (args: string[]) => string,
- *           err?: (line: string) => void, owner?: () => string | null, labelExists?: (name: string, repo?: string) => boolean, arm?: boolean }} [deps]
- * @returns {number} the header's exit code: 0, EXIT_NOTHING_SENT, or EXIT_LANDED_THEN_FAILED
+ * @param [deps]
+ * @param deps.run the function
+ * @param deps.git the function
+ * @param deps.err the function
+ * @param deps.owner the function
+ * @param deps.labelExists the function
+ * @param deps.queued the function
+ * @param deps.attach the attach
+ * @param deps.arm the boolean
+ * @returns the header's exit code: 0, EXIT_NOTHING_SENT, or EXIT_LANDED_THEN_FAILED
  */
 export function sendToGitHub(mode: string, rest: string[],
   { run = defaultGh, git = defaultGit, err = writeErr, owner = ownerOfTree, labelExists, queued = readQueuedEntry, attach = attachFollowUps, arm = true }: {
@@ -1355,10 +1360,10 @@ function heldInQueue(deps: HeldInQueueDeps): number {
  * queue's `require_last_push_approval` now makes an approval cover the latest push, so the draft no longer stands
  * in for that rule. This wrapper never adds `--draft`; a create without it is armed here. Merge commits only, the
  * org's rule. `--draft` anywhere in the args means "not now" and is never armed; `edit` never arms.
- * @param {string} mode
- * @param {string[]} rest the args handed to `gh pr <mode>`
- * @param {string | null} branch the tree's own branch, which the create was made from
- * @returns {string[][]}
+ * @param mode the string
+ * @param rest the args handed to `gh pr <mode>`
+ * @param branch the tree's own branch, which the create was made from
+ * @returns
  */
 export function armAfterCreate(mode: string, rest: string[], branch: string | null = null): string[][] {
   if (mode !== "create" || rest.includes("--draft")) return [];
@@ -1370,7 +1375,6 @@ export function armAfterCreate(mode: string, rest: string[], branch: string | nu
  * literal string `HEAD` on a detached checkout, so the line named a branch that does not exist and told
  * the reader to retry from it. **`gh pr create` fails on a detached HEAD by construction**, so the one
  * shape where this message is guaranteed to be read is the shape where that field was wrong.
- * @param {(args: string[], fallback: string) => string} fact
  */
 function branchName(fact: (args: string[], fallback: string) => string) {
   const name = fact(["rev-parse", "--abbrev-ref", "HEAD"], "(unknown)");
@@ -1383,8 +1387,9 @@ function branchName(fact: (args: string[], fallback: string) => string) {
  * had run a subset locally and the claim "passing" was that subset wearing CI's name. The author's turn cannot be held
  * open to wait for the checks, so the wording is fixed here, before the turn ends. It carries no judgment and changes
  * no exit code.
- * @param {{ head: string }} at the short head that was opened
- * @returns {string}
+ * @param at the short head that was opened
+ * @param at.head the string
+ * @returns
  */
 export function ciPendingLine({ head }: { head: string; }): string {
   return `pr-open: opened \`${head}\` -- CI has NOT run on it. If a check goes red the gate wakes you with the result; `
@@ -1397,7 +1402,6 @@ export function ciPendingLine({ head }: { head: string; }): string {
  * made the PR when the arm threw, and the throw escaped `main`, so Node exited 1: the code this script sets
  * when NOTHING was sent. A caller reading 1 retries the create against a PR that exists. So the line names
  * the branch whose PR exists and the one step to re-run, never the whole command.
- * @param {{ mode: string, branch: string, head: string, step: string[], message: string }} at
  */
 function landedThenFailedLine({ mode, branch, head, step, message }: { mode: string; branch: string; head: string; step: string[]; message: string; }) {
   const command = `gh ${step.join(" ")}`;
@@ -1409,7 +1413,6 @@ function landedThenFailedLine({ mode, branch, head, step, message }: { mode: str
 /**
  * The line a held call ends the turn with. It says WHAT is true (nothing was sent, the gate makes it, and when), WHAT NOT TO DO (rerun it,
  * ask a human), and, when the follow-ups could not travel with it, the one thing a person must still do.
- * @param {{ mode: string, branch: string, head: string, entry: { id: string, resetAt: number } | null, attached: string | null }} at
  */
 function heldLine({ mode, branch, head, entry, attached, arm }: { mode: string; branch: string; head: string; entry: { id: string; resetAt: number; } | null; attached: string | null; arm: boolean; }): string {
   const where = branch.startsWith("detached at ") ? `Detached at \`${head}\`` : `Branch \`${branch}\` at \`${head}\``;
@@ -1420,7 +1423,7 @@ function heldLine({ mode, branch, head, entry, attached, arm }: { mode: string; 
     + `${where}. Do NOT rerun pr-open (that is a second copy) and do not ask a human: the work is finished, and the turn may end.${unattached}\n`;
 }
 
-/** @returns {string | null} what went wrong attaching `steps` to the held call, or null when they are attached (or there was none to attach) */
+/** @returns what went wrong attaching `steps` to the held call, or null when they are attached (or there was none to attach) */
 function attachSteps(steps: string[][], { entry, attach }: { entry: { dir: string; id: string; } | null; attach: typeof attachFollowUps; }): string | null {
   if (steps.length === 0) return null;
   if (entry === null) return "the entry the wrapper held could not be found, so the arm and the label were NOT attached";
@@ -1435,10 +1438,9 @@ function attachSteps(steps: string[][], { entry, attach }: { entry: { dir: strin
 /**
  * (#4898) A RATE-LIMITED CREATE IS HELD, NOT FAILED, and the steps after it travel with it. The arm and the label name the branch (`--head`, or
  * the tree's own), not a PR number, so they can be written down before the PR exists and made by the gate once the create has been.
- * @param {string} mode
+ * @param mode the string
  * @param rest the caller's arguments
- * @param {{ owner: string | null, labelExists?: (name: string, repo?: string) => boolean, branch: string | null }} deps
- * @returns {string[][]} the label's own `gh` argv, preceded by the label's creation when the repository is known not to have it
+ * @returns the label's own `gh` argv, preceded by the label's creation when the repository is known not to have it
  */
 function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExists, branch }: { owner: string | null; labelExists?: (name: string, repo?: string) => boolean; branch: string | null; }): string[][] {
   const steps: string[][] = [];
@@ -1481,11 +1483,11 @@ function labelStepsAfterCreate(mode: string, rest: string[], { owner, labelExist
  * wrong session would then be woken for every red check. A retired or unknown owner is likewise refused,
  * for #1000's reason: a claim on the attribution record that no live session can answer for.
  *
- * @param {string} mode
- * @param {string[]} rest the args handed to `gh pr <mode>`
- * @param {string | null} owner the worktree's stamped session, or null when nobody stamped it
- * @param {string | null} branch the tree's own branch, which the create was made from
- * @returns {string[][]}
+ * @param mode the string
+ * @param rest the args handed to `gh pr <mode>`
+ * @param owner the worktree's stamped session, or null when nobody stamped it
+ * @param branch the tree's own branch, which the create was made from
+ * @returns
  */
 export function labelAfterCreate(mode: string, rest: string[], owner: string | null, branch: string | null = null): string[][] {
   if (mode !== "create" || owner === null) return [];
@@ -1512,8 +1514,6 @@ export function labelAfterCreate(mode: string, rest: string[], owner: string | n
  *
  * The branch and head are here because the retry needs them, and reconstructing which head the
  * acceptance passed against is the thing the stack does not say at all.
- *
- * @param {{ mode: string, branch: string, head: string, message: string }} at
  */
 export function sendFailureLine({ mode, branch, head, message }: { mode: string; branch: string; head: string; message: string; }) {
   // ONE PHRASE, NOT A TEMPLATE WITH A HOLE. `Branch `detached at abc123` at `abc123`` prints the sha
@@ -1534,10 +1534,6 @@ export function sendFailureLine({ mode, branch, head, message }: { mode: string;
  * state every PR was in before this existed; turning that into EXIT_LANDED_THEN_FAILED would make an
  * author retry, or worse hand-fix, a create that entirely succeeded. The line still prints, because a
  * silently unlabelled PR is how this defect survived 20 merges unnoticed.
- * @param {string} mode
- * @param {string[]} rest
- * @param {{ run: (args: string[]) => void, err: (line: string) => void, owner: string | null,
- *           labelExists?: (name: string, repo?: string) => boolean, branch: string | null }} deps
  */
 function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelExists, branch }: {
         run: (args: string[]) => void; err: (line: string) => void; owner: string | null;
@@ -1561,14 +1557,12 @@ function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelEx
  * somebody makes them. So the label is MADE here when GitHub says it is absent. A failure to ask, or to create,
  * propagates to `labelCreatedPr`'s warning rather than being swallowed: the same outage as the missing label.
  * OFF when `labelExists` is not wired, like `rowBody`: the tests call `main` directly and must not reach `gh`.
- * @param {string} name
- * @param {{ run: (args: string[]) => void, labelExists?: (name: string, repo?: string) => boolean }} deps
  */
 function ensureLabel(name: string, { run, labelExists, repo = null }: { run: (args: string[]) => void; labelExists?: (name: string, repo?: string) => boolean; repo?: string | null; }) {
   if (labelExists === undefined || labelExists(name, ...(repo === null ? [] : [repo]))) return;
   run(rows().labelCreateArgs({ name, description: SESSION_LABEL_DESCRIPTION, repo }));
 }
-/** @returns {{ dir: string, id: string, resetAt: number } | null} the entry the last `gh` call was held as, or null when none was (or an older wrapper left no file) */
+/** @returns the entry the last `gh` call was held as, or null when none was (or an older wrapper left no file) */
 export function readQueuedEntry(path: string = QUEUED_TO): { dir: string; id: string; resetAt: number; } | null {
   try {
     const text = readFileSync(path, "utf8");
@@ -1584,9 +1578,7 @@ export function readQueuedEntry(path: string = QUEUED_TO): { dir: string; id: st
  * The owner `sendToGitHub` labels with: the tree's stamp when there is one (unchanged), else the named row's. Reading the
  * row costs an API call, so it is asked only of a tree with no stamp and only for a create, and a failure to read it is
  * PRINTED and leaves the PR unlabelled -- as it was before this -- rather than guessing from the rows that did answer.
- * @param {{ owner?: () => string | null, rowLabels?: (number: number, repo: string) => string[] }} deps
- * @param {{ mode: string, body: string, rest: string[], err: (line: string) => void }} pr
- * @returns {() => string | null}
+ * @returns
  */
 export function ownerOfPr({ owner = ownerOfTree, rowLabels }: { owner?: () => string | null; rowLabels?: (number: number, repo: string) => string[]; }, { mode, body, rest, err }: { mode: string; body: string; rest: string[]; err: (line: string) => void; }): () => string | null {
   return () => {
@@ -1613,10 +1605,10 @@ export function ownerOfPr({ owner = ownerOfTree, rowLabels }: { owner?: () => st
  * with no `session:` label, or the rows between them naming two different sessions all yield null, because the wrong
  * session woken for a red check is worse than the unlabelled PR that already costs `product-manager` a turn.
  *
- * @param {string} body
- * @param {string[]} rest the args handed to `gh pr create`; `--title` is read
- * @param {(number: number, repo: string) => string[]} rowLabels the labels of one row; a throw is the caller's
- * @returns {string | null}
+ * @param body the string
+ * @param rest the args handed to `gh pr create`; `--title` is read
+ * @param rowLabels the labels of one row; a throw is the caller's
+ * @returns
  */
 export function rowOwnerLabel(body: string, rest: string[], rowLabels: (number: number, repo: string) => string[]): string | null {
   const owners = new Set<string>();
@@ -1629,8 +1621,8 @@ export function rowOwnerLabel(body: string, rest: string[], rowLabels: (number: 
 /**
  * Every row the body's `Closes` line or the title's `owner/repo#N` names, once each. A bare `#N` is the default tracker's,
  * as in `readRegions`: a pull request in atomaut closes a row in the tracker, never an atomaut issue.
- * @param {string} body @param {string[]} rest
- * @returns {{ repo: string, number: number }[]}
+ * @param body @param {string[]} rest
+ * @returns
  */
 function rowsNamed(body: string, rest: string[]): { repo: string; number: number; }[] {
   const declaration = extractClosesDeclaration(body);
@@ -1644,7 +1636,7 @@ function rowsNamed(body: string, rest: string[]): { repo: string; number: number
 /**
  * #2307's mutation report, printed for a body that will be SENT. Its own function only to keep `main` under the
  * complexity ceiling the #2939 declaration check pushed it past.
- * @param {string} body @param {(command: string) => number} runMutation @param {(line: string) => void} out
+ * @param body @param {(command: string) => number} runMutation @param {(line: string) => void} out
  */
 function printMutationReport(body: string, runMutation: (command: string) => number, out: (line: string) => void) {
   for (const line of mutationReport(body, runMutation).lines) out(`${line}\n`);
@@ -1666,9 +1658,7 @@ function printMutationReport(body: string, runMutation: (command: string) => num
  * prose, and the section reader hands back every line as a "command". Nothing else in that section is gated
  * the way `Acceptance:` is, so nothing else in it is executed. The author names the mutation, as `reviewer.md`
  * already asks the reviewer to; no mutant is generated here.
- * @param {string} body
- * @param {(command: string) => number} run
- * @returns {{ lines: string[], warned: boolean }}
+ * @returns
  */
 export function mutationReport(body: string, run: (command: string) => number): { lines: string[]; warned: boolean; } {
   const section = extractMutationSection(body);
@@ -1682,9 +1672,7 @@ export function mutationReport(body: string, run: (command: string) => number): 
  * #2307: what `packages/guards/src/mutation-check.mjs` means by each exit code, said as the line an author reads
  * beside the Acceptance result. Only `0` is not a warning -- and even that one says what it cannot know, because
  * the tool "observes a nonzero exit, not WHY": a mutation that broke the build reports the same red.
- * @param {string} command
- * @param {number} code
- * @returns {{ line: string, warned: boolean }}
+ * @returns
  */
 function mutationVerdict(command: string, code: number): { line: string; warned: boolean; } {
   const named = `\`${command}\``;
@@ -1711,10 +1699,9 @@ function mutationVerdict(command: string, code: number): { line: string; warned:
  * `UNCHECKED` for it), and `null` is "go on". OFF when no `write` is wired, which is every direct caller of `main` and none of the shipped CLI
  * (the entry block passes `writeAcceptanceFile`, as `regionStep` is placed): a test's `git` seam answers one list for every diff, and a refusal
  * inside `main` would have refused the forty tests that never named a file.
- * @param {string} body
+ * @param body the string
  * @param rest the caller's arguments
- * @param {{ git?: (args: string[]) => string, write?: (path: string, text: string) => void, err: (line: string) => void }} io
- * @returns {number | null}
+ * @returns
  */
 function acceptanceFileStep(body: string, rest: string[], { git, write, err }: {
     git?: (args: string[]) => string; write?: (path: string, text: string) => void; err: (line: string) => void;
@@ -1758,11 +1745,10 @@ function acceptanceFilesOnBase(base: string, git: (args: string[]) => string): S
  * where CI starts and work is shared, and refusing it would put the cost on the one step that cannot be re-run cheaply. `edit` opens nothing.
  * A project that declares no verify script is not refused, and the line says so by name (`verify-stamp.ts`). WIRED IN THE ENTRY BLOCK like
  * `rowBody`: the tests call `main` directly, and in CI's plain clone a refusal inside it would refuse them. `null` is "go on".
- * @param {string} mode
+ * @param mode the string
  * @param rest the caller's arguments
  * @param body the body the verify stamp is read for
- * @param {{ verifyStamp?: (body: string) => import("./verify-stamp.ts").VerifyReading, out: (line: string) => void, err: (line: string) => void }} io
- * @returns {number | null}
+ * @returns
  */
 function verifyStampStep(mode: string, rest: string[], body: string, { verifyStamp, out, err }: { verifyStamp?: (body: string) => import("./verify-stamp.ts").VerifyReading; out: (line: string) => void; err: (line: string) => void; }): number | null {
   if (mode !== "create" || rest.includes("--draft") || !verifyStamp) return null;
@@ -1778,8 +1764,7 @@ function verifyStampStep(mode: string, rest: string[], body: string, { verifySta
 /**
  * #3639: whether THIS repository has the label, over REST. A 404 is "no"; anything else THROWS, because "could not ask" and
  * "absent" are different states and creating a label on the strength of the second would hide an auth or network fault.
- * @param {string} name
- * @returns {boolean}
+ * @returns
  */
 function defaultLabelExists(name: string, repo?: string): boolean {
   return rows().labelExistsForOpening({ name, repo, run: quietRun() });

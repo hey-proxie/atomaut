@@ -45,10 +45,10 @@ import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, emergencyPr
 import { attempt } from "./lib/attempt.ts";
 import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_CAUSE, RETRO_TALLY, TICK_MINUTES, UNKNOWN, attemptDora, duration, freshRetroReads, readDeclaredDora, readText, type ClassBudget, type IdleClaimedHours, type PauseReading, type ReadClass, type RetroReads, utcDate } from "./org-retro/retro-window-and-journal-patterns.ts";
 
-/** @param {number | null} n @returns {string} */
+/** @param n @returns {string} */
 const shown = (n: number | null): string => (n === null ? UNKNOWN : grouped(n));
 
-/** @param {number} n @returns {string} `12,345` */
+/** @param n @returns {string} `12,345` */
 function grouped(n: number): string {
   return n.toLocaleString("en-US");
 }
@@ -82,7 +82,6 @@ export const DORA_CACHE_FILE = "dora-reading.json";
  * THE DORA READING FOR `now`'s UTC DATE, read once. Measured 2026-10-03: two repositories took 40 seconds through the real readers, and `retrospectiveTick`
  * runs inside the work gate on every tick until the offer is delivered. One file, overwritten daily; a cache that cannot be read or written is a cache miss and never an error.
  * ONLY THE GATE'S TICK KEEPS IT (`retrospectiveTick`): a manual `org-retro` run writes nothing, which a test pins.
- * @param {{ stateDir: string, now: number, read?: (now: number) => ReturnType<typeof readDora> | null }} input
  */
 export function cachedDora({ stateDir, now, read = readDeclaredDora }: { stateDir: string; now: number; read?: (now: number) => ReturnType<typeof readDora> | null; }) {
   const path = join(stateDir, DORA_CACHE_FILE);
@@ -121,9 +120,15 @@ export type ClassPending = { stopped: string; read: number; of: number; elapsedM
  * BEFORE the report, so a day already delivered costs one file read and not the day of PR, journal and transcript reads.
  * THE ONLY WRITER OF THE READINGS FILE (`main` below never writes): offering the retrospective IS recording today's reading.
  * A TICK THAT HAS NOT YET READ EVERY DECLARED REPOSITORY offers nothing and says how many it has (#3736): `read` answers `{ doraPending }` and the other reads are not made.
- * @param {{ now?: number, stateDir?: string, log?: (line: string) => void, read?: (where: Parameters<typeof retroClasses>[0]) => Parameters<typeof buildReport>[0] | { doraPending: Extract<ReturnType<typeof resumableDora>, { complete: false }> } | { classPending: ClassPending }, readLedger?: (stateDir: string) => string | null,
- *   record?: typeof recordReading, readUntiered?: () => ReturnType<typeof untieredReadyRows> | null }} [seams]
- * @returns {(ReturnType<typeof retrospectiveOrder> | ReturnType<typeof untieredSweepOrder>)[]}
+ * @param [seams]
+ * @param seams.now the number
+ * @param seams.stateDir the string
+ * @param seams.log the function
+ * @param seams.read A TICK THAT HAS NOT YET READ EVERY DECLARED REPOSITORY offers nothing and says how many it has (#3736): `read` answers `{ doraPending }` and the other reads are not made.
+ * @param seams.readLedger the function
+ * @param seams.record the record
+ * @param seams.readUntiered the function
+ * @returns
  */
 export function retrospectiveTick({ now = Date.now(), stateDir = stateEntryPath(""), log = (line) => process.stderr.write(line),
   read = (where) => readWhenDoraIsRead(where),
@@ -138,7 +143,7 @@ export function retrospectiveTick({ now = Date.now(), stateDir = stateEntryPath(
  * THE ORDER THE GATE HANDS `product-manager` for the untiered-ready sweep (a11ign/agent-org#636): the count of `ready` rows with no tier decision was above zero on two
  * consecutive ticks. It names every row and carries the answer, so the session decides rather than re-derives. A JUDGMENT cause, discriminated on the sorted rows: the same stock is
  * the same `causeKey`, one question, and a stock that changed is a new one.
- * @param {UntieredRow[]} rows the rows to name, sorted (`untieredOffer`'s)
+ * @param rows the rows to name, sorted (`untieredOffer`'s)
  */
 export function untieredSweepOrder(rows: UntieredRow[]) {
   const key = untieredSweepKey(rows);
@@ -161,8 +166,7 @@ export function untieredSweepOrder(rows: UntieredRow[]) {
  * THE UNTIERED-READY SWEEP, once per gate tick (a11ign/agent-org#636): the order to `product-manager` when `untieredReadyRows` is `read` with a count above zero on this tick and
  * on the one before. THE PREVIOUS TICK'S COUNT IS KEPT IN THE STATE DIR (`UNTIERED_MEMORY_FILE`), written every tick and rewritten as `null` for an `unknown` one, so an unread
  * tick breaks the run. NEVER THROWS: a refused read offers nothing, and a memory that cannot be kept is a miss (the offer is one tick later), not an error.
- * @param {{ stateDir: string, log: (line: string) => void, readUntiered: () => ReturnType<typeof untieredReadyRows> | null }} where
- * @returns {ReturnType<typeof untieredSweepOrder>[]}
+ * @returns
  */
 function untieredSweepTick({ stateDir, log, readUntiered }: { stateDir: string; log: (line: string) => void; readUntiered: () => ReturnType<typeof untieredReadyRows> | null; }): ReturnType<typeof untieredSweepOrder>[] {
   try {
@@ -189,8 +193,7 @@ function keepReadings(path: string, content: object) {
  * repositories it finished, and the next call resumes at the first unread one. Every repository is read at the SAME `now` (the first one's, kept with the readings), so a report
  * assembled over several ticks measures one window. A repository whose read is refused is `unknown` in the cache, never missing from it.
  * `complete` is true only when EVERY declared repository has a reading: there is no partial report to offer.
- * @param {{ stateDir: string, now: number, repositories?: Parameters<typeof readRepository>[0]["repository"][], readOne?: typeof readRepository, budgetMs?: number, clock?: () => number }} input
- * @returns {{ complete: true, report: ReturnType<typeof doraReport> } | { complete: false, read: number, of: number, readThisTick: number, elapsedMs: number }}
+ * @returns
  */
 export function resumableDora({ stateDir, now, repositories = homeProjectDeclaration().dora, readOne = readRepository, budgetMs = DORA_TICK_BUDGET_MS, clock = Date.now }: { stateDir: string; now: number; repositories?: Parameters<typeof readRepository>[0]["repository"][]; readOne?: typeof readRepository; budgetMs?: number; clock?: () => number; }): { complete: true; report: ReturnType<typeof doraReport>; } | { complete: false; read: number; of: number; readThisTick: number; elapsedMs: number; } {
   const path = join(stateDir, DORA_CACHE_FILE);
@@ -213,7 +216,7 @@ export function resumableDora({ stateDir, now, repositories = homeProjectDeclara
 /**
  * What the cache holds for `date`: the `now` the first repository was read at, and each repository's reading by name. The old shape (`{ date, report }`) has no
  * `readings`, so it reads as a miss, as does a file that cannot be read or parses to anything else.
- * @param {string} path @param {string} date @returns {{ now: number | null, readings: Record<string, any> }}
+ * @param path @param {string} date @returns {{ now: number | null, readings: Record<string, any> }}
  */
 function keptReadings(path: string, date: string): { now: number | null; readings: Record<string, any>; } {
   const kept = attemptDora(() => JSON.parse(readFileSync(path, "utf8")));
@@ -224,8 +227,13 @@ function keptReadings(path: string, date: string): { now: number | null; reading
 /**
  * The gate's read: DORA FIRST, because it is the long one and the only one that resumes, and the others (merged lists, journal, transcripts) are not worth making on a tick
  * that cannot offer the report. `{ doraPending }` is how it says so. `dora` and `readRest` are the seams a test supplies.
- * @param {{ now: number, stateDir: string }} where
- * @param {{ dora?: Partial<Parameters<typeof resumableDora>[0]>, readRest?: (where: Parameters<typeof retroClasses>[0]) => ReturnType<typeof readRetroClasses> }} [seams]
+ * @param where the object with `now`, `stateDir`, `memory`
+ * @param where.now the number
+ * @param where.stateDir the string
+ * @param where.memory the RetroReads
+ * @param [seams]
+ * @param seams.dora `dora` and `readRest` are the seams a test supplies.
+ * @param seams.readRest `dora` and `readRest` are the seams a test supplies.
  */
 export function readWhenDoraIsRead(where: { now: number; stateDir: string; memory?: RetroReads; }, { dora = {}, readRest = (where) => readRetroClasses(where) }: { dora?: Partial<Parameters<typeof resumableDora>[0]>; readRest?: (where: Parameters<typeof retroClasses>[0]) => ReturnType<typeof readRetroClasses>; } = {}) {
   const progress = resumableDora({ stateDir: where.stateDir, now: where.now, ...dora });
@@ -292,8 +300,7 @@ export function keepRetroReads(stateDir: string, memory: RetroReads) {
  * APPENDS TODAY'S READING, ONCE PER UTC DATE: the offer repeats every tick until the wake delivers it, and the first reading of the date is the one
  * kept. A readings file that is `unreadable` (the disk would not let us read it, or nothing in it parses) is left alone rather than appended to blind: a valid line added to
  * corrupt content would make the file read as a baseline and mask the corruption (reviewer, #2985).
- * @param {{ stateDir: string, date: string, numbers: Record<string, number | null>, mergedRepositories?: string[] }} reading
- * @returns {"recorded" | "already recorded" | "not recorded"}
+ * @returns
  */
 export function recordReading({ stateDir, date, numbers, mergedRepositories }: { stateDir: string; date: string; numbers: Record<string, number | null>; mergedRepositories?: string[]; }): "recorded" | "already recorded" | "not recorded" {
   const path = join(stateDir, READINGS_FILE);
@@ -307,7 +314,7 @@ export function recordReading({ stateDir, date, numbers, mergedRepositories }: {
 
 /**
  * The order the gate hands `ceo`. A JUDGMENT cause, discriminated on the UTC date.
- * @param {string} date @param {string} reportText
+ * @param date @param {string} reportText
  */
 export function retrospectiveOrder(date: string, reportText: string) {
   return {
@@ -325,7 +332,7 @@ export function retrospectiveOrder(date: string, reportText: string) {
   };
 }
 
-/** @param {string} date @returns {string} */
+/** @param date @returns {string} */
 export function retrospectiveKey(date: string): string {
   return `ceo/${RETRO_CAUSE}/${date}`;
 }
@@ -394,8 +401,8 @@ export function resetRetroTally() {
  * wake could not deliver (`ceo` busy, a restart) is offered again next tick instead of being lost, and one delivered is never
  * offered a second time on the same UTC date. KEYED ON THE DATE: the same date is the same key for the whole day, so a key on
  * the hour would offer it twenty-four times.
- * @param {number} now @param {string | null} ledger the ledger's text, `null` when unreadable
- * @returns {string | null} the date to offer, or `null` when it was already delivered or the ledger cannot say
+ * @param now @param {string | null} ledger the ledger's text, `null` when unreadable
+ * @returns the date to offer, or `null` when it was already delivered or the ledger cannot say
  */
 export function retrospectiveDue(now: number, ledger: string | null): string | null {
   if (ledger === null) return null; // CANNOT TELL is not "not yet": offering blind would repeat it every tick of a bad read
@@ -412,7 +419,13 @@ export function renderReport(report: ReturnType<typeof buildReport>): string {
     ...mergedLines(report), ...stallLines(report), ...journalDerivedLines(report), ...redLines(report.red), ...blockingLines(report.blocking), ...circularWaitLines(report.circularWaits), ...idleClaimLines(report.idleClaims), ...idleClaimedHoursLines(report.idleClaimedHours), ...mergedRowOpenLines(report.mergedRowOpen), ...inertOptionLines(report.inertOptions), ...safetyDenialLines(report.safetyDenials), ...sharedFailureLines(report.sharedFailures), ...spendLines(report), ...unwaitedLines(report.unwaited), ...untieredLines(report.untiered), ...underspecifiedLines(report.underspecified), ...specLintRefusedLines(report.specLintRefused), ...emergencyPriorityLines(report.emergencyPriority), ...doraLines(report.dora), ...trendLines(report), ""].join("\n");
 }
 
-/** @param {ReturnType<typeof buildReport>} report @returns {string[]} */
+/**
+ * @param report @returns {string[]}
+ * @param report.numbers the numbers
+ * @param report.previous the previous
+ * @param report.dora the dora
+ * @param report.pause the pause
+ */
 function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildReport>): string[] {
   const against = previous.status === "read" ? `the previous reading, ${previous.date}` : previous.status === "none" ? "the previous reading (none yet)" : `the previous reading (${UNKNOWN}: ${READINGS_FILE} could not be read)`;
   const lines = compareReadings(numbers, previous, doraDeclarations(dora), pause).map((comparison) => {
@@ -428,11 +441,11 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
  * Each number the report holds against the previous reading. The population is the REPORT's own `numbers`, so a number with no declared direction
  * is found here, in the report, and printed as a defect. `declarations` are the numbers whose direction is decided at run time: the DORA metrics
  * of the repositories the project declares (`dora.ts`'s own table), each of which may be `undefinedToday`.
- * @param {Record<string, number | null>} numbers the report's own numbers
+ * @param numbers the report's own numbers
  * @param previous the previous reading each number is held against
  * `pause` (from `pauseOf`) turns a `worse` into `paused` when the pause covers more than half of either window; `null` (unknown) leaves every verdict as it was.
- * @param {readonly { id: string, label: string, better: "lower" | "higher", undefinedToday?: boolean }[]} [declarations]
- * @param {PauseReading | null} [pause]
+ * @param [declarations]
+ * @param [pause]
  */
 export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, declarations: readonly { id: string; label: string; better: "lower" | "higher"; undefinedToday?: boolean; }[] = [], pause: PauseReading | null = null) {
   return Object.entries(numbers).map(([id, current]) => {
@@ -447,7 +460,11 @@ export function compareReadings(numbers: Record<string, number | null>, previous
   });
 }
 
-/** @param {ReturnType<typeof buildReport>} report @returns {string[]} */
+/**
+ * @param report @returns {string[]}
+ * @param report.merged the merged
+ * @param report.mergedRepositories the mergedRepositories
+ */
 function mergedLines({ merged, mergedRepositories, ...rest }: ReturnType<typeof buildReport>): string[] {
   const several = (mergedRepositories?.length ?? 0) > 1;
   const perRepository = several ? [`  per repository: ${mergedRepositories?.map((r) => `${r.repo} ${r.count === null ? UNKNOWN : r.count}`).join(", ")}`] : [];
@@ -464,7 +481,11 @@ function mergedLines({ merged, mergedRepositories, ...rest }: ReturnType<typeof 
  * THE COUNT'S DEFINITION CHANGED (#3593): through 2026-10-04 it was the primary repository alone. The first reading after the change prints the old and the new
  * figure, so that a day's "worse" is not read across a change of definition. It ends itself: today's reading records the repositories it counted, and a previous
  * reading that holds them is one taken the new way.
- * @param {ReturnType<typeof buildReport>} report @returns {string[]}
+ * @param report @returns {string[]}
+ * @param report.mergedRepositories the mergedRepositories
+ * @param report.merged the merged
+ * @param report.mergedPrimaryOnly the mergedPrimaryOnly
+ * @param report.previous the previous
  */
 function definitionLines({ mergedRepositories, merged, mergedPrimaryOnly, previous }: ReturnType<typeof buildReport>): string[] {
   const isUnusablePrevious = previous.status !== "read" || previous.mergedRepositories !== undefined || (mergedRepositories?.length ?? 0) < 2;
@@ -474,7 +495,7 @@ function definitionLines({ mergedRepositories, merged, mergedPrimaryOnly, previo
     + "The \"PRs merged\" and \"Tokens per merged PR\" verdicts below compare across the change and are not a trend."];
 }
 
-/** @param {ReturnType<typeof buildReport>["mergedRepositories"]} repositories @returns {string} why each repository that was not read was not */
+/** @param repositories @returns {string} why each repository that was not read was not */
 function unreadReasons(repositories: ReturnType<typeof buildReport>["mergedRepositories"]): string {
   return (repositories ?? []).filter((r) => r.count === null)
     .map((r) => (r.limitHit ? `${r.repo} hit the ${grouped(MERGED_READ_LIMIT)}-PR read limit` : `${r.repo} could not be read`)).join("; ");
@@ -484,7 +505,9 @@ function unreadReasons(repositories: ReturnType<typeof buildReport>["mergedRepos
  * THE STALL LINE: a window in which NOTHING MERGED is a stall whatever else the numbers say, and the idle minutes beside it say how
  * much claimable work waited through it. Printed only for a window that READ as zero merges: an unreadable list is `unknown` above
  * and is never a stall (#1286). The 2026-10-01 window is the positive control: zero merges while #2824 was refused for 211 ticks.
- * @param {ReturnType<typeof buildReport>} report @returns {string[]}
+ * @param report @returns {string[]}
+ * @param report.merged the merged
+ * @param report.idle the idle
  */
 function stallLines({ merged, idle }: ReturnType<typeof buildReport>): string[] {
   if (merged === null || merged.count > 0) return [];
@@ -492,7 +515,7 @@ function stallLines({ merged, idle }: ReturnType<typeof buildReport>): string[] 
   return [`- STALL: no PR merged in the window${waited}`];
 }
 
-/** @param {ReturnType<typeof buildReport>["red"]} red @returns {string[]} */
+/** @param red @returns {string[]} */
 function redLines(red: ReturnType<typeof buildReport>["red"]): string[] {
   if (red === null) return [`- Red PRs now: ${UNKNOWN} (the open-PR list could not be read)`];
   const broken = red.count === 0 || red.oldest === null ? "- Red PRs now: 0"
@@ -503,7 +526,7 @@ function redLines(red: ReturnType<typeof buildReport>["red"]): string[] {
 /**
  * A PR red ONLY because it carries a hold is not a breakage, and is never silently dropped either: it is named here with its holder and for how
  * long it has been held red. Printed only when there is one, so an ordinary day's report does not grow a line of zeros.
- * @param {NonNullable<ReturnType<typeof redPrStats>>["held"]} held @returns {string[]}
+ * @param held @returns {string[]}
  */
 function heldLines(held: NonNullable<ReturnType<typeof redPrStats>>["held"]): string[] {
   if (held.length === 0) return [];
@@ -511,7 +534,7 @@ function heldLines(held: NonNullable<ReturnType<typeof redPrStats>>["held"]): st
   return [`- Red PRs held on purpose (not counted above): ${held.length}: ${each.join("; ")}`];
 }
 
-/** @param {ReturnType<typeof buildReport>} report @returns {string[]} */
+/** @param report @returns {string[]} */
 function journalDerivedLines(report: ReturnType<typeof buildReport>): string[] {
   const { idle, releases, stalls } = report;
   const unreadJournal = `${UNKNOWN} (the tick journal could not be read)`;
@@ -526,7 +549,13 @@ function journalDerivedLines(report: ReturnType<typeof buildReport>): string[] {
   ];
 }
 
-/** @param {ReturnType<typeof buildReport>} report @returns {string[]} */
+/**
+ * @param report @returns {string[]}
+ * @param report.tokens the tokens
+ * @param report.merged the merged
+ * @param report.handFixes the handFixes
+ * @param report.corrections the corrections
+ */
 function spendLines({ tokens, merged, handFixes, corrections }: ReturnType<typeof buildReport>): string[] {
   // `ledgerLine` IS the line, wording and all: it says the window, the target, the trend and what was left out, and a refused read says UNKNOWN and "not zero".
   const handFix = handFixes === null ? `- HAND FIXES: ${UNKNOWN} (the hand-fix ledger could not be run)` : `- ${handFixLine(handFixes)}`;
@@ -537,14 +566,14 @@ function spendLines({ tokens, merged, handFixes, corrections }: ReturnType<typeo
     handFix, chairman];
 }
 
-/** @param {ReturnType<typeof buildReport>["dora"]} report @returns {string[]} nothing when no DORA read was asked for; `unknown` when it was refused */
+/** @param report @returns {string[]} nothing when no DORA read was asked for; `unknown` when it was refused */
 function doraLines(report: ReturnType<typeof buildReport>["dora"]): string[] {
   if (report === undefined) return [];
   if (report === null) return ["", `DORA: ${UNKNOWN} (the declaration or the DORA reader could not be read)`];
   return ["", ...renderDora(report)];
 }
 
-/** @param {ReturnType<typeof buildReport>["blocking"]} blocking @returns {string[]} */
+/** @param blocking @returns {string[]} */
 function blockingLines(blocking: ReturnType<typeof buildReport>["blocking"]): string[] {
   if (blocking === undefined) return [`- Top blocker: ${UNKNOWN} (${BLOCKING_FILE} could not be read, so "nothing was shelved" cannot be said)`];
   if (blocking === null) return ["- Top blocker: none (nothing was shelved behind a claim in the window)"];
@@ -552,7 +581,7 @@ function blockingLines(blocking: ReturnType<typeof buildReport>["blocking"]): st
   return [`- Top blocker: ${blocking.holder}${row}; shelved up to ${blocking.rows} rows for ${duration(blocking.minutes)} (${grouped(Math.round(blocking.rowMinutes))} row-minutes; measured from the gate's per-tick count)`];
 }
 
-/** @param {ReturnType<typeof buildReport>["circularWaits"]} circularWaits @returns {string[]} */
+/** @param circularWaits @returns {string[]} */
 function circularWaitLines(circularWaits: ReturnType<typeof buildReport>["circularWaits"]): string[] {
   if (circularWaits === undefined) return [`- Circular waits: ${UNKNOWN} (${BLOCKING_FILE} could not be read, so "no cycle was found" cannot be said)`];
   if (circularWaits.found === 0) return ["- Circular waits: 0 found"];
@@ -562,7 +591,7 @@ function circularWaitLines(circularWaits: ReturnType<typeof buildReport>["circul
 
 /**
  * THE WORKER-HOURS IDLE ON A CLAIMED ROW (#4957): the number, and how it was read, so a reader can set it beside a hand count. `null` is a population nobody could read.
- * @param {IdleClaimedHours | null} reading @returns {string[]}
+ * @param reading @returns {string[]}
  */
 function idleClaimedHoursLines(reading: IdleClaimedHours | null): string[] {
   const label = "- Worker-hours idle on a claimed row with no declaration";
@@ -573,7 +602,7 @@ function idleClaimedHoursLines(reading: IdleClaimedHours | null): string[] {
 
 /**
  * THE CLAIMS THAT WERE NOT FINISHING (#4642, class `row-not-finishable`): the count and the first three refs. `null` is a population nobody could read.
- * @param {ReturnType<typeof incidentSummary>} summary @returns {string[]}
+ * @param summary @returns {string[]}
  */
 function idleClaimLines(summary: ReturnType<typeof incidentSummary>): string[] {
   if (summary === null) return [`- Claims idle past ${IDLE_CLAIM_INCIDENT_MINUTES} minutes with no open PR or nothing pending on it: ${UNKNOWN} (the claim memory, the herdr listing or the open-PR list could not be read)`];
@@ -583,7 +612,7 @@ function idleClaimLines(summary: ReturnType<typeof incidentSummary>): string[] {
 
 /**
  * THE ROWS LEFT OPEN AFTER THEIR DELIVERABLE MERGED (#4769, class `row-not-finishable`): the count and the first three refs. `null` is a population nobody could read.
- * @param {ReturnType<typeof mergedRowOpenSummary>} summary @returns {string[]}
+ * @param summary @returns {string[]}
  */
 function mergedRowOpenLines(summary: ReturnType<typeof mergedRowOpenSummary>): string[] {
   const label = `- Rows still open more than ${MERGED_ROW_OPEN_MINUTES} minutes after their deliverable merged`;
@@ -595,7 +624,7 @@ function mergedRowOpenLines(summary: ReturnType<typeof mergedRowOpenSummary>): s
 /**
  * AN OPTION A MERGED PULL REQUEST DECLARED AS A CONSUMER'S TO SET, STILL UNSET (agent-org#839, class `closed-on-merge-not-outcome`): the count, the files and keys and their fix. `null` is a
  * population nobody could read.
- * @param {ReturnType<typeof inertOptionSummary>} summary @returns {string[]}
+ * @param summary @returns {string[]}
  */
 function inertOptionLines(summary: ReturnType<typeof inertOptionSummary>): string[] {
   const label = `- Merged options a consumer has not set, more than ${INERT_OPTION_MINUTES} minutes after the merge`;
@@ -608,7 +637,7 @@ function inertOptionLines(summary: ReturnType<typeof inertOptionSummary>): strin
  * THE REMOVALS CLAUDE CODE'S SAFETY CHECK DENIED (a11ign#4957 sixth class, class `safety-check-denied`): how many denials in how many session-days, and the first three refs, each
  * `<cwd-dir>/<session id>@<day> <command shape>`. NOT a trended number. `null` is a read nobody could make; transcripts that could not be read are named, never counted as clean.
  * A removal a person APPROVED leaves no denial, so this is a floor.
- * @param {ReturnType<typeof safetyCheckDenialSummary>} summary @returns {string[]}
+ * @param summary @returns {string[]}
  */
 function safetyDenialLines(summary: ReturnType<typeof safetyCheckDenialSummary>): string[] {
   const label = "- Removals Claude Code's safety check denied in session transcripts";
@@ -621,7 +650,7 @@ function safetyDenialLines(summary: ReturnType<typeof safetyCheckDenialSummary>)
 /**
  * THE SHARED-FAILURE COUNTS (agent-org#997): red PRs the gate held for a shared-failure incident and then released, and incident rows closed as "not the same failure",
  * each with its first refs. `null` in either is a read nobody made or that was refused, and says `unknown`, never 0.
- * @param {SharedFailures} shared @returns {string[]}
+ * @param shared @returns {string[]}
  */
 function sharedFailureLines(shared: SharedFailures): string[] {
   const wakes = "- Red PRs a shared-failure incident held and then released (24h)";
@@ -639,7 +668,7 @@ function sharedFailureLines(shared: SharedFailures): string[] {
 /**
  * THE PAUSE LINE, the one line on the Claude allowance, printed first so no figure below it is read as an org failure by mistake: how long Claude work
  * was held in the window, or `not paused`, or `unknown` when `account-limit.ndjson` could not be read (a pause cannot then be ruled out).
- * @param {PauseReading | null} pause @returns {string}
+ * @param pause @returns {string}
  */
 function pauseLine(pause: PauseReading | null): string {
   if (pause === null) return `Claude work pause: ${UNKNOWN} (${ACCOUNT_LIMIT_LOG} could not be read, so a pause cannot be ruled out and the idle figures are not corrected for one)`;

@@ -35,8 +35,7 @@
 // hand; under strict protection (restored 02:15Z, #442) GitHub itself now enforces it at merge time.
 
 /**
- * @param {number | null} behindBy
- * @returns {string[]}
+ * @returns
  */
 export function ancestryReason(behindBy: number | null): string[] {
   if (behindBy === null || behindBy === 0) return [];

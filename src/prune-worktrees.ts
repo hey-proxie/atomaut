@@ -247,8 +247,7 @@ const RETIRED_BRANCH_PREFIXES = ["dispatcher/", "lead/"];
 /**
  * `mergeStatus`'s three answers, preserved as three. `=== "merged"` is the shape that destroyed it:
  * `"unknown" === "merged"` is `false`, so a merge status nobody could read became "the answer is no".
- * @param {string} status
- * @returns {boolean | "unknown"}
+ * @returns
  */
 const mergedTristate = (status: string): boolean | "unknown" => (status === "unknown" ? "unknown" : status === "merged");
 
@@ -328,9 +327,10 @@ function rootOf(argv: string[]): string {
  * predicate decides REMOVAL, and narrowing it to tracked files would turn "refused, there are untracked
  * files here" into "removed". A narrowing that is right for a report is a deletion when it is wired to a
  * delete.
- * @param {string} repoRoot
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {{ examined: number, stranded: StrandedWorktree[], unreadable: string[] }}
+ * @param repoRoot the string
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function strandedWork(repoRoot: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): { examined: number; stranded: StrandedWorktree[]; unreadable: string[]; } {
   const entries = parseWorktreeList(run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot }));
@@ -381,10 +381,11 @@ export function strandedWork(repoRoot: string, { run = defaultRun }: { run?: typ
  * -- never 0, because "no commits ahead" and "could not compare" are the two answers this repository has
  * most often conflated, and here they are the difference between "this is all the work there is" and
  * "I have no idea what this is".
- * @param {string} repoRoot
- * @param {string} branch
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {number | "unknown"}
+ * @param repoRoot the string
+ * @param branch the string
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function commitsNotOnMain(repoRoot: string, branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): number | "unknown" {
   try {
@@ -408,9 +409,10 @@ export function commitsNotOnMain(repoRoot: string, branch: string, { run = defau
  * added is uncommitted work too. It is taken deliberately, because the noise is 100% untracked and the
  * signal would be buried. `git add -N` promotes such a file into this report, which is the documented way
  * to make it visible.
- * @param {string} worktreePath
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {{ files: number, insertions: number, deletions: number } | "unknown"}
+ * @param worktreePath the string
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function trackedChanges(worktreePath: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): { files: number; insertions: number; deletions: number; } | "unknown" {
   try {
@@ -434,8 +436,7 @@ export function trackedChanges(worktreePath: string, { run = defaultRun }: { run
  * "6 of 81 worktrees" and "6" are different claims, and only the first can be wrong in a way a reader
  * notices: a sweep that walked nothing reports no stranded work, which is the cleanest possible output and
  * indistinguishable from a clean host. The count is the part that makes the zero mean something.
- * @param {ReturnType<typeof strandedWork>} read
- * @returns {string}
+ * @returns
  */
 export function formatStranded({ examined, stranded, unreadable = [] }: ReturnType<typeof strandedWork>): string {
   const head = `${examined} worktree(s) examined, ${stranded.length} carry uncommitted TRACKED changes`
@@ -460,7 +461,6 @@ export function formatStranded({ examined, stranded, unreadable = [] }: ReturnTy
 /**
  * What `main()` prints on a dry run. WOULD REMOVE versus REMOVED, never the same word. A listing that says "removed" is indistinguishable
  * from a run that removed, and the whole purpose of the dry run is that a session can read the list one cycle before its directory disappears.
- * @param {PruneReport} report
  */
 export function formatDryRunReport(report: PruneReport) {
   return reportText(report, `WOULD REMOVE ${report.removed.length} worktree(s) -- nothing has been removed; pass --apply to `
@@ -508,7 +508,7 @@ function reportText(report: PruneReport, header: string) {
 }
 
 /** Appends a header plus one indented line per entry -- and nothing at all when `entries` is empty.
- * @param {string[]} lines @param {ReportedWorktree[]} entries @param {string} header */
+ * @param lines @param {ReportedWorktree[]} entries @param {string} header */
 function pushSection(lines: string[], entries: ReportedWorktree[], header: string) {
   if (entries.length === 0) return;
   lines.push(header);
@@ -518,7 +518,6 @@ function pushSection(lines: string[], entries: ReportedWorktree[], header: strin
 /**
  * What `main()` prints. EXPORTED for #1373's test: a fixture cannot be made to look inactive through argv,
  * because the CLI's own `git status` rewrites the index `recentGitActivity` dates it by.
- * @param {PruneReport} report
  */
 export function formatAppliedReport(report: PruneReport) {
   return reportText(report, `removed ${report.removed.length} worktree(s):`);
@@ -527,11 +526,8 @@ export function formatAppliedReport(report: PruneReport) {
 /**
  * The whole flow: list, classify, remove the clean+merged, name the rest, never touch the primary.
  *
- * @param {string} repoRoot the repository whose `git worktree list` is authoritative
- * @param {{ run?: typeof defaultRun, remove?: (path: string, deps: { run: typeof defaultRun }) => void,
- *   now?: number, dryRun?: boolean, hash?: (file: string) => string, claim?: typeof claimRefusal,
- *   record?: typeof recordRemoval, rowsClosed?: typeof rowsClosed, maxRemovals?: number, pauseMs?: number,
- *   pause?: (ms: number) => void, removeByRef?: boolean }} [deps] `dryRun` skips the removal
+ * @param repoRoot the repository whose `git worktree list` is authoritative
+ * @param [deps] `dryRun` skips the removal
  *   and nothing else -- same walk, same predicate, same buckets, so the listing is the tool's own answer
  *   rather than a second one. `hash` reads a `runs/` record's sha256 (#1373). `claim` reads the ROW's claim
  *   (#2782) and `record` writes the removal's log line. `rowsClosed` reads whether the rows a HELD tree names
@@ -542,7 +538,7 @@ export function formatAppliedReport(report: PruneReport) {
  *   reason, and a caller that does not name it keeps today's reading of every dirty tree. `holdOpenPr` (#1167) holds a
  *   removable tree while an open PR names it; `openPulls` reads the open PRs, once per run, and only when that is on. `ticketHold` (HEY-84)
  *   holds a ticket-mode tree whose ticket the board still has; a caller that does not name it holds none.
- * @returns {PruneReport}
+ * @returns
  */
 export function pruneWorktrees(repoRoot: string, deps: PruneDeps = {}): PruneReport {
   const { run = defaultRun, maxRemovals = Infinity } = deps;
@@ -592,9 +588,10 @@ function pruneContextOf(repoRoot: string, deps: PruneDeps, start: PruneStart): P
  *
  * Asked ONCE per prune run rather than once per worktree, because it is the same answer for all of them.
  *
- * @param {string} repoRoot
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {Set<string> | null}
+ * @param repoRoot the string
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function mainLineCommits(repoRoot: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): Set<string> | null {
   try {
@@ -608,8 +605,9 @@ export function mainLineCommits(repoRoot: string, { run = defaultRun }: { run?: 
 /**
  * Every open PR of the repo, or the reason they could not be read. The read is `readOpenPullHeads` (ticket-port); the runner is
  * `defaultGh`, whose spawn lives in worktree-removal.ts with the other removal reads.
- * @param {{ gh?: Gh }} [deps]
- * @returns {OpenPulls}
+ * @param [deps]
+ * @param deps.gh the Gh
+ * @returns
  */
 export function listOpenPulls({ gh = defaultGh }: { gh?: Gh; } = {}): OpenPulls {
   return readOpenPullHeads(REPO, gh, PULL_LIST_LIMIT);
@@ -617,9 +615,6 @@ export function listOpenPulls({ gh = defaultGh }: { gh?: Gh; } = {}): OpenPulls 
 
 /**
  * One non-primary tree: assess it, then put it in exactly one bucket of `ctx.report`, removing it when nothing refuses.
- *
- * @param {WorktreeEntry} entry
- * @param {PruneContext} ctx
  */
 function pruneEntry(entry: WorktreeEntry, ctx: PruneContext) {
   const { report, run } = ctx;
@@ -708,8 +703,8 @@ function recordsRefuse(entry: WorktreeEntry, reported: ReportedWorktree, ctx: Pr
  * #1167: why an OPEN PR holds this tree, or null when none does. A PR holds it when the PR's head branch is the tree's branch,
  * or when the PR carries the tree's session label (the name in its `.a11y-owner` stamp). A listing that could not be read holds
  * EVERY tree: the prune cannot say that no PR is open, so it removes nothing.
- * @param {WorktreeEntry} entry @param {OpenPulls} listing
- * @returns {string | null}
+ * @param entry @param {OpenPulls} listing
+ * @returns
  */
 function openPrHold(entry: WorktreeEntry, listing: OpenPulls): string | null {
   if (!listing.read) return `${entry.path} is kept: the open pull requests could not be listed (${listing.reason}), so no PR can be ruled out`;
@@ -730,9 +725,7 @@ function openPrHold(entry: WorktreeEntry, listing: OpenPulls): string | null {
  * names is CLOSED. The quiet is asked first because it is local and the row costs an API call; an unanswered quiet question keeps the
  * hold, as does an unreadable row. Dirty and unmerged trees never get here -- `classify` has already refused them.
  *
- * @param {WorktreeEntry} entry
- * @param {PruneContext} ctx
- * @returns {{ refused: false } | { refused: true, reason: string }}
+ * @returns
  */
 function heldUnlessReleased(entry: WorktreeEntry, ctx: PruneContext): { refused: false; } | { refused: true; reason: string; } {
   const held = heldByOwner(entry.path, ctx.mainLine, { run: ctx.run });
@@ -746,10 +739,12 @@ function heldUnlessReleased(entry: WorktreeEntry, ctx: PruneContext): { refused:
 /**
  * #2020: whether `worktreePath` is a tree a session still holds -- see the block header above.
  *
- * @param {string} worktreePath
- * @param {Set<string> | null} mainLine
- * @param {{ run?: typeof defaultRun, owner?: typeof worktreeOwner }} [deps]
- * @returns {{ refused: false } | { refused: true, reason: string }}
+ * @param worktreePath the string
+ * @param mainLine the Set or literal
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.owner the owner
+ * @returns
  */
 export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, { run = defaultRun, owner = worktreeOwner }: { run?: typeof defaultRun; owner?: typeof worktreeOwner; } = {}): { refused: false; } | { refused: true; reason: string; } {
   const who = owner(worktreePath);
@@ -785,9 +780,10 @@ export function heldByOwner(worktreePath: string, mainLine: Set<string> | null, 
  * `rev-parse --abbrev-ref HEAD` prints `HEAD` for a detached checkout and the branch name otherwise; a
  * failure is `"unknown"`, never `true` -- an unanswered question must not read as "a disposable row tree".
  *
- * @param {string} worktreePath
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {boolean | "unknown"}
+ * @param worktreePath the string
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function hasOwnBranch(worktreePath: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
   try {
@@ -802,10 +798,11 @@ export function hasOwnBranch(worktreePath: string, { run = defaultRun }: { run?:
  * Whether this worktree's HEAD is a commit its own branch produced (one main reached by MERGING it),
  * rather than a commit that was already on main's line when the tree was made.
  *
- * @param {string} worktreePath
- * @param {Set<string> | null} mainLine
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {boolean | "unknown"}
+ * @param worktreePath the string
+ * @param mainLine the Set or literal
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function deliveredOwnCommit(worktreePath: string, mainLine: Set<string> | null, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
   if (mainLine === null) return "unknown";
@@ -829,9 +826,12 @@ export function deliveredOwnCommit(worktreePath: string, mainLine: Set<string> |
  * window, is invisible to this check and could still be pruned. Narrower than the incident this closes,
  * not a claim of completeness.
  *
- * @param {string} worktreePath
- * @param {{ run?: typeof defaultRun, now?: number, windowMs?: number }} [deps]
- * @returns {boolean | "unknown"}
+ * @param worktreePath the string
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.now Whether `worktreePath` shows GIT ACTIVITY within `windowMs` of `now` -- the mtime of its own PRIVATE gitdir's `index`, `HEAD` and `logs/HEAD` (whichever exist), newest wins.
+ * @param deps.windowMs Whether `worktreePath` shows GIT ACTIVITY within `windowMs` of `now` -- the mtime of its own PRIVATE gitdir's `index`, `HEAD` and `logs/HEAD` (whichever exist), newest wins.
+ * @returns
  */
 export function recentGitActivity(worktreePath: string, { run = defaultRun, now = Date.now(), windowMs = ACTIVITY_WINDOW_MS }: { run?: typeof defaultRun; now?: number; windowMs?: number; } = {}): boolean | "unknown" {
   let gitDir: string;
@@ -861,11 +861,18 @@ export function recentGitActivity(worktreePath: string, { run = defaultRun, now 
  * other check has passed; then the removal itself, with its log line. `.a11y-owner` (read by `heldByOwner`) is the COPY of the claim
  * that a claim's re-creation can lose; the `session:` label on the row is the fact itself.
  *
- * @param {ReportedWorktree} reported the worktree being removed, as the report listed it
+ * @param reported the worktree being removed, as the report listed it
  * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
- * @param {{ claim?: typeof claimRefusal, dryRun: boolean, run: typeof defaultRun, record?: typeof recordRemoval,
- *   remove: (path: string, deps: { run: typeof defaultRun }) => void }} deps `claim` and `record` default to the real ones
- * @returns {{ into: "removed" } | { into: "dirty" } | { into: "held", reason: string }} (#4620: with `recovery`, a refusal says why)
+ * @param deps `claim` and `record` default to the real ones
+ * @param deps.claim `claim` and `record` default to the real ones
+ * @param deps.dryRun the boolean
+ * @param deps.run the run
+ * @param deps.record `claim` and `record` default to the real ones
+ * @param deps.remove the function
+ * @param deps.recovery the Recovery or literal
+ * @param deps.repoRoot the string
+ * @param deps.now the number
+ * @returns (#4620: with `recovery`, a refusal says why)
  */
 function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { claim = claimRefusal, dryRun, run, remove, record = recordRemoval, recovery = null, repoRoot = "", now = 0 }: {
         claim?: typeof claimRefusal; dryRun: boolean; run: typeof defaultRun; record?: typeof recordRemoval;
@@ -902,11 +909,14 @@ function claimThenRemove(reported: ReportedWorktree, ignorable: string[], { clai
  * log names a tree whose removal was begun and never finished, and so a crash mid-delete is still a line. A log that cannot be
  * written REFUSES the removal (`logged: false`): a delete nobody can see is the defect this row exists to end.
  *
- * @param {ReportedWorktree} reported the worktree being removed, as the report listed it
+ * @param reported the worktree being removed, as the report listed it
  * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
- * @param {{ run: typeof defaultRun, remove: (path: string, deps: { run: typeof defaultRun }) => void,
- *   record: typeof recordRemoval, reason?: string }} deps `reason` is the log's: "merged, clean ..." unless #4620 removed the tree by a ref
- * @returns {{ done: true } | { done: false, logged: boolean }}
+ * @param deps `reason` is the log's: "merged, clean ..." unless #4620 removed the tree by a ref
+ * @param deps.run the run
+ * @param deps.remove the function
+ * @param deps.record the record
+ * @param deps.reason `reason` is the log's: "merged, clean ..." unless #4620 removed the tree by a ref
+ * @returns
  */
 function removeAndRecord(reported: ReportedWorktree, ignorable: string[], { run, remove, record, reason = "merged, clean, inactive and not held" }: {
         run: typeof defaultRun; remove: (path: string, deps: { run: typeof defaultRun; }) => void;
@@ -933,10 +943,7 @@ function removeAndRecord(reported: ReportedWorktree, ignorable: string[], { run,
  * so the caller buckets it exactly where the stale rule used to put it. A tree that cannot be made
  * removable is refused; it is never forced.
  *
- * @param {string} worktreePath
- * @param {string[]} ignorable
- * @param {{ run: typeof defaultRun, remove: (path: string, deps: { run: typeof defaultRun }) => void }} deps
- * @returns {boolean}
+ * @returns
  */
 function removeWorktree(worktreePath: string, ignorable: string[], { run, remove }: { run: typeof defaultRun; remove: (path: string, deps: { run: typeof defaultRun; }) => void; }): boolean {
   if (!clearIgnorable(worktreePath, ignorable, { run })) return false;
@@ -959,10 +966,7 @@ function removeWorktree(worktreePath: string, ignorable: string[], { run, remove
  * the link, 2026-09-23). A recursive delete that followed the link would empty the primary's
  * `node_modules` on the hourly timer.
  *
- * @param {string} worktreePath
- * @param {string[]} ignorable
- * @param {{ run: typeof defaultRun }} deps
- * @returns {boolean} whether the tree is now clear of them
+ * @returns whether the tree is now clear of them
  */
 function clearIgnorable(worktreePath: string, ignorable: string[], { run }: { run: typeof defaultRun; }): boolean {
   if (ignorable.length === 0) return true;
@@ -981,12 +985,10 @@ function clearIgnorable(worktreePath: string, ignorable: string[], { run }: { ru
  * refuses (a lock, a submodule, an edit that arrived since the salvage) buckets the tree as DIRTY with git's own words: it never
  * ends the run, which would put the same tree at the front of every hour's walk and starve the ones behind it.
  *
- * @param {ReportedWorktree} reported the worktree being removed, as the report listed it
+ * @param reported the worktree being removed, as the report listed it
  * @param ignorable the untracked paths `cleanliness` established today's `main` ignores
  * @param recovery what the dirty tree needs before removal, from the recovery read
- * @param {{ run: typeof defaultRun, remove: (path: string, deps: { run: typeof defaultRun }) => void, record: typeof recordRemoval,
- *   repoRoot: string, now: number }} deps
- * @returns {{ into: "removed", salvaged?: string[] } | { into: "dirty", reason: string } | { into: "held", reason: string }}
+ * @returns
  */
 function removeByRecovery(reported: ReportedWorktree, ignorable: string[], recovery: Recovery, { run, remove, record, repoRoot, now }: {
         run: typeof defaultRun; remove: (path: string, deps: { run: typeof defaultRun; }) => void;
@@ -1029,11 +1031,7 @@ function removeByRecovery(reported: ReportedWorktree, ignorable: string[], recov
  * (a lock, a submodule) is looked at again an hour later, and writing a second ref for work already pinned would leave 24 a day.
  * An existing ref for the same tree whose commit has the SAME tree object and the same first parent is the same work and is reused.
  *
- * @param {string} worktreePath
- * @param {string} repoRoot
- * @param {Recovery} recovery
- * @param {{ run: typeof defaultRun, now: number }} deps
- * @returns {{ refs: string[], edits: string } | { reason: string }} the refs and the commit holding the edits (the one the tree is
+ * @returns the refs and the commit holding the edits (the one the tree is
  *   then held to, see `discardPinnedEdits`), or why none could be trusted -- the tree then stands, DIRTY
  */
 export function salvageTracked(worktreePath: string, repoRoot: string, recovery: Recovery, { run, now }: { run: typeof defaultRun; now: number; }): { refs: string[]; edits: string; } | { reason: string; } {
@@ -1113,8 +1111,7 @@ function salvageTreeName(worktreePath: string): string {
  * records a path in the index with no content, which `git stash create` refuses (`not uptodate. Cannot merge.`), so such a tree is refused
  * and the reason names the entries rather than git's first one alone.
  *
- * @param {string[]} paths
- * @returns {string}
+ * @returns
  */
 function intentToAddNote(paths: string[]): string {
   const shown = paths.slice(0, 3).join(", ");
@@ -1130,7 +1127,7 @@ function intentToAddNote(paths: string[]): string {
  * git whether the working tree still EQUALS the pinned commit (`diff --quiet <commit>`: tracked paths only, staged and unstaged
  * alike), so an edit made after the salvage is a refusal rather than a discard. Untracked paths are not touched by `reset --hard`.
  *
- * @param {string} worktreePath @param {string} edits the commit `salvageTracked` pinned @param {typeof defaultRun} run
+ * @param worktreePath @param {string} edits the commit `salvageTracked` pinned @param {typeof defaultRun} run
  */
 function discardPinnedEdits(worktreePath: string, edits: string, run: typeof defaultRun) {
   try {
@@ -1153,10 +1150,7 @@ function discardPinnedEdits(worktreePath: string, edits: string, run: typeof def
  *      no ref names (that population is not this row's: only edits are pinned there).
  * A detached tree WITH tracked edits is recoverable: `salvageTracked` pins its HEAD and the edits.
  *
- * @param {string} repoRoot
- * @param {WorktreeEntry} entry
- * @param {{ run: typeof defaultRun, now: number, ignoreAuthority: string | null }} deps
- * @returns {RecoveryVerdict}
+ * @returns
  */
 export function recoveryFor(repoRoot: string, entry: WorktreeEntry, { run, now, ignoreAuthority }: { run: typeof defaultRun; now: number; ignoreAuthority: string | null; }): RecoveryVerdict {
   const active = recentGitActivity(entry.path, { run, now });
@@ -1198,9 +1192,11 @@ export function recoveryFor(repoRoot: string, entry: WorktreeEntry, { run, now, 
  * primary). Untracked work is never salvaged -- `stash create` does not carry it and `git worktree remove` refuses it -- so a tree
  * holding it stays DIRTY BEFORE a ref is written, and an hourly run does not leave one salvage ref per hour for a tree git will refuse.
  *
- * @param {string} worktreePath
- * @param {{ run?: typeof defaultRun, ignoreAuthority?: string | null }} [deps]
- * @returns {{ tracked: number, untrackedWork: boolean, ignorable: string[], intentToAdd: string[] } | "unknown"}
+ * @param worktreePath the string
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.ignoreAuthority the string or literal
+ * @returns
  */
 export function trackedStatus(worktreePath: string, { run = defaultRun, ignoreAuthority = null }: { run?: typeof defaultRun; ignoreAuthority?: string | null; } = {}): { tracked: number; untrackedWork: boolean; ignorable: string[]; intentToAdd: string[]; } | "unknown" {
   let status: string;
@@ -1241,11 +1237,7 @@ export function trackedStatus(worktreePath: string, { run = defaultRun, ignoreAu
  * -- the primary, so a tree pinned at a commit predating an ignore-rule fix is not refused for ever over
  * a rule `main` has had since. `null` restores the pre-#2012 reading exactly.
  *
- * @param {string} repoRoot
- * @param {WorktreeEntry} entry
- * @param {{ run: typeof defaultRun, now: number, ignoreAuthority?: string | null }} deps
- * @returns {Pick<WorktreeAssessment,
- *   "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable">}
+ * @returns
  */
 function assessWorktree(repoRoot: string, entry: WorktreeEntry, { run, now, ignoreAuthority = null }: { run: typeof defaultRun; now: number; ignoreAuthority?: string | null; }): Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable"> {
   // #696: THIS SAID `: "not-merged"` FOR A DETACHED WORKTREE -- an assertion, not a measurement, and
@@ -1274,10 +1266,11 @@ function assessWorktree(repoRoot: string, entry: WorktreeEntry, { run, now, igno
  * ahead at all) would itself be a contradiction -- treated as "not content-merged" rather than guessed at,
  * since that shape means something is wrong with the two checks agreeing, not that the branch is clean.
  *
- * @param {string} repoRoot
- * @param {string} branch
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {boolean}
+ * @param repoRoot the string
+ * @param branch the string
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function isContentMerged(repoRoot: string, branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): boolean {
   let out: string;
@@ -1315,8 +1308,7 @@ export function isContentMerged(repoRoot: string, branch: string, { run = defaul
  * between them they decided 54 of 103 worktrees on the live host without consulting a single fact about
  * what those trees contained. Every input to this verdict is now a measurement.
  *
- * @param {Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive">} assessment
- * @returns {"remove" | "dirty" | "cherry-picked" | "inconclusive" | "active"}
+ * @returns
  */
 export function classify({ merge, workingTreeClean, contentMerged, recentlyActive }: Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive">): "remove" | "dirty" | "cherry-picked" | "inconclusive" | "active" {
   if (merge === "unknown" || workingTreeClean === "unknown" || recentlyActive === "unknown") return "inconclusive";
@@ -1328,8 +1320,8 @@ export function classify({ merge, workingTreeClean, contentMerged, recentlyActiv
 /**
  * #4620: the report's words for a tree removed by a ref -- `{}` for an ordinary removal -- so the work is findable from the line
  * that says its directory is gone. A dry run has made no ref, so it says one WOULD be.
- * @param {Recovery | null} recovery @param {string[] | undefined} salvaged @param {boolean} dryRun
- * @returns {Pick<ReportedWorktree, "recovery" | "salvaged">}
+ * @param recovery @param {string[] | undefined} salvaged @param {boolean} dryRun
+ * @returns
  */
 function recoveryNote(recovery: Recovery | null, salvaged: string[] | undefined): Pick<ReportedWorktree, "recovery" | "salvaged"> {
   if (recovery === null) return {};
@@ -1366,8 +1358,8 @@ async function ticketSettingsIn(env: Record<string, string | undefined>) {
 /**
  * #1167: whether `prune.holdOpenPr` is ON in the canary state. Read in `main()` and nowhere else. An absent state file is the
  * empty state (flag OFF); an unreadable one is OFF too, with a line saying so. `dir` is for tests.
- * @param {string} [dir]
- * @returns {Promise<boolean>}
+ * @param [dir]
+ * @returns
  */
 export async function openPrHoldOn(dir?: string): Promise<boolean> {
   // Inside the try: a host with no declaration cannot name the state dir, and that must read the flag OFF, not stop the prune.

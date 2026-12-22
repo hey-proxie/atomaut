@@ -51,7 +51,7 @@ const AGING_DAYS = 7;
 const MINUTES_PER_HOUR = 60;
 const HOURS_PER_DAY = 24;
 
-/** @param {any[]} all @param {string} since */
+/** @param all @param {string} since */
 const closedSince = (all: any[], since: string) => all.filter((i) => i.state === "CLOSED" && i.closedAt && Date.parse(i.closedAt) >= Date.parse(since));
 
 /** A row's name where two trackers' rows share one table: `agent-org#7` beside `#7`, because both trackers have a row 7 (#4080). @param {string} key @param {number} number */
@@ -106,7 +106,6 @@ function main() {
 /**
  * Is the date's edition already a comment on the report issue? It is the comment whose first line is the title `render` writes (`# Board report — <day>`). A failed read answers false:
  * the post that follows is the same API, so a GitHub that cannot be asked fails there, loudly, and a skip on a failed read would publish nothing and call it done.
- * @param {{ day: string, issue: string, now?: Date, run?: (args: string[]) => string }} opts
  */
 export function editionPosted({ day, issue, now = new Date(), run = gh }: { day: string; issue: string; now?: Date; run?: (args: string[]) => string; }): boolean {
   const since = new Date(now.getTime() - POSTED_LOOKBACK_MS).toISOString();
@@ -119,9 +118,9 @@ export function editionPosted({ day, issue, now = new Date(), run = gh }: { day:
 }
 
 /**
- * @param {any} factSet
- * @param {Date} [now] the render instant: the title's day is London's, from editionDay (#1442)
- * @param {() => string} [readVersion] the tool version line (#3468); injected so a test reads no git
+ * @param factSet the factSet value
+ * @param [now] the render instant: the title's day is London's, from editionDay (#1442)
+ * @param [readVersion] the tool version line (#3468); injected so a test reads no git
  */
 export function render(factSet: any, now: Date = new Date(), readVersion: () => string = () => readToolVersionLine()) {
   const { sinceLabel } = factSet;
@@ -160,7 +159,7 @@ export function render(factSet: any, now: Date = new Date(), readVersion: () => 
  * Each section takes the whole fact set and destructures only what it reads, so what a section depends on
  * is visible in its first line rather than inferred from its body.
  */
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function release(factSet: any, lines: string[]) {
   const { ms } = factSet;
   lines.push("## Release");
@@ -179,7 +178,7 @@ export function release(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function blockerTable(factSet: any, lines: string[]) {
   const { blockers } = factSet;
   lines.push("## Blockers");
@@ -196,7 +195,7 @@ export function blockerTable(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function issuesClosed(factSet: any, lines: string[]) {
   const { merges, closed } = factSet;
   lines.push("## Issues closed");
@@ -209,7 +208,7 @@ export function issuesClosed(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function whatMerged(factSet: any, lines: string[]) {
   const { merges, unpushed, since } = factSet;
   lines.push("## What merged");
@@ -244,7 +243,7 @@ export function whatMerged(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function authorship(factSet: any, lines: string[]) {
   const { strays } = factSet;
   if (strays.length > 0) {
@@ -261,7 +260,7 @@ export function authorship(factSet: any, lines: string[]) {
   }
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function lastGate(factSet: any, lines: string[]) {
   const { latestGate, gateIsFresh } = factSet;
   // WHICH GATE, named (#429): `latestGate` is the newest CONFORMANCE result, not the newest entry of any kind.
@@ -283,7 +282,7 @@ export function lastGate(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function fleetHoursSection(factSet: any, lines: string[]) {
   const { fleetHours } = factSet;
   lines.push("## Fleet hours");
@@ -322,7 +321,7 @@ export function fleetHoursSection(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function conflictMetricsSection(factSet: any, lines: string[]) {
   const { conflict, since } = factSet;
   lines.push("## Conflict metrics");
@@ -367,7 +366,7 @@ export function conflictMetricsSection(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function queue(factSet: any, lines: string[]) {
   const { open, ready, awaiting } = factSet;
   lines.push("## Queue");
@@ -379,7 +378,7 @@ export function queue(factSet: any, lines: string[]) {
   }
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function flow(factSet: any, lines: string[]) {
   lines.push("");
   lines.push("## Queue flow");
@@ -391,7 +390,7 @@ export function flow(factSet: any, lines: string[]) {
   flowAges(factSet, lines);
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function flowAges(factSet: any, lines: string[]) {
   const { ages, now } = factSet.flow;
   lines.push(`### Age of open rows — from \`createdAt\` to ${new Date(now).toISOString()}`);
@@ -407,7 +406,7 @@ export function flowAges(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function flowLatency(factSet: any, lines: string[]) {
   const { latency, capped } = factSet.flow;
   lines.push(`### Ready-to-claim latency — claims that began in the last ${FLOW_DAYS} days`);
@@ -435,13 +434,12 @@ export function flowLatency(factSet: any, lines: string[]) {
   lines.push("");
 }
 
-/** @param {number[]} sortedAscending @param {number} fraction 0..1 */
+/** @param sortedAscending @param {number} fraction 0..1 */
 function nearestRank(sortedAscending: number[], fraction: number) {
   const index = Math.min(sortedAscending.length - 1, Math.max(0, Math.ceil(fraction * sortedAscending.length) - 1));
   return sortedAscending[index];
 }
 
-/** @param {number} ms */
 function duration(ms: number) {
   const minutes = ms / MINUTE_MS;
   if (minutes < MINUTES_PER_HOUR) return `${Math.round(minutes)} min`;
@@ -449,7 +447,7 @@ function duration(ms: number) {
   return hours < HOURS_PER_DAY * 2 ? `${hours.toFixed(1)} h` : `${(hours / HOURS_PER_DAY).toFixed(1)} d`;
 }
 
-/** @param {any} factSet @param {string[]} lines */
+/** @param factSet @param {string[]} lines */
 export function flowPerDay(factSet: any, lines: string[]) {
   const { perDay, listed, capped, source } = factSet.flow;
   const total: (k: "filed" | "closed") => number = (k): number => perDay.reduce((n: number, x: any) => n + x[k], 0);
@@ -469,7 +467,7 @@ export function flowPerDay(factSet: any, lines: string[]) {
 /** What a listing AT its cap does and does not lose. FILED is complete whenever the listing reaches back past
  * the window's first day, because it is ordered by creation; CLOSED is not, since a row created before the
  * listing's oldest and closed inside the window is missed.
- * @param {{ oldestListed: string | null, perDay: { day: string }[] }} flow */
+ */
 function capNote({ oldestListed, perDay }: { oldestListed: string | null; perDay: { day: string; }[]; }) {
   const reaches = oldestListed !== null && (londonDay(oldestListed) ?? "") < perDay[0].day;
   return "**That is AT the cap, so the listing may be truncated.** "
@@ -489,7 +487,7 @@ function londonDay(iso: string | null | undefined): string | null {
 /**
  * One section per tracker beyond the home one (#4080), after the home queue and its flow. Rows carry the key form so a row 7 here is not the home tracker's. The queue flow
  * and the milestone are the home tracker's alone: the flow reads that repository's label-event log, and a second tracker has no `v1` milestone to be late against.
- * @param {any} factSet @param {string[]} lines
+ * @param factSet @param {string[]} lines
  */
 export function otherTrackerSections(factSet: any, lines: string[]) {
   for (const tracker of factSet.otherTrackers ?? []) {
@@ -510,8 +508,8 @@ export function otherTrackerSections(factSet: any, lines: string[]) {
  * The line a reader finds under the header to say which atomaut made this report (#3468, of #3443): the host runs ONE version and a reading says which.
  * It calls `liveToolVersion` and does not re-spell "which tag is live", because a second spelling is the two-versions defect #3443 closes. A tool checkout at
  * no release tag cannot name a version, and the report says so with the cause rather than print a guess or leave a blank a reader takes for "unversioned".
- * @param {(args: string[]) => string} [run] git in the tool checkout (`liveToolVersion`'s own default when left out); injected by the test
- * @returns {string} `atomaut vX.Y.Z`
+ * @param [run] git in the tool checkout (`liveToolVersion`'s own default when left out); injected by the test
+ * @returns `atomaut vX.Y.Z`
  */
 export function readToolVersionLine(run?: (args: string[]) => string): string {
   const tag = liveToolVersion(run);
@@ -519,7 +517,7 @@ export function readToolVersionLine(run?: (args: string[]) => string): string {
   return `atomaut ${tag}`;
 }
 
-/** @param {() => string} readVersion answers the line, or throws (or answers nothing) when it cannot @returns {string} */
+/** @param readVersion answers the line, or throws (or answers nothing) when it cannot @returns {string} */
 function toolVersionParagraph(readVersion: () => string): string {
   try {
     const line = readVersion()?.trim();
@@ -532,8 +530,6 @@ function toolVersionParagraph(readVersion: () => string): string {
 
 /**
  * Everything the sections read, gathered once.
- * @param {string} since
- * @param {string} sinceLabel
  */
 function facts(since: string, sinceLabel: string) {
   const all = issues();
@@ -559,8 +555,7 @@ function facts(since: string, sinceLabel: string) {
  * #4080 (row 2 of #4056): EVERY DECLARED TRACKER OTHER THAN THE HOME ONE, read the way the home tracker is (`issues()`, paged and proved complete). The home tracker is
  * the one `REPO` names, and `facts()` reads it with the rest of the edition; a tracker whose repository is `REPO` is skipped here so no tracker is read twice. A read that
  * fails is `unread` NAMING that tracker and its cause, and the other trackers' rows are still returned: a refused tracker is never an empty one.
- * @param {{ trackers: readonly { key: string, repo: string }[], since: string, run?: (args: string[]) => string }} input
- * @returns {{ key: string, repo: string, open?: any[], ready?: any[], closed?: any[], unread?: string }[]}
+ * @returns
  */
 export function readOtherTrackers({ trackers, since, run = gh }: { trackers: readonly { key: string; repo: string; }[]; since: string; run?: (args: string[]) => string; }): { key: string; repo: string; open?: any[]; ready?: any[]; closed?: any[]; unread?: string; }[] {
   return trackers.filter((tracker) => tracker.repo !== REPO).map(({ key, repo }) => {
@@ -580,7 +575,6 @@ export function readOtherTrackers({ trackers, since, run = gh }: { trackers: rea
  * by what each needs: the OPEN rows are a small set that fits one listing, and everything filed or closed in
  * the window was UPDATED in the window, so one paged REST read `since` its start holds every such row. Both
  * columns of the per-day table are then complete, and only an open set that itself fills the cap is a floor.
- * @param {number} now
  */
 function readFlow(now: number) {
   const shape = "number,state,createdAt,closedAt,labels";
@@ -602,13 +596,13 @@ function readFlow(now: number) {
 /**
  * Pure: the union of the open rows and the rows touched in the window, one entry per issue.
  * @template {{ number: number }} Row
- * @param {Row[]} openRows @param {Row[]} windowRows
+ * @param openRows @param {Row[]} windowRows
  */
 export function mergeFlowRows<Row extends { number: number }>(openRows: Row[], windowRows: Row[]) {
   return [...new Map([...windowRows, ...openRows].map((r) => [r.number, r])).values()];
 }
 
-/** @param {string} raw one JSON object per line, as `--paginate` with a `--jq` that emits objects prints them */
+/** @param raw one JSON object per line, as `--paginate` with a `--jq` that emits objects prints them */
 function jsonLines(raw: string) {
   return raw.split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line));
 }
@@ -619,7 +613,6 @@ function jsonLines(raw: string) {
  * `source` and `capped` are supplied by a reader that KNOWS how it read (`readFlow` pages, so it is not
  * capped); left out, the rows are taken to be one `gh issue list --state all` of `listLimit`, which is capped
  * when it comes back full.
- * @param {{ rows: any[], listLimit?: number, source?: string, capped?: boolean, events: Map<number, any[]> | null, eventsError?: string, now: number }} input
  */
 export function flowReadings({ rows, listLimit = FLOW_LIST_LIMIT, source, capped = rows.length >= listLimit, events, eventsError, now }: { rows: any[]; listLimit?: number; source?: string; capped?: boolean; events: Map<number, any[]> | null; eventsError?: string; now: number; }) {
   const sinceMs = now - FLOW_DAYS * DAY_MS;
@@ -642,8 +635,8 @@ export function flowReadings({ rows, listLimit = FLOW_LIST_LIMIT, source, capped
  * Pure: filed and closed per London day over the last `FLOW_DAYS` days, today included (and partial).
  * `closed` is the count of rows whose LATEST close falls on that day: every close, sweeps and not-planned
  * included, so it is not engineer throughput.
- * @param {{ createdAt?: string, closedAt?: string | null, state: string }[]} rows @param {number} now
- * @returns {{ day: string, filed: number, closed: number }[]}
+ * @param rows @param {number} now
+ * @returns
  */
 export function filedAndClosedPerDay(rows: { createdAt?: string; closedAt?: string | null; state: string; }[], now: number): { day: string; filed: number; closed: number; }[] {
   const days = lastDays(now).map((day) => ({ day, filed: 0, closed: 0 }));
@@ -659,7 +652,7 @@ export function filedAndClosedPerDay(rows: { createdAt?: string; closedAt?: stri
 
 /** The last `FLOW_DAYS` London days, oldest first. Stepped back in HALF-days and de-duplicated, because a
  * 23-hour day (spring forward) can be skipped whole by a 24-hour step.
- * @param {number} now @returns {string[]} */
+ * @param now @returns {string[]} */
 function lastDays(now: number): string[] {
   const days: string[] = [];
   for (let step = 0; days.length < FLOW_DAYS; step += 1) {
@@ -676,8 +669,8 @@ function lastDays(now: number): string[] {
  * from the release and not from the first `ready`. A claim with no `ready` event before it, or with no
  * recorded start, is COUNTED in `unmeasurable` and left out of the figures: "could not be timed" and "took
  * no time" must not share a value.
- * @param {Map<number, import("./claim-provenance.ts").LabelEvent[]>} byNumber @param {number} sinceMs
- * @returns {{ waitsMs: number[], unmeasurable: number }}
+ * @param byNumber @param {number} sinceMs
+ * @returns
  */
 export function readyToClaimWaits(byNumber: Map<number, import("./claim-provenance.ts").LabelEvent[]>, sinceMs: number): { waitsMs: number[]; unmeasurable: number; } {
   const waitsMs: number[] = [];
@@ -705,7 +698,7 @@ export function readyToClaimWaits(byNumber: Map<number, import("./claim-provenan
 /**
  * Pure: age of each open row in buckets, split ready / backlog / everything else so the three sum to the
  * open count the Queue section prints.
- * @param {{ createdAt?: string, labelNames: string[] }[]} open @param {number} now
+ * @param open @param {number} now
  */
 export function openRowAges(open: { createdAt?: string; labelNames: string[]; }[], now: number) {
   const empty = () => ({ young: 0, aging: 0, old: 0 });

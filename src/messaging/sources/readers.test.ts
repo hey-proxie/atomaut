@@ -112,7 +112,15 @@ function healthy(more: Partial<{ merged: string | null; trunk: unknown; waiting:
 }
 
 
-/** @param {{ github: any, stateDir?: string, unitText?: string | Error, fleetStatePath?: string, completedAt?: number | null }} input  `completedAt` is the tick record's time, `null` for none */
+/**
+ * @param input `completedAt` is the tick record's time, `null` for none
+ * @param input.github the github
+ * @param input.stateDir the string
+ * @param input.unitText the string or Error
+ * @param input.fleetStatePath the string
+ * @param input.fleetDriftPath the string
+ * @param input.completedAt `completedAt` is the tick record's time, `null` for none
+ */
 function readersFor({ github, stateDir = freshDirectory(), unitText, fleetStatePath = join(stateDir, "fleet.json"), fleetDriftPath = join(stateDir, "fleet-drift-mirror.json"), completedAt = NOW - MINUTE }: { github: any; stateDir?: string; unitText?: string | Error; fleetStatePath?: string; fleetDriftPath?: string; completedAt?: number | null; }) {
   const systemctlCalls: string[][] = /** @type {string[][]} */ ([]);
   const text = unitText ?? systemdShow({ ActiveState: "activating", StateChangeTimestamp: seconds(NOW - 1000), InactiveEnterTimestamp: seconds(NOW - 60_000) });
@@ -733,7 +741,7 @@ describe("what one run costs and what `main` does with the readers", () => {
 describe("readFleetRoster: who fleet-watch last saw answer, by name, from the two files it writes", () => {
   /**
    * Both files, written at `wroteAt`. `workers` is name -> how long before the write the worker last ANSWERED (0 = the last poll); `notReady` is the state file.
-   * @param {Record<string, number>} workers @param {Record<string, number>} [notReady] @param {{ wroteAt?: number, stateWroteAt?: number }} [times]
+   * @param workers @param {Record<string, number>} [notReady] @param {{ wroteAt?: number, stateWroteAt?: number }} [times]
    */
   function fleetFiles(workers: Record<string, number>, notReady: Record<string, number> = {}, { wroteAt = NOW - 10 * MINUTE, stateWroteAt = wroteAt }: { wroteAt?: number; stateWroteAt?: number; } = {}) {
     const directory = freshDirectory();

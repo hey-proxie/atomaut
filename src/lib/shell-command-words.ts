@@ -19,7 +19,7 @@ const SHELL_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /**
  * Does this shell script spawn `gh`? By BASENAME, so `/usr/bin/gh` counts and `gh-real` does not.
- * @param {string} text @returns {boolean}
+ * @param text @returns {boolean}
  */
 export function shellSpawnsGh(text: string): boolean {
   return shellCommandWords(text)
@@ -41,7 +41,7 @@ export function shellSpawnsGh(text: string): boolean {
  * unit for half of what it actually spends. `(` covers `$(` and a bare subshell alike, and a separate
  * `\$\(` alternative was written here first and measured DEAD: removing it changed no answer, because
  * the character class had already split the same position.
- * @param {string} text @returns {string[]}
+ * @param text @returns {string[]}
  */
 export function shellCommandWords(text: string): string[] {
   return String(text ?? "").replace(SHELL_COMMENT, "$1")
@@ -50,7 +50,7 @@ export function shellCommandWords(text: string): string[] {
     .filter((word) => word !== "");
 }
 
-/** @param {string} fragment @returns {string} the word a shell would execute, or `""` for none */
+/** @param fragment @returns {string} the word a shell would execute, or `""` for none */
 function commandWord(fragment: string): string {
   return fragment.trim().split(/\s+/).filter(Boolean)
     .find((word) => !SHELL_PREFIXES.has(word) && !SHELL_ASSIGNMENT.test(word)) ?? "";

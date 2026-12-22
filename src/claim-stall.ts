@@ -33,7 +33,7 @@ import { CLAIM_STALLED, DONE_FOOTER, INTERRUPTED_TEXT, MINUTE_MS, RESTART_RESEND
 
 /**
  * The nudge memory, from `claim-stalls.json`.
- * @param {string} path @param {typeof readFileSync} [read] @returns {StallState}
+ * @param path @param {typeof readFileSync} [read] @returns {StallState}
  */
 export function readStallState(path: string, read: typeof readFileSync = readFileSync): StallState {
   return readJsonObject(path, read);
@@ -46,9 +46,9 @@ export function readStallState(path: string, read: typeof readFileSync = readFil
  * its memory, so a row that stalls (or vacates) a second time is a first reading again and not a release on the strength of last
  * week's nudge (or an old absence a listing has since taken back).
  *
- * @param {StallState} before
- * @param {{ facts: ClaimFacts, reading: Reading }[]} readings @param {number} now
- * @returns {StallState}
+ * @param before the StallState
+ * @param readings @param {number} now
+ * @returns
  */
 export function nextStallState(before: StallState, readings: { facts: ClaimFacts; reading: Reading; }[], now: number): StallState {
   const after: StallState = {};
@@ -73,7 +73,7 @@ type MemoryEntry = { nudgedAt?: number; goneSince?: number; idleSince?: number; 
  * not close, a decline that is refused), and the gate emits the order again next tick -- which must read as the SECOND reading again, not
  * forget the nudge and start a fresh two hours. Once performed the row is no longer claimed and the entry goes with it. A GONE RELEASE THAT HAS
  * NOT YET BEEN PERFORMED keeps its `goneSince` for the same reason.
- * @param {Reading} reading @param {number} now @returns {{ nudgedAt?: number, goneSince?: number, idleSince?: number, idle?: boolean } | null}
+ * @param reading @param {number} now @returns {{ nudgedAt?: number, goneSince?: number, idleSince?: number, idle?: boolean } | null}
  */
 function memoryOf(reading: Reading, now: number): MemoryEntry | null {
   if (reading.kind === "nudge") return { nudgedAt: now, ...idleMarkOf(reading), ...nudgesMarkOf(reading) };
@@ -111,7 +111,7 @@ function nudgesMarkOf(reading: MemoryMarks): { nudges: number } | {} {
   return reading.count !== undefined && reading.count > 1 ? { nudges: reading.count } : {};
 }
 
-/** @param {string} path @param {StallState} state @param {(path: string, data: string) => void} [writer] */
+/** @param path @param {StallState} state @param {(path: string, data: string) => void} [writer] */
 export function writeStallState(path: string, state: StallState, writer: (path: string, data: string) => void = writeFileSync) {
   writeJsonObject(path, state, writer);
 }
@@ -119,9 +119,9 @@ export function writeStallState(path: string, state: StallState, writer: (path: 
 /**
  * Write a memory ATOMICALLY (a temp file and a rename), because two processes read these files -- the gate and the tick -- and a
  * half-written one must read as the previous one, and never as an empty object.
- * @param {string} path
- * @param {object} state
- * @param {(path: string, data: string) => void} [writer] a seam, so a test writes nowhere
+ * @param path the string
+ * @param state the state value
+ * @param [writer] a seam, so a test writes nowhere
  */
 export function writeJsonObject(path: string, state: object, writer: (path: string, data: string) => void = writeFileSync) {
   mkdirSync(dirname(path), { recursive: true });
@@ -131,7 +131,6 @@ export function writeJsonObject(path: string, state: object, writer: (path: stri
 
 // --- THE ORDERS
 
-/** @param {number} ms */
 const minutes = (ms: number) => Math.round(ms / MINUTE_MS);
 
 /**
@@ -147,7 +146,7 @@ export type StallOrder = { session: string, cause: string, subject: string, disc
  * When the wake ledger last recorded `key` as DELIVERED, or `null`: the line `<epochMs>\t<causeKey>[...]` the tick writes once herdr has accepted the
  * prompt, with a `VOIDED` line (a delivery a restart killed) taking one back. THE LEDGER'S FORMAT IS `wake.ts`'s, which this leaf cannot import, so
  * the test writes a line with the real `ledgerLine` and reads it here: a change of format breaks that test and not the release.
- * @param {string} raw the ledger's text @param {string} key @returns {number | null}
+ * @param raw the ledger's text @param {string} key @returns {number | null}
  */
 export function nudgeDeliveredAt(raw: string, key: string): number | null {
   const times: number[] = [];
@@ -167,8 +166,8 @@ export function nudgeDeliveredAt(raw: string, key: string): number | null {
  * The orders this tick's readings imply: a nudge for a row FIRST found stalled and for one still inside the offer window
  * of its nudge, and a release for a second reading, a blocked claim and a merged one. ONE ORDER PER ROW.
  *
- * @param {{ facts: ClaimFacts, reading: Reading }[] | undefined} readings @param {number} now
- * @returns {StallOrder[]}
+ * @param readings @param {number} now
+ * @returns
  */
 export function claimStalledOrders(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number, { accountPaused = pausedNow(now) !== null }: { accountPaused?: boolean; } = {}): StallOrder[] {
   const orders: StallOrder[] = [];
@@ -191,7 +190,7 @@ type ReleaseReading = Extract<Reading, { kind: "release"; }>;
 /**
  * The release, as an order `wake.ts` PERFORMS. It carries every fact the performer needs and the prompt is only what a
  * log line says: a release is not a question, and no session is asked anything.
- * @param {Pick<ClaimFacts, "row" | "session" | "branch" | "worktree">} facts @param {Extract<Reading, { kind: "release" }>} reading @returns {StallOrder}
+ * @param facts @param {Extract<Reading, { kind: "release" }>} reading @returns {StallOrder}
  */
 function releaseOrder(facts: Pick<ClaimFacts, "row" | "session" | "branch" | "worktree">, reading: ReleaseReading): StallOrder {
   const release = releaseRequestOf(facts, reading);
@@ -267,12 +266,20 @@ function stalledReleaseSaid(reading: ReleaseReading, release: ReleaseRequest): s
     : `nothing moved for ${release.idleMinutes} minutes and the nudge was not answered`;
 }
 
-/** @param {{ mergedPr?: number, mergedPrRepoKey?: string }} release a release whose `why` is "merged" @returns {string} */
+/**
+ * @param release a release whose `why` is "merged" @returns {string}
+ * @param release.mergedPr the number
+ * @param release.mergedPrRepoKey the string
+ */
 export function mergedPrMention(release: { mergedPr?: number; mergedPrRepoKey?: string; }): string {
   return prMention(Number(release.mergedPr), release.mergedPrRepoKey);
 }
 
-/** @param {{ openPrs?: number[], openPrRepoKeys?: (string | undefined)[] }} release @returns {string} its open pull requests, comma-joined, each with its repository */
+/**
+ * @param release @returns {string} its open pull requests, comma-joined, each with its repository
+ * @param release.openPrs the list of number
+ * @param release.openPrRepoKeys the list of string
+ */
 export function openPrMentions(release: { openPrs?: number[]; openPrRepoKeys?: (string | undefined)[]; }): string {
   return (release.openPrs ?? []).map((n, i) => prMention(n, release.openPrRepoKeys?.[i])).join(", ");
 }
@@ -283,7 +290,7 @@ export function openPrMentions(release: { openPrs?: number[]; openPrRepoKeys?: (
  *
  * KEYED ON `nudgedAt`, so the key is one per stall episode: it is byte-identical on every tick of the offer window (the
  * ledger drops the repeats) and a row that stalls again later is a new question.
- * @param {ClaimFacts} facts @param {number} nudgedAt @param {number} lastMoveAt @returns {StallOrder}
+ * @param facts @param {number} nudgedAt @param {number} lastMoveAt @returns {StallOrder}
  */
 function nudgeOrder(facts: ClaimFacts, nudgedAt: number, lastMoveAt: number): StallOrder {
   const idle = minutes(nudgedAt - lastMoveAt);
@@ -321,7 +328,7 @@ export function nudgeKey(session: string, row: number, nudgedAt: number) {
  * The nudge to an IDLE holder (#2999): the same cause, key and delivery as {@link nudgeOrder}'s -- so the ledger, the offer window and the
  * second reading's release are ONE mechanism -- with the text that spells the wait fields. A holder re-offered the nudge (not yet delivered)
  * is told the floor, `IDLE_CLAIMANT_MINUTES`, because only the first reading knew how long it had been idle.
- * @param {ClaimFacts} facts @param {number} nudgedAt @param {number} idleMs @returns {StallOrder}
+ * @param facts @param {number} nudgedAt @param {number} idleMs @returns {StallOrder}
  */
 function idleNudgeOrder(facts: ClaimFacts, nudgedAt: number, idleMs: number, nudge = 1): StallOrder {
   const what = { row: facts.row, branch: facts.branch, idleMinutes: minutes(idleMs), releaseMinutes: minutes(STALL_INTERVAL_MS), canRelease: facts.openPrs === 0 };
@@ -352,8 +359,7 @@ export const CLAIMED_WORKER_STALLED = "claimed-worker-stalled";
 /**
  * Append this tick's nudges to the failure ledger. NEVER THROWS INTO THE TICK (a recorder that stopped the tick would be the outage it records), and a
  * refused append is REPORTED by `recordFailures` and comes back as `refused`, never swallowed. `record` is the seam a test writes nowhere through.
- * @param {{ readings: { facts: ClaimFacts, reading: Reading }[] | undefined, now: number, logPath: string, record?: typeof recordFailures, report?: (line: string) => void }} tick
- * @returns {RecordResult}
+ * @returns
  */
 export function recordStalledNudges({ readings, now, logPath, record = recordFailures, report = (line) => process.stderr.write(`${line}\n`) }: {
         readings: { facts: ClaimFacts; reading: Reading; }[] | undefined; now: number; logPath: string; record?: typeof recordFailures; report?: (line: string) => void;
@@ -381,7 +387,7 @@ export function recordStalledNudges({ readings, now, logPath, record = recordFai
  * files an incident for, and it is read on the tick, because a holder that is never released (a `Claimed-nothing:` claim, #3407; an open pull request of its own,
  * #2999; a keyed row, agent-org#834) never reaches the release this writer used to wait for. The ref is the same, so the release that may follow is the same line.
  * A second row's unanswered nudge is a different ref, which is what `repeatsIn` counts as a repeat of the class.
- * @param {{ facts: ClaimFacts, reading: Reading }[] | undefined} readings @param {number} now @returns {FailureEvent[]}
+ * @param readings @param {number} now @returns {FailureEvent[]}
  */
 export function stalledNudgeEvents(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number): FailureEvent[] {
   return (readings ?? []).flatMap(({ facts, reading }) => {
@@ -409,8 +415,7 @@ export const AGENT_SESSIONS_FILE = "agent-sessions.json";
  *
  * A row already being nudged or released this tick (`nudge`, `nudged`, `release`, `vacating`) is skipped, since that order already tells the holder to
  * continue. A `Claimed-nothing:` claim is never told (as the stopped clock is not its own). `after` carries only the rows still claimed, so it cannot grow.
- * @param {{ readings: { facts: ClaimFacts, reading: Reading }[], sessions: Map<string, string> | null, acked: Record<string, string>, delivered: (key: string) => boolean }} tick
- * @returns {{ orders: StallOrder[], after: Record<string, string> }}
+ * @returns
  */
 export function restartNotices({ readings, sessions, acked, delivered }: {
         readings: { facts: ClaimFacts; reading: Reading; }[]; sessions: Map<string, string> | null; acked: Record<string, string>; delivered: (key: string) => boolean;
@@ -440,7 +445,7 @@ export function restartNoticeKey(session: string, row: number, agentSession: str
 /**
  * THE ORDER TO A HOLDER WHOSE SESSION RESTARTED: its background tasks went with the old process, so the completion notice it is waiting for will never
  * come. The `claim-stalled` cause, like every "go back to your work" order here, so it is delivered and counted by the machinery that already is.
- * @param {ClaimFacts} facts @param {string} agentSession @returns {StallOrder}
+ * @param facts @param {string} agentSession @returns {StallOrder}
  */
 function restartNoticeOrder(facts: ClaimFacts, agentSession: string): StallOrder {
   return {
@@ -482,11 +487,17 @@ export type ClosedClaimedRow = { number: number, title?: string, labels?: ({ nam
  * still happens, because the row's state is what decides it, and it is said that the instance's state was unread.
  *
  * `rows === null` is a refused read -- reported as UNREAD, never as "no closed claim" and never as one found.
- * @param {{ rows: ClosedClaimedRow[] | null, agents: { label: string, status: string }[] | null, repo: string,
- *   isInstance: (session: string) => boolean, log?: (line: string) => void, trackerRepo?: string }} args
+ * @param args
  * `said` is the own-pull-request memory: what the last tick said (keyed `tracker#row`, valued by the stand: the session and the pull request). A line is said
  * only when its key's stand is new to `said`; without `said` it is said every time. The result's `stands` is what this tick says, which the caller writes back.
- * @returns {ClosedClaims}
+ * @param args.rows the list of ClosedClaimedRow or literal
+ * @param args.agents the list of object with `label`, `status` or literal
+ * @param args.repo the string
+ * @param args.isInstance THE INTERRUPT IS DECIDED HERE, FROM THE READING OF HERDR: the holder is a per-row instance (`isInstance`) AND `working`.
+ * @param args.log the function
+ * @param args.trackerRepo the string
+ * @param args.said `said` is the own-pull-request memory: what the last tick said (keyed `tracker#row`, valued by the stand: the session and the pull request).
+ * @returns
  */
 export function closedClaimOrders({ rows, agents, repo, isInstance, log = () => {}, trackerRepo, said }: {
         rows: ClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; repo: string;
@@ -512,9 +523,7 @@ export type ClosedClaims = { orders: StallOrder[]; stands: Record<string, string
 
 /**
  * ONE closed row's release order, or `null` with the reason said on `log`, and `ownClose`: the row's key and the own-pull-request stand it said, or `null` when no pull request of the claimant closed it.
- * @param {ClosedClaimedRow} row
- * @param {{ agents: { label: string, status: string }[] | null, repo: string, isInstance: (session: string) => boolean, log: (line: string) => void, trackerRepo?: string, said?: Record<string, string> }} ctx
- * @returns {{ order: StallOrder | null, ownClose: { key: string, stand: string } | null }}
+ * @returns
  */
 function closedClaimOrder(row: ClosedClaimedRow, { agents, repo, isInstance, log, trackerRepo, said }: { agents: { label: string; status: string; }[] | null; repo: string; isInstance: (session: string) => boolean; log: (line: string) => void; trackerRepo?: string; said?: Record<string, string>; }): { order: StallOrder | null; ownClose: { key: string; stand: string } | null } {
   const session = sessionLabelOf(row, log);
@@ -585,8 +594,8 @@ function closedReleaseOrder(deps: ClosedReleaseDeps): StallOrder {
  * is `RESTART_STATE_FILE`, which keeps the last restart already acted on.
  *
  * `--timestamp=utc` because the default prints the host's zone as an abbreviation (`BST`) that no parser here can read.
- * @param {(args: string[]) => string} run `systemctl`'s stdout
- * @returns {number | null}
+ * @param run `systemctl`'s stdout
+ * @returns
  */
 export function readHerdrRestart(run: (args: string[]) => string): number | null {
   try {
@@ -607,7 +616,7 @@ const INPUT_BOX_RULE = /^─{8,}$/;
  *
  * `idle` is NOT the signal (#2470 measured herdr calling every interrupted pane `idle`), and the needle is anchored to the
  * LAST line so a session merely QUOTING the sentence earlier in its output is not resumed.
- * @param {string | null | undefined} text @returns {boolean}
+ * @param text @returns {boolean}
  */
 export function paneInterrupted(text: string | null | undefined): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
@@ -625,7 +634,7 @@ export function paneInterrupted(text: string | null | undefined): boolean {
  *
  * Anchored to the last paragraph for the same reason `paneInterrupted` anchors to the last line: a session merely
  * DISCUSSING this string (this very row, read into its own pane) is not this turn's.
- * @param {string | null | undefined} text @returns {boolean}
+ * @param text @returns {boolean}
  */
 export function paneThrashed(text: string | null | undefined): boolean {
   const lines = String(text ?? "").split("\n").map((line) => line.trimEnd());
@@ -648,9 +657,7 @@ export function paneThrashed(text: string | null | undefined): boolean {
  * moment of asking. `moved` is asked only of a delivery inside the window.
  *
  * @template {{ session: string, at: number }} D
- * @param {{ deliveries: D[], at: number, until?: number, moved: (session: string, from: number, to: number) => boolean,
- *   windowMs?: number }} facts
- * @returns {D[]}
+ * @returns
  */
 export function killedDeliveries<D extends { at: number; session: string }>({ deliveries, at, until = at, moved, windowMs = RESTART_RESEND_WINDOW_MS }: {
         deliveries: D[]; at: number; until?: number; moved: (session: string, from: number, to: number) => boolean;
@@ -659,7 +666,7 @@ export function killedDeliveries<D extends { at: number; session: string }>({ de
   return deliveries.filter((d) => d.at >= at - windowMs && d.at < at && !moved(d.session, d.at, until));
 }
 
-/** @param {string} path @returns {number | null} the mtime in ms, `null` for a path that is gone */
+/** @param path @returns {number | null} the mtime in ms, `null` for a path that is gone */
 export function statMtime(path: string): number | null {
   try {
     return statSync(path).mtimeMs;
@@ -669,5 +676,5 @@ export function statMtime(path: string): number | null {
   }
 }
 
-/** @param {string} path @returns {boolean} */
+/** @param path @returns {boolean} */
 export const pathExists = (path: string): boolean => existsSync(path);

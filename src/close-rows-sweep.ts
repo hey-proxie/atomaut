@@ -136,8 +136,7 @@ function main() {
  * #1443: every exit AFTER "before sweep" pairs with an "after sweep" reading first -- see
  * `close-rows-for-merged-pr.ts`'s own `exitAfterSweep` for why this is a matching pair rather than a
  * standalone log call at the end.
- * @param {number} code
- * @returns {never}
+ * @returns
  */
 function exitAfterSweep(code: number): never {
   logRateLimit("after sweep (push)");
@@ -147,8 +146,7 @@ function exitAfterSweep(code: number): never {
 /**
  * The sweep's exit: the SAME decision the immediate path takes (`closeRowsExit`), with the sweep's log prefix.
  * Imported rather than restated, for the reason this file's header gives about `closurePlan` (#1299).
- * @param {{ failed: number[], unsettled: Refusal[] }} outcome
- * @returns {{ code: number, lines: string[] }}
+ * @returns
  */
 export function sweepExit(outcome: { failed: number[]; unsettled: Refusal[]; lost?: number[]; }): { code: number; lines: string[]; } {
   const exit = closeRowsExit(outcome, "SWEEP");
@@ -162,13 +160,15 @@ export function sweepExit(outcome: { failed: number[]; unsettled: Refusal[]; los
 /**
  * Resolve and act on ONE merged PR's closing plan -- split out of `main` to keep its complexity within this
  * repo's ESLint budget, and EXPORTED with its effects injected so its Status half is driven by a test (#1299).
- * @param {number} number
- * @param {string} repo
- * @param {{ strip?: typeof stripClaimLabels,
- *   settle?: (n: number) => SettleOutcome, verify?: VerifyEffects }} [deps] `verify` is the verify row's effects (a11ign/agent-org#719)
- * @returns {{ failed: number[], unsettled: Refusal[], skipped: number[], lost?: number[] }} rows that could not be closed, the
+ * @param number the number value
+ * @param repo the string
+ * @param [deps] `verify` is the verify row's effects (a11ign/agent-org#719)
+ * @returns rows that could not be closed, the
  *   refusal for each closed row whose Status did not move, rows left alone because they were reopened
  *   after this PR merged (#1877) -- all empty on success -- and, only when there are some, the closed builds whose verify row could not be filed
+ * @param deps.strip the strip
+ * @param deps.settle the function
+ * @param deps.verify `verify` is the verify row's effects (a11ign/agent-org#719) @returns rows that could not be closed, the refusal for each closed row whose Status did not move, rows left alone because they were reopened after this PR merged (#1877) -- all empty on success -- and, only when there are some, the closed builds whose verify row could not be filed
  */
 export function closeOnePr(number: number, repo: string, { strip = stripClaimLabels,
   settle = (n: number) => settleClosedStatus(n, LIVE_SETTLE_DEPS), verify }: {
@@ -239,7 +239,7 @@ export function closeOnePr(number: number, repo: string, { strip = stripClaimLab
 /**
  * A closed build row's verify row, filed by the SAME `fileVerifyRowsFor` the dispatch path calls (a11ign/agent-org#719) and printed as `SWEEP:` like every line here. A PR with no
  * merge time read files nothing and says so: a closed row whose reading it could not place is NOT CHECKED, never "has none".
- * @returns {number[]} the closed builds with a live reading whose verify row could not be filed
+ * @returns the closed builds with a live reading whose verify row could not be filed
  */
 function fileVerifyRows(closed: number[], { pr, mergedAt, builds, effects, leftover }: { pr: string; mergedAt: string | null; builds: Map<number, BuildRow | null>; effects: VerifyEffects; leftover?: { number: number; reason: string; }; }): number[] {
   if (closed.length === 0) return [];
@@ -254,7 +254,7 @@ function fileVerifyRows(closed: number[], { pr, mergedAt, builds, effects, lefto
  * a11ign/agent-org#750: THE SWEEP'S READING OF A `Closes: none` THAT NAMES THE PR'S OWN ROW. Reads the row the branch names through the code host (state, labels, last `ReopenedEvent`, and
  * the fields of its build row, kept in `builds` for the verify row) and weighs it with the dispatch path's own `planClosesNone`. `null` when the PR names no row of its own, or
  * names one nobody holds (open, no claim label: logged, left alone).
- * @returns {{ plan: ReturnType<typeof closurePlan>, leftover: { number: number, reason: string }, unreadable: number[] } | null}
+ * @returns
  */
 function closesNoneOwnRowPlan({ number, repo, prMergedAt, headRefName, prBody }: { number: number; repo: string; prMergedAt: string | null; headRefName: string | null; prBody: string; },
   builds: Map<number, BuildRow | null>): { plan: ReturnType<typeof closurePlan>; leftover: { number: number; reason: string; }; unreadable: number[]; } | null {
@@ -288,10 +288,7 @@ function closesNoneOwnRowPlan({ number, repo, prMergedAt, headRefName, prBody }:
  * #776/#791: a row GitHub closed natively, before either path ran, still carries its claim and a live Status.
  * Strips the one and settles the other, returning the refusal for each row whose Status did NOT move (#1299).
  * Split out of `closeOnePr` for its complexity budget: the loop is the same act as the just-closed loop below.
- * @param {{ number: number, labels: string[] }[]} already
- * @param {string} repo
- * @param {{ strip: typeof stripClaimLabels, settle: (n: number) => SettleOutcome }} deps
- * @returns {Refusal[]}
+ * @returns
  */
 function settleAlreadyClosed(already: { number: number; labels: string[]; }[], repo: string, { strip, settle }: { strip: typeof stripClaimLabels; settle: (n: number) => SettleOutcome; }): Refusal[] {
   const unsettled: Refusal[] = [];
@@ -330,9 +327,9 @@ function readClosingRows(number: number, repo: string) {
  * #1175: `read` again on a transient 5xx, at most `MERGED_READ_ATTEMPTS` times in all. Any other failure is thrown on its first attempt, unchanged. When every attempt
  * fails, the throw names the attempts, so the `CANNOT ASK` line does not read like a single 502 that was never tried twice.
  * @template T
- * @param {() => T} read
- * @param {(ms: number) => void} [pause] the wait before the next attempt; a test passes a no-op
- * @returns {T}
+ * @param read the function
+ * @param [pause] the wait before the next attempt; a test passes a no-op
+ * @returns
  */
 export function readWithRetry<T>(read: () => T, pause: (ms: number) => void = sleepMs): T {
   for (let attempt = 1; ; attempt += 1) {
@@ -355,8 +352,8 @@ function noteFailedAttempt({ cause, attempt, pause }: { cause: unknown; attempt:
 /**
  * #1175: THE SWITCH, flag `sweep.retryTransient`, shipped OFF. CI reads it from the environment of the `closeRows` job (`SWEEP_RETRY_TRANSIENT=1`), because a CI runner
  * has no `machinery-canary.json` to read a flag from. Unset, or any value but `1`, is today's single read, byte for byte.
- * @param {Record<string, string | undefined>} [env]
- * @returns {boolean}
+ * @param [env]
+ * @returns
  */
 export function retryTransientOn(env: Record<string, string | undefined> = process.env): boolean {
   return env.SWEEP_RETRY_TRANSIENT === "1";
@@ -365,9 +362,7 @@ export function retryTransientOn(env: Record<string, string | undefined> = proce
 /**
  * Every PR merged into `main` within the last `windowMinutes`, from GitHub's own list of merged pull requests (a connection read, #5076: `--search merged:>=` was a
  * GitHub SEARCH, whose allowance the installation spent) -- never inferred from a commit range.
- * @param {string} repo
- * @param {number} windowMinutes
- * @returns {{ number: number }[]}
+ * @returns
  */
 export function mergedPrsInWindow(repo: string, windowMinutes: number): { number: number; }[] {
   const since = new Date(Date.now() - windowMinutes * 60_000).toISOString();

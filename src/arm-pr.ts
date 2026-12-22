@@ -84,8 +84,7 @@ const ISO_CLOCK_END = 16;
  * worker's branch shares the `agent/` prefix, so a branch-derived guess is the same three-hop
  * attribution #725 measured, with fewer steps visible and no correctness for a branch that doesn't
  * happen to end in its row number.
- * @param {string | null | undefined} prBody
- * @returns {number[]}
+ * @returns
  */
 export function closedRowNumbers(prBody: string | null | undefined): number[] {
   const declaration = extractClosesDeclaration(prBody);
@@ -108,7 +107,12 @@ export function closedRowNumbers(prBody: string | null | undefined): number[] {
  */
 export const { openBlockersOf } = reads;
 
-/** `#7`, or `owner/repo#7` when the row is not in the PR's own repository. @param {{ repo: string, number: number }} row @param {string} prRepo */
+/**
+ * `#7`, or `owner/repo#7` when the row is not in the PR's own repository.
+ * @param row @param {string} prRepo
+ * @param row.repo the string
+ * @param row.number the number
+ */
 const rowName = (row: { repo: string; number: number; }, prRepo: string) => (row.repo === prRepo ? `closing row #${row.number}` : `closing row ${row.repo}#${row.number}`);
 
 /** The line that makes a once-only comment findable again; the blocker numbers are in it, so a CHANGED set is said afresh. */
@@ -171,8 +175,8 @@ export const SPARE_FAMILIES: SpareFamily[] = SESSIONS.live.flatMap((s) => (s.fam
  * THE FIRST TRACKER'S ROW NUMBER ONLY (#4685): `worker-agent-org-481` is a member ({@link familyMember}) and answers `null` HERE, because
  * 481 alone would name the first tracker's row 481 -- the wrong row, as `reviewerInstanceNumber` refuses for the same reason. A caller that
  * asks "is this an instance" asks {@link familyMember}; one that acts on the number asks this.
- * @param {string} name @param {readonly SpareFamily[]} [families]
- * @returns {number | null}
+ * @param name @param {readonly SpareFamily[]} [families]
+ * @returns
  */
 export function familyNumber(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES): number | null {
   const member = familyMember(name, families);
@@ -188,8 +192,8 @@ export function familyNumber(name: string, families: readonly SpareFamily[] = SP
  * The key is read FROM THE RIGHT, as `reviewerInstance` reads it: a key never ends in `-<digits>` (`project-config.ts` refuses one where
  * a key enters), so a name cannot parse two ways. The family's `from` floors the FIRST tracker's numbers only, because it exists to keep
  * the roster's standing seats (`worker-1` to `worker-3`) out of the family, and a keyed name collides with none of them.
- * @param {string} name @param {readonly SpareFamily[]} [families]
- * @returns {{ key: string, number: number } | null}
+ * @param name @param {readonly SpareFamily[]} [families]
+ * @returns
  */
 export function familyMember(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: () => readonly string[] = declaredTrackerKeys): { key: string; number: number; } | null {
   for (const { prefix, from } of families) {
@@ -209,7 +213,7 @@ export function familyMember(name: string, families: readonly SpareFamily[] = SP
  * The keys of the SECOND-and-later trackers the project declares, which are the only keys a keyed seat can carry. A name whose key is
  * declared nowhere (`worker-capture-2407`) is no member of the family: it is not a seat for any row, and a `session:` label spelling it is
  * a typo `unknownSessionLabels` must go on reporting (#4685).
- * @returns {readonly string[]}
+ * @returns
  */
 function declaredTrackerKeys(): readonly string[] {
   return homeProjectDeclaration().tracker.map((tracker) => tracker.key).filter((key) => key !== "");
@@ -219,8 +223,8 @@ function declaredTrackerKeys(): readonly string[] {
  * Pure: the tracker key a KEYED-LOOKING address names when the project declares no such tracker, or `null` (agent-org#757). `worker-capture-2407` is shaped as a member of the
  * family and is none ({@link familyMember} refuses a key declared nowhere), so a reader that asks "which row does this pane hold" cannot answer, and this is how it SAYS so
  * rather than reading the pane as no one's. A bare-number address, a name outside the family and a declared key answer `null`.
- * @param {string} name @param {readonly SpareFamily[]} [families]
- * @returns {string | null}
+ * @param name @param {readonly SpareFamily[]} [families]
+ * @returns
  */
 export function undeclaredFamilyKey(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: () => readonly string[] = declaredTrackerKeys): string | null {
   for (const { prefix } of families) {
@@ -233,7 +237,6 @@ export function undeclaredFamilyKey(name: string, families: readonly SpareFamily
 /** Retired 2026-09-10 by the Org Reset (#913), kept as labels because merged PRs carry them. Read from the same file. */
 export const RETIRED_SESSIONS = SESSIONS.retired.map((s) => s.name);
 
-/** @param {number} ms */
 const defaultSleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
@@ -254,8 +257,7 @@ export const { settledReason } = reads;
 
 /**
  * The PR's `state` right now, or `null` if it cannot be read -- never a guess, and never a default.
- * @param {{ number: string, repo: string, run?: Run }} args
- * @returns {string | null}
+ * @returns
  */
 export function prState({ number, repo, run }: { number: string; repo: string; run?: Run; }): string | null {
   try {
@@ -277,8 +279,7 @@ export function prState({ number, repo, run }: { number: string; repo: string; r
  * `armDecision`'s "Unreadable is not unheld" pointed at the other predicate. The direction matters: a false
  * `null` costs one red check on a PR that merges anyway, and a false "armed" hides a PR nobody is merging.
  *
- * @param {{ number: string, repo: string, run?: Run, error?: (line: string) => void }} args
- * @returns {string | null} which armed state it is in, or `null` for neither-armed-nor-readable
+ * @returns which armed state it is in, or `null` for neither-armed-nor-readable
  */
 export function armedAlready({ number, repo, run, error = console.error }: { number: string; repo: string; run?: Run; error?: (line: string) => void; }): string | null {
   try {
@@ -336,7 +337,7 @@ const MERGE_SHA = /^[0-9a-f]{7,40}$/i;
 
 /**
  * Does the streak already name one of the marker's shas? Then it is IN the streak, however much more of it there is.
- * @param {ReturnType<typeof redStreak>} streak @param {string[]} shas
+ * @param streak @param {string[]} shas
  */
 const streakNames = (streak: ReturnType<typeof redStreak>, shas: string[]) => streak.some((run) => shas.some((sha) => run.head_sha.toLowerCase().startsWith(sha)));
 
@@ -344,8 +345,8 @@ const streakNames = (streak: ReturnType<typeof redStreak>, shas: string[]) => st
  * PURE. The run of consecutive RED `trunk.yml` verdicts on `main`, newest first -- empty when `main` is green.
  * Built by asking `newestVerdictRun` again with the run it just answered removed, so "what counts as a verdict"
  * (completed, success or failure, a cancelled run looked through) is the gate's own predicate and not a copy.
- * @param {Parameters<typeof newestVerdictRun>[0]} payload the `actions/workflows/<f>/runs` body
- * @returns {{ id: number, head_sha: string, conclusion: string, html_url: string }[]}
+ * @param payload the `actions/workflows/<f>/runs` body
+ * @returns
  */
 export function redStreak(payload: Parameters<typeof newestVerdictRun>[0]): { id: number; head_sha: string; conclusion: string; html_url: string; }[] {
   return redStreakReading(payload).streak;
@@ -371,10 +372,7 @@ function main() {
  * #1478: THE ENTRY POINT WITH ITS SEAMS INJECTED. `main` is this plus the unknown-flag refusal and `process.exitCode`,
  * so a test drives the path the workflow runs -- the order of the writes and the code the process exits with --
  * rather than the functions it happens to call.
- * @param {{ argv: string[], env: Record<string, string | undefined>, run?: Run,
- *   sleep?: typeof defaultSleep, log?: (line: string) => void, error?: (line: string) => void,
- *   lanes?: {lanes: import("./lane-ownership.ts").Lane[]} | null }} io
- * @returns {number} the exit code, one of `EXIT`
+ * @returns the exit code, one of `EXIT`
  */
 export function runArmPr({ argv, env, run, sleep = defaultSleep, log = console.log, error = console.error, lanes, deliberate }: {
         argv: string[]; env: Record<string, string | undefined>; run?: Run;
@@ -465,8 +463,7 @@ function finishArming({ number, repo, prBody, outcome, jumpFailure, run, error }
  * records is a merge that happened because nothing looked, and "could not ask" answering "clear" is this
  * repository's most expensive recurring shape.
  *
- * @param {string[] | null} labels
- * @returns {{ arm: boolean, reason: string }}
+ * @returns
  */
 export function armDecision(labels: string[] | null): { arm: boolean; reason: string; } {
   if (labels === null) {
@@ -480,9 +477,7 @@ export function armDecision(labels: string[] | null): { arm: boolean; reason: st
  * where the ordinary path would have armed it at the back; every other PR takes the ordinary path with NOT ONE
  * extra call (an unmarked PR costs a regex). `jumpFailure` is set only when a granted jump is not confirmed at
  * the front, and is what turns the exit code to `JUMP_UNCONFIRMED`.
- * @param {{ number: string, repo: string, prBody: string | null }} pr
- * @param {{ run?: Run, sleep: typeof defaultSleep, log: (line: string) => void, error: (line: string) => void }} deps
- * @returns {{ outcome: { armed: boolean, reason: string }, jumpFailure: string | null }}
+ * @returns
  */
 function armOrJump({ number, repo, prBody }: { number: string; repo: string; prBody: string | null; }, { run, sleep, log, error }: { run?: Run; sleep: typeof defaultSleep; log: (line: string) => void; error: (line: string) => void; }): { outcome: { armed: boolean; reason: string; }; jumpFailure: string | null; } {
   const ordinary = () => armMerge({ number, repo }, { run, sleep, error });
@@ -514,8 +509,7 @@ function armOrJump({ number, repo, prBody }: { number: string; repo: string; prB
  * NOT ENQUEUED UNTIL `mergeStateStatus` IS `CLEAN` (every required check green and the approval in place): the
  * row's "once its checks are green". Anything else is `not-jumped`, and the ordinary arm that follows enqueues it
  * at the back the moment it is ready.
- * @param {{ number: string, repo: string, run?: Run }} args
- * @returns {JumpResult}
+ * @returns
  */
 export function enqueueAtFront({ number, repo, run }: { number: string; repo: string; run?: Run; }): JumpResult {
   let seat;
@@ -539,8 +533,10 @@ export function enqueueAtFront({ number, repo, run }: { number: string; repo: st
 }
 
 /**
- * @param {{ position: number, state?: string }} entry @param {string} how how it came to be queued
- * @returns {JumpResult}
+ * @param entry @param {string} how how it came to be queued
+ * @param entry.position the number
+ * @param entry.state the string
+ * @returns
  */
 function judgeSeat(entry: { position: number; state?: string; }, how: string): JumpResult {
   return atFrontOfQueue(entry)
@@ -552,17 +548,14 @@ function judgeSeat(entry: { position: number; state?: string; }, how: string): J
  * PURE. Is a queue entry the FRONT seat? The ONLY definition of "the jump worked" -- `position === 1`, read back.
  * `null` (not queued) and an entry with no readable position are both NOT at the front: a missing answer is not
  * a yes, which is `armMerge`'s rule about exit codes said the other way round.
- * @param {{ position?: unknown } | null | undefined} entry
- * @returns {boolean}
+ * @returns
  */
 export function atFrontOfQueue(entry: { position?: unknown; } | null | undefined): boolean {
   return entry?.position === 1;
 }
 
 /**
- * @param {{ number: string, repo: string, run?: Run }} args
- * @returns {{ id: string, headRefOid: string, mergeStateStatus: string,
- *   mergeQueueEntry: { position: number, state: string } | null }}
+ * @returns
  */
 function readSeat({ number, repo, run }: { number: string; repo: string; run?: Run; }): {
     id: string; headRefOid: string; mergeStateStatus: string;
@@ -574,9 +567,7 @@ function readSeat({ number, repo, run }: { number: string; repo: string; run?: R
 /**
  * The seat AFTER the mutation -- the read the verdict is taken from. `refusal` is the mutation's own error, or
  * `null` when it reported success; it changes the SENTENCE only, and the position decides everything else.
- * @param {{ number: string, repo: string, run?: Run }} args
- * @param {string | null} refusal
- * @returns {JumpResult}
+ * @returns
  */
 function readBack({ number, repo, run }: { number: string; repo: string; run?: Run; }, refusal: string | null): JumpResult {
   try {
@@ -596,8 +587,7 @@ function readBack({ number, repo, run }: { number: string; repo: string; run?: R
  * `null` when the read failed, or when the streak outran `RED_STREAK_MAX_PAGES` without naming the marker's sha --
  * never `[]`, which would say "green" about a trunk nobody looked at, and never a short streak, which would say
  * "the marker names nothing" about a streak nobody finished reading.
- * @param {{ repo: string, shas: string[], run?: Run, error: (line: string) => void }} args
- * @returns {ReturnType<typeof redStreak> | null}
+ * @returns
  */
 function readRedStreak({ repo, shas, run, error }: { repo: string; shas: string[]; run?: Run; error: (line: string) => void; }): ReturnType<typeof redStreak> | null {
   const runs: any[] = [];
@@ -626,8 +616,7 @@ function readRedStreakPages({ repo, shas, run, runs }: { repo: string; shas: str
  * PURE. `redStreak`, plus whether the streak is KNOWN to have ended: `ended` is true only when a GREEN verdict was
  * seen after the reds. A streak that runs out of runs is not known to be over -- the next page may hold more of it,
  * which is exactly the difference between "the marker names nothing" and "this page does not say".
- * @param {Parameters<typeof newestVerdictRun>[0]} payload
- * @returns {{ streak: ReturnType<typeof redStreak>, ended: boolean }}
+ * @returns
  */
 export function redStreakReading(payload: Parameters<typeof newestVerdictRun>[0]): { streak: ReturnType<typeof redStreak>; ended: boolean; } {
   const streak = [];
@@ -645,8 +634,7 @@ export function redStreakReading(payload: Parameters<typeof newestVerdictRun>[0]
  * PURE. What does the PR body say about a red trunk -- `none`, `fixes-trunk` with the shas it names, or
  * `malformed`? The three shapes are kept apart for `extractClosesDeclaration`'s reason: a check that cannot tell
  * "wrote something wrong" from "wrote nothing" cannot tell an author who tried from one who never noticed.
- * @param {string | null | undefined} body
- * @returns {{ kind: "none" } | { kind: "fixes-trunk", shas: string[] } | { kind: "malformed", detail: string }}
+ * @returns
  */
 export function extractTrunkFixDeclaration(body: string | null | undefined): { kind: "none"; } | { kind: "fixes-trunk"; shas: string[]; } | { kind: "malformed"; detail: string; } {
   const values = [...String(body ?? "").matchAll(TRUNK_FIX_LINE)].map((m) => m[1]);
@@ -661,9 +649,7 @@ export function extractTrunkFixDeclaration(body: string | null | undefined): { k
 /**
  * PURE. May this PR jump? `streak` is `redStreak`'s answer, or `null` when it could not be read.
  * `marked: false` means the body said nothing, and the caller stays silent about a privilege nobody asked for.
- * @param {ReturnType<typeof extractTrunkFixDeclaration>} declaration
- * @param {ReturnType<typeof redStreak> | null} streak
- * @returns {{ marked: boolean, grant: boolean, reason: string }}
+ * @returns
  */
 export function jumpDecision(declaration: ReturnType<typeof extractTrunkFixDeclaration>, streak: ReturnType<typeof redStreak> | null): { marked: boolean; grant: boolean; reason: string; } {
   if (declaration.kind === "none") return { marked: false, grant: false, reason: "" };
@@ -702,10 +688,10 @@ export function jumpDecision(declaration: ReturnType<typeof extractTrunkFixDecla
  *
  * A failure on a PR that is demonstrably neither settled NOR armed is re-thrown unchanged: an un-armed PR
  * nobody merged is a real fault, and swallowing it would turn this fix into "ignore the error".
- * @param {{ number: string, repo: string }} pr
- * @param {{ run?: Run, sleep?: typeof defaultSleep, attempts?: number, intervalMs?: number,
- *   error?: (line: string) => void }} [deps]
- * @returns {{ armed: boolean, reason: string }}
+ * @param [deps]
+ * @param deps.number the string
+ * @param deps.repo the string
+ * @returns
  */
 export function armMerge({ number, repo }: { number: string; repo: string; }, deps: {
     run?: Run; sleep?: typeof defaultSleep; attempts?: number; intervalMs?: number;
@@ -722,9 +708,7 @@ export function armMerge({ number, repo }: { number: string; repo: string; }, de
  * whether the refusal is about this PR or about the credential, and it cannot ask a `null` that question.
  * `null` when the read succeeded, so the two states stay as distinct here as `labels` keeps them.
  *
- * @param {{ number: string, repo: string, run?: Run, error: (line: string) => void }} args
- * @returns {{ labels: string[] | null, prBody: string | null, state: string | null, author?: string | null,
- *             failure: string | null }}
+ * @returns
  */
 function readPr({ number, repo, run, error }: { number: string; repo: string; run?: Run; error: (line: string) => void; }): {
     labels: string[] | null; prBody: string | null; state: string | null; author?: string | null;
@@ -755,8 +739,7 @@ function readPr({ number, repo, run, error }: { number: string; repo: string; ru
  * `api-pool.ts` exists: an instrument that fails precisely when its subject fails reports the alarming
  * state as no state.
  *
- * @param {{ number: string, failure: string | null, run?: Run }} refusal
- * @returns {string}
+ * @returns
  */
 function refusalScopeFor({ number, failure, run }: { number: string; failure: string | null; run?: Run; }): string {
   const poolRefused = looksPoolRefused(failure);
@@ -786,8 +769,7 @@ function refusalScopeFor({ number, failure, run }: { number: string; failure: st
  * AN UNREADABLE RESET IS SAID, NEVER GUESSED -- `api-pool.ts`'s rule, for its reason: a reader who takes
  * a guessed minute for a measured one waits for a return that is not coming.
  *
- * @param {{ number: string, poolRefused: boolean, pool: import("./api-pool.ts").Pool | null }} refusal
- * @returns {string}
+ * @returns
  */
 export function refusalScope({ number, poolRefused, pool }: { number: string; poolRefused: boolean; pool: import("./api-pool.ts").Pool | null; }): string {
   if (!poolRefused) {
@@ -804,7 +786,6 @@ export function refusalScope({ number, poolRefused, pool }: { number: string; po
 
 /**
  * When the pool says it comes back, or an explicit UNREADABLE. Never a guess, and never a zero.
- * @param {import("./api-pool.ts").Pool | null} pool
  */
 function returnPhrase(pool: import("./api-pool.ts").Pool | null) {
   const resetAt = pool?.resetAt ?? null;
@@ -841,8 +822,8 @@ function returnPhrase(pool: import("./api-pool.ts").Pool | null) {
  * If GitHub rewords this, the refusal degrades to the per-PR sentence, which is what it said before #1969
  * and is never a wrong ACTION -- only a less useful one.
  *
- * @param {string | null} message the `gh` failure's own text
- * @returns {boolean}
+ * @param message the `gh` failure's own text
+ * @returns
  */
 export function looksPoolRefused(message: string | null): boolean {
   return /\brate limit\b/i.test(String(message ?? ""));
@@ -850,10 +831,13 @@ export function looksPoolRefused(message: string | null): boolean {
 
 /**
  * The step AFTER the arm: label the PR from its rows, and turn the outcome into the exit code.
- * @param {{ number: string, repo: string, prBody: string | null, run?: Run,
- *   error: (line: string) => void }} args
- * @param {{ armed: boolean, reason: string }} outcome what the arm step did
- * @returns {number}
+ * @param outcome what the arm step did
+ * @param outcome.number the string
+ * @param outcome.repo the string
+ * @param outcome.prBody the string or literal
+ * @param outcome.run the Run
+ * @param outcome.error the function
+ * @returns
  */
 function labelAfterArm({ number, repo, prBody, run, error }: {
         number: string; repo: string; prBody: string | null; run?: Run;
@@ -892,8 +876,7 @@ function labelAfterArm({ number, repo, prBody, run, error }: {
  * #725's stated gap, not a bug here: a PR opened without arming, or a row claimed after the PR opens,
  * still carries nothing, because the arm path is the only place the information and the action
  * coincide.
- * @param {{ number: string, repo: string, prBody: string | null | undefined, run?: Run }} args
- * @returns {{ refused: boolean }} `refused` when a RETIRED session label stopped the arm (#1000)
+ * @returns `refused` when a RETIRED session label stopped the arm (#1000)
  */
 export function labelArmedPr({ number, repo, prBody, run }: { number: string; repo: string; prBody: string | null | undefined; run?: Run; }): { refused: boolean; } {
   const rows = closedRowReferences(prBody, repo);
@@ -946,7 +929,7 @@ export function labelArmedPr({ number, repo, prBody, run }: { number: string; re
  * session created next week, and sends that reader to a row with nothing to do with their problem.
  * Consulting `RETIRED_SESSIONS` also makes that export load-bearing rather than decorative, which is what
  * stops it drifting.
- * @param {string[]} sessionLabels @returns {{ label: string, retired: boolean }[]}
+ * @param sessionLabels @returns {{ label: string, retired: boolean }[]}
  */
 export function unknownSessionLabels(sessionLabels: string[]): { label: string; retired: boolean; }[] {
   return sessionLabels
@@ -958,9 +941,9 @@ export function unknownSessionLabels(sessionLabels: string[]): { label: string; 
  * Pure: is this name a session that exists -- a listed address, or a member of a spare family? THE ONE QUESTION
  * every reader of a `session:<name>` label asks (the arm live check, the unknown-label check, `laneReason`,
  * `pr-open`'s owner label), so that they cannot disagree about whether `worker-9` exists.
- * @param {string} name
- * @param {readonly string[]} [live] @param {readonly SpareFamily[]} [families]
- * @returns {boolean}
+ * @param name the string
+ * @param [live] @param {readonly SpareFamily[]} [families]
+ * @returns
  */
 export function isLiveSession(name: string, live: readonly string[] = LIVE_SESSIONS, families: readonly SpareFamily[] = SPARE_FAMILIES): boolean {
   return live.includes(name) || familyMember(name, families) !== null;
@@ -970,9 +953,7 @@ export function isLiveSession(name: string, live: readonly string[] = LIVE_SESSI
  * #3544: THE ROWS A PR CLOSES AND THE REPOSITORY EACH LIVES IN. `Closes owner/repo#7` is how a layer repository's PR names
  * a row in the project's tracker (#2617), so a blocker read against the PR's own repo would ask the wrong tracker about it.
  * A bare `#N` lives where the PR does. Same parser as `closedRowNumbers` -- no second one.
- * @param {string | null | undefined} prBody
- * @param {string} prRepo
- * @returns {{ repo: string, number: number }[]}
+ * @returns
  */
 function closedRowReferences(prBody: string | null | undefined, prRepo: string): { repo: string; number: number; }[] {
   const declaration = extractClosesDeclaration(prBody);
@@ -986,8 +967,7 @@ function closedRowReferences(prBody: string | null | undefined, prRepo: string):
  * `closedRowNumbers` order), which labels should the PR carry? A row that carries none contributes
  * nothing -- an absent claim on the row must not become an invented one on the PR (#725's own ruling:
  * a row with no session label is unclaimed whoever filed it).
- * @param {string[][]} rowLabelLists
- * @returns {string[]}
+ * @returns
  */
 export function sessionLabelsForArm(rowLabelLists: string[][]): string[] {
   return [...new Set(rowLabelLists.flatMap(sessionLabelsOf))];
@@ -995,8 +975,7 @@ export function sessionLabelsForArm(rowLabelLists: string[][]): string[] {
 
 /**
  * Pure: the `session:*` labels ONE row carries -- zero, one, or (rare, two rows in one PR) more.
- * @param {string[]} rowLabels
- * @returns {string[]}
+ * @returns
  */
 export function sessionLabelsOf(rowLabels: string[]): string[] {
   return rowLabels.filter((label) => label.startsWith(SESSION_PREFIX));
@@ -1007,9 +986,11 @@ export function sessionLabelsOf(rowLabels: string[]): string[] {
  * repository (`Closes a11ign/a11ign#4386` on an agent-org PR is a row in the project's tracker), and reading it from the PR's
  * own repo answered "Could not resolve to an issue" and left the PR without the row's session label (found arming agent-org#444).
  * Throws when the read fails; each caller decides what an unreadable row means.
- * @param {{ repo: string, number: number }} row
- * @param {Run} [run]
- * @returns {string[]}
+ * @param row the object with `repo`, `number`
+ * @param row.repo the string
+ * @param row.number the number
+ * @param [run]
+ * @returns
  */
 function readRowLabels(row: { repo: string; number: number; }, run?: Run): string[] {
   return reads.labelsOfRow({ repo: row.repo, number: row.number, run });
@@ -1018,8 +999,7 @@ function readRowLabels(row: { repo: string; number: number; }, run?: Run): strin
 /**
  * #1478: the session labels the failed labelling was trying to apply, for the message only. A second read of the rows,
  * which can itself fail, so it says so rather than guessing a label.
- * @param {{ repo: string, prBody: string | null, run?: Run }} args
- * @returns {{ labels: string[], text: string }}
+ * @returns
  */
 export function labelsWanted({ repo, prBody, run }: { repo: string; prBody: string | null; run?: Run; }): { labels: string[]; text: string; } {
   try {
@@ -1161,8 +1141,7 @@ function deliberateGate({ number, repo, author, runner, log, error, deliberateVe
 /**
  * agent-org#1278: a `cross-repo-red` refusal DISARMS the pull request it refuses. The outcome is read from the PR's state after each
  * write (`readDisarmSeat`), never from the exit code. `stuck` is true when the PR is still armed or queued after the disarm, so the caller exits CANNOT_ASK.
- * @param {{ number: string, repo: string, run?: Run }} args
- * @returns {{ disarmed: boolean, outcome: string, stuck: boolean }}
+ * @returns
  */
 export function disarmRedLeg({ number, repo, run }: { number: string; repo: string; run?: Run; }): {
     disarmed: boolean; outcome: string; stuck: boolean;
@@ -1216,9 +1195,7 @@ function dequeueQueuedPr({ port, after }: { port: { number: string; repo: string
  * red cross-repo leg (`files`) ends only when the author adds the declaration, so its comment says the line to add is in the reason, and
  * its marker holds the files so a changed set is said afresh.
  * `lead` (agent-org#1278) is the line above the refusal, the one that says whether a red leg's PR was disarmed.
- * @param {{ number: string | number, repo: string, verdict: { why: string, blockers: number[] } | { why: string, files: string[] },
- *   run: (ghArgs: string[]) => string, error: (line: string) => void, lead?: string }} refusal
- * @returns {{ posted: boolean }}
+ * @returns
  */
 export function announceBlocked({ number, repo, verdict, run, error, lead }: {
         number: string | number; repo: string; verdict: { why: string; blockers: number[]; } | { why: string; files: string[]; } | { why: string; deliberate: true; };
@@ -1254,8 +1231,11 @@ export function announceBlocked({ number, repo, verdict, run, error, lead }: {
  * that cannot be read is not a row with no blocker. A definite block outranks an unreadable row, since it is the more useful
  * thing to say and the PR is refused either way.
  *
- * @param {{ repo: string, prBody: string | null | undefined, run?: (ghArgs: string[]) => string }} pr `run` is the caller's own `gh`, or absent: the code host runs it
- * @returns {{ kind: "clear" } | { kind: "open-blocker", why: string, blockers: number[] } | { kind: "cannot-ask", why: string }}
+ * @param pr `run` is the caller's own `gh`, or absent: the code host runs it
+ * @param pr.repo the string
+ * @param pr.prBody the string or literal
+ * @param pr.run `run` is the caller's own `gh`, or absent: the code host runs it
+ * @returns
  */
 export function blockerVerdict({ repo, prBody, run }: { repo: string; prBody: string | null | undefined; run?: (ghArgs: string[]) => string; }): { kind: "clear"; } | { kind: "open-blocker"; why: string; blockers: number[]; } | { kind: "cannot-ask"; why: string; } {
   if (typeof prBody !== "string") return { kind: "cannot-ask", why: "the PR body was not read, so the rows it closes are unknown" };
@@ -1281,8 +1261,7 @@ export function blockerVerdict({ repo, prBody, run }: { repo: string; prBody: st
 
 /**
  * One `gh issue view` per row. `open` is `null` with the `failure` when the read threw, was not JSON, or carried no usable edge list.
- * @param {{ row: { repo: string, number: number }, run: (ghArgs: string[]) => string }} ask
- * @returns {{ open: number[] | null, failure: string | null }}
+ * @returns
  */
 function readOpenBlockers({ row, run }: { row: { repo: string; number: number; }; run?: (ghArgs: string[]) => string; }): { open: number[] | null; failure: string | null; } {
   try {

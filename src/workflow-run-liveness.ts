@@ -84,7 +84,6 @@ function facts(sha: string) {
  * A commit CAN be attributed to more than one pull request (a revert re-lands an earlier PR's diff, for
  * one) -- the most recently OPENED one is the one that actually produced this specific push, so it is the
  * one whose checks matter.
- * @param {{number: number, headRefOid: string}[]} pulls
  */
 function latestPull(pulls: { number: number; headRefOid: string; }[]) {
   return pulls.reduce((latest, candidate) => (candidate.number > latest.number ? candidate : latest));
@@ -99,11 +98,7 @@ function lookupAssociatedPulls(sha: string) {
  * THE VERDICT, PURE -- so every state (including "no PR at all", which cannot be produced on demand
  * against a live repo without actually pushing straight to `main`) is exercisable without a network.
  *
- * @param {{sha: string,
- *          pulls: {number: number, headRefOid: string}[] | null,
- *          required: string[] | null,
- *          runs: {name: string, status: string, conclusion: string | null, completedAt: string | null}[] | null}} facts
- * @returns {{code: number, reasons: string[], pr: number | null}}
+ * @returns
  */
 export function commitLiveness({ sha, pulls, required, runs }: {
         sha: string;

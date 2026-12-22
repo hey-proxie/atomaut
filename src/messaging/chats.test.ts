@@ -27,20 +27,20 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-chats-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextHome = 0;
 
-/** @returns {string} a HOME of its own, so no test reads another's ledger */
+/** @returns a HOME of its own, so no test reads another's ledger */
 function freshHome(): string {
   const home = join(scratch, `home-${nextHome += 1}`);
   mkdirSync(home, { recursive: true });
   return home;
 }
 
-/** @param {string} home @param {Record<string, any>[]} updates what Telegram sent the listener, handled as the listener handles them */
+/** @param home @param {Record<string, any>[]} updates what Telegram sent the listener, handled as the listener handles them */
 function listenerSaw(home: string, updates: Record<string, any>[]): void {
   const inbound = createInbound({ ledger: createLedger({ path: defaultLedgerPath(home), now: () => Date.parse("2026-10-10T10:00:00Z") }), chairman: CHAIRMAN });
   for (const update of updates) inbound.handle(update);
 }
 
-/** @param {number} id @param {Record<string, any>} [chat] */
+/** @param id @param {Record<string, any>} [chat] */
 function added(id: number, chat: Record<string, any> = {}) {
   return { update_id: id, my_chat_member: { chat: { id: CHANNEL_ID, type: "channel", title: "announcements", ...chat }, from: { id: CHAIRMAN.userId }, date: 1, new_chat_member: { status: "administrator" } } };
 }
@@ -51,7 +51,7 @@ function assertArgumentRefused(home: string, argv: string[]) {
   assert.deepEqual(out, []);
 }
 
-/** @param {string} home @param {string[]} [argv] @returns {{ code: number, out: string[], err: string[] }} */
+/** @param home @param {string[]} [argv] @returns {{ code: number, out: string[], err: string[] }} */
 function run(home: string, argv: string[] = []): { code: number; out: string[]; err: string[]; } {
   const out: string[] = [];
   const err: string[] = [];
@@ -114,7 +114,7 @@ describe("its output holds no token", () => {
 
 describe("it has no route to the secret", () => {
   const SOURCE = readFileSync(fileURLToPath(new URL("./chats.ts", import.meta.url)), "utf8");
-  /** @param {string} source @returns {string[]} every module the file imports, as written */
+  /** @param source @returns {string[]} every module the file imports, as written */
   const importsOf = (source: string): string[] => [...source.matchAll(/^import\s[^;]*?from\s+"([^"]+)";/gm)].map((match) => match[1]);
 
   test("the scan finds the imports it is looking for: the control for the absence below", () => {

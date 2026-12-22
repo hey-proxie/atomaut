@@ -12,7 +12,7 @@ import { BLOCKING_FILE, MAX_TICK_GAP_MS, parseRecord, type BlockingRecord } from
 
 /**
  * THE LINE, as the tail of an order (`\n\n` first), or `""` when `row` shelves nothing. It names every row: the list is bounded by the ready rows, and a cut list would be a second reading.
- * @param {number} row @param {BlockingRecord | null} record @param {number} now
+ * @param row @param {BlockingRecord | null} record @param {number} now
  */
 export function blastTail(row: number, record: BlockingRecord | null, now: number): string {
   const shelved = shelvedBehind(row, record, now);
@@ -24,7 +24,7 @@ export function blastTail(row: number, record: BlockingRecord | null, now: numbe
 /**
  * The rows shelved behind whoever holds `row`, from the last tick's holdings, or `[]` when nothing is known to be. A record older than one missed tick is not a reading of NOW (the gate
  * advances it every two minutes, and a gap beyond `MAX_TICK_GAP_MS` is a break in observation), and a record from before `holdings` was kept says nothing: both are an empty list.
- * @param {number} row @param {BlockingRecord | null} record @param {number} now
+ * @param row @param {BlockingRecord | null} record @param {number} now
  */
 export function shelvedBehind(row: number, record: BlockingRecord | null, now: number): number[] {
   if (record?.holdings === undefined || now - record.at > MAX_TICK_GAP_MS) return [];

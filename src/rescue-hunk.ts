@@ -115,9 +115,7 @@ function main() {
  *
  * Deliberately a SET comparison rather than a diff: the question a rescue asks is "what did main gain
  * that I am about to overwrite", not "where". A moved line is not a loss and would be noise here.
- * @param {string} before
- * @param {string} after
- * @returns {string[]}
+ * @returns
  */
 export function linesGained(before: string, after: string): string[] {
   const seen = new Set(before.split("\n").map((line) => line.trim()));
@@ -126,8 +124,7 @@ export function linesGained(before: string, after: string): string[] {
 
 /**
  * The three-way merge, and the count of hunks that could not be applied without overwriting main.
- * @param {{ base: string, main: string, branch: string }} texts
- * @returns {{ merged: string, conflicts: number }}
+ * @returns
  */
 export function mergeThreeWay({ base, main, branch }: { base: string; main: string; branch: string; }): { merged: string; conflicts: number; } {
   const dir = mkdtempSync(join(tmpdir(), "rescue-hunk-"));
@@ -155,7 +152,6 @@ function mergeFile(paths: { base: string; main: string; branch: string; }): { me
   }
 }
 
-/** @param {string[]} args */
 function git(args: string[]) {
   return execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
 }
@@ -165,8 +161,7 @@ function git(args: string[]) {
  *
  * A conflict is not an error to be worked around -- it IS the finding, and the reason this tool exists.
  * `reason` does not make it safe; it makes it ATTRIBUTABLE.
- * @param {{ conflicts: number, reason: string | undefined }} state
- * @returns {{ apply: boolean, why: string }}
+ * @returns
  */
 export function decide({ conflicts, reason }: { conflicts: number; reason: string | undefined; }): { apply: boolean; why: string; } {
   if (conflicts === 0) return { apply: true, why: "no hunk touches a line main changed since the base" };
@@ -184,8 +179,7 @@ export function decide({ conflicts, reason }: { conflicts: number; reason: strin
  * The conflicted regions of a `--diff3` merge, as text, so a refusal can SHOW what it refused rather than
  * counting it. "3 conflicts" sends the reader to open the file; the region tells them whether main's line
  * is a redaction they must keep or a rename the branch predates.
- * @param {string} merged
- * @returns {string[]}
+ * @returns
  */
 export function conflictRegions(merged: string): string[] {
   const regions = [];

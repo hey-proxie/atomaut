@@ -42,7 +42,7 @@ const codeHost = () => messagingHost("a11ign/a11ign");
 let directories = 0;
 const freshDirectory = () => mkdtempSync(join(scratch, `d${(directories += 1)}-`));
 
-/** @param {string} name @returns {never} */
+/** @param name @returns {never} */
 function unreadable(name: string): never {
   throw new Error(`${name} could not be read`);
 }
@@ -72,7 +72,6 @@ async function sendOver(readers: import("./placeholders.ts").Readers, text: stri
   return { result, provider };
 }
 
-/** @param {import("./placeholders.ts").Readers} readers */
 function replyOver(readers: import("./placeholders.ts").Readers) {
   const provider = createFakeProvider();
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => NOW });
@@ -259,7 +258,11 @@ describe("(5) the list of placeholder names is pinned, because the liaison's bri
 });
 
 describe("(6) a run is read by `.status` while it runs and by its conclusion once it has one", () => {
-  /** @param {{status: string, conclusion: string | null}} run the REAL run reader over the world's run 7, so what the world holds is what is read */
+/**
+ * @param run the REAL run reader over the world's run 7, so what the world holds is what is read
+ * @param run.status the string
+ * @param run.conclusion the string or literal
+ */
   function readerOver(run: { status: string; conclusion: string | null; }) {
     const { world, calls } = codeHost();
     world.reports.messaging.runs.set(7, run);
@@ -301,7 +304,7 @@ async function assertRunStatusSaid({ reply, provider, calls }: ReturnType<typeof
 }
 
 describe("(7) how many rows are open is a placeholder, so the figure is read and never typed (a11ign/a11ign#3909)", () => {
-  /** @param {number[]} rows @param {number[]} pulls the numbers of the open rows and of the open pull requests, which the issues endpoint lists together, newest first */
+  /** @param rows @param {number[]} pulls the numbers of the open rows and of the open pull requests, which the issues endpoint lists together, newest first */
   function readerOver(rows: number[], pulls: number[]) {
     const { world, calls } = codeHost();
     for (const number of rows) world.rows.set(number, fakeRow(world, number));

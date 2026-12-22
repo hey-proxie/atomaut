@@ -53,8 +53,7 @@ export const KNOWN_GH_ISSUE_CREATE_FLAGS = [
  * literal filename: this wrapper runs synchronously and has no stdin capture of its own, and misreading
  * `-` as a path would throw `ENOENT` on a caller doing exactly what `gh`'s own docs describe.
  *
- * @param {string[]} argv
- * @returns {string | null}
+ * @returns
  */
 export function bodyFromArgv(argv: string[]): string | null {
   for (let argIndex = 0; argIndex < argv.length; argIndex++) {
@@ -110,7 +109,7 @@ const STATED_REPOSITORY = /\brepository is\s+\*{0,2}`([\w.-]+\/[\w.-]+)`/i;
 /**
  * #3083: THE REPOSITORY A ROW SAYS ITS PATHS ARE RELATIVE TO, or `undefined` when it says none. Exported so `pr-open` reads the
  * sentence the filing check reads, and not a second copy of its shape that could disagree.
- * @param {string} body @returns {string | undefined}
+ * @param body @returns {string | undefined}
  */
 export const statedRepository = (body: string): string | undefined => STATED_REPOSITORY.exec(body)?.[1];
 
@@ -132,10 +131,15 @@ export const statedRepository = (body: string): string | undefined => STATED_REP
  * A KEYED ENTRY whose repository has NO CLONE DECLARED on this host is not read (`host.json`'s `clones` is absent until a host moves to the
  * installed form, #2623, and refusing there would stop every keyed row filing as it does today). A key the project does not declare is not
  * read either. An UNREADABLE clone is a refusal, not a pass: `git ls-tree` failing is "could not tell", and this file refuses on silence.
- * @param {string} body
- * @param {{ code?: readonly { key: string, repo: string }[], trackerRepo?: string, checkoutOf?: (key: string) => string | null,
- *   hasTopLevel?: (checkout: string, top: string) => boolean | null, present?: (checkout: string) => boolean }} [deps] every read is injectable; absent, it is the real one
- * @returns {string | null}
+ * @param body the string
+ * @param [deps] every read is injectable; absent, it is the real one
+ * @param deps.code the readonly list of object with `key`, `repo`
+ * @param deps.trackerRepo the string
+ * @param deps.checkoutOf the function
+ * @param deps.hasTopLevel the function
+ * @param deps.present the function
+ * @param deps.act the string
+ * @returns
  */
 export function absentRegionTopDirReason(body: string, { code = homeProjectDeclaration().code, trackerRepo = homeProjectDeclaration().repo,
   checkoutOf = checkoutOfKey, hasTopLevel = repoHasTopLevelDir, present = existsSync, act = "file --ready" }: { code?: readonly { key: string; repo: string; }[]; trackerRepo?: string;
@@ -267,9 +271,7 @@ const QUOTED_LINE_LIMIT = 80;
  * Every warning a filing carries, in the order they print. Warnings, never refusals -- the author sees them
  * while they still have the body in front of them, which is the only moment each is cheap to act on. Pulled
  * out of `createIssue` so a seventh is one line here and not another branch there.
- * @param {string} body
- * @param {string[]} argv
- * @returns {string[]}
+ * @returns
  */
 export function filingWarnings(body: string, argv: string[]): string[] {
   return [unrecognisedRegionWarning(body), directoryRegionWarning(body), slashlessDirectoryWarning(body),
@@ -289,9 +291,10 @@ export function filingWarnings(body: string, argv: string[]): string[] {
  * A WARNING: a `prose` verdict depends on which executables exist on the filer's PATH, so refusing on it
  * would make filing depend on the machine.
  *
- * @param {string} body
- * @param {{ classify?: typeof classifyCommand }} [deps]
- * @returns {string | null}
+ * @param body the string
+ * @param [deps]
+ * @param deps.classify the classify
+ * @returns
  */
 export function malformedAcceptanceCommandWarning(body: string, { classify = classifyCommand }: { classify?: typeof classifyCommand; } = {}): string | null {
   const section = extractAcceptanceSection(body);
@@ -314,7 +317,7 @@ export function malformedAcceptanceCommandWarning(body: string, { classify = cla
 /**
  * The lines of the Acceptance section a paragraph sits on directly under a CLOSING fence, no blank line
  * between -- the cause `commandLinesAfter` turns into a "command". Odd fence ordinal = the closing one.
- * @param {string} section @param {string} line @returns {boolean}
+ * @param section @param {string} line @returns {boolean}
  */
 function gluedToClosingFence(section: string, line: string): boolean {
   const lines = section.split(/\r\n|\r|\n/);
@@ -328,7 +331,7 @@ function gluedToClosingFence(section: string, line: string): boolean {
  * A command whose first real token is a PATH (`.venv/bin/pytest`, `./scripts/x.sh`). `classifyCommand` calls
  * one `prose` when the file is not executable in THIS checkout, and a venv or a script a CI job creates is
  * absent from the filer's -- measured on #2304 and #2234, whose correct `pytest` lines both read as prose.
- * @param {string} command @returns {boolean}
+ * @param command @returns {boolean}
  */
 function namesAPath(command: string): boolean {
   const first = command.trim().split(/\s+/).find((token) => !/^[A-Za-z_]\w*=/.test(token));
@@ -347,8 +350,7 @@ function namesAPath(command: string): boolean {
  * A WARNING: a count is sometimes honest context. One that fires on every filing is noise, so a body that
  * carries the sentence is silent, and only a count beside a RESULT word is read (`QUOTED_COUNT_SPELLINGS`).
  *
- * @param {string} body
- * @returns {string | null}
+ * @returns
  */
 export function quotedTestCountWarning(body: string): string | null {
   const section = extractLabeledSection(body, ACCEPTANCE_FIELD);
@@ -381,10 +383,11 @@ export function quotedTestCountWarning(body: string): string | null {
  * refusal would block it outright. Scoped to a TEST Acceptance, because that is the only kind `pr-open`'s
  * closure walk charges.
  *
- * @param {string} body
- * @param {{ exists?: (path: string) => boolean,
- *   walk?: typeof unmetClosureRequirements }} [deps]
- * @returns {string | null}
+ * @param body the string
+ * @param [deps]
+ * @param deps.exists the function
+ * @param deps.walk the walk
+ * @returns
  */
 export function regionClosureWarning(body: string, { exists = isReadable, walk = unmetClosureRequirements }: {
     exists?: (path: string) => boolean;
@@ -417,7 +420,7 @@ export function regionClosureWarning(body: string, { exists = isReadable, walk =
  * name (so this comment cannot spell it either), to stop a second copy of the ACCEPTANCE-token path check
  * (#1943) growing here. This asks about the REGION's source files, a different population the shared check
  * never sees, and that guard cannot tell the two apart by text.
- * @param {string} path @returns {boolean}
+ * @param path @returns {boolean}
  */
 function isReadable(path: string): boolean {
   return statSync(path, { throwIfNoEntry: false }) !== undefined;
@@ -441,8 +444,7 @@ function isReadable(path: string): boolean {
  * is not a declaration, and a refusal there would block a correct filing to prevent a possible mistake.
  * The failure this row is about is SILENCE; a line on stderr ends it without taking the decision away.
  *
- * @param {string} body
- * @returns {string | null}
+ * @returns
  */
 export function unrecognisedRegionWarning(body: string): string | null {
   const stray = unrecognisedRegionPaths(body);
@@ -467,8 +469,7 @@ export function unrecognisedRegionWarning(body: string): string | null {
  * The remedy is the one this file already uses twice: say what was declared, say what it reserves, and
  * leave the decision alone. A refusal would block the row whose author meant the file and mistyped it.
  *
- * @param {string} body
- * @returns {string | null}
+ * @returns
  */
 export function slashlessDirectoryWarning(body: string): string | null {
   const entries = slashlessDirectoryEntries(body);
@@ -491,7 +492,7 @@ export function slashlessDirectoryWarning(body: string): string | null {
  * directory Region is sometimes exactly right, and blocking a correct filing to prevent a possible
  * mistake is the wrong trade for a failure whose mode is silence.
  *
- * @param {string} body @returns {string | null}
+ * @param body @returns {string | null}
  */
 export function directoryRegionWarning(body: string): string | null {
   const dirs = directoryReservations(body);
@@ -609,7 +610,7 @@ function regionRefusalOf(body: string): string | null {
 /**
  * #1015: THE `spec` BLOCK VERDICT, PURE (`null` means proceed). Exported so `row-promote` and the Ready-time spec lint (a11ign#5117) can call it.
  * `enabled` is `rows.specBlock`; a caller that already holds the flag passes it, and tests do.
- * @param {string} body @returns {string | null}
+ * @param body @returns {string | null}
  */
 export function specBlockRefusal(body: string): string | null {
   const { blocks, unterminated } = specFencesOf(body);
@@ -868,8 +869,7 @@ export function specBlockFlagOf(declarationText: string): boolean {
  * no gate acts on one: #4090 was parked on "ceo's dispatched run ... ends", the condition was true 45 minutes later and the row sat about ten hours.
  * The reader is `wait-condition.ts`'s own, so this cannot drift from what the gate reads, and a line inside a fence is not read (the reader skips it).
  * `manual` is a readable wait (signal 9 counts it). `null` means proceed.
- * @param {string} body
- * @returns {string | null}
+ * @returns
  */
 export function unreadableWaitReason(body: string): string | null {
   const unreadable = parseWaits(body).filter((wait) => wait.state === "unreadable");
@@ -895,7 +895,7 @@ export function unreadableWaitReason(body: string): string | null {
  * CI runs. So this refuses exactly what that parser cannot read -- `duplicate` and `missing` -- and names
  * the one-header forms that pass, so following the refusal files.
  *
- * @param {string} body @returns {string | null}
+ * @param body @returns {string | null}
  */
 export function acceptanceShapeRefusal(body: string): string | null {
   const section = extractAcceptanceSection(body);
@@ -930,7 +930,7 @@ export function acceptanceShapeRefusal(body: string): string | null {
  * adjacent one. Someone who invents both lines passes. The defect it removes is the one that actually
  * happened eleven times -- an assertion with no transcript at all, or with one pasted somewhere else.
  *
- * @param {string} body @returns {string | null}
+ * @param body @returns {string | null}
  */
 export function openCheckTranscriptRefusal(body: string): string | null {
   const section = extractLabeledSection(body, "Open-check");
@@ -954,7 +954,7 @@ export function openCheckTranscriptRefusal(body: string): string | null {
  * reconstructed transcript looks like. My own #1161 was that shape: `Run at <sha>` above a block printing
  * a number the command cannot produce.
  *
- * @param {string} section @returns {boolean}
+ * @param section @returns {boolean}
  */
 function hasAdjacentTranscript(section: string): boolean {
   for (const fence of section.match(/```[\s\S]*?```/g) ?? []) {
@@ -973,7 +973,7 @@ function fenceHasAdjacentPair(fence: string): boolean {
   return false;
 }
 
-/** @param {string | undefined} line @returns {boolean} */
+/** @param line @returns {boolean} */
 function isCommandLine(line: string | undefined): boolean {
   return line !== undefined && (PROMPTED_COMMAND.test(line) || LOOKS_LIKE_A_COMMAND.test(line));
 }
@@ -991,9 +991,10 @@ function isCommandLine(line: string | undefined): boolean {
  * sentence is matched on a DECLARED code repository with a non-empty key, so a prose mention of some other repository
  * never refuses. The Region is read through `declaredRegionFiles` and `splitRegionEntry`, the one parser and the one
  * place the prefix is read, so "bare" means here what it means to `pr-open`.
- * @param {string} body
- * @param {{ code?: readonly { key: string, repo: string }[] }} [declared] the project's code repositories; absent, the declaration's
- * @returns {string | null}
+ * @param body the string
+ * @param [declared] the project's code repositories; absent, the declaration's
+ * @param declared.code the readonly list of object with `key`, `repo`
+ * @returns
  */
 export function bareKeyedRegionReason(body: string, { code = homeProjectDeclaration().code }: { code?: readonly { key: string; repo: string; }[]; } = {}): string | null {
   const stated = statedRepository(body);
@@ -1032,10 +1033,11 @@ export function regionRefusalReason(body: string): string | null {
  * #4005: A NEW EDGE ONTO A ROW OF MORE THAN ONE DONE-WHEN MUST SAY WHICH ONE, or the filing must wait on a condition instead. A native `blocked-by` clears when the blocker
  * CLOSES (all of its done-whens) and names none of them: seven `ready` rows sat behind #3778 after the first version reached `next`, because the one fact they needed was one
  * of five. `null` means proceed. A blocker that cannot be READ, or is already closed, is not refused: that is an unknown, and a closed row holds nothing.
- * @param {string} body the filing row's body, the holder of the `blocked-by` edge
+ * @param body the filing row's body, the holder of the `blocked-by` edge
  * @param argv the filing command's args, whose `--blocked-by` numbers are read
- * @param {{ read: (number: number) => { state: string, body: string } | null }} deps `read` is `gh issue view`'s state and body, `null` when it failed
- * @returns {string | null}
+ * @param deps `read` is `gh issue view`'s state and body, `null` when it failed
+ * @param deps.read `read` is `gh issue view`'s state and body, `null` when it failed
+ * @returns
  */
 export function blockedByRefusal(body: string, argv: string[], { read }: { read: (number: number) => { state: string; body: string; } | null; }): string | null {
   for (const number of blockedByNumbers(argv)) {
@@ -1058,7 +1060,7 @@ function unnamedDoneWhenRefusal(number: number, doneWhens: number): string {
 /**
  * THE ROW NUMBERS A FILING NAMES AS BLOCKERS: `--blocked-by=3778,12`, `--blocked-by #3778`, repeated or not. A reference of another form (a URL, `owner/repo#n`) is not read:
  * its done-whens are not this repository's to count, and an unread edge is not an umbrella one.
- * @param {string[]} argv @returns {number[]}
+ * @param argv @returns {number[]}
  */
 export function blockedByNumbers(argv: string[]): number[] {
   const values = argv.flatMap((arg, argIndex) => {
@@ -1068,7 +1070,7 @@ export function blockedByNumbers(argv: string[]): number[] {
   return values.flatMap((value) => value.split(",")).flatMap((ref) => /^#?(\d+)$/.exec(ref.trim())?.slice(1).map(Number) ?? []);
 }
 
-/** @param {number} number @param {(cmd: string, args: string[]) => string} run @param {string} repo the tracker the new row is filed in, where its blocker lives @returns {{ state: string, body: string } | null} the blocker, `null` when it cannot be read */
+/** @param number @param {(cmd: string, args: string[]) => string} run @param {string} repo the tracker the new row is filed in, where its blocker lives @returns {{ state: string, body: string } | null} the blocker, `null` when it cannot be read */
 export function readBlocker(number: number, run: (cmd: string, args: string[]) => string, repo: string): { state: string; body: string; } | null {
   const { argumentsRunOf, blockerRowOf } = rows();
   return blockerRowOf({ number, repo, run: argumentsRunOf(run) }); // an unreadable blocker is an unknown, never an umbrella
@@ -1077,8 +1079,7 @@ export function readBlocker(number: number, run: (cmd: string, args: string[]) =
 /**
  * The `--session=<name>` value, or `null` when absent -- the same convention `row-claim.ts` requires for
  * dispatch/claim/decline, reused rather than a second, independently-typed flag.
- * @param {string[]} argv
- * @returns {string | null}
+ * @returns
  */
 export function sessionFromArgv(argv: string[]): string | null {
   const flag = argv.find((a) => a.startsWith("--session="));
@@ -1090,8 +1091,8 @@ export function sessionFromArgv(argv: string[]): string | null {
  * and `--session=`/`--ready`/`--tracker=` removed entirely -- `gh issue create` knows neither and would refuse them
  * as unknown flags. Every other argument (title, labels, ...) passes through in its original position,
  * unchanged.
- * @param {string[]} argv @param {string} session @param {string} body the body BEFORE augmentation
- * @returns {string[]}
+ * @param argv @param {string} session @param {string} body the body BEFORE augmentation
+ * @returns
  */
 export function withFiledBy(argv: string[], session: string, body: string): string[] {
   const kept = [];
@@ -1114,8 +1115,8 @@ function isOwnFlag(arg: string): boolean {
  * `body` with a trailing `Filed-by: <session>` line -- the whole of #771's record. Appended after the
  * body's own trailing whitespace is trimmed, so it always lands on its own line regardless of whether the
  * caller's body already ended with one.
- * @param {string} body @param {string} session
- * @returns {string}
+ * @param body @param {string} session
+ * @returns
  */
 export function appendFiledBy(body: string, session: string): string {
   return `${body.replace(/\s+$/, "")}\n\nFiled-by: ${session}\n`;
@@ -1149,8 +1150,7 @@ export const ROADMAP_FIELD = "Roadmap";
 /**
  * The title this invocation would file, in every spelling `gh issue create` takes: `--title X`, `--title=X`, `-t X`, `-t=X`, `-tX`. The last one
  * given wins, as `gh` takes it. `null` when there is none (`--web`/`--editor` file nothing from argv): then there is no title to compare.
- * @param {string[]} argv
- * @returns {string | null}
+ * @returns
  */
 export function titleFromArgv(argv: string[]): string | null {
   let title = null;
@@ -1175,8 +1175,8 @@ const OPEN_TITLE_READ_LIMIT = 200;
  * spent, 420 calls an hour from this check), so it is the newest {@link OPEN_TITLE_READ_LIMIT} open rows, compared by title here. THE PRICE: a twin of
  * an open row older than that window is not seen, where the search saw it; the check exists for the second copy of a filing run launched twice, which
  * is the newest row. A CLOSED row is never asked for -- a reopened-and-refiled row is legitimate.
- * @param {string} title @param {string} repo @param {(cmd: string, args: string[]) => string} run
- * @returns {{ number: number } | null | "unreadable"}
+ * @param title @param {string} repo @param {(cmd: string, args: string[]) => string} run
+ * @returns
  */
 export function openRowTitled(title: string, repo: string, run: (cmd: string, args: string[]) => string): { number: number; } | null | "unreadable" {
   try {

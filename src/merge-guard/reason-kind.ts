@@ -27,8 +27,7 @@ const REASON_KINDS: [RegExp, string][] = [
 ];
 
 /**
- * @param {string} reason
- * @returns {string}
+ * @returns
  */
 export function reasonKind(reason: string): string {
   const hit = REASON_KINDS.find(([pattern]) => pattern.test(reason));

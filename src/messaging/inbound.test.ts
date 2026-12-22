@@ -86,17 +86,17 @@ function assertDroppedWithHash(line: Record<string, any>) {
   assert.match(line.sha256, /^[0-9a-f]{64}$/, "logged with a hash");
 }
 
-/** @param {number} id @param {Record<string, any>} [more] */
+/** @param id @param {Record<string, any>} [more] */
 function update(id: number, more: Record<string, any> = {}) {
   return { update_id: id, message: message(more) };
 }
 
-/** @param {Record<string, any>} [more] a message from the chairman in their own private chat; `more` overrides fields */
+/** @param [more] a message from the chairman in their own private chat; `more` overrides fields */
 function message(more: Record<string, any> = {}) {
   return { message_id: 7, from: { id: CHAIRMAN.userId, is_bot: false }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "why did the merge queue stall?", ...more };
 }
 
-/** @param {number} id @param {Record<string, any>} [more] a button press under one of the bot's messages */
+/** @param id @param {Record<string, any>} [more] a button press under one of the bot's messages */
 function press(id: number, more: Record<string, any> = {}) {
   return { update_id: id, callback_query: { id: "cbq-1", from: { id: CHAIRMAN.userId }, data: "ans:A", message: message({ text: "row 2885 needs you" }), ...more } };
 }
@@ -217,7 +217,7 @@ const ANNOUNCEMENTS = "a11ign announcements";
 const OTHER_CHANNEL_ID = -1009999;
 const BOT = { id: 77, is_bot: true };
 
-/** @param {number} id @param {Record<string, any>} [more] the bot made an administrator of the chairman's channel, by the chairman */
+/** @param id @param {Record<string, any>} [more] the bot made an administrator of the chairman's channel, by the chairman */
 function addedToChannel(id: number, more: Record<string, any> = {}) {
   return {
     update_id: id,
@@ -228,12 +228,12 @@ function addedToChannel(id: number, more: Record<string, any> = {}) {
   };
 }
 
-/** @param {number} id @param {Record<string, any>} [more] a post in that channel: no `from`, which is how Telegram sends one */
+/** @param id @param {Record<string, any>} [more] a post in that channel: no `from`, which is how Telegram sends one */
 function channelPost(id: number, more: Record<string, any> = {}) {
   return { update_id: id, channel_post: { message_id: 3, chat: { id: CHANNEL_ID, type: "channel", title: ANNOUNCEMENTS }, date: 1, text: "done", ...more } };
 }
 
-/** @param {ReturnType<typeof harness>} run @returns {Record<string, any>[]} */
+/** @param run @returns {Record<string, any>[]} */
 const inboundLines = (run: ReturnType<typeof harness>): Record<string, any>[] => run.lines().filter((line) => line.direction === "in");
 
 /** An inbound over a fresh ledger file. `restart()` is a NEW process over the SAME file. */
@@ -336,7 +336,7 @@ describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)
 });
 
 describe("the reply target travels in the minted value (a11ign/a11ign#3062 done-whens 1 and 4)", () => {
-  /** @param {unknown} payload @returns {Record<string, any>} */
+  /** @param payload @returns {Record<string, any>} */
   const minted = (payload: unknown): Record<string, any> => {
     const handled = harness().handle(payload);
     assert.equal(handled.action, "forward", `the update was not forwarded: ${JSON.stringify(handled)}`);

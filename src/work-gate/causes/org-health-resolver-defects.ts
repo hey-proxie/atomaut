@@ -60,7 +60,6 @@ function writeFiledDefects(path: string, filed: Record<string, string>, log: (li
  * #4602: THE ONE PLACE THE GATE CALLS THE SHELVED-ROWS COUNT. A holder is resolved from the `session:` label on the row or pull request the reason names; the row write on a held row goes
  * through `gh issue comment`, the wake through the order returned. Never throws (`blockingImpactTick` reports and returns nothing).
  * A keyed tracker's shelving carries its `repo`, and `trackers` holds each keyed tracker's open rows by repository, so a bare `#N` in its reason is looked for among THAT tracker's rows.
- * @param {{ shelved: { number: number, reason: string, repo?: string }[], openRows: any[], trackers: Record<string, any[]>, prs: any[], stateDir: string }} tick
  */
 export function blockingImpactOrders({ shelved, openRows, trackers, prs, stateDir }: { shelved: { number: number; reason: string; repo?: string; }[]; openRows: any[]; trackers: Record<string, any[]>; prs: any[]; stateDir: string; }) {
   const resolve = resolverOf({ rows: openRows, prs, trackers, sessionOf, closesOf: (pr) => comparablePrFiles([pr])[0]?.closes ?? [] });

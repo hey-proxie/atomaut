@@ -115,7 +115,6 @@ export const EXIT = { ALIVE: 0, STOPPED: 1, CANNOT_TELL: 2 };
 /** The first line every published edition carries: `# Board report — 2026-09-06`. */
 const EDITION_HEADING = /^#\s*Board report\s*[—-]\s*(\d{4}-\d{2}-\d{2})/m;
 
-/** @param {string} day */
 const summaryExists = (day: string) => existsSync(path.join(ROOT, "docs/board/summaries", `${day}.md`));
 
 function main() {
@@ -193,8 +192,6 @@ function main() {
 
 /**
  * One comment per stale spell, not one per push. A warning that repeats is a warning people filter.
- * @param {string} issue
- * @param {{code: number, headline: string, detail: string}} verdict
  */
 function postOnce(issue: string, verdict: { code: number; headline: string; detail: string; }) {
   const marker = `board editions: ${verdict.headline}`;
@@ -211,7 +208,6 @@ function postOnce(issue: string, verdict: { code: number; headline: string; deta
 
 /**
  * Every comment body on the report issue, or null when GitHub could not be asked.
- * @param {string} issue
  */
 function commentBodies(issue: string) {
   try {
@@ -229,8 +225,7 @@ function commentBodies(issue: string) {
  * The verdict, pure — so it is testable without a network, which is the only way a check about absence
  * can itself be shown to work. The IO around it is `main`.
  *
- * @param {{lastDay: string | null, now: Date, hasSummary: (day: string) => boolean}} options
- * @returns {{code: number, headline: string, detail: string}}
+ * @returns
  */
 export function livenessVerdict({ lastDay, now, hasSummary }: { lastDay: string | null; now: Date; hasSummary: (day: string) => boolean; }): { code: number; headline: string; detail: string; } {
   const missed = missedDays({ lastDay, now, hasSummary });
@@ -259,7 +254,7 @@ export function livenessVerdict({ lastDay, now, hasSummary }: { lastDay: string 
       + "  gh workflow enable board-report.yml --repo " + REPO };
 }
 
-/** @param {string} day @param {Date} now @returns {number} */
+/** @param day @param {Date} now @returns {number} */
 export function daysSince(day: string, now: Date): number {
   return Math.floor((now.getTime() - Date.parse(`${day}T00:00:00Z`)) / DAY_MS);
 }
@@ -270,8 +265,7 @@ export function daysSince(day: string, now: Date): number {
  * This is what separates the two causes. A day with a summary and no edition accuses the SCHEDULE; a day
  * with neither accuses nobody — the gate refused exactly as designed.
  *
- * @param {{lastDay: string | null, now: Date, hasSummary: (day: string) => boolean}} options
- * @returns {{day: string, summary: boolean}[]}
+ * @returns
  */
 export function missedDays({ lastDay, now, hasSummary }: { lastDay: string | null; now: Date; hasSummary: (day: string) => boolean; }): { day: string; summary: boolean; }[] {
   const out = [];
@@ -290,8 +284,7 @@ export function missedDays({ lastDay, now, hasSummary }: { lastDay: string | nul
  * backfill would give a comment a timestamp that does not describe the day it reports on — and the board
  * reads the heading, so the heading is what "the last edition" means.
  *
- * @param {string[]} bodies
- * @returns {string | null}
+ * @returns
  */
 export function newestEditionDay(bodies: string[]): string | null {
   const days = bodies.map((body) => body.match(EDITION_HEADING)?.[1]).filter((d) => typeof d === "string");
@@ -309,8 +302,8 @@ export function newestEditionDay(bodies: string[]): string | null {
  * UNREADABLE SAYS SO. A failed lookup is not "it ran recently" -- the same rule this file applies to
  * every other absence.
  *
- * @param {number | null} hours @param {number} [thresholdHours]
- * @returns {string | null}
+ * @param hours @param {number} [thresholdHours]
+ * @returns
  */
 export function watchdogSilenceLine(hours: number | null, thresholdHours: number = WATCHDOG_QUIET_HOURS): string | null {
   if (hours === null) {
@@ -347,9 +340,7 @@ export function watchdogSilenceLine(hours: number | null, thresholdHours: number
  *
  * A number in the report costs one call and turns an unobservable absence into a printed line.
  *
- * @param {(args: string[]) => string} run
- * @param {Date} now
- * @returns {number | null}
+ * @returns
  */
 export function hoursSincePreviousRun(run: (args: string[]) => string, now: Date, env = process.env): number | null {
   // #1154: THE WORKFLOW IS READ FROM THE RUN, NEVER NAMED HERE.
@@ -393,8 +384,7 @@ export function hoursSincePreviousRun(run: (args: string[]) => string, now: Date
  * `gh run list --workflow` takes. Reading it is the whole point: a name read from the run cannot name a
  * workflow that no longer exists, which is the defect this row is about.
  *
- * @param {NodeJS.ProcessEnv} env
- * @returns {string | null}
+ * @returns
  */
 export function hostWorkflowFile(env: NodeJS.ProcessEnv): string | null {
   const ref = env?.GITHUB_WORKFLOW_REF;
@@ -422,9 +412,7 @@ export function hostWorkflowFile(env: NodeJS.ProcessEnv): string | null {
  * answers: a workflow added an hour ago having no scheduled run yet is not evidence of anything, and a
  * failed lookup must never be read as either "fine" or "dead".
  *
- * @param {{ events: (string | { event: string, status?: string, conclusion?: string | null })[] | null,
- *          createdAt: string | null, now: Date, graceHours?: number }} args
- * @returns {boolean | null}
+ * @returns
  */
 export function scheduleNeverFired({ events, createdAt, now, graceHours = GRACE_HOURS }: {
         events: (string | { event: string; status?: string; conclusion?: string | null; })[] | null;
@@ -455,8 +443,7 @@ export function scheduleNeverFired({ events, createdAt, now, graceHours = GRACE_
  * empty array standing in for it, which would read identically to "genuinely zero runs" and turn a
  * network blip into a false "the schedule has never fired".
  *
- * @param {string} workflowFile
- * @returns {string[] | null}
+ * @returns
  */
 export function workflowRunEvents(workflowFile: string): string[] | null {
   try {
@@ -473,8 +460,7 @@ export function workflowRunEvents(workflowFile: string): string[] | null {
 /**
  * When a workflow was first registered with GitHub, or `null` if the lookup failed.
  *
- * @param {string} workflowFile
- * @returns {string | null}
+ * @returns
  */
 export function workflowCreatedAt(workflowFile: string): string | null {
   try {
@@ -487,7 +473,7 @@ export function workflowCreatedAt(workflowFile: string): string | null {
 /**
  * The London dates of a workflow's SCHEDULED runs -- `null` if the lookup failed. Each is `editionDay`'s (#1355),
  * so a run and the edition it belongs to can never be filed under different days.
- * @param {string} workflowFile @returns {string[] | null}
+ * @param workflowFile @returns {string[] | null}
  */
 export function scheduledRunDays(workflowFile: string): string[] | null {
   try {
@@ -513,10 +499,14 @@ export function scheduledRunDays(workflowFile: string): string[] | null {
  * the lookup failed -- never `false`, because "not yet" and "did not" are the two answers this whole file
  * exists to keep apart.
  *
- * @param {{ runDays: string[] | null, today: string, londonHour: number, afterHour: number }} input
+ * @param input
  *   `runDays`: the London dates of this workflow's scheduled runs. `afterHour`: the London hour by which
  *   a run must have happened.
- * @returns {boolean | null} true = it should have run today and did not
+ * @param input.runDays `runDays`: the London dates of this workflow's scheduled runs.
+ * @param input.today the string
+ * @param input.londonHour the number
+ * @param input.afterHour `afterHour`: the London hour by which a run must have happened.
+ * @returns true = it should have run today and did not
  */
 export function missedTodaysWindow({ runDays, today, londonHour, afterHour }: { runDays: string[] | null; today: string; londonHour: number; afterHour: number; }): boolean | null {
   if (runDays === null) return null;

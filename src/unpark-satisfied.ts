@@ -84,17 +84,17 @@ export type Satisfaction = { verdict: "satisfied", conditions: Condition[] } | {
 export type FreshRow = { labels: string[], state: string };
 export type UnparkIo = { readLabels: (number: number) => FreshRow, setLabels: (number: number, labels: string[]) => void, promote: (number: number) => { ok: true } | { ok: false, refusal: string }, mergedClosers: (number: number) => { number: number, mergedAt: string }[], closedAt: (number: number) => number | null, comment: (number: number, body: string) => void };
 
-/** @param {any} row @returns {string[]} */
+/** @param row @returns {string[]} */
 const labelsOf = (row: any): string[] => (row?.labels ?? []).map((label: any) => String(label?.name ?? label));
 
-/** @param {string} reason @returns {Satisfaction} */
+/** @param reason @returns {Satisfaction} */
 const untouched = (reason: string): Satisfaction => ({ verdict: "untouched", reason });
 
-/** @param {any} row @param {(number: number) => number | null} closedAt @returns {Condition[]} every native `blockedBy` edge, all closed once `waitFieldsOf` found no open one */
+/** @param row @param {(number: number) => number | null} closedAt @returns {Condition[]} every native `blockedBy` edge, all closed once `waitFieldsOf` found no open one */
 const edgeConditions = (row: any, closedAt: (number: number) => number | null): Condition[] => (row.blockedBy?.nodes ?? [])
   .map((node: any) => ({ text: `blockedBy #${node.number} (closed)`, since: closedAt(Number(node.number)) }));
 
-/** @param {number | null} at @returns {string} */
+/** @param at @returns {string} */
 const when = (at: number | null): string => (at === null ? "not dated (read true at this tick)" : new Date(at).toISOString());
 
 /** The refusal `gh-conditional.ts` throws for a read past the tick's cap (`refusalOf`): `gate-budget: refused \`gh <cause>\` at n/60 points`. Restated because the budget is the gate's; `unpark-satisfied.test.ts` makes `meteredRun` throw one and reads it with this. */
@@ -122,9 +122,13 @@ const gitExec: GitExec = (args, cwd) => {
 /**
  * THE TICK'S SEAM: wrap the wait read (`waitTickFacts`) so that the facts it just read are acted on once, before anything else in the tick reads the rows. `null` (a refused read) un-parks nothing.
  * @template T
- * @param {(input: { prsRead: any[] | null, openRowsRead: any[] | null, now: number }) => T | null} readWaits
- * @param {{ run: (args: string[]) => string, log?: (line: string) => void, io?: UnparkIo, defer?: Deferral }} deps `defer` defaults to the state file when the real `gh` is used (no `io` given)
- * @returns {(input: { prsRead: any[] | null, openRowsRead: any[] | null, now: number }) => T | null}
+ * @param readWaits the function
+ * @param deps `defer` defaults to the state file when the real `gh` is used (no `io` given)
+ * @param deps.run the function
+ * @param deps.log the function
+ * @param deps.io `defer` defaults to the state file when the real `gh` is used (no `io` given)
+ * @param deps.defer `defer` defaults to the state file when the real `gh` is used (no `io` given)
+ * @returns
  */
 export function unparkingWaits<T>(readWaits: (input: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }) => T | null, { run, log = (line) => process.stderr.write(line), io, defer = io === undefined ? fileDeferral() : undefined }: { run: (args: string[]) => string; log?: (line: string) => void; io?: UnparkIo; defer?: Deferral; }): (input: { prsRead: any[] | null; openRowsRead: any[] | null; now: number; }) => T | null {
   return (input) => {
@@ -138,8 +142,8 @@ export function unparkingWaits<T>(readWaits: (input: { prsRead: any[] | null; op
 
 /**
  * THE REAL WORLD, through the gate's own `gh` runner (`(args) => stdout`, which throws on failure, so every failure here is an error NAMING the row in `unparkSatisfied`).
- * @param {(args: string[]) => string} run @param {{ worktree?: () => TickWorktree }} [deps] `worktree` is where the promotion runs from, a seam for a test that builds its own checkout
- * @returns {UnparkIo}
+ * @param run @param {{ worktree?: () => TickWorktree }} [deps] `worktree` is where the promotion runs from, a seam for a test that builds its own checkout
+ * @returns
  */
 export function githubIo(run: (args: string[]) => string, { worktree = tickWorktree, repo = REPO }: { worktree?: () => TickWorktree; repo?: string; } = {}): UnparkIo {
   return {
@@ -165,8 +169,11 @@ export function githubIo(run: (args: string[]) => string, { worktree = tickWorkt
  * THE LINKED WORKTREE THE TICK OWNS: `role-work-gate`, beside the checkout the tick's code runs from, detached at that checkout's HEAD so the tree holds the code that is running. Created when absent;
  * moved to HEAD when it is detached and clean (best effort: a tree that cannot move is still a launch directory); a registration whose directory is gone is pruned first, which is what "stale" means
  * here. A directory of that name that is NOT one of this repository's worktrees is refused by name and never removed or reused: it is somebody's.
- * @param {{ git?: GitExec, exists?: (path: string) => boolean, codeDir?: string }} [deps] `codeDir` is where the code runs from, a seam so a test can build its own checkout
- * @returns {TickWorktree}
+ * @param [deps] `codeDir` is where the code runs from, a seam so a test can build its own checkout
+ * @param deps.git the GitExec
+ * @param deps.exists the function
+ * @param deps.codeDir `codeDir` is where the code runs from, a seam so a test can build its own checkout
+ * @returns
  */
 export function tickWorktree({ git = gitExec, exists = existsSync, codeDir = dirname(fileURLToPath(import.meta.url)) }: { git?: GitExec; exists?: (path: string) => boolean; codeDir?: string; } = {}): TickWorktree {
   const top = git(["rev-parse", "--show-toplevel"], codeDir);
@@ -191,7 +198,7 @@ export function tickWorktree({ git = gitExec, exists = existsSync, codeDir = dir
  * PROMOTE THROUGH THE ACT THAT OWNS IT, `row-file --promote` (the Status move, the label set, the read-back), as a child process: the module is a CLI whose `main` runs on load. It runs FROM
  * `worktree()` (see the header), and the line saying which tree ran it is written before the child starts. Exit `1` is a REFUSAL with nothing changed, which is the failing check; any other non-zero
  * (`2`: written, unconfirmed) is an error, not a refusal to route. No tree to run from is a refusal too: the row is routed to `product-manager` WITH that reason, not left as a plain `backlog` row.
- * @param {number} number @param {() => TickWorktree} [worktree] @returns {{ ok: true } | { ok: false, refusal: string }}
+ * @param number @param {() => TickWorktree} [worktree] @returns {{ ok: true } | { ok: false, refusal: string }}
  */
 export function promoteViaModule(number: number, worktree: () => TickWorktree = tickWorktree): { ok: true; } | { ok: false; refusal: string; } {
   const launch = worktree();
@@ -207,13 +214,13 @@ export function promoteViaModule(number: number, worktree: () => TickWorktree = 
 /**
  * THE MERGED PULL REQUESTS THAT NAME THE ROW (`closedByPullRequestsReferences`, GitHub's own resolution of a `Closes #n`, never a regex over a body). THROWS on a failed call or a shape it does not
  * recognise: an empty answer read off a refused call would say "nothing merged" and offer a row with nothing to build.
- * @param {number} number @param {(args: string[]) => string} run @param {string} [repo] the row's own repository @returns {{ number: number, mergedAt: string }[]}
+ * @param number @param {(args: string[]) => string} run @param {string} [repo] the row's own repository @returns {{ number: number, mergedAt: string }[]}
  */
 export function mergedClosersOf(number: number, run: (args: string[]) => string, repo: string = REPO): { number: number; mergedAt: string; }[] {
   return rows().mergedClosersOf({ repo, number, run });
 }
 
-/** @param {UnparkResult} result @param {(line: string) => void} log */
+/** @param result @param {(line: string) => void} log */
 export function reportUnpark(result: UnparkResult, log: (line: string) => void) {
   for (const { number, to, why } of result.unparked) log(`DID unpark #${number} -> ${to}${why === null ? "" : ` (answer:${PRODUCT_MANAGER}: ${why.split("\n")[0]})`} -- every condition it declared is true\n`);
   for (const { number, message, until } of result.deferred ?? []) log(`DEFERRED unpark #${number}: ${message}; not asked again until ${new Date(until).toISOString()}\n`);
@@ -225,7 +232,10 @@ export function reportUnpark(result: UnparkResult, log: (line: string) => void) 
  * and never stops the others.
  * A row `defer` holds is not asked at all until its time, and a refusal for budget (`BUDGET_REFUSAL`) holds the row for `BUDGET_DEFER_MS` instead of being an error; with no `defer` a refusal is an error as it was.
  * Each row un-parked has its `labels` in `rows` set to the labels it now carries, so a later reader of the same list (the board audit) does not count it again.
- * @param {{ rows: any[], facts: import("./wait-condition.ts").WaitFacts, now: number }} input @param {UnparkIo} io @param {Deferral} [defer] @returns {UnparkResult}
+ * @param input @param {UnparkIo} io @param {Deferral} [defer] @returns {UnparkResult}
+ * @param input.rows Each row un-parked has its `labels` in `rows` set to the labels it now carries, so a later reader of the same list (the board audit) does not count it again.
+ * @param input.facts the facts
+ * @param input.now the number
  */
 export function unparkSatisfied({ rows, facts, now }: { rows: any[]; facts: import("./wait-condition.ts").WaitFacts; now: number; }, io: UnparkIo, defer?: Deferral): UnparkResult {
   const result: UnparkResult = { unparked: [], unread: [], errors: [] };
@@ -263,8 +273,8 @@ function unparkFailure({ error, number, now, defer }: { error: unknown; number: 
 
 /**
  * IS EVERY CONDITION THIS PARKED ROW DECLARES TRUE? Pure: the facts are the ones the tick read, and `closedAt` only dates an edge for the comment (an edge carries no close time).
- * @param {any} row @param {import("./wait-condition.ts").WaitFacts} facts @param {number} now @param {(number: number) => number | null} [closedAt]
- * @returns {Satisfaction}
+ * @param row @param {import("./wait-condition.ts").WaitFacts} facts @param {number} now @param {(number: number) => number | null} [closedAt]
+ * @returns
  */
 export function readSatisfaction(row: any, facts: import("./wait-condition.ts").WaitFacts, now: number, closedAt: (number: number) => number | null = () => null): Satisfaction {
   const skipped = notOurs(labelsOf(row));
@@ -284,7 +294,7 @@ export function readSatisfaction(row: any, facts: import("./wait-condition.ts").
   return conditions.length === 0 ? untouched("declares no condition (a park with no reason is a different finding)") : { verdict: "satisfied", conditions };
 }
 
-/** @param {any} row @param {number} now @returns {Condition[]} the `Not-before:` the row declares, which `waitFieldsOf` has already shown to be in the past */
+/** @param row @param {number} now @returns {Condition[]} the `Not-before:` the row declares, which `waitFieldsOf` has already shown to be in the past */
 function notBeforeConditions(row: any, now: number): Condition[] {
   const declared = notBeforeDate(row.body);
   if (declared === null) return [];
@@ -292,14 +302,14 @@ function notBeforeConditions(row: any, now: number): Condition[] {
   return at <= now ? [{ text: `Not-before: ${declared}`, since: at }] : [];
 }
 
-/** @param {any} wait @param {import("./wait-condition.ts").WaitFacts} facts @returns {number | null} when the item the wait names closed, or its label changed (the bound `staleWaits` uses) */
+/** @param wait @param {import("./wait-condition.ts").WaitFacts} facts @returns {number | null} when the item the wait names closed, or its label changed (the bound `staleWaits` uses) */
 function becameTrueAt(wait: any, facts: import("./wait-condition.ts").WaitFacts): number | null {
   if (!isItemWait(wait)) return null;
   const fact = facts.items[wait.key];
   return wait.state === "labelled" || wait.state === "unlabelled" ? fact.changedAt : fact.resolvedAt;
 }
 
-/** @param {string[]} labels @returns {string | null} why the row is not this module's to touch, or null */
+/** @param labels @returns {string | null} why the row is not this module's to touch, or null */
 function notOurs(labels: string[]): string | null {
   if (!labels.includes(PARKED)) return "not parked";
   if (labels.includes(NEEDS_CHAIRMAN_LABEL)) return `carries \`${NEEDS_CHAIRMAN_LABEL}\`: whether the next act is the chairman's is a judgement a row marks`;
@@ -309,8 +319,8 @@ function notOurs(labels: string[]): string | null {
 
 /**
  * ONE TRANSITION: re-read, decide, write `backlog`, promote or route, comment.
- * @param {any} row @param {Condition[]} conditions @param {UnparkIo} io @param {number} now
- * @returns {{ unparked: Unparked, labels: string[] } | null} what was done and the labels the row now carries; `null` when the row changed under us and is left alone
+ * @param row @param {Condition[]} conditions @param {UnparkIo} io @param {number} now
+ * @returns what was done and the labels the row now carries; `null` when the row changed under us and is left alone
  */
 function transition(row: any, conditions: Condition[], io: UnparkIo, now: number): { unparked: Unparked; labels: string[]; } | null {
   const number = Number(row.number);
@@ -339,7 +349,13 @@ function labelsShapedAs(read: any, labels: string[]): string[] | { name: string;
   return labels.map((name) => (typeof read?.[0] === "string" ? name : { name })) as string[] | { name: string; }[];
 }
 
-/** @param {{ to: string, conditions: Condition[], why: string | null, now: number }} input @returns {string} the one comment a transition writes */
+/**
+ * @param input @returns {string} the one comment a transition writes
+ * @param input.to the string
+ * @param input.conditions the list of Condition
+ * @param input.why the string or literal
+ * @param input.now the number
+ */
 export function commentFor({ to, conditions, why, now }: { to: string; conditions: Condition[]; why: string | null; now: number; }): string {
   const lines = conditions.map((c) => `- \`${c.text}\` -- true since ${when(c.since)}`);
   const head = `${COMMENT_MARKER}\n**Un-parked by the tick** (${homeProjectDeclaration().tracker[0].repo}#4050): every condition this row declared is now true, read at ${new Date(now).toISOString()}.\n\n${lines.join("\n")}\n\n`;
@@ -349,8 +365,8 @@ export function commentFor({ to, conditions, why, now }: { to: string; condition
 
 /**
  * THE CHECKS A `ready` ROW MUST PASS: the first that fails, in words, or `null`. See the header for where each comes from.
- * @param {any} row @param {string[]} labels the row's labels read fresh @param {UnparkIo["mergedClosers"]} mergedClosers
- * @returns {string | null}
+ * @param row @param {string[]} labels the row's labels read fresh @param {UnparkIo["mergedClosers"]} mergedClosers
+ * @returns
  */
 export function ineligibility(row: any, labels: string[], mergedClosers: UnparkIo["mergedClosers"]): string | null {
   const number = Number(row.number);
@@ -365,8 +381,8 @@ export function ineligibility(row: any, labels: string[], mergedClosers: UnparkI
 /**
  * THE DEFERRALS OF ONE REPOSITORY, in a file. Read on first use and written whenever a row is held (entries already past are dropped then, so the file does not grow); a file that cannot be read is
  * "nothing is held", and one that cannot be written leaves the row to be asked again next tick, which is what happened before this existed, said on stderr rather than swallowed.
- * @param {string} [path] @param {string} [repo] @param {{ read: (path: string) => string, write: (path: string, text: string) => void }} [io] a seam for a test
- * @returns {Deferral}
+ * @param [path] @param {string} [repo] @param {{ read: (path: string) => string, write: (path: string, text: string) => void }} [io] a seam for a test
+ * @returns
  */
 export function fileDeferral(
   path?: string,
@@ -407,7 +423,6 @@ export const AUTO_UNPARK_FLAG = "rows.autoUnpark";
  * THE SAME PASS FOR EACH OTHER DECLARED TRACKER (a11ign/agent-org#904 sat parked ~18h after its edges closed): `otherScopeTicks` ticks those rows, and the seam above reads the home
  * repository only, so nothing visited them. Each row is handed over WITH ITS OWN REPOSITORY on it, so its `Waiting-for:` lines are qualified against that repository (`ownedBy`) and never
  * answer from the home one; a reference the facts do not hold is unknown, which keeps the row parked. A failed read names the tracker and the pass goes on with the others.
- * @param {{ state: import("./org-health.ts").CanaryState, scopes: { repo: string, rows: any[] | null }[], facts: import("./wait-condition.ts").WaitFacts | null, now: number, run: (args: string[]) => string, log: (line: string) => void }} input
  */
 export function unparkOtherTrackers({ state, scopes, facts, now, run, log, deferralOf = (repo) => fileDeferral(undefined, repo) }: { state: CanaryState; scopes: { repo: string; rows: any[] | null; }[]; facts: WaitFacts | null; now: number; run: (args: string[]) => string; log: (line: string) => void; deferralOf?: (repo: string) => Deferral; }): void {
   if (!machineryFlagOn(state, AUTO_UNPARK_FLAG)) return;
@@ -428,7 +443,7 @@ export function unparkOtherTrackers({ state, scopes, facts, now, run, log, defer
  * non-home row's `Waiting-for:` is never read unless that row is in the list, and `unparkOtherTrackers` would then find its reference unknown. Each row arrives tagged
  * with its own repository (`readLanes`), which qualifies its waits (`ownedBy`). A refused read of another tracker contributes nothing, so its references stay unknown.
  * `null` (a refused home read) stays `null`. With `rows.autoUnpark` OFF the list is the home one alone, so the facts the tick reads are the ones it always read.
- * @param {any[] | null} openRowsRead the home tracker's open rows @param {{ scope: { tracker: unknown }, read: { openRows: any[] | null } }[]} otherScopes
+ * @param openRowsRead the home tracker's open rows @param {{ scope: { tracker: unknown }, read: { openRows: any[] | null } }[]} otherScopes
  */
 export function withTrackerRows(openRowsRead: any[] | null, otherScopes: { scope: { tracker: unknown; }; read: { openRows: any[] | null; }; }[], state: CanaryState): any[] | null {
   if (openRowsRead === null || !machineryFlagOn(state, AUTO_UNPARK_FLAG)) return openRowsRead;

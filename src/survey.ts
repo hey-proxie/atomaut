@@ -60,14 +60,14 @@ function tasksFromArgv(): Task[] {
 /**
  * The rendered batch: one heading and body per task, in the order given -- so a batch of five reads as
  * five answers, not one blob a reader has to re-split themselves.
- * @param {Result[]} results @returns {string}
+ * @param results @returns {string}
  */
 export function render(results: Result[]): string {
   return results.map((r) => `### ${labelOf(r.task)}\n${r.ok ? (r.output || "(no output)") : `ERROR: ${r.error}`}`).join("\n\n");
 }
 
 /** One task's own label, so a heading names what ran without reprinting the task JSON beside it.
- * @param {Task} task @returns {string} */
+ * @param task @returns {string} */
 function labelOf(task: Task): string {
   if (task.kind === "grep") return `grep -e ${task.pattern} -- ${task.paths.join(" ")}`;
   if (task.kind === "read") return `read ${task.path}:${task.offset ?? 1}+${task.limit ?? DEFAULT_READ_LIMIT}`;
@@ -78,8 +78,8 @@ function labelOf(task: Task): string {
  * Every task, run and returned TOGETHER -- one call answering what would otherwise be N. An unrecognised
  * kind is refused as its OWN task, never thrown: one bad entry in a batch must not discard the rest.
  * `run` starts `git`; a `gh` task goes to the code host's runner, which a test substitutes with the code host.
- * @param {Task[]} tasks @param {{ cwd: string, run?: typeof defaultRun, readFile?: typeof readFileSync }} ctx
- * @returns {Result[]}
+ * @param tasks @param {{ cwd: string, run?: typeof defaultRun, readFile?: typeof readFileSync }} ctx
+ * @returns
  */
 export function survey(tasks: Task[], { cwd, run = defaultRun, readFile = readFileSync }: { cwd: string; run?: typeof defaultRun; readFile?: typeof readFileSync; }): Result[] {
   return tasks.map((task) => {
@@ -93,7 +93,7 @@ export function survey(tasks: Task[], { cwd, run = defaultRun, readFile = readFi
 /**
  * One `git grep -n` task. Exit 1 is git's OWN "no match" answer, not a failure -- reported `ok: true` with
  * empty output, the same shape a caller reading a grep's silence by hand would see.
- * @param {GrepTask} task @param {{ cwd: string, run: typeof defaultRun }} ctx @returns {Result}
+ * @param task @param {{ cwd: string, run: typeof defaultRun }} ctx @returns {Result}
  */
 export function runGrep(task: GrepTask, { cwd, run }: { cwd: string; run: typeof defaultRun; }): Result {
   try {
@@ -114,7 +114,7 @@ function firstLine(cause: unknown): string {
 /**
  * One file range, matching engineer.md's "Read ranges, not files": 1-indexed `offset`, and never a whole
  * file by default.
- * @param {ReadTask} task @param {{ cwd: string, readFile: typeof readFileSync }} ctx @returns {Result}
+ * @param task @param {{ cwd: string, readFile: typeof readFileSync }} ctx @returns {Result}
  */
 export function runRead(task: ReadTask, { cwd, readFile }: { cwd: string; readFile: typeof readFileSync; }): Result {
   try {
@@ -133,7 +133,7 @@ export function runRead(task: ReadTask, { cwd, readFile }: { cwd: string; readFi
  * raw `gh` JSON where a projection answers"; this neither adds one nor refuses its absence, because not
  * every `gh` call is a JSON projection. THE PROCESS IS THE CODE HOST'S (A11-160, step 9): the arguments are the caller's and cannot be a named operation of what core asks, so this asks the code host for a runner
  * with the policy it has always run under (the directory the survey was aimed at, the cap on what `gh` may print) and applies no guard, because it has never refused an argument list.
- * @param {GhTask} task @param {{ cwd: string }} ctx @returns {Result}
+ * @param task @param {{ cwd: string }} ctx @returns {Result}
  */
 export function runGh(task: GhTask, { cwd }: { cwd: string; }): Result {
   try {

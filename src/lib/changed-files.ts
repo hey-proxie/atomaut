@@ -64,9 +64,11 @@ function refuseRangeFlags(ranges: string[]): void {
 /**
  * The paths a range changed, repo-relative, with the source side of every rename included.
  *
- * @param {string[]} range the range as its caller spells it, e.g. `["origin/main...HEAD"]` or `["a", "b"]`
- * @param {{ repoRoot?: string, pathspec?: string[] }} [options] `pathspec` narrows to those paths, after `--`
- * @returns {string[]}
+ * @param range the range as its caller spells it, e.g. `["origin/main...HEAD"]` or `["a", "b"]`
+ * @param [options] `pathspec` narrows to those paths, after `--`
+ * @param options.repoRoot the string
+ * @param options.pathspec `pathspec` narrows to those paths, after `--`
+ * @returns
  */
 export function changedFiles(range: string[], { repoRoot = process.cwd(), pathspec = [] }: { repoRoot?: string; pathspec?: string[]; } = {}): string[] {
   const args = ["diff", "--name-only", "--no-renames", ...range,

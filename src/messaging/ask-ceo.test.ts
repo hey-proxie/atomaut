@@ -43,12 +43,12 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-ask-ceo-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextCase = 0;
 
-/** @param {string} text @returns {string} */
+/** @param text @returns {string} */
 const sha256Of = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 /**
  * The command with everything injected, as `record.test.ts` does. `ran` is what `prompt:session` is made to return; every invocation is kept in `seen`.
- * @param {string[]} argv @param {{messaging?: boolean, env?: Record<string, string | undefined>, stdin?: string, inbound?: boolean, ran?: Partial<import("./ask-ceo.ts").Ran>}} [options]
+ * @param argv @param {{messaging?: boolean, env?: Record<string, string | undefined>, stdin?: string, inbound?: boolean, ran?: Partial<import("./ask-ceo.ts").Ran>}} [options]
  */
 async function run(argv: string[], { messaging = true, env = GH_ACCOUNT, stdin = QUESTION, inbound = true, ran = { status: 2, stderr: "QUEUED handoff/ceo/abc12345 -- the next work:tick delivers it.\n", stdout: "" } }: { messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; inbound?: boolean; ran?: Partial<import("./ask-ceo.ts").Ran>; } = {}) {
   const base = join(scratch, `command-${nextCase += 1}`);

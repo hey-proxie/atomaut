@@ -14,9 +14,7 @@
 // closing-claim are deliberately excluded from a required job asking about its own commit.
 
 /**
- * @param {{headRefOid: string}} pr
- * @param {string} branchTip
- * @returns {string[]}
+ * @returns
  */
 export function headTipMismatchReason(pr: { headRefOid: string; }, branchTip: string): string[] {
   if (branchTip === pr.headRefOid) return [];

@@ -44,17 +44,16 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-listen-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDir = 0;
 
-/** @param {number} id @param {string} text @param {number} [replyTo] */
+/** @param id @param {string} text @param {number} [replyTo] */
 const messageUpdate = (id: number, text: string, replyTo?: number) => ({
   update_id: id,
   message: { message_id: 900 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text, ...(replyTo === undefined ? {} : { reply_to_message: { message_id: replyTo } }) },
 });
-/** @param {number} id */
 const pressUpdate = (id: number) => ({
   update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data: "ans:A", message: { message_id: REQUEST_MESSAGE, chat: { id: CHAIRMAN.chatId, type: "private" } } },
 });
 
-/** @param {ReturnType<typeof recorders>} consumers @param {ReturnType<typeof createFakeProvider>} provider */
+/** @param consumers @param {ReturnType<typeof createFakeProvider>} provider */
 const forwarderOver = (consumers: ReturnType<typeof recorders>, provider: ReturnType<typeof createFakeProvider>) => createForwarder({
   answers: consumers.answers, converse: consumers.converse, send: (message) => provider.send(message), log: () => {},
 });
@@ -64,7 +63,7 @@ function recorders() {
   /** @type {Record<string, any>[]} */ const toConverse: Record<string, any>[] = [];
   /** @type {Record<string, any>[]} */ const toAnswers: Record<string, any>[] = [];
   const answers = {
-    /** @param {Record<string, any>} accepted @returns {Promise<any>} a deliberately partial `Answered`: only the fields the forwarder reads */
+    /** @param accepted @returns {Promise<any>} a deliberately partial `Answered`: only the fields the forwarder reads */
     answer: async (accepted: Record<string, any>): Promise<any> => {
       toAnswers.push(accepted);
       const takes = accepted.kind === "button" || accepted.replyToMessageId === REQUEST_MESSAGE;
@@ -180,7 +179,7 @@ async function refusedUnsent() {
   return { ledger, accepted, advance: (ms: number) => { at += ms; }, now: () => at, notices: () => readLedgerLines(ledger.path).filter((line) => line.origin === "converse-notice") };
 }
 
-/** @param {ReturnType<typeof createInbound>} inbound @param {unknown} update @returns {Readonly<Record<string, any>>} the value the core minted for it */
+/** @param inbound @param {unknown} update @returns {Readonly<Record<string, any>>} the value the core minted for it */
 function mint(inbound: ReturnType<typeof createInbound>, update: unknown): Readonly<Record<string, any>> {
   const handled = inbound.handle(update);
   assert.equal(handled.action, "forward", `the core did not forward ${JSON.stringify(update)}`);
@@ -420,7 +419,7 @@ async function run(/** @type {string[]} */ texts: string[]) {
   texts.forEach((text, index) => provider.receive(messageUpdate(300 + index, text)));
   const send = (/** @type {{ text: string, replyTo?: string }} */ message: { text: string; replyTo?: string; }) => provider.send(message);
   const conversation = createConverse({ chairman: CHAIRMAN, ledger, send, queue: queue.port, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] });
-  const answers = { answer: /** @param {Record<string, any>} accepted @returns {Promise<any>} a deliberately partial `Answered` */ async (accepted: Record<string, any>): Promise<any> => { toAnswers.push(accepted); return { action: "not-an-answer" }; } };
+  const answers = { answer: /** @param accepted @returns {Promise<any>} a deliberately partial `Answered` */ async (accepted: Record<string, any>): Promise<any> => { toAnswers.push(accepted); return { action: "not-an-answer" }; } };
   const offsets = { path: "/nowhere/offset", read: () => undefined, write: () => {} };
   await provider.listen({ inbound, offsets, chairman: CHAIRMAN, sleep: async () => {}, onForward: createForwarder({ answers, send, converse: async (accepted) => { await conversation.forward(accepted); }, log: () => {} }) });
   return { queue: queue.calls, toAnswers, wire: { sent: provider.sent, deleted: provider.deleted }, ledgerText: readFileSync(path, "utf8") };
@@ -440,7 +439,7 @@ function recordingQueue() {
   };
 }
 
-/** @returns {{ ledger: ReturnType<typeof createLedger>, inbound: ReturnType<typeof createInbound>, path: string }} a fresh ledger file and the real core over it */
+/** @returns a fresh ledger file and the real core over it */
 function core(): { ledger: ReturnType<typeof createLedger>; inbound: ReturnType<typeof createInbound>; path: string; } {
   nextDir += 1;
   const path = join(scratch, `ledger-${nextDir}.jsonl`);
@@ -518,7 +517,7 @@ describe("the unit and the source", () => {
 });
 
 describe("a message that can no longer be answered has its keyboard taken off (a11ign/a11ign#3423 done-when 6)", () => {
-  /** @param {string | null} clear @returns {{ answer: (accepted: unknown) => Promise<any> }} an answers that replies, naming the message to clear */
+  /** @param clear @returns {{ answer: (accepted: unknown) => Promise<any> }} an answers that replies, naming the message to clear */
   const replying = (clear: string | null): { answer: (accepted: unknown) => Promise<any>; } => ({ answer: async () => ({ action: "reply", text: "That was already answered.", clearKeyboard: clear }) });
 
   test("the keyboard comes off BEFORE the reply goes, and the control: with nothing to clear no call is made", async () => {

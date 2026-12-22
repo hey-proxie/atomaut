@@ -21,8 +21,7 @@ const SCRIPT_BANNER = /^> [^\s@]+@\S+ (\S+)(?: \S.*)?$/gm;
  * the appendix from FAIL to PASS with nothing wrong in either entry. See `isConformanceGate`'s own header
  * for what a gate IS here and why `promote`/throughput/diagnostic entries never compete for this slot.
  *
- * @param {any[]} gates
- * @returns {any | null}
+ * @returns
  */
 export function latestVerdictGate(gates: any[]): any | null {
   const candidates = gates.filter(
@@ -55,8 +54,7 @@ export function latestVerdictGate(gates: any[]): any | null {
  * older standalone `rules-real-pages` FAIL had no separate run followed. It counts when its output is EXACTLY that
  * one stage -- see `isRulesRealPagesStage`.
  *
- * @param {any} gate
- * @returns {boolean}
+ * @returns
  */
 export function isConformanceGate(gate: any): boolean {
   // THE NAME ENDS AT WHITESPACE OR THE END -- never at `\b`, which let `rules-real-pages-update` through: the
@@ -76,8 +74,7 @@ export function isConformanceGate(gate: any): boolean {
  * renders `worstVerdict` over the ENTIRE output, so another stage's FAIL would be printed as the conformance
  * result. Keeping the slot on an older standalone reading is the safe direction; mislabelling is not.
  *
- * @param {string | undefined} output
- * @returns {boolean}
+ * @returns
  */
 export function isRulesRealPagesStage(output: string | undefined): boolean {
   const scripts = [...String(output ?? "").matchAll(SCRIPT_BANNER)].map((m) => m[1]);
@@ -85,7 +82,7 @@ export function isRulesRealPagesStage(output: string | undefined): boolean {
 }
 
 /** The single worst verdict a gate printed, or null when it printed none.
- * @param {string | undefined} gateOutput */
+ */
 export function worstVerdict(gateOutput: string | undefined) {
   const order: Record<string, number> = { PASS: 0, INCONCLUSIVE: 1, BLOCKED: 2, FAIL: 3 };
   const all = gateVerdicts(gateOutput);
@@ -104,8 +101,6 @@ export function worstVerdict(gateOutput: string | undefined) {
  * sentences. Deciding whether a FAIL blocks anything is a JUDGEMENT and is not derivable from the output,
  * which is why `note` on the entry carries it and why an unexplained FAIL renders as unexplained rather
  * than as an opinion this file invented.
- *
- * @param {string | undefined} gateOutput
  */
 export function gateVerdicts(gateOutput: string | undefined) {
   const lines = String(gateOutput ?? "").split("\n");

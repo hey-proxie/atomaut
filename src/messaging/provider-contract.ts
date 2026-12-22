@@ -125,7 +125,7 @@ export class ConformanceError extends Error {
   failures: { check: string; message: string }[];
   passed: string[];
   skipped: { check: string; reason: string }[];
-  /** @param {{check: string, message: string}[]} failures @param {string[]} passed @param {{check: string, reason: string}[]} skipped */
+  /** @param failures @param {string[]} passed @param {{check: string, reason: string}[]} skipped */
   constructor(failures: { check: string; message: string; }[], passed: string[], skipped: { check: string; reason: string; }[]) {
     super(`provider failed conformance: ${failures.map((failure) => `${failure.check} (${failure.message})`).join("; ")}`);
     this.name = "ConformanceError";
@@ -166,7 +166,7 @@ function settlement(action: () => Promise<unknown>, deadlineMs: number): Promise
   return ended.then((): Settlement => "resolved", (error: unknown): Settlement => (error instanceof TimeLimitError ? "timed-out" : "rejected"));
 }
 
-/** @param {() => Promise<unknown>} action @returns {Promise<boolean>} whether it rejected */
+/** @param action @returns {Promise<boolean>} whether it rejected */
 async function rejects(action: () => Promise<unknown>): Promise<boolean> {
   try {
     await action();
@@ -176,7 +176,7 @@ async function rejects(action: () => Promise<unknown>): Promise<boolean> {
   }
 }
 
-/** @param {any} provider @param {Record<string, unknown>} message @returns {Promise<any>} */
+/** @param provider @param {Record<string, unknown>} message @returns {Promise<any>} */
 async function sendOk(provider: any, message: Record<string, unknown>): Promise<any> {
   const result = await provider.send(message);
   expect({ condition: result !== null && typeof result === "object" }, "send returned no result object");
@@ -184,7 +184,10 @@ async function sendOk(provider: any, message: Record<string, unknown>): Promise<
   return result;
 }
 
-/** @param {boolean} condition @param {string} message */
+/**
+ * @param condition @param {string} message
+ * @param condition.condition the boolean
+ */
 function expect({ condition }: { condition: boolean; }, message: string) {
   if (!condition) throw new Error(message);
 }
@@ -345,7 +348,6 @@ const CONDITIONAL: Record<string, { applies: (provider: any) => boolean; reason:
   },
 };
 
-/** @param {any} provider */
 async function checkPoll(provider: any) {
   expect({ condition: typeof provider.poll === "function" }, "capabilities.conversation is declared and poll is not a function");
   // One call, with a signal that is ALREADY aborted: a real long poll would otherwise block this check for its whole timeout, and
@@ -364,8 +366,7 @@ async function checkPoll(provider: any) {
 /**
  * Runs every check, so one run reports EVERY way a provider is wrong rather than the first.
  *
- * @param {any} provider
- * @returns {Promise<{passed: string[], skipped: {check: string, reason: string}[]}>} resolves only when nothing failed
+ * @returns resolves only when nothing failed
  * @throws {ConformanceError} listing each failed check
  */
 export async function runProviderConformance(provider: any): Promise<{ passed: string[]; skipped: { check: string; reason: string; }[]; }> {
@@ -389,7 +390,7 @@ export async function runProviderConformance(provider: any): Promise<{ passed: s
   return { passed, skipped };
 }
 
-/** @param {string} check @param {() => unknown} run @param {{check: string, message: string}[]} failures @returns {Promise<boolean>} */
+/** @param check @param {() => unknown} run @param {{check: string, message: string}[]} failures @returns {Promise<boolean>} */
 async function attempt(check: string, run: () => unknown, failures: { check: string; message: string; }[]): Promise<boolean> {
   try {
     await run();

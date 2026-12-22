@@ -39,7 +39,10 @@ const isoSecond = (ms: number): string => `${new Date(ms).toISOString().slice(0,
  * THE INCIDENTS OF ONE READING. A claim with no open pull request that has been idle more than M minutes is one `no-pr` incident (ref: the row). A claim WITH open pull
  * requests is judged PER PULL REQUEST, each alone against the holder's row waits: one with nothing pending (no check running, no reviewer asked, not approved, no evidence
  * label, no hold) is a `pr-idle` incident (ref: the PR), even when the holder's other pull request is waiting on a check.
- * @param {{ claims: IdleClaim[], agents: Agent[] | null, now: number }} reading `agents: null` is a listing nobody could take, which proves nothing
+ * @param reading `agents: null` is a listing nobody could take, which proves nothing
+ * @param reading.claims the list of IdleClaim
+ * @param reading.agents the list of Agent or literal
+ * @param reading.now the number
  */
 export function idleClaimIncidents({ claims, agents, now }: { claims: IdleClaim[], agents: Agent[] | null, now: number }): IdleClaimIncident[] {
   return claims.flatMap((claim): IdleClaimIncident[] => {

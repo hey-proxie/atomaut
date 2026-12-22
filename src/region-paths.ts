@@ -50,9 +50,9 @@ const topLevelCache: Map<string, string[]> = new Map();
  * THIS DOES NOT CHANGE B4. `file-overlap-rule.ts` is correct and is out of this row's Region; the fix is
  * at declaration time, where #1158 put the surfacing of a path the parser cannot place.
  *
- * @param {string} body a row body
- * @param {(prefix: string) => number} [countUnder] how many tracked files sit under a prefix
- * @returns {{entry: string, files: number}[]}
+ * @param body a row body
+ * @param [countUnder] how many tracked files sit under a prefix
+ * @returns
  */
 export function directoryReservations(body: string, countUnder: (prefix: string) => number = trackedFilesUnder): { entry: string; files: number; }[] {
   return (declaredRegionFiles(body) ?? [])
@@ -75,9 +75,9 @@ export function directoryReservations(body: string, countUnder: (prefix: string)
  * Not folded into `unrecognisedRegionPaths`: that answers "nothing took this", and something did.
  * The two failures are different and a caller may want one without the other.
  *
- * @param {string} body a row body
- * @param {(entry: string) => boolean} [isDirectory] does this entry name a tracked directory
- * @returns {string[]} declared entries that name a directory but do not end in `/`
+ * @param body a row body
+ * @param [isDirectory] does this entry name a tracked directory
+ * @returns declared entries that name a directory but do not end in `/`
  */
 export function slashlessDirectoryEntries(body: string, isDirectory: (entry: string) => boolean = namesTrackedDirectory): string[] {
   return (declaredRegionFiles(body) ?? []).filter(
@@ -88,7 +88,7 @@ export function slashlessDirectoryEntries(body: string, isDirectory: (entry: str
 /**
  * Does `entry` name a tracked DIRECTORY rather than a file? Asked as "are there tracked files beneath
  * it", so a path that is itself a tracked file answers false -- `packages/agent-org/src/row-file.ts/` holds nothing.
- * @param {string} entry @returns {boolean}
+ * @param entry @returns {boolean}
  */
 function namesTrackedDirectory(entry: string): boolean {
   return trackedFilesUnder(`${entry}/`) > 0;
@@ -96,7 +96,7 @@ function namesTrackedDirectory(entry: string): boolean {
 
 /**
  * How many tracked files sit under `prefix`. Injected in tests so the count is not a corpus read.
- * @param {string} prefix @returns {number}
+ * @param prefix @returns {number}
  */
 function trackedFilesUnder(prefix: string): number {
   try {
@@ -119,8 +119,8 @@ function trackedFilesUnder(prefix: string): number {
  * fixes every directory that EXISTS, and this catches the rest -- a typo, a path in a repo that is not
  * this one, a file moved since the row was filed.
  *
- * @param {string} body a row body
- * @returns {string[]} path-shaped tokens in the Region that `declaredRegionFiles` did not take
+ * @param body a row body
+ * @returns path-shaped tokens in the Region that `declaredRegionFiles` did not take
  */
 export function unrecognisedRegionPaths(body: string): string[] {
   const section = extractRegionSection(body);
@@ -205,8 +205,7 @@ const EXCLUSION_LABEL = /^\s*(?:\*\*|__)[^\n]*?(?<![A-Za-z0-9])(?:deliberately (
  * the body has no Region section at all. Deliberately returns text, not paths -- `declaredRegionFiles`
  * (below) runs `regionPathsFromBody` over exactly this substring, so a Region section and a whole body
  * are read by the identical path grammar and can never disagree about what counts as a path.
- * @param {string} body
- * @returns {string | null}
+ * @returns
  */
 export function extractRegionSection(body: string): string | null {
   const lines = body.split(/\r\n|\r|\n/);
@@ -227,7 +226,7 @@ export function extractRegionSection(body: string): string | null {
  * fence -- outside a code fence. A blank line ends it: a Region's paragraphs are blank-line separated, and
  * a path on the far side of one is the row's own. Lines inside a fence are never trimmed, so a fenced path
  * beneath an exclusion label still declares.
- * @param {string[]} lines @returns {string[]}
+ * @param lines @returns {string[]}
  */
 function withoutExclusionParagraphs(lines: string[]): string[] {
   let inFence = false;
@@ -243,9 +242,7 @@ function withoutExclusionParagraphs(lines: string[]): string[] {
 
 /**
  * Every line after `startIndex`, up to (not including) the next markdown heading or the end.
- * @param {string[]} lines
- * @param {number} startIndex
- * @returns {string[]}
+ * @returns
  */
 function linesUntilNextHeading(lines: string[], startIndex: number): string[] {
   const rest = [];
@@ -272,8 +269,7 @@ export const NOT_A_COMMIT = /its deliverable is not a commit/i;
  * Did this row's `## Region` section say its deliverable is not a commit? Scoped to the section, never
  * the body: the phrase appears in prose on rows that DO change files, and a declaration that can be made
  * by accident elsewhere is the easy path past the check that demands it.
- * @param {string} body
- * @returns {boolean}
+ * @returns
  */
 export function declaresNoCommit(body: string): boolean {
   const section = extractRegionSection(body);
@@ -372,8 +368,7 @@ const REGION_PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9-]*:)?[A-Za-z0-9_.-]
  * #877: every path token of the body's `## Region` section as written, `key:` prefix kept -- the one reader of a keyed token, because
  * `unrecognisedRegionPaths` and `declaredRegionFiles` cannot see one (a whitespace, backtick, quote or paren must precede the path).
  * `[]` when the body has no Region section. Split each with {@link splitRegionEntry}.
- * @param {string} body
- * @returns {string[]}
+ * @returns
  */
 export function regionPathTokens(body: string): string[] {
   const section = extractRegionSection(body);
@@ -383,8 +378,7 @@ export function regionPathTokens(body: string): string[] {
 /**
  * #2617: A Region entry as `{ key, path }` -- `key` the declared repository key it is prefixed with, `""` for a bare path, which
  * belongs to the project's first repository (the empty key, ADR 0040 decision 2). PURE, and the one place the prefix is read.
- * @param {string} entry
- * @returns {{ key: string, path: string }}
+ * @returns
  */
 export function splitRegionEntry(entry: string): { key: string; path: string; } {
   const key = REGION_KEY_PREFIX.exec(entry)?.[1];
@@ -395,7 +389,7 @@ export function splitRegionEntry(entry: string): { key: string; path: string; } 
  * #2617: does this Region entry cover `file` of the repository whose key is `repoKey`? The entry's own key must be that repository's
  * -- `nvda-worker:src/x.ts` covers nothing in the first repository even when a file there has the same path -- and then it is
  * {@link regionCovers}, so the directory rule is not stated twice.
- * @param {string} entry @param {string} repoKey @param {string} file
+ * @param entry @param {string} repoKey @param {string} file
  */
 export function regionCoversIn(entry: string, repoKey: string, file: string) {
   const { key, path } = splitRegionEntry(entry);
@@ -406,7 +400,7 @@ export function regionCoversIn(entry: string, repoKey: string, file: string) {
  * #941: does a declared Region entry cover this repo-relative file? A directory entry (`docs/`) covers
  * everything under it and nothing that merely shares its spelling (`docsite/`); a file entry covers itself.
  * The ONE answer, so the overlap rule and the lane derivation cannot read a prefix two ways.
- * @param {string} entry @param {string} file
+ * @param entry @param {string} file
  */
 export function regionCovers(entry: string, file: string) {
   return entry.endsWith("/") ? file.startsWith(entry) : entry === file;
@@ -431,10 +425,11 @@ export function regionCovers(entry: string, file: string) {
  *
  * #2707: and so is a bare root-level file with neither a dot nor a slash (`CODEOWNERS`, `LICENSE`), fenced
  * or not -- see `BARE_ROOT_ITEM`, anchored to `known` the same way `ROOT_FILE_CANDIDATE` is.
- * @param {string} body
- * @param {{ rootFiles?: Set<string> }} [options] the tree's root files; defaults to `origin/main`'s, and a test
+ * @param body the string
+ * @param [options] the tree's root files; defaults to `origin/main`'s, and a test
  *   passes its own so the rule can be checked without the repository it runs in
- * @returns {string[] | null}
+ * @param options.rootFiles the Set
+ * @returns
  */
 export function declaredRegionFiles(body: string, { rootFiles: known = rootFilesOnMain().files }: { rootFiles?: Set<string>; } = {}): string[] | null {
   const section = extractRegionSection(body);
@@ -459,7 +454,7 @@ export function declaredRegionFiles(body: string, { rootFiles: known = rootFiles
 /**
  * Every path declared by a line inside a fenced block of `section`. Lines outside a fence are left to the
  * prose grammar, which is the point of the split.
- * @param {string} section @returns {string[]}
+ * @param section @returns {string[]}
  */
 function fencedPaths(section: string): string[] {
   const out = [];
@@ -477,8 +472,7 @@ function fencedPaths(section: string): string[] {
  * Every repo-relative path named anywhere in an issue's body text, deduplicated. `.matchAll` needs a
  * fresh regex state each call, hence a plain module-level constant with the global flag is safe here:
  * `matchAll` does not mutate `lastIndex` on the source regex.
- * @param {string} body
- * @returns {string[]}
+ * @returns
  */
 export function regionPathsFromBody(body: string): string[] {
   return [...new Set([...body.matchAll(pathInProse())].map((m) => m[1]))];
@@ -521,8 +515,9 @@ export function pathInProse() {
  * `packages/...` was silently not recognised as a path (found by the census of #3363, `git-reads-name-their-checkout.test.ts`).
  *
  * Memoised per checkout on first use -- one `ls-files` per process and repository, and this module is imported by a dozen test files.
- * @param {{ checkout?: string }} [where] the repository whose top-level directories are wanted; the project's by default
- * @returns {string[]}
+ * @param [where] the repository whose top-level directories are wanted; the project's by default
+ * @param where.checkout **`git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3366).** With no `cwd` this listed the directories of whichever repository the tick was standing in -- the TOOL's (`src`, `host`, `docs`) -- so a Region path such as `packages/...` was silently not recognised as a path (found by the census of #3363, `git-reads-name-their-checkout.test.ts`).
+ * @returns
  */
 export function trackedTopLevelDirs({ checkout = defaultTree() }: { checkout?: string; } = {}): string[] {
   const known = topLevelCache.get(checkout);
@@ -576,8 +571,9 @@ export function trackedTopLevelDirs({ checkout = defaultTree() }: { checkout?: s
  * `repoRoot` exists so the failure path can be DRIVEN rather than stubbed: point it at a directory git
  * cannot answer about and the reading really does come back with no source, through the same `execFileSync`
  * every other call uses. A stub would prove the branch is reachable, not that git's refusal reaches it.
- * @param {{ repoRoot?: string }} [options]
- * @returns {RootFileReading}
+ * @param [options]
+ * @param options.repoRoot `repoRoot` exists so the failure path can be DRIVEN rather than stubbed: point it at a directory git cannot answer about and the reading really does come back with no source, through the same `execFileSync` every other call uses.
+ * @returns
  */
 export function rootFilesOnMain({ repoRoot }: { repoRoot?: string; } = {}): RootFileReading {
   if (rootFilesReading && repoRoot === undefined) return rootFilesReading;
@@ -608,8 +604,8 @@ function refReading(repo: string, ref: "origin/main" | "HEAD"): { files: Set<str
  * #707: does `body` state a non-empty value for `fieldName` -- naming the field itself is not enough, the
  * "I checked" shape #603's owned-path sign-off already refuses by name. `null`/empty-after-trim text (a
  * heading with nothing under it before the next one) reads as absent, not present-but-blank.
- * @param {string} body @param {string} fieldName
- * @returns {boolean}
+ * @param body @param {string} fieldName
+ * @returns
  */
 export function hasTemplateField(body: string, fieldName: string): boolean {
   const section = extractLabeledSection(body, fieldName);
@@ -624,9 +620,9 @@ export function hasTemplateField(body: string, fieldName: string): boolean {
  * identical regex pair do not drift from each other or from Region's. `extractRegionSection` itself is
  * left untouched rather than rewritten to call this -- #710's tests pin its exact behaviour, and the risk
  * of a subtle regression there outweighs the small duplication of the pattern-building logic here.
- * @param {string} body @param {string} fieldName exact label as it appears in a heading or inline colon
+ * @param body @param {string} fieldName exact label as it appears in a heading or inline colon
  *   line, e.g. "Acceptance" or "Open-check" -- matched case-insensitively, word-bounded
- * @returns {string | null}
+ * @returns
  */
 export function extractLabeledSection(body: string, fieldName: string): string | null {
   const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

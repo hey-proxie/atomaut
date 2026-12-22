@@ -58,10 +58,10 @@ function readHostFile(path: string): unknown {
 export const LOCKFILE = "pnpm-lock.yaml";
 
 /**
- * @param {string} root the primary checkout to move
- * @param {(args: string[]) => string} [run]
- * @param {(root: string, argv: string[]) => void} [runAt] runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
- * @param {(range: string[], pathspec: string[]) => string[]} [changed] the paths a range touched
+ * @param root the primary checkout to move
+ * @param [run]
+ * @param [runAt] runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
+ * @param [changed] the paths a range touched
  */
 export function updatePrimary(root: string, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt: (root: string, argv: string[]) => void = runTool,
@@ -99,7 +99,7 @@ changed: (range: string[], pathspec: string[]) => string[] = (range, pathspec) =
  * It reads the answer as a LIST OF PATHS and looks for the lockfile by name, rather than treating any
  * output as "changed", so that a `run` answering something unexpected cannot install by accident.
  *
- * @param {(range: string[], pathspec: string[]) => string[]} changed @param {string} before @param {string} after
+ * @param changed @param {string} before @param {string} after
  */
 export function lockfileMoved(changed: (range: string[], pathspec: string[]) => string[], before: string, after: string) {
   if (before === after) return false;
@@ -128,7 +128,7 @@ export function lockfileMoved(changed: (range: string[], pathspec: string[]) => 
  * NOT `git branch -f`, which would move a diverged branch without complaint -- the one thing this must
  * not do.
  *
- * @param {(args: string[]) => string} run @param {string} sha
+ * @param run @param {string} sha
  */
 function moveLocalMain(run: (args: string[]) => string, sha: string) {
   let before: string;
@@ -171,9 +171,9 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  * `null` FOR EVERY UNASKABLE CASE, NEVER A CLEAN READING -- a linked worktree (CI, a reviewer's clone), a repository with no
  * `origin/main`, a git that failed, a blank `root` (a ticket-only host has no primary checkout: git would run with `cwd: ""`, HEY-149). "Could not look" and "looked and it is current" must not share a value.
  *
- * @param {string} root
- * @param {(args: string[]) => string} [run]
- * @returns {PrimaryDrift | null}
+ * @param root the string
+ * @param [run]
+ * @returns
  */
 export function readPrimaryDrift(root: string, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
@@ -209,7 +209,7 @@ export function readPrimaryDrift(root: string, run: (args: string[]) => string =
  * the checkout has already moved and is correct. The message also says a re-run will not retry, because
  * the next run finds HEAD already at the target and so asks no lockfile question at all.
  *
- * @param {string} root @param {(root: string, argv: string[]) => void} runAt
+ * @param root @param {(root: string, argv: string[]) => void} runAt
  */
 function installAt(root: string, runAt: (root: string, argv: string[]) => void) {
   try {
@@ -224,7 +224,7 @@ function installAt(root: string, runAt: (root: string, argv: string[]) => void) 
   }
 }
 
-/** @param {unknown} error @returns {string} the child's exit status, or `?` when it has none */
+/** @param error @returns {string} the child's exit status, or `?` when it has none */
 function exitOf(error: unknown): string {
   const status = (error as { status?: number }).status;
   return String(status ?? "?");
@@ -247,7 +247,7 @@ const BUILD_STAMP = join(".git", "primary-build-stamp.json");
  * and is retried on every tick exactly as before -- HEAD staying put after a failure must never turn a loud
  * failure into a silent stale `dist`, which is what `buildAt` forbids.
  *
- * @param {string} root @param {(root: string, argv: string[]) => void} runAt @param {{ before: string, sha: string }} moved
+ * @param root @param {(root: string, argv: string[]) => void} runAt @param {{ before: string, sha: string }} moved
  */
 function buildUnlessCurrent(root: string, runAt: (root: string, argv: string[]) => void, { before, sha }: { before: string; sha: string; }) {
   if (!declaresBuildScript(root)) return;
@@ -274,7 +274,7 @@ function declaresBuildScript(root: string): boolean {
  * there. Neither alone will do: the sha alone would trust a `dist` somebody deleted, and the outputs alone
  * would trust a `dist` built from other source.
  *
- * @param {string} root @param {string} sha
+ * @param root @param {string} sha
  */
 function buildIsCurrent(root: string, sha: string) {
   const stamp = readBuildStamp(root);
@@ -284,7 +284,7 @@ function buildIsCurrent(root: string, sha: string) {
 }
 
 /**
- * @param {string} root @returns {{ sha?: unknown, outputs?: unknown } | null} null when there is no stamp, or one that does not parse:
+ * @param root @returns {{ sha?: unknown, outputs?: unknown } | null} null when there is no stamp, or one that does not parse:
  * either way the answer is to build, which is the safe direction, so an unreadable stamp is a rebuild and not an error.
  */
 function readBuildStamp(root: string): { sha?: unknown; outputs?: unknown; } | null {
@@ -301,7 +301,7 @@ function readBuildStamp(root: string): { sha?: unknown; outputs?: unknown; } | n
  * once succeeded, and cannot see a `dist` somebody deleted. A package whose `dist` is missing or empty is
  * left out, so a stamp written when no output existed names nothing and never licenses a skip.
  *
- * @param {string} root @returns {string[]}
+ * @param root @returns {string[]}
  */
 function builtOutputs(root: string): string[] {
   const packages = join(root, "packages");
@@ -339,7 +339,7 @@ function builtOutputs(root: string): string[] {
  * checkout's relationship to every worktree -- true whichever package manager ran, and the reason a caller
  * needs the message at all.
  *
- * @param {string} root @param {(root: string, argv: string[]) => void} runAt
+ * @param root @param {(root: string, argv: string[]) => void} runAt
  */
 function buildAt(root: string, runAt: (root: string, argv: string[]) => void) {
   try {
@@ -353,7 +353,7 @@ function buildAt(root: string, runAt: (root: string, argv: string[]) => void) {
 
 /**
  * Runs `argv` in `root`, its first element naming the tool, which is always `pnpm`: it installs and it runs the scripts.
- * @param {string} root @param {string[]} argv
+ * @param root @param {string[]} argv
  */
 function runTool(root: string, argv: string[]) {
   // `pnpmCliInvocation`, never a bare `pnpm` -- a bare spawn is unsafe on Windows, and this repository's own guard

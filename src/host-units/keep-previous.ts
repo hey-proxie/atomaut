@@ -32,9 +32,11 @@ export const stampOf = (when: Date): string => when.toISOString().replace(/\.\d+
 
 /**
  * KEEP `previous`, the text `target` holds now, beside `target` before `next` replaces it, and say what changes. Nothing for a target that held nothing or already holds `next`.
- * @param {string} target the file that is about to be replaced
- * @param {{ previous: string | null, next: string }} change `previous` is what it holds now, read by the caller before it writes, and `next` what will replace it
- * @param {number} [deps] the seams the copy is kept with; `mode` is the mode of the copy kept: the target's own, so a kept program is still one
+ * @param target the file that is about to be replaced
+ * @param change `previous` is what it holds now, read by the caller before it writes, and `next` what will replace it
+ * @param change.previous `previous` is what it holds now, read by the caller before it writes, and `next` what will replace it
+ * @param change.next `previous` is what it holds now, read by the caller before it writes, and `next` what will replace it
+ * @param [deps] the seams the copy is kept with; `mode` is the mode of the copy kept: the target's own, so a kept program is still one
  * @returns the path of the copy kept, or null when none was needed or one is already there
  */
 export function keepPrevious(target: string, { previous, next }: { previous: string | null; next: string }, deps: KeepDeps & { mode?: number } = {}): string | null {

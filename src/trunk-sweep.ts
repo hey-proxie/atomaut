@@ -99,8 +99,7 @@ export function sweepTrunk(repo: string, say: SweepSay): number {
 
 /**
  * PURE. Does main's tip need a gate run triggered for it?
- * @param {number} checkRunCount
- * @returns {boolean}
+ * @returns
  */
 export function needsGateSweep(checkRunCount: number): boolean {
   return checkRunCount === 0;

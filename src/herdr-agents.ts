@@ -37,7 +37,6 @@ export type PaneOption = SessionOption & { tmpBase?: string };
 /** The answers an ENDED seat gives a probe: the seat or its pane is gone, which every caller reads as `unknown` / `false` / gone. */
 const GONE_CODES = ["agent_not_found", "pane_not_found"];
 
-/** @param {string[]} args */
 const defaultRun = (args: string[]) => herdrRun(args);
 
 /**
@@ -45,8 +44,8 @@ const defaultRun = (args: string[]) => herdrRun(args);
  * probe per tick, and that expected answer must not reach the tick's journal (agent-org#1487). The captured stderr rides on the thrown error
  * (`err.stderr`) for the callers that read it; any other refusal is still written to this process's stderr, so it stays in the journal.
  *
- * @param {string[]} args
- * @param {number} [timeout]
+ * @param args the list of string
+ * @param [timeout]
  */
 export function herdrRun(args: string[], timeout: number = 30_000): string {
   try {
@@ -119,9 +118,11 @@ const panelessSaid = new WeakMap<(line: string) => void, string>();
  * An entry whose pane herdr no longer has is still LISTED (it stays in this array, in status `unknown`), marked `paneless: true` -- see
  * {@link markPaneless}. Presence decides "a seat exists", so dropping it here would read a live seat as absent and start a second one.
  *
- * @param {(args: string[]) => string} [run]
- * @param {{session?: string, say?: (line: string) => void}} [options] `say` takes the one line {@link sayPaneless} writes; the default is stderr.
- * @returns {{label: string, status: string, workspace?: string, paneless?: boolean}[] | null}
+ * @param [run]
+ * @param [options] `say` takes the one line {@link sayPaneless} writes; the default is stderr.
+ * @param options.session the session
+ * @param options.say `say` takes the one line {@link sayPaneless} writes
+ * @returns
  */
 export function readAgents(run: (args: string[]) => string = defaultRun, { session = ORG_SESSION, say = defaultSay }: SessionOption & { say?: (line: string) => void; } = {}): ListedAgent[] | null {
   let raw;
@@ -253,8 +254,8 @@ const refusesPane = (err: unknown): boolean => `${(err as any)?.stderr ?? ""}${(
 /**
  * Each listed agent's CLAUDE SESSION ID by name (`herdr agent list`: `name`, and `agent_session.value`, which is a new id after a restart), or `null`
  * when herdr could not be asked. A name that carries no id is absent from the map: an unknown id is never read as a changed one (#458).
- * @param {(args: string[]) => string} [run]
- * @returns {Map<string, string> | null}
+ * @param [run]
+ * @returns
  */
 export function readAgentSessions(run: (args: string[]) => string = defaultRun, { session = ORG_SESSION }: SessionOption = {}): Map<string, string> | null {
   try {
@@ -277,7 +278,6 @@ const STANDING_PANES = Object.freeze(["ceo", "orchestrator"]);
  * workspaces and happened to keep both panes -- which is why one complete listing finding a label absent is never
  * enough on its own (each caller times its own confirmation window; see `wake.ts`'s reviewer teardown and
  * `claim-stall.ts`'s `goneReading` for the two that do).
- * @param {{label: string}[]} agents
  */
 export function listingIsComplete(agents: { label: string; }[]) {
   return STANDING_PANES.every((pane) => agents.some((a) => a.label === pane));
@@ -292,9 +292,9 @@ export function listingIsComplete(agents: { label: string; }[]) {
  * `agents` is `readAgents`'s answer and must be a COMPLETE listing: a caller holding `null` or a partial list has no right to call
  * this (a partial list reads every seat as absent), which is why the start step checks {@link listingIsComplete} first.
  *
- * @param {readonly string[]} seats the persistent roster names
- * @param {readonly { label: string, status?: string }[]} agents `readAgents`'s answer: the labels decide, the status is carried and ignored
- * @returns {string[]}
+ * @param seats the persistent roster names
+ * @param agents `readAgents`'s answer: the labels decide, the status is carried and ignored
+ * @returns
  */
 export function absentSeats(seats: readonly string[], agents: readonly { label: string; status?: string; }[]): string[] {
   const listed = new Set(agents.map((a) => a.label));

@@ -162,8 +162,13 @@ export function windowCeiling(model: string): number {
 /**
  * The Haiku profile for a row, or `null` for the ordinary one. A row without the label returns `null` SILENTLY (the common case, byte-identical to before);
  * every other `null` is said through `log` with its reason.
- * @param {{ number: number, labels: readonly string[], body: string }} row
- * @param {{ switchPath?: string, log?: (line: string) => void }} [deps]
+ * @param row the object with `number`, `labels`, `body`
+ * @param row.number the number
+ * @param row.labels the readonly list of string
+ * @param row.body the string
+ * @param [deps]
+ * @param deps.switchPath the string
+ * @param deps.log every other `null` is said through `log` with its reason.
  */
 export function haikuTierProfile(row: { number: number; labels: readonly string[]; body: string }, { switchPath = HAIKU_TIER_SWITCH_PATH, log = () => {} }: { switchPath?: string; log?: (line: string) => void } = {}): TierProfile | null {
   if (!row.labels.includes(HAIKU_TIER_LABEL)) return null;
@@ -194,7 +199,7 @@ export function whyLoweringRefused(row: { labels: readonly string[]; body: strin
 /**
  * The switch, read. A MISSING OR MALFORMED FILE IS `enabled: false`, with the reason: the tier fails SAFE to the ordinary (Sonnet) profile,
  * and the caller logs the reason so a deleted file is seen rather than silently turning a spend experiment off.
- * @param {string} [path]
+ * @param [path]
  */
 export function readHaikuSwitch(path: string = HAIKU_TIER_SWITCH_PATH): { enabled: true } | { enabled: false; reason: string } {
   let text: string;
@@ -242,8 +247,7 @@ export const ARM = Object.freeze({ CALM: "calm", CONTROL: "control" });
  * number exists before the worker does, is fixed for the row, is unrelated to difficulty or lane, and is readable afterwards from the session
  * name (`worker-<row>`), so any record yields the arm with no field to lose and no randomness to reproduce. A respawn of the same row is the
  * same arm, which keeps a row's turns in one arm however many instances it took.
- * @param {number} row
- * @returns {"calm" | "control"}
+ * @returns
  */
 export function armOf(row: number): "calm" | "control" {
   return row % 2 === 0 ? ARM.CALM : ARM.CONTROL;
@@ -258,8 +262,7 @@ export const TRIPS_ARM = Object.freeze({ BATCHED: "batched", CONTROL: "control" 
  * rows that carry the calm one and neither result could be read. Over any four consecutive row numbers each of the four cells (calm or control by
  * `armOf`, batched or control here) occurs once, so the two assignments are independent by construction, are fixed by the row, and are readable from
  * the session name (`worker-<row>`) with no field to lose. Read the results as a 2 by 2, never as two A/Bs.
- * @param {number} row
- * @returns {"batched" | "control"}
+ * @returns
  */
 export function tripsArmOf(row: number): "batched" | "control" {
   return Math.floor(row / 2) % 2 === 0 ? TRIPS_ARM.BATCHED : TRIPS_ARM.CONTROL;
@@ -318,9 +321,11 @@ export { PROFILES };
  * haiku/low silently gives hard work to a tier that cannot do it. A refusal is the only answer that
  * makes a new cause someone's decision -- and `work-gate` adding one is the moment to make it.
  *
- * @param {string} cause
- * @param {{ model?: string, effort?: string }} [override] operator override, both fields optional
- * @returns {{ kind: "claude"|"codex"|"opencode", model: string, effort: string, why: string } | { refusal: string }}
+ * @param cause the string
+ * @param [override] operator override, both fields optional
+ * @param override.model the string
+ * @param override.effort the string
+ * @returns
  */
 export function profileFor(cause: string, override: { model?: string; effort?: string; } = {}): { kind: "claude" | "codex" | "opencode"; model: string; effort: string; why: string; } | { refusal: string; } {
   const base = (PROFILES as Record<string, {kind: "claude"|"codex"|"opencode", model: string, effort: string, why: string}>)[cause];
@@ -391,9 +396,13 @@ function main() {
  * `launch.headless` is the ONE switch to the other form (#4075, #4055 move 9): absent, which is every caller today,
  * the arguments are the pane form below, byte for byte. No `PROFILES` entry carries it and no cause turns it on.
  *
- * @param {{ kind: string, model: string, effort: string }} profile
- * @param {{ headless?: HeadlessCaps }} [launch]
- * @returns {string[]}
+ * @param profile the object with `kind`, `model`, `effort`, and 1 more
+ * @param profile.kind the string
+ * @param profile.model the string
+ * @param profile.effort the string
+ * @param profile.autocompactWindow the number
+ * @param [launch]
+ * @returns
  */
 export function agentArgs(profile: { kind: string; model: string; effort: string; autocompactWindow?: number; }, launch: AgentLaunch = {}): string[] {
   if (launch.headless) return headlessClaudeArgs(profile, launch.headless);
@@ -465,9 +474,7 @@ export function agentArgs(profile: { kind: string; model: string; effort: string
  * rather than bypassing them) and `--autocompact` (the pane's context window knob, #2717; not measured in print mode).
  * `--verbose` is required by the CLI for stream-json output under `-p`.
  *
- * @param {{ kind: string, model: string, effort: string }} profile
- * @param {HeadlessCaps} caps
- * @returns {string[]}
+ * @returns
  */
 function headlessClaudeArgs(profile: { kind: string; model: string; effort: string; }, caps: HeadlessCaps): string[] {
   if (profile.kind !== "claude") throw new Error(`headless workers are claude-only, not "${profile.kind}"`);

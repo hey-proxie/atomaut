@@ -91,7 +91,7 @@ const CROSS_REPO_LEG = /(^|[\s(/])cross-repo\)?$/;
 /**
  * A declared code repository's: its `ci.yml`, whose one job `gate` is the required check and runs the suite. A repository declared with no
  * `ci.yml` answers 404, which is a refused read (`undefined`, nothing emitted) and never a red.
- * @param {string} repoKey @param {string} repo @returns {TrunkSource}
+ * @param repoKey @param {string} repo @returns {TrunkSource}
  */
 export function trunkOfCodeRepository(repoKey: string, repo: string): TrunkSource {
   return { repo, repoKey, workflow: "ci.yml", testJob: "gate", recheckJob: null, eventFilters: CODE_REPOSITORY_EVENT_FILTERS, crossRepoLeg: true };
@@ -171,9 +171,8 @@ export const RED_TRUNK_POLICY = Object.freeze({
  * ISSUES, so that label is read and the session it names is woken. `needs:chairman` had a blind spot here that this does
  * not repair (`readChairmanBlocked` is open issues only), which is why the escalation goes to `answer:ceo`.
  *
- * @param {ReturnType<typeof readTrunkRed> | undefined} red `null` or omitted when `main` is not red (or was not read)
- * @returns {{ session: string, fallback?: string, cause: string, subject: string, discriminator: string,
- *   prompt: string, causeKey: string }[]}
+ * @param red `null` or omitted when `main` is not red (or was not read)
+ * @returns
  */
 export function trunkRedOrders(red: ReturnType<typeof readTrunkRed> | undefined): {
     session: string; fallback?: string; cause: string; subject: string; discriminator: string;
@@ -219,9 +218,7 @@ export function trunkRedOrders(red: ReturnType<typeof readTrunkRed> | undefined)
  * failure (a wall-clock assertion, an outage, a dependency that moved), or one already on `main`.
  * `unknown`: the re-check could not run, or could not name the tests on one side. The order is still sent.
  *
- * @param {{ recheck: "pass" | "fail" | "unknown", pushFailingTests: string[] | null,
- *   parentFailingTests: string[] | null }} facts
- * @returns {{ kind: "own" | "inherited" | "unknown", shared: string[] }}
+ * @returns
  */
 export function attributionOf({ recheck, pushFailingTests, parentFailingTests }: {
         recheck: "pass" | "fail" | "unknown"; pushFailingTests: string[] | null;
@@ -235,7 +232,6 @@ export function attributionOf({ recheck, pushFailingTests, parentFailingTests }:
   return { kind: shared.length === 0 ? "own" : "inherited", shared };
 }
 
-/** @param {ReturnType<typeof attributionOf>} attribution */
 function attributionParagraph(attribution: ReturnType<typeof attributionOf>) {
   if (attribution.kind === "own") {
     return "THE RE-CHECK SAYS THIS MERGE'S OWN: the parent does not fail this now (or fails only tests this merge "
@@ -271,13 +267,10 @@ function attributionParagraph(attribution: ReturnType<typeof attributionOf>) {
  * read without the push that came after it would report a red that is already fixed. The newest run of either event decides, so a green nightly
  * clears a red push and a green push clears a red nightly.
  *
- * @param {(args: string[]) => string} [run]
- * @param {TrunkSource} [source] omitted for the primary project, whose calls are then exactly what they were
- * @param {TrunkReadOptions} [options] where the markers live, and the clock and the line's destination
- * @returns {{ runId: number, url: string, sha: string, failedJobs: string[], failingTests: string[] | null,
- *   recheck: "pass" | "fail" | "unknown", parentFailingTests: string[] | null,
- *   originPr: { number: number, title: string, session: string | null } | null,
- *   repo?: string, repoKey?: string, event?: string, leg?: string } | null | undefined}
+ * @param [run]
+ * @param [source] omitted for the primary project, whose calls are then exactly what they were
+ * @param [options] where the markers live, and the clock and the line's destination
+ * @returns
  */
 export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PRIMARY_TRUNK, options: TrunkReadOptions = {}): {
     runId: number; url: string; sha: string; failedJobs: string[]; failingTests: string[] | null;
@@ -381,8 +374,8 @@ function tryRead<T>(read: () => T): T | null {
 /**
  * Which merged PR introduced `sha`, and which session it carried -- resolved by GitHub itself (the commit's
  * associated-PR list), never parsed out of the merge message.
- * @param {(args: string[]) => string} run @param {string} repo @param {string} sha
- * @returns {{ number: number, title: string, session: string | null } | null}
+ * @param run @param {string} repo @param {string} sha
+ * @returns
  */
 function readOriginPr(run: RowsRun, repo: string, sha: string): { number: number; title: string; session: string | null; } | null {
   const pull = tryRead(() => rows().originPullOfCommit({ repo, sha, run }));
@@ -391,7 +384,7 @@ function readOriginPr(run: RowsRun, repo: string, sha: string): { number: number
   return { number: pull.number, title: pull.title, session: session ? session.slice(SESSION_PREFIX.length) : null };
 }
 
-/** @param {(args: string[]) => string} run @param {TrunkSource} source @param {number} runId @returns {string[] | null} */
+/** @param run @param {TrunkSource} source @param {number} runId @returns {string[] | null} */
 function readFailingTests(run: RowsRun, source: TrunkSource, runId: number): string[] | null {
   try {
     return failingTestsFromJobLog(rows().failedLogOfRun(source.repo, runId, run), source.testJob);
@@ -405,9 +398,7 @@ function readFailingTests(run: RowsRun, source: TrunkSource, runId: number): str
  * tab-separates every failed step as `job\tstep\tline`. The same TAP parser the parent re-check uses, so
  * "the same test" means the same thing measured the same way on both sides.
  * `null` when the job has no lines here or names no real failing subtest.
- * @param {string} logFailedOutput
- * @param {string} jobName
- * @returns {string[] | null}
+ * @returns
  */
 export function failingTestsFromJobLog(logFailedOutput: string, jobName: string): string[] | null {
   const prefix = `${jobName}\t`;
@@ -421,7 +412,7 @@ export function failingTestsFromJobLog(logFailedOutput: string, jobName: string)
   return verdict === "fail" ? notOkLines.map(testIdentity) : null;
 }
 
-/** @param {(args: string[]) => string} run @param {TrunkSource} source @param {any[]} jobs */
+/** @param run @param {TrunkSource} source @param {any[]} jobs */
 function recheckOf(run: RowsRun, source: TrunkSource, jobs: any[]) {
   const job = source.recheckJob === null ? undefined : jobs.find((j) => j.name === source.recheckJob);
   const annotations = job ? tryRead(() => rows().annotationsOfCheckRun({ repo: source.repo, checkRunId: job.id, run })) : null;
@@ -433,8 +424,7 @@ function recheckOf(run: RowsRun, source: TrunkSource, jobs: any[]) {
  * `trunk.yml`'s `trunkRecheck` job wrote. `unknown` for anything this cannot read: an absent annotation
  * is not a pass, and a pass is the only answer that blames the merge.
  *
- * @param {{ message?: string }[] | null} annotations
- * @returns {{ result: "pass" | "fail" | "unknown", parentFailingTests: string[] | null }}
+ * @returns
  */
 export function recheckFromAnnotations(annotations: { message?: string; }[] | null): { result: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null; } {
   for (const { message } of annotations ?? []) {
@@ -462,7 +452,7 @@ function writeMarker(path: string | null, marker: WorkflowMarker, report: (line:
  *   - NEVER HAD IT (no marker, or `absent`): `null`, nothing to be red, said once per repository per day.
  *   - HAD IT (`present`): the workflow was renamed or deleted, or the read lost its access (GitHub answers an unreadable repository 404 too), so `main` is
  *     UNREAD and not green (`undefined`, which the failure ledger does not end a standing red on), and it is said every tick, as `gh`'s own line was.
- * @returns {null | undefined}
+ * @returns
  */
 function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { markerPath, now, report }: { markerPath: string | null, now: number, report: (line: string) => void }): null | undefined {
   if (marker?.state === "present") {
@@ -512,9 +502,8 @@ function readableMarker(parsed: any): boolean {
  * A run still in flight is looked through for the same reason. `created_at` is compared as a string
  * because ISO-8601 sorts lexically.
  *
- * @param {{ workflow_runs?: { id: number, head_sha: string, status: string, conclusion: string | null,
- *   html_url: string, created_at: string, event?: string }[] } | null} payload the `actions/workflows/<f>/runs` body
- * @returns {{ id: number, head_sha: string, conclusion: string, html_url: string, event?: string } | null}
+ * @param payload the `actions/workflows/<f>/runs` body
+ * @returns
  */
 export function newestVerdictRun(payload: {
         workflow_runs?: {
@@ -528,13 +517,16 @@ export function newestVerdictRun(payload: {
   return runs.length === 0 ? null : (runs[0] as any);
 }
 
-/** @param {{ repoKey?: string }} red a repository other than the primary's carries its key */
+/**
+ * @param red a repository other than the primary's carries its key
+ * @param red.repoKey the string
+ */
 const isKeyed = (red: { repoKey?: string; }) => (red.repoKey ?? "") !== "";
 
 /**
  * WHO OWES IT (decision 2 of the header). The primary's own: the merged PR's session, else `engineers`, and `engineers` as the way out.
- * @param {NonNullable<ReturnType<typeof readTrunkRed>>} red @param {ReturnType<typeof attributionOf>} attribution
- * @returns {{ session: string, fallback?: string }}
+ * @param red @param {ReturnType<typeof attributionOf>} attribution
+ * @returns
  */
 function addressee(red: NonNullable<ReturnType<typeof readTrunkRed>>, attribution: ReturnType<typeof attributionOf>): { session: string; fallback?: string; } {
   const owner = red.originPr?.session ?? null;
@@ -554,7 +546,7 @@ const ROUTER = "product-manager";
 /**
  * THE SUBJECT IS THE MERGED PR WHEN KNOWN (`pr-<n>`), else the sha. A keyed repository's carries its key (`pr-agent-org#56`), which `stuckRowOf`
  * reads as NO row: its number is that repository's, and `pr-56` would have the breaker label a11ign's #56.
- * @param {NonNullable<ReturnType<typeof readTrunkRed>>} red @param {string} sha8
+ * @param red @param {string} sha8
  */
 function subjectOf(red: NonNullable<ReturnType<typeof readTrunkRed>>, sha8: string) {
   const key = red.repoKey ?? "";

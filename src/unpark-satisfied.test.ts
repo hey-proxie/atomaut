@@ -35,16 +35,15 @@ const CLOSED_AT = Date.parse("2026-10-08T05:00:00Z");
 /** A body the claim rule accepts: Region, Acceptance and Open-check each with content. */
 const COMPLETE = "## What it is\n\nthe work\n\n## Region\n\n```\nsrc/thing.mjs\n```\n\n## Acceptance\n\n```bash\nnode --test src/thing.test.mjs\n```\n\n## Open-check\n\n```\n$ ls src/thing.mjs\nls: cannot access\n```\n";
 
-/** @param {number} number @param {string[]} labels @param {Record<string, any>} [more] a row as the tick's open-row read gives it */
+/** @param number @param {string[]} labels @param {Record<string, any>} [more] a row as the tick's open-row read gives it */
 const tickRow = (number: number, labels: string[], more: Record<string, any> = {}) => ({ number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: COMPLETE, blockedBy: { nodes: [] }, ...more });
-/** @param {Record<string, any>} items */
 const factsOf = (items: Record<string, any>) => ({ items });
 const closedFact = { state: "closed", labels: [], resolvedAt: CLOSED_AT, changedAt: CLOSED_AT };
 const openFact = { state: "open", labels: [], resolvedAt: null, changedAt: null };
 
-/** @param {string[]} labels @returns {string | null} the verdict on a complete row carrying these labels with nothing merged against it */
+/** @param labels @returns {string | null} the verdict on a complete row carrying these labels with nothing merged against it */
 const ineligibilityOf = (labels: string[]): string | null => ineligibility(tickRow(1, labels), labels, () => []);
-/** @param {any} row @param {any} facts */
+/** @param row @param {any} facts */
 const satisfied = (row: any, facts: any = factsOf({})) => readSatisfaction(row, facts, NOW);
 
 test("(1) a parked row whose Not-before passed, with a complete body, becomes ready with ONE comment -- the positive control", () => {
@@ -247,10 +246,10 @@ test("the merged-closer read: only MERGED pull requests count, and a refused rea
 //
 // THE REAL SHAPE, not a stub that returns the refusal: a PRIMARY-checkout fixture (`git init`, so its `.git` is a directory, as the tool checkout's is) is the tick's working directory, and the
 // REAL `row-file.ts` is spawned. `gh` on the PATH is a fake that fails every call, so a launch that gets past the guard stops at its first read and writes nothing to GitHub.
-/** @param {string[]} args @param {string} cwd */
+/** @param args @param {string} cwd */
 const git = (args: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
 
-/** @returns {{ root: string, primary: string, fakeBin: string }} a primary checkout with one commit, and a `gh` that always fails */
+/** @returns a primary checkout with one commit, and a `gh` that always fails */
 function fixture(): { root: string; primary: string; fakeBin: string; } {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "unpark-4202-")));
   const primary = join(root, "agent-org");
@@ -268,7 +267,9 @@ function fixture(): { root: string; primary: string; fakeBin: string; } {
 
 /**
  * The tick's promotion of row 1 with `launchDir` as the tick's working directory. Returns what the promotion said and what the process wrote to stderr (the which-worktree log line).
- * @param {{ primary: string, fakeBin: string }} fx @param {{ worktree?: () => any }} [deps]
+ * @param fx @param {{ worktree?: () => any }} [deps]
+ * @param fx.primary the string
+ * @param fx.fakeBin the string
  */
 function promoteFromPrimary(fx: { primary: string; fakeBin: string; }, deps?: { worktree?: () => any; }) {
   const was = { cwd: process.cwd(), path: process.env.PATH, write: process.stderr.write };
@@ -372,7 +373,6 @@ const meteredWorld = (cap: number) => {
 
 /**
  * A GitHub in memory. `labels` is what each row carries; every call is logged in `calls`; `fail` names a call (`readLabels`, `setLabels`, `mergedClosers`, `promote`, `comment`) that throws for a row.
- * @param {{ rows: Record<number, string[]>, merged?: Record<number, { number: number, mergedAt: string }>, refuse?: Record<number, string>, fail?: Record<string, number[]> }} setup
  */
 function world({ rows, merged = {}, refuse = {}, fail = {} }: { rows: Record<number, string[]>; merged?: Record<number, { number: number; mergedAt: string; }>; refuse?: Record<number, string>; fail?: Record<string, number[]>; }) {
   const labels = Object.fromEntries(Object.entries(rows).map(([n, rowLabels]) => [n, [...rowLabels]]));
@@ -392,7 +392,7 @@ function world({ rows, merged = {}, refuse = {}, fail = {} }: { rows: Record<num
     closedAt: () => CLOSED_AT,
     comment: (n, body) => { calls.push(`comment ${n}`); maybeFail("comment", n); (comments[n] ??= []).push(body); },
   };
-  /** @returns {any[]} the tick's rows as the world stands */
+  /** @returns the tick's rows as the world stands */
   const tickRows = (more: Record<number, Record<string, any>> = {}): any[] => Object.entries(labels).map(([n, rowLabels]) => tickRow(Number(n), rowLabels, more[Number(n)] ?? {}));
   return { io, labels, calls, comments, tickRows };
 }

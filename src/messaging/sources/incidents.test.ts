@@ -35,7 +35,7 @@ function messenger() {
   return { provider, set: (/** @type {number} */ ms: number) => { at = ms; }, tick: (/** @type {unknown[]} */ events: unknown[]) => core.tick(events) };
 }
 
-/** @param {string} conclusion @param {number} concluded @param {Record<string, unknown>} [more] */
+/** @param conclusion @param {number} concluded @param {Record<string, unknown>} [more] */
 const trunkRun = (conclusion: string, concluded: number, more: Record<string, unknown> = {}) => ({
   status: "completed", conclusion, head_sha: "abcdef0123456789", html_url: `https://example.test/runs/${concluded}`,
   created_at: iso(concluded - 20 * MINUTE), updated_at: iso(concluded), ...more,
@@ -346,7 +346,7 @@ describe("a box off the pins manifest: what a clear claims, and how old a readin
 });
 
 describe("CI permission failures (done-when 5)", () => {
-  /** @param {string} name @param {number} concluded @param {string[]} messages */
+  /** @param name @param {number} concluded @param {string[]} messages */
   const ciRun = (name: string, concluded: number, messages: string[]) => ({
     name, status: "completed", conclusion: "failure", html_url: `https://example.test/${name}/${concluded}`,
     created_at: iso(concluded - 5 * MINUTE), updated_at: iso(concluded), annotations: messages.map((message) => ({ message })),

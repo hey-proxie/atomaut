@@ -20,20 +20,17 @@
 // class was answering a question it could not answer. It is now `startsBlock()`, the SAME predicates the
 // branches themselves use, and the fallback is unconditional: a line no branch claimed IS a paragraph.
 // Found by the CEO reading the rendered PDF, not by the converter, which is the point of the test below.
-/** @param {string} s */
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // The code placeholder is deliberately not a bare number in spaces: ` 0 ` occurs in ordinary prose, and a
 // converter that reaches into its own output for a token the text can also contain corrupts the text.
-/** @param {number} i */
 const SLOT = (i: number) => `§CODE${i}§`;
 
-/** @param {string} row */
 const cells = (row: string) => row.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
 /** Does this line BEGIN a block? Asked with the same predicates the branches use, never by first
  * character -- see the note at the top of this file for what guessing cost.
- * @param {string} line @param {string} [next] */
+ * @param line @param {string} [next] */
 const startsBlock = (line: string, next: string = "") => /^```/.test(line) || /^\s*$/.test(line)
   || /^---+\s*$/.test(line) || /^#{1,4}\s+/.test(line) || /^>\s?/.test(line)
   || /^\s*[-*]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)
@@ -67,7 +64,6 @@ const heading: BlockHandler = (lines, cursor) => {
 
 /**
  * Inline: `code`, **bold**, *italic*, [text](url). Code first, so markup inside it stays literal.
- * @param {string} text
  */
 export function inline(text: string) {
   const codes: string[] = [];
@@ -96,7 +92,7 @@ const quote: BlockHandler = (lines, start) => {
   return [`<blockquote>${toHtml(body.join("\n"))}</blockquote>`, end];
 };
 
-/** @param {string} tag @param {RegExp} pattern @returns {BlockHandler} */
+/** @param tag @param {RegExp} pattern @returns {BlockHandler} */
 const listOf = (tag: string, pattern: RegExp): BlockHandler => (lines, start) => {
   if (!pattern.test(lines[start])) return null;
   const end = endOfRun(lines, start, (line) => pattern.test(line));
@@ -107,7 +103,6 @@ const listOf = (tag: string, pattern: RegExp): BlockHandler => (lines, start) =>
 const HANDLERS: BlockHandler[] = [fence, blank, rule, heading, table, quote,
   listOf("ul", /^\s*[-*]\s+/), listOf("ol", /^\s*\d+\.\s+/)];
 
-/** @param {string} md */
 export function toHtml(md: string) {
   const lines = md.split("\n");
   const out: string[] = [];

@@ -56,7 +56,6 @@ export const SESSION = "orchestrator";
 /** `0` the firing completed (whether it woke anyone or not); `2` the read could not be asked at all. */
 export const EXIT = { OK: 0, CANNOT_ASK: 2 };
 
-/** @param {string[]} args */
 const defaultHerdrRun = (args: string[]) => herdrRun(args);
 
 // `gh issue list` defaults to 30 -- fine for a label-scoped slice today, silent
@@ -105,11 +104,15 @@ function main() {
  * Its reads and writes go through the code host's rows, `herdrRun` and `allowance` (by default the state directory and the
  * seat's transcript), so every branch below is assertable without a real code host or `herdr` in the loop.
  *
- * @param {{ herdrRun?: (args: string[]) => string, stateDir?: string, allowance?: (label: string) => string | null,
- *           now?: () => string, sleep?: (ms: number) => void }} [deps]
+ * @param [deps]
  *   `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
  *   `sleep` is the clear's settle ({@link clearThenPrompt}): real by default, injected by a test that is not about it (#2546)
- * @returns {FiringResult}
+ * @param deps.herdrRun `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
+ * @param deps.stateDir `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
+ * @param deps.allowance `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
+ * @param deps.now the function
+ * @param deps.sleep `sleep` is the clear's settle ({@link clearThenPrompt}): real by default, injected by a test that is not about it (#2546)
+ * @returns
  */
 export function performFiring({ herdrRun = defaultHerdrRun, stateDir = REVIEWER_STATE_DIR,
   allowance = allowanceRead(herdrRun, stateDir), now = () => new Date().toISOString(), sleep }: {
@@ -167,7 +170,7 @@ function wakeSeat(comment: string, issues: { number: number; }[], { herdrRun, al
  * Throws on a refused read, and on a listing that saturated `LIMIT` and so MAY BE TRUNCATED; never
  * returns `[]` or a partial list for either. See this file's header for why that distinction is the
  * whole point. The listing is the code host's (`openRowsCarryingLabel`), run as the board's `gh` runs.
- * @returns {{ number: number, comments: unknown[] }[]}
+ * @returns
  */
 export function fleetGatedRows(): { number: number; comments: unknown[]; }[] {
   const issues = rows().openRowsCarryingLabel({ repo: REPO, label: FLEET_GATED_SELECTOR.label, limit: LIMIT, run: gh });
@@ -182,7 +185,7 @@ export function fleetGatedRows(): { number: number; comments: unknown[]; }[] {
 /**
  * PURE. What this firing states about itself, for #914 -- "examined N", never "all rows covered", per
  * this row's own Mutation: run against an empty set and it must say `examined 0`.
- * @param {{ number: number }[]} issues @param {string} firedAtIso
+ * @param issues @param {string} firedAtIso
  */
 export function examinedComment(issues: { number: number; }[], firedAtIso: string) {
   const numbers = issues.map((i) => `#${i.number}`).join(", ");
@@ -196,7 +199,6 @@ export function examinedComment(issues: { number: number; }[], firedAtIso: strin
  * PURE. The order handed to `orchestrator` -- names the rows so the woken session does not have to
  * re-run the query itself, matching `work-gate.ts`'s own orders (the answer arrives with the wake, the
  * session does not wake to go and look).
- * @param {{ number: number }[]} issues
  */
 export function wakeText(issues: { number: number; }[]) {
   const numbers = issues.map((i) => `#${i.number}`).join(", ");

@@ -67,7 +67,8 @@ function main() {
  *
  * @param worktree the worktree whose owner is asked
  * @param asking the session running the command
- * @param {{ owner?: typeof worktreeOwner }} [deps] @returns {string}
+ * @param [deps] @returns {string}
+ * @param deps.owner the owner
  */
 export function whoseWorktree(worktree: string, asking: string, { owner = worktreeOwner }: { owner?: typeof worktreeOwner; } = {}): string {
   const who = owner(worktree);
@@ -84,7 +85,7 @@ export function whoseWorktree(worktree: string, asking: string, { owner = worktr
  * The writer, reached from `--stamp`. Extracted so `main` stays one level of abstraction, and because
  * the refusal below is the interesting half rather than the write.
  *
- * @param {string} target @param {string | undefined} session
+ * @param target @param {string | undefined} session
  */
 function stamp(target: string, session: string | undefined) {
   // A STAMP NAMING NOBODY IS WORSE THAN NO STAMP. Writing "(no A11Y_SESSION set)" would turn the honest
@@ -113,7 +114,7 @@ function stamp(target: string, session: string | undefined) {
  * works there -- and why it covers none of this population: `/private/tmp/wt-1009` is named for the ROW,
  * not the session, which is exactly why it was reached for.
  *
- * @param {string} worktree @param {string} session @param {{ write?: typeof writeFileSync }} [deps]
+ * @param worktree @param {string} session @param {{ write?: typeof writeFileSync }} [deps]
  */
 export function stampWorktree(worktree: string, session: string, { write = writeFileSync }: { write?: typeof writeFileSync; } = {}) {
   write(join(worktree, OWNER_FILE), `${session}\n`);

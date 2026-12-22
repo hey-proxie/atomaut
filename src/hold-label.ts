@@ -29,8 +29,7 @@ export const HOLD_PREFIX = "hold:";
 
 /**
  * Who is holding this PR, if anybody.
- * @param {string[]} labels
- * @returns {string[]}
+ * @returns
  */
 export function holdersOf(labels: string[]): string[] {
   return labels.filter((label) => label.startsWith(HOLD_PREFIX));

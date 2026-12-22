@@ -38,8 +38,8 @@ export const ROW_CALL_COUNT_SPLIT_THRESHOLD = 100;
  * `readEvidenceLabelledAt` also reads), and a `Not-before:` or `Fleet-hold-until:` that has now passed, whose own instant is the
  * clearing -- `rowDeclaresWait` reads both as a wait, so both must be datable or an expired hold keeps charging the hold's calls. A cleared
  * `blockedBy` edge is NOT dated: the events carry no close of the blocker, so that wait reads as `0`, today's behaviour.
- * @param {any} row @param {(args: string[]) => string} [run]
- * @returns {number | null}
+ * @param row @param {(args: string[]) => string} [run]
+ * @returns
  */
 export function readWaitClearedAt(row: any, run: (args: string[]) => string = defaultRun): number | null {
   try {
@@ -57,7 +57,7 @@ export function readWaitClearedAt(row: any, run: (args: string[]) => string = de
 
 /**
  * Whether `name` is a label that declares a wait -- the label half of `rowDeclaresWait`, for reading when one was lifted.
- * @param {string} name @returns {boolean}
+ * @param name @returns {boolean}
  */
 function isWaitLabel(name: string): boolean {
   return [NEEDS_CHAIRMAN_LABEL, PARKED_LABEL, BLOCKED_LABEL].includes(name) || name.startsWith(HOLD_PREFIX) || name.startsWith(ANSWER_PREFIX);
@@ -84,14 +84,17 @@ const notRead = () => 0;
  * reports the count and stops there. A row at or under the threshold is left out entirely -- this names
  * split CANDIDATES, not every claimed row.
  *
- * @param {any[]} openRows
+ * @param openRows the list
  * @param turns every live turn, any session
- * @param {any[] | null} [claimedComments] the comments on every claimed row (`readClaimedRowComments`'s
+ * @param [claimedComments] the comments on every claimed row (`readClaimedRowComments`'s
  *   own shape, `{ number, comments }[]`), read once by the caller and reused rather than re-fetched here
- * @param {{ threshold?: number, now?: number, waitClearedAt?: (row: any) => number | null }} [options]
+ * @param [options]
  *   `waitClearedAt` is `readWaitClearedAt` -- passed by the gate's tick, and NOT the default: a default that reached `gh` would
  *   make every caller's test a live read of this tracker's issues (#3384), so the default counts from the claim.
- * @returns {{ row: number, session: string, calls: number }[]} most calls first
+ * @param options.threshold Every open row whose claimed session has passed `threshold` CALLS made WHILE HOLDING THAT ROW -- from its own claim record's `createdAt` up to whichever comes first, now or the same session's NEXT claim, never the claiming session's whole lifetime (#2710).
+ * @param options.now the number
+ * @param options.waitClearedAt `waitClearedAt` is `readWaitClearedAt` -- passed by the gate's tick, and NOT the default: a default that reached `gh` would make every caller's test a live read of this tracker's issues (#3384), so the default counts from the claim.
+ * @returns most calls first
  */
 export function rowCallCountSignals(openRows: any[], turns: import("../token-audit.ts").Turn[], claimedComments: any[] | null = [], options: { threshold?: number; now?: number; waitClearedAt?: (row: any) => number | null; } = {}): { row: number; session: string; calls: number; }[] {
   const { threshold = ROW_CALL_COUNT_SPLIT_THRESHOLD, now = Date.now(), waitClearedAt = notRead } = options;
@@ -115,8 +118,6 @@ export function rowCallCountSignals(openRows: any[], turns: import("../token-aud
  * `anchor`'s calls from the later of its claim and the clearing of its last wait. The clearing is read ONLY for a row already
  * over the threshold from the claim (the read is one `gh` call, so it is never paid per tick for a row that cannot signal), and
  * a refused read keeps the whole window, which is the behaviour before #3384.
- * @param {{ row: number, at: number, record: any }} anchor
- * @param {{ count: (since: number) => number, threshold: number, waitClearedAt: (row: any) => number | null }} how
  */
 function callsAfterWait(anchor: { row: number; at: number; record: any; }, { count, threshold, waitClearedAt }: { count: (since: number) => number; threshold: number; waitClearedAt: (row: any) => number | null; }) {
   const fromClaim = count(anchor.at);
@@ -133,7 +134,7 @@ function callsAfterWait(anchor: { row: number; at: number; record: any; }, { cou
  * row -- and reads `blockedBy`, `Not-before:`, `Fleet-hold-until:`, `answer:<session>`, `needs:chairman` and `parked`. It does not
  * read `blocked` or a `hold:` label, so those two are added here. `readPromotableRows`' filter could not be reused whole: it is
  * inline in that reader, and its `NOT_STARTABLE` carries `in-progress`, which every row asked about here has.
- * @param {any} row @param {number} now
+ * @param row @param {number} now
  */
 export function rowDeclaresWait(row: any, now: number) {
   const labels = labelsOf(row);
@@ -145,7 +146,9 @@ export function rowDeclaresWait(row: any, now: number) {
  * which case that later claim ends this one's window. #2710's second half -- a standing seat holding row A
  * and then claiming row B while still holding A must not keep charging A for calls made after B was
  * claimed, or A and B never stop reporting overlapping totals for the same later work.
- * @param {{ session: string, at: number }} anchor @param {{ session: string, at: number }[]} anchors
+ * @param anchor @param {{ session: string, at: number }[]} anchors
+ * @param anchor.session the string
+ * @param anchor.at the number
  */
 function windowEnd(anchor: { session: string; at: number; }, anchors: { session: string; at: number; }[]) {
   const laterOwnClaims = anchors.filter((a) => a.session === anchor.session && a.at > anchor.at).map((a) => a.at);
@@ -158,8 +161,8 @@ function windowEnd(anchor: { session: string; at: number; }, anchors: { session:
  * re-deriving it inline. A row with no session label, or whose newest claim-record comment cannot be read
  * (none posted, or the newest one is a release) contributes nothing -- a window with nothing to anchor it
  * is never guessed at, `claimedRowSession`'s own rule for an ambiguous label count applied one step further.
- * @param {any[]} openRows @param {Map<number, any[]>} byRow
- * @returns {{ row: number, session: string, at: number, record: any }[]}
+ * @param openRows @param {Map<number, any[]>} byRow
+ * @returns
  */
 function claimedRowAnchors(openRows: any[], byRow: Map<number, any[]>): { row: number; session: string; at: number; record: any; }[] {
   const anchors = [];
@@ -177,7 +180,6 @@ function claimedRowAnchors(openRows: any[], byRow: Map<number, any[]>): { row: n
  * The session a still-open row is claimed by, from its own single `session:` label -- `null` for zero or
  * more than one, `readClaims`'s own refusal for the same reason: a row carrying an unexpected count is not
  * guessed at.
- * @param {any} row
  */
 export function claimedRowSession(row: any) {
   const sessions = labelsOf(row).filter((/** @type {string} */ n: string) => n.startsWith(SESSION_PREFIX));
@@ -195,8 +197,8 @@ export function claimedRowSession(row: any) {
  * tick even though the SET of rows over threshold had not changed -- `product-manager` re-derived an
  * identical "not split" verdict from scratch, repeatedly, on the same unchanged row. The call counts still
  * reach the reader, in `prompt`; only the dedup key drops them.
- * @param {{ row: number, session: string, calls: number }[]} [signals]
- * @returns {{session: string, cause: string, subject: string, discriminator: string, prompt: string, causeKey: string}[]}
+ * @param [signals]
+ * @returns
  */
 export function rowCallCountOrders(signals: { row: number; session: string; calls: number; }[] = []): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   if (signals.length === 0) return [];
@@ -231,8 +233,10 @@ export const LIVE_TRANSCRIPT_HORIZON_MS = 24 * 60 * 60 * 1000;
  * unreadable file: a session whose transcript cannot be read contributes no call to any row's count, which
  * under-reports rather than guesses -- `claudeTurns`'s own rule (a partial line is skipped, not fatal)
  * applied one level up. A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
- * @param {string} [root]
- * @param {{ now?: number, horizonMs?: number }} [options]
+ * @param [root]
+ * @param [options]
+ * @param options.now A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
+ * @param options.horizonMs A file not written within `horizonMs` of `now` is not read at all (`LIVE_TRANSCRIPT_HORIZON_MS`).
  */
 export function liveClaudeTurns(root: string = join(process.env.HOME ?? "", ".claude", "projects"), options: { now?: number; horizonMs?: number; } = {}) {
   const { now = Date.now(), horizonMs = LIVE_TRANSCRIPT_HORIZON_MS } = options;

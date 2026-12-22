@@ -135,16 +135,16 @@ export type Range = { status: string, commits: string[] };
 
 // PURE: the metrics, from what the readers returned.
 
-/** @param {number} ms @returns {string} the UTC date, `YYYY-MM-DD` */
+/** @param ms @returns {string} the UTC date, `YYYY-MM-DD` */
 const utcDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-/** @param {string} name @returns {Error} */
+/** @param name @returns {Error} */
 const neverPublished = (name: string): Error => Object.assign(new Error(`the registry has no package ${name}`), { code: NEVER_PUBLISHED });
 
 /**
  * The same definition `release-behind-main.ts` uses (`isShipped`, imported and not copied): a test file or a changeset under a releasable path is not a releasable change, and a
  * `no-release:` reason in the body (when the reader supplied it) says nothing was owed. A truncated file list cannot show the change was NOT releasable, so it counts.
- * @param {MergedPr} pr @param {Repository} repository @returns {boolean}
+ * @param pr @param {Repository} repository @returns {boolean}
  */
 const isReleasable = (pr: MergedPr, repository: Repository): boolean => {
   if (pr.body && noReleaseReason(pr.body) !== null) return false;
@@ -161,7 +161,7 @@ const runGit = (clone: string, args: string[]): string => run("git", ["-C", clon
 /** what every ancestry question shares */
 export type Context = Omit<Parameters<typeof firstContaining>[0], "commit" | "notBefore">;
 
-/** @param {Repository} repository @returns {string | null} the one npm package this repository's releases are read from, `null` for a tag repository */
+/** @param repository @returns {string | null} the one npm package this repository's releases are read from, `null` for a tag repository */
 const npmPackageOf = (repository: Repository): string | null => (repository.release.kind === "npm" ? repository.release.package : null);
 
 /**
@@ -170,10 +170,10 @@ const npmPackageOf = (repository: Repository): string | null => (repository.rele
  */
 export type Wait = { id: string, state: "promoted" | "unpromoted", minutes: number } | { id: string, state: "superseded" } | { id: string, state: "unknown", why: string };
 
-/** @param {string} why @returns {{ promotionLeadTime: object, qualified: object, reason: null }} both readings undefined, for a reason that is an answer */
+/** @param why @returns {{ promotionLeadTime: object, qualified: object, reason: null }} both readings undefined, for a reason that is an answer */
 const channelsUndefined = (why: string): { promotionLeadTime: object; qualified: object; reason: null; } => ({ promotionLeadTime: { undefinedBecause: why }, qualified: { undefinedBecause: why }, reason: null });
 
-/** @param {Record<string, string> | undefined} tags @returns {boolean} the dist-tags were READ and name no `next`; `undefined` (not asked) is not that answer */
+/** @param tags @returns {boolean} the dist-tags were READ and name no `next`; `undefined` (not asked) is not that answer */
 const publishesStraightToLatest = (tags: Record<string, string> | undefined): boolean => tags !== undefined && typeof tags.next !== "string";
 
 export type DoraReport = ReturnType<typeof dora>;
@@ -181,7 +181,7 @@ export type RepositoryReading = DoraReport["repositories"][number];
 
 // THE ONE TABLE: what each metric is, which way is better, and how it prints.
 
-/** @param {any} frequency @returns {string} */
+/** @param frequency @returns {string} */
 function frequencyText(frequency: any): string {
   const days = Object.entries(frequency.perDay).filter(([, n]) => (n as number) > 0).map(([date, n]) => `${date.slice(5)} x${n}`);
   const missed = frequency.missedDays === null ? "; days a releasable change merged with no release: unknown (merged pull requests unreadable)"
@@ -189,13 +189,13 @@ function frequencyText(frequency: any): string {
   return `${frequency.value} release${frequency.value === 1 ? "" : "s"} in ${LOOKBACK_DAYS} days${days.length === 0 ? "" : ` (${days.join(", ")})`}${missed}`;
 }
 
-/** @param {any} lead @returns {string} */
+/** @param lead @returns {string} */
 function leadText(lead: any): string {
   const unreleased = lead.unreleased === 0 ? "" : `, ${lead.unreleased} UNRELEASED (oldest ${duration(lead.oldestUnreleasedMinutes)})`;
   return `median ${duration(lead.medianMinutes)}, max ${duration(lead.maxMinutes)} over ${lead.changes} change${lead.changes === 1 ? "" : "s"}${unreleased}`;
 }
 
-/** @param {number} minutes @returns {string} `1d02h`, `3h10m`, `45m` */
+/** @param minutes @returns {string} `1d02h`, `3h10m`, `45m` */
 function duration(minutes: number): string {
   const whole = Math.round(minutes);
   if (whole < MINUTES_PER_HOUR) return `${whole}m`;
@@ -203,33 +203,33 @@ function duration(minutes: number): string {
   return `${Math.floor(whole / MINUTES_PER_DAY)}d${String(Math.floor((whole % MINUTES_PER_DAY) / MINUTES_PER_HOUR)).padStart(2, "0")}h`;
 }
 
-/** @param {any} promotion @returns {string} */
+/** @param promotion @returns {string} */
 function promotionText(promotion: any): string {
   const unpromoted = promotion.unpromoted === 0 ? "" : `, ${promotion.unpromoted} UNPROMOTED (counted at current age; oldest ${duration(promotion.oldestUnpromotedMinutes)})`;
   const superseded = promotion.superseded === 0 ? "" : `, ${promotion.superseded} superseded (overtaken by \`latest\`: not a wait, out of the median and max)`;
   return `median ${duration(promotion.medianMinutes)}, max ${duration(promotion.maxMinutes)} over ${promotion.versions} version${promotion.versions === 1 ? "" : "s"}${unpromoted}${superseded}`;
 }
 
-/** @param {any} qualified @returns {string} */
+/** @param qualified @returns {string} */
 function qualifiedText(qualified: any): string {
   const caveat = qualified.fewVersions ? `; ONLY ${qualified.published} version${qualified.published === 1 ? "" : "s"}, fewer than ${MIN_RELEASES_FOR_A_RATE}: a count of events, not a trend` : "";
   return `${qualified.value}% (${qualified.qualified} of ${qualified.published} versions have been \`latest\`)${caveat}`;
 }
 
-/** @param {any} failure @returns {string} */
+/** @param failure @returns {string} */
 function failureText(failure: any): string {
   const caveat = failure.fewReleases ? `; ONLY ${failure.releases} release${failure.releases === 1 ? "" : "s"}, fewer than ${MIN_RELEASES_FOR_A_RATE}: a count of events, not a trend` : "";
   return `${failure.value}% (${failure.failed} of ${failure.releases} releases)${caveat}`;
 }
 
-/** @param {any} restore @returns {string} */
+/** @param restore @returns {string} */
 function restoreText(restore: any): string {
   const open = restore.unrestored === 0 ? "" : `, ${restore.unrestored} UNRESTORED (counted at current age)`;
   const loose = restore.unattributed === 0 ? "" : `; ${restore.unattributed} closed with no pull request behind it, not measured`;
   return `median ${duration(restore.value)}, max ${duration(restore.maxMinutes)} over ${restore.rows} row${restore.rows === 1 ? "" : "s"}${open}${loose}`;
 }
 
-/** @param {number | null | undefined} n @returns {number | null} whole units, `null` staying `null` */
+/** @param n @returns {number | null} whole units, `null` staying `null` */
 const whole = (n: number | null | undefined): number | null => (n === null || n === undefined ? null : Math.round(n));
 
 /**
@@ -257,7 +257,7 @@ export const doraNumberId = (repo: string, metricId: string) => `dora:${repo}:${
 
 /**
  * The numbers the retrospective trends: one per repository per metric, `null` for UNKNOWN and for UNDEFINED alike (the declarations say which).
- * @param {DoraReport | null | undefined} report @returns {Record<string, number | null>}
+ * @param report @returns {Record<string, number | null>}
  */
 export function doraNumbers(report: DoraReport | null | undefined): Record<string, number | null> {
   if (!report) return {};
@@ -268,8 +268,8 @@ export function doraNumbers(report: DoraReport | null | undefined): Record<strin
 }
 
 /**
- * @param {RepositoryReading} reading @param {(typeof DORA_METRICS)[number]} metric
- * @returns {{ state: "value", value: number | null } | { state: "undefined" | "unknown", reason: string }}
+ * @param reading @param {(typeof DORA_METRICS)[number]} metric
+ * @returns
  */
 export function metricState(reading: RepositoryReading, metric: (typeof DORA_METRICS)[number]): { state: "value"; value: number | null; } | { state: "undefined" | "unknown"; reason: string; } {
   const block = (reading as any)[metric.block];
@@ -281,8 +281,7 @@ export function metricState(reading: RepositoryReading, metric: (typeof DORA_MET
 
 /**
  * The same numbers as `org-retro.ts`'s `NUMBERS` rows, for the repositories declared TODAY, plus whether the metric is `undefined` today.
- * @param {DoraReport | null | undefined} report
- * @returns {{ id: string, label: string, better: "lower" | "higher", undefinedToday: boolean }[]}
+ * @returns
  */
 export function doraDeclarations(report: DoraReport | null | undefined): { id: string; label: string; better: "lower" | "higher"; undefinedToday: boolean; }[] {
   if (!report) return [];
@@ -294,7 +293,7 @@ export function doraDeclarations(report: DoraReport | null | undefined): { id: s
 /** One line per BLOCK: lead time's median and maximum are one sentence, so the table's second row of a block prints nothing. */
 const PRINTED = DORA_METRICS.filter((metric, index) => DORA_METRICS.findIndex((first) => first.block === metric.block) === index);
 
-/** @param {(typeof DORA_METRICS)[number]} metric @returns {string} ` (target under 30m)` beside the title, and nothing for a metric with no target */
+/** @param metric @returns {string} ` (target under 30m)` beside the title, and nothing for a metric with no target */
 const targetNote = (metric: (typeof DORA_METRICS)[number]): string => (metric.targetMinutes === null ? "" : ` (target under ${duration(metric.targetMinutes)})`);
 
 // The READS. Each returns `null` for a refused one; everything above is pure.
@@ -307,20 +306,20 @@ const targetNote = (metric: (typeof DORA_METRICS)[number]): string => (metric.ta
  */
 let readLimits: { timeoutMs: number; deadlineAt: number; timedOut: string[]; } = { timeoutMs: READ_TIMEOUT_MS, deadlineAt: Infinity, timedOut: [] };
 
-/** @param {string} command @param {string[]} args @returns {string} the call as a person would name it: the command and the first two words that are not flags */
+/** @param command @param {string[]} args @returns {string} the call as a person would name it: the command and the first two words that are not flags */
 const callName = (command: string, args: string[]): string => [command, ...args.filter((arg) => !arg.startsWith("-")).slice(0, 2)].join(" ");
 
-/** @param {number} ms @returns {string} `90 s`, or `400 ms` below a second */
+/** @param ms @returns {string} `90 s`, or `400 ms` below a second */
 const durationOf = (ms: number): string => (ms < 1000 ? `${Math.round(ms)} ms` : `${Math.round(ms / 1000)} s`);
 
-/** @param {string} command @param {string[]} args @returns {string} */
+/** @param command @param {string[]} args @returns {string} */
 function run(command: string, args: string[], env?: Record<string, string | undefined>): string {
   return bounded(command, args, (timeout) => execFileSync(command, args, { encoding: "utf8", maxBuffer: MAX_BUFFER, stdio: ["ignore", "pipe", "ignore"], timeout, ...(env === undefined ? {} : { env }) }));
 }
 
 /**
  * One read under this repository's budget and a call's own limit: `start` starts it, cut at the milliseconds it is given, and a call that ran past them is recorded as the one the budget (or its own limit) ended.
- * @param {string} command @param {string[]} args @param {(timeoutMs: number) => string} start @returns {string}
+ * @param command @param {string[]} args @param {(timeoutMs: number) => string} start @returns {string}
  */
 function bounded(command: string, args: string[], start: (timeoutMs: number) => string): string {
   const call = callName(command, args);
@@ -339,7 +338,7 @@ function bounded(command: string, args: string[], start: (timeoutMs: number) => 
 /**
  * The milliseconds left of this repository's budget, or a throw that records `call` as the one the budget ended. Every read starts here, so a reader that
  * does not go through `run` (the ones a test injects) is bound by the same deadline.
- * @param {string} call @returns {number}
+ * @param call @returns {number}
  */
 function startable(call: string): number {
   const left = readLimits.deadlineAt - Date.now();
@@ -361,10 +360,10 @@ const ghText = (args: string[]): string => bounded(rows().command, args, (timeou
  */
 const onlyParents: Map<string, string | null> = new Map();
 
-/** @param {string} repo @param {string} ref @returns {string | null} the commit a tag or sha names; `null` when GitHub does not know it */
+/** @param repo @param {string} ref @returns {string | null} the commit a tag or sha names; `null` when GitHub does not know it */
 const commitOf = (repo: string, ref: string): string | null => readCommit(repo, ref)?.sha ?? null;
 
-/** @param {string} repo @param {string} ref @returns {{ sha: string, parent: string | null } | null} the commit a tag or sha names; `null` when GitHub does not know it */
+/** @param repo @param {string} ref @returns {{ sha: string, parent: string | null } | null} the commit a tag or sha names; `null` when GitHub does not know it */
 function readCommit(repo: string, ref: string): { sha: string; parent: string | null; } | null {
   const answer = attempt(() => rows().commitAndParentsTextOf({ repo, ref, run: ghText }).trim());
   const [sha, parents = ""] = answer === null ? [] : answer.split(" ");
@@ -383,7 +382,7 @@ function attempt<T>(read: () => T | null): T | null {
   }
 }
 
-/** @param {string} repo @param {string} commit @returns {string | null} its only parent, `null` when it has none or two, or it could not be read */
+/** @param repo @param {string} commit @returns {string | null} its only parent, `null` when it has none or two, or it could not be read */
 function parentOf(repo: string, commit: string): string | null {
   const key = `${repo}@${commit}`;
   return onlyParents.has(key) ? onlyParents.get(key) ?? null : readCommit(repo, commit)?.parent ?? null;
@@ -394,7 +393,7 @@ export const isNameReservation = (version: string) => version.startsWith("0.0.0-
 
 export type CommitReaders = { commitOf: (repo: string, ref: string) => string | null, attestedCommit: (npmPackage: string, version: string) => string | null };
 
-/** @param {Repository & { release: { kind: "npm", package: string } }} repository @param {{ since: string }} window @returns {Release[]} */
+/** @param repository @param {{ since: string }} window @returns {Release[]} */
 function npmReleases(repository: Repository & { release: { kind: "npm"; package: string; }; }, { since, tagCommit }: ReleaseWindow): Release[] {
   const url = `https://registry.npmjs.org/${repository.release.package.replace("/", "%2f")}`;
   // No `-f`: it would make a 404 (never published) and a failed read the same exit status. The status is the last line, after the document.
@@ -406,7 +405,7 @@ function npmReleases(repository: Repository & { release: { kind: "npm"; package:
   return npmReleasesFrom({ document: JSON.parse(answer.slice(0, split)), repository, since, commits: { commitOf: (repo, ref) => tagCommit?.(ref) ?? commitOf(repo, ref), attestedCommit } });
 }
 
-/** @param {string} npmPackage @param {string} version @returns {string | null} `null` when the attestation cannot be read or names no commit */
+/** @param npmPackage @param {string} version @returns {string | null} `null` when the attestation cannot be read or names no commit */
 function attestedCommit(npmPackage: string, version: string): string | null {
   const url = `https://registry.npmjs.org/-/npm/v1/attestations/${npmPackage.replace("/", "%2f")}@${version}`;
   return attempt(() => commitFromAttestations(JSON.parse(run("curl", ["-sSf", "--max-time", String(READ_TIMEOUT_SECONDS), "-H", "Accept: application/json", url]))));
@@ -415,7 +414,7 @@ function attestedCommit(npmPackage: string, version: string): string | null {
 /**
  * The commit a version's provenance attestation says it was built from. Reads only the `slsa.dev/provenance/v1` statement and only a 40-character
  * `gitCommit`, so a malformed or absent one is `null` (unplaced, i.e. `unknown`), never a guess.
- * @param {any} document the registry's `attestations` document for one version @returns {string | null}
+ * @param document the registry's `attestations` document for one version @returns {string | null}
  */
 export function commitFromAttestations(document: any): string | null {
   const payload = document?.attestations?.find((a: any) => a?.predicateType === PROVENANCE_PREDICATE)?.bundle?.dsseEnvelope?.payload;
@@ -437,7 +436,11 @@ function isGitCommitSha(commit: unknown): boolean {
 /**
  * The releases of an npm package from its registry document: name reservations dropped, and each version in the window placed by its `gitHead`, then its
  * tag, then its attestation. The attestation read costs ONE request per release in the window that has neither of the first two.
- * @param {{ document: any, repository: Repository & { release: { kind: "npm", package: string } }, since: string, commits: CommitReaders }} input @returns {Release[]}
+ * @param input @returns {Release[]}
+ * @param input.document the document
+ * @param input.repository the repository
+ * @param input.since the string
+ * @param input.commits the CommitReaders
  */
 export function npmReleasesFrom({ document, repository, since, commits }: { document: any; repository: Repository & { release: { kind: "npm"; package: string; }; }; since: string; commits: CommitReaders; }): Release[] {
   const npmPackage = repository.release.package;
@@ -452,7 +455,11 @@ export function npmReleasesFrom({ document, repository, since, commits }: { docu
  * A release's commit, resolved only for a release inside the window: one older cannot contain a change merged in it, and asking for every tag of a
  * long-lived package is hundreds of calls for nothing. `null` for an older one, and for one no lookup can place. `lookups` run in order and stop at the
  * first answer, so a costlier read is only made for a release the cheaper ones could not place.
- * @param {{ publishedAt: string | undefined, since: string, known: string | undefined, lookups: (() => string | null)[] }} release @returns {string | null}
+ * @param release @returns {string | null}
+ * @param release.publishedAt the string
+ * @param release.since the string
+ * @param release.known the string
+ * @param release.lookups `lookups` run in order and stop at the first answer, so a costlier read is only made for a release the cheaper ones could not place.
  */
 function resolveCommit({ publishedAt, since, known, lookups }: { publishedAt: string | undefined; since: string; known: string | undefined; lookups: (() => string | null)[]; }): string | null {
   if (known) return known;
@@ -464,7 +471,7 @@ function resolveCommit({ publishedAt, since, known, lookups }: { publishedAt: st
   return null;
 }
 
-/** @param {Repository} repository @param {ReleaseWindow} window @returns {Release[]} the `v*` tags that have a published GitHub Release */
+/** @param repository @param {ReleaseWindow} window @returns {Release[]} the `v*` tags that have a published GitHub Release */
 function tagReleases(repository: Repository, { since, tagCommit }: ReleaseWindow): Release[] {
   const releases = rows().releasesOf({ repo: repository.repo, run: ghText });
   return tagReleasesFrom({ rows: releases, repository, since, commits: { commitOf, ...(tagCommit === undefined ? {} : { tagCommit }) } });
@@ -475,7 +482,13 @@ function tagReleases(repository: Repository, { since, tagCommit }: ReleaseWindow
  * (`tagCommit`, one `for-each-ref` for every tag) and only a tag the clone does not hold is asked of GitHub, its own `commits/<tag>` call. Measured 2026-10-10 for `a11ign/agent-org`:
  * the release list, then 409 `commits/<tag>` calls of 0.4 to 2.7 s (218 s together), then `gh pr list` with the 17 s of the 240 s budget that were left, which is less than the 24 s it takes:
  * it was ended by the budget and not by its own 90 s, and the lead time, the failure rate and the restore time went `unknown` with it.
- * @param {{ rows: any[], repository: Repository, since: string, commits: { commitOf: (repo: string, ref: string) => string | null, tagCommit?: (tag: string) => string | null } }} input @returns {Release[]}
+ * @param input @returns {Release[]}
+ * @param input.rows the list
+ * @param input.repository the Repository
+ * @param input.since the string
+ * @param input.commits the object with `commitOf`, `tagCommit`
+ * @param input.commits.commitOf the function
+ * @param input.commits.tagCommit THAT COMMIT IS READ FROM THE CLONE (`tagCommit`, one `for-each-ref` for every tag) and only a tag the clone does not hold is asked of GitHub, its own `commits/<tag>` call.
  */
 export function tagReleasesFrom({ rows, repository, since, commits }: { rows: any[]; repository: Repository; since: string; commits: { commitOf: (repo: string, ref: string) => string | null; tagCommit?: (tag: string) => string | null; }; }): Release[] {
   return rows.filter((r: any) => !r.draft && typeof r.tag_name === "string" && r.tag_name.startsWith("v")).map((release: any) => ({
@@ -484,20 +497,20 @@ export function tagReleasesFrom({ rows, repository, since, commits }: { rows: an
   }));
 }
 
-/** @param {Repository & { release: { kind: "npm", package: string } }} repository @returns {PromotionRecords} */
+/** @param repository @returns {PromotionRecords} */
 function promotionRecords(repository: Repository & { release: { kind: "npm"; package: string; }; }): PromotionRecords {
   const npmPackage = repository.release.package;
   const releases = rows().releasesOf({ repo: repository.repo, run: ghText });
   return promotionRecordsFrom({ releases, latest: latestTag(npmPackage), npmPackage });
 }
 
-/** @param {string} npmPackage @returns {string | null} the version the `latest` dist-tag names; throws when the registry cannot say */
+/** @param npmPackage @returns {string | null} the version the `latest` dist-tag names; throws when the registry cannot say */
 function latestTag(npmPackage: string): string | null {
   const { latest } = distTagsOf(npmPackage);
   return typeof latest === "string" ? latest : null;
 }
 
-/** @param {string} npmPackage @returns {Record<string, string>} the package's dist-tags; throws when the registry cannot say */
+/** @param npmPackage @returns {Record<string, string>} the package's dist-tags; throws when the registry cannot say */
 function distTagsOf(npmPackage: string): Record<string, string> {
   const url = `https://registry.npmjs.org/-/package/${npmPackage.replace("/", "%2f")}/dist-tags`;
   const tags = JSON.parse(run("curl", ["-sSf", "--max-time", String(READ_TIMEOUT_SECONDS), "-H", "Accept: application/json", url]));
@@ -508,7 +521,10 @@ function distTagsOf(npmPackage: string): Record<string, string> {
 /**
  * The records of a package's promotions: the notes of each GitHub Release named `<package>@<version>`, keyed by version (drafts are not Releases yet), beside the version
  * `latest` names now. A Release of another package of the repository is not this package's version.
- * @param {{ releases: any[], latest: string | null, npmPackage: string }} input @returns {PromotionRecords}
+ * @param input @returns {PromotionRecords}
+ * @param input.releases the list
+ * @param input.latest The records of a package's promotions: the notes of each GitHub Release named `<package>@<version>`, keyed by version (drafts are not Releases yet), beside the version `latest` names now.
+ * @param input.npmPackage the string
  */
 export function promotionRecordsFrom({ releases, latest, npmPackage }: { releases: any[]; latest: string | null; npmPackage: string; }): PromotionRecords {
   const prefix = `${npmPackage}@`;
@@ -522,7 +538,7 @@ const REGRESSION_ROWS_LIMIT = 200;
 /**
  * The `regression` rows of a repository, `[]` for one whose issues are DISABLED (it has no rows and can have none: `gh issue list` refuses it, which would
  * read as `unknown` for every metric of a repository that only exists to hold code, #3171). A failed read of the setting itself throws, and is refused.
- * @param {string} repo @param {string} since @returns {Regression[]}
+ * @param repo @param {string} since @returns {Regression[]}
  */
 function regressionRows(repo: string, since: string): Regression[] {
   if (!rows().hasIssuesEnabled({ repo, run: ghText })) return [];
@@ -536,7 +552,7 @@ function regressionRows(repo: string, since: string): Regression[] {
  * The newest {@link REGRESSION_ROWS_LIMIT} rows labelled `regression`, open and closed, in `gh issue list --json` shape. #5076: `--label` was sent as a GitHub SEARCH;
  * the open and the closed rows are two `repository.issues(labels:)` connection reads, merged and cut at the same newest-created window `--state all --limit` gave.
  * A read that fails THROWS, which `regressions` already turns into `unknown`.
- * @param {string} repo @returns {any[]}
+ * @param repo @returns {any[]}
  */
 function regressionRowsOf(repo: string): any[] {
   const select = "number createdAt closedAt closedByPullRequestsReferences(first:10){nodes{number repository{name owner{login}}}}";
@@ -552,7 +568,7 @@ const MERGED_PRS_LIMIT = 1000;
 /**
  * The repository's merged pull requests since `since` (all of them, newest first, when `null`), in `gh pr list --json` shape. #5076: a connection read, not `--search merged:>=`,
  * which GitHub sends as a SEARCH. A window of more than {@link MERGED_PRS_LIMIT} merges THROWS, so a count is never a quiet undercount.
- * @param {string} repo @param {string | null} since @returns {any[]}
+ * @param repo @param {string | null} since @returns {any[]}
  */
 function mergedPullRequestsOf(repo: string, since: string | null): any[] {
   const select = "number mergeCommit{oid} files(first:100){nodes{path}} body";
@@ -581,8 +597,8 @@ export const githubReaders: Readers = {
  * the window test and the base of every range are measured from the commit, so it is read from the pull request. A row can be closed by a pull request in
  * ANOTHER repository (measured: a row here closed by one in `agent-org`), whose commit is in no history of this one; it is skipped, and the row is named as
  * closed with no release to measure to (`unattributed`). A row closed with no merged pull request behind it has none either.
- * @param {string} repo @param {{ number: number, repository?: { name: string, owner: { login: string } } }[]} references
- * @returns {{ fixCommit: string | null, fixMergedAt: string | null }}
+ * @param repo @param {{ number: number, repository?: { name: string, owner: { login: string } } }[]} references
+ * @returns
  */
 function fixOf(repo: string, references: { number: number; repository?: { name: string; owner: { login: string; }; }; }[]): { fixCommit: string | null; fixMergedAt: string | null; } {
   for (const reference of references) {
@@ -608,7 +624,6 @@ async function main() {
 
 /**
  * THE READING FOR TODAY: every declared repository, through the real readers. THE ONE CALL `org-retro.ts` makes.
- * @param {{ repositories: Repository[], now: number, readers?: Readers }} input
  */
 export function readDora({ repositories, now, readers = githubReaders }: { repositories: Repository[]; now: number; readers?: Readers; }) {
   return dora({ repositories, readers, now });
@@ -616,7 +631,6 @@ export function readDora({ repositories, now, readers = githubReaders }: { repos
 
 /**
  * THE FUNCTION: the four metrics for every declared repository, so all of them are on the page every day and an empty one is visible as empty.
- * @param {{ repositories: Repository[], readers: Readers, now: number }} input
  */
 export function dora({ repositories, readers, now }: { repositories: Repository[]; readers: Readers; now: number; }) {
   return doraReport({ readings: repositories.map((repository) => readRepository({ repository, readers, now })), now });
@@ -624,7 +638,6 @@ export function dora({ repositories, readers, now }: { repositories: Repository[
 
 /**
  * The report of readings already taken, in the order the repositories are declared. THE ONE PLACE a report is assembled, so a resumed read and a whole one agree.
- * @param {{ readings: ReturnType<typeof measureRepository>[], now: number }} input
  */
 export function doraReport({ readings, now }: { readings: ReturnType<typeof measureRepository>[]; now: number; }) {
   return { date: utcDate(now), now, repositories: readings };
@@ -633,7 +646,7 @@ export function doraReport({ readings, now }: { readings: ReturnType<typeof meas
 /**
  * ONE repository's four metrics. Each block is `null` when ITS sources were refused (with the reason in `reasons`), so a refused regression list does
  * not hide a deployment frequency that was read, and none of them is ever a 0 made of an absence.
- * @param {Repository} repository @param {Readers} readers @param {number} now
+ * @param repository @param {Readers} readers @param {number} now
  */
 export function measureRepository(repository: Repository, readers: Readers, now: number, clones: DeclaredClones = { clones: {} }) {
   const windowStart = now - LOOKBACK_DAYS * MS_PER_DAY;
@@ -690,7 +703,7 @@ function namedReasons(reading: RepositoryReadings): Record<string, string> {
   };
 }
 
-/** @param {Repository} repository @param {string} reason */
+/** @param repository @param {string} reason */
 function unknownRepository(repository: Repository, reason: string) {
   return { repo: repository.repo, npmPackage: npmPackageOf(repository), status: ("unknown" as const), reason, oldestUnreleasedMinutes: null, deploymentFrequency: null, leadTime: null, promotionLeadTime: null, qualified: null, changeFailure: null, restore: null,
     reasons: ({} as Record<string, string>), ancestry: (null as string | null) };
@@ -699,7 +712,6 @@ function unknownRepository(repository: Repository, reason: string) {
 /**
  * The channel readings of a repository: the dist-tags are asked FIRST, and a package with no `next` is not asked where `latest` moved (a paginated read of its Releases that
  * could only be thrown away).
- * @param {{ repository: Repository, readers: Readers, windowStart: number, versions: (Release & { at: number })[], now: number }} input
  */
 function channelBlocksOf({ repository, readers, windowStart, versions, now }: { repository: Repository; readers: Readers; windowStart: number; versions: (Release & { at: number; })[]; now: number; }) {
   const tags = readDistTags({ repository, readers, versions });
@@ -712,8 +724,7 @@ function channelBlocksOf({ repository, readers, windowStart, versions, now }: { 
  * the versions that happened to be readable would read well because the unreadable ones were the slow ones.
  * A package whose dist-tags carry no `next` publishes straight to `latest`: there is nothing to wait on and no promotion to record, so both are `undefined` (an answer), never
  * `unknown` (a source that could not be read). `tags` is `null` when the registry would not say, which is NOT evidence that there is no channel (#4040).
- * @param {{ repository: Repository, versions: (Release & { at: number })[], tags?: Record<string, string> | null, records: PromotionRecords | null, now: number }} input
- * @returns {{ promotionLeadTime: object | null, qualified: object | null, reason: string | null }}
+ * @returns
  */
 function channelBlocks({ repository, versions, tags, records, now }: { repository: Repository; versions: (Release & { at: number; })[]; tags?: Record<string, string> | null; records: PromotionRecords | null; now: number; }): { promotionLeadTime: object | null; qualified: object | null; reason: string | null; } {
   if (repository.release.kind !== "npm") return channelsUndefined("its releases are tags, not npm versions: it has no channels");
@@ -730,15 +741,15 @@ function channelBlocks({ repository, versions, tags, records, now }: { repositor
   return { promotionLeadTime: promotionLeadTime(waits), qualified: qualifiedShare(waits), reason: null };
 }
 
-/** @param {Wait[]} waits the versions of the window @returns {object} the share of them `latest` has pointed at */
+/** @param waits the versions of the window @returns {object} the share of them `latest` has pointed at */
 function qualifiedShare(waits: Wait[]): object {
   const qualified = waits.filter((wait) => wait.state === "promoted").length;
   return { value: Math.round((PERCENT * qualified) / waits.length), qualified, published: waits.length, fewVersions: waits.length < MIN_RELEASES_FOR_A_RATE, undefinedBecause: null };
 }
 
 /**
- * @param {Wait[]} waits the versions of the window
- * @returns {object} `next` -> `latest`: the median and maximum over the promoted and the waiting (the waiting at their current age), the waiting counted apart, and the
+ * @param waits the versions of the window
+ * @returns `next` -> `latest`: the median and maximum over the promoted and the waiting (the waiting at their current age), the waiting counted apart, and the
  * superseded counted apart and in neither (#1669). Nothing to measure is `undefined` with the reason, never a 0 or a `-Infinity` maximum.
  */
 function promotionLeadTime(waits: Wait[]): object {
@@ -750,7 +761,7 @@ function promotionLeadTime(waits: Wait[]): object {
     undefinedBecause: minutes.length === 0 ? "every version in the window was overtaken by `latest`: none is promoted or waiting, so there is no wait to measure" : null };
 }
 
-/** @param {number[]} numbers @returns {number | null} `null` for none, never `0` */
+/** @param numbers @returns {number | null} `null` for none, never `0` */
 function median(numbers: number[]): number | null {
   if (numbers.length === 0) return null;
   const sorted = [...numbers].sort((a, b) => a - b);
@@ -760,7 +771,10 @@ function median(numbers: number[]): number | null {
 
 /**
  * The wait of ONE version. Exported so the superseded rule is read where it is written, and tested without a whole repository around it.
- * @param {{ release: Release & { at: number }, records: PromotionRecords, now: number }} input @returns {Wait}
+ * @param input @returns {Wait}
+ * @param input.release the release
+ * @param input.records the PromotionRecords
+ * @param input.now the number
  */
 export function waitOf({ release, records, now }: { release: Release & { at: number; }; records: PromotionRecords; now: number; }): Wait {
   const { id } = release;
@@ -778,7 +792,7 @@ export function waitOf({ release, records, now }: { release: Release & { at: num
 
 /**
  * When `latest` moved, from a Release's notes: the time of its `Promoted to latest:` line, `null` when it has none.
- * @param {string} body @returns {string | null}
+ * @param body @returns {string | null}
  */
 export function promotionTimeFrom(body: string): string | null {
   return PROMOTION_LINE.exec(body)?.[1] ?? null;
@@ -787,7 +801,7 @@ export function promotionTimeFrom(body: string): string | null {
 /**
  * Which of two versions is the older, in version order (`1.9.0` before `1.10.0`, which the text of the two does not say). `null` when either is not a plain
  * `MAJOR.MINOR.PATCH`: a reader that cannot order two ids says so, and never guesses at a pre-release.
- * @param {string} first @param {string} second @returns {number | null}
+ * @param first @param {string} second @returns {number | null}
  */
 function versionOrder(first: string, second: string): number | null {
   const firstMatch = VERSION.exec(first);
@@ -803,7 +817,11 @@ function versionOrder(first: string, second: string): number | null {
 /**
  * Where `latest` moved, read only for an npm repository that published a version in the window (a tag repository has no channels, and an empty window has nothing to
  * ask about), so the ordinary reading pays no call for it. `null` for a reader that is absent or refused: nothing was read.
- * @param {{ repository: Repository, readers: Readers, windowStart: number, versions: Release[] }} input @returns {PromotionRecords | null}
+ * @param input @returns {PromotionRecords | null}
+ * @param input.repository the Repository
+ * @param input.readers the Readers
+ * @param input.windowStart the number
+ * @param input.versions the list of Release
  */
 function readPromotions({ repository, readers, windowStart, versions }: { repository: Repository; readers: Readers; windowStart: number; versions: Release[]; }): PromotionRecords | null {
   if (repository.release.kind !== "npm" || versions.length === 0) return null;
@@ -814,7 +832,10 @@ function readPromotions({ repository, readers, windowStart, versions }: { reposi
 /**
  * The npm package's dist-tags, read only for an npm repository that published a version in the window. `undefined` when nothing was asked (a tag repository, an empty
  * window, a reader that is absent), `null` for a read that was refused: the two never share a value.
- * @param {{ repository: Repository, readers: Readers, versions: Release[] }} input @returns {Record<string, string> | null | undefined}
+ * @param input @returns {Record<string, string> | null | undefined}
+ * @param input.repository the Repository
+ * @param input.readers the Readers
+ * @param input.versions the list of Release
  */
 function readDistTags({ repository, readers, versions }: { repository: Repository; readers: Readers; versions: Release[]; }): Record<string, string> | null | undefined {
   const { distTags } = readers;
@@ -825,7 +846,7 @@ function readDistTags({ repository, readers, versions }: { repository: Repositor
 /**
  * A refusal says so when the TIME LIMIT is what ended a read of this repository: taken the moment a metric is refused, so a limit that was hit only after it does
  * not rewrite it, and a `compare` that was refused for any other reason still reads as it always did. Without it the report blamed an ancestry for a budget (#3910).
- * @param {string | null} reason @returns {string | null}
+ * @param reason @returns {string | null}
  */
 function namingTheLimit(reason: string | null): string | null {
   const [first] = readLimits.timedOut;
@@ -835,7 +856,6 @@ function namingTheLimit(reason: string | null): string | null {
 /**
  * Ancestry from ONE repository's declared clone, with the fallback NAMED. `range` answers `null` when the clone cannot answer (no clone declared, or it lacks `base` or `head` even after
  * one `git fetch --tags origin`, bounded by the repository's read limits), and `fellBack` runs the GitHub read in its place and counts it, so `source` can say which answered.
- * @param {{ repository: Repository, clones: DeclaredClones }} input
  */
 function cloneReader({ repository, clones }: { repository: Repository; clones: DeclaredClones; }) {
   const name = repository.repo.split("/").pop() ?? repository.repo;
@@ -843,7 +863,7 @@ function cloneReader({ repository, clones }: { repository: Repository; clones: D
   const tally = { clone: 0, github: 0, why: path === null ? (clones.unreadable ?? `no clone is declared for ${name}`) : null as string | null };
   const tags = new CloneTags(path as string);
   const has = (commit: string) => gitHolds(path as string, ["rev-parse", "--verify", "--quiet", `${commit}^{commit}`]);
-  /** @returns {string | null} the first of the commits the clone does not hold, after one fetch */
+  /** @returns the first of the commits the clone does not hold, after one fetch */
   const lacking = (commits: string[]): string | null => {
     if (path === null) return null;
     const missing = () => commits.find((commit) => !has(commit)) ?? null;
@@ -956,7 +976,7 @@ class CloneTags {
   }
 }
 
-/** @param {string} clone @param {string[]} args @returns {boolean} whether `git -C clone <args>` exits 0; exit 1 is the answer "no", any other failure throws */
+/** @param clone @param {string[]} args @returns {boolean} whether `git -C clone <args>` exits 0; exit 1 is the answer "no", any other failure throws */
 function gitHolds(clone: string, args: string[]): boolean {
   try {
     runGit(clone, args);
@@ -971,8 +991,7 @@ function gitHolds(clone: string, args: string[]): boolean {
  * The two reads every metric stands on, or WHY the repository is unknown. No release and no merged pull request is `no release yet`, as the row that
  * declared the repository promised: the page shows it as unfinished. It is the readers' contract that makes that safe: a read that FAILED throws or
  * answers `null`, and `[]` is only a read that found nothing.
- * @param {{ repository: Repository, readers: Readers, windowStart: number, clone: ReturnType<typeof cloneReader> }} input
- * @returns {{ refusal: string } | { releases: (Release & { at: number })[], merged: MergedPr[] | null }}
+ * @returns
  */
 function readSources({ repository, readers, windowStart, clone }: { repository: Repository; readers: Readers; windowStart: number; clone: ReturnType<typeof cloneReader>; }): { refusal: string; } | { releases: (Release & { at: number; })[]; merged: MergedPr[] | null; } {
   const listed = readReleases({ repository, readers, windowStart, clone });
@@ -986,7 +1005,7 @@ function readSources({ repository, readers, windowStart, clone }: { repository: 
 
 /**
  * Releases ordered by publish time, or `null` when any release has no readable time (an order cannot be trusted).
- * @param {Release[]} releases @returns {(Release & { at: number })[] | null}
+ * @param releases @returns {(Release & { at: number })[] | null}
  */
 function ordered(releases: Release[]): (Release & { at: number; })[] | null {
   const stamped = releases.map((release) => ({ ...release, at: Date.parse(release.publishedAt) }));
@@ -996,7 +1015,11 @@ function ordered(releases: Release[]): (Release & { at: number; })[] | null {
 /**
  * The releases, `[]` when the declared npm package was never published (the registry's 404), or `null` when the read was refused. A 404 is told from a
  * network error by the reader's `NEVER_PUBLISHED` code, and only an npm repository can have one: a tag repository's 404 is a refusal like any other.
- * @param {{ repository: Repository, readers: Readers, windowStart: number, clone: ReturnType<typeof cloneReader> }} input @returns {Release[] | null}
+ * @param input @returns {Release[] | null}
+ * @param input.repository the Repository
+ * @param input.readers the Readers
+ * @param input.windowStart the number
+ * @param input.clone the ReturnType
  */
 function readReleases({ repository, readers, windowStart, clone }: { repository: Repository; readers: Readers; windowStart: number; clone: ReturnType<typeof cloneReader>; }): Release[] | null {
   try {
@@ -1008,7 +1031,9 @@ function readReleases({ repository, readers, windowStart, clone }: { repository:
 
 /**
  * The OLDEST commit the metrics will ask a release about: the base every range is taken from (see `ancestryOf`). `null` when nothing will be asked.
- * @param {{ releasable: MergedPr[], regressions: Regression[] }} input @returns {string | null}
+ * @param input @returns {string | null}
+ * @param input.releasable the list of MergedPr
+ * @param input.regressions the list of Regression
  */
 function oldestCommit({ releasable, regressions }: { releasable: MergedPr[]; regressions: Regression[]; }): string | null {
   const asked: { commit: string; at: number; }[] = [];
@@ -1021,7 +1046,7 @@ function oldestCommit({ releasable, regressions }: { releasable: MergedPr[]; reg
 /**
  * A regression row belongs to the window if it is still open, or was closed (by the pull request that fixed it, or by hand) inside it: one fixed before the
  * window is a restoration the window did not see, and no release in the window can be marked as followed by it.
- * @param {Regression} regression @param {number} windowStart @returns {boolean}
+ * @param regression @param {number} windowStart @returns {boolean}
  */
 function regressionInScope(regression: Regression, windowStart: number): boolean {
   if (regression.closedAt === null) return true;
@@ -1031,7 +1056,6 @@ function regressionInScope(regression: Regression, windowStart: number): boolean
 /**
  * Time to restore: regression opened -> the release that closes it. A row not yet closed by a release is counted at its CURRENT age and marked unrestored.
  * A row closed with no pull request behind it has no release to measure to: it is named, not guessed.
- * @param {{ rows: { regression: Regression, fix: (Release & { at: number }) | null }[], windowStart: number, now: number }} input
  */
 function timeToRestore({ rows, windowStart, now }: { rows: { regression: Regression; fix: (Release & { at: number; }) | null; }[]; windowStart: number; now: number; }) {
   const minutes: number[] = [];
@@ -1049,7 +1073,6 @@ function timeToRestore({ rows, windowStart, now }: { rows: { regression: Regress
 
 /**
  * Change failure rate over the window's releases: deprecated, or followed within `FAILURE_FOLLOW_HOURS` by a release that closes a regression row.
- * @param {{ inWindow: (Release & { at: number })[], fixes: (Release & { at: number })[] }} input
  */
 function changeFailure({ inWindow, fixes }: { inWindow: (Release & { at: number; })[]; fixes: (Release & { at: number; })[]; }) {
   const followed = (release: Release & { at: number; }) => fixes.some((fix) => fix.at > release.at && fix.at - release.at <= FAILURE_FOLLOW_HOURS * MS_PER_HOUR);
@@ -1070,9 +1093,7 @@ function changeFailure({ inWindow, fixes }: { inWindow: (Release & { at: number;
  * and 184 releases in the window, whose one range from the oldest change to the newest release lists 863 commits, every one of the 863 in order of commit date.
  * One `compare` of ~4 s stands in for the one-per-release that no budget covers once a repository releases on every merge. A release or commit that range does not
  * list (a release cut from older history than `base`, a commit on no path to the newest release) is asked of its own range, as before.
- * @param {{ repository: Repository, readers: Readers, base: string | null, releases: Release[], clone: ReturnType<typeof cloneReader> }} input
- * @returns {{ contains: (release: Release, commit: string) => boolean | null, inHistory: (release: Release, commit: string) => boolean | undefined }}
- *   `contains` is `null` when the range could not be read: never read as `false`. `inHistory` answers from the one ordered history alone, and is `undefined`
+ * @returns `contains` is `null` when the range could not be read: never read as `false`. `inHistory` answers from the one ordered history alone, and is `undefined`
  *   where that history does not place the release or the commit: asking it never reads anything.
  */
 function ancestryOf({ repository, readers, base, releases, clone }: { repository: Repository; readers: Readers; base: string | null; releases: Release[]; clone: ReturnType<typeof cloneReader>; }): { contains: (release: Release, commit: string) => boolean | null; inHistory: (release: Release, commit: string) => boolean | undefined; source: () => string; } {
@@ -1127,8 +1148,7 @@ function ancestryOf({ repository, readers, base, releases, clone }: { repository
 
 /**
  * For each regression row: the release that closes it (the first containing its fix commit), or none yet.
- * @param {{ regressions: Regression[], context: Context }} input
- * @returns {{ rows: { regression: Regression, fix: (Release & { at: number }) | null }[] | null, reason: string | null }}
+ * @returns
  */
 function fixingReleases({ regressions, context }: { regressions: Regression[]; context: Context; }): { rows: { regression: Regression; fix: (Release & { at: number; }) | null; }[] | null; reason: string | null; } {
   const rows = [];
@@ -1150,8 +1170,7 @@ function fixingReleases({ regressions, context }: { regressions: Regression[]; c
  * release walked past, which no budget covers once a repository releases on every merge (a11ign/a11ign#3910).
  * A release with no commit cannot be asked: one inside the window that sits BEFORE the answer might be the one, so it makes the question unreadable.
  * `unreadable` is a question that could not be answered: it is never read as "no release contains it", which would make a change look unreleased.
- * @param {{ commit: string | null, notBefore: number, releases: (Release & { at: number })[], windowStart: number, contains: ReturnType<typeof ancestryOf>["contains"], inHistory: ReturnType<typeof ancestryOf>["inHistory"] }} query
- * @returns {{ release: (Release & { at: number }) | null, unreadable: boolean }}
+ * @returns
  */
 function firstContaining({ commit, notBefore, releases, windowStart, contains, inHistory }: { commit: string | null; notBefore: number; releases: (Release & { at: number; })[]; windowStart: number; contains: ReturnType<typeof ancestryOf>["contains"]; inHistory: ReturnType<typeof ancestryOf>["inHistory"]; }): { release: (Release & { at: number; }) | null; unreadable: boolean; } {
   const unreadable = { release: null, unreadable: true };
@@ -1170,7 +1189,7 @@ function firstContaining({ commit, notBefore, releases, windowStart, contains, i
 /**
  * The smallest index in `[0, length)` at which `holds` is true, given that it is false up to some index and true from there on; `length` when it is never true.
  * `null` when `holds` could not be answered at an index it was asked about: the position is then unknown, and no neighbour's answer stands in for it.
- * @param {number} length @param {(index: number) => boolean | null} holds @returns {number | null}
+ * @param length @param {(index: number) => boolean | null} holds @returns {number | null}
  */
 function firstIndexWhere(length: number, holds: (index: number) => boolean | null): number | null {
   let low = 0;
@@ -1187,8 +1206,7 @@ function firstIndexWhere(length: number, holds: (index: number) => boolean | nul
 
 /**
  * Lead time: merge -> the first release containing the merge commit; an unreleased merge at its current age. Median and maximum over all of them.
- * @param {{ releasable: MergedPr[], context: Context, now: number }} input
- * @returns {{ block: object | null, reason: string | null }} `block` null with a reason when any ancestry could not be read
+ * @returns `block` null with a reason when any ancestry could not be read
  */
 function leadTime({ releasable, context, now }: { releasable: MergedPr[]; context: Context; now: number; }): { block: object | null; reason: string | null; } {
   const minutes: number[] = [];
@@ -1208,7 +1226,6 @@ function leadTime({ releasable, context, now }: { releasable: MergedPr[]; contex
 
 /**
  * Deployment frequency: releases in the window, per UTC day, and the days a releasable change merged and nothing shipped (today excluded: it is not over).
- * @param {{ releases: (Release & { at: number })[], releasable: MergedPr[] | null, now: number }} input
  */
 function deploymentFrequency({ releases, releasable, now }: { releases: (Release & { at: number; })[]; releasable: MergedPr[] | null; now: number; }) {
   const dates = windowDates(now);
@@ -1219,7 +1236,7 @@ function deploymentFrequency({ releases, releasable, now }: { releases: (Release
   return { value: inWindow.length, releases: inWindow, perDay, missedDays, undefinedBecause: null };
 }
 
-/** @param {number} now @returns {string[]} the `LOOKBACK_DAYS` UTC dates ending with today's, oldest first */
+/** @param now @returns {string[]} the `LOOKBACK_DAYS` UTC dates ending with today's, oldest first */
 function windowDates(now: number): string[] {
   return Array.from({ length: LOOKBACK_DAYS }, (_, back) => utcDate(now - (LOOKBACK_DAYS - 1 - back) * MS_PER_DAY));
 }
@@ -1228,7 +1245,6 @@ function windowDates(now: number): string[] {
  * ONE repository's reading, the unit the gate keeps as it goes (#3736). NEVER THROWS: a repository whose measure throws is `unknown` with the first line of why.
  * Every child it starts is bounded (`timeoutMs` each, `repositoryMs` for the repository), and an `unknown` that a bound caused names the call that hit it.
  * `clones` is where each repository is cloned (the host's declaration by default): ancestry is read from there first (#4690).
- * @param {{ repository: Repository, readers?: Readers, now: number, limits?: { timeoutMs?: number, repositoryMs?: number }, clones?: DeclaredClones }} input
  */
 export function readRepository({ repository, readers = githubReaders, now, limits = {}, clones = declaredClones() }: { repository: Repository; readers?: Readers; now: number; limits?: { timeoutMs?: number; repositoryMs?: number; }; clones?: DeclaredClones; }) {
   const outer = readLimits;
@@ -1258,7 +1274,7 @@ function declaredClones(env: Record<string, string | undefined> = process.env): 
   }
 }
 
-/** @param {Repository} repository @param {Readers} readers @param {number} now @returns {ReturnType<typeof measureRepository>} */
+/** @param repository @param {Readers} readers @param {number} now @returns {ReturnType<typeof measureRepository>} */
 function measureOrUnknown(repository: Repository, readers: Readers, now: number, clones: DeclaredClones): ReturnType<typeof measureRepository> {
   try {
     return measureRepository(repository, readers, now, clones);
@@ -1269,7 +1285,7 @@ function measureOrUnknown(repository: Repository, readers: Readers, now: number,
 
 /**
  * The DORA block as the text `ceo` is handed and posts on #928.
- * @param {DoraReport} report @returns {string[]}
+ * @param report @returns {string[]}
  */
 export function renderDora(report: DoraReport): string[] {
   const head = `DORA ${report.date} -- the four metrics per repository, from the registry and GitHub, last ${LOOKBACK_DAYS} days (an unreadable source is "${UNKNOWN}", an empty one "undefined", neither is 0)`;
@@ -1277,7 +1293,7 @@ export function renderDora(report: DoraReport): string[] {
   return [head, ...packagesLine(report), ...report.repositories.flatMap(repositoryLines)];
 }
 
-/** @param {RepositoryReading} reading @returns {string[]} */
+/** @param reading @returns {string[]} */
 function repositoryLines(reading: RepositoryReading): string[] {
   if (reading.status === "unknown") return [`- ${reading.repo}: ${UNKNOWN} -- ${reading.reason}. Not 0: nothing was measured.`];
   const age = reading.oldestUnreleasedMinutes === null ? "" : `; oldest unreleased merge is ${duration(reading.oldestUnreleasedMinutes)} old`;
@@ -1295,7 +1311,7 @@ function repositoryLines(reading: RepositoryReading): string[] {
 /**
  * Which npm package each npm repository's releases are read from: ONE, so a release of another package in it is not counted, and the page says so
  * rather than leaving a reader to assume every package is. A report cached before this field existed names none, and prints no line.
- * @param {DoraReport} report @returns {string[]}
+ * @param report @returns {string[]}
  */
 function packagesLine(report: DoraReport): string[] {
   const read = report.repositories.flatMap((reading) => (reading.npmPackage ? [`${reading.repo} reads \`${reading.npmPackage}\``] : []));

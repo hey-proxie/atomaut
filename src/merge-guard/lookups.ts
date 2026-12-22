@@ -23,7 +23,6 @@ import { approvalFactsOf, type ApprovalFacts } from "../ticket-port/approval-rea
 
 const reads = delegates("requiredContextsOf", "checkRunsOfCommit", "closingIssuesOf", "recentClosesPrsOf");
 
-/** @param {string[]} args */
 export const gh = (args: string[]) => {
   // #1053: every importer reaches GitHub through this, so the leak guard sits here rather than at each call site.
   assertNoLeakInArgv(rows().command, args);
@@ -47,8 +46,7 @@ export function lookupRequiredContexts() {
 /**
  * Each lookup returns null on failure rather than an empty answer -- the distinction every rule needs.
  * @template T
- * @param {() => T} fn
- * @returns {T | null}
+ * @returns
  */
 export function lookup<T>(fn: () => T): T | null {
   try {
@@ -64,8 +62,7 @@ export function lookup<T>(fn: () => T): T | null {
  * separate piece of bookkeeping that can lag a push (#294). `null` on failure, same as every lookup here;
  * an unparseable or empty `ls-remote` line is treated the same as a thrown error rather than as a real
  * empty-string sha, since neither means "the branch has no tip".
- * @param {string} branchName
- * @returns {string | null}
+ * @returns
  */
 export function lookupBranchTip(branchName: string): string | null {
   return lookup(() => {
@@ -78,8 +75,7 @@ export function lookupBranchTip(branchName: string): string | null {
 
 /**
  * Every check run recorded against a commit sha, or `null` if the lookup failed.
- * @param {string} sha
- * @returns {{name: string, status: string, conclusion: string | null, completedAt: string | null}[] | null}
+ * @returns
  */
 export function lookupCheckRuns(sha: string): { name: string; status: string; conclusion: string | null; completedAt: string | null; }[] | null {
   // #902: `id` IS CARRIED, because `checkReasons` groups by name and takes the newest, and an ordering key it is never given is a rule it cannot apply. GitHub keeps EVERY check run for a head, so a
@@ -92,8 +88,8 @@ export function lookupCheckRuns(sha: string): { name: string; status: string; co
  * the PR body) -- #249. `null` on failure, same as every other lookup here.
  * #2995: `repo` is the PR's own repository, and each issue says which repository IT is in (a PR of another repository closes a row by the full form).
  * agent-org#1501: `run` is the caller's own `gh`, so the host gate asks it through the identity and the census it already has.
- * @param {number} number @param {string} [repo] @param {(args: string[]) => string} [run] absent: the code host's own
- * @returns {{number: number, repo?: string, title?: string, labels: string[]}[] | null}
+ * @param number @param {string} [repo] @param {(args: string[]) => string} [run] absent: the code host's own
+ * @returns
  */
 export function lookupClosingIssues(number: number, repo: string = REPO, run?: (args: string[]) => string): { number: number; repo?: string; title?: string; labels: string[]; }[] | null {
   return lookup(() => reads.closingIssuesOf({ repo, number, run }));
@@ -101,7 +97,7 @@ export function lookupClosingIssues(number: number, repo: string = REPO, run?: (
 
 /**
  * What `approvalHeadReasons` needs for PR `number`, or `null` if any read failed. The reads live in the port, which names no `gh`.
- * @param {number} number @param {string} head
+ * @param number @param {string} head
  */
 export function lookupApprovalFacts(number: number, head: string): ApprovalFacts | null {
   return approvalFactsOf({ repo: REPO, number, head });
@@ -113,7 +109,7 @@ export function lookupApprovalFacts(number: number, head: string): ApprovalFacts
  * read too because a merged PR keeps its `closingIssuesReferences`, and an open pre-outage PR that still
  * resolves would otherwise sit in every newer PR's window and veto the repo-wide pass for good (#2830).
  * `null` on failure, same as every other lookup here: unread data is never evidence of a repo-wide fault.
- * @returns {{number: number, body: string, resolved: number[]}[] | null}
+ * @returns
  */
 export function lookupRecentClosesPrs(run?: (args: string[]) => string): { number: number; body: string; resolved: number[]; }[] | null {
   return lookup(() => reads.recentClosesPrsOf({ repo: REPO, run }));

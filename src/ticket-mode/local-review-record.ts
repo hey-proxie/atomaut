@@ -74,8 +74,7 @@ export const short = (sha: string): string => sha.slice(0, 8);
  * THE CHECK (PURE), made only on a run the pool marked with the local review on: a create needs a review of this tree at `head`, its current commit. A convinced one passes, and a not convinced
  * one refuses: its blocking findings are fixed before the pull request opens. One with no verdict passes only when the body has a `## Local review` section that says the reviewer could not run.
  * The review must also be of the diff the create is checked against: a review against another base read another diff.
- * @param {{ record: LocalReviewRecord | null, head: string | null, base: string, body: string, key: string }} facts
- * @returns {LocalReviewVerdict}
+ * @returns
  */
 export function localReviewCheck({ record, head, base, body, key }: { record: LocalReviewRecord | null; head: string | null; base: string; body: string; key: string }): LocalReviewVerdict {
   const how = "Run `atomaut ticket:review-local` in this worktree after your last commit (with `--base <branch>` for a stacked pull request), fix each blocking finding, commit, and run it again";

@@ -71,7 +71,7 @@ export const APP_ROLE_LANE_OWNER: Readonly<Record<string, string | null>> = Obje
 /**
  * The paths among `files` that sit in a review-only lane and outside its `except` -- what a pull request must touch
  * for `laneAuthorshipRefusal` to have anything to say, so a caller can ask it BEFORE it spends a call on the author.
- * @param {readonly string[]} files @param {{lanes: Lane[]} | null} lanes
+ * @param files @param {{lanes: Lane[]} | null} lanes
  */
 export function reviewOnlyPathsIn(files: readonly string[], lanes: { lanes: Lane[]; } | null) {
   const owned = (lanes?.lanes ?? []).filter((lane) => lane.reviewOnly === true);
@@ -87,7 +87,7 @@ export function reviewOnlyPathsIn(files: readonly string[], lanes: { lanes: Lane
  * different questions from different owners' data, and importing one into the other would make a change
  * to either owner's rule reach the other's check.
  *
- * @param {string} changed @param {string[]} paths
+ * @param changed @param {string[]} paths
  */
 export function inLane(changed: string, paths: string[]) {
   return paths.some((prefix) => (prefix.endsWith("/")
@@ -100,9 +100,7 @@ export function inLane(changed: string, paths: string[]) {
  * every other PR pays nothing. Shared by `arm-pr` and `auto-arm-sweep`, the two unattended doors that arm, so neither can arm what the other refuses; `run` is the caller's own `gh`.
  * The list is paged (`gh pr view --json files` stops at 100, and a refusal that read a
  * partial list could miss the path that mattered). A list that cannot be read answers `cannot-ask`, never "clear".
- * @param {{ number: string, repo: string, author: string | null | undefined, run: (ghArgs: string[]) => string,
- *   lanes?: {lanes: Lane[]} | null }} pr
- * @returns {{ kind: "clear" } | { kind: "refused" | "cannot-ask", why: string }}
+ * @returns
  */
 export function authorshipVerdict({ number, repo, author, run, lanes = loadLanes() }: {
         number: string; repo: string; author: string | null | undefined; run: (ghArgs: string[]) => string;
@@ -121,7 +119,7 @@ export function authorshipVerdict({ number, repo, author, run, lanes = loadLanes
 /**
  * Is this login the owner of a review-only lane -- the only population `laneAuthorshipRefusal` can refuse, so a caller
  * asks it BEFORE paying for a file list.
- * @param {string | null | undefined} author @param {{lanes: Lane[]} | null} lanes
+ * @param author @param {{lanes: Lane[]} | null} lanes
  */
 export function ownsReviewOnlyLane(author: string | null | undefined, lanes: { lanes: Lane[]; } | null) {
   // #796: `app:<role>` is the ledger's spelling of an App the `gh` wrapper routed a call as, for a caller that knows the ROLE and could not read
@@ -146,8 +144,7 @@ export function ownsReviewOnlyLane(author: string | null | undefined, lanes: { l
  * `except` is subtracted, so a PR touching only `consumer-gate.yml` is not this lane's. `lanes` null (the project
  * declares no lanes file, as an outside contributor's checkout does not) answers `null`: there is no lane to refuse for.
  *
- * @param {{ author: string | null | undefined, files: readonly string[], lanes: {lanes: Lane[]} | null }} pr
- * @returns {string | null} the refusal, naming the row and the ruling, or null when the PR may proceed
+ * @returns the refusal, naming the row and the ruling, or null when the PR may proceed
  */
 export function laneAuthorshipRefusal({ author, files, lanes }: { author: string | null | undefined; files: readonly string[]; lanes: { lanes: Lane[]; } | null; }): string | null {
   if (!author || !lanes) return null;
@@ -171,7 +168,7 @@ export function laneAuthorshipRefusal({ author, files, lanes }: { author: string
  * the ruling, and the two would drift. Absent or malformed is CANNOT_ASK, never "nothing has a lane" --
  * a check that answers "clear" because it could not find its own rules is worse than no check.
  *
- * @returns {{lanes: Lane[]} | null}
+ * @returns
  */
 export function loadLanes(path = projectPath(LANES_FILE_PATH)): { lanes: Lane[]; } | null {
   try {

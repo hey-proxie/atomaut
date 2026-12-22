@@ -38,17 +38,17 @@ const FILE_ROW_CALL_MS = 600_000;
  * #4078: A TRACKER'S MILESTONES ARE THE HOME TRACKER'S ALONE (the declaration's first). The release the milestone names is the product's, and an org row's release is
  * `--label out-of-release` and nothing else: the atomaut tracker has no "Out of release" milestone, so asking `gh` for one fails the
  * filing. So the home tracker keeps the milestone rule exactly as it was and any other tracker NEITHER reads its milestones NOR writes one.
- * @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @returns {boolean}
+ * @param tracker @param {{ tracker: Tracker[] }} declaration @returns {boolean}
  */
 const usesMilestones = (tracker: Tracker, { tracker: trackers }: { tracker: Tracker[]; }): boolean => sameTracker(tracker, trackers[0]);
 
-/** @param {string[]} argv @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @returns {string[]} */
+/** @param argv @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @returns {string[]} */
 const releaseArgvFor = (argv: string[], tracker: Tracker, declaration: { tracker: Tracker[]; }): string[] => (usesMilestones(tracker, declaration) ? outOfReleaseArgv(argv) : argv);
 
 /**
  * `gh issue create` is told the tracker's repository unless the filing is in the home tracker, where it runs as it always did. Ours is
  * appended last, and `gh` takes the last `--repo`, so a filer's own `--repo` cannot send the row somewhere its labels and board are not.
- * @param {string[]} argv @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @returns {string[]}
+ * @param argv @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @returns {string[]}
  */
 const filedInTracker = (argv: string[], tracker: Tracker, declaration: { tracker: Tracker[]; }): string[] => (usesMilestones(tracker, declaration) ? argv : [...argv, "--repo", tracker.repo]);
 
@@ -65,13 +65,20 @@ const filedInTracker = (argv: string[], tracker: Tracker, declaration: { tracker
  * Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the
  * label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back
  * -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
- * @param {string[]} argv
- * @param {{ spawnGh?: (argv: string[]) => string, run?: typeof defaultRun,
- *   fetchBoardStatus?: typeof fetchIssueBoardStatus, fetchLabels?: typeof fetchIssueLabels,
- *   moveStatus?: typeof moveTrackerStatus, ensureLabels?: typeof ensureLabelsOn,
- *   loadLanesConfig?: typeof loadLanes, declaration?: Parameters<typeof rowTracker>[1] & { tracker: Tracker[] } }} deps
+ * @param argv the list of string
+ * @param deps
  *   `declaration` (#4078) is the project's `tracker`, `code` and `dora` lists, which `rowTracker` reads; the home project's by default
- * @returns {number} the process exit code
+ * @param deps.spawnGh Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
+ * @param deps.run Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
+ * @param deps.fetchBoardStatus Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
+ * @param deps.fetchLabels the fetchLabels
+ * @param deps.moveStatus the moveStatus
+ * @param deps.ensureLabels the ensureLabels
+ * @param deps.loadLanesConfig Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub, or reading a real `docs/lane-ownership.json`.
+ * @param deps.declaration `declaration` (#4078) is the project's `tracker`, `code` and `dora` lists, which `rowTracker` reads
+ * @param deps.roadmapItems the roadmapItems
+ * @param deps.roadmapField the roadmapField
+ * @returns the process exit code
  */
 export function createIssue(argv: string[], deps: {
     spawnGh?: (argv: string[]) => string; run?: typeof defaultRun;
@@ -127,8 +134,8 @@ export function createIssue(argv: string[], deps: {
  *
  * `note` is the one line printed when the Region COULD NOT BE READ and a choice was actually made: with one declared tracker there is no
  * choice and nothing to say, and an explicit `--tracker=` has not read the Region at all.
- * @param {string[]} argv @param {string} body @param {Parameters<typeof rowTracker>[1] & { tracker: Tracker[] }} declaration
- * @returns {{ tracker: Tracker, note: string | null } | { refusal: string }}
+ * @param argv @param {string} body @param {Parameters<typeof rowTracker>[1] & { tracker: Tracker[] }} declaration
+ * @returns
  */
 export function chooseTracker(argv: string[], body: string, declaration: Parameters<typeof rowTracker>[1] & { tracker: Tracker[]; }): { tracker: Tracker; note: string | null; } | { refusal: string; } {
   const key = flagValue(argv, "tracker");
@@ -170,7 +177,9 @@ function mergeIssueDeps(deps: NonNullable<Parameters<typeof createIssue>[1]>) {
 /**
  * #4378: THE TITLES OF THE TRACKER'S OPEN MILESTONES WHOSE DESCRIPTION CARRIES THE `Primary: yes` LINE -- the milestone is data `ceo` sets (#4231), never a title this file knows. `null` when the list
  * could not be read, which is "could not say" and not "none".
- * @param {{ run?: typeof defaultRun, repo?: string }} [deps] @returns {string[] | null}
+ * @param [deps] @returns {string[] | null}
+ * @param deps.run the run
+ * @param deps.repo the string
  */
 export function primaryMilestoneTitles({ run = defaultRun, repo = REPO }: { run?: typeof defaultRun; repo?: string; } = {}): string[] | null {
   try {
@@ -189,8 +198,7 @@ function primaryTitlesAmong(listed: ReturnType<ReturnType<typeof rows>["mileston
  * Every argument, unchanged, straight to the real `gh issue create`. Captures stdout (the created issue's
  * URL) instead of inheriting the terminal -- #844: this file now reports its OWN verdict after boarding
  * and reading it back, not `gh`'s raw output, and needs the URL to do either.
- * @param {string[]} argv
- * @returns {string} gh's own stdout, trimmed
+ * @returns gh's own stdout, trimmed
  */
 function spawnGhIssueCreate(argv: string[]): string {
   const code = rows();
@@ -271,7 +279,7 @@ function planIssue(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, filin
 /**
  * The refusal for a filing that declares no release: the milestone one, naming the home tracker's milestones, or for any other tracker
  * the label-only one, which reads nothing.
- * @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @param {{ run: typeof defaultRun, milestones: typeof openMilestones }} deps @returns {string}
+ * @param tracker @param {{ tracker: Tracker[] }} declaration @param {{ run: typeof defaultRun, milestones: typeof openMilestones }} deps @returns {string}
  */
 function undeclaredReleaseRefusal(tracker: Tracker, declaration: { tracker: Tracker[]; }, { run, milestones }: { run: typeof defaultRun; milestones: typeof openMilestones; }): string {
   if (usesMilestones(tracker, declaration)) return milestoneRefusal(milestones({ run, repo: tracker.repo }), tracker.repo);
@@ -284,11 +292,11 @@ function undeclaredReleaseRefusal(tracker: Tracker, declaration: { tracker: Trac
  * `adopterRowKind`, #3820's `rowKind` over the repositories not declared `adopterFacing: false`; the refusal names the Region entry that made it org and the two ways out. A Region that cannot be read is org by
  * `rowKind`'s own word and is refused saying so. (An `epic` never reaches this: it takes its state label after filing, and the clock does not judge one.) DORMANT until the declaration names `adopterFacing` once, and for a tracker with no
  * milestones of its own. A milestone list that cannot be read files the row with a warning: the clock (`milestoneClockFact`) does not count an org row either way.
- * @param {string[]} argv the filing's arguments, from which the milestone is read
+ * @param argv the filing's arguments, from which the milestone is read
  * @param body the row's body, read for its `## Region` section
  * @param tracker the tracker the row is filed into
  * @param declaration the adopter declaration, which judges the row's kind
- * @param {{ primaryMilestones: typeof primaryMilestoneTitles, run: typeof defaultRun }} deps @returns {string | null}
+ * @param deps @returns {string | null}
  * @param deps.primaryMilestones the reader of the tracker's primary milestone titles
  * @param deps.run the `gh` call, the real one unless a test hands it another
  */
@@ -321,8 +329,8 @@ export function primaryMilestoneRefusal(argv: string[], body: string, tracker: T
  * here.
  * #1322: and the filer's own `--label` values are READ against the lanes it derives, before anything is filed --
  * see `labelRefusal`. Here rather than in `createIssue` because it is the same question: which labels this row gets.
- * @param {string} body @param {typeof loadLanes} loadLanesConfig @param {string[]} argv
- * @returns {{ ok: true, laneLabels: string[] } | { ok: false, message: string }}
+ * @param body @param {typeof loadLanes} loadLanesConfig @param {string[]} argv
+ * @returns
  */
 function laneLabelsOrRefusal(body: string, loadLanesConfig: typeof loadLanes, argv: string[]): { ok: true; laneLabels: string[]; } | { ok: false; message: string; } {
   const lanes = loadLanesConfig();
@@ -358,9 +366,6 @@ function laneLabelsOrRefusal(body: string, loadLanesConfig: typeof loadLanes, ar
  * #2175: THE ROW'S OWN ANSWER IS THE THIRD THING A LANE CAN BE DECIDED BY, and where it and a pattern
  * disagree the line says so -- it was resolved in the pattern's favour, silently, before. It comes first:
  * it says everything the two lines below would, and says which side won.
- * @param {string | null} fleetReason
- * @param {{ reason: string, form: "bullet" | "scope disclaimer" } | null} untrimmed
- * @param {{ declared: "no" | "yes", routed: boolean, reason: string | null } | null} disagreement
  */
 function reportAcceptanceRouting(fleetReason: string | null, untrimmed: { reason: string; form: "bullet" | "scope disclaimer"; } | null, disagreement: { declared: "no" | "yes"; routed: boolean; reason: string | null; } | null) {
   if (disagreement) {
@@ -382,8 +387,7 @@ function reportAcceptanceRouting(fleetReason: string | null, untrimmed: { reason
 /**
  * #2175: the one stderr line for a declaration that disagrees with the patterns. Each shape names the
  * question it quotes, which side won, and the one thing the filer can do about it.
- * @param {{ declared: "no" | "yes", routed: boolean, reason: string | null }} d
- * @returns {string}
+ * @returns
  */
 function disagreementLine({ declared, routed, reason }: { declared: "no" | "yes"; routed: boolean; reason: string | null; }): string {
   const question = `"${FLEET_QUESTION}?"`;
@@ -407,8 +411,8 @@ function disagreementLine({ declared, routed, reason }: { declared: "no" | "yes"
  * `lane:any` DROPPED when it does. `lane:any` means "no lane owns this"; beside `lane:orchestrator` it
  * contradicts it, and #1911 was filed carrying both. A path lane (`lane:ceo`) is kept: that pair is two
  * real answers (#1241), this one was an answer and its negation.
- * @param {readonly string[]} laneLabels from `laneLabelsFor` @param {string | null} fleetReason
- * @returns {string[]}
+ * @param laneLabels from `laneLabelsFor` @param {string | null} fleetReason
+ * @returns
  */
 export function withAcceptanceLane(laneLabels: readonly string[], fleetReason: string | null): string[] {
   if (!fleetReason) return [...laneLabels];
@@ -422,13 +426,13 @@ export function withAcceptanceLane(laneLabels: readonly string[], fleetReason: s
  * No `--parent=` and no flag: nothing. A parent whose epic has a value: `--roadmap=` must name one of the board's options, and is refused with
  * the list when absent or unknown. A parent whose epic has NO value: nothing changes (a `--roadmap=` given anyway is still checked and set,
  * since an ignored flag that reports success is the defect `refuseUnknownFlags` exists to prevent).
- * @param {string[]} argv the filing's arguments, from which `--parent=` and `--roadmap=` are read
+ * @param argv the filing's arguments, from which `--parent=` and `--roadmap=` are read
  * @param tracker the tracker the row is filed into
- * @param {{ run: typeof defaultRun, roadmapItems: typeof roadmapItemsOf, roadmapField: typeof roadmapFieldOf }} deps the injected reads
+ * @param deps the injected reads
  * @param deps.run the `gh` call, the real one unless a test hands it another
  * @param deps.roadmapItems the reader of a row's board items
  * @param deps.roadmapField the reader of the board's Roadmap field
- * @returns {RoadmapPlan}
+ * @returns
  */
 export function roadmapPlan(argv: string[], tracker: Tracker, deps: { run: typeof defaultRun; roadmapItems: typeof roadmapItemsOf; roadmapField: typeof roadmapFieldOf }): RoadmapPlan {
   const parent = parentFromArgv(argv);
@@ -547,11 +551,11 @@ function announceFiled(issueNumber: number, { tracker, blast }: PlannedRow): num
  * #4078: THE LABEL THE CREATE ITSELF CARRIES MUST EXIST IN THE TARGET before `gh issue create` names it, which refuses an unknown one. The
  * board and lane labels are made later by `boardAndVerify`; this is the one this tool writes at creation. Only for another tracker: the
  * home tracker has it, and creating the filer's OTHER labels would turn a typo into a new label.
- * @param {string[]} filedArgv the arguments the create itself carries
+ * @param filedArgv the arguments the create itself carries
  * @param tracker the tracker the row was filed into
  * @param declaration the declaration, whose `tracker` list says whether this tracker uses milestones
  * @param declaration.tracker the declared trackers, of which this tracker is the first when the row uses milestones
- * @param {{ run: typeof defaultRun, ensureLabels: typeof ensureLabelsOn }} deps the run and the label ensurement this call injects
+ * @param deps the run and the label ensurement this call injects
  * @param deps.run the `gh` call, the real one unless a test hands it another
  * @param deps.ensureLabels the label ensurement, as `ensureLabelsOn` says it
  */
@@ -563,17 +567,17 @@ function ensureReleaseLabel(filedArgv: string[], tracker: Tracker, declaration: 
 /**
  * #516: SET THE VALUE ON THE ROW'S ITEM ON THE BOARD IT WAS BOARDED TO, and read it back. A failed set, or a read-back that disagrees, is a
  * failure the caller reports and exits non-zero on; it is never a warning. `null` is success.
- * @param {number} issueNumber the row's issue number
+ * @param issueNumber the row's issue number
  * @param tracker the tracker the row belongs to
  * @param set the board field and option to set
  * @param set.field the board field, by its project and field ids
  * @param set.option the option to set, by id and name
  * @param set.option.id the option's id
  * @param set.option.name the option's name
- * @param {{ run: typeof defaultRun, roadmapItems: typeof roadmapItemsOf }} deps the run and the board-item reads this call injects
+ * @param deps the run and the board-item reads this call injects
  * @param deps.run the `gh` call, the real one unless a test hands it another
  * @param deps.roadmapItems the reader of the row's board items
- * @returns {string | null}
+ * @returns
  */
 export function setRoadmapValue(issueNumber: number, tracker: Tracker, set: { field: RoadmapField; option: { id: string; name: string } }, deps: { run: typeof defaultRun; roadmapItems: typeof roadmapItemsOf }): string | null {
   try {
@@ -614,12 +618,12 @@ function blastRadiusOf(body: string, run: typeof defaultRun, declaration: Parame
  * #4078: THE STATUS MOVE, ON THE TRACKER'S BOARD. The home tracker's is `moveProjectStatus` exactly as it was, with its pre-write snapshot of
  * the home board (#399, #747's floor). Another tracker's board is not that board, and the snapshot reads the home one, so a move on it is the
  * one `item-edit` and its failure, stated rather than guarded by a reading of the wrong board.
- * @param {number} issueNumber the row's issue number
+ * @param issueNumber the row's issue number
  * @param statusName the status the row moves to
- * @param {{ run?: typeof defaultRun, tracker?: Tracker }} [deps] the run and the tracker to move on, the home's by default
+ * @param [deps] the run and the tracker to move on, the home's by default
  * @param [deps.run] the `gh` call, the real one unless a test hands it another
  * @param [deps.tracker] the tracker whose board the move happens on, the home's by default
- * @returns {ReturnType<typeof moveProjectStatus>}
+ * @returns
  */
 export function moveTrackerStatus(issueNumber: number, statusName: string, { run = defaultRun, tracker = homeTracker() }: { run?: typeof defaultRun; tracker?: Tracker; } = {}): ReturnType<typeof moveProjectStatus> {
   if (sameTracker(tracker, homeTracker())) return moveProjectStatus(issueNumber, statusName);
@@ -649,7 +653,7 @@ function unmovedStatus({ board }: Tracker, { issueNumber, statusName }: Paramete
  * #4078: THE LABELS, ENSURED IN THE REPOSITORY THE ROW IS FILED IN. `ensureLabelsExist` creates them in the home repository only, so a row
  * filed elsewhere would be refused its `lane:*` and `ready`/`backlog` by `gh issue edit --add-label` (#749). The home repository keeps
  * `ensureLabelsExist` exactly as it was.
- * @param {string[]} labels @param {{ run?: typeof defaultRun, repo?: string }} [deps]
+ * @param labels @param {{ run?: typeof defaultRun, repo?: string }} [deps]
  */
 export function ensureLabelsOn(labels: string[], { run = defaultRun, repo = REPO }: { run?: typeof defaultRun; repo?: string; } = {}) {
   if (repo === REPO) return ensureLabelsExist(labels);
@@ -676,13 +680,7 @@ export function ensureLabelsOn(labels: string[], { run = defaultRun, repo = REPO
  * `lead` replaces the "FILED as #n" every refusal opens with, which would be false of a row that already existed.
  * #4078: `tracker` is the tracker the row lives in -- its repository for every label and read, its board for the item-add, the Status move and
  * the read-back, which asks the SAME board it wrote. The home tracker by default, which is what `--board=` and `--promote=` mean.
- * @param {{ issueNumber: number, url: string, boarding: { label: string, status: string },
- *   session: string | null, laneLabels: string[], milestone: string | null,
- *   releaseLabel?: string | null, kindLabel?: string | null, lead?: string, tracker?: Tracker }} filed
- * @param {{ run: typeof defaultRun, fetchBoardStatus: typeof fetchIssueBoardStatus,
- *   fetchLabels: typeof fetchIssueLabels, moveStatus: typeof moveTrackerStatus,
- *   ensureLabels: typeof ensureLabelsOn }} deps
- * @returns {{ ok: true } | { ok: false, message: string }}
+ * @returns
  */
 export function boardAndVerify({ issueNumber, url, boarding, session, laneLabels, milestone,
   releaseLabel = null, kindLabel = null, lead = `FILED as #${issueNumber}`, tracker = homeTracker() }: {
@@ -805,9 +803,6 @@ function readBackOf({ issueNumber, tracker, asked }: BoardedRow, { run, fetchBoa
  * TWO steps rather than one, so it is the only refusal in the ladder that has to describe a repair in
  * three parts. Reported by worker-capture on #1250 -- the first #1249 fix reached the Status rung, which
  * is the one the FILING author hit, and left this one, which is the rung the reviewer's own filing hit.
- * @param {{ url: string, boarding: { status: string, label: string }, tracker: Tracker,
- *           allLabels: string[], repairLabels: string, lead: string }} row
- * @param {unknown} error
  */
 function boardAddRefusal({ url, boarding, tracker, allLabels, repairLabels, lead }: {
         url: string; boarding: { status: string; label: string; }; tracker: Tracker;
@@ -993,8 +988,7 @@ function writeLabelSet(run: typeof defaultRun, issueNumber: number, labels: stri
  *
  * `null` for BOTH "absent" and "malformed" on purpose: `main` routes on the flag's PRESENCE, so by the
  * time this is asked the flag is known to be there and `null` can only mean the value is unusable.
- * @param {string[]} argv
- * @returns {number | null}
+ * @returns
  */
 export function promoteFromArgv(argv: string[]): number | null {
   const value = (flagValue(argv, "promote") ?? "").trim();
@@ -1004,11 +998,15 @@ export function promoteFromArgv(argv: string[]): number | null {
 /**
  * #2111: the CLI's promote path. Exit 1 means REFUSED and nothing was changed; exit 2 means something was
  * written and could not be confirmed -- `createIssue`'s own two codes, meaning the same two things.
- * @param {string[]} argv
- * @param {{ run?: typeof defaultRun, fetchBoardStatus?: typeof fetchIssueBoardStatus,
- *   fetchLabels?: typeof fetchIssueLabels, moveStatus?: typeof moveTrackerStatus,
- *   ensureLabels?: typeof ensureLabelsOn }} [deps]
- * @returns {number} the process exit code
+ * @param argv the list of string
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.fetchBoardStatus the fetchBoardStatus
+ * @param deps.fetchLabels the fetchLabels
+ * @param deps.moveStatus the moveStatus
+ * @param deps.ensureLabels the ensureLabels
+ * @param deps.specLint the SpecLintAtPromotion
+ * @returns the process exit code
  */
 export function promoteRow(argv: string[], deps: {
     run?: typeof defaultRun; fetchBoardStatus?: typeof fetchIssueBoardStatus;
@@ -1046,8 +1044,7 @@ export function promoteRow(argv: string[], deps: {
  * `--session=<name>` is the one exception, ACCEPTED AND ECHOED in the success line rather than ignored:
  * every other act in this org names its session, and a refusal there would put friction on the act whose
  * whole purpose is to be used instead of three hand writes.
- * @param {string[]} argv
- * @returns {string | null}
+ * @returns
  */
 export function promoteArgvRefusal(argv: string[]): string | null {
   const stray = argv.filter((a) => !a.startsWith(PROMOTE_FLAG) && !a.startsWith("--session="));
@@ -1066,18 +1063,16 @@ export function promoteArgvRefusal(argv: string[]): string | null {
  * single label edit, each refusal and the read-back without spawning a real `gh` or reaching GitHub.
  * Module-local, unlike `boardAndVerify`: `promoteRow` is the only caller and the only seam the tests
  * need, so exporting this as well would be a second front door onto one act.
- * @param {number} issueNumber the row's issue number
+ * @param issueNumber the row's issue number
  * @param session the session named by `--session=`, echoed in the success line when there is one
- * @param {{ run: typeof defaultRun, fetchBoardStatus: typeof fetchIssueBoardStatus,
- *   fetchLabels: typeof fetchIssueLabels, moveStatus: typeof moveTrackerStatus,
- *   ensureLabels: typeof ensureLabelsOn }} deps the reads and writes this act injects
+ * @param deps the reads and writes this act injects
  * @param deps.run the `gh` call, the real one unless a test hands it another
  * @param deps.fetchBoardStatus the reader of the row's board Status
  * @param deps.fetchLabels the reader of the row's labels
  * @param deps.moveStatus the Status move, as `moveTrackerStatus` says it
  * @param deps.ensureLabels the label ensurement on the tracker
  * @param [deps.specLint] the spec lint's settings at promotion, when the caller has one
- * @returns {{ ok: true, message: string } | { ok: false, code: number, message: string }}
+ * @returns
  */
 function promoteAndVerify(issueNumber: number, session: string | null, deps: {
         run: typeof defaultRun; fetchBoardStatus: typeof fetchIssueBoardStatus;
@@ -1104,17 +1099,15 @@ function promoteAndVerify(issueNumber: number, session: string | null, deps: {
  * idempotent, so recovery is running it again rather than a hand-written rollback that would itself be a
  * second non-atomic write. `row-file.test.ts` drives that recovery: a failed write followed by a second
  * run that lands.
- * @param {number} issueNumber the row's issue number
+ * @param issueNumber the row's issue number
  * @param session the session named by `--session=`, echoed in the success line when there is one
- * @param {{ run: typeof defaultRun, fetchBoardStatus: typeof fetchIssueBoardStatus,
- *   fetchLabels: typeof fetchIssueLabels, moveStatus: typeof moveTrackerStatus,
- *   ensureLabels: typeof ensureLabelsOn }} deps the reads and writes this act injects
+ * @param deps the reads and writes this act injects
  * @param deps.run the `gh` call, the real one unless a test hands it another
  * @param deps.fetchBoardStatus the reader of the row's board Status
  * @param deps.fetchLabels the reader of the row's labels
  * @param deps.moveStatus the Status move, as `moveTrackerStatus` says it
  * @param deps.ensureLabels the label ensurement on the tracker
- * @returns {{ ok: true, message: string } | { ok: false, code: number, message: string }}
+ * @returns
  */
 function writePromotion(issueNumber: number, session: string | null, deps: {
         run: typeof defaultRun; fetchBoardStatus: typeof fetchIssueBoardStatus;
@@ -1139,14 +1132,13 @@ function writePromotion(issueNumber: number, session: string | null, deps: {
  *
  * `boardAndVerify`'s pattern, inherited for the reason it was built: a promotion that reports success
  * without confirming the board is the drift it exists to close.
- * @param {number} issueNumber the row's issue number
+ * @param issueNumber the row's issue number
  * @param session the session named by `--session=`, echoed in the success line when there is one
- * @param {{ run: typeof defaultRun, fetchBoardStatus: typeof fetchIssueBoardStatus,
- *   fetchLabels: typeof fetchIssueLabels }} deps the reads this read-back injects
+ * @param deps the reads this read-back injects
  * @param deps.run the `gh` call, the real one unless a test hands it another
  * @param deps.fetchBoardStatus the reader of the row's board Status
  * @param deps.fetchLabels the reader of the row's labels
- * @returns {{ ok: true, message: string } | { ok: false, code: number, message: string }}
+ * @returns
  */
 function verifyPromotion(issueNumber: number, session: string | null, { run, fetchBoardStatus, fetchLabels }: {
         run: typeof defaultRun; fetchBoardStatus: typeof fetchIssueBoardStatus;
@@ -1180,8 +1172,7 @@ function promotionVerdict(issueNumber: number, session: string | null, after: Pa
  * THE MIDDLE CLAUSE IS AN ABSENCE, and it is the one the rest of this row is about. The other two ask
  * whether something landed; this asks whether something LEFT, and it is the only one of the three that
  * was never checked by anything before today.
- * @param {{ labels: string[], boardStatus: string | null }} after
- * @returns {string[]} empty when the promotion is confirmed
+ * @returns empty when the promotion is confirmed
  */
 export function unverifiedPromotionFields(after: { labels: string[]; boardStatus: string | null; }): string[] {
   const missing = [];
@@ -1201,10 +1192,7 @@ export function unverifiedPromotionFields(after: { labels: string[]; boardStatus
 /**
  * #2111: the label half -- read, decide, write ONCE. `null` when there is nothing left to report, which
  * is both "written" and "there was nothing to write".
- * @param {number} issueNumber
- * @param {{ run: typeof defaultRun, fetchLabels: typeof fetchIssueLabels,
- *   ensureLabels: typeof ensureLabelsOn }} deps
- * @returns {{ ok: false, code: number, message: string } | null}
+ * @returns
  */
 function writePromotionLabels(issueNumber: number, deps: {
         run: typeof defaultRun; fetchLabels: typeof fetchIssueLabels;
@@ -1250,9 +1238,7 @@ function failedLabelWrite(issueNumber: number, error: unknown): string {
  *
  * Both refusals here carry code 2, not 1: the Status is already `Ready` by the time this is asked, so
  * something HAS been written and "nothing was changed" would be false.
- * @param {number} issueNumber
- * @param {{ fetchLabels: typeof fetchIssueLabels }} deps
- * @returns {{ refusal: string } | { refusal: null, labels: string[] }}
+ * @returns
  */
 function freshLabelsForWrite(issueNumber: number, { fetchLabels }: { fetchLabels: typeof fetchIssueLabels; }): { refusal: string; } | { refusal: null; labels: string[]; } {
   const read = attempt(() => fetchLabels(issueNumber).labels);
@@ -1281,7 +1267,6 @@ function unreadLabelsRefusal(issueNumber: number, error: unknown): string {
  * Asked because a set write that changes nothing is still a WRITE, and a write can still clobber: an
  * already-Ready row must cost no label request, and still have all three facts verified below. The
  * measured half-promoted state (both labels) is NOT settled and is repaired by the one write.
- * @param {string[]} labels
  */
 export function promotionLabelsSettled(labels: string[]) {
   return labels.some((label) => sameLabel(label, READY_LABEL)) && !labels.some((label) => sameLabel(label, BACKLOG_LABEL));
@@ -1318,8 +1303,8 @@ export function promotionLabelsSettled(labels: string[]) {
  * delta write has no such window and is not atomic; between erasing a label on a row twice verified
  * unclaimed and silently double-counting a row for 25 minutes, this row's own measurement is what picks.
  *
- * @param {string[]} labels the row's labels as read immediately before the write
- * @returns {string[]} the whole list the row must carry after it: `ready` in, `backlog` out, all else kept
+ * @param labels the row's labels as read immediately before the write
+ * @returns the whole list the row must carry after it: `ready` in, `backlog` out, all else kept
  */
 export function labelSetForPromotion(labels: string[]): string[] {
   const kept = labels.filter((label) => !sameLabel(label, BACKLOG_LABEL) && !sameLabel(label, READY_LABEL));
@@ -1329,11 +1314,14 @@ export function labelSetForPromotion(labels: string[]): string[] {
 /**
  * #2111: everything that must be true BEFORE anything is written -- the row exists, is open, is not
  * already claimed, and its body is still claimable. Every refusal here leaves the row untouched.
- * @param {number} issueNumber
- * @param {{ run: typeof defaultRun, fetchLabels: typeof fetchIssueLabels }} deps
+ * @param issueNumber the number
+ * @param deps
  * The labels it reads are NOT handed on: `writePromotionLabels` reads them again immediately before the
  * write, because a set write computed from a read this old could erase a label added since (#2111 rework).
- * @returns {{ refusal: string | null }}
+ * @param deps.run the run
+ * @param deps.fetchLabels the fetchLabels
+ * @param deps.specLint the SpecLintAtPromotion
+ * @returns
  */
 function promoteGate(issueNumber: number, deps: { run: typeof defaultRun; fetchLabels: typeof fetchIssueLabels; specLint?: SpecLintAtPromotion; }): { refusal: string | null; } {
   const state = openUnclaimedGate(issueNumber, deps);
@@ -1371,8 +1359,8 @@ export function recordSpecLintRefusals(issueNumber: number, findings: readonly {
  * `fileRefusalReason`'s own wording says "REFUSING to file". Kept verbatim rather than reworded, because
  * the alternative is a second set of strings saying the same thing, and the trailing line below says
  * plainly which body was asked and when.
- * @param {string | null} body @param {number} issueNumber
- * @returns {string | null}
+ * @param body @param {number} issueNumber
+ * @returns
  */
 export function promoteRefusalReason(body: string | null, issueNumber: number,
   absentDeps: Parameters<typeof absentRegionTopDirReason>[1] = {}, specLint: SpecLintAtPromotion = {}): string | null {
@@ -1448,9 +1436,7 @@ function refusedFindings(body: string, deps: LintDeps): { field: string; rule: s
 /**
  * #4456: the half of `promoteGate` that is about the ROW'S STATE (readable, open, not claimed), split out so `--board=` can apply it to an
  * `epic` without the claimability body check an epic can never pass. `labels` is what the read saw, for the caller that routes on it.
- * @param {number} issueNumber
- * @param {{ fetchLabels: typeof fetchIssueLabels }} deps
- * @returns {{ refusal: string | null, labels: string[] }}
+ * @returns
  */
 function openUnclaimedGate(issueNumber: number, { fetchLabels }: { fetchLabels: typeof fetchIssueLabels; }): { refusal: string | null; labels: string[]; } {
   const read = attempt(() => fetchLabels(issueNumber));
@@ -1494,8 +1480,7 @@ export const BOARD_FLAG = "--board=";
  * #3330: every argument but `--board=`, `--lane=` and `--session=` refused, for `promoteArgvRefusal`'s
  * reason: boarding files nothing, and a `--title` or `--label` silently ignored on the path you are on is
  * the defect `refuseUnknownFlags` exists to end.
- * @param {string[]} argv
- * @returns {string | null}
+ * @returns
  */
 export function boardArgvRefusal(argv: string[]): string | null {
   const stray = argv.filter((a) => !["--board=", "--lane=", "--session="].some((f) => a.startsWith(f)));
@@ -1512,11 +1497,7 @@ export function boardArgvRefusal(argv: string[]): string | null {
  * different states, and boarding on a guess could move a row that was already in flight.
  * Then `promoteGate`'s claimability rules (an `epic` skips the body half, #4456, and boards Backlog), then `boardAndVerify` (additive labels, never the full-set PUT:
  * this row is not being promoted from `backlog` and keeps `regression`, `out-of-release` and the rest).
- * @param {string[]} argv
- * @param {{ run: typeof defaultRun, fetchBoardStatus: typeof fetchIssueBoardStatus,
- *   fetchLabels: typeof fetchIssueLabels, moveStatus: typeof moveTrackerStatus,
- *   ensureLabels: typeof ensureLabelsOn, loadLanesConfig: typeof loadLanes }} deps
- * @returns {{ ok: true, message: string } | { ok: false, code: number, message: string }}
+ * @returns
  */
 export function boardExisting(argv: string[], deps: {
         run: typeof defaultRun; fetchBoardStatus: typeof fetchIssueBoardStatus;
@@ -1560,8 +1541,8 @@ export function boardExisting(argv: string[], deps: {
 /**
  * The `lane:<owner>` label `--lane=` names, or a refusal. Checked against the lanes file (`any` is always
  * a lane) because `ensureLabels` would otherwise MINT `lane:typo` and board the row under it.
- * @param {string[]} argv @param {typeof loadLanes} loadLanesConfig
- * @returns {{ label: string } | { refusal: string }}
+ * @param argv @param {typeof loadLanes} loadLanesConfig
+ * @returns
  */
 function boardLane(argv: string[], loadLanesConfig: typeof loadLanes): { label: string; } | { refusal: string; } {
   const owner = (flagValue(argv, "lane") ?? "").trim();
@@ -1585,8 +1566,7 @@ function boardLane(argv: string[], loadLanesConfig: typeof loadLanes): { label: 
 /**
  * The row to board, or `null` when `--board=` is empty or not a positive integer. `main` routes on the
  * flag's PRESENCE, so `null` can only mean the value is unusable -- and must refuse, never file.
- * @param {string[]} argv
- * @returns {number | null}
+ * @returns
  */
 export function boardFromArgv(argv: string[]): number | null {
   const value = (flagValue(argv, "board") ?? "").trim();

@@ -19,7 +19,6 @@ import { refusalFor, wantedPrNumber, orphanedCommitsFrom, runMergeQueue, EXIT } 
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-/** @param {object} over */
 const pr = (over: object) => ({
   number: 1, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", isDraft: false,
   statusCheckRollup: [{ name: "ci", conclusion: "SUCCESS" }], ...over,

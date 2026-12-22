@@ -63,8 +63,7 @@ function main() {
  * fixture that would be needed otherwise is two worktrees and a shared ref, which is the #290 test's
  * job rather than this one's.
  *
- * @param {{ref: string, subject: string}[]} entries
- * @returns {string[]}
+ * @returns
  */
 export function stashLines(entries: { ref: string; subject: string; }[]): string[] {
   if (entries.length === 0) return ["No stashes. The shared pile is empty."];
@@ -85,8 +84,7 @@ export function stashLines(entries: { ref: string; subject: string; }[]): string
  * guard and one after. An unrecognised shape yields a null branch rather than a guess: "I could not tell"
  * and "made on no branch" are different answers, and only one of them should send somebody looking.
  *
- * @param {string} subject
- * @returns {{branch: string | null, label: string | null}}
+ * @returns
  */
 export function ownerOf(subject: string): { branch: string | null; label: string | null; } {
   const wip = /^WIP on ([^:]+): /.exec(subject);

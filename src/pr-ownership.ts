@@ -29,7 +29,7 @@ const REFERENCE_CHAR = /[\w./-]/;
 /**
  * The rung that says `pr` is the claimant's, or `null`. The property is "if and only if one rung says so", in either repository and in either lane.
  * What it does NOT decide: a merge dated before the claim is another instance's work, which is a question about TIME and stays with the caller.
- * @param {Claim} claim @param {OwnablePr} pr @returns {typeof RUNGS[number] | null}
+ * @param claim @param {OwnablePr} pr @returns {typeof RUNGS[number] | null}
  */
 export function ownsPr(claim: Claim, pr: OwnablePr): typeof RUNGS[number] | null {
   const head = pr.headRefName;
@@ -42,7 +42,7 @@ export function ownsPr(claim: Claim, pr: OwnablePr): typeof RUNGS[number] | null
   return null;
 }
 
-/** @param {OwnablePr} pr @param {string} session @returns {boolean} */
+/** @param pr @param {string} session @returns {boolean} */
 function carriesSessionLabel(pr: OwnablePr, session: string): boolean {
   return (pr.labels ?? []).some((label) => String(typeof label === "string" ? label : label?.name) === `${SESSION_PREFIX}${session}`);
 }
@@ -50,7 +50,7 @@ function carriesSessionLabel(pr: OwnablePr, session: string): boolean {
 /**
  * Whether a title ENDS with `reference` (`owner/repo#n`), bare or in the parentheses both atomaut titles carry it in. The character before it must not
  * extend it (`x/a11ign/a11ign#3390` is another repository's), and "ends with" already refuses `#13390` for row 3390 because the reference carries its `#`.
- * @param {string} title @param {string} reference @returns {boolean}
+ * @param title @param {string} reference @returns {boolean}
  */
 function titleEndsWithReference(title: string, reference: string): boolean {
   const bare = title.trimEnd().replace(/\)$/, "");
@@ -64,10 +64,10 @@ function titleEndsWithReference(title: string, reference: string): boolean {
  * THE REF IS THE PULL REQUEST (`<repo>#<n>`), so one that stays unowned is one event however many ticks see it.
  * agent-org#1271: a pull request the ladder could not look up because the open rows were not read (`ownerRowsUnread`, set by `withClosingRowOwners`) is
  * left out and counted on `say`: a refused read is not the ladder failing to name an owner, and a tick that read nothing must not file one.
- * @param {any[]} prs the pull requests the owner ladder was run over
+ * @param prs the pull requests the owner ladder was run over
  * @param sourceOf the ladder (`ownerOfPr`) that names a pull request's owner, handed in so this stays a leaf
  * @param homeRepo the repository of a pull request that carries no `repo`
- * @param {(line: string) => void} say where the count of the pull requests left out goes (stderr, like the other recorders)
+ * @param say where the count of the pull requests left out goes (stderr, like the other recorders)
  */
 export function unresolvedOwnerEvents(prs: any[], sourceOf: (pr: any) => { source: string }, homeRepo: string,
   say: (line: string) => void = (line) => process.stderr.write(`${line}\n`)): FailureEvent[] {

@@ -24,8 +24,8 @@ export type ClaimRecord = { at: number, author: string | null, branch: string | 
  * `at` is the record's own time and `author` its account -- which is how "a row comment BY THAT SESSION" is answered
  * without a session-to-account table: the claim was made under the account the claimant runs as.
  *
- * @param {RowComment[]} comments oldest first, the order `gh issue list --json comments` returns
- * @returns {ClaimRecord | null}
+ * @param comments oldest first, the order `gh issue list --json comments` returns
+ * @returns
  */
 export function claimRecordOf(comments: RowComment[]): ClaimRecord | null {
   const newest = comments.filter((c) => String(c.body ?? "").includes(CLAIM_RECORD_MARKER)).at(-1);

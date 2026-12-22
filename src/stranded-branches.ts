@@ -75,9 +75,7 @@ const EXEC_FILE_BUFFER = 1024 * 1024;
  */
 const codeHostRun = (): RowsRun => rows().runnerWith({ withoutGitEnv: true, echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (args) => assertNoLeakInArgv(rows().command, [...args]) });
 
-/** @param {string} line */
 const writeOut = (line: string) => { process.stdout.write(line); };
-/** @param {string} line */
 const writeErr = (line: string) => { process.stderr.write(line); };
 
 /**
@@ -115,9 +113,13 @@ export const MAX_PR_PAGES = 100;
 /**
  * The CLI, returning the header's exit code. `run` is the one that reads git, injectable so the reads are driven without a repository; what it asks of GitHub
  * goes to the code host's rows, so a `--close` that fails part-way is driven end to end on the fake code host without reaching GitHub (#1480).
- * @param {string[]} [argv]
- * @param {{ run?: typeof defaultRun, gh?: RowsRun, out?: (line: string) => void, err?: (line: string) => void }} [deps]
- * @returns {number}
+ * @param [argv]
+ * @param [deps]
+ * @param deps.run `run` is the one that reads git, injectable so the reads are driven without a repository
+ * @param deps.gh the RowsRun
+ * @param deps.out the function
+ * @param deps.err the function
+ * @returns
  */
 export function main(argv: string[] = process.argv.slice(2), { run = defaultRun, gh, out = writeOut, err = writeErr }: { run?: typeof defaultRun; gh?: RowsRun; out?: (line: string) => void; err?: (line: string) => void; } = {}): number {
   refuseUnknownFlags(["--dry-run", "--close", "--max-age-hours="],
@@ -169,9 +171,7 @@ export function main(argv: string[] = process.argv.slice(2), { run = defaultRun,
 /**
  * The `--dry-run`/`--close` half of `main`. A throw carrying the header's exit code is `sweepFailure`'s, already
  * worded; any other throw (the `gh pr list` lookup) changed nothing, so it is CANNOT_ASK (#1480).
- * @param {string[]} argv
- * @param {{ gh?: RowsRun, err: (line: string) => void }} deps
- * @returns {number}
+ * @returns
  */
 function sweepCommand(argv: string[], { gh, err }: { gh?: RowsRun; err: (line: string) => void; }): number {
   const hours = flagValue(argv, "max-age-hours");
@@ -192,9 +192,6 @@ function sweepCommand(argv: string[], { gh, err }: { gh?: RowsRun; err: (line: s
  * most destructive action in this toolset, so `--close` is a thing somebody types, never a default that
  * runs because a scheduled job forgot a flag. Without it this names what it WOULD close and changes
  * nothing.
- *
- * @param {{now?: Date, maxAgeHours?: number, close?: boolean,
- *          gh?: RowsRun}} options
  */
 export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = false, gh }: {
     now?: Date; maxAgeHours?: number; close?: boolean;
@@ -241,8 +238,7 @@ export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = f
  * already commented on or closed and nothing saying which. The error carries the header's exit code:
  * LANDED_THEN_FAILED when any write had landed, CANNOT_ASK when none had. Its remedy is the one that is safe to
  * follow: a PR left commented but open needs only its close, since re-running `--close` would comment on it twice.
- * @param {{ closed: number[], number: number, commented: boolean, error: unknown }} at
- * @returns {Error & { exitCode: number }}
+ * @returns
  */
 function sweepFailure({ closed, number, commented, error }: { closed: number[]; number: number; commented: boolean; error: unknown; }): Error & { exitCode: number; } {
   const cause = error instanceof Error ? error.message.split("\n")[0] : String(error);
@@ -265,7 +261,7 @@ function sweepFailure({ closed, number, commented, error }: { closed: number[]; 
  * A PR as the decision wants it. `ageHours` from `createdAt`, and `checksGreen` from the merge state
  * rather than from a rollup that cannot be trusted.
  *
- * @param {any} pr @param {Date} now
+ * @param pr @param {Date} now
  */
 export function prForDecision(pr: any, now: Date) {
   return {
@@ -289,7 +285,8 @@ export function prForDecision(pr: any, now: Date) {
  * sessions, and filed as #450. The latest run per workflow is the bounded question; this asks `gh` for the
  * PR's own mergeable state instead, which is what the merge train acts on anyway.
  *
- * @param {{gh?: RowsRun}} options absent: the code host's program, run as this tool runs it
+ * @param options absent: the code host's program, run as this tool runs it
+ * @param options.gh `gh` in JSON, one call.
  */
 export function fetchOpenPRs({ gh }: { gh?: RowsRun; } = {}) {
   const parsed = rows().openPullsForSweep({ limit: PR_LIST_LIMIT, run: gh ?? codeHostRun() });
@@ -314,7 +311,9 @@ export function fetchOpenPRs({ gh }: { gh?: RowsRun; } = {}) {
  * THE BRANCH IS KEPT AND THE COMMENT SAYS SO. #172's branch was kept and its content re-derived from it;
  * a sweep that closed AND deleted would have destroyed a day of work that turned out to be sound.
  *
- * @param {{number: number, headRefName: string}} pr @param {string} why
+ * @param pr @param {string} why
+ * @param pr.number the number
+ * @param pr.headRefName the string
  */
 export function staleClosureComment(pr: { number: number; headRefName: string; }, why: string) {
   return `Closed as STALE by the lifetime sweep, not rejected — ${why}.\n\n`
@@ -352,10 +351,7 @@ export function staleClosureComment(pr: { number: number; headRefName: string; }
  *   this rule is not. This is the interaction #460 asks to be decided here rather than discovered at
  *   4h01m.
  *
- * @param {{number: number, ageHours: number, isDraft?: boolean, labels?: string[],
- *          checksGreen?: boolean, behind?: number}} pr
- * @param {{maxAgeHours: number}} options
- * @returns {{action: "close", why: string} | {action: "keep", why: string}}
+ * @returns
  */
 export function decideForPR(pr: {
         number: number; ageHours: number; isDraft?: boolean; labels?: string[];
@@ -386,9 +382,7 @@ export function decideForPR(pr: {
  * A branch with no PR and ZERO commits ahead of main is not a candidate -- it is an empty push, or a
  * branch whose tip happens to already equal main's, neither of which is stranded work.
  *
- * @param {string[]} noPRBranches
- * @param {Map<string, number>} aheadCounts
- * @returns {{ branch: string, aheadCount: number }[]}
+ * @returns
  */
 export function strandedCandidates(noPRBranches: string[], aheadCounts: Map<string, number>): { branch: string; aheadCount: number; }[] {
   return noPRBranches
@@ -401,9 +395,10 @@ export function strandedCandidates(noPRBranches: string[], aheadCounts: Map<stri
  * to have no PR (see this file's header) -- calling it on a squash-merged branch reproduces the exact
  * false-positive this tool exists to avoid.
  *
- * @param {string} branch
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {number}
+ * @param branch the string
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function aheadCount(branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): number {
   try {
@@ -418,9 +413,7 @@ export function aheadCount(branch: string, { run = defaultRun }: { run?: typeof 
  * Pure: which pushed branches have NEVER had a PR, of any state? Stage 1 of the two-stage filter -- see
  * this file's own header for why order matters here.
  *
- * @param {string[]} pushed
- * @param {Set<string>} prHeadRefs
- * @returns {string[]}
+ * @returns
  */
 export function branchesWithNoPR(pushed: string[], prHeadRefs: Set<string>): string[] {
   return pushed.filter((branch) => !prHeadRefs.has(branch));
@@ -459,8 +452,9 @@ export function branchesWithNoPR(pushed: string[], prHeadRefs: Set<string>): str
  * -- measured live at 402 and 399 -- so reporting the Set's size as a PR count would be a real number
  * about the quantity NEXT TO the one named, which is this repo's most-repeated reporting defect.
  *
- * @param {{ gh?: RowsRun }} [deps] absent: the code host's program, run as this tool runs it
- * @returns {{ refs: Set<string>, calls: number, prs: number }}
+ * @param [deps] absent: the code host's program, run as this tool runs it
+ * @param deps.gh the RowsRun
+ * @returns
  */
 export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<string>; calls: number; prs: number; } {
   const refs: Set<string> = new Set();
@@ -488,8 +482,7 @@ export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<
  * lines, a PR whose head ref could not be read would arrive as the four characters `null` and be
  * indistinguishable from a branch actually named that.
  *
- * @param {{ gh?: RowsRun, page: number }} deps
- * @returns {string[]}
+ * @returns
  */
 function fetchPRHeadRefPage({ gh, page }: { gh?: RowsRun; page: number; }): string[] {
   let read;
@@ -508,8 +501,9 @@ function fetchPRHeadRefPage({ gh, page }: { gh?: RowsRun; page: number; }): stri
  * worktree/branch convention uses (see `prune-worktrees.ts`'s `isStandingBranch`) -- with the `origin/`
  * prefix stripped so it matches a PR's `headRefName` verbatim.
  *
- * @param {{ run?: typeof defaultRun }} [deps]
- * @returns {string[]}
+ * @param [deps]
+ * @param deps.run the run
+ * @returns
  */
 export function fetchPushedBranches({ run = defaultRun }: { run?: typeof defaultRun; } = {}): string[] {
   let raw: string;

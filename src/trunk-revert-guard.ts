@@ -152,9 +152,6 @@ function main() {
 
 /**
  * Paths any NON-MERGE commit unique to the branch (reachable from `p2`, not from `p1`) actually touched.
- * @param {string} p1
- * @param {string} p2
- * @param {string[]} paths
  */
 export function branchTouchedPaths(p1: string, p2: string, paths: string[], git_ = git) {
   const touched = new Set<string>();
@@ -165,15 +162,12 @@ export function branchTouchedPaths(p1: string, p2: string, paths: string[], git_
   return touched;
 }
 
-/** @param {string[]} args */
 function git(args: string[]) {
   return execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() }).trim();
 }
 
 /**
  * Deleted paths: present in `p1`, absent from `merge` -- the D lines of `git diff --name-status p1 merge`.
- * @param {string} p1
- * @param {string} merge
  */
 export function deletedPaths(p1: string, merge: string, git_ = git) {
   return git_(["diff", "--name-status", p1, merge]).split("\n").filter(Boolean)
@@ -184,8 +178,7 @@ export function deletedPaths(p1: string, merge: string, git_ = git) {
 /**
  * The merge's parents, or null when `sha` is not a two-parent merge commit (an ordinary, non-merge push
  * to main -- nothing to check; this guard is about CONFLICT RESOLUTION, which only a merge can have).
- * @param {string} sha
- * @returns {{ p1: string, p2: string } | null}
+ * @returns
  */
 export function mergeParents(sha: string, git_ = git): { p1: string; p2: string; } | null {
   const parents = git_(["log", "-1", "--format=%P", sha]).split(/\s+/).filter(Boolean);
@@ -195,8 +188,7 @@ export function mergeParents(sha: string, git_ = git): { p1: string; p2: string;
 
 /**
  * PURE. Which deleted paths are unexplained by the branch's own non-merge commits.
- * @param {{ deletedPaths: string[], branchTouchedPaths: Set<string> }} input
- * @returns {string[]}
+ * @returns
  */
 export function unexplainedDeletions({ deletedPaths, branchTouchedPaths }: { deletedPaths: string[]; branchTouchedPaths: Set<string>; }): string[] {
   return deletedPaths.filter((p) => !branchTouchedPaths.has(p));

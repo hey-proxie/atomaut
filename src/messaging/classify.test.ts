@@ -16,7 +16,7 @@ const GITHUB_TOKEN = ["gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("
 const PRIVATE_KEY_HEADER = ["-----BEGIN ", "OPENSSH PRIVATE", " KEY-----"].join("");
 const TELEGRAM_TOKEN = ["123456789", ":", "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"].join("");
 
-/** @param {string} text @returns {string} */
+/** @param text @returns {string} */
 function verdictOf(text: string): string {
   return classifyText(text).verdict;
 }
@@ -27,7 +27,7 @@ function assertRefusedWithDash(name: string, dash: string) {
   assert.equal(reasonOf(`rm ${dash}rf runs`), REASON.deletion, `rm ${name}rf`);
 }
 
-/** @param {string} text @returns {string | undefined} why the text was not forwarded; undefined when it was */
+/** @param text @returns {string | undefined} why the text was not forwarded; undefined when it was */
 function reasonOf(text: string): string | undefined {
   const result = classifyText(text);
   return "reason" in result ? result.reason : undefined;
@@ -78,11 +78,11 @@ describe("secrets are dropped (done-when 2)", () => {
 const FAKE_VALUE = "zq-fake-value-0";
 const ZERO_WIDTH = "​";
 
-/** @param {string} text @returns {string} the same text in full-width letters, which NFKC folds back */
+/** @param text @returns {string} the same text in full-width letters, which NFKC folds back */
 const fullWidth = (text: string): string => [...text].map((char) => (char > " " && char <= "~" ? String.fromCodePoint(/** @type {number} */ (char.codePointAt(0)) + 0xFEE0) : char)).join("");
-/** @param {string} text @returns {string} the text with a zero-width space in the middle of its first word */
+/** @param text @returns {string} the text with a zero-width space in the middle of its first word */
 const splitFirstWord = (text: string): string => `${text.slice(0, 3)}${ZERO_WIDTH}${text.slice(3)}`;
-/** @param {string} text @returns {string[]} the plain spelling and the two dressed-up ones */
+/** @param text @returns {string[]} the plain spelling and the two dressed-up ones */
 const spellings = (text: string): string[] => [text, splitFirstWord(text), fullWidth(text)];
 
 /** The real miss's family, each with the value `FAKE_VALUE` and the credential word in the place the sentence puts it. */

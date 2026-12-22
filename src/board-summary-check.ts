@@ -79,8 +79,7 @@ let fetchedOriginMain: { ok: true; } | { ok: false; why: string; } | undefined;
  * pushed to a branch while `origin/main` kept the false sentence, caught only because somebody ran
  * `git show origin/main:...` by hand.
  *
- * @param {string} day
- * @returns {{ text: string | null, asked: boolean, why: string }}
+ * @returns
  */
 const summaryOnOriginMain = (day: string): { text: string | null; asked: boolean; why: string; } => fileOnOriginMain(`docs/board/summaries/${day}.md`);
 
@@ -100,8 +99,7 @@ const summaryOnOriginMain = (day: string): { text: string | null; asked: boolean
  * identical remote, and two hand-written copies of that question are this repository's most-recorded
  * shape -- the second copy is the one that forgets to fetch.
  *
- * @param {string} relPath
- * @returns {{ text: string | null, asked: boolean, why: string }}
+ * @returns
  */
 function fileOnOriginMain(relPath: string): { text: string | null; asked: boolean; why: string; } {
   const ref = `origin/main:${relPath}`;
@@ -138,14 +136,13 @@ function fetchOriginMain() {
   return fetchedOriginMain;
 }
 
-/** @param {string} text */
 const wordsIn = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 
 /** Identity field per array section, so a difference names an ENTRY a reader recognises. */
 const ARRAY_IDENTITY = ({ gates: "command", achievements: "issue" } as Record<string, string>);
 
 /** Key order is not a value; this makes two spellings of one record compare equal.
- * @param {unknown} value */
+ */
 const canonical = (value: unknown) => JSON.stringify(value, (_key, val) =>
   val && typeof val === "object" && !Array.isArray(val)
     ? Object.fromEntries(Object.keys(val).sort().map((k) => [k, val[k]]))
@@ -184,9 +181,9 @@ const MS_PER_MINUTE = 60_000;
  * summary is aged one hour wrong in either direction. A text with no day, or an "HH:MM" `now` (which carries no
  * day), keeps the within-one-day age it always had.
  *
- * @param {string} text the summary's own text
- * @param {Date | string} now the render instant, or "HH:MM" in Europe/London
- * @returns {{ stated: string, driftMinutes: number } | null} null when no time is stated at all
+ * @param text the summary's own text
+ * @param now the render instant, or "HH:MM" in Europe/London
+ * @returns null when no time is stated at all
  */
 export function statedWritingTime(text: string, now: Date | string): { stated: string; driftMinutes: number; } | null {
   const match = /written at (\d{2}):(\d{2})(?: on (\d{1,2}) ([a-z]+))?/i.exec(text);
@@ -210,7 +207,7 @@ export function statedWritingTime(text: string, now: Date | string): { stated: s
  * An instant as LONDON wall-clock minutes since 1970-01-01 00:00 on that wall clock, with its London year. The
  * date is `editionDay`'s, the one definition (#1302); only the hour and minute are read here, from the same
  * instant, so there is one clock read however many fields come from it.
- * @param {Date} now @returns {{ year: number, minutes: number }}
+ * @param now @returns {{ year: number, minutes: number }}
  */
 function londonWallMinutes(now: Date): { year: number; minutes: number; } {
   const day = editionDay(now);
@@ -302,8 +299,7 @@ function main() {
  * THIS IS ALSO WHAT MAKES THE SECOND ACTOR DO NOTHING when `outside.board` is on (agent-org#1574): the project's own job and the outside home both run it, the marker is read from the issue and
  * not from either actor's memory, so whichever runs second finds the warning posted. Exported with an injected `run` so a test drives both orders.
  *
- * @param {{ day: string, issue: string, reminder: boolean, run?: (args: string[]) => string }} arg
- * @returns {boolean} whether a comment was written (false = already reported for this date)
+ * @returns whether a comment was written (false = already reported for this date)
  */
 export function postAbsence({ day, issue, reminder, run = gh }: { day: string; issue: string; reminder: boolean; run?: (args: string[]) => string; }): boolean {
   const marker = `no summary for ${day}`;
@@ -356,8 +352,7 @@ function nextEditionDay(now = new Date()) {
  * sits unpushed. A refusal that stops a render belongs in `board:document`, which is the thing that
  * renders.
  *
- * @param {{localText: string | null, remote: {text: string | null, asked: boolean, why: string}}} state
- * @returns {{code: number, message: string}}
+ * @returns
  */
 export function reportedVerdict({ localText, remote }: { localText: string | null; remote: { text: string | null; asked: boolean; why: string; }; }): { code: number; message: string; } {
   if (!remote.asked) {
@@ -405,9 +400,7 @@ export function reportedVerdict({ localText, remote }: { localText: string | nul
  * COMPARED CANONICALLY, so a reformat is not a finding. The edition reads values; key order and
  * indentation are not values, and reporting them would train people to ignore the line.
  *
- * @param {string} localText
- * @param {string} remoteText
- * @returns {string[]}
+ * @returns
  */
 export function reportedDifferences(localText: string, remoteText: string): string[] {
   const parsed = [["your tree", localText], ["origin/main", remoteText]].map(([where, text]) => {
@@ -424,10 +417,6 @@ export function reportedDifferences(localText: string, remoteText: string): stri
   return sectionDifferences(parsed[0].value, parsed[1].value);
 }
 
-/**
- * @param {Record<string, unknown> | null} local
- * @param {Record<string, unknown> | null} remote
- */
 function sectionDifferences(local: Record<string, unknown> | null, remote: Record<string, unknown> | null) {
   const out: string[] = [];
   for (const key of [...new Set([...Object.keys(local ?? {}), ...Object.keys(remote ?? {})])]) {
@@ -441,11 +430,6 @@ function sectionDifferences(local: Record<string, unknown> | null, remote: Recor
   return out;
 }
 
-/**
- * @param {string} section
- * @param {unknown[]} localItems
- * @param {unknown[]} remoteItems
- */
 function arrayDifferences(section: string, localItems: unknown[], remoteItems: unknown[]) {
   const mine = indexEntries(section, localItems);
   const theirs = indexEntries(section, remoteItems);
@@ -461,13 +445,10 @@ function arrayDifferences(section: string, localItems: unknown[], remoteItems: u
 }
 
 /**
- * @param {string} section
- * @param {unknown[]} items
- * @returns {Map<string, unknown>}
+ * @returns
  */
 function indexEntries(section: string, items: unknown[]): Map<string, unknown> {
   const key = ARRAY_IDENTITY[section];
-  /** @param {unknown} item */
   const named = (item: unknown) => {
     const hasKey = key && item && typeof item === "object" && (item as any)[key] !== undefined;
     return hasKey ? String((item as any)[key]) : canonical(item);
@@ -483,9 +464,7 @@ function indexEntries(section: string, items: unknown[]): Map<string, unknown> {
  * summary present locally and absent from `origin/main` — which is otherwise reachable only by arranging
  * an unpushed commit at the moment the test runs.
  *
- * @param {{day: string, present: boolean, localText: string,
- *          remote: {text: string | null, asked: boolean, why: string}}} state
- * @returns {{code: number, message: string}}
+ * @returns
  */
 export function summaryVerdict({ day, present, localText, remote }: {
         day: string; present: boolean; localText: string;
@@ -561,8 +540,7 @@ export function summaryVerdict({ day, present, localText, remote }: {
  * A FILE PRESENT ON ONE SIDE ONLY IS THE POINT, not an edge case: an entry recorded locally and never
  * pushed is exactly the state that reached the board three times on 2026-09-06.
  *
- * @param {string} relDir
- * @returns {{ files: Map<string, string> | null, asked: boolean, why: string }}
+ * @returns
  */
 function dirOnOriginMain(relDir: string): { files: Map<string, string> | null; asked: boolean; why: string; } {
   const fetch = fetchOriginMain();
@@ -596,12 +574,8 @@ function dirOnOriginMain(relDir: string): { files: Map<string, string> | null; a
  * `issue`. That contract is right and its tests are the ones worth keeping green, so the directory is
  * assembled back into that shape rather than the differ being rewritten around a new one. The migration
  * changes where entries are STORED; it must not change what a reader is told.
- *
- * @param {(rel: string) => string | null} read
- * @param {string[]} paths
  */
 export function assembleReported(read: (rel: string) => string | null, paths: string[]) {
-  /** @param {string} kind */
   const pick = (kind: string) => paths.filter((rel) => rel.includes(`/${kind}/`) && rel.endsWith(".json"))
     .map((rel) => { const text = read(rel); return text === null ? null : JSON.parse(text); })
     .filter((entry) => entry !== null)

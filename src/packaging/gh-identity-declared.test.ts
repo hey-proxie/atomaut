@@ -385,8 +385,8 @@ function environmentOf(file: string): "github-actions" | "control-plane" | "lab"
  * file's own version: this walk runs over the WHOLE tree rather than one CI job's named test globs, and a
  * prose example inside a docstring (`execFileSync("gh", ...)`, which this very file's header contains) is
  * exactly the false positive `host-units.ts`'s own `ghSpawnReachedFrom` guards against for the same reason.
- * @param {string} entry @param {Set<string>} [seen]
- * @returns {string | null}
+ * @param entry @param {Set<string>} [seen]
+ * @returns
  */
 function ghSpawnReachedFromLocally(entry: string, seen = new Set<string>()): string | null {
   if (seen.has(entry) || !existsSync(entry)) return null;

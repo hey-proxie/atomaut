@@ -41,14 +41,14 @@ export const EDITION_CATEGORY_SLUG = "board-editions";
  * freshness refusal then told the operator to rewrite the summary, and doing so updated yesterday's edition.
  * At the scheduled 08:13 London run the two zones agree, so nothing that runs on schedule changes.
  *
- * @param {Date} [now]
- * @returns {string} YYYY-MM-DD in Europe/London
+ * @param [now]
+ * @returns YYYY-MM-DD in Europe/London
  */
 export const editionDay = (now: Date = new Date()): string => new Intl.DateTimeFormat("en-CA",
   { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
 /** ONE POST PER DATE, TITLED BY THE DATE -- the title is the key both republish and the late path look up.
- * @param {string} day */
+ */
 export const editionTitle = (day: string) => `Board report — ${day}`;
 
 export type Run = (args: string[]) => string;
@@ -58,8 +58,7 @@ const [OWNER, NAME] = REPO.split("/");
 /**
  * Create the date's edition, or UPDATE it in place when it exists -- a republish replaces the document the
  * board has rather than adding a second post beside it, as `gh release upload --clobber` did for the PDF.
- * @param {{ day: string, body: string, run?: Run }} opts
- * @returns {{ url: string, action: "created" | "updated" }}
+ * @returns
  */
 export function publishEdition({ day, body, run = gh }: { day: string; body: string; run?: Run; }): { url: string; action: "created" | "updated"; } {
   const { repositoryId, categoryId, edition } = lookUpEdition({ day, run });
@@ -73,7 +72,6 @@ export function publishEdition({ day, body, run = gh }: { day: string; body: str
 
 /**
  * The repository, the category and the date's edition if it exists. Every failure THROWS.
- * @param {{ day: string, run?: Run }} opts
  */
 export function lookUpEdition({ day, run = gh }: { day: string; run?: Run; }) {
   const repository = rows().discussionCategoriesOf({ owner: OWNER, name: NAME, run }).repository;
@@ -84,8 +82,8 @@ export function lookUpEdition({ day, run = gh }: { day: string; run?: Run; }) {
 
 /**
  * PURE. The category's id, or a refusal saying what to do -- never another category's id.
- * @param {{ id: string, slug: string }[]} nodes @param {string} [slug]
- * @returns {string}
+ * @param nodes @param {string} [slug]
+ * @returns
  */
 export function categoryIdFor(nodes: { id: string; slug: string; }[], slug: string = EDITION_CATEGORY_SLUG): string {
   const found = nodes.find((n) => n.slug === slug);
@@ -99,7 +97,7 @@ export function categoryIdFor(nodes: { id: string; slug: string; }[], slug: stri
 /**
  * PURE. The edition titled for this date, or null. TWO is a refusal: an update has to land on the edition
  * the board already has, and with two of them either choice could be the wrong one.
- * @param {{ id: string, title: string, url: string }[]} nodes @param {string} title
+ * @param nodes @param {string} title
  */
 export function editionFor(nodes: { id: string; title: string; url: string; }[], title: string) {
   const matches = nodes.filter((n) => n.title === title);
@@ -115,7 +113,6 @@ export function editionFor(nodes: { id: string; title: string; url: string; }[],
  * Does the date's edition exist? A FAILED LOOKUP READS AS "YES", deliberately: the late path asks this to
  * stop a late edition CREATING a document beside one the board already has, so the safe answer when GitHub
  * cannot be asked is the one that refuses. The reason is printed, so the refusal is not a mystery.
- * @param {{ day: string, run?: Run, warn?: (line: string) => void }} opts
  */
 export function todaysEditionExists({ day, run = gh, warn = (line) => console.error(line) }: { day: string; run?: Run; warn?: (line: string) => void; }) {
   try {
@@ -137,14 +134,12 @@ export const OUTSIDE_BOARD_FLAG = "outside.board";
  * THE SECOND ACTOR DOES NOTHING, AND ONLY A SCHEDULED RUN IS ONE. With the flag on, two schedules write the same day's edition (the project's job and the outside home), and whichever runs
  * second finds it written. A `workflow_dispatch` is a person asking for the work (the republish path replaces a document on purpose), and a run outside Actions has no event: neither is skipped.
  * With the flag off nothing changes for anyone, which is the shipped state.
- * @param {{ on: boolean, env?: Record<string, string | undefined> }} opts
  */
 export const scheduledRunFindsWorkDone = ({ on, env = process.env }: { on: boolean; env?: Record<string, string | undefined>; }): boolean => on && env.GITHUB_EVENT_NAME === "schedule";
 
 /**
  * The URL of the date's edition Discussion, or null when there is none OR GitHub could not be asked. A failed ask is "not found" here, unlike {@link todaysEditionExists}: that one stops a
  * late edition from creating a second document, and this one decides whether to skip work, where skipping on a failed read would publish nothing and say it was done.
- * @param {{ day: string, run?: Run }} opts
  */
 export function editionUrlIfPublished({ day, run = gh }: { day: string; run?: Run; }): string | null {
   try {

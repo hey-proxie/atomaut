@@ -30,7 +30,7 @@ const THE_ASK = { what: "re-enable worker-6's switch port", why: "worker-6 has n
 /** A token shape `classifyText` drops: built here so no secret-looking literal sits in the file. */
 const TOKEN = `ghp_${"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"}`;
 
-/** @param {string} text @returns {string} */
+/** @param text @returns {string} */
 const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 function assertSecretRefused(field: string, { queue, path, before }: Pick<ReturnType<typeof freshQueue>, "queue" | "path"> & { before: string; }) {
@@ -45,7 +45,8 @@ function assertSecretRefused(field: string, { queue, path, before }: Pick<Return
  * A home of its own whose ledger holds the chairman's message `MESSAGE` as the listener writes it (the receipt with its hash, then the converse line), and the queue over it.
  * Every minute the clock moves is the test's.
  *
- * @param {{ press?: string }} [options] `press`: the ref of a "Do it for me" press the ledger also holds
+ * @param [options] `press`: the ref of a "Do it for me" press the ledger also holds
+ * @param options.press `press`: the ref of a "Do it for me" press the ledger also holds
  */
 function freshQueue({ press }: { press?: string; } = {}) {
   const home = join(scratch, `case-${nextCase += 1}`);
@@ -147,7 +148,7 @@ describe("(4) list and take write lastRead, and the status line says `never read
 
 describe("(5) done records the result, and --hand-fix raises the measure's count by one", () => {
   const window = { since: START - 3_600_000, until: START + 3_600_000 };
-  /** @param {Record<string, any>[]} lines @returns {number} */
+  /** @param lines @returns {number} */
   const handFixes = (lines: Record<string, any>[]): number => /** @type {any} */ (measure(lines, window)).handFixes;
 
   test("a plain done leaves the count, a hand-fix raises it by one, and the same id cannot be done twice", () => {
@@ -221,18 +222,18 @@ const TOUCHES_QUEUE = /chairman-session-queue|session-queue\.ts|\bQUEUE_FILE\b|\
 /** What spawns a process, or runs code the module did not contain: every way into one that Node offers. */
 const SPAWNS = /\b(?:node:)?child_process\b|\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)\s*\(|\bworker_threads\b|\bprocess\.binding\b|\bnew Worker\b/;
 
-/** @param {string} dir @returns {{touching: string[], executors: string[]}} the modules that touch the queue file, and those of them that spawn */
+/** @param dir @returns {{touching: string[], executors: string[]}} the modules that touch the queue file, and those of them that spawn */
 function scan(dir: string): { touching: string[]; executors: string[]; } {
   const touching = sourceFiles(dir).filter((file) => TOUCHES_QUEUE.test(withoutComments(readFileSync(join(dir, file), "utf8"))));
   return { touching, executors: touching.filter((file) => SPAWNS.test(withoutComments(readFileSync(join(dir, file), "utf8")))) };
 }
 
-/** @param {string} source @returns {string} the code with comment lines removed: a module is judged by what it does and not by what its header says */
+/** @param source @returns {string} the code with comment lines removed: a module is judged by what it does and not by what its header says */
 function withoutComments(source: string): string {
   return source.split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
 }
 
-/** @param {string} dir @param {string} [base] @returns {string[]} every non-test `.ts` under `dir`, relative to `base` */
+/** @param dir @param {string} [base] @returns {string[]} every non-test `.ts` under `dir`, relative to `base` */
 function sourceFiles(dir: string, base: string = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -270,7 +271,10 @@ describe("(7) no executor: nothing under src/messaging/ that touches the queue f
 });
 
 describe("chairman:queue as a command", () => {
-  /** @param {{ messaging?: boolean }} [options] @returns {{home: string, root: string}} a project and a home of their own, the ledger holding the chairman's message */
+/**
+ * @param [options] @returns {{home: string, root: string}} a project and a home of their own, the ledger holding the chairman's message
+ * @param options.messaging the boolean
+ */
   function place({ messaging = true }: { messaging?: boolean; } = {}): { home: string; root: string; } {
     const base = mkdtempSync(join(scratch, "cli-"));
     const [root, home] = [join(base, "root"), join(base, "home")];
@@ -283,7 +287,11 @@ describe("chairman:queue as a command", () => {
     return { home, root };
   }
 
-  /** @param {{home: string, root: string}} where @param {string[]} argv @param {string} [stdin] */
+/**
+ * @param where @param {string[]} argv @param {string} [stdin]
+ * @param where.home the string
+ * @param where.root the string
+ */
   async function run({ home, root }: { home: string; root: string; }, argv: string[], stdin: string = "") {
     const [out, err] = [/** @type {string[]} */ ([]), /** @type {string[]} */ ([])];
     const code = await main(argv, { root, home, now: () => START, stdin: async () => stdin, out: (line) => out.push(line), err: (line) => err.push(line) });

@@ -8,8 +8,7 @@ import { join } from "node:path";
  * git's own mechanism for telling a linked worktree from the repository it belongs to: the primary's
  * `.git` is a real directory, a linked worktree's is a text file. Never a guess from the path.
  *
- * @param {string} worktreePath
- * @returns {boolean}
+ * @returns
  */
 export function isPrimaryWorktree(worktreePath: string): boolean {
   const gitPath = join(worktreePath, ".git");

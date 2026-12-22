@@ -60,15 +60,15 @@ export const isTickRow = (row: any) => row.kind === undefined;
 /**
  * DISTINCT ticks recorded, so a row written twice would still count once. `t0Ms` leaves out a tick that began BEFORE the window opened: the live
  * tap's directory can hold a file from an earlier marker, which the first armed run recorded as tick 1 (2026-10-01, #2867).
- * @param {any[]} rows @param {number} [t0Ms]
- * @returns {number}
+ * @param rows @param {number} [t0Ms]
+ * @returns
  */
 export const ticksRecorded = (rows: any[], t0Ms: number = 0): number => new Set(rows.filter((row) => isTickRow(row) && row.tickMs >= t0Ms).map((row) => row.tickMs)).size;
 
 /** The live tick's cadence (#2849: "one hour at two minutes"); a tick id is its UTC milliseconds, so ticks are counted by it. */
 export const TICK_INTERVAL_MS = 120_000;
 
-/** @param {any[]} orders @returns {string[]} the distinct causes that fired, for the window's seven-day coverage rule */
+/** @param orders @returns {string[]} the distinct causes that fired, for the window's seven-day coverage rule */
 const causesOf = (orders: any[]): string[] => [...new Set(orders.map((o) => String(o?.cause ?? "")))].sort();
 
 // --- #2867: THE WINDOW AROUND THE TICK
@@ -109,7 +109,6 @@ async function main() {
  * ARM THE WINDOW, ONCE: create the marker whose content is T0, and nothing else. REFUSES an armed window (naming its T0), a record that already
  * holds rows (a stopped window's record is evidence, so move it aside), a copy or record inside the live directory, and a candidate whose closure
  * does not match this tool's. Atomic (a temp name, then `rename`), so the live tap never sees half a marker.
- * @param {{ liveDir?: string, copyDir: string, recordPath: string, candidate: string, toolRoot?: string, now?: Date, headOf?: (root: string) => string | null }} job
  */
 export function armWindow({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candidate, toolRoot = TOOL_ROOT, now = new Date(), headOf: head = headOf }: { liveDir?: string; copyDir: string; recordPath: string; candidate: string; toolRoot?: string; now?: Date; headOf?: (root: string) => string | null; }) {
   refuseBeforeReading({ liveDir, copyDir, recordPath });
@@ -138,7 +137,9 @@ export function armWindow({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candi
  * THE CORRESPONDENCE `ceo` ruled on #2867: the candidate checkout's package root (its `src/..`) against the tool this runner runs from (its own
  * `src/..`, #3098: in the monorepo that is `packages/agent-org`, standalone it is the checkout itself), file by file over the candidate gate's import
  * closure. A candidate file that differs or is absent here is NAMED; an empty list is the only "corresponds".
- * @param {{ candidate: string, toolRoot: string }} where @returns {{ files: number, differing: string[] }}
+ * @param where @returns {{ files: number, differing: string[] }}
+ * @param where.candidate the string
+ * @param where.toolRoot the string
  */
 export function closureCorrespondence({ candidate, toolRoot }: { candidate: string; toolRoot: string; }): { files: number; differing: string[]; } {
   const candidateRoot = dirname(dirname(resolve(candidate)));
@@ -162,7 +163,7 @@ export function candidateClosure(entry: string): string[] {
   return [...seen].sort();
 }
 
-/** @param {string} root @returns {string | null} the checkout's HEAD, or null when it cannot be read */
+/** @param root @returns {string | null} the checkout's HEAD, or null when it cannot be read */
 function headOf(root: string): string | null {
   try {
     return execFileSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -174,7 +175,7 @@ function headOf(root: string): string | null {
 /**
  * What the marker says: T0, and the two ends derived from it. The marker is `{ schema, t0, tEnd, hardStop, ... }`; one with no readable T0 REFUSES,
  * because a marker made by `touch` opens the live gate's tap and leaves the runner with no clock to stop by.
- * @param {string} liveDir @returns {{ t0: string, tEnd: string, hardStop: string } | null} `null` when there is no marker: the window is not open
+ * @param liveDir @returns {{ t0: string, tEnd: string, hardStop: string } | null} `null` when there is no marker: the window is not open
  */
 export function readWindowMarker(liveDir: string): { t0: string; tEnd: string; hardStop: string; } | null {
   const path = join(liveDir, SHADOW_WINDOW_MARKER);
@@ -194,7 +195,6 @@ export function readWindowMarker(liveDir: string): { t0: string; tEnd: string; h
 
 /**
  * Every refusal this invocation can make, made BEFORE a single read of the live directory.
- * @param {{ liveDir: string, copyDir: string, recordPath: string }} paths
  */
 export function refuseBeforeReading({ liveDir, copyDir, recordPath }: { liveDir: string; copyDir: string; recordPath: string; }) {
   refuseLiveStateDir(copyDir, { liveStateDir: liveDir });
@@ -202,13 +202,13 @@ export function refuseBeforeReading({ liveDir, copyDir, recordPath }: { liveDir:
   if (isInside(recordPath, liveDir)) throw new Error(`REFUSING: the diff record ${recordPath} is inside the live state directory ${liveDir}; appending to it would write there.`);
 }
 
-/** @param {string} child @param {string} parent */
+/** @param child @param {string} parent */
 function isInside(child: string, parent: string) {
   const rel = relative(realOrResolved(parent), realOrResolved(child));
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
-/** @param {string} path the path's real location, or its plain resolution when it does not exist yet */
+/** @param path the path's real location, or its plain resolution when it does not exist yet */
 function realOrResolved(path: string) {
   try { return realpathSync(path); } catch { return resolve(path); }
 }
@@ -216,7 +216,7 @@ function realOrResolved(path: string) {
 /**
  * Every row of the diff record, in file order. A line that is not JSON REFUSES, naming its number: the record is the window's evidence, and
  * a reader that skipped a line it could not parse would count fewer ticks than were recorded and say nothing.
- * @param {string} recordPath @returns {any[]}
+ * @param recordPath @returns {any[]}
  */
 export function readRecordRows(recordPath: string): any[] {
   if (!existsSync(recordPath)) return [];
@@ -230,7 +230,15 @@ export function readRecordRows(recordPath: string): any[] {
   });
 }
 
-/** @param {ReturnType<typeof armWindow>} armed @param {string | undefined} timer */
+/**
+ * @param armed @param {string | undefined} timer
+ * @param armed.t0 the t0
+ * @param armed.tEnd the tEnd
+ * @param armed.hardStop the hardStop
+ * @param armed.candidate the candidate
+ * @param armed.tool the tool
+ * @param armed.files the files
+ */
 function armReport({ t0, tEnd, hardStop, candidate, tool, files }: ReturnType<typeof armWindow>, timer: string | undefined) {
   return [`ARMED: the shadow window's marker is created (the live gate's tap is on)`,
     `T0:        ${t0}`, `T-end:     ${tEnd}  (T0 + ${WINDOW_TICKS} ticks at two minutes)`, `Hard stop: ${hardStop}  (T0 + 52 hours, whichever comes first)`,
@@ -243,9 +251,7 @@ function armReport({ t0, tEnd, hardStop, candidate, tool, files }: ReturnType<ty
  * ONE tick: refuse, refresh the copy, take the oldest unrecorded tick, run the candidate over it, append one line.
  * `windowed` (the unit's run) adds a boot id to the line and, when ticks are missing before this one, a gap row BEFORE it, and its `t0Ms` keeps a
  * tick from before the window out of both the choice of the next tick and the gap arithmetic.
- * @param {{ liveDir?: string, copyDir: string, recordPath: string, candidate: string, now?: Date,
- *   windowed?: { bootId: string | null, t0Ms: number } }} job
- * @returns {{ status: "QUIET" | "RECORDED", record?: ReturnType<typeof buildRecord> }}
+ * @returns
  */
 export function shadowTick({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candidate, now = new Date(), windowed }: {
         liveDir?: string; copyDir: string; recordPath: string; candidate: string; now?: Date;
@@ -273,8 +279,8 @@ export function shadowTick({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, cand
  * Ticks that never reached a file between the last recorded one and this one, so "1,440 consecutive ticks" is
  * computable from the record. #2849 names a tick by its UTC milliseconds, not by a counter, so a miss is read off the
  * elapsed time: rounded to whole intervals, which absorbs a timer's seconds of jitter. `null` when nothing is missing.
- * @param {number | null} previousMs @param {number} tickMs
- * @returns {{ missing: number, firstMissingUtc: string } | null}
+ * @param previousMs @param {number} tickMs
+ * @returns
  */
 export function gapBetween(previousMs: number | null, tickMs: number): { missing: number; firstMissingUtc: string; } | null {
   if (previousMs === null) return null;
@@ -287,8 +293,6 @@ export function gapBetween(previousMs: number | null, tickMs: number): { missing
  * tick; `host-restarted` is a boot id that differs from the last tick's; otherwise `no-tap-file`, which is the honest remainder -- the live tick
  * left no reads for those ticks (it did not run, or its tap failed), or this runner was away so long the tap's hour of files was pruned. Not told
  * apart, and not guessed at.
- * @param {{ gap: NonNullable<ReturnType<typeof gapBetween>>, tickMs: number, last: { tickMs: number, bootId: string | null },
- *   rows: any[], now: Date, bootId: string | null }} facts
  */
 export function gapRow({ gap, tickMs, last, rows, now, bootId }: {
         gap: NonNullable<ReturnType<typeof gapBetween>>; tickMs: number; last: { tickMs: number; bootId: string | null; };
@@ -309,7 +313,6 @@ const isCopied = (source: string): boolean => !lstatSync(source).isSocket();
  * Empty `copyDir` and refill it from `liveDir`, so the candidate reads what the live gate read. Refuses a non-empty
  * directory this runner did not make: emptying one it did not make is how a mistyped path deletes somebody's files.
  * `dereference` so a symlink in the live directory becomes bytes, never a way back to a live file.
- * @param {{ liveDir: string, copyDir: string }} paths
  */
 export function refreshCopy({ liveDir, copyDir }: { liveDir: string; copyDir: string; }) {
   mkdirSync(copyDir, { recursive: true });
@@ -326,7 +329,7 @@ export function refreshCopy({ liveDir, copyDir }: { liveDir: string; copyDir: st
 
 /**
  * The record's last TICK row at or after `t0Ms`, which is where the next tick starts. `null` for a record with no tick yet.
- * @param {string} recordPath @param {number} [t0Ms] @returns {{ tickMs: number, bootId: string | null } | null}
+ * @param recordPath @param {number} [t0Ms] @returns {{ tickMs: number, bootId: string | null } | null}
  */
 export function lastRecorded(recordPath: string, t0Ms: number = 0): { tickMs: number; bootId: string | null; } | null {
   const ticks = readRecordRows(recordPath).filter((row) => isTickRow(row) && row.tickMs >= t0Ms);
@@ -339,7 +342,10 @@ export function lastRecorded(recordPath: string, t0Ms: number = 0): { tickMs: nu
  * The OLDEST tick file newer than the last one recorded, or `null`. Ordered by the number in its name (the tick's UTC
  * milliseconds), never by directory order or mtime. `notBefore` (the window's T0) skips a file from a tick that began before the window: it is
  * not one of its 1,440, and taking it would also record the hours up to T0 as a gap that never happened.
- * @param {{ liveDir: string, after: number | null, notBefore?: number }} where @returns {{ tickMs: number, path: string } | null}
+ * @param where @returns {{ tickMs: number, path: string } | null}
+ * @param where.liveDir the string
+ * @param where.after the number or literal
+ * @param where.notBefore `notBefore` (the window's T0) skips a file from a tick that began before the window: it is not one of its 1,440, and taking it would also record the hours up to T0 as a gap that never happened.
  */
 export function nextTickFile({ liveDir, after, notBefore = 0 }: { liveDir: string; after: number | null; notBefore?: number; }): { tickMs: number; path: string; } | null {
   const dir = join(liveDir, READS_DIR);
@@ -352,8 +358,7 @@ export function nextTickFile({ liveDir, after, notBefore = 0 }: { liveDir: strin
 
 /**
  * Run the candidate gate over one tick's `args`, with the COPY as the state it may read.
- * @param {{ module: string, args: unknown, copyDir: string }} job
- * @returns {{ exit: number | null, orders: any[] | null, error: string | null }}
+ * @returns
  */
 export function runCandidate({ module, args, copyDir }: { module: string; args: unknown; copyDir: string; }): { exit: number | null; orders: any[] | null; error: string | null; } {
   const run = spawnSync(process.execPath, [SELF, "--candidate-child", `--module=${module}`], {
@@ -373,8 +378,6 @@ export function runCandidate({ module, args, copyDir }: { module: string; args: 
 
 /**
  * `bootId` is carried only by a WINDOWED run (the field is absent otherwise), so a later gap can be told apart as a host restart.
- * @param {{ tickMs: number, tick: number | null, live: any[], candidate: ReturnType<typeof runCandidate>,
- *   gapBefore: ReturnType<typeof gapBetween>, now: Date, bootId?: string | null }} facts
  */
 export function buildRecord({ tickMs, tick, live, candidate, gapBefore, now, bootId }: {
         tickMs: number; tick: number | null; live: any[]; candidate: ReturnType<typeof runCandidate>;
@@ -393,13 +396,12 @@ export function buildRecord({ tickMs, tick, live, candidate, gapBefore, now, boo
 /**
  * A candidate that did not answer is ONE difference naming how it ended, not one per live order: nothing was said, so
  * there is nothing to line up against.
- * @param {{ exit: number | null, orders: any[] | null, error: string | null }} candidate
  */
 function candidateFailure({ exit, error }: { exit: number | null; orders: any[] | null; error: string | null; }) {
   return { causeKey: `candidate-exit:${exit ?? "none"}`, live: null, candidate: null, exit, error };
 }
 
-/** @param {string} recordPath @param {object} row */
+/** @param recordPath @param {object} row */
 function appendRow(recordPath: string, row: object) {
   appendFileSync(recordPath, `${JSON.stringify(row)}\n`);
 }
@@ -408,9 +410,7 @@ function appendRow(recordPath: string, row: object) {
  * ONE WINDOWED TICK: dormant with no marker, ended once a stop row exists, otherwise one tick of the candidate, and the stop fires here.
  * A refusal inside the tick is a `refused` row (time and cause) before it is rethrown, so the unit fails visibly AND the record has the hole.
  * The paths are refused first and BEFORE any row, because a record inside the live directory is not a place to write one.
- * @param {{ liveDir?: string, copyDir: string, recordPath: string, candidate: string, timerUnit: string, now?: Date,
- *   bootId?: string | null, disableTimer?: (unit: string) => void }} job
- * @returns {{ status: "NOT-OPEN" | "ENDED" | "STOPPED" | "QUIET" | "RECORDED", cause?: string, record?: ReturnType<typeof buildRecord>, ticks?: number }}
+ * @returns
  */
 export function windowTick({ liveDir = LIVE_STATE_DIR, copyDir, recordPath, candidate, timerUnit, now = new Date(), bootId = currentBootId(),
   disableTimer = disableTimerNow }: {
@@ -443,7 +443,10 @@ function disableTimerNow(unit: string) {
 
 /**
  * WHETHER THE WINDOW HAS ENDED and which stop fired: `count` at 1,440 recorded ticks, `wall-clock` at T0 plus 52 hours. `null` while it runs.
- * @param {{ ticks: number, t0Ms: number, now: Date }} facts @returns {"count" | "wall-clock" | null}
+ * @param facts @returns {"count" | "wall-clock" | null}
+ * @param facts.ticks the number
+ * @param facts.t0Ms the number
+ * @param facts.now the Date
  */
 export function stopReason({ ticks, t0Ms, now }: { ticks: number; t0Ms: number; now: Date; }): "count" | "wall-clock" | null {
   if (ticks >= WINDOW_TICKS) return "count";
@@ -459,7 +462,6 @@ export function currentBootId() {
   }
 }
 
-/** @param {Parameters<typeof shadowTick>[0] & { bootId: string | null, t0Ms: number }} job */
 function tickOrRecordRefusal({ bootId, t0Ms, ...job }: Parameters<typeof shadowTick>[0] & { bootId: string | null; t0Ms: number; }) {
   try {
     return shadowTick({ ...job, windowed: { bootId, t0Ms } });
@@ -478,7 +480,6 @@ function tickOrRecordRefusal({ bootId, t0Ms, ...job }: Parameters<typeof shadowT
 /**
  * THE TIMER FIRST, THEN THE MARKER: a failed `disable` leaves the marker and a stop row, which the next invocation reads as `ENDED` and retries,
  * where the other order would leave an enabled timer on a window nothing could find open. Removing the marker is what turns the live gate's tap off.
- * @param {{ liveDir: string, timerUnit: string, disableTimer: (unit: string) => void }} end
  */
 function endWindow({ liveDir, timerUnit, disableTimer }: { liveDir: string; timerUnit: string; disableTimer: (unit: string) => void; }) {
   disableTimer(timerUnit);
@@ -487,8 +488,7 @@ function endWindow({ liveDir, timerUnit, disableTimer }: { liveDir: string; time
 
 /**
  * The stop row first, so the record says why it ended even if the two steps after it fail; then the end itself.
- * @param {{ cause: "count" | "wall-clock", ticks: number, recordPath: string, liveDir: string, timerUnit: string, now: Date, disableTimer: (unit: string) => void }} stop
- * @returns {{ status: "STOPPED", cause: string, ticks: number }}
+ * @returns
  */
 function stopWindow({ cause, ticks, recordPath, liveDir, timerUnit, now, disableTimer }: { cause: "count" | "wall-clock"; ticks: number; recordPath: string; liveDir: string; timerUnit: string; now: Date; disableTimer: (unit: string) => void; }): { status: "STOPPED"; cause: string; ticks: number; } {
   appendRow(recordPath, { kind: "stop", cause, ticks, at: now.toISOString() });
@@ -496,7 +496,6 @@ function stopWindow({ cause, ticks, recordPath, liveDir, timerUnit, now, disable
   return { status: "STOPPED", cause, ticks };
 }
 
-/** @param {ReturnType<typeof windowTick>} result */
 function windowReport({ status, cause, record, ticks }: ReturnType<typeof windowTick>) {
   if (status === "NOT-OPEN") return "NOT-OPEN: no window marker, so nothing is recorded\n";
   if (status === "ENDED" || status === "STOPPED") return `${status}: the window ended (${cause}) at ${ticks} recorded tick(s); the timer is disabled and the marker removed\n`;
@@ -508,7 +507,6 @@ function windowReport({ status, cause, record, ticks }: ReturnType<typeof window
  * A child, so a candidate that exits non-zero, throws or hangs is an observation and not a crash of the runner.
  * The revive happens HERE and not in `shadowTick`: `args` crosses the process boundary as JSON, which would flatten a revived Map back to `{}`.
  * The parent leaves the tap's `$type` tags as plain objects, so they cross unchanged and `parseShadowRecord` (one reviver, #2858) restores them.
- * @param {string} modulePath
  */
 async function runAsCandidateChild(modulePath: string) {
   const args = parseShadowRecord(readFileSync(0, "utf8"));

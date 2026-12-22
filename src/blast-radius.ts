@@ -81,8 +81,8 @@ const isUnread = ({ filesComplete, overlapsComplete }: BlastRadius) => !filesCom
 
 /**
  * THE GATE `row-file` CALLS: measure, then judge. Reads are skipped for a body that declares no Region file.
- * @param {string} body @param {BlastReads} reads
- * @returns {BlastVerdict}
+ * @param body @param {BlastReads} reads
+ * @returns
  */
 export function blastRadiusGate(body: string, reads: BlastReads): BlastVerdict {
   const radius = measureBlastRadius(body, reads);
@@ -94,8 +94,7 @@ export function blastRadiusGate(body: string, reads: BlastReads): BlastVerdict {
  * read counts even when the other was not. A reading that could not be completed and is over nothing FILES WITH A WARNING that says the
  * check did not run: the milestone read does the same (#1011), the filing needs `gh` regardless, and a refusal there would make every
  * outage a reason not to file. The warning states the check is unknown, so it is never read as "checked and small".
- * @param {BlastRadius} radius
- * @returns {BlastVerdict}
+ * @returns
  */
 export function blastRadiusVerdict(radius: BlastRadius): BlastVerdict {
   const none = { refusal: null, note: null, warning: null };
@@ -122,8 +121,7 @@ function readingIn({ files, filesComplete, overlaps, overlapsComplete }: BlastRa
 
 /**
  * A declared sweep files, with the reading in the note: a body that carries a `Sweep:` line is noted, not judged (#4601).
- * @param {BlastRadius} radius
- * @returns {BlastVerdict}
+ * @returns
  */
 export function sweepVerdict(radius: BlastRadius): BlastVerdict {
   return { refusal: null, note: `row-file: SWEEP declared -- ${readingIn(radius)}.`, warning: null };
@@ -132,8 +130,8 @@ export function sweepVerdict(radius: BlastRadius): BlastVerdict {
 /**
  * THE MEASUREMENT: both numbers for a body's Region. A Region that declares no file measures as nothing and reads nothing, so a row
  * with no Region paths (`Not a commit.`) costs no `gh` call.
- * @param {string} body @param {BlastReads} reads
- * @returns {BlastRadius}
+ * @param body @param {BlastReads} reads
+ * @returns
  */
 export function measureBlastRadius(body: string, reads: BlastReads): BlastRadius {
   const entries = declaredRegionFiles(body) ?? [];
@@ -195,8 +193,7 @@ function overlappingPrs(mine: string[], prs: OpenPr[], countedRows: ReadonlySet<
 /**
  * Does the body declare itself a SWEEP: a `Sweep:` line (optionally bold), at the start of a line and OUTSIDE any fenced block, so a row
  * that quotes the grammar in a code sample does not declare one. The next row (the sweep protocol, fix 2) reads this same parser.
- * @param {string} body
- * @returns {boolean}
+ * @returns
  */
 export function declaresSweep(body: string): boolean {
   let inFence = false;
@@ -210,9 +207,7 @@ export function declaresSweep(body: string): boolean {
 /**
  * THE REAL READS over `gh`, each `null` on failure. The tree is the code repository's default branch, which is what a claim's Region is
  * cut against; GitHub's own `truncated` flag fails the read rather than undercounting a tree it cut short.
- * @param {(cmd: string, args: string[]) => string} run
- * @param {{ code: readonly { key: string; repo: string }[]; tracker: readonly { repo: string }[] }} declaration
- * @returns {BlastReads}
+ * @returns
  */
 export function ghBlastReads(run: (cmd: string, args: string[]) => string,
   declaration: { code: readonly { key: string; repo: string; }[]; tracker: readonly { repo: string; }[]; }): BlastReads {

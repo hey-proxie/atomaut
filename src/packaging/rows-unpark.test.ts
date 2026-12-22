@@ -30,15 +30,14 @@ const OTHER = "a11ign/agent-org";
 /** A body the claim rule accepts: Region, Acceptance and Open-check each with content. */
 const COMPLETE = "## What it is\n\nthe work\n\n## Region\n\n```\nsrc/thing.mjs\n```\n\n## Acceptance\n\n```bash\nnode --test src/thing.test.mjs\n```\n\n## Open-check\n\n```\n$ ls src/thing.mjs\nls: cannot access\n```\n";
 
-/** @param {number} number @param {string} state the edge's state as GitHub lists it */
+/** @param number @param {string} state the edge's state as GitHub lists it */
 const edge = (number: number, state: "OPEN" | "CLOSED") => ({ number, state });
-/** @param {number} number @param {string[]} labels @param {Record<string, any>} [more] a row as the tick's open-row read gives it */
+/** @param number @param {string[]} labels @param {Record<string, any>} [more] a row as the tick's open-row read gives it */
 const tickRow = (number: number, labels: string[], more: Record<string, any> = {}) => ({ number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: COMPLETE, blockedBy: { nodes: [] }, ...more });
 const closedAll = [edge(900, "CLOSED"), edge(901, "CLOSED"), edge(902, "CLOSED")];
 
 /**
  * A home tracker in memory, the way `unpark-satisfied.test.ts` builds one: `labels` is what each row carries and `calls` logs every write and read.
- * @param {Record<number, string[]>} rows
  */
 function world(rows: Record<number, string[]>) {
   const labels = Object.fromEntries(Object.entries(rows).map(([n, rowLabels]) => [n, [...rowLabels]]));
@@ -59,7 +58,7 @@ function world(rows: Record<number, string[]>) {
  * THE CODE HOST HOLDING A TRACKER OF ITS OWN IN MEMORY (the fake code host's world, installed), the way `gh` answers for a row of ANY repository: the world's own repository is the home one and the rows of `repo` are
  * a second tracker's. `calls` is every read and write the operations made, by repository and row, so a test can say which repository each named. `run` is the runner the un-park is handed: the fake acts on its own
  * state and ignores it, so one that is run says so.
- * @param {string} repo the repository the rows live in @param {Record<number, string[]>} rows
+ * @param repo the repository the rows live in @param {Record<number, string[]>} rows
  */
 function ghFor(repo: string, rows: Record<number, string[]>) {
   const host = createFakeCodeHost();

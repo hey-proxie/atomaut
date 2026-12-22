@@ -47,14 +47,14 @@ const UNIT = fileURLToPath(new URL("../../host/chairman-listen.service.in", impo
 const scratch = mkdtempSync(join(tmpdir(), "messaging-poll-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDirectory = 0;
-/** @returns {string} a fresh directory, so no test reads another's lock, offset or ledger */
+/** @returns a fresh directory, so no test reads another's lock, offset or ledger */
 const freshDirectory = (): string => {
   const path = join(scratch, `t${nextDirectory += 1}`);
   mkdirSync(path, { recursive: true });
   return path;
 };
 
-/** @param {number} id @param {{ from?: number, queryId?: string }} [who] a button press under one of the bot's messages */
+/** @param id @param {{ from?: number, queryId?: string }} [who] a button press under one of the bot's messages */
 function press(id: number, { from = CHAIRMAN.userId, queryId = `q${id}` }: { from?: number; queryId?: string; } = {}) {
   return { update_id: id, callback_query: { id: queryId, from: { id: from }, data: "ans:A", message: { message_id: 5, chat: { id: CHAIRMAN.chatId, type: "private" } } } };
 }
@@ -62,7 +62,7 @@ function press(id: number, { from = CHAIRMAN.userId, queryId = `q${id}` }: { fro
 /** @typedef {{ method: string, body: Record<string, any>, url: string }} Request */
 /** @typedef {{ status: number, body: Record<string, any> } | Error | "ok"} Reply  `"ok"` is an ordinary answer in the middle of a script */
 
-/** @param {number} status @param {Record<string, any>} body */
+/** @param status @param {Record<string, any>} body */
 const reply = (status: number, body: Record<string, any>) => ({ ok: status >= 200 && status < 300, status, json: async () => body, headers: { get: () => null } });
 
 /** A fresh directory, a fake Telegram holding the update `id`, and a listener that has run once over them: the run before a restart. */
@@ -78,7 +78,10 @@ async function firstRun(id: number) {
  * Telegram as far as the listener can tell. `pending` is redelivered by every `getUpdates` until a later one's `offset` is past it.
  * `script` answers the first `getUpdates` calls instead (a failure, or a 409). After `stopAfter` calls the listener's signal is aborted, which is
  * how a test ends a loop that a real long poll would hold open; `arm(n)` does the same for the next `n` calls of a run after a restart.
- * @param {{ updates?: any[], script?: Reply[], stopAfter?: number }} [options]
+ * @param [options]
+ * @param options.updates the list
+ * @param options.script `script` answers the first `getUpdates` calls instead (a failure, or a 409).
+ * @param options.stopAfter After `stopAfter` calls the listener's signal is aborted, which is how a test ends a loop that a real long poll would hold open
  */
 function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: { updates?: any[]; script?: Reply[]; stopAfter?: number; } = {}) {
   /** @type {Request[]} */
@@ -107,16 +110,15 @@ function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: { updates?: 
   return {
     fetch: fetchImpl, requests,
     get signal() { return stop.signal; },
-    /** @param {number} calls ends the next run after this many more polls */
+    /** @param calls ends the next run after this many more polls */
     arm(calls: number) { stop = new AbortController(); stopAt = polls + calls; },
-    /** @param {string} method @returns {Request[]} */ calls: (method: string): Request[] => requests.filter((request) => request.method === method),
-    /** @param {any[]} more Telegram delivers a further update to the bot */ deliver(...more: any[]) { pending.push(...more); },
+    /** @param method @returns {Request[]} */ calls: (method: string): Request[] => requests.filter((request) => request.method === method),
+    /** @param more Telegram delivers a further update to the bot */ deliver(...more: any[]) { pending.push(...more); },
   };
 }
 
 /**
  * One listener over a state directory. `restart` is a NEW process over the SAME files: a fresh inbound, a fresh offset store.
- * @param {{ directory: string, telegram: ReturnType<typeof fakeTelegram> }} options
  */
 function listener({ directory, telegram }: { directory: string; telegram: ReturnType<typeof fakeTelegram>; }) {
   const ledgerPath = join(directory, "ledger.jsonl");
@@ -130,7 +132,10 @@ function listener({ directory, telegram }: { directory: string; telegram: Return
   const forwarded: any[] = [];
   return {
     ledgerPath, offsetPath, sleeps, logs, forwarded,
-    /** @param {{ signal?: AbortSignal }} [options] */
+/**
+ * @param [options]
+ * @param options.signal the AbortSignal
+ */
     run({ signal = telegram.signal }: { signal?: AbortSignal; } = {}) {
       const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {}, log: (line) => logs.push(line) });
       const inbound = createInbound({ ledger: createLedger({ path: ledgerPath, now: () => clock += MS }), chairman: CHAIRMAN });
@@ -142,12 +147,12 @@ function listener({ directory, telegram }: { directory: string; telegram: Return
   };
 }
 
-/** @param {number} id @param {Record<string, any>} [more] a message from the chairman in their own private chat */
+/** @param id @param {Record<string, any>} [more] a message from the chairman in their own private chat */
 function update(id: number, more: Record<string, any> = {}) {
   return { update_id: id, message: { message_id: id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: `hello ${id}`, ...more } };
 }
 
-/** @param {any} telegram @returns {(number | undefined)[]} the offset each `getUpdates` asked from */
+/** @param telegram @returns {(number | undefined)[]} the offset each `getUpdates` asked from */
 const offsetsAsked = (telegram: any): (number | undefined)[] => telegram.calls("getUpdates").map((/** @type {Request} */ call: Request) => call.body.offset);
 
 describe("the offset (done-when 1)", () => {
@@ -436,7 +441,12 @@ describe("the provider", () => {
 
 /**
  * `main` over a real project root, home, secret files and state directory, in a temp directory, with a fake Telegram.
- * @param {{ script?: Reply[], stopAfter?: number, updates?: any[], paired?: boolean, withKey?: boolean }} [options]
+ * @param [options]
+ * @param options.script the list of Reply
+ * @param options.stopAfter the number
+ * @param options.updates the list
+ * @param options.paired the boolean
+ * @param options.withKey the boolean
  */
 function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withKey = true }: { script?: Reply[]; stopAfter?: number; updates?: any[]; paired?: boolean; withKey?: boolean; } = {}) {
   const home = freshDirectory();
@@ -459,7 +469,10 @@ function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withK
   const consumed: number[] = [];
   return {
     home, state, telegram, errors, outputs, consumed,
-    /** @param {{ env?: Record<string, string | undefined> }} [more] the environment the unit declares an account in, unless a test says otherwise */
+/**
+ * @param [more] the environment the unit declares an account in, unless a test says otherwise
+ * @param more.env the Record
+ */
     run: ({ env = { GH_CONFIG_DIR: "/the/unit/gh" } }: { env?: Record<string, string | undefined>; } = {}) => main({
       root, home, env, converse: (accepted) => { consumed.push(accepted.updateId); }, fetch: telegram.fetch, signal: telegram.signal, sleep: async () => {}, out: (line) => outputs.push(line), err: (line) => errors.push(line),
     }),
@@ -507,7 +520,7 @@ describe("main", () => {
 });
 
 describe("the unit (done-when 5)", () => {
-  /** @param {string} unit @returns {string[]} what is wrong with it, by the rule it breaks */
+  /** @param unit @returns {string[]} what is wrong with it, by the rule it breaks */
   function problemsWith(unit: string): string[] {
     const active = unit.split("\n").filter((line) => !line.trimStart().startsWith("#"));
     const problems = [];

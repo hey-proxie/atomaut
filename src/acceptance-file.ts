@@ -50,7 +50,6 @@ export function freeAcceptanceFile(branch: string, onBase: ReadonlySet<string>):
 /**
  * The file a branch's pull request adds: each `/` becomes `~`, so `agent/foo-4415` is `.acceptance/agent~foo-4415.md`. INJECTIVE because
  * `~` cannot appear in a git ref name (`git check-ref-format`), so two branches never share a file.
- * @param {string} branch
  */
 export function acceptanceFileForBranch(branch: string): string {
   return `${ACCEPTANCE_DIR}${branch.replaceAll("/", "~")}.md`;
@@ -86,8 +85,7 @@ export type AcceptanceSource =
  *
  * `author` is the login of the pull request's author (`PR_AUTHOR`), as GitHub reports it and never read from the body, a label or a branch name
  * (agent-org#666). With no added file it decides between the body (an author in `BODY_EXEMPT_AUTHORS`) and a refusal (anyone else, or none given).
- * @param {{ body: string, added: readonly string[] | undefined, read: (path: string) => string, author?: string }} input
- * @returns {AcceptanceSource}
+ * @returns
  */
 export function resolveAcceptanceSource({ body, added, read, author }: { body: string; added: readonly string[] | undefined; read: (path: string) => string; author?: string; }): AcceptanceSource {
   const noFile = (why: "no-file" | "diff-unreadable"): AcceptanceSource =>
@@ -110,7 +108,6 @@ export function isAcceptanceFile(path: string): boolean {
 
 /**
  * Is `author` one whose body is read when it adds no file? `undefined` (`PR_AUTHOR` unset: the workflow did not say) is never exempt.
- * @param {string | undefined} author
  */
 export function isBodyExemptAuthor(author: string | undefined): author is string {
   return author !== undefined && BODY_EXEMPT_AUTHORS.includes(author);
@@ -119,7 +116,6 @@ export function isBodyExemptAuthor(author: string | undefined): author is string
 /**
  * Is `path` an acceptance file? These are outside every row's Region, `ownedPaths` and B4 BY CONSTRUCTION: each pull request adds one named
  * for its own branch, so a Region that had to list it would be padding, and a refusal over it a false one.
- * @param {string} path
  */
 export function isAcceptancePath(path: string): boolean {
   return path.startsWith(ACCEPTANCE_DIR);
@@ -128,7 +124,6 @@ export function isAcceptancePath(path: string): boolean {
 /**
  * The line that names the source. `body` still begins `ACCEPTANCE-SOURCE: body`, so a count of the pull requests that print it keeps counting
  * the exempt ones, and `none` says WHY nothing was read so a refused author is told what to add.
- * @param {AcceptanceSource} source
  */
 export function sourceLine(source: AcceptanceSource): string {
   if (source.kind === "file") return `${SOURCE_LABEL}: file ${source.path}`;
@@ -143,7 +138,6 @@ export function sourceLine(source: AcceptanceSource): string {
  * The text the `Acceptance:`-family sections are read from: the file's when there is one, the body's for an exempt author. A duplicate has none,
  * and a refusal has the EMPTY text, never `null` and never the body: the reports that fall back to the body on `null` (`mutation`) must not read
  * a body that was refused as a source, and `acceptanceReport` reads "" as the `ACCEPTANCE: MISSING` it is.
- * @param {AcceptanceSource} source
  */
 export function sectionsTextOf(source: AcceptanceSource): string | null {
   if (source.kind === "duplicate") return null;
@@ -152,8 +146,6 @@ export function sectionsTextOf(source: AcceptanceSource): string | null {
 
 /**
  * The default writer: creates `.acceptance/` on first use, relative to the working tree `pr-open` runs in.
- * @param {string} path
- * @param {string} text
  */
 export function writeAcceptanceFile(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });

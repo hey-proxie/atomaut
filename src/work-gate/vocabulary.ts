@@ -269,7 +269,7 @@ export function digestOf(text: string) {
 /** The label the chairman puts on a row he wants picked up NEXT. Nothing but a label by `CHAIRMAN_LOGINS` makes a row one (#4524). */
 export const CHAIRMAN_PRIORITY_LABEL = "priority:chairman";
 
-/** @param {any} row @param {ReadonlySet<number> | undefined} chairmanRows */
+/** @param row @param {ReadonlySet<number> | undefined} chairmanRows */
 export const isChairmanRow = (row: any, chairmanRows: ReadonlySet<number> | undefined) => chairmanRows?.has(Number(row?.number)) === true;
 
 export const standingText = (ms: number): string => (ms >= 2 * 3_600_000 ? `${Math.floor(ms / 3_600_000)}h` : `${Math.max(1, Math.round(ms / 60_000))} min`);

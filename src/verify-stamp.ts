@@ -41,8 +41,8 @@ const CHECK_TIMEOUT_MS = 60_000;
 export type VerifyReading = { state: "green" | "red" | "no-verify", reasons: string[], project: string };
 
 /**
- * @param {string} command @param {string} cwd
- * @returns {{ status: number | null, stdout: string, stderr: string }}
+ * @param command @param {string} cwd
+ * @returns
  */
 const defaultSpawn = (command: string, cwd: string): { status: number | null; stdout: string; stderr: string; } => {
   const done = spawnSync(command, { cwd, shell: true, encoding: "utf8", env: sandboxGitEnv(), timeout: CHECK_TIMEOUT_MS });
@@ -53,8 +53,8 @@ const defaultSpawn = (command: string, cwd: string): { status: number | null; st
  * The checkout whose worktrees the stamps of a scope's pull requests live in: the tick's own for the primary (`key` ""), the host's
  * declared clone for a keyed repository, and `undefined` -- never a guess -- for a key the host gives none or a host it cannot read.
  * A11-292: found by the key, else by the declared repository's name (`.github` for the key `github`), as {@link cloneOfDeclared} says.
- * @param {string} key @param {() => { clones?: Readonly<Record<string, string>> }} [host] @param {() => readonly { key: string, repo: string }[]} [code]
- * @returns {string | undefined}
+ * @param key @param {() => { clones?: Readonly<Record<string, string>> }} [host] @param {() => readonly { key: string, repo: string }[]} [code]
+ * @returns
  */
 export function verifyCheckoutOf(key: string, host: () => { clones?: Readonly<Record<string, string>>; } = homeHostConfig, code: () => readonly { key: string; repo: string; }[] = declaredCodeOrNone): string | undefined {
   if (key === "") return HOME_CHECKOUT;
@@ -71,8 +71,6 @@ export function verifyCheckoutOf(key: string, host: () => { clones?: Readonly<Re
  * -- which reads only the pull request -- can withhold it. A pull request nobody read stays unstamped and is NOT accused
  * (`stallReasonOf`'s rule for `armed` and `ejection`), and a project with no verify script is stamped `no-verify`.
  * `body` is the pull request's body from the list the gate already holds, so an edited body reads stale.
- * @param {any[]} prs
- * @param {{ checkout: string | undefined, git?: (args: string[]) => string, read?: typeof readVerifyStamp }} where
  */
 export function withVerifyStamps(prs: any[], { checkout, git = defaultGit, read = readVerifyStamp }: { checkout: string | undefined; git?: (args: string[]) => string; read?: typeof readVerifyStamp; }) {
   if (checkout === undefined || !prs.some((pr) => pr?.isDraft === true)) return prs;
@@ -101,8 +99,7 @@ export function withVerifyStamps(prs: any[], { checkout, git = defaultGit, read 
 /**
  * The worktree of `checkout`'s repository whose HEAD is `head`, or null when none is. `git worktree list` names every linked
  * tree and the primary one, so the author's tree is found wherever it lives.
- * @param {{ checkout: string, head: string, git: (args: string[]) => string }} where
- * @returns {string | null}
+ * @returns
  */
 export function worktreeAtHead({ checkout, head, git }: { checkout: string; head: string; git: (args: string[]) => string; }): string | null {
   const listing = git(["-C", checkout, "worktree", "list", "--porcelain"]);
@@ -116,8 +113,8 @@ export function worktreeAtHead({ checkout, head, git }: { checkout: string; head
 /**
  * The project's `verify` script and its name, or `script: null` when it declares none. A `package.json` that is missing
  * declares none; one that cannot be parsed THROWS, since reading it as "none" would let every pull request through.
- * @param {string} dir @param {(path: string, encoding: "utf8") => string} [read]
- * @returns {{ script: string | null, project: string }}
+ * @param dir @param {(path: string, encoding: "utf8") => string} [read]
+ * @returns
  */
 export function verifyDeclaration(dir: string, read: (path: string, encoding: "utf8") => string = readFileSync): { script: string | null; project: string; } {
   let text;
@@ -134,8 +131,7 @@ export function verifyDeclaration(dir: string, read: (path: string, encoding: "u
 
 /**
  * THE STAMP IN `dir` READ AGAINST `body`, through the project's own `verify --check`.
- * @param {{ dir: string, body: string, spawn?: typeof defaultSpawn, read?: Parameters<typeof verifyDeclaration>[1] }} where
- * @returns {VerifyReading}
+ * @returns
  */
 export function readVerifyStamp({ dir, body, spawn = defaultSpawn, read }: { dir: string; body: string; spawn?: typeof defaultSpawn; read?: Parameters<typeof verifyDeclaration>[1]; }): VerifyReading {
   const { script, project } = verifyDeclaration(dir, read);
@@ -152,8 +148,11 @@ export function readVerifyStamp({ dir, body, spawn = defaultSpawn, read }: { dir
 
 /**
  * PURE. The reading a `verify --check` run amounts to.
- * @param {{ status: number | null, stdout: string, stderr: string }} result @param {string} project
- * @returns {VerifyReading}
+ * @param result @param {string} project
+ * @param result.status the number or literal
+ * @param result.stdout the string
+ * @param result.stderr the string
+ * @returns
  */
 export function readingFromCheck({ status, stdout, stderr }: { status: number | null; stdout: string; stderr: string; }, project: string): VerifyReading {
   if (status === 0) return { state: VERIFY_STATE.GREEN, reasons: [], project };
@@ -164,7 +163,6 @@ export function readingFromCheck({ status, stdout, stderr }: { status: number | 
   return { state: VERIFY_STATE.RED, project, reasons: [`the project's verify check did not answer (exit ${status ?? "none"})${said ? `: ${said}` : ""}`] };
 }
 
-/** @param {string[]} args */
 function defaultGit(args: string[]) {
   const done = spawnSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
   if (done.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${done.stderr.trim()}`);
@@ -173,7 +171,7 @@ function defaultGit(args: string[]) {
 
 /**
  * The one line a reading is reported in, for the door that refuses on it (`pr:open`).
- * @param {VerifyReading} reading @param {{ bodyFile: string | null }} where
+ * @param reading @param {{ bodyFile: string | null }} where
  */
 export function verifyRefusalLine(reading: VerifyReading, { bodyFile }: { bodyFile: string | null; }) {
   return `pr-open: REFUSED -- a READY pull request needs a green verify stamp for this head and this body, and ${reading.reasons.join("; ")}. `
@@ -182,7 +180,7 @@ export function verifyRefusalLine(reading: VerifyReading, { bodyFile }: { bodyFi
 
 /**
  * THE COMMAND THAT MAKES A STAMP GREEN, as a refusal must name it.
- * @param {string | null} bodyFile the body file the caller is sending, when it has one
+ * @param bodyFile the body file the caller is sending, when it has one
  */
 export function verifyCommand(bodyFile: string | null) {
   return `pnpm run verify -- --draft-body=${bodyFile ?? "<the body file>"}`;

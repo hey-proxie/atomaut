@@ -42,7 +42,7 @@ const MS = 1000;
 /** What is held for a probe whose endpoint does not exist for this repository (no Actions, issues off): no tag to send, and no change to report. */
 const ABSENT = "absent";
 
-/** @param {string} repo @returns {string[]} the REST paths whose ETags say a repository's pull requests, rows and runs have not moved */
+/** @param repo @returns {string[]} the REST paths whose ETags say a repository's pull requests, rows and runs have not moved */
 export const probePaths = (repo: string): string[] => [
   `repos/${repo}/issues?state=all&sort=updated&direction=desc&per_page=5`,
   `repos/${repo}/actions/runs?per_page=10`,
@@ -76,7 +76,7 @@ export type Held = { tags: Record<string, string>, bumpedAt: number, facts?: Rec
 
 /**
  * Probe each repository once and move its generation. Returns one line per repository for the tick's log.
- * @param {{ repos: string[], homeRepo: string, configDir: string, nowMs?: number, events?: TickEvents }} input
+ * @param input
  * `homeRepo` is the repository a call that names none is about, so its generation is ALSO written under `default`.
  * `events` absent is the poll path, unchanged. With `events.healthy` no probe runs: a repository in `events.changed` (compared without case, as GitHub spells `full_name` its own way)
  * is bumped, one that is not keeps its counter, and its `verified-at` still moves, because a live receiver is what vouches for it. Not healthy, the probes run as they always did.
@@ -84,6 +84,12 @@ export type Held = { tags: Record<string, string>, bumpedAt: number, facts?: Rec
  * Phase 1 reads every repository with nothing filed or written yet, so the drifts of the pass can be filed together (agent-org#1207). Phase 2 files those drifts as ONE incident
  * naming every drifted repository: a refused filing leaves their windows and held tags as they were, so the next tick is due and the same probes say CHANGED again: retried, not lost.
  * Phase 3 writes each repository's state and its line.
+ * @param input.repos the list of string
+ * @param input.homeRepo `homeRepo` is the repository a call that names none is about, so its generation is ALSO written under `default`.
+ * @param input.configDir the string
+ * @param input.nowMs the number
+ * @param input.events `events` absent is the poll path, unchanged.
+ * @param input.fileDrift the FileDrift
  */
 export function refreshTickSnapshot({ repos, homeRepo, configDir, nowMs = Date.now(), events, fileDrift: file = (drift) => fileDrift(drift, { run: incidentRunner }) }: { repos: string[]; homeRepo: string; configDir: string; nowMs?: number; events?: TickEvents; fileDrift?: FileDrift; }) {
   const viaEvents = events !== undefined && events.healthy; assertReconcileSeconds(events);
@@ -196,7 +202,7 @@ function writeWhole(path: string, text: string) {
   renameSync(tmp, path);
 }
 
-/** @param {string} path @returns {{ counter: number, verified: number } | null} */
+/** @param path @returns {{ counter: number, verified: number } | null} */
 function readGeneration(path: string): { counter: number; verified: number; } | null {
   try {
     const [counter, verified] = readFileSync(path, "utf8").trim().split(" ").map(Number);
@@ -206,7 +212,7 @@ function readGeneration(path: string): { counter: number; verified: number; } | 
   }
 }
 
-/** @param {string} path @returns {Record<string, Held>} */
+/** @param path @returns {Record<string, Held>} */
 function readTags(path: string): Record<string, Held> {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
@@ -218,8 +224,7 @@ function readTags(path: string): Record<string, Held> {
 /**
  * One probe: conditional if a tag is held. `changed` is true for a 200 whose tag is not the one held, or for an answer that is none of 200, 304, 404 and 410; a 404 or 410 is a repository
  * with no Actions (or no issues) and is a steady state, not a change. A 200 with the SAME tag is not a change either (a CDN may ignore the condition). A 200 also says what it read (`facts`).
- * @param {{ path: string, held: string | undefined }} probe
- * @returns {{ changed: boolean, etag: string | undefined, why: string, facts?: Facts }}
+ * @returns
  */
 export function probeOnce({ path, held }: { path: string; held: string | undefined; }): { changed: boolean; etag: string | undefined; why: string; facts?: Facts; } {
   const answer = rows().conditionalProbeOf({ path, etag: held === ABSENT ? undefined : held, timeoutMs: PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BUFFER });

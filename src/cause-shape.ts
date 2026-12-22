@@ -34,7 +34,7 @@ const KNOWN_GROUPS = (new Set(Object.values(GROUPS)) as Set<string>);
 /** A refusal that names the cause it is about, so a caller (and a test) can tell which rule fired. */
 export class CauseDeclarationRefusal extends Error {
   subject: string;
-  /** @param {string} cause @param {string} reason @param {{ cause?: unknown }} [options] */
+  /** @param cause @param {string} reason @param {{ cause?: unknown }} [options] */
   constructor(cause: string, reason: string, options?: { cause?: unknown; }) {
     super(`cause "${cause}" REFUSED: ${reason}. Nothing is defaulted to another cause's group or profile.`, options);
     this.name = "CauseDeclarationRefusal";
@@ -46,10 +46,9 @@ export class CauseDeclarationRefusal extends Error {
  * ONE cause: its name, which of the four groups it belongs to, and the profile `worker-profile.ts`
  * routes it with. IT REFUSES, IT NEVER DEFAULTS: a missing group or a missing profile is refused naming
  * the cause, the same discipline `project-config.ts`'s reader holds itself to.
- * @param {string} cause
- * @param {string} group one of `GROUPS`'s values
- * @param {CauseProfile} profile
- * @returns {CauseDeclaration}
+ * @param cause the string
+ * @param group one of `GROUPS`'s values
+ * @returns
  */
 export function declareCause(cause: string, group: string, profile: CauseProfile): CauseDeclaration {
   if (!cause || typeof cause !== "string") {
@@ -68,8 +67,7 @@ export function declareCause(cause: string, group: string, profile: CauseProfile
 /**
  * Combine every list of declarations into one, refusing a cause declared twice -- a project's cause must
  * not reuse a tool cause's name, and two projects must not declare the same name either.
- * @param {readonly (readonly CauseDeclaration[])[]} lists
- * @returns {Readonly<CauseDeclaration[]>}
+ * @returns
  */
 export function declaredCauses(...lists: readonly (readonly CauseDeclaration[])[]): Readonly<CauseDeclaration[]> {
   const byName: Map<string, CauseDeclaration> = new Map();
@@ -87,24 +85,24 @@ function noteDecls(list: readonly CauseDeclaration[], byName: Map<string, CauseD
   }
 }
 
-/** @param {readonly CauseDeclaration[]} declarations @returns {Readonly<string[]>} */
+/** @param declarations @returns {Readonly<string[]>} */
 export function causesOf(declarations: readonly CauseDeclaration[]): Readonly<string[]> {
   return Object.freeze(declarations.map((d) => d.cause));
 }
 
-/** @param {readonly CauseDeclaration[]} declarations @returns {Readonly<string[]>} */
+/** @param declarations @returns {Readonly<string[]>} */
 export function judgmentCausesOf(declarations: readonly CauseDeclaration[]): Readonly<string[]> {
   return Object.freeze(declarations.filter((d) => d.group === GROUPS.JUDGMENT || d.group === GROUPS.JUDGMENT_START)
     .map((d) => d.cause));
 }
 
-/** @param {readonly CauseDeclaration[]} declarations @returns {Readonly<string[]>} */
+/** @param declarations @returns {Readonly<string[]>} */
 export function startCausesOf(declarations: readonly CauseDeclaration[]): Readonly<string[]> {
   return Object.freeze(declarations.filter((d) => d.group === GROUPS.ACTION_START || d.group === GROUPS.JUDGMENT_START)
     .map((d) => d.cause));
 }
 
-/** @param {readonly CauseDeclaration[]} declarations @returns {Readonly<Record<string, CauseProfile>>} */
+/** @param declarations @returns {Readonly<Record<string, CauseProfile>>} */
 export function profilesOf(declarations: readonly CauseDeclaration[]): Readonly<Record<string, CauseProfile>> {
   return Object.freeze(Object.fromEntries(declarations.map((d) => [d.cause, d.profile])));
 }

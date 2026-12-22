@@ -111,7 +111,7 @@ const round = (ms: number) => Math.round(ms);
 /** One `ExecStartPre` command of the unit and how long it ran: `wallMs` is `null` when its start or exit time cannot be read, which is not zero. */
 export type PrestartStep = { command: string; wallMs: number | null };
 
-/** @param {string} path @returns {string} */
+/** @param path @returns {string} */
 const basenameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 /**
@@ -176,7 +176,6 @@ function main() {
   });
   const passthrough = process.argv.slice(2);
   const ledgerPath = ledgerPathFrom(passthrough);
-  /** @param {string} name */
   const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
   const run = startRun(ledgerPath, [...CRASH_PRELOAD, here("./wake.ts"), ...passthrough]);
   beginTickHealth(run);
@@ -242,8 +241,14 @@ function main() {
  * environment so the gate, wake and every child inherit it; a refresh that could not run unsets it, and every read then goes to GitHub as it did before this existed. Returns the one line the tick logs.
  * IN `webhook` MODE (agent-org#981) the event queue answers instead and a quiet tick makes no call; `source: "poll"` in `host.json` is the one-line revert, and a host that declares
  * none, or whose declaration cannot be read, polls.
- * @param {{ declaration?: () => import("./project-config.ts").ProjectDeclaration, configDir?: string | undefined, refresh?: typeof refreshTickSnapshot, env?: HandedEnv, host?: () => HostConfig | undefined, nowMs?: number }} [deps]
- * @returns {string}
+ * @param [deps]
+ * @param deps.declaration the function
+ * @param deps.configDir the string
+ * @param deps.refresh the refresh
+ * @param deps.env the HandedEnv
+ * @param deps.host the function
+ * @param deps.nowMs the number
+ * @returns
  */
 export function refreshSnapshotOrSay({ declaration = homeProjectDeclaration, configDir = process.env.GH_CONFIG_DIR, refresh = refreshTickSnapshot, env = PROCESS_ENV, host = pollingHostOrUndefined, nowMs = Date.now() }: { declaration?: () => import("./project-config.ts").ProjectDeclaration; configDir?: string | undefined; refresh?: typeof refreshTickSnapshot; env?: HandedEnv; host?: () => HostConfig | undefined; nowMs?: number; } = {}): string {
   env.unset("A11Y_TICK_SNAPSHOT");
@@ -283,7 +288,7 @@ function pollingHostOrUndefined(): HostConfig | undefined {
   }
 }
 
-/** @param {unknown} err @returns {string} what `gh` said, else the error's own message */
+/** @param err @returns {string} what `gh` said, else the error's own message */
 function whatGhSaid(err: unknown): string {
   return String((err as any)?.stderr ?? "").trim() || String((err as any)?.message ?? err);
 }
@@ -326,7 +331,7 @@ function recordTickTime({ host, nowMs }: { host: HostConfig; nowMs: number; }): 
  * Events are read and handed over even when the receiver looks dead (the probes then cover them; the cursor still moves). An event that names no repository, or a queue line that did not
  * parse, cannot say WHICH repository moved, so it names all of them: fail towards reading. `ack` is for the caller to run only AFTER the generations are written (agent-org#979).
  * `scopes` is what the gate is told about (see `handOverScopes`); the repositories whose dated wait came due are added to `changed`.
- * @returns {{ events: TickEvents, say: string, ack: () => string | null, scopes: Scope[] | null } | null}
+ * @returns
  */
 export function eventsForTick({ host, repos, nowMs }: { host: HostConfig; repos: string[]; nowMs: number; }): { events: TickEvents; say: string; ack: () => string | null; scopes: Scope[] | null; } | null {
   const declared = host.events;
@@ -399,7 +404,7 @@ function heartbeatAgeSeconds(path: string, nowMs: number): number | null {
 /**
  * The three tear-downs and the blocked-session report, each one a phase. BEFORE the quiet exit, deliberately, all four: each is an event that
  * produces no order, so a quiet gate is the tick on which it most needs doing.
- * @param {NonNullable<ReturnType<typeof readAgents>>} roster @param {string} ledgerPath @param {Run["meter"]} meter
+ * @param roster @param {string} ledgerPath @param {Run["meter"]} meter
  */
 export function tidyRoster(roster: NonNullable<ReturnType<typeof readAgents>>, ledgerPath: string, meter: Run["meter"]) {
   // #460: A BLOCKED WORKER IS TOLD ONCE PER STALL to declare `blocked <row> <reason>` or decide and record why, and then it is no longer a line said every
@@ -429,7 +434,7 @@ export function tidyRoster(roster: NonNullable<ReturnType<typeof readAgents>>, l
  * #463: EVERY LIVE SESSION'S PANE IS READ FOR A MENU OR DIALOG, and the first tick that sees one orders its owner (`dialogOwner`), once per dialog text. `DECISION` because an
  * incident is the order a deep queue must still accept (`deepQueueRefusal`) and a lead seat must not hold as an FYI. An order that was not accepted is not remembered, so the next
  * tick asks again; the memory is written after, and a memory that cannot be written is said and the tick goes on (a repeat order is a nuisance, a stopped tick is not).
- * @param {NonNullable<ReturnType<typeof readAgents>>} roster @param {string} ledgerPath
+ * @param roster @param {string} ledgerPath
  */
 function raiseDialogsNow(roster: NonNullable<ReturnType<typeof readAgents>>, ledgerPath: string) {
   const say = (line: string) => process.stderr.write(`${line}\n`);
@@ -453,7 +458,7 @@ function raiseDialogsNow(roster: NonNullable<ReturnType<typeof readAgents>>, led
 /**
  * The wall of the gate's GitHub-status call, read from the stderr the tick relays (a11ign/a11ign#3730), so it is a phase of the line and nobody greps the
  * journal for it. `undefined` when the line is absent or has no number: the tick must not fail, nor claim a zero, for a line it could not read.
- * @param {string | null | undefined} gateStderr @returns {number | undefined}
+ * @param gateStderr @returns {number | undefined}
  */
 export function githubStatusWallMs(gateStderr: string | null | undefined): number | undefined {
   const wall = GITHUB_STATUS_WALL.exec(gateStderr ?? "")?.[1];
@@ -469,7 +474,7 @@ export function githubStatusWallMs(gateStderr: string | null | undefined): numbe
  * outcome that counts, and a tick that did its work must not be turned into a failure by the file that reports on it. The cost line follows the
  * same two rules, and is written SECOND: the record is what an incident reads, the cost is what a person does.
  *
- * @param {number} code @param {Run} run @returns {never}
+ * @param code @param {Run} run @returns {never}
  */
 function finish(code: number, run: Run): never {
   if (code !== EXIT.CRASH) {
@@ -494,8 +499,8 @@ function finish(code: number, run: Run): never {
  * Two writes, each failing alone: the variable (the host's own readers) and the standing comment (the reader with no token, #3896). A write that fails is said on
  * stderr and changes nothing else, for the reason `finish` gives: the reader then sees a stale value, which is the outcome that counts. The variable must already
  * exist (`gh api -X POST repos/<repo>/actions/variables`) and so must the comment; a missing one fails here and says so.
- * @param {number} at epoch milliseconds
- * @param {() => readonly { repo: string }[]} [readTrackers] the declared trackers; a seam so a test needs no project declaration @returns {void}
+ * @param at epoch milliseconds
+ * @param [readTrackers] the declared trackers; a seam so a test needs no project declaration @returns {void}
  */
 export function writeHeartbeat(at: number, readTrackers: () => readonly { repo: string; }[] = () => homeProjectDeclaration().tracker): void {
   let trackers: readonly { repo: string; }[];
@@ -514,7 +519,11 @@ export function writeHeartbeat(at: number, readTrackers: () => readonly { repo: 
   });
 }
 
-/** @param {{ at: number, repo: string }} write @returns {void} */
+/**
+ * @param write @returns {void}
+ * @param write.at the number
+ * @param write.repo the string
+ */
 function writeHeartbeatComment({ at, repo }: { at: number; repo: string; }): void {
   try {
     editComment({ repo, id: HEARTBEAT_COMMENT_ID, body: heartbeatCommentBody(at), run: ghRun() });
@@ -526,7 +535,7 @@ function writeHeartbeatComment({ at, repo }: { at: number; repo: string; }): voi
 /**
  * The comment's body for one completion. It MUST differ on every tick: MEASURED 2026-10-06 on this very comment, an edit that changes nothing leaves
  * `updated_at` where it was, so a body that repeated would read as a gate that stopped. The epoch milliseconds are unique per completion; the ISO stamp is for a person.
- * @param {number} at epoch milliseconds @returns {string}
+ * @param at epoch milliseconds @returns {string}
  */
 export function heartbeatCommentBody(at: number): string {
   return `${HEARTBEAT_COMMENT_MARKER}\n${at} ${new Date(at).toISOString()}\n`;
@@ -535,13 +544,17 @@ export function heartbeatCommentBody(at: number): string {
 /**
  * THE CODE HOST'S OWN RUNNER for the heartbeat's two writes and the tick record's reads and writes (agent-org#1208): the bound a call may take, and what it prints on stderr kept to the failure (a refusal throws with
  * `stderr` on the error, which `whatGhSaid` and `recordSlowTick` say). Asked when a call is made, so a tick that cannot reach the code host says so in the line of the write that needed it (A11-160, step 9).
- * @returns {(args: string[]) => string}
+ * @returns
  */
 function ghRun(): RowsRun {
   return rows().runnerWith({ timeoutMs: HEARTBEAT_TIMEOUT_MS, echo: false });
 }
 
-/** @param {{ at: number, repo: string }} write @returns {void} */
+/**
+ * @param write @returns {void}
+ * @param write.at the number
+ * @param write.repo the string
+ */
 function writeHeartbeatVariable({ at, repo }: { at: number; repo: string; }): void {
   try {
     rows().writeHeartbeatVariable({ repo, variable: HEARTBEAT_ACTIONS_NAME, value: String(at), run: ghRun() });
@@ -554,7 +567,7 @@ function writeHeartbeatVariable({ at, repo }: { at: number; repo: string; }): vo
  * Said on stderr and never thrown, like the completion record below: a tick that did its work must not become a failure because the file that
  * reports on its cost could not be written. The census file is removed either way. Returns the line, which is what "was this tick slow" reads, or
  * `null` when it could not be made: a tick whose cost cannot be read is not reported slow on a guess.
- * @param {number} exit @param {Run} run @returns {ReturnType<typeof tickCostLine> | null}
+ * @param exit @param {Run} run @returns {ReturnType<typeof tickCostLine> | null}
  */
 function recordCost(exit: number, run: Run): ReturnType<typeof tickCostLine> | null {
   try {
@@ -573,7 +586,7 @@ function recordCost(exit: number, run: Run): ReturnType<typeof tickCostLine> | n
 /**
  * Appends one line, and cuts the file to its newest half past {@link TICK_COST_BYTES}, from a whole line (the cut lands mid-line, so the first
  * partial line is dropped) and by rename, so a reader never sees half a file.
- * @param {string} path @param {object} line
+ * @param path @param {object} line
  */
 export function appendTickCost(path: string, line: object) {
   mkdirSync(dirname(path), { recursive: true });
@@ -588,7 +601,7 @@ export function appendTickCost(path: string, line: object) {
 
 /**
  * The line, as the tick stands when it is about to exit. The wall is read BEFORE systemd is asked anything, so asking is not charged to the tick.
- * @param {number} exit @param {Run} run
+ * @param exit @param {Run} run
  */
 function tickCostLine(exit: number, run: Run) {
   const reading = run.meter.reading();
@@ -602,8 +615,11 @@ function tickCostLine(exit: number, run: Run) {
  * forked, which no line of this file can time because it runs before this process exists), each of its commands' own wall (`prestartSteps`, so
  * `primary:update` and the tool update are told apart, #920) and the unit's peak memory, the figure the row's table quotes. `null` for all off
  * systemd or when the reading cannot be made, said on stderr: an unknown is not zero. A step whose start or exit time is not in the output has a `null` wall of its own.
- * @param {{ env?: NodeJS.ProcessEnv, readText?: (path: string) => string, run?: (file: string, args: string[]) => string }} [sources]
- * @returns {{ prestartMs: number | null, prestartSteps: PrestartStep[] | null, cgroupPeakKb: number | null }}
+ * @param [sources]
+ * @param sources.env the env
+ * @param sources.readText the function
+ * @param sources.run the function
+ * @returns
  */
 export function readUnitFacts({ env = process.env, readText = (path) => readFileSync(path, "utf8"),
   run = (file, args) => execFileSync(file, args, { encoding: "utf8" }) }: { env?: NodeJS.ProcessEnv; readText?: (path: string) => string; run?: (file: string, args: string[]) => string; } = {}): { prestartMs: number | null; prestartSteps: PrestartStep[] | null; cgroupPeakKb: number | null; } {
@@ -627,7 +643,7 @@ export function readUnitFacts({ env = process.env, readText = (path) => readFile
 /**
  * Each `ExecStartPre=` line of `systemctl show` (one per command, in the order they ran) as its command and wall. The line is
  * `{ path=... ; argv[]=<command> ; ignore_errors=yes ; start_time=[...] ; stop_time=[...] ; pid=... ; code=exited ; status=0 }`.
- * @param {string} shown @returns {PrestartStep[]}
+ * @param shown @returns {PrestartStep[]}
  */
 export function parsePrestartSteps(shown: string): PrestartStep[] {
   const field = /^(?:path|ignore_errors|start_time|stop_time|pid|code|status)=/;
@@ -645,7 +661,7 @@ export function parsePrestartSteps(shown: string): PrestartStep[] {
 /**
  * `systemctl --timestamp=us+utc` prints `Sun 2026-10-11 16:25:20.953680 UTC` (whole seconds without the fraction), the one form that is both
  * microsecond-exact and the same zone on every host; `[n/a]` and a missing field are `null`.
- * @param {string | undefined} text @returns {number | null} epoch milliseconds
+ * @param text @returns {number | null} epoch milliseconds
  */
 function parseSystemdTime(text: string | undefined): number | null {
   const parts = /(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)(?:\.(\d+))? UTC/.exec(text ?? "");
@@ -658,7 +674,7 @@ function parseSystemdTime(text: string | undefined): number | null {
  * THE GATE'S FIVE LARGEST SPANS for the cost line (agent-org#1050), or `null` when the gate reported none: `[]` would say the gate was free. A gate
  * killed at its budget never ended the span it was in, which is the largest on the tick that matters, so its wall (the gate phase's, `killedWallMs`)
  * beyond the spans that did end is added as one span named for the last step that finished, with no CPU or `gh` count (unread, not zero).
- * @param {import("./lib/spawn-census.ts").GateSpan[] | null} spans @param {number | undefined} killedWallMs set only for a gate the tick killed
+ * @param spans @param {number | undefined} killedWallMs set only for a gate the tick killed
  */
 export function gateSpansOf(spans: import("./lib/spawn-census.ts").GateSpan[] | null, killedWallMs?: number) {
   if (spans === null) return null;
@@ -670,7 +686,7 @@ export function gateSpansOf(spans: import("./lib/spawn-census.ts").GateSpan[] | 
  * AT THE END, after the cost line, which is what it reads. The marker is cleared FIRST: a tick killed while it reports must not be reported again as
  * killed by the next one, and one report per tick is the row's own rule. A SLOW tick is RECORDED on the standing row and wakes nobody (agent-org#1208); the
  * same call retries a record an earlier tick could not write. It never throws, and the file's own `recordSlowTick` says what was refused.
- * @param {ReturnType<typeof tickCostLine> | null} line @param {Run} run
+ * @param line @param {Run} run
  */
 function reportIfSlow(line: ReturnType<typeof tickCostLine> | null, run: Run) {
   clearOwnMarker(run.markerPath, process.pid);
@@ -691,7 +707,7 @@ function readCostText(path: string): string {
  * The standing comment through the ticket port's argument builders and `ghRun`. The row is the declared `units.tickRecordIssue`, else the one this tick created before, else
  * one created NOW, once, `lane:ceo` and not `ready` so it is never offered as work (`standingRowFor`); it is never found by title. `{ refusal }` when it can be neither named
  * nor created, which is a refused write like any other (never a wake). Asked only when a write is due, so an ordinary tick reads and creates nothing.
- * @param {string} statePath @returns {RecordIo | { refusal: string }}
+ * @param statePath @returns {RecordIo | { refusal: string }}
  */
 function tickRecordIo(statePath: string): RecordIo | { refusal: string } {
   let declarationText: string;
@@ -763,7 +779,6 @@ export function wholeOrderLines(printed: string): string[] {
  * AT THE START: read what a killed predecessor left, then leave a marker of our own, in that order. The marker is cleared by `exit`, which runs when
  * the process ends BY ITSELF, whatever the code, a crash included, and does not run when a signal ends it: a marker still standing is exactly a tick
  * that was killed. The report goes out here, before the gate, because a gate that is the slow part must not delay the news that it was.
- * @param {Run} run
  */
 function beginTickHealth(run: Run) {
   try {
@@ -780,7 +795,7 @@ function beginTickHealth(run: Run) {
  * THE CENSUS STARTS HERE, before the first spawn, and reaches every process the tick starts two ways: this process is patched in place (it runs the
  * tear-downs itself), and `NODE_OPTIONS` preloads the patch into every `node` below it, the gate and the `node` the gate starts included. One file
  * per tick process, so a tick run by hand beside the timer's cannot read the other's commands.
- * @param {string} ledgerPath @param {string[]} wakeArgs the arguments that run `wake` as a child, after `node` @returns {Run}
+ * @param ledgerPath @param {string[]} wakeArgs the arguments that run `wake` as a child, after `node` @returns {Run}
  */
 function startRun(ledgerPath: string, wakeArgs: string[]): Run {
   const censusPath = join(dirname(ledgerPath), `tick-census.${process.pid}.jsonl`);
@@ -796,7 +811,7 @@ function startRun(ledgerPath: string, wakeArgs: string[]): Run {
     wakeCommand: { node: process.execPath, args: wakeArgs }, meter: createMeter({ begun: phaseMarker(markerPath, start) }), wakes: 0, gateKilled: false };
 }
 
-/** @param {string} ledgerPath @returns {string} */
+/** @param ledgerPath @returns {string} */
 export function tickCostPath(ledgerPath: string): string {
   return join(dirname(ledgerPath), TICK_COST_FILE);
 }
@@ -807,7 +822,12 @@ export function tickCostPath(ledgerPath: string): string {
  *
  * `startup` is there from the start: it is node's boot and the imports (`wake.ts` is six thousand lines), which no step of `main()` can time.
  * `begun` is told each phase's name as it starts, before its wall is taken, so the start marker can name the phase a killed tick sat in (agent-org#1542).
- * @param {{ clock?: () => number, cpu?: () => { selfMs: number, childrenMs: number }, uptimeMs?: () => number, maxRssKb?: () => number, begun?: (name: string) => void }} [sources]
+ * @param [sources]
+ * @param sources.clock the function
+ * @param sources.cpu the function
+ * @param sources.uptimeMs the function
+ * @param sources.maxRssKb the function
+ * @param sources.begun `begun` is told each phase's name as it starts, before its wall is taken, so the start marker can name the phase a killed tick sat in (agent-org#1542).
  */
 export function createMeter({ clock = () => performance.now(), cpu = readCpu, uptimeMs = () => process.uptime() * MS_PER_SECOND,
   maxRssKb = () => process.resourceUsage().maxRSS, begun = () => {} }: { clock?: () => number; cpu?: () => { selfMs: number; childrenMs: number; }; uptimeMs?: () => number; maxRssKb?: () => number; begun?: (name: string) => void; } = {}) {
@@ -831,7 +851,7 @@ export function createMeter({ clock = () => performance.now(), cpu = readCpu, up
     /**
      * A phase some OTHER process timed and said, so there is a wall and no CPU: the field is absent, because an unknown CPU is not zero. It sits inside
      * the phase that relayed it, so it is read beside that one and never added to it.
-     * @param {string} name @param {number} wallMs
+     * @param name @param {number} wallMs
      */
     note(name: string, wallMs: number) {
       phases[name] = { wallMs: round(wallMs) };
@@ -843,7 +863,7 @@ export function createMeter({ clock = () => performance.now(), cpu = readCpu, up
   };
 }
 
-/** @returns {{ selfMs: number, childrenMs: number }} */
+/** @returns */
 function readCpu(): { selfMs: number; childrenMs: number; } {
   const { user, system } = process.cpuUsage();
   return { selfMs: (user + system) / MICROSECONDS_PER_MS, childrenMs: childrenCpuMs() };
@@ -858,7 +878,7 @@ function readCpu(): { selfMs: number; childrenMs: number; } {
  * file that has nothing to do with it. `wake` reads the same queue a moment later and reports the same
  * failure with the same throw, where it costs only the orders it is about.
  *
- * @param {string} path @returns {number}
+ * @param path @returns {number}
  */
 function queuedOrderCount(path: string): number {
   try {
@@ -885,9 +905,10 @@ function queuedOrderCount(path: string): number {
  * here on the gate's code alone would have held that order back exactly when it was the only work there
  * was, and the author would have been told it was queued by something that then never ran.
  *
- * @param {number} code
- * @param {{ queued?: number }} [waiting] how many authored orders are waiting in the handoff queue
- * @returns {{ deliver: boolean, exit?: number, why?: string }}
+ * @param code the number
+ * @param [waiting] how many authored orders are waiting in the handoff queue
+ * @param waiting.queued the number
+ * @returns
  */
 export function afterGate(code: number, { queued = 0 }: { queued?: number; } = {}): { deliver: boolean; exit?: number; why?: string; } {
   // BEFORE THE `WORK` BRANCH, which a crash used to land in: node's own exit for a throw is 1, and the preload moves it to 70.

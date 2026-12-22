@@ -127,7 +127,7 @@ async function main() {
 /**
  * #4634: THE MEANING-LEVEL DUPLICATE CHECK, run before `createIssue` because it asks a provider over the network and `createIssue` is synchronous. It is a refusal only when the decision
  * provider said `same change` or `same defect` above its floor; a host with no provider, no key or the use off gets `null` and `createIssue`'s exact-title rule, as before.
- * @returns {Promise<number | null>} the exit code of a refusal, else null
+ * @returns the exit code of a refusal, else null
  */
 async function semanticDuplicateExit(argv: string[]): Promise<number | null> {
   const title = titleFromArgv(argv);
@@ -152,11 +152,15 @@ async function semanticDuplicateExit(argv: string[]): Promise<number | null> {
 /**
  * #3330: the CLI's board path. Exit 1 is REFUSED with nothing changed; exit 2 is something written and not
  * confirmed (`promoteRow`'s own two codes); exit 0 is boarded OR already boarded, which the line says.
- * @param {string[]} argv
- * @param {{ run?: typeof defaultRun, fetchBoardStatus?: typeof fetchIssueBoardStatus,
- *   fetchLabels?: typeof fetchIssueLabels, moveStatus?: typeof moveTrackerStatus,
- *   ensureLabels?: typeof ensureLabelsOn, loadLanesConfig?: typeof loadLanes }} [deps]
- * @returns {number} the process exit code
+ * @param argv the list of string
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.fetchBoardStatus the fetchBoardStatus
+ * @param deps.fetchLabels the fetchLabels
+ * @param deps.moveStatus the moveStatus
+ * @param deps.ensureLabels the ensureLabels
+ * @param deps.loadLanesConfig the loadLanesConfig
+ * @returns the process exit code
  */
 export function boardRow(argv: string[], deps: {
     run?: typeof defaultRun; fetchBoardStatus?: typeof fetchIssueBoardStatus;

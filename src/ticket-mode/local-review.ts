@@ -47,8 +47,7 @@ const codeOf = (verdict: LocalVerdict): 0 | 1 | 2 => (verdict === "convinced" ? 
 /**
  * THE REVIEW: the worktree's committed diff against `base` is written beside the run's outcome file, the reviewer is asked about it, and its reply and verdict are recorded for this tree at
  * this commit, whatever the verdict. A reviewer that cannot run is recorded with no verdict and the reason, so `pr:open` can let the worker say so rather than hold it forever.
- * @param {LocalReviewDeps} deps
- * @returns {Promise<LocalReviewResult>}
+ * @returns
  */
 export async function runLocalReview(deps: LocalReviewDeps): Promise<LocalReviewResult> {
   const { git, ticketDir } = deps;
@@ -122,8 +121,7 @@ export async function localBaseOf(git: LocalReviewDeps["git"], named: string | n
 
 /**
  * The reviewer's prompt for a local diff (PURE): the review method, the ticket as the spec, the diff and the tree, and the verdict line it ends with. It states no expected verdict.
- * @param {{ skill: string, brief: string, diff: string, base: string, head: string }} files
- * @returns {string}
+ * @returns
  */
 export function localReviewPrompt({ skill, brief, diff, base, head }: { skill: string; brief: string; diff: string; base: string; head: string }): string {
   return [

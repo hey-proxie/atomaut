@@ -88,7 +88,7 @@ export function inventory({ run = defaultRun } = {}) {
  * trailing number names a PR must be REPORTED as naming a PR, not silently dropped into "does not
  * exist". `pull_request` is the discriminator; `archive/gate-ages-rebased-137` is the case that found it.
  *
- * @param {number[]} numbers the row numbers actually wanted -- the listing is indexed, never scanned
+ * @param numbers the row numbers actually wanted -- the listing is indexed, never scanned
  */
 export function rowsFor(numbers: number[]) {
   const wanted = new Set(numbers);

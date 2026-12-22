@@ -44,8 +44,8 @@ export type LowFinding = { mounts: string[], resource: Resource, free: number, t
 
 /**
  * Every low resource on every watched filesystem, plus the mounts that could not be read.
- * @param {Parameters<typeof readFilesystems>[0]} [io] @param {number} [minFraction]
- * @returns {{ low: LowFinding[], unreadable: { mount: string, reason: string }[] }}
+ * @param [io] @param {number} [minFraction]
+ * @returns
  */
 export function diskHeadroom(io?: Parameters<typeof readFilesystems>[0], minFraction: number = MIN_FREE_FRACTION): { low: LowFinding[]; unreadable: { mount: string; reason: string; }[]; } {
   const { readings, unreadable } = readFilesystems(io);
@@ -62,8 +62,8 @@ export function diskHeadroom(io?: Parameters<typeof readFilesystems>[0], minFrac
  *
  * The comparison is strict: exactly `minFraction` free is not low.
  *
- * @param {FilesystemReading} reading @param {number} [minFraction]
- * @returns {LowFinding[]}
+ * @param reading @param {number} [minFraction]
+ * @returns
  */
 export function lowResources(reading: FilesystemReading, minFraction: number = MIN_FREE_FRACTION): LowFinding[] {
   const found: LowFinding[] = [];
@@ -85,9 +85,11 @@ export function lowResources(reading: FilesystemReading, minFraction: number = M
  * A MOUNT THAT CANNOT BE READ IS NOT A MOUNT THAT IS LOW. It goes in `unreadable` with the reason, and the
  * caller says so; it is never folded into either list by omission.
  *
- * @param {{ mounts?: readonly string[], statfs?: (path: string) => { bsize: number, blocks: number, bavail: number,
- *   files: number, ffree: number }, deviceOf?: (path: string) => number }} [io]
- * @returns {{ readings: FilesystemReading[], unreadable: { mount: string, reason: string }[] }}
+ * @param [io]
+ * @param io.mounts the readonly list of string
+ * @param io.statfs the function
+ * @param io.deviceOf the function
+ * @returns
  */
 export function readFilesystems({ mounts = WATCHED_MOUNTS, statfs = statfsSync,
   deviceOf = (path) => statSync(path).dev }: {

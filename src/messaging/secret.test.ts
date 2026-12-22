@@ -21,7 +21,7 @@ const owner = process.getuid?.() ?? 0;
 const TOKEN = "987654321:AAH-the-bot-token_value";
 let next = 0;
 
-/** @param {string} content @param {number} mode @returns {string} the path of a file holding it, at exactly that mode */
+/** @param content @param {number} mode @returns {string} the path of a file holding it, at exactly that mode */
 function fileWith(content: string, mode: number): string {
   const path = freshPath("secret");
   writeFileSync(path, content);
@@ -29,7 +29,7 @@ function fileWith(content: string, mode: number): string {
   return path;
 }
 
-/** @param {() => unknown} action @returns {SecretFileRefusal} */
+/** @param action @returns {SecretFileRefusal} */
 function refusal(action: () => unknown): SecretFileRefusal {
   const attempted = attempt(action);
   if (attempted.ok) assert.fail("expected a refusal");
@@ -101,7 +101,7 @@ describe("the Secret does not leave by accident", () => {
 describe("a failed fetch is surfaced with the token removed (done-when 3)", () => {
   const FIXTURE = "https://api.telegram.org/bot123:ABC/getUpdates";
 
-  /** @param {Error} failure @param {string} [token] */
+  /** @param failure @param {string} [token] */
   async function surfaced(failure: Error, token: string = "123:ABC") {
     const fetchImpl = redactingFetch(/** @type {(url: string) => Promise<never>} */ (async () => { throw failure; }), createSecret(token));
     const attempted = await attemptAsync(() => fetchImpl(FIXTURE));

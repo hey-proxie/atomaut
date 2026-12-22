@@ -16,7 +16,7 @@ export type Deadlock = { shelved: number; pr: string; path: number[] };
 /**
  * THE SHELVINGS WHOSE PULL REQUEST CLOSES A ROW THAT TRANSITIVELY WAITS ON THE SHELVED ROW. A pull request closing the shelved row itself is that row's own work (B4 exempts it), so it is never
  * named. One deadlock per shelved row, through the lowest-numbered closed row that leads back, so the line is the same on every tick.
- * @param {Shelving[]} shelvings @param {(row: number) => number[]} blockersOf
+ * @param shelvings @param {(row: number) => number[]} blockersOf
  */
 export function deadlocksOf(shelvings: Shelving[], blockersOf: (row: number) => number[]): Deadlock[] {
   const found: Deadlock[] = [];
@@ -33,7 +33,7 @@ export function deadlocksOf(shelvings: Shelving[], blockersOf: (row: number) => 
  * The shortest chain of waits from `from` to `to`, `from` first, or `null` when `from` does not wait on `to`. A visited set makes a cycle among the rows themselves end the walk.
  * @param from the row the chain of waits starts from
  * @param to the row the walk looks for among the blockers of the rows it walks
- * @param {(row: number) => number[]} blockersOf the OPEN rows a row waits on
+ * @param blockersOf the OPEN rows a row waits on
  */
 function waitPath(from: number, to: number, blockersOf: (row: number) => number[]): number[] | null {
   const via = new Map<number, number | null>([[from, null]]);
@@ -94,7 +94,7 @@ export const deadlockKey = ({ repo, shelved, pr }: Pick<Sighting, "repo" | "shel
 /**
  * THE NEXT EPISODES, AND WHAT THIS TICK MUST DO ABOUT THEM. A cycle not read last tick is put to its holder. One read last tick and again now has had its one wake and is escalated, once. One that was
  * read last tick and is not read now has been broken and is returned for the record. A cycle named twice in one tick is one cycle.
- * @param {Record<string, DeadlockEpisode>} previous the last tick's episodes, `{}` for none or for a tick after a gap in observation
+ * @param previous the last tick's episodes, `{}` for none or for a tick after a gap in observation
  */
 export function advanceDeadlocks(previous: Record<string, DeadlockEpisode>, seen: Sighting[], now: number): { episodes: Record<string, DeadlockEpisode>; moves: DeadlockMove[]; broken: BrokenDeadlock[] } {
   const episodes: Record<string, DeadlockEpisode> = {};

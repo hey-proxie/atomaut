@@ -47,7 +47,11 @@ async function runHost(options: Parameters<typeof host>[0]) {
   return { telegram, result };
 }
 
-/** @param {{ root: string, home: string }} world @param {typeof fetch} fetchImpl */
+/**
+ * @param world @param {typeof fetch} fetchImpl
+ * @param world.root the string
+ * @param world.home the string
+ */
 async function run({ root, home }: { root: string; home: string; }, fetchImpl: typeof fetch) {
   const sink = { out: /** @type {string[]} */ ([]), err: /** @type {string[]} */ ([]) };
   const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github, fetch: fetchImpl, now: () => NOW, out: (line) => sink.out.push(line), err: (line) => sink.err.push(line) });
@@ -68,9 +72,18 @@ function fakeTelegram() {
 
 /**
  * A checkout whose `messaging` key is on, and a home holding the two files that key names.
- * @param {{ tokenMode?: number, paired?: boolean, summary?: { at?: string, timezone?: string }, announcements?: { content?: string, mode?: number, written?: boolean } }} [options]
+ * @param [options]
  *   `summary` is the opt-in key, absent unless given. `announcements` declares `messaging.announcementsFile` and, unless `written` is false, writes that file.
- * @returns {{ root: string, home: string }}
+ * @param options.tokenMode the number
+ * @param options.paired the boolean
+ * @param options.summary `summary` is the opt-in key, absent unless given.
+ * @param options.summary.at the string
+ * @param options.summary.timezone the string
+ * @param options.announcements `announcements` declares `messaging.announcementsFile` and, unless `written` is false, writes that file.
+ * @param options.announcements.content the string
+ * @param options.announcements.mode the number
+ * @param options.announcements.written `announcements` declares `messaging.announcementsFile` and, unless `written` is false, writes that file.
+ * @returns
  */
 function host({ tokenMode = OWNER_ONLY, paired = true, summary = undefined, announcements = undefined }: {
     tokenMode?: number; paired?: boolean; summary?: { at?: string; timezone?: string; }; announcements?: { content?: string; mode?: number; written?: boolean; };
@@ -141,7 +154,11 @@ describe("main with the registry it SHIPS sends an announcement to the channel w
     return err;
   }
 
-  /** @param {ReturnType<typeof host>} world @returns {Promise<{ code: number, chats: unknown[], lines: string, err: string[] }>} the `chat_id` of every message sent */
+/**
+ * @param world @returns {Promise<{ code: number, chats: unknown[], lines: string, err: string[] }>} the `chat_id` of every message sent
+ * @param world.root the string
+ * @param world.home the string
+ */
   async function chatsOf(world: { root: string; home: string; }) {
     const telegram = fakeTelegram();
     const result = await run(world, telegram.fetchImpl);
@@ -172,7 +189,7 @@ describe("main with the registry it SHIPS sends an announcement to the channel w
   });
 });
 
-/** @param {string} home @returns {string[]} the keys of the `summary:` lines in the ledger */
+/** @param home @returns {string[]} the keys of the `summary:` lines in the ledger */
 function summaryKeys(home: string): string[] {
   return readLedgerLines(defaultLedgerPath(home)).map((line) => String(line.key)).filter((key) => key.startsWith("summary:"));
 }

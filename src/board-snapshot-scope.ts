@@ -53,8 +53,8 @@ const LIVE_FS: GitFs = {
  * in the primary, 52 in wt-pm-rows, 4 in wt-1315, 2 in wt-orch-rows and one each in wt-tooling-rows and wt-1482 at
  * 00:41Z on 2026-09-14, and a removed worktree took its snapshots with it (#1373). A plain clone -- CI, the lab --
  * resolves to its own root, which is where it wrote before. With no `.git` found, the checkout root itself.
- * @param {string} root @param {GitFs} [fs]
- * @returns {string}
+ * @param root @param {GitFs} [fs]
+ * @returns
  */
 export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
   const common = commonGitDirOf(root, fs);
@@ -68,8 +68,8 @@ export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
  * relative to it (`../..` for `git worktree add`). Measured on this host: wt-1352's `.git` names
  * `…/<checkout>/.git/worktrees/wt-1352`, whose `commondir` is `../..` -- `<checkout>/.git`,
  * exactly what `git rev-parse --git-common-dir` answers from both trees. `null` when `root` holds no `.git` at all.
- * @param {string} root @param {GitFs} [fs]
- * @returns {string | null}
+ * @param root @param {GitFs} [fs]
+ * @returns
  */
 export function commonGitDirOf(root: string, fs: GitFs = LIVE_FS): string | null {
   const dotGit = join(root, ".git");
@@ -94,9 +94,11 @@ export const PRIMARY_MARK_KEY = "a11y.primaryCheckout";
  * session's own, and the 2026-09-11 rule says policy scripts run from a worktree; three sessions had been told it and
  * the primary still held 77 snapshots. When the checkout also carries the `a11y.primaryCheckout` mark, the refusal
  * says so as a second reason, so the mark's ABSENCE (this host's primary is unmarked) never weakens it.
- * @param {string} command the entry point's name, for the message
- * @param {{ cwd?: string, fs?: GitFs }} [deps]
- * @returns {string | null} the refusal, or null to go ahead
+ * @param command the entry point's name, for the message
+ * @param [deps]
+ * @param deps.cwd the string
+ * @param deps.fs the GitFs
+ * @returns the refusal, or null to go ahead
  */
 export function primaryLaunchRefusal(command: string, { cwd = process.cwd(), fs = LIVE_FS }: { cwd?: string; fs?: GitFs; } = {}): string | null {
   return launchCheckRefusal(command, { cwd, fs });
@@ -108,9 +110,13 @@ export const POLICY_LAUNCH_REASON_ENV = "A11Y_POLICY_LAUNCH_REASON";
 /**
  * #1352: THE GATE EACH POLICY SCRIPT'S ENTRY POINT CALLS -- one call, so an entry point pays one branch for it (row-claim's
  * `main` sits at the complexity limit). Writes the override notice or the refusal, and says whether to stop.
- * @param {string} command
- * @param {{ write?: (text: string) => void, cwd?: string, fs?: GitFs, env?: Record<string, string | undefined> }} [deps]
- * @returns {boolean} true when the launch was refused and the caller must exit
+ * @param command the string
+ * @param [deps]
+ * @param deps.write the function
+ * @param deps.cwd the string
+ * @param deps.fs the GitFs
+ * @param deps.env the Record
+ * @returns true when the launch was refused and the caller must exit
  */
 export function launchGate(command: string, { write = (text) => { process.stderr.write(text); }, ...deps }: { write?: (text: string) => void; cwd?: string; fs?: GitFs; env?: Record<string, string | undefined>; } = {}): boolean {
   const { refusal, notice } = primaryLaunchDecision(command, deps);
@@ -125,9 +131,12 @@ export function launchGate(command: string, { write = (text) => { process.stderr
  * than in somebody's memory -- the same shape as `A11Y_PRIMARY_COMMIT_REASON`. An empty or blank reason is no reason.
  * Its first users are the tests that drive a real CLI from CI's plain clone, which the refusal would otherwise stop
  * before the check they were written to reach.
- * @param {string} command
- * @param {{ cwd?: string, fs?: GitFs, env?: Record<string, string | undefined> }} [deps]
- * @returns {{ refusal: string | null, notice: string | null }}
+ * @param command the string
+ * @param [deps]
+ * @param deps.cwd the string
+ * @param deps.fs the GitFs
+ * @param deps.env the Record
+ * @returns
  */
 export function primaryLaunchDecision(command: string, { cwd = process.cwd(), fs = LIVE_FS, env = process.env }: { cwd?: string; fs?: GitFs; env?: Record<string, string | undefined>; } = {}): { refusal: string | null; notice: string | null; } {
   const refusal = launchCheckRefusal(command, { cwd, fs });
@@ -139,8 +148,8 @@ export function primaryLaunchDecision(command: string, { cwd = process.cwd(), fs
 
 /**
  * The refusal itself, before any override is considered.
- * @param {string} command @param {{ cwd: string, fs: GitFs }} deps
- * @returns {string | null}
+ * @param command @param {{ cwd: string, fs: GitFs }} deps
+ * @returns
  */
 function launchCheckRefusal(command: string, { cwd, fs }: { cwd: string; fs: GitFs; }): string | null {
   const top = launchCheckoutOf(cwd, fs);
@@ -158,8 +167,7 @@ function launchCheckRefusal(command: string, { cwd, fs }: { cwd: string; fs: Git
 
 /**
  * Pure: whether git config text sets `a11y.primaryCheckout` true -- section and key case-insensitive, as git reads them.
- * @param {string} configText
- * @returns {boolean}
+ * @returns
  */
 function primaryMarkSet(configText: string): boolean {
   let inA11y = false;
@@ -173,8 +181,8 @@ function primaryMarkSet(configText: string): boolean {
 
 /**
  * The nearest directory at or above `cwd` holding a `.git`, or null outside any checkout.
- * @param {string} cwd @param {GitFs} [fs]
- * @returns {string | null}
+ * @param cwd @param {GitFs} [fs]
+ * @returns
  */
 export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | null {
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
@@ -225,10 +233,7 @@ let projectUnreadable: Error | null = null;
  * #1275: the items `issueNumbers` name, written to `runs/board-snapshots/<stamp>-issue-<n>.json` -- the issue in the
  * name so two moves a millisecond apart never overwrite each other. THROWS if the read or the write fails, exactly as
  * the full snapshot does: the guarantee is #399's, scoped to the write it covers.
- * @param {number[]} issueNumbers
- * @param {{ request: GhRequest, maxAgeMs: number, writeFile?: (path: string, data: string) => void,
- *   mkdir?: (path: string) => void, now?: () => Date }} deps
- * @returns {string} the path written
+ * @returns the path written
  */
 export function writeScopedSnapshot(issueNumbers: number[], {
   request,
@@ -246,10 +251,7 @@ export function writeScopedSnapshot(issueNumbers: number[], {
 /**
  * #1360: WRITE A SCOPED SNAPSHOT AND RETURN WHAT IT READ, so a caller that needs an item's Status takes it from the same
  * read the file records instead of reading the file back. `writeScopedSnapshot` is this, returning the path only.
- * @param {number[]} issueNumbers
- * @param {{ request: GhRequest, maxAgeMs: number, writeFile: (path: string, data: string) => void,
- *   mkdir: (path: string) => void, now: () => Date }} deps
- * @returns {{ path: string, items: BoardItem[] }}
+ * @returns
  */
 function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile, mkdir, now }: {
         request: GhRequest; maxAgeMs: number; writeFile: (path: string, data: string) => void;
@@ -278,9 +280,7 @@ function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile,
  * floor exists because `fieldValues` is narrowed to a budget shared with the other items in a 100-item page, and a
  * single issue's `fieldValueByName` shares its request with nothing. A failed request THROWS, quoting GraphQL's own
  * error when the failed process printed one (#555).
- * @param {number[]} issueNumbers
- * @param {{ request: GhRequest }} deps
- * @returns {{ items: BoardItem[], notOnBoard: number[] }}
+ * @returns
  */
 export function readTouchedItems(issueNumbers: number[], { request }: { request: GhRequest; }): { items: BoardItem[]; notOnBoard: number[]; } {
   const items: BoardItem[] = [];
@@ -309,8 +309,8 @@ export function readTouchedItems(issueNumbers: number[], { request }: { request:
  * `.stdout`. So a non-zero exit does not mean the API's own answer is lost -- only that nobody had read it
  * yet. Returns `null` (never throws) for anything that is not a parseable GraphQL error body, so the
  * caller can fall back to the plain exit failure honestly rather than inventing a cause.
- * @param {unknown} failure the thrown value from a failed `run()` call
- * @returns {string | null}
+ * @param failure the thrown value from a failed `run()` call
+ * @returns
  */
 export function graphqlErrorFromFailedRun(failure: unknown): string | null {
   const stdout = (failure as any)?.stdout;
@@ -339,8 +339,7 @@ export function describeGraphqlErrors(errors: GraphqlError[]) {
  * Returns `null` for an absent, non-array, or empty `errors` field -- so a caller can `if (errors)` rather
  * than checking `.length` itself at every call site.
  *
- * @param {unknown} parsed
- * @returns {GraphqlError[] | null}
+ * @returns
  */
 export function graphqlErrors(parsed: unknown): GraphqlError[] | null {
   const errors = (parsed as any)?.errors;
@@ -356,8 +355,8 @@ export function graphqlErrors(parsed: unknown): GraphqlError[] | null {
  * #1275: one touched issue's item on this Project, or `null` when the issue is not on it. `null` is a recorded
  * outcome, not a refusal: the mutation still runs, and `gh` names the row as not on the board, which
  * `moveProjectStatus` already reads as `notOnBoard`.
- * @param {string} raw @param {number} issueNumber
- * @returns {BoardItem | null}
+ * @param raw @param {number} issueNumber
+ * @returns
  */
 function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
   const issue = touchedIssue(raw, issueNumber);
@@ -380,8 +379,8 @@ function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
  * #1275: the `repository.issue` node of one touched issue's response, its `projectItems` complete. THROWS on
  * anything else, with `parsePage`'s discipline (#555): `errors` beside `data` is refused before `data` is
  * trusted, and the answer must be about the issue that was asked for.
- * @param {string} raw @param {number} issueNumber
- * @returns {any}
+ * @param raw @param {number} issueNumber
+ * @returns
  */
 function touchedIssue(raw: string, issueNumber: number): any {
   const parsed = parseTouchedResponse(raw, issueNumber);
@@ -405,8 +404,8 @@ function touchedIssue(raw: string, issueNumber: number): any {
 /**
  * #1275: one touched issue's raw response, parsed, with GraphQL's own `errors` refused before `data` is trusted
  * -- a 200 can carry both (#555), and so can the non-zero exit's stdout.
- * @param {string} raw @param {number} issueNumber
- * @returns {unknown}
+ * @param raw @param {number} issueNumber
+ * @returns
  */
 function parseTouchedResponse(raw: string, issueNumber: number): unknown {
   let parsed: unknown;
@@ -431,8 +430,8 @@ function parseTouchedResponse(raw: string, issueNumber: number): unknown {
  * project-unreadable -- the cause #546's DEGRADED bridge reads. The classification is that function's own anchor,
  * imported, never a second copy of it.
  * @template T
- * @param {() => T} read @param {string} subject what the read was for, in the refusal's words
- * @returns {T}
+ * @param read @param {string} subject what the read was for, in the refusal's words
+ * @returns
  */
 export function readUnlessProjectUnreadable<T>(read: () => T, subject: string): T {
   if (projectUnreadable !== null) {
@@ -452,9 +451,9 @@ export function readUnlessProjectUnreadable<T>(read: () => T, subject: string): 
 
 /**
  * Writes a snapshot, or THROWS the refusal every caller relies on: no snapshot on disk, no mutation (#399).
- * @param {string} path the snapshot file's path
+ * @param path the snapshot file's path
  * @param snapshot the snapshot to write
- * @param {{ writeFile: (path: string, data: string) => void, mkdir: (path: string) => void }} io the filesystem writes this makes
+ * @param io the filesystem writes this makes
  * @param io.writeFile the write of the snapshot file
  * @param io.mkdir the make of the snapshot directory
  */
@@ -471,8 +470,7 @@ export function persistSnapshot(path: string, snapshot: object, { writeFile, mkd
 /**
  * A filesystem-safe stamp for a snapshot filename, derived from a real timestamp so two snapshots taken
  * seconds apart never collide and a reader can sort them by name.
- * @param {Date} date
- * @returns {string}
+ * @returns
  */
 export function snapshotStamp(date: Date): string {
   return date.toISOString().replace(/[:.]/g, "-");
@@ -482,8 +480,7 @@ export function snapshotStamp(date: Date): string {
  * #1275: WHICH SNAPSHOT A MUTATION GETS -- the decision `withBoardSnapshot` follows, pure so the row's own acceptance
  * can hold it. A full snapshot this process still holds covers every item (#852's reuse). A mutation that names its
  * items gets just those. One that names none gets the full sweep, as every mutation did before this row.
- * @param {{ touchedIssues: number[] | null, fullSnapshotValid: boolean }} state
- * @returns {"reuse-full" | "scoped" | "full"}
+ * @returns
  */
 export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { touchedIssues: number[] | null; fullSnapshotValid: boolean; }): "reuse-full" | "scoped" | "full" {
   if (fullSnapshotValid) return "reuse-full";
@@ -495,11 +492,9 @@ export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { to
  * still valid, and otherwise reads and writes just those items. `stillValid` is the caller's, so the disk re-read and
  * the age bound are the ones #852 applies to the full snapshot -- here per item.
  * @template T
- * @param {() => T} mutate the mutation to run once the snapshot is written
+ * @param mutate the mutation to run once the snapshot is written
  * @param issues the issue numbers this mutation touches
- * @param {{ request: GhRequest, log: (line: string) => void, at: Date, now: () => Date, maxAgeMs: number,
- *   stillValid: (snapshot: { path: string, takenAt: Date } | undefined) => boolean,
- *   writeFile?: (path: string, data: string) => void, mkdir?: (path: string) => void }} context the reads, writes and clock the snapshot is made with
+ * @param context the reads, writes and clock the snapshot is made with
  * @param context.request the code host's request, through which the touched items are read
  * @param context.log where the lines about the snapshot are said
  * @param context.at the snapshot's timestamp, held against each touched issue
@@ -508,7 +503,7 @@ export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { to
  * @param context.stillValid whether a snapshot this process holds still covers the items
  * @param [context.writeFile] the write of the snapshot file, the default unless given
  * @param [context.mkdir] the make of the snapshot directory, the default unless given
- * @returns {T}
+ * @returns
  */
 export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: {
         request: GhRequest; log: (line: string) => void; at: Date; now: () => Date; maxAgeMs: number;
@@ -535,8 +530,7 @@ export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { reque
  * #1275: the issues a mutation names in `touches`, or `null` when it names none. Anything else REFUSES: a mutation
  * cannot touch nothing, and a reuse check over no issues is vacuously "every one held" -- a mutation with no
  * snapshot behind it.
- * @param {unknown} touches
- * @returns {number[] | null}
+ * @returns
  */
 export function touchedIssues(touches: unknown): number[] | null {
   if (touches === undefined) return null;
@@ -548,7 +542,7 @@ export function touchedIssues(touches: unknown): number[] | null {
   return (issues as number[]);
 }
 
-/** @param {BoardItem[]} items @param {number} issue @returns {string | null} */
+/** @param items @param {number} issue @returns {string | null} */
 function statusIn(items: BoardItem[], issue: number): string | null {
   return items.find((item) => item.number === issue)?.status ?? null;
 }
@@ -564,11 +558,7 @@ function statusIn(items: BoardItem[], issue: number): string | null {
  *
  * A failed read THROWS, exactly as the move's own read would, quoting GraphQL's error (#555), so the caller refuses
  * with that cause instead of letting the move read again.
- * @param {number} issue
- * @param {{ request: GhRequest, log: (line: string) => void, at: Date, now: () => Date, maxAgeMs: number,
- *   stillValid: (snapshot: { path: string, takenAt: Date } | undefined) => boolean,
- *   writeFile?: (path: string, data: string) => void, mkdir?: (path: string) => void }} context
- * @returns {string | null} the item's Status, or null when it is not on the board or has none set
+ * @returns the item's Status, or null when it is not on the board or has none set
  */
 export function scopedStatusOf(issue: number, { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: {
         request: GhRequest; log: (line: string) => void; at: Date; now: () => Date; maxAgeMs: number;
@@ -585,10 +575,9 @@ export function scopedStatusOf(issue: number, { request, log, at, now, maxAgeMs,
   return status;
 }
 
-/** @param {string} path @param {string} data */
+/** @param path @param {string} data */
 function defaultWriteFile(path: string, data: string) { writeFileSync(path, data, "utf8"); }
 
-/** @param {string} path */
 function defaultMkdir(path: string) { mkdirSync(path, { recursive: true }); }
 
 /**

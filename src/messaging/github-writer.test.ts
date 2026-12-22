@@ -114,9 +114,9 @@ const updates: any[] = [
 ];
 
 /**
- * @param {any[]} stream
- * @param {(parts: {ledger: any, say: (text: string) => void}) => (accepted: Readonly<Record<string, any>>) => Promise<unknown> | void} [consumer] what takes what is not an answer: a recorder unless a test passes the real one
- * @returns {Promise<{events: string[], rows: Map<number, any>}>} what happened, in order
+ * @param stream the list
+ * @param [consumer] what takes what is not an answer: a recorder unless a test passes the real one
+ * @returns what happened, in order
  */
 async function listen(stream: any[], consumer: (parts: { ledger: any; say: (text: string) => void; }) => (accepted: Readonly<Record<string, any>>) => Promise<unknown> | void = ({ say }) => (accepted) => say(`converse ${accepted.text}`)): Promise<{ events: string[]; rows: Map<number, any>; }> {
   const host = world(Object.fromEntries([ASK_A, ASK_B].map(({ row }) => [row, { labels: ["ready", NEEDS_CHAIRMAN], comments: [{ ...manyComments(1)[0], body: brief(`Ask ${row}`) }] }])));
@@ -148,7 +148,7 @@ async function listen(stream: any[], consumer: (parts: { ledger: any; say: (text
   return { events, rows };
 }
 
-/** @param {number} count @returns {FakeRow["comments"]} `count` comments, the newest a brief of its own, by an owner */
+/** @param count @returns {FakeRow["comments"]} `count` comments, the newest a brief of its own, by an owner */
 function manyComments(count: number): FakeRow["comments"] {
   return Array.from({ length: count }, (_, index) => ({
     id: index + 1,

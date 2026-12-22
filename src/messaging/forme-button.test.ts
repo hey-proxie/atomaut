@@ -35,7 +35,11 @@ const REQUIRED = [
 ];
 const NOT_HIS_CLAUDE = "Not the chairman's Claude session because: it is a decision only he can make";
 
-/** @param {{ act?: boolean, options?: number }} shape @returns {Record<string, unknown>} a labelled row whose newest brief is complete */
+/**
+ * @param shape @returns {Record<string, unknown>} a labelled row whose newest brief is complete
+ * @param shape.act the boolean
+ * @param shape.options the number
+ */
 function row({ act = false, options = 0 }: { act?: boolean; options?: number; } = {}): Record<string, unknown> {
   const ids = Array.from({ length: options }, (_, at) => String.fromCharCode(65 + at));
   const block = options > 0 ? `\n<!-- chairman-options: ${ids.map((id) => `${id}=choice ${id}`).join("; ")} -->` : "";
@@ -57,7 +61,7 @@ async function watched(asking: Record<string, unknown>): Promise<{ sent: any; pa
   return { sent: provider.sent[0], path, ledger };
 }
 
-/** @returns {any} a recording provider with the message ids a Telegram chat would give (a press names its message by an integer); inline, because the acceptance command is a bare `node --test` and cannot load `fake-provider.ts` */
+/** @returns a recording provider with the message ids a Telegram chat would give (a press names its message by an integer); inline, because the acceptance command is a bare `node --test` and cannot load `fake-provider.ts` */
 function numericProvider(): any {
   /** @type {Record<string, any>[]} */
   const sent: Record<string, any>[] = [];
@@ -69,7 +73,7 @@ function numericProvider(): any {
   };
 }
 
-/** @param {any} sent @returns {string[]} the callback data of the keyboard the provider was handed */
+/** @param sent @returns {string[]} the callback data of the keyboard the provider was handed */
 const dataOf = (sent: any): string[] => (sent.actions ?? []).map((action: any) => action.data);
 
 describe("the brief names the act in one line", () => {

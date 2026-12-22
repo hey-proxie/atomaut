@@ -47,10 +47,13 @@ const causeOf = (cause: unknown): string => {
  * The daemon's build is the `managedCodexPath` its own `version` output names, so a daemon updated to a release this check has
  * never heard of is still asked. `codex` is found on the PATH this process holds and then in `<home>/.local/bin`, because the tick
  * runs the check under a unit's PATH and a person runs `host:check` under theirs.
- * @param {{ home: string, run?: (program: string, args: string[]) => string, readCodexConfig?: (path: string) => string }} deps
+ * @param deps
  *   `home` is REQUIRED: the host's home, which this leaf does not resolve itself. `run` returns a program's stdout and throws as
  *   `execFileSync` does (`code: "ENOENT"` for a program that is not there).
- * @returns {Finding[]}
+ * @param deps.home `home` is REQUIRED: the host's home, which this leaf does not resolve itself.
+ * @param deps.run `run` returns a program's stdout and throws as `execFileSync` does (`code: "ENOENT"` for a program that is not there).
+ * @param deps.readCodexConfig the function
+ * @returns
  */
 export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig = (path: string) => readFileSync(path, "utf8") }: {
   home: string; run?: (program: string, args: string[]) => string; readCodexConfig?: (path: string) => string;
@@ -166,7 +169,7 @@ function owesDisagreement(seams: { skew: boolean, configFinding: Finding | null,
  * THE FEATURE DEFAULTS A `codex features list` PRINTS: `<name>  <stage>  <default>`, the stage being one or two words
  * (`stable`, `under development`), so the name is the first token and the default the LAST. A line whose last token is
  * not `true` or `false` is not a feature and is skipped.
- * @param {string} text @returns {Map<string, boolean>}
+ * @param text @returns {Map<string, boolean>}
  */
 export function codexFeatureDefaults(text: string): Map<string, boolean> {
   const defaults = new Map<string, boolean>();
@@ -239,7 +242,7 @@ function readDeclaredFeatures(config: string, readCodexConfig: (path: string) =>
  * `[features.a]` sub-table's `b = ...` (which is feature `a.b`). A line scan and not a TOML parser, as `codexTrustedProjects` is: a
  * spelling it does not find reads as undeclared, which is the safe way to be wrong. A key whose value is not a boolean is not a
  * declaration of a feature.
- * @param {string} text @returns {Set<string>}
+ * @param text @returns {Set<string>}
  */
 export function codexDeclaredFeatures(text: string): Set<string> {
   const declared = new Set<string>();
@@ -283,7 +286,7 @@ function disagreementFinding({ unit, config, configNote, skew, cliVersion, appSe
       + `${CODEX_UPDATE_OWNER} is the one owner of a version move (a daemon updating itself outside it is this drift), and it moves both.` };
 }
 
-/** @param {string} program @param {string[]} args @returns {string} */
+/** @param program @param {string[]} args @returns {string} */
 function runProgram(program: string, args: string[]): string {
   return execFileSync(program, args, { encoding: "utf8", timeout: CODEX_READ_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
 }

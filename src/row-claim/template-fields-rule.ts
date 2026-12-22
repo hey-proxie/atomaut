@@ -58,8 +58,8 @@ export const REQUIRED_FIELDS = ["Region", "Acceptance", "Open-check"];
  * longer alternation, and that is still not this row -- #2153 tied the POPULATION to the script the
  * command names, which is the same fix one layer in, but the set of recognised spellings is still a list.
  *
- * @param {string} body @param {string} tool the CLI to name in the refusal
- * @returns {string | null}
+ * @param body @param {string} tool the CLI to name in the refusal
+ * @returns
  */
 export function wholeSuiteAcceptanceReason(body: string, tool: string): string | null {
   const section = extractAcceptanceSection(body);
@@ -100,8 +100,8 @@ const CONFIG_FLAG = /(?:^|\s)(?:--config|-c)(?:[=\s]|$)/;
  * ROW-FILE ONLY. Nothing at claim reads it, so a row already open with this Acceptance is not shelved; `row-file --promote=` asks
  * `fileRefusalReason`, so a backlog row that carries it is refused its promotion, as it is for the whole suite.
  *
- * @param {string} body @param {string} tool the CLI to name in the refusal
- * @returns {string | null}
+ * @param body @param {string} tool the CLI to name in the refusal
+ * @returns
  */
 export function bareRstestRunReason(body: string, tool: string): string | null {
   const section = extractAcceptanceSection(body);
@@ -140,7 +140,7 @@ function withConfig(command: string, run: RegExpExecArray, region: string[]): st
  * #775: DOES THE ROW'S OWN REGION PUT A COMMAND THAT HAS NO `cd` IN AGENT-ORG? The `atomaut:` key is the row saying so, and it is
  * read two ways: a test file the command names that an `atomaut:` entry covers, or a Region every entry of which is `atomaut:`.
  * A Region of both repositories whose command names no file is not read: either could be where it runs.
- * @param {string} command @param {string[]} region the Region's entries, keys kept
+ * @param command @param {string[]} region the Region's entries, keys kept
  */
 function regionIsAgentOrg(command: string, region: string[]): boolean {
   const files = command.split(/[\s'"]+/).filter((token) => /\.test\.m?ts$/.test(token));
@@ -153,7 +153,7 @@ function regionIsAgentOrg(command: string, region: string[]): boolean {
  * A `cd` before the `rstest run` decides, and only by the directory's own name: `~/repos/agent-org`, `/home/agent/repos/agent-org`
  * and `$HOME/repos/agent-org` are the same repository and `~/repos/lab` is not. A worktree (`cd ../wt-775`) names neither, so it is
  * `false`: the rule stays silent rather than guess, which is how every refusal in this file fails.
- * @param {string} command @param {number} at where `rstest run` starts in it
+ * @param command @param {number} at where `rstest run` starts in it
  */
 function cdIsAgentOrg(command: string, at: number): boolean | null {
   const targets = [...command.slice(0, at).matchAll(CD_TARGET)];
@@ -166,8 +166,8 @@ function cdIsAgentOrg(command: string, at: number): boolean | null {
 /**
  * The refusal reason for `sessionEligibilityReason`, or `null` when the row is complete. Named fields,
  * not a count -- see this file's own header.
- * @param {string} body @param {number} issueNumber
- * @returns {string | null}
+ * @param body @param {number} issueNumber
+ * @returns
  */
 export function templateFieldsReason(body: string, issueNumber: number): string | null {
   const missing = missingTemplateFields(body);
@@ -181,8 +181,7 @@ export function templateFieldsReason(body: string, issueNumber: number): string 
 /**
  * THE VERDICT, PURE -- every required field this body does NOT state a non-empty value for, in
  * `REQUIRED_FIELDS` order. `[]` means the row is complete.
- * @param {string} body
- * @returns {string[]}
+ * @returns
  */
 export function missingTemplateFields(body: string): string[] {
   return REQUIRED_FIELDS.filter((field) => !hasTemplateField(body, field));
@@ -200,9 +199,11 @@ export function missingTemplateFields(body: string): string[] {
  * #2617: `repo` is the TRACKER the row lives in, as the project's declaration names it (default the first).
  * #732: it asks `bodyAndLabelsOf` (`body,labels`), the SAME argv as `lookupMyRegionFiles`, so the claim's batched read serves both
  * from one `gh issue view`; the labels are ignored here, and an answer with no `body` still throws.
- * @param {number} issueNumber
- * @param {{ run?: (args: string[]) => string, repo?: string }} [deps]
- * @returns {string | null}
+ * @param issueNumber the number
+ * @param [deps]
+ * @param deps.run the function
+ * @param deps.repo #2617: `repo` is the TRACKER the row lives in, as the project's declaration names it (default the first).
+ * @returns
  */
 export function lookupIssueBody(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): string | null {
   return lookup(() => {

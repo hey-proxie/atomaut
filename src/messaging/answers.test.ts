@@ -38,13 +38,13 @@ async function assertAlreadyAnswered(rig: ReturnType<typeof harness>, [id, data]
   assert.equal(result.clearKeyboard, ASK_REF);
 }
 
-/** @param {number} id @param {Record<string, any>} [more] a press under bot message `more.message_id` (default: the ask) */
+/** @param id @param {Record<string, any>} [more] a press under bot message `more.message_id` (default: the ask) */
 function press(id: number, { data = buttonData("A"), messageId = Number(ASK_REF), ...more }: Record<string, any> = {}) {
   const message = { message_id: messageId, chat: { id: CHAIRMAN.chatId, type: "private" } };
   return { update_id: id, callback_query: { id: `cbq-${id}`, from: { id: CHAIRMAN.userId }, data, message, ...more } };
 }
 
-/** @param {number} id @param {string} text @param {Record<string, any>} [more] a reply from the chairman to bot message `more.replyTo` (default: the ask) */
+/** @param id @param {string} text @param {Record<string, any>} [more] a reply from the chairman to bot message `more.replyTo` (default: the ask) */
 function reply(id: number, text: string, { replyTo = Number(ASK_REF), ...more }: Record<string, any> = {}) {
   const base = { message_id: 900 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text };
   return { update_id: id, message: { ...base, reply_to_message: { message_id: replyTo }, ...more } };
@@ -79,11 +79,10 @@ function harness(initial = openRow(), { orders } = /** @type {{orders?: any}} */
       assert.equal(handled.action, "forward", `the update was not forwarded: ${JSON.stringify(handled)}`);
       return answers.answer(handled.accepted);
     },
-    /** @param {unknown} update @returns {any} what the core said to do with it, whatever it was */
+    /** @param update @returns {any} what the core said to do with it, whatever it was */
     handled(update: unknown): any {
       return inbound.handle(update);
     },
-    /** @param {unknown} update */
     minted(update: unknown) {
       const handled = inbound.handle(update);
       assert.equal(handled.action, "forward");
@@ -94,7 +93,7 @@ function harness(initial = openRow(), { orders } = /** @type {{orders?: any}} */
   };
 }
 
-/** @param {Record<string, any>} [more] */
+/** @param [more] */
 function openRow(more: Record<string, any> = {}) {
   return { state: "OPEN", labels: ["ready", NEEDS_CHAIRMAN], comments: [{ body: BRIEF, createdAt: "2026-10-02T09:00:00Z", authorAssociation: "OWNER" }], ...more };
 }
@@ -121,7 +120,7 @@ function fixtureGithub(initial = openRow()) {
   };
 }
 
-/** @param {Record<string, any>[]} lines @returns {string[]} the steps recorded as done, in order */
+/** @param lines @returns {string[]} the steps recorded as done, in order */
 function stepsDone(lines: Record<string, any>[]): string[] {
   return lines.filter((line) => line.direction === "answer" && STEPS.includes(line.step)).map((line) => line.step);
 }

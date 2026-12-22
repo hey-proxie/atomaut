@@ -66,7 +66,7 @@ const USAGE = "usage: atomaut worker:state waiting-ci <pr> | waiting-review <pr>
 
 // --- THE STORE
 
-/** @param {string} dir the worker-state directory @param {string} session */
+/** @param dir the worker-state directory @param {string} session */
 export const declarationPath = (dir: string, session: string): string => `${dir}/${session}.json`;
 
 /**
@@ -111,7 +111,7 @@ function isDeclaration(value: unknown, session: string): value is Declaration {
  *
  * A line is `<epochMs>\t<causeKey>[\t<recipient>...]`; a delivery to `session` names it in the recipient field or leads the key with `<session>/`
  * (`nudgeKey`'s and every per-session cause's spelling). The RESET / ESCALATED / VOIDED markers are not deliveries. `null` when none was ever recorded.
- * @param {string} raw the ledger's text @param {string} session @returns {number | null}
+ * @param raw the ledger's text @param {string} session @returns {number | null}
  */
 export function lastDeliveredTo(raw: string, session: string): number | null {
   let latest: number | null = null;
@@ -156,7 +156,7 @@ const samePr = (declared: PrRef, open: PrFact): boolean => open.number === decla
  *   `done`                 the row is closed, or a pull request of the claim merged, or (a `Claimed-nothing:` claim, which has none) every Done-when item is read as met;
  *   `blocked <row>`        that row carries the `answer:<session>` label of the session the declaration NAMES (`to`, else {@link DEFAULT_ANSWERER}); a label
  *                          owed by anyone else is a different wait and does not excuse this one, and the excuse ends the moment the label is removed.
- * @param {Declaration | null | undefined} declaration @param {ClaimContext} ctx @returns {DeclarationReading}
+ * @param declaration @param {ClaimContext} ctx @returns {DeclarationReading}
  */
 export function declarationReading(declaration: Declaration | null | undefined, ctx: ClaimContext): DeclarationReading {
   if (declaration === null || declaration === undefined) return { kind: "none" };
@@ -226,7 +226,6 @@ export const isWorkerSession = (label: string): boolean => /^worker-/.test(label
  * take it from; that session is left OUT of the memory so the next tick tries again, and is named on `report` so it is not silent. A memory that
  * cannot be read is "told nobody" (a repeat instruction is a nuisance; a lost one is the stall this exists to end). Returns the sessions sent to,
  * and the `blocked` labels NOT told (not a worker, or a failed send), which the tick still reports as it always did.
- * @param {{ roster: {label: string, status: string}[], path: string, send: (label: string, text: string) => void, report?: (line: string) => void }} what
  */
 export function tellBlocked({ roster: listing, path, send, report = () => {}, onLimitMenu = (label) => isLimitMenu(paneOf(label)) }: { roster: { label: string; status: string }[]; path: string; send: (label: string, text: string) => void; report?: (line: string) => void; onLimitMenu?: (label: string) => boolean }): { sent: string[]; untold: string[] } {
   // agent-org#1412: A SEAT ON THE LIMIT MENU IS NOT A QUESTION. It waits on a choice the declare-or-decide text cannot answer, so it is neither told nor
@@ -272,7 +271,7 @@ function paneOf(label: string): string | null {
  * agent-org#1412: THE LIMIT MENU, the screen Claude Code draws in place of a prompt when the allowance is spent. Its two options, as the row quotes them:
  * `1. Stop and wait for limit to reset` and `3. Switch to usage credits`. Both must be on the screen, so a session that merely quotes one of them is not on it.
  * A pane that could not be read shows no menu.
- * @param {string | null} pane @returns {boolean}
+ * @param pane @returns {boolean}
  */
 export function isLimitMenu(pane: string | null): boolean {
   return pane !== null && /stop and wait for limit to reset/i.test(pane) && /switch to usage credits/i.test(pane);
@@ -282,7 +281,7 @@ export function isLimitMenu(pane: string | null): boolean {
  * ONE INSTRUCTION PER STALL, DECIDED FROM THE LISTING AND THE MEMORY. `told` is the sessions already told and still `blocked`; a session that is
  * no longer blocked drops out of it, so the same session blocking again LATER is a new stall and is told again, while two ticks of the same stall
  * send one. A failed send (the caller reports it) is simply not recorded, so the next tick retries.
- * @param {{label: string, status: string}[]} roster @param {string[]} told @returns {{ send: string[], told: string[] }}
+ * @param roster @param {string[]} told @returns {{ send: string[], told: string[] }}
  */
 export function blockedToTell(roster: { label: string; status: string }[], told: string[]): { send: string[]; told: string[] } {
   const blocked = roster.filter((a) => a.status === "blocked" && isWorkerSession(a.label)).map((a) => a.label);
@@ -294,7 +293,7 @@ export function blockedToTell(roster: { label: string; status: string }[], told:
  * (seven lines in the first fourteen minutes of 2026-10-09) and nothing else, because `WAKEABLE` excludes `blocked`. Now the session is told the
  * two things that end the stall: declare it as a field the gate reads, or decide and record why. Typed into a pane that is asking a question, so
  * it opens with what to do about the question rather than about the instruction.
- * @param {string} label @returns {string}
+ * @param label @returns {string}
  */
 export function blockedInstruction(label: string): string {
   return `${label}: YOU ARE STOPPED ON A QUESTION NOBODY IS GOING TO ANSWER (nobody reads this terminal).\n`
@@ -481,8 +480,8 @@ export function splitArgs(argv: string[]): { words: string[]; flags: Record<stri
  *
  * Returns the lines the command prints, and the declaration as it must be written. `comments` are the row's (see {@link rulingOn}): the label path
  * writes nothing when a manager has already ruled on this reason.
- * @param {Declaration} declaration @param {{ gh: Gh, tracker: string, answerPrefix: string, writer: BlockerWriter, comments?: RowComment[] }} deps
- * @returns {{ lines: string[], declaration: Declaration }}
+ * @param declaration @param {{ gh: Gh, tracker: string, answerPrefix: string, writer: BlockerWriter, comments?: RowComment[] }} deps
+ * @returns
  */
 export function applyBlocked(declaration: Declaration, { gh, tracker, answerPrefix, writer, comments = [] }: { gh: Gh; tracker: string; answerPrefix: string; writer: BlockerWriter; comments?: RowComment[] }): { lines: string[]; declaration: Declaration } {
   const row = String(declaration.row);
@@ -529,7 +528,7 @@ function applyLabel(declaration: Declaration, { gh, tracker, answerPrefix, comme
  * new fact. A ruling is the row's NEWEST comment by a manager seat (`MANAGER_SEATS`, its last `decided-by` line names the seat), and it counts only
  * when it is newer than the worker's own LAST `BLOCKED` comment with the same reason from the same session. `null` otherwise, so a first declaration,
  * a different reason, and a repeat no manager has answered are all declared as before.
- * @param {RowComment[]} comments @param {Declaration} declaration @returns {RowComment | null}
+ * @param comments @param {Declaration} declaration @returns {RowComment | null}
  */
 export function rulingOn(comments: RowComment[], declaration: Declaration): RowComment | null {
   const header = `BLOCKED (\`${declaration.session}\`, declared with \`worker:state\`): ${declaration.reason}`;
@@ -549,7 +548,7 @@ export function ghRowLook(gh: Gh): RowLook {
 
 /**
  * The closing comment: every Done-when item, and the comment that holds its reading, so the close is the claimant's own reading and anyone can check it.
- * @param {string} session @param {string[]} items the Done-when texts, in order @param {DoneWhenReading[]} met
+ * @param session @param {string[]} items the Done-when texts, in order @param {DoneWhenReading[]} met
  */
 export function closingComment(session: string, items: string[], met: DoneWhenReading[]): string {
   const lines = items.map((text, index) => {
@@ -563,8 +562,7 @@ export function closingComment(session: string, items: string[], met: DoneWhenRe
  * THE ROW A `done <row> --met=...` CLOSES, RESOLVED, AND ITS READING CHECKED. Refused by name (nothing is written, nothing is closed) unless the held
  * row's claim is `Claimed-nothing:` (a row with a pull request closes by its merge, never by a reading), every Done-when item is covered, and each
  * comment named is one the row actually carries. `items` are the Done-when texts, in order, for {@link closingComment}.
- * @param {Declaration} declaration from {@link parseDeclaration}, `done` with `met` only
- * @param {{ trackers: readonly { key: string, repo: string }[], look: RowLook, sessionLabel: string, doneWhenOf: (body: string) => string[] }} deps
+ * @param declaration from {@link parseDeclaration}, `done` with `met` only
  */
 export function resolveDone(declaration: Declaration, deps: { trackers: readonly { key: string; repo: string }[]; look: RowLook; sessionLabel: string; doneWhenOf: (body: string) => string[] }): { declaration: Declaration; items: string[] } | { refused: Refusal } {
   const number = declaration.row as number;
@@ -640,9 +638,8 @@ function readCandidates({ candidates, look, number }: { candidates: { key: strin
 /**
  * THE ROWS A `blocked` DECLARATION NAMES, RESOLVED: the row it is about (`row`), and the row it waits on when given `--on`. The waited-on row is
  * resolved the same way and is refused by name when it is closed or is the row itself, since a block on that row waits on nothing.
- * @param {Declaration} declaration from {@link parseDeclaration}, `blocked` only
+ * @param declaration from {@link parseDeclaration}, `blocked` only
  * `comments` are the held row's comments, read in the same call as its state, for {@link applyBlocked}'s ruling check.
- * @param {{ trackers: readonly { key: string, repo: string }[], look: RowLook, sessionLabel: string }} deps
  */
 export function resolveBlockedRow(declaration: Declaration, deps: { trackers: readonly { key: string; repo: string }[]; look: RowLook; sessionLabel: string }): { declaration: Declaration; comments: RowComment[] } | { refused: Refusal } {
   const number = declaration.row as number;
@@ -671,7 +668,7 @@ export function writeDeclaration(dir: string, declaration: Declaration): string 
  * PURE. The command line (flags already removed) to a declaration, or the NAMED refusal. Nothing is written for a refusal, and `done` takes no
  * argument: a `done` with a pull request on it is refused rather than half-read, so a typo cannot declare something other than what was meant.
  * `--on` is `blocked` only, and it owes no answer, so it cannot come with `--to`: a declaration that names both would say two things about one wait.
- * @param {string[]} words positionals after the command name @param {{ session: string | null, now: number, to?: string | null, on?: string | null }} ctx
+ * @param words positionals after the command name @param {{ session: string | null, now: number, to?: string | null, on?: string | null }} ctx
  */
 export function parseDeclaration(words: string[], { session, now, to = null, on = null, met = null }: { session: string | null; now: number; to?: string | null; on?: string | null; met?: string | null }): { declaration: Declaration } | { refused: Refusal; } {
   if (words.length === 0) return parseRefusal("no-state", `no state given: say one of ${DECLARED_STATES.join(", ")}`);
@@ -743,7 +740,7 @@ function prOf(word: string): PrRef | null {
 
 /**
  * PURE. `--met=1:<comment>,2:<comment>`, each item once, the comment as its id or URL (a URL's own colons stay in the comment: the item is the digits before the first).
- * @param {string} raw @returns {{ met: DoneWhenReading[] } | { refused: Refusal }}
+ * @param raw @returns {{ met: DoneWhenReading[] } | { refused: Refusal }}
  */
 export function parseMet(raw: string): { met: DoneWhenReading[] } | { refused: Refusal } {
   const met: DoneWhenReading[] = [];

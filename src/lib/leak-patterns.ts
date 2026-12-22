@@ -51,9 +51,7 @@ const TRACKER_EXEMPT_IPV4_PREFIX = "192.168.64.";
  * It THROWS rather than returning a reason because a spawn helper has no other channel: its callers expect
  * output or an exception, and a helper that returned a refusal string would have it written into the
  * tracker as the body.
- * @param {string} cmd
- * @param {string[]} args
- * @returns {void}
+ * @returns
  */
 export function assertNoLeakInArgv(cmd: string, args: string[]): void {
   if (cmd !== "gh") return;
@@ -74,8 +72,7 @@ export function assertNoLeakInArgv(cmd: string, args: string[]): void {
  * `--body-file` is deliberately NOT read from disk here: this is a pure function of the argv, and a writer
  * passing a file passes a path this cannot see. Those writers check the body themselves before building
  * the argv (that is what `pr-open` does), so the file case is covered where the text exists.
- * @param {string[]} args
- * @returns {string | null}
+ * @returns
  */
 export function bodyFromArgv(args: string[]): string | null {
   for (let argIndex = 0; argIndex < args.length; argIndex += 1) {
@@ -117,8 +114,7 @@ function bodyAt(args: string[], argIndex: number): string | null {
  *
  * `null` means the body is clear to send.
  *
- * @param {string} body
- * @returns {string | null}
+ * @returns
  */
 export function leakRefusalReason(body: string): string | null {
   /** @type {Array<{ line: string; leak: { name: string; value: string } }>} */
@@ -146,9 +142,9 @@ export function leakRefusalReason(body: string): string | null {
  * `tracked-source-leak-guard.test.ts` (`.mjs/.ts/.py/.ps1/.sh/.yml`, #83) walk different populations
  * through the identical matching logic, rather than two copies that can drift.
  *
- * @param {string} text already collapsed (`.replace(/\s+/g, " ")`) so a match split across a hard-wrapped
+ * @param text already collapsed (`.replace(/\s+/g, " ")`) so a match split across a hard-wrapped
  *   line is not missed.
- * @returns {Array<{ name: string; value: string }>}
+ * @returns
  */
 export function allLeaksIn(text: string): Array<{ name: string; value: string; }> {
   const found = [];
@@ -161,7 +157,7 @@ export function allLeaksIn(text: string): Array<{ name: string; value: string; }
 
 /**
  * EVERY pattern this project's prose is held to: the tool's generic two, then the project's own from its declaration.
- * @returns {Array<{ name: string; pattern: RegExp }>}
+ * @returns
  */
 export function leakPatterns(): Array<{ name: string; pattern: RegExp; }> {
   const own = homeProjectDeclaration().leakPatterns.map(({ name, pattern }) => ({ name, pattern: new RegExp(pattern) }));
@@ -173,8 +169,7 @@ export function leakPatterns(): Array<{ name: string; pattern: RegExp; }> {
  * the ruling is exactly one `/24` on a `192.168.` octet pair the pattern already requires, so the third
  * octet is the only thing left to check, and a literal prefix says so without inventing a general-purpose
  * subnet calculator this repo has no other use for.
- * @param {string} value
- * @returns {boolean}
+ * @returns
  */
 function isTrackerExemptAddress(value: string): boolean {
   return value.startsWith(TRACKER_EXEMPT_IPV4_PREFIX);

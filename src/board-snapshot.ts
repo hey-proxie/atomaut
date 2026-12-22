@@ -135,10 +135,15 @@ export type BoardItem = import("./board-snapshot-scope.ts").BoardItem;
  * #1360: ISSUE N'S CURRENT STATUS, READ BY THE SCOPED SNAPSHOT ITS MOVE WOULD TAKE, with the same `gh` request and
  * validity rule `withBoardSnapshot`'s scoped route uses, so the move that follows reuses this read (see
  * `scopedStatusOf`). THROWS when the read fails, so `settleClosedStatus` refuses with the cause.
- * @param {number} issueNumber
- * @param {{ run?: typeof defaultRun, log?: (line: string) => void, exists?: (path: string) => boolean,
- *   writeFile?: (path: string, data: string) => void, mkdir?: (path: string) => void, now?: () => Date }} [deps]
- * @returns {string | null}
+ * @param issueNumber the number
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.log the function
+ * @param deps.exists the function
+ * @param deps.writeFile the function
+ * @param deps.mkdir the function
+ * @param deps.now the function
+ * @returns
  */
 export function scopedStatus(issueNumber: number, deps: {
     run?: typeof defaultRun; log?: (line: string) => void; exists?: (path: string) => boolean;
@@ -154,8 +159,8 @@ export function scopedStatus(issueNumber: number, deps: {
 /**
  * #852's validity rule, ONE COPY: a held snapshot licenses reuse while its file is still on disk and inside the bound.
  * Shared by `withBoardSnapshot` and `scopedStatus` (#1360), whose read the move must be able to reuse.
- * @param {Date} at @param {(path: string) => boolean} exists
- * @returns {(snapshot: { path: string, takenAt: Date } | null | undefined) => boolean}
+ * @param at @param {(path: string) => boolean} exists
+ * @returns
  */
 function snapshotStillValid(at: Date, exists: (path: string) => boolean): (snapshot: { path: string; takenAt: Date; } | null | undefined) => boolean {
   return (snapshot) => snapshot !== null && snapshot !== undefined && exists(snapshot.path)
@@ -181,12 +186,18 @@ function snapshotStillValid(at: Date, exists: (path: string) => boolean): (snaps
  * #1425: a sweep refused because the token cannot read the Project is refused ONCE per process. Later mutations,
  * on either route, refuse from that record without a request (`readUnlessProjectUnreadable`).
  *
- * @param {() => T} mutate the actual board-mutating call
- * @param {{ run?: typeof defaultRun, fetchReady?: typeof fetchReadyIssueNumbers,
- *   writeFile?: (path: string, data: string) => void, mkdir?: (path: string) => void, now?: () => Date,
- *   log?: (line: string) => void, exists?: (path: string) => boolean,
- *   excludeIssueNumber?: number | null, touches?: number | number[] }} [deps]
- * @returns {T}
+ * @param mutate the actual board-mutating call
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.fetchReady the fetchReady
+ * @param deps.writeFile the function
+ * @param deps.mkdir the function
+ * @param deps.now the function
+ * @param deps.log @template T `excludeIssueNumber` passes straight through to `writeBoardSnapshot` (see `readyRowsMissingStatus`'s own header, #891) -- deliberately NOT destructured out alongside `log` above: this function has no opinion on it, it is `moveProjectStatus`'s to set when `mutate` is specifically fixing that one issue's own Status.
+ * @param deps.exists the function
+ * @param deps.excludeIssueNumber @template T `excludeIssueNumber` passes straight through to `writeBoardSnapshot` (see `readyRowsMissingStatus`'s own header, #891) -- deliberately NOT destructured out alongside `log` above: this function has no opinion on it, it is `moveProjectStatus`'s to set when `mutate` is specifically fixing that one issue's own Status.
+ * @param deps.touches #1275: `touches` names the issue(s) `mutate` changes.
+ * @returns
  */
 export function withBoardSnapshot<T>(mutate: () => T, deps: {
     run?: typeof defaultRun; fetchReady?: typeof fetchReadyIssueNumbers;
@@ -237,8 +248,10 @@ export function withBoardSnapshot<T>(mutate: () => T, deps: {
  * Same truncation discipline as `ready-label-audit.ts`'s `fetchIssues`: returning exactly `limit` rows
  * is indistinguishable from a truncated result, so that is refused rather than reported as complete.
  *
- * @param {{ run?: typeof defaultRun, limit?: number }} [deps]
- * @returns {number[]}
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.limit Same truncation discipline as `ready-label-audit.ts`'s `fetchIssues`: returning exactly `limit` rows is indistinguishable from a truncated result, so that is refused rather than reported as complete.
+ * @returns
  */
 export function fetchReadyIssueNumbers({ run = defaultRun, limit = 500 }: { run?: typeof defaultRun; limit?: number; } = {}): number[] {
   let parsed: unknown[];
@@ -273,10 +286,14 @@ export function fetchReadyIssueNumbers({ run = defaultRun, limit = 500 }: { run?
  * the whole point of this function is that a caller who cannot get a real snapshot must not proceed to the
  * mutation it was meant to protect.
  *
- * @param {{ run?: typeof defaultRun, fetchReady?: typeof fetchReadyIssueNumbers,
- *   writeFile?: (path: string, data: string) => void,
- *   mkdir?: (path: string) => void, now?: () => Date, excludeIssueNumber?: number | null }} [deps]
- * @returns {string} the path written
+ * @param [deps]
+ * @param deps.run the run
+ * @param deps.fetchReady the fetchReady
+ * @param deps.writeFile the function
+ * @param deps.mkdir the function
+ * @param deps.now the function
+ * @param deps.excludeIssueNumber the number or literal
+ * @returns the path written
  */
 export function writeBoardSnapshot({
   run = defaultRun,
@@ -409,9 +426,9 @@ function refuseUnaccountedReadyRows(items: BoardItem[], readyNumbers: number[], 
  * neglect; it is the reason the call exists. Every OTHER ready row missing its Status is unaffected --
  * this excludes at most the one issue number the caller names, never a class.
  *
- * @param {BoardItem[]} items
- * @param {number[]} readyIssueNumbers
- * @param {number | null} [excludeIssueNumber] a row's own Status-setting call must not be refused by the
+ * @param items the list of BoardItem
+ * @param readyIssueNumbers the list of number
+ * @param [excludeIssueNumber] a row's own Status-setting call must not be refused by the
  *   very absence of Status it is about to fix -- `null` (the default) excludes nothing, for every other
  *   caller (a plain snapshot, an audit) that must still see every row honestly
  * #2157: THE TWO CAUSES COME BACK SEPARATED, because the refusal one level up used to assert the second
@@ -431,7 +448,7 @@ function refuseUnaccountedReadyRows(items: BoardItem[], readyNumbers: number[], 
  * this message had never named). `settle-closed-status.ts`'s `shortReadRefusal` header records the same
  * index lag from its own side, over closed rows, the same morning.
  *
- * @returns {{ absentFromItems: number[], boardedWithoutStatus: number[] }} `absentFromItems` is every
+ * @returns `absentFromItems` is every
  *   ready row the items connection did not carry at all; `boardedWithoutStatus` is every ready row it
  *   carried with no Status. Both are refusals -- see `missingStatusRefusal` -- and they are separate
  *   because only one of them is evidence about `fieldValues`, and only one of them is a finding about the
@@ -467,10 +484,7 @@ export function readyRowsMissingStatus(items: BoardItem[], readyIssueNumbers: nu
  * back out with the read's own refusal attached, so the refusal above still fires and still names them,
  * and nobody is told the board is fine on the strength of a read that did not happen.
  *
- * @param {number[]} absentFromItems
- * @param {{ request: (args: string[]) => string, readTouched?: typeof readTouchedItems }} deps
- * @returns {{ offBoard: number[], boardedButNotEnumerated: number[], undecided: number[],
- *   undecidedReason: string | null }}
+ * @returns
  */
 export function classifyAbsentReadyRows(absentFromItems: number[], { request, readTouched = readTouchedItems }: { request: (args: string[]) => string; readTouched?: typeof readTouchedItems; }): {
     offBoard: number[]; boardedButNotEnumerated: number[]; undecided: number[];
@@ -498,9 +512,7 @@ export function classifyAbsentReadyRows(absentFromItems: number[], { request, re
  * and no cause it did not -- the defect this row is about was a single sentence that named one mechanism
  * for three populations, and read as reassurance over the one population that was a real board defect.
  *
- * @param {{ offBoard: number[], boardedButNotEnumerated: number[], boardedWithoutStatus: number[],
- *   undecided: number[], undecidedReason: string | null }} found
- * @returns {string | null}
+ * @returns
  */
 export function missingStatusRefusal({ offBoard, boardedButNotEnumerated, boardedWithoutStatus, undecided,
   undecidedReason }: {
@@ -552,7 +564,7 @@ function numberList(numbers: number[]) {
  * access; throwing here would brick every claim and every filing until that happened, so the guard would
  * be removed within the hour rather than obeyed.
  *
- * @param {string[] | null} offered `null` when no page carried the field -- reported as its own line,
+ * @param offered `null` when no page carried the field -- reported as its own line,
  *   because a read that came back short is not a board that drifted.
  */
 function reportVocabularyDrift(offered: string[] | null) {
@@ -582,9 +594,7 @@ function reportVocabularyDrift(offered: string[] | null) {
  * present would read that as "N items, all empty", which is the partial-board-wearing-a-complete-one's-
  * clothes shape this whole file exists to prevent, arriving through the `errors` array instead of a
  * non-zero exit -- so this is checked whether or not `run()` itself threw.
- * @param {string} raw
- * @returns {{ items: BoardItem[], statusOptions: string[] | null, hasNextPage: boolean,
- *   endCursor: string | null }} `statusOptions` is #1996's live vocabulary, `null` when the page
+ * @returns `statusOptions` is #1996's live vocabulary, `null` when the page
  *   did not carry the field at all.
  */
 function parsePage(raw: string): {
@@ -651,8 +661,8 @@ function parsePage(raw: string): {
  * Its own function rather than four lines inside `parsePage`, which the complexity gate already holds at
  * the limit: one thing, at one level of abstraction.
  *
- * @param {unknown} parsed the whole parsed GraphQL response
- * @returns {string[] | null}
+ * @param parsed the whole parsed GraphQL response
+ * @returns
  */
 function statusOptionNames(parsed: unknown): string[] | null {
   const options = (parsed as any)?.data?.organization?.projectV2?.field?.options;
@@ -662,7 +672,7 @@ function statusOptionNames(parsed: unknown): string[] | null {
 
 /**
  * How long ago, in the words the log line needs. Whole seconds: a snapshot's age is never sub-second.
- * @param {Date} at @param {Date} takenAt
+ * @param at @param {Date} takenAt
  */
 function describeAge(at: Date, takenAt: Date) {
   // SUB-SECOND AGES IN MILLISECONDS: rounding two quick mutations to `0s` reads as "no time passed"

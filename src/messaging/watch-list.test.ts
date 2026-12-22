@@ -35,14 +35,14 @@ const runAsGithubSays = (state: string): { status: string; conclusion: string | 
 
 const clock = () => Date.parse("2026-10-04T12:00:00Z");
 
-/** @param {Record<string, string>} states @param {{ kind: string, id: string, ref: string }} entry a list over `states`, asked to add `entry`: the list, its ledger and what `add` said */
+/** @param states @param {{ kind: string, id: string, ref: string }} entry a list over `states`, asked to add `entry`: the list, its ledger and what `add` said */
 async function addOver(states: Record<string, string>, entry: { kind: string; id: string; ref: string; }) {
   const { ledger, watches } = listOver(states);
   const added = await watches.add(entry);
   return { ledger, watches, added };
 }
 
-/** @param {Record<string, string>} states @param {{ holdsMessage?: boolean }} [options] */
+/** @param states @param {{ holdsMessage?: boolean }} [options] */
 function listOver(states: Record<string, string>, options?: { holdsMessage?: boolean; }) {
   const ledger = freshLedger(clock, options);
   const fixture = world(states);
@@ -51,7 +51,7 @@ function listOver(states: Record<string, string>, options?: { holdsMessage?: boo
 
 /**
  * A ledger file of its own, holding the chairman's accepted message `MESSAGE` as the listener writes it. The clock is the test's, so a tick is a number.
- * @param {() => number} now @param {{ holdsMessage?: boolean }} [options]
+ * @param now @param {{ holdsMessage?: boolean }} [options]
  */
 function freshLedger(now: () => number, { holdsMessage = true }: { holdsMessage?: boolean; } = {}) {
   const ledger = createLedger({ path: join(scratch, `ledger-${nextFile += 1}.jsonl`), now });
@@ -62,11 +62,10 @@ function freshLedger(now: () => number, { holdsMessage = true }: { holdsMessage?
 /**
  * The vocabulary's readers over a table of states, keyed `row:<n>`, `pr:<n>`, `run:<n>`, `unit:<name>`. A thing not in the table THROWS, as a reader that cannot
  * answer does, and `asked` says what was read so an empty result is shown to have come from a source that looked.
- * @param {Record<string, string>} states
  */
 function world(states: Record<string, string>) {
   const asked: string[] = /** @type {string[]} */ ([]);
-  /** @param {string} thing @returns {string} */
+  /** @param thing @returns {string} */
   const read = (thing: string): string => {
     asked.push(thing);
     if (states[thing] === undefined) throw new Error(`HTTP 404: no ${thing}`);
@@ -83,7 +82,7 @@ function world(states: Record<string, string>) {
   return { states, asked, readers };
 }
 
-/** @param {ReturnType<typeof freshLedger>} ledger @returns {number} how many `watch` lines the ledger holds */
+/** @param ledger @returns {number} how many `watch` lines the ledger holds */
 const watchLines = (ledger: ReturnType<typeof freshLedger>): number => ledger.read().filter((line) => line.direction === "watch").length;
 
 describe("add records a watch once, and list shows it", () => {
@@ -175,7 +174,6 @@ describe("(7) a run in progress can be watched, and ends with its conclusion", (
     return ticking;
   }
 
-  /** @param {Record<string, string>} states */
   function tickingOver(states: Record<string, string>) {
     const fixture = world(states);
     const ledger = freshLedger(clock);
@@ -260,7 +258,9 @@ describe("chairman:watch as a command", () => {
 
   /**
    * The command with everything injected, over a project with messaging on and a ledger that holds the chairman's message. `home` persists across calls of one case.
-   * @param {{ home: string, root: string }} place @param {string[]} argv @param {{ messaging?: boolean, env?: Record<string, string | undefined>, states?: Record<string, string> }} [options]
+   * @param place @param {string[]} argv @param {{ messaging?: boolean, env?: Record<string, string | undefined>, states?: Record<string, string> }} [options]
+ * @param place.home `home` persists across calls of one case.
+ * @param place.root the string
    */
   async function run({ home, root }: { home: string; root: string; }, argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/home/agent/workers/gh" }, states = { "pr:3333": "open" } }: { messaging?: boolean; env?: Record<string, string | undefined>; states?: Record<string, string>; } = {}) {
     const messagingKey = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
@@ -271,7 +271,7 @@ describe("chairman:watch as a command", () => {
     return { code, out, err, asked: fixture.asked };
   }
 
-  /** @returns {{ home: string, root: string }} a project and a home of their own, the ledger holding the chairman's message */
+  /** @returns a project and a home of their own, the ledger holding the chairman's message */
   function place(): { home: string; root: string; } {
     const base = tmpDir("watch-cli-");
     const [root, home] = [join(base, "root"), join(base, "home")];
@@ -331,12 +331,12 @@ describe("(#3646) the listener's readers name the fleet-watch files and the gate
     return { statePath, capturesPath };
   }
 
-  /** @param {Parameters<typeof createWatchReaders>[2]} files @returns {Promise<{ values: Map<string, string>, failures: { placeholder: string, reason: string }[] }>} the real reads of `FACTS` */
+  /** @param files @returns {Promise<{ values: Map<string, string>, failures: { placeholder: string, reason: string }[] }>} the real reads of `FACTS` */
   async function read(files: Parameters<typeof createWatchReaders>[2]): Promise<{ values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; }> {
     return readPlaceholders(parsePlaceholders(FACTS).placeholders, { readers: createWatchReaders(TRACKER, () => NOW, files), now: () => NOW });
   }
 
-  /** @returns {string} a gate record written 4 minutes ago */
+  /** @returns a gate record written 4 minutes ago */
   function gateRecord(): string {
     const path = join(mkdtempSync(join(scratch, "gate-")), COMPLETION_FILE);
     writeCompletion(path, { at: NOW - 4 * MINUTE, exit: 0 });

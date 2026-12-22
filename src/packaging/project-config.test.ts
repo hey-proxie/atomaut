@@ -53,7 +53,7 @@ const withField = (path: string, value: unknown) => JSON.stringify(withFieldAt(S
 /** The valid declaration's text with `entries` added to the list at `path`. */
 const withEntries = (path: string, ...entries: unknown[]) => JSON.stringify(withEntriesAt(SECOND_PROJECT, path, ...entries));
 
-/** @param {string} text @param {string} field the field the refusal must name, and the message must repeat it */
+/** @param text @param {string} field the field the refusal must name, and the message must repeat it */
 function assertRefusedFor(text: string, field: string): void {
   const refusal = refusalOf(text);
   assert.equal((refusal as any).field, field, refusal.message);

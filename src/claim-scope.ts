@@ -27,8 +27,8 @@ export const SCOPE_HASH_LENGTH = 12;
  *
  * It reports a change and does not say which way it went: a narrowing hashes differently from the original exactly as a widening does, and
  * what to do about each is the comparing row's decision.
- * @param {string} body the row's issue body
- * @returns {string} hex, `SCOPE_HASH_LENGTH` characters
+ * @param body the row's issue body
+ * @returns hex, `SCOPE_HASH_LENGTH` characters
  */
 export function scopeHash(body: string): string {
   const sections = SCOPE_SECTIONS.map((field) => extractLabeledSection(body, field)?.replace(/\s+/g, " ").trim() ?? null);
@@ -41,8 +41,8 @@ export function scopeHash(body: string): string {
  * `null` is "nothing to compare" and never a hash of an empty row: it is the answer for no record, for a RELEASE (which writes the marker with no field lines, so a
  * released row remembers no scope), and for every claim written before #4739 existed. Newest wins, exactly as `claimRecordFrom` reads the other fields, so a row
  * claimed again after a release is compared with what its CURRENT holder agreed to.
- * @param {string[]} comments comment bodies, oldest first
- * @returns {string | null}
+ * @param comments comment bodies, oldest first
+ * @returns
  */
 export function claimedScopeOf(comments: string[]): string | null {
   const newest = comments.filter((c) => c.includes(CLAIM_RECORD_MARKER)).at(-1);

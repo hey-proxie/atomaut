@@ -118,7 +118,6 @@ export const META_LABEL = "meta";
  */
 export { OUT_OF_RELEASE_LABEL };
 
-/** @param {any[]} list */
 export function outOfRelease(list: any[]) {
   return list.filter((i: any) => labelsOf(i).includes(OUT_OF_RELEASE_LABEL));
 }
@@ -128,13 +127,11 @@ export function outOfRelease(list: any[]) {
  * Reported rather than absorbed. A row here is counted in the total and invisible to every milestone
  * figure, which is exactly the disagreement this pair of functions exists to end -- so silently tolerating
  * it would rebuild the fault inside the fix.
- * @param {any[]} list
  */
 export function unclassified(list: any[]) {
   return list.filter((i: any) => !i.milestone && !labelsOf(i).includes(OUT_OF_RELEASE_LABEL));
 }
 
-/** @param {any} i */
 function labelsOf(i: any) {
   return i.labelNames ?? i.labels?.map((label: any) => label.name) ?? [];
 }
@@ -155,7 +152,6 @@ function labelsOf(i: any) {
  *
  * `labelsOf` rather than `i.labelNames` directly: the inline version threw on any payload carrying
  * `labels[].name` instead, which is the shape `issues()` returns from a different query.
- * @param {any[]} list
  */
 export function readyRows(list: any[]) {
   return list.filter((i) => labelsOf(i).includes(READY_LABEL));
@@ -195,8 +191,7 @@ export const REPORTED_KINDS = ["gates", "achievements"];
  * line this needs only to find it, never to compute it -- a second computation of the same spread is
  * exactly the fact-stated-twice shape this file's own header warns about.
  *
- * @param {string | undefined} gateOutput
- * @returns {string | null} the gate's own spread sentence, or null when it printed none (not a real-page
+ * @returns the gate's own spread sentence, or null when it printed none (not a real-page
  *   result, or an older recording taken before the gate stated its spread)
  */
 export function realPageCaptureAge(gateOutput: string | undefined): string | null {
@@ -218,7 +213,7 @@ export function realPageCaptureAge(gateOutput: string | undefined): string | nul
 }
 
 /** The spread computed from the per-role capture ranges the gate always prints, or null if it printed none.
- * @param {string | undefined} gateOutput */
+ */
 function computedCaptureSpread(gateOutput: string | undefined) {
   const stamps = [...String(gateOutput).matchAll(/(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/g)].map((m) => Date.parse(m[1]));
   const usable = stamps.filter((t) => Number.isFinite(t));
@@ -263,9 +258,7 @@ function computedCaptureSpread(gateOutput: string | undefined) {
  * still stands. A bare boolean would let the guard be cleared by a keystroke with no thought, which is
  * how a refusal becomes a formality — the reason every EXEMPT table here demands a reason, not a name.
  *
- * @param {{achievements: any[], issueState: Record<string, {state: string, closedAt?: string|null}>,
- *          now?: number, staleAfterHours?: number}} input
- * @returns {{index: number, claim: string, why: string}[]}
+ * @returns
  */
 export function achievementsWhoseWorldMoved({ achievements, issueState, now = Date.now(),
   staleAfterHours = 24 }: {
@@ -306,7 +299,6 @@ export function achievementsWhoseWorldMoved({ achievements, issueState, now = Da
   return findings;
 }
 
-/** @param {string} iso */
 export function daysUntil(iso: string) {
   return Math.ceil((Date.parse(iso) - Date.now()) / (24 * HOURS_MS));
 }
@@ -335,7 +327,6 @@ export const PR_WINDOW_LIMIT = 500;
 /**
  * The LIVE entry, the one `board-report.ts` calls for every edition: the composition above, reading GitHub
  * through `gh`. No test calls it (#1407).
- * @param {string} since
  */
 export function conflictMetrics(since: string) {
   return composeConflictMetrics(since, { run: gh });
@@ -348,8 +339,9 @@ export function conflictMetrics(since: string) {
  *
  * #1407: the `gh` listing is handed in as `run`, and it is REQUIRED. `conflictMetrics` below hands in the live one;
  * a test hands in recorded listings, so the whole composition runs without reaching GitHub.
- * @param {string} since
- * @param {{run?: (args: string[]) => string}} [deps]
+ * @param since the string
+ * @param [deps]
+ * @param deps.run #1407: the `gh` listing is handed in as `run`, and it is REQUIRED.
  */
 export function composeConflictMetrics(since: string, { run }: { run?: (args: string[]) => string; } = {}) {
   const opened = prsOpened(since, { run });
@@ -386,11 +378,11 @@ export function prsOpened(since: string, { run }: { run?: (args: string[]) => st
  * #5076: a CONNECTION read, not `gh pr list --search <qualifier>:>=<since>` (a GitHub SEARCH, whose allowance the installation spent). A connection cannot filter by
  * `merged:` or `closed:`, so the window is read by `createdAt` (for `created`) or `updatedAt` (the others) and each row is kept by its own time; see `rows-since.ts`.
  * `closed` reads the CLOSED state alone: GitHub's `closed:` also returned merged pull requests, and the one caller keeps only those that were not.
- * @param {"created" | "merged" | "closed"} qualifier
- * @param {string} since ISO date/time
- * @param {((args: string[]) => string) | undefined} run the `gh` call, REQUIRED (#1407): `conflictMetrics` hands in
+ * @param qualifier the literal or literal or literal
+ * @param since ISO date/time
+ * @param run the `gh` call, REQUIRED (#1407): `conflictMetrics` hands in
  *   the live one, a test hands in recorded listings. A defaulted one is a live `gh` call from a test suite.
- * @returns {any[]}
+ * @returns
  */
 function prsBy(qualifier: "created" | "merged" | "closed", since: string, run: ((args: string[]) => string) | undefined): any[] {
   if (typeof run !== "function") {
@@ -411,17 +403,18 @@ export function prsMerged(since: string, { run }: { run?: (args: string[]) => st
 
 /** PRs CLOSED WITHOUT MERGING in the window -- `closed:>=` also returns merged PRs (GitHub sets
  * `closedAt` on a merge too), so this filters to the ones a merge date does not explain.
- * @param {string} since
- * @param {{run?: (args: string[]) => string}} [deps]
+ * @param since the string
+ * @param [deps]
+ * @param deps.run the function
  */
 export function prsClosedUnmerged(since: string, { run }: { run?: (args: string[]) => string; } = {}) {
   return prsBy("closed", since, run).filter((pr: any) => !pr.mergedAt);
 }
 
 /**
- * @param {number[]} sortedAscending
- * @param {number} fraction 0..1
- * @returns {number | null}
+ * @param sortedAscending the list of number
+ * @param fraction 0..1
+ * @returns
  */
 function percentile(sortedAscending: number[], fraction: number): number | null {
   if (sortedAscending.length === 0) return null;
@@ -430,7 +423,6 @@ function percentile(sortedAscending: number[], fraction: number): number | null 
 }
 
 /** Minutes from open to merge, one per PR that carries both timestamps, ascending.
- * @param {any[]} mergedPRs
  */
 export function mergeLifetimeMinutes(mergedPRs: any[]) {
   return mergedPRs
@@ -442,8 +434,8 @@ export function mergeLifetimeMinutes(mergedPRs: any[]) {
 /** The five (or `limit`) files touched by the most DISTINCT PRs -- a PR touching a file five times still
  * counts once, because the hazard this measures is "how many authors converged on this file", not how
  * much it changed.
- * @param {any[]} prs
- * @param {number} [limit]
+ * @param prs the list
+ * @param [limit]
  */
 export function hotspotFiles(prs: any[], limit: number = 5) {
   const touchedBy: Map<string, Set<number>> = new Map();
@@ -478,8 +470,7 @@ export function hotspotFiles(prs: any[], limit: number = 5) {
  * parent, nothing to compare) or a lookup failure. Folding an uninspectable PR into "no conflict" would be
  * exactly the "refuse rather than print zero" defect this row was filed to end.
  *
- * @param {{ number: number, mergeCommit?: { oid?: string } }} pr
- * @returns {boolean | null}
+ * @returns
  */
 export function mergedPRNeededReconciliation(pr: { number: number; mergeCommit?: { oid?: string; }; }): boolean | null {
   const sha = pr.mergeCommit?.oid;
@@ -501,7 +492,6 @@ export function mergedPRNeededReconciliation(pr: { number: number; mergeCommit?:
   }
 }
 
-/** @param {string[]} args */
 export function git(args: string[]) {
   return execFileSync("git", args,
     { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), maxBuffer: 32 * 1024 * 1024 }).trim();
@@ -518,7 +508,6 @@ export function git(args: string[]) {
 // `gh` is scrubbed too. Every call here passes `--repo` explicitly so it does not resolve from git
 // remotes, but `gh` shells git internally and the scrub costs nothing -- the defence should not depend on
 // knowing which subprocess reads which variable.
-/** @param {string[]} args */
 export function gh(args: string[]) {
   // #1053: the leak check lives in the SPAWN HELPER, so every consumer of this `gh` is covered and so is
   // every call somebody adds to one tomorrow. Four of the eight writers #1053 names reach GitHub through
@@ -548,7 +537,7 @@ export function readSetIsNotMain() {
 }
 
 /** Everything both outputs need, read once.
- * @param {string} since */
+ */
 export function collect(since: string) {
   const all = issues();
   // Counted rows only. `all` stays complete for state lookups; `open` is what the document reports.
@@ -578,7 +567,6 @@ export function reported() {
   const raw = { ...(existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {}),
     ...Object.fromEntries(REPORTED_KINDS.map((kind) => [kind, readEntries(kind)])) };
   const staleMs = (raw.staleAfterHours ?? 24) * HOURS_MS;
-  /** @param {any} entry */
   const fresh = (entry: any) => Date.now() - Date.parse(entry.at) < staleMs;
   const gates = (raw.gates ?? []).filter((g: any) => g.at && Number.isFinite(Date.parse(g.at)));
   // #429: THE VERDICT SLOT, not the newest of any kind -- see `latestVerdictGate`'s own header.
@@ -591,7 +579,6 @@ export function reported() {
     gates, achievements: raw.achievements ?? [] };
 }
 
-/** @param {string} kind */
 function readEntries(kind: string) {
   const dir = path.join(ROOT, REPORTED_DIR, kind);
   if (!existsSync(dir)) return [];
@@ -613,14 +600,16 @@ export function milestone() {
 }
 
 /** The rows the document COUNTS. `issues()` stays complete -- a meta row still needs its state resolved.
- * @param {any[]} list */
+ */
 export function countable(list: any[]) {
   return list.filter((i) => !(i.labelNames ?? i.labels?.map((label: any) => label.name) ?? []).includes(META_LABEL));
 }
 
 /** Every issue in the repository, open and closed, or a thrown refusal that names why it could not prove
  * the listing complete.
- * @param {{run?: (args: string[]) => string, repo?: string}} [deps] `run` is the `gh` call; a test hands in recorded pages. `repo` (#4080) is the tracker
+ * @param [deps] `run` is the `gh` call; a test hands in recorded pages. `repo` (#4080) is the tracker
+ * @param deps.run `run` is the `gh` call
+ * @param deps.repo `repo` (#4080) is the tracker
  * asked, `owner/name`: the edition reads every declared tracker, and left out it is `REPO`, the home tracker, exactly as before. */
 export function issues({ run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}) {
   const nodes: any[] = [];
@@ -653,7 +642,7 @@ function walkIssuePages({ run, repo, nodes }: { run: (args: string[]) => string;
   return totalCount;
 }
 
-/** @param {(args: string[]) => string} run @param {string | null} after @param {string} repo `owner/name` */
+/** @param run @param {string | null} after @param {string} repo `owner/name` */
 function issuePage(run: (args: string[]) => string, after: string | null, repo: string) {
   const body = rows().issuePageOf({ repo, after, run });
   const page = body?.data?.repository?.issues;
@@ -669,7 +658,7 @@ function issuePage(run: (args: string[]) => string, after: string | null, repo: 
 /** One issue in the shape `gh issue list --json` returned, which is what every consumer reads.
  * `closedAt` is `null` for an open issue where `gh issue list` printed the zero date; every reader
  * gates it on `state === "CLOSED"` or takes `?? null`, so the two read the same.
- * @param {any} node */
+ */
 function issueRow(node: any) {
   if (node.labels.totalCount > node.labels.nodes.length) {
     throw new Error(`#${node.number} carries ${node.labels.totalCount} labels and only ${node.labels.nodes.length} were read`);
@@ -680,7 +669,7 @@ function issueRow(node: any) {
 
 /** Commits whose author is not the repository owner — a KNOWN DEFECT, printed so the board reads it as
  * one rather than discovering it. Issue #7 carries the cause and the decision (history stays).
- * @param {string} since */
+ */
 export function misAuthored(since: string) {
   const log = git(["log", "main", `--since=${since}`, "--format=%h\t%ae"]);
   if (!log) return [];
@@ -696,7 +685,6 @@ export function misAuthored(since: string) {
  * report saying "0 merges" would have been a correct reading of the wrong ref. So the count comes from
  * local `main` and the divergence is stated rather than hidden — a flat origin/main is a hold, not a stall,
  * and the two look identical from GitHub.
- * @param {string} since
  */
 export function mergeState(since: string) {
   const log = git(["log", "main", "--merges", `--since=${since}`, "--format=%h\t%aI\t%s"]);

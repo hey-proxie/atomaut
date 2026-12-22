@@ -19,7 +19,7 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-measure-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextCase = 0;
 
-/** @param {string} ts @param {Record<string, unknown>} fields @returns {Record<string, unknown>} */
+/** @param ts @param {Record<string, unknown>} fields @returns {Record<string, unknown>} */
 const line = (ts: string, fields: Record<string, unknown>): Record<string, unknown> => ({ ...fields, ts });
 
 /** The chairman's message `ref`, received at `receivedAt`, acknowledged `ackAfterMs` later, and what became of it (`verdict`, and the fields that go with it). @param {{ref: string, update: number, receivedAt: string, ackAfterMs: number | null, verdict?: string, more?: Record<string, unknown>}} message */
@@ -31,12 +31,12 @@ function inbound({ ref, update, receivedAt, ackAfterMs, verdict = "queued", more
   ];
 }
 
-/** @param {string} issue @param {string} kind @param {string} ts */
+/** @param issue @param {string} kind @param {string} ts */
 const ask = (issue: string, kind: string, ts: string) => line(ts, { key: `request:a11ign/a11ign#${issue}`, status: "sent", kind });
-/** @param {string} issue @param {string} step @param {string} ts */
+/** @param issue @param {string} step @param {string} ts */
 const answer = (issue: string, step: string, ts: string) => line(ts, { direction: "answer", request: `request:a11ign/a11ign#${issue}`, messageRef: "5", step });
 
-/** @param {Record<string, unknown>[]} lines @param {string[]} argv @returns {{code: number, out: string, err: string}} the command run over a home whose ledger holds `lines` */
+/** @param lines @param {string[]} argv @returns {{code: number, out: string, err: string}} the command run over a home whose ledger holds `lines` */
 function measureOver(lines: Record<string, unknown>[], argv: string[] = []): { code: number; out: string; err: string; } {
   const home = join(scratch, `case-${nextCase += 1}`);
   const path = defaultLedgerPath(home);
@@ -202,7 +202,7 @@ function assertNothingInWindow({ code, out }: Reading) {
 }
 
 describe("(5) hand-fixes by the chairman's session (a11ign/a11ign#3427): a `done --hand-fix` line counts once, in the window its own line falls in", () => {
-  /** @param {string} ts @param {Record<string, unknown>} fields */
+  /** @param ts @param {Record<string, unknown>} fields */
   const done = (ts: string, fields: Record<string, unknown>) => line(ts, { direction: "queue", op: "done", id: "q-aa", result: "worker-6 is serving again", ...fields });
 
   test("one hand-fix beside a plain done, a take, and a hand-fix before the window counts ONE (each of the three is a way to over-count)", () => {

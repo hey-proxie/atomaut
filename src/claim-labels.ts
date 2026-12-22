@@ -74,9 +74,10 @@ export const FILING_GRACE_MS = 5 * 60 * 1000;
  * `labels` may be names or `{ name }` objects, as `gh` returns them.
  * #4048: GIVEN `now`, a `NONE` row younger than `FILING_GRACE_MS` is not a finding (see `rowsBeingFiled`, which names those). `MANY` is a finding at any age: a
  * row `row-file` is still filing holds no state, never two. A caller that gives no `now` excuses nothing, which is every caller that asks about ONE row it just wrote.
- * @param {{ number: number, state?: string, createdAt?: string, labels?: (string | { name?: string })[] }[]} openRows
- * @param {{ now?: number }} [when]
- * @returns {{ number: number, labels: string[], kind: "NONE" | "MANY" }[]} the held state labels, in `STATE_LABELS` order
+ * @param openRows the list of object with `number`, `state`, `createdAt`, and 1 more
+ * @param [when]
+ * @param when.now #4048: GIVEN `now`, a `NONE` row younger than `FILING_GRACE_MS` is not a finding (see `rowsBeingFiled`, which names those).
+ * @returns the held state labels, in `STATE_LABELS` order
  */
 export function stateLabelFindings(openRows: { number: number; state?: string; createdAt?: string; labels?: (string | { name?: string; })[]; }[], { now }: { now?: number; } = {}): { number: number; labels: string[]; kind: "NONE" | "MANY"; }[] {
   return openRows.filter((row) => row.state !== "CLOSED").flatMap((row) => {
@@ -90,7 +91,8 @@ export function stateLabelFindings(openRows: { number: number; state?: string; c
 /**
  * ABSENCE IS NOT PROOF: a `createdAt` that is missing or does not parse is NOT "new", so a malformed read judges the row and never hides it. The age is read as
  * a distance, so a host clock a few seconds behind GitHub's does not turn a filing into a finding; a `createdAt` further than the grace from `now` either way is judged.
- * @param {{ createdAt?: string }} row @param {number | undefined} now epoch ms; absent means no row is excused
+ * @param row @param {number | undefined} now epoch ms; absent means no row is excused
+ * @param row.createdAt ABSENCE IS NOT PROOF: a `createdAt` that is missing or does not parse is NOT "new", so a malformed read judges the row and never hides it.
  */
 function isBeingFiled(row: { createdAt?: string; }, now: number | undefined) {
   if (now === undefined) return false;
@@ -98,7 +100,10 @@ function isBeingFiled(row: { createdAt?: string; }, now: number | undefined) {
   return Number.isFinite(created) && Math.abs(now - created) < FILING_GRACE_MS;
 }
 
-/** @param {{ labels?: (string | { name?: string })[] }} row @returns {string[]} the held state labels, in `STATE_LABELS` order */
+/**
+ * @param row @returns {string[]} the held state labels, in `STATE_LABELS` order
+ * @param row.labels the list of string or object with `name`
+ */
 function heldStatesOf(row: { labels?: (string | { name?: string; })[]; }): string[] {
   const names = (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
   return STATE_LABELS.filter((state) => names.includes(state));
@@ -107,9 +112,7 @@ function heldStatesOf(row: { labels?: (string | { name?: string; })[]; }): strin
 /**
  * Pure: the open rows `stateLabelFindings` excuses at `now` -- no state label and younger than the grace. A reader that excuses a row says so (#4048): the daily table
  * counts them as `N filing, not judged`, so the exclusion is stated and never silent.
- * @param {{ number: number, state?: string, createdAt?: string, labels?: (string | { name?: string })[] }[]} openRows
- * @param {{ now: number }} when
- * @returns {number[]} the row numbers
+ * @returns the row numbers
  */
 export function rowsBeingFiled(openRows: { number: number; state?: string; createdAt?: string; labels?: (string | { name?: string; })[]; }[], { now }: { now: number; }): number[] {
   return openRows.filter((row) => row.state !== "CLOSED" && heldStatesOf(row).length === 0 && isBeingFiled(row, now)).map((row) => row.number);

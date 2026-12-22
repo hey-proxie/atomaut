@@ -85,7 +85,7 @@ export function emergencyPriorityLines(reading: EmergencyPriorityReading | null 
 /** The file the report keeps its own readings in, one JSON line per UTC date, beside the wake ledger. */
 export const READINGS_FILE = "org-retro-readings.jsonl";
 
-/** @param {number | null | undefined} n @returns {number | null} whole units, `null` staying `null` */
+/** @param n @returns {number | null} whole units, `null` staying `null` */
 const wholeOrNull = (n: number | null | undefined): number | null => (n === null || n === undefined ? null : Math.round(n));
 
 /**
@@ -110,7 +110,7 @@ export const NUMBERS: readonly { id: string; label: string; better: "lower" | "h
   { id: "unwaitedStockRows", label: "Unwaited stock rows", better: "lower", of: (r) => (r.unwaited?.status === "read" ? r.unwaited.count : null) },
 ]);
 
-/** @param {Record<string, unknown>} numbers @returns {string[]} the ids in `numbers` the table gives no direction: a defect, never a default */
+/** @param numbers @returns {string[]} the ids in `numbers` the table gives no direction: a defect, never a default */
 export function undeclaredDirections(numbers: Record<string, unknown>): string[] {
   return Object.keys(numbers).filter((id) => !NUMBERS.some((n) => n.id === id));
 }
@@ -130,8 +130,7 @@ export const PAUSED_SHARE = 0.5;
 /**
  * `unknown` is a number or a previous file that could not be read; `no baseline` is a read that found nothing earlier. Neither is `same`, and
  * neither is a delta against 0: a comparison needs two numbers that were READ.
- * @param {{ better: "lower" | "higher", previous: { status: string, numbers?: Record<string, number | null> }, id: string, current: number | null }} input
- * @returns {Verdict}
+ * @returns
  */
 export function verdictFor({ better, previous, id, current }: { better: "lower" | "higher"; previous: { status: string; numbers?: Record<string, number | null>; }; id: string; current: number | null; }): Verdict {
   if (previous.status === "unreadable" || current === null) return "unknown";
@@ -141,7 +140,7 @@ export function verdictFor({ better, previous, id, current }: { better: "lower" 
   return (current < before) === (better === "lower") ? "better" : "worse";
 }
 
-/** @param {Record<string, number>} counts @returns {string} `a x2, b x1`, or `none` */
+/** @param counts @returns {string} `a x2, b x1`, or `none` */
 export function counted(counts: Record<string, number>): string {
   const parts = Object.entries(counts).map(([name, n]) => `${name} x${n}`);
   return parts.length === 0 ? "none" : parts.join(", ");
@@ -162,9 +161,25 @@ export function readAll(where: Parameters<typeof retroClasses>[0]): Parameters<t
  * THE ROWS-LEFT-OPEN READ (#4769) is {@link readMergedRowOpen}, through `readOpenRowIncidents`, its seam.
  * THE INERT-OPTION READ (agent-org#839) is {@link readInertOptions}, through `readInertOptionReading`, its seam; the refs the ledger already holds are passed so an incident is surfaced once.
  * THE DORA READ IS THE DECLARATION'S (`dora.ts`): the repositories `.agent-org/project.json` lists, read from the registry and GitHub. `readDoraReport` is its seam.
- * @param {{ now: number, stateDir: string, unit?: string, readHandFixes?: (now: number) => ReturnType<typeof readHandFixLedger>,
- *   readDoraReport?: (now: number) => ReturnType<typeof readDora> | null, readUnwaited?: (now: number) => ReturnType<typeof unwaitedStockRows>, readUntiered?: () => ReturnType<typeof untieredReadyRows>, readMergedRepositories?: (now: number) => ReturnType<typeof readMerged> }} where
+ * @param where
  * MERGED PRS ARE READ FROM EVERY DECLARED REPOSITORY (`readMerged`, #3593), each named with `-R`; `merged` stays the PRIMARY's list, the definition the count had before.
+ * @param where.now the number
+ * @param where.stateDir `stateDir` holds the wake ledger.
+ * @param where.unit the string
+ * @param where.memory the RetroReads
+ * @param where.readHandFixes `readHandFixes` is the seam.
+ * @param where.readDoraReport `readDoraReport` is its seam.
+ * @param where.readUnwaited the function
+ * @param where.readUntiered the function
+ * @param where.readMergedRepositories the function
+ * @param where.readAgentListing THE IDLE-CLAIM READ (#4642) is {@link readIdleClaims}: the gate's own idle memory, the herdr listing (`readAgentListing` is its seam) and the open-PR list already read here.
+ * @param where.readIdleHours the function
+ * @param where.readOpenRowIncidents THE ROWS-LEFT-OPEN READ (#4769) is {@link readMergedRowOpen}, through `readOpenRowIncidents`, its seam.
+ * @param where.readInertOptionReading THE INERT-OPTION READ (agent-org#839) is {@link readInertOptions}, through `readInertOptionReading`, its seam
+ * @param where.readDenials the function
+ * @param where.readUnderspecifiedStops the function
+ * @param where.readSharedRows the function
+ * @param where.readOpenPrs the function
  */
 export function retroClasses({ now, stateDir, unit = "a11ign-work-tick.service", memory = freshRetroReads(),
   readMergedRepositories = (at) => readMerged({ declaration: homeProjectDeclaration(), since: at - WINDOW_MS }),
@@ -219,7 +234,7 @@ export function retroClasses({ now, stateDir, unit = "a11ign-work-tick.service",
   ];
 }
 
-/** @param {string} path @returns {Readings} an absent file is a first day; any other failure to read is `unreadable`, never a first day */
+/** @param path @returns {Readings} an absent file is a first day; any other failure to read is `unreadable`, never a first day */
 export function readReadings(path: string): Readings {
   try {
     return parseReadings(readFileSync(path, "utf8"));
@@ -228,7 +243,7 @@ export function readReadings(path: string): Readings {
   }
 }
 
-/** @param {string} text @returns {Readings} */
+/** @param text @returns {Readings} */
 export function parseReadings(text: string): Readings {
   const entries: Reading[] = [];
   for (const line of text.split("\n")) {
@@ -249,7 +264,7 @@ function readLine(line: string): Reading | null {
   }
 }
 
-/** @param {unknown} value @returns {value is Reading} */
+/** @param value @returns {value is Reading} */
 function isReading(value: unknown): value is Reading {
   const entry = (value as any);
   return typeof entry?.date === "string" && /^\d{4}-\d\d-\d\d$/.test(entry.date) && typeof entry.numbers === "object" && entry.numbers !== null;
@@ -258,9 +273,7 @@ function isReading(value: unknown): value is Reading {
 /**
  * Every number, each `unknown` when its source was refused. `reads` holds the RAW reads (`null` for a refused one), so what is
  * computed here is pure and a test drives it with a fixture window whose answers are checked by hand.
- * @param {{ merged: any[] | null, mergedRepositories?: ReturnType<typeof readMerged> | null, openPrs: any[] | null, journal: string | null, ledger: string | null,
- *   turns: any[] | null, handFixes: ReturnType<typeof readHandFixLedger> | null, readings?: Readings, dora?: ReturnType<typeof readDora> | null,
- *   unwaited?: ReturnType<typeof unwaitedStockRows> | null, untiered?: ReturnType<typeof untieredReadyRows> | null, failureLedger?: string | null, blockingRecord?: string | null }} reads
+ * @param reads
  * `blockingRecord` absent or `null` is a record nobody read or that could not be parsed: the top-blocker line says `unknown`, never "nothing was shelved".
  * `failureLedger` absent or `null` is a ledger nobody read or that could not be read (a line that does not parse included): the corrections line and the spec-lint refusals line say `unknown`, never `0`.
  * `unwaited` absent or `null` is a stock-row read nobody made or that was refused: `unknown`, never 0.
@@ -274,7 +287,27 @@ function isReading(value: unknown): value is Reading {
  * `dora` absent is a read nobody asked for (no block); `dora: null` is one that was REFUSED, which prints `unknown`.
  * `merged` is the PRIMARY repository's list alone, the count's definition before #3593, and `mergedRepositories` is every declared one: absent is a project read
  * the old way (the total IS `merged`), `null` is a declaration that could not be read.
- * @param {number} now
+ * @param reads.merged `merged` is the PRIMARY repository's list alone, the count's definition before #3593, and `mergedRepositories` is every declared one: absent is a project read the old way (the total IS `merged`), `null` is a declaration that could not be read.
+ * @param reads.mergedRepositories `merged` is the PRIMARY repository's list alone, the count's definition before #3593, and `mergedRepositories` is every declared one: absent is a project read the old way (the total IS `merged`), `null` is a declaration that could not be read.
+ * @param reads.openPrs the list or literal
+ * @param reads.journal the string or literal
+ * @param reads.ledger the string or literal
+ * @param reads.turns the list or literal
+ * @param reads.handFixes the ReturnType or literal
+ * @param reads.readings the Readings
+ * @param reads.dora `dora` absent is a read nobody asked for (no block)
+ * @param reads.unwaited `unwaited` absent or `null` is a stock-row read nobody made or that was refused: `unknown`, never 0.
+ * @param reads.untiered `untiered` absent or `null` is a ready-row read nobody made or that was refused (a tracker that could not be listed included): `unknown`, never 0.
+ * @param reads.failureLedger `failureLedger` absent or `null` is a ledger nobody read or that could not be read (a line that does not parse included): the corrections line and the spec-lint refusals line say `unknown`, never `0`.
+ * @param reads.blockingRecord `blockingRecord` absent or `null` is a record nobody read or that could not be parsed: the top-blocker line says `unknown`, never "nothing was shelved".
+ * @param reads.idleClaims `idleClaims` absent or `null` is a read nobody made or that was refused (no listing, no open-PR list): `unknown`, never 0 (#4642).
+ * @param reads.idleClaimedHours `idleClaimedHours` absent or `null` is a read nobody made or that was refused (a tracker, a repository's pull requests or the declarations could not be read): `unknown`, never 0 (#4957).
+ * @param reads.mergedRowOpen `mergedRowOpen` absent or `null` is a read nobody made or that was refused (a tracker or repository could not be listed): `unknown`, never 0 (#4769).
+ * @param reads.inertOptions `inertOptions` absent or `null` is a read nobody made or that was refused (a repository could not be listed): `unknown`, never 0 (agent-org#839).
+ * @param reads.safetyDenials `safetyDenials` absent or `null` is a read nobody made or that found no transcript root: `unknown`, never 0
+ * @param reads.underspecified the UnderspecifiedReading or literal
+ * @param reads.closedSharedRows the list or literal
+ * @param reads.accountLimitLog the string or literal
  */
 export function buildReport(reads: {
         merged: any[] | null; mergedRepositories?: ReturnType<typeof readMerged> | null; openPrs: any[] | null; journal: string | null; ledger: string | null;
@@ -352,8 +385,8 @@ function topBlockerOf(text: string | null | undefined, now: number): TopBlocker 
 /**
  * The reading to compare against: the latest line from BEFORE `date`. A line for `date` itself is today's own (the offer repeating until it is
  * delivered) and is never its own baseline.
- * @param {Readings | undefined} readings @param {string} date
- * @returns {{ status: "none" | "unreadable" } | { status: "read", date: string, numbers: Record<string, number | null>, mergedRepositories?: string[] }}
+ * @param readings @param {string} date
+ * @returns
  */
 export function previousReading(readings: Readings | undefined, date: string): { status: "none" | "unreadable"; } | { status: "read"; date: string; numbers: Record<string, number | null>; mergedRepositories?: string[]; } {
   if (readings === undefined || readings.status === "unreadable") return { status: "unreadable" };
@@ -362,7 +395,7 @@ export function previousReading(readings: Readings | undefined, date: string): {
   return latest === undefined ? { status: "none" } : { status: "read", date: latest.date, numbers: latest.numbers, ...(latest.mergedRepositories && { mergedRepositories: latest.mergedRepositories }) };
 }
 
-/** @param {object} report the report before `numbers` is attached @returns {Record<string, number | null>} */
+/** @param report the report before `numbers` is attached @returns {Record<string, number | null>} */
 export function readingNumbers(report: object): Record<string, number | null> {
   return Object.fromEntries(NUMBERS.map((n) => [n.id, n.of(report)]));
 }
@@ -370,7 +403,7 @@ export function readingNumbers(report: object): Record<string, number | null> {
 /**
  * The merged count over every repository read, and each one's own. THE TOTAL IS `null` WHEN ANY REPOSITORY'S LIST WAS NOT READ: nine merges and an unreadable
  * repository are not nine, and an empty population is not a total of 0.
- * @param {ReturnType<typeof readMerged>} repositories @param {{ since: number, until: number }} window
+ * @param repositories @param {{ since: number, until: number }} window
  */
 export function mergedAcross(repositories: ReturnType<typeof readMerged>, window: { since: number; until: number; }) {
   const readAll = repositories.length > 0 && repositories.every((r) => r.prs !== null);
@@ -383,8 +416,8 @@ export function mergedAcross(repositories: ReturnType<typeof readMerged>, window
 /**
  * The tick journal's lines inside the window, as `{at, message}`. A line that is not in `-o short-iso` shape is dropped, and
  * so is one that falls outside the window.
- * @param {string} text @param {{ since: number, until: number }} window
- * @returns {{ at: number, message: string }[]}
+ * @param text @param {{ since: number, until: number }} window
+ * @returns
  */
 export function journalLines(text: string, { since, until }: { since: number; until: number; }): { at: number; message: string; }[] {
   return text.split("\n").flatMap((line) => {
@@ -403,8 +436,8 @@ export function journalLines(text: string, { since, until }: { since: number; un
  * many sessions sat idle in it -- so it is a floor on lost time, and the number to read it against is the day before.
  * A TICK STARTED INSIDE A PAUSE (`paused`, from `pausedIntervals`) is not a tick the org could have filled: the Claude allowance held the work, so
  * it is neither counted in `ticks` nor in `idleMinutes`, and its idle offers are counted apart as `pausedIdleMinutes` (excluded, and said so).
- * @param {{ at: number, message: string }[]} lines @param {PausedInterval[]} [paused]
- * @returns {{ ticksWithIdleOffer: number, idleMinutes: number, ticks: number, pausedIdleMinutes: number }}
+ * @param lines @param {PausedInterval[]} [paused]
+ * @returns
  */
 export function idleStats(lines: { at: number; message: string; }[], paused: PausedInterval[] = []): { ticksWithIdleOffer: number; idleMinutes: number; ticks: number; pausedIdleMinutes: number; } {
   const ticks = tickOffers(lines, paused);
@@ -429,8 +462,7 @@ function tickOffers(lines: { at: number; message: string; }[], paused: PausedInt
  * {@link RELEASE_REASON_KINDS} calls `voiding` are `voided` (and listed in `byReason`); every other reason except `merged`, which is a row
  * finishing and is not reported, is counted beside them in `otherReleases` so a declared wait does not move the headline number.
  * An unclassified reason is a voiding: a release nobody has explained is worth a reader's attention.
- * @param {{ at: number, message: string }[]} lines
- * @returns {{ voided: number, byReason: Record<string, number>, otherReleases: Record<string, number> }}
+ * @returns
  */
 export function releaseStats(lines: { at: number; message: string; }[]): { voided: number; byReason: Record<string, number>; otherReleases: Record<string, number>; } {
   // Maps, not plain objects: a journal reason is data, and `constructor` or `__proto__` must count as a reason, not as an inherited property.
@@ -455,7 +487,7 @@ function countRelease({ byReason, otherReleases }: { byReason: Map<string, numbe
  * log lines, which `ci-failure-class.ts` writes as the hold happens. The journal is the record of what the gate SAID, so the count is what the org did.
  * A PR is counted ONCE per window, however many holds it had: a PR held, released and held again is one red PR. A release with no hold before it inside the
  * window is not counted, because its hold began before the window and this window did not see it held.
- * @param {{ at: number, message: string }[]} lines @returns {SharedFailureWake[]} in the order they were released
+ * @param lines @returns {SharedFailureWake[]} in the order they were released
  */
 export function sharedFailureWakes(lines: { at: number; message: string; }[]): SharedFailureWake[] {
   const held = new Set<string>();
@@ -475,8 +507,10 @@ function recordRelease(wake: SharedFailureWake, { held, wakes }: { held: Set<str
 /**
  * THE SHARED-FAILURE INCIDENTS CLOSED AS "NOT THE SAME FAILURE" (agent-org#997): a closed `ci-shared-failure` row whose closing comment says so, closed inside the window.
  * NOTHING IN THE CODE WRITES THAT SENTENCE: the closer writes it by hand, so the match is on its words, case-blind. A row with no readable closing time is not counted.
- * @param {{ number: number, closedAt?: string | null, comments?: { body?: string }[] }[]} rows the closed rows, each with its comments
- * @param {{ since: number, until: number }} window @returns {NotSameFailureClosure[]}
+ * @param rows the closed rows, each with its comments
+ * @param window @returns {NotSameFailureClosure[]}
+ * @param window.since the number
+ * @param window.until the number
  */
 export function notSameFailureClosures(rows: { number: number; closedAt?: string | null; comments?: { body?: string; }[]; }[], { since, until }: { since: number; until: number; }): NotSameFailureClosure[] {
   return rows.flatMap((row) => {
@@ -490,8 +524,8 @@ export function notSameFailureClosures(rows: { number: number; closedAt?: string
  * What the wake ledger says was DELIVERED in the window: `<epochMs>\t<causeKey>[\t...]`, with the three marker lines
  * (`RESET`, `ESCALATED`, `VOIDED`) carrying their key second. THE LEDGER'S FORMAT IS `wake.ts`'s, which this leaf cannot
  * import (`wake` imports the gate), so the shape is read here and `org-retro.test.ts` pins it with a fixture.
- * @param {string} text @param {{ since: number, until: number }} window
- * @returns {{ at: number, key: string, marker: string | null }[]}
+ * @param text @param {{ since: number, until: number }} window
+ * @returns
  */
 export function ledgerEntries(text: string, { since, until }: { since: number; until: number; }): { at: number; key: string; marker: string | null; }[] {
   const markers = new Set(["RESET", "ESCALATED", "VOIDED"]);
@@ -507,8 +541,7 @@ export function ledgerEntries(text: string, { since, until }: { since: number; u
 /**
  * Stalls and `org-health` offers, from the ledger: `org-stalled` and `claim-stalled` deliveries, and each `org-health` signal
  * (its causeKey is `ceo/org-health/<signal...>`, so the third segment up to its first `:` names the signal).
- * @param {{ at: number, key: string, marker: string | null }[]} entries
- * @returns {{ orgStalled: number, claimStalled: number, healthBySignal: Record<string, number> }}
+ * @returns
  */
 export function ledgerStats(entries: { at: number; key: string; marker: string | null; }[]): { orgStalled: number; claimStalled: number; healthBySignal: Record<string, number>; } {
   let orgStalled = 0;
@@ -530,10 +563,7 @@ export function ledgerStats(entries: { at: number; key: string; marker: string |
  * How long each BROKEN open PR has been red, as of `now`, from the EARLIEST completion among the red checks that make it broken (`red-pr.ts`:
  * a held PR's own two jobs do not). A PR red only because it is held is not counted: it is returned in `held`, with who holds it and for how
  * long, so the hold is reported and never silently dropped.
- * @param {{ number: number, labels?: any[], statusCheckRollup?: { name?: string, conclusion?: string, completedAt?: string }[] }[] | null} openPrs
- * @param {number} now
- * @returns {{ count: number, medianMinutes: number | null, oldest: { number: number, minutes: number } | null,
- *   held: { number: number, holders: string[], minutes: number | null }[] } | null}
+ * @returns
  */
 export function redPrStats(openPrs: { number: number; labels?: any[]; statusCheckRollup?: { name?: string; conclusion?: string; completedAt?: string; }[]; }[] | null, now: number): {
     count: number; medianMinutes: number | null; oldest: { number: number; minutes: number; } | null;
@@ -550,7 +580,7 @@ export function redPrStats(openPrs: { number: number; labels?: any[]; statusChec
   return { count: reds.length, medianMinutes: median(reds.map((r) => r.minutes)), oldest, held };
 }
 
-/** @param {{ failedAt: number }[]} checks @param {number} now @returns {number | null} null when no check says when it failed */
+/** @param checks @param {number} now @returns {number | null} null when no check says when it failed */
 function minutesRed(checks: { failedAt: number; }[], now: number): number | null {
   const failedAt = checks.map((c) => c.failedAt).filter(Number.isFinite);
   return failedAt.length === 0 ? null : (now - Math.min(...failedAt)) / MS_PER_MINUTE;
@@ -560,9 +590,7 @@ function minutesRed(checks: { failedAt: number; }[], now: number): number | null
  * Tokens in the window, from `token-audit.ts`'s reading of the transcripts. `fresh + cacheRead + cacheWrite + output` is every
  * token the model handled; the cache split stays visible in `token-audit` itself, and a figure that dropped `cacheRead` would be
  * wrong by an order of magnitude in the flattering direction.
- * @param {{ at: number, fresh: number, cacheRead: number, cacheWrite: number, output: number, thinking: number }[] | null} turns
- * @param {{ since: number, until: number }} window
- * @returns {{ turns: number, total: number } | null}
+ * @returns
  */
 export function tokenStats(turns: { at: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }[] | null, { since, until }: { since: number; until: number; }): { turns: number; total: number; } | null {
   if (turns === null) return null;
@@ -570,14 +598,14 @@ export function tokenStats(turns: { at: number; fresh: number; cacheRead: number
   return { turns: inWindow.length, total: inWindow.reduce((sum, t) => sum + t.fresh + t.cacheRead + t.cacheWrite + t.output + t.thinking, 0) };
 }
 
-/** @param {string | null | undefined} text @returns {FailureEntry[] | null} `null` when the ledger was not read or a line of it does not parse: a ledger read wrong is not a count */
+/** @param text @returns {FailureEntry[] | null} `null` when the ledger was not read or a line of it does not parse: a ledger read wrong is not a count */
 function parsedFailureLedger(text: string | null | undefined): FailureEntry[] | null {
   if (text === null || text === undefined) return null;
   const parsed = attempt(() => parseFailureLedger(text));
   return parsed.ok ? parsed.value : null;
 }
 
-/** @returns {SpecLintRefusalReading | null} `null` when the ledger was not read or does not parse: a refusal count nobody could read is not a quiet day */
+/** @returns `null` when the ledger was not read or does not parse: a refusal count nobody could read is not a quiet day */
 function specLintRefusalsOf(entries: FailureEntry[] | null, { since, until }: { since: number; until: number; }): SpecLintRefusalReading | null {
   if (entries === null) return null;
   const refusals = entries.filter((entry) => entry.classKey === SPEC_LINT_REFUSED_KIND && entry.at >= since && entry.at <= until);
@@ -589,7 +617,7 @@ function specLintRefusalsOf(entries: FailureEntry[] | null, { since, until }: { 
   return { rows: new Set(refusals.map(({ ref }) => ref.split(" ")[0])).size, total: refusals.length, byField };
 }
 
-/** @returns {EmergencyPriorityReading | null} `null` when the ledger was not read or does not parse: a count nobody could read is not a quiet day */
+/** @returns `null` when the ledger was not read or does not parse: a count nobody could read is not a quiet day */
 function emergencyPriorityOf(entries: FailureEntry[] | null, { since, until }: { since: number; until: number; }): EmergencyPriorityReading | null {
   if (entries === null) return null;
   const inWindow = entries.filter((entry) => entry.at >= since && entry.at <= until);

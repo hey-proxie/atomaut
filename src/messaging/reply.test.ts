@@ -36,14 +36,14 @@ let nextLedger = 0;
 
 /**
  * Sends `text` through a fresh harness whose readers are `overrides`, and hands back the provider with what the checker returned.
- * @param {Partial<import("./placeholders.ts").Readers>} overrides @param {string} text
+ * @param overrides @param {string} text
  */
 async function replyOver(overrides: Partial<import("./placeholders.ts").Readers>, text: string) {
   const { reply, provider } = harness(overrides);
   return { provider, result: /** @type {any} */ (await reply.send(text)) };
 }
 
-/** @param {Partial<import("./placeholders.ts").Readers>} [overrides] @param {{maxText?: number}} [options] */
+/** @param [overrides] @param {{maxText?: number}} [options] */
 function harness(overrides: Partial<import("./placeholders.ts").Readers> = {}, { maxText }: { maxText?: number; } = {}) {
   const provider = createFakeProvider();
   const ledger = createLedger({ path: join(scratch, `ledger-${nextLedger += 1}.jsonl`), now: () => NOW });
@@ -54,7 +54,7 @@ function harness(overrides: Partial<import("./placeholders.ts").Readers> = {}, {
 
 /**
  * Fixture readers that count their calls. `overrides` replace a reader whole, so a case can make one throw or return nothing.
- * @param {Partial<import("./placeholders.ts").Readers>} [overrides]
+ * @param [overrides]
  */
 function fixtureReaders(overrides: Partial<import("./placeholders.ts").Readers> = {}) {
   /** @type {Record<string, number>} */

@@ -179,7 +179,10 @@ const wakeModule = await import("./wake.ts");
 
 /**
  * The host's real seams, for `home`. Exported with every external call behind an argument so a test can drive each one against a scratch home.
- * @param {{ home?: string, runProgram?: typeof run, herdr?: (args: string[]) => string, env?: NodeJS.ProcessEnv }} [io]
+ * @param [io]
+ * @param io.home The host's real seams, for `home`.
+ * @param io.runProgram the runProgram
+ * @param io.herdr the function
  */
 export function hostSeams({ home = homedir(), runProgram = run, herdr = (args) => run("herdr", args, 120_000) }: { home?: string, runProgram?: typeof run, herdr?: (args: string[]) => string } = {}) {
   const codex = codexCaller(home, runProgram);
@@ -345,7 +348,7 @@ function readDaemonSettings(file: string): Record<string, any> {
 
 /**
  * THE RUN. Never throws: every road ends in a {@link Result} whose `line` is what the command prints and whose `exitCode` is what it exits with.
- * @param {Deps} deps @param {Options} [options]
+ * @param deps @param {Options} [options]
  */
 export function updateAgentTools(deps: Deps, options: Options = {}): Result {
   const { check = false, session = null, letFinish = [], waitMs = DEFAULT_WAIT_MS, pollMs = DEFAULT_POLL_MS } = options;

@@ -26,9 +26,7 @@ import { standsIn, type LaneStandIn } from "./lane-stand-in.ts";
 // let anyone else take a reserved-but-unclaimed row.
 
 /**
- * @param {string[]} labels
- * @param {string} mySession
- * @returns {string | null} a refusal reason, or null if nothing reserves this row against `mySession`
+ * @returns a refusal reason, or null if nothing reserves this row against `mySession`
  */
 export function runnerReason(labels: string[], mySession: string): string | null {
   const runners = labels.filter((label) => label.startsWith("runner:")).map((label) => label.slice("runner:".length));
@@ -79,9 +77,9 @@ export function runnerReason(labels: string[], mySession: string): string | null
  * satisfied by any OTHER member of that same pool, and only when the asking session is itself in the
  * pool. A `lane:ceo` row is untouched: `ceo` is not in the pool, so nothing here ever fires for it.
  *
- * @param {string[]} labels
- * @param {string} mySession
- * @param {{ liveSessions?: readonly string[], pool?: readonly string[], lanePrefix?: string }} [deps] injected so
+ * @param labels the list of string
+ * @param mySession the string
+ * @param [deps] injected so
  *   a test can state the roster it means rather than inheriting today's -- the retired case is only expressible
  *   against a known roster. `pool` is the same for the routed pool: #2506 left the shipped pool ONE name, and the
  *   exemption below needs two members to fire, so without this seam no test could reach it. `lanePrefix`
@@ -89,7 +87,13 @@ export function runnerReason(labels: string[], mySession: string): string | null
  *   project's own prefix and show this same rule, unchanged, reads THAT project's lane labels. `standIns`, `row`
  *   and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record
  *   names, so default none (or no `row`) changes nothing. The caller passes `row` only for an open row.
- * @returns {string | null} a refusal reason, or null if no live session's lane reserves this row
+ * @param deps.liveSessions the readonly list of string
+ * @param deps.pool `pool` is the same for the routed pool: #2506 left the shipped pool ONE name, and the exemption below needs two members to fire, so without this seam no test could reach it.
+ * @param deps.lanePrefix `lanePrefix` (#2619, child 3d of #69) is a11ign's `LANE_PREFIX` by default, injectable so a test can state a fixture project's own prefix and show this same rule, unchanged, reads THAT project's lane labels.
+ * @param deps.standIns `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
+ * @param deps.row `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
+ * @param deps.now `standIns`, `row` and `now` (#947) are the records of spawns: a seat is the owner only for the row and the owner a fresh record names, so default none (or no `row`) changes nothing.
+ * @returns a refusal reason, or null if no live session's lane reserves this row
  */
 export function laneReason(labels: string[], mySession: string, deps?: { liveSessions?: readonly string[]; pool?: readonly string[]; lanePrefix?: string; standIns?: readonly LaneStandIn[]; row?: number; now?: number; }): string | null {
   const live = deps?.liveSessions ?? LIVE_SESSIONS;
@@ -122,9 +126,9 @@ export function laneReason(labels: string[], mySession: string, deps?: { liveSes
  * proceeds. Resuming a row the session already holds is not a new row and never reaches this
  * (`writeRowLabels` asks only when the claim is not already this session's).
  *
- * @param {string} mySession
- * @param {readonly string[]} drained the roles the drain holds back now
- * @returns {string | null} a refusal reason, or null if `mySession` may take a new row
+ * @param mySession the string
+ * @param drained the roles the drain holds back now
+ * @returns a refusal reason, or null if `mySession` may take a new row
  */
 export function drainReason(mySession: string, drained: readonly string[]): string | null {
   if (!drained.includes(mySession)) return null;
@@ -157,10 +161,9 @@ export function drainReason(mySession: string, drained: readonly string[]): stri
  * the teardown's own pass, which rewrites the file it read. That window is what the failed-cycle ledger line exists to
  * catch (`cycleVerdict` writes `clean: false` for an instance that ends with two rows).
  *
- * @param {string} mySession
- * @param {number} issueNumber the row being claimed
- * @param {{ spare: boolean, rows: readonly number[] }} instance
- * @returns {string | null} a refusal reason, or null if `mySession` may take this row
+ * @param mySession the string
+ * @param issueNumber the row being claimed
+ * @returns a refusal reason, or null if `mySession` may take this row
  */
 export function oneRowReason(mySession: string, issueNumber: number, instance: { spare: boolean; rows: readonly number[]; }): string | null {
   if (!instance.spare) return null;

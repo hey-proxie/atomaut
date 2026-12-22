@@ -33,7 +33,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 let nextFile = 0;
 
-/** @param {unknown} contents @returns {string} a declaration file's path */
+/** @param contents @returns {string} a declaration file's path */
 function declaration(contents: unknown): string {
   const path = join(scratch, `milestones-${nextFile += 1}.json`);
   writeFileSync(path, typeof contents === "string" ? contents : JSON.stringify(contents));
@@ -43,30 +43,30 @@ function declaration(contents: unknown): string {
 const CLOSED = { 2701: { state: "closed", closed_at: CLOSED_AT, html_url: `https://github.com/${TRACKER}/issues/2701` } };
 const OPEN = { 2701: { state: "open", closed_at: null, html_url: `https://github.com/${TRACKER}/issues/2701` } };
 
-/** @param {Parameters<typeof observeMilestones>[0]["milestones"]} milestones @param {ReturnType<typeof readers>} fixture @param {Set<string>} seen */
+/** @param milestones @param {ReturnType<typeof readers>} fixture @param {Set<string>} seen */
 const observe = (milestones: Parameters<typeof observeMilestones>[0]["milestones"], fixture: ReturnType<typeof readers>, seen: Set<string>) => observeMilestones({ milestones, readers: fixture, seen, defaultRepo: TRACKER });
 
 /**
  * The three REST reads as fixtures, keyed the way a caller asks. A key that is not in the table THROWS, which is how a condition that cannot be read is made.
- * @param {{ issues?: Record<number, Record<string, any>>, pulls?: Record<number, Record<string, any>>, releases?: Record<string, any>[] }} [world]
+ * @param [world]
+ * @param world.issues the Record
+ * @param world.pulls the Record
+ * @param world.releases the list of Record
  */
 function readers({ issues = {}, pulls = {}, releases = [] }: { issues?: Record<number, Record<string, any>>; pulls?: Record<number, Record<string, any>>; releases?: Record<string, any>[]; } = {}) {
   const asked: string[] = /** @type {string[]} */ ([]);
   return {
     asked,
-    /** @param {{ repo: string, number: number }} query */
     readIssue: async ({ repo, number }: { repo: string; number: number; }) => {
       asked.push(`${repo}#${number}`);
       if (issues[number] === undefined) throw new Error(`HTTP 404: no row ${number}`);
       return issues[number];
     },
-    /** @param {{ repo: string, number: number }} query */
     readPull: async ({ repo, number }: { repo: string; number: number; }) => {
       asked.push(`${repo}!${number}`);
       if (pulls[number] === undefined) throw new Error(`HTTP 404: no pull request ${number}`);
       return pulls[number];
     },
-    /** @param {{ repo: string }} query */
     readReleases: async ({ repo }: { repo: string; }) => {
       asked.push(`${repo} releases`);
       return releases;
@@ -245,7 +245,7 @@ describe("a condition that cannot be read is cannot-ask (acceptance 5)", () => {
 });
 
 describe("an entry with a missing or malformed field is refused by name (acceptance 6)", () => {
-  /** @param {unknown} entry @param {RegExp} entryName @param {string} field */
+  /** @param entry @param {RegExp} entryName @param {string} field */
   function assertRefused(entry: unknown, entryName: RegExp, field: string) {
     assert.throws(() => parseMilestones({ milestones: [entry] }, "f.json"),
       (error) => error instanceof MilestonesRefusal && entryName.test(error.entry) && error.field === field && error.message.startsWith("f.json: "), `${JSON.stringify(entry)} should be refused at ${field}`);

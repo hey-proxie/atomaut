@@ -16,9 +16,7 @@ const HOUR_MS = 3_600_000;
 export const DEFAULT_RATE = Object.freeze({ ratePerSecond: 1, burst: 3, hourlyCap: 12, windowMs: HOUR_MS });
 
 /**
- * @param {{now: () => number, ratePerSecond?: number, burst?: number, hourlyCap?: number, windowMs?: number}} options
- * @returns {{tryAcquire: () => {ok: true} | {ok: false, reason: "rate" | "hourly-cap"},
- *            noteDelivered: (at?: number) => void, hasHourlyRoom: () => boolean}}
+ * @returns
  */
 export function createRateLimiter({ now, ...overrides }: { now: () => number; ratePerSecond?: number; burst?: number; hourlyCap?: number; windowMs?: number; }): {
     tryAcquire: () => { ok: true; } | { ok: false; reason: "rate" | "hourly-cap"; };

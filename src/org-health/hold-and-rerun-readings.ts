@@ -191,13 +191,13 @@ export function poolLowReading({ pools, spenderOf = (account, used) => ledgerSpe
 /** The config directory `plugins/github/wrapper/gh` writes this process's ledger under: the one `gh` itself reads, else the default. */
 const ledgerDir = () => process.env.GH_CONFIG_DIR ?? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "gh");
 
-/** @param {HostConfig} host @returns {string} the reviewer's `gh` config directory, `<home>/reviewer/gh` */
+/** @param host @returns {string} the reviewer's `gh` config directory, `<home>/reviewer/gh` */
 export const reviewerGhDir = (host: HostConfig): string => join(host.home, "reviewer", "gh");
 
 /** A config directory that exists and holds no `gh-calls.tsv` has had no call written to it, which is a ledger with nothing in it; a directory that is not there is unread. */
 const readLedgerFile = (path: string): string => (existsSync(dirname(path)) && !existsSync(path) ? "" : readFileSync(path, "utf8"));
 
-/** @param {HostConfig} host @returns {string[]} the roles `host.json` declares as `github-apps` */
+/** @param host @returns {string[]} the roles `host.json` declares as `github-apps` */
 const declaredAppRoles = (host: HostConfig): string[] => GITHUB_ROLES.filter((role) => roleIdentity(host, role).mode === "github-apps");
 
 export function ledgerSpender(account: string, hostOf: () => HostConfig = homeHostConfig, used?: number): string | null {
@@ -219,7 +219,6 @@ function spenderWithoutHost({ account, ownDir, used }: { account: string; ownDir
 /**
  * The spender sentence for ONE pool's login: an account is read from its own ledger line name, an App (`<slug>[bot]`) from the `app:<role>` lines of the role that
  * owns it, and both from every ledger `ledgerPathsOf` names. `read` is the seam a test uses.
- * @param {{account: string, host: HostConfig, ownDir: string, now?: number, read?: (path: string) => string}} where
  */
 export function spenderOfAccount({ account, host, ownDir, now, read = readLedgerFile, used }: { account: string; host: HostConfig; ownDir: string; now?: number; read?: (path: string) => string; used?: number; }): string | null {
   return spenderPhraseFor({ ledgers: ledgerPathsOf({ host, ownDir }), login: account, appRoles: declaredAppRoles(host), now, read, used });
@@ -230,7 +229,9 @@ export function spenderOfAccount({ account, host, ownDir, now, read = readLedger
  * whichever of them its session runs under, and `app:<role>` lines are in each). A directory that does not exist is not a ledger of this host and is left out; this
  * process's own stays, so a ledger it cannot read is still said. The reviewer's is `wake.ts`'s `REVIEWER_GH_CONFIG_DIR`, derived from `home` because `wake.ts` imports
  * this file; `org-health-app-spender.test.ts` pins the two together.
- * @param {{host: HostConfig, ownDir: string}} where @returns {string[]} the `gh-calls.tsv` paths, each once
+ * @param where @returns {string[]} the `gh-calls.tsv` paths, each once
+ * @param where.host the HostConfig
+ * @param where.ownDir the string
  */
 export function ledgerPathsOf({ host, ownDir }: { host: HostConfig; ownDir: string; }): string[] {
   const dirs = [ownDir, join(host.gh.workers, "gh"), join(host.gh.leads, "gh"), reviewerGhDir(host)].map((dir) => resolve(dir));

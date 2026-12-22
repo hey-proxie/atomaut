@@ -55,8 +55,8 @@ const NONE_WITH_REASON = /^none\s+--\s+\S/;
 
 /**
  * Pure. Every declaration line of `text`, and every line that began as one and could not be read.
- * @param {string} text the acceptance file's text
- * @returns {ConsumerDeclarations}
+ * @param text the acceptance file's text
+ * @returns
  */
 export function parseConsumerDeclarations(text: string): ConsumerDeclarations {
   const declarations: ConsumerDeclaration[] = [];
@@ -97,8 +97,6 @@ export function parseConsumerDeclarations(text: string): ConsumerDeclarations {
 /**
  * Pure. What `key` holds in `json`, as `{ found: true, value }`, or `{ found: false }` when a segment is absent or passes through a value that is
  * not an object. A key that holds JSON `null` IS found: `null` is a value the file wrote, and absent is another state.
- * @param {unknown} json
- * @param {string} key
  */
 export function valueAtKey(json: unknown, key: string): { found: true, value: unknown } | { found: false } {
   let current: unknown = json;
@@ -113,8 +111,6 @@ export function valueAtKey(json: unknown, key: string): { found: true, value: un
 /**
  * Pure. Does the file's `value` equal what the declaration wrote? A string is compared whole; a number or boolean by its JSON spelling
  * (`true`, `0.7`); an array, object or `null` by `JSON.stringify` -- so a declaration can name them, and none passes by accident.
- * @param {unknown} actual
- * @param {string} wanted
  */
 export function valueMatches(actual: unknown, wanted: string): boolean {
   if (typeof actual === "string") return actual === wanted;

@@ -63,7 +63,7 @@ export type Filing = { filed: string, covers: string } | { refused: string };
  */
 export type ClassRepeatFact = { index: FailureClass[], rows: ClassRow[], ledger?: LedgerRepeat[] | { unreadable: string }, filings?: Record<string, Filing> } | { unreadable: string };
 
-/** @param {unknown} err @returns {string} */
+/** @param err @returns {string} */
 const firstLine = (err: unknown): string => String((err as any)?.message ?? err).split("\n")[0].slice(0, MAX_REASON_CHARS);
 
 /** An entry's optional `kinds` (#4633): the event kinds, beyond its `id`, that name the class. Absent when none are declared, so an entry without them parses as it always did. */
@@ -106,8 +106,8 @@ export type ClassRepeatIo = {
 /**
  * THE FACT FOR THE `class-repeat` SIGNAL (#4126, #4451): the closed rows (`readClosedRowRepeats`), then, when asked, the ledger's repeats beside them, then, when a filer is given, the row
  * each repeating class is filed as (`fileClassRepeats`). NEVER THROWS, as the closed-row read does not: a ledger that cannot be read is `{ unreadable }` inside the fact.
- * @param {RowsRun} run @param {string} repo @param {ClassRepeatIo} [io]
- * @returns {ClassRepeatFact}
+ * @param run @param {string} repo @param {ClassRepeatIo} [io]
+ * @returns
  */
 export function readClassRepeat(run: (args: string[]) => string, repo: string, io: ClassRepeatIo = {}): ClassRepeatFact {
   const closed = readClosedRowRepeats(run, repo, io);
@@ -124,8 +124,8 @@ export function readClassRepeat(run: (args: string[]) => string, repo: string, i
  * CLASS whose newest instance closed inside the window (`CLASS_REPEAT_WINDOW_MS`), to count that class's instances over all time. A class with no
  * recent instance cannot be offered this tick, so it is not listed: `gh` cannot filter a label PREFIX, and listing every class each tick would be one call
  * per class for nothing. NEVER THROWS: a refused call, an unparseable listing or a missing index is `{ unreadable }`, a stated unknown.
- * @param {RowsRun} run @param {string} repo @param {ClassRepeatIo} [io]
- * @returns {ClassRepeatFact}
+ * @param run @param {string} repo @param {ClassRepeatIo} [io]
+ * @returns
  */
 function readClosedRowRepeats(run: RowsRun, repo: string, { root = HOME_SETTINGS, read = (path) => readFileSync(path, "utf8"), now = Date.now() }: ClassRepeatIo = {}): ClassRepeatFact {
   let index;
@@ -161,7 +161,7 @@ function noteLabelRows({ run, repo, byNumber, ids }: { run: RowsRun; repo: strin
 /**
  * THE INDEX, parsed. `null` is text that is not an index (a bad parse, no `classes` list, an entry without a string `id`, a `countedSince` that is not a time, a `notOccurrences`
  * that is not a list of `{ ref, reason }`): a stated gap, since an index read as empty would call every class label an unknown class.
- * @param {string} text @returns {FailureClass[] | null}
+ * @param text @returns {FailureClass[] | null}
  */
 export function parseFailureClasses(text: string): FailureClass[] | null {
   try {
@@ -179,8 +179,8 @@ export function parseFailureClasses(text: string): FailureClass[] | null {
 }
 
 /**
- * @param {RowsRun} run @param {string} repo @param {string | null} classId the class to list ALL closed instances of, or `null` for the newest-updated closed rows
- * @returns {ClassRow[] | null} the closed rows carrying a `class:` label, `null` for an answer that is not a listing
+ * @param run @param {string} repo @param {string | null} classId the class to list ALL closed instances of, or `null` for the newest-updated closed rows
+ * @returns the closed rows carrying a `class:` label, `null` for an answer that is not a listing
  */
 function listClosed(run: RowsRun, repo: string, classId: string | null): ClassRow[] | null {
   const perPage = classId === null ? RECENT_CLOSED_WINDOW : CLASS_ROWS_WINDOW;
@@ -197,7 +197,7 @@ function listClosed(run: RowsRun, repo: string, classId: string | null): ClassRo
  * makes the row that answers the alert instance N+1 and, being the newest, the discriminator of the next offer: closing it re-tripped what it answers.
  * `classRowArgv` no longer labels it, but a row is also labelled by the classifier (#4633, which labels any `defect` nobody classed) and by hand, so
  * the title says what it is whatever labels it carries. A genuine occurrence is not touched: it has no such title.
- * @param {ClosedClassRowRead} row @returns {ClassRow | "skip"}
+ * @param row @returns {ClassRow | "skip"}
  */
 function rowOf(row: ClosedClassRowRead): ClassRow | "skip" {
   if (isClassRowTitle(row.title)) return "skip";
@@ -224,7 +224,6 @@ export const occurrencesOf = (group: ClassGroup): number => group.rows.length + 
  * with one ref after the guard and one before is no repeat. A ref a class lists in `notOccurrences` (agent-org#1551) is left out of THAT class's entries the same way: the ledger
  * file keeps the line as the record, and a ref listed under one class still counts under another. Read per kind from the index, whose ids are the kinds (`groupByClass` matches a
  * ledger repeat by the same id).
- * @param {{ ledgerPath: string, read: (path: string) => string, now: number, index: FailureClass[] }} input
  */
 function readLedgerRepeats({ ledgerPath, read, now, index }: { ledgerPath: string, read: (path: string) => string, now: number, index: FailureClass[] }): LedgerRepeat[] | { unreadable: string } {
   try {
@@ -294,8 +293,11 @@ type FilingIo = { run: RowsRun, repo: string, fileRow: (argv: string[]) => strin
  * the repeat is inside `CLASS_REPEAT_WINDOW_MS`. A class already in the memory file is NOT filed again whatever happened since, which is what makes it one row per class; its entry says which occurrence it
  * covered, so a later one is still offered to `ceo`. A class is remembered only after `row-file` LANDED: a refusal is returned as `refused`, remembered nowhere, and retried next tick. NEVER THROWS.
  * Without a `statePath` nothing is remembered, so nothing is filed: a filer that cannot remember would file the class every tick.
- * @param {{ index: FailureClass[], rows: ClassRow[], ledger?: LedgerRepeat[] | { unreadable: string } }} fact @param {FilingIo} io
- * @returns {Record<string, Filing>} by class id, for every repeating class that has a row or was tried
+ * @param fact @param {FilingIo} io
+ * @param fact.index the list of FailureClass
+ * @param fact.rows the list of ClassRow
+ * @param fact.ledger the list of LedgerRepeat or object with `unreadable`
+ * @returns by class id, for every repeating class that has a row or was tried
  */
 export function fileClassRepeats(fact: { index: FailureClass[], rows: ClassRow[], ledger?: LedgerRepeat[] | { unreadable: string } }, io: FilingIo): Record<string, Filing> {
   const { statePath, log = (line) => process.stderr.write(line), now } = io;
@@ -435,7 +437,7 @@ function worthFiling(group: ClassGroup, now: number): boolean {
  * EVERY CLASS ID THE ROWS OR THE LEDGER NAME, with its rows newest first. One row under two classes is an instance of each. Membership is the label and, for a ledger kind, the kind's name
  * and nothing else. A ledger repeat of an id no row carries is a group with no rows. A ledger COUNTER (`unclassified`, `unidentified-caller-order`, and `claim-guard-held`, a refusal that is the guard working, agent-org#1262) is no class at all: it is left out, so it is neither a
  * stranger read as `UNKNOWN` every tick nor a candidate for a class row (#4618). A key that is neither indexed nor a counter is still a stranger, which is what the reading is for.
- * @param {FailureClass[]} index @param {ClassRow[]} rows @param {LedgerRepeat[]} [ledger] @returns {ClassGroup[]}
+ * @param index @param {ClassRow[]} rows @param {LedgerRepeat[]} [ledger] @returns {ClassGroup[]}
  */
 export function groupByClass(index: FailureClass[], rows: ClassRow[], ledger: LedgerRepeat[] = []): ClassGroup[] {
   const byId: Map<string, ClassRow[]> = new Map();
@@ -533,7 +535,6 @@ function liveMatch(): MatchIo | undefined {
 /**
  * THE MATCH IO FOR THE LIVE GATE, or `undefined` when nothing could be asked: no `jev` provider declared, or the use `failure-class-match` not switched on in `.agent-org/decisions.json`.
  * `undefined` is what keeps a host without the provider exactly as it was: no listing, no memory file, no process.
- * @param {{ host: HostConfig, switches: Readonly<Record<string, boolean | undefined>>, statePath: string, spawnChild?: typeof spawn }} input
  */
 export function liveMatchIo({ host, switches, statePath, logPath, spawnChild = spawn }: {
   host: Readonly<HostConfig>, switches: Readonly<Record<string, boolean | undefined>>, statePath: string, logPath?: string, spawnChild?: typeof spawn,

@@ -15,7 +15,7 @@ const CHECKS_OF_1_2 = ["duplex-declares-interrupt", "identity-shape", "interrupt
 /** What is in `skipped` besides 1.2's checks, which have their own tests below. */
 const skippedBefore12 = (skipped: { check: string; reason: string }[]) => skipped.filter(({ check }) => !CHECKS_OF_1_2.includes(check));
 
-/** @param {unknown} provider @returns {Promise<string[]>} the names of the checks that failed */
+/** @param provider @returns {Promise<string[]>} the names of the checks that failed */
 async function failedChecks(provider: unknown): Promise<string[]> {
   try {
     await runProviderConformance(provider);

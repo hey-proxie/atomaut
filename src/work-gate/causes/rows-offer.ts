@@ -33,8 +33,8 @@ export const chairmanRowsOf = (hierarchy?: OfferHierarchy) => hierarchy?.chairma
  * a label taken off and put on again is a new ask, as `needs:chairman` is. Added by a login in `CHAIRMAN_LOGINS` the row is the chairman's; by anyone else it is
  * IGNORED -- said on stderr and returned for `decide` to report to `ceo`, never offered ahead of other work. A history that cannot be read FAILS CLOSED (the row is
  * not the chairman's this tick) and is said, which costs one tick on a genuine label and cannot be forged by an outage.
- * @param {any[]} rows the Ready rows @param {(args: string[]) => string} [run]
- * @returns {{ chairmanRows: Set<number>, ignored: { number: number, actor: string | null }[], unread: number[] }}
+ * @param rows the Ready rows @param {(args: string[]) => string} [run]
+ * @returns
  */
 export function readChairmanPriority(rows: any[], run: (args: string[]) => string = defaultRun): { chairmanRows: Set<number>; ignored: { number: number; actor: string | null; }[]; unread: number[]; } {
   const chairmanRows = new Set<number>();
@@ -177,7 +177,7 @@ function removeExpiredEmergencyLabels(expired: EmergencyReading["expired"], run:
 /**
  * WHICH ROWS' `priority:emergency` IS HONOURED THIS TICK. Reads only the rows that carry the label, and nothing at all when the option is off. Each is judged on its own and an
  * unreadable one is `unread` (not honoured, not expired) and said, so one refused read costs that row one tick and no other row anything.
- * @param {any[]} rows the Ready rows and the claimed ones @param {EmergencyPriorityOption} option @param {(args: string[]) => string} [run]
+ * @param rows the Ready rows and the claimed ones @param {EmergencyPriorityOption} option @param {(args: string[]) => string} [run]
  */
 export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOption, run: (args: string[]) => string = defaultRun): EmergencyReading {
   const reading: EmergencyReading = { emergencyRows: new Set(), honoured: [], ignored: [], expired: [], unread: [] };
@@ -269,7 +269,7 @@ export const SHARE_LINE_REMINDER_MS = 24 * 60 * 60 * 1000;
  * #4524: THE FLOOR BINDS PLAIN WORK ONLY. A `priority:chairman` row and a `priority` row are offered whatever the share is (the chairman's choice, of the three
  * options put to him, for `priority`), and the floor above is applied to the REST. With nothing else on offer the floor is not asked at all: its
  * `NO PRODUCT ROW OFFERABLE` line asks `product-manager` to stock a shelf that, with a priority row on it, is not empty.
- * @param {any[]} offerable @param {Parameters<typeof offeredByFloor>[1] & { chairmanRows?: ReadonlySet<number> }} [read] `offeredByFloor`'s, and the verified chairman rows
+ * @param offerable @param {Parameters<typeof offeredByFloor>[1] & { chairmanRows?: ReadonlySet<number> }} [read] `offeredByFloor`'s, and the verified chairman rows
  */
 export function offeredByShare(offerable: any[], read: NonNullable<Parameters<typeof offeredByFloor>[1]> & { chairmanRows?: ReadonlySet<number>; emergencyRows?: ReadonlySet<number>; } = {}) {
   const exempt = offerable.filter((row) => exemptFromFloor(row, read.chairmanRows, read.emergencyRows));
@@ -427,7 +427,7 @@ function startedByAnEngineer(row: any) {
  *   this one discards (a shelved row is reported, not forgotten)
  * @param [replacing] (#3892) `branchesToReplace`'s answer. A row in it is offered with the
  *   branches named and the `--adopt` claim, and the order carries them as `replaces` for the spawner (`claimTarget`).
- * @param {OfferHierarchy} [hierarchy] (#4524) the order rows are offered in, and which are the chairman's. A chairman row's order carries `startFresh: true`: the spawner
+ * @param [hierarchy] (#4524) the order rows are offered in, and which are the chairman's. A chairman row's order carries `startFresh: true`: the spawner
  *   starts ONE fresh engineer for it above the usual pool limit when none is idle, and never more than one per such row.
  */
 export function rowOrders(unclaimed: any[], replacing: Map<number, { branch: string; head: string; prs: number[]; }[]> = new Map(), hierarchy?: OfferHierarchy) {
@@ -564,7 +564,7 @@ function offerOrder(unclaimed: any[], hierarchy?: OfferHierarchy) {
 /**
  * A row's place in the declared milestone ranking: its index, or `ranking.length` -- LAST -- for a row in no milestone and for one in a milestone nobody ranked.
  * A ranking entry names a milestone by its number or its title, so a later tracker's project identifier fits the same list.
- * @param {any} row @param {readonly string[]} [ranking]
+ * @param row @param {readonly string[]} [ranking]
  */
 export function milestoneRank(row: any, ranking: readonly string[] = []): number {
   const milestone = row?.milestone;
@@ -588,7 +588,7 @@ type HierarchyOrder = { session: string; cause: string; subject: string; discrim
  * A11-499: a chairman row the gate REFUSED is no longer told to `ceo` to pass on to the chairman: only the retired row-mode tick reached that path.
  * They reuse declared causes (`ready-row-unclaimable` for the labels, `claimed-row-amended` for the holder) rather than add more to `cause-declaration.ts`: the
  * recipient and the words are what differ, the profile asked of the woken session does not. All are idempotent on their `causeKey`.
- * @param {OfferHierarchy | undefined} hierarchy @param {{ yielding: Yielding[], openRows: any[], prs: any[] }} facts
+ * @param hierarchy @param {{ yielding: Yielding[], openRows: any[], prs: any[] }} facts
  */
 export function hierarchyOrders(hierarchy: OfferHierarchy | undefined, { yielding, openRows, prs }: { yielding: Yielding[]; openRows: any[]; prs: any[]; }): HierarchyOrder[] {
   if (hierarchy === undefined) return [];
@@ -602,7 +602,14 @@ export function hierarchyOrders(hierarchy: OfferHierarchy | undefined, { yieldin
 /** #1456: the machinery flag that switched the refused chairman row's ledger. A11-499 removed the order it switched (only the retired row-mode tick reached it); the name stays because `FLAG_REGISTRY` and the switch ledger still list it. */
 export const CHAIRMAN_REFUSAL_FLAG = "chairman.refusedOnce";
 
-/** @param {EmergencyIgnored} ignored #5032: a `priority:emergency` the gate did NOT honour -- told to `ceo`, who is the only setter the label admits */
+/**
+ * @param ignored #5032: a `priority:emergency` the gate did NOT honour -- told to `ceo`, who is the only setter the label admits
+ * @param ignored.number the number
+ * @param ignored.actor the actor
+ * @param ignored.why the why
+ * @param ignored.detail the detail
+ * @param ignored.recorded the recorded
+ */
 function emergencyIgnoredOrder({ number, actor, why, detail, recorded }: EmergencyIgnored): HierarchyOrder {
   const discriminator = `${number}-${actor ?? "unknown"}-${why}`;
   return { session: "ceo", cause: "ready-row-unclaimable", subject: `row-${number}`, discriminator,
@@ -615,7 +622,6 @@ function emergencyIgnoredOrder({ number, actor, why, detail, recorded }: Emergen
     causeKey: `ceo/emergency-priority-ignored/${discriminator}` };
 }
 
-/** @param {{ number: number, actor: string | null, recorded?: boolean }} ignored */
 function ignoredLabelOrder({ number, actor, recorded }: { number: number; actor: string | null; recorded?: boolean; }): HierarchyOrder {
   const discriminator = `${number}-${actor ?? "unknown"}`;
   return { session: "ceo", cause: "ready-row-unclaimable", subject: `row-${number}`, discriminator,
