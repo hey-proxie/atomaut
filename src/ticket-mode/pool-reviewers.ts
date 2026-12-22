@@ -49,6 +49,7 @@ import { partialLineOf, partialStepOf } from "./board-view/plan-steps.ts";
 import { closingWordOf, leavesTicketOpen, type Sibling } from "./closing-word.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "./ticket-decisions.ts";
 import { isPlanUnreadable, planDecisions, planStepSection } from "./pool-ticket-text.ts";
+import { refreshTicketText } from "./pool-held-text.ts";
 import { escalationList } from "./escalation.ts";
 import { decisionAskedOf, heldBy, recordRefusedRereview, refusedNotConvincedSince } from "./pool-standoff.ts";
 import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
@@ -157,8 +158,11 @@ const firstReviewKind = async (ctx: PoolContext, url: string, state: ReviewState
  * it (one a person opened, or a run since removed) or its ticket has no such section: the reviewer is then told the pull request is the only copy of the contract it has.
  * A pull request whose body says `Partial: step N of M` also carries the step (A11-175), with the plan's section for it when the run that holds the pull request has a plan file with one, else null.
  * It carries the word it names its ticket with (`closing`, A11-274) when its run holds other pull requests, its body names a step, or its `Partial:` line leaves the ticket to do (HEY-140).
+ * The ticket is read from the tracker first (HEY-207), so the brief holds what the ticket says now.
  */
 export async function briefOf(ctx: PoolContext, url: string, state: ReviewState): Promise<ReviewBrief> {
+  const holder = heldBy(ctx, url);
+  if (holder !== undefined) await refreshTicketText(ctx, holder.ticket.key);
   const held = heldBy(ctx, url);
   const step = partialStepOf(bodyOf(state));
   const decisions = decisionsOf(held?.ticket.description);
@@ -649,16 +653,16 @@ async function retryVerdict(ctx: PoolContext, cycle: VerdictCycle, { reason, ret
 /**
  * Starts a new reviewer for a head whose reviewer has ended; `counts` says whether herdr's refusal of it counts toward the head's refusal note (A11-241). It does not adopt a pane herdr still lists for the head: that is the reviewer that ended, and the port closes it before it starts the new one. The memory is written by the start.
  * It is the one path of every fresh start (A11-459, A11-485 and A11-496), and it LOOKS AGAIN FIRST (A11-519): a start closes the reviewer before it, so one that was still working, or whose review landed after the sweep read the pull request, would be cut
- * off and paid for twice. It answers `skipped` with the reason, and starts nothing, when {@link noRestartFor} finds one, or when `stillOwed`, a caller's own last look, says the head is owed none (`file`).
+ * off and paid for twice. It answers `skipped` with the reason, and starts nothing, when {@link noRestartFor} finds one, or when `stillOwed`, a caller's own last look, says the head is owed none (`file`). The brief is made before that look, since it reads the tracker (HEY-207) and a review can land during a slow read.
  * `ctx` is the pool, `port` the reviewer, and `url` and `state` the pull request at the head. `stuck` replaces a reviewer stopped on a dialog it cannot answer (A11-496), which the port reads as working, since it has not exited.
  * `rereview` is what the reviewer before it was told had answered a review (HEY-250), which this one is told again. `answers` is what a person answered to the ask the door refused for this head (HEY-146): the fresh reviewer is then briefed as a block's re-review, with it, though its start stays a first review's. They are read before the start, which records a look that drops the ask.
  */
 async function startAgain(ctx: PoolContext, port: ReviewerPort, url: string, state: ReviewState, { counts, stillOwed, stuck, answers, rereview }: Readonly<{ counts: boolean; stillOwed?: () => boolean; stuck?: true; answers?: Answers; rereview?: ReviewBrief["rereview"] }>): Promise<StartAnswer> {
   const posted = (reviews: ReviewState["reviews"]): boolean => reviewPostedAt(reviews, state.head);
+  const first = await firstReviewKind(ctx, url, state);
   return startOnLookingAgain({ ctx, reviewer: port, url, state }, { posted, stillOwed, stuck }, async () => {
-    const first = await firstReviewKind(ctx, url, state);
     const briefed = rereview === undefined ? first.brief : { ...first.brief, rereview };
-    const brief = answers === undefined ? briefed : rereviewBrief(first.brief, heldBy(ctx, url), answers);
+    const brief = answers === undefined ? briefed : rereviewBrief(first.brief, heldBy(ctx, url), { ...answers, decided: decisionsChangeSince(ctx.reviewerMemory.looks.get(`${url}@${state.head}`), heldBy(ctx, url)) });
     return startWith(ctx, port, url, state.head, { ...first, brief, adopts: false, counts, restarts: true });
   });
 }
@@ -940,11 +944,21 @@ function forgetGreen(ctx: PoolContext, url: string, kept: string | null): void {
 
 /** The first review of a head, whose refusals of herdr's count toward asking a person (A11-241). `how` says whether it replaces a retired reviewer, for the reviewer figures (A11-519). */
 export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, how: Readonly<{ restarts?: true }> = {}): Promise<StartAnswer> {
+  if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
   return startWith(ctx, reviewer, url, state.head, { ...await firstReviewKind(ctx, url, state), ...how, counts: true });
+}
+
+/** What a start the host has no room for answers. */
+const NO_ROOM: StartAnswer = { refusal: null, tookOver: null, skipped: "fit" };
+
+/** Whether a `reviewer` for `head` of `state`, the pull request at `url` in the pool `ctx`, would wait to fit the host: asked before its brief is made, which reads the tracker (HEY-207), since a head that waits is not about to be briefed. One herdr already lists takes nothing more. */
+async function waitsForRoom({ ctx, reviewer, url, state: { head } }: ReviewedHead): Promise<boolean> {
+  return !await reviewer.live({ pr: url, head }) && reviewerWait(ctx, url, head) !== null;
 }
 
 /** The first review of a head, started by the early pass of green heads (A11-306): the same start, whose refusals count nothing, since the full sweep counts them. */
 async function startEarlyFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<StartAnswer> {
+  if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
   return startWith(ctx, reviewer, url, state.head, { ...await firstReviewKind(ctx, url, state), counts: false });
 }
 
@@ -1097,7 +1111,7 @@ function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against:
   const { answered, look, block, sessionSince = Math.max(answered.at, look?.at ?? 0) } = against;
   const sessionFrom = block === null ? sessionSince : keptAskSince(look) ?? sessionSince;
   return {
-    decided: decisionsChangeSince(look, held),
+    decided: decisionsChangeSince(decisionsLookOf(on.ctx, on.url, on.state), held),
     session: owesAnswer(look, block) && held !== undefined ? sessionAnswersSince(on.ctx, held, sessionFrom) : [],
   };
 }
@@ -1149,12 +1163,16 @@ function sessionAnswersSince(ctx: PoolContext, held: Entry, since: number): Revi
 /**
  * Starts a re-review of a head by the pool's one start path: the claim lets a re-review take a head whose verdict is posted.
  *
+ * The changed Decisions lines are worked out again after the brief's read of the ticket (HEY-207), so those lines, the brief and the look this start records agree.
+ *
  * @param on the pool `ctx`, its `reviewer`, and the pull request's `url` and `state`
  * @param answers what the brief tells the reviewer has answered its review
  */
 async function startRereview(on: ReviewedHead, answers: Answers): Promise<StartAnswer> {
   const { ctx, url, state } = on;
-  return startBriefedRereview(on, rereviewBrief(await briefOf(ctx, url, state), heldBy(ctx, url), answers));
+  const brief = await briefOf(ctx, url, state);
+  const held = heldBy(ctx, url);
+  return startBriefedRereview(on, rereviewBrief(brief, held, { ...answers, decided: decisionsChangeSince(decisionsLookOf(ctx, url, state), held) }));
 }
 
 /**
@@ -1258,6 +1276,35 @@ function decisionsChangeSince(look: Look | undefined, held: Entry | undefined): 
   return changedLines(look.decisions, decisionsOf(held.ticket.description) ?? "").filter(({ text }) => !asksNothingOfReviewer(text));
 }
 
+/** The commit the body of `review` says it is of (`Review of #N at <sha>`), or null. PURE. */
+export const namedCommitOf = (review: Review | null): string | null => /Review of #\d+ at [`]?([0-9a-f]{7,40})\b/i.exec(review?.body ?? "")?.[1] ?? null;
+
+/**
+ * The look, in the pool `ctx`, that says which Decisions the review of the head of `state`, the pull request at `url`, was given (HEY-207): the head's own, else, for a head with none, the one of the commit the review's body names, which GitHub may tie to another commit than
+ * the board started the reviewer for.
+ */
+function decisionsLookOf(ctx: PoolContext, url: string, state: ReviewState): Look | undefined {
+  const { looks } = ctx.reviewerMemory;
+  const own = looks.get(`${url}@${state.head}`);
+  const named = namedCommitOf(answerableReview(state.reviews, state.head));
+  if (own !== undefined || named === null) return own;
+  return [...looks].find(([key]) => key.startsWith(`${url}@${named}`))?.[1];
+}
+
+/**
+ * Whether the ticket's Decisions changed since the reviewer of the head of `state`, the pull request at `url` in the pool `ctx`, was last briefed (HEY-207), the ticket read from the tracker first: `unknown` when no look says which it was given and the ticket states some, so
+ * the change cannot be told.
+ */
+export async function decisionsSinceReview(ctx: PoolContext, url: string, state: ReviewState): Promise<"changed" | "unchanged" | "unknown"> {
+  const holder = heldBy(ctx, url);
+  if (holder === undefined) return "unchanged";
+  await refreshTicketText(ctx, holder.ticket.key);
+  const held = heldBy(ctx, url);
+  const look = decisionsLookOf(ctx, url, state);
+  if (look?.decisions === undefined) return hasDecisionsSection(held?.ticket.description) ? "unknown" : "unchanged";
+  return decisionsChangeSince(look, held).length > 0 ? "changed" : "unchanged";
+}
+
 /**
  * The lines of the pull request body that changed since `look`, as the reviewer is told them (A11-235): the old lines that are gone and the new ones, in reading order, with the lines that are blank left out, so a
  * change of spacing is no answer. Empty when the head has no look (the body it was started with is not known), or the body reads as it did.
@@ -1273,7 +1320,7 @@ function bodyChangeSince(look: Look | undefined, state: ReviewState): ReviewBody
 export function reviewerLooksAgain(ctx: PoolContext, url: string, state: ReviewState): boolean {
   const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
   const read = ctx.pullReads.get(url);
-  return (read?.rereview === true && read.head === state.head) || bodyChangeSince(look, state).length > 0 || decisionsChangeSince(look, heldBy(ctx, url)).length > 0;
+  return (read?.rereview === true && read.head === state.head) || bodyChangeSince(look, state).length > 0 || decisionsChangeSince(decisionsLookOf(ctx, url, state), heldBy(ctx, url)).length > 0;
 }
 
 /**

@@ -6,7 +6,9 @@
  * its `url@head` in that memory, so nothing starts another for the head. A restart retires it (`ReviewerPort.retire`, which refuses one herdr reports as working), forgets the pull request as a merged one is forgotten, and starts again.
  *
  * THE POOL'S OWN START (`startFor`), so the reviewer is told what a sweep's is, and the head is recorded before the start and un-recorded when it is refused. It runs under the sweeps' one-look-at-a-time hold, so a sweep and a
- * person never start a reviewer each. A head that is approved or has changes requested is left alone, restart or not: nothing is retired for it.
+ * person never start a reviewer each. A head that is approved is left alone, restart or not: nothing is retired for it. So is one with changes requested, unless the ticket's Decisions changed since its review (HEY-207, below).
+ *
+ * A BLOCKED HEAD WHOSE TICKET'S DECISIONS CHANGED SINCE THE REVIEW IS REVIEWED AGAIN WITH `restart` (HEY-207), and so is one of which that cannot be told, when the ticket has a Decisions section.
  *
  * A HEAD THE REVIEWER ASKS A DECISION ON IS REVIEWED AGAIN WITH `restart` (HEY-100): the old reviewer is retired and a re-review is started, which reads the ticket's Decisions. What the pool remembers of the head is kept, since its look is
  * what tells what changed.
@@ -20,7 +22,7 @@ import type { ReviewBrief } from "../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import { adoptRememberedReviewers, forgetPull, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
+import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { log } from "./pool-state.ts";
 import { answerableReview, earlierBlock, reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
 
@@ -107,8 +109,28 @@ async function reviewNow(ask: Ask, { restart }: Readonly<{ restart: boolean }>):
   adoptRememberedReviewers(ask.ctx);
   const reviewed = await reviewedWords(ask, state);
   if (reviewed === null) return restart ? restartReviewer(ask, state) : startUnlessStanding(ask, state);
-  if (!asksDecision(state)) return { said: reviewed };
-  return restart ? restartRereview(ask, state) : { said: `${reviewed}; restart: true starts a re-review that reads the ticket's Decisions` };
+  if (asksDecision(state)) return restart ? restartRereview(ask, state) : { said: `${reviewed}; restart: true starts a re-review that reads the ticket's Decisions` };
+  return reviewVerdict(state.reviews, state.head) === "not-convinced" ? answerBlocked(ask, state, { restart }) : { said: reviewed };
+}
+
+/** What each answer to a blocked head adds to its sentence, by what is known of the ticket's Decisions since its review. */
+const SINCE_BLOCK = { changed: "the ticket's Decisions changed since", unknown: "the board cannot tell whether the ticket's Decisions changed since" } as const;
+
+/**
+ * A head with changes requested is reviewed again with `restart` when the ticket's Decisions changed since the reviewer was last briefed, or that cannot be told (HEY-207); unchanged Decisions leave the block as it is.
+ *
+ * @param ask the pool, reviewer and pull request
+ * @param state what the code host says of it
+ * @param how whether a restart was asked for
+ * @param how.restart true to retire the reviewer the pull request has
+ */
+async function answerBlocked(ask: Ask, state: ReviewState, { restart }: Readonly<{ restart: boolean }>): Promise<HandReview> {
+  const since = await decisionsSinceReview(ask.ctx, ask.url, state);
+  if (since !== "unchanged" && restart) return restartRereview(ask, state);
+  const named = namedCommitOf(standingBlock(state.reviews, state.head));
+  const elsewhere = named === null || state.head.startsWith(named) ? "" : ` (the review names ${named})`;
+  const reviewed = `already reviewed at ${shortOf(state.head)}${elsewhere}: changes requested, so nothing is started for ${ask.url}`;
+  return { said: since === "unchanged" ? reviewed : `${reviewed}; ${SINCE_BLOCK[since]}: restart: true starts a re-review that reads them` };
 }
 
 /** Whether the reviewer's verdict on the head of `state` is `needs a decision`. */

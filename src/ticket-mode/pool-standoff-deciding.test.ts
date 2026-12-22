@@ -9,6 +9,7 @@ import { contestedRun } from "./pool-contested-fixture.ts";
 import { herdrName } from "./pool-herdr.ts";
 import { clock, HEAD, MINUTE, PLANNER, settled, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "./queue/run-log.ts";
+import { ticketReadOf } from "./ticket-read.ts";
 
 const OLD_PLAN = "# Plan\n\n## Key decisions\n\n- Step 1 listens for `types: [completed]`.\n\n## Ticket decisions\n\n- Follows: the bundle stays small.\n";
 const NEW_PLAN = "# Plan\n\n## Key decisions\n\n- Step 1 listens for `types: [submitted]`: the ruleset keeps approvals on push.\n\n## Ticket decisions\n\n- Follows: the bundle stays small.\n\n## Decisions made without a person\n\n- Technical: Step 1 listens for `submitted`. Reason: `dismiss_stale_reviews_on_push` is false.\n";
@@ -201,6 +202,30 @@ test("A11-553: a decision the tracker would not take is kept on the run and writ
   assert.match(await descriptionOf(tracker), /the deciding agent overrode the review's block/);
   await pool.reviewNewHeads();
   assert.ok(reviewer.started.length > started, "and the re-review follows");
+  await settled();
+});
+
+test("HEY-207: a Decision that could not be confirmed and is written again leaves the run briefed with it, so no round answers the agent's own Decision", async () => {
+  const tracker = trackerWith(TICKET);
+  const read = tracker.read.bind(tracker);
+  const update = tracker.updateTicketText!.bind(tracker);
+  let written = false;
+  let unreadable = true;
+  tracker.updateTicketText = async (key, text) => { await update(key, text); written = true; };
+  tracker.read = async (key) => {
+    if (written && unreadable) throw new Error("the read timed out");
+    return read(key);
+  };
+  const run = await contested("Those files are not in this pull request.", { tracker, block: DEFECT });
+  const { entry, pool } = run;
+  await run.start();
+  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...entry(), briefedAgainst: ticketReadOf({ description: TICKET }, 0) }] });
+  await run.end("overridden", "The review cites README.md; the diff lists src/pages/draw.ts only.");
+  assert.equal(entry().standoff?.recorded, false, "written, but not confirmed");
+  unreadable = false;
+  await pool.watchFeedback();
+  assert.equal(entry().standoff?.recorded, undefined);
+  assert.match(entry().briefedAgainst?.description ?? "", /the deciding agent overrode the review's block/);
   await settled();
 });
 

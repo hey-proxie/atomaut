@@ -10,6 +10,7 @@ import { dirname } from "node:path";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
+import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { testEach } from "../lib/test-each.ts";
 import { boardLogOf } from "./board-log-capture.ts";
 import { poolFixture } from "./pool-fixture.ts";
@@ -17,6 +18,7 @@ import { APP_LOGIN, reviewerPostsAs } from "./pool-standoff-fixture.ts";
 import type { PoolDeps } from "./pool.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
+import { ticketTextRead } from "./queue/queue-held-text.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
 import { sessionAnswersPath } from "./session-answers.ts";
 
@@ -204,6 +206,82 @@ test("HEY-5: a review asked while a sweep is about to start the head waits for i
   await Promise.all([sweep, asked]);
   assert.equal(run.reviewer.started.length, 1);
   assert.match((await asked)[1].said ?? "", /^a reviewer is already on /);
+});
+
+const SHA = "8a0b74f5aaaa";
+const NAMED = "755772d0bbbb";
+const RULED = "## Done-when\n\nThe list sorts by name.\n\n## Decisions (Ann, 2026-12-22)\n\n* **Decision:** Keep it.\n";
+const NAMES = `**Review of #11 at \`${NAMED.slice(0, 8)}\`, by reviewer-1: not convinced**`;
+
+/** A board whose reviewer was started at `briefed` and ended, then blocked `head` with `body` as the review; `later` is the ticket the tracker holds after the block. */
+async function blockedBoard({ head = HEAD, briefed = head, body = "", later = RULED }: Readonly<{ head?: string; briefed?: string; body?: string; later?: string }> = {}) {
+  const tracker = createFakeTracker([fakeTicket("NBF-1", { description: "## Done-when\n\nThe list sorts by name.\n" })]);
+  const run = await board({ source: tracker });
+  run.pull.head = briefed;
+  await run.ask();
+  run.reviewer.wrote({ pr: run.url, head: briefed }, null);
+  await run.reviewer.close({ pr: run.url, head: briefed });
+  run.pull.head = head;
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: 50, body }];
+  await tracker.updateTicketText!("NBF-1", { description: later });
+  return run;
+}
+
+/** The copy the run of `run` holds of its ticket, moved on as the sweep of a blocked pull request moves it. */
+const copyMoved = (run: Awaited<ReturnType<typeof board>>) => run.fixture.store.set(ticketTextRead(run.fixture.store.get(), "NBF-1", { description: RULED }));
+
+test("HEY-207: without restart, a block whose ticket's Decisions changed since says restart re-reads them; with it, the head is re-reviewed with them and no round is counted", async () => {
+  const run = await blockedBoard();
+  assert.deepEqual((await run.ask())[1], { said: `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}; the ticket's Decisions changed since: restart: true starts a re-review that reads them` });
+  assert.equal(run.reviewer.started.length, 1);
+  const [status, { said }] = await run.ask({ restart: true });
+  assert.equal(status, 200);
+  assert.match(said ?? "", /^restarted: re-review of the block: started /);
+  assert.match(run.reviewer.briefs.at(-1)?.decisions ?? "", /Keep it\./);
+  assert.ok(run.reviewer.briefs.at(-1)?.rereview?.decisions?.some(({ text }) => text === "* **Decision:** Keep it."));
+  assert.equal(run.fixture.store.get().entries[0].rounds ?? 0, 0);
+});
+
+test("HEY-207: a block whose ticket's Decisions are unchanged is left alone, restart or not", async () => {
+  const run = await blockedBoard({ later: "## Done-when\n\nThe list sorts by name, and the head moves.\n" });
+  const [, { said }] = await run.ask({ restart: true });
+  assert.equal(said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
+  assert.deepEqual([run.reviewer.started.length, run.reviewer.retired], [1, []]);
+});
+
+test("HEY-207: a review whose body names another commit is compared with that commit's look, and the answer names it", async () => {
+  const run = await blockedBoard({ head: SHA, briefed: NAMED, body: NAMES });
+  const said = (await run.ask())[1].said ?? "";
+  assert.ok(said.startsWith(`already reviewed at ${SHA.slice(0, 8)} (the review names ${NAMED.slice(0, 8)}): changes requested`), said);
+  assert.match(said, /Decisions changed since: restart: true/);
+  assert.match((await run.ask({ restart: true }))[1].said ?? "", /^restarted: re-review of the block: /);
+});
+
+test("HEY-207: the sweep re-reviews such a block without a person, once", async () => {
+  const run = await blockedBoard({ head: SHA, briefed: NAMED, body: NAMES });
+  copyMoved(run);
+  await run.pool.reviewNewHeads();
+  assert.equal(run.reviewer.started.length, 2);
+  assert.match(run.reviewer.briefs.at(-1)?.decisions ?? "", /Keep it\./);
+  run.reviewer.wrote({ pr: run.url, head: SHA }, null);
+  await run.pool.reviewNewHeads();
+  assert.equal(run.reviewer.started.length, 2, "not again for the same Decisions");
+});
+
+test("HEY-207: a block the board has no look for allows a person's restart when the ticket states Decisions, and the sweep does not re-review it", async () => {
+  const run = await blockedBoard({ head: SHA, briefed: NAMED });
+  copyMoved(run);
+  await run.pool.reviewNewHeads();
+  assert.equal(run.reviewer.started.length, 1);
+  assert.match((await run.ask())[1].said ?? "", /the board cannot tell whether the ticket's Decisions changed since/);
+  assert.match((await run.ask({ restart: true }))[1].said ?? "", /^restarted: re-review of the block: /);
+});
+
+test("HEY-207: an approved head is left alone though the ticket's Decisions changed", async () => {
+  const run = await blockedBoard();
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 60 }];
+  assert.equal((await run.ask({ restart: true }))[1].said, `already reviewed at ${HEAD}: approved, so nothing is started for ${run.url}`);
+  assert.deepEqual(run.reviewer.retired, []);
 });
 
 testEach("HEY-5: a head that is approved or has changes requested is left alone, with or without restart", [

@@ -74,6 +74,13 @@ export function linesOf(description: string): Line[] {
 export const hasDecisionsSection = (description: string | null | undefined): boolean =>
   !!description && linesOf(description).some(({ text, fenced }) => !fenced && DECISIONS_HEADING.test(text));
 
+/** How many `**Decision:**` entries the `Decisions` sections of `description` hold, outside code fences (HEY-207): a write of one more that the tracker holds raises it. PURE. */
+export function decisionEntryCount(description: string): number {
+  const lines = linesOf(description);
+  const within = new Set(lines.flatMap((line, at) => (!line.fenced && DECISIONS_HEADING.test(line.text) ? span(at, sectionEnd(lines, at, ANY_HEADING.exec(line.text)?.[1].length ?? 2)) : [])));
+  return lines.filter(({ text, fenced }, at) => within.has(at) && !fenced && text.includes("**Decision:**")).length;
+}
+
 /** The phrases that claim a person decided something, in any case: the chairman's own marker, and the ways a reply words it ("the chairman said", "per the chairman", "decided by the chairman"). */
 const DECISION_CLAIM = /chairman['’]s decision|\bthe chairman (?:decided|said|answered|confirmed|chose|ruled)|\bper the chairman|\bdecided by (?:the )?chairman/i;
 

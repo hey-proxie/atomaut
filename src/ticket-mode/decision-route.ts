@@ -3,16 +3,24 @@
 //
 // THE TICKET RECORDS THE DECISION FIRST. `atomaut mcp`'s `add_decision` sends a decision here, and the board appends it to the ticket's Decisions through its tracker source, as `## Decisions (<who>, <date>)` with one
 // `**Decision:**` bullet (`withDecision`), the form `decisionsOf` reads for reviewers, planners and workers. Unlike the answer route it needs no run on the board: a run whose ticket gains a decision while its pull requests
-// are open is started on a round that answers it by the board's own sweep (A11-305), so nothing here touches the queue.
+// are open is started on a round that answers it by the board's own sweep (A11-305), so nothing here queues anything.
 //
 // IT LIVES UNDER `/api/queue/<KEY>/` ON PURPOSE. The ticket hook refuses every run a call of that shape (`BOARD_ROUTE_REFUSAL`), so a worker can never write a decision into its own ticket: only a person's key does, and the board itself, which writes the deciding agent's Decision through it after it read the agent's decision file (A11-553; the agent's reason is the one agent-written text the Decisions hold, under its own heading `the deciding agent`).
 import { WHO_CHARS, withDecision } from "./answer-decision.ts";
 import { ANSWER_CHARS, badName, dateOf, nameOf } from "./pool-answer.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
-import type { TicketSource } from "./source.ts";
+import type { Ticket, TicketSource } from "./source.ts";
+import { decisionEntryCount } from "./ticket-decisions.ts";
 
-/** What the route reads and writes the ticket through, and the clock its entry is dated by. */
-export type DecisionDeps = Readonly<{ source: TicketSource; now: () => number }>;
+/**
+ * What the route reads and writes the ticket through, and the clock its entry is dated by. `landed` is told of the ticket as the tracker shows it with the decision, for a caller that keeps a copy (HEY-207); `wait` is the pause
+ * before a read-back that lacks the entry is made again.
+ */
+export type DecisionDeps = Readonly<{ source: TicketSource; now: () => number; landed?: (ticket: Ticket) => void; wait?: () => Promise<void> }>;
+
+/** How long a read-back without the entry waits before it is made again: a tracker may answer a read from before the write. */
+const READ_BACK_PAUSE_MS = 1000;
+const pause = (): Promise<void> => new Promise((done) => setTimeout(done, READ_BACK_PAUSE_MS));
 
 /** What the route answers: whether the entry was added (false when it is already the ticket's latest), and the heading it stands under. */
 export type DecisionWritten = Readonly<{ key: string; added: boolean; heading: string }>;
@@ -55,15 +63,58 @@ async function writeDecision(deps: DecisionDeps, key: string, given: Readonly<{ 
   }
   if (fresh === null) return [404, { error: `the tracker has no ticket ${key}` }];
   const entered = withDecision(fresh.description, { text: given.text.trim(), who: await nameOf(source, given.who), date: dateOf(now()) });
-  if (entered.added) {
-    try {
-      await source.updateTicketText(key, { description: entered.description });
-    } catch (err) {
-      return [502, { error: `${key}'s Decisions could not be written (${firstLine(err)}): nothing was recorded` }];
-    }
-  }
+  const refusal = entered.added ? await writeConfirmed(deps, key, { before: fresh.description, after: entered.description }) : tellOfHeld(deps, fresh);
   const written: DecisionWritten = { key, added: entered.added, heading: entered.heading };
-  return [200, written];
+  return refusal === null ? [200, written] : [502, { error: refusal }];
+}
+
+/** Tells the caller of `deps` of the `ticket` that already holds the decision, so sending it again moves a stale copy. */
+function tellOfHeld(deps: DecisionDeps, ticket: Ticket): null {
+  deps.landed?.(ticket);
+  return null;
+}
+
+/**
+ * Writes the `change` of the description (`change.after` holds the decision) to `key` through `deps` and reads it back: "recorded" means the ticket shows it (HEY-207). Null when its Decisions hold more entries than `change.before` held, and the caller's copy is told,
+ * else why the decision is not reported as recorded. Entries are counted and not compared, since a tracker may reformat markdown.
+ */
+async function writeConfirmed(deps: DecisionDeps, key: string, change: Readonly<{ before: string; after: string }>): Promise<string | null> {
+  return await writeRefusal(deps, key, change.after) ?? confirmWritten(deps, key, decisionEntryCount(change.before));
+}
+
+/** Why the tracker of `deps` refused to write `description` to `key`, or null when it took it. */
+async function writeRefusal(deps: DecisionDeps, key: string, description: string): Promise<string | null> {
+  try {
+    await deps.source.updateTicketText!(key, { description });
+    return null;
+  } catch (err) {
+    return `${key}'s Decisions could not be written (${firstLine(err)}): nothing was recorded`;
+  }
+}
+
+/** Reads `key` back through `deps`: null when its Decisions hold more than `before` entries, else why the decision is not reported as recorded, a read that fails included. */
+async function confirmWritten(deps: DecisionDeps, key: string, before: number): Promise<string | null> {
+  try {
+    return await absentAfterTwoReads(deps, key, before);
+  } catch (err) {
+    return `the decision was sent to ${key}, but could not be confirmed (${firstLine(err)}): read the ticket before you send it again`;
+  }
+}
+
+/** Null when `key`, read through `deps`, holds more than `before` entries, at once or after a pause, else that the decision was not recorded. */
+async function absentAfterTwoReads(deps: DecisionDeps, key: string, before: number): Promise<string | null> {
+  const { wait = pause } = deps;
+  if (await isShown(deps, key, before)) return null;
+  await wait();
+  return await isShown(deps, key, before) ? null : `${key}'s Decisions do not show the decision after the write: it was not recorded`;
+}
+
+/** Whether `key`, read through `deps`, holds more than `before` entries in its Decisions; the caller's copy is told of the ticket when it does. */
+async function isShown(deps: DecisionDeps, key: string, before: number): Promise<boolean> {
+  const shown = await deps.source.read(key);
+  if (shown === null || decisionEntryCount(shown.description) <= before) return false;
+  deps.landed?.(shown);
+  return true;
 }
 
 /** Why the request itself is refused, or null: `text` is a string of at most {@link ANSWER_CHARS} characters with something in it, and `who`, when given, one line of at most {@link WHO_CHARS}. PURE. */

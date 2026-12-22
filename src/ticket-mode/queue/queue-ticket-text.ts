@@ -8,6 +8,7 @@ import type { PlanStamp } from "../plan-stamp.ts";
 import type { TicketRead } from "../ticket-read.ts";
 import { find, replace, type Queue, type RunChoice } from "./queue-entries-and-outcomes.ts";
 import { logEvent } from "./run-log.ts";
+import { ticketTextRead } from "./queue-held-text.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** A change to a ticket's description the board noticed (A11-167): when, the description before and the description after. */
@@ -40,9 +41,10 @@ export function recordStampedPlan(queue: Queue, key: string, stamp: PlannedAgain
   return replace(queue, key, (entry) => ({ ...entry, plannedAgainst: stamp }));
 }
 
-/** Record the text of its ticket each of `keys` was briefed with (A11-167). */
+/** Record the text of its ticket each of `keys` was briefed with (A11-167), and move each run's copy of the ticket to it (HEY-207). */
 export function recordBriefed(queue: Queue, keys: readonly string[], read: TicketRead): Queue {
-  return { ...queue, entries: queue.entries.map((entry) => (keys.includes(entry.ticket.key) ? { ...entry, briefedAgainst: read } : entry)) };
+  const briefed = { ...queue, entries: queue.entries.map((entry) => (keys.includes(entry.ticket.key) ? { ...entry, briefedAgainst: read } : entry)) };
+  return keys.reduce<Queue>((next, key) => ticketTextRead(next, key, read), briefed);
 }
 
 /** `queue` with `read` recorded on ticket `key`'s run as the text the agent of its planner's round read (HEY-253). The worker's `briefedAgainst` is not moved: that agent is not the worker. PURE. */
@@ -59,9 +61,10 @@ export function markTicketChanged(queue: Queue, key: string, change: TicketChang
   });
 }
 
-/** A change to a live run's ticket was sent to its worker: it is recorded, and the run is now briefed against the new text (A11-167). */
+/** A change to a live run's ticket was sent to its worker: it is recorded, and the run is now briefed against the new text (A11-167), which its copy of the ticket moves to (HEY-207). */
 export function recordTicketChange(queue: Queue, key: string, change: TicketChange, read: TicketRead): Queue {
-  return replace(queue, key, (entry) => ({ ...entry, ticketChanges: [...(entry.ticketChanges ?? []), change], briefedAgainst: read }));
+  const told = replace(queue, key, (entry) => ({ ...entry, ticketChanges: [...(entry.ticketChanges ?? []), change], briefedAgainst: read }));
+  return ticketTextRead(told, key, read);
 }
 
 /** Record what a queued run's planner is given from a merged pull request of one of its blockers, by the pull request's address (A11-167). */
