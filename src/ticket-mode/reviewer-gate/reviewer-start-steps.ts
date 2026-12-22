@@ -6,6 +6,7 @@
 
 import { firstLine } from "../../herdr-agents.ts";
 import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
+import { DEPENDENCIES_REFUSAL_PREFIX } from "./dependencies-refusal.ts";
 import type { LinkResult } from "./review-links.ts";
 import { tokenNeedsRefresh } from "../../app-token-cache.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
@@ -87,7 +88,7 @@ export function gitReason(err: unknown): string {
 
 /** What the checkout answers once its dependency step answered `unlinked`: the tree, with the note the step gave, or the refusal naming the step's reason. PURE. */
 export function linkedCheckout({ pr, path, head }: { pr: number; path: string; head: string; }, unlinked: LinkResult): { path: string; head: string; note?: string; } | { refusal: string; } {
-  if (typeof unlinked === "string") return { refusal: `no review dependencies for PR #${pr} at ${path} (${unlinked})` };
+  if (typeof unlinked === "string") return { refusal: `${DEPENDENCIES_REFUSAL_PREFIX} for PR #${pr} at ${path} (${unlinked})` };
   return unlinked === null ? { path, head } : { path, head, note: unlinked.note };
 }
 
