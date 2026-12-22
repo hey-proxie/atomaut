@@ -68,6 +68,18 @@ testEach("HEY-274: what the board causes itself reaches no mark, and what anythi
   assert.deepEqual([judged.state, judged.setAside], [state, setAside]);
 });
 
+testEach("HEY-274: pressure ends at once when all that pressed is found to be the board's, and eases as ever when anything else pressed", [
+  { name: "the disk, then found to be the board's", before: [DISK_STALLED], state: "calm" },
+  { name: "the disk, easing, then stalled by the board", before: [DISK_STALLED, hostSample()], state: "calm" },
+  { name: "memory", before: [hostSample(psi({ memory: stall(15) }))], state: "pressure" },
+  { name: "memory still available, with nothing stalling", before: [hostSample({ availableBytes: GB })], state: "pressure" },
+  { name: "memory and the disk", before: [hostSample(psi({ memory: stall(15), io: stall(40, 25) }))], state: "pressure" },
+], ({ before, state }) => {
+  const pressed = before.reduce<PressureState | null>((previous, look) => pressureState(look, previous), null);
+  assert.equal(pressed?.state, "pressure");
+  assert.equal(pressureState(DISK_STALLED, pressed, ["io"]).state, state);
+});
+
 test("HEY-274: the load the board made is set aside until it is back under the cores, or something else stalls", () => {
   const own = pressureState(DISK_STALLED, null, ["io"]);
   const falling = pressureState(hostSample({ load: 18 }), own);

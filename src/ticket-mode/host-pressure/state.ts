@@ -8,6 +8,7 @@
  *
  * WHAT THE BOARD CAUSES ITSELF IS SET ASIDE (HEY-274): a disk or CPU stall whose main cause is the board (`board-load/share.ts`) reaches no mark, because holding work back would not end it. Memory is never set aside. The load past the
  * cores is, when the host stalls and every stall there is, is the board's; and then until it is back under the cores or something else stalls, since the 1-minute load falls long after the stall that made it.
+ * Pressure does not ease over those samples once all that pressed is the board's: it holds nothing from that look on. After memory pressed it eases as ever, whatever the board stalls meanwhile.
  */
 import type { OwnResource } from "../board-load/share.ts";
 import type { HostSample, Resource } from "./sample.ts";
@@ -17,8 +18,8 @@ export type Pressure = "calm" | "busy" | "pressure";
 /** What of a sample is the board's own and was set aside: a stall on the disk or the CPU, and the load past the cores. */
 export type SetAside = OwnResource | "load";
 
-/** The state, why it is that, how many samples in a row have been under the marks of `pressure` while it still stands, and what was set aside as the board's own, when anything was. */
-export type PressureState = Readonly<{ state: Pressure; why: string; quiet: number; setAside?: readonly SetAside[] }>;
+/** The state, why it is that, how many samples in a row have been under the marks of `pressure` while it still stands, what was set aside as the board's own, when anything was, and, under `pressure`, what pressed at the last look that reached its marks. */
+export type PressureState = Readonly<{ state: Pressure; why: string; quiet: number; setAside?: readonly SetAside[]; pressedOn?: readonly Resource[] }>;
 
 /** The samples under the marks it takes to leave `pressure`: 15 s at one sample in 5 s. */
 export const QUIET_SAMPLES = 3;
@@ -60,10 +61,16 @@ export const memoryPressed = (sample: HostSample): boolean => lowAvailable(sampl
  */
 export function pressureState(sample: HostSample, previous: PressureState | null, own: readonly OwnResource[] = []): PressureState {
   const now = marksOf(sample, setAsideOf(sample, own, previous));
-  if (previous?.state !== "pressure" || now.state === "pressure") return now;
+  if (previous?.state !== "pressure" || now.state === "pressure" || becameOwn(previous, now)) return now;
   const quiet = previous.quiet + 1;
   if (quiet >= QUIET_SAMPLES) return now;
-  return { ...now, state: "pressure", why: `pressure is easing, ${quiet} of ${QUIET_SAMPLES} quiet samples`, quiet };
+  return { ...now, state: "pressure", why: `pressure is easing, ${quiet} of ${QUIET_SAMPLES} quiet samples`, quiet, pressedOn: previous.pressedOn };
+}
+
+/** Whether all that pressed at `previous` is the board's own at `now`, so that holding work for it any longer would not end it. PURE. */
+function becameOwn(previous: PressureState, now: PressureState): boolean {
+  const pressedOn = previous.pressedOn ?? [];
+  return pressedOn.length > 0 && pressedOn.every((resource) => now.setAside?.some((each) => each === resource) === true);
 }
 
 const ALL_MARKS: readonly Mark[] = [...PRESSURE_MARKS, ...BUSY_MARKS];
@@ -81,10 +88,16 @@ function marksOf(sample: HostSample, setAside: readonly SetAside[]): PressureSta
   const judged = (marks: readonly Mark[]): Mark[] => marks.filter((mark) => !isAside(mark, setAside));
   const aside = setAside.length === 0 ? {} : { setAside };
   const pressed = [...hit(judged(PRESSURE_MARKS), sample), ...lowMemoryReason(sample)];
-  if (pressed.length > 0) return { state: "pressure", why: pressed.join(", "), quiet: 0, ...aside };
+  if (pressed.length > 0) return { state: "pressure", why: pressed.join(", "), quiet: 0, ...aside, pressedOn: pressedOnOf(judged(PRESSURE_MARKS), sample) };
   const busy = [...hit(judged(BUSY_MARKS), sample), ...(setAside.includes("load") ? [] : loadReason(sample))];
   const why = [busy.length > 0 ? busy.join(", ") : "nothing is stalling", ...ownWords(sample, setAside)].join("; ");
   return { state: busy.length > 0 ? "busy" : "calm", why, quiet: 0, ...aside };
+}
+
+/** What presses at `sample`, by the `marks` it is judged by and the memory still available, each once. PURE. */
+function pressedOnOf(marks: readonly Mark[], sample: HostSample): Resource[] {
+  const on = marks.filter((mark) => reached(mark, sample)).map((mark) => mark.on);
+  return [...new Set<Resource>(lowAvailable(sample) ? [...on, "memory"] : on)];
 }
 
 /** What `sample` reaches of the marks that were `setAside`, in words, or nothing. PURE. */
