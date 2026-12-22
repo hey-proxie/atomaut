@@ -161,7 +161,17 @@ export function parseStat(text: string): Readonly<{ comm: string; ppid: number; 
  * @param text the file's text
  */
 export function parseIo(text: string): number | null {
+  const bytes = ioBytesOf(text);
+  return bytes === null ? null : bytes.read + bytes.written;
+}
+
+/**
+ * The bytes a `/proc/<pid>/io`, or a thread's, says were read from the disk and written to it, or null when it does not say. PURE.
+ *
+ * @param text the file's text
+ */
+export function ioBytesOf(text: string): Readonly<{ read: number; written: number }> | null {
   const read = /^read_bytes: (\d+)$/m.exec(text)?.[1];
   const written = /^write_bytes: (\d+)$/m.exec(text)?.[1];
-  return read === undefined || written === undefined ? null : Number(read) + Number(written);
+  return read === undefined || written === undefined ? null : { read: Number(read), written: Number(written) };
 }

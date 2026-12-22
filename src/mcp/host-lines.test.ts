@@ -53,3 +53,17 @@ test("HEY-156: the token part says only what is so: a shell's lease, no runs or 
   assert.match(lineOf(host({ pressure: pressure({ tokens: alone }) })) ?? "", /; tokens: 1 of 2 free, held by build from a shell \(1 job, 1\.0 GB\)$/);
   assert.equal(lineOf(host({ pressure: pressure() })), "Pressure: busy (memory 3.1%, cpu 22%, io 0.4%); 18.2 of 30.0 GB free, swap 2.9 of 8.0 GB; load 9.1 of 16 cores");
 });
+
+test("HEY-274: the board's share of the disk's writes and the CPU stands beside the pressure figure, and an older board says none", () => {
+  const share = { disk: { ofWrites: 0.62, ofMoved: 0.6, writtenPerSecond: 31_000_000 }, cpu: 0.12 };
+  assert.match(lineOf(host({ pressure: pressure({ board: { share, setAside: [] } }) })) ?? "", /load 9\.1 of 16 cores; the board's share: 62% of disk writes \(31\.0 MB\/s\), 12% of CPU used$/);
+  assert.match(lineOf(host({ pressure: pressure({ board: { share: { disk: null, cpu: 0.12 }, setAside: [] } }) })) ?? "", /; the board's share: 12% of CPU used$/);
+  assert.match(lineOf(host({ pressure: pressure({ board: { share: null, setAside: [] } }) })) ?? "", /load 9\.1 of 16 cores$/);
+  assert.match(lineOf(host({ pressure: pressure({ board: { share, setAside: ["io", "load"] } }) })) ?? "", /; the board is the main cause of the io stall, which holds no start$/);
+});
+
+test("HEY-274: a load past the cores says that nothing starts, unless the board causes that load itself", () => {
+  const loadLineOf = (setAside: readonly ("io" | "load")[]) => hostLines(host({ load: [20, 1, 1], pressure: pressure({ board: { share: null, setAside } }) }), null, { now: 0 })[0];
+  assert.equal(loadLineOf(["io"]), "Host: load 20.0 (1 min) of 16 cores, past them: the board starts nothing");
+  assert.equal(loadLineOf(["io", "load"]), "Host: load 20.0 (1 min) of 16 cores, past them, which the board causes itself, so that holds no start");
+});

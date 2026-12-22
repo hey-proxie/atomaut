@@ -79,7 +79,11 @@ import { pageAddressOf } from "./page-address-route.ts";
 import { paneInputRoute } from "./pane-input-route.ts";
 import { liveHostAlertReads } from "./host-alerts.ts";
 import { liveMemorySeams } from "./host-memory/reading.ts";
+import { BoardLoad } from "./board-load/board-load.ts";
+import { liveUsageSeams } from "./board-load/usage.ts";
 import type { HostView } from "./host-pressure/admission.ts";
+import type { Sample } from "./host-pressure/sample.ts";
+import { heldLoad, type PressureState } from "./host-pressure/state.ts";
 import { fleetWatch } from "./host-pressure/fleet-drivers.ts";
 import { Relief } from "./host-pressure/relief.ts";
 import { liveProcessReads, signalProcess } from "./host-pressure/run-processes.ts";
@@ -271,7 +275,8 @@ async function serve(): Promise<void> {
   // `--no-open` opened no browser when the instance served the page. It is still taken, so a script that passes it keeps working.
   refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:serve" });
   // First, so every synchronous spawn from start-up on is in `/api/health`'s ledger (A11-282).
-  const health = startHealth("ticket:serve");
+  const load = new BoardLoad(liveUsageSeams());
+  const health = startHealth("ticket:serve", load);
   const settings = readTicketSettings();
   writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
   // The gate's modules load only for an instance that starts reviewers or must say its open pull requests wait on one (reviews required), and before its pool is made, which reads them
@@ -301,11 +306,12 @@ async function serve(): Promise<void> {
   // The reliability watches read the figures `/api/health` serves (A11-366), which are worked out from the board once it is made: the pool is made inside it, so it is given a reader that is pointed at them below.
   const served = servedFigures();
   const savedChoice = (): RunChoice => { const { model, effort } = readChoice(paths.choicePath); return { model, effort }; };
-  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, { keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand });
+  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, { keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }), fleetCommand: () => settings.fleetCommand, load });
   const hostView = (): HostView => jobserver.hostView();
-  const pressure = (): PressureRead => pressureRead({ ...hostView(), held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
+  const pressure = (): PressureRead => pressureRead({ ...hostView(), share: load.view().share, held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
   const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView,
+    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView, boardLoad: () => load.view(),
+      load: () => heldLoad({ load: loadavg()[0]!, cores: availableParallelism() }, hostView().state),
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);
   flushAtExit(board.store, log);
@@ -356,17 +362,30 @@ async function serve(): Promise<void> {
  * @param board the board, once it is made
  * @param named what runs are named by, and where the fleet client's argv is read
  * @param named.keys what runs are named by
+ * @param named.load the board's own load, which says what of the host's stalls the board causes itself (HEY-274)
  * @param named.fleetCommand the argv of the fleet client (`tickets.fleetCommand`), which marks a run that drives the fleet
  */
-function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[] }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
+function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, named: Readonly<{ keys: () => Omit<KeySource, "reviewers">; fleetCommand: () => readonly string[]; load: BoardLoad }>): Readonly<{ jobserver: Jobserver; relief: Relief }> {
   const log = (line: string): void => void process.stderr.write(`ticket:serve: ${line}\n`);
   const relief = new Relief({ stateDir, log, sliceDir: liveMemorySeams().sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text),
     fleet: fleetWatch({ processes: liveProcessReads(liveMemorySeams().sliceDir).processes, fleetCommand: named.fleetCommand, waitsOnJob: (unit) => board().pool.waitsOnFleetJob?.(unit) ?? false, now: Date.now }) });
   const watch = pressureWatchOf({ stateDir, log, relief, board });
   const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...named.keys(), reviewers: board().pool.reviewerRunKeys?.() }),
-    onSample: async (sample, state) => { await relief.onSample(sample, state); await watch.onSample(sample); } });
+    own: () => named.load.look(),
+    onSample: (sample, state) => afterLook({ relief, watch, load: named.load }, sample, state) });
   return { jobserver, relief };
+}
+
+/** What each look at the host is handed to: the board's load, which keeps the stalls it caused, and the two guards. */
+type LookedOn = Readonly<{ relief: Relief; watch: PressureWatch; load: BoardLoad }>;
+
+/** Hand a look at the host, `sample` judged `state`, to each of `parts`. */
+async function afterLook(parts: LookedOn, sample: Sample, state: PressureState | null): Promise<void> {
+  const setAside = state?.setAside ?? [];
+  parts.load.noteSetAside(setAside, sample.at);
+  await parts.relief.onSample(sample, state);
+  await parts.watch.onSample(sample, setAside);
 }
 
 /**

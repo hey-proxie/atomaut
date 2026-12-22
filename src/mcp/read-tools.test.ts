@@ -11,6 +11,7 @@ import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { fakeBoard, type Routes } from "./fake-board.test.support.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
+import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
 import type { UpdateStatus } from "../install/update-safety.ts";
 import type { BoardClient } from "./board-client.ts";
@@ -80,6 +81,15 @@ test("A11-559: board_status says the idle fill's count of the day beside its cap
   assert.deepEqual(await line({ on: true, count: 10, cap: 10 }), ["Idle fill: cap reached"]);
   assert.deepEqual(await line({ on: false, count: 0, cap: 10 }), ["Idle fill: off"]);
   assert.deepEqual(await line(), []);
+});
+
+test("HEY-274: board_status says what the board wrote in the last minute and its longest loop block, and nothing for a board that sends no load", async () => {
+  const lines = async (load?: BoardLoadView) => {
+    const health = { ...(ROUTES["GET /api/health"] as object), ...(load === undefined ? {} : { load }) };
+    return (await call("board_status", {}, { ...ROUTES, "GET /api/health": health })).text.split("\n").filter((line) => line.startsWith("Board writes"));
+  };
+  assert.deepEqual(await lines({ minutes: [{ endedAt: 1, writtenBytes: 1_200_000, blockMs: 140 }], share: null, ownStalls: [] }), ["Board writes 1.2 MB/min; longest loop block 140 ms"]);
+  assert.deepEqual(await lines(), []);
 });
 
 /** board_status's four host lines (A11-478) for `host`. */

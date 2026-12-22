@@ -19,6 +19,7 @@ import type { HostRead } from "../ticket-mode/host-route.ts";
 import { type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, readSearch } from "./board-reads.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
+import { minuteText } from "../ticket-mode/board-load/words.ts";
 import { hostLines } from "./host-lines.ts";
 import { attentionItems, type LanedItem } from "./needs-attention.ts";
 import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
@@ -413,6 +414,7 @@ function statusText(reads: StatusReads, now: number): string {
     ...(queue.idleFill === undefined ? [] : [idleFillText(queue.idleFill)]),
     `Last start: ${lastStartWords(since, now)}`,
     hourLine(health, healthFailure),
+    ...boardLoadLines(health),
     ...hostLines(reads.host, reads.hostFailure, { now }),
     ...pressureCauseLines(reads.signals, now),
     ...(queued.length === 0 ? [] : ["Queued, and why each is not starting:"]),
@@ -436,6 +438,9 @@ function lastStartWords(sinceMs: number | null | undefined, now: number): string
   if (sinceMs === null) return "none since the board started";
   return `${agoWords(now - sinceMs, now)} ago (${new Date(now - sinceMs).toISOString().slice(0, 16)}Z)`;
 }
+
+/** What the board wrote in the last minute and the longest its loop was held (HEY-274), as `health` says; no line when it does not. PURE. */
+const boardLoadLines = (health: HealthRead | null): string[] => (health?.load ? [minuteText(health.load)] : []);
 
 /** The figures line of the last hour: outside calls that failed, loop holds and watchdog restarts. PURE. */
 function hourLine(health: HealthRead | null, failure: string | null): string {

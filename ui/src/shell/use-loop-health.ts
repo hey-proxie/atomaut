@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { BoardLoadView } from "../../../src/ticket-mode/board-load/board-load.ts";
 import type { HealthFigures } from "../../../src/ticket-mode/health-figures.ts";
 import type { LoopReading } from "../../../src/ticket-mode/loop-delay.ts";
 import type { WatchdogView } from "../../../src/ticket-mode/watchdog-record.ts";
@@ -10,7 +11,7 @@ import type { LoopHealth } from "./loop-line.ts";
 export const LOOP_POLL_MS = 10_000;
 
 /** What the instance's `/api/health` and the page service's root one answer, as far as the line reads them. */
-type HealthAnswer = Readonly<{ loop?: Readonly<{ requests?: LoopReading; board?: LoopReading; page?: LoopReading }>; figures?: HealthFigures | null; watchdog?: WatchdogView | null }>;
+type HealthAnswer = Readonly<{ loop?: Readonly<{ requests?: LoopReading; board?: LoopReading; page?: LoopReading }>; figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null }>;
 
 /**
  * The loop readings of the connection shown and of the page's own service (A11-282), read now and every LOOP_POLL_MS. A read that fails, or a service from
@@ -30,11 +31,7 @@ export function useLoopHealth(connection: ViewConnection | null, fetch: Fetch): 
       const [instance, page] = await Promise.all([send<HealthAnswer>({ connection, fetch }, call), send<HealthAnswer>({ connection, fetch, atRoot: true }, call)]);
       inFlight = false;
       if (reading.signal.aborted) return;
-      const loop = instance.ok ? instance.data.loop : undefined;
-      const pageLoop = page.ok ? page.data.loop?.page : undefined;
-      const figures = instance.ok ? instance.data.figures : undefined;
-      const watchdog = instance.ok ? instance.data.watchdog : undefined;
-      setHealth({ ...(loop?.requests ? { requests: loop.requests } : {}), ...(loop?.board ? { board: loop.board } : {}), ...(pageLoop ? { page: pageLoop } : {}), ...(figures ? { figures } : {}), ...(watchdog ? { watchdog } : {}) });
+      setHealth({ ...(instance.ok ? shownOf(instance.data) : {}), ...(page.ok && page.data.loop?.page ? { page: page.data.loop.page } : {}) });
     };
     void read();
     const timer = setInterval(() => void read(), LOOP_POLL_MS);
@@ -44,4 +41,11 @@ export function useLoopHealth(connection: ViewConnection | null, fetch: Fetch): 
     };
   }, [connection, fetch]);
   return health;
+}
+
+/** What the instance's `answer` gives the line: each part it has, and none for one it has not worked out yet. PURE. */
+function shownOf(answer: HealthAnswer): LoopHealth {
+  const { requests, board } = answer.loop ?? {};
+  const { figures, watchdog, load } = answer;
+  return Object.fromEntries(Object.entries({ requests, board, figures, watchdog, load }).filter(([, part]) => part)) as LoopHealth;
 }
