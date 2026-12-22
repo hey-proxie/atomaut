@@ -15,9 +15,30 @@ export const MADE_UP_SECRETS: Readonly<Record<string, string>> = {
   "json-web-token": ["eyJ", LETTERS, ".", LETTERS, ".", LETTERS].join(""),
   "authorization-header": ["Authorization: ", "Bearer ", LETTERS].join(""),
   "private-key": ["-----BEGIN OPENSSH ", "PRIVATE KEY-----"].join(""),
+  "gitlab-token": ["glpat", LETTERS].join("-"),
+  "google-api-key": ["AIza", LETTERS.slice(0, 35)].join(""),
+  "stripe-key": ["sk", "live", LETTERS].join("_"),
+  "npm-token": ["npm", LETTERS.slice(0, 36)].join("_"),
   "password-in-url": ["postgres://user", ":hunter2@db.example/x"].join(""),
   "named-secret": ["api_key", '="', LETTERS, '"'].join(""),
+  "secret-option": ["--to", "ken ", LETTERS].join(""),
+  "cookie": ["Coo", "kie: session=", LETTERS].join(""),
+  "key-body-line": LETTERS.repeat(2).slice(0, 70),
 };
+
+/** A line holding `secret`, made for the pattern `name`: a key's body is a line of its own, and every other shape sits inside one. */
+export function lineWith(name: string, secret: string): string {
+  return name === "key-body-line" ? secret : `a line with ${secret} in it`;
+}
+
+/** Further shapes of the same patterns, each a whole line. */
+export const MORE_SECRET_LINES: readonly string[] = [
+  ["redis://", ":Sup3rS3cretPass@localhost:6379"].join(""),
+  ["aws_secret_access", "_key = ", LETTERS].join(""),
+  ["SECRET", "_KEY=", LETTERS].join(""),
+  ['{\\"to', 'ken\\":\\"', LETTERS, '\\"}'].join(""),
+  ["pass", "word=Ab!cd#ef$gh%ij"].join(""),
+];
 
 /** Lines of the ticket's kind that hold no secret and must get through. */
 export const ORDINARY_LINES: readonly string[] = [

@@ -6,13 +6,29 @@ import { readFileSync } from "node:fs";
 import { MONITORING_DIR, type SecretPattern } from "./journal.ts";
 
 export const INGEST_PORTS = { logs: 9428, metrics: 8428 } as const;
+/** The store's write-only ports, which the tunnel carries a shipping host's `INGEST_PORTS` to. */
+export const RECEIVE_PORTS = { logs: 9429, metrics: 8429 } as const;
 
-export function vectorConfig(dataDir: string, patterns: readonly SecretPattern[], ports: { logs: number; metrics: number } = INGEST_PORTS): string {
+interface Ports {
+  logs: number;
+  metrics: number;
+}
+
+export function vectorConfig(dataDir: string, patterns: readonly SecretPattern[], ports: Ports = INGEST_PORTS): string {
   return filled("vector/vector.yaml.in", {
     DATA_DIR: dataDir,
     HOLDS_NO_SECRET: holdsNoSecret(patterns),
     LOGS_PORT: String(ports.logs),
     METRICS_PORT: String(ports.metrics),
+  });
+}
+
+export function receiveConfig(ports: Ports = INGEST_PORTS, receive: Ports = RECEIVE_PORTS): string {
+  return filled("vector/receive.yaml.in", {
+    LOGS_PORT: String(ports.logs),
+    METRICS_PORT: String(ports.metrics),
+    RECEIVE_LOGS_PORT: String(receive.logs),
+    RECEIVE_METRICS_PORT: String(receive.metrics),
   });
 }
 

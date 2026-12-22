@@ -11,13 +11,13 @@ A ready-made, self-hosted stack that reads each host's journal and shows the fai
 
 The images are used unmodified, pinned by digest. Grafana also downloads the VictoriaLogs data source 0.36.1 (Apache-2.0) from grafana.com when it first starts; its usage reporting and update checks are off.
 
-**The store** is one host with Docker Compose and disk to spare. **A shipper** is any other host. Every port listens on 127.0.0.1 only: Grafana 3300, VictoriaLogs 9428, VictoriaMetrics 8428. A shipper's lines travel through an SSH tunnel that the store opens to the shipper's own loopback, so nothing is sent in the clear and the store needs no open port.
+**The store** is one host with Docker Compose and disk to spare. **A shipper** is any other host. Every port listens on 127.0.0.1 only: Grafana 3300, VictoriaLogs 9428, VictoriaMetrics 8428. A shipper's lines travel through an SSH tunnel that the store opens to the shipper's own loopback, so nothing is sent in the clear and the store needs no open port. The tunnel ends at two write-only ports of the store's Vector (9429 and 8429): a shipper can add lines and numbers, and can read or delete none. VictoriaLogs and VictoriaMetrics themselves ask for no sign-in, so any user of the store host can read them.
 
 ## Install
 
 Each host needs `node` 24, an installed atomaut that has these files, and a user who can read the whole journal (the `adm` or `systemd-journal` group) and keeps user services running after logout (`loginctl enable-linger`). The store also needs Docker with Compose.
 
-The store opens the tunnel without a prompt, so before you install, `ssh -o BatchMode=yes agents true` must work from the store (a key without a passphrase that the shipper accepts, and a `Host agents` entry in `~/.ssh/config` if the name does not resolve). Ports 9428 and 8428 must be free on the shipper.
+The store opens the tunnel without a prompt, so before you install, `ssh -o BatchMode=yes agents true` must work from the store (a key without a passphrase that the shipper accepts, and a `Host agents` entry in `~/.ssh/config` if the name does not resolve). Ports 9428 and 8428 must be free on the shipper, and 9429 and 8429 on the store. The installer checks the journal access and the SSH login before it writes anything, and fails if a service does not stay up.
 
 First on the store (here `ai-server`):
 
@@ -53,7 +53,7 @@ The home page is **Hosts and failures**: the last 24 hours, with a host picker a
 
 ## Secrets
 
-Vector drops the whole line when it matches a pattern of [`secret-patterns.json`](../../host/monitoring/vector/secret-patterns.json), before the line leaves the host, and sends only its time, text, host, unit and kind of event. The dashboard counts the dropped lines. A pattern list cannot know every secret, so scan a host and add what is missing:
+Vector drops the whole line when it matches a pattern of [`secret-patterns.json`](../../host/monitoring/vector/secret-patterns.json), before the line leaves the host, and sends only its time, text, host, unit and kind of event. The dashboard counts the dropped lines. A pattern list cannot know every secret, and it reads one line at a time: of a printed private key it drops the first line and each full line of base64, and a short last line gets through. So scan a host and add what is missing:
 
 ```bash
 node ~/.atomaut/tool/current/src/monitoring/scan.ts
@@ -73,8 +73,13 @@ It prints the bytes the stack writes per second against the 0.1 MB/s limit, its 
 
 ## Remove it
 
+On the store, then on each shipper:
+
 ```bash
 node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --uninstall
+```
+
+```bash
 node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --uninstall
 ```
 

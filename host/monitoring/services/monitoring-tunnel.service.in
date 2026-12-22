@@ -1,11 +1,12 @@
-# Rendered and installed by src/monitoring/install.ts on the store. It opens the store's two ingest ports on the shipping host's own loopback.
+# Rendered and installed by src/monitoring/install.ts on the store. It opens, on the shipping host's own loopback, the two ports that host sends to,
+# and carries them to the store's write-only ports (vector/receive.yaml.in), never to the stores themselves.
 # It needs an SSH key of this user's that the shipping host accepts without a passphrase prompt.
 [Unit]
 Description=SSH tunnel: the monitoring store's ingest ports on @TARGET@
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:9428:127.0.0.1:9428 -R 127.0.0.1:8428:127.0.0.1:8428 @TARGET@
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:9428:127.0.0.1:9429 -R 127.0.0.1:8428:127.0.0.1:8429 @TARGET@
 Restart=always
 RestartSec=30
 

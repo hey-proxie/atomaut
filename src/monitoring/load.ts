@@ -92,13 +92,17 @@ export function heldMemory(current: number, memoryStat: string): number {
 
 /** A user service's cgroup has no io controller, so Vector is read per process: `pid` and the `journalctl` it runs. */
 function vectorPart(pid: number): Part {
-  const children = readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(" ").filter(Boolean).map(Number);
-  const processes = [pid, ...children];
+  const processes = [pid, ...childrenOf(pid)];
   return {
     name: "vector",
     written: processes.reduce((total, each) => total + procCounter(`/proc/${each}/io`, "write_bytes"), 0),
     memory: processes.reduce((total, each) => total + procCounter(`/proc/${each}/status`, "VmRSS") * 1024, 0),
   };
+}
+
+/** A child is listed under the thread that started it, and Vector starts `journalctl` from a worker thread: so every thread of `pid` is asked. */
+export function childrenOf(pid: number): number[] {
+  return readdirSync(`/proc/${pid}/task`).flatMap((thread) => readFileSync(`/proc/${pid}/task/${thread}/children`, "utf8").trim().split(" ").filter(Boolean).map(Number));
 }
 
 export function procCounter(path: string, name: string): number {

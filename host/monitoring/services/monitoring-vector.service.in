@@ -4,7 +4,7 @@ Description=Vector: this host's journal and load to the monitoring store
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart="@DIR@/vector" --config "@DIR@/vector.yaml"
+ExecStart="@DIR@/vector" --config "@DIR@/vector.yaml"@RECEIVE@
 Environment=VECTOR_LOG=warn
 MemoryMax=128M
 Nice=10

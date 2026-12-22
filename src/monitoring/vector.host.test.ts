@@ -12,7 +12,7 @@ import { stringify } from "yaml";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { secretPatterns } from "./journal.ts";
 import { vectorConfig } from "./render.ts";
-import { MADE_UP_SECRETS, ORDINARY_LINES } from "./secrets.test.support.ts";
+import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
 
 const binary = process.env.ATOMAUT_VECTOR_BIN;
 const skip = process.env.ATOMAUT_HOST_TESTS === "1" && binary !== undefined ? false : "set ATOMAUT_HOST_TESTS=1 and ATOMAUT_VECTOR_BIN";
@@ -25,7 +25,8 @@ function outputOf(name: string, fields: Record<string, string>, assertion: strin
 
 test("vector test: a line with a secret of each pattern reaches no output, and ordinary lines and units' events do", { skip }, () => {
   const directory = tmpDir("vector-test-");
-  const dropped = Object.entries(MADE_UP_SECRETS).map(([name, secret]) => ({ name, inputs: logInput({ message: `a line with ${secret} in it` }), no_outputs_from: ["drop_secrets", "shape"] }));
+  const secretLines = [...Object.entries(MADE_UP_SECRETS).map(([name, secret]) => [name, lineWith(name, secret)]), ...MORE_SECRET_LINES.map((line, index) => [`another shape ${index}`, line])];
+  const dropped = secretLines.map(([name, message]) => ({ name, inputs: logInput({ message }), no_outputs_from: ["drop_secrets", "shape"] }));
   const kept = ORDINARY_LINES.map((line, index) => outputOf(`ordinary ${index}`, { message: line, _SYSTEMD_USER_UNIT: "a.service" }, `.message == ${JSON.stringify(line)} && .unit == "a.service"`));
   const failed = outputOf("a unit's failure", { message: "x", MESSAGE_ID: "d9b373ed55a64feb8242e02dbe79a49c", USER_UNIT: "b.service", _SYSTEMD_UNIT: "user@1000.service", _CMDLINE: "secret" },
     '.event == "failed" && .level == "error" && .unit == "b.service" && !exists(._CMDLINE)');

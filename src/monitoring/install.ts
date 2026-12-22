@@ -11,9 +11,10 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, re
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { serviceText, vectorConfig } from "./render.ts";
+import { receiveConfig, serviceText, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan.ts";
 
 export const PROJECT = "atomaut-monitoring";
@@ -25,6 +26,7 @@ const VECTOR_ARCHIVES: Partial<Record<NodeJS.Architecture, { target: string; sha
   arm64: { target: "aarch64-unknown-linux-musl", sha256: "3be6f8185d735d74013403620b11c8abc1af2fa7c7ebf0da4081dc2438922982" },
 };
 
+const SETTLE_MS = 10_000;
 const USAGE = "usage: node src/monitoring/install.ts --role=store|shipper [--tunnel-to=<ssh target>] [--dry-run] [--uninstall]";
 /** An ssh target as `ssh` takes one, with nothing that could be read as an option or split the unit's command line. */
 const SSH_TARGET = /^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/;
@@ -48,6 +50,10 @@ export interface Seams {
   run(command: string, args: readonly string[]): void;
   /** Puts the pinned Vector binary at `path`. */
   fetchVector(path: string): Promise<void>;
+  /** Whether this user reads every unit's lines, not only its own. */
+  readsWholeJournal(): boolean;
+  /** Waits long enough for a service that cannot run to have stopped. */
+  settle(): Promise<void>;
   /** What a scan of this host's journal found, as `scan.ts` words it. */
   scan(): Promise<string>;
   say(line: string): void;
@@ -74,21 +80,35 @@ export async function install(options: Options, place: Place, seams: Seams): Pro
   if (options.uninstall) return uninstall(options, place, seams);
   seams.say(await seams.scan());
   if (options.dryRun) return describe(options, place, seams);
-  await installVector(place, seams);
+  checkBeforeInstalling(options, seams);
+  await installVector(options, place, seams);
   if (options.role === "store") startStore(place, seams);
   startServices(options, place, seams);
+  await checkStillRunning(options, seams);
   sayInstalled(options, place, seams);
 }
 
-/** Removes the services and the containers of `place`. The data (the volumes, the password and Vector's checkpoints) stays. `options` says the role, and whether to only say it; `seams` runs the commands. */
+/** Refuses, before anything is written, what would install and then ship nothing or half: a journal `seams` cannot read whole, or a tunnel that `options` asks for and has no way in. */
+function checkBeforeInstalling(options: Options, seams: Seams): void {
+  if (!seams.readsWholeJournal()) throw new Error("this user does not read the whole journal: add it to the `adm` or `systemd-journal` group, log in again, and rerun");
+  if (options.tunnelTo !== null) seams.run("ssh", ["-o", "BatchMode=yes", options.tunnelTo, "true"]);
+}
+
+/** A restart succeeds as soon as the process is forked, and both services restart for ever: so each unit `options` installs is asked again after a wait, and `seams.run` (of `seams`) throws for one that is not active. */
+async function checkStillRunning(options: Options, seams: Seams): Promise<void> {
+  await seams.settle();
+  for (const unit of unitsOf(options)) seams.run("systemctl", ["--user", "is-active", unit]);
+}
+
+/** Removes the services and the containers of `place`. The data (the volumes, the password and Vector's checkpoints) stays. `options` says whether to only say it; the store is removed wherever one was installed, whatever role is given. `seams` runs the commands. */
 function uninstall(options: Options, place: Place, seams: Seams): void {
   const every: Unit[] = ["monitoring-vector.service", "monitoring-tunnel.service"];
   const units = every.filter((unit) => existsSync(join(place.unitDir, unit)));
-  const hasStore = options.role === "store" && existsSync(join(place.dir, "compose.yaml"));
+  const hasStore = existsSync(join(place.dir, "compose.yaml"));
   if (options.dryRun) return describeRemoval(hasStore ? [...units, "the containers"] : units, seams);
   removeServices(units, place, seams);
   if (hasStore) seams.run("docker", [...composeArgs(place), "down"]);
-  seams.say(`Removed. The data is left: ${place.dir}${options.role === "store" ? ` and the Docker volumes of ${PROJECT}` : ""}.`);
+  seams.say(`Removed. The data is left: ${place.dir}${hasStore ? ` and the Docker volumes of ${PROJECT}` : ""}.`);
 }
 
 function describeRemoval(removed: readonly string[], seams: Seams): void {
@@ -110,11 +130,22 @@ function describe(options: Options, place: Place, seams: Seams): void {
   seams.say(["--dry-run: nothing was changed. It would:", ...lines.map((line) => `  ${line}`)].join("\n"));
 }
 
-async function installVector(place: Place, seams: Seams): Promise<void> {
+/** Everything is written beside what runs and validated there, and takes its place in `place` only then: a refused file never waits for the next restart. `options` says which configurations there are, and `seams` fetches and validates. */
+async function installVector(options: Options, place: Place, seams: Seams): Promise<void> {
   mkdirSync(join(place.dir, "vector-data"), { recursive: true, mode: 0o700 });
-  await seams.fetchVector(join(place.dir, "vector"));
-  writeFileSync(join(place.dir, "vector.yaml"), vectorConfig(join(place.dir, "vector-data"), secretPatterns()));
-  seams.run(join(place.dir, "vector"), ["validate", "--no-environment", join(place.dir, "vector.yaml")]);
+  const binary = join(place.dir, "vector.new");
+  await seams.fetchVector(binary);
+  const configs = writeConfigs(options, place);
+  seams.run(binary, ["validate", "--no-environment", ...configs.map((name) => join(place.dir, `${name}.new.yaml`))]);
+  for (const name of configs) renameSync(join(place.dir, `${name}.new.yaml`), join(place.dir, `${name}.yaml`));
+  renameSync(binary, join(place.dir, "vector"));
+}
+
+/** Writes each configuration `options` calls for as `<name>.new.yaml` in `place`, and returns the names. */
+function writeConfigs(options: Options, place: Place): string[] {
+  const texts = { vector: vectorConfig(join(place.dir, "vector-data"), secretPatterns()), ...(options.tunnelTo === null ? {} : { receive: receiveConfig() }) };
+  for (const [name, text] of Object.entries(texts)) writeFileSync(join(place.dir, `${name}.new.yaml`), text);
+  return Object.keys(texts);
 }
 
 /** Copies the store's files into `place` and starts it through `seams`. COPIED, because the running containers mount them and a tool version's folder is removed after later updates. */
@@ -140,7 +171,8 @@ function composeArgs(place: Place): string[] {
 function startServices(options: Options, place: Place, seams: Seams): void {
   mkdirSync(place.unitDir, { recursive: true });
   const units = unitsOf(options);
-  for (const unit of units) writeFileSync(join(place.unitDir, unit), serviceText(unit, { DIR: place.dir, TARGET: options.tunnelTo ?? "" }));
+  const receive = options.tunnelTo === null ? "" : ` --config "${place.dir}/receive.yaml"`;
+  for (const unit of units) writeFileSync(join(place.unitDir, unit), serviceText(unit, { DIR: place.dir, RECEIVE: receive, TARGET: options.tunnelTo ?? "" }));
   seams.run("systemctl", ["--user", "daemon-reload"]);
   for (const unit of units) enableAndRestart(unit, seams);
 }
@@ -164,6 +196,8 @@ function liveSeams(): Seams {
   return {
     run: (command, args) => void execFileSync(command, [...args], { stdio: "inherit" }),
     fetchVector: (path) => fetchVector(path),
+    readsWholeJournal: () => process.getuid?.() === 0 || /(^|\s)(adm|systemd-journal)(\s|$)/.test(execFileSync("id", ["-nG"], { encoding: "utf8" }).trim()),
+    settle: () => sleep(SETTLE_MS),
     scan: async () => (await scanJournal("-24h")).report(),
     say: (line) => console.log(line),
     uid: process.getuid?.() ?? 0,

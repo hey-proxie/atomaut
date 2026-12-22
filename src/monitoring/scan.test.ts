@@ -2,14 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { secretPatterns, unitOf } from "./journal.ts";
 import { compiledPatterns, SecretScan } from "./scan.ts";
-import { MADE_UP_SECRETS, ORDINARY_LINES } from "./secrets.test.support.ts";
+import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
 
 const patterns = compiledPatterns(secretPatterns());
 const matching = (line: string): string[] => patterns.filter(([, regex]) => regex.test(line)).map(([name]) => name);
 
 test("every secret pattern has a made-up secret, and matches it", () => {
   assert.deepEqual(Object.keys(MADE_UP_SECRETS).sort(), secretPatterns().map((pattern) => pattern.name).sort());
-  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) assert.ok(matching(`a line with ${secret} in it`).includes(name), name);
+  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) assert.ok(matching(lineWith(name, secret)).includes(name), name);
+  for (const line of MORE_SECRET_LINES) assert.notDeepEqual(matching(line), [], line);
 });
 
 test("an ordinary line matches no pattern", () => {
