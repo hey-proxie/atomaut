@@ -167,6 +167,24 @@ test("a service that does not stay up fails the install, which never says Instal
   assert.ok(!said.some((line) => line.startsWith("Installed")));
 });
 
+test("a second install of the store without --tunnel-to takes the tunnel away, so it does not lead to a door that is gone", async () => {
+  const { place, ran, seams } = fakeHost();
+  await install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, seams);
+  await install(optionsOf(["--role=store"]), place, seams);
+  assert.ok(ran.includes("systemctl --user disable --now monitoring-tunnel.service"));
+  assert.ok(!existsSync(join(place.unitDir, "monitoring-tunnel.service")));
+});
+
+test("--uninstall --dry-run names what it would remove and removes nothing", async () => {
+  const { place, ran, said, seams } = fakeHost();
+  await install(optionsOf(["--role=store"]), place, seams);
+  ran.length = 0;
+  await install(optionsOf(["--role=store", "--uninstall", "--dry-run"]), place, seams);
+  assert.equal(said.at(-1), "--dry-run: nothing was changed. It would remove monitoring-vector.service, the containers.");
+  assert.deepEqual(ran, []);
+  assert.ok(existsSync(join(place.unitDir, "monitoring-vector.service")));
+});
+
 test("an archive that is not the pinned one installs nothing", async () => {
   const path = join(tmpDir("monitoring-vector-"), "vector");
   await assert.rejects(fetchVector(path, async () => Buffer.from("not vector"), "x64"), /not the pinned/);

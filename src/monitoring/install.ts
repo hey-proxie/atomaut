@@ -32,6 +32,7 @@ const USAGE = "usage: node src/monitoring/install.ts --role=store|shipper [--tun
 const SSH_TARGET = /^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/;
 
 type Unit = "monitoring-vector.service" | "monitoring-tunnel.service";
+const EVERY_UNIT: readonly Unit[] = ["monitoring-vector.service", "monitoring-tunnel.service"];
 
 export interface Options {
   role: "store" | "shipper";
@@ -102,13 +103,16 @@ async function checkStillRunning(options: Options, seams: Seams): Promise<void> 
 
 /** Removes the services and the containers of `place`. The data (the volumes, the password and Vector's checkpoints) stays. `options` says whether to only say it; the store is removed wherever one was installed, whatever role is given. `seams` runs the commands. */
 function uninstall(options: Options, place: Place, seams: Seams): void {
-  const every: Unit[] = ["monitoring-vector.service", "monitoring-tunnel.service"];
-  const units = every.filter((unit) => existsSync(join(place.unitDir, unit)));
+  const units = installedUnits(place);
   const hasStore = existsSync(join(place.dir, "compose.yaml"));
   if (options.dryRun) return describeRemoval(hasStore ? [...units, "the containers"] : units, seams);
   removeServices(units, place, seams);
   if (hasStore) seams.run("docker", [...composeArgs(place), "down"]);
   seams.say(`Removed. The data is left: ${place.dir}${hasStore ? ` and the Docker volumes of ${PROJECT}` : ""}.`);
+}
+
+function installedUnits(place: Place): Unit[] {
+  return EVERY_UNIT.filter((unit) => existsSync(join(place.unitDir, unit)));
 }
 
 function describeRemoval(removed: readonly string[], seams: Seams): void {
@@ -126,7 +130,8 @@ function removeServices(units: readonly Unit[], place: Place, seams: Seams): voi
 
 function describe(options: Options, place: Place, seams: Seams): void {
   const store = options.role === "store" ? [`copy the store to ${place.dir} and start it: docker compose --project-name ${PROJECT} up -d`] : [];
-  const lines = [`put Vector ${VECTOR_VERSION} and vector.yaml in ${place.dir}`, ...store, ...unitsOf(options).map((unit) => `install and start ${join(place.unitDir, unit)}`)];
+  const configs = options.tunnelTo === null ? "vector.yaml" : "vector.yaml, receive.yaml (the write-only door for the shipper)";
+  const lines = [`put Vector ${VECTOR_VERSION} and ${configs} in ${place.dir}`, ...store, ...unitsOf(options).map((unit) => `install and start ${join(place.unitDir, unit)}`)];
   seams.say(["--dry-run: nothing was changed. It would:", ...lines.map((line) => `  ${line}`)].join("\n"));
 }
 
@@ -171,6 +176,8 @@ function composeArgs(place: Place): string[] {
 function startServices(options: Options, place: Place, seams: Seams): void {
   mkdirSync(place.unitDir, { recursive: true });
   const units = unitsOf(options);
+  const dropped = installedUnits(place).filter((unit) => !units.includes(unit));
+  if (dropped.length > 0) removeServices(dropped, place, seams);
   const receive = options.tunnelTo === null ? "" : ` --config "${place.dir}/receive.yaml"`;
   for (const unit of units) writeFileSync(join(place.unitDir, unit), serviceText(unit, { DIR: place.dir, RECEIVE: receive, TARGET: options.tunnelTo ?? "" }));
   seams.run("systemctl", ["--user", "daemon-reload"]);
@@ -188,7 +195,7 @@ function enableAndRestart(unit: Unit, seams: Seams): void {
 }
 
 function sayInstalled(options: Options, place: Place, seams: Seams): void {
-  seams.say("Installed. Vector: systemctl --user status monitoring-vector.service");
+  seams.say(`Installed. Running: ${unitsOf(options).join(", ")} (systemctl --user status <name>)`);
   if (options.role === "store") seams.say(`Grafana: http://127.0.0.1:3300, user admin, password in ${place.dir}/admin_password`);
 }
 
