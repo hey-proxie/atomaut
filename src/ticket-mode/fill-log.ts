@@ -39,10 +39,18 @@ export class FillLog {
     this.#state = { ...this.#state, holding: reason, holdingSince };
   }
 
-  /** `count` queued runs could start at `now`: the stretch begins when the count goes from 0 to more, and ends when it falls back to 0 (HEY-49). */
+  /** `count` queued runs could start at `now`: the stretch begins when the count goes from 0 to more, and ends when it falls back to 0 (HEY-49), when its time joins the total since the last start (HEY-271). */
   startable(count: number, now: number): void {
     const startableSince = count <= 0 ? null : this.#state.startableSince ?? now;
-    this.#state = { ...this.#state, startableSince };
+    const startableEndedMs = count <= 0 ? this.startableInAllMs(now) : this.#state.startableEndedMs;
+    this.#state = { ...this.#state, startableSince, startableEndedMs };
+  }
+
+  /** How long queued runs could start since this instance last started one, up to `now`, in ms: the ended stretches and the open one (HEY-271). */
+  startableInAllMs(now: number): number {
+    const { startableSince, startableEndedMs, lastStartAt } = this.#state;
+    const openMs = startableSince === null ? 0 : Math.max(0, now - Math.max(startableSince, lastStartAt ?? startableSince));
+    return startableEndedMs + openMs;
   }
 
   /** `runs` are the queued runs the latest pass held for what is known of their blockers or plan, each with why (A11-364). */
@@ -55,8 +63,8 @@ export class FillLog {
     this.#state = { ...this.#state, stopping: true };
   }
 
-  /** A run was recorded as starting at `at`. */
+  /** A run was recorded as starting at `at`: the total of startable time begins again. */
   started(at: number): void {
-    this.#state = { ...this.#state, lastStartAt: at };
+    this.#state = { ...this.#state, lastStartAt: at, startableEndedMs: 0 };
   }
 }
