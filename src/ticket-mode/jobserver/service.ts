@@ -20,6 +20,8 @@ import { serviceWatch } from "../host-pressure/services.ts";
 import { type PressureState, pressureState } from "../host-pressure/state.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { Desk } from "./desk.ts";
+import type { SmallLease } from "./elastic.ts";
+import type { Lease } from "./ledger.ts";
 import { type JobserverSocket, jobserverSocket, serveJobserver } from "./socket.ts";
 
 /** What the jobserver is made of: where its socket and peaks live, the board's queue and repositories, where it logs, and its reads of the machine (the real ones when absent). */
@@ -83,7 +85,8 @@ export class Jobserver {
 
   /** What `GET /api/budget` answers. */
   view(): BudgetView {
-    const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service === undefined ? {} : { service }) }));
+    const small = new Map(this.#desk.small().map((each) => [each.id, each]));
+    const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service === undefined ? {} : { service }), ...tooSmall(small.get(id)) }));
     return { budget: this.#desk.budget(null), runs: this.#runs(), leases };
   }
 
@@ -138,7 +141,9 @@ export class Jobserver {
 
   #newLearner(): (sample: HostSample) => void {
     const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).map((lease) => commandKey(lease.name));
-    const jobs = (scope: string): number | null => this.#desk.leases().find((lease) => lease.scope === scope)?.jobs ?? null;
+    const leaseOf = (scope: string): Lease | undefined => this.#desk.leases().find((lease) => lease.scope === scope);
+    const mostHeld = (lease: Lease | undefined): number | null => lease?.mostJobs ?? lease?.jobs ?? null;
+    const jobs = (scope: string): number | null => mostHeld(leaseOf(scope));
     return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs }, (keys, peak) => this.#keep(keys, peak));
   }
 
@@ -150,6 +155,9 @@ export class Jobserver {
     this.#unsavedSaid = !saved.ok;
   }
 }
+
+/** What the view adds to a lease that is `small`. PURE. */
+const tooSmall = (small: SmallLease | undefined): Readonly<{ heldMinutes?: number; couldHold?: number }> => (small === undefined ? {} : { heldMinutes: small.heldMinutes, couldHold: small.couldHold });
 
 /** The first line of what `err` says. PURE. */
 const firstLine = (err: unknown): string => messageOf(err).split("\n")[0]!;

@@ -9,9 +9,11 @@ export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
 export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
 /** The marker a command run under `budget run` carries: the pid of that `budget run`, a `:`, and its `--name`. */
 export const RUN_ENV = "ATOMAUT_BUDGET_RUN";
+/** What `budget share` reads of the elastic lease its command runs under (HEY-291): JSON that only it reads. */
+export const SHARE_ENV = "ATOMAUT_BUDGET_SHARE";
 
 /** What the arguments asked: the flags, the words that are none, and the command after `--`. */
-export type BudgetRequest = Readonly<{ name?: string; jobs?: number; memoryBytes?: number; wait: boolean; single: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
+export type BudgetRequest = Readonly<{ name?: string; jobs?: number; memoryBytes?: number; running?: number; wait: boolean; single: boolean; elastic: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
 
 /** The arguments before a `--`, which are `budget`'s own, of `argv`. PURE. */
 export const ownArguments = (argv: readonly string[]): readonly string[] => (argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv);
@@ -22,17 +24,19 @@ export function requestOf(argv: readonly string[]): BudgetRequest | string {
   const amounts = amountsOf(args);
   if (typeof amounts === "string") return amounts;
   const words = args.filter((each) => !each.startsWith("--"));
-  return { ...amounts, name: flag(args, "name"), wait: args.includes("--wait"), single: args.includes("--single"), json: args.includes("--json"), words, command: argv.slice(args.length + 1) };
+  return { ...amounts, name: flag(args, "name"), wait: args.includes("--wait"), single: args.includes("--single"), elastic: args.includes("--elastic"), json: args.includes("--json"), words, command: argv.slice(args.length + 1) };
 }
 
 /** The jobs and memory `args` name, or why one of them is wrong. PURE. */
-function amountsOf(args: readonly string[]): Readonly<{ jobs?: number; memoryBytes?: number }> | string {
+function amountsOf(args: readonly string[]): Readonly<{ jobs?: number; memoryBytes?: number; running?: number }> | string {
   const jobs = flag(args, "jobs");
   if (jobs !== undefined && !/^[1-9]\d*$/.test(jobs)) return "--jobs must be a whole number of at least 1";
   const memory = flag(args, "memory");
   const memoryBytes = memory === undefined ? undefined : parseSize(memory);
   if (memoryBytes === null) return "--memory must be a size, such as 2G or 512M";
-  return { ...(jobs === undefined ? {} : { jobs: Number(jobs) }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
+  const running = flag(args, "running");
+  if (running !== undefined && !/^\d+$/.test(running)) return "--running must be a whole number";
+  return { ...(jobs === undefined ? {} : { jobs: Number(jobs) }), ...(memoryBytes === undefined ? {} : { memoryBytes }), ...(running === undefined ? {} : { running: Number(running) }) };
 }
 
 /** `text` as bytes: `2G`, `512M`, `1.5GB` or a whole number of bytes. Null when it is none. PURE. */

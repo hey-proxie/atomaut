@@ -3,7 +3,7 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
 // command: budget -- how many parallel jobs and how much memory this caller may use now (HEY-143), and the leases a heavy command takes from the board's jobserver
 /**
- * `atomaut budget [--json]`, `budget acquire`, `budget release <lease>` and `budget run --name=<what> -- <command>`: the client of the jobserver's socket, for runs and for a person's shell.
+ * `atomaut budget [--json]`, `budget acquire`, `budget release <lease>`, `budget share` and `budget run --name=<what> -- <command>`: the client of the jobserver's socket, for runs and for a person's shell.
  *
  * `run` PUTS A RUN'S COMMAND IN A SCOPE OF ITS OWN where `systemd-run` works, inside the slice the caller is in, so the board counts what it takes and learns it under the command's name. No memory property is set. A
  * `run` inside a `run` is REFUSED at once (HEY-223): each level is a live process waiting on its child, so a child that re-launches itself under `run` grew a chain without bound (537 levels, 1,078 processes, the host
@@ -15,22 +15,26 @@ import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { JOBS_ENV, MEMORY_ENV, ownArguments, type BudgetRequest, requestOf, RUN_ENV } from "./budget-args.ts";
+import { JOBS_ENV, MEMORY_ENV, ownArguments, type BudgetRequest, requestOf, RUN_ENV, SHARE_ENV } from "./budget-args.ts";
 import { type CommandDeps, liveDeps } from "./budget-host.ts";
-import { type Budget, BYTES_PER_GB, gigabytes } from "./budget.ts";
+import { BYTES_PER_GB, gigabytes } from "./budget.ts";
+import { isUnderRun, type ShareTold, shareVerb } from "./budget-share-verb.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from "./budget-share.ts";
+import type { BudgetAnswer } from "./client.ts";
 import type { Ask } from "./desk.ts";
+import { holderWords, smallWords } from "./elastic.ts";
 
 const USAGE = [
   "usage: atomaut budget [--json]",
   "       atomaut budget acquire --name=<what> [--jobs=<n>] [--memory=<size>] [--wait]",
   "       atomaut budget release <lease>",
-  "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] [--single] -- <command>",
+  "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] [--single | --elastic] -- <command>",
+  "       atomaut budget share --running=<n> [--jobs=<n>]",
 ].join("\n");
 
-export { JOBS_ENV, MEMORY_ENV, RUN_ENV };
+export { JOBS_ENV, MEMORY_ENV, RUN_ENV, SHARE_ENV };
 
-const FLAGS = ["--json", "--wait", "--single", "--name=", "--jobs=", "--memory="];
+const FLAGS = ["--json", "--wait", "--single", "--elastic", "--name=", "--jobs=", "--memory=", "--running="];
 
 const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
@@ -62,7 +66,7 @@ async function show(deps: CommandDeps, { json }: BudgetRequest): Promise<number>
 }
 
 /** A budget, with the `note` that says the board did not give it. */
-type Answered = Budget & Readonly<{ note?: string }>;
+type Answered = BudgetAnswer & Readonly<{ note?: string }>;
 
 /** The budget of the caller of `deps` as the board gives it, else this machine's estimate, noted as that. */
 async function currentBudget(deps: CommandDeps): Promise<Answered> {
@@ -70,16 +74,18 @@ async function currentBudget(deps: CommandDeps): Promise<Answered> {
   return asked.ok ? asked.value : { ...(await deps.local()), note: NOT_ANSWERING };
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, then its `note` when it has one. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason, note }: Answered): string {
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, a line for each `small` lease, then its `note` when it has one. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note, small = [] }: Answered): string {
   const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
-  return [figures, reason, ...(note === undefined ? [] : [note])].join("\n");
+  const held = small.map((lease) => `${lease.name} (${holderWords(lease)}) ${smallWords(lease)}`);
+  return [figures, reason, ...held, ...(note === undefined ? [] : [note])].join("\n");
 }
 
 /** `budget acquire`, over `deps`: a lease that outlives this process, its id on stdout, for what `request` names. */
 async function acquire(deps: CommandDeps, request: BudgetRequest): Promise<number> {
   const { name, wait } = request;
   if (name === undefined || name === "") return usage(deps, "acquire needs --name=<what>");
+  if (request.elastic) return usage(deps, "acquire takes no --elastic: no process of it stays to ask again");
   const share = await shareOf(deps, { ...askOf(deps, request, name), wait, detached: true });
   if ("refused" in share) return refused(deps, share.refused);
   deps.err(shareWords(share, askOf(deps, request, name)));
@@ -88,14 +94,15 @@ async function acquire(deps: CommandDeps, request: BudgetRequest): Promise<numbe
   return 0;
 }
 
-/** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249). PURE. */
-function askOf({ pid }: CommandDeps, { jobs, memoryBytes, single }: BudgetRequest, name: string): Ask {
-  return { pid, name, ...(single ? { single } : {}), ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
+/** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named, as one process's `single` total when that is asked (HEY-249), or `elastic` (HEY-291). PURE. */
+function askOf({ pid }: CommandDeps, { jobs, memoryBytes, single, elastic }: BudgetRequest, name: string): Ask {
+  return { pid, name, ...(single ? { single } : {}), ...(elastic ? { elastic } : {}), ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
 }
 
 /** The `jobs` and `memoryBytes` granted for what `ask` names, and when fewer jobs than it declared are granted, how many it asked and what each takes, so the command knows the number it may use (HEY-246). PURE. */
 function shareWords({ jobs, memoryBytes }: Share, ask: Ask): string {
   const granted = `budget: ${jobs} jobs, ${gigabytes(memoryBytes)} for ${ask.name}`;
+  if (ask.elastic === true) return `${granted} (elastic: ask again with atomaut budget share --running=<n>)`;
   if (ask.jobs === undefined || jobs >= ask.jobs) return granted;
   return `${granted} (${ask.jobs} asked; memory fits ${jobs} at ${gigabytes(memoryBytes / jobs)} each: start at most $` + JOBS_ENV + ')';
 }
@@ -111,10 +118,19 @@ async function release(deps: CommandDeps, { words }: BudgetRequest): Promise<num
   return 0;
 }
 
+/** `budget share`, over `deps`, for what `request` names: the jobs an elastic command may have under way now. */
+async function share(deps: CommandDeps, request: BudgetRequest): Promise<number> {
+  const { running } = request;
+  if (running === undefined) return usage(deps, "share needs --running=<n>");
+  if (!isUnderRun(deps.env)) return refused(deps, "share is asked by a command inside budget run, and this is none");
+  return shareVerb(deps, { ...request, running });
+}
+
 /** `budget run`, over `deps`: take a share for what `request` names, run its command with it, and give the share back when it ends. */
 async function run(deps: CommandDeps, request: BudgetRequest): Promise<number> {
   const { name, command } = request;
   if (name === undefined || name === "" || command.length === 0) return usage(deps, "run needs --name=<what> and a command after --");
+  if (request.elastic && request.single) return usage(deps, "--elastic and --single do not go together: a single process has no items to ask between");
   const outer = outerRun(deps.env);
   if (outer !== null) return nested(deps, outer);
   return runShared(deps, { ask: askOf(deps, request, name), command, scope: await scopeFor(deps) });
@@ -154,14 +170,25 @@ async function runShared(deps: CommandDeps, shared: Shared): Promise<number> {
   return underShare(deps, share, shared);
 }
 
-/** Run the `command` over `deps`, in its `scope`, with what `share` holds and the marker of the run `ask` names, and close the share however it ends. */
-async function underShare(deps: CommandDeps, share: Share, { ask, command, scope }: Shared): Promise<number> {
+/** Run the `command` over `deps`, in its `scope`, with what `share` holds and the marker of the run `ask` names, and close the share however it ends; `shared` is what was asked. */
+async function underShare(deps: CommandDeps, share: Share, shared: Shared): Promise<number> {
+  const { command, scope } = shared;
   try {
-    const env = { ...deps.env, [JOBS_ENV]: String(share.jobs), [MEMORY_ENV]: String(share.memoryBytes), [RUN_ENV]: `${deps.pid}:${ask.name}` };
+    const env = envUnder(deps, share, shared);
     return await deps.run(scope === null ? command : scoped(scope, command), env);
   } finally {
     share.close();
   }
+}
+
+/** What a command runs with over `deps`: the `jobs` and `memoryBytes` of its share, the marker of the run `ask` names and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
+function envUnder(deps: CommandDeps, { jobs, memoryBytes, perJobBytes }: Share, { ask, scope }: Shared): NodeJS.ProcessEnv {
+  const inherited = Object.fromEntries(Object.entries(deps.env).filter(([key]) => key !== SHARE_ENV));
+  const env = { ...inherited, [JOBS_ENV]: String(jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${deps.pid}:${ask.name}` };
+  if (ask.elastic !== true) return env;
+  const most = ask.jobs === undefined ? {} : { most: ask.jobs };
+  const told: ShareTold = { pid: deps.pid, name: ask.name, at: deps.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? memoryBytes / jobs, ...(scope === null ? {} : { scope }), ...most };
+  return { ...env, [SHARE_ENV]: JSON.stringify(told) };
 }
 
 /** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope and ended with herdr, as its pane's processes are. PURE. */
@@ -186,6 +213,6 @@ function nested(deps: CommandDeps, outer: string): number {
   return REFUSED_EXIT;
 }
 
-const VERBS: Readonly<Record<string, Verb>> = { acquire, release, run };
+const VERBS: Readonly<Record<string, Verb>> = { acquire, release, run, share };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runFromShell(process.argv.slice(2));

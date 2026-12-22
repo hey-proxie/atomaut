@@ -2,7 +2,8 @@
 /** The client of the jobserver's socket (HEY-143): one request at a time, on a connection whose closing gives back what it holds. */
 import { createConnection, type Socket } from "node:net";
 import type { Budget } from "./budget.ts";
-import type { Answer, Ask } from "./desk.ts";
+import type { Answer, Ask, ShareAnswer, ShareAsk } from "./desk.ts";
+import type { SmallLease } from "./elastic.ts";
 import { type Message, readLines, sendLine } from "./lines.ts";
 
 /** The jobserver did not answer. */
@@ -10,9 +11,13 @@ export class JobserverUnreachable extends Error {}
 
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
 
+/** A budget, with the leases that hold too little when there are any (HEY-291). */
+export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[] }>;
+
 /** A connection to the jobserver. Each call rejects with {@link JobserverUnreachable} when it gets no answer. */
 export type JobserverClient = Readonly<{
-  budget: (pid: number) => Promise<Budget>;
+  budget: (pid: number) => Promise<BudgetAnswer>;
+  share: (ask: ShareAsk) => Promise<ShareAnswer>;
   acquire: (ask: Ask, onWaiting: (reason: string) => void) => Promise<Answer>;
   release: (lease: string) => Promise<Released>;
   close: () => void;
@@ -29,12 +34,16 @@ export async function connectJobserver(path: string, answerMs: number = ANSWER_M
   const socket = await connected(path);
   const send = sender(socket, answerMs);
   return {
-    budget: async (pid) => (await send({ op: "budget", pid })).budget as Budget,
+    budget: async (pid) => budgetOf(await send({ op: "budget", pid })),
+    share: async (ask) => (await send({ op: "share", ...ask })) as ShareAnswer,
     acquire: async (ask, onWaiting) => (await send({ op: "acquire", ...ask }, onWaiting)) as Answer,
     release: async (lease) => (await send({ op: "release", lease })) as Released,
     close: () => void socket.end(),
   };
 }
+
+/** The `budget` an answer to a `budget` holds, with its `small` leases when it names any. PURE. */
+const budgetOf = ({ budget, small }: Message): BudgetAnswer => ({ ...(budget as Budget), ...(small === undefined ? {} : { small: small as SmallLease[] }) });
 
 /** A socket connected to `path`. */
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {
