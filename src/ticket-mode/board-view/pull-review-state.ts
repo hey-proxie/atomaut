@@ -32,6 +32,9 @@ export type PullRead = Readonly<{
   decision?: string;
 }>;
 
+/** The start of every refusal of a checkout that could not be made or is not at its head: what tells it from the other refusals of a reviewer's start (HEY-262). */
+export const CHECKOUT_REFUSAL_PREFIX = "no review checkout";
+
 /** The line a pull request's review reads while its reviewer is stopped on a dialog the board cannot answer (A11-221), `first` being the dialog's first line. */
 export const reviewerDialogLine = (first: string): string => `the reviewer stopped on a dialog it cannot answer: "${first}"`;
 
