@@ -6,7 +6,8 @@
 // are open is started on a round that answers it by the board's own sweep (A11-305), so nothing here queues anything.
 //
 // IT LIVES UNDER `/api/queue/<KEY>/` ON PURPOSE. The ticket hook refuses every run a call of that shape (`BOARD_ROUTE_REFUSAL`), so a worker can never write a decision into its own ticket: only a person's key does, and the board itself, which writes the deciding agent's Decision through it after it read the agent's decision file (A11-553; the agent's reason is the one agent-written text the Decisions hold, under its own heading `the deciding agent`).
-import { WHO_CHARS, withDecision } from "./answer-decision.ts";
+import { repeatedSince, retryLater } from "./accepted-writes/scope.ts";
+import { holdsDecision, lastHeading, WHO_CHARS, withDecision } from "./answer-decision.ts";
 import { ANSWER_CHARS, badName, dateOf, nameOf } from "./pool-answer.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import type { Ticket, TicketSource } from "./source.ts";
@@ -43,12 +44,18 @@ export async function decisionRoute(deps: DecisionDeps, key: string, body: Reado
  * (this route, and A11-476's state and link routes). A ticket whose Decisions another write holds is a 409; otherwise as {@link decisionRoute} answers.
  */
 export async function recordDecision(deps: DecisionDeps, key: string, given: Readonly<{ text: string; who?: string }>): Promise<[number, unknown]> {
-  if (!holdDecisions(key)) return [409, { error: DECISIONS_BUSY(key) }];
+  if (!holdDecisions(key)) return busyAnswer(key);
   try {
     return await writeDecision(deps, key, given);
   } finally {
     releaseDecisions(key);
   }
+}
+
+/** The 409 for a ticket `key` whose Decisions another write holds, which a repeat of an accepted write tries again. */
+function busyAnswer(key: string): [number, unknown] {
+  retryLater();
+  return [409, { error: DECISIONS_BUSY(key) }];
 }
 
 /** Append `text` to `key`'s Decisions, read fresh from the tracker; a decision that is already the latest entry is not written again. Answers the status and what was done or why not. */
@@ -62,10 +69,19 @@ async function writeDecision(deps: DecisionDeps, key: string, given: Readonly<{ 
     return [503, { error: `could not read ${key} from the tracker (${firstLine(err)}): nothing was recorded` }];
   }
   if (fresh === null) return [404, { error: `the tracker has no ticket ${key}` }];
-  const entered = withDecision(fresh.description, { text: given.text.trim(), who: await nameOf(source, given.who), date: dateOf(now()) });
+  const entered = entryFor(fresh.description, { text: given.text.trim(), who: await nameOf(source, given.who), date: dateOf(now()) });
   const refusal = entered.added ? await writeConfirmed(deps, key, { before: fresh.description, after: entered.description }) : tellOfHeld(deps, fresh);
   const written: DecisionWritten = { key, added: entered.added, heading: entered.heading };
   return refusal === null ? [200, written] : [502, { error: refusal }];
+}
+
+/**
+ * {@link withDecision} of `decision` on `description`, except that a repeat of a write that may have landed also counts it as written when the Decisions hold it anywhere since the write was first asked for (HEY-272).
+ */
+function entryFor(description: string, decision: Readonly<{ text: string; who: string; date: string }>): ReturnType<typeof withDecision> {
+  const since = repeatedSince();
+  if (since === null || !holdsDecision(description, { ...decision, date: dateOf(since) })) return withDecision(description, decision);
+  return { description, added: false, heading: lastHeading(description) ?? "" };
 }
 
 /** Tells the caller of `deps` of the `ticket` that already holds the decision, so sending it again moves a stale copy. */

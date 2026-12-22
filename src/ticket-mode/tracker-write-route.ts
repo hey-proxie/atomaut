@@ -10,7 +10,8 @@
 // entry in the description it is created with, so the record exists from its first moment. A comment is its own record on the ticket and writes no Decisions entry (a reviewer may change that by calling `recordDecision`).
 //
 // IT LIVES UNDER `/api/tracker/`, WHICH THE TICKET HOOK REFUSES TO EVERY RUN (`BOARD_ROUTE_REFUSAL`): runs never write the tracker this way, and workers never call these routes: the board files their findings through `fileWith` (A11-554).
-import { WHO_CHARS, withDecision } from "./answer-decision.ts";
+import { repeatedSince, retryLater } from "./accepted-writes/scope.ts";
+import { WHO_CHARS, withDecision, wordsOf } from "./answer-decision.ts";
 import { coveredBy } from "./board-filing/covering.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { badName, dateOf, nameOf } from "./pool-answer.ts";
@@ -184,13 +185,46 @@ async function commentOn(deps: TrackerWriteDeps, key: string, body: Body): Promi
   if (source.comment === undefined) return refuse(400, `this instance's tracker cannot post comments: nothing was posted on ${key}`);
   const absent = await refusalIfMissing(source, key, "nothing was posted");
   if (absent !== null) return absent;
+  return (await earlierComment(source, key, body.body as string)) ?? postComment(deps, key, body.body as string);
+}
+
+/** The comment `body` posted on `key` through `deps`' tracker, or its refusal. */
+async function postComment(deps: TrackerWriteDeps, key: string, body: string): Promise<Answer> {
   try {
-    await source.comment(key, body.body as string);
+    await deps.source.comment!(key, body);
     deps.commented?.(key.toUpperCase());
   } catch (err) {
     return refuse(502, `the tracker did not post the comment on ${key}: ${firstLine(err)}`);
   }
   return [200, { key }];
+}
+
+/** How far the tracker's clock may be behind the board's when a comment or ticket is dated against it. */
+const CLOCK_SLACK_MS = 10_000;
+
+/** Whether `made`, a tracker's ISO time, is at or after `since`, allowing for its clock. PURE. */
+const isSince = (made: string | undefined, since: number): boolean => made !== undefined && Date.parse(made) >= since - CLOCK_SLACK_MS;
+
+/**
+ * For a repeat of a write that may have landed (HEY-272): the answer when `key` already has the comment `body` made since it was first asked for, or when `source` cannot say, and then the repeat is tried later.
+ * Null when the comment is to be posted.
+ */
+async function earlierComment(source: TicketSource, key: string, body: string): Promise<Answer | null> {
+  const since = repeatedSince();
+  if (since === null) return null;
+  const unknown = refuse(502, `could not tell whether the comment was posted on ${key}, so it was not posted again: read the ticket`);
+  return source.readComments === undefined ? unknown : postedSince(source, key, { body, since, unknown });
+}
+
+/** {@link earlierComment}'s read of `key`'s comments from `source`: the `unknown` answer `asked` holds when they cannot be read, to be tried later. */
+async function postedSince(source: TicketSource, key: string, asked: Readonly<{ body: string; since: number; unknown: Answer }>): Promise<Answer | null> {
+  try {
+    const { comments } = await source.readComments!(key);
+    return comments.some((each) => isSince(each.createdAt, asked.since) && wordsOf(each.body) === wordsOf(asked.body)) ? [200, { key }] : null;
+  } catch {
+    retryLater();
+    return asked.unknown;
+  }
 }
 
 /**
@@ -291,14 +325,43 @@ export type TicketFiling = Readonly<{ title: string; description: string; priori
  * ticket filed, `[400, { error }]` for a tracker that cannot file, and `[502, { error }]` for one that refused.
  */
 export async function fileWith(deps: TrackerWriteDeps, filing: TicketFiling): Promise<Answer> {
-  const { source, now } = deps;
+  const { source } = deps;
   if (source.createTicket === undefined) return refuse(400, NO_FILING);
+  return (await earlierTicket(source, filing)) ?? createFiled(deps, filing);
+}
+
+/** The ticket of `filing` created through `deps`' tracker, which can create, and dated as they say. */
+async function createFiled(deps: TrackerWriteDeps, filing: TicketFiling): Promise<Answer> {
+  const { source, now } = deps;
   const entered = withDecision(filing.description, { text: filing.decision, who: filing.who, date: dateOf(now()) });
   const { title, priority, parent } = filing;
   try {
-    return filedAnswer(deps, { ...(await source.createTicket({ title, description: entered.description, priority, parent })), title }, entered.heading);
+    return filedAnswer(deps, { ...(await source.createTicket!({ title, description: entered.description, priority, parent })), title }, entered.heading);
   } catch (err) {
     return refusedFiling(deps, firstLine(err));
+  }
+}
+
+/**
+ * For a repeat of a filing that may have landed (HEY-272): the answer for the ticket with the same title and description as `filing`, created since it was first asked for, closed ones included, or for a
+ * `source` that cannot be searched, which files nothing. Null when the ticket is to be filed.
+ */
+async function earlierTicket(source: TicketSource, filing: TicketFiling): Promise<Answer | null> {
+  const since = repeatedSince();
+  if (since === null) return null;
+  const unsearched = refuse(502, `the tracker could not be searched for "${filing.title}", so it was not filed again: look for the ticket`);
+  return source.search === undefined ? unsearched : filedSince(source, filing, { since, unsearched });
+}
+
+/** {@link earlierTicket}'s search of `source` for `filing`: the `unsearched` answer `asked` holds when the search fails, to be tried later. */
+async function filedSince(source: TicketSource, filing: TicketFiling, asked: Readonly<{ since: number; unsearched: Answer }>): Promise<Answer | null> {
+  try {
+    const found = (await source.search!(filing.title, { closed: true }))
+      .find((each) => each.title === filing.title && isSince(each.createdAt, asked.since) && wordsOf(each.description).startsWith(wordsOf(filing.description)));
+    return found === undefined ? null : [200, { key: found.key, url: found.url, team: found.team, label: "", title: found.title }];
+  } catch {
+    retryLater();
+    return asked.unsearched;
   }
 }
 

@@ -1,0 +1,179 @@
+/** no-token: gh -- the board is a real `createBoard` with a stand-in pool; the tracker is a fake in memory reached through a real outside client, whose answers the test holds, fails or loses. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { testEach } from "../../lib/test-each.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
+import { createOutsideClient, ServiceUnavailable } from "../outside-client.ts";
+import { createBoard } from "../server.ts";
+import { parseTicketSettings } from "../settings.ts";
+import type { TicketSource } from "../source.ts";
+import { deferred } from "./deferred.ts";
+import { until } from "./until.test.support.ts";
+
+type Fault = "none" | "held" | "network" | "503" | "breaker";
+const WITHIN_MS = 25;
+
+const descriptionOf = (tracker: ReturnType<typeof flakyTracker>): string => tracker.fake.ticketOf("HEY-1")!.description;
+const decisionsIn = (tracker: ReturnType<typeof flakyTracker>): number => descriptionOf(tracker).match(/\*\*Decision:\*\*/g)?.length ?? 0;
+
+type Tracker = ReturnType<typeof flakyTracker>;
+type Case = Readonly<{ name: string; path: string; body: Record<string, unknown>; call: string; lose: string; effects: (tracker: Tracker, board: ReturnType<typeof boardOver>) => number; arrange?: (tracker: Tracker) => Promise<unknown> }>;
+
+const relation = { other: "HEY-2", kind: "blocks", reason: "it must land first", who: "Dana", confirm: true };
+const KEPT: readonly Case[] = [
+  { name: "queue", path: "/api/queue", body: { keys: ["HEY-1"], model: "sonnet", effort: "high" }, call: "queue HEY-1", lose: "read", effects: (_, { board }) => board.store.get().entries.length },
+  { name: "add_decision", path: "/api/queue/HEY-1/decision", body: { text: "Ship it.", who: "Dana" }, call: "add_decision HEY-1", lose: "updateTicketText", effects: decisionsIn },
+  { name: "comment", path: "/api/tracker/HEY-1/comment", body: { body: "Looks right.", confirm: true }, call: "comment HEY-1", lose: "comment", effects: (tracker) => tracker.posted.length },
+  { name: "set_state", path: "/api/tracker/HEY-1/state", body: { state: "Done", reason: "merged", who: "Dana", confirm: true }, call: "set_state HEY-1", lose: "setState",
+    effects: (tracker) => (tracker.fake.ticketOf("HEY-1")!.status === "Done" ? decisionsIn(tracker) : 0) },
+  { name: "link", path: "/api/tracker/HEY-1/link", body: relation, call: "link HEY-1", lose: "link", effects: (tracker) => tracker.fake.relations.length * decisionsIn(tracker) },
+  { name: "unlink", path: "/api/tracker/HEY-1/unlink", body: relation, call: "unlink HEY-1", lose: "unlink", arrange: (tracker) => tracker.fake.link!("HEY-1", "HEY-2", "blocks"),
+    effects: (tracker) => (tracker.fake.relations.length === 0 ? decisionsIn(tracker) : 0) },
+  { name: "file_ticket", path: "/api/tracker/tickets", body: { title: "A new one", description: "What is wrong.", who: "Dana", confirm: true }, call: 'file_ticket "A new one"', lose: "createTicket", effects: (tracker) => tracker.filed.length },
+];
+
+/** `each` case under way: its tracker and board, which tries again every `waitMs`, and the call, made again by each use. */
+async function begin(each: Case, waitMs?: number) {
+  const tracker = flakyTracker();
+  await each.arrange?.(tracker);
+  const run = boardOver(tracker, undefined, waitMs);
+  const send = () => run.post(each.path, each.body);
+  return { tracker, run, send, done: () => until(async () => (await send())[0] !== 202), effects: () => each.effects(tracker, run) };
+}
+
+/** A fake tracker every call to which is a Linear call, which the test can hold, fail, or apply and lose the answer of. */
+function flakyTracker() {
+  const fake = createFakeTracker([fakeTicket("HEY-1", { description: "Intro.\n" }), fakeTicket("HEY-2")]);
+  fake.setFiling({ teams: ["FAKE"] });
+  const client = createOutsideClient({ retryWaitsMs: [], breakerFailures: 1_000, attemptMs: { linear: 3_000, github: 3_000, herdr: 3_000 } });
+  const state: { fault: Fault; lose: string | null } = { fault: "none", lose: null };
+  let gate = deferred();
+  const posted: { key: string; body: string; createdAt: string }[] = [];
+  const filed: { key: string; createdAt: string }[] = [];
+  const failures: Readonly<Record<string, () => Error>> = {
+    network: () => Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
+    503: () => Object.assign(new Error("Linear answered 503"), { status: 503 }),
+    breaker: () => new ServiceUnavailable("linear", 10, Date.now()),
+  };
+  const through = <A extends unknown[], T>(name: string, method: (...args: A) => Promise<T>) => (...args: A): Promise<T> =>
+    client.call("linear", async () => {
+      if (state.fault === "held") await gate.promise;
+      else if (state.fault !== "none") throw failures[state.fault]();
+      const answer = await method(...args);
+      if (state.lose !== name) return answer;
+      state.lose = null;
+      throw failures.network();
+    });
+  const comment = async (key: string, body: string): Promise<void> => {
+    await fake.comment!(key, body);
+    posted.push({ key, body, createdAt: new Date().toISOString() });
+  };
+  const createTicket: TicketSource["createTicket"] = async (input) => {
+    const made = await fake.createTicket!(input);
+    filed.push({ key: made.key, createdAt: new Date().toISOString() });
+    return made;
+  };
+  const dated = async (text: string, options?: Readonly<{ closed?: boolean }>) =>
+    (await fake.search!(text, options)).map((ticket) => ({ ...ticket, createdAt: filed.find(({ key }) => key === ticket.key)?.createdAt }));
+  const source: TicketSource = { ...fake,
+    read: through("read", fake.read), me: through("me", fake.me!), search: through("search", dated), blockers: through("blockers", fake.blockers!),
+    readComments: through("readComments", async (key: string) => ({ comments: posted.filter((each) => each.key === key).map(({ body, createdAt }) => ({ author: "Dana", body, createdAt })), complete: true })),
+    updateTicketText: through("updateTicketText", fake.updateTicketText!), comment: through("comment", comment), createTicket: through("createTicket", createTicket!),
+    setState: through("setState", fake.setState!), link: through("link", fake.link!), unlink: through("unlink", fake.unlink!) };
+  const answering = (): void => {
+    state.fault = "none";
+    gate.resolve();
+    gate = deferred();
+  };
+  return { fake, source, state, posted, filed, answering };
+}
+
+/** A board over `tracker` in `dir`, which tries an accepted write again every `waitMs`. */
+function boardOver(tracker: ReturnType<typeof flakyTracker>, dir: string = tmpDir("accepted-writes-"), waitMs = 15) {
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { port: 4747 } });
+  const noop = () => {};
+  const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {},
+    watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop, answer: async () => ({ written: true as const, delivered: false }) };
+  const board = createBoard({ settings, source: tracker.source, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool,
+    writeLimits: { waitsMs: [waitMs], searchPauseMs: waitMs } });
+  const post = (path: string, body: Record<string, unknown>, within: number | null = WITHIN_MS) =>
+    board.api("POST", path, body, new URLSearchParams(within === null ? {} : { answerWithin: String(within) }));
+  return { board, post, dir };
+}
+
+testEach("HEY-272: a tracker that does not answer in time: the board answers 202 naming Linear, a repeat starts nothing, and the write is done once", KEPT, async (each) => {
+  const { tracker, send, done, effects } = await begin(each);
+  tracker.state.fault = "held";
+  const [status, body] = await send();
+  assert.equal(status, 202);
+  assert.ok((body as { notYet: string }).notYet.startsWith(`not yet: ${each.call} is accepted, not done. Linear has not answered for `), JSON.stringify(body));
+  assert.equal((await send())[0], 202);
+  tracker.answering();
+  await done();
+  const [after, answer] = await send();
+  assert.deepEqual([after, typeof (answer as { accepted?: { finishedAt: number } }).accepted?.finishedAt, effects()], [200, "number", 1]);
+});
+
+testEach("HEY-272: a failing tracker (a network error, a 503, an open breaker): the write is accepted and done once when it answers again",
+  KEPT.flatMap((each) => (["network", "503", "breaker"] as const).map((fault) => ({ ...each, name: `${each.name}, ${fault}`, fault }))), async (each) => {
+    const { tracker, send, done, effects } = await begin(each);
+    tracker.state.fault = each.fault;
+    assert.equal((await send())[0], 202);
+    tracker.answering();
+    await done();
+    assert.deepEqual([(await send())[0], effects()], [200, 1]);
+  });
+
+testEach("HEY-272: an answer lost after the tracker applied the write still ends with one effect", KEPT, async (each) => {
+  const { tracker, send, done, effects } = await begin(each);
+  tracker.state.lose = each.lose;
+  await send();
+  await done();
+  assert.deepEqual([(await send())[0], effects()], [200, 1]);
+});
+
+testEach("HEY-272: a restart between acceptance and finish still ends with one effect", KEPT, async (each) => {
+  const { tracker, run, send } = await begin(each, 60_000);
+  tracker.state.fault = "network";
+  assert.equal((await send())[0], 202);
+  tracker.answering();
+  const restarted = boardOver(tracker, run.dir);
+  restarted.board.resumeWrites();
+  const again = () => restarted.post(each.path, each.body);
+  await until(async () => (await again())[0] !== 202);
+  assert.deepEqual([(await again())[0], each.effects(tracker, restarted)], [200, 1]);
+});
+
+const DECIDE = KEPT[1];
+
+test("HEY-272: someone else's decision that lands before the retry does not bring a second entry", async () => {
+  const { tracker, send, done } = await begin(DECIDE, 150);
+  tracker.state.lose = "updateTicketText";
+  assert.equal((await send())[0], 202);
+  await tracker.fake.updateTicketText!("HEY-1", { description: `${descriptionOf(tracker)}* **Decision:** Test it first.\n` });
+  await done();
+  assert.equal(decisionsIn(tracker), 2);
+});
+
+test("HEY-272: a refusal that comes late ends the write, and is what a repeat answers", async () => {
+  const tracker = flakyTracker();
+  const { post } = boardOver(tracker);
+  const move = () => post("/api/tracker/HEY-1/state", { state: "Nowhere", reason: "typo", who: "Dana", confirm: true });
+  tracker.state.fault = "network";
+  assert.equal((await move())[0], 202);
+  tracker.answering();
+  await until(async () => (await move())[0] !== 202);
+  const [status, body] = await move();
+  assert.equal(status, 502);
+  assert.match((body as { error: string }).error, /no state named Nowhere/);
+});
+
+test("HEY-272: a request that does not say how long it waits is answered as before", async () => {
+  const tracker = flakyTracker();
+  const { post } = boardOver(tracker);
+  tracker.state.fault = "503";
+  assert.deepEqual(await post("/api/queue/HEY-1/decision", { text: "Ship it." }, null), [503, { error: "could not read HEY-1 from the tracker (Linear answered 503): nothing was recorded" }]);
+});

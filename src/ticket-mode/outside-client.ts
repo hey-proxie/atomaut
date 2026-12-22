@@ -9,6 +9,7 @@
 // through make each `gh` through it: step 2), then herdr (the pool's herdr seams make each `herdr` through it, `pool-herdr.ts`: step 3). `/api/health` serves the calls of every service as one failure figure
 // beside each service's own (`health-figures.ts`).
 import { basename } from "node:path";
+import { watchCall, type WatchedCall } from "./accepted-writes/scope.ts";
 import { boardWrites, type PersonWrites } from "./person-writes.ts";
 import { callOutcomes, type CallLedger, type CallService } from "./call-outcomes.ts";
 
@@ -234,6 +235,16 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
   const outageOf = (service: OutsideService): Outage => outages.get(service) ?? outages.set(service, outageFor(outageCountedOnceMs, now)).get(service) as Outage;
 
   async function call<T>(service: OutsideService, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T> = {}): Promise<T> {
+    const watch = watchCall(service);
+    try {
+      return await made({ watch, service }, attempt, options);
+    } finally {
+      watch.ended();
+    }
+  }
+
+  async function made<T>(to: Readonly<{ watch: WatchedCall; service: OutsideService }>, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<T> {
+    const { watch, service } = to;
     const breaker = breakerOf(service);
     const outage = outageOf(service);
     const startedInBriefOutage = outage.brief();
@@ -253,7 +264,8 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
       if (outageGoesOn) outage.begin(firstFailedAt ?? now());
     };
     // The breaker refused the call after its attempts failed: it failed for good. Its last attempt was observed already, so the refusal moves no last-call time (A11-399 reads them).
-    const refusedPartWay = (tries: number): void => {
+    const refusedPartWay = (tries: number, refusal: ServiceUnavailable): void => {
+      watch.tried(refusal);
       if (tries === 0 || startedInBriefOutage) return;
       ledger.count(service, true);
       outage.begin(firstFailedAt ?? now());
@@ -261,11 +273,12 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
     for (let tries = 0; ; tries += 1) {
       const { refusal, probe } = await admission({ writes, service, breaker });
       if (refusal !== null) {
-        refusedPartWay(tries);
+        refusedPartWay(tries, refusal);
         throw refusal;
       }
       const tried = await tryOnce(service, options.attemptMs ?? attemptMs[service], attempt, options);
       const failed = tried.failure !== null;
+      watch.tried(tried.failure);
       if (failed) firstFailedAt ??= now();
       breaker.note(tried.kind);
       // An answer, or a refusal such as a 401, is the service working, and ends an outage.

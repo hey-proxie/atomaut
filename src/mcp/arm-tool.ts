@@ -60,7 +60,7 @@ async function armPull(deps: ArmToolDeps, args: Args): Promise<ToolAnswer> {
   const who = optionalText(args, "who");
   const unconfirmed = confirmRefusal(args, `arming ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const answer = (await deps.board.send("/api/pulls/arm", { pull, key, ...(who === undefined ? {} : { who }), confirm: true })) as Armed | AlreadyArmed;
+  const answer = (await deps.board.send("/api/pulls/arm", { pull, key, ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Armed | AlreadyArmed;
   if ("already" in answer) return { text: `${answer.url} is ${ALREADY[answer.already]}: nothing was recorded or asked` };
   return { text: armedText(answer, await reachedAfterAsk(deps, answer.url)) };
 }
