@@ -1,8 +1,8 @@
-A review checkout whose `pnpm-lock.yaml` is not what the host's clone has installed gets packages of its own, from a store inside the checkout, and the reviewer's environment names that store. A failed install of a changed lockfile refuses the start, and the `review-checkouts` signal lists it. A checkout's note reaches the reviewer's prompt (HEY-275, step 2 of 3).
+The three prompts a ticket-mode reviewer is sent say that an install command in an acceptance counts as met when the pull request changes no `pnpm-lock.yaml`, and that every other command runs. The worker's brief and the shipped house notes say to leave install commands out of the `Acceptance:` block (HEY-275, step 1 of 3).
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/reviewer-gate/own-packages.test.ts src/ticket-mode/reviewer-gate/review-dependency-shape.test.ts src/ticket-mode/reviewer-gate/reviewer-start-async.test.ts src/packaging/review-tree-ui-dependencies.test.ts src/ticket-mode/review-checkouts/sweep.test.ts plugins/atomic-reviewer/prompt.test.ts plugins/atomic-reviewer/port.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts plugins/atomic-reviewer/prompt.test.ts plugins/atomic-reviewer/port.test.ts src/ticket-mode/ci-spend/rules.test.ts
 ```
 
-Consumer-declaration: none -- `note` is an optional field added to a type core already answers.
+Consumer-declaration: none -- two text constants, each quoted where a neighbouring rule already is.
