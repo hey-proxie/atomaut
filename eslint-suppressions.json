@@ -6142,13 +6142,13 @@
       "count": 33
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 77
+      "count": 74
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 7
+      "count": 6
     },
     "max-params": {
       "count": 1
@@ -6261,7 +6261,7 @@
   },
   "src/install/tool-migrate.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 12
+      "count": 10
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 14

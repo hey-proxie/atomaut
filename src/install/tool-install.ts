@@ -11,6 +11,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { pinnedPnpm } from "./pnpm.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { declaresUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached, type UiAttached, type UiSource } from "./ui-asset.ts";
+import { pathAfterHomeMove } from "./tool-home-migration.ts";
 import { currentLink, mirrorPath, versionFolder, versionNameOf, versionsDir } from "./tool-versions.ts";
 
 /** A program run as `execFileSync` runs it; a test passes one that records what it was asked to run. */
@@ -247,14 +248,15 @@ function renameOver(link: string, next: string): void {
 /**
  * Remove each version folder nothing uses (A11-169): not `current`, not the newest older release that holds a UI build (the board's fallback while `current` has none), not the folder of the process
  * pruning, and not one a run that still has a workspace (live or parked) names. A parked run
- * counts as using its version, because an answer resumes it on its old settings. `inUse` is the queue's, read by the caller; a caller that could not read it prunes nothing. A leftover
+ * counts as using its version, because an answer resumes it on its old settings. A folder is compared by its real path too: a run started before the tool home moved names it at the old
+ * home (HEY-280), which holds a link, or nothing on a host that moved before one was left. `inUse` is the queue's, read by the caller; a caller that could not read it prunes nothing. A leftover
  * `.partial` folder of an earlier failed build is removed too. @returns the names removed
  */
 export function pruneVersions({ tool, inUse, self }: { tool: string; inUse: readonly string[]; self: string }): string[] {
   const dir = versionsDir(tool);
   if (!existsSync(dir)) return [];
   const current = currentVersionName(tool);
-  const keep = new Set([self, ...inUse, ...[current, fallbackBuildOf(tool, current)].flatMap((name) => (name === null ? [] : [versionFolder(tool, name)]))].map((path) => resolve(path)));
+  const keep = new Set([self, ...inUse, ...[current, fallbackBuildOf(tool, current)].flatMap((name) => (name === null ? [] : [versionFolder(tool, name)]))].map((path) => pathAfterHomeMove(resolve(path), dirname(dirname(tool)))).flatMap((path) => [path, safeRealpath(path)]));
   const removed: string[] = [];
   for (const name of readdirSync(dir)) {
     const folder = join(dir, name);
