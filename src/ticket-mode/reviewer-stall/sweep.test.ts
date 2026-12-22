@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-/** HEY-260: a reviewer that retries a provider error, or says nothing, is continued once, then replaced, and reported when that does not recover it. */
+/** HEY-260: a reviewer that retries a provider error, or says nothing, is continued up to three times, then replaced, and reported when that does not recover it. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -44,30 +44,24 @@ async function board({ start = "started" }: Readonly<{ start?: "started" | "none
   return { fixture, clock, host, reviewer, ref, url, at, signals, pull: host.pullAt(url)!, restartBoard: () => { pool = restart(); return pool; } };
 }
 
-test("the capacity pane: detected at 2 minutes, continued once, then retired and replaced, with never two reviewers", async () => {
+test("the capacity pane: detected at 2 minutes, continued three times 5 minutes apart, then retired and replaced, with never two reviewers", async () => {
   const run = await board();
   const order: string[] = [];
+  let minute = 0;
   const { retire, start, nudge } = run.reviewer;
   Object.assign(run.reviewer, {
-    nudge: async (...args: Parameters<NonNullable<typeof nudge>>) => { order.push("nudge"); return nudge!(...args); },
-    retire: async (...args: Parameters<typeof retire>) => { order.push("retire"); return retire(...args); },
-    start: async (...args: Parameters<typeof start>) => { order.push("start"); assert.equal(await run.reviewer.live(run.ref), false, "the retired one is gone"); return start(...args); },
+    nudge: async (...args: Parameters<NonNullable<typeof nudge>>) => { order.push(`nudge ${minute}`); return nudge!(...args); },
+    retire: async (...args: Parameters<typeof retire>) => { order.push(`retire ${minute}`); return retire(...args); },
+    start: async (...args: Parameters<typeof start>) => { order.push(`start ${minute}`); assert.equal(await run.reviewer.live(run.ref), false, "the retired one is gone"); return start(...args); },
   });
   run.reviewer.progressing(run.ref, CAPACITY);
   const lines = await boardLogOf(async () => {
-    await run.at(0);
-    await run.at(1);
-    assert.deepEqual(order, [], "an error must last 2 minutes");
-    await run.at(2);
-    assert.deepEqual(order, ["nudge"]);
-    for (const minute of [3, 4]) await run.at(minute);
-    assert.deepEqual(order, ["nudge"], "continued once, and given 2 minutes again");
-    await run.at(5);
+    for (; minute <= 17; minute += 1) await run.at(minute);
   });
-  assert.deepEqual(order, ["nudge", "retire", "start"]);
+  assert.deepEqual(order, ["nudge 2", "nudge 7", "nudge 12", "retire 17", "start 17"]);
   assert.deepEqual(run.reviewer.retiredHow, [{ stalled: true }]);
   assert.deepEqual(run.reviewer.startedHow, [undefined, { fallback: true }]);
-  assert.ok(lines.some((line) => line.includes("interrupted and told to continue") && line.includes("Selected model is at capacity")), lines.join(""));
+  assert.ok(lines.some((line) => line.includes("told to continue (3 of 3)") && line.includes("Selected model is at capacity")), lines.join(""));
   assert.ok(lines.some((line) => line.includes("it is retired and another is started")), lines.join(""));
   assert.deepEqual(run.signals(), []);
 });
@@ -81,7 +75,7 @@ test("a slow reviewer whose pane changes every 9 minutes for an hour is sent not
   assert.deepEqual([run.reviewer.nudged, run.reviewer.retired, run.signals()], [[], [], []]);
 });
 
-test("10 silent minutes is a stall, and a board restarted between the steps does not continue twice", async () => {
+test("10 silent minutes is a stall, and a board restarted between the steps does not send a continue twice", async () => {
   const run = await board();
   run.reviewer.progressing(run.ref, said("• Ran npm test"));
   await run.at(0);
@@ -94,31 +88,39 @@ test("10 silent minutes is a stall, and a board restarted between the steps does
   await run.at(15);
   assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length], [1, 0], "quiet for 4 minutes since the continue");
   await run.at(16);
-  assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length, run.reviewer.started.length], [1, 1, 2]);
+  assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length], [2, 0]);
 });
 
-test("output after the continue is a recovery, and a later stall of the same reviewer replaces it", async () => {
+test("a stall that comes back after a recovery is continued again, and the fourth stall replaces the reviewer", async () => {
+  const run = await board();
+  let minute = 0;
+  const to = async (end: number) => { for (; minute <= end; minute += 1) await run.at(minute); };
+  const stallAfter = async (step: string) => { run.reviewer.progressing(run.ref, said(step)); await to(minute + 11); };
+  for (const [step, sent] of [["• one", 1], ["• two", 2], ["• three", 3]] as const) {
+    await stallAfter(step);
+    assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length], [sent, 0]);
+  }
+  await stallAfter("• four");
+  assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length, run.reviewer.started.length], [3, 1, 2]);
+});
+
+test("the time without output is counted across the continues: listed at 18 minutes, between the second and third of them", async () => {
   const run = await board();
   run.reviewer.progressing(run.ref, said("• one"));
-  await run.at(0);
-  await run.at(10);
-  await run.at(11);
-  run.reviewer.progressing(run.ref, said("• two"));
-  await run.at(12);
-  await run.at(21);
-  assert.equal(run.reviewer.retired.length, 0);
-  await run.at(22);
-  assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length], [1, 1]);
+  for (let minute = 0; minute <= 17; minute += 1) await run.at(minute);
+  assert.deepEqual(run.signals(), []);
+  await run.at(18);
+  assert.deepEqual([run.signals()[0]?.since, run.reviewer.retired.length], [START, 0]);
+  assert.match(run.signals()[0]?.reason ?? "", /no new output since 10:00Z; continued at 10:10Z and 10:16Z$/);
 });
 
-test("a continue refused twice replaces the reviewer", async () => {
+test("a refused continue counts as a try: the reviewer is replaced after three", async () => {
   const run = await board();
   Object.assign(run.reviewer, { nudge: async () => ({ refusal: "herdr would not send it" }) });
   run.reviewer.progressing(run.ref, CAPACITY);
-  await run.at(0);
-  await run.at(2);
-  assert.deepEqual([run.reviewer.retired.length, run.reviewer.started.length], [0, 1], "one refusal may pass");
-  await run.at(3);
+  for (let minute = 0; minute <= 16; minute += 1) await run.at(minute);
+  assert.equal(run.reviewer.retired.length, 0);
+  await run.at(17);
   assert.deepEqual([run.reviewer.retired.length, run.reviewer.started.length], [1, 2]);
 });
 
@@ -136,11 +138,11 @@ test("a replacement that fails once is tried again, and the signal clears when i
   const { retire } = run.reviewer;
   Object.assign(run.reviewer, { retire: async () => ({ refusal: "herdr did not answer" }) });
   run.reviewer.progressing(run.ref, CAPACITY);
-  for (const minute of [0, 2, 3, 5]) await run.at(minute);
+  for (let minute = 0; minute <= 17; minute += 1) await run.at(minute);
   assert.equal(run.signals().length, 1);
   Object.assign(run.reviewer, { retire });
-  await run.at(6);
-  assert.deepEqual([run.reviewer.started.length, run.signals()], [2, []]);
+  await run.at(18);
+  assert.equal(run.reviewer.started.length, 2);
 });
 
 test("a verdict the stalled reviewer wrote is posted, not thrown away with it", async () => {
@@ -148,7 +150,7 @@ test("a verdict the stalled reviewer wrote is posted, not thrown away with it", 
   const posted: string[] = [];
   Object.assign(run.reviewer, { verdictFileOf: () => "/tree/verdict.md", repostVerdict: async (_ref: unknown, file: string) => { posted.push(file); return { posted: true }; } });
   run.reviewer.progressing(run.ref, CAPACITY);
-  for (const minute of [0, 2, 3, 5]) await run.at(minute);
+  for (let minute = 0; minute <= 17; minute += 1) await run.at(minute);
   assert.deepEqual([posted, run.reviewer.retired, run.reviewer.started.length], [["/tree/verdict.md"], [], 1]);
 });
 
@@ -159,7 +161,7 @@ test("a review posted before the replacement stops it", async () => {
   await run.at(2);
   await run.at(3);
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: run.clock.now }];
-  await run.at(5);
+  for (let minute = 4; minute <= 17; minute += 1) await run.at(minute);
   assert.deepEqual([run.reviewer.retired, run.reviewer.started.length], [[], 1]);
 });
 
@@ -167,7 +169,7 @@ test("a failed retire starts nothing, and is reported at once", async () => {
   const run = await board();
   Object.assign(run.reviewer, { retire: async () => ({ refusal: "the workspace would not close" }) });
   run.reviewer.progressing(run.ref, CAPACITY);
-  for (const minute of [0, 2, 3, 5]) await run.at(minute);
+  for (let minute = 0; minute <= 17; minute += 1) await run.at(minute);
   assert.equal(run.reviewer.started.length, 1);
   assert.match(run.signals()[0]?.reason ?? "", /not recovered: .*the workspace would not close/);
 });
@@ -175,36 +177,27 @@ test("a failed retire starts nothing, and is reported at once", async () => {
 test("the replacement that stalls too is reported by 20 minutes and left alone, and the signal clears when it says something", async () => {
   const run = await board();
   run.reviewer.progressing(run.ref, CAPACITY);
-  for (let minute = 0; minute <= 8; minute += 1) await run.at(minute);
-  assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length, run.reviewer.started.length], [1, 1, 2]);
+  for (let minute = 0; minute <= 20; minute += 1) await run.at(minute);
+  assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length, run.reviewer.started.length], [3, 1, 2]);
   const [signal] = run.signals();
   assert.deepEqual([signal?.key, signal?.target, signal?.since], ["NBF-1", run.url, START]);
-  assert.match(signal.reason, /Selected model is at capacity.+continued at 10:02Z, replaced at 10:05Z, not recovered: the replacement stalled too/);
+  assert.match(signal.reason, /Selected model is at capacity.+continued at 10:02Z and 10:07Z and 10:12Z, replaced at 10:17Z, not recovered: the replacement stalled too/);
   assert.equal(signal.act, `review(pull: "${run.url}", restart: true, confirm: true)`);
-  for (let minute = 9; minute <= 30; minute += 1) await run.at(minute);
-  assert.equal(run.reviewer.retired.length, 1, "one replacement a head");
+  for (let minute = 21; minute <= 40; minute += 1) await run.at(minute);
+  assert.deepEqual([run.reviewer.nudged.length, run.reviewer.retired.length], [3, 1], "one replacement a head");
   run.reviewer.progressing(run.ref, said("• reading the diff"));
-  await run.at(31);
+  await run.at(41);
   assert.deepEqual(run.signals(), []);
-});
-
-test("a stall not recovered 18 minutes after it began is reported while the replacement says nothing yet", async () => {
-  const run = await board();
-  run.reviewer.progressing(run.ref, said("• one"));
-  for (const minute of [0, 10, 11, 16, 17]) await run.at(minute);
-  assert.deepEqual(run.signals(), []);
-  await run.at(18);
-  assert.match(run.signals()[0]?.reason ?? "", /no new output since 10:00Z; continued at 10:10Z, replaced at 10:16Z$/);
 });
 
 test("a head that moves drops the record and its signal", async () => {
   const run = await board();
   Object.assign(run.reviewer, { retire: async () => ({ refusal: "no" }) });
   run.reviewer.progressing(run.ref, CAPACITY);
-  for (const minute of [0, 2, 3, 5]) await run.at(minute);
+  for (let minute = 0; minute <= 17; minute += 1) await run.at(minute);
   assert.equal(run.signals().length, 1);
   run.pull.head = "h2";
-  await run.at(6);
+  await run.at(18);
   assert.deepEqual(run.signals(), []);
 });
 
@@ -231,7 +224,7 @@ test("a stalled re-reviewer is replaced by a re-review of the block", async () =
   run.restartBoard();
   await run.reviewer.start(run.ref);
   run.reviewer.progressing(run.ref, CAPACITY);
-  for (const minute of [0, 2, 3, 5]) await run.at(minute);
+  for (let minute = 0; minute <= 17; minute += 1) await run.at(minute);
   assert.deepEqual([run.reviewer.retired.length, run.reviewer.started.length], [1, 2]);
   assert.equal(run.reviewer.briefs.at(-1)?.rereview?.replies[0]?.text, "not a defect");
   assert.deepEqual(run.reviewer.startedHow.at(-1), { fallback: true });

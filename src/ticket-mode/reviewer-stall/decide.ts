@@ -2,8 +2,8 @@
 /**
  * What one look at a reviewer's progress means (HEY-260). PURE: of the head's record, the look and the time.
  *
- * A reviewer is stalled when a provider error is on the screen at every look for {@link ERROR_CONFIRM_MS}, or it has said nothing new for {@link QUIET_MS}, whatever its status. It is continued once; stalled again, it is
- * replaced; a replacement that stalls is reported and left.
+ * A reviewer is stalled when a provider error is on the screen at every look for {@link ERROR_CONFIRM_MS}, or it has said nothing new for {@link QUIET_MS}, whatever its status. Stalled, it is continued, up to
+ * {@link MAX_CONTINUES} times a head, {@link CONTINUE_SPACING_MS} apart; stalled after those, it is replaced; a replacement that stalls is reported and left. A continue does not start the stall's own clock over.
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { ReviewerProgress } from "../../plugins/contracts/reviewer.ts";
@@ -15,7 +15,11 @@ const MINUTE_MS = 60_000;
 export const ERROR_CONFIRM_MS = 2 * MINUTE_MS;
 /** The ticket's limit for no new output. */
 export const QUIET_MS = 10 * MINUTE_MS;
-/** The limit while a continued reviewer has said nothing since, which leaves room to replace it inside {@link ALERT_MS}. */
+/** The most continues a head's reviewer is sent before it is replaced (the Owner's Decision on HEY-260, 2026-12-22). */
+export const MAX_CONTINUES = 3;
+/** The least between two continues, and between the last one and the replacement. */
+export const CONTINUE_SPACING_MS = 5 * MINUTE_MS;
+/** The limit while a continued reviewer has said nothing since. */
 export const QUIET_AFTER_NUDGE_MS = 5 * MINUTE_MS;
 /** A stall not recovered this long after it began is reported: with a look a minute, within the ticket's 20 minutes. */
 export const ALERT_MS = 18 * MINUTE_MS;
@@ -64,7 +68,13 @@ function judge(record: StallRecord, now: number): Decision {
   if (began === null) return leftAs(record);
   const stalled: StallRecord = { ...record, stalledAt: record.stalledAt ?? began };
   if (stalled.replacedAt !== undefined) return leftAs({ ...stalled, failed: stalled.failed ?? "the replacement stalled too" });
-  return { record: stalled, action: stalled.nudgedAt === undefined ? "nudge" : "replace" };
+  return { record: stalled, action: nextAction(stalled, now) };
+}
+
+/** What a stalled reviewer is due at `now`, by when it was last continued (`continuedAt`). PURE. */
+function nextAction({ continuedAt = [] }: StallRecord, now: number): Decision["action"] {
+  if (now - (continuedAt.at(-1) ?? -Infinity) < CONTINUE_SPACING_MS) return "none";
+  return continuedAt.length < MAX_CONTINUES ? "nudge" : "replace";
 }
 
 /** When the stall `record` shows at `now` began, or null when it shows none. PURE. */
@@ -74,9 +84,9 @@ function stallBegan(record: StallRecord, now: number): number | null {
   return now - outputAt >= quietLimit(record) ? outputAt : null;
 }
 
-/** How long the reviewer of a record may say nothing: less while a continue is unanswered (`stalledAt` and `nudgedAt` set, no `replacedAt`), and the full limit again for one heard from since. PURE. */
-function quietLimit({ stalledAt, nudgedAt, replacedAt }: StallRecord): number {
-  const isContinueUnanswered = stalledAt !== undefined && nudgedAt !== undefined && replacedAt === undefined;
+/** How long the reviewer of a record may say nothing: less while a continue is unanswered (`stalledAt` and `continuedAt` set, no `replacedAt`), and the full limit again for one heard from since. PURE. */
+function quietLimit({ stalledAt, continuedAt, replacedAt }: StallRecord): number {
+  const isContinueUnanswered = stalledAt !== undefined && continuedAt !== undefined && replacedAt === undefined;
   return isContinueUnanswered ? QUIET_AFTER_NUDGE_MS : QUIET_MS;
 }
 

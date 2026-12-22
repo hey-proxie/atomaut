@@ -254,7 +254,7 @@ function stillBlocked(summoned: ReviewBrief["rereview"], before: ReviewState, { 
 }
 
 /**
- * Retire the pull request's reviewer, a stalled one although herdr calls it working (HEY-260). A person's restart of a stalled one gives the reviewer started next its own continue and replacement, on the fallback model. THROWS {@link HandReviewRefusal} when the reviewer does not allow it.
+ * Retire the pull request's reviewer, a stalled one although herdr calls it working (HEY-260). A person's restart of a stalled one gives the reviewer started next its own continues and replacement, on the fallback model. THROWS {@link HandReviewRefusal} when the reviewer does not allow it.
  *
  * @param ask the pool, reviewer and pull request
  * @param head the pull request's head

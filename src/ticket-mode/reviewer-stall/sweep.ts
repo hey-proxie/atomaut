@@ -13,7 +13,7 @@ import { restartLostRereview, restartLostReviewer } from "../pool-review-by-hand
 import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers.ts";
 import { log } from "../pool-state.ts";
 import { earlierBlock, reviewPostedAt, reviewPostedSince, splitHeadKey, type ReviewerPort, type ReviewState } from "../reviewer-port.ts";
-import { decide, type Decision } from "./decide.ts";
+import { decide, MAX_CONTINUES, type Decision } from "./decide.ts";
 import { readStalls, writeStall, type StallRecord } from "./record.ts";
 import { clearSignals, say, showing, writeSignals } from "./signals.ts";
 
@@ -55,8 +55,8 @@ async function lookAtHead(head: Head): Promise<void> {
   await followUp(head, before, decision);
 }
 
-/** Whether anything was seen or done for a head, by its record's `stalledAt`, `nudgedAt`, `replacedAt`, `failed` and `fallback`: a healthy one asks nothing of the code host. */
-const isActedOn = ({ stalledAt, nudgedAt, replacedAt, failed, fallback }: StallRecord): boolean => [stalledAt, nudgedAt, replacedAt, failed, fallback].some((each) => each !== undefined);
+/** Whether anything was seen or done for a head, by its record's `stalledAt`, `continuedAt`, `replacedAt`, `failed` and `fallback`: a healthy one asks nothing of the code host. */
+const isActedOn = ({ stalledAt, continuedAt, replacedAt, failed, fallback }: StallRecord): boolean => [stalledAt, continuedAt, replacedAt, failed, fallback].some((each) => each !== undefined);
 
 /** Keeps the decision's `record` of `head`, whose record was `before`, and takes its `action`, unless the pull request is over, which drops the record, or cannot be read, which leaves it for the next look. */
 async function followUp(head: Head, before: StallRecord, { record, action }: Decision): Promise<void> {
@@ -67,7 +67,7 @@ async function followUp(head: Head, before: StallRecord, { record, action }: Dec
   writeStall(ctx.settings.stateDir, key, record);
   if (record.failed !== undefined && before.failed === undefined) say(ref, `its stalled reviewer was not recovered: ${record.failed}`);
   if (standing === "unread") return;
-  if (action === "nudge") await continueReviewer({ head, record, state: standing });
+  if (action === "nudge") await continueReviewer(head, record);
   if (action === "replace") await replaceReviewer({ head, record, state: standing });
 }
 
@@ -88,18 +88,17 @@ function isReviewed({ ctx, key }: Head, state: ReviewState): boolean {
   return look !== undefined && reviewPostedSince(state.reviews, state.head, look.at);
 }
 
-async function continueReviewer({ head, record, state }: Stalled): Promise<void> {
-  const { ctx, reviewer, ref, key } = head;
-  const continued: StallRecord = { ...record, nudgedAt: ctx.now(), rebase: true };
+/** Interrupts, through `reviewer`, the stalled reviewer for `ref`, whose head is `key` in `ctx` and whose record is `record`, and tells it to continue. A refused continue counts as one of its tries. */
+async function continueReviewer({ ctx, reviewer, ref, key }: Head, record: StallRecord): Promise<void> {
+  const counted: StallRecord = { ...record, continuedAt: [...(record.continuedAt ?? []), ctx.now()] };
   // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the order is the point, and no name says why
   // Kept before it is sent, so a board stopped in between does not send it twice.
-  writeStall(ctx.settings.stateDir, key, continued);
-  say(ref, `its reviewer is stalled (${showing(record)}), so it is interrupted and told to continue`);
+  writeStall(ctx.settings.stateDir, key, { ...counted, rebase: true });
+  say(ref, `its reviewer is stalled (${showing(record)}), so it is interrupted and told to continue (${counted.continuedAt!.length} of ${MAX_CONTINUES})`);
   const answer = await reviewer.nudge!(ref);
   if (!("refusal" in answer)) return;
   say(ref, answer.refusal);
-  if (record.refused !== true) return writeStall(ctx.settings.stateDir, key, { ...record, refused: true });
-  await replaceReviewer({ head, record: continued, state });
+  writeStall(ctx.settings.stateDir, key, counted);
 }
 
 /** Retires the stalled reviewer of `head`, of the given `record` and `state`, and starts another, by the board's own restart: the re-review form for a head being re-reviewed. A verdict it wrote and never posted is posted instead. */

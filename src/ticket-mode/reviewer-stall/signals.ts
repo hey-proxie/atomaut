@@ -37,10 +37,10 @@ function signalOf(ctx: PoolContext, key: string, record: StallRecord): BoardSign
   };
 }
 
-/** What was tried for a head, and when, by its record's `nudgedAt`, `replacedAt` and `failed`. PURE. */
-function triedWords({ nudgedAt, replacedAt, failed }: StallRecord): string {
+/** What was tried for a head, and when, by its record's `continuedAt`, `replacedAt` and `failed`. PURE. */
+function triedWords({ continuedAt, replacedAt, failed }: StallRecord): string {
   return [
-    ...(nudgedAt === undefined ? [] : [`continued at ${clock(nudgedAt)}`]),
+    ...(continuedAt === undefined ? [] : [`continued at ${continuedAt.map(clock).join(" and ")}`]),
     ...(replacedAt === undefined ? [] : [`replaced at ${clock(replacedAt)}`]),
     ...(failed === undefined ? [] : [`not recovered: ${failed}`]),
   ].join(", ");
