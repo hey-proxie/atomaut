@@ -26,6 +26,7 @@ import { capPane, raisePanes } from "./run-scope/cap-pane.ts";
 import { runUnitName } from "./run-scope/scope.ts";
 import { endLeftProcesses } from "./run-scope/end-left-processes.ts";
 import { endLeftScopes } from "./run-scope/end-left-scopes.ts";
+import { keepTicketProcesses } from "./ticket-process/pass.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
 const RESTARTED = "the pool restarted while it was running";
@@ -73,10 +74,12 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
 
 /**
  * The runs' scopes and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
- * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score, and the scopes a finished run left are ended (`end-left-scopes.ts`, HEY-244).
+ * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score, and the scopes a finished run left are ended (`end-left-scopes.ts`, HEY-244). The tickets' own
+ * processes are looked after first (HEY-261), since that needs no answer of herdr's.
  */
 export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
   if (ctx.deps.runScopes === undefined) return;
+  await keepTicketProcesses(ctx);
   const listed = await listedByName(ctx);
   if (listed === null) return;
   await capListed(ctx, panesIn(listed));

@@ -8,6 +8,7 @@
  */
 import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service-memory.ts";
+import type { UnitSeams } from "../ticket-process/machine.ts";
 
 /** The variable a pane's shell carries with its run's unit name, which `atomaut budget run` names a heavy command's scope after. */
 export const RUN_UNIT_ENV = "ATOMAUT_RUN_UNIT";
@@ -38,6 +39,8 @@ export type ScopeSeams = Readonly<{
   wait: (ms: number) => Promise<void>;
   /** The run scopes in the runs' slice now, each with how many processes it holds; rejects with what it said. A host that has no such read ends no left scope (HEY-244). */
   scopes?: () => Promise<readonly SliceScope[]>;
+  /** The units of the tickets' own processes (HEY-261). A host that has no such read stops none. */
+  processes?: UnitSeams;
 }>;
 
 /** One scope of the runs' slice: its unit name, and how many processes it holds. */

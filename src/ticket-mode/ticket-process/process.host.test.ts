@@ -1,0 +1,167 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- this machine's systemd, over units and scopes this test makes and stops itself, for a ticket that does not exist
+/**
+ * HEY-261, ON THE HOST: a ticket process started from inside a run's scope answers on its port, with the same pid, after that scope is stopped, which is what a session restart does to a run; and the next caller of the ticket lists it, reads
+ * its log, restarts it and stops it. A process at its limit leaves nothing behind, a grandchild with a session of its own included, and a command that fails at once is started 4 times.
+ *
+ * Run with ATOMAUT_HOST_TESTS=1 on a Linux host with a user systemd bus. It takes about half a minute, most of it the real waits between the tries. Its ticket's key and its state directory are its own, so no board sees it.
+ */
+import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { attempt } from "../../lib/attempt.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { unitArguments } from "./command.ts";
+import { liveMachine } from "./machine.ts";
+import { specWith, stateWith } from "./process.test.support.ts";
+import { processDir, processUnit, readState, ticketFilesDir, writeSpec, writeState } from "./record.ts";
+
+const KEY = `HEYTEST-${process.pid}`;
+const RUN_UNIT = `agent-org-run-HEYTEST_${process.pid}`;
+const COMMAND = fileURLToPath(new URL("./command.ts", import.meta.url));
+const WAIT_MS = 15_000;
+const LOOK_MS = 100;
+
+/** A server that answers with its pid, on the port it is given. */
+const SERVER = `const { createServer } = require("node:http"); createServer((_, answer) => answer.end(String(process.pid))).listen(Number(process.argv[2]), () => console.log("listening as " + process.pid));`;
+
+/** The files the tests share: the ticket's folder, the host file that names the state directory, and the server. */
+function layOut(): void {
+  mkdirSync(ticketDir, { recursive: true });
+  writeFileSync(join(root, "host.json"), JSON.stringify({ stateDir }));
+  writeFileSync(join(root, "server.cjs"), SERVER);
+}
+
+/** Why this test cannot run here, or false. */
+function whyNot(): string | false {
+  if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd units: set ATOMAUT_HOST_TESTS=1 to run it";
+  if (process.platform !== "linux") return "it needs systemd";
+  return attempt(() => execFileSync("busctl", ["--user", "status"], { stdio: "ignore" })).ok ? false : "this machine has no user bus that busctl reaches";
+}
+
+const skip = whyNot();
+const root = skip === false ? tmpDirForFile("ticket-process-host-") : "";
+const stateDir = join(root, "state");
+const ticketDir = ticketFilesDir(stateDir, KEY);
+const machine = liveMachine();
+if (skip === false) layOut();
+
+const env = { ...process.env, ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_HOST: join(root, "host.json") };
+
+after(async function endWhatThisFileMade() {
+  if (skip !== false) return;
+  for (const unit of await ownUnits()) await machine.stop(unit);
+  attempt(() => execFileSync("systemctl", ["--user", "stop", `${RUN_UNIT}-*.scope`], { stdio: "ignore" }));
+});
+
+const ownUnits = async (): Promise<string[]> => (await machine.liveUnits()).filter((unit) => unit.startsWith(processUnit(KEY, "").replace(".service", "")));
+
+/** The name of a scope of the made-up run, as the board names one. */
+const scopeName = (): string => `${RUN_UNIT}-${Date.now()}.scope`;
+
+/** `atomaut process` with `args`, from inside a scope of the ticket's run, as a session of it types it; its exit code and all it said. */
+const inRun = (...args: string[]): Promise<Readonly<{ code: number; said: string }>> => new Promise((done) => {
+  execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, ...args], { env, cwd: root }, (err, stdout, stderr) => {
+    done({ code: err === null ? 0 : Number(err.code), said: stdout + stderr });
+  });
+});
+
+/** Wait until `look` gives something, and answer it. THROWS, naming `what` was waited for, when it does not. */
+async function until<T>(what: string, look: () => Promise<T | null> | T | null): Promise<T> {
+  const before = Date.now() + WAIT_MS;
+  let seen = await look();
+  while (seen === null && Date.now() < before) seen = await sleep(LOOK_MS).then(look);
+  if (seen === null) throw new Error(`${what} did not happen in ${WAIT_MS} ms`);
+  return seen;
+}
+
+/** The pid the server on `port` answers with, or null when it does not answer. */
+const pidOn = async (port: number): Promise<number | null> => fetch(`http://127.0.0.1:${port}/`).then(async (answer) => Number(await answer.text()), () => null);
+
+/** A port nothing listens on. */
+const freePort = (): Promise<number> => new Promise((done) => {
+  const server = createServer().listen(0, () => {
+    const { port } = server.address() as AddressInfo;
+    server.close(() => done(port));
+  });
+});
+
+const lives = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/^\d+ \(.*\) [ZX]/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+
+test("HEY-261: a process outlives the scope of the run that started it, and the next session lists, reads, restarts and stops it", { skip }, async () => {
+  const port = await freePort();
+  const scope = scopeName();
+  const start = `"${process.execPath}" "${COMMAND}" start --name=pages --limit=5m --port=${port} --health=http://127.0.0.1:${port}/ -- "${process.execPath}" server.cjs ${port}`;
+  execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scope}`, "--", "sh", "-c", `${start}; sleep 600`], { env, cwd: root }, () => {});
+  const before = await until("the server answers", () => pidOn(port));
+  execFileSync("systemctl", ["--user", "stop", scope]);
+  assert.equal(await pidOn(port), before, "the same process answers after its session's scope has ended");
+
+  const listed = await inRun("list");
+  assert.match(listed.said, new RegExp(`^pages: running, port ${port}, 4m left`));
+  assert.match((await inRun("log", "pages")).said, new RegExp(`listening as ${before}`));
+  const restarted = await inRun("restart", "pages");
+  assert.equal(restarted.code, 0, restarted.said);
+  const next = await until("the restarted server answers", () => pidOn(port));
+  assert.notEqual(next, before);
+  assert.equal((await inRun("stop", "pages")).code, 0);
+  assert.deepEqual([await pidOn(port), lives(next), await ownUnits()], [null, false, []]);
+});
+
+test("HEY-261: a second process on a port in use is refused, naming the one that holds it", { skip }, async () => {
+  const port = await freePort();
+  assert.equal((await inRun("start", "--name=first", "--limit=5m", `--port=${port}`, "--", process.execPath, "server.cjs", String(port))).code, 0);
+  const second = await inRun("start", "--name=second", "--limit=5m", `--port=${port}`, "--", process.execPath, "server.cjs", String(port));
+  assert.deepEqual([second.code, second.said], [1, `process: port ${port} is in use by ${KEY}'s process first: nothing was started\n`]);
+  assert.equal((await inRun("stop", "first")).code, 0);
+});
+
+test("HEY-261: of two starts of one name at once, one is refused, and the other is the one that is recorded and runs", { skip }, async () => {
+  const ports = [await freePort(), await freePort()];
+  const startOn = (port: number) => inRun("start", "--name=twice", "--limit=5m", `--port=${port}`, "--", process.execPath, "server.cjs", String(port));
+  const starts = await Promise.all(ports.map(startOn));
+  assert.deepEqual(starts.map(({ code }) => code).sort(), [0, 1]);
+  const winner = ports[starts.findIndex(({ code }) => code === 0)]!;
+  assert.match((await inRun("list")).said, new RegExp(`^twice: running, port ${winner}, `, "m"));
+  assert.notEqual(await pidOn(winner), null);
+  assert.equal((await inRun("stop", "twice")).code, 0);
+});
+
+test("HEY-261: at its limit a process ends with everything it started, a grandchild in a session of its own included", { skip }, async () => {
+  const dir = processDir(ticketDir, "short");
+  const now = Date.now();
+  const spec = specWith({ name: "short", command: ["sh", "-c", "setsid sleep 600 & echo $! ; echo started; wait"], dir: root, ports: [], startedAt: now, deadline: now + 3_000 });
+  writeSpec(dir, spec);
+  writeState(dir, stateWith({ status: "starting", begun: now, at: now }));
+  await machine.launch(unitArguments(processUnit(KEY, "short"), { dir, spec }, { now, env: process.env }));
+  const grandchild = await until("the command prints its child's pid", () => {
+    const printed = attempt(() => /^(\d+)$/m.exec(readFileSync(join(dir, "output.log"), "utf8")));
+    return printed.ok && printed.value !== null ? Number(printed.value[1]) : null;
+  });
+  assert.equal(lives(grandchild), true);
+  await until("the unit ends", async () => ((await ownUnits()).length === 0 ? true : null));
+  assert.deepEqual([readState(dir)?.status, lives(grandchild)], ["limit", false]);
+});
+
+test("HEY-261: a command that fails at once is started 4 times and then left, and the start says why", { skip }, async () => {
+  const started = await inRun("start", "--name=loop", "--limit=5m", "--", process.execPath, "-e", "console.log('try'); require('node:fs').writeSync(1, 'x'.repeat(50000) + '\\nlast words\\n'); process.exit(3)");
+  assert.equal(started.code, 1);
+  assert.match(started.said, /^process: loop is not running \(failed: exit 3\)/);
+  assert.equal(started.said.match(/^try$/gm)?.length, 4);
+  assert.equal(started.said.match(/^last words$/gm)?.length, 4, "what a command says as it ends is in its log");
+  assert.deepEqual(await ownUnits(), []);
+});
+
+test("HEY-261: another ticket's name in the variable is refused from this run's scope", { skip }, async () => {
+  mkdirSync(ticketFilesDir(stateDir, "OTHER-1"), { recursive: true });
+  const asked = await new Promise<string>((done) => {
+    execFile("systemd-run", ["--user", "--scope", "--quiet", `--unit=${scopeName()}`, "--", process.execPath, COMMAND, "list"], { env: { ...env, ATOMAUT_TICKET: "OTHER-1" } }, (_err, stdout, stderr) => done(stdout + stderr));
+  });
+  assert.match(asked, /ATOMAUT_TICKET says OTHER-1, but this run is another's \(agent-org-run-HEYTEST_\d+\)/);
+});

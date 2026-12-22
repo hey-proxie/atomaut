@@ -30,7 +30,7 @@ test("HEY-143: every brief's section says heavy parallel commands are sized and 
   assert.ok(STALLING_COMMANDS.includes(`\n\n${line}\n\n`), "the section says it, and goes on to the searches line");
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(line), "the worker brief says it");
-  assert.doesNotMatch(work, /MemoryMax|MemorySwapMax|systemd-run/);
+  assert.doesNotMatch(work, /MemoryMax|MemorySwapMax|systemd-run (?:-|--)/);
 });
 
 test("HEY-159: every brief's section tells a worker to search inside its own worktree, and the worker brief says it", () => {
@@ -41,4 +41,13 @@ test("HEY-159: every brief's section tells a worker to search inside its own wor
   assert.ok(STALLING_COMMANDS.endsWith(`\n\n${SEARCHES_LINE}`));
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(SEARCHES_LINE), "the worker brief says it");
+});
+
+test("HEY-261: every brief's section says a server that outlives the session is the ticket's, started with atomaut process and never by hand", () => {
+  const line = STALLING_COMMANDS.split("\n\n").find((each) => each.startsWith("**A server or other process that must outlive this session**"));
+  assert.ok(line !== undefined && !line.includes("\n"), "one line");
+  assert.ok(line.includes("`atomaut process start --name=<name> --limit=<30m|6h> [--port=<n>] [--health=<url>] -- <command>`, never with `nohup`, `&`, `setsid`, `systemd-run` or `run_in_background`"));
+  for (const said of [/survives a restart of your session, a change of model and a restart of the board/, /`atomaut process log\|restart\|stop <name>`/, /The board stops it when the ticket ends or its limit passes/, /stopped after 4 tries and you are told/, /no reason to write `working`/]) assert.match(line, said);
+  const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
+  assert.ok(work.includes(line), "the worker brief says it");
 });

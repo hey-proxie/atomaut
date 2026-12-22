@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 import { attempt } from "../../lib/attempt.ts";
+import { liveUnitSeams } from "../ticket-process/machine.ts";
 import type { ProcInfo, ProcessSeams } from "./end-left-processes.ts";
 import type { ScopeSeams, SliceScope } from "./scope.ts";
 
@@ -39,7 +40,7 @@ const processesIn = (path: string): number => {
 };
 
 export function liveScopeSeams(): ScopeSeams {
-  return { busctl, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()) };
+  return { busctl, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
 }
 
 /** The run scopes that the manager's `shown` text lists, with the processes each holds. PURE but for the cgroup files it reads. */

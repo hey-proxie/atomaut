@@ -68,8 +68,11 @@ async function completeIdle(deps: IdleBlockerDeps, idle: IdleBlocker): Promise<v
   deps.log(`${idle.key}: all ${idle.pulls} of its pull requests merged and it had no run, so the board completed it; it was holding back ${idle.blocks.join(", ")}${note === null ? "" : ` (${note})`}`);
 }
 
-/** Whether the newest event of `key`'s run log in `queue` is a person's Dismiss: a person queuing it again writes a newer `queued` event, so a ticket queued after a dismissal reads false (HEY-158). PURE. */
-export const dismissedLast = (queue: Queue, key: string): boolean => logOf(queue, key).at(-1)?.kind === "dismissed";
+/**
+ * Whether the newest event of `key`'s run in its log in `queue` is a person's Dismiss: a person queuing it again writes a newer `queued` event, so a ticket queued after a dismissal reads false (HEY-158). An event of a ticket process is not
+ * the run's: the board stops a dismissed ticket's processes after the dismissal, and logs it (HEY-261). PURE.
+ */
+export const dismissedLast = (queue: Queue, key: string): boolean => logOf(queue, key).findLast(({ kind }) => kind !== "ticket-process")?.kind === "dismissed";
 
 /** Queue the ticket on the saved choice, unless the tracker has moved it on, its latest claim is not this instance's, or a person dismissed its run. */
 async function queueIdle(deps: IdleBlockerDeps, idle: IdleBlocker, sayOnce: (line: string) => void): Promise<void> {

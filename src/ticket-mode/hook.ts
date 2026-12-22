@@ -217,6 +217,26 @@ const BOARD_MCP_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("mcp", Strin
  */
 const BOARD_PAIR_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("ticket:pair", String.raw`pair-command\.ts`),
   why: "atomaut ticket:pair prints a code that pairs a browser as the person, so a run never starts it" };
+/** What a run that needs a long-running process does instead of managing a service of the host's (HEY-261). */
+const USE_TICKET_PROCESS = "For a long-running process of this ticket use `atomaut process start --name=<name> --limit=<time> -- <command>`, and `atomaut process list|log|restart|stop` for the ones it has";
+/** The rest of one command, over lines a backslash joins. */
+const SAME_COMMAND = String.raw`(?:\\\n|[^\n;&|])*`;
+const SERVICE_VERBS = "start|stop|restart|try-restart|reload|reload-or-restart|try-reload-or-restart|enable|disable|kill|mask|unmask|isolate|set-property|edit";
+/** What may stand before a command of a loop or a condition, and what detaches one. */
+const SHELL_WORDS = String.raw`(?:(?:do|then|else|if|while|until|!|setsid)\s+)*`;
+/**
+ * A run may not manage the host's services: `systemctl` with a verb that changes one, and `systemd-run` but for a scope, which ends with its command, each where a command begins. A unit a run makes is one it may not stop, and nobody owns
+ * it (HEY-261). Reads (`status`, `show`, `list-units`, `cat`) are let through. `atomaut process` calls systemd inside its own program, which this hook does not see.
+ */
+const HOST_SERVICE_REFUSAL: Refusal = {
+  pattern: new RegExp(String.raw`${COMMAND_START}${SHELL_WORDS}${WRAPPERS}(?:sudo\s+(?:-\S+\s+)*)?(?:[^\s;&|]*\/)?(?:systemctl\b${SAME_COMMAND}\s(?:${SERVICE_VERBS})(?=$|[\s;&|)<>\x60])|systemd-run\b(?!\s+(?:--version|--help|-h)\b|${SAME_COMMAND}\s--scope\b))`, "m"),
+  why: `the host's services are not a run's to manage. ${USE_TICKET_PROCESS}`,
+};
+/** Systemd's own commands, named anywhere in a command: a machine's refusal of one then says what to use instead. */
+const NAMES_SYSTEMD = /\bsystemctl\b|\bsystemd-run\b/;
+/** The machine's refusals `machine`, as they are said of `command`. PURE. */
+const machineRefusalsOf = (machine: readonly Refusal[], command: string): readonly Refusal[] =>
+  (NAMES_SYSTEMD.test(command) ? machine.map(({ pattern, why }) => ({ pattern, why: `${why}. ${USE_TICKET_PROCESS}` })) : machine);
 /** The tools that open a file by its path, and the input that names it: a run may not open the board's key with any of them. */
 const KEY_READERS: Readonly<Record<string, string>> = { Read: "file_path", Grep: "path", Write: "file_path", Edit: "file_path", MultiEdit: "file_path", NotebookEdit: "notebook_path" };
 /** Whether `path` is the board's key file. PURE. */
@@ -1098,7 +1118,7 @@ function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions
   const command = String(input.command ?? "");
   const early = bashEarlyRefusal(command, options);
   if (early !== null) return early;
-  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, ...machine]
+  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, HOST_SERVICE_REFUSAL, ...machineRefusalsOf(machine, command)]
     .find(({ pattern }) => pattern.test(command));
   return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n")[0].slice(0, 120)}`) : ALLOW;
 }
