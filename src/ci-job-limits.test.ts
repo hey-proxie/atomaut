@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import { limitOf } from "../ui/test/run-limit/run-limit.ts";
 
 interface Job { uses?: string; "timeout-minutes"?: unknown }
 interface Workflow { jobs: Record<string, Job> }
@@ -19,6 +20,9 @@ type Workflows = Record<string, Workflow>;
 
 const WORKFLOWS_DIR = fileURLToPath(new URL("../.github/workflows/", import.meta.url));
 const MAX_MINUTES = 60;
+const MS_PER_MINUTE = 60_000;
+/** The slowest setup of 210 `ui` jobs took 515 s before `ui:test` started, 476 s of it installing Chromium. */
+const SLOWEST_UI_SETUP_MINUTES = 9;
 
 /** The jobs that call a reusable workflow. GitHub refuses `timeout-minutes` beside `uses:`, so their limits are on the jobs of the workflow they call, in hey-proxie/toolchain. */
 const LIMITED_WHERE_CALLED: readonly string[] = ["ci.yml: changeset", "release.yml: release"];
@@ -85,4 +89,9 @@ test("the generated workflow may have no limit, and one it has is still checked"
   assert.deepEqual(limitProblems(generated()), []);
   assert.deepEqual(limitProblems(generated(5)), []);
   assert.match(limitProblems(generated(360)).join("\n"), /^dependabot-auto\.yml: approve has timeout-minutes 360/);
+});
+
+test("the ui job outlasts a slow setup and the limit of ui:test, so what ui:test waited for is in its log", () => {
+  const testMinutes = Number(limitOf({ CI: "true" })) / MS_PER_MINUTE;
+  assert.ok(Number(real["ci.yml"].jobs.ui["timeout-minutes"]) >= SLOWEST_UI_SETUP_MINUTES + testMinutes);
 });

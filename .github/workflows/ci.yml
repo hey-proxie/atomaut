@@ -254,7 +254,8 @@ jobs:
     # `ready_for_review` above starts the run that includes this job. `gate` accepts this one skip on a draft pull request only.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Over three times the usual: Chromium's install has taken 8 minutes, and `ui:test` then needs its own 10 (`ui/test/run-limit/`) to say what it waited for (HEY-278).
+    timeout-minutes: 20
     env:
       PNPM_VERSION: 10.34.5
       ASTRO_TELEMETRY_DISABLED: 1

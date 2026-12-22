@@ -6,6 +6,8 @@ export default {
   root: fileURLToPath(new URL("./", import.meta.url)),
   include: ["*.fixture.ts"],
   globals: true,
+  /** One for each file that never ends: a machine with one or two cores gets one worker by default, and the second file would not start. */
+  pool: { maxWorkers: 2 },
   testTimeout: 0,
   hookTimeout: 0,
   reporters: ["default", ...runLimitReporters(process.env)],
