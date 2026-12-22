@@ -11,8 +11,9 @@
 import { closeReviewerAsync } from "./reviewer-workspaces.ts";
 import { type CheckoutDeps, reviewTreeLocation, reviewRepoRootOf, reviewRefsOf } from "./review-checkout.ts";
 import { type LinkResult, REAL_LINK_FS, type LinkFs, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
+import { fetchReviewHead, type ExpectedHead } from "./review-head-fetch.ts";
 import type { ExecOptions } from "../../plugins/manifest.ts";
-import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal } from "./reviewer-start-steps.ts";
+import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, checkoutRefusedBecause, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal } from "./reviewer-start-steps.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { programFailure, firstLine, herdrRunAsync, openPaneAsync, closedNoteAsync } from "../../herdr-agents.ts";
@@ -66,16 +67,20 @@ export const defaultInstallAsync: TreeInstallAsync = async ({ cwd, args }) => {
   await runProgram(pnpm.command, pnpm.args, { cwd, timeoutMs: TREE_INSTALL_TIMEOUT_MS });
 };
 
-/** {@link import("../../reviewer-gate-sync.ts").prepareReviewCheckout} over an async `git` and an async dependency step: the same tree, the same calls in the same order, the same answers. */
-export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, link }:
-  { pr: number; session: string; trust?: ReviewTrust; } & CheckoutDepsAsync): Promise<{ path: string; head: string; note?: string; } | { refusal: string; }> {
+/**
+ * {@link import("../../reviewer-gate-sync.ts").prepareReviewCheckout} over an async `git` and an async dependency step: the same tree, the same calls in the same order, the same answers. Given `expected` (the port's alone, HEY-262), a head
+ * whose pull reference cannot be fetched is fetched from its branch ({@link fetchReviewHead}).
+ */
+export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, link, expected }:
+  { pr: number; session: string; trust?: ReviewTrust; expected?: ExpectedHead; } & CheckoutDepsAsync): Promise<{ path: string; head: string; note?: string; } | { refusal: string; }> {
   const path = reviewCheckoutPath(session, root);
   const where = reviewTreeLocation(session, given);
   if ("refusal" in where) return where;
   const { repoRoot, ref: refOf } = where;
   const ref = refOf(pr);
   try {
-    await git("git", ["-C", repoRoot, ...REVIEW_GIT.fetch(pr, ref)]);
+    const unfetched = await fetchReviewHead({ run: (args) => git("git", ["-C", repoRoot, ...args]), pr, ref, expected });
+    if (unfetched !== null) return checkoutRefusedBecause(pr, path, unfetched);
     const head = (await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)])).trim();
     if (exists(path)) await git("git", ["-C", path, ...REVIEW_GIT.detach(head)]);
     // `worktree add` makes the missing parents of `path`, so the first tree needs no directory made for it.
@@ -172,7 +177,7 @@ async function diffOrRefusal(where: Parameters<typeof diffAgainstFetchedBase>[0]
 
 /** Fetches `base` into `ref` in `repoRoot`, then answers what `head` changes since its merge base with that: every call through `git`, which rejects when one fails. */
 async function diffAgainstFetchedBase({ git, repoRoot, ref, base, head }: { git: GitAsync; repoRoot: string; ref: string; base: string; head: string; }): Promise<ReviewDiff> {
-  await git("git", ["-C", repoRoot, ...REVIEW_GIT.fetchBase(base, ref)]);
+  await git("git", ["-C", repoRoot, ...REVIEW_GIT.fetchBranch(base, ref)]);
   const baseTip = (await git("git", ["-C", repoRoot, ...REVIEW_GIT.head(ref)])).trim();
   const mergeBase = (await git("git", ["-C", repoRoot, ...REVIEW_GIT.mergeBase(ref, head)])).trim();
   return { base, baseTip, mergeBase, head, files: changedPathsOf(await git("git", ["-C", repoRoot, ...REVIEW_GIT.changedPaths(mergeBase, head)])) };

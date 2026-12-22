@@ -897,3 +897,20 @@ test("HEY-146: a newer verdict-shaped block of another account is not the block 
   assert.ok(words.includes("Corrects review: Review of #7 at `h0`"), words);
   assert.ok(!words.includes("Review of #7 at `h9`"), "the other account's block is not named");
 });
+
+for (const [name, view, expected] of [
+  ["passes the reported head and its branch to the checkout", { headRefName: "feat/x" }, { head: "h1", branch: "feat/x" }],
+  ["passes no expected head to the checkout when the view names no branch", {}, undefined],
+] as const) {
+  test(`HEY-262: the start ${name}`, async () => {
+    await loadReviewerGate();
+    const asked: unknown[] = [];
+    const { codeHost } = ghFor({ head: "h1" });
+    const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herdr(new Map()).run, mint: async () => null,
+      codeHost: { ...codeHost, peekReviewState: (url) => { const state = codeHost.peekReviewState!(url); return state === null ? null : { ...state, view: { ...state.view, ...view } }; } },
+      spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
+      checkout: async (options) => { asked.push(options.expected); return { path: "/work/pr-7", head: "h1" }; } });
+    await port.start({ pr: PR_URL, head: "h1" });
+    assert.deepEqual(asked, [expected]);
+  });
+}

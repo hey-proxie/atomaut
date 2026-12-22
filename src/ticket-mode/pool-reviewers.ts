@@ -296,6 +296,7 @@ function reviewPull(ctx: PoolContext, reviewer: ReviewerPort, url: string, given
 /** {@link reviewPull}, with no other look at the pull request under way. A head with no review gets its first review's verdict seen to, and one with a review posted gets its re-review's (HEY-145). `ctx` is the pool, `reviewer` the reviewer port it starts, `url` the pull request, and `given` the state the last look read, with `early` saying whether its start may be early. */
 async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, given: Readonly<{ state?: ReviewState; early?: boolean }>): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
   const { pullReads } = ctx;
+  restartRefusalsOf(ctx).delete(url);
   const state = await readForLook(ctx, reviewer, url, given.state);
   if (state === null) return null;
   const on: ReviewedHead = { ctx, reviewer, url, state };
@@ -450,7 +451,7 @@ function pullReadOf(on: ReviewedHead, found: Readonly<{ reviewing: boolean; carr
   const rereviewed = reviewing && ctx.reviewerRereviewed.has(key) && mayBeAnswered(reviewVerdict(state.reviews, head));
   return {
     head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
-    earlier: earlierReviewWord(state.reviews, head), refusal: started?.refusal ?? null, unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
+    earlier: earlierReviewWord(state.reviews, head), refusal: started?.refusal ?? restartRefusalsOf(ctx).get(url) ?? null, unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
     ...(dialog === null ? {} : { dialog }), ...(rereviewed ? { rereview: true } : {}), ...decisionOwed(ctx, { url, state, reviewing }),
   };
 }
@@ -671,12 +672,23 @@ async function startAgain(ctx: PoolContext, port: ReviewerPort, url: string, sta
 /** What a fresh start looks again at: whether the verdict it is for is `posted` among the reviews there, the caller's own last look (`stillOwed`), and whether the reviewer it replaces is `stuck` on a dialog. */
 type FreshLook = Readonly<{ posted: (reviews: ReviewState["reviews"]) => boolean; stillOwed?: () => boolean; stuck?: true }>;
 
+/** The refusal of a fresh restart, by pool and pull request, for the look that made it: its `PullRead` carries it as a first start's, so a checkout that fails on a restart is seen too (HEY-262). */
+const restartRefusals = new WeakMap<PoolContext, Map<string, string>>();
+
+const restartRefusalsOf = (ctx: PoolContext): Map<string, string> => {
+  const held = restartRefusals.get(ctx) ?? new Map<string, string>();
+  restartRefusals.set(ctx, held);
+  return held;
+};
+
 /** Makes the `start` of a fresh reviewer for the head of `on`, unless {@link noRestartFor} or the caller's last look says the head is owed none now, which is answered as `skipped`. */
 async function startOnLookingAgain({ ctx, reviewer, url, state }: ReviewedHead, { posted, stillOwed, stuck }: FreshLook, start: () => Promise<StartAnswer>): Promise<StartAnswer> {
   const skipped = await noRestartFor(ctx, reviewer, { ref: { pr: url, head: state.head }, posted, stuck }) ?? (stillOwed?.() === false ? "file" : null);
   if (skipped === "posted") forgetPostedHead(ctx, url, state.head);
   if (skipped !== null) return { refusal: null, tookOver: null, skipped };
-  return start();
+  const started = await start();
+  if (started.refusal !== null) restartRefusalsOf(ctx).set(url, started.refusal);
+  return started;
 }
 
 /** Forgets, in the pool `ctx`, the repost record of `url` at `head`, whose review was posted while a fresh reviewer was owed it, and says so: the head owes nothing (A11-519). */

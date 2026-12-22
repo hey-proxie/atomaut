@@ -5,6 +5,7 @@
 // stays in each form, and `reviewer-start-async.test.ts` holds the two to the same calls in the same order and the same answers.
 
 import { firstLine } from "../../herdr-agents.ts";
+import { CHECKOUT_REFUSAL_PREFIX } from "../board-view/pull-review-state.ts";
 import type { LinkResult } from "./review-links.ts";
 import { tokenNeedsRefresh } from "../../app-token-cache.ts";
 import { REVIEWER_TOKEN_REFRESH_SECONDS } from "./reviewer-environment.ts";
@@ -35,10 +36,10 @@ export const REVIEW_GIT = {
   remove: (path: string) => ["worktree", "remove", "--force", path],
   dropRef: (ref: string) => ["update-ref", "-d", ref],
   /**
-   * The pull request's base branch `base`, by name, into its private ref `ref` and no other (A11-375): never `origin/<base>`, which is only as fresh as the clone's last fetch. `--refmap=` stops git updating
-   * the clone's `origin/<base>` beside it, as it does for a fetch of a branch the remote's configured refspec maps.
+   * The branch `branch` (a pull request's base, or its head when the pull reference is missing), by name, into the private ref `ref` and no other (A11-375): never `origin/<branch>`, which is only as fresh as the clone's last
+   * fetch. `--refmap=` stops git updating the clone's `origin/<branch>` beside it, as it does for a fetch of a branch the remote's configured refspec maps.
    */
-  fetchBase: (base: string, ref: string) => ["fetch", "--quiet", "--refmap=", "origin", `+refs/heads/${base}:${ref}`],
+  fetchBranch: (branch: string, ref: string) => ["fetch", "--quiet", "--refmap=", "origin", `+refs/heads/${branch}:${ref}`],
   mergeBase: (ref: string, head: string) => ["merge-base", ref, head],
   /** The paths `head` changes since `mergeBase`: both sides of a rename, as `src/lib/changed-files.ts` explains, NUL-separated so no path is quoted. */
   changedPaths: (mergeBase: string, head: string) => ["diff", "--name-only", "--no-renames", "-z", mergeBase, head],
@@ -55,7 +56,7 @@ export function baseNameRefusal(pr: number, base: string): { refusal: string; } 
 }
 
 /** Whether `name` is one git takes as a branch, by `git check-ref-format`'s rules, read without running git. PURE. */
-const isBranchName = (name: string): boolean =>
+export const isBranchName = (name: string): boolean =>
   !/[\x00-\x20\x7f~^:?*[\\]|\.\.|@\{|\/\/|^[-./]|\/\.|[/.]$|\.lock(?:\/|$)/.test(name) && name !== "@";
 
 /** The refusal for pull request `pr` when a git call of its review diff against `base` threw `err`. PURE. */
@@ -66,11 +67,23 @@ export const changedPathsOf = (output: string): string[] => output.split("\0").f
 
 /** The refusal when the tree is not at the head asked for or is not there, else `null`. PURE. */
 export function checkoutMismatch({ pr, path, head, at, present }: { pr: number; path: string; head: string; at: string; present: () => boolean; }): { refusal: string; } | null {
-  return at !== head || !present() ? { refusal: `no review checkout: ${path} is at ${at || "nothing"}, not PR #${pr}'s head ${head}` } : null;
+  return at !== head || !present() ? { refusal: `${CHECKOUT_REFUSAL_PREFIX}: ${path} is at ${at || "nothing"}, not PR #${pr}'s head ${head}` } : null;
 }
 
+/** The refusal when the checkout of pull request `pr` at `path` could not be made because of `why`. PURE. */
+export const checkoutRefusedBecause = (pr: number, path: string, why: string): { refusal: string; } => ({ refusal: `${CHECKOUT_REFUSAL_PREFIX} for PR #${pr} at ${path} (${why})` });
+
 /** The refusal when a git call of the checkout threw. PURE. */
-export const checkoutRefusal = (pr: number, path: string, err: unknown): { refusal: string; } => ({ refusal: `no review checkout for PR #${pr} at ${path} (${firstLine(err)})` });
+export const checkoutRefusal = (pr: number, path: string, err: unknown): { refusal: string; } => checkoutRefusedBecause(pr, path, gitReason(err));
+
+/**
+ * What git itself said when a call threw `err`: its first `fatal:` or `error:` line, else the first line it wrote, else the error's own first line (a program that could not start or was cut at its bound has no `stderr`). The first line
+ * of the error's message is only `Command failed: git ...` (HEY-262). PURE.
+ */
+export function gitReason(err: unknown): string {
+  const lines = String((err as { stderr?: unknown } | null)?.stderr ?? "").split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  return firstLine(lines.find((line) => /^(?:fatal|error):/.test(line)) ?? lines[0] ?? err);
+}
 
 /** What the checkout answers once its dependency step answered `unlinked`: the tree, with the note the step gave, or the refusal naming the step's reason. PURE. */
 export function linkedCheckout({ pr, path, head }: { pr: number; path: string; head: string; }, unlinked: LinkResult): { path: string; head: string; note?: string; } | { refusal: string; } {
