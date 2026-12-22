@@ -296,7 +296,7 @@ test("#2323 (4): the spawn's workspace carries GH_CONFIG_DIR=/home/agent/workers
   const herdr = recordingHerdr();
   deliver([ROW_ORDER], NOBODY, ROSTER, { run: herdr.run });
   assert.deepEqual(herdr.said("workspace create"),
-    [`--session org workspace create --label worker-capture --no-focus --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`],
+    [`--session org workspace create --label worker-capture --no-focus --env DBUS_SESSION_BUS_ADDRESS=disabled: --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`],
     "through the production entry: the env is on the call that creates the shell the agent starts in");
   const over = recordingHerdr();
   deliver([ROW_ORDER], NOBODY, ROSTER, { run: over.run, env: spawnEnvironment({ GH_CONFIG_DIR: "/elsewhere" }) });

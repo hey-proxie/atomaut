@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { withSessionBus } from "../../lib/session-bus.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor, gigabytes, reserveOf } from "../jobserver/budget.ts";
@@ -71,6 +72,8 @@ setInterval(() => {
 setTimeout(() => process.exit(0), 360000);
 `;
 
+restoreSessionBus();
+
 /** Why these tests cannot run here, or false. */
 function whyNot(): string | false {
   if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd scopes and fills memory: set ATOMAUT_HOST_TESTS=1 to run it";
@@ -84,6 +87,11 @@ function hasUserBus(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Give this process the bus a run has switched off (HEY-294): `busctl --user` needs it, and without it these tests skip without a word. */
+function restoreSessionBus(): void {
+  Object.assign(process.env, withSessionBus(process.env));
 }
 
 const systemctl = (...args: string[]): string => execFileSync("systemctl", ["--user", ...args], { encoding: "utf8" }).trim();

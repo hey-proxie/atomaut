@@ -328,6 +328,7 @@ test("scenario 5: the pane carries the host file and no ticket variable, so `ato
   assert.equal(env.ATOMAUT_HOST, board.hostFile);
   assert.equal(env.ATOMAUT_TICKET, undefined);
   assert.equal(env.ATOMAUT_TICKET_HOST, undefined);
+  assert.equal(env.DBUS_SESSION_BUS_ADDRESS, "disabled:", "what the liaison starts stays in its scope (HEY-294)");
   assert.equal(startRefusal(env), null);
   const cwd = create[create.indexOf("--cwd") + 1];
   assert.ok(!cwd.startsWith(`${board.settings.worktreeRoot}/`) && !cwd.startsWith(join(board.settings.stateDir, "tickets")), `${cwd} is not under a ticket's worktree`);
