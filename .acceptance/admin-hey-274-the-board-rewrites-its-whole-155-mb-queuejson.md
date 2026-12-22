@@ -1,4 +1,4 @@
-The board writes `queue.json` only when the queue changed (HEY-274, step 1 of 3). A change made of readings alone is joined with the next ones, at most one save every 2 seconds; any other change is on disk before `store.set` returns, and every answered write before its answer. What waits is saved as the instance exits. The file is compact JSON.
+The board writes `queue.json` only when the queue changed (HEY-274, step 1 of 3). A change made of readings alone is joined with the next ones, at most one save every 2 seconds; any other change is on disk before `store.set` returns, and what waits is saved before a write is answered and as the instance exits. The file is compact JSON.
 
 Acceptance:
 ```bash

@@ -3,11 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { copyOf, queueOf, withFields } from "./queue-fixture.ts";
-import { createQueueStore, JOIN_MS } from "./store.ts";
+import { update } from "../pool-state.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { createQueueStore, JOIN_MS, onceSaved } from "./store.ts";
 
 const START: Queue = { ...queueOf("NBF-1", "NBF-2"), ciSpend: { "NBF-1": { runs: {}, readAt: 1 } } };
 
-/** A store over START whose saves, told changes and log lines are recorded, and whose save fails while `disk.full` is set. */
+/** A store over START, saved once, whose saves after that, told changes and log lines are recorded, and whose save fails while `disk.full` is set. */
 function recorded() {
   const saves: Queue[] = [];
   const told: Queue[] = [];
@@ -19,6 +21,8 @@ function recorded() {
     saves.push(queue);
   };
   const store = createQueueStore(START, { save, changed: (queue) => { told.push(queue); }, err: (line) => { lines.push(line); }, later });
+  store.set(START);
+  saves.length = 0;
   const change = (fields: Partial<Entry>): void => store.set(withFields(store.get(), "NBF-1", fields));
   return { store, change, saves, told, lines, disk, pass };
 }
@@ -81,6 +85,9 @@ const SAVED_AT_ONCE: readonly (readonly [string, Queue])[] = [
   ["a ticket taken off", { ...START, entries: START.entries.slice(1) }],
   ["the queue's order", { ...START, entries: [...START.entries].reverse() }],
   ["a CI warning", { ...START, ciSpend: { "NBF-1": { runs: {}, readAt: 2, warned: 300 } } }],
+  ["when a CI history was first read", { ...START, ciSpend: { "NBF-1": { runs: {}, readAt: 2, historyReadAt: 2 } } }],
+  ["a pull request read open", withFields(START, "NBF-1", { pullStates: { u: "open" } })],
+  ["a pull request's head", withFields(START, "NBF-1", { pullHeads: {} })],
   ["a log event", { ...START, runLog: { "NBF-1": [{ at: 1, kind: "merged", url: "u" }] } }],
   ["Pause", { ...START, paused: false }],
   ["a field of the queue nobody has listed", { ...START, addedLater: 1 } as Queue],
@@ -125,4 +132,46 @@ test("HEY-274: a save that a caller relies on throws to it when it fails, and as
   disk.full = false;
   store.set(copyOf(unpaused));
   assert.deepEqual(saves, [store.get()]);
+});
+
+test("HEY-274: the first `set` is saved though it changes nothing, since the file may not say what the load filled in", () => {
+  const saves: Queue[] = [];
+  const store = createQueueStore(START, { save: (queue) => { saves.push(queue); }, err: assert.fail });
+  store.flush();
+  assert.equal(saves.length, 0, "a board that set nothing writes nothing as it exits");
+  store.set(copyOf(START));
+  store.set(copyOf(START));
+  assert.deepEqual(saves, [START]);
+});
+
+test("HEY-274: a pool update that changes nothing still throws while a change is owed to the file, and saves no reading early", () => {
+  const { store, change, saves, disk } = recorded();
+  const ctx = { store } as unknown as PoolContext;
+  change({ trackerState: "started" });
+  update(ctx, copyOf);
+  assert.equal(saves.length, 0);
+  disk.full = true;
+  assert.throws(() => update(ctx, (queue) => ({ ...queue, paused: false })), /ENOSPC/);
+  assert.throws(() => update(ctx, copyOf), /ENOSPC/);
+  disk.full = false;
+  update(ctx, copyOf);
+  assert.deepEqual(saves, [store.get()]);
+});
+
+test("HEY-274: a change is told only after it is saved, so one that cannot be told is on disk all the same", () => {
+  const saves: Queue[] = [];
+  const store = createQueueStore(START, { save: (queue) => { saves.push(queue); }, changed: () => { throw new Error("not told"); }, err: assert.fail });
+  assert.throws(() => store.set({ ...START, paused: false }), /not told/);
+  assert.deepEqual(saves, [store.get()]);
+});
+
+test("HEY-274: a write is answered once what waits is saved; it is refused when that fails, and one refused already keeps its own reason", async () => {
+  const { store, change, saves, disk } = recorded();
+  change({ trackerState: "started" });
+  assert.equal(await onceSaved(store, Promise.resolve("answer")), "answer");
+  assert.equal(saves.length, 1);
+  disk.full = true;
+  change({ trackerState: "completed" });
+  await assert.rejects(onceSaved(store, Promise.resolve("answer")), /ENOSPC/);
+  await assert.rejects(onceSaved(store, Promise.reject(new Error("no such run"))), /no such run/);
 });

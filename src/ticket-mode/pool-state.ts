@@ -42,12 +42,14 @@ export const runChoice = (ctx: PoolContext, entry: Entry): RunChoice => {
 
 /**
  * Apply `change` to the queue of `ctx`, and hand the store the result only when it says something new (HEY-274): most transitions build the entry again whatever they read, and the pool's looks read the same thing pass after pass.
+ * A change whose save failed is saved first then, so a pass never goes on as if it were on disk.
  */
 export const update = (ctx: PoolContext, change: (queue: Queue) => Queue): void => {
   const { store } = ctx;
   const before = store.get();
   const after = settleQueue(before, change(before));
-  if (after !== before) store.set(after);
+  if (after === before) store.retry?.();
+  else store.set(after);
 };
 
 /** Forget a run's bookkeeping: its missed listings, the start dialogs answered on it, whether the pool started it (A11-78), the plan attach it was trying again (A11-216), the result write it was trying again (A11-304), and the environment its pane lost (A11-279). Called where its workspace is closed and its record ends. */

@@ -3,14 +3,17 @@
  *
  * A CHANGE IS SAVED AT ONCE UNLESS IT IS ON THESE LISTS. They name what the board only read from elsewhere, the tracker, the code host or a worktree, and reads again after a restart, so losing the last 2 seconds of it loses nothing. A field
  * that is added later is saved at once until someone puts it here.
+ *
+ * A READING THAT HOLDS WHEN THE BOARD FIRST SAW SOMETHING IS NOT HERE, since no later read gives that back: `pullStates` (a pull request once read open is a blocker, `blocker-cleared.ts`), `pullHeads` (`blockedSince`) and a CI record's
+ * `historyReadAt`.
  */
 import type { TicketCi } from "../ci-spend/store.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { changedFields } from "./settle.ts";
 
-const ENTRY_READINGS: ReadonlySet<string> = new Set<keyof Entry>(["ticket", "trackerState", "pullStates", "pullHeads", "pullFiles", "committedFiles", "regionPaths", "blockers", "blockersReadAt", "projectRepo"]);
+const ENTRY_READINGS: ReadonlySet<string> = new Set<keyof Entry>(["ticket", "trackerState", "pullFiles", "committedFiles", "regionPaths", "blockers", "blockersReadAt", "projectRepo"]);
 
-const CI_READINGS: ReadonlySet<string> = new Set<keyof TicketCi>(["runs", "readAt", "historyReadAt", "advisory"]);
+const CI_READINGS: ReadonlySet<string> = new Set<keyof TicketCi>(["runs", "readAt", "advisory"]);
 
 /** For each field of the queue that may wait at all, what decides whether its change may. */
 const MAY_WAIT: Readonly<Partial<Record<keyof Queue, (before: Queue, after: Queue) => boolean>>> = {

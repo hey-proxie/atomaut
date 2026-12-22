@@ -1,7 +1,7 @@
 /**
  * module: the board `crash.test.ts` ends by a signal (HEY-274), a process of its own: `node crash-child-fixture.ts <folder> answered|waiting`
  *
- * `answered` queues NBF-2, reads NBF-1's state, answers a write, and then says so. `waiting` leaves the reading waiting, and says so. Both then stay up until they are ended.
+ * `answered` queues NBF-2, reads NBF-1's state, answers a write, and then says so. `waiting` leaves the reading waiting, and says so. The first `set` of a board is always saved, so each makes one that changes nothing first. Both then stay up until they are ended.
  */
 import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -20,6 +20,7 @@ const board = createBoard({ settings: parseTicketSettings({ clones: { demo: "/r/
   queuePath, choicePath: join(dir, "choice.json"), pool, version: null, next: () => null });
 flushAtExit(board.store, (line) => void process.stderr.write(`${line}\n`));
 process.on("SIGTERM", () => process.exit(143));
+board.store.set(board.store.get());
 if (mode === "answered") board.queueTickets([ticketOf("NBF-2")], { model: "opus", effort: "high" }, { plan: false });
 board.store.set(withFields(board.store.get(), "NBF-1", { trackerState: "completed" }));
 if (mode === "answered") await board.api("POST", "/api/no-such-route", {});

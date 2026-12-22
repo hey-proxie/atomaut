@@ -6,7 +6,7 @@
  * WHAT A CALLER RELIES ON IS ON DISK WHEN `set` RETURNS: a queue, a phase, an outcome, a decision. Only a change made of readings alone (`readings.ts`) waits, up to JOIN_MS, and the next save carries it. The board saves what waits before it
  * answers a write (`flush`), and as the process exits (`flushAtExit`), so only a SIGKILL loses readings, and the board reads those again.
  */
-import { attempt, messageOf } from "../../lib/attempt.ts";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { QueueStore } from "../pool-context.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOnlyReadings } from "./readings.ts";
@@ -16,7 +16,7 @@ import { settleQueue } from "./settle.ts";
 export const JOIN_MS = 2_000;
 
 /** A store that can be told to save what still waits. `flush` writes nothing when nothing waits, and throws when the save fails. */
-export type SavingStore = QueueStore & Readonly<{ flush: () => void }>;
+export type SavingStore = QueueStore & Required<Pick<QueueStore, "retry">> & Readonly<{ flush: () => void }>;
 
 export type QueueSaverDeps = Readonly<{
   /** Writes the queue whole; throws when it cannot. */
@@ -37,15 +37,17 @@ export type QueueSaverDeps = Readonly<{
  */
 export function createQueueStore(first: Queue, deps: QueueSaverDeps): SavingStore {
   const saver = new QueueSaver(first, deps);
-  return { get: () => saver.get(), set: (next) => saver.set(next), flush: () => saver.flush() };
+  return { get: () => saver.get(), set: (next) => saver.set(next), retry: () => saver.retry(), flush: () => saver.flush() };
 }
 
-/** Where the file stands against the queue in memory: `saved`, behind it by `readings` alone, or behind it by an `owed` change, one to be saved at once. It stays owed only when that save failed. */
-type Behind = "saved" | "readings" | "owed";
+/**
+ * Where the file stands against the queue in memory: as it was `loaded`, when there may be no file, or one that leaves out what the load filled in from the host's settings, so the first `set` is saved even when it changes nothing; `saved`, behind it by `readings` alone, or behind it by an `owed` change, one to be saved at once. It stays owed only when that save failed.
+ */
+type Behind = "loaded" | "saved" | "readings" | "owed";
 
 class QueueSaver {
   #queue: Queue;
-  #behind: Behind = "saved";
+  #behind: Behind = "loaded";
   /** Calls the joined save that is due off; null when none is due. */
   #callOff: (() => void) | null = null;
   readonly #deps: QueueSaverDeps;
@@ -61,20 +63,28 @@ class QueueSaver {
 
   /** Hold `next` and save it, now or joined. An owed change whose save failed is tried again even by a `next` that changes nothing: a caller that asks again must not be told it is saved when it is not. */
   set(next: Queue): void {
-    const settled = settleQueue(this.#queue, next);
-    if (settled !== this.#queue) this.#hold(settled);
-    if (this.#behind === "owed") this.#save();
+    const before = this.#queue;
+    this.#queue = settleQueue(before, next);
+    this.#behind = this.#behindSince(before);
     if (this.#behind === "readings") this.#saveLater();
+    this.retry();
+    if (this.#queue !== before) this.#deps.changed?.(this.#queue);
+  }
+
+  /** Save an owed change whose save failed; nothing when none is owed. */
+  retry(): void {
+    if (this.#behind === "owed") this.#save();
   }
 
   flush(): void {
-    if (this.#behind !== "saved") this.#save();
+    if (this.#behind === "owed" || this.#behind === "readings") this.#save();
   }
 
-  #hold(changed: Queue): void {
-    if (this.#behind !== "owed") this.#behind = isOnlyReadings(this.#queue, changed) ? "readings" : "owed";
-    this.#queue = changed;
-    this.#deps.changed?.(changed);
+  /** Where the file stands now that the queue in memory, which was `before`, was set. */
+  #behindSince(before: Queue): Behind {
+    if (this.#behind === "loaded" || this.#behind === "owed") return "owed";
+    if (this.#queue === before) return this.#behind;
+    return isOnlyReadings(before, this.#queue) ? "readings" : "owed";
   }
 
   /** Write the queue now, with all that waited. A save that fails stays due, and is tried again after JOIN_MS. */
@@ -109,12 +119,18 @@ function timerOf(run: () => void, ms: number): () => void {
 }
 
 /**
- * `answer`, a write's, given only once what it changed in `store` is saved, a reading that could wait included, and refused when that cannot be saved.
+ * `answer`, a write's, given only once what it changed in `store` is saved, a reading that could wait included, and refused when that cannot be saved. A write that was refused keeps its own reason.
  *
  * @param store the store to flush
  * @param answer the answer as the write's route works it out
  */
-export const onceSaved = <T>(store: Pick<SavingStore, "flush">, answer: Promise<T>): Promise<T> => answer.finally(() => store.flush());
+export async function onceSaved<T>(store: Pick<SavingStore, "flush">, answer: Promise<T>): Promise<T> {
+  const routed = await attemptAsync(() => answer);
+  const saved = attempt(() => store.flush());
+  if (!routed.ok) throw routed.error;
+  if (!saved.ok) throw saved.error;
+  return routed.value;
+}
 
 /**
  * Save what still waits in `store` as this process exits: an `exit` handler may do synchronous work alone, which the save is. A save that fails is said through `err`, and the process ends as it was ending.
