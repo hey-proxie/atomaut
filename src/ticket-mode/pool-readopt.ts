@@ -35,7 +35,7 @@ const RESTARTED = "the pool restarted while it was running";
  * After a restart: every run the file holds as `starting` or `running` is looked up in herdr's listing by its name. One that herdr lists with a pane is adopted ({@link adoptRun}); one it does not list, or lists with
  * its pane gone, ended lost in a restart and is queued again once if the board has no pull request on record for it ({@link loseInRestart}); its worktree is kept either way. A parked run herdr no longer lists is unparked, keeping its
  * outcome. A publish run or a new-ticket run is adopted the same way when it was starting, and failed when herdr no longer has it. It reads herdr's listing and the queue file and nothing else: a run herdr lists is
- * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put in its scope ({@link capListed}).
+ * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put in its scope ({@link capListed}), and then the scopes finished runs left are looked at (`end-left-scopes.ts`, HEY-292).
  */
 export async function reconcile(ctx: PoolContext): Promise<void> {
   const { store } = ctx;
@@ -58,6 +58,7 @@ export async function reconcile(ctx: PoolContext): Promise<void> {
   reconcilePublish(ctx, withPane, listed);
   reconcileWriters(ctx, withPane, listed);
   await capListed(ctx, withPane);
+  await endLeftScopes(ctx);
 }
 
 /** herdr's listing of the board of `ctx` by agent name, or null when it cannot be read. Listed without holding the loop (A11-282): each unknown agent it lists is a pane read besides. */
