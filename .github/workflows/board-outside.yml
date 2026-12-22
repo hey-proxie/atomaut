@@ -47,6 +47,7 @@ permissions:
 jobs:
   act:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # One edition per day, and one actor of this home at a time. A re-run updates the same Discussion rather than racing it.
     concurrency:
       group: board-outside

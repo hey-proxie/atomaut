@@ -40,6 +40,7 @@ jobs:
   report:
     if: ${{ vars.OUTSIDE_REPORTS_PROJECT != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with: { path: tool, persist-credentials: false }
