@@ -14,7 +14,7 @@ import { migrateInstall } from "./tool-migrate.ts";
 /**
  * A temporary home with a host file and the lines `migrateStateDirs` says on `warn`. `putState` lays a marker file under one of the cache
  * state directories and `putTicketState` under one of the ticket-mode ones, so a move has something to carry and a test can read it back at
- * the new home.
+ * the new home. `putLabJobRecord` lays a record as the lab's playbook does, under the old cache directory, and returns its path.
  * @param host the host file's content, or null for no host file at all
  */
 function machine(host: Record<string, unknown> | null = {}) {
@@ -33,7 +33,14 @@ function machine(host: Record<string, unknown> | null = {}) {
     mkdirSync(ticketDir(name), { recursive: true });
     writeFileSync(join(ticketDir(name), "marker"), name);
   };
-  return { home, hostPath, seams, warned, cacheDir, putState, ticketDir, putTicketState };
+  const putLabJobRecord = () => {
+    const dir = join(cacheDir("a11ign"), "lab-jobs");
+    mkdirSync(dir, { recursive: true });
+    const record = join(dir, "record.json");
+    writeFileSync(record, "{}");
+    return record;
+  };
+  return { home, hostPath, seams, warned, cacheDir, putState, ticketDir, putTicketState, putLabJobRecord };
 }
 
 /**
@@ -150,6 +157,67 @@ test("when both ticket-mode directories are there, neither is touched and the re
   assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
   assert.equal(existsSync(host.ticketDir("agent-org")), true, "neither directory is removed");
   assert.equal(existsSync(host.ticketDir("atomaut")), true);
+});
+
+test("HEY-254: an old cache directory that holds only the playbook's lab-jobs is left alone without a warning", () => {
+  const host = machine({});
+  const record = host.putLabJobRecord();
+  host.putState("atomaut");
+  assert.deepEqual(migrateStateDirs(host.seams), []);
+  assert.deepEqual(host.warned, []);
+  assert.equal(readFileSync(record, "utf8"), "{}", "the record stays where the playbook wrote it");
+  assert.equal(readFileSync(join(host.cacheDir("atomaut"), "marker"), "utf8"), "atomaut", "the new directory is untouched");
+});
+
+test("HEY-254: updates after the playbook recreates lab-jobs say nothing", () => {
+  const host = machine({});
+  host.putState("a11ign");
+  assert.equal(migrateStateDirs(host.seams).length, 1, "the first run moves the old directory");
+  host.putLabJobRecord();
+  assert.deepEqual(migrateStateDirs(host.seams), []);
+  assert.deepEqual(migrateStateDirs(host.seams), []);
+  assert.deepEqual(host.warned, []);
+});
+
+test("HEY-254: lab-jobs beside other state still warns", () => {
+  const host = machine({});
+  const record = host.putLabJobRecord();
+  host.putState("a11ign");
+  host.putState("atomaut");
+  assert.deepEqual(migrateStateDirs(host.seams), []);
+  assert.equal(host.warned.length, 1);
+  assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
+  assert.equal(existsSync(record), true, "neither directory is touched");
+  assert.equal(readFileSync(join(host.cacheDir("a11ign"), "marker"), "utf8"), "a11ign");
+  assert.equal(readFileSync(join(host.cacheDir("atomaut"), "marker"), "utf8"), "atomaut");
+});
+
+test("HEY-254: the ticket-mode pair has no such exception", () => {
+  const host = machine({});
+  mkdirSync(join(host.ticketDir("agent-org"), "lab-jobs"), { recursive: true });
+  host.putTicketState("atomaut");
+  assert.deepEqual(migrateStateDirs(host.seams), []);
+  assert.equal(host.warned.length, 1);
+  assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
+});
+
+test("HEY-254: an empty old directory is nothing to warn about", () => {
+  const host = machine({});
+  mkdirSync(host.cacheDir("a11ign"), { recursive: true });
+  mkdirSync(host.ticketDir("agent-org"), { recursive: true });
+  host.putState("atomaut");
+  host.putTicketState("atomaut");
+  assert.deepEqual(migrateStateDirs(host.seams), []);
+  assert.deepEqual(host.warned, []);
+});
+
+test("HEY-254: an old directory that cannot be listed still warns", () => {
+  const host = machine({});
+  host.putState("atomaut");
+  writeFileSync(host.cacheDir("a11ign"), "a file, so listing it fails for any user");
+  assert.deepEqual(migrateStateDirs(host.seams), []);
+  assert.equal(host.warned.length, 1);
+  assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
 });
 
 test("a host with no old directory moves nothing and says nothing", () => {
