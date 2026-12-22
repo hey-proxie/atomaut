@@ -89,3 +89,12 @@ test("the variable never reaches the program: a command a worker runs under the 
     assert.deepEqual(programEnv(command, given, () => "/unused.json"), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
   }
 });
+
+test("HEY-267: state:path is handed the host file and no gh account", () => {
+  const given = { PATH: "/usr/bin" };
+  const account = () => "/gh/workers";
+  assert.deepEqual(programEnv("state:path", given, () => "/h.json", account), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
+  assert.deepEqual(programEnv("state:path", { ATOMAUT_HOST: "/own.json" }, () => "/unused.json", account), { ATOMAUT_HOST: "/own.json" });
+  assert.deepEqual(programEnv("ticket:serve", given, () => "/h.json", account), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });
+  assert.deepEqual(programEnv("doctor", given, () => "/h.json", account), given);
+});

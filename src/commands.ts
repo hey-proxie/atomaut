@@ -76,6 +76,7 @@ export const COMMANDS = {
   "ruling:record": "ruling-record.ts",
   "spawn:cycles": "wake.ts",
   "start": "install/service-cli.ts",
+  "state:path": "state-path-command.ts",
   "status": "install/service-cli.ts",
   "stop": "install/service-cli.ts",
   "stash:whose": "stash-whose.ts",
