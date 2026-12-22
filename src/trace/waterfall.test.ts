@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { eventsOfTranscript, ToolRead, Tokens } from "./store.ts";
-import { BETWEEN, duration, Phase, PHASES, renderWaterfall, Spend, Repeat, waterfall } from "./waterfall.ts";
+import { Phase, renderWaterfall, waterfall } from "./waterfall.ts";
+import { BETWEEN, duration, PHASES, Spend, Repeat } from "./waterfall-reading.ts";
 import { testEach } from "../lib/test-each.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 

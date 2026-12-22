@@ -45,7 +45,8 @@ import { fingerprint, HEAD_BYTES, loadState, planRead, saveState, stateFileFor }
 import type { Carry, FileState, IngestState } from "./ingest-state.ts";
 import type { GhCallsReport } from "./gh-calls.ts";
 import { appendToStore, CLIENT_CACHE_READ_RATE, compactStore, COST_BY, costBy, DEFINITIONS, duplicateIds, eventsForRow, eventsOfDeferrals, eventsOfTranscript, hourOf, openStore, openStoreLight, readStore, repriceEvents, subjectOf, sendsOfLogs, subjectsOf as subjectsOfKey, wakeOutcomes, countedHours, withCompactionUsage, outcomeSplit } from "./store.ts";
-import { DEFINITIONS as WATERFALL_DEFINITIONS, renderWaterfall, waterfall } from "./waterfall.ts";
+import { renderWaterfall, waterfall } from "./waterfall.ts";
+import { DEFINITIONS as WATERFALL_DEFINITIONS } from "./waterfall-reading.ts";
 import type { Dirent, Stats } from "node:fs";
 import type { LedgerEntry, PullRequest } from "../wakes-per-row.ts";
 import type { CostBy, CostRow, Duplicates, OutcomeRow, Tokens, TraceEvent } from "./store.ts";

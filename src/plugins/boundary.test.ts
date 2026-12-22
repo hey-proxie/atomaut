@@ -144,7 +144,7 @@ test("a plugin imports core's types only: not a runtime import of a file outside
 
 test("the Linear plugin is where Linear's endpoints and tool names are: the walk finds them there", () => {
   const found = walk(join(PLUGINS, "linear")).filter((file) => literalsMatching(readFileSync(file, "utf8"), LINEAR).length > 0).map((file) => relative(PLUGINS, file));
-  assert.ok(found.includes(join("linear", "linear.ts")), "linear.ts names api.linear.app");
+  assert.ok(found.includes(join("linear", "linear-api-reading.ts")), "linear-api-reading.ts names api.linear.app");
 });
 
 test("A11-162: the Tailscale plugin is where the tailscale command is run, and the Telegram plugin is where the Bot API is called: the walk finds them there", () => {

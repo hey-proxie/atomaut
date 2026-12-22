@@ -11,7 +11,8 @@
 //   NEVER MIXED. A week is its own population: nothing is pooled across weeks, and a week the store holds only part of is marked PARTIAL and left out of the comparison.
 //   NEVER AVERAGED OPEN. A row with no merge is listed apart and is in no percentile.
 import { costOf, eventsForRow, repriceEvents, subjectOf, subjectsOf } from "./store.ts";
-import { BETWEEN, PHASES, waterfall } from "./waterfall.ts";
+import { waterfall } from "./waterfall.ts";
+import { BETWEEN, PHASES } from "./waterfall-reading.ts";
 import { mergedRows, reviewerTarget, rowsClosedBy } from "../wakes-per-row.ts";
 import type { Tokens, TraceEvent } from "./store.ts";
 import type { PullRequest, RowReading } from "../wakes-per-row.ts";

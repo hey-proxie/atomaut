@@ -143,5 +143,5 @@ test("#2799: none of the four sites spells the state directory in code, and the 
   assert.equal(sites.length, 3, "POSITIVE CONTROL: the three files the row names are scanned, so an empty offender list is not a scan of nothing");
   const offenders = sites.flatMap((file) => spelling(file).map((line) => `${file}: ${line.trim()}`));
   assert.deepEqual(offenders, [], "each of these still names the state directory instead of reading the host's");
-  assert.equal(spelling("host-config.ts").length, 2, "POSITIVE CONTROL: the scan does find the two spellings documented there (the default, and the old path the lab's run-job.yml writes, HEY-213), so an empty result above is not a scan that matches nothing");
+  assert.equal(spelling("host-config-reading.ts").length, 2, "POSITIVE CONTROL: the scan does find the two spellings documented there (the default, and the old path the lab's run-job.yml writes, HEY-213), so an empty result above is not a scan that matches nothing");
 });

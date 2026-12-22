@@ -15,11 +15,15 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  MAX_FILES, SPEC_LINT_FLAG, SPEC_REVIEW_LABEL, SPEC_REVIEW_THRESHOLD, SPEC_REVIEW_WAKE, UNDERSPECIFIED_DAILY_LIMIT, UNNAMED_FIELD,
-  bashParses, executableOnPath, executablesOf, fieldOf, lintRowBody, lintSpec, machineDeps, parseSpec, reviewSpec, specBlocksOf, specLintFlagOf,
-  specLintRefusalReason, specReviewQuestion, specReviewVerdict, subsystemOf, underspecifiedLines, underspecifiedReading, underspecifiedStops,
-  type LintDeps, type SpecValue,
+  SPEC_LINT_FLAG, SPEC_REVIEW_LABEL, executablesOf, lintRowBody, lintSpec, machineDeps,
+  parseSpec, reviewSpec, specBlocksOf, specLintRefusalReason, specReviewQuestion,
+  specReviewVerdict, subsystemOf, underspecifiedLines, underspecifiedReading,
+  underspecifiedStops,
 } from "./spec-lint.ts";
+import {
+  MAX_FILES, SPEC_REVIEW_THRESHOLD, SPEC_REVIEW_WAKE, UNDERSPECIFIED_DAILY_LIMIT, UNNAMED_FIELD,
+  bashParses, executableOnPath, fieldOf, specLintFlagOf, type LintDeps, type SpecValue,
+} from "./spec-lint-promotion.ts";
 import { buildReport, readAll } from "./org-retro/journal-stats-and-verdicts.ts";
 import { readUnderspecified } from "./org-retro/retro-window-and-journal-patterns.ts";
 import { renderReport } from "./org-retro.ts";

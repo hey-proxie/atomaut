@@ -4,7 +4,7 @@
  */
 
 /**
- * HEY-127: NOTHING SPELLS THE STATE DIRECTORY BUT `host-config.ts`. #2799 routed four readers through `stateEntryPath`, and others went on building
+ * HEY-127: NOTHING SPELLS THE STATE DIRECTORY BUT `host-config-reading.ts`. #2799 routed four readers through `stateEntryPath`, and others went on building
  * the path from `HOME` or `homedir()`, so a host that declared a `stateDir` had its state split in two, and a test run kept them off the live
  * directory only by the `HOME` swap. The ratchet fails the next one; the cases below it read the routed defaults the way
  * `host-state-dir-wiring.test.ts` reads #2799's four.
@@ -35,7 +35,7 @@ const SPELLING = /\.cache\/(?:a11ign|atomaut)|["']\.cache["'],\s*["'](?:a11ign|a
 
 /** The files that may spell it, each with why. An entry that no longer spells it fails below, so the list cannot outlive its reasons. */
 const ALLOWED: Record<string, string> = {
-  "src/host-config.ts": "`UNDECLARED_STATE_DIR`, the one spelling of the default",
+  "src/host-config-reading.ts": "`UNDECLARED_STATE_DIR`, the one spelling of the default",
   "src/private-tmp.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
   "src/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
   "src/ticket-mode/config-schema.ts": "the text the settings page shows for `stateDir`",

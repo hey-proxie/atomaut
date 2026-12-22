@@ -15,7 +15,13 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildReport, ledgerEntries, ledgerStats, idleStats, journalLines, releaseStats, redPrStats, tokenStats, NUMBERS, READINGS_FILE, previousReading, parseReadings, readReadings, undeclaredDirections, verdictFor } from "../org-retro/journal-stats-and-verdicts.ts";
+import {
+  buildReport, releaseStats, redPrStats, NUMBERS, READINGS_FILE, previousReading, parseReadings,
+  readReadings, undeclaredDirections, verdictFor,
+} from "../org-retro/journal-stats-and-verdicts.ts";
+import {
+  ledgerEntries, ledgerStats, idleStats, journalLines, tokenStats,
+} from "../org-retro/journal-stats-verdicts.ts";
 import { renderReport, retrospectiveDue, retrospectiveOrder, retrospectiveKey, retrospectiveTick, CLASS_FIX_INSTRUCTION, PAUSED_NUMBER_INSTRUCTION, RETRO_DESTINATION, compareReadings, recordReading } from "../org-retro.ts";
 import { mergedStats, RETRO_CAUSE, UNKNOWN, utcDate, readIdleClaimedHours } from "../org-retro/retro-window-and-journal-patterns.ts";
 import { isBrokenRed, isHeldRed, HOLD_OWN_JOBS } from "../red-pr.ts";

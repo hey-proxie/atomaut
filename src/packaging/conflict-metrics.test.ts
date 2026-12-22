@@ -221,14 +221,15 @@ test("a window that needs more than PR_WINDOW_LIMIT rows is refused as possibly 
 });
 
 test("wiring: conflictMetrics is the live entry and hands in gh; the composition calls no gh of its own", () => {
-  const source = readFileSync(new URL("../board-data.ts", import.meta.url), "utf8");
-  const body = (name: string) => {
-    const start = source.indexOf(`export function ${name}(`);
-    assert.ok(start >= 0, `${name} is exported from board-data.ts`);
-    return blankComments(source.slice(start, source.indexOf("\n}\n", start)));
+  const entry = readFileSync(new URL("../board-data.ts", import.meta.url), "utf8");
+  const composition = readFileSync(new URL("../board-data-reading.ts", import.meta.url), "utf8");
+  const body = (name: string, from: string, file: string) => {
+    const start = from.indexOf(`export function ${name}(`);
+    assert.ok(start >= 0, `${name} is exported from ${file}`);
+    return blankComments(from.slice(start, from.indexOf("\n}\n", start)));
   };
-  assert.match(body("conflictMetrics"), /^export function conflictMetrics\(since: string\) \{\s*return composeConflictMetrics\(since, \{ run: gh \}\);\s*$/);
-  assert.doesNotMatch(body("composeConflictMetrics"), /\bgh\(|execFileSync/);
+  assert.match(body("conflictMetrics", entry, "board-data.ts"), /^export function conflictMetrics\(since: string\) \{\s*return composeConflictMetrics\(since, \{ run: gh \}\);\s*$/);
+  assert.doesNotMatch(body("composeConflictMetrics", composition, "board-data-reading.ts"), /\bgh\(|execFileSync/);
 });
 
 // --- MUTATION TARGET ---

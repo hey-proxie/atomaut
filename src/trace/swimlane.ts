@@ -12,7 +12,8 @@
 //             approved draft not yet marked ready, which is INFERRED and is drawn and worded as such. A wait with no record is not drawn (the waterfall's "unexplained").
 //   arrows    from an order's marker on the gate lane to the first turn of the session it woke (the first turn ending at or after the delivery and before that session's next order).
 //   repeats   outlined in red, on the bar they happened at: a second review at a head, a re-queue at a head, the first re-run check of a wave, a re-wake with the same order, a compaction.
-import { duration, waterfall } from "./waterfall.ts";
+import { waterfall } from "./waterfall.ts";
+import { duration } from "./waterfall-reading.ts";
 import type { TraceEvent } from "./store.ts";
 
 type Repeat = { kind: string; at: number; phase: string; summary: string; evidence: string[] };

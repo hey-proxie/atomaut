@@ -10,15 +10,15 @@
 // THE CALLER IS `wake.ts` (#4888), NOT THE GATE: `work-gate.ts` is synchronous end to end and a provider call is not, so the gate's order is classified at the one async seam the tick has,
 // beside `routesForStarts`, just before delivery. {@link readCiFailure} reads the facts there; they are CODE's reading of GitHub (REST, the core pool) and never the provider's.
 import { CLAIM_LABEL } from "./claim-labels.ts";
-import { REPO } from "./project-identity.ts"; // #2616: the project's repository comes from its declaration, never a literal
-import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot-scope.ts"; // #5405: the incident row is boarded on the home board when it is filed
-import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "./project-vocabulary.ts";
-import { boardFiledRow } from "./ticket-port/board-filed-row.ts"; // #5405: the card is added only when it is not on the board yet; #1369 shares this write with the outside-idle triage row
 import { rows } from "./plugins/rows.ts"; // #5039: the incident rows are read without search (the code host reads them); A11-160, step 9: so is everything else this file asks of GitHub
-import type { RecentRunRead, SharedFailureRowRead } from "./plugins/contracts/code-host-rows-classes.ts";
-import { decide, MAX_STATE_BYTES, type DecisionDeps, type Question } from "./decision-provider.ts";
+import type { RecentRunRead } from "./plugins/contracts/code-host-rows-classes.ts";
+import { decide, type DecisionDeps, type Question } from "./decision-provider.ts";
 import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
 import { attempt } from "./lib/attempt.ts";
+import { REFRESH_GRACE_MS, RUNNER_SETUP_STEP, SAME_TIME_MS, STALE_MERGE_REF, boardIncident, hashOf, healBoard, isAggregator, lateVictims, mergedFixAt, notedAs, parseRef, readSignature, stillOpenAndBehind, touchesDiff, trimErrorLines, updateBranch } from "./ci-failure-class-reading.ts";
+import type { CiFailureFacts, FailureSignature, Gh, IncidentRow, RedCheck, RedPr, RedPullRequest, Run } from "./ci-failure-class-reading.ts";
+export { MAX_ERROR_LINES, notedAs, readSignature, touchesDiff, trimErrorLines } from "./ci-failure-class-reading.ts";
+export type { FailureSignature, Gh, RedCheck, RedPr, Run } from "./ci-failure-class-reading.ts";
 
 // The log readers every consumer of this file has always imported from it live in `ci-log-lines.ts`, a leaf that reads no project declaration (A11-154).
 export { CI_CLASS, ERROR_LINE, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE };
@@ -27,31 +27,9 @@ export const CI_FAILURE_CLASSES = Object.freeze(["own-defect", "flaky", "another
 export type CiFailureClass = (typeof CI_FAILURE_CLASSES)[number];
 type CiFailureRoute = "owner" | "rerun-once" | "cross-repo-incident" | "rerun-after-reset" | "push-or-update-branch";
 
-/** At most this many error lines are sent, so the state stays a few fields and never a log. */
-export const MAX_ERROR_LINES = 40;
-const MAX_LINE_CHARS = 160;
-/** Room left under the decision seam's own state limit for the fields that are not error lines. */
-const FACTS_HEADROOM_BYTES = 512;
 const QUESTION = "class";
 const INSTRUCTIONS = "A pull request's CI check is red. From the failing test's error lines and the facts, which class is the failure?";
 
-/** What is known about one red check. The four booleans are computed in code; `rerunAlready` is whether this run was already rerun once. */
-type CiFailureFacts = {
-  /** The same test is red on `main` at the same time. */
-  redOnMain: boolean;
-  /** The same test is red on other open pull requests at the same time. */
-  redOnOtherPrs: boolean;
-  /** The test reads outside its repository (another repository's checkout, the network, the host). */
-  readsOutsideRepository: boolean;
-  /** The error text is a rate limit or a runner that was lost. */
-  rateLimitOrRunnerLost: boolean;
-  rerunAlready: boolean;
-  /**
-   * agent-org#1524: the acceptance gate could not read the diff, because the merge commit the run checked out has no parents (a superseded merge). A rerun checks out that same
-   * commit, so it cannot clear it. Absent is `false`, so a caller that does not read it is today's classifier.
-   */
-  staleMergeRef?: boolean;
-};
 export type CiFailure = CiFailureFacts & { errorLines: readonly string[] };
 type CiFailureDecision = {
   failureClass: CiFailureClass;
@@ -121,20 +99,6 @@ export async function classifyCiFailure(failure: CiFailure, deps: DecisionDeps):
   };
 }
 
-/** The first non-blank lines with colour codes removed and each line cut, kept under {@link MAX_ERROR_LINES} and the bytes the seam allows beside the facts. */
-export function trimErrorLines(lines: readonly string[]): string[] {
-  const kept: string[] = [];
-  let bytes = FACTS_HEADROOM_BYTES;
-  for (const raw of lines) {
-    const line = withoutColour(raw).trim().slice(0, MAX_LINE_CHARS);
-    if (line === "") continue;
-    bytes += Buffer.byteLength(JSON.stringify(line)) + 1;
-    if (kept.length >= MAX_ERROR_LINES || bytes > MAX_STATE_BYTES) break;
-    kept.push(line);
-  }
-  return kept;
-}
-
 /** The class's route. A flaky failure is rerun ONCE: one already rerun goes to its owner, never a second rerun. */
 export function routeFor(failureClass: CiFailureClass, { rerunAlready }: { rerunAlready: boolean; }): CiFailureRoute {
   return failureClass === "flaky" && rerunAlready ? ROUTES["own-defect"] : ROUTES[failureClass];
@@ -157,13 +121,6 @@ export const classLine = (d: CiFailureDecision): string => `CI failure class: ${
 // THE FACTS (#4888). Read from GitHub by CODE and handed to {@link classifyCiFailure} as state. Every read is REST (`gh api`, the core pool the gate does not lean on), a failed read is
 // `null` -- "could not determine", never "not red" -- and the caller then sends today's order unchanged.
 
-/** The code host's program, as an injected seam: the arguments, the stdout back. The code host's operations below are run on it. */
-export type Gh = (args: string[]) => string;
-/** The pull request a red order is about: `repo` is `owner/name`, and `head8` is the head the order's cause key carries. */
-type RedPullRequest = { repo: string; number: number; head8: string };
-
-/** A run this recent counts as "at the same time". A red `main` from last week is a different failure. */
-const SAME_TIME_MS = 6 * 60 * 60 * 1000;
 const RUNS_LISTED = 50;
 const MAIN_RUNS_LISTED = 10;
 const MAX_ASSERTIONS_NAMED = 5;
@@ -175,8 +132,6 @@ export function failingAssertionLines(errorLines: readonly string[]): string[] {
   const named = errorLines.filter((line) => FAILING_ASSERTION.test(line));
   return (named.length > 0 ? named : errorLines.filter((line) => !NOT_THE_FAILURE.test(line))).slice(0, MAX_ASSERTIONS_NAMED).map((line) => line.trim());
 }
-// agent-org#1524: the acceptance gate's own words when the merge commit it checked out has no parents, so the diff cannot be read. Both lines it prints say "could not read the diff".
-const STALE_MERGE_REF = /the diff could not be read|could not read the diff/;
 
 type WorkflowRun = RecentRunRead;
 
@@ -265,51 +220,25 @@ export function classNote(decision: CiFailureDecision): string {
 // THE ROW IS THE STATE: nothing is kept in a file. Every read that is refused leaves today's behaviour.
 
 export const SHARED_FAILURE_LABEL = "ci-shared-failure";
-/** A fix this young is still the notified PRs' to refresh; the detector waits this long before it takes a PR nobody noted. */
-const REFRESH_GRACE_MS = 10 * 60 * 1000;
 const MAX_SIGNATURE_READS = 12;
 const MAX_INCIDENT_ROWS = 20;
-/** The runner's own steps: a failure here is never the PR's diff, so ONE PR in one is enough. */
-const RUNNER_SETUP_STEP = /^(set up job|initialize containers|complete job|checkout|run actions\/checkout)/i;
 /** Plus the steps that fetch what the PR did not write (the atomaut tool install, #4988): two PRs failing one of these the same way share it. */
 const SETUP_STEP = /^(set up|setup|install|initialize containers|complete job|post |checkout|run actions\/|download|restore|cache)/i;
-/** The roll-up job reports OTHER jobs' results, so its failure is every failure's echo: it names no cause (#5098). By name, by step, and by the line its script prints. */
-const AGGREGATOR_CHECK = /(^|[\s/])gate$/i;
-const AGGREGATOR_STEP = /^every job (?:that )?ran\b/i;
-const AGGREGATOR_LINE = /##\[group\]Run for result in|\ba job reported\b|\breported '[^']*', not success/;
-/** What a test runner prints for the test that failed, which names the file: rstest/vitest `FAIL file > name`, TAP `not ok`. */
-const TEST_FAILURE = /^(?:##\[error\]|FAIL\b|not ok\b)/;
-const FILE_WINDOW_LINES = 30;
-const SOURCE_FILE = /((?:[\w@.-]+\/)*[\w@.-]+\.(?:tsx?|mts|cts|jsx?|mjs|cjs|py|rb|go|rs|sh|ya?ml|json))\b/;
 /** An OPEN incident row older than this with no claim is named in the gate's log (#1557). It does NOT release its holds: a hold waits for the row to close. */
 const HOLD_MAX_MS = 15 * 60 * 1000;
 /** A closed incident's signature is not filed again for this long, unless a PR the row never named joins it. */
 const QUIET_AFTER_CLOSE_MS = 24 * 60 * 60 * 1000;
 const CHANGED_FILES_PAGE = 100;
-const SIGNATURE_NOISE: readonly [RegExp, string][] = [
-  [/\d{4}-\d\d-\d\dT[\d:.]+Z\s*/g, ""], [/##\[error\]/g, ""], [/\b[0-9a-f]{7,40}\b/g, "<sha>"], [/\/home\/runner\/work\/\S*/g, "<path>"], [/\d+/g, "#"],
-];
 
-export type Run = (args: string[]) => string;
-/** One red Actions check of an open pull request, as the rollup carries it. */
-export type RedCheck = { name: string; detailsUrl: string; completedAt?: string };
-/** An open pull request with red checks: `ref` is the order's own subject (`pr-7`, `pr-agent-org#7`), `repo` is `owner/name`. */
-export type RedPr = { ref: string; repo: string; number: number; checks: RedCheck[]; headBehind?: boolean };
-/** `file` is the source file the failure names (`null` when the log names none): it decides whether a match is outside the PR's diff, so it is part of the key unless the step is setup. */
-export type FailureSignature = { check: string; step: string; line: string; file: string | null };
-
-const normalise = (line: string): string => SIGNATURE_NOISE.reduce((text, [pattern, to]) => text.replace(pattern, to), withoutColour(line)).trim().slice(0, MAX_LINE_CHARS);
 const isSetup = (signature: FailureSignature): boolean => SETUP_STEP.test(signature.step);
 /** The key two failures share when they are the same failure. A setup step's file is incidental (a path in an npm error), so only another step's file is part of it. */
 const signatureKey = (signature: FailureSignature): string =>
   `${signature.check} | ${signature.step} | ${signature.line}${isSetup(signature) || signature.file === null ? "" : ` | ${signature.file}`}`;
-const isAggregator = (check: Pick<RedCheck, "name">): boolean => AGGREGATOR_CHECK.test(check.name);
 /** The checks that can name a cause: the roll-up is left out. */
 const causes = (pr: RedPr): RedCheck[] => pr.checks.filter((check) => !isAggregator(check));
 
 /** `prs` are the orders' subjects; `noted` the same pull requests as `owner/name#n`, which is how an incident row names them. */
 export type SharedGroup = { key: string; signature: FailureSignature; prs: string[]; noted: string[] };
-export const notedAs = (pr: Pick<RedPr, "repo" | "number">): string => `${pr.repo}#${pr.number}`;
 
 /** Filter-cheap: only a PR with a red check name that is red on two PRs is worth a log read (whether ALL its red checks are shared is decided after). A lone red PR costs no read, so a lone setup failure is today's order. The roll-up is no check. */
 const candidates = (prs: readonly RedPr[]): RedPr[] => {
@@ -335,20 +264,12 @@ const releasedWords = (group: SharedGroup, standing: Extract<Standing, { hold: f
   `SHARED-FAILURE HOLD RELEASED (${standing.row === undefined ? "" : `#${standing.row}: `}${RELEASE_REASON[standing.why]}): this red is NOT being held for an incident, so it is yours to read. `
   + `The failing job \`${group.signature.check}\`, step \`${group.signature.step}\`, says: ${group.signature.line}`;
 
-// ---- the incident row
-const hashOf = (key: string): string => {
-  let hash = 0;
-  for (const ch of key) hash = (Math.imul(hash, 31) + ch.charCodeAt(0)) >>> 0;
-  return hash.toString(16).padStart(8, "0");
-};
 const markerOf = (key: string): string => `<!-- ${SHARED_FAILURE_LABEL}:${hashOf(key)} -->`;
 const PRS_LINE = /^Shared-failure-prs: (.*)$/m;
 const FAILED_LINE = /^Refresh-failed: (.*)$/m;
 const REFRESHED_LINE = /^Refreshed-at: /m;
-const CHECK_LINE = /^Check: (.*)$/m;
 const listOf = (body: string, line: RegExp): string[] => (line.exec(body)?.[1] ?? "").split(",").map((s) => s.trim()).filter((s) => s !== "");
 
-type IncidentRow = SharedFailureRowRead;
 /**
  * #5039: THE INCIDENT ROWS, READ WITHOUT SEARCH (see rows-by-label.ts), and a FAILED READ THROWS: it used to answer `[]`, which read as "no
  * incident row", so a tick that could not list them filed a second row for the same failure. The two callers that file or join catch it.
@@ -363,34 +284,6 @@ const bodyOf = (group: SharedGroup, prs: readonly string[]): string => [
   `Shared-failure-prs: ${prs.join(", ")}`, "",
   "When the pull request that closes this row MERGES, the gate updates each PR above from main so CI runs against the fix. Close this row with the fix's `Closes`.", markerOf(group.key),
 ].join("\n");
-
-// #5405: THE INCIDENT ROW IS ON THE BOARD WHEN IT IS FILED. A bare `gh issue create` left it off Project 1, where `row-off-board` trips on it and nothing can board it. Order is
-// row-file's: the card, then its Status, then the labels LAST, so a row that carries `out-of-release` is one whose Status was already set.
-// A RETRY AFTER A PARTIAL BOARD: the card may already be on Project 1 (item-add landed, the Status did not). The card is added only when the issue is NOT on the board at
-// all -- a second item-add is refused or duplicates it, and `isIssueOnBoard` is the read that tells "absent" from "on it with no Status". An unreadable board throws: the next tick retries.
-const BOARD_STATUS = "Backlog";
-const parseRef = (ref: string): { repo: string; number: number } | null => {
-  const match = /^([^/\s]+\/[^#\s]+)#(\d+)$/.exec(ref);
-  return match === null ? null : { repo: match[1], number: Number(match[2]) };
-};
-
-const mergedFixAt = (row: IncidentRow, run: Run): number | null => {
-  for (const pr of row.closedBy) {
-    const mergedAt = mergedAtOfClosedPr({ pr, run });
-    if (mergedAt !== null) return mergedAt;
-  }
-  return null;
-};
-
-const mergedAtOfClosedPr = ({ pr, run }: { pr: { number: number; repo?: string }; run: Run }): number | null => {
-  try {
-    const mergedAt = rows().pullMergedAtOf({ repo: String(pr.repo), number: pr.number, run });
-    if (mergedAt !== null) return Date.parse(mergedAt);
-    return null;
-  } catch {
-    return null;
-  }
-};
 
 const refusedOf = (incidents: readonly IncidentRow[]): string[] => incidents.flatMap((row) => listOf(String(row.body), FAILED_LINE));
 
@@ -470,69 +363,6 @@ function stamp(row: IncidentRow, { late, failed, run, log, nowMs }: { late: stri
   if (!stamped.ok) log(`ci-shared-failure: refreshed but could not stamp #${row.number} (${String((stamped.error as Error).message).split("\n")[0]}); the next tick tries again\n`);
 }
 
-/** Open PRs red on the incident's check since BEFORE the fix merged, whose failure matches the incident's: the ones nobody noted. */
-function lateVictims(row: IncidentRow, { open, mergedAt, run }: { open: readonly RedPr[]; mergedAt: number; run: Run }): string[] {
-  const check = CHECK_LINE.exec(row.body)?.[1]?.trim();
-  const wanted = /^First error line: (.*)$/m.exec(row.body)?.[1]?.trim();
-  if (check === undefined || wanted === undefined) return [];
-  return open.filter((pr) => pr.checks.some((c) => c.name === check && Date.parse(String(c.completedAt)) < mergedAt && readSignature(c, run)?.line === wanted)).map(notedAs);
-}
-
-/**
- * The failing step and the failing line of one job, or `null` when either read was refused, the job has no failed step, or it is a ROLL-UP (it reports other jobs, so it has no
- * failure of its own). Normalised, so two runs compare equal.
- */
-export function readSignature(check: RedCheck, run: Run): FailureSignature | null {
-  const job = rows().jobOfCheckUrl(check.detailsUrl);
-  if (job === null || isAggregator(check)) return null;
-  try {
-    const failedStep = rows().jobFailedStepOf({ ...job, run });
-    if (failedStep === null || AGGREGATOR_STEP.test(failedStep)) return null;
-    const lines = withoutColour(rows().jobLogTextOf({ ...job, run })).split("\n");
-    const at = failureLine(lines);
-    if (at < 0 || AGGREGATOR_LINE.test(lines[at])) return null;
-    return { check: check.name, step: failedStep, line: normalise(lines[at]), file: failingFile(lines, at) };
-  } catch {
-    return null; // a refused read: UNCLASSIFIED, never "shared"
-  }
-}
-
-/** The log line that IS the failure: a test runner's or an `##[error]` line first, else the first error-looking line that is not a warning or an echoed command (#5098). */
-function failureLine(lines: readonly string[]): number {
-  const text = (line: string) => line.replace(LOG_TIMESTAMP, "").trim();
-  const plausible = lines.map((line, at) => [at, text(line)] as const).filter(([, line]) => ERROR_LINE.test(line) && !NOT_THE_FAILURE.test(line));
-  const named = plausible.find(([, line]) => TEST_FAILURE.test(line)) ?? plausible[0];
-  return named?.[0] ?? lines.findIndex((line) => ERROR_LINE.test(line));
-}
-
-/** The first source file named from the failing line on, as the repository writes it (the runner's checkout prefix and any `:line:col` removed); `null` when none is named. */
-function failingFile(lines: readonly string[], from: number): string | null {
-  for (const line of lines.slice(from, from + FILE_WINDOW_LINES)) {
-    const found = SOURCE_FILE.exec(line.replace(LOG_TIMESTAMP, ""))?.[1];
-    if (found === undefined || found.includes("node_modules/")) continue;
-    return found.replace(/^.*?\/work\/[^/]+\/[^/]+\//, "").replace(/^\.\//, "");
-  }
-  return null;
-}
-
-function stillOpenAndBehind(repo: string, number: number, run: Run): boolean {
-  try {
-    return (rows().openPullBehindBy({ repo, number, run }) ?? 0) > 0;
-  } catch {
-    return false; // could not tell: not touched
-  }
-}
-// ---- the refresh
-/** `PUT update-branch` for one pull request, `true` when GitHub accepted it, `false` when it refused (a conflict) -- never throws. */
-function updateBranch(repo: string, number: number, run: Run): boolean {
-  try {
-    rows().updatePullBranch({ repo, number, run });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** File the incident row for `group`, or add its PRs to the open one. Returns the row number, or `null` when `gh` refused (the next tick retries). */
 export function recordIncident(group: SharedGroup, { run, log }: { run: Run; log: (line: string) => void }): number | null {
   try {
@@ -548,22 +378,6 @@ export function recordIncident(group: SharedGroup, { run, log }: { run: Run; log
     log(`ci-shared-failure: could not file or join the incident for ${group.key} (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
     return null;
   }
-}
-
-/** A row filed before #5405, or one whose boarding was refused, carries no release declaration: board it now. The row exists, so a refusal is logged, not thrown. Returns `false` when the board was refused. */
-function healBoard(row: IncidentRow, run: Run, log: (line: string) => void): boolean {
-  if (row.labels?.includes(OUT_OF_RELEASE_LABEL)) return true;
-  try {
-    boardIncident(row.number, run);
-    return true;
-  } catch (error) {
-    log(`ci-shared-failure: could not board #${row.number} (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
-    return false;
-  }
-}
-
-function boardIncident(number: number, run: Run): void {
-  boardFiledRow({ repo: REPO, number, owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, status: BOARD_STATUS, labels: [BACKLOG_LABEL, OUT_OF_RELEASE_LABEL], run });
 }
 
 /** Files the incident row and boards it. A refused board throws, so the row is NOT reported filed: the next tick finds it by its marker and boards it then. */
@@ -655,13 +469,6 @@ export function sharedFailureGroups(
   const noted = new Map(prs.map((pr) => [pr.ref, notedAs(pr)]));
   return shared.map((g) => ({ key: g.key, signature: g.signature, prs: g.refs.filter(whole) }))
     .filter((g) => g.prs.length > 0).map((g) => ({ ...g, noted: g.prs.map((ref) => noted.get(ref)!) }));
-}
-
-/** Does this failing file belong to what the PR changed: the file itself, or the source/test beside it (`foo.ts` and `foo.test.ts` cover each other)? */
-export function touchesDiff(file: string, changed: readonly string[]): boolean {
-  const bare = (path: string) => path.replace(/\.(?:test|spec)(?=\.[^./]+$)/, "");
-  const same = (a: string, b: string) => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
-  return changed.some((path) => same(bare(path), bare(file)));
 }
 
 /** The files a pull request changes, or `null` when the read was refused or the page is full (a truncated list proves nothing about a file it does not show). */
