@@ -39,6 +39,15 @@ export const IMPOSSIBLE_BEFORE_MERGE_RULE = "A Done-when line under the ticket's
   + "As for any After-merge line, check that the pull request says how that line will be run after merge and by whom. A pull request that says neither has a defect, and that line names it. That is the only finding you raise on such a line.";
 
 /**
+ * What the reviewer is told about an acceptance command that installs packages (HEY-275): with an unchanged lockfile it counts as met, and every other command still runs. The checkout's packages are links into the shared clone,
+ * which the sandbox may only read, so pnpm fails there with EROFS, and under `set -e` nothing after it ran: control#210 and screenreader-fleet#106 ended with no verdict for that alone.
+ */
+export const INSTALL_LINE_RULE = "An acceptance command that installs packages (`pnpm install` or `pnpm i`, with any flags, `--dir ui` included) counts as met when the pull request changes no `pnpm-lock.yaml`: "
+  + "the board has already given this checkout its packages, and they are read-only. Do not run that command. Run every other command of the block, including what follows it on the same line after `&&`. "
+  + "Say in your verdict that the install was taken as met. An install that fails because the packages are read-only is not a finding, and not a reason to give no verdict. "
+  + "When the pull request changes a `pnpm-lock.yaml`, run the command as written.";
+
+/**
  * What a first review is told about the verdict door's refusal at an equal patch (A11-482), and where its verdict file goes. A stacked pull request rebased onto main after the one below it merged has a new head and the same patch:
  * the door refuses a second APPROVE there (exit 3), and the board reads the standing approval from GitHub, records it for the head and asks the arm bot. The file goes at the top of the checkout because that is the one place the board
  * reads a verdict file from (`verdictFileIn`), and the refused copy the door keeps beside it (A11-290) with it.
@@ -228,10 +237,10 @@ export function unrequiredRedWords(names: readonly string[] | undefined): string
   return `These checks failed at this head and are not required, so they did not hold this review: ${names.map((name) => `\`${name}\``).join(", ")}. A failure this diff caused is still a defect to name.`;
 }
 
-/** What a first review and a reprompt are sent after the gate's own prompt: the checks left red, the contract (or the step), the CI cost rule (A11-261), then the closed work of the ticket's earlier pull requests and the rule that the body accounts for it (A11-249), the verdict door's refusal at an equal patch and where the verdict file goes (A11-482), the rule for a Before-merge line no branch can meet (A11-275) and the post-merge rule. */
+/** What a first review and a reprompt are sent after the gate's own prompt: the checks left red, the contract (or the step), the CI cost rule (A11-261), then the closed work of the ticket's earlier pull requests and the rule that the body accounts for it (A11-249), the verdict door's refusal at an equal patch and where the verdict file goes (A11-482), the rule for an install line (HEY-275), the rule for a Before-merge line no branch can meet (A11-275) and the post-merge rule. */
 export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, unrequiredRed?: readonly string[]): string {
   const closed = closedWorkWords(brief?.closedWork);
-  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief?.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief?.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief?.step === undefined ? {} : { step: brief.step }), ...(brief?.closing === undefined ? {} : { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`;
+  return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief?.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief?.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief?.step === undefined ? {} : { step: brief.step }), ...(brief?.closing === undefined ? {} : { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`;
 }
 
 /** How the verdict of a re-review posts, per `roleFile`, over the `standing` block it answers: the door accepts an approval that names it, and refuses a second block. */
@@ -254,7 +263,7 @@ export const standingBlockCommit = (reviews: readonly Review[], isReviewerAuthor
 
 /**
  * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, any of them, or nothing when a person asked by hand) with the
- * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), the rule for a Before-merge line no branch can meet (A11-275),
+ * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), the rule for an install line (HEY-275), the rule for a Before-merge line no branch can meet (A11-275),
  * the post-merge rule, and how the verdict posts. The verdict door refuses a second review at an equal patch except an approval that names the standing block on a line after the verdict line (agent-org#514), by the commit the block is at (`standingAt`, which is not the head's after a rebase that keeps the patch, HEY-146), so a `not convinced` verdict is the expected end and not a failure; the door keeps the refused verdict file, and the board records it (A11-290).
  */
 export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff }: { number: number; head: string; standingAt?: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff }): string {
@@ -264,7 +273,7 @@ export function rereviewWords({ number, head, standingAt, pr, roleFile, replies,
     ...diffWordsOf(diff), ...changedWords({ body, decided, planChanged, replies }),
     ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
     afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, step, closing }) }, unrequiredRed),
-    IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE,
+    INSTALL_LINE_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE,
     askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
   ].join("\n\n");
 }
