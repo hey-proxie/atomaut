@@ -177,7 +177,7 @@ class Reader {
   /** Past the closing marker, the `delimiter`: its line, or inside `$(...)` the marker alone when the `)` follows it. */
   private takeMarker({ delimiter }: PendingHeredoc): void {
     const at = this.text.indexOf(delimiter, this.at);
-    if (this.level > 0 && this.text[at + delimiter.length] === ")") this.at = at + delimiter.length;
+    if (at >= 0 && this.level > 0 && this.text[at + delimiter.length] === ")") this.at = at + delimiter.length;
     else this.takeLine();
   }
 

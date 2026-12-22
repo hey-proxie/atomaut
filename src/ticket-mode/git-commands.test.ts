@@ -111,3 +111,7 @@ test("HEY-299: a long pipeline and deeply handed-on scripts are read in bounded 
   commandsRun(nested);
   assert.ok(Date.now() - started < 10_000);
 });
+
+test("HEY-299: a heredoc left open inside a substitution does not send the reader back over the text", () => {
+  assert.deepEqual(commandsRun("()$(git push <<ab\nbody"), ["git push"]);
+});

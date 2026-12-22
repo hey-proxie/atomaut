@@ -11,7 +11,7 @@ export type Given = Readonly<{ text: string; remote: boolean }>;
 /** A shell that runs its next argument, and the option that hands it one (`-c`, `-lc`, `-ce`). */
 const SHELL = /^(?:(?:\S*\/)?(?:ba|z|da|k|fi)?sh|\$\{?SHELL\}?)$/;
 const SCRIPT_OPTION = /^-\w*c\w*$/;
-const GIT = /^(?:\S*\/)?git$/;
+export const GIT = /^(?:\S*\/)?git$/;
 /** The words a command may open with before the one it runs. */
 export const OPENERS: ReadonlySet<string> = new Set(["{", "!", "if", "then", "else", "elif", "do", "while", "until", "time"]);
 /** The programs that run the command their later words name: a program is run where only these, their options and assignments stand before it. */

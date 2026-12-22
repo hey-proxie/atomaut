@@ -9,7 +9,7 @@
  */
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
-import { fedScripts, gitScripts, handedScripts, OPENERS, pipedReaderAt, type Given } from "./shell-handoffs.ts";
+import { fedScripts, GIT, gitScripts, handedScripts, OPENERS, pipedReaderAt, type Given } from "./shell-handoffs.ts";
 import { parseShell, type ShellCommand, type ShellScript } from "./shell-syntax.ts";
 
 /** The git subcommands that make a commit, or bring one in: a push after one of them would send what no review and no check has seen. */
@@ -20,9 +20,9 @@ const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set(["-C", "-c", "--git-dir",
 /** The options of `git push` under which it sends no commit. */
 const SENDS_NOTHING: ReadonlySet<string> = new Set(["--delete", "-d", "--dry-run", "-n"]);
 
-const GIT = /^(?:\S*\/)?git$/;
 const GH = /^(?:\S*\/)?gh$/;
 const PR_OPEN = /^(?:\S*\/)?pr:open$/;
+
 /** One `git`, `gh` or `pr:open` call: its subcommand, the words after it, and the directory changes it runs under, each `cd` before it and then its own `-C`s. A `remote` one runs on another machine. */
 type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: string; args: readonly string[]; moves: readonly string[]; remote: boolean }>;
 
@@ -133,7 +133,7 @@ function ghCallsIn(words: readonly string[], scope: Scope): Call[] {
   if (after === null) return [];
   const named = after.filter((word, at) => !word.startsWith("-") && after[at - 1] !== "-R" && after[at - 1] !== "--repo");
   const length = named[0] === "pr" ? 2 : 1;
-  return [{ program: "gh", subcommand: named.slice(0, length).join(" "), args: named.slice(length), ...scope }];
+  return [{ program: "gh", subcommand: named.slice(0, length).join(" "), args: named.slice(length), moves: [...scope.moves], remote: scope.remote }];
 }
 
 /** The words after the first of `words` that names `program`, or null when none does. */
@@ -144,7 +144,7 @@ function wordsAfter(words: readonly string[], program: RegExp): readonly string[
 
 function openCallsIn(words: readonly string[], scope: Scope): Call[] {
   const after = wordsAfter(words, PR_OPEN);
-  return after === null ? [] : [{ program: "pr:open", subcommand: after[0] ?? "", args: after.slice(1), ...scope }];
+  return after === null ? [] : [{ program: "pr:open", subcommand: after[0] ?? "", args: after.slice(1), moves: [...scope.moves], remote: scope.remote }];
 }
 
 /** The directory the command `words` changes to, as a list of one, or of none. */
