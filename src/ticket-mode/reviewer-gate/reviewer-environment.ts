@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { firstLine } from "../../herdr-agents.ts";
 import { reviewerInstance } from "../../review-attribution.ts";
 import { codeRepositoryOf } from "./repository-scopes.ts";
+import { ownPackagesEnvironment } from "./own-packages.ts";
 
 /**
  * The environment a reviewer instance's workspace starts with: its own `gh` account; as `A11Y_REVIEWER_SESSION`, the
@@ -33,6 +34,8 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
  * checkout (an atomaut one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
  * agent-org#1378's `src/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
  * worker's pane. The primary's checkout declares its own project, so its reviewer is not given one.
+ *
+ * A TREE WITH ITS OWN PACKAGES also names its own pnpm store ({@link ownPackagesEnvironment}, HEY-275).
  *   @param session the reviewer's session
  *   @param override the caller's overrides, spread over the rest
  *   @param [tree] the instance's checkout
@@ -40,7 +43,7 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
 export function reviewerEnvironment(session: string, override: Record<string, string> = {}, tree: string = reviewCheckoutPath(session)): Record<string, string> {
   const repo = reviewedRepositoryOf(session);
   return { GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR, ATOMAUT_GH_ROLE: "reviewer", A11Y_REVIEWER_SESSION: session,
-    npm_config_cache: `${tree}/node_modules/.cache/npm`, A11Y_APP_TOKEN_DIR: reviewerTokenDir(tree),
+    npm_config_cache: `${tree}/node_modules/.cache/npm`, A11Y_APP_TOKEN_DIR: reviewerTokenDir(tree), ...ownPackagesEnvironment(tree),
     ...(repo === null ? {} : { GH_REPO: repo, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
 }
 

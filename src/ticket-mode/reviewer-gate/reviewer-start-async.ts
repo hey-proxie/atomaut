@@ -10,6 +10,7 @@
 
 import { closeReviewerAsync } from "./reviewer-workspaces.ts";
 import { type CheckoutDeps, reviewTreeLocation, reviewRepoRootOf, reviewRefsOf } from "./review-checkout.ts";
+import { giveRootPackages, ownStoreArgs } from "./own-packages.ts";
 import { type LinkResult, REAL_LINK_FS, type LinkFs, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
 import { fetchReviewHead, type ExpectedHead } from "./review-head-fetch.ts";
 import type { ExecOptions } from "../../plugins/manifest.ts";
@@ -21,7 +22,7 @@ import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
-import { clearedBeforeInstall, installArgs, installFailed, installFinished, uiSteps, uiStepFailed } from "./review-install.ts";
+import { clearedBeforeInstall, installArgs, installFailed, installFinished, type TreeInstallAsync, uiSteps, uiStepFailed } from "./review-install.ts";
 import type { ReviewDiff } from "./review-diff.ts";
 import { recordRemoval } from "../../worktree-removal-log.ts";
 import type { Depth } from "../../review-depth.ts";
@@ -33,9 +34,6 @@ export { closeReviewerAsync };
 
 /** A `git` that answers a promise: the synchronous `git`'s arguments (`cwd` and `timeout` of its options are the ones read), and it rejects as the synchronous one throws. */
 export type GitAsync = (cmd: string, args: string[], opts?: { cwd?: string; timeout?: number; }) => Promise<string>;
-
-/** A tree's install, answering a promise: it rejects on a non-zero exit with the child's output on the error. */
-export type TreeInstallAsync = (run: { cwd: string; args: string[]; }) => Promise<void>;
 
 /** The checkout's dependencies as the async forms take them: a `git` that answers a promise, and a dependency step that may. The rest are the synchronous forms'. */
 export type CheckoutDepsAsync = Omit<CheckoutDeps, "git" | "link"> & { git?: GitAsync; link?: (args: { path: string; repoRoot: string; }) => LinkResult | Promise<LinkResult>; };
@@ -107,10 +105,18 @@ export async function linkReviewTreeAsync({ path, repoRoot, fs = REAL_LINK_FS, i
   return typeof linked === "string" ? linked : await withUiTooling({ path, fs, install }, linked);
 }
 
-/** {@link import("../../reviewer-gate-sync.ts").linkShapedDependencies} for `path` and `repoRoot` over `fs` and an async `install`. */
-async function linkRootAsync({ path, repoRoot, fs, install }: { path: string; repoRoot: string; fs: LinkFs; install: TreeInstallAsync; }): Promise<LinkResult> {
-  const where = { path, repoRoot };
+/** The root's packages of the tree at `path`: its own, installed with `install`, when the clone at `repoRoot` does not have the ones it pins (`own-packages.ts`, HEY-275), else links into the clone over `fs`. */
+async function linkRootAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult> {
   unlinkModules(fs, path);
+  return await giveRootPackages({ path, repoRoot, install, linkFromClone: () => linkFromCloneAsync({ path, repoRoot, fs, install }) });
+}
+
+/** A review tree, the clone it takes packages from, and what links and installs them. */
+type TreeLinking = { path: string; repoRoot: string; fs: LinkFs; install: TreeInstallAsync; };
+
+/** {@link import("../../reviewer-gate-sync.ts").linkShapedDependencies} for `path` and `repoRoot` over `fs` and an async `install`. */
+async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult> {
+  const where = { path, repoRoot };
   const linked = reviewDependencyStep(fs, where) === "hybrid"
     ? linkReviewDependencies({ path, repoRoot, fs })
     : await linkKeyedDependenciesAsync({ path, repoRoot, fs, install });
@@ -135,7 +141,7 @@ export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install =
 
 /** Runs the `ui/` steps of the tree at `path` (read through `fs`) with `install`, and answers `linked` with the note of the first that failed. */
 async function withUiTooling({ path, fs, install }: { path: string; fs: LinkFs; install: TreeInstallAsync; }, linked: null | { note: string; }): Promise<LinkResult> {
-  for (const step of uiSteps(fs, path)) {
+  for (const step of uiSteps(fs, path, ownStoreArgs(path))) {
     const failed = await uiStepNote(install, step);
     if (failed !== null) return linked === null ? failed : { note: `${linked.note} ${failed.note}` };
   }
