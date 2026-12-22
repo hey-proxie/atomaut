@@ -18,6 +18,7 @@ export const DETAIL_SCHEMA = {
   description: "true answers the full record the board holds as JSON in place of the short summary; a record over 200 KB is trimmed to fit, and its `omitted` says how many items it dropped and how to read them",
 } as const;
 export const KEY_SCHEMA = { type: "string", description: "the ticket's key, such as A11-467" } as const;
+export const WHO_SCHEMA = { type: "string", description: "the name the Decisions entry is headed with; the tracker's name for the key's person when left out" } as const;
 export const CONFIRM_SCHEMA = { type: "boolean", description: "must be true: this changes work that is under way, so it is never done on a default" } as const;
 
 /** `args[name]` as a ticket key. THROWS when it is missing or not a key. */

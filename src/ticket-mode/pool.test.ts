@@ -2966,9 +2966,9 @@ test("A11-82: a run waits on a path a live run holds and starts once that run's 
 });
 
 test("A11-82: a finished run's open pull request holds the files the watch read from it: a run that shares one waits until it merges", async () => {
-  const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts"] }) });
+  const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool.ts"] }) });
   const { pool, entry, store, status } = setup(1, ["NBF-1", "NBF-2"], { plan: "-plan-[^/]*\\.md$" }, { gh: gh, source: planFiles({
-    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts"],
+    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts", "nbl-ui-netbox:src/ticket-mode/pool.ts"],
   }) });
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "one slot: NBF-2 waits for it");
@@ -2978,7 +2978,7 @@ test("A11-82: a finished run's open pull request holds the files the watch read 
   await pool.watchFeedback();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "NBF-1's pull request changes the file NBF-2 changes, so NBF-2 is held");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool.ts");
   store.set(recordPullStates(store.get(), new Map([["NBF-1", { [approvedPr.url]: "closed" }]])));
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "running", "a pull request closed unmerged frees the path too");
@@ -2986,9 +2986,9 @@ test("A11-82: a finished run's open pull request holds the files the watch read 
 
 // A11-125: a run's pull request files are footprinted the moment its run ends, not at the next watch, so a run sharing one is held from then.
 test("A11-125: a run that has just finished with an open pull request holds that pull request's files before any watch, so a run sharing one waits from the moment it ends", async () => {
-  const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts"] }) });
+  const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool.ts"] }) });
   const { pool, entry, store, status, settings } = setup(1, ["NBF-1", "NBF-2"], { plan: "-plan-[^/]*\\.md$" }, { gh: gh, source: planFiles({
-    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts"],
+    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/ticket-mode/server.ts", "nbl-ui-netbox:src/ticket-mode/pool.ts"],
   }) });
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "one slot: NBF-2 waits for it");
@@ -2998,9 +2998,9 @@ test("A11-125: a run that has just finished with an open pull request holds that
   await pool.tick();
   await settled();
   assert.equal(entry("NBF-1").phase, "finished", "NBF-1 ended");
-  assert.deepEqual(entry("NBF-1").pullFiles, { [approvedPr.url]: ["src/ticket-mode/server.ts"] }, "its files are recorded at once");
+  assert.deepEqual(entry("NBF-1").pullFiles, { [approvedPr.url]: ["src/ticket-mode/server.ts", "src/ticket-mode/pool.ts"] }, "its files are recorded at once");
   assert.equal(entry("NBF-2").phase, "queued", "NBF-2 shares one of them, so it waits from the moment NBF-1 ends");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool.ts");
 });
 
 // A11-125: when a finished run's pull request cannot be read at its end, it holds its repository until a watch reads its files.

@@ -92,8 +92,17 @@ export async function replyTo(message: unknown, tools: readonly Tool[], info: Se
 
 /** The answer to `tools/call`: the tool's text as MCP content. */
 async function callTool(tool: Tool, args: Readonly<Record<string, unknown>>): Promise<Reply> {
-  const answer = await answerOrRefusal(() => tool.call(args));
+  const answer = unknownArgsRefusal(tool, args) ?? await answerOrRefusal(() => tool.call(args));
   return { content: [{ type: "text", text: answer.text }], isError: answer.isError === true };
+}
+
+/** The refusal of a call whose `args` give `tool` an argument its schema does not name, so that none is dropped in silence (HEY-297), or null when it knows them all. PURE. */
+function unknownArgsRefusal(tool: Tool, args: Readonly<Record<string, unknown>>): ToolAnswer | null {
+  const known = Object.keys(tool.inputSchema.properties ?? {});
+  const unknown = Object.keys(args).filter((name) => !known.includes(name));
+  if (unknown.length === 0) return null;
+  const takes = known.length === 0 ? "no arguments" : known.join(", ");
+  return { text: `refused: ${tool.name} does not know ${unknown.join(", ")}, so nothing was done. It takes ${takes}`, isError: true };
 }
 
 /** `run`, with anything it throws answered as a refusal in the thrown sentence: a board's refusal, an argument's, or why the board was not reached. A write the board has not finished is no refusal. Every tool is called through it. */

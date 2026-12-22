@@ -7,6 +7,7 @@ import { SCAFFOLD_DIRS } from "../../scaffold-dirs.ts";
 import type { HeldClaim } from "../path-claims.ts";
 import { currentStepOf, currentStepPaths } from "./plan-steps.ts";
 import { blockingHits } from "./overlap-stack.ts";
+import { isSmallReviewOverlap } from "./small-review-overlap.ts";
 import { parsePull } from "./pull-url.ts";
 import { mergesWithoutHarm } from "./merges-without-harm.ts";
 import { waitsOnPerson } from "./person-wait.ts";
@@ -106,8 +107,8 @@ export type OverlapWait = Readonly<{ key: string; pull: string | null; path: str
 /** The keys of the waiting run and of the run that holds the paths it waits on. */
 type Pair = Readonly<{ waiting: string; holder: string }>;
 
-/** How a run's claim overlaps a holder's: the wait it would be told, and the repository the overlap is in. */
-type Overlapping = Readonly<{ wait: OverlapWait; repo: string }>;
+/** How a run's claim overlaps a holder's: the wait it would be told, the repository the overlap is in, and every repository-prefixed path the two share ({@link sharedPaths}), none where the wait names no file. */
+type Overlapping = Readonly<{ wait: OverlapWait; repo: string; shared: readonly string[] }>;
 
 /** A run that holds files the waiting run claims, and how they overlap. */
 export type OverlapHit = Readonly<Overlapping & { holder: ViewEntry }>;
@@ -118,7 +119,7 @@ const firstPullOf = (holder: ViewEntry): string | null => parsePull(openPulls(ho
 /**
  * Every run a queued run's claim overlaps (A11-374), in queue order, with how: a run that holds its footprint ({@link holds}) and shares a path or a repository-wide claim with it ({@link overlapWith}), and a finished run whose open pull request's
  * files are not read yet (`pullFiles` unset) and lies in a repository the claim names, since the files it may change are unknown, so they may share one (A11-125). A run is not one that the queued run's ticket is sequenced with
- * on purpose, or that waits on it through a declared wait ({@link waitsOnTicketOf}). PURE.
+ * on purpose, or that waits on it through a declared wait ({@link waitsOnTicketOf}). None of them when all they share is one file of pull requests in review ({@link isSmallReviewOverlap}, HEY-297). PURE.
  */
 export const overlapHits = (entry: ViewEntry, entries: readonly ViewEntry[]): OverlapHit[] => hitsFor(entry, entries, waitsOnTicketOf(entry, entries));
 
@@ -148,7 +149,8 @@ function hitsFor(entry: ViewEntry, entries: readonly ViewEntry[], waitsOnIt: (ho
     const found = mine.repoWide === null && competes(entry, other) && !sharing.some(({ holder }) => holder === other) ? unreadWith(other, repos) : null;
     return found !== null && !waitsOnIt(other) ? [{ holder: other, ...found }] : [];
   });
-  return [...sharing, ...unread];
+  const hits = [...sharing, ...unread];
+  return isSmallReviewOverlap(hits) ? [] : hits;
 }
 
 /**
@@ -162,12 +164,12 @@ function overlapWith(entry: ViewEntry, mine: Claim, holder: ViewEntry): Overlapp
     const touchesRepo = (claim: Claim): boolean => claim.repoWide === repoWide || claim.paths.some((path) => repoPath(path)[0] === repoWide);
     // A run that names no file overlaps the runs at work in its repository and the runs that name none themselves, not every pull request open in it: what those change cannot be compared with files it has not named.
     const meets = mine.repoWide === null || theirs.repoWide !== null || isLive(holder);
-    return meets && touchesRepo(mine) && touchesRepo(theirs) ? { repo: repoWide, wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: null, overlaps: [], repoWide } } : null;
+    return meets && touchesRepo(mine) && touchesRepo(theirs) ? { repo: repoWide, shared: [], wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: null, overlaps: [], repoWide } } : null;
   }
   const path = mine.paths.find((own) => theirs.paths.some((held) => pathsOverlap(own, held)));
   if (path === undefined) return null;
   const overlaps = overlapsBetween(mine.paths, theirs.paths, { waiting: entry.ticket.key, holder: holder.ticket.key });
-  return { repo: repoPath(path)[0], wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: repoPath(path)[1], overlaps } };
+  return { repo: repoPath(path)[0], shared: sharedPaths(mine.paths, theirs.paths), wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: repoPath(path)[1], overlaps } };
 }
 
 /**
@@ -240,6 +242,10 @@ export function pathsOverlap(first: string, second: string): boolean {
   return pathA === pathB || (pathA.endsWith("/") && pathB.startsWith(pathA)) || (pathB.endsWith("/") && pathA.startsWith(pathB));
 }
 
+/** The repository-prefixed paths both `mine` and `theirs` name, each narrow path once, in `mine`'s order: the file where one is a file and the other a directory that holds it. PURE. */
+export const sharedPaths = (mine: readonly string[], theirs: readonly string[]): string[] =>
+  [...new Set(mine.flatMap((own) => theirs.filter((held) => pathsOverlap(own, held)).map((held) => (own.length >= held.length ? own : held))))];
+
 /** Every overlap between the claims `mine` and `held`, each narrow path once, in `mine`'s order. PURE. */
 function overlapsBetween(mine: readonly string[], held: readonly string[], pair: Pair): Overlap[] {
   const found = new Map<string, Overlap>();
@@ -279,7 +285,7 @@ export function claimOf(entry: ViewEntry): Claim {
 function unreadWith(holder: ViewEntry, repos: ReadonlySet<string>): Overlapping | null {
   if (holder.phase !== "finished" || holder.pullFiles !== undefined) return null;
   const pull = openPulls(holder).find(({ repo }) => repo !== undefined && repos.has(repo));
-  return pull === undefined ? null : { repo: pull.repo ?? "", wait: { key: holder.ticket.key, pull: parsePull(pull.url)?.number ?? null, path: null, overlaps: [] } };
+  return pull === undefined ? null : { repo: pull.repo ?? "", shared: [], wait: { key: holder.ticket.key, pull: parsePull(pull.url)?.number ?? null, path: null, overlaps: [] } };
 }
 
 /**

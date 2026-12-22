@@ -1,5 +1,6 @@
 // @ts-check
-import { claimOf, pathsOverlap, repoPath, sequenced, type Claim } from "./overlap-hold.ts";
+import { claimOf, overlapHits, pathsOverlap, repoPath, sequenced, sharedPaths, type Claim } from "./overlap-hold.ts";
+import { blockingHits } from "./overlap-stack.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 /**
@@ -12,19 +13,57 @@ export type Reservation = Readonly<{ key: string; since: number; overlaps: reado
 type Reserving = ViewEntry & { reservedSince: number };
 
 /**
- * The reservation that holds the queued run `entry`, or null when none does (A11-556). A run R holds one while it is queued with `reservedSince`. It holds `entry` back when all of these hold: R is another run, the two are not sequenced on
- * purpose (neither blocks the other), their claims share a file or a repository ({@link claimOf}, which leaves out scaffolding and declared generated files and gives none to a run started anyway), and `entry` is the newer of the two. Reservations go
+ * The reservation that holds the queued run `entry`, or null when none does (A11-556). A run R holds one while it is queued with `reservedSince`, on the files it has waited on ({@link reservedClaim}, HEY-297). It holds `entry` back when all of these hold: R is another run, the two are not sequenced on
+ * purpose (neither blocks the other), `entry`'s claim ({@link claimOf}, which leaves out scaffolding and declared generated files and gives none to a run started anyway) shares a file or a repository with what R reserves, and `entry` is the newer of the two. Reservations go
  * oldest first: of the runs that hold `entry` back, the one that has held a reservation longest is named. A run at work is never stopped by one, and a run that touches none of the reserved files is never held. `entries` is the whole queue. PURE.
  */
 export function reservedBy(entry: ViewEntry, entries: readonly ViewEntry[]): Reservation | null {
+  const oldest = oldestHolding(entry, entries);
+  if (oldest === null) return null;
+  const { key, since, shared, repoWide } = oldest;
+  return repoWide === undefined ? { key, since, overlaps: [...new Set(shared.map(inRepoPath))] } : { key, since, overlaps: [], repoWide };
+}
+
+/** What a queued run waits on by file: the repository-prefixed paths of its own claim, and whether one of its waits names no file. */
+export type WaitedFiles = Readonly<{ files: readonly string[]; unnamed: boolean }>;
+
+/**
+ * What the queued run `entry` waits on by file (HEY-297): each path of its claim that it shares with a run that blocks it or with the reservation that holds it. It is the run's own path, not the narrower one: a run that claims a folder and waits
+ * on one file in it waits on the folder, or newer runs could take its other files one after another and it would never start. A wait that names no file (a repository-wide claim, or a pull request whose files are not read)
+ * is `unnamed`. `entries` is the whole queue. PURE.
+ */
+export function waitedFiles(entry: ViewEntry, entries: readonly ViewEntry[]): WaitedFiles {
+  const reservation = oldestHolding(entry, entries);
+  const waits = [...blockingHits(entry, overlapHits(entry, entries)), ...(reservation === null ? [] : [reservation])];
+  const shared = waits.flatMap((wait) => wait.shared);
+  return { files: claimOf(entry).paths.filter((own) => shared.some((path) => pathsOverlap(own, path))), unnamed: waits.some(({ shared }) => shared.length === 0) };
+}
+
+/** A reservation that holds a run back, with what the two share. */
+type Holding = Readonly<{ key: string; since: number } & Shared>;
+
+/** The oldest of the reservations of `entries` that hold the queued run `entry` back ({@link reservedBy}), or null. PURE. */
+function oldestHolding(entry: ViewEntry, entries: readonly ViewEntry[]): Holding | null {
   if (entry.phase !== "queued") return null;
   const mine = claimOf(entry);
-  const holding = entries.flatMap((other): Reservation[] => {
+  const holding = entries.flatMap((other): Holding[] => {
     if (!isReserving(other) || !holdsBackNewer(other, entry, entries)) return [];
-    const shared = sharedBetween(mine, claimOf(other));
+    const shared = sharedBetween(mine, reservedClaim(other));
     return shared === null ? [] : [{ key: other.ticket.key, since: other.reservedSince, ...shared }];
   });
-  return holding.reduce<Reservation | null>((oldest, each) => (oldest === null || each.since < oldest.since ? each : oldest), null);
+  return holding.reduce<Holding | null>((oldest, each) => (oldest === null || each.since < oldest.since ? each : oldest), null);
+}
+
+/** Whether the reservation of `run`, whose claim is `claim`, covers all of it: it claims a repository, its wait names no file now, or none was recorded yet (a queue saved before HEY-297). PURE. */
+const reservesWholeClaim = (run: ViewEntry, claim: Claim): boolean => claim.repoWide !== null || run.waitedUnnamed === true || run.waitedPaths === undefined;
+
+/**
+ * What the reservation of `run` covers (HEY-297): of its claim, the files it has waited on in this wait, so a plan the board rewrote drops from it what the plan dropped; or its whole claim ({@link reservesWholeClaim}). The list only grows while
+ * the wait lasts, so a newer run takes each file from it at most once, and the oldest run does not starve. PURE.
+ */
+function reservedClaim(run: ViewEntry): Claim {
+  const claim = claimOf(run);
+  return reservesWholeClaim(run, claim) ? claim : { paths: sharedPaths(claim.paths, run.waitedPaths ?? []), repoWide: null };
 }
 
 /** Whether `reserving` is a run other than `entry`, not sequenced with it on purpose, and older than it, so that its reservation may hold `entry` back. `entries` is the queue. PURE. */
@@ -51,22 +90,25 @@ function queuedAfter(entry: ViewEntry, other: ViewEntry, entries: readonly ViewE
   return queuedAt(entry) === queuedAt(other) ? place(entry) > place(other) : queuedAt(entry) > queuedAt(other);
 }
 
+/** What two claims share: the repository-prefixed paths, or none and the repository when either claims all of it. */
+type Shared = Readonly<{ shared: readonly string[]; repoWide?: string }>;
+
 /**
- * What the claims `mine` and `theirs` share, or null when they share nothing: the paths both name (each narrow path once), or the repository when either claims all of it and the other names it. It is the overlap hold's rule (A11-374)
+ * What the claims `mine` and `theirs` share, or null when they share nothing: the paths both name ({@link sharedPaths}), or the repository when either claims all of it and the other names it. It is the overlap hold's rule (A11-374)
  * for two claims that are both of queued runs. PURE.
  */
-function sharedBetween(mine: Claim, theirs: Claim): Pick<Reservation, "overlaps" | "repoWide"> | null {
+function sharedBetween(mine: Claim, theirs: Claim): Shared | null {
   const repoWide = mine.repoWide ?? theirs.repoWide;
-  if (repoWide !== null) return touches(mine, repoWide) && touches(theirs, repoWide) ? { overlaps: [], repoWide } : null;
-  const shared = mine.paths.flatMap((own) => theirs.paths.filter((held) => pathsOverlap(own, held)).map((held) => narrower(own, held)));
-  return shared.length === 0 ? null : { overlaps: [...new Set(shared)] };
+  if (repoWide !== null) return touches(mine, repoWide) && touches(theirs, repoWide) ? { shared: [], repoWide } : null;
+  const shared = sharedPaths(mine.paths, theirs.paths);
+  return shared.length === 0 ? null : { shared };
 }
 
 /** Whether `claim` names a file in `repo`, or all of it. PURE. */
 const touches = (claim: Claim, repo: string): boolean => claim.repoWide === repo || claim.paths.some((path) => repoPath(path)[0] === repo);
 
-/** The narrower of the overlapping paths `own` and `other`, within its repository: the file a directory claim holds, or either when they are equal. PURE. */
-const narrower = (own: string, other: string): string => repoPath(own.length >= other.length ? own : other)[1];
+/** A repository-prefixed `path` within its repository. PURE. */
+const inRepoPath = (path: string): string => repoPath(path)[1];
 
 /**
  * What the card of a run held back by a reservation says: "Reserved by A11-523 since 23:36 UTC: both touch src/pool-cap.ts". It names at most five files, then how many more, and says the repository when no file is known. `reservation` is
@@ -77,9 +119,18 @@ export function reservationNote(reservation: Reservation): string {
   return reservation.repoWide === undefined ? `${lead}: both touch ${namedPaths(reservation.overlaps)}` : `${lead}: same repository, files not known`;
 }
 
-/** What the card of the queued run `entry` says of the reservation it holds, or null when it holds none. PURE. */
+/** The repository-prefixed paths the reservation of `run` covers where it is narrower than the run's claim, or null when `run` holds no reservation or one on its whole claim. PURE. */
+export function narrowReservationOf(run: ViewEntry): readonly string[] | null {
+  return isReserving(run) && !reservesWholeClaim(run, claimOf(run)) ? reservedClaim(run).paths : null;
+}
+
+/** What the card of the queued run `entry` says of the reservation it holds, naming the files it covers, or null when it holds none. PURE. */
 export function holdsNote(entry: ViewEntry): string | null {
-  return isReserving(entry) ? `Holds a reservation since ${utcClock(entry.reservedSince)} UTC: newer runs that touch its files wait for it` : null;
+  if (!isReserving(entry)) return null;
+  const lead = `Holds a reservation since ${utcClock(entry.reservedSince)} UTC`;
+  if (reservesWholeClaim(entry, claimOf(entry))) return `${lead}: newer runs that touch its files wait for it`;
+  const files = [...new Set(reservedClaim(entry).paths.map(inRepoPath))];
+  return files.length === 0 ? null : `${lead} on ${namedPaths(files)}: newer runs that touch ${files.length === 1 ? "it" : "them"} wait`;
 }
 
 /** `ms` as the time of day in UTC, `23:36`. PURE. */

@@ -1054,10 +1054,12 @@ test("A11-245: a run that declared a wait reads exactly what the board last read
 const pulled = (url: string, repo = "agent-org") => ({ url, repo });
 const holderOf = (key: string, patch: Partial<ViewEntry>): ViewEntry => ({ ticket: { key }, phase: "running", ...patch } as ViewEntry);
 const waitingOn = (paths: string[], patch: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "APP-2" }, phase: "queued", paths, ...patch } as ViewEntry);
+/** A second file the two share, since a run that shares one file with pull requests in review starts beside them (HEY-297). */
+const SECOND = "agent-org:src/second.ts";
 /** A finished run holding `path` while its pull request `url` is open (its files `pullFiles`), and a queued run waiting on `path`. */
 const holdAndWait = (url: string, path: string, pullFiles: string[]) => ({
-  hold: holderOf("APP-1", { phase: "finished", paths: [path], outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: pullFiles } }),
-  wait: waitingOn([path]),
+  hold: holderOf("APP-1", { phase: "finished", paths: [path, SECOND], outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: pullFiles } }),
+  wait: waitingOn([path, SECOND]),
 });
 
 test("A11-82: paths overlap only in one repository: equal, or a directory that holds the other; sibling directories and other repositories do not", () => {
@@ -1103,7 +1105,7 @@ test("A11-117: a run's footprint and its hold leave out the scaffolding of .acce
   const scaffoldOnly = waitingOn([".acceptance/", ".changeset/", ".acceptance/admin~a11-2.md", ".changeset/calm-owl.md"].map((path) => `agent-org:${path}`));
   assert.equal(overlapWait(scaffoldOnly, [run, scaffoldOnly]), null, "a run whose paths are only scaffolding is not held, though the other run holds the same directories");
   assert.equal(overlapWait(waitingOn(["agent-org:.acceptance/admin~a11-1.md"]), [run]), null, "a ticket's own file is not held, though the other run listed it");
-  assert.equal(overlapWait(waitingOn(["agent-org:src/b.ts"]), [run])?.path, "src/b.ts", "a source file a pull request changes holds the run that touches it");
+  assert.equal(overlapWait(waitingOn(["agent-org:src/b.ts", "agent-org:src/a.ts"]), [run])?.path, "src/b.ts", "a source file a pull request changes holds the run that touches it");
 });
 
 test("A11-117: the board and the Region read one list of scaffolding directories, and the Region still exempts each of them", () => {
@@ -1113,18 +1115,18 @@ test("A11-117: the board and the Region read one list of scaffolding directories
 
 test("A11-117: a shared file a run lists still holds the run beside it, and the note names that file", () => {
   const url = "https://github.com/a11ign/agent-org/pull/7";
-  const live = holderOf("APP-1", { phase: "finished", paths: ["agent-org:eslint.config.ts"], outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [] } });
-  const waiting = waitingOn(["agent-org:eslint.config.ts"]);
-  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts");
+  const live = holderOf("APP-1", { phase: "finished", paths: ["agent-org:eslint.config.ts", SECOND], outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [] } });
+  const waiting = waitingOn(["agent-org:eslint.config.ts", SECOND]);
+  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts, src/second.ts");
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
 });
 
 test("A11-117: two tickets that each list .acceptance/, .changeset/ and eslint.config.ts are held only by the shared file, and the note names it", () => {
   const url = "https://github.com/a11ign/agent-org/pull/7";
-  const paths = ["agent-org:.acceptance/", "agent-org:.changeset/", "agent-org:eslint.config.ts"];
+  const paths = ["agent-org:.acceptance/", "agent-org:.changeset/", "agent-org:eslint.config.ts", SECOND];
   const live = holderOf("APP-1", { phase: "finished", paths, outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [] } });
   const waiting = waitingOn(paths);
-  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts", "named as the shared file, never the directory");
+  assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts, src/second.ts", "named as the shared files, never the directory");
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
   const unshared = waitingOn(["agent-org:.acceptance/", "agent-org:.changeset/", "agent-org:src/a.ts"]);
   assert.equal(waitNote(unshared, [live, unshared]), null, "the same directories and no shared file: it starts");
@@ -1155,7 +1157,7 @@ test("A11-82: a queued run waits on a path a live run holds in its repository, n
 test("A11-82: a finished run holds its footprint while its pull request is open, with the number the reason names, and frees it once the pull request merges", () => {
   const url = "https://github.com/a11ign/agent-org/pull/1736";
   const { hold: draft, wait: waiting } = holdAndWait(url, "agent-org:src/ticket-mode/pool.ts", []);
-  assert.equal(waitNote(waiting, [draft, waiting]), "Waits on APP-1 #1736: both touch src/ticket-mode/pool.ts");
+  assert.equal(waitNote(waiting, [draft, waiting]), "Waits on APP-1 #1736: both touch src/ticket-mode/pool.ts, src/second.ts");
   const merged = { ...draft, pullStates: { [url]: "merged" as const } };
   assert.equal(overlapWait(waiting, [merged, waiting]), null);
   assert.equal(overlapWait(waiting, [{ ...draft, pullStates: { [url]: "closed" as const } }, waiting]), null, "closed unmerged frees it too");
@@ -1823,9 +1825,10 @@ test("A11-175: a finished step-3 run holds its step's paths and its pull request
     assert.equal(overlapWait(waiting, [run, waiting]), null, `${file} is another step's, or no step's: not held`);
     assert.equal(runStatus(waiting, [run, waiting]), "queued");
   }
-  const sharing = waitingOn(["agent-org:plugins/github/pull-feedback.ts"], { ticket: { key: "A11-173" } });
-  assert.deepEqual(overlapWait(sharing, [run, sharing]), { key: "A11-160", pull: "1824", path: "plugins/github/pull-feedback.ts", overlaps: [{ path: "plugins/github/pull-feedback.ts", folderOf: "A11-160", folder: "plugins/github/" }] }, "a file in its step's directory still holds");
-  const touched = waitingOn(["agent-org:src/ticket-mode/reviewer-port.ts"], { ticket: { key: "A11-173" } });
+  const sharing = waitingOn(["agent-org:plugins/github/pull-feedback.ts", "agent-org:plugins/github/reviews.ts"], { ticket: { key: "A11-173" } });
+  assert.deepEqual(overlapWait(sharing, [run, sharing]), { key: "A11-160", pull: "1824", path: "plugins/github/pull-feedback.ts",
+    overlaps: [{ path: "plugins/github/pull-feedback.ts", folderOf: "A11-160", folder: "plugins/github/" }, { path: "plugins/github/reviews.ts", folderOf: "A11-160", folder: "plugins/github/" }] }, "a file in its step's directory still holds");
+  const touched = waitingOn(["agent-org:src/ticket-mode/reviewer-port.ts", "agent-org:plugins/github/reviews.ts"], { ticket: { key: "A11-173" } });
   assert.equal(overlapWait(touched, [run, touched])?.key, "A11-160", "and so does a file its pull request changes");
 });
 
@@ -1837,8 +1840,9 @@ test("A11-175: a step with no paths of its own holds only its open pull request'
     assert.equal(overlapWait(waiting, [run, waiting]), null, `${file}: the pull request does not touch it, so the chairman need not press Start`);
     assert.equal(waitNote(waiting, [run, waiting]), null);
   }
-  const touching = waitingOn(["agent-org:src/ticket-mode/reviewer-port.ts"]);
-  assert.deepEqual(overlapWait(touching, [run, touching]), { key: "A11-160", pull: "1824", path: "src/ticket-mode/reviewer-port.ts", overlaps: [{ path: "src/ticket-mode/reviewer-port.ts", folderOf: null, folder: null }] });
+  const touching = waitingOn(["agent-org:src/ticket-mode/reviewer-port.ts", "agent-org:plugins/github/reviews.ts"]);
+  assert.deepEqual(overlapWait(touching, [run, touching]), { key: "A11-160", pull: "1824", path: "src/ticket-mode/reviewer-port.ts",
+    overlaps: [{ path: "src/ticket-mode/reviewer-port.ts", folderOf: null, folder: null }, { path: "plugins/github/reviews.ts", folderOf: null, folder: null }] });
   const unread = stepThree({ pullFiles: undefined });
   assert.deepEqual(footprintOf(unread), [], "a pull request whose files are not read holds none by name");
   const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle.ts"]);

@@ -6,7 +6,8 @@ import { testEach } from "../lib/test-each.ts";
 import { negotiatedVersion, replyTo, serveStdio, type Tool } from "./protocol.ts";
 
 const INFO = { name: "agent-org", version: "test" };
-const ECHO: Tool = { name: "echo", title: "Echo", description: "says what it is given", inputSchema: { type: "object" }, annotations: { readOnlyHint: true },
+const ECHO_INPUT = { type: "object", properties: { word: { type: "string" }, fail: { type: "boolean" } } };
+const ECHO: Tool = { name: "echo", title: "Echo", description: "says what it is given", inputSchema: ECHO_INPUT, annotations: { readOnlyHint: true },
   call: async (args) => (args.fail === true ? { text: "refused: asked to", isError: true } : { text: `said ${String(args.word)}` }) };
 const THROWS: Tool = { name: "throws", title: "Throws", description: "throws", inputSchema: { type: "object" }, call: async () => { throw new Error("it broke"); } };
 const TOOLS = [ECHO, THROWS];
@@ -23,7 +24,7 @@ testEach("initialize answers the client's protocol version when it is one this s
 test("tools/list lists each tool with its schema and hints", async () => {
   const reply = await replyTo({ jsonrpc: "2.0", id: 1, method: "tools/list" }, TOOLS, INFO);
   assert.deepEqual(reply, { jsonrpc: "2.0", id: 1, result: { tools: [
-    { name: "echo", title: "Echo", description: "says what it is given", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } },
+    { name: "echo", title: "Echo", description: "says what it is given", inputSchema: ECHO_INPUT, annotations: { readOnlyHint: true } },
     { name: "throws", title: "Throws", description: "throws", inputSchema: { type: "object" } },
   ] } });
 });
@@ -54,4 +55,12 @@ test("serveStdio answers one line per request, a parse error for a line that is 
   await served;
   const lines = String(output.read()).trim().split("\n").map((line) => JSON.parse(line) as unknown);
   assert.deepEqual(lines, [{ jsonrpc: "2.0", id: null, error: { code: -32700, message: "a line that is not JSON" } }, { jsonrpc: "2.0", id: 1, result: {} }]);
+});
+
+testEach("HEY-297: an argument a tool does not know is refused by name and the tool is not run", [
+  { name: "a tool with arguments", tool: "echo", text: "refused: echo does not know who, so nothing was done. It takes word, fail" },
+  { name: "a tool with none", tool: "throws", text: "refused: throws does not know who, so nothing was done. It takes no arguments" },
+], async ({ tool, text }) => {
+  const reply = await replyTo({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: tool, arguments: { who: "an agent" } } }, TOOLS, INFO);
+  assert.deepEqual(reply, { jsonrpc: "2.0", id: 8, result: { content: [{ type: "text", text }], isError: true } });
 });

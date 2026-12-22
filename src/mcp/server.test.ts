@@ -14,6 +14,7 @@ import { serveFakeBoard } from "./fake-board.test.support.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { repoPathKey } from "../plugins/fakes/code-host-repo-path.ts";
 import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
+import { replyTo } from "./protocol.ts";
 import { boardTools, startRefusal } from "./server.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "./tool-names.ts";
@@ -245,4 +246,14 @@ test("HEY-161: write_tickets is offered after the tracker's tools, needs confirm
   assert.equal(MCP_TOOL_NAMES[MCP_TOOL_NAMES.indexOf("unlink") + 1], "write_tickets");
   assert.ok(OWN_TOOL_NAMES.includes("write_tickets"));
   assert.ok((tools.find(({ name }) => name === "write_tickets")?.inputSchema as { required: string[] }).required.includes("confirm"));
+});
+
+test("HEY-297: every tool refuses an argument it does not know, and sends the board nothing", async () => {
+  const board = fakeBoard({});
+  const tools = boardTools(board);
+  for (const { name } of tools) {
+    const reply = await replyTo(rpc(1, "tools/call", { name, arguments: { nobody_knows_this: 1 } }), tools, { name: "atomaut", version: "test" });
+    assert.match(JSON.stringify(reply), new RegExp(`refused: ${name} does not know nobody_knows_this`), name);
+  }
+  assert.deepEqual(board.calls, []);
 });

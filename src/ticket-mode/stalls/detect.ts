@@ -153,7 +153,7 @@ const stalledReason = (label: string, last: LastEvent, limit: Limit): string =>
  * @param pull the pull request, its holder and its last event
  */
 const pullAct = (pull: PullTarget): string => (pull.key === null
-  ? `no board action: comment on it, close it with close_pr(url: "${pull.url}"), or file a ticket for it with file_ticket`
+  ? `no board action: comment on it, close it with close_pr(pull: "${pull.url}"), or file a ticket for it with file_ticket`
   : `respond(key: "${pull.key}") to start a round on it`);
 
 /**

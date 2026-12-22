@@ -21,7 +21,7 @@ function routed(source: (endHolder: () => void) => Partial<TicketSource> = () =>
   const started: string[] = [];
   const endHolder = (): void => { queue.now = { ...queue.now, entries: queue.now.entries.filter(({ ticket: { key } }) => key !== "HEY-1") }; };
   const deps = { source: { ...tracker, ...source(endHolder) }, now: () => NOW, queue: () => queue.now, start: async (key: string) => { started.push(key); queue.now = startAnyway(queue.now, key, NOW); } };
-  const post = (reason: unknown, key = "HEY-2") => startAnywayRoute(deps, key, reason);
+  const post = (reason: unknown, key = "HEY-2", who?: unknown) => startAnywayRoute(deps, key, { reason, ...(who === undefined ? {} : { who }) });
   const held = async (key = "HEY-2") => (await tracker.read(key))!.description;
   return { post, held, started };
 }
@@ -69,4 +69,16 @@ test("HEY-297: a run nothing holds once the reason is written starts on its own,
   }));
   const [status, done] = await post("idle");
   assert.deepEqual([status, (done as { startedAnyway: { past: string | null } }).startedAnyway.past, started], [200, null, []]);
+});
+
+test("HEY-297: the entry is headed with who the request names", async () => {
+  const { post, held } = routed();
+  await post("idle", "HEY-2", "the managing agent");
+  assert.match(await held(), /## Decisions \(the managing agent, 2026-12-22\)/);
+});
+
+testEach("HEY-297: a who that is no name writes and starts nothing", [{ name: "not text", who: 3 }, { name: "two lines", who: "a\nb" }], async ({ who }) => {
+  const { post, held, started } = routed();
+  assert.equal((await post("idle", "HEY-2", who))[0], 400);
+  assert.deepEqual([await held(), started], ["Body.\n", []]);
 });
