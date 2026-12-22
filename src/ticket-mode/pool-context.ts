@@ -176,7 +176,9 @@ export type PoolDeps = Readonly<{
 export type Reseat = Readonly<{ key: string; note: ResumeNote }>;
 
 /** The pool holds the queue through these two, so the server stays its one writer. */
-export type QueueStore = Readonly<{ get: () => Queue; set: (queue: Queue) => void }>;
+export type QueueStore = Readonly<{ get: () => Queue; set: (queue: Queue) => void;
+  /** Saves again a change whose save failed, and throws when it fails again (HEY-274). Absent on a store that saves nothing. */
+  retry?: () => void }>;
 
 export { startsReviewers };
 
