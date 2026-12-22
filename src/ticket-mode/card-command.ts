@@ -3,7 +3,7 @@
 /**
  * `atomaut ticket:card <KEY> [--json]`: print the status and the line the board shows on a ticket's card (HEY-15).
  *
- * A run cannot ask the board: its API answers only to the person's key, which the hook keeps from every run. So a check about what a card shows is answered from the queue file, with the functions the page
+ * A run cannot ask the board: its API answers only to the person's key, which the hook keeps from every run. So a check about what a card shows is answered from the board's saved queue, with the functions the page
  * draws a card with (`board-view/`), and a run reads the status and the line the person reads, but for what only the running board holds (`card-note.ts`). It calls no route, needs no key and writes nothing. Exit 0 with the card; exit 1 for a key the board holds
  * no run of, or for a host or queue file that cannot be read; exit 2 for wrong arguments.
  */
@@ -11,7 +11,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { queueFileOf } from "../install/instance-queue.ts";
-import { loadQueue } from "./queue.ts";
+import { readQueueAt } from "./queue-store/read.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
 import { cardNoteLines, NOTE_JOIN } from "./board-view/card-note.ts";
@@ -73,7 +73,7 @@ export function cardOf(queue: Queue, key: string, now: number): Card | null {
 /** The queue of the board `env` names: its ticket host comes first, since the shell's profile may name another in `ATOMAUT_HOST`. */
 function boardQueue(env: NodeJS.ProcessEnv): Queue {
   const settings = hostSettingsOf(env);
-  return loadQueue(queueFileOf(settings), settings.max);
+  return readQueueAt(queueFileOf(settings), settings.max);
 }
 
 /** Print the command's `result`, and set its exit code. */

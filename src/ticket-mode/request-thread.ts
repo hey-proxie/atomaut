@@ -30,7 +30,7 @@ import { instanceReadiness } from "./readiness.ts";
 import { hostFilePath, type TicketSettings } from "./settings.ts";
 import type { TicketSource } from "./source.ts";
 import { onListenFailure } from "./start-exit.ts";
-import { applyCopies, type BoardSnapshot, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
+import { applyCopies, type BoardSnapshot, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type SnapshotPost, type ToBoard, type ToRequests } from "./thread-messages.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /** The board thread as this thread reaches it: `parentPort`, or a test's stand-in. */
@@ -69,7 +69,7 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
   // The Plugins section's checks run here, in child processes, as they ran on the instance's one thread: the board thread starts none.
   const plugins = pluginsApi({ hostPath: data.paths.hostPath ?? hostFilePath(), settings: data.settings, seam: { version: data.toolVersion, claude: problemsOf(data) }, warm: true });
   const board = readBoardOf(data, { source: await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
-  const routes = routesOf(board, port, (snapshot) => { latest = { snapshot, receivedAt: Date.now() }; });
+  const routes = routesOf(board, port, (snapshot) => { latest = { snapshot: { ...snapshot, queue: snapshot.queue ?? latest.snapshot.queue }, receivedAt: Date.now() }; });
   // One request's failure ends that request, never the thread.
   const server = createServer((request, response) => {
     answerTimed(request, response, { port: data.settings.port, key: data.key, routes, recorder }).catch((err: unknown) => {
@@ -126,8 +126,8 @@ function notingPageRead(routes: Routes, noted: (read: PageRead) => void): Api {
   };
 }
 
-/** The routes of this thread over `board`, the forwarded ones sent over `port`. `onSnapshot` is told each snapshot the board thread posts. */
-function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: BoardSnapshot) => void): Routes {
+/** The routes of this thread over `board`, the forwarded ones sent over `port`. `onSnapshot` is told each snapshot the board thread posts, which has no queue when that did not change. */
+function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: SnapshotPost) => void): Routes {
   const waiting = new Map<number, (answer: [number, unknown]) => void>();
   let calls = 0;
   port.on("message", (message) => {

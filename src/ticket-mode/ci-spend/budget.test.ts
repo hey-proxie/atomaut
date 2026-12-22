@@ -59,6 +59,10 @@ test("HEY-122: a hold is due once the history is read, when jobs started since i
   const read = { historyReadAt: READ };
   const held = { historyReadAt: READ, heldAt: HELD };
   const after = HELD + HOLD_GAP_MS;
+  const figures = { pushes: 1, jobs: 1, weighted: 19 };
+  const total = { runs: { 1: { attempt: 1, through: READ } }, heads: ["a"], since: 0, newer: { since: READ, weighted: 0 }, ticket: figures, run: figures };
+  const totalled = { historyReadAt: READ, total };
+  const reached = { historyReadAt: READ, heldAt: HELD, total: { ...total, newer: { since: HELD, weighted: 5 }, ticket: { ...figures, weighted: 30 } } };
   const rows = [
     ["no record", undefined, [run(READ + 1000, 20)], HELD, "unread"],
     ["history not read", { warned: 1 }, [run(READ + 1000, 20)], HELD, "unread"],
@@ -69,6 +73,10 @@ test("HEY-122: a hold is due once the history is read, when jobs started since i
     ["a job started before the read, in a run created since", read, [run(READ - 1000, 20, READ + 1000)], HELD, "backfill"],
     ["old jobs reach the multiple, a small new one adds to it", read, [run(READ - 1000, 60), run(READ + 1000, 1)], HELD, "backfill"],
     ["a new job takes old ones past a multiple", read, [run(READ - 1000, 19), run(READ + 1000, 1)], HELD, "due"],
+    ["a new job takes a kept total past a multiple (HEY-274)", totalled, [run(READ + 1000, 1)], HELD, "due"],
+    ["a kept total alone is old CI (HEY-274)", totalled, [], HELD, "backfill"],
+    ["the kept total's own jobs since the last hold took it past a multiple (HEY-274)", reached, [], after, "due"],
+    ["a hold since the total was made leaves nothing new in it (HEY-274)", { ...reached, heldAt: HELD + 1 }, [], after + 1, "backfill"],
     ["only jobs from before the last hold", held, [run(HELD - 1000, 30)], after, "backfill"],
     ["a job since the hold, inside the gap", held, [run(HELD - 1000, 20), run(HELD + 1000, 10)], after - 1, "gap"],
     ["a job since the hold, after the gap", held, [run(HELD - 1000, 20), run(HELD + 1000, 10)], after, "due"],

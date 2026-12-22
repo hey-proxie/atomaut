@@ -70,6 +70,13 @@ function uncounted(ledger: CiLedger, runs: readonly BranchCiRun[], oldest: strin
   return [...found.values()];
 }
 
+/** Whether `ledger` is done with the settled `run` at `now`: it has counted it, or never will, since the run is older than the ids it keeps or has no time it can be dated by. PURE. */
+export function isDoneWith(ledger: CiLedger, run: BranchCiRun, now: number): boolean {
+  const day = settledDay(run);
+  if (run.status !== "completed") return false;
+  return day === null || ledger.runs[run.id] !== undefined || day < dayOf(now - RUNS_KEPT_DAYS * DAY_MS);
+}
+
 /** The day `run` belongs to, or null when it has not completed or the time it was created cannot be read. PURE. */
 function settledDay(run: BranchCiRun): string | null {
   const created = Date.parse(run.createdAt);

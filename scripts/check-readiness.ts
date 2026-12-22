@@ -8,17 +8,18 @@
 //
 // THE SCORE IS THE BOARD'S. Each ticket is asked with the board's own prompt, model, bounds and folder (`readinessPrompt`, `READINESS_BOUNDS`, `askHeadless` in the state directory) and its
 // reply read the board's way (`answerOf`).
-// How its runs went is read from the host's outcome log (`<stateDir>/tickets/outcomes.jsonl`) and the queue's run log (`<stateDir>/tickets/queue.json`). The set is the first MAX_SET tickets of
+// How its runs went is read from the host's outcome log (`<stateDir>/tickets/outcomes.jsonl`) and the board's saved run log (`queue-store/read.ts`). The set is the first MAX_SET tickets of
 // the outcome log by first run (`pickSet`); a picked ticket missing from the set file stops the check, naming it. The check stops before a ticket once the tokens spent reach
 // `tickets.evalTokenCap` (A11-429: evals have a token cap in config), and the result says it was capped. The cap is read before each call, so the last call may pass it by one
 // call's spend (at most READINESS_BOUNDS.maxBudgetUsd), and a call whose output reports no tokens adds none, as in the answerer's replay.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { queueFileOf } from "../src/install/instance-queue.ts";
 import { askHeadless } from "../src/ticket-mode/headless-claude.ts";
 import { readOutcomes, outcomesPath } from "../src/ticket-mode/outcomes/outcome-record.ts";
-import type { RunEvent } from "../src/ticket-mode/queue/run-log.ts";
+import { readQueueAt } from "../src/ticket-mode/queue-store/read.ts";
 import { answerOf, READINESS_BOUNDS, readinessPrompt } from "../src/ticket-mode/readiness.ts";
 import { checkPaths, historiesOf, linkOf, pickSet, publicResultOf, verdictOf, type CheckedResult, type CheckResult } from "../src/ticket-mode/readiness-check.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings.ts";
@@ -40,8 +41,7 @@ const paths = checkPaths(settings.stateDir, root);
 const setFile = option("set", paths.set);
 const known = new Map((JSON.parse(readFileSync(setFile, "utf8")) as SetTicket[]).map((ticket) => [ticket.key, ticket]));
 const records = readOutcomes(outcomesPath(settings.stateDir));
-const queue = JSON.parse(readFileSync(join(settings.stateDir, "tickets", "queue.json"), "utf8")) as { runLog?: Record<string, RunEvent[]> };
-const histories = historiesOf(records, queue.runLog ?? {});
+const histories = historiesOf(records, readQueueAt(queueFileOf(settings), settings.max).runLog ?? {});
 const picked = pickSet(records);
 const missing = picked.filter((key) => !known.has(key));
 if (missing.length > 0) throw new Error(`${setFile} has no text for ${missing.join(", ")}: add each picked ticket's key, title, project and description`);
