@@ -8,6 +8,8 @@
  *
  * A VERDICT THE DOOR REFUSED IS NOT UNPOSTED: it is a stand-off's (A11-290), and posting it again would only be refused again. The reviewer's checkout, where the door's copy of it is, is read only once the reviewer has ended,
  * and no more once it is found there. Nor is a verdict owed for a head the deciding agent has (A11-553): its decision is what the next re-review is briefed with.
+ *
+ * A head rebased with an equal patch carries no review of its own, so it is not this module's: its refused verdict is stopped by the first review's cycle (HEY-250, `isRefusedOverEarlier`).
  */
 import { readFileSync, statSync } from "node:fs";
 import { attempt } from "../lib/attempt.ts";
@@ -87,7 +89,7 @@ function isHandedOver({ ctx, reviewer, state }: PullAtHead, began: Began, file: 
 }
 
 /** The verdict file of the `reviewer` for `ref` when it was written at `since` or after, else null. A file that has gone since it was listed is none. */
-function fileWrittenSince(reviewer: ReviewerPort, ref: ReviewerRef, since: number): string | null {
+export function fileWrittenSince(reviewer: ReviewerPort, ref: ReviewerRef, since: number): string | null {
   const file = reviewer.verdictFileOf(ref);
   if (file === null) return null;
   const written = attempt(() => statSync(file).mtimeMs);

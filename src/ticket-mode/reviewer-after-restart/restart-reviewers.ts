@@ -12,7 +12,7 @@
  * A HEAD WITH A REVIEW POSTED IS LEFT, unless herdr's own restart took a RE-REVIEW of it: one started after that review, less than a review's claim lease before herdr, with no verdict written since. A re-review that ended by
  * itself looks the same as a lost one later, so an older one is taken to have ended, and an instance's restart, which takes no pane, starts none again.
  *
- * A REVIEWER THAT RAN TO ITS END IS NOT LOST. A head whose verdict the door would not post waits on a person's answer (`asked`, HEY-82). A verdict written and not yet posted is posted through the door, and a fresh reviewer is
+ * A REVIEWER THAT RAN TO ITS END IS NOT LOST. A head whose verdict the door would not post waits on a person's answer (`asked`, HEY-82), or was refused over an earlier commit's block, recorded (`refusedOver`) or not yet (HEY-250). A verdict written and not yet posted is posted through the door, and a fresh reviewer is
  * started only where the door refuses it. A head the pool gave up on keeps its scheduled retry (A11-485), unless its restored pane reads `working`, which would hold the retry off for good.
  */
 import { statSync } from "node:fs";
@@ -22,9 +22,9 @@ import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Restart } from "../pool-resume.ts";
 import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-review-by-hand.ts";
-import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers.ts";
+import { adoptRememberedReviewers, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers.ts";
 import { log } from "../pool-state.ts";
-import { answerableReview, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port.ts";
+import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port.ts";
 
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */
 const LISTING_MS = 30_000;
@@ -45,8 +45,8 @@ export type RestartSeams = Readonly<{
 /** One pass over the started reviewers: the pool and its reviewer, the restart, when herdr started (epoch ms, null when unknown) and the listing read once for the pass. */
 type Pass = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; seams: RestartSeams; restart: Restart; herdrStartedMs: number | null; agents: readonly ListedAgent[] | null }>;
 
-/** A reviewer the restart left without a pane: the head it was on, and whether it was re-reviewing it. */
-type Lost = Readonly<{ head: string; rereview: boolean }>;
+/** A reviewer the restart left without a pane: the head it was on, whether it was re-reviewing it, and whether a review is `posted` there, which is the one it was to answer. */
+type Lost = Readonly<{ head: string; rereview: boolean; posted: boolean }>;
 
 /** The pass under way or last made for each pool, so a second restart is looked at after the first and never beside it. */
 const PASSES = new WeakMap<PoolContext, Promise<void>>();
@@ -104,7 +104,7 @@ async function restartIfLost(pass: Pass, url: string): Promise<void> {
 /** Starts again in `pass` the reviewer `lost` of the pull request at `url`, under the look that found it lost, unless it had written its verdict and that is now posted. */
 async function replaceLost(pass: Pass, url: string, lost: Lost): Promise<void> {
   const { seams, restart } = pass;
-  if (!lost.rereview && await postWrittenVerdict(pass, { pr: url, head: lost.head })) return;
+  if (!lost.posted && await postWrittenVerdict(pass, { pr: url, head: lost.head })) return;
   const { said } = await (lost.rereview ? seams.rereview : seams.review)(url);
   const who = `${lost.rereview ? "re-reviewer" : "reviewer"} for ${lost.head.slice(0, 8)}`;
   seams.log(said.startsWith("restarted: ") ? `${url}: the ${who} lost its pane in the ${restart} restart, so a fresh reviewer was started at once` : `${url}: ${said}`);
@@ -116,10 +116,22 @@ async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   if (state === null) throw new Error("the pull request could not be read");
   const { head } = state;
   const key = `${url}@${head}`;
-  if (!pass.ctx.reviewerStarted.has(key) || pass.ctx.reviewerMemory.looks.get(key)?.asked !== undefined) return null;
-  const rereview = reviewPostedAt(state.reviews, head);
-  if (rereview && !isRereviewCutShort(pass, url, state)) return null;
-  return await isPaneGone(pass, { pr: url, head }) ? { head, rereview } : null;
+  if (!pass.ctx.reviewerStarted.has(key) || await ranToItsEnd(pass, url, state)) return null;
+  const posted = reviewPostedAt(state.reviews, head);
+  if (posted && !isRereviewCutShort(pass, url, state)) return null;
+  const rereview = posted || isRereviewOfEarlier(pass.ctx, key, state);
+  return await isPaneGone(pass, { pr: url, head }) ? { head, rereview, posted } : null;
+}
+
+/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250). */
+async function ranToItsEnd({ ctx, reviewer }: Pass, url: string, state: ReviewState): Promise<boolean> {
+  const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
+  return look?.asked !== undefined || look?.refusedOver !== undefined || await isRefusedOverEarlier({ ctx, reviewer, url, state });
+}
+
+/** Whether the reviewer of `head`, the one the key `key` names, with the `reviews` of its pull request, in the pool `ctx`, was re-reviewing the block of an earlier commit, which a rebase with an equal patch leaves (HEY-250): it is started again as that re-review, not as a first review. */
+function isRereviewOfEarlier(ctx: PoolContext, key: string, { reviews, head }: ReviewState): boolean {
+  return ctx.reviewerRereviewed.has(key) && ctx.reviewerMemory.looks.get(key)?.rereview !== undefined && earlierBlock(reviews, head) !== null;
 }
 
 /** Whether herdr's restart of `pass` cut short a re-review of the head of `state`, the pull request at `url`: one started after the review it answers and shortly before herdr, with no verdict written since it started (a verdict the door refused is in the checkout). */

@@ -22,7 +22,7 @@ import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { adoptRememberedReviewers, forgetPull, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { log } from "./pool-state.ts";
-import { answerableReview, reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
+import { answerableReview, earlierBlock, reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
 
 /** What a person is told of their ask, when the board did not refuse it. */
 export type HandReview = Readonly<{ said: string }>;
@@ -79,10 +79,16 @@ export async function restartLostReviewer(ctx: PoolContext, url: string): Promis
 export async function restartLostRereview(ctx: PoolContext, url: string): Promise<HandReview> {
   const ask = { ctx, reviewer: requireReviewer(ctx), url };
   const state = await openStateOf(ask);
-  if (answerableReview(state.reviews, state.head) === null) return { said: `${url} at ${shortOf(state.head)} has no review to answer, so nothing is started` };
   const summoned = ctx.reviewerMemory.looks.get(`${url}@${state.head}`)?.rereview;
+  if (!owesRereview(summoned, state)) return { said: `${url} at ${shortOf(state.head)} has no review to answer, so nothing is started` };
   return restartRereview({ ...ask, summoned }, state);
 }
+
+/** Whether a lost re-review, told `summoned`, answered a block among `reviews` of an earlier commit than `head`, which has no review of its own (HEY-250). PURE. */
+const answersEarlier = (summoned: ReviewBrief["rereview"], { reviews, head }: Pick<ReviewState, "reviews" | "head">): boolean => summoned !== undefined && earlierBlock(reviews, head) !== null;
+
+/** Whether a lost re-review, told `summoned`, still has a review of `reviews` to answer at `head`: its block or request for a decision there, or an earlier commit's block. PURE. */
+const owesRereview = (summoned: ReviewBrief["rereview"], { reviews, head }: ReviewState): boolean => answerableReview(reviews, head) !== null || answersEarlier(summoned, { reviews, head });
 
 function requireReviewer(ctx: PoolContext): ReviewerPort {
   if (ctx.reviewer === undefined) throw new HandReviewRefusal(409, "this board starts no reviewer: none is enabled, drafts are on, or the reviewer cannot start on this host");
@@ -209,11 +215,19 @@ async function restartRereview(ask: Ask, state: ReviewState): Promise<HandReview
   await retireReviewer(ask);
   const now = await stateAfterRetire(ask, state);
   if (asksDecision(now)) return startNow(ask, now, "restart-decision");
-  if (!asksDecision(state) && standingBlock(now.reviews, now.head) !== null) return startNow(ask, now, "restart-block");
+  if (!asksDecision(state) && stillBlocked(ask.summoned, state, now)) return startNow(ask, now, "restart-block");
   const reviewed = await reviewedWords(ask, now);
   if (reviewed !== null) return { said: `the reviewer was retired; ${reviewed}` };
   forgetPull(ctx, url);
   return startNow(ask, now, "restart");
+}
+
+/**
+ * Whether the block a re-review answered still stands `now` the old reviewer is retired: one at the head, or, for a re-review told `summoned`, an earlier commit's among `reviews` at a `head` that has not moved since `before`. PURE.
+ */
+function stillBlocked(summoned: ReviewBrief["rereview"], before: ReviewState, { reviews, head }: ReviewState): boolean {
+  if (standingBlock(reviews, head) !== null) return true;
+  return head === before.head && answersEarlier(summoned, { reviews, head });
 }
 
 /**

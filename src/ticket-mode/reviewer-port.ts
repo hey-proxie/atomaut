@@ -195,6 +195,16 @@ export function standingBlock(reviews: readonly Review[], head: string): Review 
   return newest?.state === "CHANGES_REQUESTED" ? newest : null;
 }
 
+/**
+ * The reviewer's block at an earlier commit than `head`, which has no review of its own posted (HEY-250): its newest of `reviews` that is not a comment, when that one asked for changes. A head rebased with an equal patch keeps the block there, since the
+ * verdict door refuses a second review of the same patch. Null once a review is posted at `head`, or when the newest one is an approval or a dismissal. PURE.
+ */
+export function earlierBlock(reviews: readonly Review[], head: string): Review | null {
+  if (reviewPostedAt(reviews, head)) return null;
+  const newest = reviews.filter((r) => isReviewerAuthor(r.author) && r.state !== "COMMENTED").sort((a, b) => b.at - a.at)[0];
+  return newest?.state === "CHANGES_REQUESTED" ? newest : null;
+}
+
 /** Whether the reviewer has posted, among `reviews`, one on `head` at `since` (epoch ms) or after, in any state {@link reviewPostedAt} counts: what a re-review, whose head carries the review it answers, is judged by (HEY-145). PURE. */
 export const reviewPostedSince = (reviews: readonly Review[], head: string, since: number): boolean => reviewPostedAt(reviews.filter((review) => review.at >= since), head);
 
@@ -334,7 +344,7 @@ export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?
  * A re-review started again with that same brief keeps the look it stands in for (HEY-145), so what arrived since is still new to a later comparison, and `startedAt` then says when the reviewer that runs now was started.
  * `asked` is the `needs a decision` the door would not post, kept for the card, and `askedAt` is when the board kept it (HEY-146): a session's answer counts for it only when it is newer than that. A look kept before then has `asked` and no `askedAt`, and its answers are counted from `at`.
  */
-export type Look = { at: number; startedAt?: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string; askedAt?: number; rereview?: ReviewBrief["rereview"] };
+export type Look = { at: number; startedAt?: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string; askedAt?: number; refusedOver?: string; rereview?: ReviewBrief["rereview"] };
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.
@@ -390,8 +400,7 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     // `looks` is absent in a file written before A11-235 (and a look has no `decisions` before A11-250), and a look that is not the right shape is left out like a `seen` entry: the head then has none, and is re-reviewed by a reply only.
     const lookOf = (value: unknown): value is Look => value !== null && typeof value === "object" && Number.isFinite((value as Look).at) && typeof (value as Look).body === "string"
       && ((value as Look).decisions === undefined || typeof (value as Look).decisions === "string") && ((value as Look).plan === undefined || typeof (value as Look).plan === "string")
-      && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && ((value as Look).asked === undefined || typeof (value as Look).asked === "string")
-      && ((value as Look).askedAt === undefined || Number.isFinite((value as Look).askedAt))
+      && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && isReadableRefusal(value as Look)
       && isReadableRereview(value as Look);
     // `refusals` is absent in a file written before A11-241, and in one for a pool whose starts herdr never refused. One that is not the right shape is left out like a `look`: its head is then refused again from a count of 1.
     const refusalOf = (value: unknown): value is StartRefusal => value !== null && typeof value === "object" && typeof (value as StartRefusal).reason === "string"
@@ -441,6 +450,10 @@ function startsOf(value: unknown): ReviewerStart[] {
 /** Whether what a look keeps of a re-review reads as one: `rereview`, what had answered the review, and `startedAt`, when the reviewer that runs now was started. PURE. */
 const isReadableRereview = ({ rereview, startedAt }: Look): boolean =>
   (rereview === undefined || Array.isArray(rereview?.replies)) && (startedAt === undefined || Number.isFinite(startedAt));
+
+/** Whether what a look keeps of a verdict the door would not post reads as one: the question `asked` and when (`askedAt`), and the commit of the block it was refused over (`refusedOver`). PURE. */
+const isReadableRefusal = ({ asked, askedAt, refusedOver }: Look): boolean =>
+  [asked, refusedOver].every((text) => text === undefined || typeof text === "string") && (askedAt === undefined || Number.isFinite(askedAt));
 
 /** When the reviewer a look is of was started: later than the look's own time, `at`, for a re-review that stands in for an earlier one and keeps its look, which `startedAt` says (HEY-145). PURE. */
 export const startOfLook = ({ at, startedAt }: Look): number => startedAt ?? at;

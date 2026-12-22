@@ -18,9 +18,10 @@ const quoted = (text: string): string => text.trim().split("\n").map((line) => `
 /** The words that open the record of a refused re-review, by its verdict. */
 const REREVIEW_WORDS: Readonly<Record<Verdict, string>> = { "not-convinced": "still not convinced", convinced: "convinced, but the verdict door refused it", "needs-decision": "needs a decision" };
 
-/** The comment recorded on the pull request for a re-review the verdict door refused at `head`: the word first, then the re-reviewer's verdict and reasons as it wrote them. */
-export function rereviewComment(head: string, verdict: Verdict, reasons: string): string {
-  return `${REREVIEW_OPENER} ${REREVIEW_WORDS[verdict]} at \`${head.slice(0, 8)}\`\n\nThe re-review of this head ended, and the verdict door refused a second review at an equal patch, so the standing review stays as it is. `
+/** The comment recorded on the pull request for a re-review the verdict door refused at `head`, over a block at `blockAt` when that is another commit (HEY-250): the word first, then the re-reviewer's verdict and reasons as it wrote them. */
+export function rereviewComment({ head, blockAt }: Pick<Standoff, "head" | "blockAt">, verdict: Verdict, reasons: string): string {
+  const stands = blockAt === undefined ? "the standing review stays as it is" : `the block stays at \`${blockAt.slice(0, 8)}\`: the head was rebased with the same patch`;
+  return `${REREVIEW_OPENER} ${REREVIEW_WORDS[verdict]} at \`${head.slice(0, 8)}\`\n\nThe re-review of this head ended, and the verdict door refused a second review at an equal patch, so ${stands}. `
     + `The re-reviewer's verdict and reasons, as it wrote them:\n\n${quoted(reasons)}`;
 }
 
@@ -42,10 +43,12 @@ function accountFor(standoff: Standoff): string {
   ].join("\n\n");
 }
 
-/** The text a stand-off's round carries in common: the review the worker answered, what it replied, and the re-review that stayed not convinced. */
-function accountOf({ url, head, review, reply, reasons, decisions }: Standoff): string {
+/** The text a stand-off's round carries in common: the review the worker answered, what it replied, and the re-review that stayed not convinced, worded for a block at `blockAt` when the head was rebased (HEY-250). */
+function accountOf({ url, head, blockAt, review, reply, reasons, decisions }: Standoff): string {
   return [
-    `The reviewer re-reviewed ${url} at \`${head.slice(0, 8)}\` after the worker answered its block with no commit, and is still not convinced. The head has not changed, so the verdict door did not post a second review: it recorded the result.`,
+    blockAt === undefined
+      ? `The reviewer re-reviewed ${url} at \`${head.slice(0, 8)}\` after the worker answered its block with no commit, and is still not convinced. The head has not changed, so the verdict door did not post a second review: it recorded the result.`
+      : `The reviewer blocked ${url} at \`${blockAt.slice(0, 8)}\`, and the head was rebased to \`${head.slice(0, 8)}\` with the same patch. The reviewer read that head and is still not convinced. The patch has not changed, so the verdict door did not post a second review: the block stands at \`${blockAt.slice(0, 8)}\`, and the door recorded the result.`,
     review === null ? "The review it answered: read it on the pull request." : `The review it answered:\n\n${quoted(review)}`,
     reply === null ? "The worker's reply: none was read; read the conversation on the pull request." : `The worker's reply:\n\n${quoted(reply)}`,
     `The re-review, as the re-reviewer wrote it:\n\n${quoted(reasons)}`,
@@ -60,9 +63,13 @@ const decidedWords = (decided: PlannerDecision): string => (decided.decision ===
 export function standoffWorkerFeedback(standoff: Standoff): string {
   const planner = standoff.planner === undefined ? ""
     : `\n\nThe deciding agent decided this stand-off: it ${decidedWords(standoff.planner)}. Its reason:\n\n${quoted(standoff.planner.reason)}`;
-  return `${accountFor(standoff)}${planner}\n\nYou must meet the ${standoff.contested === true ? "review's" : "re-reviewer's"} reasons: change the code, or the measurement or the evidence they name, so that this head changes. A second reply with no change at this head is refused by the Stop hook `
-    + "unless you stop with a `needs-human` outcome that names an item of the escalation list.";
+  const [mustChange, noAnswer] = standoff.blockAt === undefined ? ["this head changes", ""] : ["the patch changes", REBASE_IS_NO_ANSWER];
+  return `${accountFor(standoff)}${planner}\n\nYou must meet the ${standoff.contested === true ? "review's" : "re-reviewer's"} reasons: change the code, or the measurement or the evidence they name, so that ${mustChange}. A second reply with no change at this head is refused by the Stop hook `
+    + `unless you stop with a \`needs-human\` outcome that names an item of the escalation list.${noAnswer}`;
 }
+
+/** What the worker is told of a block at an earlier commit (HEY-250), since the Stop hook takes a new head for a change and the verdict door does not. */
+const REBASE_IS_NO_ANSWER = " Another rebase, or a merge of the base, is no answer: the verdict door refuses a second review of the same patch.";
 
 /** The longest the reason of a decision the board writes into the ticket is, in characters. */
 const DECISION_REASON_CHARS = 1500;

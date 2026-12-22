@@ -14,7 +14,7 @@ import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import { REPO } from "../project-identity.ts";
 import { runActions, runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDir } from "./pool.ts";
-import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
+import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
 import { emptyQueue } from "./queue.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
@@ -408,4 +408,26 @@ test("HEY-245: loading the gate takes the workers' login from the App the host d
   const printed = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" })) as string[];
   assert.equal(printed.includes("x-workers[bot]"), true, printed.join(","));
   assert.equal(printed.includes("x-reviewer[bot]"), false);
+});
+
+test("HEY-250: the block at an earlier commit is the reviewer's newest review that is not a comment, when it asked for changes and the head has none of its own", () => {
+  const at = (state: string, commit: string, minute: number) => ({ author: REVIEWER_LOGIN, state, commit, at: minute, body: "" });
+  const block = at("CHANGES_REQUESTED", "h1", 1);
+  assert.equal(earlierBlock([block], "h2"), block);
+  assert.equal(earlierBlock([block, at("COMMENTED", "h2", 2)], "h2"), block, "a comment rules nothing");
+  assert.equal(earlierBlock([block, { ...at("APPROVED", "h2", 2), author: "someone" }], "h2"), block, "another account is no reviewer");
+  assert.equal(earlierBlock([block], "h1"), null, "a review is posted at the head");
+  for (const state of ["APPROVED", "DISMISSED"]) assert.equal(earlierBlock([block, at(state, "h1b", 2)], "h2"), null, state);
+  assert.equal(earlierBlock([], "h2"), null);
+});
+
+test("HEY-250: a look keeps the commit its verdict was refused over, and one where that is no text is left out", () => {
+  const path = join(tmpDir("refused-over-"), "reviewers.json");
+  const memory = noReviewerMemory();
+  memory.looks.set("u@h2", { at: 1, body: "", refusedOver: "h1" });
+  writeReviewerMemory(path, memory);
+  assert.equal(readReviewerMemory(path).memory.looks.get("u@h2")?.refusedOver, "h1");
+  memory.looks.set("u@h2", { at: 1, body: "", refusedOver: 1 as unknown as string });
+  writeReviewerMemory(path, memory);
+  assert.equal(readReviewerMemory(path).memory.looks.get("u@h2"), undefined);
 });

@@ -1396,6 +1396,9 @@ function appendOutcomes(ctx: PoolContext, ends: ReadonlyMap<string, RoundEnd>): 
  */
 const keepsCarriedApproval = (read: PullFeedback): boolean => read.verdictAtHead === null && (read.reviewDecision === "approved" || read.reviewDecision === null);
 
+/** Whether a head whose verdict was refused over an earlier commit's block (HEY-250) is still blocked as GitHub's `read` of it says: its decision asks for changes, and no verdict is at the head. PURE. */
+const keepsEarlierBlock = (read: PullFeedback): boolean => read.verdictAtHead === null && read.reviewDecision === "changes-requested";
+
 /**
  * A run that ends with a pull request open is footprinted at once (A11-125): the files of its open pull requests are read as the watch reads them and
  * recorded, so a queued run that shares one with it waits from now, not from the next watch. The reads answer a promise (A11-356), so a start pass can fall between the run ending and its files being recorded: that is the state of a read that
@@ -1435,15 +1438,17 @@ export function headCommitsOf(open: readonly { url: string; read: PullFeedback }
 }
 
 /**
- * The head of each open pull request that has one, with whether a reviewer approved it there, by URL, from the reads of them (A11-153), and what the read said of its readiness to merge at that head
+ * The head of each of the `open` pull requests that has one, with whether a reviewer approved it there, by URL, from the reads of them (A11-153), and what the read said of its readiness to merge at that head
  * (A11-179: its review, its red required checks and its required checks still running, each left out when the code host did not say), and the branch it conflicts with while it conflicts (A11-293). One that GitHub gave no head for is left out: nothing can be
  * compared with it. A head `carried` names, whose approval the board carried from an equal patch (A11-482), reads approved while GitHub's decision still counts it.
+ * A head `refusedOver` names, whose reviewer's verdict the door refused over the block of an earlier commit (HEY-250), reads changes requested while GitHub's decision still says so and no verdict is at the head.
  */
-export function pullHeadsOf(open: readonly { url: string; read: PullFeedback }[], carried: (url: string, head: string) => boolean = () => false): Readonly<Record<string, PullHead>> {
+export function pullHeadsOf(open: readonly { url: string; read: PullFeedback }[], carried: (url: string, head: string) => boolean = () => false, refusedOver: (url: string, head: string) => boolean = () => false): Readonly<Record<string, PullHead>> {
   return Object.fromEntries(open.flatMap(({ url, read }) => {
     if (read.head === null) return [];
     const carries = carried(url, read.head) && keepsCarriedApproval(read);
-    const review = carries ? "approved" : reviewAtHead(read);
+    const uncarried = refusedOver(url, read.head) && keepsEarlierBlock(read) ? "changes-requested" : reviewAtHead(read);
+    const review = carries ? "approved" : uncarried;
     const comment = read.commentReviewAtHead;
     return [[url, { head: read.head, approved: read.approvedAtHead || carries, ...(review === undefined ? {} : { review }), ...(comment === null || comment === undefined ? {} : { commentReview: { author: comment.author, at: comment.at } }), red: read.failing,
       ...(read.pendingRequired === undefined ? {} : { pending: read.pendingRequired }), mergeable: read.mergeable, ...(read.state === "open" && read.conflicting ? { conflict: { base: read.base } } : {}) }]];

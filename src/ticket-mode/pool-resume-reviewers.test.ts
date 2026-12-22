@@ -3,6 +3,9 @@
 /** HEY-141: the pass that reads a restart starts again the reviewers it left without a pane, by the board's own review path, and a pass with no restart starts none */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { newPoolContext } from "./pool-context.ts";
@@ -135,4 +138,35 @@ test("HEY-145: a re-review the board restarts when the host has no room keeps it
   assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: HEAD }]);
   assert.equal(run.ctx.reviewerMemory.looks.get(key)?.at, 2000);
   assert.equal(run.ctx.reviewerReposts.has(key), false);
+});
+
+const EARLIER_BLOCK = { author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h0", at: 1000 };
+
+test("HEY-250: a restart that takes the re-review of a rebased head starts it again as a re-review, with what had answered the block, and keeps its look", async () => {
+  const run = await board();
+  const key = `${run.url}@${HEAD}`;
+  run.host.pullAt(run.url)!.reviews = [EARLIER_BLOCK];
+  run.ctx.reviewerRereviewed.add(key);
+  const answered = { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "fixed in the description" }] };
+  run.ctx.reviewerMemory.looks.set(key, { at: 2000, body: "", rereview: answered });
+  await run.pass();
+
+  assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: HEAD }]);
+  assert.deepEqual(run.reviewer.briefs[0]?.rereview, answered);
+  assert.deepEqual(run.ctx.reviewerMemory.looks.get(key)?.rereview, answered);
+});
+
+test("HEY-250: a restart does not take a reviewer whose refusal over an earlier block still waits to be recorded as lost", async () => {
+  const run = await board();
+  const ref = { pr: run.url, head: HEAD };
+  run.host.pullAt(run.url)!.reviews = [EARLIER_BLOCK];
+  run.ctx.reviewerMemory.looks.set(`${run.url}@${HEAD}`, { at: 2000, body: "" });
+  await run.reviewer.start(ref);
+  const file = join(tmpDir("restart-refused-"), "refused-verdict.md");
+  writeFileSync(file, `**Review of #1 at \`${HEAD}\`, by reviewer-1: not convinced (CI run 41)**\n\nStill over the limit.\n`);
+  run.reviewer.wrote(ref, file);
+  Object.assign(run.reviewer, { repostVerdict: async () => ({ refusal: "a second review at an equal patch", final: true }) });
+  await run.pass();
+
+  assert.equal(run.reviewer.started.length, 1, "only the one this test started");
 });

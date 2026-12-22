@@ -1371,12 +1371,18 @@ async function recordHeads(ctx: PoolContext, entry: Entry, readable: readonly { 
   const key = entry.ticket.key;
   followUpdatesFromMain(ctx, entry, readable);
   const reads = Object.fromEntries(readable.map(({ url, read }) => [url, read]));
-  const marked = await markedHeads(pullHeadsOf(readable, (url, head) => ctx.reviewerMemory.carried.has(`${url}@${head}`)), reads, entry.pullHeads, ctx.now(), (repository) => mergeFlowOf(ctx, repository));
+  const marked = await markedHeads(rememberedHeadsOf(ctx, readable), reads, entry.pullHeads, ctx.now(), (repository) => mergeFlowOf(ctx, repository));
   const heads = stampedBlocks(withMergeableForBlocked(marked, entry), entry.pullHeads, ctx.now());
   if (JSON.stringify(heads) !== JSON.stringify(entry.pullHeads ?? {})) update(ctx, (queue) => recordPullHeads(queue, key, heads, ctx.now()));
   const open = readable.filter(({ read }) => read.state === "open");
   const unrecorded = Object.fromEntries(Object.entries(headCommitsOf(open)).filter(([url]) => entry.outcomeHeads?.[url] === undefined));
   if (Object.keys(unrecorded).length > 0) update(ctx, (queue) => recordOutcomeHeads(queue, key, unrecorded));
+}
+
+/** {@link pullHeadsOf} of `readable`, with what the reviewers of the pool `ctx` remember of each head: a carried approval, and a verdict refused over an earlier commit's block (HEY-250). */
+function rememberedHeadsOf(ctx: PoolContext, readable: readonly { url: string; read: PullFeedback }[]): ReturnType<typeof pullHeadsOf> {
+  const { carried, looks } = ctx.reviewerMemory;
+  return pullHeadsOf(readable, (url, head) => carried.has(`${url}@${head}`), (url, head) => looks.get(`${url}@${head}`)?.refusedOver !== undefined);
 }
 
 /** How long what the board read of a repository's merge flow is believed (A11-291): the flow changes by a pull request and a setting, both slow, and the card needs the reason once a pull request has sat for a quarter of an hour. */
