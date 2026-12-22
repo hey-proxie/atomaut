@@ -157,6 +157,7 @@ test("HEY-290: two keys that share one heavy run do not count it twice", () => {
   const other = "run:worker:a/y";
   const peaks = [1, 12, 2].reduce((all, gb) => withPeak(withPeak(all, KEY, peak(gb * 1000)), other, peak(gb * 1000)), {} as Peaks);
   assert.equal(expectedPeak(peaks, [KEY, other])?.memoryBytes, 2000 * 1.2);
+  assert.equal(expectedPeak(peaks, [KEY, other])?.samples, 3, "nor is one run counted as two in the words of a wait");
 });
 
 test("HEY-290: the peaks learnt from memory.peak are not read, and are removed once the new file is saved", () => {

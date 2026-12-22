@@ -69,8 +69,11 @@ export function expectedPeak(peaks: Peaks, keys: readonly string[]): Expected | 
     if (keys.every(isUnknownKind)) return median(all.map(of)) * HEADROOM;
     return Math.max(...judged.map(({ key, newest }) => figureOfKey(key, newest.map(of)))) * HEADROOM;
   };
-  return { memoryBytes: Math.ceil(figure((peak) => peak.memoryBytes)), cores: figure((peak) => peak.cores), samples: all.length };
+  return { memoryBytes: Math.ceil(figure((peak) => peak.memoryBytes)), cores: figure((peak) => peak.cores), samples: runsIn(all) };
 }
+
+/** How many runs or commands made the `peaks`: one recorded under two keys is one (HEY-290). PURE. */
+const runsIn = (peaks: readonly Peak[]): number => new Set(peaks.map(({ at, memoryBytes, cores }) => `${at} ${memoryBytes} ${cores}`)).size;
 
 /** The least figures of a run's key for its largest to be passed over. */
 const OUTLIER_JUDGED_FROM = 3;
