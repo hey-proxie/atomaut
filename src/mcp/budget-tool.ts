@@ -6,6 +6,7 @@
  */
 import type { BudgetView, LeaseRead } from "../ticket-mode/budget-route.ts";
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
+import { holderWords } from "../ticket-mode/jobserver/elastic.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, DETAIL_SCHEMA, objectSchema, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
@@ -36,5 +37,8 @@ export function conciseBudget(view: BudgetView): string {
   return leases.length === 0 ? `${head}\nno leases` : fitLines(head, leases.map(leaseLine));
 }
 
-/** One lease: the `name` it is for, the `unit` or `service` that holds it, and its `jobs` and `memoryBytes`. PURE. */
-const leaseLine = ({ name, unit, service, jobs, memoryBytes }: LeaseRead): string => `${name} (${unit ?? service ?? "a person's shell"}): ${jobs} job${jobs === 1 ? "" : "s"}, ${gigabytes(memoryBytes)}`;
+/** One lease: the `name` it is for, the `unit` or `service` that holds it, its `jobs` and `memoryBytes`, and, for one that holds too little, its age (`heldMinutes`) and what it could hold (`couldHold`). PURE. */
+const leaseLine = ({ name, unit, service, jobs, memoryBytes, heldMinutes, couldHold }: LeaseRead): string => {
+  const line = `${name} (${holderWords({ unit, ...(service === undefined ? {} : { service }) })}): ${jobs} job${jobs === 1 ? "" : "s"}, ${gigabytes(memoryBytes)}`;
+  return couldHold === undefined ? line : `${line}; held ${heldMinutes} min, could hold ${couldHold}`;
+};

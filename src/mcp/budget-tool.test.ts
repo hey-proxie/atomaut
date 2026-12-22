@@ -42,3 +42,9 @@ test("HEY-143: no leases is said, and a host that cannot be read is unread", asy
 test("HEY-143: detail: true answers the record as JSON", async () => {
   assert.deepEqual(JSON.parse((await call({ detail: true })).text), VIEW);
 });
+
+test("HEY-291: a lease that holds far less than it could says how long it was held and what it could hold", async () => {
+  const lease = { id: "c", unit: "agent-org-run-A11_869", name: "replay", jobs: 3, memoryBytes: 2.1 * GB, at: 0, heldMinutes: 46, couldHold: 9 };
+  const { text } = await call({}, { ...VIEW, leases: [lease] });
+  assert.equal(text.split("\n")[2], "replay (agent-org-run-A11_869): 3 jobs, 2.1 GB; held 46 min, could hold 9");
+});

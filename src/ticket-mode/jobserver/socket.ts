@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The jobserver's Unix socket at `<stateDir>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `release` and `heartbeat`.
+ * The jobserver's Unix socket at `<stateDir>/jobserver.sock`, mode 0600 (HEY-143), with the ops `budget`, `acquire`, `share`, `release` and `heartbeat`.
  *
  * A SOCKET AND NOT THE HTTP API, because a run never holds the person's board key, and because a lease then ends when its holder's connection closes, as a token of `make`'s jobserver does.
  */
@@ -8,7 +8,7 @@ import { chmodSync, rmSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { Ask, Desk, Pending } from "./desk.ts";
+import type { Ask, Desk, Pending, ShareAsk } from "./desk.ts";
 import { type Message, readLines, sendLine } from "./lines.ts";
 
 /** The socket of the instance whose state is at `stateDir`. */
@@ -17,7 +17,7 @@ export const jobserverSocket = (stateDir: string): string => join(stateDir, "job
 /** The longest name of a command or of its scope. */
 const NAME_LIMIT = 200;
 
-const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, release or heartbeat";
+const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, share, release or heartbeat";
 
 export type JobserverSocket = Readonly<{ listener: Server; close: () => Promise<void> }>;
 
@@ -102,8 +102,9 @@ function giveBack(desk: Desk, held: Held): void {
 
 /** Each op, answered over its connection. */
 const OPS: Readonly<Record<string, (call: Call) => void>> = {
-  budget: ({ desk, socket, message }) => sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null) }),
+  budget: (call) => budget(call),
   acquire: (call) => acquire(call),
+  share: (call) => share(call),
   release: ({ desk, socket, held, message }) => {
     const id = textOf(message.lease);
     held.leases.delete(id);
@@ -111,6 +112,18 @@ const OPS: Readonly<Record<string, (call: Call) => void>> = {
   },
   heartbeat: ({ desk, socket, message }) => sendLine(socket, { ok: desk.heartbeat(textOf(message.lease)) }),
 };
+
+/** Answer the `budget` of the `message` from the `desk` on `socket`, with the leases that hold too little when there are any. */
+function budget({ desk, socket, message }: Call): void {
+  const small = desk.small();
+  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), ...(small.length === 0 ? {} : { small }) });
+}
+
+/** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */
+function share({ desk, socket, message }: Call): void {
+  const ask = shareAskOf(message);
+  sendLine(socket, typeof ask === "string" ? { ok: false, reason: ask } : desk.share(ask));
+}
 
 /** Put the `acquire` of the `message` to the `desk`, answer on `socket`, and keep among what is `held` the lease it gives. */
 function acquire({ desk, socket, held, message }: Call): void {
@@ -134,7 +147,30 @@ const OPTIONAL: Readonly<Record<string, (value: unknown) => boolean>> = {
   wait: (value) => typeof value === "boolean",
   detached: (value) => typeof value === "boolean",
   single: (value) => typeof value === "boolean",
+  elastic: (value) => typeof value === "boolean",
 };
+
+const isCount = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 1;
+
+/** The parts of a `share`, each with the test it passes: those a caller may leave out pass when not given. */
+const SHARE_PARTS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  pid: isCount,
+  name: isName,
+  scope: (value) => value === undefined || isName(value),
+  at: (value) => Number.isFinite(value),
+  startedJobs: isCount,
+  most: (value) => value === undefined || isCount(value),
+  perJobBytes: (value) => Number.isFinite(value) && (value as number) > 0,
+  running: (value) => Number.isInteger(value) && (value as number) >= 0,
+  jobs: (value) => value === undefined || isCount(value),
+};
+
+/** The `share` of `message`, or why it is none. PURE. */
+function shareAskOf(message: Message): ShareAsk | string {
+  const wrong = Object.entries(SHARE_PARTS).find(([key, holds]) => !holds(message[key]));
+  if (wrong !== undefined) return `${wrong[0]} is not of its kind`;
+  return Object.fromEntries(Object.keys(SHARE_PARTS).flatMap((key) => (message[key] === undefined ? [] : [[key, message[key]]]))) as ShareAsk;
+}
 
 /** The request of `message`, or why it is none. PURE. */
 function askOf(message: Message): Ask | string {

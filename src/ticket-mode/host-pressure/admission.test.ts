@@ -165,3 +165,11 @@ test("HEY-249: under the floor a worker, a reviewer and the idle board's one sta
   assert.deepEqual(admit({ role: "reviewer", keys: ["run:reviewer:a/"] }, short, BUSY), wait);
   assert.deepEqual(admit(WORKER, short, { runs: 0, claims: [] }), wait);
 });
+
+test("HEY-291: a worker starts on the cores an elastic lease has on loan, and still waits on those a fixed one holds", () => {
+  const sample = hostSample({ cores: 8 });
+  const fixed = { id: "l", unit: null, name: "replay", jobs: 8, memoryBytes: GB, pid: 1, at: 0, baselineBytes: 0 };
+  assert.match(waitOf(admit(WORKER, view({ sample, ledger: [fixed] }), BUSY)), /^waits for CPU/);
+  const lent = { ...fixed, elastic: { startedJobs: 2, perJobBytes: GB } };
+  assert.ok("start" in admit(WORKER, view({ sample, ledger: [lent] }), BUSY));
+});
