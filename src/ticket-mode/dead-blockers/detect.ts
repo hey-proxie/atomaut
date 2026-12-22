@@ -221,7 +221,7 @@ type Stuck = Readonly<{ members: readonly string[]; death?: Death }>;
 function rootsOf(graph: Graph, queued: readonly string[]): Root[] {
   const reached = new Map(queued.map((key) => [key, reachedFrom(graph, key)]));
   const roots = stuckIn(graph).map((stuck) => {
-    const held = queued.flatMap((key) => heldBy(stuck, key, reached.get(key) ?? new Map()));
+    const held = queued.flatMap((key) => heldThrough(stuck, key, reached.get(key) ?? new Map()));
     return { ...rootOf(graph, stuck, held), held };
   });
   return roots.filter(({ held }) => held.length > 0).sort((a, b) => byKey(a.key, b.key));
@@ -271,7 +271,7 @@ function stuckIn(graph: Graph): Stuck[] {
  * @param key the queued ticket
  * @param first what it reaches, with the first ticket on the way
  */
-function heldBy(stuck: Stuck, key: string, first: ReadonlyMap<string, string>): Held[] {
+function heldThrough(stuck: Stuck, key: string, first: ReadonlyMap<string, string>): Held[] {
   if (stuck.members.includes(key)) return [{ key, through: null }];
   const hit = [...first].find(([reached]) => stuck.members.includes(reached));
   if (hit === undefined) return [];

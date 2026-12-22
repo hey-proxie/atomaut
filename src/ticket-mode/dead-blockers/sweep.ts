@@ -31,13 +31,12 @@ type Memory = { answers: Map<string, Answer>; failedAt?: number; said: Set<strin
 const memories = new WeakMap<PoolContext, Memory>();
 
 /**
- * The signals of the dead blockers of `ctx`'s board, or null when the tracker could not be read, so that the last ones stand.
+ * The signals of the dead blockers of `ctx`'s board, or null when the tracker could not be read, so that the last ones stand. A read that failed is tried again as seldom as one that succeeded: the board refreshes each minute, and a rate
+ * limit is not fed by asking for every ticket again.
  * @param ctx the pool
  */
 export async function syncDeadBlockers(ctx: PoolContext): Promise<BoardSignal[] | null> {
   const memory = memoryOf(ctx);
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- why a failed read is not tried at the next refresh is not in the code
-  // A read that failed is tried again as seldom as one that succeeded: the board refreshes each minute, and a rate limit is not fed by asking for every ticket again.
   if (memory.failedAt !== undefined && ctx.now() - memory.failedAt < READ_EVERY_MS) return null;
   const walk = await walkReading(ctx, memory);
   return walk === null ? null : signalsOf(ctx, walk);
@@ -62,7 +61,7 @@ function memoryOf(ctx: PoolContext): Memory {
 async function walkReading(ctx: PoolContext, memory: Memory, left = READS_PER_PASS): Promise<Walk | null> {
   const walk = walkOf(ctx, memory);
   const wanted = due(walk, memory, ctx.now()).slice(0, left);
-  if (wanted.length === 0) return forget(memory, walk);
+  if (wanted.length === 0) return forgetUnreached(memory, walk);
   const read = await attemptAsync(() => readInto(ctx, memory, wanted));
   if (!read.ok) return failed(ctx, memory, read.error);
   return walkReading(ctx, memory, left - wanted.length);
@@ -106,7 +105,7 @@ function due(walk: Walk, memory: Memory, now: number): string[] {
  * Drop the answers for tickets `walk` no longer reaches, and give the walk back.
  * @param memory what the pass remembers
  */
-function forget(memory: Memory, walk: Walk): Walk {
+function forgetUnreached(memory: Memory, walk: Walk): Walk {
   for (const key of memory.answers.keys()) if (!walk.offBoard.has(key)) memory.answers.delete(key);
   return walk;
 }

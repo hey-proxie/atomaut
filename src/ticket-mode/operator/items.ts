@@ -96,7 +96,7 @@ export async function sortItems(items: readonly OperatorItem[], sorting: Sorting
 /** What `item` is sorted to, given `sorting`'s ledger and clock. */
 async function sortOne(item: OperatorItem, sorting: Sorting): Promise<Verdict> {
   const ref = refOf(item);
-  const person = whyAPersons(item);
+  const person = personReason(item);
   if (person !== undefined) return { route: toChairman(ref, person) };
   const actings = actingsOn(sorting.ledger, { ref, now: sorting.now, windowMs: LOOP_WINDOW_MS });
   if (actings.some((at) => sorting.now - at < WAIT_MS)) return {};
@@ -105,7 +105,7 @@ async function sortOne(item: OperatorItem, sorting: Sorting): Promise<Verdict> {
 }
 
 /** Why `item` is a person's, or undefined when its kind is not. A dead blocker's `long-wait` (HEY-263) is the managing session's: it cuts no declared wait. PURE. */
-const whyAPersons = (item: OperatorItem): string | undefined => (item.target?.startsWith(DEAD_BLOCKER_TARGET) === true ? undefined : PERSONS[item.kind]);
+const personReason = (item: OperatorItem): string | undefined => (item.target?.startsWith(DEAD_BLOCKER_TARGET) === true ? undefined : PERSONS[item.kind]);
 
 /** The route of the item `ref` to the chairman, for `why`. PURE. */
 const toChairman = (ref: ItemRef, why: string): Routed => ({ ...ref, to: "chairman", why });
