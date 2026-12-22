@@ -42,6 +42,10 @@ test("the escalation kinds are routed to the chairman and never offered; the res
   assert.deepEqual(offered.map(({ n, item: each }) => [n, each.kind]), [[1, "crashed"], [2, "pull-conflict"]]);
 });
 
+test("HEY-263: a dead blocker's long-wait is the managing session's: the operator neither offers nor routes it to the chairman", async () => {
+  assert.deepEqual(await sortItems([item("long-wait", { target: "dead-blocker:A11-1" })], sorting()), { offered: [], routed: [] });
+});
+
 test("HEY-114: a long-wait item is routed to the chairman: the operator has no action that shortens a wait", async () => {
   const { offered, routed } = await sortItems([item("long-wait")], sorting());
   assert.deepEqual(offered, []);

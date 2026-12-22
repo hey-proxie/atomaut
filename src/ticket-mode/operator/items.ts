@@ -11,6 +11,7 @@
  */
 import { DEPENDENCY_BOT_LOGIN } from "../../dependency-bot-login.ts";
 import type { AttentionItem, AttentionKind } from "../../mcp/needs-attention.ts";
+import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
 import { actingsOn, type ItemRef, type OperatorLedger, type Routed } from "./ledger.ts";
 
 /** What the operator is offered besides `needs_attention`'s kinds: a ticket the board filed that is open, off the board and unqueued. */
@@ -95,13 +96,16 @@ export async function sortItems(items: readonly OperatorItem[], sorting: Sorting
 /** What `item` is sorted to, given `sorting`'s ledger and clock. */
 async function sortOne(item: OperatorItem, sorting: Sorting): Promise<Verdict> {
   const ref = refOf(item);
-  const person = PERSONS[item.kind];
+  const person = whyAPersons(item);
   if (person !== undefined) return { route: toChairman(ref, person) };
   const actings = actingsOn(sorting.ledger, { ref, now: sorting.now, windowMs: LOOP_WINDOW_MS });
   if (actings.some((at) => sorting.now - at < WAIT_MS)) return {};
   if (actings.length >= LOOP_ACTINGS) return { route: toChairman(ref, "the operator acted twice and it is still listed") };
   return offerOf(item, sorting);
 }
+
+/** Why `item` is a person's, or undefined when its kind is not. A dead blocker's `long-wait` (HEY-263) is the managing session's: it cuts no declared wait. PURE. */
+const whyAPersons = (item: OperatorItem): string | undefined => (item.target?.startsWith(DEAD_BLOCKER_TARGET) === true ? undefined : PERSONS[item.kind]);
 
 /** The route of the item `ref` to the chairman, for `why`. PURE. */
 const toChairman = (ref: ItemRef, why: string): Routed => ({ ...ref, to: "chairman", why });
