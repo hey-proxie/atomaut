@@ -3,7 +3,7 @@
 /** module: HEY-83 -- which rounds' `reviewed` is checked, and which blocked pull requests a round did nothing for */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answersFeedback, type BlockedPull, disputed, stoppedRoundReason, stoppedRoundStop, unanswered } from "./feedback-round-end.ts";
+import { answersFeedback, type BlockedPull, stoppedRoundReason, stoppedRoundStop, unanswered } from "./feedback-round-end.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 
 const entry = (fields: Partial<Entry>): Entry => fields as Entry;
@@ -26,32 +26,8 @@ test("HEY-83: the reason names each pull request and its short head, and quotes 
   assert.equal(stoppedRoundReason([pull, { ...pull, review: null }]), `${said}\n\n> Blocker: no records.\n\n${said}`);
 });
 
-const dispute = { line: "Disputes a decision: the plan keeps the 200 KB limit.", url: "https://github.com/x/y/pull/7#issuecomment-9" };
-const asked = { ...pull, replies: 1, dispute };
-
-test("HEY-245: a block from before the round whose newest reply disputes a decision is disputed, unless a stand-off holds it", () => {
-  assert.deepEqual(disputed([asked], 20), [asked]);
-  assert.deepEqual(disputed([{ ...asked, blockedAt: 25 }, { ...asked, standingOff: true }, pull], 20), []);
-  assert.deepEqual(disputed([{ ...asked, reviewerLooksAgain: true }], 20).length, 1, "a description edit does not hide the question");
-});
-
-test("HEY-245: a dispute is asked in these words: the line, the comment and the finding, under contradicts", () => {
-  assert.deepEqual(stoppedRoundStop([asked], 20), {
-    reason: `The worker asks for a decision on x/y #7 at \`13bcfd82\`: ${dispute.line}\n\nIts reply: ${dispute.url}\n\n> Blocker: no records.`, escalation: "contradicts",
-  });
-});
-
-test("HEY-245: a review with no text quotes no finding, and a long line is cut at 600 characters", () => {
-  const long = `Disputes a decision: ${"x".repeat(700)}`;
-  const { reason } = stoppedRoundStop([{ ...asked, review: null, dispute: { ...dispute, line: long } }], 20) ?? { reason: "" };
-  assert.equal(reason, `The worker asks for a decision on x/y #7 at \`13bcfd82\`: ${long.slice(0, 600)}…\n\nIts reply: ${dispute.url}`);
-});
-
-test("HEY-245: disputed pull requests come first, then the unanswered ones with today's words, and the escalation holds when any is disputed", () => {
-  const stop = stoppedRoundStop([{ ...pull, url: "https://github.com/x/y/pull/8" }, asked], 20);
-  assert.equal(stop?.escalation, "contradicts");
-  assert.ok(stop?.reason.startsWith("The worker asks for a decision on x/y #7"), stop?.reason);
-  assert.ok(stop?.reason.includes("\n\nThe feedback round ended with no new push and no reply, and the reviewer still requests changes on x/y #8"), stop?.reason);
-  assert.deepEqual(stoppedRoundStop([{ ...pull, url: "https://github.com/x/y/pull/8" }], 20), { reason: stoppedRoundReason([{ ...pull, url: "https://github.com/x/y/pull/8" }]) });
-  assert.equal(stoppedRoundStop([{ ...asked, blockedAt: 25 }], 20), null);
+test("HEY-83: a round is a person's for the pull requests it did nothing for alone, and for none when it answered them all", () => {
+  const answered = { ...pull, url: "https://github.com/x/y/pull/8", replies: 1 };
+  assert.equal(stoppedRoundStop([pull, answered], 20), stoppedRoundReason([pull]));
+  assert.equal(stoppedRoundStop([answered], 20), null);
 });

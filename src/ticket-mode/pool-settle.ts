@@ -208,7 +208,7 @@ async function whileHolding(ctx: PoolContext, entry: Entry, work: () => Promise<
 const settleFeedbackRound = (ctx: PoolContext, entry: Entry): Promise<void> => whileHolding(ctx, entry, async () => {
   const stopped = await stoppedRound(ctx, entry);
   if (!unmoved(ctx, entry)) return;
-  end(ctx, entry, stopped === null ? { kind: "reviewed", prs: entry.review ?? [] } : { kind: "needs-human", reason: stopped.reason, ...(stopped.escalation === undefined ? {} : { escalation: stopped.escalation }) });
+  end(ctx, entry, stopped === null ? { kind: "reviewed", prs: entry.review ?? [] } : { kind: "needs-human", reason: stopped });
 });
 
 /** Whether the queue of `ctx` still holds the run as `entry` had it, running, or parked with an outcome file corrected since: not stopped, queued again or ended while its reads ran. */

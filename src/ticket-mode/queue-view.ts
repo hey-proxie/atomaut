@@ -18,6 +18,7 @@ import { idleFillQueueView } from "./idle-fill/figures.ts";
 import type { TicketCheck } from "./board-view.ts";
 import type { Ticket } from "./source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { rereviewedBlocks } from "./board-view/rereviewing.ts";
 import { repoHoldOf } from "./repo-holds/holds.ts";
 
 /**
@@ -43,6 +44,8 @@ export type QueueListEntry = Readonly<Omit<Pick<Entry, (typeof LIST_FIELDS)[numb
   ci?: CiView;
   /** Set on a queued run whose repository the board holds (HEY-109): see `ViewEntry.repoHold`. */
   repoHold?: Readonly<{ repo: string; reason: string }>;
+  /** Set on a run whose block the reviewer is looking at again (HEY-277): see `ViewEntry.rereviewing`. */
+  rereviewing?: readonly string[];
 }>;
 
 /** A run in full, as its own page reads it: the list's fields, and whichever of the rest the board holds. A list entry is one, so a page can draw from the list until the full read answers. */
@@ -78,11 +81,12 @@ export function queueView(board: ViewBoard) {
   // opened a pull request (`openedPullLog`); a run's page reads its own (`queueEntryView`).
   const stored = board.store.get();
   const queue = withoutKeys(stored, "ciSpend", "ciBudget", "interventions", "runLog");
-  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored) }));
+  const pulls = board.pool.pullReviews?.() ?? {};
+  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls) }));
   // `update`: the version this instance runs and the breaking update that drains, if one does (A11-169), so the page words the banner and each run's line from one reading. `afterMergeChecks`: the open checks, oldest first (A11-277).
   // `publishWhen`: when a run can be published here (`tickets.providers.publish.when`), so the page ticks the runs `queuePublish` accepts. `live`: every live run by the rule `update` counts them by, writer runs of
   // every mode and the publish run among them, which `atomaut mcp`'s `restart_board` refuses to restart under (A11-504).
-  return { ...queue, entries, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls: board.pool.pullReviews?.() ?? {}, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
+  return { ...queue, entries, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
     ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()), ...idleFillQueueView(board.settings, (board.now ?? Date.now)()) };
 }
 
@@ -95,6 +99,17 @@ export function queueView(board: ViewBoard) {
 function repoHoldField(entry: Entry, queue: Queue): { repoHold?: { repo: string; reason: string } } {
   const repoHold = repoHoldOf(entry, queue);
   return repoHold === undefined ? {} : { repoHold };
+}
+
+/**
+ * The pull requests of a run whose block the reviewer is looking at again, as the run is sent them (HEY-277): `{ rereviewing }`, or nothing for any other run. PURE.
+ *
+ * @param entry the run
+ * @param pulls the review line of each open pull request, by its address
+ */
+function rereviewingField(entry: Entry, pulls: Readonly<Record<string, string>>): { rereviewing?: readonly string[] } {
+  const rereviewing = rereviewedBlocks(entry, pulls);
+  return rereviewing.length === 0 ? {} : { rereviewing };
 }
 
 /** The events of each run's log that say the board opened a pull request for it, by ticket key: the whole of the log the Runs page reads (`unlistedPulls`, A11-286), which is the run's own page's to read in full. */
@@ -143,7 +158,7 @@ export function queueEntryView(board: ViewBoard, key: string): QueueEntryView | 
   const entry = queue.entries.find((candidate) => candidate.ticket.key === key);
   if (entry === undefined) return null;
   const ci = ciOf(board, queue, entry);
-  return { entry: { ...shownEntry(entry), ...(ci === undefined ? {} : { ci }) }, runLog: queue.runLog?.[key] ?? [], ...afterMergeTicketView(board.settings.stateDir, key) };
+  return { entry: { ...shownEntry(entry), ...(ci === undefined ? {} : { ci }), ...rereviewingField(entry, board.pool.pullReviews?.() ?? {}) }, runLog: queue.runLog?.[key] ?? [], ...afterMergeTicketView(board.settings.stateDir, key) };
 }
 
 /**

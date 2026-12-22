@@ -302,7 +302,7 @@ export function repoLabel(entry: ViewEntry): string {
 export const WAITS_ON_REVIEW: ReadonlySet<string> = new Set(["awaiting-review", "not-merging", "ready-to-merge", "published"]);
 
 /** Whether the board left a note on the run that asks a person without changing its work: a reviewer herdr refused twice to start (A11-241), or a pull request approved and green that nothing merges (A11-291). */
-const hasBoardNote = (entry: ViewEntry): boolean => entry.reviewerRefused !== undefined || entry.mergeNote !== undefined;
+export const hasBoardNote = (entry: ViewEntry): boolean => entry.reviewerRefused !== undefined || entry.mergeNote !== undefined;
 
 /**
  * What a run with an open pull request that nobody has merged reads: Awaiting review, except that a pull request approved at its head with green checks that nothing merges for 15 minutes (`NOT_MERGING_MINUTES`) reads
@@ -411,10 +411,11 @@ export function shownStatus(entry: ViewEntry, publish: ViewPublish | undefined, 
 /**
  * What the board shows of a run's status: {@link workStatus}, except that a run waiting on a review or a merge whose reviewer herdr refused twice to start (`reviewerRefused`, A11-241) reads Needs you, since the board retries on
  * every sweep and only a person can mend what herdr says; so does one with a pull request approved and green that nothing has merged for an hour, or that installs a repository's first merge flow (`mergeNote`, A11-291). It is a NOTE on the run and not a change of its work: whether the board watches the run, offers Approve or Publish, or resumes its worker is decided by
- * `workStatus`, so a refused reviewer does not stop the board answering feedback on the pull request.
+ * `workStatus`, so a refused reviewer does not stop the board answering feedback on the pull request. A run that stopped on a block the reviewer is looking at again (`rereviewing`, HEY-277) reads Awaiting review: a person owes nothing until that review ends.
  */
 export function runStatus(entry: ViewEntry, entries: readonly ViewEntry[] = []): RunStatus {
   const status = workStatus(entry, entries);
+  if (status === "needs-you" && entry.rereviewing !== undefined) return "awaiting-review";
   return entry.phase === "finished" && hasBoardNote(entry) && WAITS_ON_REVIEW.has(status) ? "needs-you" : status;
 }
 

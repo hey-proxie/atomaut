@@ -12,6 +12,7 @@ import { pullLabel } from "./pull-label.ts";
 import { clockOf, shortVersion, versionLine, type UpdateView } from "./update-banner.ts";
 import { ticketChangeLine } from "./ticket-change.ts";
 import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
+import { rereviewingLine } from "./rereviewing.ts";
 import { boardStopReason, itemAsked } from "../escalation.ts";
 
 /** The words a card's reason line says for an answered run, in place of its question. */
@@ -58,7 +59,7 @@ const mergedLabels = (entry: ViewEntry): string[] => pullsOf(entry).filter(({ ur
 
 /**
  * The reason line a run's card shows, and the question it keeps one click away. A needs-human run whose pull requests answered it says "Answered: awaiting
- * review" or "Approved" from them, or "the blocker cleared: the requested changes on … were lifted" (A11-258), and keeps what it asked as `question`; one whose pull requests merged says "the blocker cleared: … merged" (A11-258). A text the card already shows as the rebase, retarget or verdict note is not said a
+ * review" or "Approved" from them, or "the blocker cleared: the requested changes on … were lifted" (A11-258), and keeps what it asked as `question`; one whose pull requests merged says "the blocker cleared: … merged" (A11-258). A run whose block the reviewer is looking at again says that, and keeps what was asked as `question` (HEY-277). A text the card already shows as the rebase, retarget or verdict note is not said a
  * second time, as the line or as the question (A11-153). `now`, when given, lets a run waiting on background work say for how long (A11-236). PURE.
  */
 export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: string | null; question: string | null }> {
@@ -68,6 +69,8 @@ export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: strin
   const waiting = waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
   const asked = namedWhenStop(entry, once(askedReason(entry, now)));
+  const rereviewing = rereviewingLine(entry);
+  if (rereviewing !== null) return { line: rereviewing, question: asked };
   const first = needsYouFirstLine(entry, asked);
   if (first !== null) return first;
   const answer = pullAnswer(entry);

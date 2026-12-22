@@ -84,13 +84,19 @@ export function pullReviewText(read: PullRead | null): string {
   return `awaiting review at ${shortHead(read.head)}`;
 }
 
+/** How every line of a re-review a reply asked for starts. */
+const REREVIEW_PREFIX = "re-review asked by reply at ";
+
+/** Whether `line`, a pull request's review line as {@link pullReviewText} words it, says a re-review of its head is under way. A reviewer stopped on a dialog says that instead, and is not one. PURE. */
+export const isRereviewLine = (line: string | undefined): boolean => line?.startsWith(REREVIEW_PREFIX) === true;
+
 /**
  * The line a re-review a reply asked for reads as (A11-156), at the head, naming the note it runs under: the claim it runs without (A11-172) or the one it took over.
  * @param read the pull request's review state, with `rereview` set
  */
 function rereviewLine(read: PullRead): string {
   const note = read.unclaimed?.started === true ? `reviewing without a claim: ${read.unclaimed.reason}` : read.tookOver;
-  return note === undefined ? `re-review asked by reply at ${shortHead(read.head)}` : `re-review asked by reply at ${shortHead(read.head)} (${note})`;
+  return `${REREVIEW_PREFIX}${shortHead(read.head)}${note === undefined ? "" : ` (${note})`}`;
 }
 
 /**
