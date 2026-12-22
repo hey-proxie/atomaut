@@ -223,9 +223,10 @@ export type ActiveCount = Readonly<{ active: number; limit: number | null }>;
 
 /**
  * A closed ticket the tracker has not archived (contract 1.11): its key, when it closed (ms), and how many of its sub-issues are still open. `canceled` (HEY-189, optional) is true for a ticket canceled rather than
- * completed; a tracker that leaves it out has every closed ticket read as completed.
+ * completed; a tracker that leaves it out has every closed ticket read as completed. `openRelated` (HEY-293, optional) is how many open tickets that are not archived are related to it by any relation, in either
+ * direction; a tracker that leaves it out cannot say, and the board then waits its full time before archiving. A tracker may stop counting either kind early, but answers 0 only when there is none.
  */
-export type ClosedTicket = Readonly<{ key: string; closedAt: number; openChildren: number; canceled?: boolean }>;
+export type ClosedTicket = Readonly<{ key: string; closedAt: number; openChildren: number; canceled?: boolean; openRelated?: number }>;
 
 /** The type of a state {@link TrackerSetup.createState} makes: one for work not started, such as a planned state, or one for work under way. */
 export type NewStateType = "unstarted" | "started";

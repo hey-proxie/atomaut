@@ -171,7 +171,7 @@ type PassReport = Readonly<{ archived: number; old: number; count: Pick<TrackerU
  */
 function passLine({ archived, old, count: { active, limit }, waits, split }: PassReport): string {
   const counted = active === null || limit === null ? "the tracker has not been counted" : `the tracker held ${active} of ${limit}`;
-  const wait = waits.pressed ? "canceled tickets wait 1 day and done ones 2" : "closed tickets wait 7 days";
+  const wait = waits.pressed ? "a ticket with no open related one waits 1 hour, else a canceled one 1 day and a done one 2" : "closed tickets wait 7 days";
   const found = split === undefined ? "" : `; ${split.open} open, ${split.closed} closed, ${split.kept} of those kept`;
   return `tracker upkeep: archive pass archived ${archived} of ${old} closed tickets old enough; ${counted}, so ${wait}${found}`;
 }

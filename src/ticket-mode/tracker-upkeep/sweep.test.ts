@@ -215,6 +215,7 @@ function recordingClosedReads(tracker: ReturnType<typeof createFakeTracker>) {
 
 test("HEY-189: at 226 of 250, a ticket canceled 1.5 days ago and one completed 2.5 days ago are archived, the older first; those canceled 0.5 and completed 1.5 days ago are kept", async () => {
   const tracker = crowdedTracker(226);
+  for (const key of ["A11-2", "A11-4"]) await tracker.link!("A11-100", key, "related");
   const { source, closedReads } = recordingClosedReads(tracker);
   const board = boardOver(source);
   await board.sweep();
@@ -222,7 +223,7 @@ test("HEY-189: at 226 of 250, a ticket canceled 1.5 days ago and one completed 2
   assert.deepEqual(board.said, [
     "archived A11-3: closed 2026-12-03, it has no After-merge checks",
     "archived A11-1: closed 2026-12-04, it has no After-merge checks",
-    "tracker upkeep: archive pass archived 2 of 2 closed tickets old enough; the tracker held 226 of 250, so canceled tickets wait 1 day and done ones 2; 222 open, 4 closed, 2 of those kept",
+    "tracker upkeep: archive pass archived 2 of 2 closed tickets old enough; the tracker held 226 of 250, so a ticket with no open related one waits 1 hour, else a canceled one 1 day and a done one 2; 222 open, 4 closed, 2 of those kept",
   ]);
   assert.deepEqual(closedReads, [NOW], "a pressed pass asks for every closed ticket, to count the ones it keeps");
 });
@@ -407,4 +408,20 @@ test("HEY-293: a ticket filed and a request queued while a count is being read a
   saveUpkeep(board.dir, { countedAt: NOW - COUNT_EVERY_MS, active: 200, limit: 250, archivedAt: NOW });
   await board.sweep();
   assert.deepEqual([loadUpkeep(board.dir).active, loadUpkeep(board.dir).queued], [201, 1]);
+});
+
+test("HEY-293: at 226 of 250 a ticket done 2 hours ago is archived with nothing open; one an open ticket relates to is kept, then archived after 2 days; an open pull request or check still keeps one", async () => {
+  const tracker = createFakeTracker(Array.from({ length: 226 }, (_, i) => fakeTicket(`A11-${i + 1}`)));
+  tracker.setLimit(250);
+  for (const key of ["A11-1", "A11-2", "A11-3", "A11-4"]) tracker.closeAt(key, "completed", NOW - DAY / 12);
+  await tracker.link!("A11-100", "A11-2", "related");
+  tracker.linkPull("A11-3", "https://github.com/a11ign/agent-org/pull/3", "open");
+  const board = boardOver(tracker);
+  saveChecks(afterMergeChecksPath(board.dir), { checks: { "A11-4#1": check("A11-4", "open") } });
+  const archived = () => ["A11-1", "A11-2", "A11-3", "A11-4"].filter((key) => tracker.isArchived(key));
+  await board.sweep();
+  assert.deepEqual(archived(), ["A11-1"]);
+  board.clock.ms += 2 * DAY;
+  await board.sweep();
+  assert.deepEqual(archived(), ["A11-1", "A11-2"]);
 });
