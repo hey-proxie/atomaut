@@ -233,6 +233,16 @@ test("HEY-239: a setting the page asks for at install must give the value it sug
     [["tokenFile", "~/.config/agent-org/telegram-token"], ["chairmanFile", "~/.config/agent-org/telegram-chairman.json"]]);
 });
 
+test("HEY-268: a placeholder must be text in angle brackets, and not beside atInstall", () => {
+  const entry = { key: "tickets.providers.tracker.token", file: "host.json", group: "Tracker", type: "text", absent: "unset", default: null, explanation: "e", breaks: "b", edit: { editable: false, why: "w" } };
+  const refusal = (over: Record<string, unknown>) => refusalOf(catalogOf({ bad: manifest({ settings: { token: { ...entry, ...over } } }) }), "bad") ?? "";
+  for (const placeholder of ["", "your value", "<your value", "your value>", 7, true, null, ["<x>"]]) {
+    assert.match(refusal({ placeholder }), /agentOrg\.settings\.token\.placeholder must be text in angle brackets/, JSON.stringify(placeholder));
+  }
+  assert.match(refusal({ placeholder: "<x>", atInstall: "~/x" }), /agentOrg\.settings\.token declares both atInstall and placeholder/);
+  assert.equal(pluginNamed(catalogOf({ ok: manifest({ settings: { token: { ...entry, placeholder: "<x>" } } }) }), "ok")?.settings.token.placeholder, "<x>");
+});
+
 test("A11-445: the bundled plugins take the Linear key and the Telegram bot token on the page, and nothing else", () => {
   const entered = defaultCatalog().plugins.flatMap((plugin) => Object.entries(plugin.settings).filter(([, entry]) => entry.enter !== undefined).map(([name]) => `${plugin.name} ${name}`));
   assert.deepEqual(entered, ["linear key.path", "linear key.keychain", "telegram tokenFile"]);

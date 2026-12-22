@@ -80,8 +80,9 @@ export type SchemaEntry = Readonly<{
    * file, or the macOS Keychain) and never shows again. An entry without it is set only by its command.
    */
   enter?: "token";
-  /** A setting the Plugins page asks for in the install's dialog (HEY-239), with the value it suggests: a file's path, never a secret. */
+  /** A setting the Plugins page asks for in the install's dialog (HEY-239), with the value it suggests: a file's path, never a secret. `placeholder` (HEY-268) is the `<…>` words for a value only the person can write. */
   atInstall?: string;
+  placeholder?: string;
   /** Further paths this key covers, for a key that takes one of several shapes. */
   also?: readonly string[];
   explanation: string;
