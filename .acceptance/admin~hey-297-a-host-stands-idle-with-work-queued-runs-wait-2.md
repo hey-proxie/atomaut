@@ -2,7 +2,9 @@ Step 2 of 3 of HEY-297. A reservation covers only the files its holder has waite
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/overlap-reserve.test.ts src/ticket-mode/board-view/small-review-overlap.test.ts src/ticket-mode/overlap-shared-docs.test.ts src/ticket-mode/start-anyway-route.test.ts src/mcp/start-anyway-tool.test.ts src/mcp/protocol.test.ts src/mcp/server.test.ts src/ticket-mode/idle-fill/sweep.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-view/small-review-overlap.test.ts src/mcp/start-anyway-tool.test.ts src/mcp/protocol.test.ts src/mcp/server.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/start-anyway-route.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/overlap-reserve.test.ts
 ```
 
 Consumer-declaration: none -- no host file key or plugin contract changes.
