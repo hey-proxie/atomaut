@@ -3,6 +3,7 @@
 //
 // A MOVE TO AN OPEN STATE takes the issue's other state labels off and puts the new one on (Backlog has none), and reopens a closed issue. A MOVE TO A CLOSED STATE closes the issue with the
 // `state_reason` the state means, and leaves its labels, so reopening it later puts it back in the state it was in.
+import type { TicketMissing } from "../../src/plugins/contracts/tracker.ts";
 import type { StateMove } from "../../src/plugins/contracts/tracker.ts";
 import { callGitHub } from "./client.ts";
 import { type IssueJson, type Repository, fetchIssue, labelNames, repoPath } from "./issues.ts";
@@ -19,10 +20,13 @@ export const BEFORE_WORK: ReadonlySet<string> = new Set(["backlog", "unstarted"]
 /** The workflow state an issue is in. */
 export const currentState = (issue: IssueJson): WorkflowState => stateOf(issue, labelNames(issue));
 
+/** `message` as an error that says the ticket does not exist, which the board reads as data (tracker contract, `TicketMissing`, HEY-272). */
+const missingTicket = (message: string): TicketMissing => Object.assign(new Error(message), { ticketMissing: true as const });
+
 /** The issue a key names, or a thrown refusal naming the key: a write to a ticket the repository has none of is an error. */
 export async function fetchIssueOrThrow(at: Repository, number: number | null, key: string): Promise<IssueJson> {
   const issue = number === null ? null : await fetchIssue(at, number);
-  if (issue === null) throw new Error(`GitHub Issues: ${at.owner}/${at.repo} has no issue for ${key}`);
+  if (issue === null) throw missingTicket(`GitHub Issues: ${at.owner}/${at.repo} has no issue for ${key}`);
   return issue;
 }
 

@@ -186,7 +186,7 @@ async function commentOn(deps: TrackerWriteDeps, key: string, body: Body): Promi
   if (absent !== null) return absent;
   try {
     await source.comment(key, body.body as string);
-    deps.commented?.(key);
+    deps.commented?.(key.toUpperCase());
   } catch (err) {
     return refuse(502, `the tracker did not post the comment on ${key}: ${firstLine(err)}`);
   }
