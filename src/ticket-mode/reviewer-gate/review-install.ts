@@ -56,6 +56,9 @@ export function installArgs(fs: LinkFs, path: string): string[] {
  */
 export type TreeInstall = (run: {cwd: string, args: string[]}) => void;
 
+/** A tree's install, answering a promise: it rejects on a non-zero exit with the child's output on the error. */
+export type TreeInstallAsync = (run: { cwd: string; args: string[]; }) => Promise<void>;
+
 /** The `ui/` package's browser step: the chromium its UI tests drive, laid in `~/.cache/ms-playwright`, which the reviewer's sandbox cannot write (A11-459). */
 const UI_BROWSER_ARGS = ["exec", "playwright-core", "install", "chromium"];
 

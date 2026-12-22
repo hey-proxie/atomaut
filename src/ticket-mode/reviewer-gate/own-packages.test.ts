@@ -16,8 +16,9 @@ import { realExecAsync } from "../../plugins/real-seams.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { hasOwnPackages, needsOwnPackages } from "./own-packages.ts";
+import type { TreeInstallAsync } from "./review-install.ts";
 import { reviewerEnvironment } from "./reviewer-environment.ts";
-import { defaultInstallAsync, linkReviewTreeAsync, type TreeInstallAsync } from "./reviewer-start-async.ts";
+import { defaultInstallAsync, linkReviewTreeAsync } from "./reviewer-start-async.ts";
 
 const SESSION = "reviewer-7";
 const STORE = "node_modules/.cache/pnpm-store";

@@ -22,7 +22,7 @@ import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
-import { clearedBeforeInstall, installArgs, installFailed, installFinished, uiSteps, uiStepFailed } from "./review-install.ts";
+import { clearedBeforeInstall, installArgs, installFailed, installFinished, type TreeInstallAsync, uiSteps, uiStepFailed } from "./review-install.ts";
 import type { ReviewDiff } from "./review-diff.ts";
 import { recordRemoval } from "../../worktree-removal-log.ts";
 import type { Depth } from "../../review-depth.ts";
@@ -34,9 +34,6 @@ export { closeReviewerAsync };
 
 /** A `git` that answers a promise: the synchronous `git`'s arguments (`cwd` and `timeout` of its options are the ones read), and it rejects as the synchronous one throws. */
 export type GitAsync = (cmd: string, args: string[], opts?: { cwd?: string; timeout?: number; }) => Promise<string>;
-
-/** A tree's install, answering a promise: it rejects on a non-zero exit with the child's output on the error. */
-export type TreeInstallAsync = (run: { cwd: string; args: string[]; }) => Promise<void>;
 
 /** The checkout's dependencies as the async forms take them: a `git` that answers a promise, and a dependency step that may. The rest are the synchronous forms'. */
 export type CheckoutDepsAsync = Omit<CheckoutDeps, "git" | "link"> & { git?: GitAsync; link?: (args: { path: string; repoRoot: string; }) => LinkResult | Promise<LinkResult>; };
