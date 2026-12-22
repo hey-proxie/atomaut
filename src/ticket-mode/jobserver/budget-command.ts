@@ -164,27 +164,39 @@ function runUnitOf({ env, cgroup }: CommandDeps): string | null {
 }
 
 /**
- * The scope a command of `deps` in the run `unit` gets, or null for none: outside a run, where the board would not see it and herdr's restart would stop a person's command, and where `systemd-run` makes no scope.
+ * The scope a command of `deps` in the run `unit` gets, or null for none: outside a run, where the board would not see it and herdr's restart would stop a person's command, and where `systemd-run` makes no scope. A
+ * `systemd-run` that refuses a cap on a scope (systemd before 253 takes no `OOMPolicy` there) still makes the scope, uncapped.
  */
-async function scopeFor(deps: CommandDeps, unit: string | null): Promise<string | null> {
+async function scopeFor(deps: CommandDeps, unit: string | null): Promise<Scope | null> {
   if (unit === null) return null;
-  return (await deps.canScope()) ? scopeName(deps, unit) : null;
+  const name = scopeName(deps, unit);
+  if (await deps.canScope(capArguments(capOf(0)))) return { name, isCapped: true };
+  return (await deps.canScope([])) ? { name, isCapped: false } : null;
 }
 
 /** The name of the scope a command of the run `unit` gets: the unit, then the time `now` and this process's `pid`. */
 const scopeName = ({ now, pid }: CommandDeps, unit: string): string => `${unit}-cmd-${now()}${pid}.scope`;
 
+/** A command's scope: its unit name, and whether it can be held to a memory cap. */
+type Scope = Readonly<{ name: string; isCapped: boolean }>;
+
 /** A command to run under a share: what to ask for, the command, whether it is a run's, and the scope it gets, if any. */
-type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: string | null }>;
+type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null }>;
 
 /** Take the share for what `shared` asks over `deps`, run its command with it, and give it back. */
 async function runShared(deps: CommandDeps, shared: Shared): Promise<number> {
   const { ask, scope } = shared;
-  const share = await shareOf(deps, { ...ask, ...(scope === null ? {} : { scope }), wait: true });
+  const share = await shareOf(deps, { ...ask, ...(scope === null ? {} : { scope: scope.name }), wait: true });
   if ("refused" in share) return refused(deps, share.refused);
   deps.err(shareWords(share, ask));
-  if (shared.inRun && scope === null) deps.err(`budget: ${ask.name} gets no scope here, so it runs without a memory cap`);
+  sayUncapped(deps, shared);
   return underShare(deps, share, shared);
+}
+
+/** Say on the stderr of `deps` why the command of `ask` is held to no memory, when it is `inRun` and its `scope` cannot hold it. */
+function sayUncapped(deps: CommandDeps, { ask, inRun, scope }: Shared): void {
+  if (inRun && scope === null) deps.err(`budget: ${ask.name} gets no scope here, so it runs without a memory cap`);
+  if (scope?.isCapped === false) deps.err(`budget: ${ask.name} gets no memory cap here: systemd-run refuses one`);
 }
 
 /** Run the `command` over `deps`, in its `scope`, with what `share` holds and the marker of the run `ask` names, and close the share however it ends; `shared` is what was asked. */
@@ -201,9 +213,9 @@ async function runHeld(deps: CommandDeps, share: Share, shared: Shared): Promise
   const { ask, command, scope } = shared;
   const env = envUnder(deps, share, shared);
   if (scope === null) return deps.run(command, env);
-  const code = await deps.run(scoped(scope, capOf(share.memoryBytes), command), env);
-  if (code !== KILLED_EXIT) return code;
-  const why = await stoppedWords(deps, { name: ask.name, scope, leasedBytes: ask.elastic === true ? null : share.memoryBytes });
+  const code = await deps.run(scoped(scope.name, scope.isCapped ? capArguments(capOf(share.memoryBytes)) : [], command), env);
+  if (code !== KILLED_EXIT || !scope.isCapped) return code;
+  const why = await stoppedWords(deps, { name: ask.name, scope: scope.name, leasedBytes: ask.elastic === true ? null : share.memoryBytes });
   if (why !== null) deps.err(why);
   return code;
 }
@@ -214,13 +226,13 @@ function envUnder(deps: CommandDeps, { jobs, memoryBytes, perJobBytes }: Share, 
   const env = { ...inherited, [JOBS_ENV]: String(jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${deps.pid}:${ask.name}`, ...(inRun ? { [SESSION_BUS_ENV]: NO_SESSION_BUS } : {}) };
   if (ask.elastic !== true) return env;
   const most = ask.jobs === undefined ? {} : { most: ask.jobs };
-  const told: ShareTold = { pid: deps.pid, name: ask.name, at: deps.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? memoryBytes / jobs, ...(scope === null ? {} : { scope }), ...most };
+  const told: ShareTold = { pid: deps.pid, name: ask.name, at: deps.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? memoryBytes / jobs, ...(scope === null ? {} : { scope: scope.name }), ...most };
   return { ...env, [SHARE_ENV]: JSON.stringify(told) };
 }
 
-/** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope, held to `capBytes` and ended with herdr, as its pane's processes are. PURE. */
-const scoped = (scope: string, capBytes: number, command: readonly string[]): string[] =>
-  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", `PartOf=${HERDR_UNIT.systemd}`, ...capArguments(capBytes), "--", ...command];
+/** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope, held as `cap` says and ended with herdr, as its pane's processes are. PURE. */
+const scoped = (scope: string, cap: readonly string[], command: readonly string[]): string[] =>
+  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", `PartOf=${HERDR_UNIT.systemd}`, ...cap, "--", ...command];
 
 /** Say `why` the arguments are wrong on the stderr of `deps`, with the usage. */
 function usage(deps: CommandDeps, why: string): number {

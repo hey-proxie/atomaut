@@ -416,3 +416,11 @@ test("HEY-294: when the cap cannot rise, the command is told the jobs it started
   const said = await grownShare(5 * GB, () => { throw new Error("no"); });
   assert.deepEqual([said[0], said.at(-1)], ["3", "3"]);
 });
+
+test("HEY-294: where systemd makes a scope but refuses a cap on it, the command keeps its scope, runs uncapped and is said to", async () => {
+  const made = await command();
+  const deps: CommandDeps = { ...made.deps, canScope: async (properties) => properties.length === 0 };
+  assert.equal(await main(["run", "--name=suite", "--", "make"], deps), 0);
+  assert.deepEqual(made.ran[0]!.argv.filter((arg) => arg.startsWith("--unit=") || arg.startsWith("Memory") || arg.startsWith("OOMPolicy")), [`--unit=${UNIT_A}-cmd-771.scope`]);
+  assert.ok(made.err.includes("budget: suite gets no memory cap here: systemd-run refuses one"));
+});

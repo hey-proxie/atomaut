@@ -40,6 +40,12 @@ after(() => {
   for (const child of started) child.kill("SIGKILL");
 });
 
+/** Run a script that asks for a scope, with `bus` for its address, under a real `budget run`, and answer the cgroup it wrote into `into`. */
+async function cgroupAfter(into: string, bus: string): Promise<string> {
+  await main(["run", "--name=heytest-escape", "--jobs=1", "--memory=64M", "--", "sh", asksForScope(into, bus)], liveDeps(runShell()));
+  return readFileSync(join(dir, into), "utf8").trim();
+}
+
 /** The environment of a run's shell: its unit, no board, and the real session bus, as a pane opened before this release has. */
 function runShell(): NodeJS.ProcessEnv {
   writeFileSync(join(dir, "host.json"), JSON.stringify({ stateDir: join(dir, "state") }));
@@ -55,12 +61,6 @@ function asksForScope(into: string, bus: string): string {
   const ask = `busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "heytest-own-$$.scope" fail 1 PIDs au 1 $$ 0`;
   writeFileSync(script, `${bus} ${ask}\nsleep 1\ncat /proc/$$/cgroup > "${join(dir, into)}"\n`);
   return script;
-}
-
-/** Run the script under a real `budget run`, and answer the cgroup it wrote. */
-async function cgroupAfter(into: string, bus: string): Promise<string> {
-  await main(["run", "--name=heytest-escape", "--jobs=1", "--memory=64M", "--", "sh", asksForScope(into, bus)], liveDeps(runShell()));
-  return readFileSync(join(dir, into), "utf8").trim();
 }
 
 test("HEY-294: a child of budget run that asks for a scope of its own stays in the command's scope", { skip }, async () => {
@@ -98,14 +98,13 @@ test("HEY-294: a command that grows past its cap is stopped with 137 and told wh
   assert.equal(sibling.signalCode, null);
 });
 
-/** The cgroup directory of the process `pid` once it is in the scope `scope`. */
-async function cgroupIn(pid: number, scope: string): Promise<string> {
-  for (let tries = 0; tries < 100; tries++) {
-    const group = /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]!;
-    if (group.endsWith(`/${scope}`)) return join("/sys/fs/cgroup", group);
-    await sleep(100);
-  }
-  throw new Error(`${pid} did not enter ${scope}`);
+/** The cgroup directory of the process `pid` once it is in the scope `scope`, looked at up to `tries` more times. */
+async function cgroupIn(pid: number, scope: string, tries = 100): Promise<string> {
+  const group = /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]!;
+  if (group.endsWith(`/${scope}`)) return join("/sys/fs/cgroup", group);
+  if (tries === 0) throw new Error(`${pid} did not enter ${scope}`);
+  await sleep(100);
+  return cgroupIn(pid, scope, tries - 1);
 }
 
 test("HEY-294: a live scope's cap rises with the session bus off", { skip }, async () => {

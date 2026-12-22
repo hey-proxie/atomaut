@@ -18,8 +18,8 @@ const FORWARDED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 export type CommandDeps = ShareSeams & UnitControl & Readonly<{
   env: NodeJS.ProcessEnv;
   out: (line: string) => void;
-  /** Whether a command can be started in a scope of its own. */
-  canScope: () => Promise<boolean>;
+  /** Whether a command can be started in a scope of its own, with these `systemd-run` property arguments. */
+  canScope: (properties: readonly string[]) => Promise<boolean>;
   /** The path of this process's own cgroup, or null when it cannot be read. */
   cgroup: () => string | null;
   /** Run `argv` with `env`, and answer how it ended. */
@@ -41,9 +41,9 @@ export function liveDeps(env: NodeJS.ProcessEnv = process.env): CommandDeps {
   };
 }
 
-/** Whether `systemd-run` starts a scope here. */
-const canScope = (): Promise<boolean> => new Promise((done) => {
-  execFile("systemd-run", ["--user", "--scope", "--quiet", "--slice-inherit", "--", "true"], { timeout: PROBE_MS }, (err) => done(err === null));
+/** Whether `systemd-run` starts a scope here with `properties`. */
+const canScope = (properties: readonly string[]): Promise<boolean> => new Promise((done) => {
+  execFile("systemd-run", ["--user", "--scope", "--quiet", "--slice-inherit", ...properties, "--", "true"], { timeout: PROBE_MS }, (err) => done(err === null));
 });
 
 /** The path of this process's own cgroup, or null. */
