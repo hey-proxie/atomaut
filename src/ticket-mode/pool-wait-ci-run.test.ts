@@ -166,3 +166,16 @@ test("HEY-264: a stuck prompt herdr refuses is offered again", async () => {
   assert.equal(waiting.prompts().length, 1);
   assert.match(waiting.prompts()[0], /is stuck on attempt 3/);
 });
+
+test("HEY-264: a completed run declared again after a re-run that is already stuck wakes the worker, and does not stall it", async () => {
+  const waiting = await waitingRun([{ ciRun: KEY }], run([job("demo", "completed", "failure")], { status: "completed", conclusion: "failure", attempt: 2 }));
+  await waiting.passes(2);
+  assert.equal(waiting.prompts().length, 1);
+  waiting.set(STUCK);
+  await waiting.passes(20);
+  await waiting.declare();
+  await waiting.passes(3);
+  assert.equal(waiting.prompts().length, 2);
+  assert.match(waiting.prompts()[1], /is stuck on attempt 3/);
+  assert.equal(waiting.working()?.stalled, undefined);
+});
