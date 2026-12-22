@@ -53,7 +53,7 @@ The tools, by what they are for:
 | tool | what it answers |
 |---|---|
 | `board_status` | the board's state and the host's health: the 1-minute load against its cores (the board starts nothing while the load is past them), each atomaut service's state (one that is not running listed first, in capitals), the deployed version against the newest release, and when auto-update last checked. |
-| `needs_attention` | session asks, Needs-you cards, running runs whose agent has sat idle at its prompt for over 10 minutes, crashed runs and what they hold, approved pull requests stuck out of the merge queue, a board that starts nothing it could, and pull requests that conflict or are red, each with the tool that acts on it. |
+| `needs_attention` | session asks, Needs-you cards, new-ticket requests that failed and that nothing asks again (each with its failure and its text), running runs whose agent has sat idle at its prompt for over 10 minutes, crashed runs and what they hold, approved pull requests stuck out of the merge queue, a board that starts nothing it could, and pull requests that conflict or are red, each with the tool that acts on it. |
 | `ticket` | one ticket's description and, with `text: true`, its Decisions, the rest of the description cut to fit, and its newest three comments, read through the board's tracker adapter; a ticket with no run on the board is read from the tracker instead of refused. |
 | `search_tickets` | open tickets only, unless `state` is given; `state: "any"` includes closed ones, to check whether work was already done. |
 | `run_log` | a run's log. |

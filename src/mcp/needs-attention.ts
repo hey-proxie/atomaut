@@ -22,6 +22,7 @@ import { NO_START_MS, noStartForMs } from "../ticket-mode/no-start.ts";
 import { isDefectSentence } from "../ticket-mode/trust-defect.ts";
 import { queueStalledItems } from "./attention/queue-stalled.ts";
 import { repoHeldItems } from "./attention/repo-held.ts";
+import { failedRequestItems } from "./attention/failed-requests.ts";
 import { longWaitItems } from "./attention/long-wait.ts";
 import { boardSignalItems, withoutSignalledHold } from "./attention/board-signal-items.ts";
 import { IDLE_RESUME_MS } from "../ticket-mode/idle-limit.ts";
@@ -38,7 +39,7 @@ const MINUTE_MS = 60_000;
 
 /** The kinds of item, most urgent first: the order the list is in. */
 export const ATTENTION_KINDS = [
-  "session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "run-frozen", "pressure-cause", "idle-at-prompt", "tracker-full", "findings-backlog", "crashed", "reviewer-stalled", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "unblocked-idle", "target-missed", "ticketless-pull", "stalled", "long-wait", "board-load", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
+  "session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "request-failed", "run-frozen", "pressure-cause", "idle-at-prompt", "tracker-full", "findings-backlog", "crashed", "reviewer-stalled", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "unblocked-idle", "target-missed", "ticketless-pull", "stalled", "long-wait", "board-load", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
@@ -99,7 +100,7 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
 /** Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`, `filings`) at `now`, in lane order (needs you first, a kind this version does not know last of all), within a lane the most urgent kind first, and within a kind the oldest first. PURE. */
 export function attentionItems({ asks, queue, health, signals = null, filings = null }: AttentionReads, now: number): LanedItem[] {
   const { entries } = queue;
-  const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...repoHeldItems(queue), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
+  const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...repoHeldItems(queue), ...failedRequestItems(queue), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
     ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries), ...findingsBacklogItems(filings, now)];
   const rank = (item: AttentionItem): number => rankOf(item.kind);
   const unknown = (item: AttentionItem): number => (rank(item) === ATTENTION_KINDS.length ? 1 : 0);

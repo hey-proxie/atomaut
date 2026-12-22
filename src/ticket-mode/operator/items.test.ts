@@ -36,9 +36,9 @@ const HOUR = 60 * 60 * 1000;
 const sorting = (over: Partial<Sorting> = {}): Sorting => ({ ledger: EMPTY_LEDGER, now: NOW, redPullsOf: () => [], isBotPull: async () => false, ...over });
 
 test("the escalation kinds are routed to the chairman and never offered; the rest are offered in order with their numbers", async () => {
-  const items = [item("session-ask"), item("trust-defect"), item("needs-you"), item("tracker-full", { key: null }), item("filing-held", { key: null }), item("crashed", { key: "A11-2", act: 'retry(key: "A11-2")' }), item("pull-conflict", { key: "A11-3" })];
+  const items = [item("session-ask"), item("trust-defect"), item("needs-you"), item("tracker-full", { key: null }), item("filing-held", { key: null }), item("request-failed", { key: null }), item("crashed", { key: "A11-2", act: 'retry(key: "A11-2")' }), item("pull-conflict", { key: "A11-3" })];
   const { offered, routed } = await sortItems(items, sorting());
-  assert.deepEqual(routed.map(({ kind, to }) => [kind, to]), [["session-ask", "chairman"], ["trust-defect", "chairman"], ["needs-you", "chairman"], ["tracker-full", "chairman"], ["filing-held", "chairman"]]);
+  assert.deepEqual(routed.map(({ kind, to }) => [kind, to]), [["session-ask", "chairman"], ["trust-defect", "chairman"], ["needs-you", "chairman"], ["tracker-full", "chairman"], ["filing-held", "chairman"], ["request-failed", "chairman"]]);
   assert.deepEqual(offered.map(({ n, item: each }) => [n, each.kind]), [[1, "crashed"], [2, "pull-conflict"]]);
 });
 
