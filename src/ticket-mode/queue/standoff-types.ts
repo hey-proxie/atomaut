@@ -12,11 +12,12 @@ export type PlannerDecision = Readonly<{ decision: "amended" | "upheld" | "overr
  * and it goes to the planner first when the worker's reply disputes a decision of the plan or the ticket, then to the worker; a person sees it only after both routes have ended.
  * `review` is the reviewer's block the worker answered, as it wrote it (null when the host did not give its text); `reasons` is the re-reviewer's verdict file as it wrote it; `reply` is the worker's replies on the pull request since the block, or null when none was read; `decisions` is the lines of the ticket's Decisions that changed and summoned the re-review (null when none did): a re-review that stays not convinced after them goes to the planner at once, with them quoted. `stage` is where the stand-off stands: `open` (recorded, not routed), `planner` (the planner's round
  * is queued or running), `planned` (the planner has decided: `planner` says how), `worker` (the worker's round is queued or running) and `done` (both routes that apply have ended). `decidedAt` is when the planner's round ended.
+ * `blockAt` (HEY-250) is the commit the block stands at when the head was rebased with the same patch and the reviewer's first verdict of it was refused; absent for a block at the head.
  * `contested` (A11-553) marks a stand-off the board opened itself: the worker answered a stale block with a reply and no push, so there is no re-review, `reasons` is the block's own text, and the stand-off goes to the deciding agent whatever the reply says.
  * `recorded` is false while the deciding agent's decision is not yet written into the ticket's Decisions (the tracker refused the write): the board writes it again on each watch, and an `overridden` decision waits for it.
  */
 export type Standoff = Readonly<{
-  url: string; head: string; review: string | null; reasons: string; reply: string | null; decisions: string | null;
+  url: string; head: string; blockAt?: string; review: string | null; reasons: string; reply: string | null; decisions: string | null;
   stage: "open" | "planner" | "planned" | "worker" | "done";
   planner?: PlannerDecision;
   decidedAt?: number;

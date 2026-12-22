@@ -345,3 +345,11 @@ test("HEY-141: the question and the restart are one look at the pull request", a
   await restartReviewersAfter(run.ctx, INSTANCE, { ...run.seams, oneAtATime, review: async () => { order.push("restarted"); return { said: "restarted: again" }; } });
   assert.deepEqual(order, ["held", "restarted", "let go"]);
 });
+
+test("HEY-250: a head whose refusal over an earlier block is recorded has no pane left, and is not taken as lost", async () => {
+  const run = await world();
+  const { key } = await startedPull(run, { turn: "gone", listed: "unknown" });
+  run.memory.looks.set(key, { at: BEFORE, body: "", refusedOver: EARLIER });
+  await run.pass(HERDR);
+  assert.deepEqual([run.reviewed, run.said], [[], []]);
+});
