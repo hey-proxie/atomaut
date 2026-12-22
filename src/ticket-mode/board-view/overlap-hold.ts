@@ -23,15 +23,20 @@ export const repoPath = (path: string): [string, string] => {
  * Whether a repository-prefixed `path` counts for overlap for the run `entry`: it names a file, two changes to it do not merge without harm ({@link mergesWithoutHarm}, HEY-297), and it is not a file its repository declares generated
  * (`entry.generated`, A11-558), which a command rebuilds. PURE.
  */
-const countsForOverlap = (entry: Pick<ViewEntry, "generated">, path: string): boolean =>
-  namesContestedFile(repoPath(path)[1]) && !mergesWithoutHarm(repoPath(path)[1]) && !(entry.generated ?? []).includes(path);
+const countsForOverlap = (entry: Pick<ViewEntry, "generated">, path: string): boolean => isWrittenByWork(entry, path) && !mergesWithoutHarm(repoPath(path)[1]);
 
-/** Whether `inRepo`, a path within its repository, names a file and not the scaffolding of a ticket's own file (see {@link SCAFFOLD_DIRS}). An empty name is a list cut short, which names no file. PURE. */
-const namesContestedFile = (inRepo: string): boolean => inRepo !== "" && !SCAFFOLD_DIRS.some((dir) => inRepo.startsWith(dir));
+/** Whether a repository-prefixed `path` is a file the work of the run `entry` writes by hand: it names a file of its work ({@link namesWorkFile}) that its repository does not declare generated. PURE. */
+const isWrittenByWork = (entry: Pick<ViewEntry, "generated">, path: string): boolean => namesWorkFile(path) && !(entry.generated ?? []).includes(path);
+
+/** Whether a repository-prefixed `path` names a file and not the scaffolding of a ticket's own file (see {@link SCAFFOLD_DIRS}). An empty name is a list cut short, which names no file. PURE. */
+function namesWorkFile(path: string): boolean {
+  const [, inRepo] = repoPath(path);
+  return inRepo !== "" && !SCAFFOLD_DIRS.some((dir) => inRepo.startsWith(dir));
+}
 
 /** Whether `paths` name files and none of them counts for the run `entry` ({@link countsForOverlap}): the files the work changes are known and none is contested, so it claims nothing and not its whole repository (A11-558, HEY-297). PURE. */
 const namesOnlyUncontested = (entry: Pick<ViewEntry, "generated">, paths: readonly string[]): boolean =>
-  paths.some((path) => namesContestedFile(repoPath(path)[1])) && !paths.some((path) => countsForOverlap(entry, path));
+  paths.some(namesWorkFile) && !paths.some((path) => countsForOverlap(entry, path));
 
 /** Every file each open pull request of the run `entry` changes, each in the repository that pull request is in. PURE. */
 const pulledPaths = (entry: ViewEntry): string[] =>
@@ -176,7 +181,7 @@ export function holderClaimOf(entry: ViewEntry): Claim {
   // A run with a pull request holds that pull request's files, which are exact: the committed files read before it opened are no longer its own.
   const committedFiles = openPulls(entry).length > 0 ? [] : (entry.committedFiles ?? []);
   const committed = committedFiles.filter((path) => countsForOverlap(entry, path));
-  const written = committedFiles.filter((path) => namesContestedFile(repoPath(path)[1]) && !(entry.generated ?? []).includes(path));
+  const written = committedFiles.filter((path) => isWrittenByWork(entry, path));
   const footprint = [...new Set([...footprintOf(entry), ...committed])];
   const worksOnCommits = written.length > 0 && isLive(entry) && entry.plan === undefined;
   if (worksOnCommits) return { paths: [...new Set([...footprint, ...regionPathsOf(entry)])], repoWide: null };
@@ -200,7 +205,7 @@ function namedRegionPaths(entry: ViewEntry): string[] {
     const [named, inRepo] = repoPath(path);
     const own = named === "" ? repo : named;
     return own === null ? [] : [`${own}:${inRepo}`];
-  }).filter((path) => namesContestedFile(repoPath(path)[1]));
+  }).filter(namesWorkFile);
 }
 
 /**
@@ -264,7 +269,7 @@ function overlapOf(own: string, theirs: string, { waiting, holder }: Pair): Over
 export function claimOf(entry: ViewEntry): Claim {
   if (pathless(entry) || entry.overlapOverride !== undefined) return NO_CLAIM;
   const sources = [currentStepPaths(entry) ?? entry.paths ?? [], pulledPaths(entry), namedRegionPaths(entry)];
-  const named = sources.find((paths) => paths.some((path) => namesContestedFile(repoPath(path)[1])));
+  const named = sources.find((paths) => paths.some(namesWorkFile));
   if (named === undefined) return { paths: [], repoWide: repoOf(entry) };
   const paths = named.filter((path) => countsForOverlap(entry, path));
   return paths.length > 0 ? { paths, repoWide: null } : NO_CLAIM;

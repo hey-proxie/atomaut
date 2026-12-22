@@ -32,7 +32,7 @@ import { mintTerminalCode, type TerminalMint } from "./terminal-pair.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "./pool.ts";
-import { decisionWritingRoute, writesDecisions } from "./start-anyway-route.ts";
+import { decisionWritingRoute, writesDecisions } from "./decision-writing-route.ts";
 import { boardWrites } from "./person-writes.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import { releaseWait } from "./queue/queue-blocker-wait.ts";
