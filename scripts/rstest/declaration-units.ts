@@ -26,6 +26,8 @@ export interface Unit {
   paths: string[];
   /** The module paths it assembles from parts. */
   built: string[];
+  /** Every string literal in it. */
+  words: string[];
   start: number;
   end: number;
   node: ts.Node;
@@ -173,7 +175,7 @@ const isCall = (value: ts.Expression): boolean => ts.isCallExpression(value) || 
 function unitOf(name: string | null, node: ts.Node): Unit {
   const value = ts.isVariableDeclaration(node) ? node.initializer : undefined;
   const callsAtLoad = value !== undefined && isCall(value);
-  const unit: Unit = { name, refs: new Set(), dynamic: [], paths: [], built: [], start: node.getStart(), end: node.end, node, callsAtLoad };
+  const unit: Unit = { name, refs: new Set(), dynamic: [], paths: [], built: [], words: [], start: node.getStart(), end: node.end, node, callsAtLoad };
   if (!ts.isImportDeclaration(node)) collect(node, unit);
   return unit;
 }

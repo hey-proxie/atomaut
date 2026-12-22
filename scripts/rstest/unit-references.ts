@@ -11,8 +11,8 @@ const RELATIVE_PATH = /^\.{1,2}\/[^'"`\s${}]+$/;
 const BUILT_MODULE = /\.(ts|tsx|mjs|js)$/;
 const BUILDS_PATH: ReadonlySet<string> = new Set(["join", "resolve", "toolFile"]);
 
-/** `built` holds the module paths a call assembles from literal parts, the parts alone. */
-export interface References { refs: Set<string>; dynamic: string[]; paths: string[]; built: string[] }
+/** `built` holds the module paths a call assembles from literal parts, the parts alone; `words` every string literal. */
+export interface References { refs: Set<string>; dynamic: string[]; paths: string[]; built: string[]; words: string[] }
 
 /** Add what `node` and everything under it refers to, to `into`. */
 export function collect(node: ts.Node, into: References): void {
@@ -29,9 +29,15 @@ export function collect(node: ts.Node, into: References): void {
 
 /** Add the path `node` spells, as one literal or assembled from parts, to `into`. */
 function notePaths(node: ts.Node, into: References): void {
-  if (ts.isStringLiteralLike(node) && RELATIVE_PATH.test(node.text)) into.paths.push(node.text);
+  if (ts.isStringLiteralLike(node)) noteLiteral(node.text, into);
   const built = ts.isCallExpression(node) ? builtPath(node) : undefined;
   if (built !== undefined) into.built.push(built);
+}
+
+/** Add the string literal `text` to `into`. */
+function noteLiteral(text: string, into: References): void {
+  into.words.push(text);
+  if (RELATIVE_PATH.test(text)) into.paths.push(text);
 }
 
 /** The module path the last literal `parts` given to a `join`-like `expression` spell, whatever stands before them. */
