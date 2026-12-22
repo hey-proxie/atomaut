@@ -22,7 +22,7 @@ import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Restart } from "../pool-resume.ts";
 import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-review-by-hand.ts";
-import { adoptRememberedReviewers, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers.ts";
+import { adoptRememberedReviewers, blockWrittenUnseen, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers.ts";
 import { log } from "../pool-state.ts";
 import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port.ts";
 
@@ -123,9 +123,10 @@ async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   return await isPaneGone(pass, { pr: url, head }) ? { head, rereview, posted } : null;
 }
 
-/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250). */
+/** Whether the reviewer of the head of `state`, the pull request at `url`, ran to its end with a verdict the door would not post, as the pool `ctx` and its `reviewer` know it: a question a person is to answer (HEY-82), or a refusal over an earlier commit's block (HEY-250); or with word that it can give none (HEY-275), kept here when no sweep has seen it yet. */
 async function ranToItsEnd({ ctx, reviewer }: Pass, url: string, state: ReviewState): Promise<boolean> {
   const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
+  if (await blockWrittenUnseen({ ctx, reviewer, url, state })) return true;
   return look?.asked !== undefined || look?.refusedOver !== undefined || await isRefusedOverEarlier({ ctx, reviewer, url, state });
 }
 

@@ -4,7 +4,7 @@
 // THE CONTRACT IS `ReviewerPort` PLUS `load` AND `refusal`. The suite starts, closes and retires a reviewer for the pull request the probe names, so it is run against an
 // implementation that has a sandbox to do it in (the fake, or an adapter given a fake herdr). A reviewer that cannot run on this host says why in `refusal()` after `load()`,
 // and must then refuse `start` rather than start nothing: that is the one property core relies on to start no reviewer silently.
-import type { Reviewer, ReviewerRef } from "../contracts/reviewer.ts";
+import type { ReviewBlock, Reviewer, ReviewerRef } from "../contracts/reviewer.ts";
 import { type ConformanceResult, expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 
 /** The pull request, at its head, that the suite starts a reviewer for. */
@@ -13,6 +13,10 @@ type Subject = Readonly<{ reviewer: Reviewer; probe: ReviewerProbe }>;
 
 const OPERATIONS = ["start", "live", "close", "retire", "listedPulls", "settled", "verdictFileOf", "repostVerdict", "reprompt", "load", "refusal"] as const;
 const SETTLED = ["working", "ended", "gone"];
+
+const FAULTS = ["acceptance", "environment"];
+
+const isBlock = ({ fault, command, reason, at }: ReviewBlock): boolean => FAULTS.includes(fault) && isString(command) && isString(reason) && Number.isFinite(at);
 
 const isPromise = (value: unknown): boolean => typeof (value as { then?: unknown } | null)?.then === "function";
 
@@ -78,6 +82,10 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     expect(progress === undefined || progress === null || "unread" in progress || "output" in progress, "progress() must answer { output, error }, { unread } or null");
     const nudge = await reviewer.nudge?.(probe.ref);
     expect(nudge === undefined || "prompted" in nudge || "refusal" in nudge, "nudge() must answer { prompted } or { refusal }");
+  },
+  "blockedOf, where there is one, is a block, why it is unusable, or null (contract 2.5)": ({ reviewer, probe }) => {
+    const read = reviewer.blockedOf?.(probe.ref) ?? null;
+    expect(read === null || ("unusable" in read ? isString(read.unusable) : isBlock(read)), "blockedOf() must answer { fault, command, reason, at }, { unusable } or null");
   },
   "close answers closed, gone or busy, or a refusal": async ({ reviewer, probe }) => {
     const answer = await reviewer.close(probe.ref);

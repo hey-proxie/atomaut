@@ -22,7 +22,7 @@ import type { ReviewBrief } from "../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
+import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { log } from "./pool-state.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { isStalled, writeStall } from "./reviewer-stall/record.ts";
@@ -119,7 +119,7 @@ async function reviewNow(ask: Ask, { restart }: Readonly<{ restart: boolean }>):
 const SINCE_BLOCK = { changed: "the ticket's Decisions changed since", unknown: "the board cannot tell whether the ticket's Decisions changed since" } as const;
 
 /**
- * A head with changes requested is reviewed again with `restart` when the ticket's Decisions changed since the reviewer was last briefed, or that cannot be told (HEY-207); unchanged Decisions leave the block as it is.
+ * A head with changes requested is reviewed again with `restart` when the ticket's Decisions changed since the reviewer was last briefed, or that cannot be told (HEY-207); unchanged Decisions leave the block as it is. So is one whose re-reviewer said it could give no verdict (HEY-275), told again what the last one was told: only a restart or a new commit moves it on.
  *
  * @param ask the pool, reviewer and pull request
  * @param state what the code host says of it
@@ -127,6 +127,7 @@ const SINCE_BLOCK = { changed: "the ticket's Decisions changed since", unknown: 
  * @param how.restart true to retire the reviewer the pull request has
  */
 async function answerBlocked(ask: Ask, state: ReviewState, { restart }: Readonly<{ restart: boolean }>): Promise<HandReview> {
+  if (restart && isReviewBlocked(ask.ctx, ask.url, state.head)) return restartRereview({ ...ask, summoned: ask.ctx.reviewerMemory.looks.get(`${ask.url}@${state.head}`)?.rereview }, state);
   const since = await decisionsSinceReview(ask.ctx, ask.url, state);
   if (since !== "unchanged" && restart) return restartRereview(ask, state);
   const named = namedCommitOf(standingBlock(state.reviews, state.head));

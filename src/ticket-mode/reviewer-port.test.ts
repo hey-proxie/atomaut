@@ -431,3 +431,15 @@ test("HEY-250: a look keeps the commit its verdict was refused over, and one whe
   writeReviewerMemory(path, memory);
   assert.equal(readReviewerMemory(path).memory.looks.get("u@h2"), undefined);
 });
+
+test("HEY-275: a blocked review is kept on disk with what it says, and a malformed one is unreadable", () => {
+  const path = join(tmpDir("reviewer-memory-"), "reviewers.json");
+  const blocked = { fault: "acceptance", command: "pnpm test", reason: "It needs a server.", at: 5, asked: 6 } as const;
+  const memory = { ...noReviewerMemory(), reposts: new Map([[`${PR_URL}@h1`, { attempts: 0, blocked }]]) };
+  writeReviewerMemory(path, memory);
+  assert.deepEqual(readReviewerMemory(path), { memory, unreadable: false });
+  for (const broken of [{ fault: "worker" }, { reason: 7 }, { at: "5" }, { asked: "6" }]) {
+    writeFileSync(path, JSON.stringify({ heads: {}, started: [], resumed: [], reposts: { k: { attempts: 0, blocked: { ...blocked, ...broken } } } }));
+    assert.equal(readReviewerMemory(path).unreadable, true, JSON.stringify(broken));
+  }
+});
