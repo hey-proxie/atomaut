@@ -1,0 +1,96 @@
+// @ts-check
+/**
+ * module: the order queued runs are offered a free slot in (HEY-276) -- the ticket's priority first, then the kind of run, then the longest wait. PURE
+ *
+ * THE QUEUE NEVER READ THE PRIORITY: it was walked in the order runs were added, so an urgent ticket waited behind every lower-priority run queued before it. A run that waits moves up one level for each full day, so a low
+ * priority is not starved by a steady flow of higher ones.
+ */
+import { keysWithStackAbove } from "../board-view/stack-wait.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { runOf } from "../queue/queue-transitions.ts";
+
+/** How long a run waits to count one level higher, and again for each such time after it. */
+export const LEVEL_UP_MS = 24 * 60 * 60_000;
+
+const URGENT = 1;
+const NONE = 5;
+
+/** What a queued run is for: a Decisions round, a talk session, any other review round, a later step of its plan, or its first start. */
+export type StartKind = "decisions" | "talk" | "round" | "step" | "first";
+
+/** The order the kinds start in within one level: a Decisions round, then work already begun, then a first start. */
+const KIND_RANK: Readonly<Record<StartKind, number>> = { decisions: 0, talk: 1, round: 1, step: 1, first: 2 };
+
+/** What an order is worked out from: the clock, when there is one, and which queued runs can start, since a batch counts at the level of its best member that can. */
+type OrderReading = Readonly<{ now?: number; ready: ReadonlySet<Entry> }>;
+
+/**
+ * The queued runs of `entries` in the order a free slot is offered to them, worked out from `reading`. Equal runs keep their places in the queue, and within a level a run with a pull request stacked on it goes ahead of the others of its
+ * model ({@link stackedFirst}). PURE.
+ */
+export function inStartOrder(entries: readonly Entry[], reading: OrderReading): Entry[] {
+  const leaders = leadersOf(entries, reading);
+  const leaderOf = (entry: Entry): Entry => leaders.get(runOf(entry)) ?? entry;
+  const compare = byStanding(reading.now);
+  const sorted = entries.filter(({ phase }) => phase === "queued").sort((first, second) => compare(leaderOf(first), leaderOf(second)));
+  const levels = groupedBy(sorted, (entry) => levelGroup(leaderOf(entry), reading.now));
+  const stacked = keysWithStackAbove(entries);
+  return [...levels.values()].flatMap((level) => stackedFirst(level, stacked));
+}
+
+/**
+ * The entry each queued run of `entries` stands by, by run: its own, or for a batch, which takes one slot, the best placed of its members that can start (of all of them when none can), as `reading` says. PURE.
+ */
+export function leadersOf(entries: readonly Entry[], reading: OrderReading): ReadonlyMap<string, Entry> {
+  const compare = byStanding(reading.now);
+  const leaderAmong = (members: readonly Entry[]): Entry => {
+    const able = members.filter((member) => reading.ready.has(member));
+    return [...(able.length > 0 ? able : members)].sort(compare)[0];
+  };
+  const runs = groupedBy(entries.filter(({ phase }) => phase === "queued"), runOf);
+  return new Map([...runs].map(([run, members]) => [run, leaderAmong(members)]));
+}
+
+/** Compare two runs by where they stand at `now`: the level, runs filed urgent before those that moved up to it, the kind, then the longest wait. PURE. */
+const byStanding = (now: number | undefined) => (first: Entry, second: Entry): number =>
+  levelGroup(first, now) - levelGroup(second, now) || KIND_RANK[startKindOf(first)] - KIND_RANK[startKindOf(second)] || (first.queuedAt ?? 0) - (second.queuedAt ?? 0);
+
+/** The level of the queued run `entry` at `now`, with the runs filed urgent in a group of their own, 0, ahead of those that moved up to urgent. PURE. */
+const levelGroup = (entry: Entry, now: number | undefined): number => (isFiledUrgent(entry) ? 0 : levelOf(entry, now));
+
+/** Whether the ticket of the queued run `entry` was urgent when it was queued, and not only moved up to urgent by waiting. PURE. */
+export const isFiledUrgent = (entry: Entry): boolean => priorityRank(entry.ticket.priority) === URGENT;
+
+/** The level the queued run `entry` counts at, as a {@link priorityRank}: its ticket's priority, one higher for each full day from its queueing to `now`, up to urgent. Without a clock no run moves up. PURE. */
+export function levelOf(entry: Entry, now?: number): number {
+  const days = now === undefined ? 0 : Math.max(0, Math.floor((now - entry.queuedAt) / LEVEL_UP_MS));
+  return Math.max(URGENT, priorityRank(entry.ticket.priority) - days);
+}
+
+/** The rank of the tracker's `priority` number: urgent (1), high, medium, low, then none (5), which the tracker writes 0. PURE. */
+export const priorityRank = (priority: number): number => (priority >= URGENT && priority < NONE ? priority : NONE);
+
+/** What the queued run `entry` is for. PURE. */
+export function startKindOf(entry: Entry): StartKind {
+  if (entry.talk === true) return "talk";
+  if (entry.review !== undefined) return entry.decisions === true ? "decisions" : "round";
+  return (entry.steps ?? []).length > 0 || entry.continues !== undefined ? "step" : "first";
+}
+
+/**
+ * The runs of one level, `entries`, with those whose ticket is in `stacked`, as another run is stacked on it, moved ahead of the others of their model (A11-370): the runs of each model keep the places they hold between them, and are taken in
+ * the order stack first, then as they were. A run of another model keeps its place. A run with no model of its own is of the model that no run names. PURE.
+ */
+function stackedFirst(entries: readonly Entry[], stacked: ReadonlySet<string>): Entry[] {
+  const isStacked = (entry: Entry): boolean => stacked.has(entry.ticket.key);
+  const byModel = groupedBy(entries, (entry) => entry.model ?? "");
+  const taken = new Map([...byModel].map(([model, runs]) => [model, [...runs.filter(isStacked), ...runs.filter((run) => !isStacked(run))].values()]));
+  return entries.map((entry) => taken.get(entry.model ?? "")?.next().value ?? entry);
+}
+
+/** The `items` by what `keyOf` says of each: the groups in the order their first item came, and each group in the order given. PURE. */
+function groupedBy<Item, Key>(items: readonly Item[], keyOf: (item: Item) => Key): Map<Key, Item[]> {
+  const groups = new Map<Key, Item[]>();
+  for (const item of items) groups.set(keyOf(item), [...(groups.get(keyOf(item)) ?? []), item]);
+  return groups;
+}
