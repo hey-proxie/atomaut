@@ -9,11 +9,15 @@ import { dirname, join } from "node:path";
 /** The tracker's refusal of a new ticket: when (ms), and the first line of its words. */
 export type Refusal = Readonly<{ at: number; message: string }>;
 
+/** What the last archive pass of a pressed tracker found (HEY-293): the tickets then open, the closed ones, and the closed ones it kept. */
+export type Split = Readonly<{ open: number; closed: number; kept: number }>;
+
 /**
  * What the upkeep recorded: when it last counted (ms, null before the first count), how many tickets the tracker held then and its plan's limit (null for none, or before the first count), when the last archive pass ran
- * (ms, null before the first), the refusal of a new ticket, while it stands, and `markPass`, the archive pass the count's reaching the warning mark asks for (HEY-273): `due` until a pass runs, then `done` until the count falls far enough to arm it again.
+ * (ms, null before the first), the refusal of a new ticket, while it stands, and `markPass`, the archive pass the count's reaching the warning mark asks for (HEY-273): `due` until a pass runs, then `done` until a count asks for it again or falls far enough to disarm it (HEY-293).
+ * `lastArchived` is how many tickets the last pass archived, and `split` what it found, while the tracker is pressed.
  */
-export type TrackerUpkeep = Readonly<{ countedAt: number | null; active: number | null; limit: number | null; archivedAt: number | null; refused?: Refusal; markPass?: MarkPass }>;
+export type TrackerUpkeep = Readonly<{ countedAt: number | null; active: number | null; limit: number | null; archivedAt: number | null; refused?: Refusal; markPass?: MarkPass; lastArchived?: number; split?: Split }>;
 
 /** Where the archive pass that the warning mark asks for stands. */
 export type MarkPass = "due" | "done";
@@ -55,9 +59,17 @@ export function saveUpkeep(stateDir: string, upkeep: TrackerUpkeep): void {
 /** Whether `value` is what {@link saveUpkeep} writes. PURE. */
 function isUpkeep(value: unknown): value is TrackerUpkeep {
   if (typeof value !== "object" || value === null) return false;
-  const { countedAt, active, limit, archivedAt, refused, markPass } = value as Record<string, unknown>;
+  const { countedAt, active, limit, archivedAt, refused, markPass, lastArchived, split } = value as Record<string, unknown>;
+  if (!isAbsentOrNumber(lastArchived) || !(split === undefined || isSplit(split))) return false;
   return [countedAt, active, limit, archivedAt].every(isNumberOrNull) && (refused === undefined || isRefusal(refused)) && (markPass === undefined || markPass === "due" || markPass === "done");
 }
+
+/** Whether `value` is a {@link Split}. PURE. */
+const isSplit = (value: unknown): value is Split => typeof value === "object" && value !== null
+  && [(value as Split).open, (value as Split).closed, (value as Split).kept].every((each) => typeof each === "number");
+
+/** Whether `value` is a number or not there at all. PURE. */
+const isAbsentOrNumber = (value: unknown): boolean => value === undefined || typeof value === "number";
 
 /** Whether `value` is a number or null. PURE. */
 const isNumberOrNull = (value: unknown): boolean => value === null || typeof value === "number";

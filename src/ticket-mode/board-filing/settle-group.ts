@@ -213,6 +213,7 @@ async function fileFor(state: PassState, group: TicketGroup): Promise<string | n
   const [status, answer] = await fileWith(writeDepsOf(state), { ...withAlso(state, group), priority: "none", parent: null });
   if (status !== 200) return refused(state, group, (answer as { error: string }).error);
   const { key } = answer as { key: string };
+  state.takeRoom();
   state.record((ledger) => withFiled(ledger, id, { key, now: state.at, counted: true }));
   state.say(`board filing: filed ${key} for ${id}`);
   return key;
@@ -252,6 +253,7 @@ function queueRequest(state: PassState, pending: PendingRequest): void {
     state.say(`board filing: ${pending.runKey}'s request to the ticket writer was not queued: ${answer.failed}`);
     return state.holdForRetry({ ...holdingOf(pending), reason: `waiting for the ticket writer (${answer.failed}): ${wouldWords(pending)}` }, "writer");
   }
+  state.takeRoom();
   state.record((ledger) => withFiled(ledger, pending.id, { key: answer.id, now: state.at, counted: false }));
   state.say(`board filing: queued ticket-writer request ${answer.id} for ${pending.runKey}'s run`);
 }

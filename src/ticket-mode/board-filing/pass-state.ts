@@ -1,9 +1,11 @@
 // @ts-check
-/** What one filing pass knows and writes (`sweep.ts`): the board's signals, the ledger as it stands, the person's marks, whether the tracker is full, and what the pass holds so far. Every change to the ledger goes through it. */
+/** What one filing pass knows and writes (`sweep.ts`): the board's signals, the ledger as it stands, the person's marks, the room left under the tracker's issue limit, and what the pass holds so far. Every change to the ledger goes through it. */
 import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
-import { agentFilingHold, type HoldReason, isTrackerFull } from "./agent-hold.ts";
+import { filingRoom } from "../tracker-upkeep/filing-room.ts";
+import { loadUpkeep } from "../tracker-upkeep/state.ts";
+import { agentFilingHold, type HoldReason } from "./agent-hold.ts";
 import { agentRequestsToday } from "./agent-requests.ts";
 import { type Candidate, candidatesOf } from "./detectors.ts";
 import type { HeldEntry, HeldMeta } from "./held.ts";
@@ -38,7 +40,8 @@ export class PassState {
   private readonly owning: OwningBoardDeps;
   private readonly loaded: FilingLedger;
   private kept: FilingLedger;
-  private limited: boolean;
+  /** The tickets that may still be filed under the tracker's limit, null for no limit (HEY-293). */
+  private room: number | null;
   /** What the guard rails hold, in the order it is filed next. */
   private readonly drained: Hold[] = [];
   /** What the board tries again at a later pass, before anything the cap holds. */
@@ -47,7 +50,7 @@ export class PassState {
   private readonly aside: Hold[] = [];
 
   /**
-   * A pass of `ctx`'s board at its clock's time, from its signals, its ledger and the person's marks. THROWS when any cannot be read.
+   * A pass of `ctx`'s board at its clock's time, from its signals, its ledger, the person's marks and the upkeep's record. THROWS when any cannot be read.
    * @param ctx the board
    * @param say where a line is said
    * @param owning how the board that owns a moved repository is reached
@@ -61,7 +64,7 @@ export class PassState {
     this.candidates = candidatesOf(this.signals);
     this.loaded = loadLedger(ctx.settings.stateDir);
     this.kept = observed(this.loaded, this.candidates.map(({ id }) => id), this.at);
-    this.limited = isTrackerFull(this.signals);
+    this.room = filingRoom(loadUpkeep(ctx.settings.stateDir));
     this.marked = readMarked(ctx.settings.stateDir);
   }
 
@@ -70,14 +73,19 @@ export class PassState {
     return this.kept;
   }
 
-  /** Whether the tracker takes no more tickets. */
+  /** Whether the tracker has no room left for an agent's ticket. */
   get full(): boolean {
-    return this.limited;
+    return this.room === 0;
   }
 
   /** The tracker refused a ticket for its plan's limit: nothing more is filed in this pass. */
   noteFull(): void {
-    this.limited = true;
+    this.room = 0;
+  }
+
+  /** A ticket was filed, or a request handed to the ticket writer: one place of the room is taken. */
+  takeRoom(): void {
+    if (this.room !== null) this.room -= 1;
   }
 
   /**
@@ -144,7 +152,7 @@ export class PassState {
   }
 
   /**
-   * Why a ticket may not be filed now, or null when it may: the tracker is full, or the day's cap (the tickets filed and the agent requests queued, `agent-hold.ts`) is reached, which a person's release of `id` lifts.
+   * Why a ticket may not be filed now, or null when it may: the tracker has no room, or the day's cap (the tickets filed and the agent requests queued, `agent-hold.ts`) is reached, which a person's release of `id` lifts.
    * @param id the item's or finding's id
    */
   holdReason(id: string): HoldReason | null {

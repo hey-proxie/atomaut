@@ -14,11 +14,11 @@
  * THE ORDER OF A PASS (HEY-265). It first gathers everything unsettled (`gather.ts`), the findings of runs that left the queue included, and sets aside what the daily cap does not govern. The rest is grouped (`held.ts`), so one defect is one
  * ticket, and put in order (`drain-order.ts`): released, then the most serious, then the oldest. Each group in turn is compared with the tracker, then merged, filed or held (`settle-group.ts`), so the cap delays a finding and never buries it.
  *
- * GUARD RAILS, for what this board's own tracker is given. At most `tickets.filing.dailyCap` tickets a UTC day, the board's and the workers' together, and the agents' ticket-writer requests (10 by default). A finding in the escalation list's areas, a candidate past the cap and every candidate while the tracker is
- * near or at its issue limit (A11-535's `tracker-full` signal) are not filed: each is a `filing-held` signal, which `needs_attention` lists, and an entry of `held-filings.json` (`held.ts`), which the filing routes and tools list. NOTHING FILED IS EVER QUEUED OR MOVED: the operator run (A11-555) or a person queues it.
+ * GUARD RAILS, for what this board's own tracker is given. At most `tickets.filing.dailyCap` tickets a UTC day, the board's and the workers' together, and the agents' ticket-writer requests (10 by default). A finding in the escalation list's areas, a candidate past the cap and every candidate past
+ * the room left under the tracker's issue limit (`../tracker-upkeep/filing-room.ts`, HEY-293; A11-535) are not filed: each is a `filing-held` signal, which `needs_attention` lists, and an entry of `held-filings.json` (`held.ts`), which the filing routes and tools list. NOTHING FILED IS EVER QUEUED OR MOVED: the operator run (A11-555) or a person queues it.
  *
  * A PERSON'S MARKS (HEY-160). The filing routes only write `filing-marks.json` (`marks.ts`); the pass is the one filer, and reads the marks once, when it starts. A dismissed filing is neither filed nor held. A released one, and one a
- * merge named as the target, is filed past the daily cap (not past a full tracker), and counted. A merged one is filed as the other, or as the ticket it names, with a line for it in the description and the run's ticket related.
+ * merge named as the target, is filed past the daily cap (not past the tracker's room), and counted. A merged one is filed as the other, or as the ticket it names, with a line for it in the description and the run's ticket related.
  * What a pass knows and writes is `pass-state.ts`.
  */
 import { boardKeyPath } from "../board-key.ts";

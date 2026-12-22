@@ -7,12 +7,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { type HeldEntry, saveHeld } from "./held.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
 import { loadMarks, saveMarks, NO_MARKS, withDismissed } from "./marks.ts";
 import { type FilingActionView, type FilingsView, filingsRoute } from "./route.ts";
 
 const NOW = Date.UTC(2026, 11, 17, 9);
+
+/** Two held filings, the less serious one the older. */
+const TWO: readonly HeldEntry[] = [
+  { id: "found:HEY-1:" + "a".repeat(64), title: "tidy queue helpers", runKey: "HEY-1", why: "tracker-full", escalation: null, since: NOW - 2000, severity: "follow-up" },
+  { id: "found:HEY-2:" + "b".repeat(64), title: "a timer never fires", runKey: "HEY-2", why: "tracker-full", escalation: null, since: NOW - 1000, severity: "defect" },
+];
+
+/** A board of {@link TWO} whose tracker holds `active` of `limit`, and the sentence of releasing the `ids` named. */
+function releasing(active: number, limit: number | null, ids: readonly string[] = TWO.map(({ id }) => id)): string[] {
+  const board = boardOf(TWO);
+  saveUpkeep(board.stateDir, { countedAt: NOW, active, limit, archivedAt: null });
+  return (board.call("POST", "/api/filings/release", { ids })[1] as FilingActionView).sentence.split("\n");
+}
 
 /** A board over a temporary directory that holds `entries`, and a call of its routes. */
 function boardOf(entries: readonly HeldEntry[] = REAL_HELD) {
@@ -217,4 +231,41 @@ testEach("ids that are no list of 1 to 50, or are given beside an id, are a 400"
   const board = boardOf();
   assert.equal(board.call("POST", "/api/filings/release", body)[0], 400);
   assert.deepEqual(board.marks(), NO_MARKS);
+});
+
+const TODAY = (title: string) => `released "${title}": it is filed at the board's next tracker refresh, past the daily cap`;
+const HELD = (title: string, why = "240 of 250, the last 10 kept for people") => `released "${title}": it stays held by the tracker's issue limit (${why}). It is filed before unreleased findings once there is room, past the daily cap`;
+
+test("HEY-293: a release with no room says it stays held by the issue limit", () => {
+  assert.deepEqual(releasing(240, 250), [HELD("tidy queue helpers"), HELD("a timer never fires")]);
+});
+
+test("HEY-293: with room for one of two released filings, the more serious is said to be filed and the other held", () => {
+  assert.deepEqual(releasing(239, 250), [HELD("tidy queue helpers", "239 of 250, the last 10 kept for people"), TODAY("a timer never fires")]);
+});
+
+test("HEY-293: a release already waiting takes its place in the room before a later one", () => {
+  const board = boardOf(TWO);
+  saveUpkeep(board.stateDir, { countedAt: NOW, active: 239, limit: 250, archivedAt: null });
+  board.call("POST", "/api/filings/release", { id: TWO[1].id });
+  const answer = board.call("POST", "/api/filings/release", { id: TWO[0].id })[1] as FilingActionView;
+  assert.equal(answer.sentence, HELD("tidy queue helpers", "239 of 250, the last 10 kept for people"));
+});
+
+test("HEY-293: with no limit the release says what it did before", () => {
+  assert.deepEqual(releasing(9000, null), [TODAY("tidy queue helpers"), TODAY("a timer never fires")]);
+});
+
+test("HEY-293: a refusal that stands is what a release and a merge say holds the filing", () => {
+  const board = boardOf(TWO);
+  saveUpkeep(board.stateDir, { countedAt: NOW, active: 100, limit: 250, archivedAt: null, refused: { at: NOW, message: "usage limit exceeded" } });
+  const merged = board.call("POST", "/api/filings/merge", { ids: TWO.map(({ id }) => id), into: TWO[1].id })[1] as FilingActionView;
+  assert.match(merged.sentence, /: it stays held by the tracker's issue limit \(the tracker refused a new ticket\), and is filed once there is room, with a line for each of the others$/);
+});
+
+test("HEY-293: a merge into a ticket's key files nothing, so its sentence does not speak of the limit", () => {
+  const board = boardOf(TWO);
+  saveUpkeep(board.stateDir, { countedAt: NOW, active: 250, limit: 250, archivedAt: null });
+  const merged = board.call("POST", "/api/filings/merge", { ids: TWO.map(({ id }) => id), into: "HEY-160" })[1] as FilingActionView;
+  assert.doesNotMatch(merged.sentence, /issue limit/);
 });

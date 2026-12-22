@@ -9,7 +9,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { loadSignals, setSignals } from "../board-signals/store.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDir } from "../ticket-paths.ts";
@@ -100,7 +101,7 @@ test("HEY-161: at the daily cap an entry is held as a filing-held signal, queued
 
 test("HEY-161: a full tracker holds every entry", async () => {
   const board = boardOf();
-  setSignals(board.stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "full", since: T0, act: "none" }]);
+  saveUpkeep(board.stateDir, { countedAt: null, active: 249, limit: 250, archivedAt: null });
   board.write(JSON.stringify([{ request: "First" }]));
   await board.pass();
   assert.deepEqual(board.writers(), []);
@@ -163,4 +164,13 @@ test("HEY-161: parseWriterRequests reads at most 3, trims, and names the entry i
   const read = parseWriterRequests(JSON.stringify([{ request: "  one  " }, 7, { request: "two" }, { request: "three" }, { request: "four" }]), "HEY-9");
   assert.deepEqual(read.requests, ["one", "two"]);
   assert.deepEqual(read.skipped, ["WRITER_REQUEST_FILE of HEY-9 holds 5 requests: only the first 3 are read".replace("WRITER_REQUEST_FILE", WRITER_REQUEST_FILE), `request 2 of HEY-9 has no \`request\` of 1 to ${REQUEST_CHARS} characters: dropped`]);
+});
+
+test("HEY-293: a request handed to the ticket writer takes one place of the tracker's filing room", async () => {
+  const board = boardOf();
+  saveUpkeep(board.stateDir, { countedAt: null, active: 239, limit: 250, archivedAt: null });
+  board.write(JSON.stringify([{ request: "First" }, { request: "Second" }]));
+  await board.pass();
+  assert.equal(board.writers().length, 1);
+  assert.match(board.held()[0].reason, /^held because the tracker is near or at its issue limit: would queue the ticket-writer request "Second"/);
 });

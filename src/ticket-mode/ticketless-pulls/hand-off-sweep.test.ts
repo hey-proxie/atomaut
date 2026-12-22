@@ -6,7 +6,8 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
-import { loadSignals, setSignals } from "../board-signals/store.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -179,7 +180,7 @@ test("HEY-157: a tracker that is near its issue limit holds the hand-off and rai
   await sync(ctx);
   assert.deepEqual(kinds(stateDir), [], "not due until 20 minutes after the first sighting");
   scene.now += 21 * MIN;
-  setSignals(stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "full", since: NOW, act: "x" }]);
+  saveUpkeep(stateDir, { countedAt: NOW, active: 240, limit: 250, archivedAt: null });
   scene.hasCreate = true;
   const { ctx: later } = boardOf(scene, stateDir);
   await sync(later);

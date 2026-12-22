@@ -405,8 +405,10 @@ refresh the board completes a finished ticket, with the run's reason as the comm
 A ticket the tracker would not complete is listed too.
 Each ticket it leaves open is one item of `needs_attention`, in Needs you, with what is left and who acts. Runs that ended `checked` without saying (an older release) are listed together in one item, and nothing closes them.
 
-**The tracker is kept under its limit** (`src/ticket-mode/tracker-upkeep/`). The board counts the tickets every 15 minutes and archives closed ones every 6 hours, and also as soon as a count reaches 90% of the limit (once, until the count falls
-to 85% or below).
+**The tracker is kept under its limit** (`src/ticket-mode/tracker-upkeep/`). The board counts the tickets every 15 minutes and archives closed ones every 6 hours, and also as soon as a count reaches 90% of the limit. From then until a count reads
+85% or below, each count asks for another pass while the last one archived something, and a pass that archived nothing is repeated an hour later. While the tracker holds more than 85%, the pass records and logs how many tickets are
+open, closed and closed but kept. Agents' filings (the board's own, a run's findings and writer requests, and the hand-offs of pull requests) fill the tracker up to 96% of its limit, the last 4% being kept for people, most severe first; what is past
+that is held, and `filing_release` says so. A tracker with no limit holds nothing for it. `write_tickets` is still held from 90%.
 
 **Only the escalation list reaches a person** (A11-257, `src/ticket-mode/escalation.ts`). A planner, a worker and a reviewer settle everything else themselves, from the plan, the ticket's Decisions, the code and the ADRs, taking the
 option they would have recommended. The list: anything outward-facing (a message, a post, publishing, contacting anyone outside the organisation); money, accounts, permissions, secrets, credentials or security settings; discarding or
