@@ -6,7 +6,7 @@ import { createServer, type Socket } from "node:net";
 import { test } from "node:test";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { parseSize } from "./budget-args.ts";
-import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV } from "./budget-command.ts";
+import { JOBS_ENV, main, MEMORY_ENV, RUN_ENV, SHARE_ENV } from "./budget-command.ts";
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
@@ -20,6 +20,14 @@ type Run = Readonly<{ argv: readonly string[]; env: NodeJS.ProcessEnv; held: num
 
 /** What differs from a board that answers, a `systemd-run` that works and a command that succeeds. */
 type Host = Readonly<{ served?: boolean; scopes?: boolean; env?: NodeJS.ProcessEnv; exit?: number }>;
+
+/** A command whose host is busy, with a fixed lease of 6 beside it, so an elastic run of it starts with 3. */
+async function onBusyHost() {
+  const made = await command();
+  made.world.state = { state: "busy", why: "load", quiet: 0 };
+  made.desk.acquire({ pid: 2, name: "other", jobs: 6 }, () => {});
+  return made;
+}
 
 /** The command's dependencies over a made-up desk on a real socket, on the host `over` describes. */
 async function command(over: Host = {}) {
@@ -236,4 +244,98 @@ test("HEY-249: --single holds one token and the whole total, and waits for it th
   world.sample = hostSample();
   desk.sweep();
   assert.equal(await waiting, 0);
+});
+
+/** A command as a test made it. */
+type Made = Awaited<ReturnType<typeof command>>;
+
+/** Turn the host of `made` calm, free of the fixed lease, for a minute. */
+function calmDown(made: Made): void {
+  made.desk.release("lease-1");
+  Object.assign(made.world, { state: { state: "calm", why: "", quiet: 0 } });
+  made.desk.sweep();
+  Object.assign(made.world, { now: made.world.now + 60_000 });
+}
+
+test("HEY-291: an elastic run starts with what is free, and its command sees the number rise when it asks on a calm host", async () => {
+  const made = await onBusyHost();
+  const { deps, err, out } = made;
+  const run: CommandDeps["run"] = async (_argv, env) => {
+    assert.equal(env[JOBS_ENV], "3");
+    await main(["share", "--running=2", "--jobs=40"], { ...deps, env });
+    calmDown(made);
+    return main(["share", "--running=2", "--jobs=40"], { ...deps, env });
+  };
+  assert.equal(await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], { ...deps, run }), 0);
+  assert.deepEqual(out, ["3", "12"]);
+  assert.equal(err[0], "budget: 3 jobs, 3.0 GB for replay (elastic: ask again with atomaut budget share --running=<n>)");
+});
+
+test("HEY-291: a run without --elastic gets no share to ask with, keeps its fixed lease, and is told so by share", async () => {
+  const made = await command({ env: { [SHARE_ENV]: "inherited" } });
+  const { deps, desk, out, err } = made;
+  made.desk.acquire({ pid: 2, name: "other", jobs: 6 }, () => {});
+  const run: CommandDeps["run"] = async (_argv, env) => {
+    assert.equal(env[SHARE_ENV], undefined);
+    calmDown(made);
+    const code = await main(["share", "--running=0"], { ...deps, env });
+    assert.deepEqual(desk.leases().map((lease) => lease.jobs), [4]);
+    return code;
+  };
+  assert.equal(await main(["run", "--name=suite", "--jobs=4", "--", "make"], { ...deps, run }), 0);
+  assert.deepEqual(out, ["4"]);
+  assert.match(err.at(-1)!, /this lease is fixed/);
+});
+
+const TOLD = JSON.stringify({ pid: 1, name: "replay", at: 0, startedJobs: 3, perJobBytes: GB });
+const UNDER = { [RUN_ENV]: "1:replay", [JOBS_ENV]: "3", [SHARE_ENV]: TOLD };
+
+test("HEY-291: with no board, share says the jobs the command started with", async () => {
+  const { deps, out, err } = await command({ served: false, env: UNDER });
+  assert.equal(await main(["share", "--running=2"], deps), 0);
+  assert.deepEqual([out, err], [["3"], ["budget: board not answering: the 3 you started with"]]);
+});
+
+test("HEY-291: a board that refuses leaves the command the jobs it started with", async () => {
+  const { deps, out, err, world } = await command({ env: UNDER });
+  world.dead.add(1);
+  assert.equal(await main(["share", "--running=2"], deps), 0);
+  assert.deepEqual([out, err], [["3"], ["budget: board refused: no process 1: the 3 you started with"]]);
+});
+
+test("HEY-291: share outside any budget run exits 1 and prints nothing", async () => {
+  const { deps, out, err } = await command();
+  assert.equal(await main(["share", "--running=1"], deps), 1);
+  assert.deepEqual([out, err], [[], ["budget: share is asked by a command inside budget run, and this is none"]]);
+});
+
+test("HEY-291: share with no --running or a wrong one, --elastic with --single, and acquire --elastic exit 2", async () => {
+  const { deps, desk, ran, out } = await command({ env: UNDER });
+  const wrong = [["share"], ["share", "--running=two"], ["share", "--running=-1"], ["acquire", "--name=x", "--elastic"]];
+  for (const argv of wrong) assert.equal(await main(argv, deps), 2, argv.join(" "));
+  assert.equal(await main(["run", "--name=x", "--elastic", "--single", "--", "make"], { ...deps, env: {} }), 2);
+  assert.deepEqual([out, desk.leases(), ran], [[], [], []]);
+});
+
+test("HEY-291: with no board, an elastic run starts with what the estimate has free, not all of --jobs", async () => {
+  const { deps, ran } = await command({ served: false });
+  const local = { ...deps, local: async () => ({ jobs: 4, memoryBytes: 30 * GB, state: "calm" as const, reason: "" }) };
+  await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], local);
+  assert.deepEqual([ran[0]!.env[JOBS_ENV], ran[0]!.env[MEMORY_ENV]], ["4", String(4 * GB)]);
+  const told = JSON.parse(ran[0]!.env[SHARE_ENV]!);
+  assert.deepEqual([told.startedJobs, told.perJobBytes], [4, GB]);
+});
+
+test("HEY-291: budget names a lease that has long held far less than it could, and --json lists it", async () => {
+  const made = await onBusyHost();
+  const { deps, desk, world, out } = made;
+  desk.acquire({ pid: 1, name: "replay", elastic: true }, () => {});
+  await main([], deps);
+  assert.doesNotMatch(out[0]!, /could hold/);
+  calmDown(made);
+  world.now += 45 * 60_000;
+  await main([], deps);
+  assert.equal(out[1]!.split("\n")[2], `replay (${UNIT_A}) has held 3 jobs for 46 min and could hold 12`);
+  await main(["--json"], deps);
+  assert.deepEqual(JSON.parse(out[2]!).small.map((lease: { couldHold: number }) => lease.couldHold), [12]);
 });

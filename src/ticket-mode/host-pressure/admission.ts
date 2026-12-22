@@ -16,7 +16,7 @@
  */
 import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/budget.ts";
 import { floorOf, shortReason } from "../jobserver/floor.ts";
-import { freeMemory, freeTokens, type Ledger } from "../jobserver/ledger.ts";
+import { freeMemory, freeTokens, heldFirm, type Ledger } from "../jobserver/ledger.ts";
 import { expectedPeak, type Expected, type Peaks } from "./peaks.ts";
 import type { HostSample, Sample } from "./sample.ts";
 import { serviceMemory, unleasedServices } from "./services.ts";
@@ -134,11 +134,11 @@ const nothingUnderWay = ({ runs, claims, reviewing }: UnderWay): boolean => revi
 /** The sum of `figure` over the `claims`. PURE. */
 const claimedOf = (claims: readonly Claim[], figure: (claim: Claim) => number): number => claims.reduce((sum, claim) => sum + figure(claim), 0);
 
-/** The memory and CPU tokens that neither `ledger`, the live `runs` nor the `claims` under way hold on the host of `sample`. PURE. */
+/** The memory and CPU tokens that neither `ledger`, the live `runs` nor the `claims` under way hold on the host of `sample`. The cores an elastic lease has on loan are free to a start, its memory is not (HEY-291). PURE. */
 function freeFor(ledger: Ledger, sample: HostSample, { runs, claims }: UnderWay): Free {
   return {
     memoryBytes: Math.max(0, freeMemory(ledger, sample) - claimedOf(claims, (claim) => claim.memoryBytes)),
-    tokens: Math.max(0, freeTokens(ledger, sample, runs) - claimedOf(claims, (claim) => claim.tokens)),
+    tokens: Math.max(0, freeTokens(heldFirm(ledger), sample, runs) - claimedOf(claims, (claim) => claim.tokens)),
   };
 }
 

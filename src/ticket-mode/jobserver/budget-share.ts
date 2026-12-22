@@ -24,7 +24,7 @@ export const SILENT_RETRY_MS = 5_000;
 export type ShareSeams = Readonly<{ connect: () => Promise<JobserverClient>; local: () => Promise<Budget>; err: (line: string) => void; pause?: (ms: number) => Promise<unknown> }>;
 
 /** A share of the host: its figures, the lease it is held by, and how to give it back by closing. */
-export type Share = Readonly<{ lease: string; jobs: number; memoryBytes: number; close: () => void }>;
+export type Share = Readonly<{ lease: string; jobs: number; memoryBytes: number; perJobBytes?: number; close: () => void }>;
 
 export type Refused = Readonly<{ refused: string }>;
 
@@ -46,7 +46,7 @@ async function askedShare(seams: ShareSeams, ask: Ask, tell: (why: string) => vo
 
 /** The share the board's `answer` gives, on the `client` that holds it, or why it is refused. */
 function boardShare({ client, answer }: Readonly<{ client: JobserverClient; answer: Answer }>): Share | Refused {
-  if (answer.ok) return { lease: answer.lease.id, jobs: answer.lease.jobs, memoryBytes: answer.lease.memoryBytes, close: client.close };
+  if (answer.ok) return { lease: answer.lease.id, jobs: answer.lease.jobs, memoryBytes: answer.lease.memoryBytes, close: client.close, ...(answer.lease.elastic === undefined ? {} : { perJobBytes: answer.lease.elastic.perJobBytes }) };
   client.close();
   return { refused: answer.reason };
 }
@@ -63,11 +63,12 @@ async function askBoard(seams: ShareSeams, ask: Ask): Promise<Readonly<{ client:
 /** The share this machine's estimate, `budget`, gives `ask`, noted on `seams`: the jobs it declared cut to the memory the estimate holds at the memory it named for each, or a gigabyte (HEY-246). Never under one job and a gigabyte, so a command always has something to size a pool from. */
 function localShare(seams: ShareSeams, ask: Ask, budget: Budget): Share {
   seams.err(`budget: ${NOT_ANSWERING}`);
-  const declared = ask.jobs ?? Math.max(1, budget.jobs);
+  const free = Math.max(1, budget.jobs);
+  const declared = ask.elastic === true ? Math.min(ask.jobs ?? free, free) : (ask.jobs ?? free);
   const perJob = ask.jobs !== undefined && ask.memoryBytes !== undefined ? ask.memoryBytes / ask.jobs : BYTES_PER_GB;
   const jobs = Math.max(1, Math.min(declared, Math.floor(budget.memoryBytes / perJob)));
   const named = ask.memoryBytes ?? Math.max(BYTES_PER_GB, budget.memoryBytes);
-  return { lease: LOCAL_LEASE, jobs, memoryBytes: jobs < declared ? Math.round(jobs * perJob) : named, close: () => {} };
+  return { lease: LOCAL_LEASE, jobs, memoryBytes: jobs < (ask.jobs ?? declared) ? Math.round(jobs * perJob) : named, close: () => {} };
 }
 
 /** Do `act` with a connection to the jobserver of `seams`, and close it. REJECTS when the jobserver does not answer. */

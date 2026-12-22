@@ -23,14 +23,18 @@ export function writerRetryable(run: WriterRun): boolean {
 }
 
 /**
- * The failed writer run `id` of `queue` queued again at `now` as a new run with the same request, `<id>-retry`, which records what it retries. The failed run keeps its record, so its cause stays on the board. The cap on
+ * The failed writer run `id` of `queue` queued again at `now` as a new run with the same request, `<id>-retry`, which records what it retries. The failed run keeps its record, marked `retried`, so its cause stays on the board. The cap on
  * unfinished requests still holds: when it refuses, the queue is returned unchanged with its words as `refused`. PURE.
  */
 export function retryWriter(queue: Queue, id: string, now: number): Readonly<{ queue: Queue; refused?: string }> {
   const run = writerOf(queue, id);
   if (run === undefined || run.failure === undefined || writerOf(queue, retryIdOf(id)) !== undefined) return { queue };
-  return queuedOrRefused(queue, retryRequestOf(run, run.failure), now);
+  const queued = queuedOrRefused(queue, retryRequestOf(run, run.failure), now);
+  return queued.refused === undefined ? { queue: markedRetried(queued.queue, id) } : queued;
 }
+
+/** `queue` with its writer run `id` marked as queued again (HEY-285): the mark stays once the retry is dismissed. PURE. */
+const markedRetried = (queue: Queue, id: string): Queue => ({ ...queue, writers: (queue.writers ?? []).map((run) => (run.id === id ? { ...run, retried: true } : run)) });
 
 /** `queue` with `request` queued at `now`, or `queue` as it is with the words of the cap that refused it. PURE. */
 function queuedOrRefused(queue: Queue, request: Parameters<typeof queueWriter>[1], now: number): Readonly<{ queue: Queue; refused?: string }> {

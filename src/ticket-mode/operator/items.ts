@@ -56,6 +56,7 @@ const PERSONS: Readonly<Record<string, string>> = {
   "needs-you": "a person decides",
   "claude-login": "access: the host's Claude login",
   "repo-held": "access: a held repository is released by a person (release_repo), or clears by itself",
+  "request-failed": "a person decides whether to ask for the tickets again",
   "long-wait": "a person or the owner decides whether to cut a declared wait",
   "tracker-full": "access: the tracker's plan limit",
   "filing-held": "a finding held for the escalation list or the daily cap",

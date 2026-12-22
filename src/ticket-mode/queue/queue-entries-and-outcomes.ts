@@ -697,6 +697,8 @@ export type WriterRun = Readonly<{
   afterWriting?: AfterWriting;
   /** The failed run this one is the board's one automatic retry of (A11-494): its id, and why it failed. A run with it is not retried again. */
   retryOf?: Readonly<{ id: string; failure: string }>;
+  /** The board queued this failed run again (HEY-285): its retry speaks for the request, even once the retry is dismissed. */
+  retried?: true;
   /** Who asked, when an agent did (HEY-161): `mcp` for the `write_tickets` tool, a ticket's key for a run's `writer-request.json`. Such a request counts against `tickets.filing.dailyCap` and is held while the tracker is full. Absent on a person's request, which is never capped. */
   agent?: string;
 }>;

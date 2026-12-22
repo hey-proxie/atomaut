@@ -7,8 +7,8 @@
 import type { Budget } from "./jobserver/budget.ts";
 import type { Lease } from "./jobserver/ledger.ts";
 
-/** A lease as the route names it. */
-export type LeaseRead = Readonly<Pick<Lease, "id" | "unit" | "service" | "name" | "jobs" | "memoryBytes" | "at">>;
+/** A lease as the route names it. One that holds far less than the host could give says how long it has been held and what it could hold (HEY-291). */
+export type LeaseRead = Readonly<Pick<Lease, "id" | "unit" | "service" | "name" | "jobs" | "memoryBytes" | "at"> & { heldMinutes?: number; couldHold?: number }>;
 
 /** What `GET /api/budget` answers: the budget with its state and reason, the live runs that hold a token each, and the leases. */
 export type BudgetView = Readonly<{ budget: Budget; runs: number; leases: readonly LeaseRead[] }>;

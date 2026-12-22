@@ -30,27 +30,37 @@ const showScopes = (): Promise<string> => new Promise((done, failed) => {
   });
 });
 
-/** How many processes the cgroup `path` (as the manager names it) holds; 0 for one that cannot be read. */
-const processesIn = (path: string): number => {
-  try {
-    return readFileSync(`${CGROUP_ROOT}${path}/cgroup.procs`, "utf8").split("\n").filter(Boolean).length;
-  } catch {
-    return 0;
-  }
-};
-
 export function liveScopeSeams(): ScopeSeams {
   return { busctl, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms), scopes: async () => scopesOf(await showScopes()), processes: liveUnitSeams() };
 }
 
-/** The run scopes that the manager's `shown` text lists, with the processes each holds. PURE but for the cgroup files it reads. */
-export function scopesOf(shown: string): SliceScope[] {
+/** The variable herdr sets in every pane, which what runs there inherits: the herdr session the pane is in. */
+const SESSION_ENTRY = "HERDR_SESSION=";
+
+/** A file's text; throws when it cannot be read. */
+type ReadText = (path: string) => string;
+
+const readText: ReadText = (path) => readFileSync(path, "utf8");
+
+/** The run scopes that the manager's `shown` text lists, with what each one's processes show, read through `read`. PURE but for those reads. */
+export function scopesOf(shown: string, read: ReadText = readText): SliceScope[] {
   return shown.split("\n\n").flatMap((block) => {
     const name = /^Id=(.+)$/m.exec(block)?.[1];
     const group = /^ControlGroup=(.*)$/m.exec(block)?.[1];
-    return name === undefined || group === undefined ? [] : [{ name, processes: processesIn(group) }];
+    return name === undefined || group === undefined ? [] : [scopeOf(name, group, read)];
   });
 }
+
+/** The scope `name` of the cgroup `group` as `read` shows it: none of its processes for a list that cannot be read, and nothing of a process whose file cannot be. */
+function scopeOf(name: string, group: string, read: ReadText): SliceScope {
+  const pids = (orNull(() => read(`${CGROUP_ROOT}${group}/cgroup.procs`)) ?? "").split("\n").filter(Boolean);
+  const sessions = new Set(pids.flatMap((pid) => sessionsIn(orNull(() => read(`/proc/${pid}/environ`)) ?? "")));
+  const commands = pids.flatMap((pid) => orNull(() => read(`/proc/${pid}/comm`).trim()) ?? []);
+  return { name, processes: pids.length, sessions: [...sessions], commands };
+}
+
+/** The herdr sessions the environment text `environ` names. No other variable of it is kept. PURE. */
+const sessionsIn = (environ: string): string[] => environ.split("\0").filter((entry) => entry.startsWith(SESSION_ENTRY)).map((entry) => entry.slice(SESSION_ENTRY.length));
 
 /** Clock ticks a second, as `/proc/<pid>/stat` counts a start time in. Linux's USER_HZ is 100 on every platform it runs on. */
 const CLOCK_TICKS = 100;

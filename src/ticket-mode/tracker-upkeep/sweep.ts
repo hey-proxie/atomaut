@@ -4,10 +4,11 @@
  * nothing needs any more, every {@link ARCHIVE_EVERY_MS}, so a tracker on a plan with a limit (Linear's free plan, 250) keeps taking new tickets. Last, it writes a `tracker-full` signal for a tracker near or at its
  * limit, or one that refused a new ticket (`../board-signals/store.ts`), which `needs_attention` lists. A tracker that implements none of contract 1.11's upkeep is left alone and given no signal.
  *
- * A count that reaches the warning mark ({@link warnAt}) asks for an archive pass then, rather than in up to 6 hours, once until the count falls to {@link PRESSED_SHARE} of the limit (HEY-273). The same source holds the items of the runs that ended `checked`
+ * A count that reaches the warning mark ({@link warnAt}) asks for an archive pass then, rather than in up to 6 hours (HEY-273), and every later count asks again until one reads {@link PRESSED_SHARE} of the limit or less, as long as
+ * the last pass archived something; one that archived nothing is repeated {@link EMPTY_PASS_WAIT_MS} later (HEY-293). A ticket filed or archived moves the recorded count at once, so the filing room (`filing-room.ts`) is right between two counts. The same source holds the items of the runs that ended `checked`
  * (`../checked-runs/sweep.ts`), which each refresh writes first, for every tracker.
  *
- * A refused create reaches the signal at once, not at the next count: the write route calls {@link noteRefused}, and a ticket filed afterwards calls {@link noteFiled}.
+ * A refused create reaches the signal at once, not at the next count: the write route calls {@link noteRefused}. Every ticket filed calls {@link noteFiled}.
  */
 import type { ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
@@ -19,15 +20,17 @@ import { log, messageOf } from "../pool-state.ts";
 import { unsettledKeys } from "../queue/queue-transitions.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWatches, reliabilityWatchesPath } from "../reliability/store.ts";
-import type { ClosedTicket, PullState, TicketSource } from "../source.ts";
+import type { ActiveCount, ClosedTicket, PullState, TicketSource } from "../source.ts";
 import { type ArchiveWaits, archiveWaits, oldEnough, PRESSED_SHARE, shortestWait, toArchive } from "./archive-choice.ts";
 import { limitSignals, warnAt } from "./limit.ts";
-import { changeUpkeep, loadUpkeep, type MarkPass, type TrackerUpkeep } from "./state.ts";
+import { changeUpkeep, loadUpkeep, type MarkPass, type Split, type TrackerUpkeep } from "./state.ts";
 
 /** How often the tracker's tickets are counted: a count costs one or two calls. */
 export const COUNT_EVERY_MS = 15 * 60 * 1000;
 /** How often closed tickets are archived: nothing is urgent once a tracker near its limit is reported. */
 export const ARCHIVE_EVERY_MS = 6 * 60 * 60 * 1000;
+/** How long after a pass of a marked tracker that archived nothing the next one is asked for: a tracker full of open tickets is not read at every count. */
+export const EMPTY_PASS_WAIT_MS = 60 * 60 * 1000;
 
 /** Where a line of the upkeep is said: the board's log. */
 type Say = (line: string) => void;
@@ -78,57 +81,99 @@ const isPassDue = ({ markPass, archivedAt }: TrackerUpkeep, now: number): boolea
 const isDue = (last: number | null, every: number, now: number): boolean => last === null || now - last >= every;
 
 /**
- * Record the count `source` answers, asked for at `at`, in `stateDir`, and drop a refusal of a new ticket once the count is below the limit. A refusal recorded while the count was being read is newer than the count, and
- * is kept.
+ * Record the count `source` answers, asked for at `at`, in `stateDir`, and drop a refusal of a new ticket once the count is below the limit. A refusal, a filing and a queued request recorded while the count was being read may
+ * be newer than the count, and are kept: counting one twice holds one place more until the next count, losing it would file into the reserve.
  */
 async function countTickets(source: TicketSource, stateDir: string, at: number): Promise<void> {
-  const { active, limit } = await source.activeTicketCount!();
-  const roomNow = limit === null || active < limit;
-  changeUpkeep(stateDir, ({ refused, ...kept }) => {
-    const keep = refused !== undefined && (!roomNow || refused.at > at);
-    const { markPass, ...rest } = kept;
-    const mark = markAfter(markPass, active, limit);
-    return { ...rest, countedAt: at, active, limit, ...(keep ? { refused } : {}), ...(mark === undefined ? {} : { markPass: mark }) };
-  });
+  const before = loadUpkeep(stateDir);
+  const count = await source.activeTicketCount!();
+  changeUpkeep(stateDir, (record) => countedRecord(record, { before, count, at }));
 }
 
+/** A count: what the tracker answered, when it was asked for, and the record `before` the answer was awaited. */
+type Count = Readonly<{ before: TrackerUpkeep; count: ActiveCount; at: number }>;
+
+/** `record` with the count `read` in it. PURE. */
+function countedRecord(record: TrackerUpkeep, read: Count): TrackerUpkeep {
+  const { refused, markPass, split, ...kept } = record;
+  const { before, count: { active, limit }, at } = read;
+  const since = recordedSince(before, record);
+  const keep = refused !== undefined && ((limit !== null && active >= limit) || refused.at > at);
+  const mark = markAfter({ ...kept, markPass }, { active, limit }, at);
+  const pressed = archiveWaits({ active, limit }).pressed;
+  return { ...kept, countedAt: at, active: active + since.filed, limit, queued: since.queued === 0 ? undefined : since.queued, ...(keep ? { refused } : {}), ...(mark === undefined ? {} : { markPass: mark }), ...(split === undefined || !pressed ? {} : { split }) };
+}
+
+/** How many tickets were filed and requests queued between the records `before` and `after`. PURE. */
+const recordedSince = (before: TrackerUpkeep, after: TrackerUpkeep): Readonly<{ filed: number; queued: number }> =>
+  ({ filed: Math.max(0, (after.active ?? 0) - (before.active ?? 0)), queued: Math.max(0, (after.queued ?? 0) - (before.queued ?? 0)) });
+
 /**
- * Where the mark's archive pass stands after a count of `active` against `limit`, from where it stood (`before`): asked for when the count first reaches the warning mark, left alone while the count stays above {@link PRESSED_SHARE} of the limit,
- * and dropped at or below it, so the next reach asks again. A tracker with no limit has none. PURE.
+ * Where the mark's archive pass stands after a count of `active` against `limit` at `at`, from the record `before` it: asked for when the count first reaches the warning mark, and again at each later count while it stays above
+ * {@link PRESSED_SHARE} of the limit and the last pass archived something, or ran {@link EMPTY_PASS_WAIT_MS} or more ago; dropped at or below that share, so the next reach asks again. A tracker with no limit has none. PURE.
  */
-function markAfter(before: MarkPass | undefined, active: number, limit: number | null): MarkPass | undefined {
+function markAfter(before: Pick<TrackerUpkeep, "markPass" | "lastArchived" | "archivedAt">, { active, limit }: ActiveCount, at: number): MarkPass | undefined {
+  const { markPass, lastArchived, archivedAt } = before;
   if (limit === null || active <= PRESSED_SHARE * limit) return undefined;
-  return before ?? (active >= warnAt(limit) ? "due" : undefined);
+  if (markPass === undefined) return active >= warnAt(limit) ? "due" : undefined;
+  return lastArchived !== 0 || isDue(archivedAt, EMPTY_PASS_WAIT_MS, at) ? "due" : markPass;
 }
 
 /**
  * One archive pass of `ctx`'s board: the closed tickets old enough by the waits the last count puts in force ({@link archiveWaits}), then {@link toArchive}'s choice of them archived one at a time, each said through `say`,
- * and last one line with the pass's count. A source that cannot tell its tickets' pull requests archives nothing, since an open one would not be seen. The pass is recorded as run, whatever it archived.
+ * and last one line with the pass's count. A pressed tracker is asked for every closed ticket, so the pass can record how many it keeps ({@link Split}). A source that cannot tell its tickets' pull requests archives nothing, since
+ * an open one would not be seen. The pass is recorded as run, whatever it archived.
  */
 async function archivePass(ctx: PoolContext, say: Say): Promise<void> {
   const { source, settings: { stateDir }, now } = ctx;
   const at = now();
   const count = loadUpkeep(stateDir);
   const waits = archiveWaits(count);
-  const closed = oldEnough(await source.closedTickets!(at - shortestWait(waits)), at, waits);
-  changeUpkeep(stateDir, (record) => ({ ...record, archivedAt: at, ...(record.markPass === "due" ? { markPass: "done" as const } : {}) }));
-  if (source.pullStates === undefined) return sayUnchecked(closed, say);
-  const archived = closed.length === 0 ? 0 : await archiveEach(ctx, await chosen(ctx, { closed, at, waits }), say);
-  say(passLine({ archived, old: closed.length, count, waits }));
+  const all = await source.closedTickets!(closedBefore(at, waits));
+  const closed = oldEnough(all, at, waits);
+  changeUpkeep(stateDir, (record) => passBegun(record, at));
+  const archived = await archiveOld(ctx, { closed, at, waits }, say);
+  const { split } = changeUpkeep(stateDir, (record) => passEnded(record, archived, waits.pressed ? splitOf(count.active!, all.length, archived) : undefined));
+  if (source.pullStates !== undefined) say(passLine({ archived, old: closed.length, count, waits, split }));
 }
+
+/** `record` once a pass has read the closed tickets at `at`: it ran, has archived nothing yet, and the mark's ask is answered. PURE. */
+const passBegun = (record: TrackerUpkeep, at: number): TrackerUpkeep => ({ ...record, archivedAt: at, lastArchived: 0, ...(record.markPass === "due" ? { markPass: "done" as const } : {}) });
+
+/** Up to when a pass at `at` asks for closed tickets under `waits`: all of them of a pressed tracker, else those old enough. PURE. */
+const closedBefore = (at: number, waits: ArchiveWaits): number => (waits.pressed ? at : at - shortestWait(waits));
+
+/** `record` once a pass ended: it `archived` that many, and found `split`, which only a pressed tracker has. PURE. */
+const passEnded = ({ split: _earlier, ...record }: TrackerUpkeep, archived: number, split: Split | undefined): TrackerUpkeep => ({ ...record, lastArchived: archived, ...(split === undefined ? {} : { split }) });
+
+/** Archive through `ctx`'s tracker the choice of the closed tickets `old` enough, and answer how many. A tracker that cannot tell their pull requests archives none, which is told to `say`. */
+async function archiveOld(ctx: PoolContext, old: OldEnough, say: Say): Promise<number> {
+  if (ctx.source.pullStates === undefined) {
+    sayUnchecked(old.closed, say);
+    return 0;
+  }
+  return old.closed.length === 0 ? 0 : archiveEach(ctx, await chosen(ctx, old), say);
+}
+
+/** What a pass found of a tracker that held `active` tickets, `closed` of them closed, and `archived` of those. PURE. */
+const splitOf = (active: number, closed: number, archived: number): Split => ({ open: Math.max(0, active - closed), closed, kept: closed - archived });
 
 /** Say through `say` that the `closed` tickets old enough were not archived, when there are any: the tracker cannot say whether their pull requests are open. */
 function sayUnchecked(closed: readonly ClosedTicket[], say: Say): void {
   if (closed.length > 0) say(`tracker upkeep: ${closed.length} closed tickets were not archived: the tracker cannot say whether their pull requests are open`);
 }
 
+/** What a pass's line says: what it archived of the `old` ones, the last `count` with the `waits` it put in force, and, of a pressed tracker, the `split` it found. */
+type PassReport = Readonly<{ archived: number; old: number; count: Pick<TrackerUpkeep, "active" | "limit">; waits: ArchiveWaits; split?: Split }>;
+
 /**
- * The pass's line: how many (`archived`) of the `old` closed tickets old enough it archived, and the tracker's last `count` (its `active` and `limit`) with the `waits` it put in force. PURE.
+ * The pass's line: how many (`archived`) of the `old` closed tickets old enough it archived, the tracker's last `count` (its `active` and `limit`) with the `waits` it put in force, and the `split` of a pressed tracker. PURE.
  */
-function passLine({ archived, old, count: { active, limit }, waits }: Readonly<{ archived: number; old: number; count: Pick<TrackerUpkeep, "active" | "limit">; waits: ArchiveWaits }>): string {
+function passLine({ archived, old, count: { active, limit }, waits, split }: PassReport): string {
   const counted = active === null || limit === null ? "the tracker has not been counted" : `the tracker held ${active} of ${limit}`;
   const wait = waits.pressed ? "canceled tickets wait 1 day and done ones 2" : "closed tickets wait 7 days";
-  return `tracker upkeep: archive pass archived ${archived} of ${old} closed tickets old enough; ${counted}, so ${wait}`;
+  const found = split === undefined ? "" : `; ${split.open} open, ${split.closed} closed, ${split.kept} of those kept`;
+  return `tracker upkeep: archive pass archived ${archived} of ${old} closed tickets old enough; ${counted}, so ${wait}${found}`;
 }
 
 /** The closed tickets of a pass: those old enough, when the pass ran (`at`), and the `waits` in force. */
@@ -164,10 +209,17 @@ function watchedKeys(stateDir: string): string[] {
 async function archiveEach(ctx: PoolContext, { tickets, checks }: Chosen, say: Say): Promise<number> {
   let archived = 0;
   for (const ticket of tickets) {
-    if (!(await archiveOne(ctx.source, { ticket, checks }, say))) break;
+    if (!(await archiveAndCount(ctx, { ticket, checks }, say))) break;
     archived += 1;
   }
   return archived;
+}
+
+/** Archive the ticket of `one` through `ctx`'s tracker, telling `say`, and take it off the recorded count, so the filing room is right before the next count. Answers whether the tracker archived it. */
+async function archiveAndCount(ctx: PoolContext, one: Readonly<{ ticket: ClosedTicket; checks: ChecksFile }>, say: Say): Promise<boolean> {
+  const done = await archiveOne(ctx.source, one, say);
+  if (done) changeUpkeep(ctx.settings.stateDir, (record) => withActive(record, -1));
+  return done;
 }
 
 /** Archive `ticket` through `source`, and say through `say` that it was, with whether `checks` held its After-merge checks, or that the tracker refused. Answers whether it was archived. */
@@ -191,13 +243,28 @@ export function noteRefused(stateDir: string, message: string, at: number): stri
   return recorded(() => writeSignals(stateDir, changeUpkeep(stateDir, (record) => ({ ...record, refused: { at, message } }))));
 }
 
-/** Drop the refusal recorded in `stateDir` now that the tracker filed a ticket, and write the signals again; nothing is written when there was none. Answers as {@link noteRefused} does. */
+/**
+ * Record in `stateDir` that the tracker filed a ticket: one more active ticket than it last counted, and no refusal any more; then write the signals again. Nothing is written when nothing was counted and nothing refused. Answers as
+ * {@link noteRefused} does.
+ */
 export function noteFiled(stateDir: string): string | null {
   return recorded(() => {
     const { refused, ...after } = loadUpkeep(stateDir);
-    if (refused !== undefined) writeSignals(stateDir, changeUpkeep(stateDir, () => after));
+    if (refused !== undefined || after.active !== null) writeSignals(stateDir, changeUpkeep(stateDir, () => withActive(after, 1)));
   });
 }
+
+/**
+ * Record in `stateDir` that a request went to the ticket writer: it takes one place of the filing room until the next count. Nothing is written when nothing was ever counted. Answers as {@link noteRefused} does.
+ */
+export function noteQueued(stateDir: string): string | null {
+  return recorded(() => {
+    if (loadUpkeep(stateDir).active !== null) changeUpkeep(stateDir, (record) => ({ ...record, queued: (record.queued ?? 0) + 1 }));
+  });
+}
+
+/** `record` with `by` more active tickets than it says, when it was ever counted. PURE. */
+const withActive = (record: TrackerUpkeep, by: number): TrackerUpkeep => (record.active === null ? record : { ...record, active: record.active + by });
 
 /** Run `write`, and answer null when it ended, else the sentence that the record of the tracker's plan limit could not be written, with why. */
 function recorded(write: () => void): string | null {

@@ -11,8 +11,8 @@ import type { PoolContext } from "../pool-context.ts";
 import { emptyQueue } from "../queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
-import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteRefused, syncTrackerUpkeep } from "./sweep.ts";
-import { loadUpkeep } from "./state.ts";
+import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteQueued, noteRefused, syncTrackerUpkeep } from "./sweep.ts";
+import { loadUpkeep, saveUpkeep } from "./state.ts";
 import { reliabilityWatchesPath, saveWatches } from "../reliability/store.ts";
 import { newWatch } from "../reliability/watch.ts";
 
@@ -222,9 +222,9 @@ test("HEY-189: at 226 of 250, a ticket canceled 1.5 days ago and one completed 2
   assert.deepEqual(board.said, [
     "archived A11-3: closed 2026-12-03, it has no After-merge checks",
     "archived A11-1: closed 2026-12-04, it has no After-merge checks",
-    "tracker upkeep: archive pass archived 2 of 2 closed tickets old enough; the tracker held 226 of 250, so canceled tickets wait 1 day and done ones 2",
+    "tracker upkeep: archive pass archived 2 of 2 closed tickets old enough; the tracker held 226 of 250, so canceled tickets wait 1 day and done ones 2; 222 open, 4 closed, 2 of those kept",
   ]);
-  assert.deepEqual(closedReads, [NOW - DAY], "the pass asked for tickets closed before 1 day ago");
+  assert.deepEqual(closedReads, [NOW], "a pressed pass asks for every closed ticket, to count the ones it keeps");
 });
 
 test("HEY-189: at 226 of 250, a canceled ticket with an open pull request, an open sub-issue, an open After-merge check or a queued run is still kept", async () => {
@@ -281,26 +281,26 @@ function boardOver(source: TicketSource, queue: Queue = emptyQueue(3)) {
   return { dir, clock, said, sweep: () => syncTrackerUpkeep(ctx, (line) => { said.push(line); }) };
 }
 
-test("HEY-273: a count reaching 225 of 250 runs one archive pass then, with the short waits, and the counts after it run none", async () => {
+test("HEY-273: a count reaching 225 of 250 runs one archive pass then, with the short waits, and after a pass that archived nothing the next counts run none", async () => {
   const { tracker, board, reads, countReads } = markedTracker();
   await board.sweep();
   assert.deepEqual([reads.closed, tracker.isArchived("A11-1")], [1, false], "at 210 closed tickets wait 7 days");
   await countReads(225);
   assert.deepEqual([reads.closed, tracker.isArchived("A11-1")], [2, true]);
   for (const active of [226, 224, 225]) await countReads(active);
-  assert.equal(reads.closed, 2);
+  assert.equal(reads.closed, 3, "one repeat, since the first pass archived something; it found nothing");
 });
 
 test("HEY-273: the mark is armed again once a count falls to 212, 85% of 250 or below", async () => {
   const { board, reads, countReads } = markedTracker();
   await board.sweep();
-  await countReads(225);
-  await countReads(213);
-  await countReads(225);
-  assert.equal(reads.closed, 2, "213 is above 85%, so nothing is armed");
   await countReads(212);
+  await countReads(213);
+  assert.equal(reads.closed, 1, "213 is above 85% but the mark was not reached since");
   await countReads(225);
-  assert.equal(reads.closed, 3);
+  assert.equal(reads.closed, 2);
+  await countReads(212);
+  assert.equal(loadUpkeep(board.dir).markPass, undefined);
 });
 
 test("HEY-273: a mark pass whose read of the closed tickets fails is tried again at the next refresh", async () => {
@@ -312,4 +312,99 @@ test("HEY-273: a mark pass whose read of the closed tickets fails is tried again
   reads.failing = false;
   await board.sweep();
   assert.deepEqual([reads.closed, tracker.isArchived("A11-1"), loadUpkeep(board.dir).markPass], [3, true, "done"]);
+});
+
+/** A fake tracker of `total` tickets under a limit of 250, the first `done` of them completed 10 days ago. */
+function trackerOfDone(total: number, done: number) {
+  const tracker = createFakeTracker(Array.from({ length: total }, (_, i) => fakeTicket(`A11-${i + 1}`)));
+  tracker.setLimit(250);
+  for (let i = 1; i <= done; i += 1) tracker.closeAt(`A11-${i}`, "completed", NOW - 10 * DAY);
+  return tracker;
+}
+
+test("HEY-293: 60 archivable tickets at 230 of 250 go in two passes on two counts, and each archive is taken off the count at once", async () => {
+  const tracker = trackerOfDone(230, 60);
+  const board = boardOver(tracker);
+  await board.sweep();
+  assert.equal(loadUpkeep(board.dir).active, 180, "230 less the 50 of one pass");
+  for (let i = 0; i < 50; i += 1) tracker.seed(fakeTicket(`B-${i}`));
+  board.clock.ms += COUNT_EVERY_MS - 1;
+  await board.sweep();
+  assert.equal(tracker.isArchived("A11-60"), false, "no second pass on one count");
+  board.clock.ms += 1;
+  await board.sweep();
+  assert.equal(tracker.isArchived("A11-60"), true);
+  assert.equal(loadUpkeep(board.dir).lastArchived, 10);
+});
+
+test("HEY-293: a pass that archived nothing is repeated an hour later, not at the next count", async () => {
+  const { source, closedReads } = recordingClosedReads(trackerOfDone(230, 0));
+  const board = boardOver(source);
+  for (let count = 0; count < 4; count += 1) {
+    await board.sweep();
+    board.clock.ms += COUNT_EVERY_MS;
+  }
+  assert.equal(closedReads.length, 1);
+  await board.sweep();
+  assert.equal(closedReads.length, 2);
+});
+
+test("HEY-293: a record an older release left at markPass done is asked again at the next count", async () => {
+  const tracker = trackerOfDone(230, 1);
+  const board = boardOver(tracker);
+  saveUpkeep(board.dir, { countedAt: NOW - COUNT_EVERY_MS, active: 234, limit: 250, archivedAt: NOW - 1, markPass: "done" });
+  await board.sweep();
+  assert.equal(tracker.isArchived("A11-1"), true);
+});
+
+test("HEY-293: a pressed pass records the open, closed and kept tickets, and the log line and the signal give them", async () => {
+  const tracker = trackerOfDone(230, 3);
+  tracker.linkPull("A11-3", "https://github.com/a11ign/agent-org/pull/3", "open");
+  const board = boardOver(tracker);
+  await board.sweep();
+  assert.deepEqual(loadUpkeep(board.dir).split, { open: 227, closed: 3, kept: 1 });
+  assert.match(board.said.at(-1)!, /; 227 open, 3 closed, 1 of those kept$/);
+  assert.match(loadSignals(board.dir)[0].reason, /holds 228 of its 250 .*227 were open, 3 closed and 1 of those kept$/);
+});
+
+test("HEY-293: a ticket filed adds one to the recorded count and the signal says so", () => {
+  const board = boardOver(createFakeTracker());
+  saveUpkeep(board.dir, { countedAt: NOW, active: 224, limit: 250, archivedAt: null });
+  noteFiled(board.dir);
+  assert.equal(loadUpkeep(board.dir).active, 225);
+  assert.match(loadSignals(board.dir)[0].reason, /225 of its 250/);
+});
+
+test("HEY-293: a tracker with no limit runs no early or repeated pass", async () => {
+  const tracker = trackerOfDone(230, 3);
+  tracker.setLimit(null);
+  const { source, closedReads } = recordingClosedReads(tracker);
+  const board = boardOver(source);
+  for (let count = 0; count < 8; count += 1) {
+    await board.sweep();
+    board.clock.ms += COUNT_EVERY_MS;
+  }
+  assert.equal(closedReads.length, 1);
+  assert.equal(loadUpkeep(board.dir).markPass, undefined);
+});
+
+test("HEY-293: a count drops the places queued writer requests took since the last one", async () => {
+  const board = boardOver(trackerOfDone(230, 0));
+  saveUpkeep(board.dir, { countedAt: NOW - COUNT_EVERY_MS, active: 230, limit: 250, archivedAt: NOW, queued: 2 });
+  await board.sweep();
+  assert.equal(loadUpkeep(board.dir).queued, undefined);
+});
+
+test("HEY-293: a ticket filed and a request queued while a count is being read are not lost to it", async () => {
+  const tracker = trackerOfDone(200, 0);
+  const holder = { dir: "" };
+  const board = boardOver({ ...tracker, activeTicketCount: async () => {
+    noteFiled(holder.dir);
+    noteQueued(holder.dir);
+    return tracker.activeTicketCount!();
+  } });
+  holder.dir = board.dir;
+  saveUpkeep(board.dir, { countedAt: NOW - COUNT_EVERY_MS, active: 200, limit: 250, archivedAt: NOW });
+  await board.sweep();
+  assert.deepEqual([loadUpkeep(board.dir).active, loadUpkeep(board.dir).queued], [201, 1]);
 });
