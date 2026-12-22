@@ -65,24 +65,27 @@ class Lane {
   }
 }
 
+/** Which write the code running now belongs to. */
+type Scope = AsyncLocalStorage<{ over: boolean }>;
+
 /**
- * The lane of one board.
+ * The lane of one board. Nothing of Node is made until a first write: the pages' bundle loads this module with the outside client, and a browser has no `node:async_hooks`.
  * @param holdMs how long a background call waits at most
  */
 export function personWrites(holdMs: number = HOLD_LIMIT_MS): PersonWrites {
-  const scope = new AsyncLocalStorage<{ over: boolean }>();
+  let scope: Scope | undefined;
   const lane = new Lane();
-  const ahead = (): boolean => scope.getStore()?.over === false;
+  const ahead = (): boolean => scope?.getStore()?.over === false;
   return {
-    during: (request, route) => (request.method === "POST" && WRITE_ROUTES.test(request.path) ? runAhead(lane, scope, route) : route()),
+    during: (request, route) => (request.method === "POST" && WRITE_ROUTES.test(request.path) ? runAhead(lane, (scope ??= new AsyncLocalStorage()), route) : route()),
     ahead,
     turn: () => (ahead() || !lane.busy ? Promise.resolve() : lane.wait(holdMs)),
-    background: (work) => scope.exit(work),
+    background: (work) => (scope === undefined ? work() : scope.exit(work)),
   };
 }
 
 /** Run `route` counted in `lane` as under way, inside a `scope` that ends with it. */
-async function runAhead<T>(lane: Lane, scope: AsyncLocalStorage<{ over: boolean }>, route: () => Promise<T>): Promise<T> {
+async function runAhead<T>(lane: Lane, scope: Scope, route: () => Promise<T>): Promise<T> {
   const write = lane.enter();
   try {
     return await scope.run(write, route);
