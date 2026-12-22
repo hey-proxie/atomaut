@@ -2,9 +2,10 @@
 // A11-240: what a pool that starts up does with the runs the queue file holds as live, and with a run it marked crashed whose worker is still there
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
+import { fakeHost } from "./run-scope/scope-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { readoptNote } from "./board-view/readopt-note.ts";
@@ -294,4 +295,14 @@ test("A11-363: every live run is kept by one restart, whatever the pool's other 
   await made.restart({}).reconcile();
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => made.entry(key).phase), ["running", "running"]);
   assert.deepEqual(["NBF-1", "NBF-2"].flatMap((key) => logOf(made.store.get(), key).filter((event) => event.kind === "requeued")), []);
+});
+
+test("HEY-292: a restarted board ends a finished ticket's left scope in `reconcile`, without waiting for the minute pass", async () => {
+  const made = poolFixture({ keys: [] });
+  mkdirSync(ticketDir(made.settings, "NBF-9"), { recursive: true });
+  const calls: (readonly string[])[] = [];
+  const left = "agent-org-run-NBF_9-1797800000000.scope";
+  const runScopes = { ...fakeHost({}).seams, busctl: async (args: readonly string[]) => { calls.push(args); }, scopes: async () => [{ name: left, processes: 1 }] };
+  await made.restart({ runScopes }).reconcile();
+  assert.deepEqual(calls.filter((args) => args.includes("StopUnit")).map((args) => args[args.indexOf("StopUnit") + 2]), [left]);
 });

@@ -6,21 +6,29 @@
  * ONE PASS, in the minute `keepRunsCapped` already runs, so it covers every way a run ends, a crash and a board restart included. THE ORDER OF A PASS: the scopes are listed FIRST, then each open pane's shell and its cgroup are read,
  * then it decides. A run started during the pass is then not in the list. WHEN IN DOUBT NOTHING IS STOPPED: a pane list, a shell or a cgroup that cannot be read stops the whole pass.
  *
- * A scope is LEFT when its unit belongs to a ticket or batch this board has a run folder for, and
+ * THE BOARD'S OWN SCOPES are those of a ticket or batch it has a run folder for, and those of a reviewer, a new-ticket or verifier run or the publish run (HEY-292, no run folder) that this instance saw hold an open pane's shell, or
+ * whose processes name its herdr session in `HERDR_SESSION` and no other. No other kind is judged by the session: this repository's host tests make scopes from inside a worker's pane, which names it too. A scope of the second group
+ * is stopped only when the previous completed pass found it left as well, since no queue entry says a reviewer is live and one incomplete pane listing must not end a review.
+ *
+ * One of the board's scopes is LEFT when
  * - for a run's own scope (`<unit>-<time>.scope`), no open pane's shell is in it;
  * - for a command's scope (`<unit>-cmd-<time><pid>.scope`, made by `atomaut budget run`), no scope of its unit has an open pane's shell, or the command's time is before the time in the name of the one that has (it belongs to an
  *   earlier run of the ticket).
  * A unit with an open pane whose shell is in no run scope yet (the scope is being made, or was refused) is not left: its pane's environment names it (`ATOMAUT_RUN_UNIT`). A parked run keeps its pane, so it is spared with no rule of its own.
- * A run the queue holds as live or parked is spared whatever the panes show (herdr may list no pane while it restores them): its own scopes are never left, and its command scopes only when they are older than the scope its pane's shell is in.
+ * A starting or running new-ticket or publish run counts as live. A run the queue holds as live or parked is spared whatever the panes show (herdr may list no pane while it restores them): its own scopes are never left, and its command scopes only when they are older than the scope its pane's shell is in.
+ *
+ * WHAT LIVES ON AFTER A PANE CLOSES: a ticket's declared process (`atomaut process start`), which runs in a `.service` unit of its own that the listing of run scopes never returns, until its ticket ends or its limit passes; the scopes
+ * of a run the queue holds as live or parked (but for its command scopes older than the run's current one); a unit whose open pane's shell is in no scope yet; and a scope that cannot be shown to be this board's. A reviewer has no
+ * declared process, so a finished reviewer's scope is ended whole.
  */
 import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { HERDR_CALL_MS } from "../pool-herdr.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { log, messageOf } from "../pool-state.ts";
+import { log, messageOf, publishPlace, writerPlace } from "../pool-state.ts";
 import { batchDir } from "../pool-paths.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { isLive } from "../queue/queue-entries-and-outcomes.ts";
+import { isLive, type Phase } from "../queue/queue-entries-and-outcomes.ts";
 import { shellOf } from "./cap-pane.ts";
 import { cgroupOf, paneIdsOf, RUN_UNIT_ENV, runUnitName, stopScope, type ScopeSeams, type SliceScope } from "./scope.ts";
 
@@ -29,11 +37,16 @@ const RUN_SCOPE = /^(agent-org-run-[^-]+)-(\d+)\.scope$/;
 /** A command scope's name: its unit and what `atomaut budget run` made it of, the time in ms (13 digits) and then its pid. */
 const COMMAND_SCOPE = /^(agent-org-run-[^-]+)-cmd-(\d{13})\d*\.scope$/;
 
+/** The units of the board's runs that have no run folder: a reviewer's, a new-ticket or verifier run's and the publish run's (their herdr names start `reviewer-`, `t-writer-` and `t-publish-`). */
+const FOLDERLESS_UNIT = /^agent-org-run-(reviewer_|t_writer_|t_publish_)/;
+
 /** What the name of a scope of the runs' slice says: its unit, the time in it, and whether it is a command's. */
 export type ScopeName = Readonly<{ unit: string; time: number; command: boolean }>;
 
-/** Which scopes' names have a refusal said already, for each board: a refused stop is said once for each scope and tried again at the next pass. */
-const refusedBy = new WeakMap<PoolContext, Set<string>>();
+/** What a board's passes keep: the lines it has said once (`said`), the run scopes it saw hold an open pane's shell (`seen`) and the scopes its last completed pass found left (`leftLast`). */
+type Memory = { said: Set<string>; seen: ReadonlySet<string>; leftLast: ReadonlySet<string> };
+
+const memories = new WeakMap<PoolContext, Memory>();
 
 /**
  * Stop each left scope of the runs' slice. A pool given no `runScopes`, or seams with no `scopes` read, does nothing. It never throws: what is not read is logged once and nothing is stopped, and a stop that is refused is logged once for the scope.
@@ -46,7 +59,7 @@ export async function endLeftScopes(ctx: PoolContext): Promise<void> {
 }
 
 /**
- * One pass: list the scopes with `listScopes` FIRST, read the open panes, then stop each left scope. THROWS when a read fails, before anything is stopped.
+ * One pass: list the scopes with `listScopes` FIRST, read the open panes, then stop each left scope that is due, as the header says. THROWS when a read fails, before anything is stopped.
  * @param ctx the board
  * @param seams what the machine is read and called through
  * @param listScopes the read of the runs' slice
@@ -54,7 +67,20 @@ export async function endLeftScopes(ctx: PoolContext): Promise<void> {
 async function passOver(ctx: PoolContext, seams: ScopeSeams, listScopes: () => Promise<readonly SliceScope[]>): Promise<void> {
   const scopes = await listScopes();
   const panes = await openPanes(ctx, seams);
-  for (const scope of leftScopes(scopes, panes, boardOf(ctx))) await stopLeft(ctx, seams, scope);
+  const memory = memoryOf(ctx);
+  memory.seen = new Set([...scopes.map(({ name }) => name).filter((name) => memory.seen.has(name)), ...panes.scopes]);
+  const board = boardOf(ctx);
+  const left = leftScopes(scopes, panes, board);
+  const due = left.filter(({ name }) => board.units.has(nameOf(name)!.unit) || memory.leftLast.has(name));
+  memory.leftLast = new Set(left.map(({ name }) => name));
+  for (const scope of due) await stopLeft(ctx, seams, scope);
+}
+
+/** The memory of the passes of `ctx`. */
+function memoryOf(ctx: PoolContext): Memory {
+  const memory = memories.get(ctx) ?? { said: new Set<string>(), seen: new Set<string>(), leftLast: new Set<string>() };
+  memories.set(ctx, memory);
+  return memory;
 }
 
 /** What the open panes show: the run scopes their shells are in, and the units their environments name that are in no run scope. */
@@ -99,14 +125,27 @@ function unitOfEnvironment(seams: ScopeSeams, pid: number): string[] {
   }
 }
 
-/** What the board knows of its runs: the units it has a run folder for, and the units of the runs its queue holds as live or parked. */
-export type Board = Readonly<{ units: ReadonlySet<string>; live: ReadonlySet<string> }>;
+/**
+ * What the board knows of its runs: the units it has a run folder for, the units of the runs its queue holds as live or parked, its herdr session, and the run scopes this instance saw hold an open pane's shell.
+ */
+export type Board = Readonly<{ units: ReadonlySet<string>; live: ReadonlySet<string>; session: string; seen: ReadonlySet<string> }>;
 
 /** The board of `ctx`: its run folders, a ticket's or a batch's, named as `runUnitName` names their run, and its live and parked runs. */
 export function boardOf(ctx: PoolContext): Board {
   const tickets = join(ctx.settings.stateDir, "tickets");
-  const running = ctx.store.get().entries.filter((entry) => isLive(entry) || isParked(entry));
-  return { units: new Set([...foldersIn(tickets), ...foldersIn(dirname(batchDir(ctx.settings, "x")))].map(runUnitName)), live: new Set(running.map((entry) => runUnitName(entry.batch ?? entry.ticket.key))) };
+  const folders = [...foldersIn(tickets), ...foldersIn(dirname(batchDir(ctx.settings, "x")))];
+  return { units: new Set(folders.map(runUnitName)), live: new Set(liveRuns(ctx).map(runUnitName)), session: ctx.settings.herdrSession, seen: memoryOf(ctx).seen };
+}
+
+/** What the units of the live runs of `ctx` are named after: each live or parked ticket or batch, and each starting or running new-ticket and publish run. */
+function liveRuns(ctx: PoolContext): string[] {
+  const { entries, writers = [], publish } = ctx.store.get();
+  const isUnderWay = ({ phase }: Readonly<{ phase: Phase }>): boolean => phase === "starting" || phase === "running";
+  return [
+    ...entries.filter((entry) => isLive(entry) || isParked(entry)).map((entry) => entry.batch ?? entry.ticket.key),
+    ...writers.filter(isUnderWay).map((run) => writerPlace(ctx, run).name),
+    ...(publish !== undefined && isUnderWay(publish) ? [publishPlace(ctx, publish).name] : []),
+  ];
 }
 
 /** The names of the folders in `path`; none when it is not there. */
@@ -136,11 +175,18 @@ export function leftScopes(scopes: readonly SliceScope[], panes: OpenPanes, boar
   const current = currentScopeTimes(panes);
   return scopes.filter((scope) => {
     const parsed = nameOf(scope.name);
-    if (parsed === null || !board.units.has(parsed.unit) || panes.unscopedUnits.has(parsed.unit)) return false;
+    if (parsed === null || !isBoards(scope, parsed.unit, board) || panes.unscopedUnits.has(parsed.unit)) return false;
     if (!parsed.command) return !board.live.has(parsed.unit) && !panes.scopes.has(scope.name);
     const since = current.get(parsed.unit);
     return since === undefined ? !board.live.has(parsed.unit) : parsed.time < since;
   });
+}
+
+/** Whether the scope called `name`, of the unit `unit`, whose processes name `sessions`, is one of the scopes of `board`, as the header says. PURE. */
+function isBoards({ name, sessions = [] }: SliceScope, unit: string, board: Board): boolean {
+  if (board.units.has(unit)) return true;
+  const namesOnlyOwn = sessions.length > 0 && sessions.every((session) => session === board.session);
+  return FOLDERLESS_UNIT.test(unit) && (board.seen.has(name) || namesOnlyOwn);
 }
 
 /** The time in the name of the newest run scope an open pane's shell is in (`panes` show them), for each unit. PURE. */
@@ -152,27 +198,32 @@ export function currentScopeTimes(panes: OpenPanes): Map<string, number> {
   return current;
 }
 
-/** Stop the left scope `scope` of the board `ctx` through `seams`, and say so, with the ticket and how many processes it held; a refusal is said once, and the scope is tried again at the next pass. */
+/** Stop the left scope `scope` of the board `ctx` through `seams`, and say so once, with its run and what it held; a refusal is said once too, and the scope is tried again at the next pass. */
 async function stopLeft(ctx: PoolContext, seams: ScopeSeams, scope: SliceScope): Promise<void> {
   const label = labelOf(scope.name);
   try {
     await stopScope(seams, scope.name);
-    log(`${label}: ended its left scope ${scope.name}, which held ${scope.processes} process${scope.processes === 1 ? "" : "es"}`);
+    sayOnce(ctx, `ended ${scope.name}`, `${label}: ended its left scope ${scope.name}, which held ${heldBy(scope)}`);
   } catch (err) {
-    sayOnce(ctx, scope.name, `${label}: its left scope ${scope.name} (${scope.processes} process${scope.processes === 1 ? "" : "es"}) was not ended (${messageOf(err)}); tried again at the next pass`);
+    sayOnce(ctx, scope.name, `${label}: its left scope ${scope.name} (${heldBy(scope)}) was not ended (${messageOf(err)}); tried again at the next pass`);
   }
 }
 
-/** What the log calls the run whose scope is `name`: its ticket's key, else its unit. PURE. */
+/** How many `processes` a scope held, and their `commands`, the names alone, when they were read: never arguments, which can hold secrets. PURE. */
+function heldBy({ processes, commands = [] }: SliceScope): string {
+  const count = `${processes} process${processes === 1 ? "" : "es"}`;
+  return commands.length === 0 ? count : `${count} (${commands.join(", ")})`;
+}
+
+/** What the log calls the run whose scope is `name`: its ticket's key, else its unit without the prefix every unit has. PURE. */
 function labelOf(name: string): string {
-  const unit = nameOf(name)?.unit ?? name;
-  return /^agent-org-run-([A-Z][A-Z0-9]*)_(\d+)$/.exec(unit)?.slice(1).join("-") ?? unit;
+  const unit = (nameOf(name)?.unit ?? name).slice(runUnitName("").length);
+  return /^([A-Z][A-Z0-9]*)_(\d+)$/.exec(unit)?.slice(1).join("-") ?? unit;
 }
 
 /** Say `line` once for `subject` while the instance of `ctx` runs. */
 function sayOnce(ctx: PoolContext, subject: string, line: string): void {
-  const said = refusedBy.get(ctx) ?? new Set<string>();
-  refusedBy.set(ctx, said);
+  const { said } = memoryOf(ctx);
   if (said.has(subject)) return;
   said.add(subject);
   log(line);

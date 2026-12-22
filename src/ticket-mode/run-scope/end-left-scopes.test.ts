@@ -31,11 +31,18 @@ const STRANGER = "agent-org-run-HOSTTEST_1-1797800000000.scope";
  * What a board's host is: the `scopes` it lists, an open pane for each of the `shells`, the `folders` the board has for runs, the keys of the runs its queue holds as `live`, the reason a stop is `refuse`d,
  * whether the pane list fails (`listFails`), and the pane whose shell cannot be read (`shellFails`).
  */
-type Setup = Readonly<{ scopes: string[]; shells: Record<string, ReturnType<typeof shellIn>>; folders?: string[]; live?: string[]; refuse?: string; listFails?: boolean; shellFails?: string }>;
+type Setup = Readonly<{ scopes: string[]; shells: Record<string, ReturnType<typeof shellIn>>; folders?: string[]; live?: string[]; refuse?: string; listFails?: boolean; shellFails?: string } & Facts>;
+
+/**
+ * What else the host is: the herdr sessions and the command names each scope's processes show, the new-ticket and publish runs the queue holds, the passes whose pane list fails (`failedPasses`, counted from 0),
+ * the passes before which the panes close (`closedFrom`), and whether a stopped scope stays listed, as one still in its stop timeout does (`lingers`).
+ */
+type Facts = Readonly<{ sessions?: Record<string, string[]>; commands?: Record<string, string[]>; writers?: { id: string; phase: string }[]; publish?: { id: string; phase: string }; failedPasses?: number[]; closedFrom?: number; lingers?: boolean }>;
 
 /** A board over the host of `setup`, passed over `passes` times: what it was asked to stop, the scopes left and the log. */
 async function pass(setup: Setup, passes = 1) {
-  const { scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails } = setup;
+  const { scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
+  let at = 0;
   const stateDir = tmpDir("left-scopes-");
   for (const folder of folders) mkdirSync(join(stateDir, "tickets", folder), { recursive: true });
   const live = [...scopes];
@@ -51,23 +58,25 @@ async function pass(setup: Setup, passes = 1) {
       if (at === -1) return host.seams.busctl(args);
       if (refuse !== undefined) throw new Error(refuse);
       stopped.push(args[at + 2]!);
-      live.splice(live.indexOf(args[at + 2]!), 1);
+      if (!lingers) live.splice(live.indexOf(args[at + 2]!), 1);
     },
-    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3 })),
+    scopes: async (): Promise<SliceScope[]> => live.map((name) => ({ name, processes: 3, ...(sessions[name] === undefined ? {} : { sessions: sessions[name] }), ...(commands[name] === undefined ? {} : { commands: commands[name] }) })),
   };
   const panes = Object.keys(shells);
+  const paneList = (): string => {
+    if (listFails || failedPasses.includes(at)) throw new Error("herdr is not answering");
+    const open = closedFrom !== undefined && at >= closedFrom ? [] : panes;
+    return JSON.stringify({ result: { panes: open.map((pane_id) => ({ pane_id })) } });
+  };
   const herdrCall = async (args: readonly string[]): Promise<string> => {
-    if (args.includes("list")) {
-      if (listFails) throw new Error("herdr is not answering");
-      return JSON.stringify({ result: { panes: panes.map((pane_id) => ({ pane_id })) } });
-    }
+    if (args.includes("list")) return paneList();
     const pane = args[args.indexOf("--pane") + 1]!;
     if (pane === shellFails) throw new Error("the pane has closed");
     return JSON.stringify({ result: { process_info: { shell_pid: 4000 + panes.indexOf(pane) } } });
   };
-  const store = { get: () => ({ entries: runs.map((key) => ({ ticket: { key }, phase: "running" })) }) };
+  const store = { get: () => ({ entries: runs.map((key) => ({ ticket: { key }, phase: "running" })), writers, publish }) };
   const ctx = { deps: { runScopes: seams }, settings: { stateDir, worktreeRoot: join(stateDir, "w"), herdrSession: "s" }, herdrCall, store } as unknown as PoolContext;
-  const lines = await logged(async () => { for (let each = 0; each < passes; each += 1) await endLeftScopes(ctx); });
+  const lines = await logged(async () => { for (at = 0; at < passes; at += 1) await endLeftScopes(ctx); });
   return { stopped, lines, live };
 }
 
@@ -143,5 +152,52 @@ test("a stop the manager refuses is logged once for the scope and tried again at
 test("a board given no runScopes, or seams with no scopes read, stops nothing", async () => {
   const ctx = { deps: {}, settings: { stateDir: tmpDir("left-scopes-") }, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
   assert.deepEqual(await logged(() => endLeftScopes(ctx)), []);
-  assert.deepEqual(leftScopes([{ name: HEY_227_RUN, processes: 1 }], { scopes: new Set(), unscopedUnits: new Set() }, { units: new Set(), live: new Set() }), []);
+  assert.deepEqual(leftScopes([{ name: HEY_227_RUN, processes: 1 }], { scopes: new Set(), unscopedUnits: new Set() }, { units: new Set(), live: new Set(), session: "s", seen: new Set() }), []);
+});
+
+const WRITER_RUN = "agent-org-run-t_writer_w1-1797856724574.scope";
+const PUBLISH_RUN = "agent-org-run-t_publish_p1-1797856724574.scope";
+const REVIEWER_CMD = "agent-org-run-reviewer_2540-cmd-1797856800000123.scope";
+
+test("HEY-292: a finished reviewer's leftover command is stopped at the second pass that finds no pane for it, and the log names the scope and what it held, once", async () => {
+  const facts = { scopes: [REVIEWER], shells: {}, sessions: { [REVIEWER]: ["s"] }, commands: { [REVIEWER]: ["codex-linux-san", "zsh", "rg", "head"] } };
+  assert.deepEqual((await pass(facts)).stopped, [], "one pane listing does not end a review");
+  const made = await pass(facts, 2);
+  assert.deepEqual(made.stopped, [REVIEWER]);
+  assert.deepEqual(made.lines.filter((line) => line.includes("ended its left scope")).map((line) => line.slice(line.indexOf("reviewer_2540:"))).map((line) => line.trim()), [`reviewer_2540: ended its left scope ${REVIEWER}, which held 3 processes (codex-linux-san, zsh, rg, head)`]);
+  const slow = await pass({ ...facts, lingers: true }, 4);
+  assert.equal(slow.stopped.length, 3, "asked again while the scope is still there");
+  assert.equal(slow.lines.filter((line) => line.includes("ended its left scope")).length, 1, slow.lines.join(""));
+});
+
+test("HEY-292: a finished reviewer's command scope, and a finished new-ticket run's and publish run's scopes, are stopped the same way", async () => {
+  const scopes = [REVIEWER_CMD, WRITER_RUN, PUBLISH_RUN];
+  const sessions = Object.fromEntries(scopes.map((scope) => [scope, ["s"]]));
+  const made = await pass({ scopes, shells: {}, sessions, writers: [{ id: "w1", phase: "finished" }], publish: { id: "p1", phase: "finished" } }, 2);
+  assert.deepEqual(made.stopped.sort(), [...scopes].sort());
+});
+
+test("HEY-292: a scope the board cannot show to be its own and left is not stopped", async () => {
+  const spared = async (setup: Setup) => assert.deepEqual((await pass(setup, 3)).stopped, []);
+  await spared({ scopes: [REVIEWER], shells: { "p:1": shellIn(REVIEWER) }, sessions: { [REVIEWER]: ["s"] } });
+  for (const named of [["other"], ["s", "other"], []]) await spared({ scopes: [REVIEWER], shells: {}, sessions: { [REVIEWER]: named } });
+  await spared({ scopes: [STRANGER], shells: {}, sessions: { [STRANGER]: ["s"] } });
+  for (const phase of ["starting", "running"]) await spared({ scopes: [WRITER_RUN], shells: {}, sessions: { [WRITER_RUN]: ["s"] }, writers: [{ id: "w1", phase }] });
+  await spared({ scopes: [PUBLISH_RUN], shells: {}, sessions: { [PUBLISH_RUN]: ["s"] }, publish: { id: "p1", phase: "running" } });
+});
+
+test("HEY-292: a pane list that fails after one pass found a reviewer's scope left stops nothing", async () => {
+  const made = await pass({ scopes: [REVIEWER], shells: {}, sessions: { [REVIEWER]: ["s"] }, failedPasses: [1] }, 2);
+  assert.deepEqual(made.stopped, []);
+});
+
+test("HEY-292: a scope this instance saw in a pane is its own, though its processes name no session", async () => {
+  const made = await pass({ scopes: [REVIEWER], shells: { "p:1": shellIn(REVIEWER) }, closedFrom: 1 }, 3);
+  assert.deepEqual(made.stopped, [REVIEWER]);
+});
+
+test("HEY-292: a ticket's kept process is a unit of its own and is never named by the pass, even when a listing holds it", async () => {
+  const kept = "atomaut-ticket-HEY_227-server.service";
+  const made = await pass({ scopes: [HEY_227_RUN, kept], shells: {}, sessions: { [kept]: ["s"] } }, 3);
+  assert.deepEqual([made.stopped, made.live], [[HEY_227_RUN], [kept]]);
 });
