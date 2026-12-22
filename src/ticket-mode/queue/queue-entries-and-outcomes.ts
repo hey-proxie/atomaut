@@ -57,11 +57,12 @@ export type Outcome =
   | Readonly<{ kind: "reviewed"; prs: readonly PullRequest[] }>
   | Readonly<{ kind: "planned" }>
   /**
-   * The worker checked what the ticket asks and found nothing to change, and the ticket is not finished: the reason says what it checked and what it
-   * found. Nothing is asked of a person, so the run is not Needs you, and it is not retried: a second worker would check the same thing again. The
-   * ticket stays open.
+   * The worker checked what the ticket asks and found nothing to change: the reason says what it checked and what it found. Nothing is asked of a
+   * person, so the run is not Needs you, and it is not retried: a second worker would check the same thing again. `finished` says whether anything
+   * is left to do on the ticket (HEY-273): the board closes a finished one, and lists `left`, which `who` acts on, for one that is not. All three are
+   * absent from a run that did not say.
    */
-  | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit }>
+  | Readonly<{ kind: "checked"; reason: string; edit?: ProposedEdit; finished?: boolean; left?: string; who?: string }>
   /**
    * The worker verified every Done-when item of a ticket that needs no code or pull request, and `evidence` says, per item, what it ran or read and
    * what it showed (A11-91). The board completes the ticket on the tracker, posts the reason and the evidence on it, and the run is Completed.

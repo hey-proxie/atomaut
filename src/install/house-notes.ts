@@ -38,7 +38,8 @@ The board reads outcome.json strictly. A wrong field name reads as "could not be
 - Waiting on events the board reads for you (your brief lists them): { "kind": "working", "reason": "what you wait for", "waitingOn": [ { "<event>": "<id>" } ], "until": "<ISO time>" }  -- then END YOUR TURN: the board prompts you when all of them have finished or any has failed, and once if \`until\` passes. Never write a wait loop, a \`sleep\` or a \`pgrep -f\` to wait for them.
 - Waiting on something only the person's session can do (running a command on the person's machine, reading the board, a live check): { "kind": "working", "reason": "what you ask", "waitingOn": [ { "session": "<the exact command, where it runs, and what a pass looks like>", "escalation": "<id>" } ], "until": "<ISO time>" }  -- \`escalation\` names the item of the escalation list the ask needs, as a \`needs-human\` does, and the Stop hook sends back a session wait that names none; a fact a command on the host can read is not an ask for a person, run the command and quote its output as evidence. A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one. Then END YOUR TURN: the board lists the ask in the session's queue (\`GET /api/session-asks\`), the session answers it (\`POST /api/session-asks/<KEY>/answer\`), and the board prompts you with the result. Never write \`needs-human\` for it.
 - Still running your own background work (a shell, a Monitor or a background agent): { "kind": "working", "reason": "what is still running", "waitingOn": "<what>", "until": "<ISO time>" }  -- before a long wait; \`waitingOn\` and \`until\` are optional, and the board reads \`until\` as the end of the wait.
-- Nothing to build, done-when holds: { "kind": "checked", "reason": "what you read" }
+- Nothing to build and nothing left to do on the ticket: { "kind": "checked", "reason": "what you read", "finished": true }  -- the board closes the ticket with your reason, unless a plan step, an open pull request or an open sub-issue is left.
+- Nothing to build, but the ticket is not finished: { "kind": "checked", "reason": "what you read", "finished": false, "left": "what is left to do", "who": "who acts on it" }
 - A person must act, for an item on the escalation list below: { "kind": "needs-human", "reason": "the one thing only they can do", "escalation": "<id>" }
 - Wrong repository: { "kind": "wrong-repo", "where": "owner/repo" }
 
@@ -46,7 +47,7 @@ Before ending your turn, re-read the file you wrote and check each key against t
 
 ## Ending a run
 
-Use \`checked\` when you verified something and there is nothing to change. Use \`needs-human\` only for an item on the escalation list, and name its id in \`escalation\`. ${escalationList()}
+Use \`checked\` when you verified something and there is nothing to change, and say in \`finished\` whether the ticket is finished. Use \`needs-human\` only for an item on the escalation list, and name its id in \`escalation\`. ${escalationList()}
 
 Everything else you decide yourself, in line with the plan and the ticket's Decisions, and list under "Decisions made without a person" in the pull request body.
 `;

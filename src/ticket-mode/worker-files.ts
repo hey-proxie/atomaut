@@ -178,13 +178,13 @@ const PARENT_ONLY_PLAN = "A ticket that is only a parent, an epic whose work is 
 
 /**
  * When a worker writes `done`, `checked` and `needs-human` (A11-91). `done` completes the ticket on the board, so it is written only when every Done-when
- * item is verified and the evidence says what was seen. `checked` is for a ticket that is not finished but needs nothing changed: the board leaves it
- * open. `needs-human` puts the run in the board's Needs you and keeps its workspace open for an answer, so a worker that only found nothing to change
+ * item is verified and the evidence says what was seen. `checked` is for a run that found nothing to change and cannot write `done`: it says whether its
+ * ticket is finished, which the board then closes, or what is left (HEY-273). `needs-human` puts the run in the board's Needs you and keeps its workspace open for an answer, so a worker that only found nothing to change
  * must not write it.
  */
 const DONE_CHECKED_OR_NEEDS_HUMAN = [
   "Write `done` only when no code and no pull request is needed and **every Done-when item of the ticket is verified**: you ran or read what each item asks, and it holds. The `evidence` list has one line per Done-when item: what you ran or read, and what it showed (a command and its result, a link, a file and line). A prediction is not evidence: say what you saw, not what you expect. The board completes the ticket on your `done`. Never write `done` for a ticket with open sub-issues, which complete it, and never after you opened a pull request, whose merge completes the ticket.",
-  "Write `checked` when you looked at what the ticket asks and nothing needs to change, but the ticket is **not finished**: a Done-when item is not verifiable by you, or the ticket is only a parent whose work is all in its child tickets (name them, so the person queues them). The ticket stays open. Say in its reason what you checked and what you found.",
+  "Write `checked` when you looked at what the ticket asks and nothing needs to change, but you cannot write `done`. Say in its reason what you checked and what you found, and say whether the ticket is finished. Write `\"finished\": true` only when nothing is left for anyone to do on it (it is superseded, say): the board then closes the ticket with your reason, unless it sees a plan step, an open pull request or an open sub-issue. Otherwise write `\"finished\": false` with `\"left\"`, what is left to do, and `\"who\"`, who acts on it: a Done-when item is not verifiable by you, or the ticket is only a parent whose work is all in its child tickets (name them, so the person queues them). The ticket then stays open.",
   "Write `needs-human` only for an item on the escalation list, with its id in `escalation`: it asks a person for an answer, and the run waits for one. Any other question you decide yourself and list under \"Decisions made without a person\" in the pull request body: it is not a reason to stop.",
 ].join("\n\n");
 
