@@ -1353,10 +1353,14 @@ function keepPassRecord(ctx: PoolContext, entry: Entry, { checks, removals }: { 
 }
 
 /**
- * Record the reruns and the names the pass over a run's red checks made when it queued no round ({@link CheckAnswer.withoutRound}), and the removals from the merge queue it named or held ({@link QueueAnswer.withoutRound}). Written only when
- * they changed, and only while the run is finished: a pass that routes a stand-off records first, since that round queues the run (HEY-132). A run that moved on keeps them through {@link keepPassRecord} (HEY-194).
+ * Record the reruns and the names the pass over a run's red checks made when it queued no round ({@link CheckAnswer.withoutRound}), and the removals from the merge queue it named or held ({@link QueueAnswer.withoutRound}). A finished run is
+ * written only when they changed: a pass that routes a stand-off records first, since that round queues the run (HEY-132). A run that moved on while the pass was waiting keeps them through {@link keepPassRecord} (HEY-194, HEY-252).
  */
 function recordWithoutRound(ctx: PoolContext, entry: Entry, checks: CheckAnswer, removals: QueueAnswer): void {
+  if (finishedNow(ctx, entry) === undefined) {
+    keepPassRecord(ctx, entry, { checks, removals });
+    return;
+  }
   if (JSON.stringify(checks.withoutRound) !== JSON.stringify(entry.checkHeads ?? {})) update(ctx, (queue) => recordCheckHeads(queue, entry.ticket.key, checks.withoutRound));
   recordQueueAnswer(ctx, entry, removals.withoutRound);
 }
