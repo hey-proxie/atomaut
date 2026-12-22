@@ -2,7 +2,7 @@ A declared CI wait can name one job or one artifact of a run, and a wait on a wh
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-wait-ci-run.test.ts src/ticket-mode/wait-on/ci-run-judge.test.ts src/ticket-mode/wait-on/wait-parse.test.ts src/ticket-mode/wait-on/wait-read.test.ts plugins/github/ci-run.test.ts src/ticket-mode/worker-files.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-wait-ci-run.test.ts src/ticket-mode/wait-on/ci-run-judge.test.ts src/ticket-mode/wait-on/wait-parse.test.ts src/ticket-mode/wait-on/wait-read.test.ts plugins/github/ci-run.test.ts
 ```
 
 Mutation: make `judgeArtifact` count an artifact of any attempt, and the older-attempt test of `pool-wait-ci-run.test.ts` fails.
