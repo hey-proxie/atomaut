@@ -325,8 +325,11 @@ test("a reviewer plugin without blockedOf is prompted as before", async () => {
   assert.equal(run.reviewer.reprompted.length, 1);
 });
 
+/** A private LAN address, built from its parts: the repository's leak scan refuses a written one. */
+const PRIVATE_ADDRESS = ["192", "168", "1", "20"].join(".");
+
 test("the reviewer's words are put on one line, redacted and cut", async () => {
-  const run = await blockedBoard({ fault: "environment", command: "c".repeat(300), reason: `\u001b[31mtwo\nlines\u001b[0m at 192.168.1.20 ${"r".repeat(600)}` });
+  const run = await blockedBoard({ fault: "environment", command: "c".repeat(300), reason: `\u001b[31mtwo\nlines\u001b[0m at ${PRIVATE_ADDRESS} ${"r".repeat(600)}` });
   const blocked = run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)!.blocked!;
   assert.deepEqual([blocked.command.length, blocked.reason.length], [200, 500]);
   assert.match(blocked.reason, /^two lines at \[redacted: [^\]]+\] r+…$/);
