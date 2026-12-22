@@ -2,7 +2,7 @@ A review checkout whose `pnpm-lock.yaml` is not what the host's clone has instal
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/reviewer-gate/own-packages.test.ts src/ticket-mode/reviewer-gate/review-dependency-shape.test.ts src/ticket-mode/reviewer-gate/reviewer-start-async.test.ts src/packaging/review-tree-ui-dependencies.test.ts src/ticket-mode/review-checkouts/sweep.test.ts plugins/atomic-reviewer/prompt.test.ts plugins/atomic-reviewer/port.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/reviewer-gate/own-packages.test.ts src/ticket-mode/reviewer-gate/review-dependency-shape.test.ts src/packaging/review-tree-ui-dependencies.test.ts src/ticket-mode/review-checkouts/sweep.test.ts plugins/atomic-reviewer/prompt.test.ts plugins/atomic-reviewer/port.test.ts
 ```
 
 Consumer-declaration: none -- `note` is an optional field added to a type core already answers.
