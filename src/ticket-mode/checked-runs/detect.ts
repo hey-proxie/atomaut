@@ -7,7 +7,7 @@ import { type Entry, type Outcome, type Queue, SETTLED } from "../queue/queue-en
 import { shortReason } from "../queue/run-log.ts";
 
 /** How the `target` of each of these items begins: what tells them from the other `needs-you` items, and the tracker upkeep's own signal. */
-export const CHECKED_RUN_TARGET = "checked-run:";
+const CHECKED_RUN_TARGET = "checked-run:";
 
 /** The `target` of the one item that lists the runs that did not say whether their tickets are finished. */
 const EARLIER_TARGET = `${CHECKED_RUN_TARGET}earlier`;

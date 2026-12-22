@@ -395,7 +395,8 @@ end the run. A worker writes nothing to Linear. The board writes only a planning
 ticket's move to the planner's state, a batch's order as "blocks" relations, and the completion of a ticket on a worker's `done` or a merged pull request.
 
 **A `checked` run says whether its ticket is finished** (HEY-273, `src/ticket-mode/checked-runs/`). The file holds `"finished": true`, or `"finished": false` with `"left"` and `"who"`; the Stop hook refuses one that says neither. At each tracker
-refresh the board completes a finished ticket, with the run's reason as the comment, unless something is left: a plan step, a pull request declared partial or still open, an open sub-issue, a planning or review run, or a fact it cannot read.
+refresh the board completes a finished ticket, with the run's reason as the comment, unless something is left: a plan step, a pull request declared partial or still open, an open sub-issue, a planning or review run, a description changed since the run read it, or a fact it cannot read.
+A ticket the tracker would not complete is listed too.
 Each ticket it leaves open is one item of `needs_attention`, in Needs you, with what is left and who acts. Runs that ended `checked` without saying (an older release) are listed together in one item, and nothing closes them.
 
 **The tracker is kept under its limit** (`src/ticket-mode/tracker-upkeep/`). The board counts the tickets every 15 minutes and archives closed ones every 6 hours, and also as soon as a count reaches 90% of the limit (once, until the count falls

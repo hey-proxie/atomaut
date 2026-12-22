@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The tickets of the runs that ended `checked` (HEY-273). An open ticket is never archived, and a tracker on a plan with a limit filled with tickets whose runs had found nothing left to do. A `checked` outcome now says whether its ticket is
- * finished, and at each tracker refresh the board closes a finished one with the run's reason, unless something is left of it: a plan step, an open pull request, an open sub-issue, a planning or review run, or a fact that cannot be read.
+ * finished, and at each tracker refresh the board closes a finished one with the run's reason, unless something is left of it: a plan step, an open pull request, an open sub-issue, a planning or review run, a description changed since the run read it, or a fact that cannot be read.
  * Each ticket it leaves open is one `needs-you` item (`detect.ts`), a ticket the tracker would not close included, and the runs that did not say are listed in one. A close or a read that fails is said and tried again at the next refresh.
  */
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
