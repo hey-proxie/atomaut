@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { Connection } from "../connections.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
@@ -70,7 +71,7 @@ function boardOf(signals: readonly BoardSignal[], options: Options = {}) {
   };
   const detect = (each: readonly BoardSignal[]): void => setSignals(stateDir, "stalls", each);
   detect(signals);
-  if (options.full === true) setSignals(stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "full", since: null, act: "archive" }]);
+  if (options.full === true) saveUpkeep(stateDir, { countedAt: null, active: 249, limit: 250, archivedAt: null });
   return {
     sent, tracker, detect,
     pass: async (waited = 0) => { clock.ms += waited; await syncBoardFiling(ctx, () => {}, owning); },

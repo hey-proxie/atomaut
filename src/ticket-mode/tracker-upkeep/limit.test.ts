@@ -22,3 +22,9 @@ test("A11-535: a refusal is one tracker-full signal naming the tracker's words a
   assert.equal(limitSignals({ ...counted(249, 250), refused }).length, 1, "one signal, not one for the refusal and one for the count");
   assert.match(limitSignals({ ...NO_UPKEEP, refused })[0].reason, /\(not counted yet\)$/);
 });
+
+test("HEY-293: the reason says what the last pass of a pressed tracker found: open, closed and kept", () => {
+  const split = { open: 63, closed: 130, kept: 77 };
+  assert.match(limitSignals({ ...counted(230, 250), split })[0].reason, /; at the last archive pass 63 were open, 130 closed and 77 of those kept$/);
+  assert.match(limitSignals({ ...counted(230, 250), split, refused: { at: 1, message: "usage limit exceeded" } })[0].reason, /63 were open, 130 closed and 77 of those kept$/);
+});

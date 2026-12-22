@@ -9,11 +9,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
 import { ticketDir } from "../ticket-paths.ts";
+import { changeUpkeep, loadUpkeep, NO_UPKEEP, saveUpkeep } from "../tracker-upkeep/state.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld, saveHeld } from "./held.ts";
 import { loadLedger, utcDay } from "./ledger.ts";
@@ -29,6 +29,23 @@ const LEAK = "the sidebar leaks a listener on every navigation";
 const SWEEP_TICKET = "fix(sweep): the page sweep skips the first element of every page";
 const SWEEP_FOUND = "The page sweep skips a page's first element on every run";
 const finding = (title: string, over: Record<string, unknown> = {}) => ({ title, description: `${title}: what, where, evidence`, existing: null, escalation: null, ...over });
+
+/** Eight findings no two of which read as one defect, by how serious each is: the two least serious last. */
+const EIGHT = [
+  ["a timer never fires", "defect"], ["upload answers success on a 500", "silent-failure"], ["pager drops one page", "defect"], ["login loses its cookie", "defect"],
+  ["export writes empty rows", "defect"], ["search ignores accents", "silent-failure"], ["tidy queue helpers", "follow-up"], ["restart command undocumented", "docs"],
+] as const;
+
+/** A board whose tracker holds `active` of `limit`, with {@link EIGHT} found, the least serious first in its files and the oldest. */
+function limitedBoard(active: number, limit: number | null) {
+  const board = boardOf(10);
+  saveUpkeep(board.stateDir, { countedAt: T0, active, limit, archivedAt: T0 });
+  const found = EIGHT.map(([title, severity]) => finding(title, { severity }));
+  board.found("A11-1", found.slice(6), T0 - 2 * DAY);
+  board.found("A11-2", found.slice(3, 6), T0 - DAY);
+  board.found("A11-3", found.slice(0, 3), T0 - DAY);
+  return board;
+}
 
 /**
  * A board of {@link RUNS} over a fake tracker, whose search answers every open ticket for any words, as a tracker that ranks by likeness does.
@@ -333,10 +350,10 @@ test("HEY-265: a released request is listed as waiting while the tracker is full
   board.found("A11-2", [finding(LEAK, { severity: "defect" })]);
   await board.pass();
   board.call("POST", "/api/filings/release", { id: writerRequestId("A11-1", "one") });
-  setSignals(board.stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "full", since: null, act: "archive" }]);
+  saveUpkeep(board.stateDir, { countedAt: null, active: 249, limit: 250, archivedAt: null });
   await board.pass();
   assert.deepEqual([board.list("held").map(({ title }) => title), board.list("released")], [["one", LEAK], []]);
-  setSignals(board.stateDir, "tracker-upkeep", []);
+  saveUpkeep(board.stateDir, NO_UPKEEP);
   const { writer } = board.settings;
   (board.settings as { writer: unknown }).writer = null;
   await board.pass();
@@ -344,4 +361,37 @@ test("HEY-265: a released request is listed as waiting while the tracker is full
   board.settings.writer = writer;
   await board.pass();
   assert.deepEqual([board.queue.value.writers?.length, board.heldTitles().includes(LEAK)], [1, true]);
+});
+
+test("HEY-293: at 234 of 250 the 6 most severe of 8 findings are filed and 2 held for the tracker's limit, which an archived ticket makes room under for one more", async () => {
+  const board = limitedBoard(234, 250);
+  await board.pass();
+  assert.deepEqual([...board.created].sort(), EIGHT.slice(0, 6).map(([title]) => title).sort());
+  assert.deepEqual(board.held().map(({ title, why }) => [title, why]), [["tidy queue helpers", "tracker-full"], ["restart command undocumented", "tracker-full"]]);
+  assert.equal(loadUpkeep(board.stateDir).active, 240, "each filing is counted at once");
+  await board.pass();
+  assert.equal(board.created.length, 6, "at 240 none is filed");
+  changeUpkeep(board.stateDir, (record) => ({ ...record, active: 239 }));
+  await board.pass();
+  assert.deepEqual(board.created.slice(6), ["tidy queue helpers"]);
+});
+
+test("HEY-293: the reserve is a share of the limit, so a limit of 100 stops agents at 96", async () => {
+  const board = limitedBoard(94, 100);
+  await board.pass();
+  assert.equal(board.created.length, 2);
+  assert.equal(loadUpkeep(board.stateDir).active, 96);
+});
+
+test("HEY-293: a tracker with no limit holds nothing for room", async () => {
+  const board = limitedBoard(9000, null);
+  await board.pass();
+  assert.deepEqual([board.created.length, board.held()], [8, []]);
+});
+
+test("HEY-293: a tracker never counted holds nothing for room", async () => {
+  const board = boardOf(10);
+  RUNS.forEach((run, index) => board.found(run, EIGHT.slice(index * 3, index * 3 + 3).map(([title]) => finding(title))));
+  await board.pass();
+  assert.deepEqual([board.created.length, board.held()], [8, []]);
 });

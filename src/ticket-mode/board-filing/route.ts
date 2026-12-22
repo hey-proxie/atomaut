@@ -7,9 +7,13 @@
  *
  * Every action takes an id, or a prefix of one that names exactly one held filing and is at least {@link PREFIX_CHARS} characters long: a held finding's id is `found:<run key>:` and 64 hex characters.
  */
+import { loadSignals } from "../board-signals/store.ts";
+import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
+import { loadUpkeep, type TrackerUpkeep } from "../tracker-upkeep/state.ts";
+import { inDrainOrder } from "./drain-order.ts";
 import { type Dropped, type FilingLedger, loadLedger } from "./ledger.ts";
 import { groupHeld, groupOf, type HeldEntry, type HeldGroup, loadHeld } from "./held.ts";
-import { type FilingMarks, isMarked, isTicketKey, loadMarks, saveMarks, withDismissed, withMerged, withReleased } from "./marks.ts";
+import { type FilingMarks, isMarked, isTicketKey, loadMarks, saveMarks, releasedIds, withDismissed, withMerged, withReleased } from "./marks.ts";
 
 /** The fewest characters of a prefix that names a held id. */
 export const PREFIX_CHARS = 12;
@@ -149,17 +153,72 @@ function release(board: FilingsBoard, body: Body): Answer {
   const moved = named.groups.find(({ group }) => group.why === "moved");
   if (moved !== undefined) return refuse(409, movedRefusal(held.find(({ id }) => id === moved.id) as HeldEntry));
   const at = board.now();
+  const upkeep = loadUpkeep(board.stateDir);
   saveMarks(board.stateDir, named.groups.reduce((next, each) => withMerged(withReleased(next, each.id, at), othersOf(each), each.id), marks));
-  return answerFor(named.groups.map((each) => ({ sentence: releasedWords(each), group: { ...each.group, id: each.id, state: "released", at } })));
+  const limitOf = limitHoldOf(board, upkeep);
+  return answerFor(named.groups.map((each) => ({ sentence: releasedWords(each, limitOf(each.id)), group: { ...each.group, id: each.id, state: "released", at } })));
 }
 
 /**
  * What a release says of one group. PURE.
  * @param named the group, and the id it was named by
+ * @param held why the tracker's issue limit holds it, or null when there is room for it
  */
-function releasedWords(named: NamedGroup): string {
+function releasedWords(named: NamedGroup, held: string | null): string {
   const others = othersOf(named).length;
-  return `released "${named.group.title}"${others === 0 ? "" : ` with ${others} more like it`}: it is filed at the board's next tracker refresh, past the daily cap`;
+  const released = `released "${named.group.title}"${others === 0 ? "" : ` with ${others} more like it`}`;
+  if (held === null) return `${released}: it is filed at the board's next tracker refresh, past the daily cap`;
+  return `${released}: it stays held by the tracker's issue limit (${held}). It is filed before unreleased findings once there is room, past the daily cap`;
+}
+
+/**
+ * Whether the tracker's issue limit holds the released filing `id` back, by the marks as they are now (HEY-293): the released filings that still wait are ranked as the pass files them, and those past the room left under the limit
+ * stay held. Answers, for an id, why it stays held, or null when there is room for it.
+ * @param board the board's state and clock
+ * @param upkeep the upkeep's record, read before the marks were saved so that one that cannot be read refuses the action whole
+ */
+function limitHoldOf(board: FilingsBoard, upkeep: TrackerUpkeep): (id: string) => string | null {
+  const room = filingRoom(upkeep);
+  if (room === null) return () => null;
+  const past = new Set(releasedInOrder(board).slice(room).flat());
+  return (id) => (past.has(id) ? limitWords(upkeep) : null);
+}
+
+/**
+ * The ids of each group of filings that waits and that a person released, in the order the pass files them.
+ * @param board the board's state and clock
+ */
+function releasedInOrder(board: FilingsBoard): string[][] {
+  const { entries, marks } = readAll(board.stateDir);
+  const released = releasedIds(marks);
+  const groups = groupHeld(waitingAsOneClass(board.stateDir, entries, marks)).filter(({ members }) => members.some(({ id }) => released.has(id)));
+  const drainable = groups.map(({ members, severity, since }) => ({ ids: members.map(({ id }) => id), released: true, severity, since: since ?? board.now() }));
+  return inDrainOrder(drainable).map(({ ids }) => ids);
+}
+
+/**
+ * The `entries` the pass would still file, grouped as it groups them: whatever held them, they are one class. What waits is what the last pass holds, since the held file also keeps marked filings that were filed or are gone.
+ * @param stateDir the board's state directory
+ * @param entries the held file's filings
+ * @param marks the person's marks
+ */
+function waitingAsOneClass(stateDir: string, entries: readonly HeldEntry[], marks: FilingMarks): HeldEntry[] {
+  const released = releasedIds(marks);
+  const { filed } = loadLedger(stateDir);
+  const holding = new Set(loadSignals(stateDir).flatMap(({ kind, target }) => (kind === "filing-held" ? [target] : [])));
+  const isDecided = (id: string): boolean => id in marks.dismissed || id in marks.merged || id in filed;
+  const isForPerson = ({ id, why }: HeldEntry): boolean => why === "moved" || (why === "escalation" && !released.has(id));
+  return entries.filter((entry) => holding.has(entry.id) && !isDecided(entry.id) && !isForPerson(entry)).map((entry) => ({ ...entry, why: "cap", escalation: null }));
+}
+
+/**
+ * The numbers of the tracker's limit, or that it refused a ticket. PURE.
+ * @param upkeep the upkeep's record of a tracker whose limit holds filings
+ */
+function limitWords(upkeep: TrackerUpkeep): string {
+  const { active, limit, refused } = upkeep;
+  if (refused !== undefined || limit === null) return "the tracker refused a new ticket";
+  return `${active} of ${limit}, the last ${reserveOf(limit)} kept for people`;
 }
 
 /**
@@ -240,22 +299,29 @@ function merge(board: FilingsBoard, body: Body): Answer {
   if (moved !== undefined) return refuse(409, movedRefusal(moved));
   const into = intoOf(held, ids, body.into);
   if (typeof into !== "string") return into;
+  const upkeep = loadUpkeep(board.stateDir);
   saveMarks(board.stateDir, withMerged(marks, ids.filter((id) => id !== into), into));
-  return [200, mergedView(held, ids, into)];
+  return [200, mergedView(held, { ids, into, limited: isTicketKey(into) ? null : limitHoldOf(board, upkeep)(into) })];
 }
 
 /**
  * What a merge answers: its sentence, and the group of the filings merged.
  * @param held the held filings that are not marked
- * @param ids the ids merged
- * @param into the id or the ticket's key they are merged into
+ * @param merged the ids merged, the id or the ticket's key they are merged into, and why the tracker's limit holds that filing, or null
  */
-function mergedView(held: readonly HeldEntry[], ids: readonly string[], into: string): FilingActionView {
+function mergedView(held: readonly HeldEntry[], merged: Readonly<{ ids: readonly string[]; into: string; limited: string | null }>): FilingActionView {
+  const { ids, into, limited } = merged;
   const others = ids.filter((id) => id !== into).length;
-  const where = isTicketKey(into) ? `${into}: each is recorded as filed there, and its run's ticket is related to it, at the board's next tracker refresh` : `${into}: it is filed at the board's next tracker refresh, with a line for each of the others`;
+  const where = isTicketKey(into) ? `${into}: each is recorded as filed there, and its run's ticket is related to it, at the board's next tracker refresh` : `${into}: ${mergedIntoFilingWords(limited)}, with a line for each of the others`;
   const group = groupOf(ids.map((id) => held.find((entry) => entry.id === id) as HeldEntry));
   return { sentence: `merged ${others} filing${others === 1 ? "" : "s"} into ${where}`, group: { ...group, state: "held" } };
 }
+
+/**
+ * When the filing others are merged into is filed. PURE.
+ * @param limited why the tracker's limit holds it, or null when there is room for it
+ */
+const mergedIntoFilingWords = (limited: string | null): string => (limited === null ? "it is filed at the board's next tracker refresh" : `it stays held by the tracker's issue limit (${limited}), and is filed once there is room`);
 
 /**
  * The id or ticket key the merge is into, or the refusal.

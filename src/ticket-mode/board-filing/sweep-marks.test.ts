@@ -9,11 +9,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { loadSignals, setSignals } from "../board-signals/store.ts";
+import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
 import { ticketDir } from "../ticket-paths.ts";
+import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
@@ -66,7 +67,7 @@ test("HEY-160: a held finding is written as data, with its title, run, why and e
 
 test("HEY-160: a held finding is held for the tracker being full, whatever the cap", async () => {
   const board = boardOf(["A11-9"], 10);
-  setSignals(board.stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "the tracker holds 249 of its 250 issues", since: null, act: "archive" }]);
+  saveUpkeep(board.stateDir, { countedAt: null, active: 249, limit: 250, archivedAt: null });
   board.found("A11-9", [finding(PNPM_A)]);
   await board.pass();
   assert.deepEqual(board.held().map(({ why }) => why), ["tracker-full"]);
@@ -90,7 +91,7 @@ test("HEY-160: a released finding is still held while the tracker is full, becau
   board.found("A11-9", [finding(OTHER)]);
   await board.pass();
   board.route("/api/filings/release", { id: board.idOf("A11-9", OTHER) });
-  setSignals(board.stateDir, "tracker-upkeep", [{ kind: "tracker-full", key: null, reason: "the tracker holds 249 of its 250 issues", since: null, act: "archive" }]);
+  saveUpkeep(board.stateDir, { countedAt: null, active: 249, limit: 250, archivedAt: null });
   await board.pass();
   assert.deepEqual(board.filed(), []);
   assert.equal(board.signals().length, 1);

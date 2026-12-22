@@ -8,7 +8,7 @@
 import { join } from "node:path";
 import { messageOf } from "../pool-state.ts";
 import { readChoice } from "../read-routes.ts";
-import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
+import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write-route.ts";
 import type { HoldReason } from "./agent-hold.ts";
 import { type Covering, coveredBy } from "./covering.ts";
@@ -252,6 +252,8 @@ function queueRequest(state: PassState, pending: PendingRequest): void {
     state.say(`board filing: ${pending.runKey}'s request to the ticket writer was not queued: ${answer.failed}`);
     return state.holdForRetry({ ...holdingOf(pending), reason: `waiting for the ticket writer (${answer.failed}): ${wouldWords(pending)}` }, "writer");
   }
+  const unrecorded = noteQueued(state.ctx.settings.stateDir);
+  if (unrecorded !== null) state.say(`board filing: ${unrecorded}`);
   state.record((ledger) => withFiled(ledger, pending.id, { key: answer.id, now: state.at, counted: false }));
   state.say(`board filing: queued ticket-writer request ${answer.id} for ${pending.runKey}'s run`);
 }
