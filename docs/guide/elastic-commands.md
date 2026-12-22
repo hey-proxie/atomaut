@@ -19,6 +19,8 @@ Use `--elastic` when the work is many items that can start at any time. A comman
 - The number grows only after the host has been calm for 60 seconds, never on a busy host, and only as far as the free memory holds. It shrinks at once. Under pressure it is 1. Elastic commands share evenly.
 - What a lease holds above what it started with is lent: a new run may start on those cores, and an ask that waits for CPU, or for the memory those jobs hold, is owed them. You give them back at your next ask. A run that has not started is not counted on the memory: that is never lent.
 - When the board does not answer, the number is the one the command started with.
+- A command that grows well past its lease is stopped with exit code 137, and stderr says why. The headroom is half the lease, at least 2 GB and at most 4 GB.
+- The memory cap rises with the number `budget share` prints, before it prints it. It never falls. When it cannot rise, the number is the one the command started with.
 - Ask at most once every 5 seconds: the board looks at the host that often.
 
 `atomaut budget` and the `budget` tool name a lease that is at least 10 minutes old and could hold at least twice its jobs, and at least 2 more.

@@ -5,7 +5,9 @@
 /**
  * `atomaut budget [--json]`, `budget acquire`, `budget release <lease>`, `budget share` and `budget run --name=<what> -- <command>`: the client of the jobserver's socket, for runs and for a person's shell.
  *
- * `run` PUTS A RUN'S COMMAND IN A SCOPE OF ITS OWN where `systemd-run` works, inside the slice the caller is in, so the board counts what it takes and learns it under the command's name. No memory property is set. A
+ * `run` PUTS A RUN'S COMMAND IN A SCOPE OF ITS OWN where `systemd-run` works, inside the slice the caller is in, so the board counts what it takes and learns it under the command's name. THE COMMAND IS HELD TO ITS
+ * LEASE AND SOME HEADROOM (`command-cap.ts`, HEY-294), which narrows HEY-143's removal of every cap: only a command that was granted a figure is held, and to that figure plus headroom. In a run it also gets no session
+ * bus (`session-bus.ts`), so a browser it starts stays in the scope. A
  * `run` inside a `run` is REFUSED at once (HEY-223): each level is a live process waiting on its child, so a child that re-launches itself under `run` grew a chain without bound (537 levels, 1,078 processes, the host
  * unreachable). The child is told it is inside a run by `ATOMAUT_BUDGET_RUN=<pid>:<name>`.
  */
@@ -14,6 +16,8 @@ import { pathToFileURL } from "node:url";
 import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { NO_SESSION_BUS, SESSION_BUS_ENV } from "../../lib/session-bus.ts";
+import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, MEMORY_ENV, ownArguments, type BudgetRequest, requestOf, RUN_ENV, SHARE_ENV } from "./budget-args.ts";
 import { type CommandDeps, liveDeps } from "./budget-host.ts";
@@ -21,6 +25,7 @@ import { BYTES_PER_GB, gigabytes } from "./budget.ts";
 import { isUnderRun, type ShareTold, shareVerb } from "./budget-share-verb.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from "./budget-share.ts";
 import type { BudgetAnswer } from "./client.ts";
+import { capArguments, capOf, stoppedWords } from "./command-cap.ts";
 import type { Ask } from "./desk.ts";
 import { holderWords, smallWords } from "./elastic.ts";
 
@@ -38,6 +43,8 @@ const FLAGS = ["--json", "--wait", "--single", "--elastic", "--name=", "--jobs="
 
 const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
+/** How a command ends that SIGKILL ended, as the kernel ends one past its memory cap. */
+const KILLED_EXIT = 137;
 
 type Verb = (deps: CommandDeps, request: BudgetRequest) => Promise<number>;
 
@@ -133,7 +140,8 @@ async function run(deps: CommandDeps, request: BudgetRequest): Promise<number> {
   if (request.elastic && request.single) return usage(deps, "--elastic and --single do not go together: a single process has no items to ask between");
   const outer = outerRun(deps.env);
   if (outer !== null) return nested(deps, outer);
-  return runShared(deps, { ask: askOf(deps, request, name), command, scope: await scopeFor(deps) });
+  const unit = runUnitOf(deps);
+  return runShared(deps, { ask: askOf(deps, request, name), command, inRun: unit !== null, scope: await scopeFor(deps, unit) });
 }
 
 /** How the `budget run` that `env` is inside is named (` <name> (pid <N>)`), or null when it is inside none. A parent of an earlier release set only `JOBS_ENV`. PURE. */
@@ -147,19 +155,27 @@ function outerRun(env: NodeJS.ProcessEnv): string | null {
 }
 
 /**
- * The scope a command of `deps` gets, or null for none: outside a run, where the board would not see it and herdr's restart would stop a person's command, and where `systemd-run` makes no scope.
+ * The unit of the run `deps` is in, or null for none. A pane `openCappedPane` opened names it in `env`, and an empty name means no run. A reviewer's pane names none, so its `cgroup` is asked.
  */
-async function scopeFor(deps: CommandDeps): Promise<string | null> {
-  const unit = deps.env[RUN_UNIT_ENV];
-  if (!unit) return null;
+function runUnitOf({ env, cgroup }: CommandDeps): string | null {
+  const named = env[RUN_UNIT_ENV];
+  if (named !== undefined) return named || null;
+  return RUN_SCOPE.exec(cgroup()?.split("/").at(-1) ?? "")?.[1] ?? null;
+}
+
+/**
+ * The scope a command of `deps` in the run `unit` gets, or null for none: outside a run, where the board would not see it and herdr's restart would stop a person's command, and where `systemd-run` makes no scope.
+ */
+async function scopeFor(deps: CommandDeps, unit: string | null): Promise<string | null> {
+  if (unit === null) return null;
   return (await deps.canScope()) ? scopeName(deps, unit) : null;
 }
 
 /** The name of the scope a command of the run `unit` gets: the unit, then the time `now` and this process's `pid`. */
 const scopeName = ({ now, pid }: CommandDeps, unit: string): string => `${unit}-cmd-${now()}${pid}.scope`;
 
-/** A command to run under a share: what to ask for, the command, and the scope it gets, if any. */
-type Shared = Readonly<{ ask: Ask; command: readonly string[]; scope: string | null }>;
+/** A command to run under a share: what to ask for, the command, whether it is a run's, and the scope it gets, if any. */
+type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: string | null }>;
 
 /** Take the share for what `shared` asks over `deps`, run its command with it, and give it back. */
 async function runShared(deps: CommandDeps, shared: Shared): Promise<number> {
@@ -167,33 +183,44 @@ async function runShared(deps: CommandDeps, shared: Shared): Promise<number> {
   const share = await shareOf(deps, { ...ask, ...(scope === null ? {} : { scope }), wait: true });
   if ("refused" in share) return refused(deps, share.refused);
   deps.err(shareWords(share, ask));
+  if (shared.inRun && scope === null) deps.err(`budget: ${ask.name} gets no scope here, so it runs without a memory cap`);
   return underShare(deps, share, shared);
 }
 
 /** Run the `command` over `deps`, in its `scope`, with what `share` holds and the marker of the run `ask` names, and close the share however it ends; `shared` is what was asked. */
 async function underShare(deps: CommandDeps, share: Share, shared: Shared): Promise<number> {
-  const { command, scope } = shared;
   try {
-    const env = envUnder(deps, share, shared);
-    return await deps.run(scope === null ? command : scoped(scope, command), env);
+    return await runHeld(deps, share, shared);
   } finally {
     share.close();
   }
 }
 
-/** What a command runs with over `deps`: the `jobs` and `memoryBytes` of its share, the marker of the run `ask` names and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
-function envUnder(deps: CommandDeps, { jobs, memoryBytes, perJobBytes }: Share, { ask, scope }: Shared): NodeJS.ProcessEnv {
+/** Run the `command` over `deps` with the environment of `share`, in its `scope` when it has one, held to the share's memory, and say why memory stopped it when it did; `shared` is what was asked. */
+async function runHeld(deps: CommandDeps, share: Share, shared: Shared): Promise<number> {
+  const { ask, command, scope } = shared;
+  const env = envUnder(deps, share, shared);
+  if (scope === null) return deps.run(command, env);
+  const code = await deps.run(scoped(scope, capOf(share.memoryBytes), command), env);
+  if (code !== KILLED_EXIT) return code;
+  const why = await stoppedWords(deps, { name: ask.name, scope, leasedBytes: ask.elastic === true ? null : share.memoryBytes });
+  if (why !== null) deps.err(why);
+  return code;
+}
+
+/** What a command runs with over `deps`: the `jobs` and `memoryBytes` of its share, the marker of the run `ask` names, no session bus when it is `inRun` and, for an elastic one, what `budget share` asks with, its `scope` and `perJobBytes` among it. */
+function envUnder(deps: CommandDeps, { jobs, memoryBytes, perJobBytes }: Share, { ask, inRun, scope }: Shared): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(Object.entries(deps.env).filter(([key]) => key !== SHARE_ENV));
-  const env = { ...inherited, [JOBS_ENV]: String(jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${deps.pid}:${ask.name}` };
+  const env = { ...inherited, [JOBS_ENV]: String(jobs), [MEMORY_ENV]: String(memoryBytes), [RUN_ENV]: `${deps.pid}:${ask.name}`, ...(inRun ? { [SESSION_BUS_ENV]: NO_SESSION_BUS } : {}) };
   if (ask.elastic !== true) return env;
   const most = ask.jobs === undefined ? {} : { most: ask.jobs };
   const told: ShareTold = { pid: deps.pid, name: ask.name, at: deps.now(), startedJobs: jobs, perJobBytes: perJobBytes ?? memoryBytes / jobs, ...(scope === null ? {} : { scope }), ...most };
   return { ...env, [SHARE_ENV]: JSON.stringify(told) };
 }
 
-/** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope and ended with herdr, as its pane's processes are. PURE. */
-const scoped = (scope: string, command: readonly string[]): string[] =>
-  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", `PartOf=${HERDR_UNIT.systemd}`, "--", ...command];
+/** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope, held to `capBytes` and ended with herdr, as its pane's processes are. PURE. */
+const scoped = (scope: string, capBytes: number, command: readonly string[]): string[] =>
+  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", `PartOf=${HERDR_UNIT.systemd}`, ...capArguments(capBytes), "--", ...command];
 
 /** Say `why` the arguments are wrong on the stderr of `deps`, with the usage. */
 function usage(deps: CommandDeps, why: string): number {

@@ -1,9 +1,12 @@
 // @ts-check
 /** The machine `atomaut budget` acts on (HEY-143): its jobserver's socket, its own figures, `systemd-run` and its processes. */
 import { execFile, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { constants } from "node:os";
+import { attempt } from "../../lib/attempt.ts";
 import { hostSettingsOf } from "../worktree-command.ts";
 import type { ShareSeams } from "./budget-share.ts";
+import type { UnitControl } from "./command-cap.ts";
 import { liveShareSeams } from "./share-seams.ts";
 
 const PROBE_MS = 10_000;
@@ -12,11 +15,13 @@ const NOT_STARTED_EXIT = 127;
 const FORWARDED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /** What the command reads and does on the machine. */
-export type CommandDeps = ShareSeams & Readonly<{
+export type CommandDeps = ShareSeams & UnitControl & Readonly<{
   env: NodeJS.ProcessEnv;
   out: (line: string) => void;
   /** Whether a command can be started in a scope of its own. */
   canScope: () => Promise<boolean>;
+  /** The path of this process's own cgroup, or null when it cannot be read. */
+  cgroup: () => string | null;
   /** Run `argv` with `env`, and answer how it ended. */
   run: (argv: readonly string[], env: NodeJS.ProcessEnv) => Promise<number>;
   pid: number;
@@ -30,6 +35,8 @@ export function liveDeps(env: NodeJS.ProcessEnv = process.env): CommandDeps {
     out: (line) => void process.stdout.write(`${line}\n`),
     ...liveShareSeams(env, () => hostSettingsOf(env).stateDir),
     canScope,
+    cgroup: ownCgroup,
+    systemctl: userManager,
     run: runCommand,
   };
 }
@@ -37,6 +44,20 @@ export function liveDeps(env: NodeJS.ProcessEnv = process.env): CommandDeps {
 /** Whether `systemd-run` starts a scope here. */
 const canScope = (): Promise<boolean> => new Promise((done) => {
   execFile("systemd-run", ["--user", "--scope", "--quiet", "--slice-inherit", "--", "true"], { timeout: PROBE_MS }, (err) => done(err === null));
+});
+
+/** The path of this process's own cgroup, or null. */
+function ownCgroup(): string | null {
+  const read = attempt(() => readFileSync("/proc/self/cgroup", "utf8"));
+  return read.ok ? (/^0::(.*)$/m.exec(read.value)?.[1] ?? null) : null;
+}
+
+/** The user manager's `systemctl` with `args`; answers its stdout, and rejects with the first line it said. */
+const userManager = (args: readonly string[]): Promise<string> => new Promise((done, failed) => {
+  execFile("systemctl", ["--user", ...args], { timeout: PROBE_MS }, (err, stdout, stderr) => {
+    if (err === null) done(stdout);
+    else failed(new Error(stderr.trim().split("\n")[0] || err.message));
+  });
 });
 
 /** Run `argv` on this process's terminal with `env`, forwarding the signals that would end this process; 128 + n for one ended by signal n. */

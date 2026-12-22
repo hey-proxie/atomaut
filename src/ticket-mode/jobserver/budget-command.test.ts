@@ -18,8 +18,32 @@ const GB = 1024 ** 3;
 
 type Run = Readonly<{ argv: readonly string[]; env: NodeJS.ProcessEnv; held: number }>;
 
-/** What differs from a board that answers, a `systemd-run` that works and a command that succeeds. */
-type Host = Readonly<{ served?: boolean; scopes?: boolean; env?: NodeJS.ProcessEnv; exit?: number }>;
+/** What differs from a board that answers, a `systemd-run` that works and a command that succeeds. `cgroup` is this process's own, and `systemctl` the user manager. */
+type Host = Readonly<{ served?: boolean; scopes?: boolean; env?: NodeJS.ProcessEnv; exit?: number; cgroup?: string; systemctl?: CommandDeps["systemctl"] }>;
+
+/** A command that asks its share on a host that calmed, under an elastic lease of 3 jobs, its cap at `cap` and each raise of it ending as `onRaise` does; answers what was said, in the order it was said. */
+async function grownShare(cap: number, onRaise: () => void = () => {}): Promise<string[]> {
+  const made = await onBusyHost();
+  const said: string[] = [];
+  const deps = { ...made.deps, systemctl: capped({ cap, said, onRaise }), out: (line: string) => said.push(line) };
+  const run: CommandDeps["run"] = async (_argv, env) => {
+    await main(["share", "--running=2", "--jobs=40"], { ...deps, env });
+    calmDown(made);
+    return main(["share", "--running=2", "--jobs=40"], { ...deps, env });
+  };
+  await main(["run", "--elastic", "--name=replay", "--jobs=14", "--memory=14G", "--", "make"], { ...deps, run });
+  return said;
+}
+
+/** A `systemctl` over a scope capped at `cap`, which puts each change into `said` and ends it as `onRaise` does. */
+function capped({ cap, said, onRaise }: Readonly<{ cap: number; said: string[]; onRaise: () => void }>): CommandDeps["systemctl"] {
+  return async (args) => {
+    if (args[0] === "show") return `MemoryMax=${cap}\n`;
+    said.push(args.join(" "));
+    onRaise();
+    return "";
+  };
+}
 
 /** A command whose host is busy, with a fixed lease of 6 beside it, so an elastic run of it starts with 3. */
 async function onBusyHost() {
@@ -47,8 +71,8 @@ async function serveOn(path: string, made: ReturnType<typeof madeUpDesk>): Promi
 /** What the command writes to and reads from, in one test. */
 type Seen = Readonly<{ out: string[]; err: string[]; ran: Run[]; path: string; held: () => number }>;
 
-/** The dependencies of the command on a host with `env`, whether it makes `scopes` and the `exit` its command ends with, writing to `seen`. */
-function depsOf({ env = {}, scopes = true, exit = 0 }: Host, seen: Seen): CommandDeps {
+/** The dependencies of the command on a host with `env`, whether it makes `scopes`, the `exit` its command ends with, its own `cgroup` and the user manager's `systemctl`, writing to `seen`. */
+function depsOf({ env = {}, scopes = true, exit = 0, cgroup, systemctl = async () => "" }: Host, seen: Seen): CommandDeps {
   return {
     env: { [RUN_UNIT_ENV]: UNIT_A, ...env },
     out: (line) => seen.out.push(line),
@@ -56,6 +80,8 @@ function depsOf({ env = {}, scopes = true, exit = 0 }: Host, seen: Seen): Comman
     connect: () => connectJobserver(seen.path),
     local: async () => ({ jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" }),
     canScope: async () => scopes,
+    cgroup: () => cgroup ?? null,
+    systemctl,
     run: async (argv, runEnv) => {
       seen.ran.push({ argv, env: runEnv, held: seen.held() });
       return exit;
@@ -132,7 +158,7 @@ test("HEY-143: run holds a lease around the command, names its scope after the r
   assert.equal(await main(["run", "--name=suite", "--jobs=4", "--memory=2G", "--", "npm", "test", "--jobs=9"], deps), 3);
   const [{ argv, env, held }] = ran as [Run];
   const scope = `${UNIT_A}-cmd-771.scope`;
-  assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", "PartOf=atomaut-herdr.service", "--", "npm", "test", "--jobs=9"]);
+  assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", "PartOf=atomaut-herdr.service", "-p", `MemoryMax=${4 * GB}`, "-p", "MemorySwapMax=0", "-p", "OOMPolicy=kill", "--", "npm", "test", "--jobs=9"]);
   assert.deepEqual([env[JOBS_ENV], env[MEMORY_ENV], env[RUN_ENV], held], ["4", String(2 * GB), "1:suite", 1]);
   await until(() => desk.leases().length === 0);
 });
@@ -338,4 +364,55 @@ test("HEY-291: budget names a lease that has long held far less than it could, a
   assert.equal(out[1]!.split("\n")[2], `replay (${UNIT_A}) has held 3 jobs for 46 min and could hold 12`);
   await main(["--json"], deps);
   assert.deepEqual(JSON.parse(out[2]!).small.map((lease: { couldHold: number }) => lease.couldHold), [12]);
+});
+
+const BUS = "DBUS_SESSION_BUS_ADDRESS";
+const OWN_BUS = "unix:path=/run/user/7/bus";
+
+/** Run `make` on the host `over` describes, and answer the command as it was started, and what was said. */
+async function ranOn(over: Host) {
+  const made = await command(over);
+  await main(["run", "--name=suite", "--", "make"], made.deps);
+  return { argv: made.ran[0]!.argv, env: made.ran[0]!.env, err: made.err };
+}
+
+test("HEY-294: in a run the command gets no session bus, and a person's command keeps its own", async () => {
+  assert.equal((await ranOn({ env: { [BUS]: OWN_BUS } })).env[BUS], "disabled:");
+  assert.equal((await ranOn({ env: { [BUS]: OWN_BUS }, scopes: false })).env[BUS], "disabled:");
+  assert.equal((await ranOn({ env: { [BUS]: OWN_BUS, [RUN_UNIT_ENV]: "" } })).env[BUS], OWN_BUS);
+});
+
+test("HEY-294: a run whose pane names no unit is known by its cgroup, and an empty name or another cgroup is no run", async () => {
+  const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-reviewer_7-123.scope";
+  const bare = { [RUN_UNIT_ENV]: undefined, [BUS]: OWN_BUS };
+  const found = await ranOn({ env: bare, cgroup });
+  assert.ok(found.argv.includes("--unit=agent-org-run-reviewer_7-cmd-771.scope"), found.argv.join(" "));
+  assert.equal(found.env[BUS], "disabled:");
+  for (const over of [{ env: bare, cgroup: "/user.slice/app.slice/app-term.scope" }, { env: bare }, { env: { [RUN_UNIT_ENV]: "" }, cgroup }]) assert.deepEqual((await ranOn(over)).argv, ["make"]);
+});
+
+test("HEY-294: a run's command that gets no scope is said to run without a cap", async () => {
+  assert.ok((await ranOn({ scopes: false })).err.includes("budget: suite gets no scope here, so it runs without a memory cap"));
+  assert.ok((await ranOn({ env: { [RUN_UNIT_ENV]: "" } })).err.every((line) => !line.includes("cap")));
+});
+
+test("HEY-294: a command that ends with 137 past its cap is told why, and keeps its exit code", async () => {
+  const shown = `ActiveState=failed\nResult=oom-kill\nMemoryPeak=${4 * GB}\nMemoryMax=${4 * GB}\n`;
+  const { deps, err } = await command({ exit: 137, systemctl: async (args) => (args[0] === "show" ? shown : "") });
+  assert.equal(await main(["run", "--name=probe", "--jobs=2", "--memory=2G", "--", "make"], deps), 137);
+  assert.match(err.at(-1)!, /^budget: probe was stopped: it grew past 4\.0 GB \(2\.0 GB leased and 2\.0 GB of headroom\)/);
+});
+
+test("HEY-294: the cap rises to the answer's memory and headroom before the larger number is printed", async () => {
+  const scope = `${UNIT_A}-cmd-771.scope`;
+  assert.deepEqual(await grownShare(5 * GB), ["3", `set-property --runtime ${scope} MemoryMax=${16 * GB}`, "12"]);
+});
+
+test("HEY-294: a cap above the lease's is not lowered", async () => {
+  assert.deepEqual(await grownShare(30 * GB), ["3", "12"]);
+});
+
+test("HEY-294: when the cap cannot rise, the command is told the jobs it started with", async () => {
+  const said = await grownShare(5 * GB, () => { throw new Error("no"); });
+  assert.deepEqual([said[0], said.at(-1)], ["3", "3"]);
 });
