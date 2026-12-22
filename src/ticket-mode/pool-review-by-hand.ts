@@ -24,6 +24,8 @@ import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { log } from "./pool-state.ts";
+import { attempt, messageOf } from "../lib/attempt.ts";
+import { isStalled, writeStall } from "./reviewer-stall/record.ts";
 import { answerableReview, earlierBlock, reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
 
 /** What a person is told of their ask, when the board did not refuse it. */
@@ -219,7 +221,7 @@ async function standingWords(ask: Ask, state: ReviewState): Promise<string | nul
  */
 async function restartReviewer(ask: Ask, state: ReviewState): Promise<HandReview> {
   await requireStartable(ask, state);
-  await retireReviewer(ask);
+  await retireReviewer(ask, state.head);
   forgetPull(ask.ctx, ask.url);
   return startNow(ask, await stateAfterRetire(ask, state), "restart");
 }
@@ -234,7 +236,7 @@ async function restartReviewer(ask: Ask, state: ReviewState): Promise<HandReview
 async function restartRereview(ask: Ask, state: ReviewState): Promise<HandReview> {
   const { ctx, url } = ask;
   await requireStartable(ask, state);
-  await retireReviewer(ask);
+  await retireReviewer(ask, state.head);
   const now = await stateAfterRetire(ask, state);
   if (asksDecision(now)) return startNow(ask, now, "restart-decision");
   if (!asksDecision(state) && stillBlocked(ask.summoned, state, now)) return startNow(ask, now, "restart-block");
@@ -253,14 +255,21 @@ function stillBlocked(summoned: ReviewBrief["rereview"], before: ReviewState, { 
 }
 
 /**
- * Retire the pull request's reviewer. THROWS {@link HandReviewRefusal} when it does not allow it.
+ * Retire the pull request's reviewer, a stalled one although herdr calls it working (HEY-260). A person's restart of a stalled one gives the reviewer started next its own continues and replacement, on the fallback model. THROWS {@link HandReviewRefusal} when the reviewer does not allow it.
  *
- * @param ask the reviewer and pull request
+ * @param ask the pool, reviewer and pull request
+ * @param head the pull request's head
  */
-async function retireReviewer(ask: Ask): Promise<void> {
-  const retired = await ask.reviewer.retire(ask.url);
-  if ("refusal" in retired) throw new HandReviewRefusal(409, `not restarted, and nothing was forgotten: ${retired.refusal}`);
+async function retireReviewer(ask: Ask, head: string): Promise<void> {
+  const { stateDir } = ask.ctx.settings;
+  const key = `${ask.url}@${head}`;
+  const read = attempt(() => isStalled(stateDir, key));
+  const stalled = read.ok && read.value;
+  const retired = await ask.reviewer.retire(ask.url, ...(stalled ? [{ stalled: true as const }] : []));
+  const unread = read.ok ? "" : `; whether it is stalled cannot be read: ${messageOf(read.error)}`;
+  if ("refusal" in retired) throw new HandReviewRefusal(409, `not restarted, and nothing was forgotten: ${retired.refusal}${unread}`);
   if (retired.report !== null) log(retired.report);
+  if (stalled && ask.byBoard !== true) writeStall(stateDir, key, { fallback: true });
 }
 
 /**

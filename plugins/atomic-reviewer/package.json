@@ -7,9 +7,26 @@
   "agentOrg": {
     "name": "atomic",
     "concern": "reviewer",
-    "contract": "2.3",
+    "contract": "2.4",
     "description": "The gate's codex reviewer, started for each ready pull request.",
     "setUp": "Codex reviewer ready",
-    "entry": "index.ts"
+    "entry": "index.ts",
+    "settings": {
+      "fallbackModel": {
+        "key": "tickets.providers.reviewer.fallbackModel",
+        "file": "host.json",
+        "group": "Reviewer",
+        "type": "Codex model name",
+        "absent": "unset",
+        "default": null,
+        "explanation": "The model a replacement of a stalled reviewer starts on: a reviewer that retries a provider error, or says nothing for 10 minutes, and does so again once told to continue. Empty, the replacement uses the usual model.",
+        "breaks": "A model Codex does not accept shows as a replacement that stalled or did not start, which needs_attention reports with the pane's own words.",
+        "edit": {
+          "editable": true,
+          "input": "text",
+          "applies": "board"
+        }
+      }
+    }
   }
 }

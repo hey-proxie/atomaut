@@ -19,6 +19,7 @@ import type { PoolDeps } from "./pool.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
+import { QUIET_MS } from "./reviewer-stall/decide.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
 import { sessionAnswersPath } from "./session-answers.ts";
 
@@ -139,6 +140,23 @@ test("HEY-5: a restart whose start is refused says the old reviewer is gone, and
   run.reviewer.refuseWith(null);
   await run.pool.reviewNewHeads();
   assert.equal(run.reviewer.started.length, 2, "so the sweep starts it");
+});
+
+test("HEY-260: restart: true works on a stalled reviewer, which is replaced on the fallback model, and is still refused on a healthy one", async () => {
+  const clock = { now: 100 };
+  const run = await board({ now: () => clock.now });
+  await run.ask();
+  const retire = run.reviewer.retire.bind(run.reviewer);
+  Object.assign(run.reviewer, { retire: async (url: string, how?: { stalled?: true }) => (how?.stalled === true ? retire(url, how) : { refusal: "reviewer-11 is still working, and is retired once it is not" }) });
+  run.reviewer.progressing(run.ref, { output: "a", error: null });
+  await run.pool.recoverStalledReviewers();
+  const [status, { error }] = await run.ask({ restart: true });
+  assert.equal(status, 409);
+  assert.match(error ?? "", /is still working/);
+  clock.now += QUIET_MS;
+  await run.pool.recoverStalledReviewers();
+  assert.match((await run.ask({ restart: true }))[1].said ?? "", /^restarted: started fake-reviewer-2 /);
+  assert.deepEqual(run.reviewer.startedHow.at(-1), { fallback: true });
 });
 
 test("HEY-5: a reviewer that is still working is not retired: a 409, and nothing is cleared", async () => {

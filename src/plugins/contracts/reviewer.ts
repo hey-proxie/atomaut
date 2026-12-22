@@ -88,12 +88,12 @@ export type ReviewerPort = Readonly<{
   /**
    * Starts a reviewer, once the head is claimed for this instance. `tookOver` says which expired claim was taken over, when one was (A11-149). With `brief.rereview`, the head's standing review
    * is not the end of its claim: the reviewer is started again for the same head (A11-156). `unclaimed` is why the head's claim could not be written (A11-172): on a refusal, the claim is the reason
-   * nothing started and the next sweep tries again; on a start, the reviewer began WITHOUT a claim because no other instance is seen, and the board says so.
+   * nothing started and the next sweep tries again; on a start, the reviewer began WITHOUT a claim because no other instance is seen, and the board says so. `how` (contract 2.4) names the model `ref` is started on, with `brief` as ever.
    */
-  start(ref: ReviewerRef, brief?: ReviewBrief): Promise<Readonly<{ label: string; tookOver?: string; unclaimed?: string }> | Readonly<{ refusal: string; unclaimed?: string }>>;
+  start(ref: ReviewerRef, brief?: ReviewBrief, how?: StartHow): Promise<Readonly<{ label: string; tookOver?: string; unclaimed?: string }> | Readonly<{ refusal: string; unclaimed?: string }>>;
   live(ref: ReviewerRef): Promise<boolean>;
   close(ref: ReviewerRef): Promise<CloseAnswer>;
-  retire(pr: string): Promise<RetireAnswer>;
+  retire(pr: string, how?: RetireHow): Promise<RetireAnswer>;
   listedPulls(): Promise<readonly string[]>;
   /** Whether the reviewer for `ref` is still working, has ended its turn, or is not there (A11-83). */
   settled(ref: ReviewerRef): Promise<ReviewerSettled>;
@@ -108,7 +108,25 @@ export type ReviewerPort = Readonly<{
    * is the line it answered. Any other dialog is `stuck`, with its first line, and nothing is pressed. Null when the look was made and nothing is showing (the reviewer is not blocked, or its pane shows no dialog). `unread` is a look that could not be made (herdr did not list the session, or the pane could not be read), with why: it says nothing of whether a dialog shows, so the caller keeps what the last look found. A reviewer without the method never reports a dialog.
    */
   unblock?(ref: ReviewerRef): Promise<ReviewerDialog | null>;
+  /**
+   * OPTIONAL (contract 2.4, HEY-260). What the reviewer for `ref` shows of its progress, whatever its status says, or null when there is none to judge (no reviewer for the head, or one blocked on a dialog, which is `unblock`'s).
+   */
+  progress?(ref: ReviewerRef): Promise<ReviewerProgress | null>;
+  /** OPTIONAL (contract 2.4). Interrupts the turn of the reviewer for `ref`, when it has one, and tells it to continue the review in the same checkout. */
+  nudge?(ref: ReviewerRef): Promise<PromptAnswer>;
 }>;
+
+/**
+ * What a look at a reviewer's progress read (contract 2.4): `output` is a digest that changes only when the reviewer says something new, `error` the provider error line it shows, or null, and `idle` marks one between turns.
+ * `unread` is a look that could not be made, with why.
+ */
+export type ReviewerProgress = Readonly<{ output: string; error: string | null; idle?: true }> | Readonly<{ unread: string }>;
+
+/** How a reviewer is started (contract 2.4): `fallback` starts it on the reviewer's configured fallback model, when it has one. */
+export type StartHow = Readonly<{ fallback?: true }>;
+
+/** How a reviewer is retired (contract 2.4): `stalled` retires one that reads as working, which is otherwise refused. */
+export type RetireHow = Readonly<{ stalled?: true }>;
 
 /**
  * What a reviewer's pane showed when it was blocked on a dialog (A11-221, contract 1.6): the line the port `answered` (a dialog it may answer, and did), the first line of the dialog it left `stuck`, which no

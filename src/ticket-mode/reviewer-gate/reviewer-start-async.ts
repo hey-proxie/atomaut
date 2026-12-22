@@ -215,7 +215,7 @@ export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defa
 }
 
 /** {@link import("../../reviewer-gate-sync.ts").spawnReviewer} over an async `herdr` and an async token mint: the same pane opened, the same agent started, the same refusals. */
-export async function spawnReviewerAsync(order: { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; trust?: ReviewTrust; }, agents: { label: string; status: string; }[],
+export async function spawnReviewerAsync(order: { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; }, agents: { label: string; status: string; }[],
   { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase }: {
     run?: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string;
     registry?: Record<string, ReviewerEntry>; codexConfig?: () => string | null; token?: (tree: string) => Promise<string | null>;

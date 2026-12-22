@@ -61,6 +61,7 @@ import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerDialog, Review
 import type { PullState } from "./source.ts";
 import { attempt } from "../lib/attempt.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { startsOnFallback } from "./reviewer-stall/record.ts";
 
 /**
  * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the
@@ -712,7 +713,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   const { recordedBefore, earlierLook } = recordedStartOf(ctx, { url, head, kind });
   reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
-  const started = adopted ? null : await reviewer.start({ pr: url, head }, kind.brief);
+  const started = adopted ? null : await reviewer.start({ pr: url, head }, kind.brief, ...(startsOnFallback(ctx.settings.stateDir, key) ? [{ fallback: true as const }] : []));
   const refusal = started !== null && "refusal" in started ? started.refusal : null;
   // Counted before the memory is written, so a restart keeps the count; the card follows it at the end of the look (A11-241).
   const counted = kind.counts && countStartRefusal(ctx, key, refusal);

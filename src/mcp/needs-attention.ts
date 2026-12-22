@@ -37,7 +37,7 @@ const MINUTE_MS = 60_000;
 
 /** The kinds of item, most urgent first: the order the list is in. */
 export const ATTENTION_KINDS = [
-  "session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "run-frozen", "pressure-cause", "idle-at-prompt", "tracker-full", "crashed", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "unblocked-idle", "target-missed", "ticketless-pull", "stalled", "long-wait", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
+  "session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "run-frozen", "pressure-cause", "idle-at-prompt", "tracker-full", "crashed", "reviewer-stalled", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "unblocked-idle", "target-missed", "ticketless-pull", "stalled", "long-wait", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 

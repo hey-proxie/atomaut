@@ -73,6 +73,12 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     const answered = await reviewer.reprompt(probe.ref, { doneWhen: null, rereview: { replies: [], body: [{ kind: "removed", text: "Out of Region: none" }, { kind: "added", text: "Outside-Region: src/a.ts — the reason" }] } });
     expect("prompted" in answered || "refusal" in answered, "reprompt() with a re-review brief that carries the description's changed lines must answer { prompted } or { refusal }");
   },
+  "progress and nudge, where there are any, answer and never throw for a refusal (contract 2.4)": async ({ reviewer, probe }) => {
+    const progress = await reviewer.progress?.(probe.ref);
+    expect(progress === undefined || progress === null || "unread" in progress || "output" in progress, "progress() must answer { output, error }, { unread } or null");
+    const nudge = await reviewer.nudge?.(probe.ref);
+    expect(nudge === undefined || "prompted" in nudge || "refusal" in nudge, "nudge() must answer { prompted } or { refusal }");
+  },
   "close answers closed, gone or busy, or a refusal": async ({ reviewer, probe }) => {
     const answer = await reviewer.close(probe.ref);
     expect(("state" in answer && ["closed", "gone", "busy"].includes(answer.state)) || "refusal" in answer, "close() must answer { state } or { refusal }");

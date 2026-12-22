@@ -2,8 +2,8 @@
 // module: the in-memory reviewer (A11-158) -- the reference that passes `runReviewerConformance`, and what core's tests use in place of the atomic reviewer
 //
 // IT STARTS NOTHING: a reviewer is a record of a head. A test sets the verdict file a reviewer wrote and how its turn stands (`wrote`, `turn`), what its pane shows (`showing`), makes the host refuse
-// (`refuseWith`), and reads what the pool did (`started`, `closed`, `retired`, `reposted`, `reprompted`).
-import type { ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerRef, ReviewerSettled } from "../contracts/reviewer.ts";
+// (`refuseWith`), says what a reviewer shows of its progress (`progressing`), and reads what the pool did (`started`, `closed`, `retired`, `reposted`, `reprompted`, `nudged`).
+import type { ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.ts";
 
 const key = ({ pr, head }: ReviewerRef): string => `${pr}@${head}`;
 
@@ -19,6 +19,7 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
   const retired: string[] = [];
   const reposted: { ref: ReviewerRef; file: string }[] = [];
   const reprompted: ReviewerRef[] = [];
+  const stalls = fakeProgress((ref) => entryOf(ref) !== undefined);
   const panes = fakePanes((ref) => entryOf(ref) !== undefined);
   const entryOf = (ref: ReviewerRef) => live.get(key(ref));
 
@@ -30,9 +31,10 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
       if (!loaded) throw new Error("the reviewer is not loaded: load() runs before a pool with reviewers is made");
       return refusal;
     },
-    async start(ref, brief) {
+    async start(ref, brief, how) {
       if (refusal !== null) return { refusal };
       started.push(ref);
+      stalls.startedHow.push(how);
       briefs.push(brief);
       live.set(key(ref), { label: `fake-reviewer-${started.length}`, turn: "working" });
       return { label: entryOf(ref)!.label };
@@ -46,7 +48,8 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
       closed.push(ref);
       return { state: "closed" };
     },
-    async retire(pr) {
+    async retire(pr, how) {
+      stalls.retiredHow.push(how);
       checkout.forget(pr, live);
       retired.push(pr);
       return { retired: true, report: null };
@@ -64,6 +67,8 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
       return entryOf(ref) === undefined ? { refusal: `no reviewer for ${ref.pr}` } : { prompted: true };
     },
     unblock: panes.unblock,
+    progress: stalls.progress,
+    nudge: stalls.nudge,
   };
 
   return Object.assign(reviewer, {
@@ -80,9 +85,36 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
     },
     /** The reviewer for `ref` is blocked on a dialog (`showing`), which `unblock` answers or leaves stuck, or on none (null). */
     showing: panes.showing,
+    progressing: stalls.progressing,
+    nudged: stalls.nudged, startedHow: stalls.startedHow, retiredHow: stalls.retiredHow,
     started, briefs, closed, retired, reposted, reprompted, unblocked: panes.unblocked,
   });
 }
+
+/** What each live reviewer (`isLive`) shows of its progress, by `url@head` (HEY-260; null, as before any is set, is none to judge), the continues sent, and how each start and retire was asked. */
+function fakeProgress(isLive: (ref: ReviewerRef) => boolean) {
+  const shown = new Map<string, ReviewerProgress>();
+  const calls: Calls = { nudged: [], startedHow: [], retiredHow: [] };
+  return { ...calls, ...progressSeams(shown, calls, isLive) };
+}
+
+type Calls = Readonly<{ nudged: ReviewerRef[]; startedHow: (StartHow | undefined)[]; retiredHow: (RetireHow | undefined)[] }>;
+
+/** The progress methods over what each reviewer has `shown`, recording its continues in `nudged`, for the reviewers `isLive` says are there. */
+function progressSeams(shown: Map<string, ReviewerProgress>, { nudged }: Calls, isLive: (ref: ReviewerRef) => boolean) {
+  const nudge = async (ref: ReviewerRef) => {
+    nudged.push(ref);
+    return isLive(ref) ? { prompted: true as const } : { refusal: `no reviewer for ${ref.pr}` };
+  };
+  const progress = async (ref: ReviewerRef): Promise<ReviewerProgress | null> => (isLive(ref) ? (shown.get(key(ref)) ?? null) : null);
+  return { progressing: progressingOf(shown), progress, nudge };
+}
+
+/** Sets in `shown` what a reviewer shows, or nothing to judge. */
+const progressingOf = (shown: Map<string, ReviewerProgress>) => (ref: ReviewerRef, progress: ReviewerProgress | null): void => {
+  if (progress === null) shown.delete(key(ref));
+  else shown.set(key(ref), progress);
+};
 
 /**
  * The verdict file each head's reviewer wrote, by `url@head` (A11-290): it stays in the checkout when the reviewer closes, as the atomic reviewer's does, until the pull request is retired, so the board can read the verdict of a

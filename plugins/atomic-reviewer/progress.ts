@@ -1,0 +1,74 @@
+// @ts-check
+/**
+ * What a reviewer's Codex pane shows of its progress (HEY-260): a digest of the output, without what changes by itself, and the provider error it is retrying. PURE.
+ *
+ * herdr reports a Codex that is retrying a provider error as `working`, so its status says nothing. The pane does, but its status row carries an elapsed timer and a retry count, which would read as output for ever: both are left out.
+ */
+import { createHash } from "node:crypto";
+
+/** What one read of a pane shows: `output` is a digest, and `error` the provider error line, or null. */
+export type PaneProgress = Readonly<{ output: string; error: string | null }>;
+
+/** How many non-blank lines from the end of a pane the composer is looked for in: it sits above its footer and nothing else. */
+const COMPOSER_WINDOW = 8;
+
+/** How many non-blank lines above the composer an error counts in: a reviewer quoting one higher up is not stalled. */
+const ERROR_WINDOW = 6;
+
+/** The most of an error line that is kept. */
+const MAX_ERROR_CHARS = 300;
+
+const COMPOSER = /^\s*[›❯](?:\s|$)/u;
+
+/** A line that starts a new item of the transcript. */
+const ITEM = /^\s*[•◦]\s/u;
+
+/** The bullets, spinner glyphs and tree marks Codex draws before a line, some of which blink. */
+const GLYPHS = /^[\s■⚠•◦●○└⎿✳✶✻✽⠀-⣿]+/u;
+
+/** The lines that change by themselves: the status row and its timer, the retry count, and the footer. */
+const SELF_CHANGING: readonly RegExp[] = [/esc to interrupt/i, /^Working\b.*\(/, /^Reconnecting\.\.\.\s*\d+\/\d+/, /\d+% context left/i];
+
+/** Codex's own words for a provider that will not answer. Each is matched at the start of a line, so a diff, a search result or a sentence that quotes one is not it. */
+const PROVIDER_ERRORS: readonly RegExp[] = [
+  /^Reconnecting\.\.\.\s*\d+\/\d+/,
+  /^Selected model is at capacity/i,
+  /^(?:Our |The )?(?:servers?|provider|model|API|engine)(?: is| are)?(?: currently)? overloaded\b/i,
+  /^We(?:'|’)re currently experiencing high demand/i,
+  /^(?:Rate limit (?:reached|exceeded)|429 Too Many Requests|exceeded retry limit)/i,
+  /^You(?:'|’)ve (?:hit|reached) your (?:usage|rate) limit/i,
+  /^stream (?:disconnected|error)/i,
+];
+
+const bare = (line: string): string => line.replace(GLYPHS, "").trimEnd();
+
+const isError = (line: string): boolean => PROVIDER_ERRORS.some((pattern) => pattern.test(line));
+
+/**
+ * The progress `pane` shows.
+ *
+ * @param pane the visible text of a reviewer's pane
+ */
+export function paneProgress(pane: string): PaneProgress {
+  const lines = linesAboveComposer(pane);
+  const error = standingError(lines.slice(-ERROR_WINDOW));
+  const said = lines.map(bare).filter((line) => line !== "" && !isError(line) && !isSelfChanging(line));
+  return { output: createHash("sha256").update(said.join("\n")).digest("hex"), error: error === null ? null : error.slice(0, MAX_ERROR_CHARS) };
+}
+
+/** The last provider error of `lines`, or null when there is none or the reviewer has moved on: a later item of its transcript. */
+function standingError(lines: readonly string[]): string | null {
+  const at = lines.findLastIndex((line) => isError(bare(line)));
+  const movedOn = lines.slice(at + 1).some((line) => ITEM.test(line) && !isSelfChanging(bare(line)));
+  return at === -1 || movedOn ? null : bare(lines[at]!);
+}
+
+const isSelfChanging = (line: string): boolean => SELF_CHANGING.some((pattern) => pattern.test(line));
+
+/** The non-blank lines of `pane` above its composer, or all of them when it shows none. */
+function linesAboveComposer(pane: string): string[] {
+  const lines = pane.split("\n").filter((line) => line.trim() !== "");
+  const from = Math.max(0, lines.length - COMPOSER_WINDOW);
+  const composer = lines.findLastIndex((line, at) => at >= from && COMPOSER.test(line));
+  return composer === -1 ? lines : lines.slice(0, composer);
+}
