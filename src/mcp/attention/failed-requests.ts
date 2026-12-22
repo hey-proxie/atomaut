@@ -6,7 +6,6 @@
  */
 import { STOPPED_ON_THE_BOARD } from "../../ticket-mode/queue.ts";
 import { retryIdOf } from "../../ticket-mode/failed-retry.ts";
-import { CREATED_FILE } from "../../ticket-mode/writer.ts";
 import type { AttentionItem } from "../needs-attention.ts";
 import type { QueueRead } from "../board-reads.ts";
 
@@ -45,10 +44,19 @@ const quoted = (run: ListedRun): string =>
   (run.request.length <= QUOTED_REQUEST_CHARS ? run.request
     : `${run.request.slice(0, QUOTED_REQUEST_CHARS)}… (the first ${QUOTED_REQUEST_CHARS} of ${run.request.length} characters; the board keeps the whole text on request ${run.id} until it is dismissed)`);
 
-/** How `run`, one of `runs`, is asked again. A run that filed a ticket, or whose record of them cannot be read, is checked first, since asking again could file it twice. The first run of a pair is dismissed with its retry: left on the board without it, a run from before `retried` was recorded would be listed again. PURE. */
+/**
+ * How `run`, one of `runs`, is asked again. The tracker is checked first whatever the record holds: a ticket filed before the run failed, or by a retry since dismissed, would be filed twice. The text is read from `board_status`,
+ * since the reason may cut it. The first run of a pair is dismissed with its retry: left on the board without it, a run from before `retried` was recorded would be listed again. PURE.
+ */
 function actFor(run: FailedRun, runs: readonly ListedRun[]): string {
   const ids = [run.id, ...runs.filter(({ id }) => id === run.retryOf?.id).map(({ id }) => id)];
-  const check = run.tickets.length > 0 || run.failure.includes(CREATED_FILE) ? "check which tickets it already filed first; then " : "";
-  const queue = run.queueAfter === undefined ? "" : "; it asked for its tickets to be queued, which write_tickets does not do, so queue them yourself";
-  return `${check}write_tickets(request: "<the same text>", confirm: true) to ask again, then dismiss ${ids.join(" and ")} on the board${queue}`;
+  return `search_tickets first for what it may have filed; only for what is missing, write_tickets(request: "<the whole text, from board_status(detail: true), queue.writers ${run.id}>", confirm: true); `
+    + `once nothing is missing or that is queued, dismiss ${ids.join(" and ")} on the board${lostChoices(run)}`;
+}
+
+/** What asking `run` again through `write_tickets` would drop, said so the caller sets it: the New ticket form's choices, manual placement, and the queueing it asked for. PURE. */
+function lostChoices(run: ListedRun): string {
+  const chosen = run.placement === "manual" || Object.keys(run.form).length > 0 ? "; write_tickets does not take the placement, project, parent or priority it was made with, so set them yourself" : "";
+  const queued = run.queueAfter === undefined ? "" : "; it asked for its tickets to be queued, which write_tickets does not do, so queue them yourself";
+  return `${chosen}${queued}`;
 }

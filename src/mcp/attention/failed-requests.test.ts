@@ -8,7 +8,6 @@ import assert from "node:assert/strict";
 import { retryWriter } from "../../ticket-mode/failed-retry.ts";
 import { dismissWriter, emptyQueue, STOPPED_ON_THE_BOARD } from "../../ticket-mode/queue.ts";
 import { type Queue, type WriterRun } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import { CREATED_FILE } from "../../ticket-mode/writer.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { healthOf, NOW, queueOf } from "../board-cases.test.support.ts";
 import { failedRequestItems, QUOTED_REQUEST_CHARS } from "./failed-requests.ts";
@@ -25,7 +24,7 @@ test("HEY-285: a request that failed, and whose retry failed, is one needs-you i
   const [{ key, lane, target, since, reason, act }] = items;
   assert.deepEqual([key, lane, target, since], [null, "needs-you", "w1-retry", NOW - 500]);
   assert.equal(reason, "new-ticket request w1-retry failed and nothing asks again: CreateIssue was refused again. Request: Add a retry button");
-  assert.equal(act, "write_tickets(request: \"<the same text>\", confirm: true) to ask again, then dismiss w1-retry and w1 on the board");
+  assert.equal(act, "search_tickets first for what it may have filed; only for what is missing, write_tickets(request: \"<the whole text, from board_status(detail: true), queue.writers w1-retry>\", confirm: true); once nothing is missing or that is queued, dismiss w1-retry and w1 on the board");
 });
 
 test("HEY-285: a failure the board has not finished with, or that is not a lost request, gives no item", () => {
@@ -51,11 +50,11 @@ test("HEY-285: a request whose retry the cap refused is listed, and a dismissed 
   assert.deepEqual(failedRequestItems(dismissWriter(capped, "w1")), []);
 });
 
-test("HEY-285: a run that may have filed tickets says so, and is checked before it is asked again", () => {
-  const [filed] = listed(run("w1", { tickets: [{ key: "A11-9", url: null, inPick: null }], queueAfter: {} as WriterRun["queueAfter"] }));
+test("HEY-285: the item names what a run did file, and what asking again would drop", () => {
+  const [filed] = listed(run("w1", { tickets: [{ key: "A11-9", url: null, inPick: null }], form: { parent: "A11-1" }, queueAfter: {} as WriterRun["queueAfter"] }));
   assert.match(filed!.reason, /It did file A11-9\. Request:/);
-  assert.match(filed!.act, /^check which tickets it already filed first; then write_tickets\(.*queue them yourself$/);
-  assert.match(listed(run("w2", { failure: `${CREATED_FILE} cannot be read` }))[0]!.act, /^check which tickets/);
+  assert.match(filed!.act, /^search_tickets first .*does not take the placement, project, parent or priority.*queue them yourself$/);
+  assert.match(listed(run("w2", { placement: "manual" }))[0]!.act, /does not take the placement/);
 });
 
 test("HEY-285: a long request is cut, saying its full length and where the rest is; the failure stays on the reason's first line", () => {
