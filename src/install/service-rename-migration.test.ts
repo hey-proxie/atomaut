@@ -61,7 +61,7 @@ function machine(platform: "linux" | "darwin" = "linux", answer: Answer = SUCCEE
   return { home, services, calls, unitFile, plistFile };
 }
 
-test("on systemd, a service's old-named unit is stopped, the new-named one written, enabled and started, and only then the old one disabled and deleted", () => {
+test("on systemd, a service's old-named unit is stopped, the new-named one written and enabled, the old one disabled, the new one started, and only then the old file deleted", () => {
   const host = machine();
   writeFileSync(host.unitFile("agent-org-instance.service"), "[Service]\n");
   const lines = migrateRenamedUnits(host.services);
@@ -213,19 +213,25 @@ test("HEY-280: on launchd, a start from a shell that inherited the service's job
   assert.ok(mac.calls.includes("launchctl kickstart -k gui/1000/io.github.atomaut.instance"), "and restarts one that is loaded");
 });
 
-test("HEY-280: herdr waits for live runs when its old unit is stopped and where its server runs cannot be told", () => {
+test("HEY-280: herdr waits for live runs when its old unit is stopped and its server runs outside it, or where it runs cannot be told", () => {
   const stopped: Answer = (file, args) => (args.includes("is-active") ? { status: 3, stdout: "inactive\n", stderr: "" } : SUCCEEDED(file, args));
   const unreadable: Answer = (file, args) => (file === "ps" ? { status: 1, stdout: "", stderr: "" } : launchdDomain()(file, args));
-  const [none, unknown] = [machine("linux", stopped), machine("darwin", unreadable)];
-  for (const { home, services } of [none, unknown]) {
+  const outside: Answer = (file, args) => {
+    if (file !== "ps") return launchdDomain()(file, args);
+    return { status: 0, stdout: args.includes("pgid=") ? "4242\n" : "4242 herdr --session hey-280-fixture server\n", stderr: "" };
+  };
+  const [none, unknown, elsewhere] = [machine("linux", stopped), machine("darwin", unreadable), machine("darwin", outside)];
+  for (const { home, services } of [none, unknown, elsewhere]) {
     writeFileSync(join(home, "bin", "herdr"), "");
     services.write(services.env.ATOMAUT_HOST ?? "", JSON.stringify({ tickets: { herdrSession: "hey-280-fixture" } }));
   }
   writeFileSync(none.unitFile("agent-org-herdr.service"), "[Service]\n");
-  writeFileSync(unknown.plistFile("io.github.agent-org.herdr"), "<plist/>\n");
+  for (const held of [unknown, elsewhere]) writeFileSync(held.plistFile("io.github.agent-org.herdr"), "<plist/>\n");
   const opts = { liveRuns: () => 1, warn: () => undefined };
   assert.equal(migrateRenamedUnits(none.services, opts).length, process.platform === "linux" ? 1 : 0, "no server at all: nothing to hold");
   assert.deepEqual(migrateRenamedUnits(unknown.services, opts), []);
+  assert.deepEqual(migrateRenamedUnits(elsewhere.services, opts), []);
+  assert.equal(migrateRenamedUnits(elsewhere.services, { ...opts, liveRuns: () => 0 }).length, 1, "with no run live it is renamed");
 });
 
 test("HEY-280: while herdr is held in its old unit, the instance starts that unit and spawns no server of its own", () => {
