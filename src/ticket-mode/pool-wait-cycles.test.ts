@@ -1,6 +1,7 @@
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
 // A11-272: a wait cycle is found on the tick and broken by the rules of a ticket wait; the chairman's session hears of it once, as one tracker comment on the cycle's smallest key. The 2026-10-25 shape: A11-231 waited on
 // A11-229 while A11-229 was held behind A11-231's files (here NBF-1 and NBF-2, whose herdr names the fake numbers).
+import { refusingWrite } from "./missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
@@ -286,4 +287,14 @@ test("A11-298: the cycle 229 → (overlap) 232 → (blocker) 231 → (blocker) 2
   await run.pool.tick();
   await run.pool.tick();
   assert.equal(run.source.comments.length, 1, "not again on later ticks");
+});
+
+test("HEY-272: the comment on a wait cycle of a ticket the tracker does not have is tried three times, and then no more", async () => {
+  const gone = refusingWrite();
+  const source = createFakeTracker([fakeTicket(WAITER), fakeTicket(BLOCKER)]);
+  source.comment = gone.write;
+  const run = await incident({ source });
+  await run.write(WAITER, WAITS_ON_BLOCKER);
+  for (let at = 0; at < 20; at += 1) await run.pass();
+  assert.equal(gone.calls.length, 3);
 });

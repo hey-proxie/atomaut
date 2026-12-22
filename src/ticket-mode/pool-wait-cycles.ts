@@ -6,6 +6,8 @@
 // a cycle of blockers on a machine with no planner). It is posted once the board has done what it can, so a workspace herdr would not close is
 // told on the tick after it closes. "Once" is `tickets/wait-cycles.json` in the state folder, written whole after the tracker accepted the comment, so a refused one is tried again on the next tick; a cycle the
 // board no longer finds is removed from it, so one that forms again later is told again.
+import { boardGuard } from "./missing-tickets/board.ts";
+import { GONE, postOnTicket } from "./missing-tickets/post.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cycleSentence, waitCycles, type WaitCycle, type WaitEdge } from "./board-view/wait-cycles.ts";
@@ -129,15 +131,17 @@ function writeTold(ctx: PoolContext, told: ReadonlyMap<string, Told>): void {
 /** Post a notice on its ticket and record it told, or say once that the tracker refused it and keep it for the next tick. A tracker with no `comment` gets the log line only, and the cycle is marked told. */
 async function post(ctx: PoolContext, ledger: Ledger, notice: Notice): Promise<void> {
   const { now, source } = ctx;
+  let unsaid = source.comment === undefined ? " (this tracker cannot post comments, so the board's log is all that says it)" : "";
   try {
-    await source.comment?.(notice.on, notice.body);
+    const comment = () => source.comment!(notice.on, notice.body);
+    if (source.comment !== undefined && (await postOnTicket(boardGuard(ctx.settings.stateDir, now), notice.on, comment)) === GONE) unsaid = " (the tracker has no such ticket, so the board's log is all that says it)";
   } catch (err) {
     ledger.pending.set(notice.id, { notice, retryAt: now() + POLL_EVERY_MS });
     if (!ledger.refusedLogged.has(notice.id)) log(`${notice.on}: the tracker refused the wait cycle comment (${messageOf(err)}), so the board asks again on every pass`);
     ledger.refusedLogged.add(notice.id);
     return;
   }
-  log(`${notice.on}: ${notice.body}${source.comment === undefined ? " (this tracker cannot post comments, so the board's log is all that says it)" : ""}`);
+  log(`${notice.on}: ${notice.body}${unsaid}`);
   ledger.pending.delete(notice.id);
   ledger.refusedLogged.delete(notice.id);
   ledger.told.set(notice.id, { at: now(), on: notice.on });

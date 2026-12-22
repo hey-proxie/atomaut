@@ -1,0 +1,75 @@
+// @ts-check
+/** The comment that lists a merged run's After-merge checks on its ticket (A11-173), posted once. */
+
+import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "../queue/queue-after-merge.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { boardGuard } from "../missing-tickets/board.ts";
+import { GONE, isGone, postOnTicket } from "../missing-tickets/post.ts";
+import { log, messageOf, update } from "../pool-state.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { attempt } from "../../lib/attempt.ts";
+import type { ChecksFile } from "./checks.ts";
+import { namedOwner, recordsOfListed, runnerPhrase } from "./checks.ts";
+import { seedListedChecks } from "./sweep.ts";
+
+/**
+ * List the After-merge checks of each Completed run of `ctx` whose pull requests merged (A11-173): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's
+ * "After-merge checks" list shows, and then posted once as a comment on the ticket, whoever completed it. A tracker that cannot comment has them on the board alone, and the log says so.
+ */
+export async function noteAfterMerge(ctx: PoolContext): Promise<void> {
+  const { source, store } = ctx;
+  for (const { entry, lines } of afterMergeDue(store.get())) {
+    update(ctx, (queue) => recordAfterMerge(queue, entry.ticket.key, lines));
+    if (source.comment === undefined) log(`${entry.ticket.key}: its After-merge checks are on the board; this tracker cannot post them as a comment`);
+  }
+  await postAfterMergeLists(ctx);
+}
+
+/**
+ * Post the listed After-merge checks of each run of `ctx` not posted yet. The lines are copied into checks first, since the comment says who runs each (HEY-25): a checks file that cannot be read, or a line whose check is still an
+ * earlier run's, leaves the comment for the next refresh, so no runner is guessed. The post is marked before it is sent, so a second sweep never posts it beside the first, and unmarked when it fails, so the next sweep tries again.
+ */
+async function postAfterMergeLists(ctx: PoolContext): Promise<void> {
+  const { source, store } = ctx;
+  if (source.comment === undefined || afterMergeUnposted(store.get()).length === 0) return;
+  const read = attempt(() => seedListedChecks(ctx));
+  if (!read.ok) return log(`the After-merge comments are not posted, since who runs each line cannot be read: ${messageOf(read.error)}`);
+  for (const entry of afterMergeUnposted(store.get())) await postList(ctx, entry, read.value);
+}
+
+/** Post through `ctx` the After-merge list of the run `entry`, from `checks`, unless its ticket counts as gone (HEY-272) or a line has no check yet. */
+async function postList(ctx: PoolContext, entry: Entry, checks: ChecksFile): Promise<void> {
+  const key = entry.ticket.key;
+  if (isGone(boardGuard(ctx.settings.stateDir, ctx.now), key)) return;
+  const comment = afterMergeComment(entry, checks);
+  if (comment === null) return log(`${key}: its After-merge comment waits until each of its lines is a check of its own`);
+  await sendList(ctx, key, comment);
+}
+
+/** Post `comment`, the After-merge list of `key`'s run, through `ctx`'s tracker: marked posted before it is sent, and unmarked when it fails or the tracker does not have the ticket (HEY-272). */
+async function sendList(ctx: PoolContext, key: string, comment: string): Promise<void> {
+  update(ctx, (queue) => markAfterMergePosted(queue, key));
+  await releaseOnFailure(ctx, key, comment);
+}
+
+/** Send the claimed `comment` on `key` through `ctx`'s tracker, and unmark the run when it was not posted. */
+async function releaseOnFailure(ctx: PoolContext, key: string, comment: string): Promise<void> {
+  try {
+    const post = () => ctx.source.comment!(key, comment);
+    if ((await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), key, post)) === GONE) update(ctx, (queue) => markAfterMergeUnposted(queue, key));
+  } catch (err) {
+    update(ctx, (queue) => markAfterMergeUnposted(queue, key));
+    log(`${key}: its After-merge checks could not be posted as a comment, and are tried again at the next refresh: ${messageOf(err)}`);
+  }
+}
+
+/** The comment that lists the merged run `entry`'s After-merge checks on its ticket, each with who its line names or, when it names no one, who runs its check; null while a line has no check of this run's in `checks`. PURE. */
+export function afterMergeComment(entry: Entry, checks: ChecksFile): string | null {
+  const records = recordsOfListed(checks, entry);
+  if (records === null) return null;
+  const merged = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] === "merged").map(({ url }) => pullLabel(url));
+  const lines = (entry.afterMerge ?? []).map(({ line, owner }, at) => `- ${line} (${namedOwner(owner) ?? namedOwner(records[at].owner) ?? runnerPhrase(records[at].runner)})`);
+  return [`After-merge checks for ${entry.ticket.key}, now that ${merged.join(", ")} merged:`, ...lines].join("\n");
+}

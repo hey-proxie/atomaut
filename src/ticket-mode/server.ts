@@ -10,6 +10,8 @@
 // browser pairs with, for this machine or for another one it reaches over SSH or https. A browser's cookie opens nothing here. A `Host` that
 // is not this server's is refused, which stops a DNS-rebinding page from reaching it, and a write from another origin is refused. The Linear
 // key never leaves this process.
+import { boardGuard } from "./missing-tickets/board.ts";
+import { forgetMissing } from "./missing-tickets/post.ts";
 import { existsSync, realpathSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -711,7 +713,8 @@ function mcpDepsOf(board: Board): McpRouteDeps {
     pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing),
-    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter) };
+    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter),
+    commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key) };
 }
 
 /** A person removed the relation `blocker` blocks `waiter` on `board` (HEY-248): the waiter's queued run, if the board stopped it for a wait on `blocker`, no longer waits on it, and the pool is woken to start it. */

@@ -28,6 +28,8 @@ export type TrackerWriteDeps = Readonly<{
   say?: (line: string) => void;
   fileElsewhere?: (movedTo: string, filing: ElsewhereFiling) => Promise<OwnerAnswer>;
   unlinked?: (blocker: string, waiter: string) => void;
+  /** A comment was posted on `key` by hand: the tracker has the ticket, so the board posts on it again if it had given up (HEY-272). */
+  commented?: (key: string) => void;
 }>;
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
@@ -184,6 +186,7 @@ async function commentOn(deps: TrackerWriteDeps, key: string, body: Body): Promi
   if (absent !== null) return absent;
   try {
     await source.comment(key, body.body as string);
+    deps.commented?.(key);
   } catch (err) {
     return refuse(502, `the tracker did not post the comment on ${key}: ${firstLine(err)}`);
   }

@@ -28,7 +28,7 @@ export type CommentsAudience = "plan" | "pull request";
 const BOARD_COMMENTS: readonly RegExp[] = [
   // `doneComment` (pool-outcome.ts): the worker's verified reason and evidence, signed.
   /\n\nEvidence:\n[\s\S]*\n\nCompleted by the ticket board on the worker's verified outcome\.$/,
-  // `afterMergeComment` (pool-tracker.ts).
+  // `afterMergeComment` (after-merge/list-comment.ts).
   /^After-merge checks for \S+, now that /,
   // `commentOf` (closed-work.ts), for a closed pull request with work and without.
   /^Closed pull request #\d+: (?:work not on |no unique work, everything it held is on )/,

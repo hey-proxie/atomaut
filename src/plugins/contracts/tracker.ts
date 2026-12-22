@@ -42,6 +42,12 @@
 // is told apart from "this instance ran it" (ADR A11-168-0001). Both are optional, so a 1.1 tracker still passes: a source without them has no claim to read, and no ticket is taken on its word.
 
 /**
+ * An error a tracker throws because the ticket does not exist (HEY-272): the board tries such a write a few times and then writes on the ticket no more. It is a structural type, because a plugin reaches no file of core,
+ * and optional: a tracker that never marks an error is tried again as before. Core reads the marker and never the message.
+ */
+export type TicketMissing = Error & Readonly<{ ticketMissing: true }>;
+
+/**
  * A label on a ticket, and the GROUP it belongs to: the label above it, where the tracker nests labels, or `null` for a label that stands alone.
  * Linear calls a group a parent label, and keeps its child labels exclusive, so a ticket has at most one label of each group; the board relies
  * on nothing of that, and filters a ticket with two as having both.

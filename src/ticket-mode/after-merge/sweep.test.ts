@@ -1,5 +1,6 @@
 // no-token: none -- the tracker is a stub, the queue is in memory and the state directory is temporary
 // A11-277, A11-302: the sweep copies the runs' After-merge lines into checks that outlive their runs, hands the org's own to the board and to agents, and posts each close once
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -30,10 +31,11 @@ function world(entries: Entries, { comments = true, reviews = new Map<string, Re
     if (refuse.on) throw new Error("Linear is down");
     posted.push({ key, body });
   };
+  const source: { comment?: (key: string, body: string) => Promise<void> } = comments ? { comment } : {};
   const codeHost: Pick<CodeHost, "readReviewState"> = { readReviewState: async (url) => reviews.get(url) ?? null };
   const clock = { at: 50_000 };
   const store = { get: () => queue as unknown as Queue, set: (next: Queue) => { Object.assign(queue, next); } };
-  const ctx = { settings: { stateDir, plan: PLAN, writer: null }, store, source: comments ? { comment } : {}, codeHost, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" } } as never;
+  const ctx = { settings: { stateDir, plan: PLAN, writer: null }, store, source, codeHost, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" } } as never;
   const path = afterMergeChecksPath(stateDir);
   /** Attach `text` as ticket `key`'s plan, where the board downloads it. */
   const plan = (key: string, text: string) => {
@@ -41,7 +43,7 @@ function world(entries: Entries, { comments = true, reviews = new Map<string, Re
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, `${key}-0001-plan-fit.md`), text);
   };
-  return { queue, posted, refuse, path, plan, clock, sweep: () => syncAfterMergeChecks(ctx), checks: () => loadChecks(path).checks };
+  return { queue, source, posted, refuse, path, plan, clock, sweep: () => syncAfterMergeChecks(ctx), checks: () => loadChecks(path).checks };
 }
 
 const PLAN = "-plan-[^/]*\\.md$";
@@ -219,4 +221,15 @@ test("A11-277: a Needs-you check seeded from a run that merged weeks ago is show
   await board.sweep();
   const { sentAt, overdueAt } = board.checks()["A11-233#1"];
   assert.deepEqual([sentAt, overdueAt], [board.clock.at, undefined]);
+});
+
+test("HEY-272: a close on a ticket the tracker does not have is tried three times over five sweeps, and then kept on the board as unpostable", async () => {
+  const board = world([merged("A11-245", ["Chairman session: the next run that waits on a fleet job is woken by the board."])] as unknown as Entries);
+  await board.sweep();
+  closeOnFile(board.path, "A11-245#1");
+  const gone = refusingWrite();
+  board.source.comment = gone.write;
+  for (let at = 0; at < 5; at += 1) await board.sweep();
+  assert.equal(gone.calls.length, 3);
+  assert.equal(board.checks()["A11-245#1"].posted, false);
 });
