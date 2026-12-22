@@ -1,8 +1,8 @@
-The board lists an auto-update that is not registered, does not run or has not checked for an hour, starts one whose rename was cut short, and leaves one a person turned off alone; `board_status` and `doctor` do not say what is newest from a check older than an hour (HEY-280, step 2 of 2). `src/ticket-mode/auto-update-watch/reads.test.ts` runs it on the host of 2026-12-19.
+An update started from its own old-named unit renames that unit and finishes, a rename killed at any point is finished by the next update, and a folder move is whole: a link at each old path, no old path left in the host file, and the old launcher gone (HEY-280, step 1 of 2). `src/install/update-cut-short-fixture.ts` lays the host of 2026-12-19.
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/auto-update-watch src/mcp/host-lines.test.ts src/mcp/attention/lanes.test.ts src/install/update-safety.test.ts src/install/service.test.ts src/install/service-rename-migration.test.ts src/install/onboard.test.ts src/install/doctor.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/install/update-from-own-unit.test.ts src/install/folder-move.test.ts src/install/host-file-paths.test.ts src/install/old-launcher.test.ts src/install/service-rename-migration.test.ts src/install/state-dir-migration.test.ts src/install/tool-home-migration.test.ts src/install/unit-home-references.test.ts src/install/tool-versions.test.ts
 ```
 
-Mutation: in `src/ticket-mode/auto-update-watch/reads.ts`'s `stateOf`, drop the `hasOldUnit` line, and "HEY-280: on the host of 2026-12-19 the board starts the auto-update once, which registers its timer and removes the old unit, and the item goes" fails.
+Mutation: in `src/install/service.ts`'s `stopOldUnits`, stop `old.systemd` for the auto-update too, and "HEY-280: an update that runs in agent-org-auto-update.service renames that unit and is not ended by it" fails.
