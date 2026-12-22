@@ -44,7 +44,7 @@ const KEY_CONFIRM = objectSchema({ key: KEY_SCHEMA, confirm: CONFIRM_SCHEMA }, [
 const DISMISS_INPUT = objectSchema({ key: { type: "string", description: "a ticket's key, such as A11-467, or a new-ticket request's id" },
   requests: { type: "array", items: { type: "string" }, minItems: 1, description: "new-ticket request ids to dismiss together, instead of key" }, confirm: CONFIRM_SCHEMA }, ["confirm"]);
 
-/** A new-ticket request's id, `w` and a time in base 36 with what tells a retry or a second apart: a ticket's key starts with its team's capitals. */
+/** A new-ticket request's id: `w`, a time in base 36, and what tells a retry or a second one apart. A tracker's key can read so too, so the queue is asked. */
 const REQUEST_ID = /^w[a-z0-9]{3,}(?:-[a-z0-9]+)*$/;
 
 /** The plain run actions: the page's Retry, Respond and Approve. */

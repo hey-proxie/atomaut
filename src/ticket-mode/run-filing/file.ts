@@ -2,8 +2,8 @@
 /**
  * The board files the tickets a new-ticket run wrote (HEY-285): every name checked before the first ticket, each ticket filed once across a restart, then its relations and files.
  *
- * CHECKED, THEN CREATED. A team, project, label or named ticket the tracker has none of files nothing. Before each create the ticket's `ref` and a fresh UUID go to `filing.json`, and the ticket is created under that
- * UUID, so a board that restarts part way repeats the same calls and each ticket is filed once. Each key also goes to the run's created record, which the board's checks and its retry rule already read.
+ * CHECKED, THEN CREATED. A team, project, label or named ticket the tracker has none of files nothing. Before the first create each ticket's `ref` and a fresh UUID go to `filing.json`, and each is created under that
+ * UUID, so a board that restarts and finds the run's agent still there repeats the same calls and each ticket is filed once. Each key also goes to the run's created record, which the board's checks and its retry rule already read.
  */
 import { randomUUID } from "node:crypto";
 import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -21,9 +21,7 @@ const FILED_DIR = "filed";
 /** What filing needs: the tracker, the run's folder, its tickets, the team its request set (or null), and whether the run was stopped. */
 export type Filing = Readonly<{ source: TicketSource; dir: string; tickets: readonly WrittenTicket[]; team: string | null; stopped: () => boolean }>;
 
-/**
- * How filing ended: the keys it filed, by ref in the order filed, why it did not finish (null when it did), and whether a create was asked of the tracker, after which the run is never asked again since a ticket may be there.
- */
+/** How filing ended: the keys it filed, in the order filed, and why it did not finish (null when it did). */
 export type Filed = Readonly<{ keys: readonly string[]; problem: string | null }>;
 
 type Ids = Readonly<Record<string, string>>;
@@ -52,24 +50,23 @@ export async function fileRunTickets(filing: Filing): Promise<Filed> {
  */
 async function fileAll(filing: Filing, made: Made): Promise<void> {
   const { tickets, ids, filer } = await checked(filing);
-  const chosen = { ...ids };
+  const chosen = withIds(filing.dir, ids, tickets.map(({ ticket }) => ticket.ref));
   for (const ready of tickets) {
     if (filing.stopped()) return;
-    made.set(ready.ticket.ref, await filedOnce(filing.dir, filer, { ...ready, ids: Object.assign(chosen, withId(filing.dir, chosen, ready.ticket.ref)) }));
+    made.set(ready.ticket.ref, await filedOnce(filing.dir, filer, { ...ready, ids: chosen }));
   }
   if (!filing.stopped()) await relate(filing, made);
   if (!filing.stopped()) await attach(filing, made);
 }
 
 /**
- * The ids with one for `ref`, chosen and recorded first when it has none.
+ * The ids with one for every ref, those missing chosen and all recorded before the first create.
  * @param dir the run's folder
- * @param ids the ids chosen so far
- * @param ref the ticket's ref
+ * @param ids the ids recorded so far
+ * @param refs the tickets' refs
  */
-function withId(dir: string, ids: Ids, ref: string): Ids {
-  if (ids[ref] !== undefined) return ids;
-  const chosen = { ...ids, [ref]: randomUUID() };
+function withIds(dir: string, ids: Ids, refs: readonly string[]): Ids {
+  const chosen = Object.fromEntries(refs.map((ref) => [ref, ids[ref] ?? randomUUID()]));
   writeIds(dir, chosen);
   return chosen;
 }
