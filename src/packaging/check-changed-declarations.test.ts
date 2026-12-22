@@ -1,0 +1,199 @@
+/**
+ * no-token: none -- reads and writes files in temporary directories; nothing reaches `gh`, `herdr` or the network
+ *
+ * `check:changed` FOLLOWS WHAT CHANGED IN A FILE, NOT THE FILE (HEY-298). Each case builds a small tree, gives the old text of what changed, and names the tests that are selected:
+ * only what reaches the changed declaration, every loader for a statement with no name, the whole file wherever the graph cannot say more, and a tree reader only inside what it lists.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { testEach } from "../lib/test-each.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph.ts";
+import { selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
+
+type Tree = Record<string, string>;
+
+const selected = (files: Tree, before: Record<string, string | null>): string[] => {
+  const selection = select(files, before);
+  assert.equal(selection.kind, "selected", JSON.stringify(selection));
+  return selection.kind === "selected" ? selection.tests.map((entry) => entry.file) : [];
+};
+
+/** The selection over `files` for the paths of `before`, which holds what each changed file held, null for a new one. A changed path that is not in `files` is deleted. */
+function select(files: Tree, before: Record<string, string | null>): TestSelection {
+  const root = tmpDir("check-changed-declarations-");
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  const sources = loadSources(root, Object.keys(files));
+  return selectTests({ changed: Object.keys(before), testFiles: suiteTestFiles(Object.keys(files)), importers: buildImporterMap(root, sources), sources, declarations: { root, oldTexts: new Map(Object.entries(before)) } });
+}
+
+const uses = (name: string, from = "./lib.ts"): string => `import { test } from "node:test";\nimport { ${name} } from "${from}";\ntest("x", () => ${name});\n`;
+const LIB = "export const one = (): number => 1;\nexport const two = (): number => 2;\nexport type Id = string;\n";
+const CHANGED = LIB.replace("=> 1;", "=> 10;");
+const TREE: Tree = {
+  "src/lib.ts": CHANGED,
+  "src/mid.ts": 'import { one } from "./lib.ts";\nexport const viaMid = (): number => one();\nexport const apart = 0;\n',
+  "src/one.test.ts": uses("one"),
+  "src/two.test.ts": uses("two"),
+  "src/via.test.ts": uses("viaMid", "./mid.ts"),
+  "src/apart.test.ts": uses("apart", "./mid.ts"),
+};
+
+test("a changed function selects only the tests that reach it, and says which declaration", () => {
+  const selection = select(TREE, { "src/lib.ts": LIB });
+  assert.deepEqual(selection.kind === "selected" ? selection.tests.map((entry) => [entry.file, entry.why]) : [], [
+    ["src/one.test.ts", "reaches one in src/lib.ts (changed)"],
+    ["src/via.test.ts", "reaches one in src/lib.ts (changed)"],
+  ]);
+});
+
+testEach("a comment, a type or a layout change selects no importer", [
+  { name: "a comment", now: `/** one */\n${LIB}` },
+  { name: "a type", now: LIB.replace("Id = string", "Id = number") },
+  { name: "an annotation", now: LIB.replace("(): number => 1", "(): 1 => 1") },
+  { name: "layout", now: LIB.replace("=> 1;", "=>\n  1;") },
+], ({ now }) => {
+  assert.deepEqual(selected({ ...TREE, "src/lib.ts": now }, { "src/lib.ts": LIB }), []);
+});
+
+test("an export that is added reaches nobody, and one that is gone reaches who took it", () => {
+  const bare = 'const inner = () => 1;\nexport const one = () => inner();\n';
+  const files = { "src/lib.ts": `export ${bare}`, "src/one.test.ts": uses("one") };
+  assert.deepEqual(selected(files, { "src/lib.ts": bare }), []);
+  assert.deepEqual(selected({ ...files, "src/lib.ts": bare.replace("export const one", "const one") }, { "src/lib.ts": bare }), ["src/one.test.ts"]);
+});
+
+test("a changed statement with no name selects every test that loads the file, at any depth", () => {
+  const files = { ...TREE, "src/lib.ts": `${LIB}process.env.X = "2";\n` };
+  assert.deepEqual(selected(files, { "src/lib.ts": `${LIB}process.env.X = "1";\n` }), ["src/apart.test.ts", "src/one.test.ts", "src/two.test.ts", "src/via.test.ts"]);
+});
+
+test("a changed function that a statement with no name calls is a load effect too", () => {
+  const files = { ...TREE, "src/lib.ts": `${CHANGED}one();\n` };
+  assert.deepEqual(selected(files, { "src/lib.ts": `${LIB}one();\n` }), ["src/apart.test.ts", "src/one.test.ts", "src/two.test.ts", "src/via.test.ts"]);
+});
+
+test("a binding nothing reads, filled by a call, is a load effect", () => {
+  const registering = "const handler = () => 1;\nconst registered = [handler].forEach((each) => each());\nexport const two = 2;\n";
+  const files = { "src/lib.ts": registering.replace("=> 1;", "=> 10;"), "src/two.test.ts": uses("two") };
+  assert.deepEqual(selected(files, { "src/lib.ts": registering }), ["src/two.test.ts"]);
+});
+
+test("a statement run only when the file is the script is no load effect, and a test that names the script's path runs it", () => {
+  const main = "if (process.argv[1] === import.meta.filename) one();\n";
+  const files = { ...TREE, "src/lib.ts": `${CHANGED}${main}`, "src/spawns.test.ts": 'const script = new URL("./lib.ts", import.meta.url);\nscript;\n' };
+  assert.deepEqual(selected(files, { "src/lib.ts": `${LIB}${main}` }), ["src/one.test.ts", "src/spawns.test.ts", "src/via.test.ts"]);
+});
+
+test("what a thread runs of its own module is reached by what starts it", () => {
+  const worker = 'import { isMainThread } from "node:worker_threads";\nconst work = () => 1;\nexport const start = () => new Worker(new URL(import.meta.url));\nif (!isMainThread) work();\n';
+  const files = { "src/lib.ts": worker.replace("=> 1;", "=> 10;"), "src/start.test.ts": uses("start"), "src/unrelated.test.ts": uses("other") };
+  assert.deepEqual(selected(files, { "src/lib.ts": worker }), ["src/start.test.ts"]);
+});
+
+test("a file imported for its effect is used whole", () => {
+  const files = { "src/lib.ts": CHANGED, "src/entry.ts": 'import "./lib.ts";\nexport const entry = 1;\n', "src/entry.test.ts": uses("entry", "./entry.ts") };
+  assert.deepEqual(selected(files, { "src/lib.ts": LIB }), ["src/entry.test.ts"]);
+});
+
+test("an array filled after it was declared leaves its reader on the whole tree", () => {
+  assert.equal(readerRuns('const dirs = [join(SRC, "a")];\ndirs.push(SRC);\nfor (const dir of dirs) readdirSync(dir);\n', "scripts/new.ts"), true);
+});
+
+test("a re-export and `export *` pass a changed declaration on", () => {
+  const files = { ...TREE, "src/barrel.ts": 'export * from "./lib.ts";\n', "src/renamed.ts": 'export { one as uno } from "./lib.ts";\n', "src/barrel.test.ts": uses("one", "./barrel.ts"), "src/renamed.test.ts": uses("uno", "./renamed.ts") };
+  assert.deepEqual(selected(files, { "src/lib.ts": LIB }), ["src/barrel.test.ts", "src/one.test.ts", "src/renamed.test.ts", "src/via.test.ts"]);
+});
+
+test("an imported name that now comes from elsewhere changes the declarations that use it", () => {
+  const files = { "src/a.ts": "export const v = 1;\n", "src/b.ts": "export const v = 2;\n", "src/lib.ts": 'import { v } from "./b.ts";\nexport const one = v;\nexport const two = 2;\n', "src/one.test.ts": uses("one"), "src/two.test.ts": uses("two") };
+  assert.deepEqual(selected(files, { "src/lib.ts": files["src/lib.ts"].replace("./b.ts", "./a.ts") }), ["src/one.test.ts"]);
+});
+
+testEach("a use of the whole file is reached by anything that changes in it", [
+  { name: "`import * as`", user: 'import * as lib from "./lib.ts";\nlib.two;\n' },
+  { name: "`import()`", user: 'const lib = await import("./lib.ts");\nlib.two;\n' },
+  { name: "a relative path in a string", user: 'const at = new URL("./lib.ts", import.meta.url);\nat;\n' },
+  { name: "the file's path in a string", user: 'const at = "src/lib.ts";\nat;\n' },
+], ({ user }) => {
+  assert.deepEqual(selected({ "src/lib.ts": CHANGED, "src/whole.test.ts": user }, { "src/lib.ts": LIB }), ["src/whole.test.ts"]);
+});
+
+test("an import that spells the whole path is followed by name, not as a string that names the file", () => {
+  const files = { "src/lib.ts": CHANGED, "src/b.ts": 'import { two } from "../src/lib.ts";\nexport const b = two;\n', "src/b.test.ts": uses("b", "./b.ts") };
+  assert.deepEqual(selected(files, { "src/lib.ts": LIB }), []);
+});
+
+testEach("the whole file counts as changed where the graph cannot say more", [
+  { name: "it does not compile", now: "export const one = (;\n", before: LIB },
+  { name: "what it re-exports with `*` changed", now: `${LIB}export * from "./mid.ts";\n`, before: LIB },
+], ({ now, before }) => {
+  assert.deepEqual(selected({ ...TREE, "src/lib.ts": now }, { "src/lib.ts": before }), ["src/apart.test.ts", "src/one.test.ts", "src/two.test.ts", "src/via.test.ts"]);
+});
+
+test("a deleted file is followed as a whole file, and a new one by all its declarations", () => {
+  const without = Object.fromEntries(Object.entries(TREE).filter(([path]) => path !== "src/lib.ts"));
+  assert.deepEqual(selected(without, { "src/lib.ts": LIB }), ["src/apart.test.ts", "src/one.test.ts", "src/two.test.ts", "src/via.test.ts"]);
+  assert.deepEqual(selected(TREE, { "src/lib.ts": null }), ["src/one.test.ts", "src/two.test.ts", "src/via.test.ts"]);
+});
+
+const LISTS = 'import { readdirSync } from "node:fs";\nimport { join } from "node:path";\nimport { fileURLToPath } from "node:url";\nconst SRC = fileURLToPath(new URL(".", import.meta.url));\n';
+const source = (dir: string): Record<string, null> => ({ [`${dir}/new.ts`]: null });
+const readerRuns = (body: string, changed: string, extra: Tree = {}): boolean =>
+  selected({ ...extra, [changed]: "export {};\n", "src/reader.test.ts": `${LISTS}${body}` }, { [changed]: null }).includes("src/reader.test.ts");
+
+testEach("a tree reader is selected inside what it lists and not outside it", [
+  { name: "a folder's direct children", body: 'readdirSync(join(SRC, "a"));\n', inside: "src/a", outside: "src/a/deep" },
+  { name: "a recursive listing", body: 'readdirSync(join(SRC, "a"), { recursive: true });\n', inside: "src/a/deep", outside: "src/b" },
+  { name: "a walker", body: 'const walk = (dir: string): unknown => readdirSync(dir).map((name) => walk(join(dir, name)));\nwalk(join(SRC, "a"));\n', inside: "src/a/deep", outside: "src/b" },
+  { name: "each of a list of folders", body: '["a", "b"].map((name) => readdirSync(join(SRC, name)));\n', inside: "src/b", outside: "src/c" },
+], ({ body, inside, outside }) => {
+  assert.equal(readerRuns(body, `${inside}/new.ts`), true);
+  assert.equal(readerRuns(body, `${outside}/new.ts`), false);
+});
+
+testEach("a listing of a temporary directory is no tree reader, however it is reached", [
+  { name: "through a local helper's property", body: 'const scratch = () => ({ tmp: join(tmpDir("x"), "tmp"), at: SRC });\nreaddirSync(scratch().tmp);\n' },
+  { name: "through names mapped under it", body: 'const root = tmpDir("x");\nconst [home] = ["home"].map((name) => join(root, name));\nSRC;\nreaddirSync(home);\n' },
+  { name: "through a callback a local helper calls", body: 'const within = (body: (dir: string) => void) => body(tmpDir("x"));\nSRC;\nwithin((dir) => readdirSync(dir));\n' },
+  { name: "through an imported fixture", body: 'import { fixture } from "./fixture.ts";\nSRC;\nreaddirSync(fixture().tmp);\n' },
+], ({ body }) => {
+  const extra = { "src/fixture.ts": 'import { tmpDir } from "./lib/tmp-fixture.ts";\nexport function fixture() { return { tmp: tmpDir("x") }; }\n' };
+  assert.equal(readerRuns(`import { tmpDir } from "./lib/tmp-fixture.ts";\n${body}`, "src/a/new.ts", extra), false);
+});
+
+test("a string that only mentions a tree-walking helper reads nothing, and an import of the toolchain's does", () => {
+  assert.equal(readerRuns('const title = "move tree-wide-guard and walk-scope";\ntitle;\n', "scripts/new.ts"), false);
+  assert.equal(readerRuns('import { walkTree } from "@hey-proxie/toolchain/lib/tree-wide-guard";\nwalkTree;\n', "scripts/new.ts"), true);
+});
+
+test("a listing under a folder that holds no source reads none of it", () => {
+  assert.equal(readerRuns('const of = (dir: string) => readdirSync(join(dir, "node_modules"));\nexport { of };\nSRC;\n', "scripts/new.ts"), false);
+});
+
+test("a listed directory that cannot be read keeps the reader on the whole tree", () => {
+  assert.equal(readerRuns("const of = (dir: string) => readdirSync(dir);\nexport { of };\nSRC;\n", "scripts/new.ts"), true);
+});
+
+test("`moduleSource` reads the module and its folder, and nothing else", () => {
+  const helper = { "src/lib/source-text-reads.ts": "export const moduleSource = (file: string) => file;\n" };
+  const body = 'import { moduleSource } from "./lib/source-text-reads.ts";\nmoduleSource("wake.ts");\n';
+  assert.equal(readerRuns(body, "src/wake/part.ts", helper), true);
+  assert.equal(readerRuns(body, "src/wake.ts", helper), true);
+  assert.equal(readerRuns(body, "src/other/part.ts", helper), false);
+});
+
+test("the tests of `tool-source.ts` are selected on any source change", () => {
+  const files = { "src/packaging/tool-source.ts": "export const toolSources = () => [];\n", "src/packaging/census.test.ts": uses("toolSources", "./tool-source.ts"), "scripts/new.ts": "export {};\n" };
+  assert.deepEqual(selected(files, source("scripts")), ["src/packaging/census.test.ts"]);
+});
+
+test("a plugin's README selects no test, and one that names it still runs", () => {
+  const files = { "plugins/README.md": "x\n", "src/names.test.ts": 'const at = "plugins/README.md";\nat;\n', "src/other.test.ts": "export {};\n" };
+  assert.deepEqual(selected(files, { "plugins/README.md": null }), ["src/names.test.ts"]);
+});

@@ -2511,9 +2511,6 @@
     "clean-code-book/ai-no-inline-comments": {
       "count": 13
     },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
-    },
     "max-lines-per-function": {
       "count": 2
     },

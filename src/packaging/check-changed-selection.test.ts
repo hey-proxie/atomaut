@@ -183,7 +183,7 @@ test("a test that runs or reads a file by a relative path literal, without impor
 const TREE_READERS: Tree = {
   "src/lib/tree-wide-guard.ts": "export const walk = () => [];\n",
   "src/guard.test.ts": 'import { walk } from "./lib/tree-wide-guard.ts";\nwalk;\n',
-  "src/lists.test.ts": 'import { readdirSync } from "node:fs";\nreaddirSync(".");\n',
+  "src/lists.test.ts": 'import { readdirSync } from "node:fs";\nreaddirSync(".", { recursive: true });\n',
   "src/through-helper.test.ts": 'import { other } from "./helper.ts";\nother;\n',
   "src/helper.ts": 'import { walk } from "./lib/tree-wide-guard.ts";\nexport const other = walk;\n',
   "src/leaf.ts": "export const leaf = 1;\n",
@@ -266,9 +266,10 @@ test("a source change does not select a test that lists a temporary directory, a
   const files: Tree = {
     ...CHAIN,
     "src/temporary.test.ts": `${IMPORTS}${TEMPORARY}const sandbox = { home: tmpDir("x-") };\nreaddirSync(sandbox.home);\n`,
-    "src/walks.test.ts": `${IMPORTS}${HERE}const SRC = join(HERE, "..");\nreaddirSync(join(SRC, "work-gate"));\n`,
+    "src/walks.test.ts": `${IMPORTS}${HERE}const WORK = join(HERE, "work-gate");\nreaddirSync(WORK);\n`,
   };
-  assert.deepEqual(selectedFiles(select({ ...files, "src/brand-new.ts": "export {};\n" }, ["src/brand-new.ts"])), ["src/walks.test.ts"]);
+  assert.deepEqual(selectedFiles(select({ ...files, "src/work-gate/brand-new.ts": "export {};\n" }, ["src/work-gate/brand-new.ts"])), ["src/walks.test.ts"]);
+  assert.deepEqual(selectedFiles(select({ ...files, "src/brand-new.ts": "export {};\n" }, ["src/brand-new.ts"])), []);
 });
 
 /** A tree whose one reader of temporary directories may still run what the tool loads at run time: a plugin by its entry, a decision class, a host unit. */
@@ -399,8 +400,8 @@ test("the plan for a leaf change lists the tests it will run and why, the lint s
   assert.deepEqual(lines.slice(2), [
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
     "tests: 2 of 3: the tests that import or name a changed file (2)",
-    "  src/deep.test.ts: imports src/leaf.ts (changed) through src/top.ts -> src/mid.ts",
-    "  src/direct.test.ts: imports src/leaf.ts (changed)",
+    "  src/deep.test.ts: reaches leaf in src/leaf.ts (changed)",
+    "  src/direct.test.ts: reaches leaf in src/leaf.ts (changed)",
   ]);
 });
 

@@ -86,7 +86,7 @@ export function readImportsOf(root: string, file: SourceText): string[] {
 }
 
 /** What one relative specifier points at: the first path that exists, or every path it could have meant when none does (the file was deleted or moved). */
-function resolveSpecifier(fromFile: string, specifier: string): string[] {
+export function resolveSpecifier(fromFile: string, specifier: string): string[] {
   const candidates = candidatePaths(fromFile, specifier);
   const found = candidates.find(isFile);
   return found === undefined ? candidates : [found];
