@@ -18,8 +18,11 @@ export type DoctorDeps = Readonly<{ board: BoardClient }>;
 /** How long the read waits for the board's answer: the doctor's own limit, and half a minute for the board to answer. */
 export const DOCTOR_READ_MS = DOCTOR_MS + 30_000;
 
-/** A row's verdict: FAIL for a failing check, WARN for one that is only a warning, null for one that passes. PURE. */
-const verdictOf = (line: DoctorLine): "FAIL" | "WARN" | null => (line.ok ? null : line.warning === true ? "WARN" : "FAIL");
+/** A row's verdict: WARN for a warning, which is itself `ok`; FAIL for any other row that is not; null for one that passes. PURE. */
+const verdictOf = (line: DoctorLine): "FAIL" | "WARN" | null => {
+  if (line.warning === true) return "WARN";
+  return line.ok ? null : "FAIL";
+};
 
 /** One FAIL or WARN row: its verdict, name and detail, and its fix when it has one. PURE. */
 const rowLine = (verdict: string, { name, detail, fix }: DoctorLine): string => `${verdict} ${name}: ${detail}${typeof fix === "string" && fix !== "" ? ` (fix: ${fix})` : ""}`;
