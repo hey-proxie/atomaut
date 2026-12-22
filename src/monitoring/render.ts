@@ -3,6 +3,7 @@
  * @module
  */
 import { readFileSync } from "node:fs";
+import { parse, stringify } from "yaml";
 import { MONITORING_DIR, type SecretPattern } from "./journal.ts";
 
 export const INGEST_PORTS = { logs: 9428, metrics: 8428 } as const;
@@ -40,6 +41,62 @@ export function holdsNoSecret(patterns: readonly SecretPattern[]): string {
 
 export function serviceText(name: "monitoring-vector.service" | "monitoring-tunnel.service", values: Record<string, string>): string {
   return filled(`services/${name}.in`, values);
+}
+
+export interface ShouldRun {
+  /** The unit's name after the project's prefix. */
+  unit: string;
+  /** How long it may go without a success: `26h`, `8d`. */
+  within: string;
+}
+
+/** How far back a unit is looked for, which is all the store keeps. The rule's query sees only this range, whatever its own `_time` filters say. */
+const LOOKBACK_DAYS = 30;
+const LOOKBACK_SECONDS = LOOKBACK_DAYS * 86_400;
+/** True for a row of query `A`: the queries keep only what must fire. */
+const FIRES = { refId: "B", datasourceUid: "__expr__", model: { refId: "B", type: "threshold", expression: "A", conditions: [{ evaluator: { type: "gt", params: [0] } }] } };
+
+/** The uids of the rules `units` make that the provisioning file `written` held and no longer should: Grafana keeps a rule that only disappears from its file. A uid once deleted stays listed, so that an install Grafana never started from loses nothing. */
+export function removedRules(written: string, units: readonly ShouldRun[] = shouldHaveRun()): string[] {
+  const { groups = [], deleteRules = [] } = parse(written) as { groups?: { rules: { uid: string }[] }[]; deleteRules?: { uid: string }[] };
+  const kept = new Set(units.map(({ unit }) => uidOf(unit)));
+  return [...groups.flatMap((group) => group.rules), ...deleteRules].map(({ uid }) => uid).filter((uid) => !kept.has(uid));
+}
+
+const uidOf = (unit: string): string => `should-run-${unit}`;
+
+/** Grafana's provisioning file for the fourth rule, "should have happened": one rule for each of `units`, and the deletion of each uid of `removed`. */
+export function shouldHaveRunRules(units: readonly ShouldRun[] = shouldHaveRun(), removed: readonly string[] = []): string {
+  const deleteRules = removed.map((uid) => ({ orgId: 1, uid }));
+  return stringify({ apiVersion: 1, ...(deleteRules.length === 0 ? {} : { deleteRules }), groups: [{ orgId: 1, name: "should-have-run", folder: "Monitoring", interval: "1m", rules: units.map(missedSuccessRule) }] });
+}
+
+const ABOUT_MISSED_SUCCESS = { for: "0s", labels: { rule: "should-have-run", kind: "no-success" } };
+
+/** Fires for each host that has a line of `unit` older than `within`, and no `Finished` line of it since: a new store reports nothing, and a host that stops sending keeps its alerts. */
+function missedSuccessRule({ unit, within }: ShouldRun): object {
+  return {
+    uid: uidOf(unit),
+    title: `${unit} has not succeeded in ${within}`,
+    condition: "B",
+    noDataState: "OK",
+    execErrState: "Error",
+    ...ABOUT_MISSED_SUCCESS,
+    annotations: { summary: `{{ $labels.unit }} on {{ $labels.host }} has not succeeded in ${within}` },
+    data: [missedSuccessQuery({ unit, within }), FIRES],
+  };
+}
+
+function missedSuccessQuery({ unit, within }: ShouldRun): object {
+  if (!/^\d+[hd]$/.test(within)) throw new Error(`should-have-run.yaml: ${unit} is within ${within}, which is not hours (h) or days (d)`);
+  const expr = `_time:${LOOKBACK_DAYS}d unit:~"^[A-Za-z0-9_.-]+-${unit}\\\\.service$" `
+    + `| stats by (host, unit) count() if (_time:${LOOKBACK_DAYS}d offset ${within}) older, count() if (event:=started _msg:~"^Finished " _time:${within}) successes `
+    + "| filter older:>0 successes:=0 | fields host, unit, older";
+  return { refId: "A", datasourceUid: "victorialogs", relativeTimeRange: { from: LOOKBACK_SECONDS, to: 0 }, model: { refId: "A", queryType: "stats", expr } };
+}
+
+export function shouldHaveRun(): ShouldRun[] {
+  return parse(readFileSync(`${MONITORING_DIR}/should-have-run.yaml`, "utf8")) as ShouldRun[];
 }
 
 /** The file `template` of `host/monitoring/` with each `@NAME@` replaced from `values`. A name with no value is an error, so no half-rendered file is installed. */

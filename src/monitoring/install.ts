@@ -7,14 +7,14 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { receiveConfig, serviceText, vectorConfig } from "./render.ts";
+import { receiveConfig, removedRules, serviceText, shouldHaveRun, shouldHaveRunRules, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan.ts";
 
 export const PROJECT = "atomaut-monitoring";
@@ -155,12 +155,20 @@ function writeConfigs(options: Options, place: Place): string[] {
 
 /** Copies the store's files into `place` and starts it through `seams`. COPIED, because the running containers mount them and a tool version's folder is removed after later updates. */
 function startStore(place: Place, seams: Seams): void {
-  cpSync(join(MONITORING_DIR, "compose.yaml"), join(place.dir, "compose.yaml"));
-  rmSync(join(place.dir, "grafana"), { recursive: true, force: true });
-  cpSync(join(MONITORING_DIR, "grafana"), join(place.dir, "grafana"), { recursive: true });
-  writeFileSync(join(place.dir, ".env"), `MONITORING_UID=${seams.uid}\n`);
-  writeAdminPassword(join(place.dir, "admin_password"));
+  writeStoreFiles(place.dir, seams.uid);
   seams.run("docker", [...composeArgs(place), "up", "--detach", "--force-recreate"]);
+}
+
+/** Puts everything the Compose stack mounts in `dir`, for a Grafana that runs as `uid`. The replay test starts its throwaway store from the same files. */
+export function writeStoreFiles(dir: string, uid: number): void {
+  cpSync(join(MONITORING_DIR, "compose.yaml"), join(dir, "compose.yaml"));
+  const missedRules = join(dir, "grafana/provisioning/alerting/should-have-run.yaml");
+  const removed = existsSync(missedRules) ? removedRules(readFileSync(missedRules, "utf8")) : [];
+  rmSync(join(dir, "grafana"), { recursive: true, force: true });
+  cpSync(join(MONITORING_DIR, "grafana"), join(dir, "grafana"), { recursive: true });
+  writeFileSync(missedRules, shouldHaveRunRules(shouldHaveRun(), removed));
+  writeFileSync(join(dir, ".env"), `MONITORING_UID=${uid}\n`);
+  writeAdminPassword(join(dir, "admin_password"));
 }
 
 /** Makes the password file at `path` once, and never prints it. Grafana reads it only when it first creates its database. */

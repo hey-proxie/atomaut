@@ -4,9 +4,9 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { fetchVector, install, optionsOf, type Place, type Seams } from "./install.ts";
+import { fetchVector, install, optionsOf, writeStoreFiles, type Place, type Seams } from "./install.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { holdsNoSecret, receiveConfig, serviceText, vectorConfig } from "./render.ts";
+import { holdsNoSecret, receiveConfig, serviceText, shouldHaveRun, shouldHaveRunRules, vectorConfig } from "./render.ts";
 
 interface Service {
   image: string;
@@ -195,4 +195,53 @@ test("an archive that is not the pinned one installs nothing", async () => {
   await assert.rejects(fetchVector(path, async () => Buffer.from("not vector"), "x64"), /not the pinned/);
   assert.ok(!existsSync(path));
   await assert.rejects(fetchVector(path, async () => Buffer.alloc(0), "riscv64"), /no Vector archive is pinned/);
+});
+
+interface Rule {
+  uid: string;
+  noDataState: string;
+  data: { relativeTimeRange?: { from: number }; model: { expr?: string } }[];
+}
+
+const rulesIn = (text: string): Rule[] => (parse(text, { merge: true }) as { groups: { rules: Rule[] }[] }).groups.flatMap((group) => group.rules);
+
+test("each listed unit has a rule that fires when it has no Finished line within its time", () => {
+  const rules = rulesIn(shouldHaveRunRules());
+  assert.deepEqual(rules.map((rule) => rule.uid), shouldHaveRun().map(({ unit }) => `should-run-${unit}`));
+  const [rule] = rulesIn(shouldHaveRunRules([{ unit: "trace-weekly", within: "8d" }]));
+  assert.equal(rule?.data[0]?.relativeTimeRange?.from, 30 * 86_400, "the query sees only its range: the unit's last success may be long before `within`");
+  const expr = rule?.data[0]?.model.expr ?? "";
+  const asked = ['-trace-weekly\\\\.service$"', "count() if (_time:30d offset 8d) older", 'event:=started _msg:~"^Finished " _time:8d', "filter older:>0 successes:=0"];
+  for (const part of asked) assert.ok(expr.includes(part), `${part} in ${expr}`);
+  assert.match(expr, /\^\[A-Za-z0-9_\.-\]\+-trace-weekly/, "a project prefix may hold dots and hyphens");
+});
+
+test("a time that is not hours or days is refused, not read as zero", () => {
+  assert.throws(() => shouldHaveRunRules([{ unit: "board-report", within: "26 hours" }]), /board-report is within 26 hours/);
+});
+
+test("no rule fires for want of data, and the four reasons are all there", () => {
+  const written = rulesIn(readFileSync(join(MONITORING_DIR, "grafana/provisioning/alerting/rules.yaml"), "utf8"));
+  assert.deepEqual(written.map((rule) => rule.uid), ["unit-keeps-failing", "line-keeps-failing", "new-and-repeats", "far-above-usual"]);
+  for (const rule of [...written, ...rulesIn(shouldHaveRunRules())]) assert.equal(rule.noDataState, "OK", rule.uid);
+});
+
+test("an install writes the fourth rule's file beside the others", async () => {
+  const directory = tmpDir("store-files-");
+  writeStoreFiles(directory, 1000);
+  const alerting = join(directory, "grafana/provisioning/alerting");
+  assert.ok(existsSync(join(alerting, "rules.yaml")));
+  assert.equal(readFileSync(join(alerting, "should-have-run.yaml"), "utf8"), shouldHaveRunRules());
+});
+
+test("a unit taken off the list has its rule deleted on the next install, and on the one after", () => {
+  const directory = tmpDir("removed-rules-");
+  const file = join(directory, "grafana/provisioning/alerting/should-have-run.yaml");
+  writeStoreFiles(directory, 1000);
+  writeFileSync(file, shouldHaveRunRules([...shouldHaveRun(), { unit: "gone", within: "2h" }]));
+  const deletedByAnInstall = () => {
+    writeStoreFiles(directory, 1000);
+    return (parse(readFileSync(file, "utf8")) as { deleteRules?: { uid: string }[] }).deleteRules?.map(({ uid }) => uid);
+  };
+  assert.deepEqual([deletedByAnInstall(), deletedByAnInstall()], [["should-run-gone"], ["should-run-gone"]]);
 });
