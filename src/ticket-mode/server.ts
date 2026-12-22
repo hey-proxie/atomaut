@@ -117,7 +117,7 @@ import { boardSignalsRoute } from "./board-signals/route.ts";
 import { filingsRoute } from "./board-filing/route.ts";
 import { noteFiled, noteQueued, noteRefused } from "./tracker-upkeep/sweep.ts";
 import { filingRoom } from "./tracker-upkeep/filing-room.ts";
-import { loadUpkeep } from "./tracker-upkeep/state.ts";
+import { loadUpkeep, recentlyArchivedIn } from "./tracker-upkeep/state.ts";
 import { boardUnroutedWaits, type WaitSweep } from "./unrouted-waits/board.ts";
 import { startHealth } from "./health-route.ts";
 import { CLOSES_WAIT_MS, STARTS_WAIT_MS, untilNoneStarting } from "./shutdown-wait.ts";
@@ -802,7 +802,7 @@ function moveDepsOf(board: Board): MoveRouteDeps {
 
 /** What the write route tells of the tracker's plan limit (A11-535), into `stateDir`'s record at `now`: a refused new ticket is reported in `needs_attention` at once, and a filed one ends the report. */
 function limitNotesOf({ settings: { stateDir }, now }: Pick<Board, "settings" | "now">): Pick<McpRouteDeps, "noteRefused" | "noteFiled" | "recentlyArchived"> {
-  return { noteRefused: (message) => noteRefused(stateDir, message, now()), noteFiled: () => noteFiled(stateDir), recentlyArchived: () => loadUpkeep(stateDir).recentlyArchived ?? {} };
+  return { noteRefused: (message) => noteRefused(stateDir, message, now()), noteFiled: () => noteFiled(stateDir), recentlyArchived: () => recentlyArchivedIn(stateDir) };
 }
 
 /** The repositories the board works in, as the reviewer gate names them (the clones' origins read first), or none when the gate does not load: a bare `repo#n` then names no repository, and the refusal says so. */
@@ -1121,6 +1121,9 @@ async function writerRunAction(board: Board, run: string, verb: string): Promise
   return [200, writersViewOf(store.get())];
 }
 
+/** Whether the upkeep's record in `stateDir` leaves an agent no room to file (HEY-293). */
+const hasNoFilingRoom = (stateDir: string): boolean => filingRoom(loadUpkeep(stateDir)) === 0;
+
 /**
  * A failed request asked again by a person's session (HEY-285), which the daily cap does not count since the board failed it. A tracker with no filing room still holds it (HEY-293).
  *
@@ -1131,11 +1134,11 @@ async function writerRunAction(board: Board, run: string, verb: string): Promise
 function writerRetryRoute(board: Board, run: string, body: Json): [number, unknown] {
   const { settings, store, now, wake } = board;
   const agent = agentName(body.agent);
-  if (filingRoom(loadUpkeep(settings.stateDir)) === 0) return [429, { error: "held because the tracker is near or at its issue limit" }];
+  if (hasNoFilingRoom(settings.stateDir)) return [429, { error: "held because the tracker is near or at its issue limit" }];
   const id = freshId(store.get(), now());
   store.set(askedAgain(store.get(), run, { agent, as: id, now: now() }));
   wake();
-  return [200, queuedAnswer(board, id)];
+  return [200, takePlaceAndAnswer(board, id)];
 }
 
 /**
@@ -1169,17 +1172,17 @@ function agentWriterRequest(board: Board, body: Json, request: string): [number,
   const named = PERSON_ONLY_FIELDS.filter((field) => body[field] !== undefined);
   if (named.length > 0) throw new Error(`an agent's request names no ${named.join(", ")}: the writer places its tickets`);
   const queued = queueAgentWriterRequest({ settings, store, choice: () => readChoice(deps.choicePath), now, wake },
-    { request, agent, ledger: loadLedger(settings.stateDir), trackerFull: filingRoom(loadUpkeep(settings.stateDir)) === 0 });
-  return "held" in queued ? [429, { error: queued.held.text }] : [200, queuedAnswer(board, queued.id)];
+    { request, agent, ledger: loadLedger(settings.stateDir), trackerFull: hasNoFilingRoom(settings.stateDir) });
+  return "held" in queued ? [429, { error: queued.held.text }] : [200, takePlaceAndAnswer(board, queued.id)];
 }
 
 /**
- * The answer to a queued agent's request `id`: the list of `board`'s requests with it. The request takes one place of the tracker's filing room until the next count (HEY-293); a record that cannot be written is said in
- * the board's log, and the request stays queued.
+ * Take one place of the tracker's filing room for the queued agent's request `id` until the next count (HEY-293), and answer the list of `board`'s requests with it. A record that cannot be written is said in the board's
+ * log, and the request stays queued.
  * @param board the board the request is queued on
  * @param id the new request's id
  */
-function queuedAnswer(board: Board, id: string): unknown {
+function takePlaceAndAnswer(board: Board, id: string): unknown {
   const { settings, store } = board;
   const unrecorded = noteQueued(settings.stateDir);
   if (unrecorded !== null) log(`board filing: ${unrecorded}`);

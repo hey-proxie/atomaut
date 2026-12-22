@@ -42,6 +42,9 @@ export function changeUpkeep(stateDir: string, change: (upkeep: TrackerUpkeep) =
   return after;
 }
 
+/** The record in `stateDir`'s {@link ClosedAt} of the tickets the board archived lately, none before the first archive. THROWS as {@link loadUpkeep} does. */
+export const recentlyArchivedIn = (stateDir: string): ClosedAt => loadUpkeep(stateDir).recentlyArchived ?? {};
+
 /** The record in `stateDir`, or {@link NO_UPKEEP} when there is none. A file that cannot be read THROWS: read as empty, a refusal in it would be lost, and the board would say nothing needs attention. */
 export function loadUpkeep(stateDir: string): TrackerUpkeep {
   const path = trackerUpkeepPath(stateDir);
