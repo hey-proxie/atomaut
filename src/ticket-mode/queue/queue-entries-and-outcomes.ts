@@ -138,6 +138,9 @@ export type Background = "live" | "none" | "over" | null;
 
 export type Phase = "queued" | "starting" | "running" | "finished";
 
+/** What a queued run records of its wait on files, all dropped when the wait ends. */
+export const WAIT_FIELDS = ["overlapSince", "reservedSince", "waitedPaths", "waitedUnnamed"] as const;
+
 /** A Claude Code safety prompt the pool declined on a run: see {@link Entry.declined}. */
 type Declined = Readonly<{ command: string; warning: string; agent?: string; at: number; count: number; told: boolean }>;
 
@@ -480,7 +483,7 @@ export type Entry = Readonly<{
   overlapSince?: number;
   /** Set on a queued run once it has waited on overlap for `tickets.overlapReserveMinutes` (A11-556): when. From then on it holds a reservation on its files, which holds back the newer queued runs that overlap them (`reservedBy`). */
   reservedSince?: number;
-  /** Set beside `overlapSince` (HEY-297): the repository-prefixed files the run has waited on in this wait, a list that only grows. Its reservation covers these alone (`reservedBy`). */
+  /** Set beside `overlapSince` (HEY-297): the repository-prefixed paths of its claim the run has waited on in this wait, a list that only grows. Its reservation covers these alone (`reservedBy`). */
   waitedPaths?: readonly string[];
   /** Set beside `overlapSince` while a wait of the run names no file (a repository-wide claim, or a pull request whose files are unread): its reservation then covers its whole claim (HEY-297). */
   waitedUnnamed?: true;
@@ -896,7 +899,7 @@ export function retry(queue: Queue, key: string, now: number, why: RequeueWhy = 
   const entry = find(queue, key);
   if (entry === undefined || retryRefusal(entry) !== null) return queue;
   // The planner's round for a wait cycle that ended undecided gives back the queued run it replaced (A11-497): that run, not the round, is what goes on the queue again.
-  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, "overlapSince", "reservedSince", "waitedPaths", "waitedUnnamed"), queuedAt: now }] }, key, now, { kind: "requeued", why });
+  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, now, { kind: "requeued", why });
   const round = resumedRound(entry);
   const retried = retriedEntry({ entry, round, now, why });
   const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((e) => e.ticket.key !== key), retried];

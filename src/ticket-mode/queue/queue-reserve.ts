@@ -1,12 +1,9 @@
 // @ts-check
 import { waitedFiles } from "../board-view/overlap-reserve.ts";
 import { runActions } from "../board-view/pull-status-and-notes.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { type Entry, type Queue, WAIT_FIELDS } from "./queue-entries-and-outcomes.ts";
 import { sameList } from "./queue-overlap-stack.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-
-/** What a queued run records of its wait on files, all dropped when the wait ends. */
-export const WAIT_FIELDS = ["overlapSince", "reservedSince", "waitedPaths", "waitedUnnamed"] as const;
 
 /** When a pass runs and how long a run waits on files before it holds a reservation (`tickets.overlapReserveMinutes`), both in milliseconds. */
 type Clock = Readonly<{ now: number; reserveAfterMs: number }>;

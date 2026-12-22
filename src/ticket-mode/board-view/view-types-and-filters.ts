@@ -93,7 +93,7 @@ export type ViewEntry = Readonly<{
   overlapSince?: number;
   /** Set on a queued run that has waited on overlap past `tickets.overlapReserveMinutes`: it holds a reservation on its files from then (A11-556). */
   reservedSince?: number;
-  /** Set beside `overlapSince`: the repository-prefixed files the run has waited on in this wait, which its reservation covers (HEY-297). */
+  /** Set beside `overlapSince`: the repository-prefixed paths of its claim the run has waited on in this wait, which its reservation covers (HEY-297). */
   waitedPaths?: readonly string[];
   /** Set while a wait of the run names no file, so its reservation covers its whole claim (HEY-297). */
   waitedUnnamed?: true;

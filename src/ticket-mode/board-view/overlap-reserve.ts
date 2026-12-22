@@ -58,8 +58,8 @@ function oldestHolding(entry: ViewEntry, entries: readonly ViewEntry[]): Holding
 const reservesWholeClaim = (run: ViewEntry, claim: Claim): boolean => claim.repoWide !== null || run.waitedUnnamed === true || run.waitedPaths === undefined;
 
 /**
- * What the reservation of `run` covers (HEY-297): of its claim, the files it has waited on in this wait, so a plan the board rewrote drops from it what the plan dropped; or its whole claim ({@link reservesWholeClaim}). The list only grows while
- * the wait lasts, so a newer run takes each file from it at most once, and the oldest run does not starve. PURE.
+ * What the reservation of `run` covers (HEY-297): of its claim, the paths it has waited on in this wait, so a plan the board rewrote drops from it what the plan dropped; or its whole claim ({@link reservesWholeClaim}). The list only grows while
+ * the wait lasts, so a newer run takes each path of its claim from it at most once, and the oldest run does not starve. PURE.
  */
 function reservedClaim(run: ViewEntry): Claim {
   const claim = claimOf(run);
