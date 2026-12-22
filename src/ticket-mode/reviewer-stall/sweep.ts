@@ -3,7 +3,7 @@
  * The reviewers that have stalled while herdr calls them working (HEY-260), recovered once a minute. On 2026-12-22 a reviewer sat for 40 minutes retrying a model at capacity: the pool trusts herdr's status, and nothing read the pane.
  *
  * Each head with a started reviewer is looked at under `oneLookAtATime`. `decide.ts` says what the look means; this module continues the reviewer (`ReviewerPort.nudge`), replaces it by the board's own restart (HEY-141),
- * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).
+ * which retires it first, so there are never two on one head and a retired one posts nothing, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`). A verdict written and not posted before a replacement is posted in its place.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
@@ -106,7 +106,7 @@ async function continueReviewer({ head, record, state }: Stalled): Promise<void>
 async function replaceReviewer({ head, record, state }: Stalled): Promise<void> {
   const { ctx, ref, key } = head;
   const isRereview = isRereviewing(head, state);
-  if (!isRereview && await isVerdictPosted(head)) return;
+  if (!isRereview && await postWrittenVerdict(head)) return;
   writeStall(ctx.settings.stateDir, key, { ...withoutKeys(record, "failed"), replacedAt: ctx.now(), rebase: true });
   say(ref, `its reviewer is stalled (${showing(record)}), so it is retired and another is started`);
   const restart = isRereview ? restartLostRereview : restartLostReviewer;
@@ -124,7 +124,7 @@ function keepFailure({ ctx, ref, key }: Head, record: StallRecord, failed: strin
 }
 
 /** Posts, through the verdict door of `reviewer`, the verdict file it wrote for `ref` and did not post; false when it wrote none or the door refuses it. */
-async function isVerdictPosted({ reviewer, ref }: Head): Promise<boolean> {
+async function postWrittenVerdict({ reviewer, ref }: Head): Promise<boolean> {
   const file = reviewer.verdictFileOf(ref);
   if (file === null) return false;
   const answer = await reviewer.repostVerdict(ref, file);
