@@ -9,7 +9,7 @@ import { heldBy } from "../pool-standoff.ts";
 import { log } from "../pool-state.ts";
 import { splitHeadKey } from "../reviewer-port.ts";
 import { isReported } from "./decide.ts";
-import { readStalls, type StallRecord } from "./record.ts";
+import { readStalls, stallsPath, type StallRecord } from "./record.ts";
 
 /** Writes the signals of the heads of `ctx` that are to be reported now, in place of the last ones. */
 export function writeSignals(ctx: PoolContext): void {
@@ -17,6 +17,12 @@ export function writeSignals(ctx: PoolContext): void {
   const signals = Object.entries(readStalls(stateDir)).filter(([, record]) => isReported(record, ctx.now())).map(([key, record]) => signalOf(ctx, key, record));
   if (signals.length === 0) return clearSignals(stateDir);
   setSignals(stateDir, "reviewer-stalls", signals);
+}
+
+/** Writes the one signal of a board whose records in `stateDir` cannot be read, with `why`: until they can, no stalled reviewer is recovered. */
+export function reportUnreadable(stateDir: string, why: string): void {
+  const path = stallsPath(stateDir);
+  setSignals(stateDir, "reviewer-stalls", [{ kind: "reviewer-stalled", key: null, target: path, since: null, reason: redactForLog(`no stalled reviewer is recovered: ${why}`), act: `repair or move aside ${path}` }]);
 }
 
 /** Drops the stalled reviewers the signals file in `stateDir` still lists. A board with none writes no file. */

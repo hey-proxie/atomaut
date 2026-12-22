@@ -5,7 +5,7 @@
  * Each head with a started reviewer is looked at under `oneLookAtATime`. `decide.ts` says what the look means; this module continues the reviewer (`ReviewerPort.nudge`), replaces it by the board's own restart (HEY-141),
  * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).
  */
-import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-review-by-hand.ts";
@@ -14,7 +14,7 @@ import { log } from "../pool-state.ts";
 import { earlierBlock, reviewPostedAt, reviewPostedSince, splitHeadKey, type ReviewerPort, type ReviewState } from "../reviewer-port.ts";
 import { decide, MAX_CONTINUES, type Decision } from "./decide.ts";
 import { readStalls, writeStall, type StallRecord } from "./record.ts";
-import { clearSignals, say, showing, writeSignals } from "./signals.ts";
+import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
 
 /** One head's look: the pool, its reviewer, the head and its `url@head`. */
 type Head = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; ref: ReviewerRef; key: string }>;
@@ -26,6 +26,8 @@ type Stalled = Readonly<{ head: Head; record: StallRecord; state: ReviewState }>
 export async function recoverStalledReviewers(ctx: PoolContext): Promise<void> {
   const { reviewer } = ctx;
   if (reviewer?.progress === undefined || reviewer.nudge === undefined) return clearSignals(ctx.settings.stateDir);
+  const records = attempt(() => readStalls(ctx.settings.stateDir));
+  if (!records.ok) return reportUnreadable(ctx.settings.stateDir, messageOf(records.error));
   adoptRememberedReviewers(ctx);
   for (const key of await keysToLookAt(ctx, reviewer)) await lookAtKey(ctx, reviewer, key);
   writeSignals(ctx);

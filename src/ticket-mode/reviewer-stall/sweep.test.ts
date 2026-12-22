@@ -2,7 +2,7 @@
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /** HEY-260: a reviewer that retries a provider error, or says nothing, is continued up to three times, then replaced, and reported when that does not recover it. */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { paneProgress } from "../../../plugins/atomic-reviewer/progress.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -13,6 +13,7 @@ import { poolFixture } from "../pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { reviewerPostsAs } from "../pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "../reviewer-port.ts";
+import { stallsPath } from "./record.ts";
 
 const HEAD = "h1";
 const MINUTE = 60_000;
@@ -207,4 +208,18 @@ test("a stalled re-reviewer is replaced by a re-review of the block", async () =
   assert.deepEqual([run.reviewer.retired.length, run.reviewer.started.length], [1, 2]);
   assert.equal(run.reviewer.briefs.at(-1)?.rereview?.replies[0]?.text, "not a defect");
   assert.deepEqual(run.reviewer.startedHow.at(-1), { fallback: true });
+});
+
+test("records that cannot be read are no healthy reviewer: a refused restart says so, needs_attention lists it, and both end when the file is repaired", async () => {
+  const run = await board();
+  const file = stallsPath(run.fixture.settings.stateDir);
+  writeFileSync(file, "not json");
+  Object.assign(run.reviewer, { retire: async () => ({ refusal: "reviewer-11 is still working" }) });
+  await assert.rejects(run.restartBoard().review(run.url, { restart: true }), /is still working; whether it is stalled cannot be read: /);
+  await run.at(1);
+  assert.match(run.signals()[0]?.reason ?? "", /^no stalled reviewer is recovered: /);
+  assert.equal(run.signals()[0]?.target, file);
+  writeFileSync(file, "{}");
+  await run.at(2);
+  assert.deepEqual(run.signals(), []);
 });

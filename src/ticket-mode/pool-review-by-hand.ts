@@ -24,6 +24,7 @@ import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { log } from "./pool-state.ts";
+import { attempt, messageOf } from "../lib/attempt.ts";
 import { isStalled, writeStall } from "./reviewer-stall/record.ts";
 import { answerableReview, earlierBlock, reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
 
@@ -262,9 +263,11 @@ function stillBlocked(summoned: ReviewBrief["rereview"], before: ReviewState, { 
 async function retireReviewer(ask: Ask, head: string): Promise<void> {
   const { stateDir } = ask.ctx.settings;
   const key = `${ask.url}@${head}`;
-  const stalled = isStalled(stateDir, key);
+  const read = attempt(() => isStalled(stateDir, key));
+  const stalled = read.ok && read.value;
   const retired = await ask.reviewer.retire(ask.url, ...(stalled ? [{ stalled: true as const }] : []));
-  if ("refusal" in retired) throw new HandReviewRefusal(409, `not restarted, and nothing was forgotten: ${retired.refusal}`);
+  const unread = read.ok ? "" : `; whether it is stalled cannot be read: ${messageOf(read.error)}`;
+  if ("refusal" in retired) throw new HandReviewRefusal(409, `not restarted, and nothing was forgotten: ${retired.refusal}${unread}`);
   if (retired.report !== null) log(retired.report);
   if (stalled && ask.byBoard !== true) writeStall(stateDir, key, { fallback: true });
 }

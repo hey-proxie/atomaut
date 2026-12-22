@@ -43,20 +43,14 @@ export function readStalls(stateDir: string): StallRecords {
 const isRecords = (value: unknown): value is StallRecords =>
   typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((each) => typeof each === "object" && each !== null);
 
-/** Whether the reviewer of the head `key`, by the records in `stateDir`, is stalled, or was and has not said anything since, so that one herdr calls working may be retired. */
+/** Whether the reviewer of the head `key`, by the records in `stateDir`, is stalled, or was and has not said anything since, so that one herdr calls working may be retired. THROWS as {@link readStalls} does: a record that cannot be read is not a healthy reviewer. */
 export function isStalled(stateDir: string, key: string): boolean {
-  const record = peekStall(stateDir, key);
+  const record = readStalls(stateDir)[key];
   return record?.stalledAt !== undefined || record?.failed !== undefined;
 }
 
-/** Whether a reviewer started for the head `key`, by the records in `stateDir`, stands in for a stalled one, and so starts on the fallback model. */
+/** Whether a reviewer started for the head `key`, by the records in `stateDir`, stands in for a stalled one, and so starts on the fallback model. Records that cannot be read say no, since a start must not fail on them: the sweep reports the file. */
 export function startsOnFallback(stateDir: string, key: string): boolean {
-  const record = peekStall(stateDir, key);
-  return record?.replacedAt !== undefined || record?.fallback === true;
-}
-
-/** The record of the head `key` in `stateDir`, or null when there is none or the file cannot be read, which the sweep reports and a start must not fail on. */
-function peekStall(stateDir: string, key: string): StallRecord | null {
-  const read = attempt(() => readStalls(stateDir)[key] ?? null);
-  return read.ok ? read.value : null;
+  const read = attempt(() => readStalls(stateDir)[key]);
+  return read.ok && (read.value?.replacedAt !== undefined || read.value?.fallback === true);
 }
