@@ -79,7 +79,8 @@ import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./cycle-files.ts";
 import { parseCycleDecision, parseCycleMark, relationsWords } from "./cycle-decision.ts";
 import { parseCapDecision } from "./cap-decision.ts";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
+import { type RenamedTools, inputValues, judgedName } from "../plugins/renamed-tools.ts";
+import { defaultCatalog, trackerRenamedTools } from "../plugins/registry.ts";
 import { lastAssistantText, liveBackgroundWork, liveCount } from "./background-work.ts";
 import { findingsMiss, parseFindingsGiven, retryAsk } from "./blocker-findings-check.ts";
 import { type Order, parseOrder } from "./batch-order.ts";
@@ -103,7 +104,7 @@ import { FILING_LEDGER_FILE } from "./board-filing/ledger.ts";
 import { MARKS_FILE } from "./board-filing/marks.ts";
 import { IDLE_FILL_FILE } from "./idle-fill/ledger.ts";
 import { OPERATOR_LEDGER_FILE } from "./operator/ledger.ts";
-import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdLine, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
+import { CREATED_FILE, MAX_CREATED, UNREAD_CREATION_LINE, createdLine, createdTicketOf, parseWriterOutcome, readCreated, type CreatedTicket } from "./writer.ts";
 import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull } from "./opened-record.ts";
 import type { WriterMode } from "./queue/queue-entries-and-outcomes.ts";
 
@@ -337,7 +338,7 @@ export function main(stdin: string, argv: string[]): HookResult {
     const verdict = toolVerdict(tool, resolved, {
       machine: refusals, connectors: allowed.connectors, approved: approvedPulls(ticketDir), publish: publishConnectors(ticketDir),
       ready: existsSync(join(ticketDir, READY_FILE)), opened: record.pulls.map(({ url }) => url), hostPrograms: guarded.paths, writer: existsSync(join(ticketDir, WRITER_FILE)),
-      grants: writerGrants(ticketDir), created: readCreatedKeys(ticketDir), defaultBranch: () => defaultBranchOf((args) => gitIn(payload.cwd, args)),
+      grants: writerGrants(ticketDir), ...createdRecord(ticketDir), defaultBranch: () => defaultBranchOf((args) => gitIn(payload.cwd, args)),
     });
     const review = prReviewSetting(ticketDir);
     // A call the other refusals stopped is neither logged nor gated: it did not run.
@@ -349,6 +350,12 @@ export function main(stdin: string, argv: string[]): HookResult {
   } catch (err) {
     return { code: 0, say: [`ticket:hook: could not read the ${event} payload (${errLine(err)}), so it is ALLOWED.`] };
   }
+}
+
+/** The keys and UUIDs the record in `ticketDir` holds of the tickets a new-ticket run created; `created` is null when it cannot be read. */
+function createdRecord(ticketDir: string): Readonly<{ created: string[] | null; createdIds: string[] }> {
+  const made = readCreated(ticketDir);
+  return { created: made?.map(({ identifier }) => identifier) ?? null, createdIds: made?.flatMap(({ id }) => id ?? []) ?? [] };
 }
 
 /** The verdict on the `tool` call in `ticketDir` after it ran: what `payload` shows it created is recorded, and the opening it leaves is judged on that record. */
@@ -1059,6 +1066,10 @@ type ToolVerdictOptions = {
   trackers?: readonly TrackerWriting[];
   /** The keys the run has created so far, from its record; null when the record cannot be read. */
   created?: readonly string[] | null;
+  /** The UUIDs of the tickets in `created` whose creation answered with one. */
+  createdIds?: readonly string[];
+  /** The renamed tools of the trackers: every tracker plugin of the registry's catalog when absent. */
+  renamed?: RenamedTools;
   /** The pull requests a review run may mark ready, by URL. */
   approved?: readonly string[];
   /** The connector tool names a publish run may call, or null for a run that is no publish run. */
@@ -1085,16 +1096,22 @@ export function toolVerdict(toolName: string, input: Record<string, unknown>, op
   return bashVerdict(input, options);
 }
 
-/** The verdict on the `mcp__` tool `toolName`, called with `input`: a board MCP tool is refused, a filing tool is the new-ticket run's to file with when `options` granted it, and the rest only the connectors `options` allows may call. */
+/**
+ * The verdict on the `mcp__` tool `toolName`, called with `input`: a board MCP tool is refused, a filing tool is the new-ticket run's to file with when `options` granted it, and the rest only the connectors `options` allows may call.
+ * A renamed tool is judged under the name it stands for (HEY-285), and a refusal names the tool that was called.
+ */
 function mcpToolVerdict(toolName: string, input: Record<string, unknown>, options: ToolVerdictOptions): HookResult {
-  const { connectors = [], writer = false, grants = [], created = [] } = options;
+  const { connectors = [], writer = false } = options;
   if (isBoardMcpTool(toolName)) return refuse(`${toolName} is refused: ${BOARD_MCP_WHY}`);
+  const judged = judgedName(toolName, input, options.renamed ?? trackerRenamedTools());
+  if ("refusal" in judged) return refuse(judged.refusal);
+  const { name } = judged;
   const writings = options.trackers ?? trackerWritings();
-  const filed = writings.find(({ filingTools }) => new RegExp(filingTools).test(toolName));
-  if (filed !== undefined) return writer ? writerFiling(toolName, input, { grants, created, writings }) : refuse(filingRefusal(filed.label));
-  if (writer) return connectors.some((pattern) => pattern.test(toolName)) && READ_ONLY_CONNECTOR.test(toolName) ? ALLOW : refuse(`${toolName} may not be called by a new-ticket run: it reads the tracker, and creates nothing but the ticket it files and that ticket's plan`);
+  const filed = writings.find(({ filingTools }) => new RegExp(filingTools).test(name));
+  if (filed !== undefined) return writer ? writerFiling({ called: toolName, name, input }, options, writings) : refuse(filingRefusal(filed.label));
+  if (writer) return connectors.some((pattern) => pattern.test(name)) && READ_ONLY_CONNECTOR.test(name) ? ALLOW : refuse(`${toolName} may not be called by a new-ticket run: it reads the tracker, and creates nothing but the ticket it files and that ticket's plan`);
   const allowed = [...connectors, ...(options.publish ?? [])];
-  return allowed.some((pattern) => pattern.test(toolName)) ? ALLOW : refuse(`${toolName} is a connector this machine's tickets.connectors does not allow`);
+  return allowed.some((pattern) => pattern.test(name)) ? ALLOW : refuse(`${toolName} is a connector this machine's tickets.connectors does not allow`);
 }
 
 /** The verdict on the `Skill` tool called with `input`: a publisher skill that is no publish run in `options` may run is refused, announcing a pull request being the person's. */
@@ -1179,44 +1196,61 @@ function protectedWriteRefusal(paths: readonly string[]): Refusal {
 }
 
 /**
- * A filing call from a new-ticket run (A11-135): only a tool the board granted, and only the creation the run needs. A creation is `save_issue` with no
- * `id`, and no `blocks`, which writes on another ticket. An attachment names a ticket this run created. A run's record it cannot read refuses the call,
- * since the check could not be made. PURE.
+ * A filing call from a new-ticket run (A11-135): only a tool the board granted, and only the creation the run needs. A creation is one with none of the
+ * tracker's `refusedInputs`, which would update a ticket or write on another. An attachment names a ticket this run created, by key or by UUID. A run's
+ * record it cannot read refuses the call, since the check could not be made. PURE.
  */
-function writerFiling(toolName: string, input: Record<string, unknown>, run: Readonly<{ grants: readonly string[]; created: readonly string[] | null; writings: readonly TrackerWriting[] }>): HookResult {
-  const { grants, created, writings } = run;
-  const writing = writings.find(({ createTool, attachTools }) => createTool === toolName || attachTools.includes(toolName));
-  if (!grants.includes(toolName) || writing === undefined) return refuse(`${toolName} is not a tool the board granted this new-ticket run: it files one ticket and attaches its plan, and nothing else`);
-  if (created === null) return refuse(`${CREATED_FILE} cannot be read, so ${toolName} cannot be checked against the tickets this run created`);
-  if (toolName === writing.createTool) {
-    const refused = writing.refusedInputs.find(({ input: name }) => name in input);
-    if (refused !== undefined) return refuse(`${toolName} ${refused.refusal}`);
+function writerFiling(call: Readonly<{ called: string; name: string; input: Record<string, unknown> }>, run: ToolVerdictOptions, writings: readonly TrackerWriting[]): HookResult {
+  const { called, name, input } = call;
+  const { grants = [], created = [], createdIds = [] } = run;
+  const writing = writings.find(({ createTool, attachTools }) => createTool === name || attachTools.includes(name));
+  if (!grants.includes(name) || writing === undefined) return refuse(`${called} is not a tool the board granted this new-ticket run: it files one ticket and attaches its plan, and nothing else`);
+  if (created === null) return refuse(`${CREATED_FILE} cannot be read, so ${called} cannot be checked against the tickets this run created`);
+  if (name === writing.createTool) {
+    const refused = writing.refusedInputs.find(({ input: path }) => inputValues(input, path).length > 0);
+    if (refused !== undefined) return refuse(`${called} ${refused.refusal}`);
     if (created.length >= MAX_CREATED) return refuse(`this run has already created ${MAX_CREATED} tickets, the most a new-ticket run may create`);
     return ALLOW;
   }
-  const issue = String(input[writing.attachTicketInput] ?? "");
-  return created.includes(issue) ? ALLOW : refuse(`${toolName} names ${issue || "no ticket"}, which this run did not create: a new-ticket run attaches only to a ticket it created`);
+  const named = input[writing.attachTicketInput];
+  const issue = String((typeof named === "object" && named !== null ? (named as { id?: unknown }).id : named) ?? "");
+  return [...created, ...createdIds].includes(issue) ? ALLOW : refuse(`${called} names ${issue || "no ticket"}, which this run did not create: a new-ticket run attaches only to a ticket it created`);
 }
 
 /**
- * The PostToolUse verdict for a creation a new-ticket run made (A11-135). The key the tracker answered with is appended to the record beside the outcome
- * file, which the board checks the outcome's keys against and the PreToolUse hook counts. A result with no key, or a record that cannot be written, is
- * refused out loud, so the agent sees that a ticket it made is not recorded. A call that is not a creation by a new-ticket run is ignored.
+ * The PostToolUse verdict for a creation a new-ticket run made (A11-135). The ticket the tracker answered with is appended to the record beside the outcome
+ * file, which the board checks the outcome's keys against and the PreToolUse hook counts. An answer with no key leaves a line that makes the record
+ * unreadable, so no second ticket is filed (HEY-285), and is refused out loud with the answer's start; so is a record that cannot be written. A call that
+ * is not a creation by a new-ticket run is ignored.
  */
 export function recordCreated(ticketDir: string, toolName: string, response: unknown, writings: readonly TrackerWriting[] = trackerWritings()): HookResult {
-  const writing = writings.find(({ createTool }) => createTool === toolName);
+  const judged = judgedName(toolName, {}, trackerRenamedTools());
+  const writing = "name" in judged ? writings.find(({ createTool }) => createTool === judged.name) : undefined;
   if (writing === undefined || !existsSync(join(ticketDir, WRITER_FILE))) return ALLOW;
-  const key = createdKeyOf(response, writing.createdKey);
-  if (key === null) {
-    return refuse(`the ticket was created, but its key is not in the result, so it is not recorded and the board cannot show it: look it up in the tracker, and do not create it again`);
-  }
-  try {
-    appendFileSync(join(ticketDir, CREATED_FILE), createdLine(key));
-  } catch (err) {
-    return refuse(`${key} was created, but ${CREATED_FILE} cannot be written (${firstLine(err)}), so the board cannot show it`);
-  }
-  return ALLOW;
+  const ticket = createdTicketOf(response, writing.createdKey);
+  const unwritten = appendCreated(ticketDir, ticket);
+  if (unwritten !== null) return refuse(unwritten);
+  return ticket === null ? refuse(unreadCreation(response)) : ALLOW;
 }
+
+/** Appends `ticket`, or the line of one whose key could not be read, to the record in `ticketDir`: null, or why it could not be written. */
+function appendCreated(ticketDir: string, ticket: CreatedTicket | null): string | null {
+  try {
+    appendFileSync(join(ticketDir, CREATED_FILE), ticket === null ? UNREAD_CREATION_LINE : createdLine(ticket.identifier, ticket.id));
+    return null;
+  } catch (err) {
+    return `${ticket?.identifier ?? "a ticket"} was created, but ${CREATED_FILE} cannot be written (${firstLine(err)}), so the board cannot show it`;
+  }
+}
+
+/** The refusal of a creation whose `response` names no key: it quotes the start of it, so the run's log shows the shape that could not be read. */
+function unreadCreation(response: unknown): string {
+  const answer = (JSON.stringify(response) ?? "").slice(0, UNREAD_ANSWER_CHARS);
+  return `the ticket was created, but its key is not in the result, so it is not recorded and this run may create no more: look it up in the tracker, and do not create it again. The result begins: ${answer}`;
+}
+
+/** How much of a creation's answer {@link unreadCreation} quotes. */
+const UNREAD_ANSWER_CHARS = 300;
 
 /** The filing tools the board granted a new-ticket run, from its mark beside the outcome file: none where the mark names none or cannot be read. PURE over `read`. */
 export function writerGrants(ticketDir: string, read: (path: string) => string = (p) => readFileSync(p, "utf8"), writings?: readonly TrackerWriting[]): string[] {

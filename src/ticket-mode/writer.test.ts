@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdKeysOf, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
+import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdKeysOf, createdTicketOf, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
 import * as limits from "./writer-limits.ts";
 import { inPickScope } from "./pick-scope.ts";
 
@@ -93,4 +93,13 @@ test("A11-302: a verifier run's and a migration pass's outcomes are read by thei
   assert.match(parseWriterOutcome('{ "kind": "migrated", "checks": [] }', "migrate") as string, /lists its checks/);
   assert.match(parseWriterOutcome('{ "kind": "migrated", "checks": [{ "id": "A11-1#1" }] }', "quick") as string, /which a new-ticket run cannot end on/);
   assert.match(parseWriterOutcome('{ "kind": "passed", "evidence": "x" }') as string, /which a new-ticket run cannot end on/);
+});
+
+test("HEY-285: an answer of another shape is read for its shallowest ticket, never a parent or one of two", () => {
+  const id = "7d1c5e2a-0000-4000-8000-000000000001";
+  const shape = { wrapper: "issue", fields: ["identifier", "id"] };
+  assert.deepEqual(createdTicketOf({ data: { created: { identifier: "A11-150", id } } }, shape), { identifier: "A11-150", id });
+  assert.deepEqual(createdTicketOf({ identifier: "A11-151", id: "A11-151" }, shape), { identifier: "A11-151" }, "a key is no UUID");
+  assert.equal(createdTicketOf({ id, parent: { identifier: "A11-1" } }, shape), null);
+  assert.equal(createdTicketOf({ issues: [{ identifier: "A11-2" }, { identifier: "A11-3" }] }, shape), null);
 });
