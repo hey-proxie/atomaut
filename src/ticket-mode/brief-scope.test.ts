@@ -40,6 +40,12 @@ test("A11-554: a problem outside the package is searched for, written to found-o
   assert.match(SCOPE_RULE, /name it under `## Found on the path` in the pull request body[^\n]*"filed through found-on-path\.json"/);
 });
 
+test("HEY-265: a worker is asked to mark each finding with one of the four severities, and may name the step it waits on", () => {
+  assert.match(SCOPE_RULE, /"severity": "defect" \| "silent-failure" \| "follow-up" \| "docs"/);
+  assert.match(SCOPE_RULE, /Mark each finding with its `severity`, since the board files the most serious first/);
+  assert.match(SCOPE_RULE, /`"step": \{ "after": "<pull request URL>", "needs": "merged" \| "installed" \}`/);
+});
+
 test("the rules name no organisation of their own: atomaut is public", () => {
   for (const text of [SCOPE_RULE, LIVE_CHECK_RULE, PLANNER_SCOPE_RULE]) assert.ok(!/a11ign|chairman|netbox|linear\.app|slack/i.test(text), text);
 });

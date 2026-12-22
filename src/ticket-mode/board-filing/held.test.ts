@@ -38,7 +38,7 @@ test("HEY-160: an escalation finding never groups with a cap-held one, however a
 test("HEY-160: the oldest member stands for its group, and one never seen stands after one that was", () => {
   const title = "installed-layout.test.ts fails on a host whose pnpm is 12 and not the pinned 10.34.5";
   const [group] = groupHeld([entry("1", title, { since: null }), entry("2", title, { since: 500 }), entry("3", title, { since: 900 })]);
-  assert.deepEqual({ id: group.id, since: group.since, members: group.members.map(({ id }) => id) }, { id: "2", since: 500, members: ["1", "2", "3"] });
+  assert.deepEqual({ id: group.id, since: group.since, members: group.members.map(({ id }) => id) }, { id: "2", since: 500, members: ["2", "1", "3"] });
 });
 
 test("HEY-160: titles share too little to join: two shared tokens, or a heavy title that holds a light one's few words", () => {
@@ -64,4 +64,10 @@ test("HEY-160: held filings are written beside the file and read back, and a fil
   assert.deepEqual(loadHeld(dir), REAL_HELD.slice(0, 3));
   writeFileSync(heldPath(dir), "{}");
   assert.throws(() => loadHeld(dir), /is not a list of the board's held filings/);
+});
+
+test("HEY-265: a detector's items and requests to the ticket writer each stand alone, however alike, so none is recorded under another's ticket", () => {
+  const stalled = ["1", "2"].map((number) => entry(`stalled:${number}`, `stalled: https://github.com/a11ign/a11ign/pull/${number}`, { runKey: null }));
+  const requests = ["a", "b"].map((id) => entry(`writer-request:HEY-1:${id}`, "write a ticket for the stale pool lock"));
+  assert.equal(groupHeld([...stalled, ...requests]).length, 4);
 });

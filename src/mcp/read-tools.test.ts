@@ -443,6 +443,13 @@ test("HEY-160: a board without the held filings route (a 404) keeps the raw sign
   assert.equal(lines.indexOf("Needs you (1):") < lines.indexOf("Findings waiting (1):"), true);
 });
 
+test("HEY-265: with 85 groups held, the concise answer still shows the backlog item, before the findings it is about", async () => {
+  const groups = Array.from({ length: 85 }, (_, index) => ({ ...group(`found:HEY-${index}:aa`, `defect number ${index} with a title as long as the ones that workers write`, { why: "cap", runs: [`HEY-${index}`] }), since: NOW - (index + 1) * HOUR }));
+  const { text } = await call("needs_attention", {}, { ...QUIET_BOARD, "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups } });
+  assert.match(text, /^Watching \(1\):\n- \[findings-backlog\] board: 85 filing groups are held; the oldest, "defect number 84 [^"]*" \(found:HEY-84:aa\), has waited 3 d 13 h.*filing_release\(ids: /m);
+  assert.ok(text.indexOf("Watching (1):") < text.indexOf("Findings waiting (85):"));
+});
+
 test("HEY-160: needs_attention with detail: true carries each item's lane and the counts", async () => {
   const { text } = await call("needs_attention", { detail: true }, QUIET_BOARD);
   const { counts, items } = JSON.parse(text) as { counts: Record<string, number>; items: { lane: string }[] };

@@ -6,6 +6,9 @@
  * The file is an array of at most {@link MAX_FINDINGS} objects, `{ "title": "<one line>", "description": "<markdown: what, where, evidence>", "existing": "<KEY>" | null, "escalation": "<id>" | null }`. A worker searches the open
  * tickets first and names the one that already covers a defect in `existing`; it names the escalation list's item in `escalation` when the defect is in one of its areas, since the board does not judge free text.
  *
+ * Two fields are optional (HEY-265). `severity` is one of {@link SEVERITIES}, which the board files by. `step`, `{ "after": "<pull request URL>", "needs": "merged" | "installed" }`, says that the finding asks for a step that may happen by
+ * itself, and the board drops it once it has. A bad one of either is said and read as not given: dropping the finding for it would lose a defect to a typo.
+ *
  * THE FILE IS A RUN'S, SO IT IS READ STRICTLY. A file that cannot be read as an array is skipped whole and said; a finding that breaks a limit is dropped and said; the rest are read. Nothing in it is run or fetched.
  */
 import { createHash } from "node:crypto";
@@ -13,6 +16,8 @@ import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { escalationItem } from "../escalation.ts";
 import { TEXT_CHARS, TITLE_CHARS } from "../tracker-write-route.ts";
+import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { isSeverity, SEVERITIES, type Severity } from "./drain-order.ts";
 
 /** The file's name in a ticket's folder. */
 export const FOUND_FILE = "found-on-path.json";
@@ -29,11 +34,14 @@ export const FILE_BYTES = 200_000;
 /** The shape of a ticket's key: the team's letters or digits, a hyphen and a number. */
 const KEY = /^[A-Za-z0-9]+-\d+$/;
 
-/** One finding as the board files it. */
-export type Finding = Readonly<{ title: string; description: string; existing: string | null; escalation: string | null }>;
+/** What a finding waits on: the pull request at `after` to be merged, or to be in the installed release. */
+export type Step = Readonly<{ after: string; needs: "merged" | "installed" }>;
 
-/** What a read of one run's file found: its findings, and a line for each thing it had to skip or drop. */
-export type FoundRead = Readonly<{ findings: readonly Finding[]; skipped: readonly string[] }>;
+/** One finding as the board files it. */
+export type Finding = Readonly<{ title: string; description: string; existing: string | null; escalation: string | null; severity?: Severity; step?: Step }>;
+
+/** What a read of one run's file found: its findings, a line for each thing it had to skip or drop, and `unread` when there is a file that could not be read at all. */
+export type FoundRead = Readonly<{ findings: readonly Finding[]; skipped: readonly string[]; unread?: true }>;
 
 /**
  * The findings in the run `key`'s file in `dir`, its ticket's folder: none for a folder with no file; a file that is no regular file, is over {@link FILE_BYTES} or cannot be read is one skip, with the reason.
@@ -43,7 +51,7 @@ export type FoundRead = Readonly<{ findings: readonly Finding[]; skipped: readon
 export function readFindings(dir: string, key: string): FoundRead {
   const read = readRunFile(join(dir, FOUND_FILE), "findings");
   if (read === null) return { findings: [], skipped: [] };
-  return "skip" in read ? { findings: [], skipped: [read.skip] } : parseFindings(read.text, key);
+  return "skip" in read ? { findings: [], skipped: [read.skip], unread: true } : parseFindings(read.text, key);
 }
 
 /** What a read of a run's file is: its text, or the line that says why it is skipped. */
@@ -73,7 +81,7 @@ export function parseFindings(text: string, key: string): FoundRead {
   if (parsed === null) return { findings: [], skipped: [`${FOUND_FILE} of ${key} is not an array of findings`] };
   const read = parsed.slice(0, MAX_FINDINGS).map((entry, index) => readOne(entry, key, index + 1));
   const over = parsed.length > MAX_FINDINGS ? [`${FOUND_FILE} of ${key} holds ${parsed.length} findings: only the first ${MAX_FINDINGS} are read`] : [];
-  return { findings: read.flatMap(({ finding }) => (finding === null ? [] : [finding])), skipped: [...over, ...read.flatMap(({ skip }) => (skip === null ? [] : [skip]))] };
+  return { findings: read.flatMap(({ finding }) => (finding === null ? [] : [finding])), skipped: [...over, ...read.flatMap(({ skips }) => skips)] };
 }
 
 /**
@@ -81,6 +89,18 @@ export function parseFindings(text: string, key: string): FoundRead {
  * @param title the finding's title
  */
 export const findingHash = (title: string): string => createHash("sha256").update(title.trim()).digest("hex");
+
+/**
+ * When the file at `path` was last written (ms), or null when that cannot be read.
+ * @param path the file's path
+ */
+export function writtenAt(path: string): number | null {
+  try {
+    return lstatSync(path).mtimeMs;
+  } catch {
+    return null;
+  }
+}
 
 /** Why a file could not be read: the error's code, or its name when it has none. */
 type Unreadable = Readonly<{ unreadable: string }>;
@@ -132,8 +152,8 @@ export function parsedArray(text: string): unknown[] | null {
   }
 }
 
-/** One entry of the file as read: the finding, or null with the line that says why it was dropped. */
-type EntryRead = Readonly<{ finding: Finding | null; skip: string | null }>;
+/** One entry of the file as read: the finding, or null when it was dropped, and a line for each thing in it that was not read. */
+type EntryRead = Readonly<{ finding: Finding | null; skips: readonly string[] }>;
 
 /**
  * The finding `entry` is, the `number`th of the run `key`'s file, or why it is dropped. PURE.
@@ -143,9 +163,32 @@ type EntryRead = Readonly<{ finding: Finding | null; skip: string | null }>;
  */
 function readOne(entry: unknown, key: string, number: number): EntryRead {
   const refusal = refusalOf(entry, key);
-  if (refusal !== null) return { finding: null, skip: `finding ${number} of ${key} ${refusal}: dropped` };
+  if (refusal !== null) return { finding: null, skips: [`finding ${number} of ${key} ${refusal}: dropped`] };
   const { title, description, existing = null, escalation = null } = entry as Record<string, string | null>;
-  return { finding: { title: (title as string).trim(), description: description as string, existing, escalation }, skip: null };
+  const marks = marksOf(entry as Record<string, unknown>);
+  return { finding: { title: (title as string).trim(), description: description as string, existing, escalation, ...marks.read }, skips: marks.unread.map((why) => `finding ${number} of ${key} ${why}: read as not marked`) };
+}
+
+/**
+ * The optional marks of an entry that can be read, and why each other one cannot. PURE.
+ * @param fields the entry's fields
+ */
+function marksOf(fields: Readonly<Record<string, unknown>>): Readonly<{ read: Pick<Finding, "severity" | "step">; unread: readonly string[] }> {
+  const { severity = null, step = null } = fields;
+  return {
+    read: { ...(isSeverity(severity) ? { severity } : {}), ...(isStep(step) ? { step: { after: step.after, needs: step.needs } } : {}) },
+    unread: [...(severity === null || isSeverity(severity) ? [] : [`has a severity that is not one of ${SEVERITIES.join(", ")}`]), ...(step === null || isStep(step) ? [] : ["has a step that is not { after: a pull request's address, needs: merged or installed }"])],
+  };
+}
+
+/**
+ * Whether `value` is a {@link Step}. PURE.
+ * @param value the field
+ */
+function isStep(value: unknown): value is Step {
+  if (typeof value !== "object" || value === null) return false;
+  const { after, needs } = value as Record<string, unknown>;
+  return typeof after === "string" && repositorySlugOf(after) !== null && (needs === "merged" || needs === "installed");
 }
 
 /**

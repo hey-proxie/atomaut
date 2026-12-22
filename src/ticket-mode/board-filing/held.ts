@@ -7,29 +7,33 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isSeverity, mostSerious, type Severity } from "./drain-order.ts";
+import { WRITER_REQUEST_PREFIX } from "./ledger.ts";
 
 /** The file's name in the board's state directory, the pass's to write: a run that names it is refused by the ticket hook. */
 export const HELD_FILE = "held-filings.json";
 
-/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, or a finding sent to the board that owns a moved repository. */
-export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved"] as const;
+/** Why a filing is held: the daily cap, a tracker at its issue limit, a finding in an escalation item's area, a finding sent to the board that owns a moved repository, a try the tracker did not take, which the board makes again, or a request the ticket writer has no room for yet (HEY-265). */
+export const HELD_WHYS = ["cap", "tracker-full", "escalation", "moved", "retry", "writer"] as const;
 export type HeldWhy = (typeof HELD_WHYS)[number];
 
-/** What says one filing is held, apart from its id: its title, the run whose worker found it (null for the board's own detector), why, the escalation item it names, and since when the board has seen it. */
-export type HeldMeta = Readonly<{ title: string; runKey: string | null; why: HeldWhy; escalation: string | null }>;
+/** What says one filing is held, apart from its id: its title, the run whose worker found it (null for the board's own detector), why, the escalation item it names, and its severity when it has one. */
+export type HeldMeta = Readonly<{ title: string; runKey: string | null; why: HeldWhy; escalation: string | null; severity?: Severity }>;
 
-/** One held filing. */
+/** One held filing, and since when the board has seen it. */
 export type HeldEntry = HeldMeta & Readonly<{ id: string; since: number | null }>;
 
 /** One member of a group: a held filing, and the run that found it. */
 export type HeldMember = Readonly<{ id: string; runKey: string | null; title: string }>;
 
-/** Held filings that say the same thing: the oldest member's id and title stand for the group. */
-export type HeldGroup = Readonly<{ id: string; title: string; members: readonly HeldMember[]; why: HeldWhy; escalation: string | null; since: number | null }>;
+/** Held filings that say the same thing: the oldest member's id and title stand for the group, and its severity is its most serious member's. */
+export type HeldGroup = Readonly<{ id: string; title: string; members: readonly HeldMember[]; why: HeldWhy; escalation: string | null; since: number | null; severity?: Severity }>;
 
-/** The least {@link similarity} that joins two titles, and the least tokens they share. A constant, not a setting: tuned on the 51 titles a host held on 2026-12-17 (`held.test.ts`). */
-export const SIMILARITY = 0.45;
-export const SHARED_TOKENS = 3;
+/** The least two titles must have in common to be the same finding: how many tokens they share, and how much of the lighter title's weight those are. */
+export type Likeness = Readonly<{ sharedTokens: number; similarity: number }>;
+
+/** What joins two held titles. A constant, not a setting: tuned on the 51 titles a host held on 2026-12-17 (`held.test.ts`). */
+const HELD_LIKENESS: Likeness = { sharedTokens: 3, similarity: 0.45 };
 
 /** The words no title is told apart by. */
 const STOP_WORDS: ReadonlySet<string> = new Set([
@@ -41,25 +45,15 @@ const STOP_WORDS: ReadonlySet<string> = new Set([
 const COMMIT_PREFIX = /^[a-z]+(?:\([^)]*\))?!?:\s*/;
 
 /**
- * The ids of the other filings in the group of `id` among `entries`: the same defect as another worker found it. None for an id no entry holds. PURE.
- * @param entries the held filings, in the order the pass held them
- * @param id a held id
- */
-export function groupMatesOf(entries: readonly HeldEntry[], id: string): string[] {
-  const group = groupHeld(entries).find(({ members }) => members.some((member) => member.id === id));
-  return group === undefined ? [] : group.members.map((member) => member.id).filter((each) => each !== id);
-}
-
-/**
  * `entries` as groups of the same defect: two entries of one class join when their titles are alike (see {@link joins}), and a group is every entry joined to another by any chain of such pairs. The groups come in the order of
- * their first members, and each member keeps the order of `entries`. PURE.
+ * their first members, and the member that stands for a group comes first in it, then the others in the order of `entries`. PURE.
  * @param entries the held filings, in the order the pass held them
  */
 export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
   const tokens = entries.map(({ title }) => tokensOf(title));
   const weights = weightsOf(tokens);
   const indexes = entries.map((_, index) => index);
-  const alike = (one: number, two: number): boolean => classOf(entries[one]) === classOf(entries[two]) && joins(tokens[one], tokens[two], weights);
+  const alike = (one: number, two: number): boolean => classOf(entries[one]) === classOf(entries[two]) && !isSameFinder(entries[one], entries[two]) && joins([tokens[one], tokens[two]], weights, HELD_LIKENESS);
   const pairs = indexes.flatMap((one) => indexes.filter((two) => two > one && alike(one, two)).map((two) => [one, two] as const));
   const labels = pairs.reduce((each, [one, two]) => each.map((label) => (label === each[two] ? each[one] : label)), indexes);
   return [...new Set(labels)].map((label) => groupOf(entries.filter((_, index) => labels[index] === label)));
@@ -72,7 +66,8 @@ export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
 export function groupOf(members: readonly HeldEntry[]): HeldGroup {
   const oldest = members.reduce((best, entry) => (olderThan(entry, best) ? entry : best));
   const { id, title, why, escalation, since } = oldest;
-  return { id, title, why, escalation, since, members: members.map((member) => ({ id: member.id, runKey: member.runKey, title: member.title })) };
+  const severity = mostSerious(members.map((member) => member.severity));
+  return { id, title, why, escalation, since, ...(severity === undefined ? {} : { severity }), members: [oldest, ...members.filter((member) => member !== oldest)].map((member) => ({ id: member.id, runKey: member.runKey, title: member.title })) };
 }
 
 /**
@@ -83,29 +78,41 @@ export function groupOf(members: readonly HeldEntry[]): HeldGroup {
 const olderThan = (entry: HeldEntry, other: HeldEntry): boolean => (entry.since ?? Number.POSITIVE_INFINITY) < (other.since ?? Number.POSITIVE_INFINITY);
 
 /**
- * The class `entry` groups within: a needs-you finding is never folded into a waiting one, nor one sent to another board.
+ * Whether one worker found both: it wrote them as two findings, so they are two, however alike their titles (HEY-265).
  * @param entry a held filing
+ * @param other another held filing
  */
-const classOf = (entry: HeldEntry): string => (entry.why === "escalation" || entry.why === "moved" ? entry.why : "waiting");
+const isSameFinder = (entry: HeldEntry, other: HeldEntry): boolean => entry.runKey !== null && entry.runKey === other.runKey;
 
 /**
- * Whether `one` and `other`, the tokens of two titles, are the same finding: they share enough tokens, and the weight they share is enough of the lighter title's. PURE.
- * @param one the tokens of a title
- * @param other the tokens of another title
- * @param weights the weight of each token
+ * The class `entry` groups within: a needs-you finding is never folded into a waiting one, nor one sent to another board. A detector's item (two stalled pull requests differ only in a number) and a request to the ticket writer (which
+ * no ticket stands for) are each a class of their own, so only workers' findings are ever filed as one (HEY-265).
+ * @param entry a held filing
  */
-function joins(one: ReadonlySet<string>, other: ReadonlySet<string>, weights: ReadonlyMap<string, number>): boolean {
+function classOf(entry: HeldEntry): string {
+  if (entry.runKey === null || entry.id.startsWith(WRITER_REQUEST_PREFIX)) return entry.id;
+  return entry.why === "escalation" || entry.why === "moved" ? entry.why : "waiting";
+}
+
+/**
+ * Whether the two titles of `pair`, as tokens, are the same finding: they share enough tokens, and the weight they share is enough of the lighter title's. PURE.
+ * @param pair the tokens of two titles
+ * @param weights the weight of each token
+ * @param least how much the two must have in common
+ */
+export function joins(pair: readonly [ReadonlySet<string>, ReadonlySet<string>], weights: ReadonlyMap<string, number>, least: Likeness): boolean {
+  const [one, other] = pair;
   const total = (tokens: ReadonlySet<string>): number => [...tokens].reduce((sum, token) => sum + (weights.get(token) ?? 0), 0);
   const shared = [...one].filter((token) => other.has(token));
-  if (shared.length < SHARED_TOKENS) return false;
-  return total(new Set(shared)) / Math.min(total(one), total(other)) >= SIMILARITY;
+  if (shared.length < least.sharedTokens) return false;
+  return total(new Set(shared)) / Math.min(total(one), total(other)) >= least.similarity;
 }
 
 /**
  * The weight of each token of `titles`, `ln(1 + N / df)`: a token most titles hold counts for little, one only a few hold for much. PURE.
  * @param titles the tokens of each held title
  */
-function weightsOf(titles: readonly ReadonlySet<string>[]): ReadonlyMap<string, number> {
+export function weightsOf(titles: readonly ReadonlySet<string>[]): ReadonlyMap<string, number> {
   const frequency = new Map<string, number>();
   for (const tokens of titles) for (const token of tokens) frequency.set(token, (frequency.get(token) ?? 0) + 1);
   return new Map([...frequency].map(([token, df]) => [token, Math.log(1 + titles.length / df)]));
@@ -130,7 +137,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => type
 
 /** Whether `value` is one entry as {@link saveHeld} writes it. */
 const isEntry = (value: unknown): value is HeldEntry => isPlainObject(value) && typeof value.id === "string" && typeof value.title === "string" && (value.runKey === null || typeof value.runKey === "string")
-  && HELD_WHYS.includes(value.why as HeldWhy) && (value.escalation === null || typeof value.escalation === "string") && (value.since === null || typeof value.since === "number");
+  && HELD_WHYS.includes(value.why as HeldWhy) && (value.escalation === null || typeof value.escalation === "string") && (value.since === null || typeof value.since === "number") && (value.severity === undefined || isSeverity(value.severity));
 
 /**
  * The held filings in `stateDir`, none for a missing file. A file that cannot be read THROWS.
