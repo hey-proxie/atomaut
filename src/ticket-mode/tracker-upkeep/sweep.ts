@@ -95,13 +95,13 @@ type Count = Readonly<{ before: TrackerUpkeep; count: ActiveCount; at: number }>
 
 /** `record` with the count `read` in it. PURE. */
 function countedRecord(record: TrackerUpkeep, read: Count): TrackerUpkeep {
-  const { refused, markPass, split, queued, ...kept } = record;
+  const { refused, markPass, split, ...kept } = record;
   const { before, count: { active, limit }, at } = read;
   const since = recordedSince(before, record);
   const keep = refused !== undefined && ((limit !== null && active >= limit) || refused.at > at);
   const mark = markAfter({ ...kept, markPass }, { active, limit }, at);
   const pressed = archiveWaits({ active, limit }).pressed;
-  return { ...kept, countedAt: at, active: active + since.filed, limit, ...(since.queued === 0 ? {} : { queued: since.queued }), ...(keep ? { refused } : {}), ...(mark === undefined ? {} : { markPass: mark }), ...(split === undefined || !pressed ? {} : { split }) };
+  return { ...kept, countedAt: at, active: active + since.filed, limit, queued: since.queued === 0 ? undefined : since.queued, ...(keep ? { refused } : {}), ...(mark === undefined ? {} : { markPass: mark }), ...(split === undefined || !pressed ? {} : { split }) };
 }
 
 /** How many tickets were filed and requests queued between the records `before` and `after`. PURE. */
