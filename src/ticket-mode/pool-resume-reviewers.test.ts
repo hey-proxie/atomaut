@@ -165,6 +165,7 @@ test("HEY-250: a restart does not take a reviewer whose refusal over an earlier 
   const file = join(tmpDir("restart-refused-"), "refused-verdict.md");
   writeFileSync(file, `**Review of #1 at \`${HEAD}\`, by reviewer-1: not convinced (CI run 41)**\n\nStill over the limit.\n`);
   run.reviewer.wrote(ref, file);
+  Object.assign(run.reviewer, { repostVerdict: async () => ({ refusal: "a second review at an equal patch", final: true }) });
   await run.pass();
 
   assert.equal(run.reviewer.started.length, 1, "only the one this test started");
