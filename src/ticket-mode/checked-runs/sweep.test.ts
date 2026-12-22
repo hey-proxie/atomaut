@@ -13,6 +13,7 @@ import { ticketDir } from "../ticket-paths.ts";
 import { emptyQueue } from "../queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
+import { ticketReadOf } from "../ticket-read.ts";
 import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
@@ -54,10 +55,12 @@ test("HEY-273: a completion the tracker refuses is said and tried again at the n
   const board = boardOver({ ...source, complete: (key, comment) => (refusing.on && key === "A-1" ? Promise.reject(new Error("fetch failed")) : source.complete!(key, comment)) }, [runOf("A-1"), runOf("A-2")]);
   await board.sweep();
   assert.deepEqual(await statesOf(tracker, "A-1", "A-2"), ["unstarted", "completed"]);
-  assert.ok(board.said.includes("A-1: the board could not close its checked ticket, and tries again at the next refresh: fetch failed"), board.said.join("\n"));
+  assert.ok(board.said.includes("A-1: the board could not close it, and tries again at the next refresh: fetch failed"), board.said.join("\n"));
+  assert.deepEqual(board.items().map(({ key }) => key), ["A-1"], "the ticket it left open is listed");
   refusing.on = false;
   await board.sweep();
   assert.deepEqual(await statesOf(tracker, "A-1"), ["completed"]);
+  assert.deepEqual(board.items(), []);
 });
 
 /** The sweep twice over one `run` of A-1 on `source`, under the board's `settings`: the ticket stays open with exactly one item, whose words match `left`. */
@@ -150,7 +153,7 @@ test("HEY-273: a review run and a planning run close no ticket, and neither does
 test("HEY-273: a run that says its ticket is not finished lists what is left and who acts, and closes nothing", async () => {
   const { source, completed } = trackerOf("A-1");
   const board = await assertStaysOpen(source, runOf("A-1", { kind: "checked", reason: "r", finished: false, left: "a reading of the board", who: "the Owner" }), { left: /Left: a reading of the board\. Who acts: the Owner/ });
-  assert.match(board.items()[0]!.act, /queue\(keys: \["A-1"\]\).*set_state\(key: "A-1", state: "Done", reason: "<why it is finished>", confirm: true\)/);
+  assert.match(board.items()[0]!.act, /dismiss\(key: "A-1", confirm: true\).*then queue\(keys: \["A-1"\]\).*set_state\(key: "A-1", state: "Done", reason: "<why it is finished>", confirm: true\)/);
   assert.deepEqual(completed, []);
 });
 
@@ -212,4 +215,35 @@ test("HEY-273: the items are kept beside the tracker-full signal, and each write
   await board.sweep();
   await board.sweep();
   assert.deepEqual(loadSignals(board.ctx.settings.stateDir).map(({ kind }) => kind), ["tracker-full", "needs-you"]);
+});
+
+test("HEY-273: a ticket the tracker says it could not complete is listed with its words, and is not recorded as closed", async () => {
+  const { source } = trackerOf("A-1");
+  await assertStaysOpen({ ...source, complete: () => Promise.resolve("A-1's team has no completed state") }, runOf("A-1"), { left: /Left: A-1's team has no completed state/ });
+});
+
+test("HEY-273: a completion that moved the ticket and then failed still gets the reason as a comment", async () => {
+  const { tracker, source } = trackerOf("A-1");
+  const posted: string[] = [];
+  const board = boardOver({ ...source,
+    complete: async (key) => {
+      tracker.closeAt(key, "completed", NOW);
+      throw new Error("the comment failed");
+    },
+    comment: async (_key, body) => { posted.push(body); } }, [runOf("A-1")]);
+  await board.sweep();
+  assert.deepEqual(posted, ["Shipped under another ticket."]);
+  assert.equal(board.held.queue.entries[0]?.closedByBoard, true);
+  assert.deepEqual(board.items(), []);
+});
+
+test("HEY-273: a ticket whose description changed after the run read it is not closed", async () => {
+  const { source } = trackerOf("A-1");
+  await assertStaysOpen(source, runOf("A-1", FINISHED, { briefedAgainst: ticketReadOf({ description: "what the run was briefed with", updatedAt: undefined }, 1) }), { left: /description changed after the run read it/ });
+});
+
+test("HEY-273: steps the run recorded at its start count, and so does the open pull request of the step it is stacked on", async () => {
+  await assertStaysOpen(trackerOf("A-1").source, runOf("A-1", FINISHED, { plannedSteps: [{ n: 1, title: "" }, { n: 2, title: "" }] }), { left: /step 1 of 2/ });
+  const stepBase = { step: 1, repo: "a11ign/agent-org", url: PULL, branch: "b", head: "h" } as unknown as Entry["stepBase"];
+  await assertStaysOpen(trackerOf("A-1").source, runOf("A-1", FINISHED, { stepBase }), { left: /open pull requests: .*pull\/1/ });
 });

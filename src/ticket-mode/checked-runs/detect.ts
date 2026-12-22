@@ -36,9 +36,12 @@ export function itemOf(run: CheckedRun, { left, who }: Left): BoardSignal {
   return {
     kind: "needs-you", key, target: `${CHECKED_RUN_TARGET}${key}`, since: run.finishedAt ?? null,
     reason: `${key} ended as checked and is still open. Left: ${left}. Who acts: ${who}`,
-    act: `queue(keys: ["${key}"]) starts what is left; ${closeCall(key)} closes it, once nothing is`,
+    act: `${restartCalls(key)} starts what is left; ${closeCall(key)} closes it, once nothing is`,
   };
 }
+
+/** The calls that start `key`'s ticket again: `queue` alone starts no finished run, so the run is dismissed first. */
+const restartCalls = (key: string): string => `dismiss(key: "${key}", confirm: true), refused while a pull request is open, then queue(keys: ["${key}"])`;
 
 /** The call that closes `key`'s ticket, as the managing session makes it. */
 const closeCall = (key: string): string => `set_state(key: "${key}", state: "Done", reason: "<why it is finished>", confirm: true)`;
@@ -50,6 +53,6 @@ export function earlierItem(runs: readonly CheckedRun[]): BoardSignal[] {
   return [{
     kind: "needs-you", key: null, target: EARLIER_TARGET, since: runs[0]?.finishedAt ?? null,
     reason: `runs ended as checked without saying whether their tickets are finished, and these tickets are still open (${runs.length}): ${lines.join(" | ")}`,
-    act: `for each: ${closeCall("<KEY>")} if it is finished, else queue(keys: ["<KEY>"]) to start what is left`,
+    act: `for each: ${closeCall("<KEY>")} if it is finished, else ${restartCalls("<KEY>")} to start what is left`,
   }];
 }
