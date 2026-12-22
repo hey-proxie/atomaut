@@ -12,10 +12,9 @@
  * both directories of a pair are there, that pair is untouched and `warn` says so, because merging two state trees is not this migration's
  * to guess at; one pair moving never holds the other back.
  *
- * ONE LEFTOVER IS NOT A SECOND STATE TREE. The lab's `run-job.yml` spells `~/.cache/a11ign/lab-jobs` itself, so it recreates the old cache
- * directory after the move, and the gate reads its records there (HEY-213, `labJobRecordDirs()`). An old directory that holds nothing but
- * what such an outside writer puts there, or nothing at all, is left alone without a word (HEY-254). Any other entry still warns. The
- * exception can go once the playbook asks the tool where to write.
+ * ONE LEFTOVER IS NOT A SECOND STATE TREE. Older versions of the lab's `run-job.yml` spelled `~/.cache/a11ign/lab-jobs` themselves and so
+ * recreated the old cache directory after the move. Nothing deletes the records they left there, so an old directory that holds nothing but
+ * those, or nothing at all, is left alone without a word (HEY-254). Any other entry still warns.
  */
 import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +23,7 @@ import { join } from "node:path";
 interface StateDirMove {
   old: string;
   next: string;
-  /** The entries an outside process is known to write under `old` after the move; `old` holding only these is nothing to warn about. */
+  /** The entries an outside process has been known to leave under `old` after the move; `old` holding only these is nothing to warn about. */
   writtenOutside: readonly string[];
 }
 
@@ -50,9 +49,9 @@ export function migrateStateDirs(seams: { home: string, hostPath: string, warn: 
 
 /**
  * Move one pair of directories: a directory that is not there moves nothing and says nothing; both standing is a refusal said and skipped,
- * because merging two state trees is not the migration's to guess at, unless the old one holds only what is `writtenOutside` (the lab's
- * `run-job.yml` recreating `lab-jobs`), which is skipped in silence; otherwise the old directory moves into the new one.
- * @param pair the directory to move, the one to move it into and the entries an outside process writes under the old one
+ * because merging two state trees is not the migration's to guess at, unless the old one holds only what is `writtenOutside` (the
+ * `lab-jobs` an older `run-job.yml` left), which is skipped in silence; otherwise the old directory moves into the new one.
+ * @param pair the directory to move, the one to move it into and the entries an outside process may have left under the old one
  * @param warn where warnings go
  * @returns one line when it moved; none otherwise
  */

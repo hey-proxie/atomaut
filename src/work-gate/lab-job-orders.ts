@@ -5,7 +5,8 @@
 // question `.claude/rules/agent-practices.md` says belongs in the gate, where it costs a disk read and not a turn.
 //
 // PUSH, NOT POLL. `packages/control/ansible/tasks/run-job.yml` is the one process that knows a job's outcome exactly, and
-// when it was dispatched with `-e row=<n>` it writes one record per InvocationID into `~/.cache/a11ign/lab-jobs` (HEY-213: whatever the host's `stateDir`; `labJobRecordDirs()`).
+// when it was dispatched with `-e row=<n>` it writes one record per InvocationID into the directory `atomaut state:path lab-jobs` prints.
+// This file reads the same directory (`labJobRecordDir()`).
 // This file reads them and turns each into an order for the row's holder, carrying the result in the prompt. The holder is
 // woken WITH the answer, not told to go and look (#2005/#2027's standard).
 //
@@ -17,7 +18,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { CLAIM_LABEL } from "../claim-labels.ts";
-import { legacyCacheEntryPath, stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host-config.ts";
 import { subjectMention, subjectRef } from "../review-attribution.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 
@@ -36,12 +37,12 @@ export type LabJobRecord = { schema: number, job: string, row: number, invocatio
               commit?: string, host?: string, finishedAt: string };
 
 /**
- * Every well-formed record on disk, from every directory a record can be in (`labJobRecordDirs()`), one per `invocation`: the first seen wins,
- * so a record in both directories is one record. An ABSENT directory is an empty answer (nothing was ever dispatched with a row, which is
+ * Every well-formed record in `dirs` (by default the one directory, `labJobRecordDir()`), one per `invocation`: the first seen wins,
+ * so a record in two of them is one record. An ABSENT directory is an empty answer (nothing was ever dispatched with a row, which is
  * a fact); a directory that exists and cannot be read THROWS, so a caller never reads "could not look" as "nothing ended". A
  * single unreadable or malformed file is skipped and NAMED through `skipped`, since one bad record must not hide the others.
  */
-export function readLabJobRecords({ dirs = labJobRecordDirs(), list = readdirSync, read = readFileSync, skipped = () => {} }: { dirs?: string[]; list?: typeof readdirSync; read?: typeof readFileSync; skipped?: (file: string) => void; } = {}): LabJobRecord[] {
+export function readLabJobRecords({ dirs = [labJobRecordDir()], list = readdirSync, read = readFileSync, skipped = () => {} }: { dirs?: string[]; list?: typeof readdirSync; read?: typeof readFileSync; skipped?: (file: string) => void; } = {}): LabJobRecord[] {
   const byInvocation = new Map<string, LabJobRecord>();
   const all = dirs.flatMap((dir) => readRecordsIn({ dir, list, read, skipped }));
   for (const record of all) if (!byInvocation.has(record.invocation)) byInvocation.set(record.invocation, record);
@@ -66,18 +67,9 @@ function readRecordsIn({ dir, list, read, skipped }: { dir: string; list: typeof
 }
 
 /**
- * Every directory a record can be in, the routed one first and then the playbook's own path, without repeats (a host whose `stateDir` IS the
- * playbook's path has one). `run-job.yml` writes `~/.cache/a11ign/lab-jobs` whatever the host declares (HEY-213), so a gate that read only
- * the routed directory would never see a record on a host with a `stateDir`, or on one that took the cache-directory rename. The second
- * entry can go once the playbook writes `stateEntryPath("lab-jobs")`.
- */
-export function labJobRecordDirs(): string[] {
-  return [...new Set([labJobRecordDir(), legacyCacheEntryPath("lab-jobs")])];
-}
-
-/**
- * The routed record directory, beside the gate's other host state (`REVIEWER_STATE_DIR`): `<stateDir>/lab-jobs`, or `~/.cache/atomaut/lab-jobs`
- * on a host that declares none. `run-job.yml` does NOT write here: it spells `~/.cache/a11ign/lab-jobs` itself (see `labJobRecordDirs`).
+ * The record directory, beside the gate's other host state (`REVIEWER_STATE_DIR`): `<stateDir>/lab-jobs`, or `~/.cache/atomaut/lab-jobs`
+ * on a host that declares none. `run-job.yml` writes here because it asks `atomaut state:path lab-jobs`, which answers from the same
+ * `stateEntryPath`, and spells no path of its own.
  */
 export function labJobRecordDir(): string {
   return stateEntryPath("lab-jobs");
