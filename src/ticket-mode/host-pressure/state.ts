@@ -78,7 +78,7 @@ function setAsideOf(sample: HostSample, own: readonly OwnResource[], previous: P
 
 /** What the figures of `sample` alone say, with what is `setAside` left out and named. PURE. */
 function marksOf(sample: HostSample, setAside: readonly SetAside[]): PressureState {
-  const judged = (marks: readonly Mark[]): Mark[] => marks.filter(({ on }) => !setAside.some((each) => each === on));
+  const judged = (marks: readonly Mark[]): Mark[] => marks.filter((mark) => !isAside(mark, setAside));
   const aside = setAside.length === 0 ? {} : { setAside };
   const pressed = [...hit(judged(PRESSURE_MARKS), sample), ...lowMemoryReason(sample)];
   if (pressed.length > 0) return { state: "pressure", why: pressed.join(", "), quiet: 0, ...aside };
@@ -90,9 +90,11 @@ function marksOf(sample: HostSample, setAside: readonly SetAside[]): PressureSta
 /** What `sample` reaches of the marks that were `setAside`, in words, or nothing. PURE. */
 function ownWords(sample: HostSample, setAside: readonly SetAside[]): string[] {
   if (setAside.length === 0) return [];
-  const reasons = [...hit(ALL_MARKS.filter(({ on }) => setAside.some((each) => each === on)), sample), ...(setAside.includes("load") ? loadReason(sample) : [])];
+  const reasons = [...hit(ALL_MARKS.filter((mark) => isAside(mark, setAside)), sample), ...(setAside.includes("load") ? loadReason(sample) : [])];
   return [`set aside as the board's own: ${reasons.join(", ")}`];
 }
+
+const isAside = ({ on }: Mark, setAside: readonly SetAside[]): boolean => setAside.some((each) => each === on);
 
 const reached = (mark: Mark, sample: HostSample): boolean => mark.of(sample) >= mark.atLeast;
 
