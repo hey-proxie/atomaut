@@ -186,12 +186,15 @@ function restartsDidNotHelp(runs: RunFigures, health: HealthRead | null): boolea
   return couldStart && startedNothingLately(runs) && restartedSinceLastStart(runs, health);
 }
 
-/** Whether the last restart `health` records was for `no-start` and came after the last start in `runs`, if there was one. PURE. */
+/**
+ * Whether the last restart `health` records was for `no-start` and came after the last start in `runs`. With no start on record there is nothing to come after, and only a restart of the last {@link STUCK_MINUTES} counts, so that an
+ * old one does not list a run queued just now. PURE.
+ */
 function restartedSinceLastStart(runs: RunFigures, health: HealthRead | null): boolean {
   const last = health?.watchdog?.last;
   const at = health?.figures?.at;
   if (last?.reason !== "no-start" || at === undefined) return false;
-  return runs.sinceLastStartMs === null || at - last.at < runs.sinceLastStartMs;
+  return at - last.at < (runs.sinceLastStartMs ?? STUCK_MINUTES * MINUTE_MS);
 }
 
 /**

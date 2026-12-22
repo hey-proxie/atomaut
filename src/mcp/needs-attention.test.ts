@@ -122,6 +122,7 @@ const RESTARTED_AGO = 4 * MINUTE;
 testEach("HEY-251: watchdog restarts that start nothing do not hide the stall, though each resets its count", [
   { name: "no-start restarts over 25 min with no start", sinceLastStartMs: 25 * MINUTE, words: "no run has started for 25 min" },
   { name: "no run ever started", sinceLastStartMs: null, words: "no run has started, although the watchdog restarted the board" },
+  { name: "no run on record, and a restart days old", sinceLastStartMs: null, restartedAgo: 72 * HOUR, words: null },
   { name: "a start after the restart", sinceLastStartMs: 3 * MINUTE, words: null },
   { name: "a restart older than the last start", sinceLastStartMs: 25 * MINUTE, restartedAgo: 30 * MINUTE, words: null },
   { name: "a last start exactly 20 min ago", sinceLastStartMs: 20 * MINUTE, words: null },
