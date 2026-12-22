@@ -19,8 +19,8 @@ test("a host that names no tracker runs Linear's writing, which is the manifest'
 
 test("the brief names Linear's create tool and its two attachment tools, which tools to prefer, and what is read with its read-only tools", () => {
   const text = brief();
-  assert.match(text, /- \*\*Tracker tools:\*\* create the ticket with `mcp__linear__save_issue`, with no `id`\. Attach files with `mcp__linear__prepare_attachment_upload` and `mcp__linear__create_attachment_from_upload`, naming only a ticket this run created\. Use the `mcp__linear__` tools, not the claude\.ai Linear ones\./);
-  assert.match(text, /with the read-only Linear tools \(`get`, `list`, `search`, `extract`\)/);
+  assert.match(text, /- \*\*Tracker tools:\*\* create the ticket with `mcp__linear__save_issue` or `mcp__linear__CreateIssue`, with no `id`\. Attach files with `mcp__linear__prepare_attachment_upload` or `mcp__linear__PrepareFileUpload` and `mcp__linear__create_attachment_from_upload` or `mcp__linear__CreateAttachmentFromUpload`, naming only a ticket this run created\. Use the names your session offers\. The new ones take UUIDs for `project`, `parent` and `issue`, and a UUID or the key for `team`\. Use the `mcp__linear__` tools, not the claude\.ai Linear ones\./);
+  assert.match(text, /with the read-only Linear tools, for an open ticket/);
 });
 
 test("the brief gives Linear's number for each priority the form names, 0 being none", () => {
@@ -33,7 +33,7 @@ test("the brief gives Linear's number for each priority the form names, 0 being 
 test("the board grants a new-ticket run Linear's create tool and its two attachment tools, and the hook records a creation by the create tool", () => {
   assert.deepEqual(writerTools(WRITING), ["mcp__linear__save_issue", "mcp__linear__prepare_attachment_upload", "mcp__linear__create_attachment_from_upload"]);
   const base = { model: "opus", ticketDir: "/d", readDirs: [], hook: { node: "/usr/bin/node", bin: "/tool/src/bin.ts" } };
-  assert.equal((workerSettings({ ...base, writer: WRITING }) as { hooks: { PostToolUse: { matcher: string }[] } }).hooks.PostToolUse[0].matcher, "mcp__linear__save_issue");
+  assert.equal((workerSettings({ ...base, writer: WRITING }) as { hooks: { PostToolUse: { matcher: string }[] } }).hooks.PostToolUse[0].matcher, "mcp__linear__save_issue|mcp__linear__CreateIssue");
   assert.equal((workerSettings(base) as { hooks: { PostToolUse: { matcher: string }[] } }).hooks.PostToolUse[0].matcher, "Bash", "a build worker records no ticket: its hook is matched on Bash, for the pull request a command opens (A11-358)");
 });
 

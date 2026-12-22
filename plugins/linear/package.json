@@ -152,6 +152,26 @@
         "claude_ai_Linear"
       ],
       "skills": [],
+      "renamedTools": {
+        "mcp__linear__RetrieveEntities": { "as": "mcp__linear__get_issue" },
+        "mcp__linear__DescribeEntityTypes": { "as": "mcp__linear__get_issue" },
+        "mcp__linear__SearchEntities": { "as": "mcp__linear__list_issues" },
+        "mcp__linear__ListIssues": { "as": "mcp__linear__list_issues" },
+        "mcp__linear__QueryIssueActivity": { "as": "mcp__linear__list_comments" },
+        "mcp__linear__ListIssueLabels": { "as": "mcp__linear__list_issue_labels" },
+        "mcp__linear__ListTeams": { "as": "mcp__linear__list_teams" },
+        "mcp__linear__ListProjects": { "as": "mcp__linear__list_projects" },
+        "mcp__linear__ListUsers": { "as": "mcp__linear__list_users" },
+        "mcp__linear__ListCycles": { "as": "mcp__linear__list_cycles" },
+        "mcp__linear__ListDocuments": { "as": "mcp__linear__list_documents" },
+        "mcp__linear__ReadFile": { "as": "mcp__linear__get_attachment" },
+        "mcp__linear__ExtractImages": { "as": "mcp__linear__extract_images" },
+        "mcp__linear__SearchDocumentation": { "as": "mcp__linear__search_documentation" },
+        "mcp__linear__PostComment": { "as": "mcp__linear__save_comment", "only": { "target.type": ["Issue", "Comment"] } },
+        "mcp__linear__CreateIssue": { "as": "mcp__linear__save_issue" },
+        "mcp__linear__PrepareFileUpload": { "as": "mcp__linear__prepare_attachment_upload" },
+        "mcp__linear__CreateAttachmentFromUpload": { "as": "mcp__linear__create_attachment_from_upload" }
+      },
       "writer": {
         "label": "Linear",
         "createTool": "mcp__linear__save_issue",
@@ -159,7 +179,7 @@
           "mcp__linear__prepare_attachment_upload",
           "mcp__linear__create_attachment_from_upload"
         ],
-        "filingTools": "^mcp__(?:linear|claude_ai_Linear)__(?:save_issue|create_attachment|create_attachment_from_upload|prepare_attachment_upload)$",
+        "filingTools": "^mcp__(?:linear|claude_ai_Linear)__(?:save_issue|create_attachment|create_attachment_from_upload|prepare_attachment_upload|CreateIssue|PrepareFileUpload|CreateAttachmentFromUpload)$",
         "refusedInputs": [
           {
             "input": "id",
@@ -168,6 +188,30 @@
           {
             "input": "blocks",
             "refusal": "is called with blocks, which writes a relation on another ticket: a new-ticket run sets parentId, blockedBy and relatedTo only"
+          },
+          {
+            "input": "relationships.isBlocking",
+            "refusal": "is called with relationships.isBlocking, which writes a relation on another ticket: a new-ticket run sets parent, isBlockedBy and isRelatedTo only"
+          },
+          {
+            "input": "relationships.isDuplicateOf",
+            "refusal": "is called with relationships.isDuplicateOf, which writes a relation on another ticket: a new-ticket run sets parent, isBlockedBy and isRelatedTo only"
+          },
+          {
+            "input": "relationships.isDuplicatedBy",
+            "refusal": "is called with relationships.isDuplicatedBy, which marks another ticket as a duplicate: a new-ticket run never changes another ticket"
+          },
+          {
+            "input": "relationships.unrelatedTo",
+            "refusal": "is called with relationships.unrelatedTo, which removes another ticket's relations: a new-ticket run never changes another ticket"
+          },
+          {
+            "input": "customerRequest",
+            "refusal": "is called with customerRequest, which writes on a customer: a new-ticket run creates tickets and nothing else"
+          },
+          {
+            "input": "sharedWith",
+            "refusal": "is called with sharedWith, which gives people access to a ticket: a new-ticket run creates tickets and shares none"
           }
         ],
         "attachTicketInput": "issue",

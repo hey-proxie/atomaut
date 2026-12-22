@@ -1,6 +1,9 @@
 // @ts-check
 // module: the pieces every run's brief shares -- what to do when a skill is missing, which commands stall an unattended run, the connectors section, and a quoted description
 
+import { defaultCatalog, trackerRenamedTools } from "../plugins/registry.ts";
+import type { RenamedTools } from "../plugins/renamed-tools.ts";
+
 /** What a worker does when a skill its brief names is missing: a copy of the skill's files, read by hand, is not the skill and its helpers. */
 export const MISSING_SKILL = "If a skill this brief names is not available in this session, write a `needs-human` outcome naming it, rather than following a copy of its files.";
 
@@ -28,14 +31,24 @@ const TICKET_PROCESSES_LINE = "**A server or other process that must outlive thi
 /** What an unattended run does with a command Claude Code would stop to ask a person about (A11-174, A11-209): the pool answers that prompt No, whether the main agent or one of its subagents raised it, so the command is written to raise none. */
 export const STALLING_COMMANDS = "## Commands that stall an unattended run\n\nClaude Code still asks a person before some commands even with permissions bypassed, for example an `rm` on a path built from a variable that could be empty. Nobody answers on an unattended run. Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`. The subagents you start inherit these rules, so tell them. Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`. " + BOTH_SHELLS_LINE + "\n\n" + HEAVY_COMMANDS_LINE + "\n\n" + TICKET_PROCESSES_LINE + "\n\n" + SEARCHES_LINE;
 
-/** The connectors section of the brief, or nothing when the machine allows none. */
-export function connectorsText(connectors: readonly string[]): string {
+/** The connectors section of the brief, or nothing when the machine's `connectors` allow none. It names the tools of the `renamed` table they let through. */
+export function connectorsText(connectors: readonly string[], renamed: RenamedTools = trackerRenamedTools()): string {
   if (connectors.length === 0) return "";
   return `
 ## Connectors
 
-This machine lets you call the connector tools whose names match ${connectors.map((pattern) => `\`${pattern}\``).join(", ")}. Use them for what your ticket needs, such as reading its parent, the tickets that block it and related work. Every other connector is refused.
+This machine lets you call the connector tools whose names match ${connectors.map((pattern) => `\`${pattern}\``).join(", ")}. Use them for what your ticket needs, such as reading its parent, the tickets that block it and related work.${renamedText(connectors, renamed)} Every other connector is refused.
 `;
+}
+
+/** The new names the machine's `connectors` let through, each with what it is limited to, as one sentence, or nothing. A filing tool is not named: the hook refuses it to every run briefed here. */
+function renamedText(connectors: readonly string[], renamed: RenamedTools): string {
+  const patterns = connectors.map((pattern) => new RegExp(pattern));
+  const filing = defaultCatalog().plugins.flatMap(({ tooling }) => (tooling.writer === undefined ? [] : [new RegExp(tooling.writer.filingTools)]));
+  const names = Object.entries(renamed)
+    .filter(([, { as }]) => patterns.some((pattern) => pattern.test(as)) && !filing.some((pattern) => pattern.test(as)))
+    .map(([name, { only }]) => `\`${name}\`${Object.entries(only ?? {}).map(([path, values]) => ` (only with \`${path}\` ${values.join(" or ")})`).join("")}`);
+  return names.length === 0 ? "" : ` The tracker's server renamed some of these tools, and the new names are let through too: ${names.join(", ")}.`;
 }
 
 /** A description quoted, so its own headings cannot read as the brief's. */
