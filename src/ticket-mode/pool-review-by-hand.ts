@@ -119,7 +119,7 @@ async function reviewNow(ask: Ask, { restart }: Readonly<{ restart: boolean }>):
 const SINCE_BLOCK = { changed: "the ticket's Decisions changed since", unknown: "the board cannot tell whether the ticket's Decisions changed since" } as const;
 
 /**
- * A head with changes requested is reviewed again with `restart` when the ticket's Decisions changed since the reviewer was last briefed, or that cannot be told (HEY-207); unchanged Decisions leave the block as it is. So is one whose re-reviewer said it could give no verdict (HEY-275), told again what the last one was told: only a restart or a new commit moves it on.
+ * A head with changes requested is reviewed again with `restart` when the ticket's Decisions changed since the reviewer was last briefed, or that cannot be told (HEY-207); unchanged Decisions leave the block as it is. A head whose re-reviewer said it could give no verdict (HEY-275) is reviewed again too, whatever the Decisions say, and the new re-reviewer is told what the last one was: only a restart or a new commit moves it on.
  *
  * @param ask the pool, reviewer and pull request
  * @param state what the code host says of it

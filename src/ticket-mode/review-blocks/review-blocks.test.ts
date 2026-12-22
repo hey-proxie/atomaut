@@ -152,15 +152,18 @@ test("the item goes once the pull request is settled, and a restarted board keep
   assert.deepEqual(run.signals(), []);
 });
 
-test("a restarted board clears an item that was mended while it was down, and one that never had an item writes no file", async () => {
+test("a restarted board clears an item that was mended while it was down", async () => {
   const run = await blockedBoard(ENVIRONMENT);
   assert.equal(run.signals().length, 1);
   run.reload();
   run.live.ctx.settledPulls.add(run.url);
   assert.deepEqual(run.signals(), []);
-  const clean = await board();
-  assert.deepEqual(clean.signals(), []);
-  assert.equal(existsSync(boardSignalsPath(clean.fixture.settings.stateDir)), false);
+});
+
+test("a board that never had an item writes no file", async () => {
+  const run = await board();
+  assert.deepEqual(run.signals(), []);
+  assert.equal(existsSync(boardSignalsPath(run.fixture.settings.stateDir)), false);
 });
 
 test("the board's sweep runs the source before the stalls, which leaves out what it names", () => {
