@@ -23,6 +23,30 @@ export function writerRetryable(run: WriterRun): boolean {
 }
 
 /**
+ * Whether `run`, one of `runs`, is a request that failed for good: a finished `quick` run with a failure that no person stopped, with no `team` (the dependency sweep asks again itself), and that the board did not queue again. The first
+ * failure of a pair is left to its retry, so one request is one failure. `retried` outlives the retry, so a retry that filed the tickets and was then dismissed does not bring the first failure back. PURE.
+ */
+export function failedForGood<Run extends Omit<WriterRun, "startedFrom">>(run: Run, runs: readonly Readonly<{ id: string }>[]): run is Run & Readonly<{ failure: string }> {
+  return run.phase === "finished" && run.mode === "quick" && run.failure !== undefined && !run.failure.startsWith(STOPPED_ON_THE_BOARD) && run.team === undefined
+    && run.retried !== true && !runs.some(({ id }) => id === retryIdOf(run.id));
+}
+
+/**
+ * The request that asks the failed run `id` of `queue` again for `agent`, under the new id `as`, and the queue with `id` marked as asked again (HEY-285). The request keeps its text, placement, form, model and queueing. It is
+ * the request's own retry, not counted against the daily cap, so only a request that failed through the board's fault gets one: it failed for good, filed no ticket, and was not itself asked this way. THROWS a sentence
+ * naming which of those is not so.
+ */
+export function askedAgain(queue: Queue, id: string, { agent, as }: Readonly<{ agent: string; as: string }>, now: number): Queue {
+  const run = writerOf(queue, id);
+  if (run === undefined) throw new Error(`no new-ticket request ${id}`);
+  if (!failedForGood(run, queue.writers ?? [])) throw new Error(`request ${id} is not one that failed for good: only such a request is asked again without counting against the daily cap`);
+  if (run.tickets.length > 0) throw new Error(`request ${id} filed ${run.tickets.map(({ key }) => key).join(", ")}, so asking it whole would file them twice: write_tickets for only what is missing`);
+  if (run.capFree === true) throw new Error(`request ${id} was already asked again once outside the daily cap: write_tickets with its text, which counts against the cap`);
+  const again = { ...retryRequestOf(run, run.failure), id: as, agent, capFree: true as const };
+  return markedRetried(queueWriter(queue, again, now), id);
+}
+
+/**
  * The failed writer run `id` of `queue` queued again at `now` as a new run with the same request, `<id>-retry`, which records what it retries. The failed run keeps its record, marked `retried`, so its cause stays on the board. The cap on
  * unfinished requests still holds: when it refuses, the queue is returned unchanged with its words as `refused`. PURE.
  */

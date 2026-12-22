@@ -1,7 +1,7 @@
 // @ts-check
 // module: a new-ticket run's outcome, and the record of the tickets it created -- read and checked strictly
 //
-// THE WRITER FILES ITS OWN TICKETS (A11-135). The create-ticket skill runs inside the writer run: it creates each ticket with the tracker's create tool
+// THE BOARD FILES WHAT THE WRITER WRITES (HEY-285), with a tracker that has `runFiling`: the run ends on its tickets, and `run-filing/` files them. With one that has none, the writer files its own (A11-135): the create-ticket skill runs inside the writer run, creates each ticket with the tracker's create tool
 // and attaches its plan with the attachment tools. `hook.ts` allows exactly those calls and refuses any update. Each creation's key is written to the
 // record beside the outcome file by the PostToolUse hook, as the creation returns, so the board can check the outcome's keys against what the run
 // really made. Nothing here creates a ticket, and nothing here reads the tracker.
@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
 import type { WriterMode } from "./queue/queue-entries-and-outcomes.ts";
+import { writtenTicketsOf, type WrittenTicket } from "./run-filing/tickets.ts";
 import { migrationOf, verifyOutcomeOf, type MigrationEntry, type VerifyOutcome } from "./after-merge/verify.ts";
 
 export { PRIORITIES, type Priority } from "../plugins/contracts/tracker.ts";
@@ -26,6 +27,8 @@ const REASON_CHARS = 2000;
 
 /** How a writer run's outcome file says it ended: the keys it created, for a run that cannot finish why, or, for a Grill run, the ticket it answered (A11-134). */
 export type WriterOutcome = Readonly<{ kind: "created"; created: readonly string[] }
+  /** The tickets the run wrote for the board to file (HEY-285). */
+  | { kind: "tickets"; tickets: readonly WrittenTicket[]; created: readonly string[] }
   | { kind: "needs-human"; reason: string; created: readonly string[] }
   | { kind: "decided"; ticket: string; created: readonly string[] }
   /** A verifier run's result for its After-merge check (A11-302). */
@@ -57,12 +60,22 @@ export function parseWriterOutcome(text: string, mode: WriterMode = "quick"): Wr
 function outcomeOf(outcome: Record<string, unknown>, mode: WriterMode): WriterOutcome | string {
   if (mode === "verify" && outcome.kind !== "needs-human") return verifiedOutcomeOf(outcome);
   if (mode === "migrate" && outcome.kind !== "needs-human") return migratedOutcomeOf(outcome);
+  if (outcome.kind === "tickets") return ticketsOutcomeOf(outcome);
   const keys = keysIn(outcome.created);
   if (typeof keys === "string") return keys;
   if (outcome.kind === "created") return createdOutcomeOf(keys);
   if (outcome.kind === "needs-human") return needsHumanOutcomeOf(outcome, keys);
   if (outcome.kind === "decided") return decidedOutcomeOf(outcome, keys);
   return `it wrote the outcome ${JSON.stringify(outcome.kind)}, which a new-ticket run cannot end on`;
+}
+
+/**
+ * The outcome of a run that wrote its tickets for the board to file: the tickets, or what is wrong with them. PURE.
+ * @param outcome the outcome file's parsed text
+ */
+function ticketsOutcomeOf(outcome: Record<string, unknown>): WriterOutcome | string {
+  const tickets = writtenTicketsOf(outcome.tickets);
+  return typeof tickets === "string" ? tickets : { kind: "tickets", tickets, created: [] };
 }
 
 /**

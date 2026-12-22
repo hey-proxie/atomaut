@@ -35,7 +35,7 @@ test("A11-163: the health lists every concern in the order tracker, code host, p
 test("A11-163: a row shows the name, agent-org's own version, the contract version and the state, and where its code lives", () => {
   const health = healthOf(FRESH);
   const linear = pluginOf(health, "linear");
-  assert.deepEqual([linear.name, linear.version, linear.contract, linear.state, linear.where], ["linear", VERSION, "1.14", "enabled", "plugins/linear"]);
+  assert.deepEqual([linear.name, linear.version, linear.contract, linear.state, linear.where], ["linear", VERSION, "1.15", "enabled", "plugins/linear"]);
   assert.deepEqual([pluginOf(health, "github").state, pluginOf(health, "github").version], ["enabled", VERSION], "the bundled package.json's 0.0.0 is not shown");
   assert.equal(pluginOf(health, "slack").where, "plugins/slack", "the publisher is a bundled package");
   assert.equal(pluginOf(health, "atomic").where, "plugins/atomic-reviewer", "the reviewer's folder is not its name: it is `atomic`, which live host files name");

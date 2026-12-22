@@ -201,3 +201,10 @@ test("HEY-285: a creation whose key cannot be read stops every further creation"
   assert.equal(run.before(NEW_CREATE, { title: "x" }).code, 2);
   assert.equal(run.before(CREATE, { title: "x" }).code, 2, "under either name");
 });
+
+test("HEY-285: a new-ticket run whose tickets the board files is granted nothing, so every filing tool is refused", () => {
+  for (const tool of [CREATE, UPLOAD, ATTACH, NEW_CREATE, NEW_ATTACH, "mcp__linear__PrepareFileUpload"]) {
+    assert.equal(toolVerdict(tool, { title: "x", issue: "A11-140" }, { ...writerRun, grants: [] }).code, 2, tool);
+  }
+  assert.equal(toolVerdict("mcp__linear__RetrieveEntities", {}, { ...writerRun, grants: [] }).code, 0, "it still reads");
+});

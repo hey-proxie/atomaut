@@ -4920,6 +4920,42 @@ test("a run that files its ticket and attaches its plan ends done, with the key 
   assert.deepEqual(unplanned.run().tickets.map(({ key }) => key), ["NBF-2"], "and the ticket is still shown");
 });
 
+/** A tracker the board files a run's tickets through (HEY-285); `refusing` makes every create throw. */
+function filingTracker(refusing = false): TicketSource {
+  return { ...trackerOf({ "NBF-1": { url: "https://linear.app/x/NBF-1" } }), runFiling: {
+    resolve: async () => ({ team: "NBF", input: {} }),
+    create: async () => {
+      if (refusing) throw new Error("Linear refused");
+      return { key: "NBF-1", url: "https://linear.app/x/NBF-1" };
+    } } };
+}
+
+/** A run of `id` under a tracker the board files through, started, whose agent writes one ticket and goes idle. */
+async function writesOneTicket(id: string, tracker: TicketSource) {
+  const fixture = writing({ id }, WRITER, tracker);
+  await fixture.pool.tick();
+  leaveOutcome(fixture.dir, { kind: "tickets", tickets: [{ ref: "a", title: "A", description: "B", priority: "low" }] });
+  await agentIs(fixture, fixture.name, "working");
+  await agentIs(fixture, fixture.name, "idle");
+  await writerSettled();
+  return fixture;
+}
+
+test("HEY-285: with a tracker the board can file through, a writer run is granted no filing tool, its brief says the board files, and its written tickets are filed and shown", async () => {
+  const fixture = await writesOneTicket("f1", filingTracker());
+  assert.deepEqual(JSON.parse(readFileSync(join(fixture.dir, WRITER_FILE), "utf8")), { mode: "quick", tools: [] });
+  const brief = readFileSync(join(fixture.dir, "brief.md"), "utf8");
+  assert.match(brief, /The board files your tickets/);
+  assert.doesNotMatch(brief, /save_issue|CreateIssue|prepare_attachment_upload/);
+  assert.deepEqual([writerStatus(fixture.run()), fixture.run().tickets.map(({ key, url }) => [key, url])], ["done", [["NBF-1", "https://linear.app/x/NBF-1"]]]);
+});
+
+test("HEY-285: a create the tracker refused fails the run with the reason, and the run is not asked again, since the ticket may be there", async () => {
+  const fixture = await writesOneTicket("f2", filingTracker(true));
+  assert.equal(fixture.run().failure, "the board could not file its tickets: Linear refused");
+  assert.equal(writerOf(fixture.store.get(), "f2-retry"), undefined);
+});
+
 test("a run whose record cannot be read shows no ticket and fails, and a run whose outcome names no ticket fails as it says", async () => {
   const unreadable = writing({ id: "u1" }, WRITER, trackerOf({ "NBF-1": {} }));
   await filesThenEnds(unreadable, "not a record\n", { kind: "created", created: ["NBF-1"] }, "done");

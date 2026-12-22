@@ -26,6 +26,7 @@ import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
 import { trackerRenamedTools } from "../plugins/registry.ts";
 import { type RenamedTools, newNamesOf } from "../plugins/renamed-tools.ts";
 import { DECISIONS_FILE, MAX_CREATED, PRIORITIES, type Priority } from "./writer.ts";
+import { ATTACH_DIR } from "./run-filing/tickets.ts";
 import { repoOfProject } from "./project-repo.ts";
 import { OUTCOME_FILE, outcomeExamples } from "./outcome.ts";
 import { closingWordsOf } from "./ticket-references.ts";
@@ -1208,7 +1209,7 @@ const priorityChoices = (priorities: TrackerWriting["priorities"]): string => PR
  * create-ticket skill in full, in the mode the board chose, and files its own ticket and plan through the tracker's tools (`writerTools`).
  * Its one prohibition is an update to a ticket it did not create. It names both forms of each granted tool that `renamed` lists. PURE.
  */
-export function writerBriefText({ run, request, mode, placement, form, clones, dir, team = null, pickTeam, ticket, writing, renamed = trackerRenamedTools() }: {
+export function writerBriefText({ run, request, mode, placement, form, clones, dir, team = null, pickTeam, ticket, writing, renamed = trackerRenamedTools(), boardFiles = false }: {
   run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string;
   /** What the tracker plugin files a ticket with: its tools, its priority numbers and what to call it. */
   writing: TrackerWriting;
@@ -1219,8 +1220,11 @@ export function writerBriefText({ run, request, mode, placement, form, clones, d
   pickTeam: string | null;
   /** The ticket a Grill run grills, read as it is now. A Grill run's brief is the grill of that ticket, and files nothing (A11-134). */
   ticket?: Ticket;
+  /** Whether the board files the run's tickets (HEY-285): the run then writes them to its outcome and is granted no filing tool. */
+  boardFiles?: boolean;
 }): string {
   if (ticket !== undefined) return grillBriefText({ ticket, dir });
+  if (boardFiles) return boardFiledBriefText({ run, request, mode, placement, form, clones, dir, team, pickTeam, writing });
   const instruction = run.replaceAll("{request}", request).replaceAll("{dir}", dir).replaceAll("{mode}", mode);
   return `# New ticket: ${request.split("\n")[0].slice(0, 120)}
 
@@ -1279,6 +1283,72 @@ Write \`${dir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 \`\`\`
 
 List in \`created\` every ticket you made, each by its key. Write \`created\` once every ticket is filed and its plan is attached. Write \`needs-human\` only when the run cannot finish at all, and then list in \`created\` any ticket you made before it stopped, so the board shows it. The board checks each key against the tickets this run created, so a key it did not make fails the run.
+`;
+}
+
+/**
+ * The brief of a run whose tickets the board files (HEY-285): the same request, choices, mode and repositories, and in place of the tracker's filing tools the shape of the tickets it writes. PURE.
+ */
+function boardFiledBriefText({ run, request, mode, placement, form, clones, dir, team, pickTeam, writing }: Readonly<{
+  run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string; team: string | null; pickTeam: string | null; writing: TrackerWriting;
+}>): string {
+  const instruction = run.replaceAll("{request}", request).replaceAll("{dir}", dir).replaceAll("{mode}", mode);
+  const done = mode === "grill" ? "Write `tickets` only once the grill is done." : "";
+  return `# New ticket: ${request.split("\n")[0].slice(0, 120)}
+
+You are a ticket writer on this machine. A person asked for a ticket on the board. Run the \`a11ign:create-ticket\` skill in full for it: its grill, its plan, and its ticket in the skill's format. **You file nothing. The board files your tickets** from your outcome file, with their relations and plans, when this run ends. Wherever the skill or the instruction below says to create a ticket, set a relation or attach a file, write it in the outcome instead. You are granted no tool that writes to ${writing.label}.
+
+## The request
+
+${requestQuoted(request)}
+
+## The person's choices
+
+${formText(placement, form, writing.priorities)}
+
+## The mode
+
+The board chose this run's mode, and it decides how the run works, whatever the instruction under "What to do" says: \`${mode}\`.
+
+${mode === "quick" ? "You are unattended. Nobody will answer a question: the skill's unattended create answers its own grill, and you write the ticket." : "You are interactive: the person is in this run's terminal. Run the skill's grill with them: ask your questions one at a time, and wait for each answer before the next. Your first message to them is your first question. To ask a question, end your turn with it: the board shows the question to the person and keeps this run, in its terminal, until they answer. Do not write an outcome to ask a question."} ${done}
+
+## What to do
+
+${instruction}
+
+If the instruction above mentions draft files, ignore that: this run writes its tickets as this brief says.
+
+Check the tracker before you write, with the read-only ${writing.label} tools, for an open ticket that already asks for the same thing. Name each one under "Possible duplicates" in the description, with the reason. Read the repositories below to write the Done-when from what the code does today. ${writing.briefNote}
+
+Repositories on this machine (read only; never change them):
+
+${reposText(clones)}
+
+${MISSING_SKILL}
+
+${STALLING_COMMANDS}
+
+## The ticket
+
+- **Title, description, labels, project and goal:** the skill's Steps 5, 7 and 8, as written. The description ends with \`**Repository:** <repo>\`: the form's repository or, when it names none, the one of the repositories below that holds the work, if one clearly does.
+- **Team:** you name none. The board files each ticket in the request's team${team === null ? "" : ` (\`${team}\`)`}, else the parent's, else ${pickTeam === null ? "the workspace's only team" : `\`${pickTeam}\``}.
+- **Priority:** one of ${PRIORITIES.join(", ")}: the form's when it names one, else the priority the request warrants.
+- **Plan:** write the plan and its ADRs as the skill's unattended create form says, with "Decisions made without a person", as \`.md\` files in \`${dir}/${ATTACH_DIR}/\`, and name each under its ticket's \`attach\`. The board attaches each titled \`<KEY>-<name>\`.
+- **Several tickets:** an epic is its parent and one child per repository. A run writes at most ${MAX_CREATED} tickets.
+
+## The outcome file
+
+Write \`${dir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
+
+\`\`\`json
+{ "kind": "tickets", "tickets": [
+  { "ref": "epic", "title": "…", "description": "<markdown>", "priority": "medium", "project": "<name>", "labels": ["<name>"], "parent": "A11-12", "blockedBy": ["A11-13"], "relatedTo": [], "attach": ["plan.md"] },
+  { "ref": "child", "title": "…", "description": "…", "priority": "medium", "parent": "epic" }
+] }
+{ "kind": "needs-human", "reason": "<why the run cannot finish, which the board shows as its failure>" }
+\`\`\`
+
+\`ref\` is your own short name for a ticket. \`parent\`, \`blockedBy\` and \`relatedTo\` each take an existing ticket's key or another ticket's \`ref\`. \`project\`, \`labels\`, \`parent\`, \`blockedBy\`, \`relatedTo\` and \`attach\` are optional. Projects and labels are by their exact name: one the tracker does not have files nothing.
 `;
 }
 

@@ -41,6 +41,12 @@ export const DESTROYS = { readOnlyHint: false, destructiveHint: true, openWorldH
 const KEY_ONLY = objectSchema({ key: KEY_SCHEMA }, ["key"]);
 const KEY_CONFIRM = objectSchema({ key: KEY_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "confirm"]);
 
+const DISMISS_INPUT = objectSchema({ key: { type: "string", description: "a ticket's key, such as A11-467, or a new-ticket request's id" },
+  requests: { type: "array", items: { type: "string" }, minItems: 1, description: "new-ticket request ids to dismiss together, instead of key" }, confirm: CONFIRM_SCHEMA }, ["confirm"]);
+
+/** A new-ticket request's id, `w` and a time in base 36 with what tells a retry or a second apart: a ticket's key starts with its team's capitals. */
+const REQUEST_ID = /^w[a-z0-9]{3,}(?:-[a-z0-9]+)*$/;
+
 /** The plain run actions: the page's Retry, Respond and Approve. */
 const RUN_ACTIONS = [
   { name: "retry", title: "Retry", done: "retried", description: "Start a run again from its ticket, as the card's Retry does: for a crashed, failed or handed-back run. The board refuses a run it cannot retry, and says why." },
@@ -67,9 +73,9 @@ export function actionTools(deps: ActionDeps): Tool[] {
     }),
     actionTool({ name: "remove", title: "Remove a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
       description: "Take a queued run off the queue, as the card's Remove does. The board refuses a run that is not queued, and says why: a finished run is dismissed, and a running one is stopped. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => remove(deps, args)),
-    actionTool({ name: "dismiss", title: "Dismiss a finished run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
+    actionTool({ name: "dismiss", title: "Dismiss a finished run", annotations: DESTROYS, inputSchema: DISMISS_INPUT,
       description: "Take a finished run off the board, as the card's Dismiss does: its ticket is put back where the board found it and a parked workspace is closed; the ticket, branch and pull requests stay. "
-        + "Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => dismiss(deps, args)),
+        + "key takes a ticket's key or a new-ticket request's id, and requests a list of request ids, to clear request-failed items. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => dismiss(deps, args)),
     actionTool({ name: "close", title: "Close a parked run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
       description: "Close the workspace a finished run still holds, as the card's Close does: the run, its outcome and its worktrees stay, and the pane's last screen is gone. Use it when `retry` is refused because the run still holds its workspace. "
         + "Needs confirm: true." }, (args) => close(deps, args)),
@@ -139,6 +145,8 @@ function openPullRefusal(entry: ViewEntry, doing: string, instead: string): Tool
  * @param args the call's arguments
  */
 async function dismiss(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
+  const requests = requestIds(args);
+  if (requests !== null) return dismissRequests(deps, args, requests);
   const key = keyArg(args);
   const unconfirmed = confirmRefusal(args, `dismissing ${key}`);
   if (unconfirmed !== null) return unconfirmed;
@@ -147,6 +155,32 @@ async function dismiss(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   if (open !== null) return open;
   if (entry.phase !== "finished") return refused(`refused: ${key} is ${entry.phase}, not finished: use remove for a queued run, or stop a running one first`);
   return takenOff(deps, entry, "dismiss");
+}
+
+/** The new-ticket request ids `dismiss` was given, or null when it names a ticket. THROWS for a `requests` that is not a list of ids, or one given beside `key`. PURE. */
+function requestIds({ key, requests }: Args): readonly string[] | null {
+  if (requests === undefined) return typeof key === "string" && REQUEST_ID.test(key) ? [key] : null;
+  if (key !== undefined) throw new Error("give key or requests, not both");
+  if (!Array.isArray(requests) || requests.length === 0 || !requests.every((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id))) throw new Error("requests must be a list of new-ticket request ids");
+  return [...new Set(requests)];
+}
+
+/** Dismiss each of the new-ticket requests `ids`, and say which went and why each other did not, in the board's own words. */
+async function dismissRequests(deps: ActionDeps, args: Args, ids: readonly string[]): Promise<ToolAnswer> {
+  const unconfirmed = confirmRefusal(args, `dismissing ${ids.join(", ")}`);
+  if (unconfirmed !== null) return unconfirmed;
+  const gone: string[] = [];
+  const kept: string[] = [];
+  for (const id of ids) {
+    try {
+      await deps.board.send(`/api/writer/${encodeURIComponent(id)}/dismiss`, {});
+      gone.push(id);
+    } catch (err) {
+      kept.push(`${id}: ${(err as Error).message}`);
+    }
+  }
+  const text = [...(gone.length === 0 ? [] : [`dismissed ${gone.join(", ")}`]), ...(kept.length === 0 ? [] : [`not dismissed: ${kept.join("; ")}`])].join(". ");
+  return kept.length === 0 ? { text } : refused(text);
 }
 
 /** What each verb that takes a run off the board says once the board's answer no longer holds the run. */

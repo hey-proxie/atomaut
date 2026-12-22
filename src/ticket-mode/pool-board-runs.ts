@@ -5,6 +5,8 @@ import { type PublishRun, type WriterRun, type WriterTicket } from "./queue/queu
 import { notQueued, type AfterWriting } from "./queue/queue-after-writing.ts";
 import { type RunPlace } from "./pool-paths.ts";
 import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
+import { fileRunTickets, type Filed } from "./run-filing/file.ts";
+import { type WrittenTicket } from "./run-filing/tickets.ts";
 import { sectionsNeeded, settledDescription } from "./open-decisions.ts";
 import { type Ticket } from "./source.ts";
 import { inPickScope } from "./pick-scope.ts";
@@ -34,20 +36,32 @@ export async function finishWriter(ctx: PoolContext, run: WriterRun, place: RunP
     if (typeof outcome === "string") return endWriter(ctx, run, outcome);
     if (outcome.kind === "decided") return await settleGrill(ctx, run, place, outcome.ticket);
     if (outcome.kind === "needs-human" && run.mode === "grill" && outcome.created.length === 0) return askPerson(ctx, run, place, outcome.reason);
-    const made = await ticketsMade(ctx, place, outcome.created);
-    const reason = outcome.kind === "needs-human" ? outcome.reason.slice(0, QUESTION_CHARS) : undefined;
+    const filed = outcome.kind === "tickets" ? await fileWritten(ctx, run, place, outcome.tickets) : null;
+    if (!writerAgentRunning(ctx, run.id)) return;
+    const made = await ticketsMade(ctx, place, filed?.keys ?? outcome.created);
+    const reason = outcome.kind === "needs-human" ? outcome.reason.slice(0, QUESTION_CHARS) : filed?.problem ?? undefined;
     const failure = [reason, ...made.problems].filter((part): part is string => part !== undefined).join("; ");
     // Queued before the run is closed, so the run's record says how it went. A run stopped while its tickets are read queues none (`queueAfterWriting`).
     const afterWriting = await queueAfterWriting(ctx, run, made.tickets, failure);
     if (!writerAgentRunning(ctx, run.id)) return;
     closeWriter(ctx, run);
     update(ctx, (queue) => writerEnded(queue, run.id, { tickets: made.tickets, failure: failure === "" ? undefined : failure, afterWriting }, now()));
-    retryWriterOnce(ctx, run.id, made.problems.length === 0 ? null : made.problems.join("; "));
+    // A run whose ticket the tracker was asked to create is not asked again, whatever the record holds: the ticket may be there.
+    const unsure = [...made.problems, ...(filed?.attempted === true && filed.problem !== null ? [filed.problem] : [])];
+    retryWriterOnce(ctx, run.id, unsure.length === 0 ? null : unsure.join("; "));
   } catch (err) {
     endWriter(ctx, run, messageOf(err).split("\n")[0]);
   } finally {
     finishing.delete(run.id);
   }
+}
+
+/**
+ * File the tickets a run wrote (HEY-285). A Grill of an existing ticket files none. A run stopped while its tickets are filed files no more.
+ */
+async function fileWritten(ctx: PoolContext, run: WriterRun, place: RunPlace, tickets: readonly WrittenTicket[]): Promise<Filed> {
+  if (run.ticket !== undefined) return { keys: [], problem: `it grills ${run.ticket}, and a grill of an existing ticket files none`, attempted: false };
+  return fileRunTickets({ source: ctx.source, dir: place.dir, tickets, team: run.team ?? null, stopped: () => !writerAgentRunning(ctx, run.id) });
 }
 
 /**

@@ -87,7 +87,8 @@ export function readTools(deps: ReadDeps): Tool[] {
   return [
     readTool(deps, { name: "board_status", title: "Board status", inputSchema: objectSchema({ detail: DETAIL_SCHEMA,
       finished: { type: "boolean", description: `with detail: true, also list finished runs, ${FINISHED_PAGE} a page, newest finished first; the detail leaves them out otherwise and counts them under finishedRuns` },
-      page: { type: "integer", minimum: 1, description: "with finished: true, which page of finished runs; 1 when not given" } }),
+      page: { type: "integer", minimum: 1, description: "with finished: true, which page of finished runs; 1 when not given" },
+      request: { type: "string", description: "a new-ticket request's id: answer that request alone, whole, with its full text" } }),
       description: "Whether the atomaut board is up, its version, slots used and free, whether it is paused, running and queued counts, why the board holds every queued run on purpose when it does, and why each queued ticket is not starting, the last hour's failed outside calls, loop holds and watchdog restarts, when a run last started, "
         + "and the host: its load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran." }, boardStatus),
     readTool(deps, { name: "needs_attention", title: "Needs attention", inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
@@ -385,10 +386,19 @@ async function boardStatus(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const ask = finishedAsk(args);
   const [queue, config, health, host, signals] = await Promise.all([settled(readQueue(deps.board)), settled(readConfig(deps.board)), settled(readHealth(deps.board)), settled(within(readHost(deps.board), HOST_READ_MS)), settled(readBoardSignals(deps.board))]);
   if (queue.value === null) return { text: `Board: not answering: ${queue.failure}` };
+  const request = optionalText(args, "request");
+  if (request !== undefined) return requestText(queue.value, request);
   if (wantsDetail(args)) {
     return { text: detailText({ ...queueDetail(queue.value, ask), config: config.value, health: health.value, host: host.value }, [BOARD_RUNS], "board_status without detail, or ticket with a run's key") };
   }
   return { text: statusText({ queue: queue.value, config: config.value, health: health.value, healthFailure: health.failure, host: host.value, hostFailure: host.failure, signals: signals.value?.signals ?? null }, deps.now()) };
+}
+
+/** The new-ticket request `id` of `queue` as JSON, its text whole (HEY-285): the board's detail is cut at 200 KB and drops requests to fit. PURE. */
+function requestText({ writers = [] }: QueueRead, id: string): ToolAnswer {
+  const run = writers.find((each) => each.id === id);
+  if (run === undefined) throw new Error(`no new-ticket request ${id} on the board`);
+  return { text: JSON.stringify(run, null, 1) };
 }
 
 /** `read`, or a failure that says the board thread did not answer within `ms`. */
