@@ -70,7 +70,7 @@ const freshAgentAgain = (entry: Entry, now: number): Pick<Entry, "freshAgent"> =
 
 /**
  * A live run's herdr workspace is gone after a restart: it ends `crashed`, "lost in a restart", and goes back on the queue once when {@link requeuesOnLoss}, at its FRONT (A11-279): it was running, so it starts again before
- * any run that was only waiting, and its brief says its worktree holds the earlier run's work. The fallbacks the ticket has taken stay taken (A11-494): only a person's Retry gives them back. A run lost a second time is
+ * any run of its priority that was only waiting (HEY-276), and its brief says its worktree holds the earlier run's work. The fallbacks the ticket has taken stay taken (A11-494): only a person's Retry gives them back. A run lost a second time is
  * queued again the same way once more, as the ticket's one automatic retry after a failure ({@link requeuesOnSecondLoss}), and a third loss ends it. PURE.
  */
 export function loseInRestart(queue: Queue, key: string, now: number): Queue {
@@ -92,12 +92,12 @@ type LostRequeue = Readonly<{ key: string; now: number; why: "retry" | "fallback
 /** The `ended` queue with the run `lost` names queued again at the front, marked lost at its time, with the fallbacks it keeps. PURE. */
 function requeueLost(ended: Queue, lost: LostRequeue): Queue {
   const { key, now, why, fallbacks } = lost;
-  const queued = replace(retry(ended, key, now, why), key, (entry) => (entry.phase === "queued" ? { ...entry, ...(fallbacks === undefined ? {} : { fallbacks }), lostInRestart: { at: now } } : entry));
+  const queued = replace(retry(ended, key, now, why), key, (entry) => (entry.phase === "queued" ? { ...entry, ...(fallbacks === undefined ? {} : { fallbacks }), lostInRestart: { at: now }, interruptedAt: now } : entry));
   return toFront(queued, key, now);
 }
 
 /**
- * The queue with ticket `key`'s entry moved to the front, which is the order runs start in: behind the runs this same restart (`now`) already lost and moved there, so the runs it lost start in the order the queue held
+ * The queue with ticket `key`'s entry moved to the front, the order equal runs start in: behind the runs this same restart (`now`) already lost and moved there, so the runs it lost start in the order the queue held
  * them, a batch's tickets included. PURE.
  */
 function toFront(queue: Queue, key: string, now: number): Queue {

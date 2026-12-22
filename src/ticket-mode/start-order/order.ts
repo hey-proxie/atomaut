@@ -12,14 +12,20 @@ import { runOf } from "../queue/queue-transitions.ts";
 /** How long a run waits to count one level higher, and again for each such time after it. */
 export const LEVEL_UP_MS = 24 * 60 * 60_000;
 
+/** The time of a run whose queueing nobody recorded: it goes before the runs of its level that have one, and has no wait to move up by. */
+export const NOT_RECORDED = 0;
+
 const URGENT = 1;
 const NONE = 5;
 
-/** What a queued run is for: a Decisions round, a talk session, any other review round, a later step of its plan, or its first start. */
-export type StartKind = "decisions" | "talk" | "round" | "step" | "first";
+/**
+ * What a queued run is for: a Decisions round, a run the board stopped at work and queued again, a talk session, any other review round, a later step of its plan, the first step of an urgent run that
+ * has been planned, or its first start.
+ */
+export type StartKind = "decisions" | "interrupted" | "talk" | "round" | "step" | "planned" | "first";
 
-/** The order the kinds start in within one level: a Decisions round, then work already begun, then a first start. */
-const KIND_RANK: Readonly<Record<StartKind, number>> = { decisions: 0, talk: 1, round: 1, step: 1, first: 2 };
+/** The order the kinds start in within one level: the first step of an urgent run that has been planned, as it goes on in its planner's slot, a Decisions round, a run that was at work when the board stopped it, other work already begun, then a first start. */
+const KIND_RANK: Readonly<Record<StartKind, number>> = { planned: 0, decisions: 1, interrupted: 2, talk: 3, round: 3, step: 3, first: 4 };
 
 /** What an order is worked out from: the clock, when there is one, and which queued runs can start, since a batch counts at the level of its best member that can. */
 type OrderReading = Readonly<{ now?: number; ready: ReadonlySet<Entry> }>;
@@ -53,7 +59,13 @@ export function leadersOf(entries: readonly Entry[], reading: OrderReading): Rea
 
 /** Compare two runs by where they stand at `now`: the level, runs filed urgent before those that moved up to it, the kind, then the longest wait. PURE. */
 const byStanding = (now: number | undefined) => (first: Entry, second: Entry): number =>
-  levelGroup(first, now) - levelGroup(second, now) || KIND_RANK[startKindOf(first)] - KIND_RANK[startKindOf(second)] || (first.queuedAt ?? 0) - (second.queuedAt ?? 0);
+  levelGroup(first, now) - levelGroup(second, now) || KIND_RANK[startKindOf(first)] - KIND_RANK[startKindOf(second)] || waitingSince(first) - waitingSince(second);
+
+/**
+ * When the wait of the queued run `entry` began: its queueing, or for the planner's round for a wait cycle that of the run it replaced, whose place it holds. {@link NOT_RECORDED} for a run
+ * whose saved entry names no time. PURE.
+ */
+export const waitingSince = (entry: Entry): number => (entry.cycleRound?.before ?? entry).queuedAt ?? NOT_RECORDED;
 
 /** The level of the queued run `entry` at `now`, with the runs filed urgent in a group of their own, 0, ahead of those that moved up to urgent. PURE. */
 const levelGroup = (entry: Entry, now: number | undefined): number => (isFiledUrgent(entry) ? 0 : levelOf(entry, now));
@@ -63,7 +75,8 @@ export const isFiledUrgent = (entry: Entry): boolean => priorityRank(entry.ticke
 
 /** The level the queued run `entry` counts at, as a {@link priorityRank}: its ticket's priority, one higher for each full day from its queueing to `now`, up to urgent. Without a clock no run moves up. PURE. */
 export function levelOf(entry: Entry, now?: number): number {
-  const days = now === undefined ? 0 : Math.max(0, Math.floor((now - entry.queuedAt) / LEVEL_UP_MS));
+  const since = waitingSince(entry);
+  const days = now === undefined || since === NOT_RECORDED ? 0 : Math.max(0, Math.floor((now - since) / LEVEL_UP_MS));
   return Math.max(URGENT, priorityRank(entry.ticket.priority) - days);
 }
 
@@ -72,9 +85,12 @@ export const priorityRank = (priority: number): number => (priority >= URGENT &&
 
 /** What the queued run `entry` is for. PURE. */
 export function startKindOf(entry: Entry): StartKind {
+  if (entry.decisions === true && entry.review !== undefined) return "decisions";
+  if (entry.interruptedAt !== undefined && entry.interruptedAt === entry.queuedAt) return "interrupted";
   if (entry.talk === true) return "talk";
-  if (entry.review !== undefined) return entry.decisions === true ? "decisions" : "round";
-  return (entry.steps ?? []).length > 0 || entry.continues !== undefined ? "step" : "first";
+  if (entry.review !== undefined) return "round";
+  if ((entry.steps ?? []).length > 0 || entry.continues !== undefined) return "step";
+  return isFiledUrgent(entry) && entry.planned === true && entry.plan === undefined ? "planned" : "first";
 }
 
 /**

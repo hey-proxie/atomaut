@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyQueue, nextStarts } from "../queue.ts";
+import { cycleRoundStarted } from "../queue/queue-cycle.ts";
+import { requeueForUpdate } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../source.ts";
 import { startPlaces } from "./start-place.ts";
@@ -41,6 +43,33 @@ test("HEY-276: the priorities start in the order urgent, high, medium, low, none
 test("HEY-276: at one priority, rounds and next steps go first, then the oldest", () => {
   const entries = [queued("NEW", [HIGH, 10 * MINUTE]), queued("OLD", [HIGH, 50 * MINUTE]), queued("STEP", [HIGH, 5 * MINUTE], NEXT_STEP), queued("ROUND", [HIGH, 6 * MINUTE], FEEDBACK_ROUND), queued("DECISIONS", [HIGH, MINUTE], DECISIONS_ROUND)];
   assert.deepEqual(startOrder(entries), ["DECISIONS", "ROUND", "STEP", "OLD", "NEW"]);
+});
+
+test("HEY-276: a run the board stopped at work starts before the runs of its priority that were only waiting, and not before a higher one", () => {
+  const working = { ...queued("STOPPED", [HIGH, 60 * MINUTE]), phase: "running" } as Entry;
+  const waiting = [queued("OLD", [HIGH, 50 * MINUTE]), queued("ROUND", [HIGH, 40 * MINUTE], FEEDBACK_ROUND), queued("URGENT", [URGENT, MINUTE])];
+  const stopped = requeueForUpdate(queueOf([...waiting, working]), "STOPPED", "v0.429.0", NOW);
+  assert.deepEqual(startOrder(stopped.entries), ["URGENT", "STOPPED", "ROUND", "OLD"]);
+  const queuedLater = stopped.entries.map((entry) => (entry.ticket.key === "STOPPED" ? { ...entry, queuedAt: NOW + 1 } : entry));
+  assert.deepEqual(startOrder(queuedLater), ["URGENT", "ROUND", "OLD", "STOPPED"], "the mark ends with the queueing it was made for");
+});
+
+test("HEY-276: the planner's round for a wait cycle holds the place of the run it replaced", () => {
+  const replaced = queueOf([queued("SEAT", [MEDIUM, 50 * MINUTE]), queued("OTHER", [MEDIUM, 10 * MINUTE])]);
+  const round = cycleRoundStarted(replaced, "SEAT", { id: "c1", sentence: "SEAT waits on itself", edges: [] }, NOW);
+  assert.deepEqual(startOrder(round.entries), ["SEAT", "OTHER"]);
+});
+
+test("HEY-276: an urgent run that has been planned goes on to its first step before another urgent run, and one of a lower priority keeps its place by age", () => {
+  const planned = (key: string, priority: number): Entry => queued(key, [priority, MINUTE], { planned: true });
+  assert.deepEqual(startOrder([queued("URGENT-ROUND", [URGENT, 9 * MINUTE], FEEDBACK_ROUND), planned("URGENT-PLANNED", URGENT)]), ["URGENT-PLANNED", "URGENT-ROUND"]);
+  assert.deepEqual(startOrder([queued("HIGH-OLD", [HIGH, 9 * MINUTE]), planned("HIGH-PLANNED", HIGH)]), ["HIGH-OLD", "HIGH-PLANNED"]);
+});
+
+test("HEY-276: a run whose queueing nobody recorded keeps the level of its ticket, and its place can be served", () => {
+  const unrecorded = queued("UNRECORDED", [LOW, 0], { queuedAt: undefined as unknown as number });
+  assert.deepEqual(startOrder([unrecorded, queued("MEDIUM", [MEDIUM, MINUTE])]), ["MEDIUM", "UNRECORDED"]);
+  assert.equal(startPlaces(queueOf([unrecorded]), NOW).get("UNRECORDED")?.reason, "low, queued at a time not recorded");
 });
 
 test("HEY-276: a Decisions round does not pass a run of a higher priority", () => {

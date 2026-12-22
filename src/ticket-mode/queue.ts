@@ -2,7 +2,7 @@
 // module: ticket mode's queue -- what you queued, what is running, and how each run ended; pure transitions, and the one-file form of it an older release reads
 //
 // THE PERSON CHOOSES EVERY ENTRY. Nothing is added by a filter or a label: an entry exists because someone selected the ticket on the board (or
-// named it to `ticket:serve`'s API) with the model and effort it runs with. A free slot goes to the queued run of the highest priority that can start, then to rounds and next steps, a round answering a change of a ticket's Decisions first (HEY-135), then to the run that has waited longest (HEY-276, `start-order/order.ts`). Which repositories a
+// named it to `ticket:serve`'s API) with the model and effort it runs with. A free slot goes to the queued run of the highest priority that can start, then to rounds and next steps, a round answering a change of a ticket's Decisions first (HEY-135) and a run the board stopped at work next, then to the run that has waited longest (HEY-276, `start-order/order.ts`). Which repositories a
 // ticket is worked in is the worker's call, made from the ticket itself, and is recorded here as the worker makes its worktrees.
 //
 // EVERY TRANSITION IS A PURE FUNCTION of the queue and returns a new one, so the board, the pool and the tests share one set of rules. The server is

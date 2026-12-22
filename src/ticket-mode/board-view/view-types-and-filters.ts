@@ -26,10 +26,10 @@ export type TicketNode<T extends ViewTicket = ViewTicket> = Readonly<{ ticket: T
 /** An event a worker declared it waits on (A11-245), as the board reads it: a ticket by its key and a pull request by its address name a ticket's run; a fleet job, a CI run and an ask for the person's session name none. */
 type ViewWait = Readonly<{ kind: "ticket"; key: string }> | Readonly<{ kind: "pullRequest"; url: string }> | Readonly<{ kind: "fleetJob" | "ciRun" | "session" | "fleetLease" | "fleetFree" }>;
 
-/** The fields of a queue entry the board reads. */
 /** Where a queued run stands for the next free slot, 1 for the next one, and why. `keepsSlot` marks an urgent run whose planner's slot is kept while its plan and blockers are read. */
 export type StartPlace = Readonly<{ place: number; reason: string; keepsSlot?: true }>;
 
+/** The fields of a queue entry the board reads. */
 export type ViewEntry = Readonly<{
   ticket: Readonly<{ key: string; url?: string; branch?: string }>; phase: string; outcome?: Readonly<{ kind: string; prs?: readonly PullRef[]; edit?: ViewEdit; reason?: string; where?: string; unreadable?: boolean; escalation?: string }>; waiting?: boolean;
   /** What the first line of the dialog a waiting run sits on says, when the pool could read one (A11-174). */

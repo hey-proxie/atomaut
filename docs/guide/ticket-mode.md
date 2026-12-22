@@ -113,9 +113,9 @@ Ticket mode is two services, both on `127.0.0.1`:
   out is refused. A dependent planned before the merge is planned again with the findings before it starts, and a worker queued with no planning
   has the files named in its brief.
 - **The next free slot goes by priority (HEY-276).** Of the queued runs that can start, the one whose ticket had the highest priority when it was queued goes first: urgent, high, medium, low, none. Within one priority, a Decisions round goes
-  first, then the other rounds, talk sessions and next steps, then the run that has waited longest. A run with a pull request stacked on it goes ahead of the others of its priority and model. A run counts one level higher for each full 24
+  first, then a run the board stopped at work and queued again (for an update or a restart, say), then the other rounds, talk sessions and next steps, then the run that has waited longest. A run with a pull request stacked on it goes ahead of the others of its priority and model. A run counts one level higher for each full 24
   hours it has waited, up to urgent, and stays behind the runs filed urgent. A run that cannot start is passed over, and no run at work is stopped for another. An urgent run that has just been planned keeps its planner's slot while its
-  plan and blockers are read, so it goes on to its first step; a publish run or a new-ticket request waits for that too. The slot is let go when a read fails, or when something else holds the run. `board_status` says each run's place and
+  plan and blockers are read, so it goes on to its first step before every other queued run; a publish run or a new-ticket request waits for that too. The slot is let go when a read fails, or when something else holds the run. `board_status` says each run's place and
   why: "2nd for a free slot: high, a feedback round".
 - **Queued together, planned together.** When `tickets.planner.run` names `{keys}`, the tickets one press of Queue plans first are one
   batch, and one planning run plans them, at most 8 to a run: a larger batch splits into runs of 8, in queue order. Tickets queued at

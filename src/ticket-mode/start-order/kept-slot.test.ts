@@ -76,6 +76,16 @@ test("HEY-276: an urgent run goes from its planning to step 1 in the same slot, 
   assert.equal(held.queue.entries.find((entry) => entry.ticket.key === PLANNED)?.plan, undefined, "to be worked, not planned again");
 });
 
+test("HEY-276: another urgent run, queued earlier, does not take the slot before the reads end or as they end", async () => {
+  const { held, pass, answer, phaseOf } = await planning();
+  held.queue = changed(held.queue, OTHER, { ticket: fakeTicket(OTHER, { priority: URGENT }), queuedAt: START - 60_000 });
+  await pass();
+  assert.deepEqual([phaseOf(PLANNED), phaseOf(OTHER)], ["queued", "queued"]);
+  await answer();
+  assert.equal(phaseOf(OTHER), "queued");
+  assert.ok(["starting", "running"].includes(phaseOf(PLANNED) ?? ""));
+});
+
 test("HEY-276: a read that fails gives the kept slot to the next run", async () => {
   const { pass, answer, phaseOf } = await planning();
   await pass();
@@ -143,4 +153,6 @@ test("HEY-276: the place served to a run that keeps its slot says so, and one wi
   assert.equal(startPlaces(justPlanned(), START + 2).get(OTHER)?.place, 2);
   const full = changed(justPlanned(), OTHER, { phase: "running" });
   assert.equal(startPlaces(full, START + 2).get(PLANNED), undefined);
+  const third = { ...full.entries[0], ticket: fakeTicket("HEY-3", { priority: HIGH }), phase: "queued" as const, paths: [] };
+  assert.equal(startPlaces({ ...full, entries: [...full.entries, third] }, START + 2).get("HEY-3")?.place, 1, "the run that can start is next, and none is second to a run with no place");
 });
