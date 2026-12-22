@@ -86,7 +86,7 @@ async function unlink(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
   const unconfirmed = confirmRefusal(args, `removing the relation ${said}`);
   if (unconfirmed !== null) return unconfirmed;
-  const unlinked = (await deps.board.send(pathOf(key, "unlink"), withWho(args, { other, kind, reason, confirm: true }))) as Unlinked;
+  const unlinked = (await deps.board.send(pathOf(key, "unlink"), withWho(args, { other, kind, reason, confirm: true }), { accepts: true })) as Unlinked;
   return { text: unlinked.removed ? `removed: ${said}; recorded the decision` : `no relation: ${said} was not in the tracker, so nothing was removed; recorded the decision` };
 }
 
@@ -99,7 +99,7 @@ async function link(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
   const unconfirmed = confirmRefusal(args, `recording that ${said}`);
   if (unconfirmed !== null) return unconfirmed;
-  const linked = (await deps.board.send(pathOf(key, "link"), withWho(args, { other, kind, reason, confirm: true }))) as Linked;
+  const linked = (await deps.board.send(pathOf(key, "link"), withWho(args, { other, kind, reason, confirm: true }), { accepts: true })) as Linked;
   return { text: linked.added ? `${said}; recorded the decision` : `already linked: ${said}; recorded the decision` };
 }
 
@@ -118,7 +118,7 @@ async function setState(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> 
   const reason = textArg(args, "reason");
   const unconfirmed = confirmRefusal(args, `moving ${key} to ${oneLine(state, 40)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const moved = (await deps.board.send(pathOf(key, "state"), withWho(args, { state, reason, confirm: true }))) as Moved;
+  const moved = (await deps.board.send(pathOf(key, "state"), withWho(args, { state, reason, confirm: true }), { accepts: true })) as Moved;
   return { text: moved.from === moved.to ? `${key} is already in ${moved.to}: nothing was moved; recorded the decision` : `moved ${key} from ${moved.from} to ${moved.to}; recorded the decision` };
 }
 
@@ -128,7 +128,7 @@ async function commentOn(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer>
   const body = textArg(args, "body");
   const unconfirmed = confirmRefusal(args, `commenting on ${key}`);
   if (unconfirmed !== null) return unconfirmed;
-  await deps.board.send(pathOf(key, "comment"), { body, confirm: true });
+  await deps.board.send(pathOf(key, "comment"), { body, confirm: true }, { accepts: true });
   return { text: `commented on ${key}` };
 }
 
@@ -151,7 +151,7 @@ async function fileTicket(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer
  */
 async function sendTicket(deps: TrackerToolDeps, body: Readonly<Record<string, unknown>>): Promise<ToolAnswer> {
   const { repo } = body;
-  const filed = (await deps.board.send("/api/tracker/tickets", body, repo === undefined ? undefined : { timeoutMs: ELSEWHERE_MS })) as Filed | FiledOnOwner;
+  const filed = (await deps.board.send("/api/tracker/tickets", body, { accepts: true, ...(repo === undefined ? {} : { timeoutMs: ELSEWHERE_MS }) })) as Filed | FiledOnOwner;
   if ("movedTo" in filed) return { text: `filed ${filed.key} on ${filed.board} (${String(repo)} moved to ${filed.movedTo}): ${filed.url}` };
-  return { text: `filed ${filed.key} "${oneLine(filed.title, 90)}" in ${filed.team} with label ${filed.label}: ${filed.url}` };
+  return { text: `filed ${filed.key} "${oneLine(filed.title, 90)}" in ${filed.team}${filed.label === "" ? "" : ` with label ${filed.label}`}: ${filed.url}` };
 }

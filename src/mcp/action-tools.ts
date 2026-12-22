@@ -96,7 +96,7 @@ async function addDecision(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const text = textArg(args, "text");
   const who = optionalText(args, "who");
-  const written = (await deps.board.send(`/api/queue/${encodeURIComponent(key)}/decision`, { text, ...(who === undefined ? {} : { who }) })) as Partial<DecisionWritten>;
+  const written = (await deps.board.send(`/api/queue/${encodeURIComponent(key)}/decision`, { text, ...(who === undefined ? {} : { who }) }, { accepts: true })) as Partial<DecisionWritten>;
   const under = written.heading === undefined ? "" : ` under "${written.heading}"`;
   return { text: written.added === false ? `${key}'s Decisions already end with that decision${under}: nothing was written again` : `recorded the decision in ${key}'s Decisions${under}` };
 }
@@ -194,7 +194,7 @@ async function queueTickets(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const choice = await choiceFor(deps, named);
   const plan = optionalFlag(args, "plan") ?? true;
   const keepExisting = named.model === undefined && named.effort === undefined;
-  const queue = await deps.board.send("/api/queue", { keys, model: choice.model, effort: choice.effort, plan, ...(keepExisting ? { keepExisting } : {}) });
+  const queue = await deps.board.send("/api/queue", { keys, model: choice.model, effort: choice.effort, plan, ...(keepExisting ? { keepExisting } : {}) }, { accepts: true });
   const choices = queuedChoices(queue);
   if (choices === null) return { text: `the board did not say what it recorded for ${keys.join(", ")}; read ticket(<key>, detail) to check${keys.map((key) => phaseAfter(queue, key)).join("")}` };
   return { text: `${queuedWords(choices, plan ? ", planned first where unplanned" : "", queue)}${choices.map(({ key }) => phaseAfter(queue, key)).join("")}` };

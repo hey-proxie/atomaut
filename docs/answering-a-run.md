@@ -48,6 +48,18 @@ A `200` carries the queue, as the other verbs do, and:
 
 A `502` means the answer **is in the ticket** and herdr would not take the message to the run (`agent_blocked`, for one): `{ "error": "...", "written": true, "delivered": false }`. Send the same answer again. It finds its entry already in the ticket, writes nothing a second time, and sends the message.
 
+## When the tracker is slow (HEY-272)
+
+The MCP server's `queue`, `add_decision`, `comment`, `set_state`, `link`, `unlink`, `file_ticket`, `move`, `close_pr`, `arm` and `config` ask the board to answer within 12 s. A write that has not finished by then, or that failed because the tracker did not answer, is answered `not yet: ...`, which is not an error. It names Linear only when a Linear call is under way or was the last to fail.
+
+- `queue`, `add_decision`, `comment`, `set_state`, `link`, `unlink` and `file_ticket` without `repo` are saved in `accepted-writes.json`, beside the queue file, and tried again after 5 s, 30 s, 2 min and then every 5 min, for 24 h, over restarts too. A `file_ticket` waits at least 60 s before each new try. Writes on one ticket run in the order they were asked for.
+- The others go on, but are not tried again and do not survive a restart.
+- Calling the tool again with the same arguments starts nothing: it answers how the write stands, for up to an hour after it ended. A repeat is matched by its content, `confirm` left out.
+
+A route that is refused ends the write, and the refusal is in the board's log and in the repeat's answer.
+
+When a call gets no answer at all in 20 s, the tool asks the board for its health: a board that answers is running, and the tool says to read the ticket before sending again. `is atomaut ticket:serve running?` is said only when it does not.
+
 ## What reads the entry
 
 Every brief tells a worker to read the ticket's `## Decisions` sections before the plan: a decision overrides the plan, its files and the worker's own preference. The planner's brief asks for a `## Ticket decisions` section in the plan, one `Follows:` or `Conflicts:` bullet for each decision, and the board does not attach a plan that has a `Conflicts:` bullet or no such section. The reviewer reads the ticket's decisions through `decisionsOf` (`ticket-decisions.ts`).

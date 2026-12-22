@@ -42,7 +42,7 @@ export async function serveFakeBoard(routes: Routes, key: string): Promise<Reado
     request.on("end", async () => {
       const text = Buffer.concat(chunks).toString("utf8");
       const body = (text === "" ? {} : JSON.parse(text)) as Body;
-      const path = request.url ?? "/";
+      const path = (request.url ?? "/").replace(/\?answerWithin=\d+$/, "");
       calls.push({ method: request.method ?? "GET", path, body });
       const [status, value] = request.headers["x-ticket-token"] === key ? await answerOf(routes, request.method ?? "GET", path, body) : [401, { error: "this server answers only to its key" }];
       response.writeHead(status, { "content-type": "application/json" });

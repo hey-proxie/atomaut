@@ -10,6 +10,8 @@
 // browser pairs with, for this machine or for another one it reaches over SSH or https. A browser's cookie opens nothing here. A `Host` that
 // is not this server's is refused, which stops a DNS-rebinding page from reaching it, and a write from another origin is refused. The Linear
 // key never leaves this process.
+import { createKeeper, type Keeper, type KeeperDeps } from "./accepted-writes/keeper.ts";
+import { unwatched } from "./accepted-writes/scope.ts";
 import { boardGuard } from "./missing-tickets/board.ts";
 import { forgetMissing } from "./missing-tickets/post.ts";
 import { existsSync, realpathSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
@@ -149,6 +151,8 @@ export const REVIEW_START_MS = 60_000;
 const TERMINAL_PAIR_MS = 5_000;
 
 export type BoardDeps = Readonly<{
+  /** The waits and limits of the writes answered "not yet" (HEY-272), which a test shortens. */
+  writeLimits?: Pick<KeeperDeps, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
   settings: TicketSettings;
   source: TicketSource;
   /** The enabled code host plugin's implementation, which the pool reads every pull request through (A11-160). */
@@ -331,6 +335,7 @@ async function serve(): Promise<void> {
     data: { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() },
     start: (workerData) => new Worker(new URL("./request-thread.ts", import.meta.url), { workerData }),
     listening: (port) => {
+      board.resumeWrites();
       process.stdout.write(`ticket mode instance: 127.0.0.1:${port}, which serves no page\n  open the board: atomaut ticket:ui\n`
         + `  watch the workers: herdr session attach ${settings.herdrSession}\n  worktrees under ${settings.worktreeRoot}\n`);
     } });
@@ -509,7 +514,7 @@ export function createBoard(deps: BoardDeps) {
     return effectiveTerminal(settings.terminal, name === null ? null : deps.exposure.terminal({ name, port: ports.terminal }));
   }
 
-  const wake = () => { boardWrites.background(() => { void pool.tick(); }); };
+  const wake = () => { boardWrites.background(() => { unwatched(() => { void pool.tick(); }); }); };
   /**
    * Add tickets to the queue as Queue does, with `choice`, and planned first when `plan` is on, then wake the pool. The one place a queue add is made. A ticket already on the
    * queue is left as it is, unless `again` is set, which is a person's Queue: it is queued again on `choice` (A11-543), unless `keepExisting` is set, which leaves it on the choice it has. The choices answer each ticket as the queue holds it now.
@@ -548,7 +553,15 @@ export function createBoard(deps: BoardDeps) {
     return answerKeyed(request, response, { port: settings.port, key, api });
   }
 
+  const writes = keeperOf({ queuePath: deps.queuePath, limits: deps.writeLimits, now, run: (path, body) => routed({ method: "POST", path, body, query: new URLSearchParams() }) });
+
   async function api(method: string, path: string, body: Json, query = new URLSearchParams()): Promise<[number, unknown]> {
+    const within = Number(query.get("answerWithin"));
+    const inTime = method === "POST" && within > 0 ? writes.answer(path, body, within) : undefined;
+    return inTime ?? routed({ method, path, body, query });
+  }
+
+  function routed({ method, path, body, query }: Readonly<{ method: string; path: string; body: Json; query: URLSearchParams }>): Promise<[number, unknown]> {
     return boardWrites.during({ method, path }, () => {
       const answer = routeApi(board, method, path, body, query);
       return method === "GET" ? answer : onceSaved(store, answer);
@@ -558,7 +571,12 @@ export function createBoard(deps: BoardDeps) {
   // `known`, `terminalAddress` and `update` are what the board thread's snapshot reads, and where a forwarded write's copies of the page's tickets are kept (`board-thread.ts`).
   // `queueWritten` is the pool's way to queue a new-ticket run's tickets (A11-420), returned so a test of the board drives it as the pool does.
   // `readiness` is returned so a test of the board can wait for its background scoring (A11-443).
-  return { handle, api, pool, store, queueTickets, queueWritten, wake, plugins, known, terminalAddress, update, readiness };
+  return { handle, api, resumeWrites: writes.resume, pool, store, queueTickets, queueWritten, wake, plugins, known, terminalAddress, update, readiness };
+}
+
+/** The keeper of the writes this board accepted, those a POST with `answerWithin` asks for (HEY-272), saved beside the queue file at `queuePath`, told the time by `now`, with `limits` in place of its own, running each route by `run`. */
+function keeperOf({ queuePath, limits, now, run }: Readonly<{ queuePath: string; limits: BoardDeps["writeLimits"]; now: () => number; run: (path: string, body: Json) => Promise<[number, unknown]> }>): Keeper {
+  return createKeeper({ ...limits, path: join(dirname(queuePath), "accepted-writes.json"), now, run: (path, body) => run(path, body as Json) });
 }
 
 /**

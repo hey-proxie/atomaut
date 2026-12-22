@@ -14,7 +14,7 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { createCallLedger, type CallLedger } from "../../src/ticket-mode/call-outcomes.ts";
 import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../src/ticket-mode/outside-client.ts";
 import { logged, operationOf } from "./call-line.ts";
-import { LINEAR_API, completionOf, downloadName, labelledQuery, linearSource, pickQuery, scopedQuery, pullState, uploadLinks } from "./linear.ts";
+import { LINEAR_API, completionOf, downloadName, labelledQuery, linearSource, pickQuery, scopedQuery, searchQuery, pullState, uploadLinks } from "./linear.ts";
 
 const node = (identifier: string, extra: Record<string, unknown> = {}) => ({
   identifier, title: `Title ${identifier}`, description: null, url: `https://linear.app/x/issue/${identifier}`, branchName: identifier.toLowerCase(),
@@ -1186,4 +1186,8 @@ test("HEY-272: a state change refused for want of the issue is marked, and one r
   const completing = (message: string) => linearSource({ key: "k", fetch: linear([finishable("started", "In Progress"), refusedWith(message)]).fetch }).complete!("NBF-1", "c");
   await assert.rejects(completing("Entity not found: Issue"), marked);
   await assert.rejects(completing("Entity not found: WorkflowState"), (err: unknown) => !marked(err));
+});
+
+test("HEY-272: a search gives each ticket's creation time, which a repeated filing is told apart by", () => {
+  assert.match(searchQuery({ closed: true }), /createdAt \} \} \}$/);
 });

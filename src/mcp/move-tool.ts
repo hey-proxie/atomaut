@@ -46,7 +46,7 @@ async function moveTicket(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const unconfirmed = confirmRefusal(args, `moving ${key} to another board`);
   if (unconfirmed !== null) return unconfirmed;
   const body = { ...(state === undefined ? {} : { state }), ...(who === undefined ? {} : { who }), confirm: true };
-  const moved = (await deps.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS })) as Moved;
+  const moved = (await deps.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS, accepts: true })) as Moved;
   return answerOf(key, moved);
 }
 

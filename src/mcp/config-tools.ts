@@ -52,7 +52,7 @@ async function setKey(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
   const reason = optionalText(args, "reason");
   const who = optionalText(args, "who");
   const confirm = optionalFlag(args, "confirm") === true;
-  const set = (await deps.board.send("/api/settings/set", { key: key.trim(), value: args.set, ticket, ...(reason === undefined ? {} : { reason }), ...(who === undefined ? {} : { who }), confirm })) as KeySet;
+  const set = (await deps.board.send("/api/settings/set", { key: key.trim(), value: args.set, ticket, ...(reason === undefined ? {} : { reason }), ...(who === undefined ? {} : { who }), confirm }, { accepts: true })) as KeySet;
   return { text: wantsDetail(args) ? detailText(set) : conciseSet(set) };
 }
 

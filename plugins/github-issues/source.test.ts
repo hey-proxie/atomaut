@@ -156,3 +156,9 @@ test("HEY-272: a comment or a completion on an issue the repository does not hav
   await assert.rejects(source.comment!("GH-9", "a note"), marked);
   await assert.rejects(source.complete!("GH-9", "a note"), marked);
 });
+
+test("HEY-272: a search finds a closed issue when closed ones are asked for, and not otherwise", async () => {
+  const { source } = sourceOver([fakeIssue(1, { state: "closed", state_reason: "completed", title: "A closed one" })]);
+  assert.equal((await source.search!("closed one", { closed: true })).length, 1);
+  assert.equal((await source.search!("closed one")).length, 0);
+});
