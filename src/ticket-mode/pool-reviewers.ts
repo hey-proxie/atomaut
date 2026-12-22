@@ -652,15 +652,15 @@ async function retryVerdict(ctx: PoolContext, cycle: VerdictCycle, { reason, ret
 
 /**
  * Starts a new reviewer for a head whose reviewer has ended; `counts` says whether herdr's refusal of it counts toward the head's refusal note (A11-241). It does not adopt a pane herdr still lists for the head: that is the reviewer that ended, and the port closes it before it starts the new one. The memory is written by the start.
- * It is the one path of every fresh start (A11-459, A11-485 and A11-496), and it LOOKS AGAIN FIRST (A11-519): a start closes the reviewer before it, so one that was still working, or whose review landed after the sweep read the pull request, would be cut
+ * It is the one path of every fresh start (A11-459, A11-485 and A11-496), and it LOOKS AGAIN FIRST (A11-519), after the brief, which reads the tracker (HEY-207), so a review that lands during a slow read is seen: a start closes the reviewer before it, so one that was still working, or whose review landed after the sweep read the pull request, would be cut
  * off and paid for twice. It answers `skipped` with the reason, and starts nothing, when {@link noRestartFor} finds one, or when `stillOwed`, a caller's own last look, says the head is owed none (`file`).
  * `ctx` is the pool, `port` the reviewer, and `url` and `state` the pull request at the head. `stuck` replaces a reviewer stopped on a dialog it cannot answer (A11-496), which the port reads as working, since it has not exited.
  * `rereview` is what the reviewer before it was told had answered a review (HEY-250), which this one is told again. `answers` is what a person answered to the ask the door refused for this head (HEY-146): the fresh reviewer is then briefed as a block's re-review, with it, though its start stays a first review's. They are read before the start, which records a look that drops the ask.
  */
 async function startAgain(ctx: PoolContext, port: ReviewerPort, url: string, state: ReviewState, { counts, stillOwed, stuck, answers, rereview }: Readonly<{ counts: boolean; stillOwed?: () => boolean; stuck?: true; answers?: Answers; rereview?: ReviewBrief["rereview"] }>): Promise<StartAnswer> {
   const posted = (reviews: ReviewState["reviews"]): boolean => reviewPostedAt(reviews, state.head);
+  const first = await firstReviewKind(ctx, url, state);
   return startOnLookingAgain({ ctx, reviewer: port, url, state }, { posted, stillOwed, stuck }, async () => {
-    const first = await firstReviewKind(ctx, url, state);
     const briefed = rereview === undefined ? first.brief : { ...first.brief, rereview };
     const brief = answers === undefined ? briefed : rereviewBrief(first.brief, heldBy(ctx, url), { ...answers, decided: decisionsChangeSince(ctx.reviewerMemory.looks.get(`${url}@${state.head}`), heldBy(ctx, url)) });
     return startWith(ctx, port, url, state.head, { ...first, brief, adopts: false, counts, restarts: true });
@@ -944,11 +944,21 @@ function forgetGreen(ctx: PoolContext, url: string, kept: string | null): void {
 
 /** The first review of a head, whose refusals of herdr's count toward asking a person (A11-241). `how` says whether it replaces a retired reviewer, for the reviewer figures (A11-519). */
 export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, how: Readonly<{ restarts?: true }> = {}): Promise<StartAnswer> {
+  if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
   return startWith(ctx, reviewer, url, state.head, { ...await firstReviewKind(ctx, url, state), ...how, counts: true });
+}
+
+/** What a start the host has no room for answers. */
+const NO_ROOM: StartAnswer = { refusal: null, tookOver: null, skipped: "fit" };
+
+/** Whether a `reviewer` for `head` of `state`, the pull request at `url` in the pool `ctx`, would wait to fit the host: asked before its brief is made, which reads the tracker (HEY-207), since a head that waits is not about to be briefed. One herdr already lists takes nothing more. */
+async function waitsForRoom({ ctx, reviewer, url, state: { head } }: ReviewedHead): Promise<boolean> {
+  return !await reviewer.live({ pr: url, head }) && reviewerWait(ctx, url, head) !== null;
 }
 
 /** The first review of a head, started by the early pass of green heads (A11-306): the same start, whose refusals count nothing, since the full sweep counts them. */
 async function startEarlyFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<StartAnswer> {
+  if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
   return startWith(ctx, reviewer, url, state.head, { ...await firstReviewKind(ctx, url, state), counts: false });
 }
 

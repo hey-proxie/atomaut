@@ -9,7 +9,9 @@ import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { update } from "./pool-state.ts";
 import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound } from "./queue/queue-decisions.ts";
-import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { SETTLED, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { ticketTextRead } from "./queue/queue-held-text.ts";
+import type { Ticket } from "./source.ts";
 import { type TicketRead } from "./ticket-read.ts";
 
 /**
@@ -29,6 +31,18 @@ export function followDecisionsOf(ctx: PoolContext, entry: Entry, read: TicketRe
   const change = decisionsChange(entry.briefedAgainst.description, read.description);
   if (asksForWork(change)) update(ctx, (queue) => decisionsRound(queue, entry.ticket.key, change.added, ctx.now()));
   else if (entry.decisionsPending !== undefined) update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key));
+}
+
+/**
+ * `queue` once the board itself has written a decision into the ticket `written` (HEY-207): its run's copy of the ticket moves on, and the round that answers the decision is queued in the same write, at `now`. A copy moved
+ * with no round queued would let the reviewer sweep re-review a head the worker is about to change. PURE.
+ */
+export function decisionLanded(queue: Queue, written: Pick<Ticket, "key" | "description" | "updatedAt">, now: number): Queue {
+  const moved = ticketTextRead(queue, written.key, written);
+  const entry = moved.entries.find(({ ticket }) => ticket.key === written.key);
+  if (entry?.briefedAgainst === undefined || !followsDecisions(entry)) return moved;
+  const change = decisionsChange(entry.briefedAgainst.description, written.description);
+  return asksForWork(change) ? decisionsRound(moved, written.key, change.added, now) : moved;
 }
 
 /**

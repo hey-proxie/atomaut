@@ -1,8 +1,10 @@
 import type { Reply } from "../plugins/contracts/code-host.ts";
 import { attemptAsync } from "../lib/attempt.ts";
+import { withDecision } from "./answer-decision.ts";
 import { contestedBlocks } from "./board-view/stale-block.ts";
 import { recordDecision } from "./decision-route.ts";
 import { type PoolContext } from "./pool-context.ts";
+import { dateOf } from "./pool-answer.ts";
 import { log, update } from "./pool-state.ts";
 import { moveBriefing, recordAnswer } from "./queue/queue-answer.ts";
 import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
@@ -53,7 +55,7 @@ async function writeStandoffDecision(ctx: PoolContext, entry: Entry, decision: P
   const text = standoffDecisionText(standoff, decision);
   const [status, body] = await recordDecision({ source: ctx.source, now: ctx.now }, entry.ticket.key, { text, who: DECIDING_AGENT });
   if (status !== 200) return refusedWrite(entry, status, body);
-  await moveRunCopy(ctx, entry, before.ok ? before.value?.description : undefined);
+  await moveRunCopy(ctx, entry, { before: before.ok ? before.value?.description : undefined, text });
   return true;
 }
 
@@ -65,17 +67,27 @@ function refusedWrite(entry: Entry, status: number, body: unknown): false {
 }
 
 /**
- * The run's copy of its ticket moves on with a Decision the board wrote, as an answer's does: the run is briefed against the text that holds it, so the re-review is bound by it, and a run briefed with the text `before` the write is briefed with the one after it, which the board's
- * round for a change of the Decisions would otherwise answer a second time. `before` is undefined when it could not be read. `ctx` is the pool and `entry` the run.
+ * The run's copy of its ticket moves on with a Decision the board wrote, as an answer's does: the run is briefed against the text that holds it, so the re-review is bound by it, and a run briefed with the text `written.before`
+ * the write is briefed with the one after it, which the board's round for a change of the Decisions would otherwise answer a second time. `written` is that text `before`, undefined when it could not be read, and the Decision's `text`. `ctx` is the pool and `entry` the run.
  */
-async function moveRunCopy(ctx: PoolContext, entry: Entry, before: string | undefined): Promise<void> {
+async function moveRunCopy(ctx: PoolContext, entry: Entry, written: Readonly<{ before: string | undefined; text: string }>): Promise<void> {
   const key = entry.ticket.key;
   const fresh = await attemptAsync(() => ctx.source.read(key));
   if (!fresh.ok || fresh.value === null) return;
   const read = ticketReadOf({ description: fresh.value.description, updatedAt: fresh.value.updatedAt }, ctx.now());
-  const briefed = before !== undefined && entry.briefedAgainst?.hash === descriptionHash(before);
+  const briefed = isBriefedUpTo(ctx, entry, written);
   const move = (queue: Queue): Queue => (briefed ? moveBriefing(recordAnswer(queue, key, read), key, read) : recordAnswer(queue, key, read));
   update(ctx, move);
+}
+
+/**
+ * Whether the run `entry` was briefed with the ticket's text `written.before` the Decision `written.text`: that text, or, for a write made again because the first could not be confirmed (HEY-207), that text with the Decision already in it. `before` and `text` are those of `written`, and `ctx` is the pool.
+ */
+function isBriefedUpTo(ctx: PoolContext, entry: Entry, { before, text }: Readonly<{ before: string | undefined; text: string }>): boolean {
+  const briefed = entry.briefedAgainst;
+  if (before === undefined || briefed === undefined) return false;
+  const withIt = withDecision(briefed.description, { text: text.trim(), who: DECIDING_AGENT, date: dateOf(ctx.now()) }).description;
+  return [briefed.hash, descriptionHash(withIt)].includes(descriptionHash(before));
 }
 
 /**

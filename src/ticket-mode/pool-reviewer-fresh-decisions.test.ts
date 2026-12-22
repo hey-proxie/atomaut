@@ -11,6 +11,7 @@ import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { boardLogOf } from "./board-log-capture.ts";
 import { decisionRoute } from "./decision-route.ts";
+import { decisionLanded } from "./pool-decisions-change.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
@@ -27,8 +28,11 @@ async function holding() {
   await loadReviewerGate();
   const clock = { ms: 10 * MINUTE };
   const tracker = createFakeTracker([fakeTicket("NBF-1", { description: START })]);
-  const reads = { fail: false };
-  const source: TicketSource = { ...tracker, texts: async (keys) => (reads.fail ? Promise.reject(new Error("Linear timed out")) : tracker.texts!(keys)) };
+  const reads = { fail: false, during: () => {} };
+  const source: TicketSource = { ...tracker, texts: async (keys) => {
+    reads.during();
+    return reads.fail ? Promise.reject(new Error("Linear timed out")) : tracker.texts!(keys);
+  } };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms, source, descriptions: { "NBF-1": START } });
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 1, { head: "h1", body: "Closes NBF-1\n", settled: true, trust: "inside" });
@@ -39,7 +43,7 @@ async function holding() {
   set({ phase: "running", opened: [{ repo: "nbl-ui-netbox", url }] });
   const pool = fixture.restart({ codeHost: host, reviewer });
   const add = async (text: string, who: string) => {
-    const [status] = await decisionRoute({ source, now: () => clock.ms, landed: (written) => fixture.store.set(ticketTextRead(fixture.store.get(), written.key, written)) }, "NBF-1", { text, who });
+    const [status] = await decisionRoute({ source, now: () => clock.ms, landed: (written) => fixture.store.set(decisionLanded(fixture.store.get(), written, clock.ms)) }, "NBF-1", { text, who });
     assert.equal(status, 200);
   };
   const finish = () => set({ phase: "finished", finishedAt: clock.ms, outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome });
@@ -49,7 +53,7 @@ async function holding() {
     host.pullAt(url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: clock.ms }];
     await pool.reviewNewHeads();
   };
-  return { tracker, reads, fixture, host, reviewer, pool, url, entry, add, finish, block };
+  return { clock, tracker, reads, fixture, host, reviewer, pool, url, entry, add, finish, block };
 }
 
 /** A decision of `line` written into NBF-1 by hand in `tracker`, which no board route told the run of. */
@@ -111,6 +115,15 @@ test("HEY-207: a run's copy of its ticket moves with what it is briefed with whe
   assert.equal(made.entry("NBF-1").ticket.updatedAt, (await tracker.read("NBF-1"))!.updatedAt);
 });
 
+test("HEY-207: a tracker answer older than the text the run holds does not take its copy back", async () => {
+  const run = await holding();
+  await run.add("Newer.", "Ann");
+  const moved = ticketTextRead(run.fixture.store.get(), "NBF-1", { description: run.entry().ticket.description, updatedAt: null });
+  run.fixture.store.set({ ...moved, entries: [{ ...run.entry(), ticket: { ...run.entry().ticket, updatedAt: "2026-12-22T12:00:00.000Z" } }] });
+  const lagging = ticketTextRead(run.fixture.store.get(), "NBF-1", { description: START, updatedAt: "2026-12-22T11:00:00.000Z" });
+  assert.ok(lagging.entries[0].ticket.description.includes("Newer."));
+});
+
 test("HEY-207: add_decision on a finished run with an open pull request still starts the worker's round", async () => {
   const run = await holding();
   run.finish();
@@ -118,7 +131,22 @@ test("HEY-207: add_decision on a finished run with an open pull request still st
   await run.add("Do it the other way.", "Ann");
   assert.ok(run.entry().ticket.description.includes("Do it the other way."));
   assert.ok(!run.entry().briefedAgainst!.description.includes("Do it the other way."), "what the worker was given does not move");
-  await run.pool.refreshTracker();
-  assert.equal(run.entry().phase, "queued", "a round is queued to answer it");
+  assert.equal(run.entry().phase, "queued", "a round is queued to answer it in the write that moves the copy, so no sweep re-reviews the head before it");
   assert.ok(run.entry().review !== undefined);
+});
+
+test("HEY-207: a review posted while a fresh reviewer's brief reads the tracker is seen, so no fresh reviewer is started over it", async () => {
+  const run = await holding();
+  Object.assign(run.reviewer, { settled: async () => "ended", verdictFileOf: () => null });
+  run.finish();
+  await run.pool.reviewNewHeads();
+  run.reads.during = () => {
+    if (run.reviewer.reprompted.length > 0) run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: "h1", at: run.clock.ms }];
+  };
+  for (let sweep = 0; sweep < 3; sweep += 1) {
+    run.clock.ms += MINUTE;
+    await run.pool.reviewNewHeads();
+  }
+  assert.equal(run.reviewer.reprompted.length, 1, "the reviewer that ended with no file was prompted");
+  assert.equal(run.reviewer.started.length, 1, "and none was started once its review was there");
 });

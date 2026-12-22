@@ -7,23 +7,30 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { enqueue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import { enqueue, type Outcome } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, saveQueue } from "../ticket-mode/queue.ts";
 import { createBoard } from "../ticket-mode/server.ts";
 import { parseTicketSettings } from "../ticket-mode/settings.ts";
+import type { Ticket } from "../ticket-mode/source.ts";
+import { ticketReadOf } from "../ticket-mode/ticket-read.ts";
 import { actionTools } from "./action-tools.ts";
 import { type BoardClient, BoardRefusal } from "./board-client.ts";
 import { readTools } from "./read-tools.ts";
 
 const DESCRIPTION = "## Problem\n\nIt is red.\n\n## Decisions (Daniel, 2026-12-19)\n\n* **Decision:** filed this ticket\n";
 
-/** A board with A11-1 queued, over a tracker holding the same text, and the two tools over its API. */
-function boardOf() {
+/** A finished run of `ticket` with an open pull request, briefed with its text as the ticket held it. */
+const finishedWithPull = (ticket: Ticket) => ({ phase: "finished" as const, finishedAt: 1, briefedAgainst: ticketReadOf(ticket, 0),
+  outcome: { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/a11ign/nbl-ui-netbox/pull/1" }] } as Outcome });
+
+/** A board with A11-1 queued, its run changed by `over`, over a tracker holding the same text, and the two tools over its API. */
+function boardOf(over: (ticket: Ticket) => object = () => ({})) {
   const dir = tmpDir("decision-then-ticket-");
   const ticket = fakeTicket("A11-1", { description: DESCRIPTION });
   const tracker = createFakeTracker([ticket]);
   const queuePath = join(dir, "queue.json");
-  saveQueue(queuePath, enqueue(emptyQueue(1), [ticket], { model: "sonnet", effort: "high" }, 0, null));
+  const queued = enqueue(emptyQueue(1), [ticket], { model: "sonnet", effort: "high" }, 0, null);
+  saveQueue(queuePath, { ...queued, entries: queued.entries.map((entry) => ({ ...entry, ...over(ticket) })) });
   const noop = () => {};
   const pool = { tick: async () => {}, reviewNewHeads: noop, stopWriterRun: noop, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {},
     refreshTracker: async () => {}, watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, respond: async () => {} };
@@ -46,4 +53,11 @@ test("HEY-207: add_decision followed by ticket shows the decision, with text: tr
   assert.ok(text.includes("Ship it behind a flag."), text);
   const detail = (await tool("ticket").call({ key: "A11-1", detail: true })).text;
   assert.ok(JSON.parse(detail).entry.ticket.description.includes("* **Decision:** Ship it behind a flag."), detail);
+});
+
+test("HEY-207: add_decision on a finished run with an open pull request queues the worker's round in the same write that moves the run's copy", async () => {
+  const { tool } = boardOf(finishedWithPull);
+  await tool("add_decision").call({ key: "A11-1", text: "Do it the other way.", who: "the chairman" });
+  const { entry } = JSON.parse((await tool("ticket").call({ key: "A11-1", detail: true })).text);
+  assert.deepEqual([entry.phase, entry.decisions], ["queued", true]);
 });

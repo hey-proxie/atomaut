@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { boardLogOf } from "../board-log-capture.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
@@ -151,6 +152,13 @@ test("HEY-143: a reviewer that does not fit is not recorded as started, and is s
   assert.equal(run.memory().started.has(`${run.url}@h1`), true);
   assert.deepEqual(run.pool.heldForFit(), []);
   assert.equal(run.pool.reviewerRunKeys().size, 1, "and its peaks are learnt under a reviewer's key");
+});
+
+test("HEY-207: a head that waits for room is not about to be briefed, so the tracker is not read for it", async () => {
+  const run = await reviewable(0.5);
+  const lines = await boardLogOf(async () => { await run.pool.startGreenReviewers(); });
+  assert.deepEqual(run.reviewer.started, []);
+  assert.deepEqual(lines.filter((line) => line.includes("could not be refreshed")), [], "the fixture's tracker has no NBF-1, so a read of it would be said");
 });
 
 test("HEY-143: a run that does not fit takes no slot, so one behind it that fits starts in its place", () => {
