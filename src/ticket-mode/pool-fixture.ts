@@ -74,5 +74,5 @@ export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node",
     ...(privateTmpBase === undefined ? {} : { privateTmpBase }),
     ...(drain === undefined ? {} : { drain }), ...(startUpdate === undefined ? {} : { startUpdate }), ...over });
   const pool = createSettledPool(store, deps({}));
-  return { root, settings, store, status, herdr, claudeStarts, pool, calls, restart: (over: Partial<PoolDeps>) => createSettledPool(store, deps(over)), entry: (key: string) => queue.entries.find((e) => e.ticket.key === key)! };
+  return { root, settings, store, status, herdr, claudeStarts, pool, calls, deps, restart: (over: Partial<PoolDeps>) => createSettledPool(store, deps(over)), entry: (key: string) => queue.entries.find((e) => e.ticket.key === key)! };
 }

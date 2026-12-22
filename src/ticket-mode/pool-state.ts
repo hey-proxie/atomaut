@@ -8,6 +8,7 @@ import { ticketDir, ticketFolder, writerDir, writerFolder } from "./ticket-paths
 import { writerOf } from "./queue.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { causeCodeOf } from "./crash-retry.ts";
+import { settleQueue } from "./queue-store/settle.ts";
 
 /** Listings in a row a run may be missing from before its workspace counts as gone: a running run is then crashed, and a parked one unparked. */
 const MISSES_TO_GONE = 2;
@@ -39,9 +40,14 @@ export const runChoice = (ctx: PoolContext, entry: Entry): RunChoice => {
   return entry.standoff?.stage === "planner" && entry.plannedWith ? entry.plannedWith : entry;
 };
 
-export const update = (ctx: PoolContext, change: (queue: Queue) => Queue) => {
+/**
+ * Apply `change` to the queue of `ctx`, and hand the store the result only when it says something new (HEY-274): most transitions build the entry again whatever they read, and the pool's looks read the same thing pass after pass.
+ */
+export const update = (ctx: PoolContext, change: (queue: Queue) => Queue): void => {
   const { store } = ctx;
-  return store.set(change(store.get()));
+  const before = store.get();
+  const after = settleQueue(before, change(before));
+  if (after !== before) store.set(after);
 };
 
 /** Forget a run's bookkeeping: its missed listings, the start dialogs answered on it, whether the pool started it (A11-78), the plan attach it was trying again (A11-216), the result write it was trying again (A11-304), and the environment its pane lost (A11-279). Called where its workspace is closed and its record ends. */

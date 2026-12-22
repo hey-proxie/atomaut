@@ -124,11 +124,11 @@ export function emptyQueue(max: number): Queue {
   return { entries: [], max, paused: true };
 }
 
-/** Replace the file whole: write beside it, then rename over it. */
+/** Replace the file whole: write beside it, then rename over it. Without indentation, which was over a quarter of the file (HEY-274). */
 export function saveQueue(path: string, queue: Queue): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(queue, null, 2)}\n`);
+  writeFileSync(next, `${JSON.stringify(queue)}\n`);
   renameSync(next, path);
 }
 
