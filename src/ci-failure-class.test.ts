@@ -3,53 +3,21 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
-  CI_FAILURE_CLASSES, MAX_ERROR_LINES, classLine, classNote, classifyCiFailure, fallbackClass, readCiFailure, routeFor, trimErrorLines,
-  SHARED_FAILURE_LABEL, holdSharedFailures, notedAs, readSignature, refreshFixed, sharedFailureGroups, sharedFailureTick, type CiFailure, type FailureSignature, type RedCheck, type CiFailureClass, type RedPr, type Run,
+  CI_FAILURE_CLASSES, MAX_ERROR_LINES, classLine, classNote, classifyCiFailure, fallbackClass,
+  readCiFailure, routeFor, trimErrorLines, holdSharedFailures, notedAs, readSignature,
+  refreshFixed, sharedFailureGroups, sharedFailureTick, type FailureSignature,
+  type CiFailureClass, type RedPr,
 } from "./ci-failure-class.ts";
-import { MAX_STATE_BYTES, type DecisionDeps } from "./decision-provider.ts";
-import { parseHostConfig } from "./host-config.ts";
-import { freshState } from "./triage-provider.ts";
-import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
-import type { FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
-import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import { MAX_STATE_BYTES } from "./decision-provider.ts";
+import { forgetActivation } from "./plugins/active.ts";
+import {
+  ESC, INSTALL_ERROR, NOW, NO_GH, PR, SHA, STALE_LOG, answer, checkOf, ciWorld, closedIncident,
+  codeHost, failure, fourRedHolds, incidentsOf, installJob, jobRun, jobUrl, log, openBehind,
+  redLog, redOrder, redPr, rig, seedJobs,
+} from "./ci-failure-class.test.support.ts";
+import type { Job, Reply } from "./ci-failure-class.test.support.ts";
 
 afterEach(() => forgetActivation());
-
-const HOST = JSON.stringify({
-  schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }],
-  gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] },
-});
-const withTriage = (triage?: unknown) => parseHostConfig(triage === undefined ? HOST : JSON.stringify({ ...JSON.parse(HOST), triage }));
-const JEV = { provider: "jev", keyPath: "/fake/key", minConfidence: 0.9 };
-
-const failure = (over: Partial<CiFailure> = {}): CiFailure => ({
-  errorLines: ["AssertionError [ERR_ASSERTION]: expected 3, got 4", "    at src/thing.test.ts:12"],
-  redOnMain: false, redOnOtherPrs: false, readsOutsideRepository: false, rateLimitOrRunnerLost: false, rerunAlready: false,
-  ...over,
-});
-
-type Reply = { status?: number; body?: unknown; throws?: boolean };
-const answer = (choice: string, confidence = 0.95) => ({ answers: { class: { type: "choice", choice, probabilities: {}, confidence } } });
-
-function rig(opts: { triage?: unknown; on?: boolean; reply?: Reply; readKey?: (path: string) => string } = {}) {
-  const net = fakeFetch(opts.reply ?? { body: answer("flaky") });
-  const lines: string[] = [];
-  const deps: DecisionDeps = {
-    host: withTriage("triage" in opts ? opts.triage : JEV), fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line) => lines.push(line),
-    readKey: opts.readKey ?? (() => "FAKE-KEY"), switches: { "ci-failure-class": opts.on ?? true },
-  };
-  return { deps, net, lines };
-}
-function fakeFetch(reply: Reply) {
-  const calls: { body: any }[] = [];
-  const fn = (async (_url: string, init: any) => {
-    calls.push({ body: JSON.parse(init.body) });
-    if (reply.throws) throw new Error("connection refused");
-    return { ok: (reply.status ?? 200) < 400, status: reply.status ?? 200, json: async () => reply.body };
-  }) as unknown as typeof fetch;
-  return { fn, calls };
-}
 
 test("the rule with no provider: red on main is another repository, a rate limit is infrastructure, everything else is the PR's own", () => {
   assert.equal(fallbackClass(failure()), "own-defect");
@@ -173,27 +141,6 @@ test("the classes are the four the first row named and the one #1524 added", () 
 
 // ---- the job log (#767)
 
-const SHA = "abcdef12".padEnd(40, "0");
-const NOW = Date.parse("2026-10-10T12:00:00Z");
-const ESC = "\u001b";
-const PR = { repo: "o/r", number: 77, head8: "abcdef12" };
-
-/** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it, so it throws if it ever is. */
-const NO_GH: Run = () => { throw new Error("the fake code host runs nothing"); };
-
-/** The fake code host in place with the red check of pull request #77 of o/r at `SHA`: a workflow run of `attempt` attempts, and a job whose log is `log`. What `readCiFailure` reads of GitHub is this. */
-function redLog(log: string, attempt = 1): Run {
-  codeHost().tail.classes.failingChecksOf.set("o/r#77", { headSha: SHA, read: { branch: "agent/x-77", workflow: "CI", runAttempt: attempt, log } });
-  return NO_GH;
-}
-
-/** The fake code host in place, and its world. */
-function codeHost(): FakeRowsWorld {
-  const host = createFakeCodeHost();
-  substituteCodeHost(host);
-  return host.rowsWorld;
-}
-
 // The command a log is read with (`--allow-escape-sequences`, which `gh api` needs to print a coloured log at all) and how the red check is picked out of the checks are the plugin's
 // (`plugins/github/rows/class-ci-reads.test.ts`); here the log arrives as the code host read it, colour codes in it, and what this file does with it is asserted.
 
@@ -256,32 +203,6 @@ test("a head that moved, or a red check that is not a workflow job, is no failur
 
 // a11ign#5008: a failure SHARED by open pull requests is one incident, and its merged fix refreshes them.
 
-const INSTALL_ERROR = "2026-10-11T09:42:11.123Z ##[error]npm ERR! 404 Not Found - GET https://registry/agent-org-0.155.4.tgz";
-type Job = { steps: { name: string; conclusion: string }[]; log: string };
-const jobUrl = (job: number) => `https://github.com/a11ign/a11ign/actions/runs/${job + 1000}/job/${job}`;
-const redPr = (number: number, job: number, check = "checks"): RedPr =>
-  ({ ref: `pr-${number}`, repo: "a11ign/a11ign", number, checks: [{ name: check, detailsUrl: jobUrl(job), completedAt: "2026-10-11T09:50:00Z" }] });
-const redOrder = (number: number) => ({ cause: "pr-checks-failing", subject: `pr-${number}`, session: `worker-${number}`, discriminator: "red" });
-
-/** The step a job failed at, which is what the code host reads of a job's steps. */
-const failedStepOf = (job: Job): string | null => job.steps.find((step) => step.conclusion === "failure")?.name ?? null;
-const seedJobs = (world: FakeRowsWorld, jobs: Record<number, Job>): void => {
-  for (const [id, job] of Object.entries(jobs)) world.tail.classes.jobs.set(id, { failedStep: failedStepOf(job), log: job.log });
-};
-const incidentsOf = (world: FakeRowsWorld) => [...world.rows.values()].filter((row) => row.labels.includes(SHARED_FAILURE_LABEL));
-/** An open pull request of the project that is `behind` commits behind its base. */
-function openBehind(world: FakeRowsWorld, refs: string[], { behind = 3, refuse = {} }: { behind?: number; refuse?: Record<string, string> } = {}): void {
-  for (const ref of refs) world.tail.classes.refreshPulls.set(ref, { open: true, mergedAt: null, behindBy: behind, updateRefusal: refuse[ref] ?? null });
-}
-/** A CLOSED incident row whose closing pull request `fix` (in `a11ign/agent-org`) merged at `mergedAt` (null: it did not). */
-function closedIncident(world: FakeRowsWorld, { number, body, fix, mergedAt }: { number: number; body: string; fix: number; mergedAt: string | null }): void {
-  world.rows.set(number, fakeRow(world, number, { state: "CLOSED", body, labels: [SHARED_FAILURE_LABEL], closedAt: new Date(world.now()).toISOString() }));
-  world.tail.classes.closedBy.set(number, [{ number: fix, repo: "a11ign/agent-org" }]);
-  world.tail.classes.refreshPulls.set(`a11ign/agent-org#${fix}`, { open: false, mergedAt, behindBy: 0, updateRefusal: null });
-}
-const installJob = (): Job => ({ steps: [{ name: "Set up job", conclusion: "success" }, { name: "Install agent-org", conclusion: "failure" }], log: `${INSTALL_ERROR}\n` });
-const log = () => {};
-
 test("shared failure -- POSITIVE CONTROL: two open PRs fail the same setup step, so the gate files ONE incident and wakes ZERO workers", () => {
   const world = ciWorld({ 11: installJob(), 12: { ...installJob(), log: INSTALL_ERROR.replace("09:42:11", "09:43:50") + "\n" } });
   const out = sharedFailureTick([redOrder(4969), redOrder(4977)], { prs: [redPr(4969, 11), redPr(4977, 12)], run: NO_GH, log });
@@ -325,21 +246,6 @@ test("shared failure: a log that cannot be read, a hung check and a PR with a se
   const out = holdSharedFailures([redOrder(1), redOrder(2)], { prs: [redPr(1, 11), second], run: NO_GH });
   assert.deepEqual(out.orders.map((o) => o.subject), ["pr-2"]);
 });
-
-/** Four red PRs, each with its own install job, and the orders that hold them: the shared-failure tick reads these. */
-function fourRedHolds() {
-  const numbers = [4969, 4977, 5001, 5008];
-  const world = ciWorld(Object.fromEntries(numbers.map((n, i) => [11 + i, installJob()])));
-  const prs = numbers.map((n, i) => redPr(n, 11 + i));
-  const orders = numbers.map(redOrder);
-  return { world, prs, orders };
-}
-/** The fake code host in place with `jobs` by job id: what the code host reads of the red checks' jobs. */
-function ciWorld(jobs: Record<number, Job> = {}): FakeRowsWorld {
-  const world = codeHost();
-  seedJobs(world, jobs);
-  return world;
-}
 
 test("#1557 POSITIVE: an open, UNCLAIMED incident row 16 minutes old (the shape of #5228) holds its four red PRs, wakes none, and is named in the log", () => {
   const { world, prs, orders } = fourRedHolds();
@@ -421,13 +327,6 @@ test("the detector: a PR red before the fix merged, unnoted, is refreshed only 1
 // #5098: WHICH LINE IS THE FAILURE, and what is never a cause. The packaging test reaches these from the gate with the real control logs; these pin each rule ALONE, because
 // the diff rule would also keep the same pair from being grouped and so hides a broken one beside it.
 
-/** The fake code host in place with job 77: it failed at `failedStep` and its log is `log`. */
-const jobRun = (failedStep: string, ...log: string[]): Run => {
-  ciWorld({ 77: { steps: [{ name: failedStep, conclusion: "failure" }], log: log.join("\n") } });
-  return NO_GH;
-};
-const checkOf = (name: string): RedCheck => ({ name, detailsUrl: jobUrl(77) });
-
 test("#5098 a package manager's WARN line, a command echoed by the runner and the exit code are not the failure; a test runner's FAIL line is", () => {
   const warn = "2026-10-11T13:10:30Z  WARN  Failed to create bin at /home/runner/work/control/control/core/node_modules/.bin/a11ign. ENOENT";
   const echo = "2026-10-11T13:10:31Z ##[group]Run pnpm run fail-fast";
@@ -464,11 +363,6 @@ test("a check whose address names no workflow job, or whose job has no failed st
 
 // agent-org#1524: a run that checked out a SUPERSEDED merge commit is not this pull request's defect. The commit has no parents, so the acceptance gate cannot read the diff; a rerun
 // checks out that same commit again, so the route is to push or update the branch so GitHub builds a new one.
-
-const STALE_LOG = [
-  "ACCEPTANCE-SOURCE: none (the diff could not be read, so no file added under .acceptance/ was found and its author a11ign-workers[bot] is not exempt)",
-  "MUTATION: UNCHECKED -- could not read the diff (the merge commit this run checked out is not a parent-bearing merge: re-push or update the branch; a rerun reuses it).",
-].join("\n");
 
 test("#1524 POSITIVE: an acceptance that could not read the diff is stale-merge-ref, routed to a push or an update of the branch, and the order says a rerun cannot clear it", async () => {
   const out = readCiFailure(PR, redLog(STALE_LOG), NOW);

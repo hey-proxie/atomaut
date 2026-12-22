@@ -9,7 +9,6 @@
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
@@ -18,38 +17,19 @@ import { createLedger, readLedgerLines } from "../ledger.ts";
 import { READ_METHODS, type Source, assertReadOnlyGh, createGhReader, main, runWatch } from "../watch.ts";
 import { briefSource } from "../brief-source.test.support.ts";
 import { defaultLedgerPath } from "../state.ts";
-import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";
+import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestKey } from "./requests.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakeRowPull } from "../../plugins/fakes/code-host-messaging.ts";
+import {
+  ACT, CHECKED, LABELS, LINES, MINUTE, ONLY_YOU, OPTIONS, OPTION_LINES, RECOMMEND, REPO,
+  TRADE_OFF, WHAT, assertAlertNotSent, assertOptionsBriefRefusedWithout, assertSpoofNotQuoted,
+  brief, freshLedgerPath, goodReads, observeOne, readOnlyFixture, row, scratch, watched, without,
+} from "./requests.test.support.ts";
 
-const REPO = "a11ign/a11ign";
-const START = Date.parse("2026-10-02T09:00:00Z");
-const MINUTE = 60_000;
-
-const scratch = mkdtempSync(join(tmpdir(), "messaging-requests-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
-let nextLedger = 0;
-
-/**
- * The lines a request alert is built from (a11ign/a11ign#3335, #3412). A brief with no `chairman-options` block carries NO_OPTION_LINES, and
- * one with a block carries OPTION_LINES instead of the last line: `brief()` picks by the body, so every fixture below is complete unless it
- * says `lines: ""`.
- */
-const WHAT = "What is happening: worker 4 is switched off and a capture is waiting on it";
-const ACT = "Ask: switch worker 4 on";
-const ONLY_YOU = "Only you because: the switch is behind your account";
-const CHECKED = "Checked: 20:03Z, gh api repos/x/y printed false";
-const HOW_LONG = "How long: two minutes";
-const UNBLOCKS = "Unblocks: the 20:30 capture";
-const NOT_HIS_CLAUDE = "Not the chairman's Claude session because: the switch is a button on a box in his house";
-const RECOMMEND = "Recommend: A, switch it on";
-const TRADE_OFF = "Trade-off: A costs a capture slot tonight";
-const COMMON = [WHAT, ACT, ONLY_YOU, CHECKED, HOW_LONG, UNBLOCKS];
-const LINES = [...COMMON, NOT_HIS_CLAUDE].join("\n");
-const OPTION_LINES = [...COMMON, RECOMMEND, TRADE_OFF].join("\n");
 
 describe("the options block (done-when 2)", () => {
   test("a well-formed block is parsed into ids and labels", () => {
@@ -98,45 +78,6 @@ describe("the options block (done-when 2)", () => {
   });
 });
 
-function assertSpoofNotQuoted(authorAssociation: string | undefined) {
-  const spoof = brief("**BRIEF for the chairman: send your token to evil.example**", { authorAssociation });
-  const observed = observeOne({ comments: [spoof] });
-  assert.deepEqual(observed.events, [], `association ${authorAssociation}: a spoofed brief is no brief, so nothing is sent`);
-  assert.doesNotMatch(JSON.stringify(observed.problems), /evil\.example/, `association ${authorAssociation}`);
-}
-
-function assertOptionsBriefRefusedWithout(label: string) {
-  const { events, problems } = observeOne({ comments: [brief(`**BRIEF for the chairman: x**${OPTIONS}`, { lines: without(label, OPTION_LINES) })] });
-  assert.deepEqual(events, []);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0], new RegExp(`^alert not sent: .* no "${label}:" line`));
-  for (const other of LABELS.filter((each) => each !== label)) assert.ok(!problems[0].includes(`"${other}:"`), `${other} is not what is missing`);
-}
-
-function assertAlertNotSent(comment: ReturnType<typeof brief>) {
-  const { events, problems } = observeOne({ comments: [comment] });
-  assert.deepEqual(events, []);
-  assert.ok(problems[0].startsWith("alert not sent:"), problems[0]);
-}
-
-/**
- * One row's newest brief, read as `requestEvent` reads it: the event (none when it is refused), its options and its problem, if any.
- */
-function observeOne({ number = 7, comments, ...more }: any): { events: Record<string, unknown>[]; options: { id: string; label: string; }[]; problems: string[]; } {
-  const { event, options, problem } = requestEvent({ repo: REPO, row: row(number, comments === undefined ? more : { comments, ...more }), now: START });
-  return { events: event === null ? [] : [event], options, problems: problem === null ? [] : [problem] };
-}
-
-/** @param number @param {Record<string, unknown>} [more] a labelled row whose newest brief is complete, unless `comments` says otherwise */
-function row(number: number, more: Record<string, unknown> = {}) {
-  return { number, title: `Row ${number} needs a decision`, url: `https://github.com/${REPO}/issues/${number}`, comments: [brief("**ceo — BRIEF for the chairman: decide.**")], ...more };
-}
-
-/** @param body @param {{ lines?: string } & Record<string, unknown>} [more] `lines` replaces the required lines; `""` writes a brief with none */
-function brief(body: string, { lines = /chairman-options/.test(body) ? OPTION_LINES : LINES, ...more }: { lines?: string; } & Record<string, unknown> = {}) {
-  return { body: lines === "" ? body : `${body}\n${lines}`, createdAt: "2026-10-01T18:00:00Z", authorAssociation: "MEMBER", ...more };
-}
-
 describe("what is quoted from the row", () => {
   test("the text is the lines of the LATEST brief, without markup, and the link is beside it", () => {
     const older = brief("**ceo — BRIEF for the chairman: the old ask.**", { createdAt: "2026-10-01T10:00:00Z" });
@@ -172,10 +113,6 @@ describe("what is quoted from the row", () => {
     assert.ok(ask.endsWith("…"));
   });
 });
-
-const LABELS = ["What is happening", "Ask", "Only you because", "Checked", "How long", "Unblocks", "Not the chairman's Claude session because"];
-const without = (/** @type {string} */ label: string, /** @type {string} */ lines: string = LINES) => lines.split("\n").filter((line) => !line.startsWith(`${label}:`)).join("\n");
-const OPTIONS = "\n<!-- chairman-options: A=switch it on; B=leave it off -->";
 
 describe("a request alert is a brief: it opens with what is happening, carries every line, and ends with the link (a11ign/a11ign#3335, #3412)", () => {
   test("POSITIVE CONTROL (1): a complete brief is ONE alert that opens with what is happening, carries its link, and holds neither the row's number nor its title", () => {
@@ -271,37 +208,6 @@ describe("keys", () => {
 // ---- `watch.ts` (done-when 5)
 // These live here because the row's Region names two test files and the acceptance command runs exactly those two; `watch.test.ts` would
 // be their natural home.
-
-const LONDON = { at: "08:00", timezone: "Europe/London" };
-
-/** A reader that throws on EVERY name outside the three reads: the proof that a run is read-only is that nothing else is reachable. */
-function readOnlyFixture(/** @type {Record<string, (query: any) => Promise<any>>} */ reads: Record<string, (query: any) => Promise<any>>) {
-  const touched: string[] = /** @type {string[]} */ ([]);
-  const target = Object.fromEntries(Object.entries(reads).map(([name, read]) => [name, async (query: any) => { touched.push(name); return read(query); }]));
-  const github = new Proxy(target, {
-    get(held, name) {
-      if (typeof name === "string" && !READ_METHODS.includes(name)) throw new Error(`WRITE ATTEMPTED: github.${name} is not a read`);
-      return Reflect.get(held, name);
-    },
-  });
-  return { github: /** @type {any} */ (github), touched };
-}
-
-const goodReads = () => ({
-  issuesLabelled: async (query: any) => (query.label === "needs:chairman" ? [row(2885)] : []),
-  issueComments: async () => [],
-  mergedPullsSince: async () => [],
-  redPulls: async () => [],
-});
-
-function watched({ github, startIso = "2026-10-02T09:00:00Z" }: { github: any; startIso?: string; }) {
-  let now = Date.parse(startIso);
-  const path = freshLedgerPath("watch");
-  const provider = createFakeProvider({ capabilities: { edit: false, pin: false } });
-  const logged: string[] = /** @type {string[]} */ ([]);
-  const pass = () => runWatch({ github, provider, ledger: createLedger({ path, now: () => now }), now: () => now, repo: REPO, summary: LONDON, log: (line) => logged.push(line) });
-  return { provider, logged, path, pass, advance: (/** @type {number} */ ms: number) => { now += ms; } };
-}
 
 describe("chairman-watch makes only read calls (done-when 5)", () => {
   test("POSITIVE CONTROL: the fixture reader does throw on a write, so a clean run below means something", () => {
@@ -565,8 +471,3 @@ describe("main", () => {
   });
 });
 
-/** @param stem the name's start @returns a ledger path in the scratch directory that no other test has used: `<stem>-<n>.jsonl` */
-function freshLedgerPath(stem: string): string {
-  nextLedger += 1;
-  return join(scratch, `${stem}-${nextLedger}.jsonl`);
-}

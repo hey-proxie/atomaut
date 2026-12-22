@@ -24,7 +24,6 @@ import { GRAPHQL_FLOOR, GRAPHQL_RESERVE, GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEM
 import { defaultRun } from "../work-gate/reads/read-memo-and-exit.ts";
 import { eventGateOf, eventUnreadForTick, otherScopesForTick, otherScopesToRead, primaryDue, primaryLanes, readOpenRows, unreadScopes, type GateFacts } from "../work-gate/reads.ts";
 import type { Scope as TickScope } from "../event-queue.ts";
-import type { Scope } from "../work-gate/vocabulary.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { emptyCanaryState, orgHealthReadings } from "../org-health/fleet-build-readings.ts";
 import { sweepOverdueReading } from "../org-health/sweep-readings.ts";
@@ -32,30 +31,14 @@ import { withMachineryFlag, type CanaryIo } from "../org-health.ts";
 import { EXIT as GATE_EXIT } from "../work-gate/reads/read-memo-and-exit.ts";
 import { offeredByShare } from "../work-gate/causes/rows-offer.ts";
 import { tickLanes } from "../work-gate.ts";
-import { exitPartial, outageThisTick } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import { outageThisTick } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { claimStallsNow } from "../work-gate/claim-stall-tick.ts";
 import { loadAllowlist, normaliseLine } from "../repeating-lines.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-
-const MINUTE = 60_000;
-const NOW = Date.parse("2026-10-12T12:00:00Z");
-
-/** A `gh api graphql -i` answer carrying the pool's headers, as `poolFromHeaders` reads them. */
-const answer = (remaining: number) => `HTTP/2.0 200 OK\nX-Ratelimit-Limit: 5000\nX-Ratelimit-Remaining: ${remaining}\nX-Ratelimit-Resource: graphql\nX-Ratelimit-Reset: 1800000000\n\n{"data":{}}`;
-
-/** A `run` that answers with `remaining` and counts its calls, so "the probe was never made" is itself a checked fact. */
-function probe(remaining: number | null) {
-  const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    if (remaining === null) throw Object.assign(new Error("refused"), { stdout: "" });
-    return answer(remaining);
-  };
-  return { run, calls };
-}
-
-/** A declared other repository: its key, and the code and tracker repositories it names. */
-const scope = (key: string, code: string | null, tracker: string | null): Scope => ({ key, code: code === null ? null : { repo: code }, tracker: tracker === null ? null : { repo: tracker } });
+import {
+  HOME, MINUTE, NOW, PACED_LANES, SKIPPED_PRIMARY, partialSaid, probe, scope, webhookTick,
+  withScratch,
+} from "./gate-graphql-pacing.test.support.ts";
 
 test("the flag is OFF by default: a canary state with no record for it is OFF, and a state that cannot be read is OFF too", () => {
   assert.equal(pacingOn(() => emptyCanaryState()), false);
@@ -222,31 +205,6 @@ test("the memory keeps every repository's read time, and a missing or malformed 
   }
 });
 
-/**
- * A WEBHOOK TICK, as the gate reads it: the event queue named `named`, the memory holds `memory` (each key's last whole read), and the flag is `on`.
- * `dir` holds the two files the gate reads from disk, so the tick goes through `readTickScopes` and the memory reader, as it does live.
- */
-function webhookTick(dir: string, { named, memory, on = true }: { named: TickScope[]; memory: Record<string, number>; on?: boolean; }): GateFacts {
-  const tickScopesPath = join(dir, "tick-scopes.json");
-  const memoryPath = join(dir, OTHER_SCOPES_MEMORY);
-  writeFileSync(tickScopesPath, JSON.stringify({ version: 1, scopes: named }));
-  writeFileSync(memoryPath, JSON.stringify({ version: 1, readAtMs: memory }));
-  return { on, webhook: true, tickScopesPath, memoryPath, nowMs: NOW };
-}
-
-/** A scratch directory for one test's files, removed when the test ends. */
-function withScratch(run: (dir: string) => void): void {
-  const dir = mkdtempSync(join(tmpdir(), "gate-webhook-"));
-  try {
-    run(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-const HOME = scope("", "org/home-code", "org/home-rows");
-const SKIPPED_PRIMARY = { promotableRows: null, chairmanBlocked: null, openRowsRead: null };
-
 test("a webhook tick reads the repository its event named, and REPORTS the one no event named as unread, with its reason", () => {
   withScratch((dir) => {
     const scopes = [scope("a", "org/a-code", "org/a-rows"), scope("b", "org/b-code", null)];
@@ -344,26 +302,6 @@ test("agent-org#1353: with no facts given, a host that declares webhook applies 
 });
 
 // ---- agent-org#1414: A LANE SKIPPED BY PACING IS NOT "COULD NOT BE READ"
-
-/** What `exitPartial` wrote and the code it exited with, with `process.exit` and stderr stood in for. */
-function partialSaid(split: { refused: string[]; paced: string[]; }, delivered = 2) {
-  const written: string[] = [];
-  const realWrite = process.stderr.write, realExit = process.exit;
-  process.stderr.write = ((text: string) => { written.push(String(text)); return true; }) as typeof process.stderr.write;
-  let code: number | undefined;
-  process.exit = ((c: number) => { code = c; throw new Error("exit"); }) as typeof process.exit;
-  try {
-    exitPartial(split, delivered);
-  } catch (err) {
-    if ((err as Error).message !== "exit") throw err;
-  } finally {
-    process.stderr.write = realWrite;
-    process.exit = realExit;
-  }
-  return { line: written.join("").trim(), code };
-}
-
-const PACED_LANES = ["the lanes of a11ign/control (no event named it, and it was read less than 15 minutes ago)", "the org-health reads"];
 
 test("agent-org#1414: tickLanes hands the refused and the paced lanes apart, and `unread` is still both", () => {
   const io: CanaryIo = { read: () => null, write: () => {}, fileIncident: () => "https://example.test/1", log: () => {} };

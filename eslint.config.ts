@@ -29,7 +29,9 @@ const BLOCKING_CALL = "A11-433: a synchronous spawn or herdr call holds the boar
   + "operations). blocking-calls.baseline.json lists the files that still may, and it only shrinks: do not add this file to it";
 const blockingCallBan = {
   files: ["src/ticket-mode/**/*.ts", "plugins/**/*.ts"],
-  ignores: ["**/*.test.ts", "**/*.test.support.ts", "**/fixtures/**", ...blockingCalls.files, ...Object.keys(blockingCalls.commands)],
+  // `*.test.support*.ts` covers the numbered support modules a max-lines split writes beside a test
+  // (`foo.test.support-1.ts`): test support is test infrastructure, exempt like `*.test.ts` is.
+  ignores: ["**/*.test.ts", "**/*.test.support*.ts", "**/fixtures/**", ...blockingCalls.files, ...Object.keys(blockingCalls.commands)],
   rules: {
     "no-restricted-syntax": ["error",
       { selector: `ImportDeclaration[source.value=/^(?:node:)?child_process$/] > ImportSpecifier[imported.name=${SYNC_SPAWN}]`, message: BLOCKING_CALL },

@@ -10,57 +10,22 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, accountLimitFlag, accountLimitLogPath, nextLimit, pauseRefusal, pausedNow, readAccountLimits, tickAccountLimit,
-  writeAccountLimits, ACCOUNT_LIMIT_FILE, type AccountLimit } from "./account-limit.ts";
+import {
+  UNREADABLE_RECORD, accountLimitFlag, accountLimitLogPath, nextLimit, pauseRefusal, pausedNow,
+  readAccountLimits, tickAccountLimit, writeAccountLimits, ACCOUNT_LIMIT_FILE, type AccountLimit,
+} from "./account-limit.ts";
 import { claimStalledOrders } from "./claim-stall.ts";
-import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { freeLimitMenuSeats, limitMenuTick } from "./wake/exit-and-limits.ts";
 import { isLimitMenu, tellBlocked } from "./worker-state.ts";
-import { INSIDE } from "./review-trust.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState, type CanaryState } from "./org-health/fleet-build-readings.ts";
-import { withMachineryFlag } from "./org-health.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
-
-/** A test that is not ABOUT the clear's five-second settle does not wait it. */
-const noSettle = () => {};
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
-
-/** The account the seats share in these tests; the production key is the home directory, which a test does not depend on. */
-const ACCOUNT = "account-a";
-const NOW = Date.parse("2026-10-13T09:00:00Z");
-const RESET = Date.parse("2026-10-13T11:00:00Z");
-const LIMIT: AccountLimit = { limitedUntil: RESET, seenOn: "ceo", text: "You've hit your session limit · resets 11am (UTC)" };
-
-const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
-const checkout = {
-  git: (_c: string, a: string[]) => (a.join(" ").includes("rev-parse") ? `${"d".repeat(40)}\n` : ""),
-  link: () => null, exists: () => true, root: "/reviews-root", repoRoot: "/primary",
-};
-
-const engineerOrder = { session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131", prompt: "Ready row #2131 is unclaimed." };
-const decisionOrder = { session: "ceo", cause: "state-reading", causeKey: "ceo/state-reading/1", prompt: "Decide the open question." };
-const reviewOrder = { session: "reviewer-18", cause: "draft-awaiting-verdict", causeKey: "reviewer-18/draft-awaiting-verdict/pr-18/abc12345", prompt: "Draft #18 is green with no verdict at its head.", trust: INSIDE };
-
-/** A herdr that opens a workspace and starts whatever it is asked to, recording every call. */
-function recordingHerdr() {
-  const calls: string[] = [];
-  const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    const answered = pane(args);
-    if (answered !== null) return answered;
-    if (args.includes("workspace") && args.includes("create")) {
-      return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
-    }
-    return "{}";
-  };
-  return { run, started: () => calls.filter((c) => c.includes("agent start")), prompted: () => calls.filter((c) => c.includes("agent send") || c.includes("agent prompt")) };
-}
+import {
+  ACCOUNT, LIMIT, MENU, NOW, PAST, RESET, SAID, WRITTEN, agents, checkout, decisionOrder,
+  deliver, engineerOrder, flagOff, flagOn, homeSaying, madeDir, madeDirs, quiet, recordingHerdr,
+  reviewOrder, seatHerdr, stateDir, tickDir, withFakeHerdr,
+} from "./account-limit.test.support.ts";
 
 // --- THE TRANSITION: said once on entering and once on leaving, and nothing per tick
 
@@ -110,12 +75,6 @@ test("a newer reset while holding extends the pause silently", () => {
 });
 
 // --- THE RECORD AND THE FLAG
-
-function stateDir(): string {
-  return mkdtempSync(join(tmpdir(), "account-limit-"));
-}
-const flagOn = (): CanaryState => withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true });
-const flagOff = (): CanaryState => withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: false });
 
 test("the record is written whole and read back by account; no file is no record, and a file that is not a record is unreadable", () => {
   const dir = stateDir();
@@ -275,50 +234,7 @@ test("a claimed row is not released by claim-stall while the account is limited,
 // --- agent-org#1412: A SEAT PARKED ON THE LIMIT MENU IS FREED ONCE ITS RESET HAS PASSED, AND IS NOT TOLD THE DECLARE-OR-DECIDE TEXT
 // The menu's wording is the row's quote; no capture of the real screen exists in the repo, so the fixture is that quote, not a recording.
 
-/** The menu as the row quotes it: the question, and the two options the detector needs on the screen. */
-const MENU = "What do you want to do?\n  1. Stop and wait for limit to reset\n  2. Wait here\n  3. Switch to usage credits";
-const SESSION = "11111111-2222-3333-4444-555555555555";
-/** Said at 08:00Z, so its reset is 11:00Z (NOW is before it, PAST after it). */
-const SAID = "You've hit your session limit · resets 11am (UTC)";
-const WRITTEN = Date.parse("2026-10-13T08:00:00Z");
-const PAST = Date.parse("2026-10-13T12:00:00Z");
-
-const quiet = () => {};
-
-/** Every directory the menu tests make, removed when the file is done: the run checks that nothing is left in TMPDIR. */
-const madeDirs: string[] = [];
 after(() => { for (const dir of madeDirs) rmSync(dir, { recursive: true, force: true }); });
-
-/** A home whose transcript for {@link SESSION} last says `text`, written at `writtenAt`. */
-function homeSaying(text: string, writtenAt: number): string {
-  const home = madeDir("limit-menu-home-");
-  mkdirSync(join(home, ".claude", "projects", "proj"), { recursive: true });
-  writeFileSync(join(home, ".claude", "projects", "proj", `${SESSION}.jsonl`),
-    `${JSON.stringify({ type: "assistant", timestamp: new Date(writtenAt).toISOString(), message: { content: text } })}\n`);
-  return home;
-}
-
-function madeDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  madeDirs.push(dir);
-  return dir;
-}
-
-/** A herdr for one seat: `agent get` names a claude session, `agent read` shows `pane` (throws for `null`), and every `send-keys` is recorded. */
-function seatHerdr(pane: string | null, { refuseKeys = false }: { refuseKeys?: boolean } = {}) {
-  const calls: string[] = [];
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    if (args.includes("get")) return JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
-    if (args.includes("read")) {
-      if (pane === null) throw new Error("no pane");
-      return pane;
-    }
-    if (args.includes("send-keys") && refuseKeys) throw new Error("send-keys refused");
-    return "{}";
-  };
-  return { run, keys: () => calls.filter((c) => c.includes("send-keys")) };
-}
 
 test("the limit menu needs BOTH of its options on the screen: a quote of one is not the menu, and a pane that could not be read is not", () => {
   assert.equal(isLimitMenu(MENU), true);
@@ -415,42 +331,6 @@ test("a blocked worker NOT on the menu is still told, once: the menu skip does n
 });
 
 // --- THE TICK'S OWN STEP, AND THE DEFAULT READERS: `limitMenuTick` is what `main` calls; a fake `herdr` on PATH answers the production reads
-
-/** The state directory a tick writes its record to: a fresh, empty one, so the record is the test's own. */
-const tickDir = () => madeDir("limit-menu-state-");
-
-/**
- * Runs `body` with a `herdr` first on PATH and HOME set to `home`, so the production readers (`defaultRun`, `paneOf`) run as they do in a tick. The fake
- * answers `agent get` with a claude session, `agent read` with `pane`, and logs every call; it returns the body's result with those calls.
- */
-function withFakeHerdr<T>(pane: string, home: string, body: () => T): { result: T; calls: string[] } {
-  const bin = madeDir("limit-menu-bin-");
-  const log = join(bin, "calls.log");
-  const paneFile = join(bin, "pane.txt");
-  const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
-  writeFileSync(paneFile, pane);
-  writeFileSync(join(bin, "herdr"), [
-    "#!/bin/sh",
-    `echo "$*" >> "${log}"`,
-    'case "$*" in',
-    `  *" get "*) echo '${got}' ;;`,
-    `  *" read "*) cat "${paneFile}" ;;`,
-    "esac",
-    "",
-  ].join("\n"), { mode: 0o755 });
-  const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
-  process.env.PATH = `${bin}:${saved.PATH ?? ""}`;
-  process.env.HOME = home;
-  try {
-    const result = body();
-    return { result, calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
-  } finally {
-    Object.entries(saved).forEach(([key, value]) => {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    });
-  }
-}
 
 test("CONTROL, through the tick's own step: a menu seat whose reset has passed gets exactly one `esc`, no pause holds, and the freeing is said once", () => {
   const herdr = seatHerdr(MENU);

@@ -122,7 +122,7 @@ export function pluginFindings(path: string, source: string): string[] {
     .map(({ specifier, at }) => `${at}: imports ${specifier} at run time, outside its folder: a plugin imports core's types only`);
 }
 
-const isSource = (name: string) => /\.(ts|mjs)$/.test(name) && !/\.test\.(ts|mjs)$/.test(name) && !name.endsWith(".d.ts");
+const isSource = (name: string) => /\.(ts|mjs)$/.test(name) && !/\.test\.(?:ts|mjs|support(?:-\d+)?\.tsx?)$/.test(name) && !name.endsWith(".d.ts");
 
 /** The non-test `.ts` and `.mjs` files under `dir`, absolute. */
 const walk = (dir: string): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && isSource(entry.name))

@@ -2,8 +2,9 @@
 // `gh` that records a call and fails, so "calls no GitHub" is a measured absence. Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: gh -- the CLI cases run with a PATH whose `gh` is a recorder that exits 1; the incident's own `gh` is injected as a recording effect
 import assert from "node:assert/strict";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
@@ -11,49 +12,21 @@ import { after, afterEach, test } from "node:test";
 import { DEFERRAL_LOG_FILE } from "../deferral-log.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import {
-  advance, checkAndRaise, episodeFileFor, freshnessLine, hostEffects, incidentComment, INCIDENT_CLASS, INCIDENT_ROW, incidentOrder, ingestThenCheck, NO_EPISODE, newestMessageAt, newestTurnAt, OWED_AFTER_MS, sessionsWorking, STALE_AFTER_MS, storeFreshness, transcriptRoots,
+  advance, checkAndRaise, episodeFileFor, freshnessLine, hostEffects, incidentComment,
+  INCIDENT_CLASS, INCIDENT_ROW, incidentOrder, NO_EPISODE, newestMessageAt, newestTurnAt,
+  OWED_AFTER_MS, sessionsWorking, STALE_AFTER_MS, storeFreshness, transcriptRoots,
 } from "./freshness.ts";
 import type { Effects } from "./freshness.ts";
-import { freshnessRun, PUT_OFF_GRACE_MS, putOffFileFor } from "./freshness-run.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
-
-const MINUTE = 60 * 1000;
-const NOW = Date.parse("2026-10-10T12:00:00Z");
-/** A `turn` line; `transcript` is the key the store's turn carries for a Claude transcript (the file's name without `.jsonl`). */
-const turn = (id: string, at: number, transcript?: string) => JSON.stringify({ id, kind: "turn", at, ...(transcript === undefined ? {} : { transcript }) });
-const other = (id: string, at: number) => JSON.stringify({ id, kind: "gh_call", at });
-const writeStore = (path: string, lines: string[]) => writeFileSync(path, `${lines.join("\n")}\n`);
-/** A transcript line. An `assistant` line carries `message.usage`, as Claude Code writes it, so the store builds a turn from it; a `user` line (a prompt or a tool's result) makes none. */
-const message = (type: "assistant" | "user", at: number) => JSON.stringify({ type, timestamp: new Date(at).toISOString(), uuid: `u${at}`, message: { role: type, content: "x", ...(type === "assistant" ? { usage: { input_tokens: 1, output_tokens: 1 } } : {}) } });
-const attachment = (at: number) => JSON.stringify({ type: "attachment", timestamp: new Date(at).toISOString(), attachment: { type: "total_tokens_reminder" } });
-const bookkeeping = () => [JSON.stringify({ type: "last-prompt", lastPrompt: "x", sessionId: "s" }), JSON.stringify({ type: "cost-state", sessionId: "s", totalCostUSD: 1 })];
-const setMtime = (path: string, at: number) => utimesSync(path, new Date(at), new Date(at));
-
-/** The store's reading in a fresh home whose one turn is `storeAge` old and whose transcript was last written `touchAge` ago. */
-function readingAfter(storeAge: number, touchAge: number) {
-  const fakeHome = home();
-  writeStore(fakeHome.storePath, [turn("t1", NOW - storeAge)]);
-  fakeHome.touch(touchAge);
-  return fakeHome.read();
-}
-
-/** A scratch home with one transcript (`session.jsonl`, so its turns are keyed `session`), and a store beside the cache directory the tool names. */
-function home() {
-  const dir = tmpDir("freshness-");
-  const claude = join(dir, ".claude", "projects", "-proj");
-  mkdirSync(claude, { recursive: true });
-  const transcript = join(claude, "session.jsonl");
-  const storePath = join(dir, "store", "events.ndjson");
-  mkdirSync(join(dir, "store"), { recursive: true });
-  const touch = (ageMs: number, now = NOW) => { writeFileSync(transcript, `${[message("user", now - ageMs - 1000), message("assistant", now - ageMs)].join("\n")}\n`); setMtime(transcript, now - ageMs); };
-  const working = (now = NOW) => sessionsWorking({ roots: transcriptRoots(dir), now });
-  const read = (now = NOW) => storeFreshness({ storePath, now, roots: transcriptRoots(dir) });
-  return { dir, claude, transcript, storePath, touch, working, read };
-}
+import {
+  FIRST_WINDOW, GH_BIN, GH_CALLS, HOST_FILE, INGEST_TOOK, MINUTE, NOW, PROJECT, SCRATCH,
+  TWO_DAYS, assertCountedAsFailed, attachment, bookkeeping, cliHome, home, message, oldTurns,
+  other, readingAfter, recorder, runUnit, setMtime, turn, writeStore,
+} from "./freshness.test.support.ts";
 
 test("FRESH: the newest turn is 3 minutes old and a message was written 6 minutes ago -- not stale", () => {
   const reading = readingAfter(3 * MINUTE, 6 * MINUTE);
@@ -214,10 +187,6 @@ test("the newest turn is read from the tail: newest by `at` and not by position,
   assert.equal(newestTurnAt(fakeHome.storePath), NOW - 5 * MINUTE, "an unparseable last line is not a turn");
 });
 
-const TWO_DAYS = 2 * 24 * 60 * MINUTE;
-const FIRST_WINDOW = 1024 * 1024;
-const oldTurns = (count: number, prefix = "old") => Array.from({ length: count }, (_, i) => turn(`${prefix}${i}`, NOW - TWO_DAYS + i)); // ~45 bytes a line
-
 test("COLD START (a11ign/agent-org#709): a turn one minute old on the FIRST line and more than a window of two-day-old turns last is NOT stale, and the one-minute-old turn is returned", () => {
   const fakeHome = home();
   fakeHome.touch(6 * MINUTE);
@@ -345,34 +314,6 @@ test("a refused effect is tried again next run and the one that landed is not se
   assert.deepEqual([sent.comment.length, sent.order.length], [1, 1]);
 });
 
-/** One run of the unit with a clock that the ingest moves: `INGEST_TOOK` passes between the clock's one reading and the check, as a real ingest's seconds do. The ingest is a stand-in: the hold-back itself is `store.ts`'s and is tested there. */
-const INGEST_TOOK = 20 * 1000;
-async function runUnit(fakeHome: ReturnType<typeof home>, messageAgeAtIngestStart: number) {
-  let clock = NOW;
-  let reads = 0;
-  writeStore(fakeHome.storePath, [turn("t1", NOW - 11 * MINUTE)]); // the newest turn is old: only the message below can make this stale
-  writeFileSync(fakeHome.transcript, `${message("assistant", NOW - messageAgeAtIngestStart)}\n`);
-  setMtime(fakeHome.transcript, NOW - messageAgeAtIngestStart);
-  const { sent, effects } = recorder();
-  const ran = await ingestThenCheck({
-    storePath: fakeHome.storePath, roots: transcriptRoots(fakeHome.dir), effects,
-    clock: () => { reads += 1; return clock; },
-    ingest: () => { clock += INGEST_TOOK; return "ingested"; },
-  });
-  return { ...ran, sent, reads, checkedAt: clock };
-}
-
-/** The effects as a recorder, each of which can be made to refuse. */
-function recorder(refuse: { comment?: boolean; order?: boolean } = {}) {
-  const sent: { comment: string[]; order: string[]; log: string[] } = { comment: [], order: [], log: [] };
-  const effects: Effects = {
-    comment: (body) => { if (refuse.comment) throw new Error("gh: HTTP 502"); sent.comment.push(body); },
-    order: (text) => { if (refuse.order) throw new Error("prompt:session refused"); sent.order.push(text); },
-    log: (line) => sent.log.push(line),
-  };
-  return { sent, effects, refuse };
-}
-
 test("a11ign/agent-org#1091: a message 9:59 old when the ingest STARTED is not owed; the ingest moved the clock past ten minutes, so a reading taken after it would have owed one, and this one does not", async () => {
   const fakeHome = home();
   const messageAt = NOW - 9 * MINUTE - 59 * 1000;
@@ -421,41 +362,12 @@ test("advance is pure: a stale store opens once, a current store with a turn ins
   assert.ok(incidentOrder(stale, NOW).startsWith(`Class: ${INCIDENT_CLASS}\n`));
 });
 
-// ---- the CLI: `trace -- --ingest` and `trace -- --freshness`, run as the unit runs them, against a scratch HOME and a fixture host declaration.
-const TRACE = fileURLToPath(new URL("./trace.ts", import.meta.url));
-const SCRATCH = mkdtempSync(join(tmpdir(), "freshness-cli-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
-const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT },],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-/** A `gh` that records that it was called and fails: a mode that "calls no GitHub" leaves the record absent. */
-const GH_BIN = join(SCRATCH, "fake-bin");
-const GH_CALLS = join(SCRATCH, "gh-calls.log");
 mkdirSync(GH_BIN);
 writeFileSync(join(GH_BIN, "gh"), `#!/bin/sh\necho "$@" >> ${GH_CALLS}\nexit 1\n`, { mode: 0o755 });
-
-const wakeRecord = (timestamp: string, session: string) => JSON.stringify({ type: "user", timestamp, message: { role: "user", content: `\n\n<pasted_content id="1">\nYou are \`${session}\` -- row 9001 has been claimed for you.\n</pasted_content>` } });
-const blockRecord = (timestamp: string, id: string) => JSON.stringify({ type: "assistant", timestamp, requestId: `req_${id}`, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "text", text: "x" }],
-  usage: { input_tokens: 2, output_tokens: 50, cache_read_input_tokens: 6448, cache_creation_input_tokens: 100, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 100 } } } });
-
-type CliHome = ReturnType<typeof cliHome>;
-
-/** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
-function cliHome() {
-  const dir = mkdtempSync(join(SCRATCH, "home-"));
-  mkdirSync(join(dir, ".cache", "atomaut"), { recursive: true });
-  writeFileSync(join(dir, ".cache", "atomaut", "wake-ledger"), "");
-  mkdirSync(join(dir, ".claude", "projects", "-proj"), { recursive: true });
-  const transcript = join(dir, ".claude", "projects", "-proj", "worker.jsonl");
-  writeFileSync(transcript, `${[wakeRecord("2026-10-04T10:00:00.000Z", "worker-9001"), blockRecord("2026-10-04T10:00:04.000Z", "msg_w")].join("\n")}\n`);
-  const storePath = join(dir, "events.ndjson");
-  const run = (...flags: string[]) => spawnSync(process.execPath, [TRACE, "--", ...flags, "--store", storePath], {
-    encoding: "utf8", cwd: PROJECT, env: { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: dir, ATOMAUT_HOST: HOST_FILE },
-  });
-  return { dir, transcript, storePath, run };
-}
 
 test("`--ingest` adds the turn, a second run adds nothing, it prints one report line and the duplicate-id line, renders nothing and calls no GitHub", () => {
   const fakeHome = cliHome();
@@ -522,14 +434,6 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
   for (const failing of unreadable) assertCountedAsFailed(failing, cliHome(), since);
 });
 
-function assertCountedAsFailed({ source, path }: { source: string; path: (dir: string) => string }, fakeHome: CliHome, since: string[]) {
-  mkdirSync(path(fakeHome.dir), { recursive: true });
-  const ran = fakeHome.run("--ingest", ...since);
-  assert.match(ran.stdout, /^ingest: 1 transcripts read, 0 unchanged, \d+ events added, 1 failed/, `${source}: the failure is counted\n${ran.stdout}${ran.stderr}`);
-  assert.match(ran.stdout, new RegExp(`^ {2}failed: ${path(fakeHome.dir).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "m"), `${source}: and named`);
-  assert.equal(ran.status, 1, `${source}: and the exit code says so, so a unit over it shows FAILED`);
-}
-
 test("`--freshness` exits 1 for a stale store and 0 for a fresh one, and 0 for an old store nobody is owed a turn for", () => {
   const fakeHome = cliHome();
   const now = Date.now();
@@ -573,44 +477,3 @@ test("the incident's comment is the code host's: it lands on the standing record
   assert.equal(world.rows.get(Number(INCIDENT_ROW))!.comments.length, 1, "a refused comment is not on the row: the effect is not recorded as landed");
 });
 
-/** A run of the unit over a stale store, with its lease and ingest stubbed, at `at`. */
-function putOffRig() {
-  const fakeHome = home();
-  writeStore(fakeHome.storePath, [turn("t1", NOW - 40 * MINUTE)]);
-  const { sent, effects } = recorder();
-  const events: string[] = [];
-  const at = async (now: number, lease: "given" | "put off", signal: NodeJS.Signals | null = null) => {
-    fakeHome.touch(11 * MINUTE, now);
-    return freshnessRun({
-      storePath: fakeHome.storePath, roots: transcriptRoots(fakeHome.dir), effects, clock: () => now,
-      lease: async () => (lease === "put off" ? { putOff: "waits for memory: the host is full" } : { close: () => void events.push("close"), killed: (job) => void events.push(`killed ${job}`) }),
-      ingest: () => { events.push("ingest"); return { status: signal === null ? 0 : null, signal }; },
-    });
-  };
-  return { fakeHome, sent, events, at };
-}
-
-test("HEY-249: an ingest put off runs nothing, exits clean and raises no incident for 2 hours, then one that says since when and why", async () => {
-  const { sent, events, at } = putOffRig();
-  const first = await at(NOW, "put off");
-  assert.deepEqual([first.failed, first.said, events], [null, `trace freshness: the ingest is put off since ${new Date(NOW).toISOString()}: waits for memory: the host is full`, []]);
-  await at(NOW + PUT_OFF_GRACE_MS - 1, "put off");
-  assert.deepEqual([sent.comment, sent.order], [[], []]);
-  const late = await at(NOW + PUT_OFF_GRACE_MS, "put off");
-  assert.equal(late.failed, null);
-  const since = `The ingest has been put off since ${new Date(NOW).toISOString()}: waits for memory: the host is full.`;
-  assert.ok(sent.comment.length === 1 && sent.comment[0]!.includes(since), sent.comment[0]);
-  assert.ok(sent.order.length === 1 && sent.order[0]!.includes(since), sent.order[0]);
-});
-
-test("HEY-249: a run that ingests clears the deferral, gives its lease back, and says when the kernel killed it", async () => {
-  const { fakeHome, events, at } = putOffRig();
-  await at(NOW, "put off");
-  assert.ok(existsSync(putOffFileFor(fakeHome.storePath)));
-  assert.equal((await at(NOW + MINUTE, "given")).failed, null);
-  assert.equal(existsSync(putOffFileFor(fakeHome.storePath)), false);
-  assert.deepEqual(events, ["ingest", "close"]);
-  events.length = 0;
-  assert.equal((await at(NOW + 2 * MINUTE, "given", "SIGKILL")).failed, "the ingest exited by SIGKILL");
-  assert.deepEqual(events, ["ingest", "killed ingest", "close"]);
-});

@@ -11,8 +11,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
 import {
   stalledVerdict, mergeTreeConflict, DEFAULT_STALL_THRESHOLD_MS,
   behindByCount, supersedingGateVerdict, supersededLine, examinePr,
@@ -30,17 +28,19 @@ import { newestConclusion } from "../newest-check-run.ts";
 // recurring shape, and the fix for a vocabulary split walked straight into it.
 
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { queueEjectionOf, ejectionQueryArgs, armedFromApi } from "../pr-armed-state.ts";
+import { queueEjectionOf, armedFromApi } from "../pr-armed-state.ts";
 import { readEjections } from "../work-gate/causes/pr-ejected.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
-import { stallReasonOf, greenUnarmedOrders, STALL_REASON } from "../work-gate/pr-orders/pr-gate-readings.ts";
+import { greenUnarmedOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { thrownBy } from "../lib/thrown-by.ts";
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { forgetActivation } from "../plugins/active.ts";
+import {
+  COMMITS_OF_16, EJECTED_16, FORCE_PUSHED_HEAD, FRESH_HEAD, NEVER_QUEUED_16, OLD_HEAD,
+  PR_1605_GATES, PR_1617_GATES, QUEUE_EVENTS_OF_16, SCRIPT, UNORDERED_PAIRS, added, commit,
+  fakeGh, fakeHeadGit, removed, withoutRunIds,
+} from "./queue-stalled.test.support.ts";
 
 afterEach(() => forgetActivation());
-
-const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../queue-stalled.ts");
 
 // --- stalledVerdict: the pure decision ---
 
@@ -260,26 +260,6 @@ test("neverScheduledLine: names every flagged PR", () => {
   assert.match(line, /1810/);
 });
 
-// Fake shas with an injected `runGit` (examinePr's third, optional argument), never real commit objects. The acceptance job's
-// own `fetch-depth: 1` checkout is exactly ONE commit: a real, historical sha picked for its committer
-// date (as this suite used to) is unreachable there even though it is present in any full clone, so it
-// passed under a reviewer's or an author's own full checkout and failed in CI (#1814's own red run) the
-// moment `headCommittedAt`'s `git log` came back empty and `examinePr` silently read the unfetched head as
-// age zero. Injecting the date removes the dependency on checkout depth entirely.
-const OLD_HEAD = "a".repeat(40); // fake sha -- see HEAD_COMMITTED_AT below for its committer date
-const FRESH_HEAD = "b".repeat(40);
-const FORCE_PUSHED_HEAD = "c".repeat(40);
-const HEAD_COMMITTED_AT = {
-  [OLD_HEAD]: "2026-09-20T19:01:50Z",
-  [FRESH_HEAD]: "2026-09-20T19:31:00Z",
-  [FORCE_PUSHED_HEAD]: "2026-09-20T20:05:57Z",
-};
-const fakeHeadGit = (args: string[]) => {
-  const sha = args.at(-1);
-  const date = sha === undefined ? undefined : HEAD_COMMITTED_AT[sha as keyof typeof HEAD_COMMITTED_AT];
-  return date === undefined ? { status: 1, stdout: "" } : { status: 0, stdout: `${date}\n` };
-};
-
 test("examinePr: #1810's own shape -- open, not armed, not draft, old head, zero check runs -- named by "
   + "number, independent of the armed/green precondition every other check in this file requires", () => {
   const now = Date.parse("2026-09-20T19:10:00Z"); // 8m10s after OLD_HEAD's own commit -- past the 5m floor
@@ -351,7 +331,6 @@ test("headCommittedAt: empty stdout on a successful exit is also `null`, not an 
   assert.equal(headCommittedAt("deadbeef", () => ({ status: 0, stdout: "" })), null);
 });
 
-
 // --- the CLI, guarded like every other argv-reading script here ---
 
 test("queue-stalled.ts refuses an unknown flag rather than silently ignoring it", () => {
@@ -371,38 +350,6 @@ test("queue-stalled.ts refuses to run without GITHUB_REPOSITORY -- CANNOT ASK, n
 });
 
 // --- #1623: an armed PR held by a superseding gate that did not succeed ---
-
-/**
- * #1617's two `gate` entries at head `84f684dd`, as `statusCheckRollup` returned them (GraphQL, read 2026-09-14 by
- * worker-tooling), in GitHub's order and with the fields `gh pr list --json statusCheckRollup` carries. The CANCELLED
- * run is the NEWER workflow run (34858134371) and "completed" at 14:49:32Z, before it started and before the older
- * run's gate (34858130620) succeeded at 14:51:42Z.
- */
-const PR_1617_GATES = [
-  { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "CANCELLED", startedAt: "2026-09-14T14:49:33Z",
-    completedAt: "2026-09-14T14:49:32Z", workflowName: "ci",
-    detailsUrl: "https://github.com/a11ign/a11ign/actions/runs/34858134371/job/104022946741" },
-  { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-09-14T14:51:37Z",
-    completedAt: "2026-09-14T14:51:42Z", workflowName: "ci",
-    detailsUrl: "https://github.com/a11ign/a11ign/actions/runs/34858130620/job/104023707501" },
-];
-/**
- * #1605's pair at its merged head `8c1ebc44` (REST check-runs, read 2026-09-14), in the rollup's field shape: the
- * cancelled gate in the OLDER run 34855015256, the success in the LATER run 34855153052. Not blocked; merged.
- */
-const PR_1605_GATES = [
-  { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "CANCELLED", startedAt: "2026-09-14T14:22:34Z",
-    completedAt: "2026-09-14T14:22:33Z", workflowName: "ci",
-    detailsUrl: "https://github.com/a11ign/a11ign/actions/runs/34855015256/job/104012833979" },
-  { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-09-14T14:26:18Z",
-    completedAt: "2026-09-14T14:26:21Z", workflowName: "ci",
-    detailsUrl: "https://github.com/a11ign/a11ign/actions/runs/34855153052/job/104014192412" },
-];
-/** The same entries with no run id -- what completion-time ordering alone sees. */
-const withoutRunIds = (runs: { detailsUrl?: string }[]) => runs.map(({ detailsUrl, ...rest }) => {
-  void detailsUrl; // dropped on purpose: what completion-time ordering alone sees
-  return rest;
-});
 
 test("#1623 ACCEPTANCE: #1617's recorded shape is blocked by a superseding cancelled gate -- both runs and the re-run "
   + "named, in either order", () => {
@@ -456,18 +403,6 @@ test("#1623: the summary line is stated when nothing is found, and names every b
   assert.equal(supersededLine([1617, 1618]), "QUEUE: 2 blocked by a superseding gate: 1617 1618");
 });
 
-/**
- * #1631's review: pairs that do NOT carry two distinct workflow run ids. In each, the CANCELLED gate is the newer one BY TIME
- * (it completes at 14:52:00Z, after the success at 14:51:42Z), which is the only order `newestRun` can fall back to.
- */
-const LATER_CANCELLED = { ...PR_1617_GATES[0], completedAt: "2026-09-14T14:52:00Z" };
-const UNORDERED_PAIRS: Record<string, object[]> = {
-  "both id-free": withoutRunIds([LATER_CANCELLED, PR_1617_GATES[1]]),
-  "the newest without a run id, the success with one": [...withoutRunIds([LATER_CANCELLED]), PR_1617_GATES[1]],
-  "the newest with a run id, the success without one": [LATER_CANCELLED, ...withoutRunIds([PR_1617_GATES[1]])],
-  "one workflow run holding both (a re-run job)": [{ ...LATER_CANCELLED, detailsUrl: PR_1617_GATES[1].detailsUrl }, PR_1617_GATES[1]],
-};
-
 test("#1623, #1631's review: WITHOUT two distinct run ids a later-cancelled pair is UNORDERED -- never superseded, and "
   + "never a re-run naming no run", () => {
   for (const [label, runs] of Object.entries(UNORDERED_PAIRS)) {
@@ -491,19 +426,6 @@ test("#1623, #1631's review: the report's per-PR examination does not name an un
 //
 // The fixture is `a11ign/agent-org#16`'s real timeline, read 2026-10-02 from `timelineItems(last:10, ...)`: five commits, then
 // ADDED 13:01:28Z, REMOVED failed_checks 13:03:59Z, ADDED 13:09:38Z, REMOVED failed_checks 13:15:05Z, `mergeQueueEntry` null.
-
-const commit = (committedDate: string) => ({ __typename: "PullRequestCommit", commit: { committedDate } });
-const added = (createdAt: string) => ({ __typename: "AddedToMergeQueueEvent", createdAt });
-const removed = (createdAt: string, reason: string) => ({ __typename: "RemovedFromMergeQueueEvent", createdAt, reason });
-
-const COMMITS_OF_16 = ["10:54:07", "10:58:42", "11:14:57", "11:34:17", "11:39:15"].map((t) => commit(`2026-10-02T${t}Z`));
-const QUEUE_EVENTS_OF_16 = [
-  added("2026-10-02T13:01:28Z"), removed("2026-10-02T13:03:59Z", "failed_checks"),
-  added("2026-10-02T13:09:38Z"), removed("2026-10-02T13:15:05Z", "failed_checks"),
-];
-/** `#16` as the API returned it, and the same pull request with its queue events deleted (the control). */
-const EJECTED_16 = { mergeQueueEntry: null, timelineItems: { nodes: [...COMMITS_OF_16, ...QUEUE_EVENTS_OF_16] } };
-const NEVER_QUEUED_16 = { mergeQueueEntry: null, timelineItems: { nodes: [...COMMITS_OF_16] } };
 
 test("#3019 done-when 1: a PR whose newest queue event is a failed_checks removal, head unmoved, is EJECTED", () => {
   assert.deepEqual(queueEjectionOf(EJECTED_16), { ejected: true, removedAt: "2026-10-02T13:15:05Z" },
@@ -545,67 +467,3 @@ test("#3019 done-when 4: a refused read yields no order -- null, never an all-cl
   assert.deepEqual(greenUnarmedOrders(split?.unarmed ?? null), [], "an empty remainder sends no order");
 });
 
-const GREEN_16 = { number: 16, isDraft: false, isCrossRepository: false, author: { login: "a11ign-ai-workers" }, headRefOid: "b7143468da00ec074d40d3c512c69c48b8606dea", mergeStateStatus: "CLEAN",
-  reviewDecision: "APPROVED", statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
-  labels: [{ name: "session:worker-16" }] };
-
-test("#3019 done-when 1, the ORDER: it goes to the PR's owner, names the failed run and its subtests, and is NOT pr-green-unarmed", () => {
-  const split = readEjections([16], fakeGh({ "16": EJECTED_16 }));
-  const ejection = split?.ejections.get(16);
-  assert.deepEqual(ejection, { removedAt: "2026-10-02T13:15:05Z", runId: 37011501222,
-    failingTests: ["#2174: work-gate.ts loads in a tree with NO node_modules", "the count of non-test files carrying the literal"] },
-  "the run is the newest failed merge_group run no later than the removal (13:12:50Z, not the 13:09:54Z one)");
-  const pr = { ...GREEN_16, armed: false, ejection };
-  assert.equal(stallReasonOf(pr, ["gate"]), STALL_REASON.EJECTED);
-  assert.equal(stallReasonOf({ ...pr, ejection: undefined }, ["gate"]), STALL_REASON.UNARMED, "THE CONTROL: without the stamp it is `unarmed` as before");
-  const orders = decide({ prs: [pr], readyRows: [], required: ["gate"], unarmed: split?.unarmed }) as { session: string, cause: string, prompt: string }[];
-  const [order, ...rest] = orders.filter((o) => o.cause === "pr-checks-failing" || o.cause === "pr-green-unarmed");
-  assert.ok(orders.length > 0, "THE CONTROL on the population: the PR was ordered at all, so `rest` below is not empty for want of an order");
-  assert.deepEqual(rest, [], "one order, and none of it is pr-green-unarmed");
-  assert.equal(order?.cause, "pr-checks-failing");
-  assert.equal(order?.session, "worker-16", "the PR's owner (`ownerOfPr`), never product-manager");
-  assert.match(order?.prompt ?? "", /run 37011501222/);
-  assert.match(order?.prompt ?? "", /#2174: work-gate\.ts loads in a tree with NO node_modules/);
-  assert.match(order?.prompt ?? "", /RE-ARMING IT WITHOUT A PUSH WILL FAIL THE SAME WAY/);
-});
-
-test("#3019 the order says so when the run or the subtests could not be read, and never invents them", () => {
-  const unreadable = fakeGh({ "16": EJECTED_16 }, { runs: "throw" });
-  const ejection = readEjections([16], unreadable)?.ejections.get(16);
-  assert.deepEqual(ejection, { removedAt: "2026-10-02T13:15:05Z", runId: null, failingTests: null });
-  const orders = decide({ prs: [{ ...GREEN_16, armed: false, ejection }], readyRows: [], required: ["gate"] }) as { cause: string, prompt: string }[];
-  const order = orders.find((o) => o.cause === "pr-checks-failing");
-  assert.match(order?.prompt ?? "", /run id could NOT be read/);
-  assert.match(order?.prompt ?? "", /failing subtests could NOT be read/);
-});
-
-test("#3019 the query names the three things the reading depends on", () => {
-  const query = ejectionQueryArgs({ number: 16, repo: "a11ign/agent-org" }).join(" ");
-  for (const needle of ["REMOVED_FROM_MERGE_QUEUE_EVENT", "PULL_REQUEST_COMMIT", "HEAD_REF_FORCE_PUSHED_EVENT", "reason"]) {
-    assert.ok(query.includes(needle), `without ${needle} the reading cannot tell an ejection from a push or a manual dequeue`);
-  }
-});
-
-/**
- * The three reads an ejection costs. The merge_group runs and the failed run's log are the fake code host's (`runs: "throw"` refuses the runs); the timeline is the one read core still parses itself,
- * whose arguments the code host builds, so the returned `run` answers `timelines` for them.
- */
-function fakeGh(timelines: Record<string, unknown>, { runs = "ok" }: { runs?: "ok" | "throw" } = {}) {
-  const host = createFakeCodeHost();
-  const { gate, ci } = host.rowsWorld;
-  gate.mergeGroupRuns = runs === "throw" ? new Error("HTTP 403") : [
-    { id: 37011501222, head_branch: "gh-readonly-queue/main/pr-16-474b45f", conclusion: "failure", created_at: "2026-10-02T13:12:50Z" },
-    { id: 37011180948, head_branch: "gh-readonly-queue/main/pr-16-ccea9e5", conclusion: "failure", created_at: "2026-10-02T13:09:54Z" },
-    { id: 37010289767, head_branch: "gh-readonly-queue/main/pr-16-474b45f", conclusion: "failure", created_at: "2026-10-02T13:16:00Z" },
-    { id: 99, head_branch: "gh-readonly-queue/main/pr-17-aaa", conclusion: "failure", created_at: "2026-10-02T13:14:00Z" },
-  ];
-  ci.logs.set("37011501222", ["gate\tTest\t2026-10-02T13:14:00Z # Subtest: x",
-    "gate\tTest\t2026-10-02T13:14:01Z not ok 301 - #2174: work-gate.ts loads in a tree with NO node_modules",
-    "gate\tTest\t2026-10-02T13:14:02Z not ok 302 - the count of non-test files carrying the literal",
-    "gate\tTest\t2026-10-02T13:14:03Z # fail 2"].join("\n"));
-  substituteCodeHost(host);
-  return (args: string[]) => {
-    if (args[0] === "fake-ejection-query") return JSON.stringify(timelines[args[2]]);
-    throw new Error(`no gh: ${args.join(" ")}`);
-  };
-}

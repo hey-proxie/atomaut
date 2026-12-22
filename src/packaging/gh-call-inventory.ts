@@ -55,7 +55,7 @@ export function judgedRoot(env: NodeJS.ProcessEnv = process.env): string {
 /** Directories the scan does not enter. `fixtures` is test data, not a call the product makes. */
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set(["node_modules", "fixtures"]);
 
-const TEST_FILE = /\.test\.(?:ts|mjs)$/;
+const TEST_FILE = /\.test\.(?:ts|mjs|support(?:-\d+)?\.tsx?)$/;
 const SOURCE_FILE = /\.(?:ts|mjs)$/;
 
 /** The command `gh` is spawned as. The one place the word is compared against. */

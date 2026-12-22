@@ -9,10 +9,12 @@ import { waitingOn, notBeforeDate, todayIso, describeWaiting, proseBlockers, ans
   bareAnswerLabel, ANSWER_LABEL_GRACE_MS, answersGiven, ANSWER_GIVEN_WINDOW_MS }
   from "../waiting-condition.ts";
 import { bareAnswerLabelOrders, answerGivenOrders } from "../work-gate/causes/rows-answers.ts";
-import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { JUDGMENT_CAUSES, CAUSES, START_CAUSES } from "../cause-declaration.ts";
 import { readLedger } from "../wake/session-endings.ts";
 import { JUDGMENT_TTL_MS } from "../wake/seat-reset.ts";
+import {
+  ANSWERER, LABELLED_AT, LABEL_EVENT, T0, answeredTimeline, at, claimedRow, live, ndjson,
+} from "./waiting-condition.test.support.ts";
 
 test("an OPEN blocker is a wait; a CLOSED one is a wait that has cleared", () => {
   // THE WHOLE POINT. `orchestrator` wrote "blocked by #1772" in a comment at 16:39; #1772 closed at
@@ -380,11 +382,6 @@ test("#2711: never applied, or a different session's label, is not bare -- there
 
 // --- the grace window: a session that labels first and comments second is not yet unexplained ---
 
-/** #3566's own timeline: labelled 06:32:28Z, and the order to the labeller went out at 06:34:23Z, 7 s before the question. */
-const LABELLED_AT = "2026-10-05T06:32:28Z";
-const LABEL_EVENT = { event: "labeled", label: { name: "answer:product-manager" }, created_at: LABELLED_AT };
-const at = (offsetMs: number) => Date.parse(LABELLED_AT) + offsetMs;
-
 test("a label one minute old with no comment yet is NOT bare -- the labeller is still typing the question", () => {
   assert.equal(bareAnswerLabel([LABEL_EVENT], "product-manager", at(60_000)), null);
   assert.equal(bareAnswerLabel([LABEL_EVENT], "product-manager", at(0)), null, "nor is one the instant it is applied");
@@ -423,24 +420,6 @@ test("#2202: answersOwedBy lists EVERY owing session and answerOwedBy is its fir
   assert.deepEqual(answersOwedBy({ labels: [{ name: "backlog" }] }), [], "a row owing nobody is the control");
   assert.equal(answerOwedBy({}), null);
 });
-
-// #3632: AN ANSWERED QUESTION WAKES ITS CLAIMANT. `answer-owed` wakes the ANSWERER while the label stands; removing it
-// woke nobody, and `claim-stalled`'s 120-minute nudge was the only thing that reached an idle answered claimant.
-const T0 = Date.parse("2026-10-05T07:14:32Z");
-const ANSWERER = "a11ign-ai-leads";
-const claimedRow = (n: number, claimant: string) => ({ number: n, updatedAt: "2026-10-05T07:14:32Z",
-  labels: [{ name: `session:${claimant}` }, { name: "in-progress" }] });
-/** #3566's shape: claimed 06:00, asked 06:32, answered by a comment at 07:14:20 and the label off at 07:14:32. */
-const answeredTimeline = [
-  { event: "labeled", label: { name: "session:worker-3566" }, actor: "a11ign-ai-workers", created_at: "2026-10-05T06:00:00Z" },
-  { event: "labeled", label: { name: "answer:product-manager" }, actor: "a11ign-ai-workers", created_at: "2026-10-05T06:32:28Z" },
-  { event: "commented", actor: ANSWERER, id: 111, created_at: "2026-10-05T07:10:00Z" },
-  { event: "commented", actor: "a11ign-ai-workers", id: 222, created_at: "2026-10-05T07:12:00Z" },
-  { event: "commented", actor: ANSWERER, id: 333, created_at: "2026-10-05T07:14:20Z" },
-  { event: "unlabeled", label: { name: "answer:product-manager" }, actor: ANSWERER, created_at: "2026-10-05T07:14:32Z" },
-];
-const ndjson = (events: unknown[]) => () => events.map((e) => JSON.stringify(e)).join("\n");
-const live = (...names: string[]) => () => names;
 
 test("answered-and-claimed orders the claimant, with who removed the label and the comment that carries the answer", () => {
   // THE POSITIVE CONTROL for every emptiness assertion below: this one produces an order from the same timeline they alter.
@@ -510,20 +489,3 @@ test("no claimant, a claimant that is not live, or an answer that is not the cla
   assert.deepEqual(answersGiven(before, "worker-3566", T0), [], "taken after the removal: the question was somebody else's");
 });
 
-test("a claimed row not touched inside the window is never read, and a refused read is no order", () => {
-  let calls = 0;
-  const counting = (() => { calls += 1; return ndjson(answeredTimeline)(); }) as never;
-  const stale = { ...claimedRow(3566, "worker-3566"), updatedAt: "2026-10-05T01:00:00Z" };
-  assert.deepEqual(answerGivenOrders([stale], counting, T0, live("worker-3566")), []);
-  assert.equal(calls, 0, "removing a label writes `updatedAt`, so a quiet row costs no call");
-  assert.deepEqual(answerGivenOrders([claimedRow(3566, "worker-3566")], (() => { throw new Error("HTTP 502"); }) as never, T0, live("worker-3566")), []);
-  assert.equal(answerGivenOrders([claimedRow(3566, "worker-3566")], counting, T0, live("worker-3566")).length, 1);
-  assert.equal(calls, 1, "and the touched row pays exactly one");
-});
-
-test("`decide` delivers the order ahead of any offer of new work, and with none given it adds nothing", () => {
-  const [order] = answerGivenOrders([claimedRow(3566, "worker-3566")], ndjson(answeredTimeline) as never, T0, live("worker-3566"));
-  const base = { prs: [], readyRows: [] };
-  assert.ok((decide({ ...base, answerGiven: [order] } as never) as { cause: string }[]).some((o) => o.cause === "answer-given"));
-  assert.ok(!(decide(base as never) as { cause: string }[]).some((o) => o.cause === "answer-given"));
-});

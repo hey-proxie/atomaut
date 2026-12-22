@@ -6,50 +6,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, queueFailureKey } from "../plugins/fakes/code-host.ts";
-import type { CiRun, PullFeedback, QueueFailure, QueueRemoval } from "../plugins/contracts/code-host.ts";
-import { type Flake, flakesView } from "./flakes.ts";
+import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { queueNote } from "./board-view/run-reason.ts";
 import type { QueueHead } from "./board-view/queue-head.ts";
-import { REVIEWER_LOGIN } from "./reviewer-port.ts";
-import { poolFixture } from "./pool-fixture.ts";
 import { registryCause } from "./pool-checks.ts";
 import { answerQueue, HOLD_AFTER, MAX_REARMS } from "./pool-merge-queue.ts";
 import type { PoolContext } from "./pool-context.ts";
-import type { Entry, Outcome } from "./queue/queue-entries-and-outcomes.ts";
-
-const REPO = "a11ign/announcement-emulator";
-const URL = `https://github.com/${REPO}/pull/18`;
-const HEAD = "c3f2b457e09fb02e0e46763028d538694c498674";
-const PUSHED = "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3";
-const GROUPS = ["3a79176dacf2b6c34571d8c490daf1cb946dee88", "a2aa4d8cc7e64b33c6946186251f6c881f8bced8", "79fda13836b308534d7d3672e7cc859d75bad1f3"];
-const RUN = 40192667644;
-const RUN_URL = `https://github.com/${REPO}/actions/runs/${RUN}`;
-const MIDDLEWARE = `${RUN_URL}/job/121166812239`;
-const GATE = `${RUN_URL}/job/121166918201`;
-const STEP = "The Dependabot config is what the toolchain generates";
-
-const stamped = (lines: string[]) => lines.map((line) => `2026-10-25T12:20:40.8590310Z ${line}`).join("\n");
-/** The tail of the `middleware` job's log: the check that came to the base with A11-253 and fails only on the merged result. */
-const DRIFT = stamped(["##[group]Run pnpm exec dependabot-config --check --root ..", "dependabot-config: FAIL .github/dependabot.yml drifted from the template (- committed, + generated):",
-  '+       - dependency-name: "@a11ign/announcement-emulator"', "dependabot-config: run `dependabot-config --write --root ..` (`pnpm exec dependabot-config --write` in the repository) and commit .github/dependabot.yml", "##[error]Process completed with exit code 1."]);
-/** The tail of the install step's log of the `merge_group` run that removed a11ign/agent-org#1939 on 2026-10-26 (A11-295): a version published minutes before, which the registry the runner saw did not list yet. */
-const ETARGET = stamped(["##[group]Run npm install", "npm error code ETARGET", "npm error notarget No matching version found for @typescript-eslint/types@8.72.1.", "npm error notarget In most cases you or one of your dependencies are requesting",
-  "npm error notarget a package version that doesn't exist.", "npm error A complete log of this run can be found in: /home/runner/.npm/_logs/2026-10-26T17_12_03_117Z-debug-0.log", "##[error]Process completed with exit code 1."]);
-const RUNNER_LOST = stamped(["Run npm test", "##[error]The hosted runner lost communication with the server.", "##[error]Process completed with exit code 143."]);
-
-const removal = (n: 0 | 1 | 2, over: Partial<QueueRemoval> = {}): QueueRemoval =>
-  ({ at: Date.parse(["2026-10-25T11:59:08Z", "2026-10-25T12:19:35Z", "2026-10-25T12:21:15Z"][n]), reason: "failed_checks", actor: "github-merge-queue", groupCommit: GROUPS[n], ...over });
-const failure = (jobs: QueueFailure["jobs"] = [{ name: "middleware", step: STEP, detailsUrl: MIDDLEWARE }, { name: "gate", step: "Every job ran, and ran clean", detailsUrl: GATE }]): QueueFailure => ({ runId: RUN, runUrl: RUN_URL, jobs });
-
-/** The pull request's feedback at `head`, its checks green, with what the queue did. */
-const feedback = (queue: PullFeedback["queue"], over: Partial<PullFeedback> = {}): PullFeedback => ({
-  state: "open", feedbackAt: null, authors: [], failing: [], failures: [], failedAt: null, conflicting: false, mergeable: true, head: HEAD, approvedAtHead: true, base: "main",
-  files: ["emu/a.py"], filesComplete: true, ...(queue === undefined ? {} : { queue }), ...over,
-});
-const removedFrom = (...removals: QueueRemoval[]) => ({ queued: false, removals });
-const entryWith = (queueHeads?: Record<string, QueueHead>): Entry => ({ ticket: { key: "A11-232" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "announcement-emulator", url: URL }] }, ...(queueHeads === undefined ? {} : { queueHeads }) }) as unknown as Entry;
-
-const asked = (host: ReturnType<typeof createFakeCodeHost>, operation: string) => host.calls.filter((call) => call.startsWith(operation));
+import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import {
+  ARMED, DRIFT, ETARGET, FLAKY_TEST, GATE, GROUPS, HEAD, MIDDLEWARE, MINUTE, NOW, PR, PUSHED,
+  RETRYING, RUN, RUNNER_LOST, RUN_KEY, RUN_URL, STEP, URL, afterFirstRemoval, afterItsRound,
+  afterRound, asked, entryWith, failure, feedback, finishedRun, flaky, lost, needsHuman, noRound,
+  readyPr, removal, removedFrom, rerunOf, seedQueue, stamped, watchedWithLog, watching, world,
+} from "./pool-merge-queue.test.support.ts";
 
 test("A11-264: a failed_checks removal starts a round with the merge_group run's errors", async () => {
   const { ctx, host } = world();
@@ -242,19 +211,6 @@ test("A11-264: a host that does not say what the queue did, a pull request in th
 
 // -- The pool: the answers of `answerQueue` as `watchFeedback` carries them out. --
 
-const NOW = 1_000_000;
-const PR = { repo: "announcement-emulator", url: URL };
-
-/** Let the tick that a round `watchFeedback` queues wakes, which it does not wait for, finish: left running it writes the run's state folder after the test removed it. */
-const settled = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
-/** Watch the run's pull requests once, and wait for the tick that wakes. */
-const watching = async (pool: { watchFeedback: () => void }) => { await pool.watchFeedback(); await settled(); };
-const seedQueue = (removals: QueueRemoval[], head = HEAD) => (host: ReturnType<typeof createFakeCodeHost>) => { Object.assign(host.pullAt(URL)!, { head, queue: removedFrom(...removals) }); };
-const readyPr = { kind: "ready-pr", prs: [PR] } as Outcome;
-const needsHuman = { kind: "needs-human", reason: "which colour?" } as Outcome;
-/** What a run that asked a question after a round holds: the pull request it answered, as its `review`. */
-const afterRound: Partial<Entry> = { review: [PR] };
-
 test("A11-264: a run Ready to merge whose pull request the queue removed gets a round that names the merge_group run's errors, and the head is recorded as answered", async () => {
   const run = finishedRun(readyPr, {}, seedQueue([removal(0)]));
   await watching(run.pool);
@@ -329,38 +285,6 @@ test("A11-264: a code host that reads no queue leaves the watch as it was", asyn
 });
 
 // -- A11-295: a pull request the queue removed is put back in the queue when the change did not cause it, and when a round that pushed nothing ends. --
-
-const ARMED = { repo: REPO, number: 18 };
-const lost = (step: string | null = STEP) => failure([{ name: "middleware", step, detailsUrl: MIDDLEWARE }]);
-/** Watch the run's pull requests once and return what the board logged for it. */
-async function watchedWithLog(run: ReturnType<typeof finishedRun>): Promise<string> {
-  const log = await logged(async () => { await run.pool.watchFeedback(); });
-  await settled();
-  return log;
-}
-/** Run `act` and return what the board wrote to its log meanwhile. */
-async function logged(act: () => Promise<void>): Promise<string> {
-  const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  try { await act(); } finally { process.stderr.write = write; }
-  return lines.join("");
-}
-/** A finished run NBF-1 holding pull request 18, over a pool on the fake code host: `ended` is how its run ended, and `over` what the entry also holds. */
-function finishedRun(outcome: Outcome, over: Partial<Entry> = {}, seed: (host: ReturnType<typeof createFakeCodeHost>) => void = () => undefined, { readsRuns = false, tickets = {} }: { readsRuns?: boolean; tickets?: Record<string, unknown> } = {}) {
-  const clock = { at: NOW };
-  const fixture = poolFixture({ keys: ["NBF-1"], tickets: { drafts: false, ...tickets }, now: () => clock.at });
-  const host = createFakeCodeHost("worker-bot");
-  host.seedPull(REPO, 18, { head: HEAD, feedback: { approvedAtHead: true } });
-  host.checksAndClaims.logs.set(MIDDLEWARE, DRIFT);
-  host.checksAndClaims.logs.set(GATE, stamped(["a job reported 'failure', not success"]));
-  GROUPS.forEach((group) => host.queues.failures.set(queueFailureKey(URL, group), failure()));
-  seed(host);
-  const queue = fixture.store.get();
-  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: NOW / 2, outcome, ...over }] });
-  return { fixture, host, clock, pool: fixture.restart({ codeHost: readsRuns ? host : { ...host, readCiRun: undefined } }), entry: () => fixture.store.get().entries[0] };
-}
-const noRound = (run: ReturnType<typeof finishedRun>) => assert.deepEqual([run.entry().phase, run.entry().rounds, run.entry().feedback], ["finished", undefined, undefined], "no round is started");
 
 test("A11-295: an ETARGET install failure behind a removal puts the approved pull request back in the queue once, with no round, and logs both", async () => {
   const run = finishedRun(readyPr, {}, (host) => { seedQueue([removal(0)])(host); host.checksAndClaims.logs.set(MIDDLEWARE, ETARGET); host.queues.failures.set(queueFailureKey(URL, GROUPS[0]), lost()); });
@@ -438,9 +362,6 @@ test("A11-295: an arm bot that cannot be asked is said on the card and asked aga
   await watching(run.pool);
   assert.equal(run.host.stackMerges.requests.length, 1, "and not again");
 });
-
-/** The state of a run whose round for the removal has ended: finished again, the record of the round carried through it, the head the same. */
-const afterItsRound = (over: Partial<QueueHead> = {}): Record<string, QueueHead> => ({ [URL]: { head: HEAD, step: "round", removals: 1, jobs: ["middleware"], roundStarted: true, ...over } });
 
 test("A11-295: a round that ends with no push and the pull request still out of the queue puts it back, and logs why it was not in the queue", async () => {
   const run = finishedRun(readyPr, { queueHeads: afterItsRound() }, seedQueue([removal(0)]));
@@ -541,38 +462,6 @@ test("A11-295: a pull request back in the queue drops the card's note, and pnpm'
 //
 // The pull request is agent-org#1983 (A11-356) of 2026-10-28: approved and clean, removed from the queue because one `ui` test failed in the `merge_group` run, the same test passing on its own checks. It sat out of the queue for six hours.
 
-const FLAKY_TEST = "src/pages-return.test.tsx > a ticket request's Stop waits for the instance's own answer";
-/** The tail of the `middleware` job's log with the test that failed, as the runner prints it. */
-const UI_TEST = stamped(["##[group]Run pnpm --dir ui test", `FAIL  ${FLAKY_TEST}`, "AssertionError: expected the Stop button to be disabled", "##[error]Process completed with exit code 1."]);
-/** The line a round quotes the failing test on. */
-const FAILING_TEST_LINE = new RegExp(`^The failing test in middleware: ${FLAKY_TEST.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m");
-const RETRYING = "ejected from the merge queue: middleware, retrying";
-const RUN_KEY = `${REPO}#${RUN}`;
-const rerunOf = (status: CiRun["status"], conclusion: string | null): CiRun => ({ status, conclusion, url: RUN_URL, name: "ci", jobs: null });
-const flaky = (over: { runs?: (QueueFailure | null)[] } = {}) => world({ readsRuns: true, logs: { [MIDDLEWARE]: UI_TEST, [GATE]: stamped(["a job reported 'failure', not success"]) }, ...over });
-/**
- * A code host that holds the failing run behind the removals (by merge group) and the logs of its jobs, with the pool context `answerQueue` is asked over. A11-371: the host answers as one that cannot read a run's conclusion unless `readsRuns` says it can, so a first removal is
- * answered with a round, as before the board reran a merge group's jobs; the tests of that rerun (the end of this file) ask for it. `clock` is the context's time, and `recorded` the flakes written.
- */
-function world(over: { runs?: (QueueFailure | null)[]; logs?: Record<string, string>; readsRuns?: boolean } = {}) {
-  const host = createFakeCodeHost();
-  const clock = { at: 1_000_000 };
-  const recorded: Flake[] = [];
-  const flakes = { record: (found: readonly Flake[]) => void recorded.push(...found), view: () => flakesView(recorded, clock.at) };
-  host.seedPull(REPO, 18, { head: HEAD });
-  (over.runs ?? [failure(), failure(), failure()]).forEach((run, n) => { if (run !== null) host.queues.failures.set(queueFailureKey(URL, GROUPS[n]), run); });
-  for (const [url, text] of Object.entries(over.logs ?? { [MIDDLEWARE]: DRIFT, [GATE]: stamped(["a job reported 'failure', not success"]) })) host.checksAndClaims.logs.set(url, text);
-  const codeHost = over.readsRuns === true ? host : { ...host, readCiRun: undefined };
-  return { host, clock, recorded, ctx: { codeHost, now: () => clock.at, flakes } as unknown as PoolContext };
-}
-const MINUTE = 60_000;
-/** A flaky-test world, and the answer to the first removal in it: the record that says the failed jobs were rerun. */
-async function afterFirstRemoval() {
-  const world = flaky();
-  const read = feedback(removedFrom(removal(0)));
-  return { ...world, read, first: await answerQueue(world.ctx, entryWith(), [{ url: URL, read }]) };
-}
-
 test("A11-371: the first removal for a test the code failed reruns the merge group's failed jobs and asks no worker: the card says it is retrying", async () => {
   const { ctx, host } = flaky();
   const answer = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
@@ -601,163 +490,3 @@ test("A11-371: while the rerun runs the record stays; when it passes the test is
   assert.deepEqual([later.heads, host.stackMerges.requests.length, recorded.length, host.checksAndClaims.reruns.length], [passed.heads, 1, 1, 1], "the next watch arms nothing, records nothing and reruns nothing again");
 });
 
-test("A11-371: a second removal at the same head goes to the run, quoting the failing test, and reruns nothing", async () => {
-  const { ctx, host, clock } = flaky();
-  host.ciRuns.runs.set(RUN_KEY, rerunOf("completed", "success"));
-  const first = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
-  clock.at += MINUTE;
-  const passed = await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
-  const second = await answerQueue(ctx, entryWith(passed.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
-  assert.match(second.feedback ?? "", /^The board reran the failed jobs once and they passed, so it asked the arm bot to queue the pull request again; the queue removed it again\.$/m);
-  assert.match(second.feedback ?? "", FAILING_TEST_LINE, "the failing test is quoted");
-  assert.deepEqual(second.heads[URL], { head: HEAD, step: "round", removals: 2, jobs: ["middleware"], roundStarted: true, retried: true, rearms: 1, note: "ejected from the merge queue: middleware, sent to the run" });
-  assert.deepEqual([host.checksAndClaims.reruns.length, host.stackMerges.requests.length], [1, 1], "one rerun and one arm for the head, however often it is removed");
-});
-
-test("A11-371: a rerun that fails again goes to the run, quoting the failing test, once the failure it reran has had time to be replaced", async () => {
-  const { ctx, host, clock, recorded, read, first } = await afterFirstRemoval();
-  host.ciRuns.runs.set(RUN_KEY, rerunOf("completed", "failure"));
-  clock.at += MINUTE;
-  const stale = await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read }]);
-  assert.deepEqual([stale.heads, stale.feedback], [first.heads, null], "a failure read a minute after the rerun may be the one that was rerun");
-  clock.at += 5 * MINUTE;
-  const again = await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read }]);
-  assert.match(again.feedback ?? "", /^The board reran the failed jobs and they did not pass\.$/m);
-  assert.match(again.feedback ?? "", FAILING_TEST_LINE);
-  assert.deepEqual(again.heads[URL], { head: HEAD, step: "round", removals: 1, jobs: ["middleware"], roundStarted: true, retried: true, note: "ejected from the merge queue: middleware, sent to the run" });
-  assert.deepEqual([host.stackMerges.requests, recorded, host.checksAndClaims.reruns.length], [[], [], 1], "nothing is armed, no flake is recorded, and nothing is rerun again");
-});
-
-test("A11-371: a rerun that has not concluded half an hour on goes to the run, and one the host cannot read waits until then", async () => {
-  const { ctx, host, clock, read, first } = await afterFirstRemoval();
-  clock.at += 29 * MINUTE;
-  assert.equal((await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read }])).feedback, null, "the run is unknown to the host: it waits");
-  assert.deepEqual(asked(host, "readCiRun"), [`readCiRun ${RUN_KEY}`]);
-  host.ciRuns.runs.set(RUN_KEY, rerunOf("in_progress", null));
-  clock.at += 2 * MINUTE;
-  const late = await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read }]);
-  assert.match(late.feedback ?? "", /^The board reran the failed jobs and they did not pass\.$/m, "it is the run's now");
-  assert.equal(late.heads[URL]?.step, "round");
-});
-
-test("A11-371: a pull request put in the queue by hand while its rerun runs is not rerun or armed again, and its record goes on counting the head", async () => {
-  const { ctx, host, first } = await afterFirstRemoval();
-  const queued = await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read: feedback({ queued: true, removals: [removal(0)] }) }]);
-  assert.deepEqual(queued.heads[URL], { head: HEAD, step: "rearmed", removals: 1, jobs: ["middleware"], retried: true });
-  const again = await answerQueue(ctx, entryWith(queued.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
-  assert.match(again.feedback ?? "", /^The board reran the failed jobs once before; the queue removed the pull request again\.$/m, "removed again, it is the run's, and the brief claims no pass nobody judged");
-  assert.doesNotMatch(again.feedback ?? "", /they passed/);
-  assert.deepEqual([host.checksAndClaims.reruns.length, host.stackMerges.requests], [1, []]);
-});
-
-test("A11-371: the jobs are not rerun, and the round starts as before, when no rerun could be judged or the pull request would not be armed after it", async () => {
-  const read = (over: Partial<PullFeedback> = {}) => feedback(removedFrom(removal(0)), over);
-  const blind = world({ logs: { [MIDDLEWARE]: UI_TEST } });
-  assert.match((await answerQueue(blind.ctx, entryWith(), [{ url: URL, read: read() }])).feedback ?? "", /^middleware failed at step /m, "a code host that cannot read a run's conclusion");
-  assert.deepEqual(blind.host.checksAndClaims.reruns, []);
-  for (const [what, over] of [["not approved at its head", { approvedAtHead: false }], ["conflicting with its base", { conflicting: true }]] as const) {
-    const { ctx, host } = flaky();
-    assert.match((await answerQueue(ctx, entryWith(), [{ url: URL, read: read(over) }])).feedback ?? "", /^middleware failed at step /m, what);
-    assert.deepEqual(host.checksAndClaims.reruns, [], what);
-  }
-  const refused = flaky();
-  refused.host.checksAndClaims.rerunRefusal = "Resource not accessible by integration (HTTP 403)";
-  const answer = await answerQueue(refused.ctx, entryWith(), [{ url: URL, read: read() }]);
-  assert.deepEqual([answer.heads[URL]?.step, answer.heads[URL]?.retried], ["round", undefined], "a rerun the host refuses starts the round, with the rerun still to make");
-  const held = flaky({ runs: [failure(), failure(), failure()] });
-  const third = await answerQueue(held.ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1), removal(2))) }]);
-  assert.deepEqual([third.heads[URL]?.step, held.host.checksAndClaims.reruns], ["held", []], "a pull request removed three times is held, and nothing is rerun for it");
-});
-
-test("A11-371: a failure the infrastructure caused is armed again with no rerun, as before", async () => {
-  const { ctx, host } = world({ readsRuns: true, logs: { [MIDDLEWARE]: RUNNER_LOST }, runs: [lost()] });
-  const answer = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
-  assert.deepEqual([answer.heads[URL]?.step, host.checksAndClaims.reruns, host.stackMerges.requests], ["rearmed", [], [ARMED]]);
-});
-
-test("A11-371: on the board, an approved pull request the queue removed for a flaky test is retrying on its card, then back in the queue, and a second removal reaches the run", async () => {
-  const run = finishedRun(readyPr, {}, (host) => { seedQueue([removal(0)])(host); host.checksAndClaims.logs.set(MIDDLEWARE, UI_TEST); }, { readsRuns: true });
-  await watching(run.pool);
-  noRound(run);
-  assert.equal(queueNote(run.entry() as never), RETRYING, "never shown as approved and idle");
-  assert.deepEqual(run.host.checksAndClaims.reruns, [[MIDDLEWARE, GATE]]);
-  run.host.ciRuns.runs.set(RUN_KEY, rerunOf("completed", "success"));
-  await watching(run.pool);
-  assert.deepEqual(run.host.stackMerges.requests, [ARMED], "back in the queue once");
-  assert.equal(queueNote(run.entry() as never), "removed from the merge queue: middleware passed on rerun; the arm bot was asked to arm it again (1 of 2)");
-  noRound(run);
-  seedQueue([removal(0), removal(1)])(run.host);
-  await watching(run.pool);
-  assert.equal(run.entry().rounds, 1, "the second removal is a round of the run");
-  assert.match(run.entry().feedback ?? "", FAILING_TEST_LINE);
-  assert.deepEqual([run.host.checksAndClaims.reruns.length, run.host.stackMerges.requests.length], [1, 1]);
-});
-
-test("A11-371: a removal for another reason while the rerun runs does not give a later failed removal a second rerun", async () => {
-  const { ctx, host, first } = await afterFirstRemoval();
-  const timeout = removal(1, { reason: "timeout", groupCommit: null });
-  const named = await answerQueue(ctx, entryWith(first.heads), [{ url: URL, read: feedback(removedFrom(removal(0), timeout)) }]);
-  assert.deepEqual([named.heads[URL]?.step, named.heads[URL]?.retried], ["named", true]);
-  const failedAgain = await answerQueue(ctx, entryWith(named.heads), [{ url: URL, read: feedback(removedFrom(removal(0), timeout, removal(2))) }]);
-  assert.match(failedAgain.feedback ?? "", /^middleware failed at step /m, "the run's");
-  assert.equal(host.checksAndClaims.reruns.length, 1, "the head was rerun once");
-});
-
-test("A11-371: the re-arms already spent for a head are counted when the rerun passes", async () => {
-  const { ctx, host, clock } = flaky({ runs: [lost(), failure(), failure()] });
-  host.checksAndClaims.logs.set(MIDDLEWARE, ETARGET);
-  const one = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
-  assert.equal(one.heads[URL]?.rearms, 1);
-  host.checksAndClaims.logs.set(MIDDLEWARE, UI_TEST);
-  const two = await answerQueue(ctx, entryWith(one.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
-  assert.deepEqual([two.heads[URL]?.step, two.heads[URL]?.rearms, two.heads[URL]?.retried], ["retrying", 1, true]);
-  host.ciRuns.runs.set(RUN_KEY, rerunOf("completed", "success"));
-  clock.at += MINUTE;
-  const passed = await answerQueue(ctx, entryWith(two.heads), [{ url: URL, read: feedback(removedFrom(removal(0), removal(1))) }]);
-  assert.match(passed.heads[URL]?.note ?? "", /\(2 of 2\)$/);
-});
-
-test("A11-371: a job address that names no job is not rerun, since the code host leaves it out", async () => {
-  const { ctx, host } = flaky({ runs: [failure([{ name: "middleware", step: STEP, detailsUrl: RUN_URL }])] });
-  const answer = await answerQueue(ctx, entryWith(), [{ url: URL, read: feedback(removedFrom(removal(0))) }]);
-  assert.deepEqual([answer.heads[URL]?.step, host.checksAndClaims.reruns], ["round", []]);
-});
-
-test("A11-397: a pull request that only the reviewer approved at its head, removed from the queue for a cause the change did not make, is put back in the queue", async () => {
-  // No `feedback.approvedAtHead` override: the read leaves the reviewer's approval out of `approvedAtHead` (A11-179), and the merge queue still counts it through `verdictAtHead`.
-  const reviewerOnly = (host: ReturnType<typeof createFakeCodeHost>) => {
-    seedQueue([removal(0)])(host);
-    Object.assign(host.pullAt(URL)!, { feedback: {}, reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 1 }] });
-    host.checksAndClaims.logs.set(MIDDLEWARE, ETARGET);
-    host.queues.failures.set(queueFailureKey(URL, GROUPS[0]), lost());
-  };
-  const run = finishedRun(readyPr, {}, reviewerOnly, { tickets: { reviewer: "atomic" } });
-  const read = await run.host.readPullFeedback(URL, "worker-bot", [REVIEWER_LOGIN]);
-  assert.deepEqual([read?.approvedAtHead, read?.verdictAtHead, read?.authors], [false, "approved", []], "the read leaves the reviewer's approval out of approvedAtHead and its reviews out of the feedback, and says its verdict");
-  const log = await watchedWithLog(run);
-  assert.deepEqual(run.host.stackMerges.requests, [ARMED], "the arm bot is asked once");
-  assert.doesNotMatch(log, /it is not approved at this head/);
-  assert.equal(run.entry().queueHeads?.[URL]?.step, "rearmed");
-  assert.equal(run.entry().queueHeads?.[URL]?.rearms, 1);
-  noRound(run);
-});
-
-test("A11-397: a pull request the queue removed is armed again on the reviewer's verdict only while GitHub's decision does not ask for changes", async () => {
-  const read = (over: Partial<PullFeedback>) => feedback(removedFrom(removal(0)), { approvedAtHead: false, verdictAtHead: "approved", reviewDecision: "approved", ...over });
-  const lostRun = { logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] };
-  const approved = world(lostRun);
-  const answer = await answerQueue(approved.ctx, entryWith(), [{ url: URL, read: read({}) }]);
-  assert.deepEqual([answer.heads[URL]?.step, answer.heads[URL]?.rearms, approved.host.stackMerges.requests], ["rearmed", 1, [ARMED]], "the reviewer's verdict approves it");
-  const changes = world(lostRun);
-  const refused = await answerQueue(changes.ctx, entryWith(), [{ url: URL, read: read({ reviewDecision: "changes-requested" }) }]);
-  assert.deepEqual([refused.heads[URL]?.step, changes.host.stackMerges.requests], ["named", []], "GitHub asks for changes, whatever the verdict says");
-  assert.match(refused.heads[URL]?.note ?? "", /not armed again: it is not approved at this head$/);
-  const none = world(lostRun);
-  assert.deepEqual([(await answerQueue(none.ctx, entryWith(), [{ url: URL, read: read({ verdictAtHead: null }) }])).heads[URL]?.step, none.host.stackMerges.requests], ["named", []], "no verdict at the head, and no approval by anyone else");
-  const older = world(lostRun);
-  const person = await answerQueue(older.ctx, entryWith(), [{ url: URL, read: read({ approvedAtHead: true, verdictAtHead: undefined }) }]);
-  assert.deepEqual([person.heads[URL]?.step, older.host.stackMerges.requests], ["rearmed", [ARMED]], "a host that says no verdict still has a person's approval counted");
-  const vetoed = world(lostRun);
-  const vetoedAnswer = await answerQueue(vetoed.ctx, entryWith(), [{ url: URL, read: read({ approvedAtHead: true, verdictAtHead: "changes-requested" }) }]);
-  assert.deepEqual([vetoedAnswer.heads[URL]?.step, vetoed.host.stackMerges.requests], ["named", []], "a person's approval is not armed over the reviewer's newer request for changes, even when GitHub's decision says nothing");
-});

@@ -3,10 +3,11 @@
  * (#1591) agent-org STANDS ALONE: no non-test source names the project it serves. The name is read from `.agent-org/project.json` (through
  * `project-config.ts`) or taken as a parameter, so a second project on the same tool changes a declaration and nothing in the code.
  *
- * Test files may name the project -- they are fixtures of what the code reads -- and so may `src/packaging/fixtures`, which holds the host
- * declarations those tests load. Everything else under `src` is refused on a hit, and a line that moves the name into a comment or a renamed
- * constant is still a hit, because the guard reads the text, not the syntax. The home repository's name (`a11ign/a11ign`, #1607) is refused the
- * same way on a non-comment line; a comment may name it, as a row reference, since a comment is not read as code.
+ * Test files may name the project -- they are fixtures of what the code reads -- and so may the test-support modules beside them
+ * (`*.test.support*.ts`, which hold the fixtures a split moved out of the test) and `src/packaging/fixtures`, which holds the host declarations
+ * those tests load. Everything else under `src` is refused on a hit, and a line that moves the name into a comment or a renamed constant is still
+ * a hit, because the guard reads the text, not the syntax. The home repository's name (`a11ign/a11ign`, #1607) is refused the same way on a
+ * non-comment line; a comment may name it, as a row reference, since a comment is not read as code.
  *
  * THE FILES ARE WHAT THIS REPOSITORY COMMITS, under `src`. In CI the suite runs in a copy laid into a project (ci.yml's `suite`), and that copy
  * also holds the lab's siblings (`packaging/rehearsal-currency.ts` and others): lab's files, not this repository's, which the guard refused for
@@ -43,9 +44,12 @@ const OWN_SRC = process.env.GITHUB_WORKSPACE ? join(process.env.GITHUB_WORKSPACE
 const trackedFiles = (): string[] => execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: OWN_SRC, encoding: "utf8", env: sandboxGitEnv() })
   .split("\0").filter(Boolean);
 
-/** Every tracked file under `src`, excluding the test files and the fixtures. */
+/** A test file, or a test-support module split out of one to stay under the line cap: both hold the test's fixtures, so both may name the project. */
+const TEST_FILE = /\.test\.(?:ts|mjs|support(?:-\d+)?\.tsx?)$/;
+
+/** Every tracked file under `src`, excluding the test files (support modules included) and the fixtures. */
 const sourceFiles = (): string[] => trackedFiles()
-  .filter((rel) => !rel.endsWith(".test.ts") && !rel.endsWith(".test.mjs") && !rel.startsWith(`${FIXTURES}/`));
+  .filter((rel) => !TEST_FILE.test(rel) && !rel.startsWith(`${FIXTURES}/`));
 
 /** The lines of `text` that name the project, as `line: text`. */
 const namingLines = (text: string): string[] => text.split("\n")

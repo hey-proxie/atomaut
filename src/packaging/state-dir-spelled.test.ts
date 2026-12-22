@@ -29,7 +29,7 @@ const SRC = join(ROOT, "src");
 
 const SCANNED = ["src", "plugins"];
 const SOURCE = /\.(?:ts|mjs|js|sh)$/;
-const TEST_FILE = /\.test\.(?:ts|mjs|js)$/;
+const TEST_FILE = /\.test\.(?:ts|mjs|js|support(?:-\d+)?\.tsx?)$/;
 const COMMENT_LINE = /^\s*(?:\/\/|\/?\*|#)/;
 const SPELLING = /\.cache\/(?:a11ign|atomaut)|["']\.cache["'],\s*["'](?:a11ign|atomaut)["']/;
 

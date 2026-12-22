@@ -1,11 +1,9 @@
 // no-token: gh -- herdr, the tracker, the clock, the fleet job service and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 // A11-279: a run's agent is reached by its pane, never its name; after a restart (a new boot, a new herdr start, the instance's own start) a run left at a prompt with no outcome is resumed in that pass;
 // a run whose workspace is gone starts again first; an idle run is resumed once, then given one fresh agent (A11-490), then handed to a person
-import { FROZEN_FILE } from "./host-pressure/relief.ts";
-import { runUnitName } from "./run-scope/scope.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
@@ -18,18 +16,13 @@ import { newPoolContext } from "./pool-context.ts";
 import { lostText } from "./brief-ticket-text.ts";
 import { replacedLine } from "./fallback-once.ts";
 import { logOf } from "./queue/run-log.ts";
-import { runEnvOf } from "./run-env.ts";
-import { replace, type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import type { PoolDeps } from "./pool-context.ts";
-import { herdrThroughClient, type ExecAsync } from "./pool-herdr.ts";
-import { createOutsideClient } from "./outside-client.ts";
-import { createCallLedger } from "./call-outcomes.ts";
+import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "./background-transcript-fixture.ts";
+import {
+  INTERRUPTED, MIN, PANES, T0, createdWith, liveRuns, movableReads, restartIdle,
+  restoredWithoutEnvironment, startsOf, stopOnIdleWatchRead, writeTranscript,
+} from "./pool-resume.test.support.ts";
 
-const MIN = 60_000;
-const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
-const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
-const PANES = { "NBF-1": "w1:p1", "NBF-2": "w2:p1" } as const;
 test("A11-279: herdr restarts under two live runs: both are resumed at their panes in the next pass, carry on, and end on their own outcomes, with no person", async () => {
   const run = await liveRuns();
   // herdr's service starts again: it brings each session back interrupted, and Claude waits at its prompt.
@@ -185,17 +178,6 @@ test("A11-279: a run whose pane shows background work running is not idle, howev
   await run.advance(MIN);
   assert.deepEqual([run.entry("NBF-1").idleSince, run.entry("NBF-1").idleBackground], [undefined, undefined], "both go when it works again");
 });
-
-/** Have `run` stop NBF-1 while the idle watch reads its pane. */
-function stopOnIdleWatchRead(run: Awaited<ReturnType<typeof liveRuns>>): void {
-  const { herdr, pool } = run;
-  const answer = herdr.run;
-  herdr.run = (args: string[]) => {
-    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
-    if (isIdleWatchRead) void pool.stop("NBF-1");
-    return answer(args);
-  };
-}
 
 test("HEY-5: a run that ends while its pane is read for background work is not marked as waiting on any", async () => {
   const run = await liveRuns(["NBF-1"]);
@@ -405,13 +387,6 @@ test("A11-279: a restart read that fails once keeps the record, so the next good
   assert.equal(await readRestart(ctx), null, "the service manager timed out once: herdr did not restart");
 });
 
-/** The calls that opened a workspace, with the `--env` pairs each carried, in order. */
-const createdWith = (calls: readonly string[][]) => calls.filter((args) => args.includes("workspace") && args.includes("create"))
-  .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
-
-/** The `agent start` calls: the pane each started in and what followed `--` (the first prompt, then the flags). */
-const startsOf = (calls: readonly string[][]) => calls.filter((args) => args[2] === "agent" && args[3] === "start").map((args) => ({ pane: args[args.indexOf("--pane") + 1], tail: args.slice(args.indexOf("--") + 1) }));
-
 test("A11-279: herdr restarts under two live runs and restores both panes without their environment: both are started again with it, resume their sessions with the resume prompt, and carry on, with no person", async () => {
   const run = await liveRuns();
   const before = createdWith(run.herdr.calls).length;
@@ -475,74 +450,6 @@ test("A11-279: an environment that cannot be read leaves the run alone, and a ru
   assert.ok(resumeLine(made.entry("NBF-1"))?.endsWith("environment missing: the gh wrapper will refuse its pull request until it is restarted"));
 });
 
-/** A run noted as lacking its environment while it worked, now idle with a lone background agent in its transcript and one pass run; its note's wait ends at `until`, when given. */
-async function lostEnvironmentOnAgent(until?: number) {
-  const { run, before } = await restoredWithoutEnvironment();
-  await run.advance(30_000);
-  if (until !== undefined) run.write("NBF-1", { kind: "working", reason: "the review runs", until: new Date(until).toISOString() });
-  writeTranscript(run.root, "NBF-1", agentStarted);
-  run.herdr.screens.set("w1:p1", LONE_AGENT_PANE);
-  run.status.set(herdrName("NBF-1"), "idle");
-  await run.advance(30_000);
-  const reseats = () => createdWith(run.herdr.calls).length - before;
-  return { run, reseats };
-}
-
-/** Write `lines` as the transcript of the run `key`, where the pool of the fixture at `root` looks for its session. */
-function writeTranscript(root: string, key: string, lines: readonly string[]): void {
-  const dir = join(root, "transcripts", "-ticket-folder");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, `session-${herdrName(key)}.jsonl`), `${lines.join("\n")}\n`);
-}
-
-/** One live run whose pane herdr restored without its environment after a restart of herdr's service, and the number of workspaces opened so far. */
-async function restoredWithoutEnvironment() {
-  const run = await liveRuns(["NBF-1"]);
-  const before = createdWith(run.herdr.calls).length;
-  run.held.herdr = "2";
-  run.herdr.restoreWithoutEnvironment();
-  return { run, before };
-}
-
-/** `keys` started and seen working, each with a `working` note written at T0, on a clock a test moves, by one pool over `deps`. */
-async function liveRuns(keys: readonly string[] = ["NBF-1", "NBF-2"], deps: Partial<PoolDeps> = {}, beforeStart: (herdr: ReturnType<typeof poolFixture>["herdr"]) => void = () => {}) {
-  let clock = T0;
-  const { held, reads } = movableReads();
-  const made = poolFixture({ keys, max: 3, now: () => clock, restartReads: reads });
-  /** Set to herdr's reason to have it refuse every prompt with it; `tried` counts the prompts it refused. */
-  const refusing: { reason: string | null; tried: number } = { reason: null, tried: 0 };
-  const herdr = (args: string[]): string => {
-    if (refusing.reason !== null && args[3] === "prompt") refusing.tried += 1;
-    if (refusing.reason !== null && args[3] === "prompt") throw Object.assign(new Error("herdr exited 1"), { stderr: `${refusing.reason}\n` });
-    return made.herdr.run(args);
-  };
-  const pool = made.restart({ restartReads: reads, herdr, ...deps });
-  beforeStart(made.herdr);
-  await pool.tick();
-  for (const key of keys) made.status.set(herdrName(key), "working");
-  await pool.tick();
-  const write = (key: string, outcome: Record<string, unknown>) => {
-    const file = join(ticketDir(made.settings, key), "outcome.json");
-    writeFileSync(file, JSON.stringify(outcome));
-    utimesSync(file, new Date(clock), new Date(clock));
-  };
-  for (const key of keys) write(key, { kind: "working", reason: `${key}: step 2 of 7`, currentStep: 2 });
-  await pool.tick();
-  const agentCalls = () => made.herdr.calls.filter((args) => args[2] === "agent" && ["prompt", "read", "send-keys", "get"].includes(args[3] ?? ""));
-  const prompts = (pane: string) => made.herdr.calls.filter((args) => args[3] === "prompt" && args[4] === pane).map((args) => String(args[5]));
-  const resumes = (pane: string) => prompts(pane).filter((text) => text.startsWith(RESUME_PROMPT));
-  const advance = async (ms: number) => { clock += ms; await pool.tick(); await new Promise<void>((resolve) => { setImmediate(resolve); }); };
-  const restartHerdrAt = (start: string): void => { held.herdr = start; };
-  return { ...made, pool, held, refusing, write, agentCalls, prompts, resumes, advance, restartHerdrAt, now: () => clock };
-}
-
-/** Restart reads a test moves: the boot id and herdr's start time. */
-function movableReads() {
-  const held = { boot: "boot-1", herdr: "1" };
-  const reads: RestartReads = { bootId: () => held.boot, herdrStart: () => held.herdr };
-  return { held, reads };
-}
-
 test("A11-279: a workspace herdr will not close is not started a second time: the run is prompted where it is, its environment missing", async () => {
   const { run, before } = await restoredWithoutEnvironment();
   run.herdr.closing.refusal = "pane is busy";
@@ -564,185 +471,3 @@ test("A11-511: a run whose folders Claude Code's config no longer trusts is not 
   assert.deepEqual([run.resumes("w1:p1").length, run.entry("NBF-1").resume?.environment], [1, "missing"]);
 });
 
-/** The board's wait before its first retry of a run that crashed on a transient failure (`crash-retry.ts`). */
-const FIRST_RETRY_MS = 30_000;
-/** A pass after the one that queued the retry: the queued run is started in it. */
-const NEXT_PASS_MS = 1_000;
-
-/**
- * One live run whose herdr calls go through the one outside client, over the fixture's fake herdr, with each `workspace create` answered as `create.answer` says: by the fake, cut at its bound as a herdr that
- * never answers is, or refused by herdr for a reason that is not transient (after a person stops the run, for `stopped`), as `answer` says after the first. The run has taken the `fallbacks` given (A11-494). Then herdr restarts and restores its pane without its
- * environment, its agent idle at its prompt, and one pass runs.
- */
-async function reseatWithCreate(answer: "fake" | "cut" | "refused" | "stopped", fallbacks?: Entry["fallbacks"]) {
-  const create = { answer: "fake" as typeof answer, stop: () => {} };
-  const fake: { run: (args: string[]) => string } = { run: () => assert.fail("herdr called before the fixture") };
-  const exec: ExecAsync = async (_file, args) => {
-    const creating = args.includes("workspace") && args.includes("create");
-    const answered = creating ? createAnswer(create) : undefined;
-    if (answered !== undefined) return answered;
-    try {
-      return { status: 0, stdout: fake.run([...args]), stderr: "", signal: null };
-    } catch (err) {
-      return { status: 1, stdout: "", stderr: String((err as { stderr?: unknown }).stderr ?? (err as Error).message), signal: null };
-    }
-  };
-  const herdrAsync = herdrThroughClient({ outside: createOutsideClient({ ledger: createCallLedger(() => T0), sleep: async () => undefined }), exec, echo: false });
-  const run = await liveRuns(["NBF-1"], { herdrAsync }, (herdr) => { fake.run = herdr.run; });
-  const before = createdWith(run.herdr.calls).length;
-  if (fallbacks !== undefined) run.store.set(replace(run.store.get(), "NBF-1", (entry) => ({ ...entry, fallbacks })));
-  create.stop = () => run.pool.stop("NBF-1");
-  create.answer = answer;
-  await restartIdle(run);
-  return { run, before, create };
-}
-
-/** What herdr answers a `workspace create` with, as the answer of `create` says: undefined for the fake's own answer, a call cut at its bound, or a refusal, after `create.stop` for `stopped`. */
-function createAnswer(create: Readonly<{ answer: "fake" | "cut" | "refused" | "stopped"; stop: () => void }>): Awaited<ReturnType<ExecAsync>> | undefined {
-  if (create.answer === "fake") return undefined;
-  if (create.answer === "cut") return { status: null, stdout: "", stderr: "spawn herdr ETIMEDOUT", spawnError: "spawn herdr ETIMEDOUT", signal: "SIGTERM" };
-  if (create.answer === "stopped") create.stop();
-  return { status: 1, stdout: "", stderr: "{\"error\":{\"code\":\"invalid_cwd\"}}\n", signal: null };
-}
-
-/** herdr's service restarts and restores the pane without its environment, with the agent idle at its prompt, and one pass runs. */
-async function restartIdle(run: Awaited<ReturnType<typeof liveRuns>>): Promise<void> {
-  run.restartHerdrAt("2");
-  run.herdr.restoreWithoutEnvironment();
-  run.status.set(herdrName("NBF-1"), "idle");
-  await run.advance(30_000);
-}
-
-test("A11-436: a reseat whose new workspace herdr never answers ends crashed with the board's retry scheduled, as a failed first start does, and the board starts it again with no person", async () => {
-  const { run, before, create } = await reseatWithCreate("cut");
-  const crashed = run.entry("NBF-1");
-  assert.equal(crashed.outcome?.kind, "crashed", "its workspace was closed, so the run cannot carry on where it was");
-  assert.deepEqual(crashed.crashRetry, { count: 1, retryAt: run.now() + FIRST_RETRY_MS }, "a transient failure: the board's retry is scheduled, not a person's");
-  create.answer = "fake";
-  await run.advance(FIRST_RETRY_MS);
-  await run.advance(NEXT_PASS_MS);
-  assert.ok(createdWith(run.herdr.calls).length > before, "started again in a new workspace by the board");
-  assert.notEqual(run.entry("NBF-1").outcome?.kind, "crashed");
-});
-
-test("A11-436, A11-494: a reseat whose new workspace herdr refuses for a reason that is not transient gets the ticket's one automatic retry; with it used, it stays crashed for a person", async () => {
-  const fresh = (await reseatWithCreate("refused")).run.entry("NBF-1");
-  assert.deepEqual([fresh.outcome?.kind, fresh.crashRetry?.fallback, fresh.crashRetry?.count], ["crashed", true, 0]);
-  const { run } = await reseatWithCreate("refused", ["failed-retry"]);
-  assert.deepEqual([run.entry("NBF-1").outcome?.kind, run.entry("NBF-1").crashRetry], ["crashed", undefined]);
-});
-
-test("A11-494: a person who stops a run while its reseat starts keeps the stop: a failed start does not overwrite it, and nothing retries it", async () => {
-  const { run } = await reseatWithCreate("stopped");
-  assert.deepEqual([run.entry("NBF-1").outcome?.kind, run.entry("NBF-1").crashRetry], ["stopped", undefined]);
-});
-
-test("A11-279: a run that is working when herdr restores its pane without the environment is left working, and started again with it once its agent first sits at a prompt", async () => {
-  const { run, before } = await restoredWithoutEnvironment();
-  await run.advance(30_000);
-  assert.deepEqual([createdWith(run.herdr.calls).length, run.entry("NBF-1").pane, run.entry("NBF-1").resume], [before, "w1:p1", undefined], "a working agent is not interrupted");
-  await run.advance(30_000);
-  assert.equal(createdWith(run.herdr.calls).length, before, "still working, still not started again");
-  // Its turn ends with its working note and no newer outcome.
-  run.status.set(herdrName("NBF-1"), "idle");
-  await run.advance(30_000);
-  assert.deepEqual(run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.ATOMAUT_TICKET, "NBF-1");
-  assert.deepEqual([createdWith(run.herdr.calls).length - before, run.entry("NBF-1").resume?.environment], [1, "restored"]);
-});
-
-test("A11-279: the environment start() gives a run's workspace is runEnvOf's, for a ticket's run, and a batch's run carries no ticket", async () => {
-  const run = await liveRuns(["NBF-1"]);
-  const entry = run.entry("NBF-1");
-  const [opened] = createdWith(run.herdr.calls);
-  assert.deepEqual(opened, runEnvOf({ hostFile: "/work/.agent-org/host.json" }, entry));
-  assert.deepEqual(runEnvOf({ hostFile: "/work/.agent-org/host.json" }, { ...entry, batch: "b-1" }), { ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
-  assert.deepEqual(runEnvOf({ hostFile: undefined }, { ...entry, batch: "b-1" }), {});
-});
-
-test("A11-279: a run noted as lacking its environment while it worked is not started again while its pane shows background work, and is once that is gone", async () => {
-  const { run, before } = await restoredWithoutEnvironment();
-  await run.advance(30_000);
-  run.herdr.screens.set("w1:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
-  run.status.set(herdrName("NBF-1"), "idle");
-  await run.advance(30_000);
-  assert.equal(createdWith(run.herdr.calls).length, before, "a new Claude would end the shell");
-  run.herdr.screens.set("w1:p1", "> ");
-  await run.advance(30_000);
-  assert.equal(createdWith(run.herdr.calls).length - before, 1);
-});
-
-/** One live run whose pane holds `env` after a restart of herdr's service, one pass run with its agent idle, and the number of workspaces opened before it. */
-async function restartedHolding(env: Record<string, string>) {
-  const run = await liveRuns(["NBF-1"]);
-  run.held.herdr = "2";
-  run.herdr.envs.set("w1:p1", env);
-  const before = createdWith(run.herdr.calls).length;
-  run.status.set(herdrName("NBF-1"), "idle");
-  await run.advance(30_000);
-  return { run, opened: createdWith(run.herdr.calls).length - before };
-}
-
-test("HEY-126: a run noted as lacking its environment is not started again while its transcript shows a lone background agent, and is once the agent has ended", async () => {
-  const { run, reseats } = await lostEnvironmentOnAgent();
-  assert.equal(reseats(), 0, "a new Claude would end the agent");
-  writeTranscript(run.root, "NBF-1", agentEnded);
-  await run.advance(30_000);
-  assert.equal(reseats(), 1);
-});
-
-test("HEY-126: past its note's `until` a run lacking its environment is started again, though its transcript still shows an agent", async () => {
-  const { run, reseats } = await lostEnvironmentOnAgent(T0 + 5 * MIN);
-  assert.equal(reseats(), 0, "held inside its wait");
-  await run.advance(5 * MIN);
-  assert.equal(reseats(), 1);
-});
-
-test("HEY-126: a run lacking its environment that is stopped while its background work is read gets no idle clock", async () => {
-  const { run } = await restoredWithoutEnvironment();
-  await run.advance(30_000);
-  run.herdr.screens.set("w1:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
-  run.status.set(herdrName("NBF-1"), "idle");
-  stopOnIdleWatchRead(run);
-  await run.advance(30_000);
-  assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").idleSince], ["finished", undefined]);
-});
-
-test("A11-279: a pane that kept its environment under a moved host file is resumed where it is: the host file's path only has to be there", async () => {
-  const { run, opened } = await restartedHolding({ ATOMAUT_TICKET: "NBF-1", ATOMAUT_TICKET_BRANCH: "nbf-1", ATOMAUT_TICKET_HOST: "/old/host.json" });
-  assert.deepEqual([run.resumes("w1:p1").length, opened], [1, 0]);
-});
-
-test("A11-279: a run a person stops while the board starts it again keeps the stop: the workspace just opened is closed", async () => {
-  let stopRun: () => void = () => {};
-  const run = await liveRuns(["NBF-1"], { wait: async () => { stopRun(); } });
-  stopRun = () => run.pool.stop("NBF-1");
-  await restartIdle(run);
-  const closed = run.herdr.calls.filter((args) => args.includes("workspace") && args.includes("close")).map((args) => args[args.indexOf("close") + 1]);
-  assert.ok(closed.includes("w2"), `the new workspace was closed (${closed.join(", ")})`);
-  assert.notEqual(run.entry("NBF-1").phase, "running");
-});
-
-test("A11-279: a card whose prompt herdr refused still says the environment is missing", async () => {
-  const run = await liveRuns(["NBF-1"]);
-  const entry = { ...run.entry("NBF-1"), resume: { at: T0, after: "restart" as const, refused: "agent target w1:p1 is busy", environment: "missing" as const } };
-  assert.equal(resumeLine(entry as never), "could not be prompted: agent target w1:p1 is busy; environment missing: the gh wrapper will refuse its pull request until it is restarted");
-});
-
-test("A11-279: a pane that holds another run's ticket is started again with its own: the environment is checked by value, as the board set it at start", async () => {
-  const { run, opened } = await restartedHolding({ ATOMAUT_TICKET: "NBF-9", ATOMAUT_TICKET_BRANCH: "nbf-1", ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
-  assert.equal(opened, 1);
-  assert.equal(run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.ATOMAUT_TICKET, "NBF-1");
-});
-
-test("HEY-143: a run frozen for the host's memory is not idle-resumed, and its idle clock starts again once it is thawed", async () => {
-  const run = await liveRuns(["NBF-1"]);
-  const file = join(run.settings.stateDir, FROZEN_FILE);
-  writeFileSync(file, JSON.stringify([{ unit: runUnitName("NBF-1"), scopes: ["s.scope"], bytes: 1, since: T0, phase: "running" }]));
-  run.status.set(herdrName("NBF-1"), "idle");
-  for (let at = 0; at < 25; at += 1) await run.advance(MIN);
-  assert.deepEqual([run.resumes("w1:p1").length, run.entry("NBF-1").idleSince], [0, undefined]);
-  writeFileSync(file, "[]");
-  await run.advance(MIN);
-  await run.advance(IDLE_RESUME_MS);
-  assert.equal(run.resumes("w1:p1").length, 1);
-});
