@@ -130,8 +130,8 @@ test("HEY-250: the stand-off is routed to the worker for a plain reply, which is
   assert.equal(run.entry().standoff?.stage, "worker");
   const feedback = run.entry().feedback ?? "";
   assert.match(feedback, /blocked .* at `h1`, and the head was rebased to `h2` with the same patch/);
-  assert.match(feedback, /so that the patch changes\. Another rebase, or a merge of the base, is no answer/);
-  assert.doesNotMatch(feedback, /The head has not changed|refused by the Stop hook/);
+  assert.match(feedback, /so that the patch changes\. A second reply with no change at this head is refused by the Stop hook .* Another rebase, or a merge of the base, is no answer/);
+  assert.doesNotMatch(feedback, /The head has not changed/);
   await settled();
 });
 

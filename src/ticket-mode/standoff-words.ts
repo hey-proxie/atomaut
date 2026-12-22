@@ -63,14 +63,13 @@ const decidedWords = (decided: PlannerDecision): string => (decided.decision ===
 export function standoffWorkerFeedback(standoff: Standoff): string {
   const planner = standoff.planner === undefined ? ""
     : `\n\nThe deciding agent decided this stand-off: it ${decidedWords(standoff.planner)}. Its reason:\n\n${quoted(standoff.planner.reason)}`;
-  return `${accountFor(standoff)}${planner}\n\nYou must meet the ${standoff.contested === true ? "review's" : "re-reviewer's"} reasons: change the code, or the measurement or the evidence they name, so that ${standoff.blockAt === undefined ? NEW_HEAD : NEW_PATCH}`;
+  const [mustChange, noAnswer] = standoff.blockAt === undefined ? ["this head changes", ""] : ["the patch changes", REBASE_IS_NO_ANSWER];
+  return `${accountFor(standoff)}${planner}\n\nYou must meet the ${standoff.contested === true ? "review's" : "re-reviewer's"} reasons: change the code, or the measurement or the evidence they name, so that ${mustChange}. A second reply with no change at this head is refused by the Stop hook `
+    + `unless you stop with a \`needs-human\` outcome that names an item of the escalation list.${noAnswer}`;
 }
 
-/** What the worker is told a reply alone comes to, after "so that": for a block at the head, the Stop hook holds it. */
-const NEW_HEAD = "this head changes. A second reply with no change at this head is refused by the Stop hook unless you stop with a `needs-human` outcome that names an item of the escalation list.";
-
-/** The same for a block at an earlier commit (HEY-250): a new head with the old patch gets the same refusal. */
-const NEW_PATCH = "the patch changes. Another rebase, or a merge of the base, is no answer: the verdict door refuses a second review of the same patch.";
+/** What the worker is told of a block at an earlier commit (HEY-250), since the Stop hook takes a new head for a change and the verdict door does not. */
+const REBASE_IS_NO_ANSWER = " Another rebase, or a merge of the base, is no answer: the verdict door refuses a second review of the same patch.";
 
 /** The longest the reason of a decision the board writes into the ticket is, in characters. */
 const DECISION_REASON_CHARS = 1500;
