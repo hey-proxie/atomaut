@@ -12,6 +12,8 @@ import { chromium, type Browser } from "playwright-core";
 export const UI_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 const STARTUP_MS = 30_000;
+/** Under the 30 seconds a test has (`testTimeout` in `rstest.config.ts`), so a page wait fails first, with Playwright's message, which names the selector or the address. */
+const PAGE_WAIT_MS = 20_000;
 const POLL_MS = 100;
 const STOP_MS = 5_000;
 const MS_PER_SECOND = 1000;
@@ -61,19 +63,20 @@ async function awaitAnswerOrStop(origin: string, stderr: () => string, stop: Sit
   }
 }
 
-async function waitUntilAnswering(origin: string, stderr: () => string): Promise<void> {
-  const deadline = Date.now() + STARTUP_MS;
+/** Polls `origin` for at most `limitMs`. REFUSES after that, quoting `stderr`, also when a server took the connection and never answered. */
+export async function waitUntilAnswering(origin: string, stderr: () => string, limitMs: number = STARTUP_MS): Promise<void> {
+  const deadline = Date.now() + limitMs;
   while (Date.now() < deadline) {
-    if (await ticketsAnswering(origin)) return;
+    if (await ticketsAnswering(origin, deadline - Date.now())) return;
     await new Promise((done) => setTimeout(done, POLL_MS));
   }
-  throw new Error(`astro preview did not answer at ${origin} within ${STARTUP_MS / MS_PER_SECOND} seconds: ${stderr().trim()}`);
+  throw new Error(`astro preview did not answer at ${origin} within ${limitMs / MS_PER_SECOND} seconds: ${stderr().trim()}`);
 }
 
-/** True once `origin` answers on `/tickets`; false while it is not listening yet. */
-async function ticketsAnswering(origin: string): Promise<boolean> {
+/** True once `origin` answers on `/tickets`; false while it is not listening yet, and when it gives no answer in `limitMs`. */
+async function ticketsAnswering(origin: string, limitMs: number): Promise<boolean> {
   try {
-    return (await fetch(`${origin}/tickets`)).ok;
+    return (await fetch(`${origin}/tickets`, { signal: AbortSignal.timeout(Math.max(1, limitMs)) })).ok;
   } catch {
     return false;
   }
@@ -96,5 +99,17 @@ export function requireBuild(dist: string = `${UI_ROOT}dist`): void {
   if (!existsSync(`${dist}/index.html`)) throw new Error(`${dist} holds no build: run \`pnpm ui:build\` first`);
 }
 
-/** The headless Chromium `playwright-core` is pinned to, the build `onboard` and `doctor` install (A11-151). */
-export const launchBrowser = (): Promise<Browser> => chromium.launch({ headless: true });
+/**
+ * The headless Chromium `playwright-core` is pinned to, the build `onboard` and `doctor` install (A11-151). A wait in any of its pages ends after `PAGE_WAIT_MS`
+ * unless the test gives its own: `browser.newPage` makes its context through `newContext`, so setting it there covers both.
+ */
+export async function launchBrowser(): Promise<Browser> {
+  const browser = await chromium.launch({ headless: true });
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (options) => {
+    const context = await newContext(options);
+    context.setDefaultTimeout(PAGE_WAIT_MS);
+    return context;
+  };
+  return browser;
+}
