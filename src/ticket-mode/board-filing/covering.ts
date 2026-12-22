@@ -63,11 +63,11 @@ async function coveringTicket(tracker: Tracker, sought: Required<Sought>): Promi
  * @param text the target or title
  */
 async function closedCovering(tracker: Tracker, text: string): Promise<string | null> {
-  const { source, at, recentlyArchived = () => ({}) } = tracker;
+  const { source, at, recentlyArchived = (): ClosedAt => ({}) } = tracker;
   const closed = (await source.search!(text, { closed: true })).filter((ticket) => namedIn(ticket, text));
   if (closed.length === 0 || source.closedTickets === undefined) return null;
   const listed = (await source.closedTickets(at)).map(({ key, closedAt }) => [key, closedAt] as const);
-  const all: readonly (readonly [string, number])[] = [...listed, ...Object.entries(recentlyArchived())];
+  const all = [...listed, ...Object.entries(recentlyArchived())];
   const recent = new Set(all.filter(([, closedAt]) => at - closedAt < WINDOW_MS).map(([key]) => key));
   return closed.find(({ key }) => recent.has(key))?.key ?? null;
 }
