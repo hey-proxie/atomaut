@@ -59,10 +59,9 @@ function assertUsage(where: ReturnType<typeof site>, args: string[]) {
 /** A `HOME` of the test's own, whose default host file holds `hostJson`, and a directory that holds no project. */
 function site(hostJson: string) {
   const home = tmpDir("state-path-home-");
-  const hostPath = join(home, ".atomaut", "host.json");
   mkdirSync(join(home, ".atomaut"));
-  writeFileSync(hostPath, hostJson);
-  return { home, hostPath, cwd: tmpDir("state-path-cwd-") };
+  writeFileSync(join(home, ".atomaut", "host.json"), hostJson);
+  return { home, cwd: tmpDir("state-path-cwd-") };
 }
 
 /** `atomaut state:path` with `args`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`. */

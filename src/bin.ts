@@ -16,7 +16,7 @@
 // `ssh <machine> atomaut ticket:remote-info` sets none, so it read `~/.agent-org/host.json`, which on a machine onboarded with another host file
 // does not exist. With the variable unset, the child gets the path `install/paths.ts` resolves (onboard's record, then the instance unit's), the
 // same one `atomaut start` wrote into the unit. Only those: every other program resolves a PROJECT from that variable, and setting it there
-// would change which project it serves. With `GH_CONFIG_DIR` unset, it also gets the workers' `gh` account the host file declares
+// would change which project it serves. With `GH_CONFIG_DIR` unset, a `ticket:*` child also gets the workers' `gh` account the host file declares
 // (`<gh.workers>/gh`), the one the services run with, so a `ticket:*` command run from a plain shell reads GitHub as the board does.
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
