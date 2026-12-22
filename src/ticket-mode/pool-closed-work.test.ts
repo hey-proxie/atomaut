@@ -253,7 +253,12 @@ test("HEY-272: pull requests of tickets that count as gone take no place among t
   const keys = Array.from({ length: 11 }, (_, at) => `NBF-${at + 1}`);
   const posted: string[] = [];
   const gone = refusingWrite();
-  const comment = async (key: string): Promise<void> => (key === "NBF-11" ? void posted.push(key) : gone.write(key));
+  let lost = true;
+  const comment = async (key: string): Promise<void> => {
+    if (key !== "NBF-11") return gone.write(key);
+    if (lost) { lost = false; throw new Error("Linear did not answer"); }
+    posted.push(key);
+  };
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
   const made = poolFixture({ keys, max: 11 });
   const codeHost = createFakeCodeHost();
