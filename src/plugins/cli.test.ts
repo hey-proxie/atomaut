@@ -12,6 +12,8 @@ import { buildCatalog } from "./registry.ts";
 import type { CatalogPlugin, PluginSettings, StepResult } from "./manifest.ts";
 
 const RUN = "post {prs} into {dir}";
+const PLACEHOLDER = "<your instruction, naming {prs} and {dir}>";
+const SLACK_INSTALL = `atomaut plugin install slack --set 'run=${PLACEHOLDER}' --confirm`;
 const NOTE = "a note the person wrote, which a write keeps";
 
 /** A host file as a person writes it: a `_` note and a layout that a write must not churn. */
@@ -216,7 +218,7 @@ test("uninstall removes the block, the concern falls back to its default, and th
   assert.match(out, /uninstalled slack: the publisher falls back to its default, none/);
   assert.equal(JSON.parse(host.text()).tickets.providers.publish, undefined);
   assert.equal(settingsOf(host.text()).publish, null);
-  assert.equal((await host.run("uninstall", "slack")).err, "atomaut plugin: slack is not installed: run `atomaut plugin install slack`");
+  assert.equal((await host.run("uninstall", "slack")).err, `atomaut plugin: slack is not installed: run \`${SLACK_INSTALL}\``);
 });
 
 test("uninstalling the only tracker or code host is refused by name, since its default would put it back", async () => {
@@ -660,9 +662,6 @@ test("A11-161: uninstalling the reviewer keeps an explicit `required`: the block
 
 const hostOf = (providers: Record<string, unknown>) => JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { providers } });
 
-/** Slack's command is refused without `run`, the person's own instruction for the publish run: the manifest has no value to suggest. */
-const NEEDS_A_PERSON = ["slack"];
-
 const STARTING_POINTS: readonly (readonly [string, Record<string, unknown>, Record<string, unknown> | undefined])[] = [
   ["nothing set", {}, undefined],
   ["tailscale on", { exposure: { provider: "tailscale" } }, undefined],
@@ -673,10 +672,10 @@ const STARTING_POINTS: readonly (readonly [string, Record<string, unknown>, Reco
   ["github-issues", { tracker: { provider: "github-issues" } }, undefined],
 ];
 
-/** Runs every install command the page would show on the `hostText` and `projectText` files, bar those that need a person. */
+/** Runs every install command the page would show on the `hostText` and `projectText` files. */
 async function assertEveryCommandAccepted(hostText: string, projectText: string): Promise<void> {
   const entries = await entriesOf(scratch(hostText), scratch(projectText));
-  const offered = entries.filter(({ installed, name }) => !installed && !NEEDS_A_PERSON.includes(name));
+  const offered = entries.filter(({ installed }) => !installed);
   assert.ok(offered.length > 0);
   for (const { installCommand } of offered) await assertAccepted(installCommand, hostText, projectText);
 }
@@ -690,12 +689,15 @@ async function entriesOf(host: Scratch, project: Scratch) {
 
 /** Runs `installCommand` as pasted, on fresh copies of the `hostText` and `projectText` files, and fails unless the CLI accepts it. */
 async function assertAccepted(installCommand: string, hostText: string, projectText: string): Promise<void> {
-  const [program, subcommand, ...argv] = shellWords(installCommand);
+  const [program, subcommand, ...argv] = shellWords(installCommand).map(filledIn);
   assert.deepEqual([program, subcommand], ["atomaut", "plugin"]);
   const project = scratch(projectText);
   const { status, err } = await scratch(hostText, project.hostPath).run(...argv);
   assert.equal(status, 0, `${installCommand}: ${err}`);
 }
+
+/** A `word` of a printed command, with the person's own value where its placeholder stood (HEY-268). */
+const filledIn = (word: string): string => word.replace(`run=${PLACEHOLDER}`, `run=${RUN}`);
 
 /** The words a real shell makes of `command`, as a person who pastes it would have them. */
 function shellWords(command: string): string[] {
@@ -718,4 +720,14 @@ test("HEY-255: telegram's printed command over voice writes both paths with `~` 
   const result = await host.run(...shellWords(telegram.installCommand).slice(2));
   assert.equal(result.status, 0, result.err);
   assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "telegram", enabled: true, ...core, tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman.json" });
+});
+
+test("HEY-268: slack's printed command pasted unedited is refused, naming the placeholder, and nothing is written", async () => {
+  const initial = hostOf({});
+  const host = scratch(initial);
+  const { status, err } = await host.run(...shellWords(SLACK_INSTALL).slice(2));
+  assert.equal(status, 1);
+  assert.equal(err, `atomaut plugin: run still holds its placeholder: put your own value in place of \`${PLACEHOLDER}\``);
+  assert.equal(host.text(), initial);
+  assert.equal(host.backup(), null);
 });

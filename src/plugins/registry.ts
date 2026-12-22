@@ -314,7 +314,7 @@ type SettingsPlace = Readonly<{ concern: Concern; keyPrefix: string; file: strin
 /** Why the setting `name`, declared as `entry`, is wrong for its `place`, or null. */
 function settingRefusalOf(name: string, entry: unknown, place: SettingsPlace): string | null {
   if (!isSchemaEntry(entry)) return `agentOrg.settings.${name} must be a schema entry with a key, type, explanation, breaks and edit`;
-  return placeRefusalOf(name, entry, place) ?? secretRefusalOf(name, entry) ?? enterRefusalOf(name, entry) ?? atInstallRefusalOf(name, entry) ?? partRefusalOf(name, place.declared);
+  return placeRefusalOf(name, entry, place) ?? secretRefusalOf(name, entry) ?? enterRefusalOf(name, entry) ?? atInstallRefusalOf(name, entry) ?? placeholderRefusalOf(name, entry) ?? partRefusalOf(name, place.declared);
 }
 
 function placeRefusalOf(name: string, entry: SchemaEntry, { concern, keyPrefix, file }: SettingsPlace): string | null {
@@ -341,6 +341,14 @@ function partRefusalOf(name: string, declared: Record<string, unknown>): string 
 function atInstallRefusalOf(name: string, entry: SchemaEntry): string | null {
   if (entry.atInstall === undefined || isText(entry.atInstall)) return null;
   return `agentOrg.settings.${name}.atInstall must be the value the page suggests, as non-empty text`;
+}
+
+/** A setting only the person can write (HEY-268): why the `placeholder` of `entry`, the setting `name`, is not `<…>` text, or stands beside an `atInstall`, or null. */
+function placeholderRefusalOf(name: string, entry: SchemaEntry): string | null {
+  if (entry.placeholder === undefined) return null;
+  if (entry.atInstall !== undefined) return `agentOrg.settings.${name} declares both atInstall and placeholder: a setting has a value to suggest or it has none`;
+  if (isText(entry.placeholder) && entry.placeholder.startsWith("<") && entry.placeholder.endsWith(">")) return null;
+  return `agentOrg.settings.${name}.placeholder must be text in angle brackets, such as "<your value>"`;
 }
 
 /**

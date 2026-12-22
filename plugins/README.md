@@ -78,7 +78,8 @@ A setting the plugin cannot be configured without, and that the page cannot show
 The page then offers Install anyway, and asks for each such setting, filled with the suggestion, in the dialog of the install; `POST /api/plugins/action` takes them as `settings`, for `install` only, and writes them in the
 same change as `provider` and `enabled`. A request that leaves one out, or gives one the manifest does not declare `atInstall`, is refused before anything is written. The registry refuses an `atInstall` that is not non-empty text.
 A secret that is optional (`absent: "default"`) does not keep Install off either.
-The install command that the page and the CLI print carries each `atInstall` setting as `--set '<setting>=<suggested value>'`, and `--replace` where another plugin of the concern is named (HEY-255).
+A setting only the person can write, with no value to suggest, declares `"placeholder": "<words>"` instead (HEY-268; Slack's `run`). `install` refuses the placeholder unedited. The registry refuses a `placeholder` that is not text starting `<` and ending `>`, or that stands beside `atInstall`.
+The install command that the page and the CLI print carries each `atInstall` setting as `--set '<setting>=<suggested value>'` and each `placeholder` setting as `--set '<setting>=<placeholder>'`, `--replace` where another plugin of the concern is named (HEY-255), and `--confirm` when a setting it carries is dangerous.
 
 **A messaging plugin's settings are keys of the project's `messaging` object** (`project.json`), not of a block under `tickets.providers`: its manifest keys them `messaging.<name>` with `"file": "project.json"`.
 
