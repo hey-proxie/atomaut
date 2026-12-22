@@ -6,7 +6,7 @@
  * It reads the reviewers' memory, which a restart keeps, and runs nothing. The pool drops a block when its head moves, its review is posted or its reviewer is restarted, and the signal goes with it.
  */
 import { pullLabel } from "../board-view/pull-label.ts";
-import { setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { splitHeadKey, type Blocked } from "../reviewer-port.ts";
@@ -16,11 +16,14 @@ const MS_PER_MINUTE = 60_000;
 /** How long a worker has to mend its acceptance before the block is an item: an hour from its round, or from the block when no round was asked. */
 export const UNMENDED_MS = 60 * MS_PER_MINUTE;
 
+/** The kind of every signal of this source. */
+const KIND = "unread-pull";
+
 /** The list last written for each board, as text. */
 const WRITTEN = new WeakMap<PoolContext, string>();
 
 /**
- * Write the `review-blocks` signals of `ctx`'s board. The file is written only when the list changed, and once after a start, so an item an earlier start left is cleared. A write that fails THROWS, which `syncBoardSignals` logs, and
+ * Write the `review-blocks` signals of `ctx`'s board. The file is written only when the list changed, and once after a start that finds an item an earlier one may have left; a board that never had one never gains the source's key. A write that fails THROWS, which `syncBoardSignals` logs, and
  * the next sweep writes again.
  * @param ctx the board
  */
@@ -28,7 +31,8 @@ export function syncReviewBlocks(ctx: PoolContext): void {
   const signals = signalsOf(ctx);
   const list = JSON.stringify(signals);
   if (list === WRITTEN.get(ctx)) return;
-  setSignals(ctx.settings.stateDir, "review-blocks", signals);
+  const { stateDir } = ctx.settings;
+  if (signals.length > 0 || loadSignals(stateDir).some(({ kind }) => kind === KIND)) setSignals(stateDir, "review-blocks", signals);
   WRITTEN.set(ctx, list);
 }
 
@@ -58,7 +62,7 @@ function unmendedWords(blocked: Blocked, { ticket, now }: Readonly<{ ticket: str
 function signalOf(pull: Readonly<{ url: string; head: string; ticket: string | null }>, blocked: Blocked, why: string): BoardSignal {
   const { url, head, ticket } = pull;
   return {
-    kind: "unread-pull", key: ticket, target: url, since: blocked.at,
+    kind: KIND, key: ticket, target: url, since: blocked.at,
     reason: `${pullLabel(url)} is not reviewed at ${head.slice(0, 8)}: ${couldNotRun(blocked)} (${why})`,
     act: `mend what the reason names, then call review(pull: "${url}", restart: true, confirm: true); a new commit starts a review by itself`,
   };

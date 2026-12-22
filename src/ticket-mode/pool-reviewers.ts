@@ -117,9 +117,9 @@ type StartAnswer = Readonly<{ refusal: string | null; tookOver: string | null; u
 
 /**
  * Why a fresh reviewer was not started after all (A11-519), read again right before the start: its reviewer is `working` again, the pull request could not be read afresh (`unread`), its head `moved`, a review at the head
- * was `posted` meanwhile, or, for a caller that asks, the reviewer's verdict `file` is there now. Nothing is owed a fresh reviewer in any of them, now. `blocked` is a head whose reviewer said it can give no verdict (HEY-275): only a restart asked for, or a new commit, starts another. `fit` is the one refusal of any start, not only a fresh one: the host has no room for a reviewer now (HEY-143), and a later look asks again.
+ * was `posted` meanwhile, or, for a caller that asks, the reviewer's verdict `file` is there now. Nothing is owed a fresh reviewer in any of them, now. `review-blocked` is a head whose reviewer said it can give no verdict (HEY-275): only a restart asked for, or a new commit, starts another. `fit` is the one refusal of any start, not only a fresh one: the host has no room for a reviewer now (HEY-143), and a later look asks again.
  */
-type NoRestart = "working" | "unread" | "moved" | "posted" | "file" | "fit" | "blocked";
+type NoRestart = "working" | "unread" | "moved" | "posted" | "file" | "fit" | "review-blocked";
 
 /** A dialog a reviewer is stopped on (A11-496): its first line, and whether one fresh reviewer may be tried in its place. */
 type StuckDialog = Readonly<{ first: string; restart: boolean }>;
@@ -781,7 +781,7 @@ const restartRefusalsOf = (ctx: PoolContext): Map<string, string> => {
 
 /** Makes the `start` of a fresh reviewer for the head of `on`, unless {@link noRestartFor} or the caller's last look says the head is owed none now, which is answered as `skipped`. */
 async function startOnLookingAgain({ ctx, reviewer, url, state }: ReviewedHead, { posted, stillOwed, stuck }: FreshLook, start: () => Promise<StartAnswer>): Promise<StartAnswer> {
-  if (isReviewBlocked(ctx, url, state.head)) return { refusal: null, tookOver: null, skipped: "blocked" };
+  if (isReviewBlocked(ctx, url, state.head)) return { refusal: null, tookOver: null, skipped: "review-blocked" };
   const skipped = await noRestartFor(ctx, reviewer, { ref: { pr: url, head: state.head }, posted, stuck }) ?? (stillOwed?.() === false ? "file" : null);
   if (skipped === "posted") forgetPostedHead(ctx, url, state.head);
   if (skipped !== null) return { refusal: null, tookOver: null, skipped };

@@ -6,14 +6,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { utimesSync, writeFileSync } from "node:fs";
+import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
 import type { BlockedRead, ReviewBlock } from "../../plugins/contracts/reviewer.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import { loadSignals } from "../board-signals/store.ts";
+import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
@@ -150,6 +150,17 @@ test("the item goes once the pull request is settled, and a restarted board keep
   assert.equal(run.signals().length, 1);
   run.live.ctx.settledPulls.add(run.url);
   assert.deepEqual(run.signals(), []);
+});
+
+test("a restarted board clears an item that was mended while it was down, and one that never had an item writes no file", async () => {
+  const run = await blockedBoard(ENVIRONMENT);
+  assert.equal(run.signals().length, 1);
+  run.reload();
+  run.live.ctx.settledPulls.add(run.url);
+  assert.deepEqual(run.signals(), []);
+  const clean = await board();
+  assert.deepEqual(clean.signals(), []);
+  assert.equal(existsSync(boardSignalsPath(clean.fixture.settings.stateDir)), false);
 });
 
 test("the board's sweep runs the source before the stalls, which leaves out what it names", () => {
