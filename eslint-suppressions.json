@@ -3107,6 +3107,11 @@
       "count": 6
     }
   },
+  "src/blocking-impact-deadlock.ts": {
+    "clean-code-book/jsdoc-names-every-parameter": {
+      "count": 10
+    }
+  },
   "src/blocking-impact.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 16
@@ -3126,13 +3131,10 @@
       "count": 18
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 79
+      "count": 69
     },
     "clean-code-book/max-block-statements": {
       "count": 6
-    },
-    "max-lines": {
-      "count": 1
     },
     "max-lines-per-function": {
       "count": 4
@@ -3337,22 +3339,16 @@
   },
   "src/board-summary-check.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 80
-    },
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 2
+      "count": 65
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 20
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 4
-    },
-    "max-lines": {
-      "count": 1
+      "count": 17
     },
     "max-lines-per-function": {
-      "count": 8
+      "count": 6
+    },
+    "clean-code-book/max-block-statements": {
+      "count": 3
     }
   },
   "src/board-truth-audit-roadmap.test.ts": {
@@ -15241,12 +15237,20 @@
       "count": 2
     }
   },
+  "src/shadow-window-marker.ts": {
+    "clean-code-book/error-handling-is-one-thing": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/shadow-window.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 28
     },
     "clean-code-book/error-handling-is-one-thing": {
-      "count": 10
+      "count": 7
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 56
@@ -15254,11 +15258,8 @@
     "clean-code-book/max-block-statements": {
       "count": 2
     },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 8
+      "count": 7
     }
   },
   "src/shared-manifest-overlap.test.ts": {
@@ -24519,9 +24520,6 @@
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 19
     },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -28952,6 +28950,23 @@
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 7
+    }
+  },
+  "src/board-summary-check-reads.ts": {
+    "clean-code-book/jsdoc-names-every-parameter": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "clean-code-book/error-handling-is-one-thing": {
+      "count": 2
+    },
+    "clean-code-book/ai-no-inline-comments": {
+      "count": 15
+    },
+    "clean-code-book/max-block-statements": {
+      "count": 1
     }
   }
 }

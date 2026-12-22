@@ -15,7 +15,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdingLines, type Episode, type Holding } from "./blocking-impact.ts";
+import { holdingLines, type Episode } from "./blocking-impact.ts";
+import { type Holding } from "./blocking-impact-deadlock.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
 
 const TICKS = 40;

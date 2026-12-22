@@ -6,7 +6,11 @@
 // the next tick escalates once. NEGATIVE CONTROLS: #874 and #888 are shelved by the same pull request and are plain B4 shelves, and a pull request whose closed row waits on nothing is not a cycle.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { B4_DEADLOCK_KIND, blockingImpactTick, DEADLOCK_ESCALATION_SESSION, deadlockSummary, MAX_TICK_GAP_MS, parseRecord, resolverOf, type BlockingOrder, type Shelved } from "./blocking-impact.ts";
+import {
+  blockingImpactTick, DEADLOCK_ESCALATION_SESSION, deadlockSummary, MAX_TICK_GAP_MS, parseRecord,
+  resolverOf, type BlockingOrder, type Shelved,
+} from "./blocking-impact.ts";
+import { B4_DEADLOCK_KIND } from "./blocking-impact-deadlock.ts";
 
 const KEYED = "a11ign/agent-org";
 const HOLDER = "worker-agent-org-862";
