@@ -17,7 +17,7 @@ import type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewBrief
 import type { DoorRunAsync, ReviewDiff, ReviewerBoard, ReviewerGate, ReviewerHelpers } from "../../src/plugins/manifest.ts";
 import type { Ensured } from "./codex-trust.ts";
 import { paneProgress } from "./progress.ts";
-import { approvalOnlyRedWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "./prompt.ts";
+import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "./prompt.ts";
 import { answerDialog, readPaneDialog, type PaneDialog } from "./reviewer-dialog.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
@@ -358,7 +358,7 @@ async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, 
     await giveUpClaim();
     return started;
   }
-  const prompted = await sendPrompt(context, seat, { state, diff }, ref, brief);
+  const prompted = await sendPrompt(context, seat, { state, diff, ...(tree.note === undefined ? {} : { checkoutNote: tree.note }) }, ref, brief);
   if ("refusal" in prompted) {
     await giveUpClaim();
     return { refusal: `no reviewer for ${pr}: ${prompted.refusal}` };
@@ -508,8 +508,8 @@ function reviewDiffOf(context: Context, seat: Seat, { view, head }: Readonly<{ v
   return onClone(context, seat, () => reviewDiffSeam(context)({ pr: seat.number, session: seat.label, base, head, ...rootOf(seat) }));
 }
 
-/** What a prompt is written from: the pull request as the code host read it, and its own diff. */
-type PromptFacts = Readonly<{ state: ReviewState; diff: ReviewDiff }>;
+/** What a prompt is written from: the pull request as the code host read it, its own diff, and what a start's checkout says of its packages (a reprompt goes to the reviewer that was already told). */
+type PromptFacts = Readonly<{ state: ReviewState; diff: ReviewDiff; checkoutNote?: string }>;
 
 /** Sends the seat's agent its prompt (`promptWords`). */
 async function sendPrompt(context: Context, seat: { label: string; key: string }, facts: PromptFacts, ref: ReviewerRef, brief: ReviewBrief | undefined): Promise<{ sent: true } | { refusal: string }> {
@@ -529,16 +529,16 @@ const withStanding = (commit: string | undefined): { standingAt?: string } => (c
 
 /**
  * What a seat's reviewer is sent (A11-156): the gate's own verdict prompt for the seat's repository, with the ticket's Done-when and the post-merge rule after it, or, for a re-review of a head that
- * already has this reviewer's block, the re-review brief in its place (the gate's prompt says the head has no verdict, which is no longer true of it). Both carry `diff`, the pull request's own diff (A11-375), after the gate's words.
+ * already has this reviewer's block, the re-review brief in its place (the gate's prompt says the head has no verdict, which is no longer true of it). Both carry `diff`, the pull request's own diff (A11-375), after the gate's words, and then `checkoutNote` when the checkout has one (HEY-275).
  */
-function promptWords(context: Context, seat: { label: string; key: string }, { state, diff }: PromptFacts, { pr: url, head }: ReviewerRef, brief: ReviewBrief | undefined): string {
+function promptWords(context: Context, seat: { label: string; key: string }, { state, diff, checkoutNote }: PromptFacts, { pr: url, head }: ReviewerRef, brief: ReviewBrief | undefined): string {
   const { orders } = gateOf(context);
   const pr = { ...state.view, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
-    return rereviewWords({ number: Number(state.view.number), head, ...withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor)), pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff });
+    return rereviewWords({ number: Number(state.view.number), head, ...withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor)), pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote === undefined ? {} : { checkoutNote }) });
   }
   const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(state.view, head, "settled"))}${approvalOnlyRedWords(brief)}`;
-  return reviewWords(`${gateWords}\n\n${reviewDiffWords(diff)}`, brief, state.unrequiredRed);
+  return reviewWords([gateWords, reviewDiffWords(diff), ...checkoutNoteWords(checkoutNote)].join("\n\n"), brief, state.unrequiredRed);
 }
 
 /**

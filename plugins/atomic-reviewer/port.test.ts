@@ -128,6 +128,24 @@ test("the reviewer is asked the gate's own verdict prompt for the pull request a
     "the gate's own words, the pull request's own diff (A11-375), then (A11-156) what a start with no brief tells the reviewer");
 });
 
+test("HEY-275: what the board says of a checkout's packages is in the first review's prompt and the re-review's, and without it each prompt is what it was", async () => {
+  await loadReviewerGate();
+  const NOTE = "They are linked from the host's clone.";
+  const promptFor = async (note: { note?: string }, brief?: Parameters<ReturnType<typeof atomicReviewerPort>["start"]>[1]): Promise<string> => {
+    const herd = herdr(new Map());
+    const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1", base: "main" })),
+      spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
+      checkout: async () => ({ path: "/work/pr-7", head: "h1", ...note }), reviewDiff: answeredReviewDiff().reviewDiff });
+    assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, brief), { label: "reviewer-7" });
+    return herd.calls.find((args) => args.includes("prompt"))!.at(-1)!;
+  };
+  const said = `About the packages of this checkout: ${NOTE}\n\n`;
+  for (const brief of [undefined, { doneWhen: null, rereview: { replies: [] } }]) {
+    const [before, after, ...more] = (await promptFor({ note: NOTE }, brief)).split(said);
+    assert.deepEqual([`${before}${after}`, more], [await promptFor({}, brief), []]);
+  }
+});
+
 /** A port over a green pull request into `base` (none when undefined), whose diff is `reviewDiff`, the herdr it prompts and what it spawned: the start and reprompt the A11-375 tests drive. */
 function diffPort({ base, reviewDiff }: { base: string | undefined; reviewDiff: Seams["reviewDiff"] }) {
   const herd = herdr(new Map());
