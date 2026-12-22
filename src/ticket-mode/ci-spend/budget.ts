@@ -19,7 +19,7 @@ export type BudgetState = "ok" | "over" | "held";
 export const HOLD_GAP_MS = 30 * 60_000;
 
 /** What the board holds of a ticket's warning, holds and first full read, which decide whether a step is due. */
-export type BudgetRecord = Pick<TicketCi, "warned" | "held" | "heldBudget" | "heldAt" | "historyReadAt">;
+export type BudgetRecord = Pick<TicketCi, "warned" | "held" | "heldBudget" | "heldAt" | "historyReadAt" | "total">;
 
 /**
  * The step due for a ticket that has run `weighted` weighted minutes against `budget`, given what it was already warned and held at (its `record`). At twice the budget, and again at each further whole budget, it is a hold, which also stands for the
@@ -44,12 +44,13 @@ function timesHeld(record: BudgetRecord | undefined, budget: number): number {
 
 /**
  * Whether a hold that {@link budgetStep} names may be taken at `now`, on what the ticket's `record` holds: `due`, or why not. `unread`: its history has not been read in full. `backfill`: the jobs of `runs` that started since that read and the last
- * hold did not take the total past a further whole `budget` (above 0), which the older jobs had already reached without them. `gap`: the last hold was under {@link HOLD_GAP_MS} ago. PURE.
+ * hold did not take the total past a further whole `budget` (above 0), which the older jobs, those of the kept total among them, had already reached without them. `gap`: the last hold was under {@link HOLD_GAP_MS} ago. PURE.
  */
 export function holdDue(record: BudgetRecord | undefined, runs: readonly BranchCiRun[], { budget, now }: Readonly<{ budget: number; now: number }>): "due" | "unread" | "backfill" | "gap" {
   if (record?.historyReadAt === undefined) return "unread";
   const since = Math.max(record.historyReadAt, record.heldAt ?? 0);
-  const multipleOf = (some: readonly BranchCiRun[]): number => Math.floor(totalsOf(some).weighted / budget);
+  const past = record.total?.ticket.weighted ?? 0;
+  const multipleOf = (some: readonly BranchCiRun[]): number => Math.floor((past + totalsOf(some).weighted) / budget);
   if (multipleOf(runs) <= multipleOf(startedBy(runs, since))) return "backfill";
   return record.heldAt === undefined || now - record.heldAt >= HOLD_GAP_MS ? "due" : "gap";
 }

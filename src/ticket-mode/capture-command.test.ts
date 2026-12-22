@@ -7,7 +7,9 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { chromiumProblems, type ChromiumReport } from "../install/chromium.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { CaptureRefusal } from "./capture.ts";
-import { type CaptureDeps, type CaptureRequest, type Running, type Shot, captureFile, captureRoute } from "./capture-command.ts";
+import { type CaptureDeps, type CaptureRequest, type Running, type Shot, captureFile, captureRoute, copyQueue } from "./capture-command.ts";
+import { emptyQueue, loadQueue } from "./queue.ts";
+import { openQueueFiles } from "./queue-store/files.ts";
 
 const READY: ChromiumReport = {
   builds: [{ build: "chromium", binary: "/cache/chromium/chrome", missing: [] }, { build: "chromium-headless-shell", binary: "/cache/shell/chrome-headless-shell", missing: [] }],
@@ -151,6 +153,18 @@ test("a --queue file is copied into the throwaway state folder, where the board 
   const rig = harness();
   await captureRoute({ ...rig.request, queue: "/tmp/queue.json" }, rig.deps);
   assert.deepEqual(rig.copies, [["/tmp/queue.json", join(rig.dir, "state", "tickets", "queue.json")]]);
+});
+
+test("HEY-274: the copied queue is whole, whether the board keeps it in a database or in one file, and a file that is not there is refused", () => {
+  const dir = tmpDir("capture-queue-");
+  const [from, to] = [join(dir, "queue.json"), join(dir, "copy", "queue.json")];
+  const queue = { ...emptyQueue(2), runLog: { "NBF-1": [{ at: 1, kind: "dismissed" as const }] } };
+  openQueueFiles({ path: from, max: 2, log: assert.fail }).save(queue);
+  copyQueue(from, to);
+  assert.deepEqual(loadQueue(to, 9), queue);
+  copyQueue(to, join(dir, "again.json"));
+  assert.deepEqual(loadQueue(join(dir, "again.json"), 9), queue);
+  assert.throws(() => copyQueue(join(dir, "none.json"), to), CaptureRefusal);
 });
 
 test("a capture writes to the file it is given, making the folders it needs", async () => {

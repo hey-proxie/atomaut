@@ -5,6 +5,8 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { isLive, SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { outsideText } from "./queue-store/outside-file.ts";
+import { queueOf as queueOfKeys, withFields } from "./queue-store/queue-fixture.ts";
 import { ticketWorktreeHold } from "./worktree-hold.ts";
 
 /** A queue entry of the ticket `key` in `phase`, with the tracker state `trackerState` when one has been read. */
@@ -64,6 +66,14 @@ test("a tree outside the root is not this hold's to decide, and a root named thr
   symlinkSync(root, link);
   const linked = ticketWorktreeHold({ worktreeRoot: link, queuePath, settled: SETTLED, isLive });
   assert.match(linked(tree) ?? "", /could not be read/);
+});
+
+test("HEY-274: the small `queue.json` beside the database still holds a finished, unsettled ticket's tree, and lets a settled one's go", () => {
+  const finished = (state: string) => outsideText(withFields(queueOfKeys("HEY-1"), "HEY-1", { phase: "finished", trackerState: state }));
+  const unsettled = holdOver(finished("started"));
+  assert.match(unsettled.hold(unsettled.tree) ?? "", /phase finished, tracker state started/);
+  const settled = holdOver(finished("completed"));
+  assert.equal(settled.hold(settled.tree), null);
 });
 
 /** A worktree root with a folder for `HEY-1`, and the hold over it, built from a queue file that holds `queueText`, or no file when it is null. */

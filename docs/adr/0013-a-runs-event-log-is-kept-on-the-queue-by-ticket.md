@@ -1,5 +1,7 @@
 # A run's event log is kept on the queue by ticket, not on its entry
 
+> The storage part is replaced by [ADR 0024](0024-the-queue-is-a-sqlite-database-on-the-host.md): the queue, and the log with it, is saved in a database, not in one file.
+
 A run's timeline (A11-219) must include its dismissal or removal, and it must survive every way the board rebuilds a run. But `dismiss` and `remove` delete the queue entry, and `retry`, the review and talk rounds, the next-step run and the update re-queue each build a new entry from the fields they name. So the log is kept beside the entries, as `Queue.runLog`, keyed by ticket. Each ticket's log is capped at its last 200 events, and the logs of the 50 most recently ended tickets are kept. `/api/queue` sends it with the queue (`queueView` spreads the stored queue).
 
 ## Considered options

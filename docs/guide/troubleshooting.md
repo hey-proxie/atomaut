@@ -27,3 +27,20 @@ When the host's Claude login has ended, every worker opens at `Please run /login
 **What to do:** run `claude auth login` on that host. Within about a minute the board reads the login again. When it works, the banner and the item go by themselves, and each held run is queued again as `login-restored` with its Claude session, so a session that had started carries on with its context. A resume spends none of the run's fallbacks. A hold that a worker's pane raised also needs one small test call to the model to pass (at most every five minutes), because `claude auth status` can say logged in while the server refuses the login.
 
 To stop this happening on an unattended host, use a token that does not end with an interactive login: [The Claude login on an unattended host](install.md#the-claude-login-on-an-unattended-host). `atomaut doctor` shows the `claude login` row (the login and when it ends) and the `claude token` row (whether the token is in place).
+
+## The board's state and its files
+
+The board keeps its state in `board.db`, a SQLite database in `<stateDir>/tickets/`. `queue.json` beside it is a short summary for other programs. Do not edit either by hand. To copy the state, stop the instance and copy `board.db` with `board.db-wal` and `board.db-shm` if they are there.
+
+**The first start of a release with the database** moves the old `queue.json` in, compares what it reads back, and keeps the old file as `queue.v1.json`. You can delete that copy when you no longer want it.
+
+**To go back to a release from before the database:**
+
+1. Run `atomaut stop instance`.
+2. Run `atomaut ticket:queue-export`. It writes the whole queue into `queue.json`, where the older release reads it.
+3. Set `toolVersion` in the host file to the older release, or the next automatic update moves on again.
+4. Run `atomaut update --version <the older release>`, then `atomaut start instance`.
+
+If you skip step 2, the older release starts on the summary and shows runs without their details. Nothing is lost: update again, and the board reads its database. What the older release saved meanwhile is kept as `queue.json.older-release-<time>`.
+
+**The instance does not start and names `board.db`:** the file is missing, or a newer release wrote it. Put the file back, or update to that release.

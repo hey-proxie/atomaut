@@ -1,0 +1,115 @@
+/** no-token: none -- the cut over queues in memory and a ledger file in a temporary directory */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
+import { emptyLedger, recordSettled, saveLedger, type CiLedger } from "../ci-spend/ledger.ts";
+import { recordRuns, settledAttempts } from "../ci-spend/store.ts";
+import { ciViewOf } from "../ci-spend/view.ts";
+import { CLOSING_READS_MS } from "../ci-spend/watch.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { historySweep, TEXTS_KEPT_MS, withoutOldHistory } from "./history.ts";
+import { queueOf, withFields } from "./queue-fixture.ts";
+import { createQueueStore } from "./store.ts";
+
+const KEY = "NBF-1";
+const URL = "https://github.com/o/r/pull/1";
+const START = Date.parse("2026-12-01T10:00:00Z");
+const ENDED = START + 60 * 60_000;
+const LATER = ENDED + CLOSING_READS_MS;
+const TEXT = { updatedAt: null, hash: "h", description: "d", readAt: 1 };
+
+const minutesOf = (count: number, startedAt = START) => ({ labels: ["ubuntu-latest"], startedAt: new Date(startedAt).toISOString(), completedAt: new Date(startedAt + count * 60_000).toISOString() });
+const run = (id: number, over: Partial<BranchCiRun> = {}): BranchCiRun => ({ id, headSha: `sha-${id}`, createdAt: new Date(START).toISOString(), status: "completed", jobs: [minutesOf(5)], ...over });
+
+/** NBF-1 finished with its one pull request merged and its closing read made, `fields` over it, and `runs` read for it. */
+function ended(fields: Partial<Entry> = {}, runs: readonly BranchCiRun[] = [run(1), run(2)]): Queue {
+  const entry: Partial<Entry> = { phase: "finished", trackerState: "completed", repos: ["r"], startedAt: START, ciSince: START, finishedAt: ENDED, outcome: { kind: "ready-pr", prs: [{ repo: "o/r", url: URL }] } as Entry["outcome"], pullStates: { [URL]: "merged" }, briefedAgainst: TEXT, ...fields };
+  const queue = recordRuns(withFields(queueOf(KEY), KEY, entry), KEY, runs, ENDED);
+  return { ...queue, ciSpend: { [KEY]: { ...queue.ciSpend![KEY]!, closedReadAt: ENDED } } };
+}
+
+const ledgerOf = (queue: Queue): CiLedger => recordSettled(emptyLedger(START), Object.values(queue.ciSpend?.[KEY]?.runs ?? {}), ENDED);
+const cutAt = (queue: Queue, now: number, ledger = ledgerOf(queue)): Queue => withoutOldHistory(queue, ledger, now);
+const jobsHeld = (queue: Queue): number => Object.values(queue.ciSpend?.[KEY]?.runs ?? {}).flatMap(({ jobs }) => jobs).length;
+const viewOf = (queue: Queue) => ciViewOf(queue, queue.entries[0]!, 300);
+
+test("HEY-274: a day after its closing read a ticket's jobs become a total, the page's figures stay, and each run's id and attempt is kept", () => {
+  const queue = ended();
+  assert.equal(jobsHeld(cutAt(queue, LATER - 1)), 2, "not before");
+  const cut = cutAt(queue, LATER);
+  assert.deepEqual([jobsHeld(cut), viewOf(cut)], [0, viewOf(queue)]);
+  assert.deepEqual(viewOf(cut)?.ticket, { pushes: 2, jobs: 2, weighted: 10 });
+  assert.deepEqual([...settledAttempts(cut, KEY)], [[1, 1], [2, 1]]);
+  assert.deepEqual(cutAt(cut, LATER), cut, "a second cut changes nothing");
+});
+
+const STILL_READ: readonly (readonly [string, Partial<Entry>])[] = [
+  ["the budget reads those of a live run", { phase: "running" }],
+  ["the budget reads those of a run with a pull request open", { pullStates: { [URL]: "open" } }],
+  ["a run queued again is live soon", { phase: "queued" }],
+];
+for (const [why, fields] of STILL_READ) {
+  test(`HEY-274: jobs that something reads are kept: ${why}`, () => {
+    assert.equal(jobsHeld(cutAt(ended(fields), LATER)), 2);
+  });
+}
+
+test("HEY-274: jobs are kept until the closing read is made, and until the CI ledger has counted them", () => {
+  const queue = ended();
+  const unread: Queue = { ...queue, ciSpend: { [KEY]: { ...queue.ciSpend![KEY]!, closedReadAt: undefined } } };
+  assert.equal(jobsHeld(cutAt(unread, LATER)), 2);
+  assert.equal(jobsHeld(cutAt(queue, LATER, emptyLedger(START))), 2);
+});
+
+test("HEY-274: a run that never completed stays, with the others of its commit, and the figures stay", () => {
+  const queue = ended({}, [run(1), run(2), run(3, { headSha: "sha-2", status: "in_progress" })]);
+  const cut = cutAt(queue, LATER);
+  assert.deepEqual([Object.keys(cut.ciSpend![KEY]!.runs), viewOf(cut)], [["2", "3"], viewOf(queue)]);
+});
+
+test("HEY-274: after the total only new CI is added: a run it has adds nothing, a re-run of one its new jobs and no push, a new run all of it", () => {
+  const cut = cutAt(ended(), LATER);
+  const again = recordRuns(cut, KEY, [run(1), run(2, { attempt: 2, jobs: [minutesOf(5), minutesOf(3, LATER)] }), run(4, { createdAt: new Date(LATER).toISOString(), jobs: [minutesOf(7, LATER)] })], LATER);
+  assert.deepEqual(viewOf(again)?.ticket, { pushes: 3, jobs: 4, weighted: 20 });
+  assert.deepEqual([...settledAttempts(again, KEY)], [[1, 1], [2, 2], [4, 1]]);
+  const requeued = withFields(again, KEY, { ciSince: LATER });
+  assert.deepEqual(viewOf(requeued)?.run, { pushes: 1, jobs: 1, weighted: 7 }, "a later run of the ticket has none of the total");
+  const twice = cutAt(again, LATER + CLOSING_READS_MS, recordSettled(ledgerOf(ended()), Object.values(again.ciSpend![KEY]!.runs), LATER));
+  assert.deepEqual([jobsHeld(twice), viewOf(twice)], [0, viewOf(again)], "and it is totalled in turn");
+});
+
+test("HEY-274: the texts of a settled ticket go 14 days after its run ended, and no other ticket's do", () => {
+  const texts = (fields: Partial<Entry>, now: number) => cutAt(ended(fields), now).entries[0]!.briefedAgainst;
+  const old = ENDED + TEXTS_KEPT_MS;
+  assert.deepEqual([texts({}, old - 1), texts({}, old)], [TEXT, undefined]);
+  assert.deepEqual([texts({ trackerState: "started" }, old), texts({ phase: "queued" }, old), texts({ pullStates: { [URL]: "open" } }, old)], [TEXT, TEXT, TEXT]);
+});
+
+test("HEY-274: the sweep cuts what the ledger has counted, does nothing before there is a ledger, and throws on one it cannot read", () => {
+  const ledgerPath = join(tmpDir("history-"), "ci-days.json");
+  let queue = ended();
+  const sweep = historySweep({ store: { get: () => queue, set: (next) => { queue = next; } }, ledgerPath, now: () => LATER });
+  sweep();
+  assert.equal(jobsHeld(queue), 2);
+  saveLedger(ledgerPath, ledgerOf(queue));
+  sweep();
+  assert.equal(jobsHeld(queue), 0);
+  writeFileSync(ledgerPath, "{}");
+  assert.throws(sweep, /not a CI ledger/);
+});
+
+test("HEY-274: a sweep that finds nothing to cut saves nothing", () => {
+  const ledgerPath = join(tmpDir("history-"), "ci-days.json");
+  const queue = ended({ phase: "running" });
+  saveLedger(ledgerPath, ledgerOf(queue));
+  let saves = 0;
+  const store = createQueueStore(queue, { save: () => { saves += 1; }, err: assert.fail });
+  const sweep = historySweep({ store, ledgerPath, now: () => LATER });
+  sweep();
+  assert.equal(saves, 1, "a store's first set after a load is always saved");
+  sweep();
+  assert.deepEqual([saves, store.get() === queue], [1, true]);
+});
