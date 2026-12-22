@@ -1,10 +1,11 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
 /** HEY-258: every run is started with the board's host file in its Claude settings, and a start whose host file cannot be read is refused before a workspace opens. */
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { attemptAsync } from "../lib/attempt.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakePublisher } from "../plugins/fakes/publisher.ts";
 import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
@@ -27,11 +28,13 @@ const settingsGiven = (fixture: Fixture): string[][] => fixture.herdr.calls.filt
 const workspacesAsked = (fixture: Fixture): number => fixture.herdr.calls.filter((args) => args.includes("workspace") && args.includes("create")).length;
 const GIVEN = [[JSON.stringify({ env: { ATOMAUT_HOST: HOST_FILE } })]];
 
-/** Set `ATOMAUT_HOST` to nothing until the test of `context` ends. */
-function emptyHostEnvUntilEndOf(context: TestContext): void {
+/** Run `work` with `ATOMAUT_HOST` set to nothing, and put it back however `work` ends. */
+async function withEmptyHostEnv(work: () => Promise<void>): Promise<void> {
   const before = process.env.ATOMAUT_HOST;
-  context.after(() => { process.env.ATOMAUT_HOST = before; });
   process.env.ATOMAUT_HOST = "";
+  const done = await attemptAsync(work);
+  process.env.ATOMAUT_HOST = before;
+  if (!done.ok) throw done.error;
 }
 
 const newTicketRun = (fixture: Fixture, mode: "quick" | "verify" = "quick"): void => {
@@ -86,11 +89,12 @@ test("a host file that can be read starts the run", async () => {
   assert.deepEqual([asked, workspacesAsked(fixture)], [[HOST_FILE], 1]);
 });
 
-test("an empty ATOMAUT_HOST is no host file: the run starts, with no --settings", async (context) => {
-  emptyHostEnvUntilEndOf(context);
-  const fixture = poolFixture({ keys: ["NBF-1"] });
-  await fixture.restart({ hostFile: undefined, hostFileReadable: () => false }).tick();
-  assert.deepEqual(settingsGiven(fixture), [[]]);
+test("an empty ATOMAUT_HOST is no host file: the run starts, with no --settings", async () => {
+  await withEmptyHostEnv(async () => {
+    const fixture = poolFixture({ keys: ["NBF-1"] });
+    await fixture.restart({ hostFile: undefined, hostFileReadable: () => false }).tick();
+    assert.deepEqual(settingsGiven(fixture), [[]]);
+  });
 });
 
 test("the read the instance passes is true for a file, and false for a missing path and a directory", () => {
