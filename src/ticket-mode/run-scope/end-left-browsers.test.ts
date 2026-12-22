@@ -125,3 +125,11 @@ test("HEY-294: the pass of finished runs stops them too, even when it cannot rea
   });
   assert.deepEqual(made.stopped, [SCOPE]);
 });
+
+test("HEY-294: a pass that keeps failing is said once, however many minutes pass", async () => {
+  const made = board({ procs: inTree(), listFails: true });
+  const lines = await logged(async () => {
+    for (let pass = 0; pass < 3; pass += 1) await endLeftProcesses(made.ctx);
+  });
+  assert.equal(lines.filter((line) => line.includes("leftover browser scopes")).length, 1);
+});

@@ -22,25 +22,26 @@ const BROWSER_SCOPE = /^app-(?:org\.chromium\.Chromium|com\.google\.Chrome)-(\d+
 const DATA_DIR = /--user-data-dir=(.*?)(?=\0| --|$)/;
 
 /** The folders that say which processes are this board's: its worktree root, and the base of its runs' `TMPDIR`s. */
-export type BrowserWorld = Readonly<{ root: string; tmpBase: string | undefined; read: (path: string) => string }>;
+type BrowserWorld = Readonly<{ root: string; tmpBase: string | undefined; read: (path: string) => string }>;
 
 /** A browser scope to stop: its name, what names it between passes, how many processes it holds, and the run its path names, when one does. */
-export type LeftBrowser = Readonly<{ scope: string; key: string; processes: number; run: string | null }>;
+type LeftBrowser = Readonly<{ scope: string; key: string; processes: number; run: string | null }>;
 
 const seenBy = new WeakMap<PoolContext, Set<string>>();
 
 /**
  * Stop the browser scopes a run left, over the processes of `ctx`'s machine. A pool given no `strayProcesses` or `runScopes` does nothing. It never throws.
  * @param ctx the board
+ * @param say where the line of a pass that could not read goes
  */
-export async function endLeftBrowsers(ctx: PoolContext): Promise<void> {
+export async function endLeftBrowsers(ctx: PoolContext, say: (line: string) => void = log): Promise<void> {
   const { strayProcesses, runScopes } = ctx.deps;
   if (strayProcesses === undefined || runScopes === undefined) return;
   const passed = await attemptAsync(async () => {
     const world = { root: ctx.settings.worktreeRoot, tmpBase: ctx.runTmpBase, read: runScopes.read };
     await stopSeenTwice(ctx, runScopes, leftBrowsers(await strayProcesses.list(), world));
   });
-  if (!passed.ok) log(`leftover browser scopes were not checked (${messageOf(passed.error)}); none was stopped`);
+  if (!passed.ok) say(`leftover browser scopes were not checked (${messageOf(passed.error)}); none was stopped`);
 }
 
 /** Stop, through `scopes`, each of `found` that the last pass of `ctx` saw too, and remember all of them for the next. */
@@ -62,7 +63,7 @@ async function stopBrowser(scopes: ScopeSeams, { scope, processes, run }: LeftBr
  * @param procs the board user's processes
  * @param world the board's folders, and the read of a command line
  */
-export function leftBrowsers(procs: readonly ProcInfo[], world: BrowserWorld): LeftBrowser[] {
+function leftBrowsers(procs: readonly ProcInfo[], world: BrowserWorld): LeftBrowser[] {
   const scopes = groupBy(procs.filter(({ group }) => BROWSER_SCOPE.test(group)), ({ group }) => group);
   return [...scopes].flatMap(([scope, held]) => {
     const pids = new Set(held.map(({ pid }) => pid));

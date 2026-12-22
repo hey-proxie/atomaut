@@ -65,7 +65,7 @@ export async function endLeftProcesses(ctx: PoolContext): Promise<void> {
   if (seams === undefined || ctx.deps.runScopes === undefined) return;
   const passed = await attemptAsync(() => passOver({ ctx, seams }, ctx.deps.runScopes!));
   if (!passed.ok) sayOnce(ctx, `the processes of finished runs were not checked (${messageOf(passed.error)}); nothing was ended`);
-  await endLeftBrowsers(ctx);
+  await endLeftBrowsers(ctx, (line) => sayOnce(ctx, line));
 }
 
 /** One pass of `pass`, with the panes read through `scopes`: read the panes, the queue and the processes, then end what was a stray on this pass and the one before. THROWS when a read fails, before anything is ended. */

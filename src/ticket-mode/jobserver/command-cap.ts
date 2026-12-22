@@ -20,7 +20,7 @@ const SETTLE_TRIES = 20;
 export type UnitControl = Readonly<{ systemctl: (args: readonly string[]) => Promise<string>; pause?: (ms: number) => Promise<unknown> }>;
 
 /** What a lease of `leaseBytes` may grow past itself: half of it, but at least 2 GB and at most 4 GB. PURE. */
-export const headroomOf = (leaseBytes: number): number => Math.min(Math.max(Math.round(leaseBytes / 2), LEAST_HEADROOM), MOST_HEADROOM);
+const headroomOf = (leaseBytes: number): number => Math.min(Math.max(Math.round(leaseBytes / 2), LEAST_HEADROOM), MOST_HEADROOM);
 
 /** The `MemoryMax` of a command that leased `leaseBytes`. PURE. */
 export const capOf = (leaseBytes: number): number => leaseBytes + headroomOf(leaseBytes);
@@ -28,7 +28,7 @@ export const capOf = (leaseBytes: number): number => leaseBytes + headroomOf(lea
 /** The `systemd-run` arguments that hold a scope to `capBytes`: no swap, and all of its processes end when one is killed for memory. PURE. */
 export const capArguments = (capBytes: number): string[] => [`MemoryMax=${capBytes}`, "MemorySwapMax=0", "OOMPolicy=kill"].flatMap((property) => ["-p", property]);
 
-/** Raise the cap of `scope` to the one a lease of `leaseBytes` has, through `control`, and never lower it. Answers why it could not, or null. */
+/** Raise the cap of `scope` to the one a lease of `leaseBytes` has, through `control`, and never lower it. Answers why it could not, or null. It reads, then writes: a command asks its share one call at a time. */
 export async function raiseCap(control: UnitControl, scope: string, leaseBytes: number): Promise<string | null> {
   const raised = await attemptAsync(async () => {
     const wanted = capOf(leaseBytes);
