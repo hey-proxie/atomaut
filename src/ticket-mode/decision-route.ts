@@ -75,11 +75,11 @@ function tellOfHeld(deps: DecisionDeps, ticket: Ticket): null {
 }
 
 /**
- * Writes the description of `text` after the change (`text.after`) to `key` through `deps` and reads it back: "recorded" means the ticket shows it (HEY-207). Null when its Decisions hold more entries than `text.before` held, and the caller's copy is told,
+ * Writes the `change` of the description (`change.after` holds the decision) to `key` through `deps` and reads it back: "recorded" means the ticket shows it (HEY-207). Null when its Decisions hold more entries than `change.before` held, and the caller's copy is told,
  * else why the decision is not reported as recorded. Entries are counted and not compared, since a tracker may reformat markdown.
  */
-async function writeConfirmed(deps: DecisionDeps, key: string, text: Readonly<{ before: string; after: string }>): Promise<string | null> {
-  return await writeRefusal(deps, key, text.after) ?? confirmWritten(deps, key, decisionEntryCount(text.before));
+async function writeConfirmed(deps: DecisionDeps, key: string, change: Readonly<{ before: string; after: string }>): Promise<string | null> {
+  return await writeRefusal(deps, key, change.after) ?? confirmWritten(deps, key, decisionEntryCount(change.before));
 }
 
 /** Why the tracker of `deps` refused to write `description` to `key`, or null when it took it. */

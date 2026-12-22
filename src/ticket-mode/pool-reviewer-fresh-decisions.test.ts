@@ -117,11 +117,9 @@ test("HEY-207: a run's copy of its ticket moves with what it is briefed with whe
 
 test("HEY-207: a tracker answer older than the text the run holds does not take its copy back", async () => {
   const run = await holding();
-  await run.add("Newer.", "Ann");
-  const moved = ticketTextRead(run.fixture.store.get(), "NBF-1", { description: run.entry().ticket.description, updatedAt: null });
-  run.fixture.store.set({ ...moved, entries: [{ ...run.entry(), ticket: { ...run.entry().ticket, updatedAt: "2026-12-22T12:00:00.000Z" } }] });
-  const lagging = ticketTextRead(run.fixture.store.get(), "NBF-1", { description: START, updatedAt: "2026-12-22T11:00:00.000Z" });
-  assert.ok(lagging.entries[0].ticket.description.includes("Newer."));
+  const held = ticketTextRead(run.fixture.store.get(), "NBF-1", { description: "Newer.", updatedAt: "2026-12-22T12:00:00.000Z" });
+  const lagging = ticketTextRead(held, "NBF-1", { description: START, updatedAt: "2026-12-22T11:00:00.000Z" });
+  assert.equal(lagging.entries[0].ticket.description, "Newer.");
 });
 
 test("HEY-207: add_decision on a finished run with an open pull request still starts the worker's round", async () => {
