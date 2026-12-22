@@ -813,6 +813,12 @@ function epicBoard(blockers: TicketSource["blockers"] | null) {
   return { ...board(4747, {}, { source }), reads };
 }
 
+test("HEY-274: one ticket sent to /api/queue under two keys the tracker knows it by is queued once", async () => {
+  const source: TicketSource = { assigned: async () => [ticket("A11-50")], read: async () => ticket("A11-50"), download: async () => [] };
+  const [status, queue] = await board(4747, {}, { source }).api("POST", "/api/queue", { keys: ["A11-50", "OLD-7"], model: "opus", effort: "high" }) as [number, any];
+  assert.deepEqual([status, queue.entries.map((e: any) => e.ticket.key)], [200, ["A11-50"]]);
+});
+
 test("A11-429: a parent sent to /api/queue is queued as its open sub-issues, never itself, beside the ordinary tickets with it, and an epic of epics down to its leaves", async () => {
   const served = epicBoard(null);
   await served.api("GET", "/api/tickets", {});

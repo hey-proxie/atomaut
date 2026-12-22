@@ -37,10 +37,10 @@ The board keeps its state in `board.db`, a SQLite database in `<stateDir>/ticket
 **To go back to a release from before the database:**
 
 1. Run `atomaut stop instance`.
-2. Run `atomaut ticket:queue-export`. It writes the whole queue into `queue.json`, where the older release reads it.
+2. Run `atomaut ticket:queue-export`. It writes the whole queue into `queue.json`, where the older release reads it. The CI totals of finished tickets are left out, and that release reads those runs again.
 3. Set `toolVersion` in the host file to the older release, or the next automatic update moves on again.
 4. Run `atomaut update --version <the older release>`, then `atomaut start instance`.
 
-If you skip step 2, the older release starts on the summary and shows runs without their details. Nothing is lost: update again, and the board reads its database. What the older release saved meanwhile is kept as `queue.json.older-release-<time>`.
+If you skip step 2, the older release starts on the summary and shows runs without their details. Update again, and the board reads its database, as it was before you went back. What the older release saved meanwhile is not taken over: it is kept as `queue.json.older-release-<time>`.
 
 **The instance does not start and names `board.db`:** the file is missing, or a newer release wrote it. Put the file back, or update to that release.

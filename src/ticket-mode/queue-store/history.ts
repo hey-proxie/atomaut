@@ -42,7 +42,7 @@ export function withoutOldHistory(queue: Queue, ledger: CiLedger, now: number): 
   const cut = (key: string, record: TicketCi): TicketCi => {
     const entry = byKey.get(key);
     if (!isCiReadOver(entry, record, now)) return record;
-    return withTotal(record, entry === undefined ? Number.POSITIVE_INFINITY : ciSinceOf(entry), (run) => isDoneWith(ledger, run, now));
+    return withTotal(record, entry === undefined ? now : Math.min(ciSinceOf(entry), now), (run) => isDoneWith(ledger, run, now));
   };
   return { ...queue, entries, ciSpend: Object.fromEntries(Object.entries(ciSpend).map(([key, record]) => [key, cut(key, record)])) };
 }

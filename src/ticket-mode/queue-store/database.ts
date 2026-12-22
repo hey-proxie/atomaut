@@ -1,13 +1,15 @@
 /**
  * module: the board's database (HEY-274, ADR 0024) -- the queue in SQLite, a row for each ticket's run, run log and CI record, so a change writes its own rows and no other's
  *
- * THE INSTANCE'S BOARD THREAD IS THE ONE WRITER. Other processes open the file read-only (`read.ts`). It is in WAL mode, so a reader never waits on the writer and sees the state of one commit. A save is one transaction, committed before
+ * THE INSTANCE'S BOARD THREAD IS THE ONE WRITER OF THE QUEUE. Other processes open the file read-only (`read.ts`), but for the export, which leaves a mark and no state (`exportTo`). It is in WAL mode, so a reader never waits on the writer and sees the state of one commit. A save is one transaction, committed before
  * `write` returns. `synchronous` is NORMAL: a commit survives the end of the process, as the renamed file did, and is not forced to the disk for a loss of power, after which the database is whole but may miss the last commits.
  *
  * WHAT CHANGED IS TOLD BY REFERENCE: the store keeps the reference of every part that says the same (`settle.ts`), so no row is compared by its content, and none that stayed is made into JSON.
  */
+import { renameSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { attempt } from "../../lib/attempt.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 import type { SavedQueue } from "../queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 
@@ -32,6 +34,9 @@ type Table = "live_tickets" | "finished_tickets" | "run_log" | "ci_spend" | "boa
 /** The row of `board` that holds the ticket keys in the queue's order. */
 const ORDER = "ticketOrder";
 
+/** The row of `board` that is there from an export to the next save. */
+const EXPORTED = "exported";
+
 /** The fields of the queue that have tables of their own. */
 const OWN_TABLES: ReadonlySet<string> = new Set<keyof Queue>(["entries", "runLog", "ciSpend"]);
 
@@ -46,13 +51,26 @@ export class QueueDatabase {
     this.#db = db;
   }
 
-  /** The database at `path`, made with its tables when there is none. THROWS for one of a later version. */
+  /**
+   * A new database at `path` that holds `queue`, once `check` has passed on the queue read back. It is made under another name, closed, which forces it to the disk whole, and renamed: a database at `path` is never half made, even after a loss
+   * of power. THROWS, with nothing at `path`, when it cannot be made.
+   */
+  static make(path: string, queue: Queue, check: (saved: SavedQueue) => void): QueueDatabase {
+    const next = `${path}.next`;
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(`${next}${suffix}`, { force: true });
+    const db = new DatabaseSync(next);
+    const made = attempt(() => new QueueDatabase(db).#fill(queue, check));
+    db.close();
+    if (!made.ok) throw made.error;
+    renameSync(next, path);
+    return QueueDatabase.open(path);
+  }
+
+  /** The database at `path`, which is there. THROWS for one of another version, an empty one included: what it held is not known to be nothing. */
   static open(path: string): QueueDatabase {
     const db = new DatabaseSync(path, { timeout: BUSY_MS });
-    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
-    const database = new QueueDatabase(db);
-    if (versionOf(db) === 0) database.#inTransaction(() => db.exec(SCHEMA));
-    return database.#ofThisVersion(path);
+    db.exec("PRAGMA synchronous = NORMAL");
+    return new QueueDatabase(db).#ofThisVersion(path);
   }
 
   /** The database at `path`, to read alone. THROWS when there is none, or it is of another version. */
@@ -72,9 +90,26 @@ export class QueueDatabase {
     this.#inTransaction(() => this.#writeChanged(before, after));
   }
 
-  /** Replace what the database holds by `queue`, in one transaction that is kept only when `check` passes on the queue read back. */
-  replaceAll(queue: Queue, check: (saved: SavedQueue) => void): void {
+  /**
+   * Hand the queue to `write`, which writes it whole for an older release, and mark this database as {@link wasExported}, with no save between the two: the mark says that what was written is as new as the database. THROWS, unmarked, when
+   * `write` does.
+   */
+  exportTo(write: (saved: SavedQueue) => void): void {
     this.#inTransaction(() => {
+      write(this.#queue());
+      this.#put("board", EXPORTED, true);
+    });
+  }
+
+  /** Whether the queue was exported since the last save here, so that a whole `queue.json` beside it is the newer state. */
+  wasExported(): boolean {
+    return this.#db.prepare("SELECT 1 FROM board WHERE key = ?").get(EXPORTED) !== undefined;
+  }
+
+  #fill(queue: Queue, check: (saved: SavedQueue) => void): void {
+    this.#db.exec("PRAGMA journal_mode = WAL");
+    this.#inTransaction(() => {
+      this.#db.exec(SCHEMA);
       this.#writeChanged(null, queue);
       check(this.#queue());
     });
@@ -104,7 +139,7 @@ export class QueueDatabase {
   }
 
   #queue(): SavedQueue {
-    const { [ORDER]: order, ...fields } = this.#rowsOf("board");
+    const { [ORDER]: order, ...fields } = withoutKeys(this.#rowsOf("board"), EXPORTED);
     const tickets = { ...this.#rowsOf("finished_tickets"), ...this.#rowsOf("live_tickets") };
     const entries = ((order ?? []) as string[]).map((key) => tickets[key] as Entry);
     return { ...fields, entries, runLog: this.#rowsOf("run_log"), ciSpend: this.#rowsOf("ci_spend") } as SavedQueue;
@@ -118,7 +153,8 @@ export class QueueDatabase {
   }
 
   #writeChanged(before: Queue | null, after: Queue): void {
-    this.#writeTickets(before?.entries ?? [], after.entries);
+    this.#db.prepare("DELETE FROM board WHERE key = ?").run(EXPORTED);
+    this.#writeTickets(newestOfEach(before?.entries ?? []), newestOfEach(after.entries));
     this.#writeRows("run_log", rowsBy(before?.runLog), rowsBy(after.runLog));
     this.#writeRows("ci_spend", rowsBy(before?.ciSpend), rowsBy(after.ciSpend));
     this.#writeRows("board", fieldRows(before), fieldRows(after));
@@ -130,7 +166,6 @@ export class QueueDatabase {
     this.#writeRows("live_tickets", entryRows(before, isLiveRow), entryRows(after, isLiveRow));
     this.#writeRows("finished_tickets", entryRows(before, isFinishedRow), entryRows(after, isFinishedRow));
     const [was, is] = [orderOf(before), orderOf(after)];
-    if (new Set(is).size !== is.length) throw new Error("the queue holds a ticket twice, so it cannot be saved by ticket");
     if (JSON.stringify(was) !== JSON.stringify(is)) this.#put("board", ORDER, is);
   }
 
@@ -152,6 +187,12 @@ const isLiveRow = (entry: Entry): boolean => !isFinishedRow(entry);
 
 /** The `entries` that `belong` in a table, by ticket. PURE. */
 const entryRows = (entries: readonly Entry[], belong: (entry: Entry) => boolean): Rows => new Map(entries.filter(belong).map((entry) => [entry.ticket.key, entry]));
+
+/** `entries` with one run for each ticket, the newest, which is the one a card shows: the very list when no ticket is in it twice. No route queues a ticket twice, and one that did must not stop every later save. PURE. */
+export function newestOfEach(entries: readonly Entry[]): readonly Entry[] {
+  const newest = new Map(entries.map((entry) => [entry.ticket.key, entry]));
+  return newest.size === entries.length ? entries : entries.filter((entry) => newest.get(entry.ticket.key) === entry);
+}
 
 const orderOf = (entries: readonly Entry[]): string[] => entries.map(({ ticket }) => ticket.key);
 

@@ -94,11 +94,24 @@ test("HEY-274: a save that fails saves nothing of the change, and the next one s
   const { open, path } = folder();
   const files = open();
   files.save(QUEUE);
-  const twice: Queue = { ...QUEUE, ciBudget: 1, entries: [...QUEUE.entries, QUEUE.entries[0]!] };
-  assert.throws(() => files.save(twice), /holds a ticket twice/);
+  const [first, ...rest] = QUEUE.entries;
+  const refused = Object.defineProperty({ ...first! }, "toJSON", { value: () => { throw new Error("no JSON"); } });
+  assert.throws(() => files.save({ ...QUEUE, runLog: {}, entries: [...rest, refused] }), /no JSON/);
   assert.deepEqual(readQueueAt(path, MAX), QUEUE);
   files.save({ ...QUEUE, ciBudget: 1 });
   assert.deepEqual(readQueueAt(path, MAX), { ...QUEUE, ciBudget: 1 });
+});
+
+test("HEY-274: a queue that holds a ticket twice is saved with its newest run, and stops no save after it", () => {
+  const { open, path } = folder();
+  const files = open();
+  files.save(QUEUE);
+  const newer: Entry = { ...QUEUE.entries[0]!, phase: "finished", queuedAt: 99 };
+  const twice: Queue = { ...QUEUE, entries: [...QUEUE.entries, newer] };
+  files.save(twice);
+  assert.deepEqual(readQueueAt(path, MAX).entries, [QUEUE.entries[1], QUEUE.entries[2], newer]);
+  files.save({ ...twice, ciBudget: 1 });
+  assert.equal(readQueueAt(path, MAX).ciBudget, 1);
 });
 
 test("HEY-274: `queue.json` beside the database is what an older release's `update` reads: the live runs and the version folders in use", () => {
@@ -133,14 +146,33 @@ test("HEY-274: an old `queue.json` is moved once, read back equal, and kept byte
   assert.equal(said.length, 1, "the second start moves nothing");
 });
 
-test("HEY-274: a move stopped before `queue.json` was replaced is made again by the next start, with one copy kept", () => {
-  const { open, path, dir } = folder();
+test("HEY-274: a move stopped after the database was made, before `queue.json` was replaced, holds the same queue and leaves no copy", () => {
+  const { open, path, dir, said } = folder();
   saveQueue(path, QUEUE);
   const old = readFileSync(path);
   open();
   writeFileSync(path, old);
   assert.deepEqual(open().queue, QUEUE);
-  assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith("queue.v1")), ["queue.v1.json"]);
+  assert.deepEqual(readdirSync(dir).filter((name) => /queue|board\..+\./.test(name)).sort(), ["queue.json", "queue.v1.json"]);
+  assert.equal(said.length, 1);
+});
+
+test("HEY-274: the database is whole in its own file before `queue.json` names it, so a loss of power in between cannot leave it empty", () => {
+  const { open, path, database } = folder();
+  saveQueue(path, QUEUE);
+  open();
+  for (const suffix of ["-wal", "-shm"]) rmSync(`${database}${suffix}`, { force: true });
+  assert.deepEqual(open().queue, QUEUE);
+});
+
+test("HEY-274: an empty database that `queue.json` names is refused, not taken for a board with no runs", () => {
+  const { open, path, database } = folder();
+  open().save(QUEUE);
+  const small = readFileSync(path, "utf8");
+  for (const suffix of ["", "-wal", "-shm"]) rmSync(`${database}${suffix}`, { force: true });
+  writeFileSync(database, "");
+  assert.throws(open, /version 0/);
+  assert.equal(readFileSync(path, "utf8"), small);
 });
 
 test("HEY-274: a `queue.json` that is no queue, and a database of a later release, refuse the start and are left as they were", () => {
@@ -155,40 +187,33 @@ test("HEY-274: a `queue.json` that is no queue, and a database of a later releas
   assert.throws(open, /version 99/);
   assert.throws(() => readQueueAt(path, MAX), /version 99/);
   assert.equal(readFileSync(path, "utf8"), outsideText(QUEUE));
-  saveQueue(path, QUEUE);
-  assert.deepEqual(open().queue, QUEUE, "beside a whole queue.json such a database is set aside");
 });
 
-test("HEY-274: what does not read back as it was written is not moved, and `queue.json` stays in force", () => {
+test("HEY-274: what does not read back as it was written makes no database, and `queue.json` stays in force", () => {
   const { open, path, database } = folder();
   saveQueue(path, QUEUE);
-  const whole = readFileSync(path, "utf8");
-  const opened = QueueDatabase.open(database);
-  assert.throws(() => opened.replaceAll(QUEUE, () => { throw new Error("it differs"); }), /it differs/);
-  assert.deepEqual(opened.read().entries, []);
-  opened.close();
-  assert.equal(readFileSync(path, "utf8"), whole);
+  assert.throws(() => QueueDatabase.make(database, QUEUE, () => { throw new Error("it differs"); }), /it differs/);
+  assert.equal(existsSync(database), false);
   assert.deepEqual(open().queue, QUEUE);
 });
 
-test("HEY-274: a whole `queue.json` an older release saved since is moved in, and the database before it is set aside", () => {
-  const { open, path, dir, said } = folder();
-  open().save(QUEUE);
-  const since: Queue = { ...QUEUE, ciBudget: 7 };
-  saveQueue(path, since);
-  assert.deepEqual(open().queue, since);
-  assert.equal(readdirSync(dir).filter((name) => /^board\..+\.db$/.test(name)).length, 1);
-  assert.match(said[0] ?? "", /is newer than/);
-});
-
-test("HEY-274: an older release that ran on the small `queue.json` does not replace the state: the database holds, and what it saved is kept", () => {
-  const { open, path, dir, said } = folder();
-  open().save(QUEUE);
-  saveQueue(path, loadQueue(path, MAX));
-  assert.deepEqual(open().queue, QUEUE);
-  assert.match(said.join("\n"), /only part of the queue/);
-  assert.equal(readdirSync(dir).filter((name) => name.includes("older-release")).length, 1);
-});
+const SAVED_BY_OLDER: readonly (readonly [string, (small: Queue) => Queue])[] = [
+  ["it saved the short runs", (small) => small],
+  ["its user took every run off", (small) => ({ ...small, entries: [] })],
+  ["its user took the runs off and queued another", (small) => ({ ...small, entries: queueOf("NBF-7").entries })],
+];
+for (const [what, change] of SAVED_BY_OLDER) {
+  test(`HEY-274: an older release that ran without the export does not replace the state, and what it saved is kept: ${what}`, () => {
+    const { open, path, dir, said } = folder();
+    open().save(QUEUE);
+    const saved = change(loadQueue(path, MAX));
+    saveQueue(path, saved);
+    assert.deepEqual(open().queue, QUEUE);
+    assert.match(said.join("\n"), /no `atomaut ticket:queue-export` before it/);
+    const [aside] = readdirSync(dir).filter((name) => name.includes("older-release"));
+    assert.deepEqual(loadQueue(join(dir, aside!), MAX), JSON.parse(JSON.stringify(saved)));
+  });
+}
 
 test("HEY-274: a small `queue.json` a stop left behind the database is brought up to it", () => {
   const { open, path } = folder();

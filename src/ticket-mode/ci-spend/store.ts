@@ -32,7 +32,7 @@ export const runsOf = (queue: Queue, key: string): readonly BranchCiRun[] => Obj
 
 /** The runs of ticket `key` in `queue` that are settled, completed with their jobs held or in its total, by id, each with the attempt held (1 for a record that holds none). A run is not asked for again unless the host lists a newer attempt of it. PURE. */
 export const settledAttempts = (queue: Queue, key: string): ReadonlyMap<number, number> =>
-  new Map([...Object.entries(queue.ciSpend?.[key]?.total?.attempts ?? {}).map(([id, attempt]) => [Number(id), attempt] as const),
+  new Map([...Object.entries(queue.ciSpend?.[key]?.total?.runs ?? {}).map(([id, { attempt }]) => [Number(id), attempt] as const),
     ...runsOf(queue, key).filter((run) => run.status === "completed").map((run) => [run.id, run.attempt ?? 1] as const)]);
 
 /**

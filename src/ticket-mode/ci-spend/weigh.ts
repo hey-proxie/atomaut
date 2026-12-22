@@ -87,5 +87,9 @@ export function minutesOf(job: BranchCiRun["jobs"][number]): number {
   return Number.isFinite(ran) && ran > 0 ? Math.ceil(ran / MINUTE_MS) : 0;
 }
 
+/** `runs` with only the jobs that started after `since` (epoch milliseconds). A job's own start decides, since a re-run keeps its run's creation time. PURE. */
+export const startedAfter = (runs: readonly BranchCiRun[], since: number): BranchCiRun[] =>
+  runs.map((run) => ({ ...run, jobs: run.jobs.filter(({ startedAt }) => Date.parse(startedAt ?? "") > since) }));
+
 /** The runs created at or after `since` (epoch milliseconds): a run's own figures count from its first start. A run whose creation time cannot be read is left out. PURE. */
 export const runsSince = (runs: readonly BranchCiRun[], since: number): BranchCiRun[] => runs.filter((run) => Date.parse(run.createdAt) >= since);

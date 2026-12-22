@@ -21,12 +21,17 @@ export function readQueueAt(path: string, max: number): Queue {
   return queueAsRead(namesDatabase(parsed) ? databaseQueue(join(dirname(path), DATABASE_FILE)) : parsed, max);
 }
 
-/** What the database at `path` holds. */
+/** What the database at `path` holds. THROWS when there is none. */
 function databaseQueue(path: string): SavedQueue {
-  const database = QueueDatabase.openToRead(path);
+  const database = openedToRead(path);
   try {
     return database.read();
   } finally {
     database.close();
   }
+}
+
+function openedToRead(path: string): QueueDatabase {
+  if (!existsSync(path)) throw new Error(`queue.json says the board's state is in ${path}, which is not there: a copy of queue.json alone does not hold it`);
+  return QueueDatabase.openToRead(path);
 }

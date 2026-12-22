@@ -1,16 +1,16 @@
 /**
  * module: the board's files on disk (HEY-274, ADR 0024) -- the database that holds its state, the small `queue.json` beside it, and the one move from a `queue.json` that held everything
  *
- * `queue.json` SAYS WHICH OF THE TWO HOLDS. It names the database once the state is there, and is written after the database's commit. One that does not name it was written whole by an older release, before the move or after a person went back
- * to that release, so it is moved, and a database from before it is set aside, never deleted. A stop anywhere in the move leaves that `queue.json` as it was, and the next start moves it again.
+ * WHICH OF THE TWO HOLDS. The database does, once there is one. `queue.json` is written after its commit, and names it. One that does not name it was written whole: by the release before the database, whose state is moved in once, or by the
+ * export a person ran before going back to such a release (`export-command.ts`), which left its mark in the database: only then is a database older than the file, and set aside, never deleted. A stop anywhere in the move leaves either the old
+ * `queue.json` alone, and the next start moves it again, or a whole database.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { attempt } from "../../lib/attempt.ts";
 import { emptyQueue, queueAsRead, type SavedQueue } from "../queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { QueueDatabase } from "./database.ts";
-import { DATABASE_FILE, isCutShort, namesDatabase, outsideText } from "./outside-file.ts";
+import { newestOfEach, QueueDatabase } from "./database.ts";
+import { DATABASE_FILE, namesDatabase, outsideText } from "./outside-file.ts";
 import { changedFields } from "./settle.ts";
 
 /** How the files are opened: where `queue.json` is, the workers a queue that names none has, and where a move is said. */
@@ -38,8 +38,8 @@ class Files {
   #database: QueueDatabase | null = null;
   /** The queue the database holds, or null while it holds none. */
   #saved: Queue | null = null;
-  /** What `queue.json` says, or null when that is not known. */
-  #outside: string | null = null;
+  /** What this board last read or wrote in `queue.json`, and which file that was. */
+  #outside: Readonly<{ text: string; file: string | null }> | null = null;
 
   constructor({ path, max, log }: QueueFilesOptions) {
     this.#path = path;
@@ -53,16 +53,25 @@ class Files {
     const text = readFileSync(this.#path, "utf8");
     const parsed = JSON.parse(text) as SavedQueue;
     if (namesDatabase(parsed)) return this.#fromDatabase(text);
-    if (isCutShort(parsed) && existsSync(this.#databasePath)) return this.#afterOlderRelease();
-    return this.#moved(this.#eachTicketOnce(queueAsRead(parsed, this.#max)));
+    const whole = this.#eachTicketOnce(queueAsRead(parsed, this.#max));
+    return this.#isNewerThanDatabase() ? this.#moved(whole) : this.#besideWhole(whole);
   }
 
   save(queue: Queue): void {
     mkdirSync(dirname(this.#path), { recursive: true });
-    this.#database ??= QueueDatabase.open(this.#databasePath);
-    this.#database.write(this.#saved, queue);
+    if (this.#database === null) this.#database = this.#databaseOf(queue);
+    else this.#database.write(this.#saved, queue);
     this.#saved = queue;
     this.#writeOutside(outsideText(queue));
+  }
+
+  /** Whether a whole `queue.json` is the state: there is no database, or the queue was exported from it for an older release. */
+  #isNewerThanDatabase(): boolean {
+    if (!existsSync(this.#databasePath)) return true;
+    const database = QueueDatabase.open(this.#databasePath);
+    const exported = database.wasExported();
+    database.close();
+    return exported;
   }
 
   /** No `queue.json`: a board that never ran, unless the database is there without it. */
@@ -76,25 +85,25 @@ class Files {
     this.#database = QueueDatabase.open(this.#databasePath);
     const queue = queueAsRead(this.#database.read(), this.#max);
     this.#saved = queue;
-    this.#outside = outside;
+    this.#outside = outside === null ? null : { text: outside, file: fileAt(this.#path) };
     this.#writeOutside(outsideText(queue));
     return queue;
   }
 
-  /** An older release ran on the small `queue.json` without the export that goes before it, so what it saved is not the queue: the database is, and that file is kept beside it. */
-  #afterOlderRelease(): Queue {
+  /** The database's queue, beside a `queue.json` that holds `whole` and does not name it: a move that stopped before its last step, when the two are equal, or an older release that ran without the export and never had the whole queue. What such a release saved is kept beside it. */
+  #besideWhole(whole: Queue): Queue {
     const aside = `${this.#path}.older-release-${stamp()}`;
     copyFileSync(this.#path, aside);
-    this.#log(`${this.#path} was saved by an older release that had only part of the queue, so the state is read from ${this.#databasePath}; what that release saved is kept in ${aside}`);
-    return this.#fromDatabase(null);
+    const queue = this.#fromDatabase(null);
+    if (changedFields(queue, whole).length === 0) rmSync(aside);
+    else this.#log(`${this.#path} was saved by an older release with no \`atomaut ticket:queue-export\` before it, so the state is read from ${this.#databasePath}; what that release saved is kept in ${aside}`);
+    return queue;
   }
 
-  /** `queue` with one run for each ticket, the newest, which is the one a card shows. No transition queues a ticket twice, so a file that holds one twice was changed by something else: it is said, and the kept file has both. */
+  /** `queue` with one run for each ticket ({@link newestOfEach}). What is left out is said, and the kept file has it. */
   #eachTicketOnce(queue: Queue): Queue {
-    const newest = new Map(queue.entries.map((entry) => [entry.ticket.key, entry]));
-    const entries = queue.entries.filter((entry) => newest.get(entry.ticket.key) === entry);
-    if (entries.length === queue.entries.length) return queue;
-    this.#log(`${this.#path} holds ${queue.entries.length - entries.length} older runs of tickets it holds twice, which are not moved`);
+    const entries = newestOfEach(queue.entries);
+    if (entries !== queue.entries) this.#log(`${this.#path} holds ${queue.entries.length - entries.length} older runs of tickets it holds twice, which are not moved`);
     return { ...queue, entries };
   }
 
@@ -109,13 +118,10 @@ class Files {
     return queue;
   }
 
-  /** A new database that holds `queue`. THROWS, with an empty one left, when what it holds does not read back as `queue`. */
+  /** A new database that holds `queue`. THROWS, with none made, when what it holds does not read back as `queue`. */
   #databaseOf(queue: Queue): QueueDatabase {
-    const database = QueueDatabase.open(this.#databasePath);
-    const replaced = attempt(() => database.replaceAll(queue, (saved) => refuseDifference(queue, queueAsRead(saved, this.#max))));
-    if (replaced.ok) return database;
-    database.close();
-    throw replaced.error;
+    const once = { ...queue, entries: newestOfEach(queue.entries) };
+    return QueueDatabase.make(this.#databasePath, queue, (saved) => refuseDifference(once, queueAsRead(saved, this.#max)));
   }
 
   /** Copy `queue.json` to a name of its own, unless the copy a stopped move made is there. @returns the copy's path */
@@ -127,22 +133,21 @@ class Files {
     return kept;
   }
 
-  /** Rename a database that is older than `queue.json` out of the way. Closing it folds its log in, and one that cannot be opened is moved as it is, its log first: a new database must never find the log of another. */
+  /** Rename a database that is older than `queue.json` out of the way. Closing it folds its log in, and a log that is left goes first: a new database must never find the log of another. */
   #setDatabaseAside(): void {
     if (!existsSync(this.#databasePath)) return;
-    attempt(() => QueueDatabase.open(this.#databasePath).close());
     const aside = join(dirname(this.#path), `board.${stamp()}.db`);
     for (const suffix of ["-wal", "-shm", ""]) if (existsSync(`${this.#databasePath}${suffix}`)) renameSync(`${this.#databasePath}${suffix}`, `${aside}${suffix}`);
-    this.#log(`${this.#path} is newer than ${this.#databasePath}, which is kept as ${aside}`);
+    this.#log(`${this.#path} was exported from ${this.#databasePath} and is newer, so that database is kept as ${aside}`);
   }
 
-  /** Replace `queue.json` by `text`, written beside it and renamed over it, unless it says that already. */
+  /** Replace `queue.json` by `text`, written beside it and renamed over it, unless it is still the file that says that: an export made beside a running board is replaced by its next save. */
   #writeOutside(text: string): void {
-    if (text === this.#outside) return;
+    if (text === this.#outside?.text && fileAt(this.#path) === this.#outside.file) return;
     const next = `${this.#path}.next`;
     writeFileSync(next, text);
     renameSync(next, this.#path);
-    this.#outside = text;
+    this.#outside = { text, file: fileAt(this.#path) };
   }
 }
 
@@ -154,6 +159,12 @@ function refuseDifference(queue: Queue, saved: Queue): void {
 
 /** What `queue` holds, counted, for the line that says it was moved. PURE. */
 const countsOf = (queue: Queue): string => `${queue.entries.length} runs, ${Object.keys(queue.runLog ?? {}).length} run logs and ${Object.keys(queue.ciSpend ?? {}).length} CI records`;
+
+/** Which file is at `path`, told apart from one renamed over it, or null for none. */
+function fileAt(path: string): string | null {
+  const found = statSync(path, { throwIfNoEntry: false });
+  return found === undefined ? null : `${found.ino} ${found.mtimeMs} ${found.size}`;
+}
 
 /** The time now as a part of a file's name. */
 const stamp = (): string => new Date().toISOString().replaceAll(/[:.]/g, "-");

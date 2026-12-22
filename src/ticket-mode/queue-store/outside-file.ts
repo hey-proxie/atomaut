@@ -33,6 +33,3 @@ export function outsideText(queue: Queue): string {
 
 /** Whether the `parsed` text of a `queue.json` says that the state is in the database. PURE. */
 export const namesDatabase = (parsed: unknown): boolean => typeof (parsed as Marked | null)?.database === "string";
-
-/** Whether the entries of a `parsed` `queue.json` are the short ones {@link outsideText} writes: a release from before the database ran on this file, and saved it as if it were the whole queue. PURE. */
-export const isCutShort = (parsed: Readonly<{ entries?: readonly Entry[] }>): boolean => (parsed.entries ?? []).some(({ ticket }) => ticket.title === undefined);

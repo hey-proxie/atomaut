@@ -15,7 +15,7 @@ This replaces the storage part of ADR 0013. The log is still `Queue.runLog` in m
 
 ## Consequences
 
-- The board thread is the only writer. Other processes read through `queue-store/read.ts`, which opens the database read-only. SQLite may leave `board.db-wal` and `board.db-shm` beside it: they are part of the database, so copy all three or none.
-- A `queue.json` that does not name the database was written whole by an older release, so it is moved in at the next start and a database from before it is set aside. This is what makes going back and forth safe.
-- Going back to a release from before this one needs `atomaut ticket:queue-export` first (`docs/guide/troubleshooting.md`).
+- The board thread is the only writer of the queue. Other processes read through `queue-store/read.ts`, which opens the database read-only. SQLite may leave `board.db-wal` and `board.db-shm` beside it: they are part of the database, so copy all three or none.
+- The database holds the state once it is there. A `queue.json` that does not name it is newer only after `atomaut ticket:queue-export`, which leaves a mark in the database: then the file is moved in, and the old database is set aside. A release from before this one that ran without the export never had the whole queue, so what it saved is kept in a copy and not used (`docs/guide/troubleshooting.md`).
+- A new database is made under another name, forced to the disk whole, and renamed. An empty database that `queue.json` names is refused, never read as a board with no runs.
 - History is bounded in `queue-store/history.ts`, which names each kind's readers.

@@ -64,10 +64,30 @@ test("HEY-274: jobs are kept until the closing read is made, and until the CI le
   assert.equal(jobsHeld(cutAt(queue, LATER, emptyLedger(START))), 2);
 });
 
-test("HEY-274: a run that never completed stays, with the others of its commit, and the figures stay", () => {
+test("HEY-274: a run that never completed stays, and its commit, which the total has, is still one push", () => {
   const queue = ended({}, [run(1), run(2), run(3, { headSha: "sha-2", status: "in_progress" })]);
   const cut = cutAt(queue, LATER);
-  assert.deepEqual([Object.keys(cut.ciSpend![KEY]!.runs), viewOf(cut)], [["2", "3"], viewOf(queue)]);
+  assert.deepEqual([Object.keys(cut.ciSpend![KEY]!.runs), viewOf(cut)], [["3"], viewOf(queue)]);
+});
+
+test("HEY-274: a new workflow run on a commit the total has is no new push", () => {
+  const again = recordRuns(cutAt(ended(), LATER), KEY, [run(9, { headSha: "sha-1", jobs: [minutesOf(4, LATER)] })], LATER);
+  assert.deepEqual(viewOf(again)?.ticket, { pushes: 2, jobs: 3, weighted: 14 });
+});
+
+test("HEY-274: the jobs of a re-run count though another run was totalled after they started", () => {
+  const cut = cutAt(ended({}, [run(1)]), LATER);
+  const other = recordRuns(cut, KEY, [run(1, { attempt: 2, status: "in_progress", jobs: [minutesOf(5)] }), run(2, { jobs: [minutesOf(4, LATER + 60_000)] })], LATER + 9 * 60_000);
+  const offTheBoard = cutAt({ ...other, entries: [] }, LATER + 9 * 60_000);
+  const back = recordRuns({ ...offTheBoard, entries: other.entries }, KEY, [run(1, { attempt: 2, jobs: [minutesOf(5), minutesOf(30, LATER + 30_000)] })], LATER + 40 * 60_000);
+  assert.deepEqual(viewOf(back)?.ticket, { pushes: 2, jobs: 3, weighted: 39 });
+});
+
+test("HEY-274: a host that tells no attempts has its re-runs counted by when their jobs started", () => {
+  const cut = cutAt(ended({}, [run(1)]), LATER);
+  const again = recordRuns(cut, KEY, [run(1, { jobs: [minutesOf(5), minutesOf(3, LATER)] })], LATER);
+  assert.equal(viewOf(again)?.ticket.weighted, 8);
+  assert.deepEqual(recordRuns(cut, KEY, [run(1)], LATER).ciSpend![KEY]!.runs, {}, "and a run with no new job adds nothing");
 });
 
 test("HEY-274: after the total only new CI is added: a run it has adds nothing, a re-run of one its new jobs and no push, a new run all of it", () => {
