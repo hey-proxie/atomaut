@@ -11,9 +11,12 @@ export type Refusal = Readonly<{ at: number; message: string }>;
 
 /**
  * What the upkeep recorded: when it last counted (ms, null before the first count), how many tickets the tracker held then and its plan's limit (null for none, or before the first count), when the last archive pass ran
- * (ms, null before the first), and the refusal of a new ticket, while it stands.
+ * (ms, null before the first), the refusal of a new ticket, while it stands, and `markPass`, the archive pass the count's reaching the warning mark asks for (HEY-273): `due` until a pass runs, then `done` until the count falls far enough to arm it again.
  */
-export type TrackerUpkeep = Readonly<{ countedAt: number | null; active: number | null; limit: number | null; archivedAt: number | null; refused?: Refusal }>;
+export type TrackerUpkeep = Readonly<{ countedAt: number | null; active: number | null; limit: number | null; archivedAt: number | null; refused?: Refusal; markPass?: MarkPass }>;
+
+/** Where the archive pass that the warning mark asks for stands. */
+export type MarkPass = "due" | "done";
 
 /** The record before anything was counted, archived or refused. */
 export const NO_UPKEEP: TrackerUpkeep = Object.freeze({ countedAt: null, active: null, limit: null, archivedAt: null });
@@ -52,8 +55,8 @@ export function saveUpkeep(stateDir: string, upkeep: TrackerUpkeep): void {
 /** Whether `value` is what {@link saveUpkeep} writes. PURE. */
 function isUpkeep(value: unknown): value is TrackerUpkeep {
   if (typeof value !== "object" || value === null) return false;
-  const { countedAt, active, limit, archivedAt, refused } = value as Record<string, unknown>;
-  return [countedAt, active, limit, archivedAt].every(isNumberOrNull) && (refused === undefined || isRefusal(refused));
+  const { countedAt, active, limit, archivedAt, refused, markPass } = value as Record<string, unknown>;
+  return [countedAt, active, limit, archivedAt].every(isNumberOrNull) && (refused === undefined || isRefusal(refused)) && (markPass === undefined || markPass === "due" || markPass === "done");
 }
 
 /** Whether `value` is a number or null. PURE. */

@@ -50,6 +50,11 @@ test("A11-257: the shipped notes end a run on checked, or on needs-human only fo
   assert.ok(WORKER_NOTES.includes("{ \"kind\": \"needs-human\", \"reason\": \"the one thing only they can do\", \"escalation\": \"<id>\" }"));
 });
 
+test("HEY-273: the shipped checked lines say whether the ticket is finished, and what is left and who acts when it is not", () => {
+  assert.ok(WORKER_NOTES.includes("{ \"kind\": \"checked\", \"reason\": \"what you read\", \"finished\": true }"));
+  assert.ok(WORKER_NOTES.includes("{ \"kind\": \"checked\", \"reason\": \"what you read\", \"finished\": false, \"left\": \"what is left to do\", \"who\": \"who acts on it\" }"));
+});
+
 test("A11-173: the opening-a-pull-request line says a partial is a plan step and never an After-merge line, and pull requests that finish a ticket together each say Refs", () => {
   const line = WORKER_NOTES.split("\n").find((text) => text.startsWith("- **Opening a pull request:**")) ?? "";
   assert.ok(line.includes("`Refs <ticket key>` with a `Partial: <what remains>` line and a `Closes: none — step <N> of <M> of <ticket key>; <what closes it>` line when it does not (a plan step, `step <N> of <M>`, never an After-merge line of the Done-when: a pull request that leaves only those names the ticket `Closes`;"));

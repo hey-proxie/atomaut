@@ -390,9 +390,16 @@ reasoning reviews the diff, read only, for behaviour it changed but meant to kee
 acceptance criterion and each decision that binds the ticket, and backs each behaviour its pull request body claims with an assertion of
 exactly that behaviour, run on the base. The worker reads each repository's `CLAUDE.md`/`AGENTS.md` for its commands,
 opens a DRAFT pull request per repository it changed with `pr:open create --draft`, and writes an outcome file: `draft-pr`, `wrong-repo` (the fix belongs in none of them),
-`checked` (nothing needs to change, and the ticket is not finished), `done` (see below), `needs-human`, or, for a turn that ends while its own background work runs on, `working`, which does not
+`checked` (nothing needs to change, see below), `done` (see below), `needs-human`, or, for a turn that ends while its own background work runs on, `working`, which does not
 end the run. A worker writes nothing to Linear. The board writes only a planning run's files, attached to its ticket, the
 ticket's move to the planner's state, a batch's order as "blocks" relations, and the completion of a ticket on a worker's `done` or a merged pull request.
+
+**A `checked` run says whether its ticket is finished** (HEY-273, `src/ticket-mode/checked-runs/`). The file holds `"finished": true`, or `"finished": false` with `"left"` and `"who"`; the Stop hook refuses one that says neither. At each tracker
+refresh the board completes a finished ticket, with the run's reason as the comment, unless something is left: a plan step, a pull request declared partial or still open, an open sub-issue, a planning or review run, or a fact it cannot read.
+Each ticket it leaves open is one item of `needs_attention`, in Needs you, with what is left and who acts. Runs that ended `checked` without saying (an older release) are listed together in one item, and nothing closes them.
+
+**The tracker is kept under its limit** (`src/ticket-mode/tracker-upkeep/`). The board counts the tickets every 15 minutes and archives closed ones every 6 hours, and also as soon as a count reaches 90% of the limit (once, until the count falls
+to 85% or below).
 
 **Only the escalation list reaches a person** (A11-257, `src/ticket-mode/escalation.ts`). A planner, a worker and a reviewer settle everything else themselves, from the plan, the ticket's Decisions, the code and the ADRs, taking the
 option they would have recommended. The list: anything outward-facing (a message, a post, publishing, contacting anyone outside the organisation); money, accounts, permissions, secrets, credentials or security settings; discarding or

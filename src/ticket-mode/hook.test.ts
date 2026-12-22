@@ -296,7 +296,13 @@ test("A11-118: a worker that cannot fix its wrong-shape file is let through afte
 test("A11-118: a near miss the worker never fixes is let through after the count, and the stop says the pool records the pull request it names", () => {
   const verdicts = stopsOn(JSON.stringify({ kind: "ready-pr", pr: "https://github.com/a11ign/control/pull/119" }));
   assert.deepEqual(verdicts.map((verdict) => verdict.code), [2, 2, 0]);
-  assert.match(verdicts[2].say[0], /2 stops in a row on the same outcome in .*outcome\.json, which names one pull request in pr, so this one is allowed and the board records that pull request/);
+  assert.match(verdicts[2].say[0], /2 stops in a row on the same outcome in .*outcome\.json, which the board can read though it is not in the contract's shape, so this one is allowed and the board records what it reads/);
+});
+
+test("HEY-273: the stop is refused for a checked that does not say whether its ticket is finished, and names the field", () => {
+  const verdicts = stopsOn(JSON.stringify({ kind: "checked", reason: "r" }));
+  assert.deepEqual(verdicts.map((verdict) => verdict.code), [2, 2, 0]);
+  assert.match(verdicts[0].say.join("\n"), /checked needs finished: true or false/);
 });
 
 test("`stop_hook_active` does not let a stop through: the nbl-ui gates set it, and the outcome would be skipped", () => {

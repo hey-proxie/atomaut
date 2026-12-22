@@ -487,7 +487,7 @@ function judgeOutcome(subject: StopSubject, { text, mtime }: OutcomeRead, io: St
   if ("problem" in checked) {
     // The field the contract wants is named, so the worker fixes the file in the same turn; a near miss is refused here too (A11-118).
     const stuck = checked.ok
-      ? `on the same outcome in ${subject.outcome}, which names one pull request in pr, so this one is allowed and the board records that pull request`
+      ? `on the same outcome in ${subject.outcome}, which the board can read though it is not in the contract's shape, so this one is allowed and the board records what it reads`
       : `on the same invalid outcome in ${subject.outcome}, so this one is allowed and the board hands the run back for a person`;
     return { ask: `${checked.problem}. Write ${subject.outcome} again as the last thing you do, in the shape your brief shows.`, stuck };
   }

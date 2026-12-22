@@ -48,6 +48,9 @@ const PULL_KEYS = ["prs", "reason", "partial", STEP_KEY, ...BOARD_KEYS];
 /** The fields a reason-bearing outcome's contract names: its reason, and the edit a kind may carry. */
 const REASON_KEYS = ["reason", "edit", "escalation", STEP_KEY, ...BOARD_KEYS];
 
+/** The fields a `checked` outcome's contract names: those of a reason-bearing one, and whether the ticket is finished (HEY-273). */
+const CHECKED_KEYS = [...REASON_KEYS, "finished", "left", "who"];
+
 /** The fields a `working` outcome's contract names beside its reason: what it waits on (a job, or the events the board reads) and the time it expects to be woken by (A11-236, A11-245). */
 const WORKING_KEYS = ["reason", "waitingOn", "until", STEP_KEY, ...BOARD_KEYS];
 
@@ -68,7 +71,7 @@ export const OUTCOME_EXAMPLES: Readonly<Record<OutcomeKind, Readonly<Record<stri
   "ready-pr": { kind: "ready-pr", prs: [{ repo: "example/app", url: "https://github.com/example/app/pull/1" }], reason: "Opened the pull request; its checks are running." },
   "draft-pr": { kind: "draft-pr", prs: [{ repo: "example/app", url: "https://github.com/example/app/pull/1" }], reason: "Opened the pull request as a draft." },
   done: { kind: "done", reason: "The ticket asks for one new test; it is on main and every Done-when item holds.", evidence: ["pnpm test: the new case passes, 12 of 12"] },
-  checked: { kind: "checked", reason: "Read the ticket and the code it names: the change is already on main, so nothing needs to change, and the ticket waits for a person to close it." },
+  checked: { kind: "checked", reason: "Read the ticket and the code it names: nothing needs to change here.", finished: false, left: "One Done-when item is a reading of the live board, which this run cannot take.", who: "the managing session" },
   "wrong-repo": { kind: "wrong-repo", where: "a11ign/screenreader-worker: the scheduler that fails this run lives there, not in this repository." },
   "needs-human": { kind: "needs-human", reason: "The one thing only a person can do or decide, and why: the release note is ready, and posting it to the forum is outward-facing.", escalation: "outward" },
   working: { kind: "working", reason: "The capture is running on the fleet; the board prompts me when job fj-2026-1025-a ends.", waitingOn: [{ fleetJob: "fj-2026-1025-a" }] },
@@ -180,7 +183,7 @@ function kindOfOutcome(kind: OutcomeKind, value: Record<string, unknown>, edit: 
   switch (kind) {
     case "ready-pr": case "draft-pr": return pullRequests(kind, value);
     case "done": return doneOutcome(value, edit);
-    case "checked": return withReason(kind, value, (reason) => ({ kind, reason, ...editField(edit) }));
+    case "checked": return checkedOutcome(value, edit);
     case "needs-human": return needsHumanOutcome(kind, value, edit);
     case "working": return workingOutcome(value);
     case "wrong-repo": return nonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`);
@@ -188,6 +191,28 @@ function kindOfOutcome(kind: OutcomeKind, value: Record<string, unknown>, edit: 
     case "reviewed": return accept({ kind, prs: [] });
     case "planned": case "published": case "drafted": return accept({ kind });
   }
+}
+
+/**
+ * A `checked`, read from `value` beside the `edit` it may carry: its reason, and whether its ticket is finished (HEY-273), with what is `left` and `who` acts on it when it is not. One that does not say so is the near miss: accepted by the pool as a plain `checked`, so a run started on an
+ * older release is no error, and refused by the hook. PURE.
+ */
+function checkedOutcome(value: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
+  const plain = withReason("checked", value, (reason) => ({ kind: "checked", reason, ...editField(edit) }));
+  if (!plain.ok) return plain;
+  const said = finishedFields(value);
+  if (typeof said === "string") return { ok: true, exact: false, outcome: plain.outcome, problem: said };
+  return accept({ ...plain.outcome, ...said } as CheckedOutcome);
+}
+
+/** Whether a `checked` file's `value` says its ticket is finished, and what is left and who acts when it is not; or the field it is missing. PURE. */
+function finishedFields(value: Record<string, unknown>): Readonly<{ finished: boolean; left?: string; who?: string }> | string {
+  const { finished, left, who } = value;
+  const missing = (key: string, shape: string): string => `checked needs ${key}: ${shape}, ${wroteInstead(value, key, CHECKED_KEYS)}`;
+  if (typeof finished !== "boolean") return missing("finished", "true or false");
+  if (finished) return { finished };
+  if (!nonEmpty(left)) return missing("left", "a string saying what is left to do");
+  return nonEmpty(who) ? { finished, left: left.trim(), who: who.trim() } : missing("who", "a string saying who acts on it");
 }
 
 /** A `needs-human` of `kind`, read from `value` beside the `edit` it may carry (A11-257). PURE. */

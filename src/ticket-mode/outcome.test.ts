@@ -83,7 +83,7 @@ test("A11-118: the outcomes without a contract beyond their kind are accepted as
   assert.deepEqual(exact("{\"kind\":\"reviewed\",\"note\":\"n\"}"), { kind: "reviewed", prs: [] });
   assert.deepEqual(exact("{\"kind\":\"published\"}"), { kind: "published" });
   assert.deepEqual(exact("{\"kind\":\"drafted\"}"), { kind: "drafted" });
-  assert.deepEqual(exact("{\"kind\":\"checked\",\"reason\":\"x\",\"later\":1}"), { kind: "checked", reason: "x" });
+  assert.deepEqual(exact("{\"kind\":\"checked\",\"reason\":\"x\",\"finished\":true,\"later\":1}"), { kind: "checked", reason: "x", finished: true });
 });
 
 test("A11-118: a done carries its trimmed reason and evidence, and a checked, needs-human or working one its reason", () => {
@@ -167,7 +167,7 @@ test("A11-118: every outcome kind has one example, the example is the contract's
 // A11-219: the plan step a worker says it is on.
 const WITH_STEP: Record<string, Record<string, unknown>> = {
   "ready-pr": { kind: "ready-pr", prs: [{ repo: "a11ign/control", url: PR }] }, "draft-pr": { kind: "draft-pr", prs: [{ repo: "a11ign/control", url: PR }] },
-  done: { kind: "done", reason: "r", evidence: ["e"] }, checked: { kind: "checked", reason: "r" }, "wrong-repo": { kind: "wrong-repo", where: "a11ign/control" },
+  done: { kind: "done", reason: "r", evidence: ["e"] }, checked: { kind: "checked", reason: "r", finished: true }, "wrong-repo": { kind: "wrong-repo", where: "a11ign/control" },
   "needs-human": { kind: "needs-human", reason: "r" }, working: { kind: "working", reason: "r" }, planned: { kind: "planned" }, reviewed: { kind: "reviewed" },
   published: { kind: "published" }, drafted: { kind: "drafted" },
 };
@@ -205,7 +205,7 @@ test("HEY-171: the fields the board writes into a finished run's file are the co
   assert.equal(refusal(JSON.stringify({ kind: "checked", merged: [], closed: [] })), "checked needs reason: a string, you wrote no reason");
   assert.equal(refusal(JSON.stringify({ kind: "wrong-repo", merged: [{ url: "u", commit: null, at: null }] })), "wrong-repo needs where: a string, you wrote no where");
   const lists = { merged: [{ url: "https://github.com/o/r/pull/1", commit: "a".repeat(40), at: "2026-12-17T11:42:10Z" }], closed: [{ url: "https://github.com/o/r/pull/2", at: null }] };
-  for (const written of [{ kind: "ready-pr", prs: [{ repo: "r", url: "https://github.com/o/r/pull/1" }], reason: "r" }, { kind: "checked", reason: "r" }, { kind: "needs-human", reason: "r", escalation: "access" }, { kind: "working", reason: "r" }, { kind: "wrong-repo", where: "o/r" }]) {
+  for (const written of [{ kind: "ready-pr", prs: [{ repo: "r", url: "https://github.com/o/r/pull/1" }], reason: "r" }, { kind: "checked", reason: "r", finished: true }, { kind: "needs-human", reason: "r", escalation: "access" }, { kind: "working", reason: "r" }, { kind: "wrong-repo", where: "o/r" }]) {
     const checked = checkOutcome(JSON.stringify({ ...written, ...lists }));
     assert.deepEqual([checked.ok && checked.exact, checked.ok && checked.outcome.kind], [true, written.kind], written.kind);
   }
@@ -213,4 +213,26 @@ test("HEY-171: the fields the board writes into a finished run's file are the co
 
 test("HEY-171: an invalid done the board rewrote names only what is wrong, not the fields the board wrote", () => {
   assert.equal(refusal(JSON.stringify({ kind: "done", reason: "r", merged: [], closed: [] })), "done needs evidence: a list of lines, one per Done-when item, you wrote no evidence");
+});
+
+test("HEY-273: a checked says whether its ticket is finished, and what is left and who acts when it is not", () => {
+  assert.deepEqual(exact(JSON.stringify({ kind: "checked", reason: "r", finished: true })), { kind: "checked", reason: "r", finished: true });
+  assert.deepEqual(exact(JSON.stringify({ kind: "checked", reason: "r", finished: false, left: " the reading ", who: " the Owner " })), { kind: "checked", reason: "r", finished: false, left: "the reading", who: "the Owner" });
+});
+
+/** A `checked` that wrote `written` beside its reason is a near miss with `problem`, read as a plain checked. */
+function assertPlainChecked(written: Readonly<Record<string, unknown>>, problem: string): void {
+  const checked = checkOutcome(JSON.stringify({ kind: "checked", reason: "r", ...written }));
+  assert.ok(checked.ok && checked.exact === false, JSON.stringify(written));
+  assert.deepEqual([checked.problem, checked.outcome], [problem, { kind: "checked", reason: "r" }]);
+}
+
+test("HEY-273: a checked that does not say, or leaves out left or who, is a near miss that names the field and is read as a plain checked", () => {
+  for (const [written, problem] of [
+    [{}, "checked needs finished: true or false, you wrote no finished"],
+    [{ finished: "yes" }, "checked needs finished: true or false, you wrote a string"],
+    [{ finished: false, who: "w" }, "checked needs left: a string saying what is left to do, you wrote no left"],
+    [{ finished: false, left: " ", who: "w" }, "checked needs left: a string saying what is left to do, you wrote an empty string"],
+    [{ finished: false, left: "l" }, "checked needs who: a string saying who acts on it, you wrote no who"],
+  ] as const) assertPlainChecked(written, problem);
 });
