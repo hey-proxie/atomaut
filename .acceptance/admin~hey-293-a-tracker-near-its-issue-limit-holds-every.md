@@ -1,10 +1,10 @@
-On a tracker with an issue limit, the board files findings into the room left under it (all but 4%, most severe first) instead of holding them all from 90%, asks for an archive pass again at later counts while the count stays past the mark, and `filing_release` says when a filing stays held by the limit (HEY-293, step 1 of 2).
+On a tracker past 85% of its issue limit, a closed ticket that no open ticket is related to is archived an hour after it closed, duplicates are archived too, and `write_tickets` is held only when the filing room is used up (HEY-293, step 2 of 2).
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/tracker-upkeep src/ticket-mode/board-filing src/ticket-mode/ticketless-pulls/hand-off-sweep.test.ts src/mcp/filing-tools.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/tracker-upkeep src/ticket-mode/writer-agent-route.test.ts src/ticket-mode/board-filing/agent-hold.test.ts plugins/linear/archive.test.ts plugins/linear/conformance.test.ts
 ```
 
-Mutation: make `filingRoom` in `src/ticket-mode/tracker-upkeep/filing-room.ts` answer 0 from 90% of the limit, and "HEY-293: at 234 of 250 the 6 most severe of 8 findings are filed" in `sweep-drain.test.ts` fails.
+Mutation: make `hasWaited` in `src/ticket-mode/tracker-upkeep/archive-choice.ts` ignore `openRelated`, and "HEY-293: while pressed, a ticket done 2 hours ago with no open related ticket is picked" in `archive-choice.test.ts` fails.
 
-Consumer-declaration: `tracker-upkeep.json` gains the optional `lastArchived`, `split` and `queued`; a record without them is read as before.
+Consumer-declaration: a tracker's closed tickets may now carry `openRelated`; one without it is archived after the same waits as before.
