@@ -3,15 +3,15 @@
  * A person's write goes ahead of the board's background calls to the tracker (HEY-272, the owner's decision of 2026-12-22): while one is under way, a call made outside it waits to start.
  *
  * WHOSE CALL IT IS follows the request: everything a write's route does, its lookups included, runs inside {@link PersonWrites.during}. Work the route starts and leaves running is background again once the route has
- * answered. The wait has a limit, so a write that hangs, or one write after another, never stops the board's own reads.
+ * answered. The wait has one limit for a whole spell of writes, however many calls wait in it, so a write that hangs, or one write after another, delays the board's own reads once and never stops them.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /** How long a background call waits for the writes under way before it is made anyway, in ms. */
 export const HOLD_LIMIT_MS = 10_000;
 
-/** The POST routes a person's write of the tracker arrives on: queueing, a decision or answer on a queued ticket, and the MCP server's tracker writes. */
-const WRITE_ROUTES = /^\/api\/(queue|queue-children|queue\/[\w-]+\/[\w-]+|tracker\/.+)$/;
+/** The POST routes a person's write of the tracker arrives on: queueing, a decision or answer on a queued ticket, the MCP server's tracker writes, and the pull request routes that record on a ticket. */
+const WRITE_ROUTES = /^\/api\/(queue|queue-children|queue\/[\w-]+\/[\w-]+|tracker\/.+|pulls\/(close|arm))$/;
 
 export type PersonWrites = Readonly<{
   /** Run `route`, the answer to a request of `method` and `path`, as a person's write when it is one. */
@@ -20,17 +20,21 @@ export type PersonWrites = Readonly<{
   ahead: () => boolean;
   /** Resolves when a call being made now may start: at once inside a write or with none under way, else when the last one ends or the limit passes. */
   turn: () => Promise<void>;
+  /** Start `work` that outlives the route asking for it, as background work even from inside a write. */
+  background: (work: () => void) => void;
 }>;
 
 /** The writes under way, and who waits for them to end. */
 class Lane {
   #underWay = 0;
+  #busySince = 0;
   readonly #waiting = new Set<() => void>();
 
   get busy(): boolean { return this.#underWay > 0; }
 
   /** Counts a write in, and gives it the mark that says whether it is over. */
   enter(): { over: boolean } {
+    if (!this.busy) this.#busySince = Date.now();
     this.#underWay += 1;
     return { over: false };
   }
@@ -41,15 +45,21 @@ class Lane {
     if (!this.busy) for (const release of [...this.#waiting]) release();
   }
 
-  /** Resolves when no write is under way any more, or after `holdMs`. */
+  /** Resolves when no write is under way any more, or `holdMs` after the first of them began. */
   wait(holdMs: number): Promise<void> {
+    const left = this.#busySince + holdMs - Date.now();
+    return left <= 0 ? Promise.resolve() : this.#released(left);
+  }
+
+  /** Resolves when the last write leaves, or after `left` ms. */
+  #released(left: number): Promise<void> {
     return new Promise((resolve) => {
       const release = (): void => {
         clearTimeout(timer);
         this.#waiting.delete(release);
         resolve();
       };
-      const timer = setTimeout(release, holdMs);
+      const timer = setTimeout(release, left);
       this.#waiting.add(release);
     });
   }
@@ -67,6 +77,7 @@ export function personWrites(holdMs: number = HOLD_LIMIT_MS): PersonWrites {
     during: (request, route) => (request.method === "POST" && WRITE_ROUTES.test(request.path) ? runAhead(lane, scope, route) : route()),
     ahead,
     turn: () => (ahead() || !lane.busy ? Promise.resolve() : lane.wait(holdMs)),
+    background: (work) => scope.exit(work),
   };
 }
 

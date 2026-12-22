@@ -217,7 +217,7 @@ type Tried<T> = Readonly<{ value?: T; failure: unknown; kind: FailureKind | null
 const isServiceFailing = (kind: FailureKind | null): boolean => kind !== null && kind !== "refused";
 
 /**
- * The client. A call whose breaker is open fails at once with {@link ServiceUnavailable}, and is neither made nor counted, unless it is part of a person's write, which is always tried: background reads that failed
+ * The client. A call whose breaker is open fails at once with {@link ServiceUnavailable}, and is neither made nor counted, unless it is a Linear call of a person's write, which is tried once: background reads that failed
  * must not refuse it. A call to Linear outside a person's write waits while one is under way (HEY-272, `person-writes.ts`). Otherwise each attempt is cut at the service's {@link ATTEMPT_MS}; a failure of a kind
  * in {@link RETRIED} is tried again after a wait that grows ({@link RETRY_WAITS_MS}), up to three times, and any other failure is the caller's at once. The last answer, or the last throw, is the caller's: an
  * answer whose status failed it after the last try is returned, for the caller to read as it reads any answer. The call is counted once in the ledger when it ends, as failed only when it failed for good
@@ -259,7 +259,7 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
       outage.begin(firstFailedAt ?? now());
     };
     for (let tries = 0; ; tries += 1) {
-      const refusal = await refusalFor({ writes, service, breaker });
+      const { refusal, probe } = await admission({ writes, service, breaker });
       if (refusal !== null) {
         refusedPartWay(tries);
         throw refusal;
@@ -270,7 +270,7 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
       breaker.note(tried.kind);
       // An answer, or a refusal such as a 401, is the service working, and ends an outage.
       if (!isServiceFailing(tried.kind)) outage.end();
-      const retry = willRetry({ kind: tried.kind, once: options.once, tries, waits: retryWaitsMs });
+      const retry = willRetry({ kind: tried.kind, once: probe || options.once, tries, waits: retryWaitsMs });
       // The last attempt ends the call, which is counted; an attempt that is tried again is only observed, so the ledger still learns when the service fails and answers (A11-399).
       if (retry) ledger.observe(service, failed);
       else ended(tried);
@@ -285,15 +285,17 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
 }
 
 /**
- * The breaker's refusal of an attempt about to be made, once it may start: a call to Linear waits its turn behind a person's writes, and a person's write is never refused (HEY-272).
+ * Whether an attempt may be made, once it may start: a call to Linear waits its turn behind a person's writes, and one a person's write makes through an open breaker is a `probe`, tried once (HEY-272).
  * @param attempt what is about to be made
  * @param attempt.writes the person's writes under way
  * @param attempt.service the service it calls
  * @param attempt.breaker that service's breaker
  */
-async function refusalFor({ writes, service, breaker }: { writes: PersonWrites; service: OutsideService; breaker: Breaker }): Promise<ServiceUnavailable | null> {
+async function admission({ writes, service, breaker }: { writes: PersonWrites; service: OutsideService; breaker: Breaker }): Promise<{ refusal: ServiceUnavailable | null; probe: boolean }> {
   if (service === "linear") await writes.turn();
-  return writes.ahead() ? null : breaker.refusal();
+  const refusal = breaker.refusal();
+  const probe = refusal !== null && service === "linear" && writes.ahead();
+  return { refusal: probe ? null : refusal, probe };
 }
 
 /**

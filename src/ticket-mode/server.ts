@@ -495,7 +495,7 @@ export function createBoard(deps: BoardDeps) {
     return effectiveTerminal(settings.terminal, name === null ? null : deps.exposure.terminal({ name, port: ports.terminal }));
   }
 
-  const wake = () => { void pool.tick(); };
+  const wake = () => { boardWrites.background(() => { void pool.tick(); }); };
   /**
    * Add tickets to the queue as Queue does, with `choice`, and planned first when `plan` is on, then wake the pool. The one place a queue add is made. A ticket already on the
    * queue is left as it is, unless `again` is set, which is a person's Queue: it is queued again on `choice` (A11-543), unless `keepExisting` is set, which leaves it on the choice it has. The choices answer each ticket as the queue holds it now.

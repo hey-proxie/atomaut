@@ -13,7 +13,7 @@ import { depsFor } from "../../src/plugins/loader.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { createCallLedger, type CallLedger } from "../../src/ticket-mode/call-outcomes.ts";
 import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../src/ticket-mode/outside-client.ts";
-import { operationOf } from "./call-line.ts";
+import { logged, operationOf } from "./call-line.ts";
 import { LINEAR_API, completionOf, downloadName, labelledQuery, linearSource, pickQuery, scopedQuery, pullState, uploadLinks } from "./linear.ts";
 
 const node = (identifier: string, extra: Record<string, unknown> = {}) => ({
@@ -1121,6 +1121,13 @@ test("HEY-272: each call says its operation, time, sizes and Linear's limit head
   assert.equal(lines.length, 1);
   assert.match(lines[0], new RegExp(`^Linear: query issues: \\d+ ms \\(${HELD}\\), sent \\d+ B, status 200, received ${answer.length} B, complexity 12, ratelimit-complexity-remaining 2900000, ratelimit-requests-remaining 2400$`));
   assert.doesNotMatch(lines[0], /secret|NBF|session/);
+});
+
+test("HEY-272: a failed call's line never quotes the error, which may hold the key, and counts a body of bytes", async () => {
+  const lines: string[] = [];
+  const fetch = (async () => { throw new TypeError('Headers.append: "lin_api_secret" is an invalid header value.'); }) as typeof globalThis.fetch;
+  await assert.rejects(logged({ url: "https://uploads.linear.app/x", init: { method: "PUT", body: new Uint8Array(6) }, request: fetch, log: (line) => lines.push(line) }));
+  assert.match(lines[0], /, sent 6 B, no answer \(TypeError\)$/);
 });
 
 test("HEY-272: a call's operation is its kind and first field, a batch's count, or the method and host alone", () => {

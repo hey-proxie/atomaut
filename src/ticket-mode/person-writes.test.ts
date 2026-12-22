@@ -51,8 +51,8 @@ test("HEY-272: a GET, a POST that writes no ticket, and work a write leaves behi
   const { writes } = board();
   const seen: boolean[] = [];
   const note = async (): Promise<void> => { seen.push(writes.ahead()); };
-  for (const request of [{ method: "GET", path: "/api/tracker/A-1/text" }, { method: "POST", path: "/api/budget" }, WRITE]) await writes.during(request, note);
-  assert.deepEqual(seen, [false, false, true]);
+  for (const request of [{ method: "GET", path: "/api/tracker/A-1/text" }, { method: "POST", path: "/api/budget" }, WRITE, { method: "POST", path: "/api/pulls/close" }]) await writes.during(request, note);
+  assert.deepEqual(seen, [false, false, true, true]);
   let later = Promise.resolve();
   await writes.during(WRITE, async () => { later = settled().then(note); });
   await later;
@@ -66,4 +66,35 @@ test("HEY-272: a breaker that background reads opened does not refuse a person's
   await assert.rejects(call("background read"), /Linear is unavailable/);
   await writes.during(WRITE, () => call("write"));
   assert.deepEqual(made, ["write"]);
+});
+
+test("HEY-272: a long write holds background calls back once, not each of them again", async () => {
+  const { writes, made, call } = board(100);
+  const write = held(writes, async () => {});
+  await call("first");
+  const started = Date.now();
+  await call("second");
+  await call("third");
+  assert.ok(Date.now() - started < 90, "the later calls do not wait the limit again");
+  assert.deepEqual(made, ["first", "second", "third"]);
+  await write.end();
+});
+
+test("HEY-272: a person's write tries an open Linear breaker once, and leaves another service's breaker closed to it", async () => {
+  const { writes, client } = board();
+  let tries = 0;
+  const down = (): Promise<never> => { tries += 1; return Promise.reject(new TypeError("fetch failed")); };
+  for (const service of ["linear", "github"] as const) for (let each = 0; each < 3; each += 1) await assert.rejects(client.call(service, down));
+  tries = 0;
+  await writes.during(WRITE, () => assert.rejects(client.call("linear", down), /fetch failed/));
+  assert.equal(tries, 1);
+  await writes.during(WRITE, () => assert.rejects(client.call("github", down), /GitHub is unavailable/));
+  assert.equal(tries, 1);
+});
+
+test("HEY-272: work a write starts as background is not part of it", async () => {
+  const { writes } = board();
+  const seen: boolean[] = [];
+  await writes.during(WRITE, async () => writes.background(() => { seen.push(writes.ahead()); }));
+  assert.deepEqual(seen, [false]);
 });

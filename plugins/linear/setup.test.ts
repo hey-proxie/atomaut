@@ -23,7 +23,8 @@ test("a state is made with the type asked and the colour Linear requires, a labe
   await setup!.createState("NEW", "Doing", "started");
   await setup!.createLabel("NEW", "Ticket mode");
   assert.deepEqual(await setup!.createEpic("NEW", { title: "Dependency updates", description: "About them." }), { key: "NEW-1" });
-  assert.deepEqual(world.mutations().map(({ query, variables }) => [/\{ (\w+)\(/.exec(query)?.[1], variables.input]), [
+  assert.match(world.mutations().at(-1)!.variables.input.id, /^[0-9a-f-]{36}$/, "the epic names its own id");
+  assert.deepEqual(world.mutations().map(({ query, variables: { input: { id: _id, ...input } } }) => [/\{ (\w+)\(/.exec(query)?.[1], input]), [
     ["workflowStateCreate", { teamId: "team-NEW", name: "Planned", type: "unstarted", color: "#e2e2e2" }],
     ["workflowStateCreate", { teamId: "team-NEW", name: "Doing", type: "started", color: "#f2c94c" }],
     ["issueLabelCreate", { teamId: "team-NEW", name: "Ticket mode" }],

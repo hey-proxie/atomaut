@@ -11,8 +11,8 @@ import { loopDelay } from "./loop-delay.ts";
 /** The response headers Linear states its limits and a query's cost in. */
 const LIMIT_HEADERS = /^(x-ratelimit-|x-complexity$|retry-after$)/;
 
-/** A call to Linear: where, with what, the `request` that makes it, the `log` its line goes to, and how a failure's `reason` reads. */
-export type LoggedCall = Readonly<{ url: string; init: RequestInit; request: typeof fetch; log: (line: string) => void; reason: (err: unknown) => string }>;
+/** A call to Linear: where, with what, the `request` that makes it, and the `log` its line goes to. */
+export type LoggedCall = Readonly<{ url: string; init: RequestInit; request: typeof fetch; log: (line: string) => void }>;
 
 /** Make the `call`, and say its line when it is answered or fails. */
 export async function logged(call: LoggedCall): Promise<Response> {
@@ -22,7 +22,7 @@ export async function logged(call: LoggedCall): Promise<Response> {
     return response;
   };
   const unanswered = (err: unknown): never => {
-    say(`no answer (${call.reason(err)})`);
+    say(`no answer (${failureOf(err)})`);
     throw err;
   };
   return call.request(call.url, call.init).then(answered, unanswered);
@@ -32,8 +32,18 @@ export async function logged(call: LoggedCall): Promise<Response> {
 function lineOf({ url, init, log }: LoggedCall): (came: string) => void {
   const started = performance.now();
   const held = loopDelay();
-  const sent = typeof init.body === "string" ? Buffer.byteLength(init.body) : 0;
+  const sent = typeof init.body === "string" || init.body instanceof Uint8Array ? Buffer.byteLength(init.body) : 0;
   return (came) => log(`Linear: ${operationOf(url, init)}: ${Math.round(performance.now() - started)} ms (${held()}), sent ${sent} B, ${came}`);
+}
+
+/** The code `freshFetch` gives a call that ran past its time, whose message says which phase it waited in. */
+export const TIMED_OUT = "UND_ERR_HEADERS_TIMEOUT";
+
+/** Why no answer came, of `err`: a timeout's sentence, else its code or name. NEVER another error's message: the one for a bad header value quotes it, and the key is one. PURE. */
+function failureOf(err: unknown): string {
+  const { name, cause } = (err ?? {}) as { name?: string; cause?: { code?: unknown; message?: string } };
+  if (cause?.code === TIMED_OUT) return String(cause.message);
+  return typeof cause?.code === "string" ? cause.code : String(name);
 }
 
 /** What a call to `url` asked for in `init`: the kind and first field of a GraphQL operation, with how many times a batch asks it, or else the method and the host. PURE. */

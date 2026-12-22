@@ -18,7 +18,7 @@ import { basename, extname, join } from "node:path";
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import { upkeepOf } from "./archive.ts";
-import { logged } from "./call-line.ts";
+import { logged, TIMED_OUT } from "./call-line.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
 import { linearSetup, OPEN } from "./setup.ts";
 import { type Create, type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
@@ -142,9 +142,6 @@ function reportAnswered<T>(value: T, onAttempt: NonNullable<Parameters<ServiceCa
   return value;
 }
 
-/** The code `freshFetch` gives a call that ran past its time, whose message says which phase it waited in (HEY-272). */
-const TIMED_OUT = "UND_ERR_HEADERS_TIMEOUT";
-
 /** The reason an attempt that did not answer failed, of its error `err`: the sentence of a timeout, else the code `fetch failed` carries in its cause, such as `ECONNRESET`, the status Linear answered with, or the error's own message. */
 const reasonOf = (err: unknown): string => {
   const cause = (err as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
@@ -162,7 +159,7 @@ type Sent = Readonly<{ url: string; init: RequestInit; unanswered?: () => void }
  * one that is tried again is logged with the rate (A11-359); the board's own figure counts the call once, in the client (A11-345). `client` sends the call to `url` with `init`, and `unanswered` is told of an
  * attempt that got no answer.
  */
-const send = (client: Client, { url, init, unanswered }: Sent): Promise<Response> => client.outside((signal) => logged({ url, init: { ...init, signal }, request: client.request, log: client.log, reason: reasonOf }), {
+const send = (client: Client, { url, init, unanswered }: Sent): Promise<Response> => client.outside((signal) => logged({ url, init: { ...init, signal }, request: client.request, log: client.log }), {
   statusOf: (response) => response.status,
   release: (response) => response.arrayBuffer(),
   onAttempt: ({ failed, failure, kind, threw, retryInMs }) => {
