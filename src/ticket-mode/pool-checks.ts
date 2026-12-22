@@ -4,8 +4,7 @@
 import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../ci-log-lines.ts";
 import { rerunOn5xx } from "../ci-rerun-on-5xx.ts";
 import { isRollUpCheck } from "../newest-check-run.ts";
-import type { FailingCheck, PullFeedback, UpdateBranchResult } from "../plugins/contracts/code-host.ts";
-import type { Flake } from "./flakes.ts";
+import type { FailingCheck, PullFeedback } from "../plugins/contracts/code-host.ts";
 import { callsUnrelated, saysUnrelated } from "./failure-words.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
@@ -17,8 +16,11 @@ import { conflictLine } from "./worker-files.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { MAX_LINES } from "./dependency-updates/ticket-request.ts";
 import type { FixOwner, FixReads } from "./main-red/fix-owners.ts";
-import { repositoryOfPull } from "./main-red/fix-request.ts";
 import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
+import { askUpdate, fixOwnersOf, mainSays, wroteFlakes } from "./pool-checks-answers.ts";
+import type { CheckAnswer } from "./pool-checks-answers.ts";
+export { askUpdate } from "./pool-checks-answers.ts";
+export type { CheckAnswer } from "./pool-checks-answers.ts";
 
 /** The most error lines a round's brief quotes from the logs of all the checks that failed at a head, and the most characters of each: a brief names the failure, it is not the log. */
 export const QUOTED_LINES = 40;
@@ -29,18 +31,6 @@ const CAUSE_WINDOW = 5;
 
 /** A failing check with what its job's log says of it, as `pr-state-machine.ts` defines it: exported here too, where the log is read. */
 export type { ReadCheck };
-
-/** What a pass over a run's red checks found: the feedback a round answers, or null, and the heads the checks were answered at. */
-export type CheckAnswer = Readonly<{
-  /** The failing checks and their log lines for the round that answers them, or null when no check needs a worker. */
-  feedback: string | null;
-  /** Everything the board has answered, for the pull requests still open, with this pass's answers added: the whole record, as the entry should hold it. */
-  heads: Readonly<Record<string, CheckHead>>;
-  /** The same without the answers that are a round: what is recorded when no round is queued, so a rerun already made is not made again. */
-  withoutRound: Readonly<Record<string, CheckHead>>;
-  /** Whether every round this pass starts answers only checks that count toward no cap (A11-343): the ticket's Decisions call them unrelated, or a rerun already found them red again. False when no round starts. */
-  uncounted: boolean;
-}>;
 
 /** A job log without the colour codes and the runner's timestamps. PURE. */
 const plainLog = (log: string): string => withoutColour(log).split("\n").map((line) => line.replace(LOG_TIMESTAMP, "")).join("\n");
@@ -290,18 +280,6 @@ function notOursHead(pr: NotOursHeadPr): CheckHead {
   };
 }
 
-/** The board's fixes for the held checks no ticket owns (A11-428), by check, from one read of its fix tickets, `applied` being the fixes the pull request has taken. None when the board files none, or the pull request's repository is not one of github.com's. PURE. */
-function fixOwnersOf(reads: FixReads | undefined, url: string, unowned: readonly string[], applied: readonly string[]): Record<string, FixOwner> {
-  const repository = repositoryOfPull(url);
-  if (reads === undefined || repository === null) return {};
-  return Object.fromEntries(unowned.flatMap((name) => {
-    // A fix that merged and that this pull request has not taken yet is still its owner: the pull request is brought up to date with main for it, and only red again after that is a new fix asked for.
-    const merged = reads.lastMerged(repository, name);
-    const fix = reads.ownerOf(repository, name) ?? (merged !== null && !applied.includes(merged) ? { ticket: merged } : null);
-    return fix === null ? [] : [[name, fix]];
-  }));
-}
-
 /**
  * The ticket that owns a red check the run cannot mend: the one the pull request's `Blocked-by:` line names, else the one the check's own refusal text names (A11-179): a failing test's title names tickets too, and is no owner. A check that was named at this head
  * already has its answer in `previous`, so its log is not read again on every watch, unless the board files fixes (`fixes`) and the record holds no error lines for a check no ticket owns (one made before A11-428).
@@ -436,19 +414,6 @@ async function replyingAccounts(self: string): Promise<string[]> {
   return workers === null ? [self] : [self, workers];
 }
 
-/** Writes the flakes of a rerun that came out green (A11-300). False when the flake log cannot be written: the record is not marked passed, and the next watch writes it again (an unreadable log is mended by hand, never written over). */
-function wroteFlakes(ctx: PoolContext, entry: Entry, url: string, step: Extract<CheckStep, { do: "record-pass" }>): boolean {
-  const at = ctx.now();
-  try {
-    ctx.flakes.record(step.flakes.map((candidate): Flake => ({ ...candidate, head: step.record.head, pull: url, at })));
-  } catch (err) {
-    log(`${entry.ticket.key}: the flakes of ${url} could not be recorded: ${messageOf(err)}`);
-    return false;
-  }
-  log(`${entry.ticket.key}: ${step.record.note}`);
-  return true;
-}
-
 /**
  * THE RULE OF A11-428: a pull request held as red on main on a check the board filed a fix ticket for is brought up to date with main once that ticket's pull request merges, whether or not main runs the check, so its checks run
  * again with the fix in them. It applies when the known record is the hold (`not-ours`) at the pull request's head and names a fix (`fixes`) the board's read says merged, and it has not taken that fix yet (`applied`). The updated
@@ -484,15 +449,6 @@ async function updateOnFix(ctx: PoolContext, entry: Entry, pull: Readonly<{ url:
 function cannotUpdate(ctx: PoolContext, read: PullFeedback, mainBranch: string): string | null {
   if (ctx.codeHost.updateBranch === undefined) return "the code host cannot update a branch";
   return read.base === mainBranch ? null : `it is based on ${read.base ?? "another branch"}, not on ${mainBranch}`;
-}
-
-/** The update of a branch, as the code host answers it, or a refusal when the host throws, which the contract says it does not. */
-export async function askUpdate(ctx: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
-  try {
-    return await ctx.codeHost.updateBranch!(url, head);
-  } catch (err) {
-    return { kind: "refused", reason: messageOf(err) };
-  }
 }
 
 /**
@@ -535,16 +491,3 @@ async function updateFromMain(ctx: PoolContext, entry: Entry, pull: Readonly<{ u
   return { lines: [], answer: { ...known, note } };
 }
 
-/**
- * What main says of the checks a held pull request has red: `failing` when any still fails on it, or on another run's pull request; `unsaid` when the host cannot say which checks pass, which is no evidence that any does;
- * `unsettled` when any is neither failing nor passing there and may still conclude (it is running, or main could not be read); `absent` when main was read and reports no run of one, so the pull request no longer waits on main for it;
- * and `passing` only when every one is reported passing. PURE.
- */
-function mainSays(checks: readonly FailingCheck[], reds: ForeignRedsRead): "failing" | "unsaid" | "unsettled" | "absent" | "passing" {
-  const { mainPassing, mainPending } = reds;
-  if (checks.some(({ name }) => reds.names.has(name))) return "failing";
-  if (mainPassing === null) return "unsaid";
-  const notPassing = checks.filter(({ name }) => !mainPassing.has(name));
-  if (notPassing.length === 0) return "passing";
-  return reds.mainBranch === null || mainPending === null || notPassing.some(({ name }) => mainPending.has(name)) ? "unsettled" : "absent";
-}

@@ -136,12 +136,12 @@ function environmentOf(unit: string, home: string): Record<string, string> {
 
 /** What each unit does when it starts for a project with messaging off: the next real step after the declaration is read. */
 const UNITS = [
-  { name: "chairman-listen", entry: "src/messaging/listen.ts", stdout: /messaging: OFF/ },
-  { name: "chairman-watch", entry: "src/messaging/watch.ts", stdout: /^$/ },
+  { name: "chairman-listen", entry: "src/messaging/listen.ts", rootLine: "src/messaging/listen.ts", stdout: /messaging: OFF/ },
+  { name: "chairman-watch", entry: "src/messaging/watch.ts", rootLine: "src/messaging/watch-provider-deps.ts", stdout: /^$/ },
 ];
 
-/** A copy of the tool whose messaging root is `process.cwd()` again: the shape `v0.13.0` shipped, made by undoing this row's one line in the copy. */
-function preFixTool(entry: string): string {
+/** A copy of the tool whose messaging root is `process.cwd()` again: the shape `v0.13.0` shipped, made by undoing this row's one line in the copy. `rootLine` is the file that line lives in: watch's deps construction moved to its own module in the lint split. */
+function preFixTool(entry: string, rootLine: string): string {
   const tool = join(scratch(), "tool");
   for (const file of closureOf(join(TOOL_ROOT, entry))) {
     const target = join(tool, relative(TOOL_ROOT, file));
@@ -151,10 +151,10 @@ function preFixTool(entry: string): string {
   // The unit's program resolves its packages from its WorkingDirectory, so the copy is given what a checkout of the tool has: its `package.json` and `node_modules`.
   writeFileSync(join(tool, "package.json"), '{"type":"module"}');
   symlinkSync(toolNodeModules(), join(tool, "node_modules"));
-  const copied = join(tool, entry);
+  const copied = join(tool, rootLine);
   const fixed = readFileSync(copied, "utf8");
   const mutated = fixed.replace("root: HOME_CHECKOUT,", "root: process.cwd(),");
-  assert.notEqual(mutated, fixed, `the copy of ${entry} must carry the line this row changed, or the mutant is not the pre-fix tool`);
+  assert.notEqual(mutated, fixed, `the copy of ${rootLine} must carry the line this row changed, or the mutant is not the pre-fix tool`);
   writeFileSync(copied, mutated);
   return tool;
 }
@@ -171,7 +171,7 @@ function closureOf(entry: string): Set<string> {
   return files;
 }
 
-for (const { name, entry, stdout } of UNITS) {
+for (const { name, entry, rootLine, stdout } of UNITS) {
   test(`#3485 (1)(2): ${name}, rendered in tool form and started from its own WorkingDirectory, reads the project through ATOMAUT_HOST and reaches its next step`, () => {
     const host = scratchHost();
     const started = startUnit(renderedToolForm(name, host, TOOL_ROOT), host.home);
@@ -189,7 +189,7 @@ for (const { name, entry, stdout } of UNITS) {
 
   test(`#3485 (3): the MUTANT -- ${name} reading its root from process.cwd() again -- exits 2 and names the declaration under the tool directory`, () => {
     const host = scratchHost();
-    const tool = preFixTool(entry);
+    const tool = preFixTool(entry, rootLine);
     const started = startUnit(renderedToolForm(name, host, tool), host.home);
     assert.equal(started.workingDirectory, tool);
     assert.equal(started.status, REFUSED, `POSITIVE CONTROL: the pre-fix tool must exit 2 here, got ${started.status}: ${started.stderr}`);

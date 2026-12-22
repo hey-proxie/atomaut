@@ -34,6 +34,10 @@ import { listingIsComplete } from "./herdr-agents.ts";
 import { subjectMention, subjectRef } from "./review-attribution.ts";
 import { MANAGER_SEATS, decidedBy } from "./decided-by.ts";
 import { HOLD_PREFIX, holdersOf } from "./hold-label.ts";
+import { IDLE_HOLD_CLASS } from "./pr-hold-idle-incident.ts";
+import type { IdleHoldIncident, PullRequestRef } from "./pr-hold-idle-incident.ts";
+export { IDLE_HOLD_CLASS, armabilityOf } from "./pr-hold-idle-incident.ts";
+export type { IdleHoldIncident, PullRequestRef } from "./pr-hold-idle-incident.ts";
 
 export type Wait = import("./wait-condition.ts").Wait;
 export type WaitFacts = import("./wait-condition.ts").WaitFacts;
@@ -74,25 +78,16 @@ export function holdReasonOf(pr: { body?: string; comments?: any[]; labels?: any
   return { reason: "none", waits, since: markedAt };
 }
 
-/** The class a hold on a row nobody is working is recorded under (chairman, 2026-10-09, #4661). */
-export const IDLE_HOLD_CLASS = "hold-on-idle-row";
-
 /** How long a held PR's target may sit with no claim before the hold is an incident. The chairman's number, so it is named here rather than quoted in a comment. */
 export const IDLE_HOLD_MINUTES = 15;
 
 const MS_PER_MINUTE = 60_000;
-
-/** A pull request that closes the target: `repo` is `owner/repo`. */
-export type PullRequestRef = { number: number, repo: string };
 
 /**
  * WHAT A `closed #N` HOLD WAITS FOR, as the caller read it: the condition (its `repo` already resolved, a bare `#n` naming the held PR's own repository) and the
  * target's state, labels and last change. `fact` is `wait-condition.ts`'s own `RefFact`, so the gate's reading and the take-time reading are one shape.
  */
 export type HoldTarget = { wait: Wait, fact: RefFact };
-
-/** A hold already in force on a target nobody is working. `key` is stable for one hold, so a detector that sees it twice files it once. */
-export type IdleHoldIncident = { class: typeof IDLE_HOLD_CLASS, key: string, pr: PullRequestRef, target: string, minutes: number, reason: string };
 
 /**
  * IS THIS HOLD, ALREADY IN FORCE, AN INCIDENT? The detector the chairman asked for (#4661): a held PR whose target has had no claim for more than
@@ -398,29 +393,6 @@ export function declarationExcusesHold(declaration: HolderDeclaration | undefine
  */
 export function holdHolderKey({ pr, holder }: { pr: HeldPr; holder: string }): string {
   return `${subjectRef(pr.repoKey, pr.number)}:${holder}:${pr.since ?? "undated"}`;
-}
-
-/**
- * May anything ARM this PR? One answer for the sweep and for the per-PR job.
- *
- * `reason` NAMES THE RULING, NOT THE STATE, when one was recorded. "Held" sends a reader to the label;
- * "held by ceo's ruling of 09:05Z — the guard keys on the field name, not the path" sends them to the
- * thing they must do. Two different faults must not print the same word, and two different REASONS for
- * one state must not either.
- *
- * @returns
- */
-export function armabilityOf({ labels, holdReason = null }: { labels: string[]; holdReason?: string | null; }): { arm: boolean; reason: string; } {
-  const holders = holdersOf(labels);
-  if (holders.length === 0) return { arm: true, reason: "not held" };
-  return {
-    arm: false,
-    reason: holdReason
-      ? `held by ${holders.join(", ")}: ${holdReason}`
-      : `held by ${holders.join(", ")} -- on a PR the \`${HOLD_PREFIX}\` label IS the hold (#266), and no `
-        + "reason was recorded with it. A hold whose reason nobody wrote down is one the next person "
-        + "carrying this PR current will drop in good faith",
-  };
 }
 
 /**

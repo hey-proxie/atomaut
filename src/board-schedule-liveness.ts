@@ -54,6 +54,8 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO, ROOT, gh } from "./board-data.ts";
 import { rows } from "./plugins/rows.ts";
 import { editionDay } from "./board-discussion.ts";
+import { DAY_MS, STALE_AFTER_DAYS, missedDays } from "./board-schedule-missed-days.ts";
+export { missedDays } from "./board-schedule-missed-days.ts";
 
 const ISSUE = "20";
 const REPORT_WORKFLOW = "board-report.yml";
@@ -90,18 +92,6 @@ export const GUARDED_WORKFLOWS = ["board-report.yml", "board-summary-check.yml"]
  * silence is read as death, rather than as the workflow simply not having reached its first window yet.
  */
 const GRACE_HOURS = 36;
-
-/**
- * How many days without an edition before this is a finding rather than a gap.
- *
- * THREE, and the number is argued rather than picked. One is normal: the gate refuses an edition when no
- * summary was written, which is the pipeline working. Two spans a weekend. Three consecutive days with no
- * edition is longer than any refusal this pipeline is designed to produce, so it is the first count at
- * which "the schedule is dead" beats "a summary was skipped" as an explanation — and it still has to say
- * which, because the count alone cannot.
- */
-const STALE_AFTER_DAYS = 3;
-const DAY_MS = 86_400_000;
 
 /**
  * How long this check may be silent before its own quiet is worth a warning. 26 hours rather than 24:
@@ -257,24 +247,6 @@ export function livenessVerdict({ lastDay, now, hasSummary }: { lastDay: string 
 /** @param day @param {Date} now @returns {number} */
 export function daysSince(day: string, now: Date): number {
   return Math.floor((now.getTime() - Date.parse(`${day}T00:00:00Z`)) / DAY_MS);
-}
-
-/**
- * The days between the last edition and today, and whether each one had a summary written for it.
- *
- * This is what separates the two causes. A day with a summary and no edition accuses the SCHEDULE; a day
- * with neither accuses nobody — the gate refused exactly as designed.
- *
- * @returns
- */
-export function missedDays({ lastDay, now, hasSummary }: { lastDay: string | null; now: Date; hasSummary: (day: string) => boolean; }): { day: string; summary: boolean; }[] {
-  const out = [];
-  const start = lastDay ? Date.parse(`${lastDay}T00:00:00Z`) + DAY_MS : now.getTime() - STALE_AFTER_DAYS * DAY_MS;
-  for (let timestamp = start; timestamp < now.getTime(); timestamp += DAY_MS) {
-    const day = new Date(timestamp).toISOString().slice(0, 10);
-    out.push({ day, summary: hasSummary(day) });
-  }
-  return out;
 }
 
 /**

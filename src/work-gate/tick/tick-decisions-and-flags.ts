@@ -38,14 +38,19 @@ import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../arm-pr.ts";
 import { primaryStaleOrders } from "../causes/org-health-host-drift.ts";
 import { baseTipWhenRed, shouldBeMerging } from "../causes/pr-checks.ts";
 import { readEjections, readReenqueueState, requeueEjected } from "../causes/pr-ejected.ts";
-import { patchUnchangedSince, pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders, refusalCommitOf, reviewBlocked, withEvidenceLabelAges, withPatchIds, withCheckMarkers } from "../causes/pr-reviews.ts";
+import { patchUnchangedSince, refusalCommitOf, reviewBlocked, withEvidenceLabelAges, withPatchIds, withCheckMarkers } from "../causes/pr-reviews.ts";
+import { pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders } from "../causes/pr-reviews-codeowner-orders.ts";
 import { REVIEW_STATE, reviewStateOf } from "../pr-state.ts";
 import { EXIT, conditionalFor, defaultRun, inRepo, isGhRun, readPrs, readWithFirstWaveTogether, repoNow, standingFor } from "../reads/read-memo-and-exit.ts";
 import { branchesToReplace, readArming, readOpenRows, readPromotableRows, readReadyRows } from "../reads.ts";
 import { type Budget, budgetLine } from "../../gh-conditional.ts";
 import { INSIDE, declaredIdentities, reviewTrustOf, type DeclaredIdentities } from "../../review-trust.ts";
 import { claimedRowAmendedOrders } from "../causes/rows-amended.ts";
-import { answerGivenOrders, answerGivenOrdersOrNone, answerOrders, bareAnswerLabelOrders, bareAnswerOrdersOrNone, blockedReferentOrders, endedSessionLabels, liveWorkspaceLabels, rowsOwingAnswers } from "../causes/rows-answers.ts";
+import {
+  answerGivenOrders, answerGivenOrdersOrNone, answerOrders, bareAnswerLabelOrders,
+  bareAnswerOrdersOrNone, endedSessionLabels, liveWorkspaceLabels, rowsOwingAnswers,
+} from "../causes/rows-answers.ts";
+import { blockedReferentOrders } from "../causes/rows-answers-blocked.ts";
 import { agedBacklogOrders, chairmanOrders, emptyShelfOrder, laneBacklogOrders } from "../causes/rows-backlog.ts";
 import { type BlockerClearedDrop, clearingAskWindow, holderWaitingOn, staleClearing, unclaimedBlockerClearedOrders, unclaimedClearings } from "../causes/rows-blocker-cleared.ts";
 import { chairmanAnsweredOrders, readChairmanBlocked } from "../causes/rows-chairman.ts";

@@ -1,18 +1,18 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { reviewerInstance, subjectMention } from "../review-attribution.ts";
-import { rows } from "../plugins/rows.ts";
 import { listingIsComplete, firstLine } from "../herdr-agents.ts";
 import { seatRunKeys } from "../seat-retire-reset.ts";
 import { reviewerPathsFrom } from "./reviewer-tokens-and-checkouts.ts";
-import { WAKEABLE, defaultGh } from "./exit-and-limits.ts";
+import { WAKEABLE } from "./exit-and-limits.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { defaultRun, removeReviewCheckout } from "../reviewer-gate-sync.ts";
-import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { closeReviewer } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 export { closeReviewerAsync, closeReviewer, workspaceIdsOf, workspaceIdsOfAsync } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 import { HANDOFF_STALE_MS } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { JUDGMENT_TTL_MS, pullRequestState } from "./seat-reset-pr-state.ts";
+export { JUDGMENT_TTL_MS } from "./seat-reset-pr-state.ts";
 export { FYI_STALE_MS, HANDOFF_QUEUE_FILE, HANDOFF_STALE_MS, declaresDecision, deliveredId, dropHandoffs, handoffId, handoffQueuePath, isLeadSeat, ledgerPathFrom, queueHandoff, readHandoffs, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 
 /**
@@ -56,21 +56,6 @@ export function tearDownReviewers(agents: { label: string; status: string; }[], 
     for (const session of cleared) say(`CLEARED ${session}: its pull request is open and it is gone from herdr -- the next tick starts a fresh one\n`);
   } catch (err) {
     say(`reviewer teardown FAILED (${firstLine(err)}): no reviewer instance was ended this tick.\n`);
-  }
-}
-
-/**
- * `open`, `closed` (merged pulls are closed too) or `null` for anything GitHub would not say -- REST, so the
- * per-tick lookup spends the CORE pool and not the GRAPHQL one the gate already leans on. A pull request of another
- * repository is asked of THAT repository (`key`), and a key the declaration does not list is unreadable, not the primary's.
- */
-function pullRequestState(pr: number, key: string = ""): string | null {
-  try {
-    const repo = codeRepositoryOf(key);
-    if (repo === null) return null;
-    return rows().pullStateWordOf({ repo, number: pr, run: defaultGh });
-  } catch {
-    return null;
   }
 }
 
@@ -356,30 +341,6 @@ export function nothingToDeliver(orders: readonly unknown[], handoffs: readonly 
 export function staleHandoffs<T extends {queuedAt?: number}>(handoffs: readonly T[], now: number = Date.now()): T[] {
   return handoffs.filter((h) => now - Number(h.queuedAt ?? 0) >= HANDOFF_STALE_MS);
 }
-
-/**
- * How long a JUDGMENT cause's answer stands before the question may be asked again.
- *
- * THIS REPLACES "NEVER", AND THE MEASUREMENT IS WHY (2026-09-18, four hours after #1699 shipped it).
- * Six agents sat idle with 22 promotable backlog rows behind an EMPTY Ready queue, because
- * `product-manager/ready-queue-empty/22` had last been delivered at 08:52 and a judgment cause that
- * never expires is a cause that never fires again. The queue then drained, refilled and drained -- three
- * different situations -- while the key stayed byte-identical, because its discriminator is the BACKLOG
- * depth and that barely moves. #1699's claim was that "the causeKey carries the state, so an unchanged
- * key is an unchanged question". For `lane-backlog-unpromoted` that is true. For `ready-queue-empty` it
- * is FALSE: the key carries what is behind the shelf, not what is on it.
- *
- * DURABLE IS NOT ETERNAL, and that is the whole correction. A judgment made about a queue at 08:52 is
- * not evidence about the same queue at 13:00; it is evidence about a morning that has since turned over.
- * So the answer still stands -- for a window long enough that nobody is re-asked while their conclusion
- * is fresh -- and then the question is live again.
- *
- * TWO HOURS, from #1699's own measurement rather than from taste. `orchestrator`'s six futile turns
- * about #1564 spanned exactly two hours at the twenty-minute expiry; one re-ask in that span instead of
- * six keeps all but a sixth of what #1699 bought, and the cost of being wrong is now a two-hour idle
- * window rather than a permanent one. The failure this replaces had no upper bound at all.
- */
-export const JUDGMENT_TTL_MS = 2 * 60 * 60 * 1000;
 
 /**
  * How many times each causeKey has been delivered IN ITS CURRENT RUN -- since the last `RESET`, which

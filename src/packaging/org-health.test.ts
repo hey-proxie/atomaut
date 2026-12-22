@@ -470,7 +470,7 @@ const EXEMPT: Record<string, string> = {
   "org-health/board-truth-and-access-readings.ts": "its `CirclePr` type names the rollup field so the circle reader can carry it; it reads no verdict and counts no red PR",
   "org-retro/retro-window-and-journal-patterns.ts": "`checksPendingOf` asks whether a PR's checks are still RUNNING from its newest run per name; it counts no red PR",
   "plugins/contracts/code-host-rows.ts": "its `QueuePull` type names the rollup field so the merge queue's dispatcher (`merge-queue.ts`, exempt above) can read it off the code host's open pull requests; it reads no verdict and counts no red PR (A11-160)",
-  "plugins/fakes/code-host-rows.ts": "the fake world's pull request carries the rollup a test seeded (`rollup`, typed as `QueuePull[\"statusCheckRollup\"]`) for the merge queue's dispatcher; it reads no verdict and counts no red PR (A11-160)",
+  "plugins/fakes/fake-row-pull.ts": "the fake world's pull request carries the rollup a test seeded (`rollup`, typed as `QueuePull[\"statusCheckRollup\"]`) for the merge queue's dispatcher; it reads no verdict and counts no red PR (A11-160)",
   "plugins/fakes/code-host-messaging.ts": "the fake code host hands the messaging reads of the open pull requests the rollup a test seeded (`statusCheckRollup: pull.rollup`); it reads no verdict and counts no red PR (A11-160, step 8)",
   "plugins/fakes/code-host-merge.ts": "the fake code host hands the dispatcher the rollup a test seeded on a pull request (`QueuePull.statusCheckRollup`); it reads no verdict and counts no red PR (A11-160)",
   "work-gate/tick/tick-decisions-and-flags.ts": "hands the newest run per name to the shadow guards' job selectors (`guardSweepJobOf`, `ownedPathsJobOf`, `acceptanceJobOf`); it decides no red count",

@@ -12,75 +12,22 @@
 // board mutation in `scripts/` is one item's Status (`row-claim.ts`'s `moveProjectStatus`); #399's accident was a
 // FIELD rewrite that no script sends. A full sweep before each one-item edit cost 6 GraphQL pages at 555 items plus
 // the ready-issue list, and the account's GraphQL budget ran out twice on 2026-09-13.
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { REPO } from "./project-identity.ts";
 import { rows } from "./plugins/rows.ts";
 // #2616: the board is a field of the project's declaration, not a value derived from `REPO` and a constant.
 import { HOME_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
 // #1425: the classifier the close path already uses. That module imports nothing, so this file stays free of `gh`.
 import { refusalCause, PROJECT_UNREADABLE } from "./settle-closed-status.ts";
+import { LIVE_FS, PROJECT_NUMBER, launchCheckoutOf, primaryMarkSet, snapshotDirFor, touchedIssues } from "./board-snapshot-scope-git.ts";
+import type { GitFs } from "./board-snapshot-scope-git.ts";
+export { PROJECT_NUMBER, commonGitDirOf, launchCheckoutOf, snapshotDirFor, touchedIssues } from "./board-snapshot-scope-git.ts";
+export type { GitFs } from "./board-snapshot-scope-git.ts";
 
 // #2616: read from `.agent-org/project.json`, where it used to be `REPO.split("/")[0]` -- which was only ever true because the
 // board's owner and the repository's happened to agree, and a project whose board lives elsewhere could not say so.
 export const PROJECT_OWNER = homeProjectDeclaration().boardOwner;
-// THE PROJECT DOES NOT MOVE WITH THE REPOSITORY, so this is the ORG's board rather than the user-level
-// Project 2 that stayed behind with the pre-transfer account.
-//
-// ORGANIZATION, NOT USER, SINCE 2026-09-18 -- #63's first silent breakage, and the one it warned about in
-// its own opening line: "a user-level Project is not owned by the repository and stays behind". The
-// repository moved to the `a11ign` ORG; its board is `a11ign/projects/1`, and the old user-level Project 2
-// stayed with the pre-transfer account. `user(login: "a11ign")` does not merely miss the project, it
-// cannot resolve the OWNER at all -- measured: `NOT_FOUND ... Could not resolve to a User with the login
-// of 'a11ign'`, while `organization(login: "a11ign") { projectV2(number: 1) }` returns
-// `PVT_kwDOExeOA84Bj5SX "a11ign"`. So both the accessor AND the number had to move; changing one without
-// the other reads as an empty board rather than a refused one.
-export const PROJECT_NUMBER = homeProjectDeclaration().boardNumber;
-/**
- * #1352: the filesystem reads `commonGitDirOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.
- */
-export type GitFs = { exists: (path: string) => boolean, isDirectory: (path: string) => boolean, read: (path: string) => string };
-const LIVE_FS: GitFs = {
-  exists: existsSync,
-  isDirectory: (path) => lstatSync(path).isDirectory(),
-  read: (path) => readFileSync(path, "utf8"),
-};
-
-/**
- * #1352: WHERE BOARD SNAPSHOTS LIVE -- the common dir's checkout, plus `runs/board-snapshots`. So a policy script run
- * from ANY worktree writes into ONE directory, the primary checkout's (gitignored, and the lifetime of the repository
- * rather than of whichever worktree ran the script). It was the cwd-relative literal `runs/board-snapshots`: 77 files
- * in the primary, 52 in wt-pm-rows, 4 in wt-1315, 2 in wt-orch-rows and one each in wt-tooling-rows and wt-1482 at
- * 00:41Z on 2026-09-14, and a removed worktree took its snapshots with it (#1373). A plain clone -- CI, the lab --
- * resolves to its own root, which is where it wrote before. With no `.git` found, the checkout root itself.
- * @param root @param {GitFs} [fs]
- * @returns
- */
-export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
-  const common = commonGitDirOf(root, fs);
-  return join(common === null ? root : dirname(common), "runs", "board-snapshots");
-}
-
-/**
- * #1352: THE REPOSITORY'S COMMON GIT DIRECTORY, as seen from the checkout at `root` -- the same answer from every
- * worktree of one repository. A `.git` DIRECTORY is the common dir itself: the primary checkout, or a plain clone.
- * A `.git` FILE is a linked worktree's `gitdir: <path>` line; that gitdir's `commondir` file names the common dir
- * relative to it (`../..` for `git worktree add`). Measured on this host: wt-1352's `.git` names
- * `…/<checkout>/.git/worktrees/wt-1352`, whose `commondir` is `../..` -- `<checkout>/.git`,
- * exactly what `git rev-parse --git-common-dir` answers from both trees. `null` when `root` holds no `.git` at all.
- * @param root @param {GitFs} [fs]
- * @returns
- */
-export function commonGitDirOf(root: string, fs: GitFs = LIVE_FS): string | null {
-  const dotGit = join(root, ".git");
-  if (!fs.exists(dotGit)) return null;
-  if (fs.isDirectory(dotGit)) return dotGit;
-  const match = /^gitdir:\s*(.+)$/m.exec(fs.read(dotGit));
-  if (!match) return null;
-  const gitDir = resolve(root, match[1].trim());
-  const commondir = join(gitDir, "commondir");
-  return fs.exists(commondir) ? resolve(gitDir, fs.read(commondir).trim()) : gitDir;
-}
 
 /** Resolved once, from the PROJECT's checkout (`HOME_CHECKOUT`) -- never from the directory a caller happened to launch in. */
 export const SNAPSHOT_DIR = snapshotDirFor(HOME_CHECKOUT);
@@ -163,32 +110,6 @@ function launchCheckRefusal(command: string, { cwd, fs }: { cwd: string; fs: Git
     + ". Policy scripts run from your own worktree, never the primary checkout or a plain clone (the 2026-09-11 "
     + "rule, #1352): what they write -- a board snapshot, an Acceptance run -- would land in a tree other sessions "
     + "share. Nothing was read or written. Run it from a worktree (`git worktree list` names them).";
-}
-
-/**
- * Pure: whether git config text sets `a11y.primaryCheckout` true -- section and key case-insensitive, as git reads them.
- * @returns
- */
-function primaryMarkSet(configText: string): boolean {
-  let inA11y = false;
-  for (const line of configText.split("\n")) {
-    const section = /^\s*\[\s*([^\]\s]+)\s*\]\s*$/.exec(line);
-    if (section) { inA11y = section[1].toLowerCase() === "a11y"; continue; }
-    if (inA11y && /^\s*primarycheckout\s*=\s*true\s*$/i.test(line)) return true;
-  }
-  return false;
-}
-
-/**
- * The nearest directory at or above `cwd` holding a `.git`, or null outside any checkout.
- * @param cwd @param {GitFs} [fs]
- * @returns
- */
-export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | null {
-  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-    if (fs.exists(join(dir, ".git"))) return dir;
-    if (dirname(dir) === dir) return null;
-  }
 }
 
 /**
@@ -524,22 +445,6 @@ export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { reque
   log(`board-snapshot: wrote ${path} before mutating #${touched.join(", #")} -- scoped to the item(s) this `
     + "mutation touches, not the whole board (#1275)");
   return mutate();
-}
-
-/**
- * #1275: the issues a mutation names in `touches`, or `null` when it names none. Anything else REFUSES: a mutation
- * cannot touch nothing, and a reuse check over no issues is vacuously "every one held" -- a mutation with no
- * snapshot behind it.
- * @returns
- */
-export function touchedIssues(touches: unknown): number[] | null {
-  if (touches === undefined) return null;
-  const issues = [touches].flat();
-  if (issues.length === 0 || !issues.every((issue) => Number.isInteger(issue))) {
-    throw new Error("board-snapshot: `touches` must name the issue(s) this mutation changes, got "
-      + `${JSON.stringify(touches)} -- refusing to guess what it touches. Nothing was mutated.`);
-  }
-  return (issues as number[]);
 }
 
 /** @param items @param {number} issue @returns {string | null} */

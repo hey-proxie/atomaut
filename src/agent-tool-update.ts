@@ -26,60 +26,21 @@
 // A LEAF AT IMPORT: `node:` imports and two leaves (`failure-ledger.ts`, `herdr-agents.ts`). The seams that need a project (the profile's launch arguments, the wake ledger's
 // path, the prompt reader) are imported INSIDE `liveDeps`, so a test that injects them resolves no project, as `codex-drift.ts` does.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "./failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "./failure-ledger.ts";
 import { herdrAgentName, readAgents } from "./herdr-agents.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+import { CLAUDE_REGISTRY_LATEST, SMOKES, TOOLS, TOOL_DRIFT_KIND, closeSmokeWorkspace, flip, newer, plainDialogOnScreen, productOfSeat, readDaemonSettings } from "./agent-tool-update-smoke.ts";
+import type { Deps, SmokeKind, SmokeRaw, SmokeStatus, Tool, Versions } from "./agent-tool-update-smoke.ts";
+export { SMOKES, TOOLS, TOOL_DRIFT_KIND, plainDialogOnScreen, productOfSeat } from "./agent-tool-update-smoke.ts";
+export type { Deps, SmokeKind, SmokeRaw, SmokeStatus, Tool, Versions } from "./agent-tool-update-smoke.ts";
 
-/** The incident's kind, the epic's class. Not seeded in `FAILURE_KINDS`, which a test pins at the six first-move kinds; `repeatsIn` reads any key. */
-export const TOOL_DRIFT_KIND = "tool-drift-interactive-prompt";
-
-export const TOOLS = ["codex-cli", "codex-daemon", "claude-code"] as const;
-export type Tool = (typeof TOOLS)[number];
-export type Versions = Record<Tool, string>;
-
-export type SmokeKind = "reviewer" | "worker";
-/** Which tools each smoke exercises: a reviewer is Codex (the CLI starts it, the daemon serves it), a worker is Claude Code. */
-export const SMOKES: readonly { kind: SmokeKind; product: "codex" | "claude"; tools: readonly Tool[] }[] = [
-  { kind: "reviewer", product: "codex", tools: ["codex-cli", "codex-daemon"] },
-  { kind: "worker", product: "claude", tools: ["claude-code"] },
-];
-
-/**
- * What the seam saw. `opened: false` is a scratch pane that could not be made (herdr unreachable), which proves nothing either way. `started: false` is an agent that did not
- * reach readiness inside the bound, with whatever the pane said. `pane: null` is a pane that could not be read after a start that reported ready.
- */
-export type SmokeRaw = { opened: false, why: string } | { opened: true, started: boolean, pane: string | null, why?: string };
-/**
- * `prompt` reached it with no dialog; `dialog` stands at one; `not-ready` never became ready. `unrun` and `unread` are UNPROVEN, which is neither a pass nor a failure:
- * a revert on a reading nobody made would strand the host's reviewers for a fault in the check.
- */
-export type SmokeStatus = "prompt" | "dialog" | "not-ready" | "unrun" | "unread";
 export type SmokeResult = { kind: SmokeKind, status: SmokeStatus, pane: string, detail: string };
-
-export type Deps = {
-  /** The three installed versions. Throws, naming the tool, when one cannot be read. */
-  installed: () => Versions;
-  /** One target per tool; a tool absent from the answer has no target and is named. */
-  targets: () => Partial<Record<Tool, string>>;
-  /** Every seat mid-turn, or `null` when the listing could not be read (which HOLDS the move: unknown is not idle). */
-  working: () => string[] | null;
-  /** What switching the daemon's own update loop off would do, as words, without doing it. Throws when it cannot read. */
-  pinDaemonReading: () => string;
-  /** Switch the daemon's own update loop off. Returns what it did, as words. Throws when it cannot. */
-  pinDaemon: () => string;
-  move: (tool: Tool, to: string, from: string) => void;
-  revert: (tool: Tool, to: string) => void;
-  smoke: (kind: SmokeKind) => SmokeRaw;
-  /** The dialog a screen shows, or `null`. */
-  dialogOf: (screen: string) => string | null;
-  record: (events: FailureEvent[]) => RecordResult;
-  now: () => number;
-  sleep: (ms: number) => void;
-};
 
 export type Options = { check?: boolean, session?: string | null, letFinish?: string[], waitMs?: number, pollMs?: number };
 export type Outcome = "at-target" | "check" | "kept" | "unproven" | "reverted" | "revert-failed" | "move-failed" | "busy" | "not-read";
@@ -88,15 +49,6 @@ export type Result = { outcome: Outcome, line: string, exitCode: number, smokes:
 const PREFIX = "agent-tool:update:";
 const DEFAULT_WAIT_MS = 30 * 60_000;
 const DEFAULT_POLL_MS = 30_000;
-
-/** A plain text check for a screen that stops a session until a person answers: the shapes `PROMPT_SCREENS` (`wake.ts`, #3458) names, plus the ones an update itself raises. */
-const PLAIN_DIALOGS: readonly { name: string, any: RegExp[] }[] = [
-  { name: "a trust prompt", any: [/do you trust (?:the )?(?:files|contents)/i] },
-  { name: "Codex's working-directory picker", any: [/working directory[\s\S]*(?:use|resume)[^\n]*(?:session|current) directory/i] },
-  { name: "an update prompt", any: [/update (?:available|now)[\s\S]{0,200}(?:skip|later|enter|\[y\/n\])/i, /press enter to continue/i] },
-  { name: "a confirmation prompt", any: [/\[y\/n\]|\(y\/n\)|\byes\b[^\n]*\bno\b[^\n]*\?\s*$/im] },
-  { name: "a permission or onboarding dialog", any: [/bypass permissions mode[\s\S]*(?:accept|yes)/i, /choose the text style|select (?:a )?(?:login|theme)|let'?s get started/i] },
-];
 
 const oneLine = (text: string, max = 200): string => text.split("\n").map((line) => line.trim()).filter((line) => line !== "").slice(-3).join(" | ").replace(/[\t\r]/g, " ").slice(0, max);
 
@@ -109,21 +61,12 @@ type Plan = { toMove: readonly Tool[], before: Versions, target: Versions };
 
 // the live seams
 
-/** The registry's answer for the newest Claude Code release (the package the native installer's `claude` is built from). */
-const CLAUDE_REGISTRY_LATEST = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
-
 const run = (program: string, args: string[], timeout = 60_000): string => execFileSync(program, args, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"] });
 const causeOf = (cause: unknown): string => {
   const { stderr } = cause as { stderr?: unknown };
   return String(stderr ?? "").trim().split("\n")[0] || describe(cause);
 };
 
-/** The newer of two `major.minor.patch` strings by number. */
-const newer = (first: string, second: string): string => {
-  const [firstParts, secondParts] = [first, second].map((v) => v.split(".").map((n) => Number.parseInt(n, 10) || 0));
-  for (let i = 0; i < 3; i += 1) if ((firstParts[i] ?? 0) !== (secondParts[i] ?? 0)) return (firstParts[i] ?? 0) > (secondParts[i] ?? 0) ? first : second;
-  return first;
-};
 const versionOfRelease = (name: string): string => name.replace(/-(?:x86_64|aarch64|arm64)[\w-]*$/, "");
 
 async function main() {
@@ -278,10 +221,6 @@ function smokeScratchPane(herdr: (args: string[]) => string, kind: SmokeKind, st
   }
 }
 
-function closeSmokeWorkspace({ herdr, workspace }: { herdr: (args: string[]) => string; workspace: string }): void {
-  try { herdr(["--session", "org", "workspace", "close", workspace]); } catch { /* reported by the next run's `unknown` seat; nothing to add here */ }
-}
-
 /** The three installed versions, read from the three programs. Throws, naming the tool, when one cannot be read. */
 function readInstalledVersions(codex: (args: string[], timeout?: number) => string, runProgram: typeof run): Versions {
   const read = (tool: Tool, fn: () => string): string => {
@@ -310,14 +249,6 @@ function releaseDir(packages: string, version: string): string {
   return join(packages, "releases", name);
 }
 
-/** Point `link` at `to`, atomically: a symlink made beside it and renamed over it, so there is never an instant with no link. */
-function flip(link: string, to: string): void {
-  const next = `${link}.agent-tool-update`;
-  try { renameSync(next, `${next}.old`); } catch { /* none left behind */ }
-  symlinkSync(to, next);
-  renameSync(next, link);
-}
-
 /** The `codex` seam for `home`: the CLI on PATH, or the one the standalone installer leaves in `~/.local/bin`. */
 function codexCaller(home: string, runProgram: typeof run): (args: string[], timeout?: number) => string {
   return (args: string[], timeout?: number) => {
@@ -336,14 +267,6 @@ function runCodexOnce({ candidate, args, timeout, runProgram }: { candidate: str
     if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
     return null;
   }
-}
-
-/** The daemon's settings file as an object, `{}` when it is missing. Throws when the file is not a JSON object. */
-function readDaemonSettings(file: string): Record<string, any> {
-  if (!existsSync(file)) return {};
-  const parsed = JSON.parse(readFileSync(file, "utf8"));
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`${file} is not a JSON object`);
-  return parsed;
 }
 
 /**
@@ -458,18 +381,6 @@ function awaitIdleSeats(deps: Deps, toMove: readonly Tool[], wait: { session: st
   }
 }
 
-/**
- * WHICH PRODUCT A SEAT RUNS, from its herdr label (agent-org#665). This is the ONE place a label becomes a product, so a third product is one edit here and a line in
- * {@link SMOKES}. A reviewer is Codex; the seats the org runs on Claude Code are the persistent `ceo`, `orchestrator` and `product-manager` and every `worker-…`. Anything else
- * (a scratch `smoke-…` pane, a role added later) is `null`: its product is NOT KNOWN, and {@link toolsHeldBy} holds it for every tool being moved rather than guess it idle.
- * @returns the product the seat runs, or `null` when the label names neither rule.
- */
-export function productOfSeat(label: string): "codex" | "claude" | null {
-  if (label === "reviewer" || label.startsWith("reviewer-")) return "codex";
-  if (["ceo", "orchestrator", "product-manager"].includes(label) || label.startsWith("worker-")) return "claude";
-  return null;
-}
-
 /** @returns the tools in `toMove` that a mid-turn `label` runs, so the ones this run would disturb under it; every one of them when its product is not known. */
 export function toolsHeldBy(label: string, toMove: readonly Tool[]): Tool[] {
   const product = productOfSeat(label);
@@ -537,11 +448,6 @@ export function judgeSmoke(kind: SmokeKind, raw: SmokeRaw, dialogOf: (screen: st
   if (!raw.started) return { kind, status: "not-ready", pane, detail: `it never reached its first prompt${raw.why ? ` (${oneLine(raw.why, 120)})` : ""}` };
   if (raw.pane === null) return { kind, status: "unread", pane, detail: "it reported ready but its screen could not be read, so no dialog is ruled out" };
   return { kind, status: "prompt", pane, detail: "reached its first prompt with no dialog" };
-}
-
-/** @returns the dialog `screen` shows, or `null`. */
-export function plainDialogOnScreen(screen: string): string | null {
-  return PLAIN_DIALOGS.find((d) => d.any.some((pattern) => pattern.test(screen)))?.name ?? null;
 }
 
 /**

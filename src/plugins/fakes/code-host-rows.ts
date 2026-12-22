@@ -11,7 +11,9 @@
 import type { ApiBudget, Decision, ItemEvent, ItemRef, OpenItemSummary, PortEvent, StateChange, TicketFlag, TicketItem, TicketState } from "../../ticket-port/port.ts";
 import type { Pool } from "../../api-pool.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
-import type { ApprovalReview, ClosingIssue, CodeHostRows, GithubTicketAdapter, GuardCheckRun, QueueEntry, QueuePull, SinceRead } from "../contracts/code-host-rows.ts";
+import type {
+  ApprovalReview, CodeHostRows, GithubTicketAdapter, QueueEntry, SinceRead,
+} from "../contracts/code-host-rows.ts";
 import { ciOperations, emptyCi, type FakeCi } from "./code-host-ci.ts";
 import { mergeOperations } from "./code-host-merge.ts";
 import { approvedUnqueuedOperations } from "./code-host-approved-unqueued.ts";
@@ -25,6 +27,8 @@ import { emptyReports, reportOperations, type FakeReports } from "./code-host-re
 import type { FakeTail } from "./code-host-tail.ts";
 import { emptyTail, tailOperations } from "./code-host-tail.ts";
 import { closedUnmerged } from "./pull-closed.ts";
+import type { FakeRowPull } from "./fake-row-pull.ts";
+export type { FakeRowPull } from "./fake-row-pull.ts";
 
 /** A row (an issue) as the fake holds it. */
 export type FakeRow = {
@@ -37,42 +41,6 @@ export type FakeRow = {
   /** The milestone it carries, as the board's issue listing reads it; and the login that filed it (the truth audit reads who opened what). */
   milestone?: { number: number; title: string; description: string | null; dueOn: string | null } | null;
   openedBy?: string;
-};
-
-/**
- * A pull request as row mode reads it: its number, body, branch, labels, draft state, whether auto-merge is requested, and whether it has merged. The fields after `comments` are what arming and the merge
- * guard read (A11-160, step 5), and each is optional with the default a plain open pull request against `main` has: no author, an unknown head, nothing running, not in a fork, no decision.
- */
-export type FakeRowPull = {
-  number: number; body: string; headRefName: string; labels: string[]; isDraft: boolean; armed: boolean; merged: boolean; mergedAt: string | null; createdAt: string; comments: string[];
-  title?: string; author?: string | null; baseRefName?: string; headRefOid?: string; mergeStateStatus?: string; mergeable?: string; isCrossRepository?: boolean; reviewDecision?: string | null;
-  /** Set when the pull request was closed without merging. */
-  closedAt?: string | null;
-  /** When it was last updated (a comment after a merge moves it); absent is when it merged, was closed, or was created. */
-  updatedAt?: string;
-  /** The check runs of the head commit, as the merge guard reads them; the sweep counts them. */
-  checkRuns?: GuardCheckRun[];
-  /** The checks as the merge queue's dispatcher reads them off the pull request. */
-  rollup?: QueuePull["statusCheckRollup"];
-  /** When the merge queue ejected it for failed checks with its head unmoved since, or null. */
-  ejectedAt?: string | null;
-  /** Set when the queue's history of the pull request cannot be read: the code host answers `null`, which is never 'not ejected'. */
-  ejectionUnread?: boolean;
-  /** The rows GitHub resolves it as closing. */
-  closes?: ClosingIssue[];
-  /** How many commits of `main` its head does not contain. */
-  behindBy?: number | null;
-  /** The reason arming it is refused (the error `gh` prints), and whether an arm that is not refused takes (default: it does). */
-  armRefusal?: string | null;
-  armTakes?: boolean;
-  /** The files it changes past the listing's first hundred, and the shas of its commits, oldest first (the gate pages the first and compares the second). */
-  files?: string[];
-  commits?: string[];
-  /** The sha it merged at, as a window read of merged pull requests selects it (`mergeCommit{oid}`). */
-  mergeCommit?: string;
-  /** The reviews it has (`state`, and when it was `submittedAt`) and when it entered the merge queue: what the approved-unqueued reading measures (`code-host-approved-unqueued.ts`). */
-  reviews?: { state: string; submittedAt: string }[];
-  queuedAt?: string[];
 };
 
 /** What a test seeds and reads: the rows and pull requests of the tracker's repository, the merge queue, and what the operations did. */

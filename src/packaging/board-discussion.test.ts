@@ -151,15 +151,16 @@ test("#1302: no edition script computes its own day -- each imports editionDay, 
   // #1355: THE TWO SPELLINGS OF AN OWN DAY ARE ASKED SEPARATELY, because one file needs one exemption and no more.
   const LONDON_DAY = /timeZone:\s*"Europe\/London",\s*year:/;
   const UTC_DAY = /toISOString\(\)\.slice\(0,\s*10\)/;
-  // board-schedule-liveness.ts's `missedDays` steps UTC midnights forward from a stored edition-date string and
-  // slices each back out: zone-free date arithmetic, examined on #1355 and not a copy. Only that function's body is
-  // removed, so a UTC slice anywhere else in the file -- the scheduled runs' days, today's day -- still goes red.
+  // `missedDays` steps UTC midnights forward from a stored edition-date string and slices each back out: zone-free
+  // date arithmetic, examined on #1355 and not a copy. Only that function's body is removed, so a UTC slice anywhere
+  // else -- the scheduled runs' days, today's day -- still goes red.
   const MISSED_DAYS = /^export function missedDays\(.*\n(?:.*\n)*?\}\n/m;
-  const liveness = code("board-schedule-liveness.ts");
-  assert.match(liveness, MISSED_DAYS, "missedDays is where #1355 examined it -- if it moved, re-examine the exemption");
-  const withoutMissedDays = liveness.replace(MISSED_DAYS, "");
+  const MISSED_DAYS_HOME = "board-schedule-missed-days.ts";
+  const missedDaysSource = code(MISSED_DAYS_HOME);
+  assert.match(missedDaysSource, MISSED_DAYS, "missedDays is where #1355 examined it -- if it moved again, re-examine the exemption");
+  const withoutMissedDays = missedDaysSource.replace(MISSED_DAYS, "");
   assert.doesNotMatch(withoutMissedDays, /\bfunction missedDays\(/, "the exemption removed missedDays and only it");
-  const edition = (file: string) => file === "board-schedule-liveness.ts" ? withoutMissedDays : code(file);
+  const edition = (file: string) => file === MISSED_DAYS_HOME ? withoutMissedDays : code(file);
   const editionScripts = [
     "board-document.ts", "board-summary-check.ts", "board-schedule-liveness.ts", "board-report.ts",
   ];

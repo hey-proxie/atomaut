@@ -51,13 +51,14 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
-import { REPO } from "./project-identity.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 // #2619 (child 3d of #69): the `blocked` label, moved to the project's declared vocabulary.
 import { BLOCKED_LABEL } from "./project-vocabulary.ts";
+import { PR_PAGE_SIZE, codeHostRun, fetchPRHeadRefPage } from "./stranded-branches-pr-page.ts";
+export { PR_PAGE_SIZE } from "./stranded-branches-pr-page.ts";
 
 export const EXIT = { OK: 0, CANDIDATES: 1, CANNOT_ASK: 2, LANDED_THEN_FAILED: 3 };
 
@@ -66,14 +67,6 @@ const defaultRun: (cmd: string, args: string[]) => string = (cmd, args): string 
   return execFileSync(cmd, args,
     { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
 };
-/** What `execFileSync` let a program print before it cut it off (1 MiB), which this tool's `gh` has always been held to. */
-const EXEC_FILE_BUFFER = 1024 * 1024;
-
-/**
- * The code host's program, run as this tool always ran `gh`: the git variables of a hook taken off (`sandboxGitEnv`), what it says on stderr kept to the failure, and the leak guard in the RUNNER, so every call
- * is covered (#1053). A11-160: the process is the code host's, and what is asked of it is a named operation of its rows.
- */
-const codeHostRun = (): RowsRun => rows().runnerWith({ withoutGitEnv: true, echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (args) => assertNoLeakInArgv(rows().command, [...args]) });
 
 const writeOut = (line: string) => { process.stdout.write(line); };
 const writeErr = (line: string) => { process.stderr.write(line); };
@@ -98,9 +91,6 @@ const writeErr = (line: string) => { process.stderr.write(line); };
  * truncation -- the two look identical in the code and are opposite in meaning.
  */
 export const PR_LIST_LIMIT = 400;
-
-/** REST's maximum page size. Fewer, larger calls is the whole point of paginating over `gh pr list`. */
-export const PR_PAGE_SIZE = 100;
 
 /**
  * A runaway bound on the page walk, NOT a population bound: 100 pages is 10,000 PRs. Reaching it THROWS
@@ -473,27 +463,6 @@ export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<
     + `${PR_PAGE_SIZE} -- refusing to guess whether that is the end. Either this repo has more than `
     + `${MAX_PR_PAGES * PR_PAGE_SIZE} PRs, in which case raise MAX_PR_PAGES deliberately, or the walk `
     + "is not advancing.");
-}
-
-/**
- * One page of PR head refs, PROJECTED IN THE REQUEST. `--jq` runs server-side of this process, so the
- * only thing crossing into node is the one field the check reads -- and it stays JSON rather than
- * newline-delimited text so that a MISSING ref arrives as `null` and can be refused. Projected to bare
- * lines, a PR whose head ref could not be read would arrive as the four characters `null` and be
- * indistinguishable from a branch actually named that.
- *
- * @returns
- */
-function fetchPRHeadRefPage({ gh, page }: { gh?: RowsRun; page: number; }): string[] {
-  let read;
-  try {
-    read = rows().pullHeadRefsPageOf({ repo: REPO, page, pageSize: PR_PAGE_SIZE, run: gh ?? codeHostRun() });
-  } catch (cause) {
-    throw new Error(`stranded-branches: could not list PRs from ${REPO} (page ${page}) -- refusing to `
-      + `guess. ${(cause as Error).message}`, { cause });
-  }
-  if ("unreadable" in read) throw new Error(`stranded-branches: ${read.unreadable}`);
-  return read.refs;
 }
 
 /**

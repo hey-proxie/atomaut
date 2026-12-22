@@ -14,7 +14,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { comparablePrFiles } from "./work-gate/vocabulary.ts";
-import { pipelineCodeownerReviewMissing } from "./work-gate/causes/pr-reviews.ts";
+import { pipelineCodeownerReviewMissing } from "./work-gate/causes/pr-reviews-codeowner-orders.ts";
 
 const WORKFLOW = ".github/workflows/release-per-merge.yml";
 const DEPENDENCY_BUMP = "packages/lab/package.json";

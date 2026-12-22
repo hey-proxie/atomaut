@@ -21,18 +21,15 @@
 //
 // ONE REPORT PER KILLED TICK, BY CONSTRUCTION. The order is keyed on the tick's start time, which `wake`'s ledger already refuses to deliver twice, and
 // the marker is replaced by the tick that reads it, so a second reader finds a marker it did not write only if another tick was killed.
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
+import { TICK_OVERRAN, percentile, processAlive, refusalLine, writeJsonWhole, writeStartMarker } from "./work-tick-health-markers.ts";
+export { TICK_OVERRAN, percentile, writeStartMarker } from "./work-tick-health-markers.ts";
 
 /** Over this many seconds from the unit starting to the tick ending, the tick is slow. The row names it; 180 is three timer intervals' worth of nobody looking. */
 export const TICK_SLOW_SECONDS = 180;
 
-/**
- * The cause the killed-tick order carries. The order spells it as a LITERAL (`cause: "tick-overran"`) because `worker-profile.test.ts` finds the causes a file
- * emits by that text, and a constant it cannot read. A slow tick carries no order (agent-org#1208), so `TICK_KILLED` is the cause's one subject that wakes.
- */
-export const TICK_OVERRAN = "tick-overran";
 export const TICK_KILLED = "tick-killed";
 
 /** The marker beside the ledger and the cost file, so one directory holds the tick's runtime state. */
@@ -96,22 +93,6 @@ export function phaseMarker(path: string, start: { at: number; pid: number; }, s
 }
 
 /**
- * Written whole through a rename, so a reader sees the marker before a phase boundary or after it and never half of one (agent-org#1542).
- * @param path @param {{ at: number, pid: number, phase?: string, phaseAt?: number }} marker
- */
-export function writeStartMarker(path: string, marker: { at: number; pid: number; phase?: string; phaseAt?: number; }) {
-  writeJsonWhole(path, marker);
-}
-
-/** Writes a value as JSON whole through a rename, so a reader never sees half of it. @param {string} path @param {unknown} value */
-function writeJsonWhole(path: string, value: unknown): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value)}\n`);
-  renameSync(temporary, path);
-}
-
-/**
  * Clears the marker only if THIS process wrote it: a tick run by hand beside the timer's must not clear the timer's, and a marker replaced by a later
  * tick is that tick's. Idempotent, and a marker that is gone or unreadable is left to the reader of it.
  * @param path @param {number} pid
@@ -156,16 +137,6 @@ export function readKilledTick(path: string, { alive = processAlive }: { alive?:
   const marker = readMarker(path);
   if (marker === null) return null;
   return marker.pid !== null && alive(marker.pid) ? null : marker;
-}
-
-/** @param pid @returns {boolean} */
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
 }
 
 // ---- THE TWO ORDERS
@@ -261,15 +232,6 @@ export function tickRecordOf(lines: CostLine[], { now, thresholdSeconds = TICK_S
 /** Over the limit, not at it. @param {CostLine} line @param {number} thresholdSeconds */
 export function isSlowTick(line: CostLine, thresholdSeconds: number = TICK_SLOW_SECONDS): boolean {
   return wallOf(line) > thresholdSeconds * MS_PER_SECOND;
-}
-
-/**
- * Nearest-rank percentile of an ASCENDING list: the smallest value with at least `percent` percent of the list at or below it. `null` for an empty list, never 0.
- * @param ascending @param {number} percent 0..100
- */
-export function percentile(ascending: number[], percent: number): number | null {
-  if (ascending.length === 0) return null;
-  return ascending[Math.max(0, Math.ceil((percent / 100) * ascending.length) - 1)];
 }
 
 /**
@@ -430,15 +392,6 @@ export function recordSlowTick({ line, costText, now, thresholdSeconds = TICK_SL
     // A cached id that no longer takes an edit (the comment was deleted) is forgotten, so the retry finds or posts the comment again.
     return refuse(refusalLine(error), { forgetId: true });
   }
-}
-
-/**
- * The first line of a refused write: its stderr when it has one, else its message. What the retry says happened.
- * @param error what the write threw
- * @returns the first line
- */
-function refusalLine(error: unknown): string {
-  return String((error as any)?.stderr ?? "").trim().split("\n")[0] || String((error as Error)?.message ?? error).split("\n")[0];
 }
 
 /**

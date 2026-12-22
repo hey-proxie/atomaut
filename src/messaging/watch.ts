@@ -41,19 +41,15 @@
 // the rules; a watch ends when its final state has been TOLD, which the ledger shows, so nothing here removes anything.
 
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
-import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig } from "./config.ts";
+import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig } from "./config.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
 import { createLedger, describeError } from "./ledger.ts";
 import type { Readers } from "./placeholders.ts";
 import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
-import { SecretFileRefusal } from "./secret.ts";
-import { type ProviderFactory, pluginProviders } from "./plugin.ts";
 import { observeEmergencyUses } from "./sources/emergency-priority.ts";
 import { observeIncidents } from "./sources/incidents.ts";
 import { createReaders } from "./sources/readers.ts";
@@ -63,15 +59,15 @@ import { observeWatched } from "./sources/watched.ts";
 import { observeSummary } from "./sources/summary.ts";
 import { createWatchReaders, hostFiles } from "./watch-list.ts";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failure-ledger.ts";
-import { readUnitsDeclaration, stateEntryPath } from "../host-config.ts";
-import { CANARY_STATE_FILE, machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
+import { stateEntryPath } from "../host-config.ts";
+import { homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
 import { completionPath } from "../lib/tick-completion.ts";
-import { settingsRootOf } from "../lib/settings-root.ts";
 import { isBrokenRed } from "../red-pr.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
 import { sincePageSize, type SinceRead } from "../ticket-port/rows-since.ts"; // #5076: the label and merged lists are connections, never a search
+import { DEFAULT_DEPS, buildProvider, canaryFlagOn, declaredCodeRepos, reportRefusal, workTickUnit } from "./watch-provider-deps.ts";
+export { declaredCodeRepos } from "./watch-provider-deps.ts";
 
 const execFileAsync = promisify(execFile);
 const GH_TIMEOUT_MS = 60_000;
@@ -207,17 +203,6 @@ const FLEET_WATCH_STATE = join("runs", "fleet-watch-state.json");
 /** Where `fleet-watch` mirrors control's hourly drift record (`FLEET_DRIFT_MIRROR_PATH` there, A11-205), beside its state file. */
 const FLEET_DRIFT_MIRROR = join("runs", "fleet-drift-mirror.json");
 
-/**
- * What a caller may leave out. A spread and not parameter defaults: each default is a branch, and `main` was past the complexity limit. `root` is `HOME_CHECKOUT`
- * and NOT `process.cwd()` (#3485): the unit in tool form runs from the TOOL's checkout, which holds no `.agent-org/`, so a cwd root exited 2 on the project declaration.
- */
-const DEFAULT_DEPS = () => ({
-  root: HOME_CHECKOUT, env: process.env, home: homedir(), now: Date.now, github: undefined as any, readers: undefined as any,
-  watchReaders: undefined as Readers | undefined,
-  providers: pluginProviders() as Record<string, ProviderFactory>, fetch: globalThis.fetch,
-  out: (line: string) => console.log(line), err: (line: string) => console.error(line),
-});
-
 /** The exit code: 0 done (or off), 1 something failed this tick, 2 refused to start. */
 export async function main(deps: {
     root?: string; env?: Record<string, string | undefined>; home?: string; now?: () => number; github?: any; readers?: Record<string, any>; watchReaders?: Readers;
@@ -285,36 +270,6 @@ async function watchArgs({ refuses, reader, provider, root, config, github, read
   };
 }
 
-/** The provider, or null after saying why it could not be built (the line names the file and never holds a secret). */
-async function buildProvider({ config, providers, fetch: fetchImpl, err }: { config: MessagingOn; providers: Record<string, (config: any, context: any) => any>; fetch: typeof fetch; err: (line: string) => void; }): Promise<unknown | null> {
-  try {
-    return await providers[config.provider](config, { fetch: fetchImpl, log: err });
-  } catch (error) {
-    return reportRefusal(error, SecretFileRefusal, err);
-  }
-}
-
-/** Says an `expected` refusal on `err` and returns null; any other `error` is thrown on. */
-function reportRefusal(error: unknown, expected: new (...args: any[]) => Error, err: (line: string) => void): null {
-  if (!(error instanceof expected)) throw error;
-  err(`messaging:watch: ${error.message}`);
-  return null;
-}
-
-/**
- * Whether a machinery flag is ON in the canary state (agent-org#1222). Read here, in `main`, and handed to the core as a boolean, because the core reads no
- * file. An absent state is OFF; an unreadable one is OFF too, with a line saying so, so a broken state file keeps the guard off and never stops the watch.
- */
-function canaryFlagOn(name: string, err: (line: string) => void): boolean {
-  try {
-    const path = stateEntryPath(CANARY_STATE_FILE);
-    return machineryFlagOn(parseCanaryState(existsSync(path) ? readFileSync(path, "utf8") : null), name);
-  } catch (error) {
-    err(`messaging:watch: ${CANARY_STATE_FILE} is unreadable (${String((error as Error).message).split("\n")[0]}); ${name} reads OFF.`);
-    return false;
-  }
-}
-
 /**
  * The reads the incident sources run on, for a real host. An INJECTED `github` is a test's, and these reach systemd and files a test
  * must not touch, so there are none for it unless the test brings its own.
@@ -334,16 +289,6 @@ function hostReaders({ root, home, err, github }: { root: string; home: string; 
 async function runSystemctl(argv: string[]): Promise<string> {
   const { stdout } = await execFileAsync("systemctl", argv, { timeout: GH_TIMEOUT_MS, encoding: "utf8" });
   return stdout;
-}
-
-/** The work-tick unit's name, or undefined after saying why not. */
-function workTickUnit(root: string, err: (line: string) => void): string | undefined {
-  try {
-    return `${readUnitsDeclaration(settingsRootOf(root)).prefix}work-tick.service`;
-  } catch (error) {
-    err(`messaging:watch: the work-tick unit's name is unknown, so incident:gate-crash cannot ask: ${describeError(error)}`);
-    return undefined;
-  }
 }
 
 /** Why this program will not start, or null. */
@@ -369,16 +314,6 @@ function loadConfig(root: string, home: string, err: (line: string) => void): Re
   } catch (error) {
     return reportRefusal(error, MessagingConfigRefusal, err);
   }
-}
-
-/**
- * Every repository the project declares as code, each once: the packages whose releases the chairman is told about. `root` is the checkout, and the
- * declaration is under its settings root (HEY-2).
- */
-export function declaredCodeRepos(root: string): string[] {
-  const declared = JSON.parse(readFileSync(join(settingsRootOf(root), PROJECT_FILE), "utf8"))?.code;
-  const repos = Array.isArray(declared) ? declared.map((entry) => entry?.repo).filter((repo) => typeof repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(repo)) : [];
-  return [...new Set(repos)];
 }
 
 /**

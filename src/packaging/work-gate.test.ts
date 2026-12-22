@@ -55,7 +55,8 @@ const noGh = (): string => {
 };
 afterEach(() => forgetActivation());
 import { MAX_ROW_ORDERS_PER_TICK, comparablePrFiles, ownerOf, NOT_PICKABLE, NOT_STARTABLE, ROUTED_TO, PROMOTION_ASK_WINDOW_MS, HOUR_MS, PARKED_LABEL } from "../work-gate/vocabulary.ts";
-import { readCommitShas, readPatchId, withPatchIds, readWorktreeStamps, reviewBlocked, reviewableHead, pipelineCodeownerReviewMissing } from "../work-gate/causes/pr-reviews.ts";
+import { readCommitShas, readPatchId, withPatchIds, readWorktreeStamps, reviewBlocked, reviewableHead } from "../work-gate/causes/pr-reviews.ts";
+import { pipelineCodeownerReviewMissing } from "../work-gate/causes/pr-reviews-codeowner-orders.ts";
 import { decide as decideOnHost, anyBlockerClearingCandidate, rowsOffBoardOrSay, refusedReadCount, SHARED_OUTAGE_READS, sharedReadOutage, markOutageReads } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { checksSettledGreen, anyChecksRed, conflictedPrs, conflictStateOf, reviewStateOf, REVIEW_STATE } from "../work-gate/pr-state.ts";
 import { readPrs, OPEN_PRS_FIRST_PAGE, OPEN_PRS_LIMIT, OPEN_ROWS_LIMIT, EXIT, draining, DRAIN_MARKER, GH_READS, GIT_READS } from "../work-gate/reads/read-memo-and-exit.ts";
@@ -71,7 +72,13 @@ import { unfiledEpics, epicOrders, finishedEpics, finishedEpicOrders, epicRowsOf
 import { fleetBatchRows, fleetBatchOrders, partitionFleetBatch, FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { unclaimedBlockerClearedOrders, unclaimedClearings, promotionAskWindow, readRecentlyClosed, PROMOTION_ASK_OFFSETS_MS, PROMOTION_ASK_PERIOD_MS } from "../work-gate/causes/rows-blocker-cleared.ts";
 import { claimedRowAmendedOrders, constraintsAfterClaim, amendmentsOn, CONSTRAINT_COMMENT_MARKER, CONSTRAINT_BODY_PREFIX } from "../work-gate/causes/rows-amended.ts";
-import { answersOwed, answerOrders, withAnswerLabel, rowsOwingAnswers, readClosedAnswerRows, withoutEndedAnswerSessions, endedSessionLabels, blockedWithoutReferent, blockedReferentOrders, bareAnswerLabelOrders, readRowTimeline } from "../work-gate/causes/rows-answers.ts";
+import {
+  answersOwed, answerOrders, withAnswerLabel, rowsOwingAnswers, readClosedAnswerRows,
+  withoutEndedAnswerSessions, endedSessionLabels, bareAnswerLabelOrders, readRowTimeline,
+} from "../work-gate/causes/rows-answers.ts";
+import {
+  blockedWithoutReferent, blockedReferentOrders,
+} from "../work-gate/causes/rows-answers-blocked.ts";
 import { withEndedLabels, withPrOwners } from "../work-gate/pr-owners.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL, SESSION_PREFIX } from "../project-vocabulary.ts";
 import { ANSWER_PREFIX } from "../waiting-condition.ts";
