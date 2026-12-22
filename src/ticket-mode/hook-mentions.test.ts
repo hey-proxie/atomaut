@@ -113,9 +113,8 @@ test("HEY-299: every form that runs a push or gh pr create is held until the rev
   for (const command of held) assert.match(verdict(reviewer, command).say.join("\n"), /run the `a11ign:clean-code-review` skill/, command);
 });
 
-test("HEY-299: a form marked as newly held is one the old text patterns missed", () => {
-  for (const { command } of RUNS.filter(({ heldBefore }) => !heldBefore)) assert.ok(!heldAsText(command), command);
-  assert.ok(heldAsText("git push") && heldAsText("gh pr create"), "POSITIVE CONTROL: the old patterns match a plain call");
+test("HEY-299: each form is marked as the old text patterns held it, so none held before is lost and the newly held ones are named", () => {
+  for (const { command, heldBefore } of RUNS) assert.equal(heldAsText(command), heldBefore, command);
 });
 
 test("HEY-299: the draft rule refuses a gh pr create that runs, and not one that is named", () => {
