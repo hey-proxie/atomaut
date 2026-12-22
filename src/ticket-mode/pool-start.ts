@@ -36,6 +36,7 @@ import { loginSentence } from "./claude-login.ts";
 import { startsAfterLoginCheck } from "./claude-login-hold.ts";
 import { worktreePath } from "./worktree.ts";
 import { claimantOf, type TicketSettings } from "./settings.ts";
+import { refuseUnreadableHostFile } from "./host-file-check.ts";
 import { followOverlaps, recordStacks } from "./pool-overlap.ts";
 import { basename, join } from "node:path";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -562,7 +563,7 @@ export async function start(ctx: PoolContext, entry: Entry, folder: string, dir:
   const { model, effort } = runChoice(ctx, entry);
   const cause = entry.asked ? "asked" : entry.feedback !== undefined ? "feedback" : entry.decisions ? "decisions" : "approved";
   const prompt = first ?? (entry.talk ? talkPrompt(dir) : entry.review === undefined ? firstPrompt(dir) : reviewPrompt(dir, cause));
-  return startAgent(ctx, { ...runPlace(ctx, entry), folder, dir, runId }, env, [prompt, ...workerFlags({ name: runId, model, effort, addDirs: [dir], resume })], runId);
+  return startAgent(ctx, { ...runPlace(ctx, entry), folder, dir, runId }, env, [prompt, ...workerFlags({ name: runId, model, effort, addDirs: [dir], resume, hostFile: ctx.hostFile })], runId);
 }
 
 /**
@@ -572,7 +573,7 @@ export async function start(ctx: PoolContext, entry: Entry, folder: string, dir:
  */
 async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, env: Record<string, string>, tail: readonly string[], what: string): Promise<{ workspace: string; pane: string }> {
   const { session, startedHere } = ctx;
-  pretrust(ctx, place, what);
+  refuseDoomedStart(ctx, place, what);
   // A run queued again at once opens its workspace after the close of the one it replaces, as when that close held the loop (A11-282).
   if (closesOut(ctx)) await closesSettled(ctx);
   const run = readRunner(ctx);
@@ -627,6 +628,12 @@ async function retryShellStart(ctx: PoolContext, err: unknown, attempt: number):
 export function paneShellNotReady(err: unknown): boolean {
   const stderr = (err as { stderr?: unknown } | null)?.stderr;
   return (typeof stderr === "string" || Buffer.isBuffer(stderr)) && String(stderr).includes('"agent_pane_busy"');
+}
+
+/** Throws, before any workspace of `place` opens in the pool `ctx`, for a start of `what` that could only fail later: a host file that cannot be read (HEY-258), or folders Claude Code does not trust. */
+function refuseDoomedStart(ctx: PoolContext, place: RunPlace, what: string): void {
+  refuseUnreadableHostFile(ctx, what);
+  pretrust(ctx, place, what);
 }
 
 /**
@@ -1022,7 +1029,7 @@ async function writeWriterFiles(ctx: PoolContext, { queued, writer, checkRun }: 
     dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(ctx.settings.pick), writing: writing!, ...(grilled === undefined ? {} : { ticket: grilled }) });
   writeFileSync(join(place.dir, BRIEF_FILE), brief); writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && writing !== null ? writerTools(writing) : [] })}\n`);
   writeBoardRunFiles(ctx, place, { deny: [...ctx.settings.deny, ...PLANNING_DENY], readDirs: Object.values(ctx.settings.clones), model, writer: writing });
-  return { place, tail: [writerPrompt(place.dir, queued.mode), ...workerFlags({ name: `${checkRun ? queued.mode : "writer"}-${queued.id}`, model, effort, addDirs: [place.dir] })] };
+  return { place, tail: [writerPrompt(place.dir, queued.mode), ...workerFlags({ name: `${checkRun ? queued.mode : "writer"}-${queued.id}`, model, effort, addDirs: [place.dir], hostFile: ctx.hostFile })] };
 }
 
 /** The variables a check run's shell carries: the host file of the board `ctx` belongs to, so `ticket:card` there reads this board's queue whatever the shell's profile names (HEY-15). PURE. */
@@ -1062,7 +1069,7 @@ async function startPublish(ctx: PoolContext): Promise<void> {
     writeFileSync(join(place.dir, BRIEF_FILE), publisher.briefText({ dir: place.dir, prs: queued.prs, run: settings.publish.run }));
     writeFileSync(join(place.dir, PUBLISH_FILE), `${JSON.stringify({ connectors: publisher.connectors() })}\n`);
     writeBoardRunFiles(ctx, place, { deny: settings.deny, readDirs: [], model });
-    const tail = [firstPrompt(place.dir), ...workerFlags({ name: `publish-${queued.id}`, model, effort, addDirs: [place.dir] })];
+    const tail = [firstPrompt(place.dir), ...workerFlags({ name: `publish-${queued.id}`, model, effort, addDirs: [place.dir], hostFile: ctx.hostFile })];
     const { workspace, pane } = await startAgent(ctx, place, {}, tail, "the publish run");
     update(ctx, (queue) => markPublishRunning(queue, workspace, pane));
     await settleStart(ctx, place);

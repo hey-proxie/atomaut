@@ -141,6 +141,15 @@ test("the flags end with --disallowedTools, so its list swallows no flag after i
   assert.equal(firstPrompt("/state/tickets/NBF-1270"), "Read /state/tickets/NBF-1270/brief.md and follow it.");
 });
 
+test("a run with a host file is given it in one --settings, before --disallowedTools; one without has none (HEY-258)", () => {
+  const run = { name: "NBF-1270", model: "opus", effort: "high", addDirs: ["/a"] };
+  const flags = workerFlags({ ...run, hostFile: "/home/agent/.atomaut/host.json" });
+  assert.equal(flags.filter((flag) => flag === "--settings").length, 1);
+  assert.deepEqual(JSON.parse(flags[flags.indexOf("--settings") + 1]), { env: { ATOMAUT_HOST: "/home/agent/.atomaut/host.json" } });
+  assert.deepEqual(flags.slice(-2), ["--disallowedTools", "AskUserQuestion"]);
+  assert.equal(workerFlags(run).includes("--settings"), false);
+});
+
 test("the brief tells the worker that a person may answer it after it hands the ticket back, and that it then writes a new outcome", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.match(brief, /A person may answer you here after a `needs-human` or `wrong-repo` outcome\. If one does, carry on with what they said, and write the outcome file again/);

@@ -67,6 +67,7 @@ import type { Ticket, TicketSource } from "./source.ts";
 import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
 import { liveServeCheck } from "./pool-exposure.ts";
+import { hostFileReadable } from "./host-file-check.ts";
 import { pageAddressOf } from "./page-address-route.ts";
 import { paneInputRoute } from "./pane-input-route.ts";
 import { liveHostAlertReads } from "./host-alerts.ts";
@@ -292,7 +293,7 @@ async function serve(): Promise<void> {
   const hostView = (): HostView => jobserver.hostView();
   const pressure = (): PressureRead => pressureRead({ ...hostView(), held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
   const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), strayProcesses: liveProcessSeams(), hostView,
+    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView,
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);
   served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);

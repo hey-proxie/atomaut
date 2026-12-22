@@ -76,6 +76,8 @@ export type PoolDeps = Readonly<{
   herdrAsync?: HerdrAsync;
   /** The host file the worker's `ticket:worktree` reads; `$ATOMAUT_HOST` when absent. */
   hostFile?: string;
+  /** Whether the run's host file can be read, asked before each start (HEY-258); the instance passes the machine's. Absent: no check, as in the tests whose host file does not exist. */
+  hostFileReadable?: (path: string) => boolean;
   now?: () => number;
   /** The 1-minute load average and the cores it is compared with. */
   load?: () => Readonly<{ load: number; cores: number }>;
@@ -405,7 +407,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
  * @returns the host file, the transcripts and Codex roots, git, and the trusted directories
  */
 function poolPathsOf(deps: PoolDeps, settings: TicketSettings) {
-  const hostFile = deps.hostFile ?? process.env[HOST_FILE_ENV];
+  const hostFile = deps.hostFile ?? (process.env[HOST_FILE_ENV] || undefined);
   const transcripts = deps.transcriptsRoot ?? join(homedir(), ".claude", "projects");
   const codexSessions = deps.codexSessionsRoot ?? codexSessionsDir();
   const git = deps.git ?? defaultGit;

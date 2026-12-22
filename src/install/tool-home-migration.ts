@@ -18,8 +18,8 @@ import { join, sep } from "node:path";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
 import { writeAtomic } from "./write-atomic.ts";
 
-const OLD_HOME = ".agent-org";
-const NEW_HOME = ".atomaut";
+export const OLD_HOME = ".agent-org";
+export const NEW_HOME = ".atomaut";
 const SHIM_NAME = "atomaut";
 const POINTER_NAME = "host-file";
 const RE_ROOTED_NAMES = ["ATOMAUT_HOME", "ATOMAUT_HOST"] as const;

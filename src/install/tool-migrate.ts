@@ -12,6 +12,7 @@ import { migrateStateDirs } from "./state-dir-migration.ts";
 import { envAfterHomeMove, migrateToolHome, pathAfterHomeMove } from "./tool-home-migration.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 import { unitEnvironment } from "./unit-environment.ts";
+import { repointUnitHomes } from "./unit-home-references.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -37,7 +38,10 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
   const entryAfter = currentLink(pathAfterHomeMove(tool, home));
   const hostPathAfter = pathAfterHomeMove(hostPath, home);
   const changed = rewriteUnits({ ...services, toolRoot: entryAfter, env: envAfter }, warn);
+  const repointed = repointUnitHomes(services, warn);
   if (changed.length > 0) lines.push(...reloadRewrittenUnits(changed, { entry: entryAfter, env, services, warn }));
+  else if (repointed.length > 0) reloadSystemdManager(services, warn);
+  lines.push(...repointed);
   // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares
   // a project is an org host (any host file that is not ticket-only): its `tool` is the git checkout `update-tool` moves, and stays one.
   if (versionNameOf(oldRoot) !== null || isOrgHost(hostPathAfter)) return lines;
@@ -51,17 +55,23 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
 /** Tell the service manager of the units in `changed`; `how` gives the platform, the entry they now run through and where warnings go. @returns the lines to say */
 function reloadRewrittenUnits(changed: readonly Rewritten[], how: { entry: string; env: NodeJS.ProcessEnv; services: ServiceDeps; warn: (line: string) => void }): string[] {
   const { entry, services } = how;
-  if (services.platform === "linux") reloadSystemd(changed, services);
+  if (services.platform === "linux") reloadSystemd(changed, services, how.warn);
   const rewrote = `rewrote ${changed.map(({ unit }) => unit.id).join(", ")} to run through ${entry}`;
   return services.platform === "darwin" ? [rewrote, ...reloadLaunchdJobs(changed, how)] : [rewrote];
 }
 
+/** Tell systemd to read its unit files again, through `services`; a refusal is said on `warn`. */
+function reloadSystemdManager(services: ServiceDeps, warn: (line: string) => void): void {
+  const { status, stderr } = services.run("systemctl", ["--user", "daemon-reload"]);
+  if (status !== 0) warn(`atomaut update: systemd was not told to reload its units: ${stderr.trim()}`);
+}
+
 /**
  * Tell systemd of the units in `changed`, through `services`. The auto-update timer is restarted to take its new cadence, and a rewritten terminal that runs is restarted: it is not one of the services
- * `update` restarts, so it would keep the program it was loaded with (HEY-78).
+ * `update` restarts, so it would keep the program it was loaded with (HEY-78). A reload systemd refuses is said on `warn`.
  */
-function reloadSystemd(changed: readonly Rewritten[], services: ServiceDeps): void {
-  services.run("systemctl", ["--user", "daemon-reload"]);
+function reloadSystemd(changed: readonly Rewritten[], services: ServiceDeps, warn: (line: string) => void): void {
+  reloadSystemdManager(services, warn);
   if (changed.some(({ unit }) => unit.interval)) services.run("systemctl", ["--user", "try-restart", "atomaut-auto-update.timer"]);
   for (const { unit } of changed.filter(({ name }) => name === "terminal")) services.run("systemctl", ["--user", "try-restart", unit.id]);
 }
