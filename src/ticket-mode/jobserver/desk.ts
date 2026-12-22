@@ -157,7 +157,7 @@ export class Desk {
   #owed(): number {
     const look = this.#look();
     const { sample } = look;
-    if ("unavailable" in sample || waitReason({ unit: null, pid: 0 }, { jobs: 0, memoryBytes: 0 }, look) !== null) return 0;
+    if ("unavailable" in sample || look.state?.state === "pressure" || shortReason(sample) !== null) return 0;
     const returned = { ...look, ledger: loansReturned(look.ledger) };
     return owedJobs(this.#waiters.map((waiter) => this.#wantedBy(waiter, returned)), { ...look, sample });
   }

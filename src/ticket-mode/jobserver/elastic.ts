@@ -6,7 +6,7 @@
  *
  * IT GROWS ONLY ON A HOST CALM FOR {@link CALM_BEFORE_GROWTH_MS}, since the load is a 1-minute average and a shorter wait would swing between growing and shrinking. Shrinking has no wait.
  */
-import { type Look, memoryRoom, type ReadLook, reserveOf } from "./budget.ts";
+import { type Look, memoryRoom, type ReadLook, reserveOf, type Wanted } from "./budget.ts";
 import { shortReason } from "./floor.ts";
 import { holderOf, type Lease, lentBy, tokensLeft } from "./ledger.ts";
 
@@ -101,14 +101,11 @@ function evenParts(leases: readonly ElasticLease[], pool: number): ReadonlyMap<s
   return parts;
 }
 
-/** What an ask that waits wants. */
-export type Waiting = Readonly<{ jobs: number; memoryBytes: number }>;
-
 /**
  * The jobs owed to the `waiting` asks, in the order they asked, on the host of `look`: each that the cores left and those lent can cover, and whose memory fits once what is lent is given back. One whose memory is
  * short is owed as many jobs as free it. One too large for all that is owed nothing, so no core stands idle for it. PURE.
  */
-export function owedJobs(waiting: readonly Waiting[], look: ReadLook): number {
+export function owedJobs(waiting: readonly Wanted[], look: ReadLook): number {
   const lent = lentBy(look.ledger);
   const cover = coresLeft(look) + lent.jobs;
   const spare = memoryRoom(look);

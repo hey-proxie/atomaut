@@ -139,7 +139,8 @@ export class Jobserver {
   #newLearner(): (sample: HostSample) => void {
     const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).map((lease) => commandKey(lease.name));
     const leaseOf = (scope: string): Lease | undefined => this.#desk.leases().find((lease) => lease.scope === scope);
-    const jobs = (scope: string): number | null => leaseOf(scope)?.mostJobs ?? leaseOf(scope)?.jobs ?? null;
+    const mostHeld = (lease: Lease | undefined): number | null => lease?.mostJobs ?? lease?.jobs ?? null;
+    const jobs = (scope: string): number | null => mostHeld(leaseOf(scope));
     return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command, jobs }, (keys, peak) => this.#keep(keys, peak));
   }
 
