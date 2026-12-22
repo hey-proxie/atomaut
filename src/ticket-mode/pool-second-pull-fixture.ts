@@ -29,8 +29,14 @@ export function withSecondPull<Run extends Standing>(run: Run, second: Partial<F
   return { ...run, second: url, watch };
 }
 
-/** Runs `then` once, after the first call of `method` of `host` has answered. Answers whether that has happened. */
-function afterFirstCall(host: Record<string, (...args: unknown[]) => Promise<unknown>>, method: HostMethod, then: () => void): () => boolean {
+/** The first call of `method` of the fake host of `run` hands the run a round, as a person pressing Respond does, once the call has answered. Answers whether that call has happened. */
+export function handRoundAfter(run: SecondPullRun, method: HostMethod): () => boolean {
+  return afterFirstCall(run.host, method, () => run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", clock.ms)));
+}
+
+/** Runs `then` once, after the first call of `method` of `fake` has answered. Answers whether that has happened. */
+function afterFirstCall(fake: object, method: HostMethod, then: () => void): () => boolean {
+  const host = fake as Record<string, (...args: unknown[]) => Promise<unknown>>;
   const call = host[method].bind(host);
   let done = false;
   host[method] = async (...args: unknown[]): Promise<unknown> => {
@@ -40,12 +46,6 @@ function afterFirstCall(host: Record<string, (...args: unknown[]) => Promise<unk
     return answer;
   };
   return () => done;
-}
-
-/** The first call of `method` of the fake host of `run` hands the run a round, as a person pressing Respond does, once the call has answered. Answers whether that call has happened. */
-export function handRoundAfter(run: SecondPullRun, method: HostMethod): () => boolean {
-  const host = run.host as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  return afterFirstCall(host, method, () => run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", clock.ms)));
 }
 
 /** A check of the second pull request of `run` fails, with a log to read, so the pass reruns it. */
