@@ -1,11 +1,11 @@
 // A leaf of ticket mode, run by no command: what a worker's `working` outcome may declare it waits on, and what the board reads of each item (A11-245). Types, and the two words every other file of this folder
 // spells an item with. It imports a type or two and nothing else, so the outcome file's check, the board's watcher and the card all share one vocabulary.
-import type { CiRun } from "../../plugins/contracts/code-host.ts";
+import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 
 /** A fleet job, by the ID the job service gave it. */
 export type FleetJobWait = Readonly<{ kind: "fleetJob"; id: string }>;
-/** A workflow run, by its repository (`owner/name`) and run ID. */
-export type CiRunWait = Readonly<{ kind: "ciRun"; repository: string; runId: number }>;
+/** A workflow run, by its repository (`owner/name`) and run ID; with `job` or `artifact` (never both), one job or one artifact of it, by its exact name (HEY-264). */
+export type CiRunWait = Readonly<{ kind: "ciRun"; repository: string; runId: number; job?: string; artifact?: string }>;
 /** A pull request, by its address, until it has merged or until a review has landed on its current head. */
 export type PullRequestWait = Readonly<{ kind: "pullRequest"; url: string; until: "merged" | "reviewed" }>;
 /** A ticket, by its key, until the tracker has it done. */
@@ -23,7 +23,14 @@ export type SessionWait = Readonly<{ kind: "session"; ask: string; escalation?: 
 export type Wait = FleetJobWait | CiRunWait | PullRequestWait | TicketWait | SessionWait | FleetLeaseWait | FleetFreeWait;
 
 /** Why the board woke a worker: what it waited on finished, one of it failed, or the wait passed its deadline (`on` says what was still pending then, when the wait was declared). */
-export type Woke = Readonly<{ at: number; why: "finished" | "failed" | "late"; on?: string }>;
+export type Woke = Readonly<{ at: number; why: "finished" | "failed" | "late"; on?: string; stuck?: readonly string[] }>;
+
+/** What a CI run reading found beyond the run: nothing for a whole run, the jobs of a stuck one (`key` names the run and attempt), the jobs of the name waited on (`all` is every job's name), or the artifact's creation time, or why one of its name will not do. */
+export type CiFacts =
+  | Readonly<{ what: "run" }>
+  | Readonly<{ what: "stuck"; key: string; attempt: number; done: readonly CiJob[]; idle: readonly Readonly<{ name: string; forMs: number }>[] }>
+  | Readonly<{ what: "job"; jobs: readonly CiJob[]; all: readonly string[] }>
+  | Readonly<{ what: "artifact"; createdAt: string | null; unusable: "older" | "expired" | null }>;
 
 /** How much of a job's or a run's work is done: pages of a fleet job, jobs of a CI run. */
 export type Progress = Readonly<{ done: number; total: number }>;
@@ -47,17 +54,27 @@ export type Settled = "pending" | "finished" | "failed";
 export type Reading =
   | Readonly<{ wait: Wait; status: "unreadable"; why: string }>
   | Readonly<{ wait: FleetJobWait; status: Settled; job: JobFacts }>
-  | Readonly<{ wait: CiRunWait; status: Settled; run: CiRun }>
+  | Readonly<{ wait: CiRunWait; status: Settled; run: CiRun; facts?: CiFacts }>
   | Readonly<{ wait: PullRequestWait; status: Settled; pull: PullFacts }>
   | Readonly<{ wait: TicketWait; status: Settled; stateType: string }>
   | Readonly<{ wait: SessionWait; status: "pending" | "finished"; result: string | null }>
   | Readonly<{ wait: FleetLeaseWait | FleetFreeWait; status: "pending" | "finished"; held: readonly HeldLease[] }>;
 
+/**
+ * The job or artifact a CI run wait narrows to, as words (`job build`), or null for the whole run.
+ * @param wait a run, job or artifact item
+ * @returns the words
+ */
+const narrowedTo = (wait: CiRunWait): string | null => {
+  if (wait.job !== undefined) return `job ${oneLine(wait.job)}`;
+  return wait.artifact === undefined ? null : `artifact ${oneLine(wait.artifact)}`;
+};
+
 /** An item's identity, the same for the same event however it was spelt: what a reading is remembered by, and what a repeated declaration is compared on. PURE. */
 export function waitKey(wait: Wait): string {
   switch (wait.kind) {
     case "fleetJob": return `fleetJob:${wait.id}`;
-    case "ciRun": return `ciRun:${wait.repository}#${wait.runId}`;
+    case "ciRun": return `ciRun:${wait.repository}#${wait.runId}${wait.job === undefined ? "" : `:job:${wait.job}`}${wait.artifact === undefined ? "" : `:artifact:${wait.artifact}`}`;
     case "pullRequest": return `pullRequest:${wait.url}:${wait.until}`;
     case "ticket": return `ticket:${wait.key}:${wait.until}`;
     case "session": return `${wait.kind}:${wait.ask}`;
@@ -85,13 +102,23 @@ export const askCut = (ask: string): string => {
 export function subjectOf(wait: Wait): string {
   switch (wait.kind) {
     case "fleetJob": return `fleet job ${wait.id}`;
-    case "ciRun": return `CI run ${wait.repository}#${wait.runId}`;
+    case "ciRun": return ciSubject(wait);
     case "pullRequest": return `pull request ${wait.url}`;
     case "ticket": return `ticket ${wait.key}`;
     case "session": return `the person's session: ${askCut(wait.ask)}`;
     case "fleetLease": return `the fleet lease of ${wait.name}`;
     case "fleetFree": return "the fleet to be free";
   }
+}
+
+/**
+ * What a CI run item is, in words: `job build of CI run owner/repo#9`.
+ * @param wait the CI run item
+ * @returns the words
+ */
+function ciSubject(wait: CiRunWait): string {
+  const part = narrowedTo(wait);
+  return `${part === null ? "" : `${part} of `}CI run ${wait.repository}#${wait.runId}`;
 }
 
 /** What separates the items of a `wake` event's `wait`: its writer joins on it, and its readers split on it. */
@@ -101,13 +128,23 @@ export const WAIT_ITEM_SEPARATOR = "; ";
 export function waitLabel(wait: Wait): string {
   switch (wait.kind) {
     case "fleetJob": return `${wait.kind} ${wait.id}`;
-    case "ciRun": return `${wait.kind} ${wait.repository}#${wait.runId}`;
+    case "ciRun": return ciLabel(wait);
     case "pullRequest": return `${wait.kind} ${wait.url}`;
     case "ticket": return `${wait.kind} ${wait.key}`;
     case "session": return `${wait.kind} ${askCut(wait.ask)}`;
     case "fleetLease": return `${wait.kind} ${wait.name}`;
     case "fleetFree": return wait.kind;
   }
+}
+
+/**
+ * A CI run item as the run's log names it: `ciRun owner/repo#9 job build`.
+ * @param wait the CI run item
+ * @returns the label
+ */
+function ciLabel(wait: CiRunWait): string {
+  const part = narrowedTo(wait);
+  return `${wait.kind} ${wait.repository}#${wait.runId}${part === null ? "" : ` ${part}`}`;
 }
 
 /**

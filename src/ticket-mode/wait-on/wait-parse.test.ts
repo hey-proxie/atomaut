@@ -112,3 +112,17 @@ test("HEY-248: until on a lease item, an empty name, a long name and a fleet tha
   assert.match(parseWaits([{ fleet: "busy" }]) as string, /waitingOn\[0\] fleet needs "free", you wrote "busy"/);
   assert.match(parseWaits([{ fleet: 1 }]) as string, /fleet needs a string, you wrote a number/);
 });
+
+test("HEY-264: a ciRun item takes a job or an artifact, trimmed, and the two are items of their own", () => {
+  const parsed = parseWaits([{ ciRun: "o/r#9" }, { ciRun: "o/r#9", job: " build " }, { ciRun: "o/r#9", artifact: "keep" }, { ciRun: "o/r#9", job: "build" }]);
+  assert.deepEqual(parsed, [{ kind: "ciRun", repository: "o/r", runId: 9 }, { kind: "ciRun", repository: "o/r", runId: 9, job: "build" }, { kind: "ciRun", repository: "o/r", runId: 9, artifact: "keep" }]);
+});
+
+test("HEY-264: a ciRun item's job or artifact is refused when it is not one name", () => {
+  const refusal = (item: Record<string, unknown>) => parseWaits([{ ciRun: "o/r#9", ...item }]);
+  assert.equal(refusal({ job: "a", artifact: "b" }), "waitingOn[0] ciRun takes a job or an artifact, not both");
+  assert.equal(refusal({ job: "  " }), "waitingOn[0] ciRun job needs a name, you wrote an empty string");
+  assert.equal(refusal({ artifact: 3 }), "waitingOn[0] ciRun artifact needs a name, you wrote a number");
+  assert.equal(refusal({ artifact: "a".repeat(301) }), "waitingOn[0] ciRun artifact takes a name of up to 300 characters, you wrote 301");
+  assert.match(String(parseWaits([{ ticket: "A-1", until: "done", job: "a" }])), /has job, which it does not take/);
+});

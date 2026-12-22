@@ -690,6 +690,11 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
       expect(run.jobs === null || (isObject(run.jobs) && Number.isInteger(run.jobs.done) && Number.isInteger(run.jobs.total) && run.jobs.done >= 0 && run.jobs.done <= run.jobs.total && run.jobs.total >= 1), "jobs must be null (none listed) or { done, total } with done no more than total, and at least one job");
     },
   },
+  "readRunArtifacts answers null for a run it cannot read": {
+    applies: ({ host }) => typeof host.readRunArtifacts === "function",
+    reason: "the code host has no readRunArtifacts, which is optional (contract 4.14)",
+    run: async ({ host, probe }) => expect(await host.readRunArtifacts!(probe.repository, MISSING_RUN_ID, "build") === null, "readRunArtifacts must answer null for a run it cannot read: null is never 'it has no such artifact'"),
+  },
   "readBranchCi answers null for a repository it cannot read": {
     applies: ({ host }) => typeof host.readBranchCi === "function",
     reason: "the code host has no readBranchCi, which is optional (contract 1.22)",

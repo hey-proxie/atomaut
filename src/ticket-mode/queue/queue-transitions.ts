@@ -357,6 +357,7 @@ export function noteWorking(queue: Queue, key: string, reason: string, at: numbe
         ...(waitingOn === undefined ? {} : { waitingOn }), ...(waits === undefined ? {} : { waits }), ...(until === undefined ? {} : { until }),
         ...(entry.working?.resumed === true ? { resumed: true } : {}),
         ...(entry.working?.fed === undefined ? {} : { fed: entry.working.fed }),
+        ...(entry.working?.stuckTold === undefined ? {} : { stuckTold: entry.working.stuckTold }),
         ...repeatOf(entry.working, waits),
       },
     };

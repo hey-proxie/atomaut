@@ -2,11 +2,12 @@
 // and pull requests, the tracker for tickets, and the job service's client (`tickets.fleetCommand`, `fleet` by default) for fleet jobs. ONE CALL PER UNFINISHED ITEM; an item already read as finished or failed is not read again. A read that says nothing, throws or runs out of time is
 // `unreadable`, never a verdict. Nothing here throws. The fleet and tracker reads are cut after {@link READ_TIMEOUT_MS}; the code host's reads are synchronous (its contract), so they cannot be cut and are bounded by its own `gh` timeout.
 import { execFile } from "node:child_process";
-import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { CiRun, CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.ts";
 import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./wait-types.ts";
 import { isFleetJobId } from "./wait-parse.ts";
 import { waitKey } from "./wait-types.ts";
+import { type CiJudged, judgeArtifact, judgeJob, judgeWholeRun } from "./ci-run-judge.ts";
 
 const MS_PER_SECOND = 1000;
 
@@ -15,7 +16,11 @@ export const READ_TIMEOUT_MS = 30 * MS_PER_SECOND;
 
 /** What a read of events is given: the code host's reads, the tracker's, and the text `fleet job status <id> --json` prints (it THROWS when the program fails, cannot start or runs out of time). */
 export type WaitSeams = Readonly<{
-  codeHost: Pick<CodeHost, "readPullState" | "readReviewState" | "readCiRun">;
+  codeHost: Pick<CodeHost, "readPullState" | "readReviewState" | "readCiRun" | "readRunArtifacts">;
+  /** The time a stuck run is judged at, in milliseconds. `Date.now` when absent. */
+  now?: () => number;
+  /** Whether the worker has been told a run is stuck, by {@link stuckKey} (HEY-264). False when absent. */
+  stuckTold?: (key: string) => boolean;
   source: Pick<TicketSource, "stateTypes">;
   fleetJobStatus: (id: string) => Promise<string>;
   /** The text `lease list --json` prints (HEY-248), for a lease wait. It THROWS when the program fails, cannot start or runs out of time. Absent where the board has no client to ask. */
@@ -67,9 +72,6 @@ const isObject = (value: unknown): value is Record<string, unknown> => value !==
 const isCount = (value: unknown): value is Progress => isObject(value) && Number.isFinite(value.done) && Number.isFinite(value.total) && (value.done as number) >= 0 && (value.total as number) >= 0;
 
 const textOf = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
-
-/** A CI conclusion that is a pass. */
-const PASSING = new Set(["success", "skipped", "neutral"]);
 
 /**
  * Every item, in the order declared: one read for each that has not finished, and the earlier reading kept for each that has. A failed item is kept too, since the wait it fails is over. The items are read together, so a slow one does not
@@ -168,8 +170,26 @@ async function readCiRun(wait: CiRunWait, seams: WaitSeams): Promise<Reading> {
     return unreadable(wait, whyOf(error));
   }
   if (run === null) return unreadable(wait, "the code host could not read the run");
-  if (run.status !== "completed") return { wait, status: "pending", run };
-  return { wait, status: run.conclusion !== null && PASSING.has(run.conclusion) ? "finished" : "failed", run };
+  const judged = await judgeCiRead(wait, run, seams);
+  return typeof judged === "string" ? unreadable(wait, judged) : { wait, run, ...judged };
+}
+
+/** Why a job or artifact of a run cannot be read with a code host that does not report it. */
+const OLDER_HOST = "the code host is older than contract 4.14, so it cannot read a run's jobs or artifacts";
+
+/**
+ * The item judged from the run read, or why it cannot be. The artifacts are read AFTER the run: in the other order an artifact uploaded between the two reads of a run that then completes would be reported missing.
+ * @param wait the run, job or artifact item
+ * @param run the run as just read
+ * @param seams the code host's artifact read, the time and what the worker was told
+ * @returns the judged item, or why it could not be judged
+ */
+async function judgeCiRead(wait: CiRunWait, run: CiRun, seams: WaitSeams): Promise<CiJudged | string> {
+  if (wait.job !== undefined) return run.jobList === undefined ? OLDER_HOST : judgeJob(run, run.jobList, wait.job);
+  if (wait.artifact === undefined) return judgeWholeRun(wait, run, { now: (seams.now ?? Date.now)(), told: seams.stuckTold ?? (() => false) });
+  if (seams.codeHost.readRunArtifacts === undefined || !run.startedAt) return OLDER_HOST;
+  const artifacts = await seams.codeHost.readRunArtifacts(wait.repository, wait.runId, wait.artifact);
+  return artifacts === null ? "the code host could not read the run's artifacts" : judgeArtifact(run, run.startedAt, artifacts);
 }
 
 async function readPullRequest(wait: PullRequestWait, seams: WaitSeams): Promise<Reading> {

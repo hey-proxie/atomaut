@@ -64,6 +64,7 @@ const ASYNCHRONOUS_EVENT_OPERATIONS: Readonly<Record<string, (host: ReturnType<t
   stackMergeFactsOf: (host) => host.stackMergeFactsOf!(PULL),
   requestStackMerge: (host) => host.requestStackMerge!({ repo: "owner/repo", number: 7 }),
   readCiRun: (host) => host.readCiRun!("owner/repo", 1),
+  readRunArtifacts: (host) => host.readRunArtifacts!("owner/repo", 1, "build"),
   readCheckLog: (host) => host.readCheckLog(`${RUN}/job/2`),
   rerunFailedChecks: (host) => host.rerunFailedChecks([`${RUN}/job/2`]),
   rerunRuns: (host) => host.rerunRuns!([`${RUN}/job/2`]),

@@ -1,7 +1,7 @@
 // no-token: none -- `gh` is a stub that answers from a table of runs and records each call: no network, and no run is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CI_RUN_FIELDS, readCiRun } from "./ci-run.ts";
+import { CI_RUN_FIELDS, readCiRun, readRunArtifactsAsync } from "./ci-run.ts";
 import { GhFailure, type Gh } from "./gh.ts";
 
 const REPOSITORY = "a11ign/agent-org";
@@ -13,12 +13,15 @@ const RUNNING = { status: "in_progress", conclusion: "", url: URL, name: "ci", j
 const answering = (answer: unknown): Gh => () => JSON.stringify(answer);
 
 test("A11-245: a run still going is read with its status, no conclusion and the jobs done of all", () => {
-  assert.deepEqual(readCiRun(REPOSITORY, 42, answering(RUNNING)), { status: "in_progress", conclusion: null, url: URL, name: "ci", jobs: { done: 2, total: 3 } });
+  assert.deepEqual(readCiRun(REPOSITORY, 42, answering(RUNNING)), {
+    status: "in_progress", conclusion: null, url: URL, name: "ci", jobs: { done: 2, total: 3 },
+    jobList: [{ name: "lint", status: "completed", conclusion: "success", queuedAt: null }, { name: "types", status: "completed", conclusion: "success", queuedAt: null }, { name: "suite", status: "in_progress", conclusion: null, queuedAt: null }],
+  });
 });
 
 test("A11-245: a finished run is read with its conclusion, whatever the conclusion is", () => {
   for (const conclusion of ["success", "failure", "cancelled", "skipped", "neutral", "timed_out"]) {
-    assert.deepEqual(readCiRun(REPOSITORY, 42, answering({ ...RUNNING, status: "completed", conclusion, jobs: [] })), { status: "completed", conclusion, url: URL, name: "ci", jobs: null }, conclusion);
+    assert.deepEqual(readCiRun(REPOSITORY, 42, answering({ ...RUNNING, status: "completed", conclusion, jobs: [] })), { status: "completed", conclusion, url: URL, name: "ci", jobs: null, jobList: [] }, conclusion);
   }
 });
 
@@ -26,7 +29,7 @@ test("A11-245: the run is asked of its own repository by id, for the fields the 
   const calls: string[][] = [];
   readCiRun(REPOSITORY, 42, (args) => { calls.push(args); return JSON.stringify(RUNNING); });
   assert.deepEqual(calls, [["run", "view", "42", "--repo", REPOSITORY, "--json", CI_RUN_FIELDS]]);
-  assert.equal(CI_RUN_FIELDS, "status,conclusion,url,name,jobs");
+  assert.equal(CI_RUN_FIELDS, "status,conclusion,url,name,jobs,attempt,startedAt");
 });
 
 test("A11-245: a run held for approval or a runner is queued, not unreadable", () => {
@@ -56,5 +59,45 @@ const REAL_ANSWER = {
 };
 
 test("A11-245: the answer GitHub gave for a real run is read", () => {
-  assert.deepEqual(readCiRun("a11ign/agent-org", 40177156793, answering(REAL_ANSWER)), { status: "completed", conclusion: "skipped", url: REAL_ANSWER.url, name: "auto-arm", jobs: { done: 5, total: 5 } });
+  assert.deepEqual(readCiRun("a11ign/agent-org", 40177156793, answering(REAL_ANSWER)), {
+    status: "completed", conclusion: "skipped", url: REAL_ANSWER.url, name: "auto-arm", jobs: { done: 5, total: 5 },
+    jobList: REAL_ANSWER.jobs.map(({ name }) => ({ name, status: "completed", conclusion: "skipped", queuedAt: null })),
+  });
+});
+
+/** Trimmed from what `gh run view 51062588657 --repo a11ign/announcement-emulator` and its artifact listing answered on 2026-12-22 (HEY-264); the queued job's status is as it stood at 13:55. */
+const INCIDENT = {
+  status: "queued", conclusion: "", url: URL, name: "middleware-spike", attempt: 3, startedAt: "2026-12-22T13:27:07Z",
+  jobs: [
+    { name: "mode", status: "completed", conclusion: "success", startedAt: "2026-12-22T12:54:22Z" },
+    { name: "demo (darwin-arm64)", status: "queued", conclusion: "", startedAt: "2026-12-22T13:39:36Z" },
+    { name: "held", status: "pending", conclusion: "", startedAt: "0001-01-01T00:00:00Z" },
+  ],
+};
+
+test("HEY-264: the run's attempt, its start and each job's state and queue time are read", () => {
+  const read = readCiRun("a11ign/announcement-emulator", 51062588657, answering(INCIDENT));
+  assert.deepEqual([read?.attempt, read?.startedAt], [3, "2026-12-22T13:27:07Z"]);
+  assert.deepEqual(read?.jobList, [
+    { name: "mode", status: "completed", conclusion: "success", queuedAt: "2026-12-22T12:54:22Z" },
+    { name: "demo (darwin-arm64)", status: "queued", conclusion: null, queuedAt: "2026-12-22T13:39:36Z" },
+    { name: "held", status: "waiting", conclusion: null, queuedAt: null },
+  ]);
+});
+
+test("HEY-264: the artifacts of a name are asked of the run, and read with their time and expiry", async () => {
+  const calls: string[][] = [];
+  const answer = { total_count: 1, artifacts: [{ id: 17550584978, name: "keep darwin", expired: false, created_at: "2026-12-22T13:42:39Z" }] };
+  const read = await readRunArtifactsAsync({ repository: REPOSITORY, runId: 42, name: "keep darwin" }, async (args) => { calls.push(args); return JSON.stringify(answer); });
+  assert.deepEqual(read, [{ createdAt: "2026-12-22T13:42:39Z", expired: false }]);
+  assert.deepEqual(calls, [["api", `repos/${REPOSITORY}/actions/runs/42/artifacts?name=keep%20darwin&per_page=100`]]);
+});
+
+test("HEY-264: artifacts GitHub refuses, cuts short or answers in another shape are null, never none", async () => {
+  const read = (text: () => string) => readRunArtifactsAsync({ repository: REPOSITORY, runId: 42, name: "k" }, async () => text());
+  assert.equal(await read(() => { throw new Error("HTTP 404"); }), null);
+  assert.equal(await read(() => "not json"), null);
+  assert.equal(await read(() => JSON.stringify({ total_count: 101, artifacts: [] })), null);
+  assert.equal(await read(() => JSON.stringify({ total_count: 1, artifacts: [{ expired: false }] })), null);
+  assert.deepEqual(await read(() => JSON.stringify({ total_count: 0, artifacts: [] })), []);
 });
