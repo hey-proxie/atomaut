@@ -75,6 +75,7 @@ host file holds none (`security add-generic-password -a "$USER" -s {value|atomau
 `{value|fallback}` place, pointing the setting at it), runs the plugin's checks and never shows the value again. A plugin's check must not quote its secret. A plugin with a secret the page cannot take
 (and no alternative of it that it can) is installed with `atomaut plugin install` or `atomaut onboard`, so the page offers its install command and these, and no Install button.
 A setting the plugin cannot be configured without, and that the page cannot show before the plugin is installed, declares `"atInstall": "<suggested value>"` (HEY-239; Telegram's `tokenFile` and `chairmanFile`, each a file's path, never the secret).
+The install command that the page and the CLI print carries each as `--set '<setting>=<suggested value>'`, and `--replace` where another plugin of the concern is named (HEY-255).
 The page then offers Install anyway, and asks for each such setting, filled with the suggestion, in the dialog of the install; `POST /api/plugins/action` takes them as `settings`, for `install` only, and writes them in the
 same change as `provider` and `enabled`. A request that leaves one out, or gives one the manifest does not declare `atInstall`, is refused before anything is written. The registry refuses an `atInstall` that is not non-empty text.
 A secret that is optional (`absent: "default"`) does not keep Install off either.

@@ -64,11 +64,11 @@ test("A11-163: a required concern with no plugin running says the board cannot r
   const providers = resolveProviders(FRESH, catalog);
   const off = { ...providers, blocks: { ...providers.blocks, tracker: { ...providers.blocks.tracker, enabled: false } } };
   const health = pluginHealth({ catalog, providers: off, messaging: NO_MESSAGING, load: NO_LOAD, checks: {}, version: VERSION });
-  assert.deepEqual(concernOf(health, "tracker").empty, { text: "No tracker enabled: the board cannot run", commands: ["atomaut plugin enable linear", "atomaut plugin install github-issues"] });
+  assert.deepEqual(concernOf(health, "tracker").empty, { text: "No tracker enabled: the board cannot run", commands: ["atomaut plugin enable linear", "atomaut plugin install github-issues --replace"] });
   assert.equal(concernOf(health, "codeHost").empty, null);
   const none = concernOf(healthOf(FRESH), "publisher").empty;
   assert.deepEqual(none, { text: "None", commands: ["atomaut plugin install slack"] });
-  assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: ["atomaut plugin install telegram", "atomaut plugin install voice"] });
+  assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: [`atomaut plugin install telegram --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'`, "atomaut plugin install voice"] });
   const empty = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish: { provider: "slack", enabled: false, run: "post {prs} into {dir}" } } } });
   assert.deepEqual(concernOf(empty, "publisher").empty, { text: "None", commands: ["atomaut plugin enable slack"] }, "a disabled plugin is enabled, not installed again");
 });
@@ -247,6 +247,21 @@ test("A11-163: a value filled into a command is one word of it: a path with a sp
   assert.equal(fillCommand("cp key {value}", "/home/me/my keys/linear.key"), "cp key '/home/me/my keys/linear.key'");
   assert.equal(fillCommand("cp key {value}", "/k/$(touch pwned);x"), "cp key '/k/$(touch pwned);x'", "a metacharacter is text");
   assert.equal(fillCommand("cp key {value}", "/k/it's"), "cp key '/k/it'\\''s'");
+});
+
+test("HEY-255: the install command adds --replace over another plugin, by a block or by its default, and only then", () => {
+  const commandsOf = (health: PluginHealth, names: readonly string[]) => names.map((name) => pluginOf(health, name).installCommand);
+  assert.deepEqual(commandsOf(healthOf(FRESH), ["atomic", "voice", "local", "tailscale"]), ["atomaut plugin install atomic", "atomaut plugin install voice", "atomaut plugin install local", "atomaut plugin install tailscale --replace"]);
+  assert.equal(pluginOf(healthOf(FRESH, { messaging: TICKET_ONLY_MESSAGING("voice") }), "telegram").installCommand, `atomaut plugin install telegram --replace --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'`);
+});
+
+test("HEY-255: a suggested value holding a single quote or a space reaches the command line as one word", () => {
+  const base = defaultCatalog();
+  const suggested = "~/my keys/it's $(touch pwned)";
+  const plugins = base.plugins.map((plugin) => (plugin.name === "telegram" ? { ...plugin, settings: { tokenFile: { ...plugin.settings.tokenFile, atInstall: suggested } } } : plugin));
+  const { installCommand } = pluginOf(healthOf(FRESH, { catalog: { ...base, plugins } }), "telegram");
+  const words = spawnSync("sh", ["-c", `printf '%s\\0' ${installCommand}`], { encoding: "utf8" }).stdout.split("\0").slice(0, -1);
+  assert.deepEqual(words, ["atomaut", "plugin", "install", "telegram", "--set", `tokenFile=${suggested}`]);
 });
 
 test("A11-163: every secret command the shipped plugins show parses in the shells a person may have: zsh reads `read -p` as a coprocess, so none uses it", () => {

@@ -18,7 +18,7 @@ A ticket-only host (a host file with a `tickets` block and no project) has no `p
 ```
 
 On a project, `atomaut plugin install voice --replace` writes the key over a Telegram project: Telegram's files are dropped, and `summary`, `milestones` and `liveDelivery` stay. The way back names the files again:
-`atomaut plugin install telegram --replace --set tokenFile=… --set chairmanFile=…`. The Settings page cannot make that switch back, since it gives no files.
+`atomaut plugin install telegram --replace --set tokenFile=… --set chairmanFile=…`.
 
 It takes no `tokenFile` and no `chairmanFile`, and there is nothing to pair. `liveDelivery` is recommended: without it, what you say while the liaison works waits until it is free.
 
