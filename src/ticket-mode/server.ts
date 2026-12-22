@@ -80,6 +80,7 @@ import { paneInputRoute } from "./pane-input-route.ts";
 import { liveHostAlertReads } from "./host-alerts.ts";
 import { liveMemorySeams } from "./host-memory/reading.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
+import { liveAutoUpdateSeams } from "./auto-update-watch/reads.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";
 import type { HostView } from "./host-pressure/admission.ts";
 import type { Sample } from "./host-pressure/sample.ts";
@@ -310,7 +311,7 @@ async function serve(): Promise<void> {
   const hostView = (): HostView => jobserver.hostView();
   const pressure = (): PressureRead => pressureRead({ ...hostView(), share: load.view().share, held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
   const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(), pressure,
-    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView, boardLoad: () => load.view(),
+    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostFileReadable, strayProcesses: liveProcessSeams(), hostView, boardLoad: () => load.view(), autoUpdate: liveAutoUpdateSeams(),
       load: () => heldLoad({ load: loadavg()[0]!, cores: availableParallelism() }, hostView().state),
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);

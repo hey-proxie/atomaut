@@ -75,14 +75,7 @@ export function oneLine(text: string, chars = 160): string {
   return line.length > chars ? `${line.slice(0, chars - 1)}…` : line;
 }
 
-/** How long ago `at` was from `now`, as the board says a duration: `5 min`, `3 h 10 min`, `2 d 4 h`. PURE. */
-export function agoWords(at: number, now: number): string {
-  const minutes = Math.max(0, Math.round((now - at) / 60_000));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ${minutes % 60} min`;
-  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
-}
+export { agoWords } from "../lib/ago-words.ts";
 
 /**
  * A list of a record that a `detail: true` answer may trim to fit: where it is (`path`, empty for a record that is itself the list), which items go first (`drop`: from the `front` of a list read oldest

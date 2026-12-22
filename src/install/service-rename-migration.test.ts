@@ -9,6 +9,7 @@ import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { migrateRenamedUnits, startService, type RunResult, type ServiceDeps } from "./service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
+import { updatesOffPath } from "./update-safety.ts";
 import { herdrServiceOf } from "../ticket-mode/pool-herdr.ts";
 
 /** The machine's stand-in answers: every call succeeds unless the test says otherwise. */
@@ -287,4 +288,13 @@ test("an update that carries the rename migrates the old-named unit and the new 
   assert.equal(existsSync(host.unitFile("agent-org-instance.service")), false);
   assert.match(readFileSync(host.unitFile("atomaut-instance.service"), "utf8"), /^OOMScoreAdjust=100$/m, "the new unit carries the board's OOM setting");
   assert.match(readFileSync(host.unitFile("atomaut-instance.service"), "utf8"), /ExecStart=.*tool\/current/, "it runs through the `current` link");
+});
+
+test("HEY-280: the rename leaves an auto-update that a person turned off, so an update they run by hand does not turn it on", () => {
+  const host = machine();
+  writeFileSync(host.unitFile("agent-org-auto-update.service"), "[Service]\n");
+  writeFileSync(updatesOffPath(host.services.env, host.home), "off\n");
+  assert.deepEqual(migrateRenamedUnits(host.services), []);
+  assert.deepEqual(host.calls, []);
+  assert.equal(existsSync(host.unitFile("agent-org-auto-update.service")), true);
 });

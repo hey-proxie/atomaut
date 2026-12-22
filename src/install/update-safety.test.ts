@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { readUpdateStatus, writeUpdateStatus, type UpdateStatus } from "./update-safety.ts";
+import { readUpdateStatus, writeUpdateStatus, type UpdateStatus, isOldCheck, lastCheckOf, UPDATE_STALE_MS } from "./update-safety.ts";
 
 test("A11-90: the status file is written whole and read back; an absent one is no status, and an unreadable or corrupt one is never read as clean", () => {
   const path = join(tmpDir("update-status-"), "update-status.json");
@@ -26,4 +26,12 @@ test("A11-169: a status file an earlier version wrote, with a deferral in it, re
   assert.deepEqual(old, { kind: "status", status });
   writeUpdateStatus(path, old.kind === "status" ? old.status : status);
   assert.equal(readFileSync(path, "utf8").includes("deferred"), false);
+});
+
+test("HEY-280: a check is old once an hour has passed since it, and when its time is not known", () => {
+  const at = Date.parse("2026-12-19T15:20:31.000Z");
+  const file = (checkedAt: string) => ({ kind: "status" as const, status: { checkedAt, channel: "release" as const, installed: "v0.423.2", latest: "v0.423.2", latestSince: "2026-12-19T13:00:00Z" } });
+  assert.equal(lastCheckOf(file("2026-12-19T15:20:31.000Z")), at);
+  assert.deepEqual([lastCheckOf(file("yesterday")), lastCheckOf({ kind: "absent" }), lastCheckOf({ kind: "unreadable", why: "it is not valid JSON" })], [null, null, null]);
+  assert.deepEqual([isOldCheck(at, at + UPDATE_STALE_MS), isOldCheck(at, at + UPDATE_STALE_MS + 1), isOldCheck(null, at)], [false, true, true]);
 });

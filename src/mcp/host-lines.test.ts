@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HostRead, PressureRead } from "../ticket-mode/host-route.ts";
+import type { UpdateStatus } from "../install/update-safety.ts";
 import { hostLines } from "./host-lines.ts";
 
 const GB = 1024 ** 3;
@@ -66,4 +67,26 @@ test("HEY-274: a load past the cores says that nothing starts, unless the board 
   const loadLineOf = (setAside: readonly ("io" | "load")[]) => hostLines(host({ load: [20, 1, 1], pressure: pressure({ board: { share: null, setAside } }) }), null, { now: 0 })[0];
   assert.equal(loadLineOf(["io"]), "Host: load 20.0 (1 min) of 16 cores, past them: the board starts nothing");
   assert.equal(loadLineOf(["io", "load"]), "Host: load 20.0 (1 min) of 16 cores, past them, which the board causes itself, so that holds no start");
+});
+
+const NOW = Date.parse("2026-12-22T16:34:00.000Z");
+
+/** The version line of a host whose auto-update saw `over`, on 2026-12-19 unless it says when. */
+const versionOf = (over: Partial<UpdateStatus>): string | undefined => {
+  const status: UpdateStatus = { checkedAt: "2026-12-19T15:34:00.000Z", channel: "release", installed: "v0.423.2", latest: "v0.423.2", latestSince: "2026-12-19T13:00:00Z", ...over };
+  return hostLines(host({ update: { kind: "status", status } }), null, { now: NOW }).find((line) => line.startsWith("Version: "));
+};
+
+test("HEY-280: an old check does not say what the newest release is, on either channel, nor when its time cannot be read", () => {
+  assert.equal(versionOf({}), "Version: v0.423.2 at the last check, 3 d 1 h ago; whether a newer release is out is not known");
+  assert.equal(versionOf({ latest: "v0.423.3" }), "Version: v0.423.2 at the last check, 3 d 1 h ago, when v0.423.3 was already out; whether a newer release is out is not known");
+  assert.equal(versionOf({ channel: "main", installed: "main-2f3f57e", latest: "main" }), "Version: follows main, at main-2f3f57e at the last check, 3 d 1 h ago; whether main has moved since is not known");
+  assert.equal(versionOf({ checkedAt: "yesterday" }), "Version: v0.423.2 at the last check, at yesterday; whether a newer release is out is not known");
+});
+
+test("HEY-280: a check of the last hour reads as it did", () => {
+  const checkedAt = "2026-12-22T15:34:00.000Z";
+  assert.equal(versionOf({ checkedAt }), "Version: v0.423.2 deployed, which is the newest release");
+  assert.equal(versionOf({ checkedAt, latest: "v0.427.3" }), "Version: v0.423.2 deployed, newest release v0.427.3 (behind since 2026-12-19T13:00:00Z)");
+  assert.equal(versionOf({ checkedAt, channel: "main", installed: "main-2f3f57e", latest: "main" }), "Version: follows main at main-2f3f57e");
 });

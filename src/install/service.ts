@@ -51,6 +51,7 @@ import { ServiceRefusal } from "./service-refusal.ts";
 import { stableNode } from "./listener-service.ts";
 import { unitEnvironment, type UnitEnvironment } from "./unit-environment.ts";
 import { attempt } from "../lib/attempt.ts";
+import { UPDATES_OFF_TEXT, updatesOffPath } from "./update-safety.ts";
 import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
@@ -272,6 +273,44 @@ function stateProbe(name: ServiceName, deps: ServiceDeps): StateProbe {
       } };
   }
   return { file: "systemctl", args: ["--user", "is-active", unit.id], stateOf: (result) => (result.stdout.trim() === "active" ? "running" : "stopped") };
+}
+
+/**
+ * Whether automatic updates are off on purpose: marked so, or registered with a timer that a person disabled. A disabled timer beside an old-named unit is an unfinished rename, not a choice.
+ * @param deps the machine
+ */
+export function areUpdatesOff(deps: ServiceDeps): boolean {
+  if (areUpdatesMarkedOff(deps)) return true;
+  const unit = unitOrNull(UPDATER, deps);
+  if (unit === null || !deps.exists(unit.path) || hasOldUnit(UPDATER, deps)) return false;
+  const { file, args, isDisabled } = disabledProbe(UPDATER_NAMES, deps);
+  return isDisabled(deps.run(file, args));
+}
+
+/**
+ * Whether a person's `atomaut stop auto-update` or `onboard --no-auto-update` is on record: the file that says so stands.
+ * @param deps the machine
+ */
+export const areUpdatesMarkedOff = (deps: Pick<ServiceDeps, "env" | "home" | "exists">): boolean => deps.exists(updatesOffPath(deps.env, deps.home));
+
+/** What schedules a service: its timer under systemd, and its job's label under launchd. */
+export type ScheduleNames = Readonly<{ timer: string; launchd: string }>;
+
+/** What schedules the auto-update, as it is named now. */
+export const UPDATER_NAMES: ScheduleNames = Object.freeze({ timer: `atomaut-${UPDATER}.timer`, launchd: `io.github.atomaut.${UPDATER}` });
+
+/** A call, and whether its result says that the schedule is disabled. */
+export type DisabledProbe = Readonly<{ file: "launchctl" | "systemctl"; args: string[]; isDisabled: (result: RunResult) => boolean }>;
+
+/**
+ * The one call that says whether a timer or an interval job is kept from starting, and how its answer is read (HEY-280).
+ * @param names the timer and the label
+ * @param deps the machine
+ */
+export function disabledProbe(names: ScheduleNames, deps: Pick<ServiceDeps, "platform" | "uid">): DisabledProbe {
+  if (deps.platform !== "darwin") return { file: "systemctl", args: ["--user", "is-enabled", names.timer], isDisabled: ({ stdout }) => stdout.trim() === "disabled" };
+  const said = ["disabled", "true"].map((word) => `"${names.launchd}" => ${word}`);
+  return { file: "launchctl", args: ["print-disabled", `gui/${deps.uid}`], isDisabled: ({ stdout }) => said.some((words) => stdout.includes(words)) };
 }
 
 /** The unit of `name`, or null when `unitFor` refuses it over `deps`. */
@@ -619,7 +658,7 @@ export function migrateRenamedUnits(deps: ServiceDeps, opts: { names?: readonly 
 
 /**
  * One service's rename: the new-named unit takes the place of the old-named ones. Returns the line to say, or none when
- * the service carries no old name here, or its old herdr server holds live runs.
+ * the service carries no old name here, its old herdr server holds live runs, or it is the auto-update and a person turned that off.
  * @param name the service
  * @param deps the machine
  * @param seams the live-runs reader and where warnings go
@@ -629,6 +668,7 @@ export function migrateRenamedUnits(deps: ServiceDeps, opts: { names?: readonly 
 function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { liveRuns: () => number | null; warn: (line: string) => void }): string[] {
   const old = oldUnitNames(name);
   if (!hasOldUnit(name, deps) || runsInsideOldUnit(name, deps, seams.warn)) return [];
+  if (name === UPDATER && areUpdatesMarkedOff(deps)) return [];
   if (name === "herdr" && mayHoldPanes(deps) && liveRunsHold(seams)) return [];
   const moved = unitFor(name, { ...deps, env: keepingOwnEnv(deps.env, oldUnitEnv(name, deps)) });
   if (isOwnUpdaterJob(old.launchd, deps) && isLoadedAsWritten({ name, unit: moved, deps })) return [];
@@ -836,12 +876,12 @@ function keepOwnJob(label: string, deps: ServiceDeps, warn: (line: string) => vo
 }
 
 /**
- * Deletes the unit files at `paths`, in that order, and has systemd forget them.
+ * Deletes the unit files at `paths`, in that order, and has systemd forget them. One that is gone was deleted by an update or an `atomaut start` that ran at the same time.
  * @param paths the unit files
  * @param deps the machine
  */
 function deleteSystemdUnits(paths: readonly string[], deps: ServiceDeps): void {
-  paths.forEach((path) => rmSync(path));
+  paths.forEach((path) => rmSync(path, { force: true }));
   deps.run("systemctl", ["--user", "daemon-reload"]);
 }
 
@@ -1172,7 +1212,12 @@ async function startAndReport(name: ServiceName, { deps, out }: Cli): Promise<nu
 }
 
 async function stopAndReport(name: ServiceName, { deps, out }: Cli): Promise<number> {
+  const isMarkedOnly = !deps.exists(unitFor(name, deps).path);
   await stopService(name, deps);
+  if (isMarkedOnly) {
+    out.log(`the ${name} service is not registered; it is marked as off on purpose until \`atomaut start ${name}\``);
+    return 0;
+  }
   const panes = name === "herdr" ? "; every pane and agent it held ended" : "";
   out.log(`stopped the ${name} service${panes}; it will not start at login until \`atomaut start ${name}\``);
   return 0;
@@ -1203,18 +1248,40 @@ export function unitProblem(name: ServiceName, deps: ServiceDeps): string | null
 
 /**
  * Stop the service and keep it from starting at login. The unit file stays, so `start` and `doctor` still find it. A page or terminal that
- * the exposure serves then loses its own entry, and nothing else.
+ * the exposure serves then loses its own entry, and nothing else. An auto-update is also marked as off on purpose, and one that is not registered is not refused (HEY-280).
  */
 export async function stopService(name: ServiceName, deps: ServiceDeps): Promise<void> {
   const unit = unitFor(name, deps);
-  if (!deps.exists(unit.path)) throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
-  if (unit.manager === "launchd") {
-    stopLaunchd({ name, unit, deps });
-  } else {
-    must(deps.run("systemctl", ["--user", "disable", "--now", unit.id]), `systemctl --user disable --now ${unit.id}`);
-  }
+  const isRegistered = deps.exists(unit.path);
+  if (!isRegistered && name !== UPDATER) throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
+  if (isRegistered) stopUnit({ name, unit, deps });
+  if (name === UPDATER) turnUpdatesOff(deps);
   const served = await servedAt(name, deps);
   if (served !== null) removeServe(served);
+}
+
+/**
+ * Stops a registered unit and keeps it from starting at login.
+ * @param agent the service, its unit and the machine
+ */
+function stopUnit(agent: LaunchdAgent): void {
+  const { unit, deps } = agent;
+  if (unit.manager === "launchd") stopLaunchd(agent);
+  else must(deps.run("systemctl", ["--user", "disable", "--now", unit.id]), `systemctl --user disable --now ${unit.id}`);
+}
+
+/**
+ * Stops an auto-update that is still scheduled under its old name, so that none is left running, and records that updates are off on purpose. The old unit files stay, for `atomaut start auto-update` to remove.
+ * @param deps the machine
+ */
+function turnUpdatesOff(deps: ServiceDeps): void {
+  const { timer, launchd } = oldUnitNames(UPDATER);
+  if (deps.platform === "darwin" && hasOldUnit(UPDATER, deps)) {
+    bootOutOldJob(launchd, deps);
+    must(deps.run("launchctl", ["disable", `gui/${deps.uid}/${launchd}`]), `launchctl disable gui/${deps.uid}/${launchd}`);
+  }
+  if (deps.exists(join(systemdUserDir(deps), timer))) must(deps.run("systemctl", ["--user", "disable", "--now", timer]), `systemctl --user disable --now ${timer}`);
+  deps.write(updatesOffPath(deps.env, deps.home), UPDATES_OFF_TEXT);
 }
 
 /** Boots the `agent` out when it is loaded, and disables it so a login does not load it. */
@@ -1243,7 +1310,7 @@ function portStateOrRefuse(served: Served, left: string) {
 
 /**
  * Write the unit, register it to start at login, and start it. Starting a service that runs already leaves it running. A page or terminal that
- * the exposure serves is checked first (nothing starts on a refusal), then started, then given its entry.
+ * the exposure serves is checked first (nothing starts on a refusal), then started, then given its entry. An auto-update that starts is no longer marked as off.
  */
 export async function startService(name: ServiceName, deps: ServiceDeps): Promise<Started> {
   const unit = unitFor(name, deps);
@@ -1256,6 +1323,7 @@ export async function startService(name: ServiceName, deps: ServiceDeps): Promis
     if (taken !== null) throw new ServiceRefusal(taken);
   }
   installUnit(name, { unit }, deps);
+  if (name === UPDATER) rmSync(updatesOffPath(deps.env, deps.home), { force: true });
   if (served === null || dns === null) return { ...unit, address: null };
   const result = served.exposure.serve(served.port, served.local);
   if (result.status !== 0) throw new TailnetRefusal(`the ${name} service started on 127.0.0.1, but the exposure does not reach it: ${result.refusal ?? result.stderr}`);

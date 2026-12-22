@@ -103,7 +103,7 @@ export function defaultHostDeps(pressure?: () => PressureRead): HostDeps {
 }
 
 /** `launchctl` or `systemctl` run asynchronously within {@link STATE_MS}; a call that cannot start, or does not finish, THROWS. Each command is named literally. */
-function stateCall(file: "launchctl" | "systemctl", args: readonly string[]): Promise<RunResult> {
+export function stateCall(file: "launchctl" | "systemctl", args: readonly string[]): Promise<RunResult> {
   const options = { encoding: "utf8", timeout: STATE_MS } as const;
   return new Promise((done, fail) => {
     const settle = (err: Error | null, stdout: string, stderr: string) => {
