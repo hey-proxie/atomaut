@@ -63,6 +63,8 @@ test("HEY-276: the planner's round for a wait cycle holds the place of the run i
 test("HEY-276: an urgent run that has been planned goes on to its first step before another urgent run, and one of a lower priority keeps its place by age", () => {
   const planned = (key: string, priority: number): Entry => queued(key, [priority, MINUTE], { planned: true });
   assert.deepEqual(startOrder([queued("URGENT-ROUND", [URGENT, 9 * MINUTE], FEEDBACK_ROUND), planned("URGENT-PLANNED", URGENT)]), ["URGENT-PLANNED", "URGENT-ROUND"]);
+  const above = queued("ABOVE", [NONE, MINUTE], { phase: "finished", outcome: { kind: "ready-pr", prs: [PULL] }, stackBase: { key: "BASE", repo: "atomaut", branch: "base" } as Entry["stackBase"] });
+  assert.deepEqual(startOrder([above, queued("BASE", [URGENT, 9 * MINUTE]), planned("URGENT-PLANNED", URGENT)]), ["URGENT-PLANNED", "BASE"], "one with a run stacked on it included");
   assert.deepEqual(startOrder([queued("HIGH-OLD", [HIGH, 9 * MINUTE]), planned("HIGH-PLANNED", HIGH)]), ["HIGH-OLD", "HIGH-PLANNED"]);
 });
 

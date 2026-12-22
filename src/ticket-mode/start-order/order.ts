@@ -95,12 +95,12 @@ export function startKindOf(entry: Entry): StartKind {
 
 /**
  * The runs of one level, `entries`, with those whose ticket is in `stacked`, as another run is stacked on it, moved ahead of the others of their model (A11-370): the runs of each model keep the places they hold between them, and are taken in
- * the order stack first, then as they were. A run of another model keeps its place. A run with no model of its own is of the model that no run names. PURE.
+ * the order stack first, then as they were; none passes an urgent run that goes on from its planning. A run of another model keeps its place. A run with no model of its own is of the model that no run names. PURE.
  */
 function stackedFirst(entries: readonly Entry[], stacked: ReadonlySet<string>): Entry[] {
-  const isStacked = (entry: Entry): boolean => stacked.has(entry.ticket.key);
+  const isPromoted = (entry: Entry): boolean => stacked.has(entry.ticket.key) || startKindOf(entry) === "planned";
   const byModel = groupedBy(entries, (entry) => entry.model ?? "");
-  const taken = new Map([...byModel].map(([model, runs]) => [model, [...runs.filter(isStacked), ...runs.filter((run) => !isStacked(run))].values()]));
+  const taken = new Map([...byModel].map(([model, runs]) => [model, [...runs.filter(isPromoted), ...runs.filter((run) => !isPromoted(run))].values()]));
   return entries.map((entry) => taken.get(entry.model ?? "")?.next().value ?? entry);
 }
 
