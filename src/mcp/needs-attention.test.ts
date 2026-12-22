@@ -5,6 +5,7 @@ import type { PullHead, ViewEntry } from "../ticket-mode/board-view/view-types-a
 import { testEach } from "../lib/test-each.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
+import type { WatchdogReason } from "../ticket-mode/watchdog-record.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { defectSentence } from "../ticket-mode/trust-defect.ts";
 import { trustSentence } from "../ticket-mode/safety-prompt.ts";
@@ -114,6 +115,26 @@ testEach("HEY-251: the not-starting item counts the stall as the watchdog does, 
   const health = { watchdog, figures: { ...figures, uptimeMs: uptimeMs ?? figures.uptimeMs } };
   const reasons = attentionItems({ asks: [], queue: queueOf([QUEUED]), health }, NOW).map(({ kind, reason }) => [kind, reason]);
   assert.deepEqual(reasons, minutes === null ? [] : [["not-starting", `1 queued run could start and 1 slot is free, but no run has started for ${minutes} min`]]);
+});
+
+const RESTARTED_AGO = 4 * MINUTE;
+
+testEach("HEY-251: watchdog restarts that start nothing do not hide the stall, though each resets its count", [
+  { name: "no-start restarts over 25 min with no start", sinceLastStartMs: 25 * MINUTE, words: "no run has started for 25 min" },
+  { name: "no run ever started", sinceLastStartMs: null, words: "no run has started, although the watchdog restarted the board" },
+  { name: "a start after the restart", sinceLastStartMs: 3 * MINUTE, words: null },
+  { name: "a restart older than the last start", sinceLastStartMs: 25 * MINUTE, restartedAgo: 30 * MINUTE, words: null },
+  { name: "a last start exactly 20 min ago", sinceLastStartMs: 20 * MINUTE, words: null },
+  { name: "a restart for another reason", sinceLastStartMs: 25 * MINUTE, reason: "no-fill", words: null },
+  { name: "nothing startable", sinceLastStartMs: 25 * MINUTE, startable: 0, words: null },
+  { name: "no free slot", sinceLastStartMs: 25 * MINUTE, freeSlots: 0, words: null },
+], ({ sinceLastStartMs, restartedAgo = RESTARTED_AGO, reason = "no-start", startable = 1, freeSlots = 1, words }) => {
+  const { figures } = healthOf({ startable, freeSlots, sinceLastStartMs, startableForMs: RESTARTED_AGO });
+  assert.ok(figures);
+  const watchdog = { restartsLastHour: 2, restartsLastDay: 2, restartsTotal: 2, last: { at: NOW - restartedAgo, reason: reason as WatchdogReason, detail: "d" } };
+  const health = { watchdog, figures: { ...figures, uptimeMs: RESTARTED_AGO } };
+  const reasons = attentionItems({ asks: [], queue: queueOf([QUEUED]), health }, NOW).map((item) => item.reason);
+  assert.deepEqual(reasons, words === null ? [] : [`1 queued run could start and 1 slot is free, but ${words}`]);
 });
 
 test("with the health route unread, the not-starting check is skipped and the rest still listed", () => {
