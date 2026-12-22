@@ -7,13 +7,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { CAP_DECISION_FILE } from "./cap-files.ts";
 import { DECISIONS_CHANGED } from "./decisions-change.ts";
 import { herdrName } from "./pool-herdr.ts";
 import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { capPlannerRound } from "./queue/queue-cap.ts";
-import { planReadOf } from "./queue/queue-decisions.ts";
+import { isPlannersRound, planReadOf } from "./queue/queue-decisions.ts";
 import { talkRound, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { standoffRound } from "./queue/queue-standoff.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
@@ -31,9 +31,6 @@ const ANSWERED = `${UNANSWERED}\n## Ticket decisions\n\n- Follows: "${NEW_LINE.s
 const MOVING = `${ANSWERED}\n## Moved to After merge\n\n- \`\`${MOVED_LINE}\`\` — release — Chairman session\n`;
 const PLAN_NAME = "NBF-1-0001-plan-first.md";
 
-/** The name a tracker gives the attached `file`, its basename, under which the next round downloads it. The fake tracker keeps the name it is given. */
-const asTrackerName = (file: string): string => basename(file);
-
 type Kind = "stand-off" | "cap";
 
 /** A finished run NBF-1 briefed with `BEFORE`, whose ticket `change` edits, and the planner's round of `kind` that `startRound` prepares. */
@@ -41,7 +38,7 @@ async function briefedRun(kind: Kind) {
   const tracker = trackerWith(BEFORE);
   const attached: string[] = [];
   const attachPlan = tracker.attachPlan!.bind(tracker);
-  tracker.attachPlan = async (key, files, state) => { attached.push(key); return attachPlan(key, files.map(asTrackerName), state); };
+  tracker.attachPlan = async (key, files, state) => { attached.push(key); return attachPlan(key, files, state); };
   const run = await standoffRun({ tickets: PLANNER, tracker, plan: OLD_PLAN, descriptions: { "NBF-1": BEFORE } });
   const { store } = run.fixture;
   const dir = ticketDir(run.fixture.settings, "NBF-1");
@@ -158,13 +155,16 @@ test("HEY-253: planReadOf gives the planner's read for a planner's round alone, 
   assert.equal(planReadOf(base), briefedAgainst, "a planning run that holds a leftover read");
 });
 
-test("HEY-253: a talk session with a stand-off planner's round keeps what that planner read", async () => {
-  const run = await briefedRun("stand-off");
-  await run.change(AFTER);
-  await run.startRound();
-  const planner: Entry = { ...run.entry(), phase: "finished" };
-  assert.equal(planReadOf(talkRound(planner, clock.ms))?.description, AFTER);
-});
+for (const kind of ["stand-off", "cap"] as const) {
+  test(`HEY-253: a talk session with a ${kind} planner's round is still that round, and keeps what its planner read`, async () => {
+    const run = await briefedRun(kind);
+    await run.change(AFTER);
+    await run.startRound();
+    const talking = talkRound({ ...run.entry(), phase: "finished" }, clock.ms);
+    assert.equal(isPlannersRound(talking), true);
+    assert.equal(planReadOf(talking)?.description, AFTER);
+  });
+}
 
 test("HEY-253: the worker round after an answered planner's round opens with the answer", async () => {
   const run = await briefedRun("cap");
