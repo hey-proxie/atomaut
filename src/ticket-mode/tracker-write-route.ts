@@ -13,6 +13,7 @@
 import { repeatedSince, retryLater } from "./accepted-writes/scope.ts";
 import { WHO_CHARS, withDecision, wordsOf } from "./answer-decision.ts";
 import { coveredBy } from "./board-filing/covering.ts";
+import type { ClosedAt } from "./tracker-upkeep/state.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { badName, dateOf, nameOf } from "./pool-answer.ts";
 import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "./repo-holds/owning-board.ts";
@@ -21,12 +22,13 @@ import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority,
 /**
  * What the routes write through, and the clock a Decisions entry is dated by. `noteRefused` is told the tracker's words when it refuses a new ticket for its plan's limit, and `noteFiled` when it files one (A11-535), so
  * the board reports a full tracker at once and stops once it takes tickets again; a board that reports none passes neither. Each answers null once recorded, else the sentence why not, which the answer carries: the
- * answer is still the tracker's. `say` is where a search for a covering ticket logs that it failed (HEY-218), a no-op when absent. `movedRepo` (HEY-138) says where the repository of a clone went when the board holds it for that, and `fileElsewhere` files on the board that owns it there; a caller that names no repository passes neither.
+ * answer is still the tracker's. `say` is where a search for a covering ticket logs that it failed (HEY-218), a no-op when absent. `recentlyArchived` is when the tickets the board archived lately had closed (HEY-293), which still cover a filing. `movedRepo` (HEY-138) says where the repository of a clone went when the board holds it for that, and `fileElsewhere` files on the board that owns it there; a caller that names no repository passes neither.
  */
 export type TrackerWriteDeps = Readonly<{
   source: TicketSource; now: () => number; noteRefused?: (message: string) => string | null; noteFiled?: () => string | null;
   movedRepo?: (repo: string) => Readonly<{ movedTo: string }> | undefined;
   say?: (line: string) => void;
+  recentlyArchived?: () => ClosedAt;
   fileElsewhere?: (movedTo: string, filing: ElsewhereFiling) => Promise<OwnerAnswer>;
   unlinked?: (blocker: string, waiter: string) => void;
   /** A comment was posted on `key` by hand: the tracker has the ticket, so the board posts on it again if it had given up (HEY-272). */
@@ -248,7 +250,7 @@ async function fileTicket(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
  */
 async function fileUnlessCovered(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
   if (deps.source.search === undefined) return refuse(400, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
-  const covering = await coveredBy({ source: deps.source, at: deps.now() }, deps.say ?? (() => {}), (body.title as string).trim());
+  const covering = await coveredBy({ source: deps.source, at: deps.now(), recentlyArchived: deps.recentlyArchived }, deps.say ?? (() => {}), (body.title as string).trim());
   if (covering.state === "covered") return [200, { key: covering.key, covered: true }];
   if (covering.state === "unknown") return refuse(503, "the tracker could not be searched for the title, so nothing was filed: see the board's log for why");
   return fileHere(deps, body);

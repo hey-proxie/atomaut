@@ -6,6 +6,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
+import { coveredBy } from "../board-filing/covering.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { emptyQueue } from "../queue.ts";
@@ -424,4 +425,21 @@ test("HEY-293: at 226 of 250 a ticket done 2 hours ago is archived with nothing 
   board.clock.ms += 2 * DAY;
   await board.sweep();
   assert.deepEqual(archived(), ["A11-1", "A11-2"]);
+});
+
+test("HEY-293: a ticket archived an hour after it closed still covers a filing of its title for 7 days, and is then forgotten", async () => {
+  const tracker = createFakeTracker(Array.from({ length: 226 }, (_, i) => fakeTicket(`A11-${i + 1}`)));
+  tracker.setLimit(250);
+  tracker.closeAt("A11-1", "canceled", NOW - DAY / 12);
+  const board = boardOver(tracker);
+  await board.sweep();
+  assert.equal(tracker.isArchived("A11-1"), true);
+  const recentlyArchived = () => loadUpkeep(board.dir).recentlyArchived ?? {};
+  const covering = (at: number) => coveredBy({ source: tracker, at, recentlyArchived }, () => {}, "Ticket A11-1");
+  assert.deepEqual(await covering(NOW + DAY), { state: "covered", key: "A11-1" });
+  assert.deepEqual(await covering(NOW + 7 * DAY), { state: "clear" });
+  tracker.closeAt("A11-2", "completed", NOW + 8 * DAY - DAY / 12);
+  board.clock.ms = NOW + 8 * DAY;
+  await board.sweep();
+  assert.deepEqual(Object.keys(recentlyArchived()), ["A11-2"]);
 });

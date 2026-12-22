@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { messageOf } from "../pool-state.ts";
 import { readChoice } from "../read-routes.ts";
 import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
+import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write-route.ts";
 import type { HoldReason } from "./agent-hold.ts";
 import { type Covering, coveredBy } from "./covering.ts";
@@ -101,7 +102,7 @@ function holdToRetry(state: PassState, members: readonly Pending[], why: string)
  */
 function compared(state: PassState, group: TicketGroup): Promise<Covering> {
   const { source } = state.ctx;
-  const tracker = { source, at: state.at };
+  const tracker = { source, at: state.at, recentlyArchived: () => loadUpkeep(state.ctx.settings.stateDir).recentlyArchived ?? {} };
   const { first } = group;
   if (first.kind === "detector") return coveredBy(tracker, state.say, first.target);
   if (group.released || source.comment === undefined) return coveredBy(tracker, state.say, first.title);
