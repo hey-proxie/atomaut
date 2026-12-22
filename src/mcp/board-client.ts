@@ -11,7 +11,7 @@ import { readTicketSettings } from "../ticket-mode/settings.ts";
 import { BoardPending, footnote } from "./board-pending.ts";
 import { BoardUnreachable } from "./board-unreachable.ts";
 
-export { BoardPending, BoardUnreachable };
+export { BoardUnreachable };
 
 /** A call the board answered with an error: its status and its own sentence. */
 export class BoardRefusal extends Error {

@@ -237,13 +237,13 @@ export function createOutsideClient(deps: OutsideClientDeps = {}): OutsideClient
   async function call<T>(service: OutsideService, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T> = {}): Promise<T> {
     const watch = watchCall(service);
     try {
-      return await made({ watch, service }, attempt, options);
+      return await attemptedUntilSettled({ watch, service }, attempt, options);
     } finally {
       watch.ended();
     }
   }
 
-  async function made<T>(to: Readonly<{ watch: WatchedCall; service: OutsideService }>, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<T> {
+  async function attemptedUntilSettled<T>(to: Readonly<{ watch: WatchedCall; service: OutsideService }>, attempt: (signal: AbortSignal) => Promise<T>, options: CallOptions<T>): Promise<T> {
     const { watch, service } = to;
     const breaker = breakerOf(service);
     const outage = outageOf(service);

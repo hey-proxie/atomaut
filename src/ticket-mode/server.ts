@@ -553,15 +553,15 @@ export function createBoard(deps: BoardDeps) {
     return answerKeyed(request, response, { port: settings.port, key, api });
   }
 
-  const writes = keeperOf({ queuePath: deps.queuePath, limits: deps.writeLimits, now, run: (path, body) => routed("POST", path, body, new URLSearchParams()) });
+  const writes = keeperOf({ queuePath: deps.queuePath, limits: deps.writeLimits, now, run: (path, body) => routed({ method: "POST", path, body, query: new URLSearchParams() }) });
 
   async function api(method: string, path: string, body: Json, query = new URLSearchParams()): Promise<[number, unknown]> {
     const within = Number(query.get("answerWithin"));
     const inTime = method === "POST" && within > 0 ? writes.answer(path, body, within) : undefined;
-    return inTime ?? routed(method, path, body, query);
+    return inTime ?? routed({ method, path, body, query });
   }
 
-  function routed(...[method, path, body, query]: Parameters<typeof routeApi> extends [Board, ...infer Rest] ? Rest : never): Promise<[number, unknown]> {
+  function routed({ method, path, body, query }: Readonly<{ method: string; path: string; body: Json; query: URLSearchParams }>): Promise<[number, unknown]> {
     return boardWrites.during({ method, path }, () => {
       const answer = routeApi(board, method, path, body, query);
       return method === "GET" ? answer : onceSaved(store, answer);
