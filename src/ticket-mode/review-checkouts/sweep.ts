@@ -19,9 +19,8 @@ export const CHECKOUT_REFUSED_MS = 15 * MS_PER_MINUTE;
 /** A checkout refused at `head` since `since` (ms), in the words of the last refusal. */
 type Refused = Readonly<{ head: string; since: number; refusal: string }>;
 
-type Tracked = { refused: ReadonlyMap<string, Refused> };
-
-const TRACKED = new WeakMap<PoolContext, Tracked>();
+/** The refused checkouts of each board, by pull request. */
+const REFUSED = new WeakMap<PoolContext, ReadonlyMap<string, Refused>>();
 
 /**
  * Write the `review-checkouts` signals of `ctx`'s board: one for each pull request whose checkout has been refused for {@link CHECKOUT_REFUSED_MS} or more. Nothing is written while nothing is, and was not, listed, so a board with no such
@@ -29,12 +28,11 @@ const TRACKED = new WeakMap<PoolContext, Tracked>();
  * @param ctx the board
  */
 export function syncReviewCheckouts(ctx: PoolContext): void {
-  const tracked = TRACKED.get(ctx) ?? { refused: new Map<string, Refused>() };
-  TRACKED.set(ctx, tracked);
   const now = ctx.now();
-  tracked.refused = refusedAfter(tracked.refused, ctx.pullReads, now);
-  const signals = [...tracked.refused].filter(([, { since }]) => now - since >= CHECKOUT_REFUSED_MS)
-    .map(([url, refused]) => signalOf(url, refused, { now, key: heldBy(ctx, url)?.ticket.key ?? null }));
+  const refused = refusedAfter(REFUSED.get(ctx) ?? new Map<string, Refused>(), ctx.pullReads, now);
+  REFUSED.set(ctx, refused);
+  const signals = [...refused].filter(([, { since }]) => now - since >= CHECKOUT_REFUSED_MS)
+    .map(([url, stands]) => signalOf(url, stands, { now, key: heldBy(ctx, url)?.ticket.key ?? null }));
   if (signals.length > 0 || holdsItemsOfThisSource(ctx.settings.stateDir)) setSignals(ctx.settings.stateDir, "review-checkouts", signals);
 }
 
