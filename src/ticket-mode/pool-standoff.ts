@@ -84,7 +84,7 @@ export async function recordRefusedRereview(ctx: PoolContext, reviewer: Reviewer
   const mark = (): void => { if (block.over !== undefined) markRefusedOver(block.over); };
   // Asked of the log first: the scan of the reviewer's checkout below is made only for a re-review not recorded yet.
   if (wasRecorded(ctx, held, began)) {
-    if (block.over !== undefined && refusedBlockSince(reviewer, ref, look.at)) mark();
+    if (block.over !== undefined && refusedNotConvincedSince(reviewer, ref, look.at)) mark();
     return;
   }
   const refused = refusedVerdictOf(reviewer, ref, look.at);
@@ -143,7 +143,7 @@ async function commentRefused(ctx: PoolContext, url: string, comment: string): P
 export const refusedSince = (reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): boolean => refusedVerdictOf(reviewer, ref, since) !== null;
 
 /** Whether the door refused a `not convinced` of the `reviewer` for `ref` that was written since `since`: the only refusal the board records over a block at an earlier commit (HEY-250). */
-export const refusedBlockSince = (reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): boolean => refusedVerdictOf(reviewer, ref, since)?.verdict === "not-convinced";
+export const refusedNotConvincedSince = (reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): boolean => refusedVerdictOf(reviewer, ref, since)?.verdict === "not-convinced";
 
 /**
  * The verdict file the door refused, when it was written since the re-review began (`since`) and carries a verdict: its text and its word. Null otherwise. A reviewer's own file that the door never saw (it ended without calling it) is no refusal,

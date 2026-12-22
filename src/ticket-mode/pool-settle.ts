@@ -1447,8 +1447,8 @@ export function pullHeadsOf(open: readonly { url: string; read: PullFeedback }[]
   return Object.fromEntries(open.flatMap(({ url, read }) => {
     if (read.head === null) return [];
     const carries = carried(url, read.head) && keepsCarriedApproval(read);
-    const blocked = refusedOver(url, read.head) && keepsEarlierBlock(read);
-    const review = carries ? "approved" : blocked ? "changes-requested" : reviewAtHead(read);
+    const uncarried = refusedOver(url, read.head) && keepsEarlierBlock(read) ? "changes-requested" : reviewAtHead(read);
+    const review = carries ? "approved" : uncarried;
     const comment = read.commentReviewAtHead;
     return [[url, { head: read.head, approved: read.approvedAtHead || carries, ...(review === undefined ? {} : { review }), ...(comment === null || comment === undefined ? {} : { commentReview: { author: comment.author, at: comment.at } }), red: read.failing,
       ...(read.pendingRequired === undefined ? {} : { pending: read.pendingRequired }), mergeable: read.mergeable, ...(read.state === "open" && read.conflicting ? { conflict: { base: read.base } } : {}) }]];

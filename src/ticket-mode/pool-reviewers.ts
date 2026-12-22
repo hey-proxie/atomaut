@@ -50,7 +50,7 @@ import { closingWordOf, leavesTicketOpen, type Sibling } from "./closing-word.ts
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "./ticket-decisions.ts";
 import { isPlanUnreadable, planDecisions, planStepSection } from "./pool-ticket-text.ts";
 import { escalationList } from "./escalation.ts";
-import { decisionAskedOf, heldBy, recordRefusedRereview, refusedBlockSince } from "./pool-standoff.ts";
+import { decisionAskedOf, heldBy, recordRefusedRereview, refusedNotConvincedSince } from "./pool-standoff.ts";
 import { fileWrittenSince, type UnpostedRereview, unpostedRereviewOf } from "./pool-rereview-unposted.ts";
 import { reviewVerdict as verdictOfText } from "../review-verdict.ts";
 import { isRereviewComment, asksNothingOfReviewer } from "./standoff-words.ts";
@@ -363,7 +363,7 @@ export async function isRefusedOverEarlier({ ctx, reviewer, url, state }: Review
   if (look === undefined || earlierBlock(state.reviews, state.head) === null) return false;
   if (look.refusedOver !== undefined) return true;
   const ref = { pr: url, head: state.head };
-  return await reviewer.settled(ref) !== "working" && refusedBlockSince(reviewer, ref, look.at);
+  return await reviewer.settled(ref) !== "working" && refusedNotConvincedSince(reviewer, ref, look.at);
 }
 
 /** Closes the ended `reviewer` of the head of `state`, the pull request at `url`, once its refusal over an earlier block is recorded in the pool `ctx` (HEY-250): an idle pane holds host room, and no re-review starts while one is live. */
@@ -1024,7 +1024,7 @@ const NO_ROUND: Allowance = { admits: (entry) => mayRereviewDecision(entry), sto
 async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<StartAnswer | null> {
   const { head } = state;
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
-  const { block, answered } = toAnswer(look, state);
+  const { block, answered } = reviewToAnswer(look, state);
   if (answered === null || !await rereviewable(ctx, reviewer, url, state, look)) return null;
   const on = { ctx, reviewer, url, state };
   const held = heldBy(ctx, url);
@@ -1051,7 +1051,7 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
  * The review of `reviews` at `head` that an answer may summon a re-review of, `answered`, and the reviewer's `block` among them: the one at the head of `state`, or the earlier commit's that the head's `look` says its verdict was refused over (HEY-250). With no block,
  * the head's `needs a decision` is the one. PURE.
  */
-function toAnswer(look: Look | undefined, { reviews, head }: ReviewState): Readonly<{ block: Review | null; answered: Review | null }> {
+function reviewToAnswer(look: Look | undefined, { reviews, head }: ReviewState): Readonly<{ block: Review | null; answered: Review | null }> {
   const block = standingBlock(reviews, head) ?? (look?.refusedOver === undefined ? null : earlierBlock(reviews, head));
   return { block, answered: block ?? decisionVerdict(reviews, head) };
 }
