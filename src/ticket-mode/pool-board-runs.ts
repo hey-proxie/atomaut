@@ -22,6 +22,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "./worker-files.ts";
 import { publishRetryable, retryIdOf, retryPublish, retryWriter, writerRetryable } from "./failed-retry.ts";
+import { noteFiled } from "./tracker-upkeep/sweep.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
@@ -58,9 +59,22 @@ export async function finishWriter(ctx: PoolContext, run: WriterRun, place: RunP
 async function fileAndEnd(ctx: PoolContext, run: WriterRun, { dir, tickets }: Readonly<{ dir: string; tickets: readonly WrittenTicket[] }>): Promise<void> {
   if (run.ticket !== undefined) return endWriter(ctx, run, `it grills ${run.ticket}, and a grill of an existing ticket files none`);
   const filed = await fileRunTickets({ source: ctx.source, dir, tickets, team: run.team ?? null, stopped: () => !writerAgentRunning(ctx, run.id) });
+  countFiled(ctx.settings.stateDir, filed.keys);
   if (!writerAgentRunning(ctx, run.id)) return update(ctx, (queue) => writerFiled(queue, run.id, filedOf(ctx, run).tickets));
   const made = await ticketsMade(ctx, { dir }, filed.keys);
   await endWithTickets(ctx, run, { made, reason: filed.problem ?? undefined });
+}
+
+/**
+ * Each ticket the board filed counts against the tracker's limit at once (HEY-293), not only at the next count. A record that cannot be written is said in the board's log.
+ * @param stateDir the board's state directory
+ * @param keys the tickets filed
+ */
+function countFiled(stateDir: string, keys: readonly string[]): void {
+  for (const key of keys) {
+    const unrecorded = noteFiled(stateDir);
+    if (unrecorded !== null) log(`board filing: ${key}: ${unrecorded}`);
+  }
 }
 
 /**

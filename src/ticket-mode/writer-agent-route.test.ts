@@ -170,3 +170,12 @@ test("HEY-285: a request that filed a ticket is not asked again whole, and a ful
   served.trackerFull();
   assert.equal(((await served.api("POST", "/api/writer/w1/retry", { agent: "mcp" })) as [number, unknown])[0], 429);
 });
+
+test("HEY-293: a retry past the 90% mark is queued while room is left, and takes one place of it", async () => {
+  const served = writerBoard();
+  served.trackerHolds(239);
+  served.store.set({ ...served.store.get(), writers: [{ id: "w1", request: "r", mode: "quick", placement: "auto", form: {}, phase: "finished", queuedAt: NOW, tickets: [], failure: "f" }] });
+  const [status] = (await served.api("POST", "/api/writer/w1/retry", { agent: "mcp" })) as [number, unknown];
+  assert.equal(status, 200);
+  assert.equal(loadUpkeep(served.dir).queued, 1);
+});

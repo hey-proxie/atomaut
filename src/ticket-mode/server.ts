@@ -1122,7 +1122,7 @@ async function writerRunAction(board: Board, run: string, verb: string): Promise
 }
 
 /**
- * A failed request asked again by a person's session (HEY-285), which the daily cap does not count since the board failed it. A tracker at its issue limit still holds it.
+ * A failed request asked again by a person's session (HEY-285), which the daily cap does not count since the board failed it. A tracker with no filing room still holds it (HEY-293).
  *
  * @param board the board the request is on
  * @param run the failed request's id
@@ -1131,12 +1131,11 @@ async function writerRunAction(board: Board, run: string, verb: string): Promise
 function writerRetryRoute(board: Board, run: string, body: Json): [number, unknown] {
   const { settings, store, now, wake } = board;
   const agent = agentName(body.agent);
-  const trackerFull = isTrackerFull(loadSignals(settings.stateDir));
-  if (trackerFull) return [429, { error: "held because the tracker is near or at its issue limit" }];
+  if (filingRoom(loadUpkeep(settings.stateDir)) === 0) return [429, { error: "held because the tracker is near or at its issue limit" }];
   const id = freshId(store.get(), now());
   store.set(askedAgain(store.get(), run, { agent, as: id, now: now() }));
   wake();
-  return [200, { ...writersViewOf(store.get()), id }];
+  return [200, queuedAnswer(board, id)];
 }
 
 /**
