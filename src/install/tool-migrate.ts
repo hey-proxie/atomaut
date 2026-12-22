@@ -57,13 +57,21 @@ export function migrateInstall({ warn = console.error, ...given }: Install & { w
   lines.push(...rewriteStaleUnits({ entry: entryAfter, env, services, warn }));
   lines.push(...migrateRenamedUnits(renaming, { names: [UPDATER], warn }));
   lines.push(...removeOldLauncher({ binDir, toolHomes: [dirname(tool), ...Object.values(toolHomePaths(home))], toolRootsInUse: () => versionsHeld(envAfter) }, warn));
-  // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares
-  // a project is an org host (any host file that is not ticket-only): its `tool` is the git checkout `update-tool` moves, and stays one.
   if (versionNameOf(oldRoot) !== null || isOrgHost(hostPathAfter)) return lines;
-  const launcher = join(binDir, "atomaut");
-  if (rewriteFile(launcher, oldRoot, entryAfter, (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755))) lines.push(`pointed ${launcher} at ${entryAfter}`);
-  if (rewriteHostTool(hostPathAfter, oldRoot, entryAfter)) lines.push(`set the host file's tool to ${entryAfter} (${hostPathAfter})`);
+  lines.push(...leaveCheckout({ oldRoot, entry: entryAfter, binDir, hostPath: hostPathAfter }));
   rmSync(join(agentOrgHome(envAfter, home), "plugins-deferred.json"), { force: true });
+  return lines;
+}
+
+/**
+ * Point the launcher in `binDir` and the `tool` of the host file at `hostPath`, which name the checkout `oldRoot` this process runs from, at `entry`. From a version folder there is nothing to do: install.sh
+ * wrote the launcher already. Nor on an org host, one that declares a project: its `tool` is the git checkout `update-tool` moves, and stays one. @returns one line per file rewritten
+ */
+function leaveCheckout({ oldRoot, entry, binDir, hostPath }: Readonly<{ oldRoot: string; entry: string; binDir: string; hostPath: string }>): string[] {
+  const lines: string[] = [];
+  const launcher = join(binDir, "atomaut");
+  if (rewriteFile(launcher, oldRoot, entry, (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755))) lines.push(`pointed ${launcher} at ${entry}`);
+  if (rewriteHostTool(hostPath, oldRoot, entry)) lines.push(`set the host file's tool to ${entry} (${hostPath})`);
   return lines;
 }
 

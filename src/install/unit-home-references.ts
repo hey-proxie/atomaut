@@ -1,7 +1,7 @@
 /** module: re-point the systemd units that still name a path in the tool's old home, once that path is gone and stands in the new one (HEY-258) */
-import { copyFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { writeAtomic } from "./write-atomic.ts";
+import { nameStamp, replaceKeepingCopy } from "./write-atomic.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { hasMoved } from "./folder-move.ts";
 import { NEW_HOME, OLD_HOME, toolHomeFolder } from "./tool-home-migration.ts";
@@ -30,7 +30,7 @@ type Machine = Pick<ServiceDeps, "platform" | "home">;
  */
 export function repointUnitHomes(services: Machine, warn: Warn, leave: readonly string[] = []): string[] {
   if (services.platform !== "linux") return [];
-  const pass = { home: services.home, stamp: new Date().toISOString().replace(/[:.]/g, "-"), warn };
+  const pass = { home: services.home, stamp: nameStamp(), warn };
   return unitFiles(join(services.home, ".config", "systemd", "user"), warn).filter((file) => !leave.includes(basename(file))).flatMap((file) => repointFile(file, pass));
 }
 
@@ -80,9 +80,7 @@ const isAlias = (file: string): boolean => isLink(file) && dirname(realpathSync(
 
 /** Write `next` to `file` in its own mode, keeping a copy of what it was, named by `stamp`, and say it with the tool homes under `home`. @returns that line */
 function rewrite(file: string, next: string, { home, stamp }: Pass): string {
-  const copy = `${file}.bak-${stamp}`;
-  copyFileSync(file, copy);
-  writeAtomic(file, next, statSync(file).mode & 0o777);
+  const copy = replaceKeepingCopy(file, next, stamp);
   return `pointed ${file} from ${join(home, OLD_HOME)} to ${join(home, NEW_HOME)} (the old copy is ${copy})`;
 }
 

@@ -6,11 +6,11 @@
  *
  * Each JSON string is rewritten where it stands in the text, so the file keeps its formatting.
  */
-import { accessSync, constants, copyFileSync, lstatSync, readFileSync, statSync } from "node:fs";
+import { accessSync, constants, lstatSync, readFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import type { FolderPaths, Warn } from "./folder-move.ts";
-import { writeAtomic } from "./write-atomic.ts";
+import { replaceKeepingCopy } from "./write-atomic.ts";
 
 /** A JSON string literal as it is written in the file's text. */
 const JSON_STRING = /"(?:[^"\\]|\\.)*"/g;
@@ -47,14 +47,6 @@ function rewriteIfStale(move: HostFileMove): string[] {
   const refusal = hostFileRefusal(hostPath);
   if (refusal !== null) throw new Error(refusal);
   return [`rewrote the old paths in ${hostPath} (the old copy is ${replaceKeepingCopy(hostPath, next)})`];
-}
-
-/** Write `next` to the file at `path` in its own mode, and keep what it was beside it. @returns the copy's path */
-function replaceKeepingCopy(path: string, next: string): string {
-  const copy = `${path}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
-  copyFileSync(path, copy);
-  writeAtomic(path, next, statSync(path).mode & 0o777);
-  return copy;
 }
 
 /**

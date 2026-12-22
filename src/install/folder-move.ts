@@ -13,6 +13,7 @@
 import { lstatSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { attempt, messageOf } from "../lib/attempt.ts";
+import { nameStamp } from "./write-atomic.ts";
 
 /** Where a line for the person goes. */
 export type Warn = (line: string) => void;
@@ -103,7 +104,7 @@ function placeLink(folder: FolderPaths, link: string): void {
 }
 
 /** A name in the new path of `folder` for what is set aside from the old one. */
-const asideIn = (folder: FolderPaths): string => join(folder.next, `left-in-old-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+const asideIn = (folder: FolderPaths): string => join(folder.next, `left-in-old-${nameStamp()}`);
 
 /**
  * Make a folder that was not moved reachable at its new path, when nothing is there: without it the release that runs next starts on an empty folder. A link the filesystem refuses is passed over, because
