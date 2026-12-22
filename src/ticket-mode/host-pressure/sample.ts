@@ -19,8 +19,8 @@ export const SAMPLE_MS = 5_000;
 
 export type Resource = "memory" | "cpu" | "io";
 
-/** One scope of the runs' slice: its own name, the run's unit it counts to, what it uses now and at most, the CPU time it has used (null when it cannot be read), and what of it is swapped out (0 when the kernel does not say, HEY-246). */
-export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; peakBytes: number; cpuUsec: number | null; swapBytes: number }>;
+/** One scope of the runs' slice: its own name, the run's unit it counts to, what it holds now (as a service's, the page cache and reclaimable slab left out, HEY-290), the CPU time it has used (null when it cannot be read), and what of it is swapped out (0 when the kernel does not say, HEY-246). */
+export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; cpuUsec: number | null; swapBytes: number }>;
 
 /** A service outside the runs' slice: its unit's name, what it holds now (the page cache and reclaimable slab the kernel counts as available left out), and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
 export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number }>;
@@ -79,15 +79,16 @@ async function scopesOf(seams: MemorySeams): Promise<ScopeSample[]> {
   return scopes.filter((scope) => scope !== null);
 }
 
-/** The scope `name` of the slice at `dir`, read through `seams`, or null for an entry that is no run's scope or that ended before it was read. A kernel with no `memory.peak` gives what is used now. */
+/** The scope `name` of the slice at `dir`, read through `seams`, or null for an entry that is no run's scope or whose memory cannot be read, as when it ended before it was: its charge alone would count its page cache (HEY-290). */
 async function scopeOf(seams: MemorySeams, dir: string, name: string): Promise<ScopeSample | null> {
   const unit = RUN_SCOPE.exec(name)?.[1];
   if (unit === undefined) return null;
   const read = (file: string): Promise<string> => seams.read(join(dir, name, file)).catch(() => "");
-  const [current, peak, cpu, swap] = await Promise.all([read("memory.current"), read("memory.peak"), read("cpu.stat"), read("memory.swap.current")]);
-  const bytes = wholeNumber(current);
-  if (bytes === null) return null;
-  return { scope: name, unit, bytes, peakBytes: wholeNumber(peak) ?? bytes, cpuUsec: usageOf(cpu), swapBytes: wholeNumber(swap) ?? 0 };
+  const [current, stat, cpu, swap] = await Promise.all([read("memory.current"), read("memory.stat"), read("cpu.stat"), read("memory.swap.current")]);
+  const charged = wholeNumber(current);
+  if (charged === null || stat === "") return null;
+  const bytes = heldBytes(charged, stat);
+  return { scope: name, unit, bytes, cpuUsec: usageOf(cpu), swapBytes: wholeNumber(swap) ?? 0 };
 }
 
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
@@ -117,13 +118,16 @@ async function serviceAt(seams: MemorySeams, path: string, name: string): Promis
   const [current, stat] = await Promise.all([read("memory.current"), read("memory.stat")]);
   const charged = wholeNumber(current);
   if (charged === null) return [];
-  const bytes = Math.max(0, charged - reclaimableOf(stat));
+  const bytes = heldBytes(charged, stat);
   return [{ service: name, bytes, recentBytes: bytes }];
 }
 
+/** What a cgroup charged `charged` bytes, with the `memory.stat` text `stat`, holds that the kernel cannot take back. PURE. */
+const heldBytes = (charged: number, stat: string): number => Math.max(0, charged - reclaimableOf(stat));
+
 /**
- * The bytes the `memory.stat` file `text` counts that the kernel can take back, so that `MemAvailable` has them already: the file pages of the page cache and the reclaimable slab. A service is charged for
- * the cache of every file it read, which it does not hold, and which would be taken for a spike it is about to repeat. PURE.
+ * The bytes the `memory.stat` file `text` counts that the kernel can take back, so that `MemAvailable` has them already: the file pages of the page cache and the reclaimable slab. A cgroup is charged for
+ * the cache of every file it read, which it does not hold, and which would be taken for a spike it is about to repeat. tmpfs pages (`shmem`) are in neither figure, so they stay counted. PURE.
  */
 const reclaimableOf = (text: string): number =>
   ["active_file", "inactive_file", "slab_reclaimable"].reduce((sum, name) => sum + Number(new RegExp(`^${name} (\\d+)$`, "m").exec(text)?.[1] ?? 0), 0);

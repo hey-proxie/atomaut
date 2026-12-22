@@ -253,3 +253,11 @@ test("A11-163: every secret setting of this checkout's bundled plugins declares 
   assert.ok(secrets.length >= 6, "linear, github and telegram each declare secrets");
   for (const [plugin, name, command] of secrets) assert.equal(typeof command === "string" && command !== "", true, `${plugin} ${name} declares setCommand`);
 });
+
+test("HEY-285: renamed tools are a tracker's, and a malformed table refuses the plugin", () => {
+  const renamedTools = { mcp__example__New: { as: "mcp__example__get" } };
+  const whyOf = (over: Record<string, unknown>) => refusalOf(catalogOf({ example: manifest(over) }), "example");
+  assert.deepEqual(pluginNamed(catalogOf({ example: manifest({ tooling: { renamedTools } }) }), "example")?.tooling.renamedTools, renamedTools);
+  assert.match(String(whyOf({ concern: "publisher", tooling: { renamedTools } })), /renamedTools is a tracker's/);
+  assert.match(String(whyOf({ tooling: { renamedTools: { mcp__example__New: {} } } })), /renamedTools\.mcp__example__New must be/);
+});

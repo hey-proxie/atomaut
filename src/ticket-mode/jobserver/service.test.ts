@@ -36,7 +36,10 @@ function seams(host: Host): SampleSeams {
 const cgroups = (host: Host): Pick<SampleSeams, "sliceDir" | "list" | "read"> => ({
   sliceDir: async () => "/slice",
   list: async () => Object.keys(host.scopes),
-  read: async (path) => (path.endsWith("memory.current") ? `${host.scopes[path.split("/")[2]!]}\n` : ""),
+  read: async (path) => {
+    if (path.endsWith("memory.current")) return `${host.scopes[path.split("/")[2]!]}\n`;
+    return path.endsWith("memory.stat") ? "anon 1\n" : "";
+  },
 });
 
 /** The rest of what a sample reads of `host`. */

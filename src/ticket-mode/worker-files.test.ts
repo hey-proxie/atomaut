@@ -13,6 +13,7 @@ import { CONFLICT_LINE, batchPlanBriefText, briefText, conflictLine, conflictsIn
 import type { Blocker, Ticket } from "./source.ts";
 import { ticketReadOf } from "./ticket-read.ts";
 import { diffText } from "./brief-ticket-text.ts";
+import { connectorsText } from "./brief-common.ts";
 import { FAKE_TRACKER_WRITING } from "../plugins/fakes/tracker.ts";
 
 const ticket = { key: "NBF-1270", title: "Refresh Data gives no feedback", description: "Clicking does nothing visible.", url: "https://linear.app/x/issue/NBF-1270",
@@ -866,7 +867,7 @@ test("A11-199: the team rule says a parent the writer chooses under Auto sets th
 
 test("A11-135: the brief keeps the duplicate check under Possible duplicates, and reads the tracker with read-only tools", () => {
   assertSaysEach(briefIn("quick"), [
-    /read-only Fake tools \(`get`, `list`, `search`, `extract`\)/,
+    /read-only Fake tools, for an open ticket/,
     /Name each one under "Possible duplicates" in the description, with the reason/,
     /Auto placement: choose the project, repository, goal, priority and parent from the request, as the skill's Steps 7 and 8 say\./,
   ]);
@@ -1236,4 +1237,30 @@ test("HEY-248: the brief of a run let go from a wait on another ticket names the
     /Read the ticket's Decisions before you go on/, /Do not declare a wait on A11-794, A11-800 again unless the Decisions still require that ticket to be done/];
   for (const brief of [work, round]) for (const part of said) assert.match(brief, part);
   assert.doesNotMatch(briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "wt", prOpenCommand: "pr" }), /A wait you declared has ended/);
+});
+
+const RENAMED = { mcp__fake__CreateTicket: { as: "mcp__fake__create_ticket" }, mcp__fake__Upload: { as: "mcp__fake__prepare_upload" }, mcp__fake__Read: { as: "mcp__fake__get_ticket" }, mcp__fake__Comment: { as: "mcp__fake__save_comment", only: { "target.type": ["Issue"] } } };
+
+test("HEY-285: a creation under a new name is recorded too", () => {
+  const settings = workerSettings({ model: "sonnet", ticketDir: "/d", readDirs: [], hook: { node: "node", bin: "bin" }, writer: FAKE_TRACKER_WRITING, renamed: RENAMED }) as any;
+  assert.equal(settings.hooks.PostToolUse[0].matcher, "mcp__fake__create_ticket|mcp__fake__CreateTicket");
+});
+
+test("HEY-285: a new-ticket brief names both forms of each tool it grants, and that the new ones take UUIDs", () => {
+  const request = { run: "{request}", request: "x", mode: "quick" as const, placement: "auto" as const, form: {}, clones: {}, dir: "/d", pickTeam: "A11", writing: FAKE_TRACKER_WRITING };
+  const text = writerBriefText({ ...request, renamed: RENAMED });
+  assert.match(text, /create the ticket with `mcp__fake__create_ticket` or `mcp__fake__CreateTicket`, with no `id`/);
+  assert.match(text, /`mcp__fake__prepare_upload` or `mcp__fake__Upload` and `mcp__fake__attach_upload`/);
+  assert.match(text, /take UUIDs for `project`, `parent` and `issue`/);
+  assert.match(text, /`relationships` with `isBlockedBy` and `isRelatedTo` only/);
+  assert.doesNotMatch(text, /`get`, `list`, `search`, `extract`/);
+  assert.doesNotMatch(writerBriefText({ ...request, renamed: {} }), /UUID/);
+});
+
+test("HEY-285: the connectors section names the new tools the machine's patterns let through, and no filing tool", () => {
+  const text = connectorsText(["^mcp__fake__(get|list)_", "^mcp__fake__save_comment$"], RENAMED);
+  assert.match(text, /new names are let through too: `mcp__fake__Read`, `mcp__fake__Comment` \(only with `target\.type` Issue\)\./);
+  assert.match(connectorsText(["^mcp__linear__(get|list)_", "^mcp__linear__save_issue$"]), /`mcp__linear__RetrieveEntities`/);
+  assert.doesNotMatch(connectorsText(["^mcp__linear__"]), /CreateIssue|PrepareFileUpload/);
+  assert.doesNotMatch(connectorsText(["^mcp__slack__"], RENAMED), /renamed/);
 });

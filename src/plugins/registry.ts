@@ -21,6 +21,7 @@ import { blockOf, CONCERNS, type Concern } from "./concerns.ts";
 import { FAKES } from "./built-in.ts";
 import type { Providers } from "../ticket-mode/providers.ts";
 import { PRIORITIES, type TrackerWriting } from "./contracts/tracker.ts";
+import { type RenamedTools, renamedToolsRefusal } from "./renamed-tools.ts";
 import { type Catalog, type CatalogPlugin, type CatalogRefusal, type ManifestData, NO_TOOLING, type Tooling } from "./manifest.ts";
 import { CONTRACT_VERSION } from "./version.ts";
 
@@ -103,6 +104,10 @@ export function trackerWritingOf(providers: Providers, catalog: Catalog = defaul
   if (writing === undefined) throw new Error(`the tracker ${provider} declares no writer tooling (tracker contract 1.1), so a new-ticket run cannot file a ticket with it`);
   return writing;
 }
+
+/** Every tracker plugin's renamed tools in `catalog` (HEY-285): every one's and not the enabled one's, as the hook reads their writers. */
+export const trackerRenamedTools = (catalog: Catalog = defaultCatalog()): RenamedTools =>
+  Object.fromEntries(catalog.plugins.flatMap(({ concern, tooling }) => (concern === "tracker" ? Object.entries(tooling.renamedTools ?? {}) : [])));
 
 /** This checkout's catalog, read once per process. */
 export function defaultCatalog(): Catalog {
@@ -211,12 +216,19 @@ function coreFieldRefusal(declared: Record<string, unknown>): string | null {
 function toolingOf(declared: unknown, concern: Concern): Tooling | string {
   if (declared === undefined) return NO_TOOLING;
   if (!isObject(declared)) return "agentOrg.tooling must be an object of mcpServers, connectors and skills";
-  const { mcpServers = [], connectors = [], skills = [], connectorServers, writer } = declared;
+  const { mcpServers = [], connectors = [], skills = [], connectorServers, writer, renamedTools } = declared;
   if (!isStrings(mcpServers)) return "agentOrg.tooling.mcpServers must be a list of server names";
   if (!isStrings(connectors) || !connectors.every((pattern) => pattern.startsWith("^mcp__"))) return "agentOrg.tooling.connectors must be a list of patterns anchored at \"^mcp__\"";
   if (!isStrings(skills)) return "agentOrg.tooling.skills must be a list of Claude Code skill names";
   if (connectorServers !== undefined && !isStrings(connectorServers)) return "agentOrg.tooling.connectorServers must be a list of server names";
-  return toolingWithWriter({ mcpServers, connectors, skills, connectorServers, writer, concern });
+  const tooling = toolingWithWriter({ mcpServers, connectors, skills, connectorServers, writer, concern });
+  return typeof tooling === "string" || renamedTools === undefined ? tooling : toolingWithRenames(tooling, renamedTools, concern);
+}
+
+/** The `tooling` with its `renamedTools` settled: a tracker's by its `concern`, or the reason they are wrong. */
+function toolingWithRenames(tooling: Tooling, renamedTools: unknown, concern: Concern): Tooling | string {
+  if (concern !== "tracker") return `agentOrg.tooling.renamedTools is a tracker's: a ${concern} plugin's tools are not judged by name`;
+  return renamedToolsRefusal(renamedTools) ?? { ...tooling, renamedTools: renamedTools as RenamedTools };
 }
 
 /**

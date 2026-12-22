@@ -17756,7 +17756,7 @@
       "count": 78
     },
     "clean-code-book/error-handling-is-one-thing": {
-      "count": 30
+      "count": 27
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 124
@@ -23447,13 +23447,10 @@
       "count": 3
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
+      "count": 7
     },
     "clean-code-book/max-block-statements": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "src/ticket-mode/zsh-syntax.test.ts": {
