@@ -12,11 +12,11 @@
 // `update`, `host:install` AND `start` REFUSE TO RUN FROM A COPY THAT IS NOT THE INSTALLED TOOL AND IS OLDER THAN IT (A11-285): `install/command-guard.ts` decides, here, between the table and the program, so no program changes.
 // Other commands never compare, so they start as fast as before.
 //
-// A `ticket:*` PROGRAM IS HANDED THE HOST FILE THE SERVICES USE (A11-68). Ticket mode reads `$ATOMAUT_HOST`, and a non-interactive
+// A `ticket:*` PROGRAM AND `state:path` (HEY-267, no `gh` account) ARE HANDED THE HOST FILE THE SERVICES USE (A11-68). Ticket mode reads `$ATOMAUT_HOST`, and a non-interactive
 // `ssh <machine> atomaut ticket:remote-info` sets none, so it read `~/.agent-org/host.json`, which on a machine onboarded with another host file
 // does not exist. With the variable unset, the child gets the path `install/paths.ts` resolves (onboard's record, then the instance unit's), the
-// same one `atomaut start` wrote into the unit. Only `ticket:*`: every other program resolves a PROJECT from that variable, and setting it there
-// would change which project it serves. With `GH_CONFIG_DIR` unset, it also gets the workers' `gh` account the host file declares
+// same one `atomaut start` wrote into the unit. Only those: every other program resolves a PROJECT from that variable, and setting it there
+// would change which project it serves. With `GH_CONFIG_DIR` unset, a `ticket:*` child also gets the workers' `gh` account the host file declares
 // (`<gh.workers>/gh`), the one the services run with, so a `ticket:*` command run from a plain shell reads GitHub as the board does.
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -65,14 +65,15 @@ function runProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Pr
 }
 
 /**
- * The environment `name`'s program runs with: the caller's without the variable `bin.ts` acts on, and for a `ticket:*` command with no `ATOMAUT_HOST`, that variable set to the host
- * file `hostFile` resolves, and with no `GH_CONFIG_DIR`, the `gh` account `ghConfigDir` reads from that host file. PURE over its arguments.
+ * The environment `name`'s program runs with: the caller's without the variable `bin.ts` acts on, and for a `ticket:*` command or `state:path` with no `ATOMAUT_HOST`, that variable set
+ * to the host file `hostFile` resolves; a `ticket:*` command with no `GH_CONFIG_DIR` also gets the `gh` account `ghConfigDir` reads from that host file. PURE over its arguments.
  */
 export function programEnv(name: string, env: NodeJS.ProcessEnv, hostFile: () => string, ghConfigDir: (hostFile: string) => string | null = () => null): NodeJS.ProcessEnv {
   const inherited = withoutRefusedExit(env);
-  if (!name.startsWith("ticket:")) return inherited;
+  const readsGitHub = name.startsWith("ticket:");
+  if (!readsGitHub && name !== "state:path") return inherited;
   const host = (env.ATOMAUT_HOST ?? "") !== "" ? env.ATOMAUT_HOST as string : hostFile();
-  const gh = (env.GH_CONFIG_DIR ?? "") !== "" ? null : ghConfigDir(host);
+  const gh = !readsGitHub || (env.GH_CONFIG_DIR ?? "") !== "" ? null : ghConfigDir(host);
   return { ...inherited, ATOMAUT_HOST: host, ...(gh === null ? {} : { GH_CONFIG_DIR: gh }) };
 }
 

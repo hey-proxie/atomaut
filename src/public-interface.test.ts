@@ -42,7 +42,7 @@ const DECLARED_EXPORTS: Readonly<Record<string, readonly string[]>> = {
 /** `./package.json` is declared too, but it is data and has no names to carry. */
 const DATA_EXPORTS = ["./package.json"];
 /** the `bin` subcommands a project runs, and so the ones a rename of their program must not remove. */
-const DECLARED_COMMANDS = ["acceptance-commands", "owned-path-signoff", "board:document", "worktree:whose", "worktree:stamp"];
+const DECLARED_COMMANDS = ["acceptance-commands", "owned-path-signoff", "board:document", "worktree:whose", "worktree:stamp", "state:path"];
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
