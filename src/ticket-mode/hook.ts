@@ -104,6 +104,8 @@ import { FILING_LEDGER_FILE } from "./board-filing/ledger.ts";
 import { MARKS_FILE } from "./board-filing/marks.ts";
 import { IDLE_FILL_FILE } from "./idle-fill/ledger.ts";
 import { OPERATOR_LEDGER_FILE } from "./operator/ledger.ts";
+import { FILING_FILE } from "./run-filing/file.ts";
+import { attachmentProblem } from "./run-filing/tickets.ts";
 import { CREATED_FILE, MAX_CREATED, UNREAD_CREATION_LINE, createdLine, createdTicketOf, parseWriterOutcome, readCreated, type CreatedTicket } from "./writer.ts";
 import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull } from "./opened-record.ts";
 import type { WriterMode } from "./queue/queue-entries-and-outcomes.ts";
@@ -145,7 +147,7 @@ const NO_ARGUMENT = "(?!\\s*(?:$|[\\n;&|]))";
  * its one automatic retry are the board's (A11-207): a planner that wrote the first could lift its own check, and one that wrote the second could skip the retry. The same goes for the list of paths other
  * tickets hold and the mark of the retry made for a folder claim (A11-212). The local review's mark and its record are the pool's and `ticket:review-local`'s (A11-440): a worker that wrote either could lift `pr:open`'s check. The filing ledger is the board's (A11-554): a worker that wrote it could lift its own findings' dedupe and spend the day's cap. So are the held filings and the person's marks on them (HEY-160): a worker that wrote either could release its own finding past the cap, or dismiss another's.
  */
-const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE];
+const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, FILING_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE];
 const MARK_REFUSAL: Refusal = { pattern: new RegExp(`\\b(?:${BOARD_FILES.map(escapeRegExp).join("|")})\\b`),
   why: `${BOARD_FILES.join(", ")} are the board's to write` };
 
@@ -537,12 +539,13 @@ function liveWork(transcriptPath: string | undefined, read: (path: string) => st
 
 /**
  * The judgment of a new-ticket run's outcome file (A11-267): the writer's own contract, `parseWriterOutcome`, which is the one the board reads it with (`pool-board-runs.ts`). The kinds a ticket worker ends on are not the writer's:
- * a writer ends on `created`, `decided` or `needs-human`, so `created` is allowed here and refused for a worker, and a writer's `working` is refused, since nothing in its brief lets it wait.
+ * a writer ends on `tickets`, `created`, `decided` or `needs-human`, so `created` is allowed here and refused for a worker, and a writer's `working` is refused, since nothing in its brief lets it wait.
  */
 function judgeWriterOutcome(outcome: string, text: string, mode: WriterMode): Judgment {
   const parsed = parseWriterOutcome(text, mode);
-  if (typeof parsed !== "string") return { verdict: ALLOW };
-  return { ask: `${outcome}: ${parsed}. Write ${outcome} again as the last thing you do, in the shape your brief shows.`, stuck: `on the same invalid outcome in ${outcome}, so this one is allowed and the board fails the run` };
+  const problem = typeof parsed === "string" ? parsed : parsed.kind === "tickets" ? attachmentProblem(dirname(outcome), parsed.tickets) : null;
+  if (problem === null) return { verdict: ALLOW };
+  return { ask: `${outcome}: ${problem}. Write ${outcome} again as the last thing you do, in the shape your brief shows.`, stuck: `on the same invalid outcome in ${outcome}, so this one is allowed and the board fails the run` };
 }
 
 /**
@@ -1204,7 +1207,7 @@ function writerFiling(call: Readonly<{ called: string; name: string; input: Reco
   const { called, name, input } = call;
   const { grants = [], created = [], createdIds = [] } = run;
   const writing = writings.find(({ createTool, attachTools }) => createTool === name || attachTools.includes(name));
-  if (!grants.includes(name) || writing === undefined) return refuse(`${called} is not a tool the board granted this new-ticket run: it files one ticket and attaches its plan, and nothing else`);
+  if (!grants.includes(name) || writing === undefined) return refuse(`${called} is not a tool the board granted this new-ticket run: it creates and attaches only with the tools its brief names, and with none when the board files its tickets`);
   if (created === null) return refuse(`${CREATED_FILE} cannot be read, so ${called} cannot be checked against the tickets this run created`);
   if (name === writing.createTool) {
     const refused = writing.refusedInputs.find(({ input: path }) => inputValues(input, path).length > 0);

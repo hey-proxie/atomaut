@@ -54,7 +54,7 @@ The tools, by what they are for:
 
 | tool | what it answers |
 |---|---|
-| `board_status` | the board's state and the host's health: the 1-minute load against its cores (the board starts nothing while the load is past them), each atomaut service's state (one that is not running listed first, in capitals), the deployed version against the newest release, and when auto-update last checked. |
+| `board_status` | (`request: "<id>"` answers one new-ticket request whole, its full text included.) The board's state and the host's health: the 1-minute load against its cores (the board starts nothing while the load is past them), each atomaut service's state (one that is not running listed first, in capitals), the deployed version against the newest release, and when auto-update last checked. |
 | `needs_attention` | session asks, Needs-you cards, new-ticket requests that failed and that nothing asks again (each with its failure and its text), running runs whose agent has sat idle at its prompt for over 10 minutes, crashed runs and what they hold, approved pull requests stuck out of the merge queue, a board that starts nothing it could, and pull requests that conflict or are red, each with the tool that acts on it. |
 | `ticket` | one ticket's description and, with `text: true`, its Decisions, the rest of the description cut to fit, and its newest three comments, read through the board's tracker adapter; a ticket with no run on the board is read from the tracker instead of refused. |
 | `search_tickets` | open tickets only, unless `state` is given; `state: "any"` includes closed ones, to check whether work was already done. |
@@ -82,7 +82,7 @@ These are the board's own actions, as the page's buttons do.
 | `stop` | stops a run, `confirm: true`. |
 | `pause` | pauses, `confirm: true`; `unpause` resumes. |
 | `remove` | takes a queued run off the board, `confirm: true`; it takes only a queued run and the board refuses any other with its reason, and it is refused while the ticket has an open pull request. |
-| `dismiss` | takes a finished run off the board, as the card's Dismiss does, `confirm: true`: its ticket is put back and a parked workspace is closed, and the ticket, branch and pull requests stay; refused while the ticket has an open pull request. |
+| `dismiss` | takes a finished run off the board, as the card's Dismiss does, `confirm: true`; `key` also takes a new-ticket request's id, and `requests` a list of them: its ticket is put back and a parked workspace is closed, and the ticket, branch and pull requests stay; refused while the ticket has an open pull request. |
 | `close` | closes the workspace a finished run still holds, so `retry` can start it again, `confirm: true`. |
 
 ### Write to the ticket's tracker
@@ -92,7 +92,7 @@ These go through the board's tracker adapter, never a tracker client of the serv
 | tool | what it does |
 |---|---|
 | `add_decision` | appends a person's decision to the ticket's Decisions through the board's tracker. |
-| `write_tickets` | hands the board's ticket writer a request (`request`, `mode: "quick"`, `placement: "auto"`, `confirm: true`), as the page's New ticket does, and answers the id of the request it made: it is counted as one ticket against `tickets.filing.dailyCap` and held while the tracker is near its issue limit, each refused with its sentence and nothing queued. A run never calls it: a run writes `writer-request.json` in its ticket's folder (an array of at most 3 `{ "request": "..." }`, as `found-on-path.json` holds findings) and the board queues each entry once, within the same cap. |
+| `write_tickets` | hands the board's ticket writer a request (`request`, `mode: "quick"`, `placement: "auto"`, `confirm: true`), as the page's New ticket does, and answers the id of the request it made: it is counted as one ticket against `tickets.filing.dailyCap` and held while the tracker is near its issue limit, each refused with its sentence and nothing queued. `retry_of: "<id>"` instead of `request` asks a request that failed for good and filed nothing again with its own text, not counted against the cap, once. A run never calls it: a run writes `writer-request.json` in its ticket's folder (an array of at most 3 `{ "request": "..." }`, as `found-on-path.json` holds findings) and the board queues each entry once, within the same cap. |
 | `file_ticket` | files a ticket (title, description, priority, parent, repo) in the parent's team, else `tickets.pick`'s, with the instance's ticket label (`tickets.providers.tracker.ticketLabel`); when `repo`, a clone key, names a repository the board holds because it moved, the ticket is filed on the board that owns it instead, or refused with where the repository went (see "[Other machines' instances](docs/guide/other-machines.md)"), as the board does with what a worker of such a run found on its path. |
 | `move_ticket` | files a queued run of a moved repository on the owning board (`key`, `state`, `confirm: true`), then comments on the ticket here, records the move in its Decisions, leaves it `Canceled` (or `state`) and removes it from the queue; it refuses a run with an open pull request or merged plan steps, and a closed ticket, and `needs_attention` lists each such run. |
 | `comment` | posts a comment. |

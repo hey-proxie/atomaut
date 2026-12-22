@@ -177,7 +177,7 @@ function queued(board: AgentQueue, queue: Queue, run: Omit<Parameters<typeof que
  * @param queue the queue the request goes into
  * @param at the time (ms)
  */
-function freshId(queue: Queue, at: number): string {
+export function freshId(queue: Queue, at: number): string {
   const taken = new Set((queue.writers ?? []).map(({ id }) => id));
   const base = `w${at.toString(36)}`;
   return [base, ...Array.from({ length: taken.size }, (_, index) => `${base}-${index + 2}`)].find((id) => !taken.has(id)) ?? base;

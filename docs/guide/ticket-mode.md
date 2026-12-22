@@ -180,7 +180,11 @@ Ticket mode is two services, both on `127.0.0.1`:
   a publish run seen working or that wrote its links file, a grill run (its `needs-human` is its question), the board's check runs, the dependency
   sweep's runs (it asks again itself) and a run you stopped are not retried. A new-ticket retry respects the three unfinished requests, and waits while
   the queue is paused. The Timeline reads "Queued again — an automatic fallback instead of a stop for a
-  person". Retry still works, and gives the ticket its retry again.
+  person". Retry still works, and gives the ticket its retry again. A new-ticket request that failed for good is listed in `needs_attention` as
+  `request-failed` (HEY-285): one item for all the requests whose failure reads the same once ids, keys, numbers and quoted names are taken out,
+  with their count and list. `board_status(request: "<id>")` gives one request whole. `write_tickets(retry_of: "<id>")` asks a request that
+  filed nothing again with its own text, not counted against `tickets.filing.dailyCap`, once; a full tracker still holds it. `dismiss` takes a
+  request id as `key`, or a list as `requests`.
   The run's Timeline says "Queued again — an automatic fallback instead of a stop for a person".
 - **One fresh planner before a plan that could not be attached waits for you (A11-492).** A planning run whose plan the tracker refused, or failed to
   attach 4 times, a planner that wrote no plan, and a plan the board refused past the send-backs, or whose planner could not be prompted, are not Needs
@@ -293,8 +297,15 @@ Ticket mode is two services, both on `127.0.0.1`:
   the writer runs the `a11ign:create-ticket` skill in full, which grills itself, writes the plan with a "Decisions made without a person"
   section, and files the ticket with its plan attached. Grill runs the same skill with you, in a terminal the board opens, asking its questions
   there, one at a time; it needs `tickets.terminal`. When a Grill run asks a question, its card shows "Waiting for you" with the question, keeps
-  its terminal open until you answer there, and resumes; it fails only when its agent exits, or when nobody answers for 4 hours. The run files
-  its own tickets: the tracker's create tool and the two attachment tools are granted to that run alone, and a hook refuses any call that
+  its terminal open until you answer there, and resumes; it fails only when its agent exits, or when nobody answers for 4 hours. **The board
+  files the tickets** (HEY-285, `docs/adr/0026-the-board-files-the-tickets-a-writer-run-writes.md`) with a tracker that can file them, which Linear does: the run is granted no filing tool and
+  ends on `{ "kind": "tickets", "tickets": [...] }`, each with a `ref` of its own, a title, a description, a priority and, if it needs them,
+  a project and labels by name, `parent`, `blockedBy` and `relatedTo` (a ticket key or a `ref`) and the `.md` files to `attach` from the run's
+  `attach/` folder. The board names the team (the request's, else the parent's, else `tickets.pick`'s, else the only one), finds every name
+  before it files the first ticket, so an unknown label files nothing, files parents before children, and records an id for each before creating
+  it, so a board that restarts files each once. A ticket gets only the labels it names, never the tracker's `ticketLabel`, so
+  the idle fill does not start it. A failure part way ends the run Failed, naming what was filed and what was not, and it is not asked again.
+  With a tracker that cannot file for the run, the run files its own tickets: the tracker's create tool and the two attachment tools are granted to that run alone, and a hook refuses any call that
   updates, closes or deletes an existing ticket, names a relation on another ticket (`blocks`), attaches to a ticket the run did not create,
   or creates an eleventh. The hook records each ticket as the tracker returns it, and the board checks the run's outcome against that record,
   reads each ticket back from the tracker, and shows it as a link. A run that fails says why, and keeps any ticket it made before it failed.

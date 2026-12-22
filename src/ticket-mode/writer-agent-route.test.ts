@@ -134,3 +134,29 @@ test("HEY-161: three unfinished requests refuse a fourth, agent's or not, with t
   for (const index of [1, 2, 3]) served.store.set(queueWriter(served.store.get(), { id: `w${index}`, request: "r", mode: "quick", placement: "auto", form: {}, model: "opus", effort: "high" }, NOW));
   await assert.rejects(post(served, { request: "a", agent: "mcp" }), /3 new-ticket requests are unfinished already/);
 });
+
+test("HEY-285: a request that failed for good is asked again with its own text, past the daily cap and not counted against it, once", async () => {
+  const served = writerBoard(1);
+  served.filedToday(1);
+  served.store.set(queueWriter(served.store.get(), { id: "w1", request: "Add a button", mode: "quick", placement: "manual", form: { priority: "high" }, model: "m", effort: "e" }, NOW));
+  const fail = (id: string) => served.store.set({ ...served.store.get(), writers: served.writers().map((run) => (run.id === id ? { ...run, phase: "finished" as const, failure: "refused" } : run)) });
+  fail("w1");
+  const retry = async (id: string) => (await served.api("POST", `/api/writer/${id}/retry`, { agent: "mcp" })) as [number, any];
+  const [status, answer] = await retry("w1");
+  const again = served.writers().find(({ id }) => id === answer.id)!;
+  assert.equal(status, 200);
+  assert.deepEqual([again.request, again.placement, again.form, again.agent, again.capFree, again.phase], ["Add a button", "manual", { priority: "high" }, "mcp", true, "queued"]);
+  assert.equal(served.writers()[0].retried, true, "the failed one leaves the list");
+  await assert.rejects(async () => retry("w1"), /not one that failed for good/);
+  fail(answer.id);
+  await assert.rejects(async () => retry(answer.id), /already asked again once outside the daily cap/);
+  assert.deepEqual(await post(served, { request: "new", agent: "mcp" }), [429, { error: "held by the daily cap of 1 agent-filed tickets" }], "the cap itself stands");
+});
+
+test("HEY-285: a request that filed a ticket is not asked again whole, and a full tracker holds the retry", async () => {
+  const served = writerBoard();
+  served.store.set({ ...served.store.get(), writers: [{ id: "w1", request: "r", mode: "quick", placement: "auto", form: {}, phase: "finished", queuedAt: NOW, tickets: [{ key: "A11-9", url: null, inPick: null }], failure: "f" }] });
+  await assert.rejects(async () => served.api("POST", "/api/writer/w1/retry", { agent: "mcp" }), /filed A11-9/);
+  served.trackerFull();
+  assert.equal(((await served.api("POST", "/api/writer/w1/retry", { agent: "mcp" })) as [number, unknown])[0], 429);
+});

@@ -137,7 +137,18 @@ async function createIssue(calls: LinearCalls, input: NewTicket, placed: Readonl
  * File the issue `input` describes through `calls`, under an id of its own, so it is filed once however often the create is tried (HEY-272), and answer its `fields`, or null when Linear did not file it.
  */
 export function createIssueOnce<T>(calls: Pick<LinearCalls, "query" | "create">, input: Readonly<Record<string, unknown>>, fields: string): Promise<T | null> {
-  const id = randomUUID();
+  return createIssueUnder<T>(calls, { id: randomUUID(), input, fields });
+}
+
+/**
+ * {@link createIssueOnce} under an id the caller chose, which it keeps so that a board that restarted files the issue once (HEY-285).
+ * @param calls the calls to Linear
+ * @param filing the issue to file
+ * @param filing.id the id it is filed under
+ * @param filing.input the issue's fields
+ * @param filing.fields what of the issue to answer
+ */
+export function createIssueUnder<T>(calls: Pick<LinearCalls, "query" | "create">, { id, input, fields }: Readonly<{ id: string; input: Readonly<Record<string, unknown>>; fields: string }>): Promise<T | null> {
   return calls.create<T>({
     text: `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${fields} } } }`,
     variables: { input: { id, ...input } },
