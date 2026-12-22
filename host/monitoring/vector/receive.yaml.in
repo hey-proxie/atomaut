@@ -1,0 +1,47 @@
+# The store's write-only door for a shipping host, beside vector.yaml on a store with a tunnel. THE TUNNEL REACHES THESE TWO PORTS AND NOT THE STORES: VictoriaLogs and VictoriaMetrics ask for no
+# sign-in, so a shipping host that reached them could read every host's journal and delete what is kept. Here it can only add to it.
+sources:
+  received_lines:
+    type: http_server
+    address: "127.0.0.1:@RECEIVE_LOGS_PORT@"
+    strict_path: false
+    decoding:
+      codec: json
+    framing:
+      method: newline_delimited
+  received_metrics:
+    type: prometheus_remote_write
+    address: "127.0.0.1:@RECEIVE_METRICS_PORT@"
+    path: /api/v1/write
+
+transforms:
+  received_fields:
+    type: remap
+    inputs: [received_lines]
+    source: |-
+      . = { "timestamp": .timestamp, "message": .message, "host": .host, "unit": .unit, "event": .event, "level": .level }
+
+sinks:
+  relayed_logs:
+    type: http
+    inputs: [received_fields]
+    uri: "http://127.0.0.1:@LOGS_PORT@/insert/jsonline?_stream_fields=host,unit&_msg_field=message&_time_field=timestamp"
+    encoding:
+      codec: json
+    framing:
+      method: newline_delimited
+    compression: gzip
+    healthcheck:
+      enabled: false
+    batch:
+      timeout_secs: 5
+    acknowledgements:
+      enabled: true
+  relayed_metrics:
+    type: prometheus_remote_write
+    inputs: [received_metrics]
+    endpoint: "http://127.0.0.1:@METRICS_PORT@/api/v1/write"
+    healthcheck:
+      enabled: false
+    acknowledgements:
+      enabled: true

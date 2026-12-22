@@ -52,7 +52,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { SHIPPED_DIR, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, TOOL_ENTRIES, HOST_DATA_ENTRIES, leadsListText, shippedUnitText, shippedUnits } = await import("../host-units/shipped-unit-texts-and-declarations.ts");
+const { SHIPPED_DIR, PLUGIN_HOST_DIR, PLUGIN_HOST_SCRIPTS, TOOL_ENTRIES, TOOL_FOLDERS, HOST_DATA_ENTRIES, leadsListText, shippedUnitText, shippedUnits } = await import("../host-units/shipped-unit-texts-and-declarations.ts");
 const { hostUnitDrift, unclassifiedEntries } = await import("../host-units.ts");
 const { identityDrift, ownedIdentityFiles } = await import("../host-units/host-drift-findings-and-notes.ts");
 const { wrapperInputsOf } = await import("../plugins/host-place.ts");
@@ -242,7 +242,7 @@ testEach("#2620: the tool's 33 entries are classified -- the original 8, the tra
 
 test("#2620: the tool's directory holds the original eight (six since the `gh` wrapper and the board dispatcher moved to plugins/github, A11-160) beside those classified above, and the host-data entry is host.json's, not a file", () => {
   // (#3233) The row also counted eight entries in the PROJECT's `.agent-org/units/` and asserted them equal to a11ign's `units.own`: that is a11ign's tree, and moved there.
-  const inTool = readdirSync(SHIPPED_DIR).sort();
+  const inTool = readdirSync(SHIPPED_DIR).filter((name) => !TOOL_FOLDERS.includes(name)).sort();
   const hostData = Object.keys(HOST_DATA_ENTRIES);
   assert.equal(inTool.length - CLASSIFIED_BEYOND_THE_EIGHT.reduce((total, c) => total + inTool.filter(c.matches).length, 0), 6, "POSITIVE CONTROL: six entries stay in the tool's host directory, the other two, the `gh` wrapper and the board dispatcher, being the GitHub plugin's since A11-160");
   assert.equal(hostData.length, 1, "POSITIVE CONTROL: one is host data");
