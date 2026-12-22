@@ -411,6 +411,7 @@ async function answerUnrelatedReply(ctx: PoolContext, entry: Entry, pull: OpenPu
 
 /**
  * Whether the worker's replies at the end of a round say the failure is not its change's (A11-300). A round's replies are read once: afresh, since a reply the worker posted just before it ended must not be missed for good (A11-365).
+ * The replies that count are the board's own login's and, on a host that declares one, the workers' App's ({@link replyingAccounts}).
  * False when no reply says so, they could not be read, they were read already, or the round's start is unknown, without which there is no telling which replies are the round's.
  */
 async function repliesSayUnrelated(ctx: PoolContext, entry: Entry, { url, read }: OpenPull): Promise<boolean> {
@@ -419,10 +420,20 @@ async function repliesSayUnrelated(ctx: PoolContext, entry: Entry, { url, read }
   if (self === null || entry.startedAt === undefined) return false;
   if (ctx.repliesRead.has(asked) || typeof ctx.codeHost.readReplies !== "function") return false;
   ctx.codeHost.refreshPull?.(url);
-  const replies = await ctx.codeHost.readReplies(url, { since: entry.startedAt, authors: [self] });
+  const replies = await ctx.codeHost.readReplies(url, { since: entry.startedAt, authors: await replyingAccounts(self) });
   if (replies === null) return false;
   ctx.repliesRead.add(asked);
   return replies.some(({ text }) => saysUnrelated(text));
+}
+
+/**
+ * The accounts a worker may reply as: the board's own (`self`), and the workers' App where the host's roles are separate Apps (HEY-256). `review-trust.ts` is imported only here, not at the top: on a host with no readable
+ * declaration, or one with no `primary`, it throws as it loads, which would stop such a board from starting. A host like that declares no role Apps, so the board's own login is the whole answer.
+ */
+async function replyingAccounts(self: string): Promise<string[]> {
+  const trust = await import("../review-trust.ts").catch(() => null);
+  const workers = trust?.workersAppLogin() ?? null;
+  return workers === null ? [self] : [self, workers];
 }
 
 /** Writes the flakes of a rerun that came out green (A11-300). False when the flake log cannot be written: the record is not marked passed, and the next watch writes it again (an unreadable log is mended by hand, never written over). */
