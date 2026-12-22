@@ -149,7 +149,7 @@ function redItems(entries: readonly ViewEntry[]): AttentionItem[] {
 
 /**
  * The board itself when it starts nothing: a paused board with queued runs, since it starts nothing until it is unpaused; a board that holds every queued run on purpose for longer than the watchdog's no-start window
- * ({@link holdItems}, A11-473); or one that could start a run and has started none for long enough ({@link stallWords}). PURE.
+ * ({@link holdItems}, A11-473); or one that could start a run and has started none for long enough ({@link stallOf}). PURE.
  */
 function notStartingItems(queue: QueueRead, health: HealthRead | null): AttentionItem[] {
   const runs = health?.figures?.runs;
@@ -160,32 +160,50 @@ function notStartingItems(queue: QueueRead, health: HealthRead | null): Attentio
   if (runs === undefined) return [];
   // A paused queue is the paused item's alone (above, with its act `unpause()`), so it is never listed twice; a hold with nothing queued (an update draining an idle board) holds back no run.
   if (queue.paused !== true && queued > 0 && heldPastWindow(runs)) return holdItems(runs, health);
-  const stall = stallWords(runs, health);
+  const stall = stallOf(runs, health);
   return stall === null ? [] : stuckStartItem(runs, stall, health);
 }
 
+/** A stall in starting as its item says it: how long nothing has started (`words`), and why the board has no action for it (`action`). */
+type Stall = Readonly<{ words: string; action: string }>;
+
+const RESTARTS_A_STALL = "the watchdog restarts a board that starts nothing";
+const RESTARTS_ONLY_AN_UNBROKEN_STALL = `the watchdog restarts a board only for a run that stays startable for ${NO_START_MS / MINUTE_MS} min; board_status says what holds each queued run`;
+
 /**
- * How long nothing has started, in the item's words, when that is to be listed, else null: from `runs`, the stall as the watchdog counts it ({@link noStartForMs}, with the uptime in `health`) once it passes {@link STUCK_MINUTES}, or
- * the time since the last start when {@link restartsDidNotHelp}. PURE.
+ * The stall in starting to be listed from `runs`, else null: the stall as the watchdog counts it ({@link noStartForMs}, with the uptime in `health`) once it passes {@link STUCK_MINUTES}, or
+ * the time since the last start when {@link restartsDidNotHelp}, or else the startable time in all when it is a {@link stallThatComesAndGoes}. PURE.
  */
-function stallWords(runs: RunFigures, health: HealthRead | null): string | null {
+function stallOf(runs: RunFigures, health: HealthRead | null): Stall | null {
   const counted = noStartForMs(runs, health?.figures?.uptimeMs);
-  if (counted !== null && counted > STUCK_MINUTES * MINUTE_MS) return startlessFor(counted);
-  if (!restartsDidNotHelp(runs, health)) return null;
-  return runs.sinceLastStartMs === null ? "no run has started, although the watchdog restarted the board" : startlessFor(runs.sinceLastStartMs);
+  if (counted !== null && counted > STUCK_MINUTES * MINUTE_MS) return { words: startlessFor(counted), action: RESTARTS_A_STALL };
+  return restartsDidNotHelp(runs, health) ? { words: startlessSinceRestart(runs), action: RESTARTS_A_STALL } : stallThatComesAndGoes(runs);
 }
 
 /** `ms` as the item says how long nothing has started. PURE. */
 const startlessFor = (ms: number): string => `no run has started for ${Math.round(ms / MINUTE_MS)} min`;
 
+/** How long nothing has started by `runs`, on a board the watchdog restarted, as the item says it. PURE. */
+const startlessSinceRestart = (runs: RunFigures): string => (runs.sinceLastStartMs === null ? "no run has started, although the watchdog restarted the board" : startlessFor(runs.sinceLastStartMs));
+
+/** Whether a run of `runs` could start now and none has for more than {@link STUCK_MINUTES}. PURE. */
+const startsNothingItCould = (runs: RunFigures): boolean => runs.startable > 0 && runs.freeSlots > 0 && startedNothingLately(runs);
+
 /**
- * Whether a run of `runs` could start, none has for more than {@link STUCK_MINUTES}, and `health` says the watchdog restarted the board for `no-start` lately ({@link restartedForNoStartLately}). Each restart resets what
+ * The stall of a board whose queued runs, by `runs`, are startable only now and then: {@link startsNothingItCould}, and they could start for more than {@link STUCK_MINUTES} in all since the last start. Each gap
+ * resets what {@link noStartForMs} counts from, so neither it nor the watchdog ever gets there (HEY-271). Null otherwise, and from an instance that serves no total. PURE.
+ */
+function stallThatComesAndGoes(runs: RunFigures): Stall | null {
+  const inAllMs = runs.startableInAllMs ?? 0;
+  if (!startsNothingItCould(runs) || inAllMs <= STUCK_MINUTES * MINUTE_MS) return null;
+  return { words: `no run has started, although runs could for ${Math.round(inAllMs / MINUTE_MS)} min in all`, action: RESTARTS_ONLY_AN_UNBROKEN_STALL };
+}
+
+/**
+ * Whether {@link startsNothingItCould} of `runs`, and `health` says the watchdog restarted the board for `no-start` lately ({@link restartedForNoStartLately}). Each restart resets what
  * {@link noStartForMs} counts from, and the watchdog restarts again before that count reaches the item's limit, so restarts that do not help would otherwise never be listed (HEY-251). PURE.
  */
-function restartsDidNotHelp(runs: RunFigures, health: HealthRead | null): boolean {
-  const couldStart = runs.startable > 0 && runs.freeSlots > 0;
-  return couldStart && startedNothingLately(runs) && restartedForNoStartLately(health);
-}
+const restartsDidNotHelp = (runs: RunFigures, health: HealthRead | null): boolean => startsNothingItCould(runs) && restartedForNoStartLately(health);
 
 /**
  * Whether the last restart `health` records was for `no-start`, less than {@link STUCK_MINUTES} ago, so that an old one does not list a run queued just now (HEY-259). Where nothing has started for longer than that, such a
@@ -199,16 +217,16 @@ function restartedForNoStartLately(health: HealthRead | null): boolean {
 }
 
 /**
- * The board's one item for a stall in starting: the queued runs it would start, the slots free, and how long nothing has started, with the hold's reason where the board says it holds. PURE.
+ * The board's one item for a stall in starting: the queued runs it would start, the slots free, and how long nothing has started, with why the board has no action and the hold's reason where the board says it holds. PURE.
  * @param runs the run figures
- * @param stall how long nothing has started, from {@link stallWords}
+ * @param stall the stall, from {@link stallOf}
  * @param health the health read
  * @returns the one item
  */
-function stuckStartItem(runs: RunFigures, stall: string, health: HealthRead | null): AttentionItem[] {
+function stuckStartItem(runs: RunFigures, stall: Stall, health: HealthRead | null): AttentionItem[] {
   const why = runs.holding ?? health?.figures?.fill.lastEarlyReturn?.reason ?? null;
-  return [{ kind: "not-starting", key: null, reason: `${runs.startable} queued run${runs.startable === 1 ? "" : "s"} could start and ${runs.freeSlots} slot${runs.freeSlots === 1 ? " is" : "s are"} free, but ${stall}`,
-    since: null, act: `no board action: the watchdog restarts a board that starts nothing${why === null ? "" : `; it holds because ${why}`}` }];
+  return [{ kind: "not-starting", key: null, reason: `${runs.startable} queued run${runs.startable === 1 ? "" : "s"} could start and ${runs.freeSlots} slot${runs.freeSlots === 1 ? " is" : "s are"} free, but ${stall.words}`,
+    since: null, act: `no board action: ${stall.action}${why === null ? "" : `; it holds because ${why}`}` }];
 }
 
 /** When the board's hold began, in ms, when the board says how long it has stood; else null. PURE. */
