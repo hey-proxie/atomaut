@@ -272,3 +272,14 @@ test("HEY-274: no run is named or stopped for a disk or CPU stall the board caus
   }
   assert.deepEqual([host.signals(), host.sent], [[], []]);
 });
+
+test("HEY-274: a run's hold on the disk ends when the board becomes the disk's main cause, though the CPU stalls too", async () => {
+  const host = rig();
+  const grow = heavyA(host);
+  await host.looks(6 * MINUTE_LOOKS, grow, IO_FULL);
+  assert.equal(host.signals().length, 1, "the run is named first");
+  const scopes = [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB })];
+  const both: Partial<HostSample> = { psi: { memory: stall(), cpu: stall(95), io: stall(90, 86) } };
+  for (let at = 6 * 60_000 + LOOK_MS; at <= 11 * 60_000; at += LOOK_MS) { grow(); await host.watch.onSample(hostSample({ at, scopes, ...both }), ["io"]); }
+  assert.deepEqual(host.sent, []);
+});

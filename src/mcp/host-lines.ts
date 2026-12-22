@@ -34,11 +34,11 @@ function figureWords(pressure: Extract<PressureRead, Readonly<{ state: string }>
   return `${state} (${stalled}); ${memory}; load ${load.toFixed(1)} of ${cores} cores`;
 }
 
-/** The `board`'s part in a host's pressure (HEY-274): its share of the disk's writes and the CPU used, and that no start waits for what it causes itself. None from an older board. PURE. */
+/** The `board`'s part in a host's pressure (HEY-274): its share of the disk's writes and the CPU used, and that what it causes itself holds no start. None from an older board. PURE. */
 function boardWords({ board }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
   if (board === undefined) return [];
   const own = board.setAside.filter((each) => each !== "load");
-  return [...shareWords(board.share), ...(own.length === 0 ? [] : [`the board is the main cause of the ${own.join(" and ")} stall, so no start is held for it`])];
+  return [...shareWords(board.share), ...(own.length === 0 ? [] : [`the board is the main cause of the ${own.join(" and ")} stall, which holds no start`])];
 }
 
 /** The `services` outside the runs that hold a token, when any does, of a host's pressure: what each uses, and the most it lately used when that is more. PURE. */
@@ -109,9 +109,9 @@ function serviceWords({ name, state, why }: ServiceRow): string {
 /** Whether the load past the cores was set aside as the board's own (HEY-274), as `pressure` says. PURE. */
 const loadIsOwn = (pressure: PressureRead | undefined): boolean => pressure !== undefined && "state" in pressure && pressure.board?.setAside.includes("load") === true;
 
-/** The load line of `host`: the 1-minute load of the cores, and what the board does while the load is past them: it starts nothing, unless it causes that load itself. PURE. */
+/** The load line of `host`: the 1-minute load of the cores, and that the board starts nothing while the load is past them, unless it causes that load itself. PURE. */
 function loadLine(host: HostRead): string {
   const { load, cores, pressure } = host;
   const minute = load[0] ?? 0;
-  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them: ${loadIsOwn(pressure) ? "the board causes that itself, and goes on starting" : "the board starts nothing"}` : ""}`;
+  return `Host: load ${minute.toFixed(1)} (1 min) of ${cores} cores${minute > cores ? `, past them${loadIsOwn(pressure) ? ", which the board causes itself, so that holds no start" : ": the board starts nothing"}` : ""}`;
 }

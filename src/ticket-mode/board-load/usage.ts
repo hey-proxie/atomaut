@@ -1,8 +1,9 @@
 /**
  * module: what the board has moved on the disk and used of the CPU, beside the host's totals (HEY-274) -- counters read from `/proc` and `/sys`, each null where it cannot be read, as on macOS
  *
- * TWO FIGURES OF THE BOARD'S WRITES. `/proc/<pid>/io` counts the process and every program it started that has ended, such as a reviewer's checkout. The sum over its threads leaves those programs out, so it is what the board itself writes: its
- * saves and its small state files. The service's cgroup has no `io.stat` on a host whose user manager is not given the io controller, so neither is read from there.
+ * TWO FIGURES OF THE BOARD'S WRITES. The service's is the sum of `/proc/<pid>/io` over the processes in its cgroup, so a program the board runs, such as a reviewer's checkout, counts while it writes: when it ends its count passes to the board's
+ * process, and the sum stays. Read from the board's process alone, all it wrote in ten minutes would count in the second it ended. The sum over the board's threads leaves those programs out, so it is what the board itself writes: its saves and
+ * its small state files. The cgroup has no `io.stat` on a host whose user manager is not given the io controller.
  *
  * THE DISK'S TOTAL COUNTS WHOLE PHYSICAL DISKS ALONE: a partition, an encrypted volume or a loop device counts the same bytes a second time.
  */
@@ -13,7 +14,7 @@ import { ioBytesOf } from "../host-pressure/run-processes.ts";
 /** Bytes read from and written to the disk. */
 export type DiskBytes = Readonly<{ read: number; written: number }>;
 
-/** The counters at `at`, each since its own start: the board with its ended programs and the whole host's disks, the bytes the board's threads wrote, and the CPU time of the board's service and of the host, in µs. */
+/** The counters at `at`, each since its own start: the board's service and the whole host's disks, the bytes the board's threads wrote, and the CPU time of the board's service and of the host, in µs. */
 export type Usage = Readonly<{
   at: number;
   disk: Readonly<{ board: DiskBytes; host: DiskBytes }> | null;
@@ -21,7 +22,7 @@ export type Usage = Readonly<{
   cpu: Readonly<{ boardUsec: number; hostUsec: number }> | null;
 }>;
 
-/** What the counters are read through: a directory's names, a file's text, whether a path is there, the board's pid and the clock. */
+/** What the counters are read through: a directory's names, a file's text, whether a path is there, the board's pid and a clock that never steps back. */
 export type UsageSeams = Readonly<{
   list: (dir: string) => Promise<readonly string[]>;
   read: (path: string) => Promise<string>;
@@ -36,7 +37,7 @@ export const liveUsageSeams = (): UsageSeams => ({
   read: (path) => readFile(path, "utf8"),
   exists: (path) => access(path).then(() => true, () => false),
   pid: process.pid,
-  now: Date.now,
+  now: () => performance.now(),
 });
 
 /** `/proc/diskstats` counts sectors of this many bytes, whatever the disk's own are. */
@@ -56,9 +57,23 @@ export async function readUsage(seams: UsageSeams): Promise<Usage> {
 }
 
 async function diskOf(seams: UsageSeams): Promise<Usage["disk"]> {
-  const [io, stats, disks] = await Promise.all([seams.read(`/proc/${seams.pid}/io`), seams.read("/proc/diskstats"), physicalDisks(seams)]);
-  const board = ioBytesOf(io);
-  return board === null || disks.length === 0 ? null : { board, host: diskTotals(stats, disks) };
+  const cgroup = await serviceCgroup(seams);
+  if (cgroup === null) return null;
+  const [board, stats, disks] = await Promise.all([serviceBytes(seams, cgroup), seams.read("/proc/diskstats"), physicalDisks(seams)]);
+  return disks.length === 0 ? null : { board, host: diskTotals(stats, disks) };
+}
+
+/** The cgroup directory of the board's service, as `seams` read it, or null for a board that is not run as its service: its cgroup then holds other programs. */
+async function serviceCgroup(seams: UsageSeams): Promise<string | null> {
+  const cgroup = /^0::(\/.*-instance\.service)$/m.exec(await seams.read(`/proc/${seams.pid}/cgroup`))?.[1];
+  return cgroup === undefined ? null : join("/sys/fs/cgroup", cgroup);
+}
+
+/** What the processes in `cgroup` have read and written, as `seams` read it. One that ends while it is read is left out. */
+async function serviceBytes(seams: UsageSeams, cgroup: string): Promise<DiskBytes> {
+  const pids = (await seams.read(join(cgroup, "cgroup.procs"))).split("\n").filter((pid) => pid !== "");
+  const each = await Promise.all(pids.map(async (pid) => ioBytesOf(await seams.read(`/proc/${pid}/io`).catch(() => ""))));
+  return each.filter((bytes) => bytes !== null).reduce((sum, { read, written }) => ({ read: sum.read + read, written: sum.written + written }), { read: 0, written: 0 });
 }
 
 /** The names of the host's physical disks, as `seams` read them: the block devices that a device is behind. */
@@ -89,11 +104,11 @@ async function threadsWrittenOf(seams: UsageSeams): Promise<number | null> {
   return read.length === 0 ? null : read.reduce((sum, bytes) => sum + bytes, 0);
 }
 
-/** The CPU time of the board's service and of the host, as `seams` read them. Null for a board that is not run as a service: its cgroup then holds other programs. */
+/** The CPU time of the board's service and of the host, as `seams` read them. */
 async function cpuOf(seams: UsageSeams): Promise<Usage["cpu"]> {
-  const cgroup = /^0::(\/.*\.service)$/m.exec(await seams.read(`/proc/${seams.pid}/cgroup`))?.[1];
-  if (cgroup === undefined) return null;
-  const [own, host] = await Promise.all([seams.read(join("/sys/fs/cgroup", cgroup, "cpu.stat")), seams.read("/proc/stat")]);
+  const cgroup = await serviceCgroup(seams);
+  if (cgroup === null) return null;
+  const [own, host] = await Promise.all([seams.read(join(cgroup, "cpu.stat")), seams.read("/proc/stat")]);
   const boardUsec = /^usage_usec (\d+)$/m.exec(own)?.[1];
   const hostUsec = busyUsec(host);
   return boardUsec === undefined || hostUsec === null ? null : { boardUsec: Number(boardUsec), hostUsec };

@@ -68,6 +68,15 @@ testEach("HEY-274: what the board causes itself reaches no mark, and what anythi
   assert.deepEqual([judged.state, judged.setAside], [state, setAside]);
 });
 
+test("HEY-274: the load the board made is set aside until it is back under the cores, or something else stalls", () => {
+  const own = pressureState(DISK_STALLED, null, ["io"]);
+  const falling = pressureState(hostSample({ load: 18 }), own);
+  assert.deepEqual([falling.state, falling.setAside], ["calm", ["load"]]);
+  assert.equal(pressureState(CPU_STALLED, falling).setAside, undefined);
+  const under = pressureState(hostSample({ load: 16 }), falling);
+  assert.equal(pressureState(hostSample({ load: 18 }), under).state, "busy");
+});
+
 test("HEY-274: the reason names what was set aside", () => {
   assert.equal(pressureState(DISK_STALLED, null, ["io"]).why, "nothing is stalling; set aside as the board's own: io full 25.0%, io some 40.0%, load 20.0 past 16 cores");
 });

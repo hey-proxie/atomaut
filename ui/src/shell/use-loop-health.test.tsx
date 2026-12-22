@@ -49,7 +49,8 @@ describe("useLoopHealth", () => {
 
   it("carries the board's own load when the instance serves it (HEY-274)", async () => {
     const load = { minutes: [{ endedAt: 1, writtenBytes: 2, blockMs: 3 }], share: null, ownStalls: [] };
-    const { result } = renderHook(() => useLoopHealth(HERE, healthFetch(async () => json(200, { loop: { board: BOARD }, load }))));
+    const fetch = healthFetch(async () => json(200, { loop: { board: BOARD }, load }));
+    const { result } = renderHook(() => useLoopHealth(HERE, fetch));
     await advance(0);
     expect(result.current).toEqual({ board: BOARD, page: PAGE, load });
   });

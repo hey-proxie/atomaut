@@ -1,7 +1,7 @@
 /**
- * module: the board's share of what the host's disk and CPU did in the last minute, and whether that makes it the main cause of a stall (HEY-274, `docs/design/board-state-events-and-load.md`) -- PURE, but for the looks it keeps
+ * module: the board's share of what the host's disk and CPU did in the last half minute, and whether that makes it the main cause of a stall (HEY-274, `docs/design/board-state-events-and-load.md`) -- PURE, but for the looks it keeps
  *
- * A MINUTE, NOT ONE LOOK. A write is counted for its process when it is made and for the disk when it reaches it, up to half a minute later, and a program the board started is counted for the board only when it ends.
+ * HALF A MINUTE, NOT ONE LOOK. A write is counted for its process when it is made and for the disk when it reaches it, up to half a minute later. A longer time would blame the board for a burst long over.
  *
  * THE BOARD CAUSES A DISK STALL when it made at least half of the disk's writes. Two more things must hold, so that a run's stall is not taken for the board's: it moved at least half of all bytes, since a run that reads a lot stalls the disk
  * with few writes; and it wrote at least {@link CAUSE_BYTES_PER_SECOND}, since half of next to nothing stalls no disk.
@@ -9,7 +9,7 @@
 import type { DiskBytes, Usage } from "./usage.ts";
 
 /** How far back the share is taken over. */
-export const SHARE_WINDOW_MS = 60_000;
+export const SHARE_WINDOW_MS = 30_000;
 
 /** The share of the disk's writes, or of the CPU time used, from which the board is the main cause. */
 export const CAUSE_SHARE = 0.5;
@@ -20,13 +20,13 @@ export const CAUSE_BYTES_PER_SECOND = 1_000_000;
 /** What a host can stall on that the board can be the cause of. */
 export type OwnResource = "io" | "cpu";
 
-/** The board's share, from 0 to 1, over the last minute: of the disk's writes and of all it moved, with the bytes a second the board wrote, its ended programs counted; and of the CPU time used. Each is null where it cannot be read. */
+/** The board's share, from 0 to 1, over the last half minute: of the disk's writes and of all it moved, with the bytes a second the board wrote, the programs it runs counted; and of the CPU time used. Each is null where it cannot be read. */
 export type BoardShare = Readonly<{
   disk: Readonly<{ ofWrites: number; ofMoved: number; writtenPerSecond: number }> | null;
   cpu: number | null;
 }>;
 
-/** Keeps the looks of the last {@link SHARE_WINDOW_MS}, and answers the share over them. */
+/** Keeps the looks of the last {@link SHARE_WINDOW_MS}, and the one before a longer gap, since a board that is held looks late; and answers the share over them. */
 export class ShareWindow {
   #looks: readonly Usage[] = [];
 
@@ -36,9 +36,11 @@ export class ShareWindow {
    * @param usage the counters now
    */
   add(usage: Usage): BoardShare | null {
-    this.#looks = [...this.#looks.filter(({ at }) => usage.at - at <= SHARE_WINDOW_MS), usage];
-    const [oldest] = this.#looks;
-    return oldest === undefined || oldest.at >= usage.at ? null : shareBetween(oldest, usage);
+    const recent = this.#looks.filter(({ at }) => usage.at - at <= SHARE_WINDOW_MS);
+    const before = recent.length > 0 ? recent : this.#looks.slice(-1);
+    this.#looks = [...before, usage];
+    const [oldest] = before;
+    return oldest === undefined ? null : shareBetween(oldest, usage);
   }
 }
 

@@ -13,6 +13,8 @@ function measured() {
   const read = async (path: string): Promise<string> => {
     if (!host.readable) throw new Error("ENOENT");
     if (path === "/proc/diskstats") return ` 8 0 sda 0 0 0 0 0 0 ${host.disk / 512} 0 0 0 0\n`;
+    if (path.endsWith("/cgroup")) return "0::/atomaut-instance.service\n";
+    if (path.endsWith("cgroup.procs")) return "1\n";
     return ioOf(path.includes("/task/") ? host.threads : host.disk);
   };
   const seams: UsageSeams = { pid: 1, now: () => host.at, list: async (dir) => (dir === "/sys/block" ? ["sda"] : ["1"]), exists: async () => true, read };

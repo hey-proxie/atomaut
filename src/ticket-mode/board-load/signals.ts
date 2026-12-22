@@ -58,8 +58,8 @@ const STALL_WORDS: Readonly<Record<OwnResource, Readonly<{ stalled: string; made
 
 function stallSignal({ on, share }: OwnStall): Found {
   const { stalled, made } = STALL_WORDS[on];
-  return found(`own-${on}`, `the board is the main cause of the host's ${stalled} pressure, with ${percent(share)} ${made}: no start is held for that pressure`,
-    "read `load` in GET /api/health: `minutes` is what the board itself writes, and `share` also counts the programs it ran, such as a reviewer's checkout");
+  return found(`own-${on}`, `the board was the main cause of the host's ${stalled} pressure in the last ${STALL_LISTED_MS / 60_000} minutes, with ${percent(share)} ${made}: that pressure holds no start`,
+    "read `load` in GET /api/health: `minutes` is what the board itself writes, and `share` also counts the programs it runs, such as a reviewer's checkout");
 }
 
 /** What every target of this source starts with. */

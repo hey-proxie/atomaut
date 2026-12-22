@@ -7,7 +7,7 @@
  * under its marks, so a host at the line does not start and stop work on every look.
  *
  * WHAT THE BOARD CAUSES ITSELF IS SET ASIDE (HEY-274): a disk or CPU stall whose main cause is the board (`board-load/share.ts`) reaches no mark, because holding work back would not end it. Memory is never set aside. The load past the
- * cores is, only when the host does stall and every stall there is, is the board's.
+ * cores is, when the host stalls and every stall there is, is the board's; and then until it is back under the cores or something else stalls, since the 1-minute load falls long after the stall that made it.
  */
 import type { OwnResource } from "../board-load/share.ts";
 import type { HostSample, Resource } from "./sample.ts";
@@ -59,7 +59,7 @@ export const memoryPressed = (sample: HostSample): boolean => lowAvailable(sampl
  * @param own what the board is the main cause of, when the host stalls on it
  */
 export function pressureState(sample: HostSample, previous: PressureState | null, own: readonly OwnResource[] = []): PressureState {
-  const now = marksOf(sample, setAsideOf(sample, own));
+  const now = marksOf(sample, setAsideOf(sample, own, previous));
   if (previous?.state !== "pressure" || now.state === "pressure") return now;
   const quiet = previous.quiet + 1;
   if (quiet >= QUIET_SAMPLES) return now;
@@ -68,11 +68,12 @@ export function pressureState(sample: HostSample, previous: PressureState | null
 
 const ALL_MARKS: readonly Mark[] = [...PRESSURE_MARKS, ...BUSY_MARKS];
 
-/** What of `sample` is set aside, when the board is the main cause of what is in `own`: each stall there is of those, and the load past the cores when the host stalls on nothing else. PURE. */
-function setAsideOf(sample: HostSample, own: readonly OwnResource[]): SetAside[] {
+/** What of `sample` is set aside, when the board is the main cause of what is in `own`: each stall there is of those, and, when the host stalls on nothing else, the load past the cores that they make or that was set aside at the look before (`previous`). PURE. */
+function setAsideOf(sample: HostSample, own: readonly OwnResource[], previous: PressureState | null): SetAside[] {
   const stalled = new Set(ALL_MARKS.filter((mark) => reached(mark, sample)).map(({ on }) => on));
   const mine = own.filter((resource) => stalled.has(resource));
-  return mine.length > 0 && mine.length === stalled.size && sample.load > sample.cores ? [...mine, "load"] : mine;
+  const makesLoad = mine.length > 0 || previous?.setAside?.includes("load") === true;
+  return makesLoad && mine.length === stalled.size && sample.load > sample.cores ? [...mine, "load"] : mine;
 }
 
 /** What the figures of `sample` alone say, with what is `setAside` left out and named. PURE. */

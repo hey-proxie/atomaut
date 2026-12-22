@@ -92,7 +92,8 @@ export class PressureWatch {
   async #look(sample: Sample, setAside: readonly SetAside[]): Promise<void> {
     await this.#finishKill(sample.at);
     const resource = this.#resourceOf(sample, setAside);
-    if (resource === null || "unavailable" in sample) return this.#quietLook();
+    const heldByBoard = this.#hold !== null && setAside.includes(this.#hold.resource);
+    if (resource === null || heldByBoard || "unavailable" in sample) return this.#quietLook();
     await this.#holdLook(sample, resource);
   }
 

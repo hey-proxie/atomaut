@@ -41,7 +41,7 @@ test("each item says the figure, its limit or its share, and what to read", () =
   assert.deepEqual(overLimits(load, 0).map(({ reason }) => reason), [
     "the board writes 75.0 MB a minute over the last 5, past its limit of 60.0 MB",
     "the board's loop was held for 4.2 s at the longest, and for 2.0 s or more in 5 of the last 5 minutes",
-    "the board is the main cause of the host's disk pressure, with 62% of the disk's writes: no start is held for that pressure",
+    "the board was the main cause of the host's disk pressure in the last 5 minutes, with 62% of the disk's writes: that pressure holds no start",
   ]);
   assert.ok(overLimits(load, 0).every(({ act }) => act.includes("GET /api/health")));
 });

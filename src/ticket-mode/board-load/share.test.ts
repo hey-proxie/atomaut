@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure
-/** HEY-274: the board is the main cause of a stall from half of the disk's writes, or of the CPU used, over the last minute */
+/** HEY-274: the board is the main cause of a stall from half of the disk's writes, or of the CPU used, over the last half minute */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
@@ -26,12 +26,12 @@ testEach("what the board is the main cause of", [
   { name: "nothing known", share: null, causes: [] },
 ], ({ share, causes }) => assert.deepEqual(causedBy(share), causes));
 
-test("the share is of what was done since the oldest look of the last minute", () => {
+test("the share is of what was done since the oldest look of the last half minute", () => {
   const window = new ShareWindow();
   assert.equal(window.add(written(0, 500 * MB, 500 * MB)), null, "one look says nothing");
-  assert.deepEqual(window.add(written(30_000, 530 * MB, 540 * MB))?.disk, { ofWrites: 0.75, ofMoved: 0.75, writtenPerSecond: MB });
-  const later = window.add(written(30_000 + SHARE_WINDOW_MS, 530 * MB, 640 * MB))?.disk;
-  assert.equal(later?.ofWrites, 0, "the look at 0 is older than a minute, and what the board wrote before 30 s is no longer counted");
+  assert.deepEqual(window.add(written(15_000, 530 * MB, 540 * MB))?.disk, { ofWrites: 0.75, ofMoved: 0.75, writtenPerSecond: 2 * MB });
+  const later = window.add(written(15_000 + SHARE_WINDOW_MS, 530 * MB, 640 * MB))?.disk;
+  assert.equal(later?.ofWrites, 0, "the look at 0 is too old, and what the board wrote before 15 s is no longer counted");
 });
 
 test("writes counted for the board before they reach the disk are no more than all of it", () => {
@@ -44,4 +44,10 @@ test("counters that cannot be read give no share of their own, and leave the oth
   const window = new ShareWindow();
   window.add({ at: 0, disk: null, threadsWritten: null, cpu: { boardUsec: 0, hostUsec: 0 } });
   assert.deepEqual(window.add({ at: 5_000, disk: null, threadsWritten: null, cpu: { boardUsec: 30, hostUsec: 40 } }), { disk: null, cpu: 0.75 });
+});
+
+test("a look that comes late, as a held board's does, is compared with the one before it", () => {
+  const window = new ShareWindow();
+  window.add(written(0, 0, 0));
+  assert.equal(window.add(written(SHARE_WINDOW_MS * 3, 300 * MB, 400 * MB))?.disk?.ofWrites, 0.75);
 });

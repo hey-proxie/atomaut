@@ -6881,7 +6881,7 @@
       "count": 4
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
+      "count": 7
     }
   },
   "src/mcp/log-tools.test.ts": {
@@ -28162,7 +28162,7 @@
   },
   "ui/src/shell/loop-line.ts": {
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 4
+      "count": 3
     }
   },
   "ui/src/shell/old-links.test.ts": {
@@ -28231,7 +28231,7 @@
       "count": 2
     },
     "max-lines-per-function": {
-      "count": 3
+      "count": 2
     }
   },
   "ui/src/shell/use-reachability.ts": {

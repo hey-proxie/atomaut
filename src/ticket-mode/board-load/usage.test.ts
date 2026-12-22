@@ -3,6 +3,7 @@
 /** HEY-274: the board's counters are read apart from its ended programs' and beside the whole disks' and the host's, and what cannot be read is null */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { testEach } from "../../lib/test-each.ts";
 import { busyUsec, diskTotals, readUsage, type UsageSeams } from "./usage.ts";
 
 const io = (read: number, written: number): string => `rchar: 9\nwchar: 9\nread_bytes: ${read}\nwrite_bytes: ${written}\ncancelled_write_bytes: 0\n`;
@@ -15,6 +16,8 @@ const DISKSTATS = ` 259       0 nvme0n1 10 0 200 5 10 0 1000 5 0 5 10 0 0 0 0 0 
 
 const FILES: Readonly<Record<string, string>> = {
   "/proc/7/io": io(100, 5_000),
+  "/proc/21/io": io(1, 700),
+  "/sys/fs/cgroup/user.slice/app.slice/atomaut-instance.service/cgroup.procs": "7\n21\n22\n",
   "/proc/7/task/7/io": io(0, 300),
   "/proc/7/task/8/io": io(0, 20),
   "/proc/7/cgroup": "0::/user.slice/app.slice/atomaut-instance.service\n",
@@ -35,7 +38,7 @@ const machine = (files: Readonly<Record<string, string>> = FILES): UsageSeams =>
 test("the board's process, its threads alone, the whole disks and the CPU of the service and the host are read", async () => {
   assert.deepEqual(await readUsage(machine()), {
     at: 1_000,
-    disk: { board: { read: 100, written: 5_000 }, host: { read: 202 * 512, written: 1_004 * 512 } },
+    disk: { board: { read: 101, written: 5_700 }, host: { read: 202 * 512, written: 1_004 * 512 } },
     threadsWritten: 320,
     cpu: { boardUsec: 4_200, hostUsec: 161 * 10_000 },
   });
@@ -45,8 +48,18 @@ test("a host with none of these files, as macOS is, reads as null and does not r
   assert.deepEqual(await readUsage(machine({})), { at: 1_000, disk: null, threadsWritten: null, cpu: null });
 });
 
-test("the CPU of a board that is not a service of its own is not known: its cgroup holds other programs", async () => {
-  assert.equal((await readUsage(machine({ ...FILES, "/proc/7/cgroup": "0::/user.slice/session-1.scope\n" }))).cpu, null);
+test("a program the board ran leaves the service's bytes as they were when it ends", async () => {
+  const running = await readUsage(machine());
+  const ended = await readUsage(machine({ ...FILES, "/proc/21/io": "", "/proc/7/io": io(101, 5_700) }));
+  assert.deepEqual(ended.disk?.board, running.disk?.board);
+});
+
+testEach("the share of a board that is not run as its service is not known: its cgroup holds other programs", [
+  { name: "a shell's session", cgroup: "/user.slice/session-1.scope" },
+  { name: "a pane of herdr's service", cgroup: "/user.slice/app.slice/atomaut-herdr.service" },
+], async ({ cgroup }) => {
+  const { cpu, disk } = await readUsage(machine({ ...FILES, "/proc/7/cgroup": `0::${cgroup}\n` }));
+  assert.deepEqual([cpu, disk], [null, null]);
 });
 
 test("a partition and an encrypted volume are not counted beside their disk", () => {
