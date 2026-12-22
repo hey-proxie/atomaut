@@ -6,7 +6,7 @@
 import type { BoardClient } from "./board-client.ts";
 import type { IdleFillFigure } from "../ticket-mode/board-view/idle-fill-text.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RepoHold } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import type { RepoHold, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { LiveRun } from "../ticket-mode/queue/live-runs.ts";
 import type { LogKind } from "../ticket-mode/board-log-kinds.ts";
 import type { BoardLogRead } from "../ticket-mode/board-log.ts";
@@ -35,6 +35,8 @@ export type QueueRead = Readonly<{
   idleFill?: IdleFillFigure;
   /** The repositories the board holds, by clone key (HEY-109): the queue's own field, which `/api/queue` serves with the entries. Absent when none is held, and from a board older than the hold. */
   repoHolds?: Readonly<Record<string, RepoHold>>;
+  /** The new-ticket runs (HEY-285), each without a Grill run's ticket text: the queue's own field. Absent from a board older than it. */
+  writers?: readonly Omit<WriterRun, "startedFrom">[];
 }>;
 
 /** What `GET /api/queue/<key>` answers: the run in full and its log, oldest event first. */
