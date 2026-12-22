@@ -66,8 +66,7 @@ import { COREPACK_FIXES, pinnedPnpm, type PnpmRunner, TOOL_PNPM_VERSION } from "
 import { areUpdatesOff, defaultServiceDeps, serviceState, unitProblem, type RunResult, type ServiceName, type ServiceState } from "./service.ts";
 import { unknownToHerdr } from "./herdr-status.ts";
 import { HERDR_INTEGRATIONS, HERDR_PLUGINS, type HerdrIntegration, herdrBehind, herdrStatusPath, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, describeInstalled, describeMissing, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand, readHerdrStatus, runHerdr, type HerdrStatusFile, type InstalledPlugin } from "./herdr-upkeep.ts";
-import { agoWords } from "../lib/ago-words.ts";
-import { HOUR_MS, isOldCheck, lastCheckOf, readUpdateStatus, updateStatusPath, type StatusFile, type UpdateStatus } from "./update-safety.ts";
+import { checkedWords, HOUR_MS, isOldCheck, lastCheckOf, readUpdateStatus, updateStatusPath, type StatusFile, type UpdateStatus } from "./update-safety.ts";
 import { hostHerdrPlace, type HerdrPlace } from "./herdr-place.ts";
 import { type HerdrCopies, herdrCopiesChecks, readHerdrCopies } from "./herdr-copies.ts";
 import type { PluginFiles } from "./terminal-release.ts";
@@ -403,7 +402,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     // One section per atomaut plugin, in concern order, each with the plugin's own rows and then the concern's row that summarises them (A11-163).
     ...sections,
     ok("pairing", PAIRING_STEPS),
-    registeredCheck("auto-update", deps, { what: "it runs `atomaut update` every ten minutes" }),
+    autoUpdateCheck(deps),
     watchdogCheck(deps),
     updateLagCheck(settings?.updateMaxDeferHours ?? 2, deps),
     ...drainChecks(deps),
@@ -1100,6 +1099,16 @@ function longWaitFix({ kind, on, holder }: LongWait): string {
   return kind === "files" ? `it ends when ${on} lets go of the files; press Start anyway on the run's card to run it beside ${on}` : `it ends when ${on} is done; if it should not block, ${ends}`;
 }
 
+/**
+ * The auto-update service is registered, or a person said that it is off on purpose (HEY-280): `doctor --fix` does not turn that back on.
+ * @param deps the machine
+ */
+function autoUpdateCheck(deps: DoctorDeps): Check {
+  const state = deps.serviceState("auto-update");
+  if (state === "not-registered" && deps.updatesOff()) return ok("auto-update service", "updates are off on purpose; `atomaut start auto-update` turns them on");
+  return registeredCheck("auto-update", deps, { what: "it runs `atomaut update` every ten minutes", state });
+}
+
 /** The watchdog service is registered, or a warning that a stalled board will wait for a person: the update registers it, and `--no-auto-update` or a ui-only machine leaves it to `atomaut start watchdog` (A11-363). */
 function watchdogCheck(deps: DoctorDeps): Check {
   const registered = registeredCheck("watchdog", deps, { what: "it restarts the instance when it stalls, checking every minute" });
@@ -1384,9 +1393,7 @@ function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
  * @param deps the machine
  */
 function oldCheckRow(name: string, status: UpdateStatus, deps: DoctorDeps): Check {
-  const at = Date.parse(status.checkedAt);
-  const checked = Number.isNaN(at) ? `at ${status.checkedAt}` : `${agoWords(at, deps.now())} ago`;
-  const seen = `installed ${status.installed} at the last check, ${checked}, which saw ${status.latest} as the latest`;
+  const seen = `installed ${status.installed} at the last check, ${checkedWords(status.checkedAt, deps.now())}, which saw ${status.latest} as the latest`;
   if (deps.updatesOff()) return ok(name, `updates are off on purpose; ${seen}`);
   const detail = `${seen}; whether a newer release is out is not known, and the update should check every ten minutes`;
   return withRepair(failed(name, detail, "run `atomaut update`, then check `atomaut status auto-update`"), updateRepair(deps));

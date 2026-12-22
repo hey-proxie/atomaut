@@ -44,10 +44,10 @@ Each run writes `~/.atomaut/update-status.json`, which `doctor` reads to say how
 **The board notices when updates stop (HEY-280).** At each tracker refresh the instance looks at the auto-update, and `needs_attention` lists one `auto-update-stopped` item, in the `watching` lane, when:
 
 - the service is not registered, or is registered and does not run: at once;
-- it last checked more than an hour ago, or has recorded no check for an hour since the instance started: once the instance has been up for 15 minutes;
-- a rename from the old unit names was cut short and nothing runs under either name: the instance runs `atomaut start auto-update` itself, at most every 10 minutes, and the item says so, or says why the start failed.
+- it last checked more than an hour ago, or has recorded no check for an hour since the instance started: once the instance has been up, and the host awake, for 15 minutes;
+- a rename from the old unit names was cut short and nothing runs under either name, nor is an update at work: the instance runs `atomaut start auto-update` itself, at most every 10 minutes, and the item says so, or says why the start failed.
 
-There is no item for updates that are off on purpose: `~/.atomaut/auto-update-off` stands, or a person disabled the timer. When the service manager gives no answer, only the hour is checked. From a check older than an hour, `board_status`
+There is no item for updates that are off on purpose: nothing runs them, and `~/.atomaut/auto-update-off` stands or a person disabled the timer. When the service manager gives no answer, only the hour is checked. From a check older than an hour, `board_status`
 says what was installed and when that was read, and not what the newest release is; `doctor`'s `update lag` row fails on the same limit, unless updates are off on purpose.
 
 **herdr's integrations and plugins are kept current too (A11-184).** Each `atomaut update` run ends by reading `herdr integration status` and re-installing the `claude` and `codex`

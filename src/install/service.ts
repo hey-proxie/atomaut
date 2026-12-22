@@ -276,15 +276,27 @@ function stateProbe(name: ServiceName, deps: ServiceDeps): StateProbe {
 }
 
 /**
- * Whether automatic updates are off on purpose: marked so, or registered with a timer that a person disabled. A disabled timer beside an old-named unit is an unfinished rename, not a choice.
+ * Whether automatic updates are off on purpose: nothing runs them, and they are marked so or registered with a timer that a person disabled. A disabled timer beside an old-named unit is an unfinished rename, not a choice.
  * @param deps the machine
  */
 export function areUpdatesOff(deps: ServiceDeps): boolean {
+  if (serviceState(UPDATER, deps) === "running" || isOldScheduleActive(deps)) return false;
   if (areUpdatesMarkedOff(deps)) return true;
   const unit = unitOrNull(UPDATER, deps);
   if (unit === null || !deps.exists(unit.path) || hasOldUnit(UPDATER, deps)) return false;
   const { file, args, isDisabled } = disabledProbe(UPDATER_NAMES, deps);
   return isDisabled(deps.run(file, args));
+}
+
+/**
+ * Whether the auto-update still runs on its schedule under its old name.
+ * @param deps the machine
+ */
+function isOldScheduleActive(deps: ServiceDeps): boolean {
+  if (!hasOldUnit(UPDATER, deps)) return false;
+  const { timer, launchd } = oldUnitNames(UPDATER);
+  if (deps.platform === "darwin") return deps.run("launchctl", ["print", `gui/${deps.uid}/${launchd}`]).status === 0;
+  return deps.run("systemctl", ["--user", "is-active", timer]).stdout.trim() === "active";
 }
 
 /**
@@ -668,7 +680,7 @@ export function migrateRenamedUnits(deps: ServiceDeps, opts: { names?: readonly 
 function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { liveRuns: () => number | null; warn: (line: string) => void }): string[] {
   const old = oldUnitNames(name);
   if (!hasOldUnit(name, deps) || runsInsideOldUnit(name, deps, seams.warn)) return [];
-  if (name === UPDATER && areUpdatesMarkedOff(deps)) return [];
+  if (name === UPDATER && areUpdatesMarkedOff(deps) && !isOldScheduleActive(deps)) return [];
   if (name === "herdr" && mayHoldPanes(deps) && liveRunsHold(seams)) return [];
   const moved = unitFor(name, { ...deps, env: keepingOwnEnv(deps.env, oldUnitEnv(name, deps)) });
   if (isOwnUpdaterJob(old.launchd, deps) && isLoadedAsWritten({ name, unit: moved, deps })) return [];
@@ -767,7 +779,7 @@ function oldUnitFiles(name: ServiceName, deps: ServiceDeps): readonly string[] {
  * @param name the service
  * @param deps the machine
  */
-function oldUnitEnv(name: ServiceName, deps: ServiceDeps): UnitEnvironment | null {
+export function oldUnitEnv(name: ServiceName, deps: ServiceDeps): UnitEnvironment | null {
   const old = oldUnitNames(name);
   const darwin = deps.platform === "darwin";
   const path = darwin ? join(deps.home, "Library", "LaunchAgents", `${old.launchd}.plist`) : join(systemdUserDir(deps), old.systemd);
@@ -861,7 +873,7 @@ function deleteOldUnits(name: ServiceName, deps: ServiceDeps, warn: (line: strin
   const { launchd } = oldUnitNames(name);
   if (deps.platform === "linux") deleteSystemdUnits(files.toReversed(), deps);
   else if (isOwnUpdaterJob(launchd, deps)) keepOwnJob(launchd, deps, warn);
-  else files.forEach((path) => rmSync(path));
+  else files.forEach((path) => rmSync(path, { force: true }));
 }
 
 /**
@@ -1212,7 +1224,7 @@ async function startAndReport(name: ServiceName, { deps, out }: Cli): Promise<nu
 }
 
 async function stopAndReport(name: ServiceName, { deps, out }: Cli): Promise<number> {
-  const isMarkedOnly = !deps.exists(unitFor(name, deps).path);
+  const isMarkedOnly = !deps.exists(unitFor(name, deps).path) && !hasOldUnit(name, deps);
   await stopService(name, deps);
   if (isMarkedOnly) {
     out.log(`the ${name} service is not registered; it is marked as off on purpose until \`atomaut start ${name}\``);

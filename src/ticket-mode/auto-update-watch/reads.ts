@@ -5,14 +5,16 @@
  */
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { areUpdatesMarkedOff, defaultServiceDeps, disabledProbe, hasOldUnit, oldUnitNames, type RunResult, type ScheduleNames, type ServiceDeps, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
+import { areUpdatesMarkedOff, defaultServiceDeps, disabledProbe, hasOldUnit, oldUnitEnv, oldUnitNames, type RunResult, type ScheduleNames, type ServiceDeps, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
+import { isUpdateRunning } from "../../install/tool-install.ts";
+import { toolDir } from "../../install/tool-versions.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update-safety.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { stateCall } from "../host-route.ts";
 
 /**
- * How the auto-update stands: it runs (under its old name too, or an update is running in its old unit), a person turned it off, a rename was cut short and left nothing that runs, it is not registered, it is registered
+ * How the auto-update stands: it runs (under its old name too, or an update is at work on an unfinished rename), a person turned it off, a rename was cut short and left nothing that runs, it is not registered, it is registered
  * and stopped though nobody disabled it, or its state could not be read.
  */
 export type UpdaterState = "running" | "off" | "cut-short" | "not-registered" | "stopped" | "unknown";
@@ -23,8 +25,8 @@ export type AutoUpdateSeams = Readonly<{ startedAt: number; state: () => Promise
 /** A call to the service manager that holds no thread. */
 type Call = (file: "launchctl" | "systemctl", args: readonly string[]) => Promise<RunResult>;
 
-/** The machine, and how its service manager is asked. */
-type Machine = Readonly<{ deps: ServiceDeps; call: Call }>;
+/** The machine, how its service manager is asked, and whether an update holds its lock now. */
+type Machine = Readonly<{ deps: ServiceDeps; call: Call; isUpdating: () => boolean }>;
 
 /** The longest `atomaut start auto-update` may take. */
 const START_MS = 60_000;
@@ -40,7 +42,7 @@ export function liveAutoUpdateSeams(): AutoUpdateSeams {
     startedAt: Date.now() - process.uptime() * MS_PER_SECOND,
     state: () => updaterState(deps, stateCall),
     status: () => readUpdateStatus(updateStatusPath(process.env, homedir())),
-    start: () => startAutoUpdate(deps),
+    start: () => startAutoUpdate(deps, oldEnvironmentOf(deps)),
   };
 }
 
@@ -48,10 +50,12 @@ export function liveAutoUpdateSeams(): AutoUpdateSeams {
  * How the auto-update of a machine stands.
  * @param deps the machine
  * @param call how its service manager is asked
+ * @param isUpdating whether an update holds the machine's lock now
  */
-export async function updaterState(deps: ServiceDeps, call: Call): Promise<UpdaterState> {
-  const read = await attemptAsync(() => stateOf({ deps, call: answering(call) }));
-  return read.ok ? read.value : "unknown";
+export async function updaterState(deps: ServiceDeps, call: Call, isUpdating = (): boolean => isUpdateRunning(toolDir(deps.env, deps.home), deps.read)): Promise<UpdaterState> {
+  const read = await attemptAsync(() => stateOf({ deps, call: answering(call), isUpdating }));
+  if (read.ok) return read.value;
+  return areUpdatesMarkedOff(deps) ? "off" : "unknown";
 }
 
 /**
@@ -66,10 +70,10 @@ const answering = (call: Call): Call => async (file, args) => {
 
 async function stateOf(machine: Machine): Promise<UpdaterState> {
   const { deps, call } = machine;
-  if (areUpdatesMarkedOff(deps)) return "off";
   const state = await serviceStateAsync(UPDATER, deps, call);
   if (state === "running") return state;
   if (hasOldUnit(UPDATER, deps)) return oldUnitState(machine);
+  if (areUpdatesMarkedOff(deps)) return "off";
   return state === "stopped" && await isDisabled(UPDATER_NAMES, machine) ? "off" : state;
 }
 
@@ -79,12 +83,14 @@ async function stateOf(machine: Machine): Promise<UpdaterState> {
  * @param machine the machine, whose new unit was found not to run
  */
 async function oldUnitState(machine: Machine): Promise<UpdaterState> {
+  const { deps, isUpdating } = machine;
   if (await runsUnderOldName(machine)) return "running";
-  const { deps } = machine;
+  if (areUpdatesMarkedOff(deps)) return "off";
   const newPath = unitFor(UPDATER, deps).path;
   const isOldOff = deps.exists(oldSchedulePath(newPath, deps)) && await isDisabled(oldUnitNames(UPDATER), machine);
   const isNewOn = deps.exists(newPath) && !(await isDisabled(UPDATER_NAMES, machine));
-  return isOldOff && !isNewOn ? "off" : "cut-short";
+  if (isOldOff && !isNewOn) return "off";
+  return isUpdating() ? "running" : "cut-short";
 }
 
 /**
@@ -113,6 +119,15 @@ async function runsUnderOldName({ deps, call }: Machine): Promise<boolean> {
 async function isDisabled(names: ScheduleNames, { deps, call }: Machine): Promise<boolean> {
   const probe = disabledProbe(names, deps);
   return probe.isDisabled(await call(probe.file, probe.args));
+}
+
+/**
+ * The `PATH` and `GH_CONFIG_DIR` the old unit ran with, which the new one keeps, as the update's own rename does (HEY-179).
+ * @param deps the machine
+ */
+export function oldEnvironmentOf(deps: ServiceDeps): Readonly<Record<string, string>> {
+  const { PATH, GH_CONFIG_DIR } = oldUnitEnv(UPDATER, deps) ?? {};
+  return { ...(PATH === undefined ? {} : { PATH }), ...(GH_CONFIG_DIR === undefined ? {} : { GH_CONFIG_DIR }) };
 }
 
 /**

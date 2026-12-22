@@ -536,6 +536,11 @@ test("HEY-280: doctor passes an old check when a person turned updates off, and 
   assert.equal(off.detail, "updates are off on purpose; installed v0.243.0 at the last check, 2 h 0 min ago, which saw v0.248.0 as the latest");
 });
 
+test("HEY-280: doctor passes an auto-update service that is not registered when a person turned updates off", async () => {
+  const row = byName(await diagnose(deps({ serviceState: (name) => (name === "auto-update" ? "not-registered" : "running"), updatesOff: () => true })))["auto-update service"];
+  assert.deepEqual([row.ok, row.detail, row.repair], [true, "updates are off on purpose; `atomaut start auto-update` turns them on", undefined]);
+});
+
 test("A11-90: doctor passes an install at the newest release, one no update has checked, and one that follows main, and fails one not at a release", async () => {
   assert.equal((await lagOf({ updateStatus: () => present({ installed: "v0.248.0" }) })).detail, "installed v0.248.0, which is the latest release");
   assert.equal((await lagOf({})).detail, "no update has checked this install yet, so how far behind the latest release it is not known");

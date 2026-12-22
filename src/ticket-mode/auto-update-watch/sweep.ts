@@ -15,7 +15,7 @@ const START_EVERY_MINUTES = 10;
 const FIRST_UPDATE_MINUTES = 15;
 /** The least time between two starts of an auto-update whose rename was cut short. */
 export const START_EVERY_MS = START_EVERY_MINUTES * MINUTE_MS;
-/** How long an instance runs before an old check is listed: a host that was asleep has time for its first update. */
+/** How long the host is up before an old check is listed, so that one that was asleep has time for its first update. The board looks every few minutes, so a longer time between two looks was a sleep. */
 export const FIRST_UPDATE_MS = FIRST_UPDATE_MINUTES * MINUTE_MS;
 
 const KIND = "auto-update-stopped";
@@ -29,6 +29,11 @@ type Found = Readonly<{ target: string; reason: string; act: string; since?: num
 type Start = Readonly<{ at: number; failure: string | null }>;
 
 const lastStarts = new WeakMap<AutoUpdateSeams, Start>();
+
+/** The board's last look, and since when the host has been up without a sleep (ms). */
+type Look = Readonly<{ at: number; upSince: number }>;
+
+const lastLooks = new WeakMap<AutoUpdateSeams, Look>();
 
 /**
  * Write the `auto-update` signals of `ctx`'s board. Nothing is written while nothing is, and was not, listed, nor by a board that does not watch it.
@@ -46,20 +51,34 @@ export async function syncAutoUpdate(ctx: Pick<PoolContext, "deps" | "settings" 
 }
 
 async function foundBy(seams: AutoUpdateSeams, now: number): Promise<Found | null> {
+  const upSince = noteLook(seams, now);
   const state = await seams.state();
   if (state === "off") return null;
-  if (state === "cut-short") return cutShort(await lastStart(seams, now));
-  return stoppedAs(state) ?? notChecked(seams.status(), seams.startedAt, now);
+  if (state === "cut-short") return cutShort(await startWhenDue(seams, now));
+  return stoppedAs(state) ?? (now - upSince < FIRST_UPDATE_MS ? null : notChecked(seams.status(), seams.startedAt, now));
 }
 
 /**
- * The board's last start of the auto-update, made now when none was made in the last {@link START_EVERY_MS}.
+ * Notes a look at the auto-update, and answers since when the host has been up without a sleep.
+ * @param seams what is looked at, and when its instance started
+ * @param now the moment of the look (ms)
+ */
+function noteLook(seams: AutoUpdateSeams, now: number): number {
+  const last = lastLooks.get(seams) ?? { at: now, upSince: seams.startedAt };
+  const upSince = now - last.at > FIRST_UPDATE_MS ? now : last.upSince;
+  lastLooks.set(seams, { at: now, upSince });
+  return upSince;
+}
+
+/**
+ * Starts the auto-update unless the board did in the last {@link START_EVERY_MS}, and answers the board's last start. It is on record before it ends, so a look made meanwhile starts none.
  * @param seams what starts it
  * @param now the moment it is asked (ms)
  */
-async function lastStart(seams: AutoUpdateSeams, now: number): Promise<Start> {
+async function startWhenDue(seams: AutoUpdateSeams, now: number): Promise<Start> {
   const last = lastStarts.get(seams);
   if (last !== undefined && now - last.at < START_EVERY_MS) return last;
+  lastStarts.set(seams, { at: now, failure: null });
   const start = { at: now, failure: await seams.start() };
   lastStarts.set(seams, start);
   return start;
@@ -95,7 +114,7 @@ function stoppedAs(state: UpdaterState): Found | null {
 function notChecked(status: StatusFile, startedAt: number, now: number): Found | null {
   const last = lastCheckOf(status);
   const since = last ?? startedAt;
-  if (now - startedAt < FIRST_UPDATE_MS || !isOldCheck(since, now)) return null;
+  if (!isOldCheck(since, now)) return null;
   const ago = agoWords(since, now);
   const said = last === null ? `has recorded no check since the board started ${ago} ago${unreadWords(status)}` : `last checked ${ago} ago`;
   return { target: "auto-update:not-checked", since, reason: `the auto-update ${said}, and it should check every 10 minutes`, act: READ_THE_LOG };

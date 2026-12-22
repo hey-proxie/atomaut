@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentOrgHome, type Env } from "./paths.ts";
 import { writeAtomic } from "./write-atomic.ts";
+import { agoWords } from "../lib/ago-words.ts";
 import { attempt } from "../lib/attempt.ts";
 
 export const HOUR_MS = 3600e3;
@@ -69,6 +70,16 @@ export function lastCheckOf(file: StatusFile): number | null {
  * @param now the moment it is asked (ms)
  */
 export const isOldCheck = (at: number | null, now: number): boolean => at === null || now - at > UPDATE_STALE_MS;
+
+/**
+ * When a check was made, in words: `3 d 1 h ago`, or `at` the text of a time that cannot be read. PURE.
+ * @param checkedAt the check's time, as the status file holds it
+ * @param now the moment it is said (ms)
+ */
+export function checkedWords(checkedAt: string, now: number): string {
+  const at = Date.parse(checkedAt);
+  return Number.isNaN(at) ? `at ${checkedAt}` : `${agoWords(at, now)} ago`;
+}
 
 /** The status file's text, or null when there is no file. Any other read failure throws: a file that cannot be read is not an absent one. */
 export function readStatusText(path: string): string | null {

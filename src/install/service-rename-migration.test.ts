@@ -295,6 +295,14 @@ test("HEY-280: the rename leaves an auto-update that a person turned off, so an 
   writeFileSync(host.unitFile("agent-org-auto-update.service"), "[Service]\n");
   writeFileSync(updatesOffPath(host.services.env, host.home), "off\n");
   assert.deepEqual(migrateRenamedUnits(host.services), []);
-  assert.deepEqual(host.calls, []);
+  assert.deepEqual(host.calls, ["systemctl --user is-active agent-org-auto-update.timer"]);
   assert.equal(existsSync(host.unitFile("agent-org-auto-update.service")), true);
+});
+
+test("HEY-280: an auto-update marked as off whose old timer still runs is renamed", () => {
+  const host = machine("linux", (_file, args) => ({ status: 0, stdout: args[1] === "is-active" ? "active\n" : "", stderr: "" }));
+  writeFileSync(host.unitFile("agent-org-auto-update.timer"), "[Timer]\n");
+  writeFileSync(updatesOffPath(host.services.env, host.home), "off\n");
+  assert.equal(migrateRenamedUnits(host.services).length, 1);
+  assert.equal(existsSync(host.unitFile("agent-org-auto-update.timer")), false);
 });

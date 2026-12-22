@@ -429,6 +429,14 @@ test("HEY-280: stop auto-update stops a timer that still has its old name, and a
   assert.equal(existsSync(updatesOffPath(serviceDeps.env, home)), true);
 });
 
+test("HEY-280: updates that still run are not off, whatever the mark says", () => {
+  const { deps: serviceDeps, home } = onDisk("linux", { "systemctl --user": () => done("active\n") });
+  serviceDeps.write(updatesOffPath(serviceDeps.env, home), "off\n");
+  assert.equal(areUpdatesOff(serviceDeps), true);
+  serviceDeps.write(join(home, ".config", "systemd", "user", "agent-org-auto-update.timer"), "[Timer]\n");
+  assert.equal(areUpdatesOff(serviceDeps), false);
+});
+
 test("HEY-280: stop auto-update on launchd unloads and disables a job that still has its old name", async () => {
   const { deps: serviceDeps, calls, home } = onDisk("darwin");
   serviceDeps.write(join(home, "Library", "LaunchAgents", "io.github.agent-org.auto-update.plist"), "<plist/>\n");
@@ -444,7 +452,7 @@ test("HEY-280: updates are off when a person disabled the timer, and not while a
   assert.equal(areUpdatesOff(disabled.deps), true);
   disabled.deps.write(join(disabled.home, ".config", "systemd", "user", "agent-org-auto-update.service"), "[Service]\n");
   assert.equal(areUpdatesOff(disabled.deps), false);
-  const mac = onDisk("darwin", { "launchctl print-disabled": () => done('\t"io.github.atomaut.auto-update" => disabled\n') });
+  const mac = onDisk("darwin", { "launchctl print": () => absent, "launchctl print-disabled": () => done('\t"io.github.atomaut.auto-update" => disabled\n') });
   mac.deps.write(unitFor("auto-update", mac.deps).path, "<plist/>\n");
   assert.equal(areUpdatesOff(mac.deps), true);
 });

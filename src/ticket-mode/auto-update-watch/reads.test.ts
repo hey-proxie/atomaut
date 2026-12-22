@@ -8,12 +8,13 @@ import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { oldUnitNames, type RunResult, type ServiceDeps, UPDATER_NAMES, unitFor, UPDATER } from "../../install/service.ts";
 import { cutShortHost, type OldHost } from "../../install/update-cut-short-fixture.ts";
+import { isUpdateRunning } from "../../install/tool-install.ts";
 import { readUpdateStatus, updatesOffPath, updateStatusPath } from "../../install/update-safety.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { startAutoUpdate, updaterState, type UpdaterState } from "./reads.ts";
+import { oldEnvironmentOf, startAutoUpdate, updaterState, type UpdaterState } from "./reads.ts";
 import { syncAutoUpdate } from "./sweep.ts";
 
 const HOME = "/home/me";
@@ -26,7 +27,7 @@ const OLD = oldUnitNames(UPDATER);
 function machineOf(host: OldHost) {
   const deps: ServiceDeps = { ...machine("linux", []), env: envOf(host), home: host.home, node: process.execPath, toolRoot: process.cwd(), exists: existsSync };
   const call = (_file: string, args: readonly string[]) => new Promise<RunResult>((done) => {
-    execFile(host.at("stand-in", "systemctl"), [...args], { env: envOf(host), encoding: "utf8" }, (error, stdout, stderr) => done({ status: error === null ? 0 : Number(error.code), stdout, stderr }));
+    execFile("systemctl", [...args], { env: envOf(host), encoding: "utf8" }, (error, stdout, stderr) => done({ status: error === null ? 0 : Number(error.code), stdout, stderr }));
   });
   return { deps, call };
 }
@@ -82,6 +83,8 @@ testEach("HEY-280: how the auto-update stands on systemd", [
   { name: "its timer is stopped and still enabled", files: [UPDATER_NAMES.timer], said: {}, state: "stopped" },
   { name: "a person disabled its timer", files: [UPDATER_NAMES.timer], said: { disabled: [UPDATER_NAMES.timer] }, state: "off" },
   { name: "it is marked as off, with no unit", files: ["auto-update-off"], said: {}, state: "off" },
+  { name: "it is marked as off and its timer still runs", files: ["auto-update-off", UPDATER_NAMES.timer], said: { active: [UPDATER_NAMES.timer] }, state: "running" },
+  { name: "it is marked as off and its old timer still runs", files: ["auto-update-off", OLD.timer], said: { active: [OLD.timer] }, state: "running" },
   { name: "it is marked as off beside an old unit", files: ["auto-update-off", OLD.systemd], said: {}, state: "off" },
   { name: "only its old service is left, as on 2026-12-19", files: [OLD.systemd], said: {}, state: "cut-short" },
   { name: "its old timer still runs", files: [OLD.systemd, OLD.timer], said: { active: [OLD.timer] }, state: "running" },
@@ -107,9 +110,29 @@ testEach("HEY-280: how the auto-update stands on launchd", [
   assert.equal(await updaterState(machine("darwin", files), launchd(said)), state);
 });
 
+test("HEY-280: an update that is at work is left to finish the rename", async () => {
+  const deps = machine("linux", [OLD.systemd]);
+  assert.equal(await updaterState(deps, systemd({}), () => true), "running");
+  assert.equal(await updaterState(deps, systemd({}), () => false), "cut-short");
+});
+
+test("HEY-280: an update is running while its lock names a live process", () => {
+  const lock = (path: string) => (path === "/tool/update.lock" ? "4242\n" : null);
+  assert.equal(isUpdateRunning("/tool", lock, (pid) => pid === 4242), true);
+  assert.equal(isUpdateRunning("/tool", lock, () => false), false);
+  assert.equal(isUpdateRunning("/tool", () => null, () => true), false);
+});
+
+test("HEY-280: the start keeps the PATH and GH_CONFIG_DIR of the old unit", () => {
+  const read = (path: string) => (path.endsWith(OLD.systemd) ? "[Service]\nEnvironment=\"PATH=/old/bin\"\nEnvironment=\"GH_CONFIG_DIR=/old/gh\"\nEnvironment=\"ATOMAUT_HOST=/old/host.json\"\n" : null);
+  assert.deepEqual(oldEnvironmentOf({ ...machine("linux", [OLD.systemd]), read }), { PATH: "/old/bin", GH_CONFIG_DIR: "/old/gh" });
+  assert.deepEqual(oldEnvironmentOf(machine("linux", [])), {});
+});
+
 test("HEY-280: a service manager that gives no answer is an unknown state, not a missing timer", async () => {
   const deps = machine("linux", [UPDATER_NAMES.timer]);
   assert.equal(await updaterState(deps, async () => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" })), "unknown");
+  assert.equal(await updaterState(machine("linux", [UPDATER_NAMES.timer, "auto-update-off"]), async () => ({ status: 1, stdout: "", stderr: "" })), "off");
   assert.equal(await updaterState(deps, async () => { throw new Error("did not answer within 5 s"); }), "unknown");
 });
 

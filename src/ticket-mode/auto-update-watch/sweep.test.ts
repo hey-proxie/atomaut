@@ -69,6 +69,15 @@ test("HEY-280: each item says what to do, an old check since when it was made, a
   assert.deepEqual([old.since, old.act], [NOW - 2 * DAY, "read the auto-update service's log on the host, then run atomaut update"]);
 });
 
+test("HEY-280: a host that slept with its board up has 15 minutes for its first update before an old check is listed", async () => {
+  const { world, look } = board();
+  assert.deepEqual(await look(), []);
+  world.now = NOW + 8 * 60 * MINUTE;
+  assert.deepEqual(await look(), []);
+  world.now += FIRST_UPDATE_MS;
+  assert.equal((await look()).length, 1);
+});
+
 test("HEY-280: a rename that was cut short is started once, not again within 10 minutes, and its item goes when the timer runs", async () => {
   const { world, starts, look } = board({ state: "cut-short", status: checkedAgo(3 * DAY) });
   assert.deepEqual((await look()).map(({ reason }) => reason), ["the auto-update's rename was cut short; the board is starting it again"]);
@@ -80,6 +89,12 @@ test("HEY-280: a rename that was cut short is started once, not again within 10 
   assert.deepEqual(starts, [NOW, NOW + START_EVERY_MS]);
   Object.assign(world, { state: "running", status: { kind: "status", status: { channel: "release", installed: "v0.427.3", latest: "v0.427.3", latestSince: "", checkedAt: new Date(world.now).toISOString() } } });
   assert.deepEqual(await look(), []);
+});
+
+test("HEY-280: a look made while the start still runs does not start the auto-update again", async () => {
+  const { starts, look } = board({ state: "cut-short" });
+  await Promise.all([look(), look()]);
+  assert.deepEqual(starts, [NOW]);
 });
 
 test("HEY-280: a start that failed leaves the item, with the reason, until the next one", async () => {

@@ -4,7 +4,7 @@
 // They come from the board's `GET /api/host` (`host-route.ts`). A load past the cores is said with what it does (`fill` starts nothing while it lasts, `pool-start.ts`), and a service that is not running is listed
 // first, in capitals, so it is seen. The version and the last check are the update status file's, as `doctor`'s `update lag` reads it. A route that fails is one line that says so; the rest of `board_status` stands.
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/host-route.ts";
-import { isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update-safety.ts";
+import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { shareWords } from "../ticket-mode/board-load/words.ts";
 import { amountWords, gbWords } from "../ticket-mode/host-memory/words.ts";
@@ -101,8 +101,7 @@ function versionLine(update: StatusFile, now: number): string {
  */
 function oldVersionWords(status: UpdateStatus, now: number): string {
   const { checkedAt, channel, installed, latest } = status;
-  const at = Date.parse(checkedAt);
-  const checked = `at the last check, ${Number.isNaN(at) ? `at ${checkedAt}` : `${agoWords(at, now)} ago`}`;
+  const checked = `at the last check, ${checkedWords(checkedAt, now)}`;
   if (channel === "main") return `follows main, at ${installed} ${checked}; whether main has moved since is not known`;
   const isBehind = isReleaseTag(installed) && isReleaseTag(latest) && compareReleaseTags(latest, installed) > 0;
   return `${installed} ${checked}${isBehind ? `, when ${latest} was already out` : ""}; whether a newer release is out is not known`;
