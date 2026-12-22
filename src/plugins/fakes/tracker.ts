@@ -308,7 +308,8 @@ function upkeepOf(held: Tickets, plan: Readonly<{ limit: number | null }>, relat
 const closedOf = (entry: Held, kept: readonly Held[], relations: readonly FakeRelation[]) => ({ key: entry.ticket.key, closedAt: entry.closedAt ?? Date.parse(EPOCH), openChildren: kept.filter((child) => child.ticket.parent === entry.ticket.key && isOpen(child)).length, canceled: entry.statusType === "canceled", openRelated: openRelatedTo(entry, kept, relations) });
 
 /** How many of the open tickets of `kept` are related to `entry`, by a relation of `relations` or as a blocker, in either direction. */
-function openRelatedTo({ ticket: { key }, blockedBy }: Held, kept: readonly Held[], relations: readonly FakeRelation[]): number {
+function openRelatedTo(entry: Held, kept: readonly Held[], relations: readonly FakeRelation[]): number {
+  const { ticket: { key }, blockedBy } = entry;
   const linked = relations.flatMap((relation) => (relation.key === key ? [relation.other] : relation.other === key ? [relation.key] : []));
   const others = new Set([...linked, ...blockedBy]);
   return kept.filter((other) => isOpen(other) && (others.has(other.ticket.key) || other.blockedBy.includes(key))).length;
