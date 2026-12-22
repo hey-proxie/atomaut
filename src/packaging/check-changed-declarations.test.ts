@@ -228,3 +228,51 @@ test("a file that starts the checkout's entry and names a command runs that comm
   };
   assert.deepEqual(selected(files, { "src/mode/serve.ts": "export const serve = () => 1;\n" }), ["src/own.test.ts", "src/serve.test.ts"]);
 });
+
+testEach("a re-export that is gone reaches who took it from the file", [
+  { name: "removed", now: "" },
+  { name: "renamed", now: 'export { one as uno } from "./lib.ts";\n' },
+], ({ now }) => {
+  const files = { "src/lib.ts": LIB, "src/barrel.ts": now, "src/a.test.ts": uses("one", "./barrel.ts") };
+  assert.deepEqual(selected(files, { "src/barrel.ts": 'export { one } from "./lib.ts";\n' }), ["src/a.test.ts"]);
+});
+
+testEach("a path built from parts leads to the test that uses it", [
+  { name: "a comment in a file the test reads", now: "// why\nexport const run = () => 1;\n", before: "export const run = () => 1;\n" },
+  { name: "a changed statement of a file the test runs", now: "console.log(2);\n", before: "console.log(1);\n" },
+], ({ now, before }) => {
+  const files = { "src/cli.ts": now, "src/cli.test.ts": 'run(join(import.meta.dirname, "cli.ts"));\n' };
+  assert.deepEqual(selected(files, { "src/cli.ts": before }), ["src/cli.test.ts"]);
+});
+
+test("without old texts, as reuse asks, a path built from parts still leads to its test", () => {
+  const files = { "src/cli.ts": "export const run = () => 2;\n", "src/cli.test.ts": 'run(join(import.meta.dirname, "cli.ts"));\n' };
+  const root = tmpDir("check-changed-declarations-");
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  const sources = loadSources(root, Object.keys(files));
+  const selection = selectTests({ changed: ["src/cli.ts"], testFiles: ["src/cli.test.ts"], importers: buildImporterMap(root, sources), sources });
+  assert.deepEqual(selection.kind === "selected" && selection.tests.map((entry) => entry.file), ["src/cli.test.ts"]);
+});
+
+test("what runs on the main thread when a file is imported is its load effect", () => {
+  const now = "const set = () => 2;\nif (isMainThread) set();\nexport const one = 1;\n";
+  const files = { "src/lib.ts": now, "src/a.test.ts": uses("one") };
+  assert.deepEqual(selected(files, { "src/lib.ts": now.replace("=> 2", "=> 1") }), ["src/a.test.ts"]);
+});
+
+testEach("a tree reader whose directory cannot be said reads the whole tree", [
+  { name: "a template that climbs", source: "readdirSync(`${join(SRC, \"a\")}/../${name}`);\n" },
+  { name: "a URL that climbs", source: "readdirSync(new URL(`../${name}/`, import.meta.url));\n" },
+  { name: "`moduleSource` handed on", source: 'import { moduleSource } from "./lib/source-text-reads.ts";\n["wake.ts"].map(moduleSource);\n' },
+], ({ source }) => {
+  assert.equal(readerRuns(source, "scripts/new.ts"), true);
+});
+
+test("a segment that cannot be read leaves the listing open under what was read before it", () => {
+  const body = 'const KIND = basename("/x/things");\nreaddirSync(join(SRC, "a", KIND));\n';
+  assert.equal(readerRuns(body, "src/a/things/new.ts"), true);
+  assert.equal(readerRuns(body, "src/b/new.ts"), false);
+});

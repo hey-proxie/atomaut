@@ -9,7 +9,7 @@
  */
 import { posix } from "node:path";
 import type { FileUnits, Unit } from "./declaration-units.ts";
-import type { SourceText } from "./import-graph.ts";
+import type { ImporterMap, SourceText } from "./import-graph.ts";
 
 const ENTRY = "src/bin.ts";
 const COMMAND_TABLE = "src/commands.ts";
@@ -18,7 +18,8 @@ const SPAWNS = /^(spawn|exec|execFile|fork)(Sync|Async)?$/;
 const TEST_FILE = /\.test\.(ts|mjs)$/;
 const MAY_BUILD = /\b(join|resolve|toolFile)\(/;
 
-export interface Builder { path: string; unit: Unit }
+/** A unit that runs a file, and whether it may read the file's text too: one that names a command of the entry only runs it. */
+export interface Builder { path: string; unit: Unit; reads: boolean }
 
 interface Index { present: ReadonlySet<string>; commands: ReadonlyMap<string, string>; users: Map<string, Builder[]> }
 
@@ -42,10 +43,14 @@ const runsCommands = (path: string, { refs }: Unit): boolean => TEST_FILE.test(p
 /** Add the `units` of the file at `path` to the `index` under each file they run. */
 function noteFile(index: Index, path: string, units: readonly Unit[]): void {
   const starts = units.some((unit) => pathsOf(path, unit).includes(ENTRY));
-  for (const unit of units) {
-    const commanded = starts && runsCommands(path, unit) ? unit.words.flatMap((word) => index.commands.get(word) ?? []) : [];
-    noteUses(index, { path, unit }, [...pathsOf(path, unit), ...commanded]);
-  }
+  for (const unit of units) noteUnit(index, { path, unit, startsEntry: starts });
+}
+
+/** Add the `unit` of the file at `path` to the `index`, by the paths it spells and, when the file `startsEntry`, by the commands it runs. */
+function noteUnit(index: Index, { path, unit, startsEntry }: { path: string; unit: Unit; startsEntry: boolean }): void {
+  const commanded = startsEntry && runsCommands(path, unit) ? unit.words.flatMap((word) => index.commands.get(word) ?? []) : [];
+  noteUses(index, { path, unit, reads: true }, pathsOf(path, unit));
+  noteUses(index, { path, unit, reads: false }, commanded);
 }
 
 /** The repository paths a unit of the file at `path` may mean: those its `built` calls assemble, from the root or from its own folder, and its relative `paths`. */
@@ -57,4 +62,11 @@ function pathsOf(path: string, { built, paths }: Unit): string[] {
 /** Add `builder` to the index's `users` under each of the `targets` that is `present`. */
 function noteUses({ present, users }: Index, builder: Builder, targets: readonly string[]): void {
   for (const target of new Set(targets.filter((each) => present.has(each)))) users.set(target, [...(users.get(target) ?? []), builder]);
+}
+
+/** `importers` with an edge from each file `users` says runs one, for what follows whole files: it reads no unit. */
+export function withBuiltImporters(importers: ImporterMap, users: ReadonlyMap<string, readonly Builder[]>): ImporterMap {
+  const all = new Map(importers);
+  for (const [target, builders] of users) all.set(target, [...new Set([...(all.get(target) ?? []), ...builders.map((builder) => builder.path)])]);
+  return all;
 }

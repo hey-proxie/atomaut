@@ -14,7 +14,7 @@ import { collect } from "./unit-references.ts";
 
 /** The unit of a statement that runs only when the file is the script being run. */
 export const MAIN_GUARD = "<main>";
-const MAIN_GUARD_CONDITION = /process\.argv\[1\]|import\.meta\.main|\bisMainThread\b|\bisEntry(Script|Point)\b|\bisMain(Module)?\b|\bisCliEntry\b|\brunAsScript\b/;
+const MAIN_GUARD_CONDITION = /process\.argv\[1\]|import\.meta\.main|!\s*isMainThread\b|\bisEntry(Script|Point)\b|\bisMain(Module)?\b|\bisCliEntry\b|\brunAsScript\b/;
 
 /** One top-level declaration or statement. `name` is null for a load effect. */
 export interface Unit {

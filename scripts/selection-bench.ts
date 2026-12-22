@@ -1,7 +1,7 @@
 /**
  * `node scripts/selection-bench.ts [--refs <file> | --merges <n> [--skip <n>] | --must-select <file>] [--base <ref>]`: how much of the suite `check:changed` selects, read from the import graph and never by running a test (HEY-54).
  *
- * With no `--refs`, every module of `src/` and `plugins/` is changed alone, and the spread of the selections is printed. With `--refs <file>` (one git ref a line), each ref is selected
+ * With no `--refs`, every module of `src/` and `plugins/` is changed alone, as a whole file since no old text stands for it, and the spread of the selections is printed. With `--refs <file>` (one git ref a line), each ref is selected
  * for as `check:changed` would on that branch: its diff against its merge base with `origin/main`, over its own tree. A fallback counts as the whole suite.
  * With `--merges <n>`, the last `n` first-parent merges of the base (`origin/main`, else `main`, or `--base <ref>`) are replayed: each merge's diff against its first parent is selected for over the
  * checkout's own tree, and the median share of the suite is printed over all `n` and over those that did not fall back (HEY-154). It is how to read the median HEY-54's check asks for.

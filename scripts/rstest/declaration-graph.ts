@@ -12,7 +12,7 @@
  * @module
  */
 import { dirname, join } from "node:path";
-import { builtUsers } from "./built-paths.ts";
+import { type Builder, builtUsers } from "./built-paths.ts";
 import { type ChangedDeclarations, changedDeclarations } from "./changed-declarations.ts";
 import { type Binding, type FileUnits, MAIN_GUARD, readUnits, type Reexport, type Unit } from "./declaration-units.ts";
 import { type ImporterMap, resolveSpecifier, type SourceText, sourcesNaming } from "./import-graph.ts";
@@ -34,7 +34,7 @@ interface Graph { root: string; sources: readonly SourceText[]; importers: Impor
 const parsed = new WeakMap<SourceText, FileUnits>();
 
 /** The units of `source`, read once. */
-function unitsOfSource(source: SourceText): FileUnits {
+export function unitsOfSource(source: SourceText): FileUnits {
   const known = parsed.get(source) ?? readUnits(source.path, source.raw);
   parsed.set(source, known);
   return known;
@@ -79,7 +79,7 @@ class Walk {
   readonly reached = new Map<string, Origin>();
   private readonly graph: Graph;
   private readonly sources: ReadonlyMap<string, SourceText>;
-  private readonly builders: ReadonlyMap<string, ReadonlyArray<{ path: string; unit: Unit }>>;
+  private readonly builders: ReadonlyMap<string, readonly Builder[]>;
   private readonly seen = new Set<string>();
   private readonly queue: Array<() => void> = [];
 
@@ -123,6 +123,7 @@ class Walk {
     const origin = { changed, name: "the path" };
     for (const path of sourcesNaming(this.graph.sources, changed)) this.followPathIn(path, changed, origin);
     this.followLiterals(changed, origin, (unit, resolves) => unit.paths.some(resolves));
+    for (const { path, unit } of this.builders.get(changed)?.filter((builder) => builder.reads) ?? []) this.reachUnit(path, unit, origin);
   }
 
   /** The units of `path` that spell the `changed` file's whole path; the reach started at `origin`. */
@@ -221,7 +222,7 @@ class Walk {
   /** Every file that loads `path`, at any depth, `path` itself included, reached from `origin`. */
   private reachLoad(path: string, origin: Origin): void {
     this.once(`load ${path}`, () => {
-      if (!this.reached.has(path)) this.reached.set(path, origin);
+      this.note(path, origin);
       for (const importer of this.graph.importers.get(path) ?? []) this.reachLoad(importer, origin);
     });
   }

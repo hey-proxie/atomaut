@@ -30,6 +30,9 @@ const holdsNoSource = (segment: ts.Expression): boolean => ts.isStringLiteralLik
 const isWrapper = (node: ts.Node): node is ts.ParenthesizedExpression | ts.AsExpression | ts.NonNullExpression | ts.AwaitExpression =>
   ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isAwaitExpression(node);
 
+/** A segment `read` as no place of the repository is some other string, which is not nowhere. */
+const somewhere = (read: Read): Read => (read?.length === 0 ? null : read);
+
 const hasBody = (node: ts.Node): node is ts.FunctionLikeDeclaration => ts.isFunctionLike(node) && "body" in node;
 
 const calleeOf = ({ expression }: ts.CallExpression): string => {
@@ -178,7 +181,7 @@ export class PathPlaces {
 
   /** Each of `places` with `segment` of `module` under it. */
   private addSegment(places: Place[], segment: ts.Expression, module: Module): Place[] {
-    const read = ts.isStringLiteralLike(segment) ? [placeAt(segment.text)] : this.readSegment(segment, module);
+    const read = ts.isStringLiteralLike(segment) ? [placeAt(segment.text)] : somewhere(this.readSegment(segment, module));
     return places.flatMap((place) => {
       if (place.open || read === null) return [{ ...place, open: true }];
       return read.map((part) => ({ dir: joined(place.dir, part.dir), open: part.open }));
@@ -199,12 +202,13 @@ export class PathPlaces {
     const [relative, base] = node.arguments ?? [];
     if (node.expression.getText() !== "URL" || base === undefined) return null;
     const from = base.getText() === "import.meta.url" ? [placeAt(posix.dirname(module.path))] : this.read(base, module);
-    if (!ts.isStringLiteralLike(relative)) return opened(from);
+    if (!ts.isStringLiteralLike(relative)) return relative.getText().includes("..") ? null : opened(from);
     return from?.map(({ dir, open }) => ({ dir: joined(dir, relative.text), open })) ?? null;
   }
 
   private readTemplate(node: ts.TemplateExpression, module: Module): Read {
     const head = node.head.text;
+    if (node.templateSpans.some((span) => span.literal.text.includes(".."))) return null;
     if (head === "") return opened(this.read(node.templateSpans[0].expression, module));
     return head.startsWith("/") ? [] : [{ dir: parentOf(`${head}_`), open: true }];
   }

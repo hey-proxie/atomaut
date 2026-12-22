@@ -6,7 +6,8 @@
 // the whole suite (and, for the lint inputs, the whole lint) runs. Each fallback names the path and the reason, so the output says why it ran what it ran.
 //
 // CI RUNS EVERY SUITE ON EVERY PUSH, AND REMAINS THE GATE (`.github/workflows/ci.yml` is not changed by this). This file only decides what a worker runs while it works.
-import { type Declarations, filesReachingDeclarations, type Origin, seedsOf } from "./declaration-graph.ts";
+import { builtUsers, withBuiltImporters } from "./built-paths.ts";
+import { type Declarations, filesReachingDeclarations, type Origin, seedsOf, unitsOfSource } from "./declaration-graph.ts";
 import type { ChangedDeclarations } from "./changed-declarations.ts";
 import { filesReaching, type ImporterMap, type Reach, type SourceText } from "./import-graph.ts";
 import type { Place } from "./path-places.ts";
@@ -112,7 +113,8 @@ export function selectTests(args: { changed: readonly string[]; testFiles: reado
   const suite = new Set(testFiles);
   const follow = { followNamers: (path: string) => !isNotReadByRootSuite(path) };
   const seeds = declarationSeeds(changed, sources, declarations);
-  const reached = filesReaching(importers, sources, changed.filter((path) => !seeds.has(path)), follow);
+  const whole = withBuiltImporters(importers, builtUsers(sources, unitsOfSource));
+  const reached = filesReaching(whole, sources, changed.filter((path) => !seeds.has(path)), follow);
   const byDeclaration = declarations === undefined ? new Map<string, Origin>() : filesReachingDeclarations({ root: declarations.root, sources, importers, seeds });
   const tests: SelectedTest[] = changed.filter((path) => suite.has(path)).map((file) => ({ file, why: "changed itself" }));
   const chosen = new Set(tests.map((test) => test.file));

@@ -26,7 +26,7 @@ export function changedDeclarations(path: string, before: string, after: string)
   const now = compiled(path, after);
   if (old === null || now === null || starsOf(old.units) !== starsOf(now.units)) return null;
   const names = new Set([...differing(old.code, now.code), ...differing(old.links, now.links), ...exportsLost(old.units, now.units)]);
-  return { names, load: old.load !== now.load, formerExports: old.units.exportedAs };
+  return { names, load: old.load !== now.load, formerExports: exportsOf(old.units) };
 }
 
 interface Compiled { units: FileUnits; code: Map<string, string>; links: Map<string, string>; load: string }
@@ -66,6 +66,13 @@ function linksOf({ imports, reexports }: FileUnits): Map<string, string> {
   for (const [local, { from, imported }] of imports) add(local, `import:${from}#${imported}`);
   for (const { from, imported, exported } of reexports.filter((each) => each.imported !== "*")) add(exported, `from:${from}#${imported}`);
   return links;
+}
+
+/** Each name of a file to those it is exported under, by `exportedAs` and by what `reexports` only passes on: one that is gone is followed by who took it. */
+function exportsOf({ exportedAs, reexports }: FileUnits): Map<string, string[]> {
+  const all = new Map(exportedAs);
+  for (const { exported } of reexports.filter((each) => each.exported !== "*")) all.set(exported, [...(all.get(exported) ?? []), exported]);
+  return all;
 }
 
 const starsOf = ({ reexports }: FileUnits): string => reexports.filter((each) => each.imported === "*").map((each) => `${each.from} ${each.exported}`).sort().join("\n");
