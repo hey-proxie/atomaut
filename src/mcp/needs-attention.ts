@@ -148,7 +148,7 @@ function redItems(entries: readonly ViewEntry[]): AttentionItem[] {
 
 /**
  * The board itself when it starts nothing: a paused board with queued runs, since it starts nothing until it is unpaused; a board that holds every queued run on purpose for longer than the watchdog's no-start window
- * ({@link holdItems}, A11-473); or one that could start a run and has not for long enough ({@link stallWords}). PURE.
+ * ({@link holdItems}, A11-473); or one that could start a run and has started none for long enough ({@link stallWords}). PURE.
  */
 function notStartingItems(queue: QueueRead, health: HealthRead | null): AttentionItem[] {
   const runs = health?.figures?.runs;
@@ -178,7 +178,7 @@ function stallWords(runs: RunFigures, health: HealthRead | null): string | null 
 const startlessFor = (ms: number): string => `no run has started for ${Math.round(ms / MINUTE_MS)} min`;
 
 /**
- * Whether a run of `runs` could start {@link STUCK_MINUTES} or more after the last start, and `health` says the watchdog restarted the board for `no-start` since that start. Each restart resets what {@link noStartForMs} counts
+ * Whether a run of `runs` could start more than {@link STUCK_MINUTES} after the last start, and `health` says the watchdog restarted the board for `no-start` since that start. Each restart resets what {@link noStartForMs} counts
  * from, and the watchdog restarts again before that count reaches the item's limit, so restarts that do not help would otherwise never be listed (HEY-251). PURE.
  */
 function restartsDidNotHelp(runs: RunFigures, health: HealthRead | null): boolean {
