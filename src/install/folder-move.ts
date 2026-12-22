@@ -38,13 +38,22 @@ export type MovableFolder = FolderPaths & Readonly<{
  * @returns one line when something moved; none otherwise
  */
 export function moveFolder(folder: MovableFolder, warn: Warn): string[] {
-  const finished = attempt(() => finishCutShort(folder));
-  if (!finished.ok) warn(`atomaut update: the link at ${folder.old} was not made: ${messageOf(finished.error)}`);
+  finishMove(folder, warn);
   if (hasMoved(folder)) return [];
   if (!standsAtNext(folder)) return moveWhole(folder, warn);
   if (folder.isLeftover(folder.old)) return setAside(folder, warn);
   if (!folder.isWrittenOutside(folder.old)) warn(`atomaut update: ${folder.old} and ${folder.next} are both there, so the ${folder.what} was not moved`);
   return [];
+}
+
+/**
+ * Finish a move that was killed between the folder's rename and the link's. Nothing else moves, so it can be called before it is known whether the folder may.
+ * @param folder the folder whose old path may lack its link
+ * @param warn where a link that could not be made is said
+ */
+export function finishMove(folder: FolderPaths, warn: Warn): void {
+  const finished = attempt(() => finishCutShort(folder));
+  if (!finished.ok) warn(`atomaut update: the link at ${folder.old} was not made: ${messageOf(finished.error)}`);
 }
 
 /** Put the prepared link of `folder` in place when the folder it was made for has gone; drop one whose folder never left. */

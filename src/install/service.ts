@@ -39,7 +39,7 @@ import type { Exposure } from "../plugins/contracts/exposure.ts";
 import type { PluginDeps } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-versions.ts";
-import { HERDR_UNIT } from "./herdr-place.ts";
+import { cgroupPath, HERDR_UNIT, hostHerdrPlace } from "./herdr-place.ts";
 import { APPLY_WEIGHTS, IO_NOT_DELEGATED, memoryLines, RUNS_SLICE, RUNS_SLICE_TEXT, RUNS_WEIGHTS_DROPIN, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 import type { MoveDeps } from "./herdr-move.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
@@ -595,8 +595,10 @@ export function registerService(name: Exclude<ServiceName, "ui" | "terminal">, d
  * does that service again from the start, whatever stands beside it.
  *
  * HERDR IS MOVED ONLY WHEN NO RUN IS LIVE IN IT: a new unit started beside a running old server ends every pane, and while runs are live the
- * migration waits for the next quiet update. An old unit that is already stopped holds no pane, so its rename is finished. A queue that cannot
- * be read (null) is a machine with no org to hold, so herdr migrates. One service's refusal is said on `warn` and the others go on.
+ * migration waits for the next quiet update. When the old unit is stopped and no server runs outside it either, there is no pane to lose, so its
+ * rename is finished. A queue that cannot be read (null) is a machine with no org to hold, so herdr migrates. One service's refusal is said on `warn` and the others go on.
+ *
+ * AN UPDATE A PERSON RUNS INSIDE AN OLD UNIT, such as in a pane of herdr, does not rename that unit: stopping it would end the update.
  * @param deps the machine
  * @param opts the services to rename, the live-runs reader and where warnings go
  * @param opts.names the services to rename, or every one when none are given
@@ -626,9 +628,10 @@ export function migrateRenamedUnits(deps: ServiceDeps, opts: { names?: readonly 
  */
 function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { liveRuns: () => number | null; warn: (line: string) => void }): string[] {
   const old = oldUnitNames(name);
-  if (oldUnitFiles(name, deps).length === 0) return [];
-  if (name === "herdr" && isOldHerdrUp(deps) && liveRunsHold(seams)) return [];
+  if (!hasOldUnit(name, deps) || runsInsideOldUnit(name, deps, seams.warn)) return [];
+  if (name === "herdr" && mayHoldPanes(deps) && liveRunsHold(seams)) return [];
   const moved = unitFor(name, { ...deps, env: keepingOwnEnv(deps.env, oldUnitEnv(name, deps)) });
+  if (isOwnUpdaterJob(old.launchd, deps) && isLoadedAsWritten({ name, unit: moved, deps })) return [];
   installUnit(name, { unit: moved, warn: seams.warn }, deps);
   return [`moved ${name} from its old unit (${old.systemd}, ${old.launchd}) to the new name, enabled and started`];
 }
@@ -641,6 +644,35 @@ function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { li
 export function oldUnitNames(name: ServiceName): { systemd: string; timer: string; launchd: string } {
   return { systemd: `agent-org-${name}.service`, timer: `agent-org-${name}.timer`, launchd: `io.github.agent-org.${name}` };
 }
+
+/**
+ * Whether this process runs inside the old unit of `name`, which is said on `warn`. The auto-update's is left out: it is never stopped.
+ * @param name the service
+ * @param deps the machine
+ * @param warn where a unit that keeps its old name is said
+ */
+function runsInsideOldUnit(name: ServiceName, deps: ServiceDeps, warn: (line: string) => void): boolean {
+  const old = oldUnitNames(name);
+  const isInside = deps.platform === "darwin"
+    ? deps.env.XPC_SERVICE_NAME === old.launchd
+    : (cgroupPath(deps.read("/proc/self/cgroup") ?? "") ?? "").split("/").includes(old.systemd);
+  if (name === UPDATER || !isInside) return false;
+  warn(`atomaut update: this update runs inside the old ${name} unit, and stopping that would end it, so the unit keeps its old name; the next update from outside it renames it`);
+  return true;
+}
+
+/**
+ * Whether a herdr server that a new unit would start beside may be running: in the old-named unit, or outside any unit, as one an older instance
+ * started is.
+ * @param deps the machine
+ */
+const mayHoldPanes = (deps: ServiceDeps): boolean => isOldHerdrUp(deps) || !["none", "unit"].includes(hostHerdrPlace(deps, herdrSessionOfHost(deps)).kind);
+
+/**
+ * Whether launchd has the agent's job loaded and its plist is the one it would be written with.
+ * @param agent the service, its unit and the machine
+ */
+const isLoadedAsWritten = (agent: LaunchdAgent): boolean => agent.deps.read(agent.unit.path) === agent.unit.text && isLoaded(agent);
 
 /**
  * Whether the old-named herdr unit may still hold panes: anything but an answer that says it is stopped.
@@ -744,7 +776,7 @@ function stopOldUnits(name: ServiceName, deps: ServiceDeps): void {
   if (oldUnitFiles(name, deps).length === 0) return;
   const old = oldUnitNames(name);
   if (deps.platform === "darwin") {
-    if (!isOwnJob(old.launchd, deps)) bootOutOldJob(old.launchd, deps);
+    if (!isOwnUpdaterJob(old.launchd, deps)) bootOutOldJob(old.launchd, deps);
     return;
   }
   const stopped = name === UPDATER ? [old.timer] : [old.timer, old.systemd];
@@ -768,15 +800,17 @@ function bootOutOldJob(label: string, deps: ServiceDeps): void {
 }
 
 /**
- * Whether the launchd job `label` is the one this process runs in. Booting it out would kill this process.
+ * Whether the launchd job `label` is the auto-update job this process runs in, under its old name or its new one. Booting it out would kill this
+ * process. No other job is asked about: a job's children inherit the name, so a shell in a herdr pane has it too.
  * @param label the job's label
  * @param deps the machine, whose `env` holds the name launchd gives a job
  */
-const isOwnJob = (label: string, deps: ServiceDeps): boolean => deps.env.XPC_SERVICE_NAME === label;
+const isOwnUpdaterJob = (label: string, deps: ServiceDeps): boolean => label.endsWith(`.${UPDATER}`) && deps.env.XPC_SERVICE_NAME === label;
 
 /**
- * Disables and deletes the old-named unit files of `name`, once the new-named unit runs. A failing disable is carried past: a dangling enable
- * symlink is cosmetic. The timer goes before the service, whose file holds the environment a repeated rename reads. A launchd job this process runs in keeps its plist, which is said, and the next update, which the new job runs, deletes it.
+ * Deletes the old-named unit files of `name`, once the new-named unit runs. The timer goes before the service, whose file holds the environment
+ * a repeated rename reads. A launchd job this process runs in keeps its plist, which is said, and is kept from loading at the next login; the next
+ * update the new job runs deletes it.
  * @param name the service
  * @param deps the machine
  * @param warn where a job that was kept is said
@@ -786,20 +820,28 @@ function deleteOldUnits(name: ServiceName, deps: ServiceDeps, warn: (line: strin
   if (files.length === 0) return;
   const { launchd } = oldUnitNames(name);
   if (deps.platform === "linux") deleteSystemdUnits(files.toReversed(), deps);
-  else if (isOwnJob(launchd, deps)) warn(`atomaut update: ${launchd} is the job running this update, so it was not unloaded; the next update removes it`);
+  else if (isOwnUpdaterJob(launchd, deps)) keepOwnJob(launchd, deps, warn);
   else files.forEach((path) => rmSync(path));
 }
 
 /**
- * Disables and deletes the unit files at `paths`, in that order, and has systemd forget them.
+ * Leaves the job this process runs in as it is until it ends, and keeps it from loading at the next login.
+ * @param label the job's label
+ * @param deps the machine
+ * @param warn where it is said
+ */
+function keepOwnJob(label: string, deps: ServiceDeps, warn: (line: string) => void): void {
+  deps.run("launchctl", ["disable", `gui/${deps.uid}/${label}`]);
+  warn(`atomaut update: ${label} is the job running this update, so it was not unloaded; the next update removes it`);
+}
+
+/**
+ * Deletes the unit files at `paths`, in that order, and has systemd forget them.
  * @param paths the unit files
  * @param deps the machine
  */
 function deleteSystemdUnits(paths: readonly string[], deps: ServiceDeps): void {
-  for (const path of paths) {
-    deps.run("systemctl", ["--user", "disable", basename(path)]);
-    rmSync(path);
-  }
+  paths.forEach((path) => rmSync(path));
   deps.run("systemctl", ["--user", "daemon-reload"]);
 }
 
@@ -812,12 +854,16 @@ function writeAndStart(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
   else installSystemd(name, unit, deps);
 }
 
-/** Have systemd, through `deps`, read `unit`, which runs `name`, start it at login and start it now. */
+/**
+ * Have systemd, through `deps`, read `unit`, which runs `name`, start it at login and start it now. The old-named units stop starting at login in the same breath: a start that is refused, or a reboot before the
+ * rename is finished, must not leave both. A failing disable is carried past, because the files it is about are deleted next.
+ */
 function installSystemd(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
   if (name === "herdr") { writeRunsSlice(deps); writeRunsWeights(deps); }
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
   if (name === "herdr") { liftRunsSliceCaps(deps); deps.run("systemctl", [...APPLY_WEIGHTS]); }
   must(deps.run("systemctl", ["--user", "enable", unit.id]), `systemctl --user enable ${unit.id}`);
+  for (const path of oldUnitFiles(name, deps).toReversed()) deps.run("systemctl", ["--user", "disable", basename(path)]);
   const verb = name === "herdr" ? "start" : "restart";
   must(deps.run("systemctl", ["--user", verb, unit.id]), `systemctl --user ${verb} ${unit.id}`);
 }
@@ -828,7 +874,8 @@ function installSystemd(name: ServiceName, unit: Unit, deps: ServiceDeps): void 
  * Returns the files written.
  */
 export function keepRunsSlice(deps: ServiceDeps): readonly string[] {
-  if (deps.platform !== "linux" || !deps.exists(join(systemdUserDir(deps), HERDR_UNIT.systemd))) return [];
+  const hasHerdrUnit = deps.exists(join(systemdUserDir(deps), HERDR_UNIT.systemd)) || hasOldUnit("herdr", deps);
+  if (deps.platform !== "linux" || !hasHerdrUnit) return [];
   const written = [...writeRunsSlice(deps), ...writeRunsWeights(deps)];
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
   must(liftRunsSliceCaps(deps), `systemctl ${LIFT_SLICE_CAPS.join(" ")}`);
@@ -860,12 +907,12 @@ function writeRunsSlice(deps: ServiceDeps): readonly string[] {
   return [path];
 }
 
-/** Registers the `agent`'s plist, just written over the `previous` text, with launchd and loads it. The job this process runs in is not loaded again, because that ends the process. */
+/** Registers the `agent`'s plist, just written over the `previous` text, with launchd and loads it. The auto-update job this process runs in is not loaded again, because that ends the process. */
 function installLaunchd(agent: LaunchdAgent, previous: string | null): void {
   const { unit, deps } = agent;
   mkdirSync(dirname(unit.log as string), { recursive: true, mode: 0o700 });
   launchctlMust(agent, "enable", ["enable", launchdTarget(unit, deps)]);
-  if (!isOwnJob(unit.id, deps)) loadLaunchd(agent, previous);
+  if (!(isOwnUpdaterJob(unit.id, deps) && isLoaded(agent))) loadLaunchd(agent, previous);
 }
 
 /** What every writer of a unit does first: REFUSES `unit` when it has nothing to run, and copies the release it names into place with `deps`. */

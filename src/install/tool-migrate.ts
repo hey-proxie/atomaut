@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
-import { isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "./folder-move.ts";
+import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "./folder-move.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "./host-file-paths.ts";
 import { readQueue } from "./instance-queue.ts";
 import { removeOldLauncher } from "./old-launcher.ts";
@@ -40,11 +40,12 @@ const ALL_BUT_THE_UPDATER = SERVICE_NAMES.filter((name) => name !== UPDATER);
  * `current`. A systemd manager is told to reload, and the auto-update timer is restarted to take its new cadence; a launchd job's plist is rewritten and the job, when it is loaded, is loaded again from
  * it (A11-266).
  *
- * THE ORDER IS THE POINT (HEY-280). The folders move first, so the instance the rename starts finds its state, and the live runs that hold herdr are read from the queue where it now is. Everything after
+ * THE ORDER IS THE POINT (HEY-280). A tool home whose move was cut short gets its link before anything is read, because the host file, which says whether the state directories may move, is in it. The folders move first, so the instance the rename starts finds its state, and the live runs that hold herdr are read from the queue where it now is. Everything after
  * them works with the environment, tool and host file as they stand after the move. The auto-update's own unit is renamed last, and the rename is told the launchd job this process runs in
  * (`XPC_SERVICE_NAME`), which it must not boot out.
  */
 export function migrateInstall({ warn = console.error, ...given }: Install & { warn?: Warn }): string[] {
+  finishMove(toolHomeFolder(given.home), warn);
   const install = { ...given, hostPath: hostFileBeforeHomeMove(given.hostPath, given.home) };
   const { oldRoot, tool, home, env, binDir } = install;
   const lines = moveFolders(install, warn);

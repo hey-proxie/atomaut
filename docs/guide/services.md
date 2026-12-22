@@ -21,7 +21,8 @@ was left half-way is finished by the next update, from wherever it stopped.
    Leave the links in place.
 2. **Every old path in the host file is rewritten**, and the old text is kept as `host.json.bak-<time>`. When the host file is not valid JSON, cannot be written or is a symbolic link, no folder moves: the update says
    why, links the new paths to the old folders so the services find their files, and tries again next time.
-3. **The units are renamed**, each old one deleted only once its new one runs. The auto-update's own unit goes last, and the update never stops the service it runs in. herdr keeps its old unit while it holds live runs.
+3. **The units are renamed**, each old one deleted only once its new one runs. The auto-update's own unit goes last, and its old service is never stopped,
+   because the update may be running in it. herdr keeps its old unit while it holds live runs. An update you run inside an old unit, such as in a herdr pane, leaves that unit for the next auto-update.
 4. **The `agent-org` command is removed** from the bin directory, once no run is pinned to a release that shipped it. Another program of that name is left alone.
 
 If an old folder stands beside the new one with only what an earlier update or a live run wrote there after the move, it is set aside as `left-in-old-<time>` inside the new one. Any other pair is left alone, and each

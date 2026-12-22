@@ -129,7 +129,7 @@ function layState(put: Put): void {
 /** The host file of 2026-12-19, for the tool home `old`: the four paths the move of 2026-12-22 left, and two that only look like them. */
 const hostFileOf = (old: string) => ({
   clones: { atomaut: "/srv/repos/atomaut" },
-  tickets: { brief: join(old, "worker-notes.md"), review: join(old, "review-notes.md") },
+  tickets: { herdrSession: "hey-280-fixture", brief: join(old, "worker-notes.md"), review: join(old, "review-notes.md") },
   projects: [{ id: "atomaut", settings: join(old, "projects", "atomaut") }],
   tool: join(old, "tool", "current"),
   notes: { ownFolder: "/srv/repos/atomaut/.agent-org/project.json", lookAlike: `${old}s/host.json` },

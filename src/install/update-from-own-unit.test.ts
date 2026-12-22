@@ -43,7 +43,7 @@ test("HEY-280: from the state of 2026-12-19, the host file names no old path, lo
   const home = host.at(".atomaut");
   assert.deepEqual(host.hostFile(), {
     clones: { atomaut: "/srv/repos/atomaut" },
-    tickets: { brief: join(home, "worker-notes.md"), review: join(home, "review-notes.md") },
+    tickets: { herdrSession: "hey-280-fixture", brief: join(home, "worker-notes.md"), review: join(home, "review-notes.md") },
     projects: [{ id: "atomaut", settings: join(home, "projects", "atomaut") }],
     tool: join(home, "tool", "current"),
     notes: { ownFolder: "/srv/repos/atomaut/.agent-org/project.json", lookAlike: `${host.at(".agent-orgs")}/host.json` },

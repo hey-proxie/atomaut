@@ -112,6 +112,18 @@ test("HEY-280: a host file that cannot be written moves no folder, and the next 
   host.folders.forEach(({ old, next }) => assert.equal(readlinkSync(old), next));
 });
 
+test("HEY-280: when the tool home's move was killed before its link, the host file is found again before a declared stateDir is judged", () => {
+  const host = hostToMove("{}");
+  const [home, state] = host.folders;
+  writeFileSync(host.hostPath, JSON.stringify({ stateDir: state!.old }));
+  symlinkSync(home!.next, `${home!.old}.moved-link`, "dir");
+  renameSync(home!.old, home!.next);
+  host.update();
+  assert.equal(readlinkSync(home!.old), home!.next);
+  assert.equal(lstatSync(state!.old).isDirectory(), true, "a declared state directory stays");
+  assert.equal(JSON.parse(readFileSync(host.hostPath, "utf8")).stateDir, state!.old);
+});
+
 test("HEY-280: a run live in a git worktree of the old state directory writes, reads its status and commits through its old path after the move", () => {
   const home = tmpDir("folder-move-live-");
   const clone = join(home, "clone");
