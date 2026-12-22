@@ -147,3 +147,8 @@ test("HEY-246: where no processes can be listed (no /proc) the pass does nothing
   const made = board({ procs: [] });
   assert.deepEqual(await logged(() => endLeftProcesses(made.ctx)), []);
 });
+
+test("HEY-261: a ticket process is never a stray, whatever its directory: its own pass stops it", () => {
+  const unit = { group: "atomaut-ticket-HEY_1-web.service" };
+  assert.deepEqual(strays([proc(1, `${ROOT}/HEY-1/atomaut (deleted)`, unit), proc(2, `${ROOT}/HEY-1/atomaut`, unit)], world()), []);
+});

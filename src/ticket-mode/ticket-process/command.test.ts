@@ -1,0 +1,225 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- systemd, the ports and the caller's scope are a machine in memory; nothing of this host is started or stopped
+/** HEY-261: `atomaut process` starts, lists, restarts and stops the processes of the caller's own ticket, and of no other */
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { testEach } from "../../lib/test-each.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { main } from "./command.ts";
+import type { ProcessMachine } from "./machine.ts";
+import { fakeMachine, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
+import { processDir, readSpec, readState, ticketFilesDir, writeState } from "./record.ts";
+
+const WEB = "atomaut-ticket-HEY_1-web.service";
+const START_WEB = ["start", "--name=web", "--limit=6h", "--port=8080", "--", "node", "server.mjs", "--name=inner"];
+
+/** The command for a run of HEY-1, on a machine changed by `over`, with `env` in its shell, whose supervisor writes `launchedAs` as it starts; HEY-2 is a ticket of the same board. */
+function runOf({ over = {}, launchedAs = "running", env = {} }: Readonly<{ over?: Partial<ProcessMachine>; launchedAs?: "running" | "failed"; env?: NodeJS.ProcessEnv }> = {}) {
+  const stateDir = tmpDir("ticket-process-");
+  const cwd = tmpDir("ticket-process-cwd-");
+  for (const key of ["HEY-1", "HEY-2"]) mkdirSync(ticketFilesDir(stateDir, key), { recursive: true });
+  const made = fakeMachine(over, (dir) => writeState(dir, { ...readState(dir)!, status: launchedAs, detail: launchedAs === "failed" ? "exit 1" : "" }));
+  const said: string[] = [];
+  const say = (line: string): void => void said.push(line);
+  const deps = { env: { ATOMAUT_TICKET: "HEY-1", PATH: "/bin", HOME: "/home/me", ...env }, cwd, stateDir, machine: made.machine, out: say, err: say };
+  const dirOf = (name: string): string => processDir(ticketFilesDir(stateDir, "HEY-1"), name);
+  return { ...made, stateDir, cwd, said, dirOf, run: (...argv: string[]) => main(argv, deps) };
+}
+
+test("HEY-261: start records what was asked, starts a unit of the ticket's own, and says where its log is", async () => {
+  const made = runOf();
+  assert.equal(await made.run(...START_WEB), 0, made.said.join("\n"));
+  assert.deepEqual([...made.live], [WEB]);
+  const spec = readSpec(made.dirOf("web"))!;
+  assert.deepEqual([spec.command, spec.dir, spec.ports, spec.deadline], [["node", "server.mjs", "--name=inner"], made.cwd, [8080], START + 6 * HOUR]);
+  assert.match(made.said[0]!, /^web is running, until .*\nunit atomaut-ticket-HEY_1-web\.service\nlog: atomaut process log web/);
+});
+
+test("HEY-261: the unit is outside every slice and unit that a restart ends, never restarts itself, and leaves no child behind", async () => {
+  const made = runOf();
+  await made.run(...START_WEB);
+  const args = made.launched[0]!;
+  for (const property of ["Restart=no", `RuntimeMaxSec=${6 * 3600 + 60}`, "KillMode=control-group", "TimeoutStopSec=10", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"]) assert.ok(args.includes(`--property=${property}`), property);
+  assert.doesNotMatch(args.join(" "), /PartOf|--slice|--scope/);
+});
+
+test("HEY-261: a variable is passed by name, and its value is neither recorded nor on a command line", async () => {
+  const made = runOf({ env: { API_KEY: "s3cret" } });
+  assert.equal(await made.run("start", "--name=web", "--limit=30m", "--env=API_KEY", "--", "node", "x.mjs"), 0);
+  assert.ok(made.launched[0]!.includes("--setenv=API_KEY"));
+  assert.doesNotMatch(made.launched[0]!.join(" ") + readFileSync(join(made.dirOf("web"), "spec.json"), "utf8") + made.said.join(""), /s3cret/);
+});
+
+testEach("HEY-261: start refuses what it cannot start, and starts nothing", [
+  { name: "no limit", args: ["--name=web"], says: /--limit is needed/ },
+  { name: "a limit over a day", args: ["--name=web", "--limit=25h"], says: /--limit is needed/ },
+  { name: "a limit under a minute", args: ["--name=web", "--limit=0m"], says: /--limit is needed/ },
+  { name: "a name that is a path", args: ["--name=../web", "--limit=1h"], says: /--name is needed/ },
+  { name: "a port that is none", args: ["--name=web", "--limit=1h", "--port=http"], says: /--port must be a port number/ },
+  { name: "a health address of another host", args: ["--name=web", "--limit=1h", "--health=http://example.com/"], says: /--health must be an http:/ },
+  { name: "the ticket's own variable", args: ["--name=web", "--limit=1h", "--env=ATOMAUT_TICKET"], says: /--env may not name ATOMAUT_TICKET/ },
+  { name: "the run's TMPDIR", args: ["--name=web", "--limit=1h", "--env=TMPDIR"], says: /--env may not name/ },
+  { name: "a variable that is not set", args: ["--name=web", "--limit=1h", "--env=NOT_SET"], says: /NOT_SET is not set in this shell/ },
+  { name: "a folder that is not there", args: ["--name=web", "--limit=1h", "--dir=/nonexistent"], says: /\/nonexistent is not a folder/ },
+], async ({ args, says }) => {
+  const made = runOf();
+  assert.notEqual(await made.run("start", ...args, "--", "node", "x.mjs"), 0);
+  assert.match(made.said.join("\n"), says);
+  assert.deepEqual(made.launched, []);
+});
+
+test("HEY-261: a port in use is refused before anything starts, and the refusal names the ticket process that holds it", async () => {
+  const made = runOf({ over: { portProblem: async (port) => `port ${port} is in use` } });
+  recorded(made.stateDir, "HEY-2", { spec: specWith({ name: "pages" }) });
+  assert.equal(await made.run(...START_WEB), 1);
+  assert.deepEqual([made.said, made.launched], [["process: port 8080 is in use by HEY-2's process pages: nothing was started"], []]);
+  assert.equal(readSpec(made.dirOf("web")), null);
+});
+
+test("HEY-261: a name that lives is refused, and one that has ended is used again with its old log kept", async () => {
+  const made = runOf();
+  await made.run(...START_WEB);
+  assert.equal(await made.run(...START_WEB), 1);
+  assert.match(made.said.at(-1)!, /already has a live process web: use `atomaut process restart web`/);
+  writeFileSync(join(made.dirOf("web"), "output.log"), "the first life\n");
+  await made.run("stop", "web");
+  assert.equal(await made.run(...START_WEB), 0);
+  assert.equal(readFileSync(join(made.dirOf("web"), "output.log.1"), "utf8"), "the first life\n");
+});
+
+test("HEY-261: a ticket has at most 8 live processes, and another ticket's do not count", async () => {
+  const made = runOf();
+  for (let at = 0; at < 8; at += 1) made.live.add(`atomaut-ticket-HEY_2-p${at}.service`);
+  assert.equal(await made.run(...START_WEB), 0);
+  for (let at = 1; at < 8; at += 1) made.live.add(`atomaut-ticket-HEY_1-p${at}.service`);
+  assert.equal(await made.run("start", "--name=ninth", "--limit=1h", "--", "node", "x.mjs"), 1);
+  assert.match(made.said.at(-1)!, /already has 8 live processes/);
+});
+
+test("HEY-261: a process that failed is reported with the end of its log, and one that is only slow is left running", async () => {
+  const failed = runOf({ launchedAs: "failed" });
+  mkdirSync(failed.dirOf("web"), { recursive: true });
+  assert.equal(await failed.run(...START_WEB), 1);
+  assert.match(failed.said[0]!, /^process: web is not running \(failed: exit 1\)/);
+  const slow = runOf({ over: { accepts: async () => false } });
+  assert.equal(await slow.run(...START_WEB), 0);
+  assert.match(slow.said[0]!, /^web is not ready yet \(running\); it was left running/);
+  assert.deepEqual([slow.clock.now - START, slow.live.has(WEB)], [MINUTE, true]);
+});
+
+test("HEY-261: where systemd's user manager does not answer, start says so and records nothing", async () => {
+  const made = runOf({ over: { liveUnits: async () => { throw new Error("spawn systemctl ENOENT"); } } });
+  assert.equal(await made.run(...START_WEB), 1);
+  assert.match(made.said[0]!, /needs systemd's user manager, which does not answer here \(spawn systemctl ENOENT\)/);
+  assert.equal(readSpec(made.dirOf("web")), null);
+});
+
+test("HEY-261: a unit systemd refuses to start is recorded as stopped, with why, and never as one that lives", async () => {
+  const made = runOf({ over: { launch: async () => { throw new Error("Unit already exists"); } } });
+  assert.equal(await made.run(...START_WEB), 1);
+  const { status, detail } = readState(made.dirOf("web"))!;
+  assert.deepEqual([status, detail], ["stopped", "systemd did not start it (Unit already exists)"]);
+});
+
+test("HEY-261: restart ends the process and starts it again as it was, with its failures forgotten and its deadline unmoved", async () => {
+  const made = runOf();
+  await made.run(...START_WEB);
+  made.clock.now += HOUR;
+  writeState(made.dirOf("web"), { ...readState(made.dirOf("web"))!, failures: 2 });
+  assert.equal(await made.run("restart", "web"), 0);
+  assert.deepEqual([made.stopped, made.launched.length], [[WEB], 2]);
+  assert.equal(readSpec(made.dirOf("web"))!.deadline, START + 6 * HOUR);
+  assert.equal(readState(made.dirOf("web"))!.failures, 0);
+  assert.ok(made.launched[1]!.includes(`--property=RuntimeMaxSec=${5 * 3600 + 60}`), "only the time that is left");
+});
+
+test("HEY-261: restart works on a process that failed, and is refused once the limit has passed", async () => {
+  const made = runOf();
+  recorded(made.stateDir, "HEY-1", { state: stateWith({ status: "failed", failures: 4 }) });
+  assert.equal(await made.run("restart", "web"), 0);
+  made.clock.now = START + 6 * HOUR;
+  assert.equal(await made.run("restart", "web"), 1);
+  assert.match(made.said.at(-1)!, /time limit \(6h\) has passed/);
+});
+
+test("HEY-261: stop ends the unit and records it, and says so of a process that has already ended", async () => {
+  const made = runOf();
+  await made.run(...START_WEB);
+  assert.equal(await made.run("stop", "web"), 0);
+  assert.deepEqual([made.stopped, readState(made.dirOf("web"))!.status], [[WEB], "stopped"]);
+  assert.equal(await made.run("stop", "web"), 0);
+  assert.equal(made.said.at(-1), "web had already ended (stopped)");
+  assert.equal(made.stopped.length, 1);
+});
+
+test("HEY-261: a stop that systemd refuses leaves the record as it was", async () => {
+  const made = runOf({ over: { stop: async () => { throw new Error("Connection timed out"); } } });
+  await made.run(...START_WEB);
+  assert.equal(await made.run("stop", "web"), 1);
+  assert.equal(readState(made.dirOf("web"))!.status, "running");
+});
+
+test("HEY-261: list shows how each process is, and one whose unit is gone as lost", async () => {
+  const made = runOf();
+  await made.run(...START_WEB);
+  recorded(made.stateDir, "HEY-1", { spec: specWith({ name: "api", ports: [] }) });
+  await made.run("list");
+  assert.equal(made.said.at(-1), "api: lost\nweb: running, port 8080, 5h 59m left");
+  await made.run("list", "--json");
+  assert.deepEqual(JSON.parse(made.said.at(-1)!).map(({ name, status }: { name: string; status: string }) => [name, status]), [["api", "lost"], ["web", "running"]]);
+});
+
+test("HEY-261: log prints the end of the output, over the file that was moved aside", async () => {
+  const made = runOf();
+  const dir = recorded(made.stateDir, "HEY-1");
+  writeFileSync(join(dir, "output.log.1"), "one\ntwo\n");
+  writeFileSync(join(dir, "output.log"), "three\n");
+  assert.equal(await made.run("log", "web", "--lines=2"), 0);
+  assert.equal(made.said.at(-1), "two\nthree");
+});
+
+testEach("HEY-261: another ticket's process is not found by its name, and nothing is called on the machine", [
+  { name: "log", argv: ["log", "pages"] },
+  { name: "restart", argv: ["restart", "pages"] },
+  { name: "stop", argv: ["stop", "pages"] },
+], async ({ argv }) => {
+  const made = runOf();
+  recorded(made.stateDir, "HEY-2", { spec: specWith({ name: "pages" }) });
+  made.live.add("atomaut-ticket-HEY_2-pages.service");
+  assert.equal(await made.run(...argv), 1);
+  assert.match(made.said[0]!, /^process: HEY-1 has no process pages/);
+  assert.deepEqual([made.stopped, made.launched], [[], []]);
+});
+
+testEach("HEY-261: a caller that is not the ticket's own run is refused, and nothing is called on the machine", [
+  { name: "another ticket in ATOMAUT_TICKET, from this run's scope", env: { ATOMAUT_TICKET: "HEY-2" }, argv: ["stop", "pages"], says: /ATOMAUT_TICKET says HEY-2, but this run is another's/ },
+  { name: "--ticket inside a run", env: {}, argv: ["stop", "pages", "--ticket=HEY-2"], says: /--ticket is not for a run/ },
+  { name: "--ticket inside a run that dropped its variable", env: { ATOMAUT_TICKET: "" }, argv: ["stop", "pages", "--ticket=HEY-2"], says: /--ticket is not for a run/ },
+  { name: "a run with no ticket of its own", env: { ATOMAUT_TICKET: "" }, argv: ["list"], says: /this run has no ticket of its own/ },
+], async ({ env, argv, says }) => {
+  const made = runOf({ env });
+  recorded(made.stateDir, "HEY-2", { spec: specWith({ name: "pages" }) });
+  made.live.add("atomaut-ticket-HEY_2-pages.service");
+  assert.equal(await made.run(...argv), 1);
+  assert.match(made.said[0]!, says);
+  assert.deepEqual([made.stopped, made.launched], [[], []]);
+});
+
+test("HEY-261: the Owner's shell, in no run, names a ticket to list and stop, and may not start or restart for it", async () => {
+  const made = runOf({ env: { ATOMAUT_TICKET: "" }, over: { callerUnit: () => null } });
+  recorded(made.stateDir, "HEY-2", { spec: specWith({ name: "pages" }) });
+  made.live.add("atomaut-ticket-HEY_2-pages.service");
+  assert.equal(await made.run("restart", "pages", "--ticket=HEY-2"), 1);
+  assert.equal(await made.run("stop", "pages", "--ticket=HEY-2"), 0);
+  assert.deepEqual([made.stopped, made.launched], [["atomaut-ticket-HEY_2-pages.service"], []]);
+  assert.equal(await made.run("list"), 1);
+  assert.match(made.said.at(-1)!, /name the ticket with --ticket=<KEY>/);
+  assert.equal(await made.run("list", "--ticket=../HEY-2"), 1);
+});
+
+test("HEY-261: a run whose scope could not be made is judged by its variable alone", async () => {
+  const made = runOf({ over: { callerUnit: () => null } });
+  assert.equal(await made.run(...START_WEB), 0);
+});

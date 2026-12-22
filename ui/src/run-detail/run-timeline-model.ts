@@ -7,7 +7,7 @@ import { cancelledRerunWords } from "../../../src/ticket-mode/board-view/cancell
 import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { runTimeline, type TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.ts";
 import { WAIT_ITEM_SEPARATOR, type Wait } from "../../../src/ticket-mode/wait-on/wait-types.ts";
-import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.ts";
+import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TicketProcessStep, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.ts";
 import { length, NOTE_JOIN, since, type RunEntry } from "../runs/runs-model.ts";
 
 /** The colour of a row's dot, as the boards give them: amber for what is under way or waits on a person, green for an approval, violet for a pull request and a publish, red for a failure, grey for the rest. */
@@ -62,6 +62,12 @@ const TRACKER_WRITE_WORDS: Readonly<Record<TrackerWriteStep, string>> = { retryi
 /** The colour of a tracker-write row: amber while the board tries again, red once it asks a person. */
 const TRACKER_WRITE_TONES: Readonly<Record<TrackerWriteStep, DotTone>> = { retrying: "amber", refused: "red", "gave-up": "red" };
 
+/** What a step of a ticket process says after its name (HEY-261), and its dot. */
+const PROCESS_STEPS: Readonly<Record<TicketProcessStep, Readonly<{ words: string; tone: DotTone }>>> = {
+  started: { words: "started", tone: "grey" }, stopped: { words: "stopped", tone: "grey" }, ended: { words: "ended by itself", tone: "grey" }, failed: { words: "stopped after 4 failed starts", tone: "red" },
+  limit: { words: "stopped at its time limit", tone: "amber" }, "ticket-ended": { words: "stopped: the ticket ended", tone: "grey" }, lost: { words: "lost", tone: "red" },
+};
+
 /** The words for the kind an item of a `wake` event's `wait` begins with, as the board's card says them (HEY-43). */
 const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", fleetLease: "fleet lease", fleetFree: "the fleet to be free", background: "background work" } satisfies Record<Wait["kind"] | "background", string>;
 
@@ -91,7 +97,7 @@ export function timelineOf(entry: RunEntry, log: readonly RunEvent[], now: numbe
 function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, planned }: Context): TimelineRow {
   const ago = agoOf(event.at, now);
   const note = event.rebuilt === true ? "from the run's times" : null;
-  return queuedRow(event, ago, note) ?? verdictRow(event, ago, note) ?? personRow(event, ago) ?? stateRow(event, ago, note) ?? endedRow(event, ago) ?? scopedRow(event, { now, startedAt, newest, going, canceled, planned });
+  return queuedRow(event, ago, note) ?? verdictRow(event, ago, note) ?? personRow(event, ago) ?? stateRow(event, ago, note) ?? processRow(event, ago) ?? endedRow(event, ago) ?? scopedRow(event, { now, startedAt, newest, going, canceled, planned });
 }
 
 /**
@@ -169,6 +175,18 @@ function stateRow(event: TimelineEvent, ago: string, note: string | null): Timel
     case "command-stopped": return { text: `Command stopped by the board: ${event.command}`, when: joined(`held the host's ${event.resource === "io" ? "disk" : "CPU"} for ${Math.round(event.heldMs / 60_000)} min while others waited`, ago, note), tone: "amber" };
     default: return null;
   }
+}
+
+/**
+ * The row of a step of a process the ticket owns (HEY-261). PURE.
+ * @param event the event to word
+ * @param ago how long ago the event was, in words
+ * @returns the row, or null for a kind this does not word
+ */
+function processRow(event: TimelineEvent, ago: string): TimelineRow | null {
+  if (event.kind !== "ticket-process") return null;
+  const { words, tone } = PROCESS_STEPS[event.step];
+  return { text: `Process ${event.name} ${words}`, when: joined(event.detail, ago), tone };
 }
 
 /**

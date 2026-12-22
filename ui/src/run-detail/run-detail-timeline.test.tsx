@@ -292,3 +292,26 @@ describe("the Timeline's command-stopped rows", () => {
     expect(rows[0]?.when).toBe("held the host's CPU for 10 min while others waited · 1 min ago");
   });
 });
+
+describe("the Timeline's ticket process rows", () => {
+  const rowOfStep = (step: Extract<RunEvent, { kind: "ticket-process" }>["step"], detail = "") => {
+    const [row] = rowsOf([{ at: NOW - MINUTE, kind: "ticket-process", name: "pages", step, detail }]);
+    return [row?.text, row?.when, row?.tone];
+  };
+
+  it.each([
+    ["started", "Process pages started", "grey"],
+    ["stopped", "Process pages stopped", "grey"],
+    ["ended", "Process pages ended by itself", "grey"],
+    ["failed", "Process pages stopped after 4 failed starts", "red"],
+    ["limit", "Process pages stopped at its time limit", "amber"],
+    ["ticket-ended", "Process pages stopped: the ticket ended", "grey"],
+    ["lost", "Process pages lost", "red"],
+  ] as const)("say what happened to a process of the ticket: %s (HEY-261)", (step, text, tone) => {
+    expect(rowOfStep(step)).toEqual([text, "1 min ago", tone]);
+  });
+
+  it("say why before how long ago, when the event says why (HEY-261)", () => {
+    expect(rowOfStep("failed", "port 8080 is in use")[1]).toBe("port 8080 is in use · 1 min ago");
+  });
+});

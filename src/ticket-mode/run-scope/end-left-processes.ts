@@ -8,7 +8,7 @@
  * - A FINISHED RUN (neither live nor parked in the queue): a process with its directory deleted is ended whatever its cgroup, even when this board has no folder for the run. One whose directory is still there is ended only when it is an
  *   orphan with no controlling terminal, in a run scope or herdr's unit: a person's shell or editor in a kept worktree is left alone.
  * - A LIVE OR PARKED RUN: only a process whose directory is deleted, that is in no scope of that run, and that started before the run's current scope was made: what an earlier run of the ticket left.
- * - NEVER ended: the instance and its ancestors, and any process in a scope that holds an open pane's shell.
+ * - NEVER ended: the instance and its ancestors, any process in a scope that holds an open pane's shell, and any in the unit of a ticket process, which `ticket-process/pass.ts` stops (HEY-261).
  * - WHEN IN DOUBT NOTHING IS ENDED: panes or a queue that cannot be read stop the pass. A process must be seen on two passes in a row, by pid and start time, before SIGTERM; SIGKILL follows after {@link KILL_AFTER_MS} when the same pid and
  *   start time still live.
  */
@@ -17,6 +17,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
+import { TICKET_UNIT } from "../ticket-process/record.ts";
 import { boardOf, currentScopeTimes, type OpenPanes, openPanes } from "./end-left-scopes.ts";
 import { runUnitName, type ScopeSeams } from "./scope.ts";
 
@@ -124,8 +125,8 @@ export function strays(procs: readonly ProcInfo[], world: StrayWorld): Stray[] {
   });
 }
 
-/** Whether `proc` is never ended: it is among the `spared` pids, or in a scope that holds an open pane's shell, which the `panes` show. PURE. */
-const never = (proc: ProcInfo, { spared, panes }: Readonly<{ spared: ReadonlySet<number>; panes: OpenPanes }>): boolean => spared.has(proc.pid) || panes.scopes.has(proc.group);
+/** Whether `proc` is never ended: it is among the `spared` pids, in a scope that holds an open pane's shell, which the `panes` show, or in a ticket process's unit. PURE. */
+const never = (proc: ProcInfo, { spared, panes }: Readonly<{ spared: ReadonlySet<number>; panes: OpenPanes }>): boolean => spared.has(proc.pid) || panes.scopes.has(proc.group) || TICKET_UNIT.test(proc.group);
 
 /** The pids that are never ended: the instance's `ownPid` and those of its ancestors among `procs`. PURE. */
 function ancestry(procs: readonly ProcInfo[], ownPid: number): Set<number> {

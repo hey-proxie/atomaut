@@ -52,6 +52,7 @@ import { briefLessons, type RepoLessons } from "./retro/lessons-brief.ts";
 import { cycleBriefText } from "./cycle-brief.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./cycle-files.ts";
 import { type CycleRound } from "./queue/queue-cycle.ts";
+import { addProcessesSection } from "./ticket-process/brief-section.ts";
 
 const SETTINGS_FILE = ".claude/settings.local.json";
 
@@ -139,6 +140,7 @@ export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder:
   } else {
     await workerRound();
   }
+  addProcessesSection(join(dir, BRIEF_FILE), dir, { key: ticket.key, now: ctx.now() });
   update(ctx, (queue) => (isPlannersRound(entry) ? recordPlannerRead(queue, ticket.key, read) : recordBriefed(queue, [ticket.key], read)));
   await writeRunFiles(ctx, entry, folder, dir);
   recordPluginCopies(ctx, [entry.ticket.key], folder);

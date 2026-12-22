@@ -1,0 +1,289 @@
+#!/usr/bin/env node
+// @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
+// command: process -- a ticket's long-running processes: start, list, log, restart and stop one that outlives the session (HEY-261)
+/**
+ * `atomaut process start|list|log|restart|stop`: a server a run needs for longer than its session is owned by its TICKET. Each runs in a transient systemd user service of its own, `atomaut-ticket-<KEY>-<name>.service`, outside the run's scope,
+ * herdr's unit and the instance's, so restarting any of them does not reach it. A supervisor in the unit (`supervisor.ts`) holds the retries and the time limit; the board stops what a finished ticket left (`pass.ts`).
+ *
+ * IT TALKS TO SYSTEMD AND TO FILES, NOT TO THE BOARD, so it works while the board restarts.
+ */
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { ticketStateDirOf } from "../jobserver/ticket-state-dir.ts";
+import { liveMachine, type ProcessMachine } from "./machine.ts";
+import { lastLines, moveLogAside } from "./output-log.ts";
+import { type Owned, ownedBy } from "./owner.ts";
+import { allRecords, isLiveStatus, processDir, type ProcessRecord, type ProcessSpec, type ProcessState, processUnit, readState, recordsOf, writeSpec, writeState } from "./record.ts";
+import { linesOf, ownArguments, type StartRequest, startRequestOf, valueOf } from "./request.ts";
+import { boardsEnd, hoursAndMinutes, recordLine } from "./words.ts";
+
+const USAGE = [
+  "usage: atomaut process start --name=<name> --limit=<30m|6h> [--dir=<folder>] [--port=<n>]... [--health=<url>] [--env=<NAME>]... -- <command>",
+  "       atomaut process list [--json]",
+  "       atomaut process log <name> [--lines=<n>]",
+  "       atomaut process restart <name>",
+  "       atomaut process stop <name>",
+].join("\n");
+const FLAGS = ["--name=", "--limit=", "--dir=", "--port=", "--health=", "--env=", "--json", "--lines=", "--ticket="];
+
+const REFUSED_EXIT = 1;
+const USAGE_EXIT = 2;
+
+/** The most processes of one ticket that live at once. */
+const MAX_LIVE = 8;
+const READY_MS = 60_000;
+const READY_LOOK_MS = 500;
+/** How long a command with nothing to ask it must have run to be called started. */
+const SETTLED_MS = 1_000;
+const FAILED_LOG_LINES = 20;
+/** How long after its limit systemd itself ends a unit whose supervisor hangs. */
+const BACKSTOP_MS = 60_000;
+const MS_PER_SECOND = 1_000;
+
+/** The variables of the caller's shell a process is given besides the ones it names. */
+const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG"];
+
+const SUPERVISOR = fileURLToPath(new URL("./supervise-main.ts", import.meta.url));
+
+/** What the command reads and does. */
+export type ProcessDeps = Readonly<{ env: NodeJS.ProcessEnv; cwd: string; stateDir: string; machine: ProcessMachine; out: (line: string) => void; err: (line: string) => void }>;
+
+/** One call: what it acts through, its arguments after the verb, and the ticket it acts for. */
+type Call = Readonly<{ deps: ProcessDeps; argv: readonly string[]; owned: Owned }>;
+
+type Verb = (call: Call) => Promise<number>;
+
+/** Nothing was done, for the reason it gives; `main` says it and exits with `code`. */
+class Refusal extends Error {
+  readonly code: number;
+  constructor(message: string, code: number = REFUSED_EXIT) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** `argv` as the shell gave it: a flag that is not `process`'s own is refused, and the command after `--` keeps its flags. */
+async function runFromShell(argv: readonly string[]): Promise<void> {
+  refuseUnknownFlags(FLAGS, { entry: import.meta.url, command: "atomaut process", argv: [...ownArguments(argv)] });
+  process.exitCode = await main(argv);
+}
+
+/** The command on `argv` over `deps`; answers its exit code. */
+export async function main(argv: readonly string[], deps: ProcessDeps = liveDeps()): Promise<number> {
+  const [verb = "", ...rest] = argv;
+  const done = await attemptAsync(() => actOn(verb, rest, deps));
+  if (done.ok) return done.value;
+  if (!(done.error instanceof Refusal)) throw done.error;
+  deps.err(`process: ${done.error.message}`);
+  return done.error.code;
+}
+
+/** The machine this is typed on. */
+function liveDeps(): ProcessDeps {
+  const { env } = process;
+  return { env, cwd: process.cwd(), stateDir: ticketStateDirOf(env), machine: liveMachine(), out: (line) => void process.stdout.write(`${line}\n`), err: (line) => void process.stderr.write(`${line}\n`) };
+}
+
+/** Do what `verb` says with `argv` over `deps`, for the ticket the caller acts for. THROWS {@link Refusal}. */
+async function actOn(verb: string, argv: readonly string[], deps: ProcessDeps): Promise<number> {
+  const act = Object.hasOwn(VERBS, verb) ? VERBS[verb] : undefined;
+  if (act === undefined) throw new Refusal(`${verb === "" ? "a verb is needed" : `${verb} is not a verb of process`}\n${USAGE}`, USAGE_EXIT);
+  const named = valueOf(ownArguments(argv), "ticket");
+  if (named !== null && !OWNERS_VERBS.has(verb)) throw new Refusal(`--ticket is for ${[...OWNERS_VERBS].join(", ")} only: a process is started and restarted by its ticket's run`);
+  const owned = ownedBy({ ticket: deps.env.ATOMAUT_TICKET || null, unit: deps.machine.callerUnit(), named }, deps.stateDir);
+  if (typeof owned === "string") throw new Refusal(owned);
+  return act({ deps, argv, owned });
+}
+
+/** `process start`, over `deps`: check what `argv` asks, start it for the ticket `owned`, and wait until it is ready. */
+async function start({ deps, argv, owned }: Call): Promise<number> {
+  const request = startRequestOf(argv);
+  if (typeof request === "string") throw new Refusal(`${request}\n${USAGE}`, USAGE_EXIT);
+  const spec = specOf(request, deps);
+  await refuseUnstartable(deps, owned, spec);
+  const dir = processDir(owned.ticketDir, spec.name);
+  moveLogAside(dir);
+  writeSpec(dir, spec);
+  await launch(deps, owned.key, { dir, spec });
+  return untilReady(deps, owned.key, { dir, spec });
+}
+
+/** What is `asked`, as it is recorded, with its `dir` read from `cwd` and its limit of `limitMs` from now, by the clock of `machine`. */
+function specOf({ limitMs, dir, ...asked }: StartRequest, { cwd, machine }: ProcessDeps): ProcessSpec {
+  const startedAt = machine.now();
+  return { ...asked, dir: resolve(cwd, dir ?? "."), startedAt, deadline: startedAt + limitMs };
+}
+
+/** THROWS {@link Refusal} when `spec` may not be started over `deps` for the ticket `key` now. */
+async function refuseUnstartable(deps: ProcessDeps, { key }: Owned, spec: ProcessSpec): Promise<void> {
+  const live = await liveUnits(deps);
+  if (live.includes(processUnit(key, spec.name))) throw new Refusal(`${key} already has a live process ${spec.name}: use \`atomaut process restart ${spec.name}\`, or stop it first`);
+  const count = live.filter((unit) => unit.startsWith(processUnit(key, "").replace(/\.service$/, ""))).length;
+  if (count >= MAX_LIVE) throw new Refusal(`${key} already has ${count} live processes, the most a ticket may have: stop one first`);
+  if (!isFolder(spec.dir)) throw new Refusal(`${spec.dir} is not a folder`);
+  refuseMissingEnv(deps, spec);
+  for (const port of spec.ports) await refuseTakenPort(deps, port);
+}
+
+/** The live units of ticket processes, read through `machine`. THROWS {@link Refusal} where systemd's user manager does not answer. */
+async function liveUnits({ machine }: ProcessDeps): Promise<readonly string[]> {
+  const read = await attemptAsync(() => machine.liveUnits());
+  if (read.ok) return read.value;
+  throw new Refusal(`a ticket process needs systemd's user manager, which does not answer here (${messageOf(read.error)})`);
+}
+
+const isFolder = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
+
+/** THROWS {@link Refusal} when a variable `spec` names is not set in `env`, the caller's shell. */
+function refuseMissingEnv({ env }: ProcessDeps, spec: ProcessSpec): void {
+  const missing = spec.env.filter((name) => env[name] === undefined);
+  if (missing.length > 0) throw new Refusal(`${missing.join(", ")} is not set in this shell, and the process ${spec.name} is given it by name`);
+}
+
+/** THROWS {@link Refusal} when `port` cannot be bound on `machine`, naming the ticket process recorded under `stateDir` that declares it when one does. */
+async function refuseTakenPort({ machine, stateDir }: ProcessDeps, port: number): Promise<void> {
+  const problem = await machine.portProblem(port);
+  if (problem === null) return;
+  const holder = allRecords(stateDir).find(({ spec, state }) => isLiveStatus(state.status) && spec.ports.includes(port));
+  throw new Refusal(`${problem}${holder === undefined ? "" : ` by ${holder.key}'s process ${holder.spec.name}`}: nothing was started`);
+}
+
+/** A process to start: its folder, and what is recorded of it. */
+type Startable = Readonly<{ dir: string; spec: ProcessSpec }>;
+
+/** Start the unit of `spec`, whose folder is `dir`, for the ticket `key` on `machine`, with the variables of `env`. The state is written first, so that the board never finds a unit with no record. THROWS {@link Refusal} when systemd does not start it. */
+async function launch({ env, machine }: ProcessDeps, key: string, { dir, spec }: Startable): Promise<void> {
+  const begun = machine.now();
+  const state: ProcessState = { status: "starting", begun, at: begun, failures: 0, detail: "" };
+  writeState(dir, state);
+  const launched = await attemptAsync(() => machine.launch(unitArguments(processUnit(key, spec.name), { dir, spec }, { now: begun, env })));
+  if (launched.ok) return;
+  const why = `systemd did not start it (${messageOf(launched.error)})`;
+  writeState(dir, { ...state, status: "stopped", at: machine.now(), detail: why });
+  throw new Refusal(why);
+}
+
+/**
+ * The `systemd-run` arguments that start `unit` at `now` for the process `spec` in `dir`, with the variables `env` has. `Restart=no`, because the supervisor holds the tries. It has no `PartOf` and is not in the runs' slice: it outlives herdr and the run, and
+ * the board counts it as a service outside the runs. A variable is passed by name, so no value is on a command line. PURE.
+ */
+export function unitArguments(unit: string, { dir, spec }: Startable, { now, env }: Readonly<{ now: number; env: NodeJS.ProcessEnv }>): string[] {
+  const seconds = Math.ceil((spec.deadline - now + BACKSTOP_MS) / MS_PER_SECOND);
+  const properties = ["Restart=no", `RuntimeMaxSec=${seconds}`, "KillMode=control-group", "TimeoutStopSec=10", "CollectMode=inactive-or-failed", "OOMPolicy=continue", "OOMScoreAdjust=500"];
+  const names = [...new Set([...PASSED_ENV.filter((name) => env[name] !== undefined), ...spec.env])];
+  return ["--quiet", `--unit=${unit}`, "--service-type=exec", ...properties.map((each) => `--property=${each}`), ...names.map((name) => `--setenv=${name}`), "--", process.execPath, SUPERVISOR, dir];
+}
+
+/** Wait until the process `spec` in `dir`, of the ticket `key`, answers on what it declares, say over `deps` how it is, and answer the exit code: it is an error only when it failed. */
+async function untilReady(deps: ProcessDeps, key: string, { dir, spec }: Startable): Promise<number> {
+  const isReady = await becomesReady(deps, dir, spec);
+  const state = readState(dir);
+  if (state === null || !isLiveStatus(state.status)) return notRunning(deps, { dir, spec }, state);
+  const how = isReady ? "is running" : `is not ready yet (${state.status}); it was left running`;
+  deps.out(`${spec.name} ${how}, until ${new Date(spec.deadline).toISOString()}\nunit ${processUnit(key, spec.name)}\nlog: atomaut process log ${spec.name}  (${dir})`);
+  return 0;
+}
+
+/** Look at the process `spec` in `dir`, over `deps`, until it answers, has ended or {@link READY_MS} have passed; answers whether it answers. */
+async function becomesReady(deps: ProcessDeps, dir: string, spec: ProcessSpec): Promise<boolean> {
+  const until = deps.machine.now() + READY_MS;
+  while (deps.machine.now() < until && isLiveStatus(readState(dir)?.status ?? "stopped")) {
+    await deps.machine.wait(READY_LOOK_MS);
+    if (await answers(deps, dir, spec)) return true;
+  }
+  return false;
+}
+
+/** Say through `err` that the process `spec` in `dir` ended as `state` says, with the end of its output, and answer the exit code. */
+function notRunning({ err }: ProcessDeps, { dir, spec }: Startable, state: ProcessState | null): number {
+  const how = state === null ? "its state cannot be read" : [state.status, state.detail].filter(Boolean).join(": ");
+  err([`process: ${spec.name} is not running (${how})`, ...lastLines(dir, FAILED_LOG_LINES)].join("\n"));
+  return state?.status === "ended" ? 0 : REFUSED_EXIT;
+}
+
+/** Whether the process in `dir` runs and answers `machine` on every port and the health address of `spec`; one that declares neither is asked only to have run a moment. */
+async function answers({ machine }: ProcessDeps, dir: string, spec: ProcessSpec): Promise<boolean> {
+  const state = readState(dir);
+  if (state?.status !== "running") return false;
+  if (spec.ports.length === 0 && spec.health === null) return machine.now() - state.at >= SETTLED_MS;
+  const open = await Promise.all(spec.ports.map((port) => machine.accepts(port)));
+  return open.every(Boolean) && (spec.health === null || machine.isHealthy(spec.health));
+}
+
+/** `process list`, over `deps`: the processes of the ticket `owned`, live and ended, as lines, or as JSON when `argv` asks. */
+async function list({ deps, argv, owned }: Call): Promise<number> {
+  const live = await liveUnits(deps);
+  const now = deps.machine.now();
+  const records = recordsOf(owned.ticketDir, owned.key).map((record) => ({ record, status: boardsEnd(record) ?? (isLost(record, live) ? "lost" : record.state.status) }));
+  if (argv.includes("--json")) deps.out(JSON.stringify(records.map(({ record: { dir, spec, state }, status }) => ({ ...spec, ...state, status, folder: dir }))));
+  else deps.out(records.length === 0 ? `${owned.key} has no processes` : records.map(({ record, status }) => recordLine(record, status, now)).join("\n"));
+  return 0;
+}
+
+/** Whether the process `spec` of the ticket `key` says in its `state` that it lives, and none of the `live` units is its. PURE. */
+const isLost = ({ key, spec, state }: ProcessRecord, live: readonly string[]): boolean => isLiveStatus(state.status) && !live.includes(processUnit(key, spec.name));
+
+/** `process log`: the end of the output of the process `call` names. */
+async function log(call: Call): Promise<number> {
+  const { dir } = namedRecord(call);
+  const lines = linesOf(call.argv);
+  if (lines === null) throw new Refusal(`--lines must be a whole number of at least 1\n${USAGE}`, USAGE_EXIT);
+  call.deps.out(lastLines(dir, lines).join("\n"));
+  return 0;
+}
+
+/** The process the arguments `argv` name, of the ticket `owned`. THROWS {@link Refusal} when it has none of that name. */
+function namedRecord({ argv, owned }: Call): ProcessRecord {
+  const [name, ...more] = argv.filter((each) => !each.startsWith("--"));
+  if (name === undefined || more.length > 0) throw new Refusal(`one process's name is needed\n${USAGE}`, USAGE_EXIT);
+  const record = recordsOf(owned.ticketDir, owned.key).find(({ spec }) => spec.name === name);
+  if (record === undefined) throw new Refusal(`${owned.key} has no process ${name}: \`atomaut process list\` names the ones it has`);
+  return record;
+}
+
+/** `process restart`: end the process `call` names if it lives, and start it again as it was, to the limit it already had. */
+async function restart(call: Call): Promise<number> {
+  const { deps, owned } = call;
+  const { dir, spec } = namedRecord(call);
+  if (deps.machine.now() >= spec.deadline) throw new Refusal(`${spec.name}'s time limit (${spec.limit}) has passed: start it again with a new --limit`);
+  refuseMissingEnv(deps, spec);
+  await stopUnit(deps, processUnit(owned.key, spec.name), dir);
+  await launch(deps, owned.key, { dir, spec });
+  return untilReady(deps, owned.key, { dir, spec });
+}
+
+/** `process stop`: end the process `call` names and everything it started. One that has ended is left as it is. */
+async function stop(call: Call): Promise<number> {
+  const { deps, owned } = call;
+  const { dir, spec, state } = namedRecord(call);
+  const wasLive = await stopUnit(deps, processUnit(owned.key, spec.name), dir);
+  deps.out(wasLive ? `${spec.name} stopped, with ${hoursAndMinutes(Math.max(0, spec.deadline - deps.machine.now()))} left of its limit` : `${spec.name} had already ended (${isLiveStatus(state.status) ? "lost" : state.status})`);
+  return 0;
+}
+
+/**
+ * Stop `unit`, whose process is in `dir`, over `deps`, and answer whether it lived. `stopped` is written first, so the supervisor and the board both take the end for the stop it is, and what stood before is put back when systemd refuses.
+ * THROWS {@link Refusal} when it still lives after.
+ */
+async function stopUnit(deps: ProcessDeps, unit: string, dir: string): Promise<boolean> {
+  const { machine } = deps;
+  const before = readState(dir);
+  if (before === null || !(await liveUnits(deps)).includes(unit)) return false;
+  const stopped: ProcessState = { ...before, status: "stopped", at: machine.now(), detail: "" };
+  writeState(dir, stopped);
+  const asked = await attemptAsync(() => machine.stop(unit));
+  if (asked.ok || !(await liveUnits(deps)).includes(unit)) return true;
+  writeState(dir, before);
+  throw new Refusal(`systemd did not stop it (${messageOf(asked.error)})`);
+}
+
+/** The verbs that take `--ticket=`, from the Owner's shell. */
+const OWNERS_VERBS: ReadonlySet<string> = new Set(["list", "log", "stop"]);
+
+const VERBS: Readonly<Record<string, Verb>> = { start, list, log, restart, stop };
+
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runFromShell(process.argv.slice(2));

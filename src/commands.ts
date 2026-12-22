@@ -64,6 +64,7 @@ export const COMMANDS = {
   "pr:release": "pr-hold.ts",
   "primary:mark": "mark-primary-checkout.ts",
   "primary:update": "update-primary.ts",
+  "process": "ticket-mode/ticket-process/command.ts",
   "prompt:session": "prompt-session.ts",
   "queue:table": "queue-table.ts",
   "ready:audit": "ready-label-audit.ts",

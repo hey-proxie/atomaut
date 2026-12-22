@@ -68,6 +68,12 @@ export type QueuedOrigin = Readonly<{ by: "board"; reason: "idle-fill" | "unbloc
  */
 type WakeBody = Readonly<{ kind: "wake"; why: Woke["why"]; wait: string; pending?: string; accepted: boolean; refusal?: string }>;
 
+/**
+ * What happened to a process the ticket owns (HEY-261): it was `started`, the run `stopped` it, it `ended` by itself, it `failed` too often, its time `limit` passed, the board stopped it because the ticket ended (`ticket-ended`), or its unit
+ * was gone with nothing said (`lost`). The event's `detail` says why, and is empty when there is nothing to say.
+ */
+export type TicketProcessStep = "started" | "stopped" | "ended" | "failed" | "limit" | "ticket-ended" | "lost";
+
 /** What happened, without its time. */
 type EventBody =
   | Readonly<{ kind: "queued"; model: string; effort: string; planFirst: boolean; by?: QueuedOrigin["by"]; reason?: QueuedOrigin["reason"] }>
@@ -93,6 +99,7 @@ type EventBody =
   /** What the board's own push found when a worker handed back on a lost push access (A11-346): it `passed` (`detail` names the repositories, and the worker was told access is fine) or `failed` twice (`detail` is git's error, the `remote:` lines among it). The board pushed nothing more, and held no repository, when the run's pull request is in the merge queue (`pull-queued`) or has merged (`pull-merged`, HEY-188): `detail` is its address, and the worker was told. */
   | Readonly<{ kind: "push-check"; step: "passed" | "failed" | "pull-queued" | "pull-merged"; detail: string }>
   | Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: "io" | "cpu"; heldMs: number; figure: string }>
+  | Readonly<{ kind: "ticket-process"; name: string; step: TicketProcessStep; detail: string }>
   | Readonly<{ kind: "answered"; by: AnsweredBy }>
   | Readonly<{ kind: "pane-input"; by: "person" | "board"; sent: string }>
   /** The answerer answered the run's question from what is written down, instead of parking it for a person (A11-438): the answer's first line, its confidence (0 to 1) and the sources it cited, by label. */
