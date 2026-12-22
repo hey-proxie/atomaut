@@ -52,6 +52,13 @@ test("HEY-275: a first review, a reprompt and a re-review say that an install li
   for (const words of says) assert.match(INSTALL_LINE_RULE, words);
 });
 
+test("HEY-275: a re-review says what the board says of the checkout's packages after the diff, and with nothing to say is the prompt it was", () => {
+  const asked = { number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: ".agent-org/roles/reviewer.md", replies: [], doneWhen: DONE_WHEN, diff: { base: "main", baseTip: "ba5e7140", mergeBase: "3e26eba5", head: "a1b2c3d4e5f6", files: ["src/a.ts"] } };
+  const noted = rereviewWords({ ...asked, checkoutNote: "They are the clone's." });
+  assert.ok(noted.indexOf("About the packages of this checkout: They are the clone's.") > noted.indexOf("- src/a.ts"));
+  assert.equal(noted.replace("About the packages of this checkout: They are the clone's.\n\n", ""), rereviewWords(asked));
+});
+
 test("A11-156: with no Done-when to give, or no brief at all, the prompt says the pull request is the only copy of the contract, and still carries the rule", () => {
   for (const brief of [{ doneWhen: null }, undefined]) {
     const words = reviewWords(GATE, brief);

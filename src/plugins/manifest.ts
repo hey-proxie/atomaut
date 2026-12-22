@@ -211,7 +211,7 @@ export type ReviewerGate = Readonly<{
      */
     spawnReviewerAsync(order: Readonly<{ session: string; cause?: string; causeKey?: string; trust?: ReviewTrust; model?: string }>, agents: { label: string; status: string }[],
       options: Readonly<{ run?: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string }>): Promise<Readonly<{ label: string; workspace: string; profile: Readonly<{ kind: string; model: string; effort: string }> }> | Readonly<{ refusal: string }>>;
-    prepareReviewCheckoutAsync(options: Readonly<{ pr: number; session: string; trust?: ReviewTrust; repoRoot?: string; expected?: Readonly<{ head: string; branch: string }> }>): Promise<Readonly<{ path: string; head: string }> | Readonly<{ refusal: string }>>;
+    prepareReviewCheckoutAsync(options: Readonly<{ pr: number; session: string; trust?: ReviewTrust; repoRoot?: string; expected?: Readonly<{ head: string; branch: string }> }>): Promise<Readonly<{ path: string; head: string; note?: string }> | Readonly<{ refusal: string }>>;
     removeReviewCheckoutAsync(options: Readonly<{ pr: number; session: string; key?: string; repoRoot?: string }>): Promise<string | null>;
     /** The pull request's own diff (A11-375), for the `options` its pull request, seat, base and head name: its base fetched by name, and the head's files against the merge base with it, as the code host lists them; or the refusal. `repoRoot` is the checkout's. */
     reviewDiffAsync(options: Readonly<{ pr: number; session: string; base: string; head: string; repoRoot?: string }>): Promise<ReviewDiff | Readonly<{ refusal: string }>>;

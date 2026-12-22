@@ -110,6 +110,9 @@ export function reviewDiffWords({ base, baseTip, mergeBase, head, files }: Revie
     + `${listed}\n\n${reviewDiffRule(base)}`;
 }
 
+/** What the board says of the packages of the checkout it made, its `note` (HEY-275), or nothing when it has nothing to say. */
+export const checkoutNoteWords = (note: string | undefined): string[] => (note === undefined ? [] : [`About the packages of this checkout: ${note}`]);
+
 /** What the reviewer is told about the changed files it is given (A11-375), with `base`, the branch the pull request merges into. */
 export const reviewDiffRule = (base: string): string => "Judge the Region check, `Outside-Region:` lines and any \"touches no other path\" claim against this list only. "
   + "A path that is not on it is not this pull request's: never name it in a Region or Outside-Region finding. "
@@ -266,14 +269,14 @@ export const standingBlockCommit = (reviews: readonly Review[], isReviewerAuthor
 
 /**
  * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, any of them, or nothing when a person asked by hand) with the
- * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), the rule for an install line (HEY-275), the rule for a Before-merge line no branch can meet (A11-275),
+ * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), what the board says of the checkout's packages (`checkoutNote`, HEY-275), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), the rule for an install line (HEY-275), the rule for a Before-merge line no branch can meet (A11-275),
  * the post-merge rule, and how the verdict posts. The verdict door refuses a second review at an equal patch except an approval that names the standing block on a line after the verdict line (agent-org#514), by the commit the block is at (`standingAt`, which is not the head's after a rebase that keeps the patch, HEY-146), so a `not convinced` verdict is the expected end and not a failure; the door keeps the refused verdict file, and the board records it (A11-290).
  */
-export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff }: { number: number; head: string; standingAt?: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff }): string {
+export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff, checkoutNote }: { number: number; head: string; standingAt?: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff; checkoutNote?: string }): string {
   const { since, check, standing } = answeredSince({ number, head, standingAt, body, decided, planChanged, replies });
   return [
     `This is a re-review of #${number} (${pr}) at \`${head.slice(0, 8)}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; ${since}. Review the whole diff again${check}, and that the rest of the diff still meets the contract below.`,
-    ...diffWordsOf(diff), ...changedWords({ body, decided, planChanged, replies }),
+    ...diffWordsOf(diff), ...checkoutNoteWords(checkoutNote), ...changedWords({ body, decided, planChanged, replies }),
     ...(unsupportedWords(unsupported) === "" ? [] : [unsupportedWords(unsupported)]),
     afterGateWords({ doneWhen, ...gateSpares({ decisions, planDecisions, escalation, step, closing }) }, unrequiredRed),
     INSTALL_LINE_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, POST_MERGE_RULE,

@@ -56,6 +56,9 @@ export function installArgs(fs: LinkFs, path: string): string[] {
  */
 export type TreeInstall = (run: {cwd: string, args: string[]}) => void;
 
+/** A tree's install, answering a promise: it rejects on a non-zero exit with the child's output on the error. */
+export type TreeInstallAsync = (run: { cwd: string; args: string[]; }) => Promise<void>;
+
 /** The `ui/` package's browser step: the chromium its UI tests drive, laid in `~/.cache/ms-playwright`, which the reviewer's sandbox cannot write (A11-459). */
 const UI_BROWSER_ARGS = ["exec", "playwright-core", "install", "chromium"];
 
@@ -69,12 +72,12 @@ type UiStep = { cwd: string; args: string[]; };
  * Acceptance (`pnpm --dir ui exec ...`) died in the reviewer's sandbox, which can neither reach the registry nor write `~/.cache`. Its install, then,
  * for a package that declares Playwright, the browser its tests need, both made by the TICK for the reason `prepareReviewCheckout` (`reviewer-gate-sync.ts`) is. Empty for
  * a tree with no `ui/package.json`. `fs` reads the tree at `path`. Both are idempotent, so they run on every head-changing push: an install that is
- * current and a browser already in `~/.cache/ms-playwright` cost a second.
+ * current and a browser already in `~/.cache/ms-playwright` cost a second. `storeArgs` name the store of a tree with its own packages (`own-packages.ts`).
  */
-export function uiSteps(fs: LinkFs, path: string): UiStep[] {
+export function uiSteps(fs: LinkFs, path: string, storeArgs: string[] = []): UiStep[] {
   const cwd = `${path}/ui`;
   if (!fs.existsSync(`${cwd}/package.json`)) return [];
-  const install = { cwd, args: uiInstallArgs(fs, path) };
+  const install = { cwd, args: [...uiInstallArgs(fs, path), ...storeArgs] };
   return drivesBrowser(fs, cwd) ? [install, { cwd, args: UI_BROWSER_ARGS }] : [install];
 }
 
@@ -144,7 +147,7 @@ export function unpublishedDeclared(err: unknown, declared: string[]): string[] 
  * and answer a `note` for the reviewer's order instead of a refusal. The reviewer's evidence for such a repository is its `checks` job, which
  * lays the repository over the core, so "cannot install" is not "cannot review". A link that fails is still a refusal.
  */
-function startWithoutThem({ fs, path, repoRoot, unpublished }: { fs: LinkFs; path: string; repoRoot: string; unpublished: string[]; }): string | { note: string; } {
+export function startWithoutThem({ fs, path, repoRoot, unpublished }: { fs: LinkFs; path: string; repoRoot: string; unpublished: string[]; }): string | { note: string; } {
   const linked = linkCloneEntries({ fs, path, modules: `${repoRoot}/node_modules` });
   if (linked !== null) return linked;
   return { note: `Dependencies were NOT installed in this checkout: ${namedList(unpublished)} ${unpublished.length === 1 ? "is" : "are"} declared by the `
