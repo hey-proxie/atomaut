@@ -1,5 +1,6 @@
 // A leaf of ticket mode, run by no command: the words the card shows for a run that waits, and the rounding of the time left (A11-245, folding in A11-236). PURE. The board builds the text at each poll and stores it on the note, so the view needs no
 // clock: `Waiting on fleet job 123 (4 of 6 pages, about 20 min)`, never Stalled.
+import { ciDetail } from "./ci-run-judge.ts";
 import { type Progress, type Reading, type Wait, failedWord, heldWords, readsFleetClient, subjectOf } from "./wait-types.ts";
 
 const MINUTE_MS = 60_000;
@@ -24,9 +25,6 @@ type UnreadableReading = Extract<Reading, { status: "unreadable"; }>;
 /** A reading of a fleet job: its state, progress and estimated finish. */
 type JobReading = Extract<Reading, { job: object; }>;
 
-/** A reading of a CI run: its status, conclusion and job count. */
-type RunReading = Extract<Reading, { run: object; }>;
-
 /** A reading of a pull request: its state and the review on its head. */
 type PullReading = Extract<Reading, { pull: object; }>;
 
@@ -34,7 +32,7 @@ type PullReading = Extract<Reading, { pull: object; }>;
 function detailOf(reading: Reading, now: number): string {
   if (reading.status === "unreadable") return unreadableDetail(reading);
   if ("job" in reading) return jobDetail(reading, now);
-  if ("run" in reading) return runDetail(reading);
+  if ("run" in reading) return ciDetail(reading);
   if ("pull" in reading) return pullDetail(reading);
   if ("held" in reading) return reading.status === "finished" ? (reading.wait.kind === "fleetLease" ? "no longer held" : "free") : heldWords(reading.held);
   if ("result" in reading) return reading.result === null ? "asked, no answer yet" : "answered";
@@ -61,16 +59,6 @@ function jobDetail(reading: JobReading, now: number): string {
   if (reading.status === "failed") return `${job.state}: ${job.reason}`;
   const eta = job.estimatedFinish === null ? null : roundedEta(job.estimatedFinish - now);
   return [job.progress === null ? job.state : countOf(job.progress, "pages"), eta].filter((part) => part !== null).join(", ");
-}
-
-/**
- * The CI run's detail: its conclusion when completed, else queued or running and the jobs' progress.
- * @param reading the reading of the CI run
- */
-function runDetail(reading: RunReading): string {
-  const { run } = reading;
-  if (run.status === "completed") return run.conclusion ?? "completed";
-  return [run.status === "queued" ? "queued" : "running", run.jobs === null ? null : countOf(run.jobs, "jobs")].filter((part) => part !== null).join(", ");
 }
 
 /**

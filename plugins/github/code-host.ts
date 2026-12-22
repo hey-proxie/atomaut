@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { ChangeRef, CodeHost, VerdictDoor } from "../../src/plugins/contracts/code-host.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
 import { createCallCounter, countingDeps } from "./call-counter.ts";
-import { readCiRunAsync } from "./ci-run.ts";
+import { readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
 import { conditionalReads } from "./conditional-reads.ts";
 import { createPullSnapshots } from "./pull-snapshot.ts";
 import { readBranchCi } from "./ci-spend.ts";
@@ -108,6 +108,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
     requestStackMerge: (request) => writingAsync([request.repo], () => requestStackMergeAsync(request, ghAsync)),
     readEqualPatchApproval: (url, head, reviewer) => readEqualPatchApproval(url, head, reviewer, ghAsync, gitPatchId((input) => deps.execAsync("git", ["patch-id", "--stable"], { input, timeoutMs: PATCH_ID_TIMEOUT_MS }))),
     readCiRun: (repository, runId) => readCiRunAsync(repository, runId, ghAsync),
+    readRunArtifacts: (repository, runId, name) => readRunArtifactsAsync({ repository, runId, name }, ghAsync),
     readBranchCi: (repository, branch, settled) => readBranchCi(repository, branch, settled, restAsync),
     recentWorkflowRuns: (repository, limit) => recentWorkflowRuns(repository, limit, restAsync),
     readStackSettles: (repository, since) => stackSettles(repository, since),

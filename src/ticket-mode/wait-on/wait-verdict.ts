@@ -1,31 +1,40 @@
 // A leaf of ticket mode, run by no command: whether a worker's declared wait is over, and what the board tells it when it is (A11-245). PURE. All items finished: the wait is finished. Any item failed: the wait is failed at once, with the others still
 // pending. Otherwise it is pending. An item the board could not read counts as pending, so a flaky read never wakes a worker with a false alarm.
+import { ciLine } from "./ci-run-judge.ts";
 import { type Reading, type Wait, askCut, failedWord, heldWords, oneLine, subjectOf } from "./wait-types.ts";
 
 /** Where a wait stands, with the words for the prompt: `lines` has one per item (the failures first, then the rest), `reason` is the first failure's, and `ended` the items that are over, which a repeat guard compares a new declaration to. */
 export type Verdict =
   | Readonly<{ outcome: "pending"; lines: readonly string[]; ended: readonly Wait[] }>
   | Readonly<{ outcome: "finished"; lines: readonly string[]; ended: readonly Wait[] }>
-  | Readonly<{ outcome: "failed"; reason: string; lines: readonly string[]; ended: readonly Wait[] }>;
+  | Readonly<{ outcome: "failed"; reason: string; lines: readonly string[]; ended: readonly Wait[]; stuck?: readonly string[] }>;
 
-/** Where the wait stands, given the latest reading of every item. An empty list is pending: a wait with no items was never declared. PURE. */
+/** Where the wait stands, given the latest reading of every item. An empty list is pending: a wait with no items was never declared. A stuck run is not among the `ended`: it goes on, so declared again it is an ordinary wait and its end is still news (HEY-264). PURE. */
 export function judgeWaits(readings: readonly Reading[]): Verdict {
   const failed = readings.filter((reading) => reading.status === "failed");
-  const ended = readings.filter((reading) => reading.status === "finished" || reading.status === "failed").map((reading) => reading.wait);
+  const ended = readings.filter((reading) => (reading.status === "finished" || reading.status === "failed") && stuckOf(reading) === null).map((reading) => reading.wait);
+  const stuck = readings.map(stuckOf).filter((key) => key !== null);
   if (failed.length > 0) {
     const lines = [...failed, ...readings.filter((reading) => reading.status !== "failed")].map(lineOf);
-    return { outcome: "failed", reason: lineOf(failed[0]), lines, ended };
+    return { outcome: "failed", reason: lineOf(failed[0]), lines, ended, ...(stuck.length === 0 ? {} : { stuck }) };
   }
   if (readings.length > 0 && readings.every((reading) => reading.status === "finished")) return { outcome: "finished", lines: readings.map(lineOf), ended };
   return { outcome: "pending", lines: readings.filter((reading) => reading.status !== "finished").map(lineOf), ended };
 }
+
+/**
+ * The key of the stuck run a reading says of, or null when it says of none.
+ * @param reading one item as last read
+ * @returns the key
+ */
+const stuckOf = (reading: Reading): string | null => ("facts" in reading && reading.facts?.what === "stuck" ? reading.facts.key : null);
 
 /** What a reading says in a sentence for the worker: what happened to the item, with the results location, the conclusion or the reason. PURE. */
 export function lineOf(reading: Reading): string {
   const subject = subjectOf(reading.wait);
   if (reading.status === "unreadable") return `${subject}: the board could not read it (${reading.why})`;
   if ("job" in reading) return jobLine(subject, reading);
-  if ("run" in reading) return runLine(subject, reading);
+  if ("run" in reading) return ciLine(subject, reading);
   if ("pull" in reading) return pullLine(subject, reading);
   if ("held" in reading) return leaseLine(subject, reading);
   if ("result" in reading) return resultLine(subject, reading);
@@ -43,18 +52,6 @@ function jobLine(subject: string, reading: Extract<Reading, { job: unknown }>): 
   if (reading.status === "finished") return `${subject} is done${job.results === null ? "" : `; its results are at ${job.results} (fleet job fetch ${reading.wait.id} --to <dir> copies them)`}`;
   if (reading.status === "failed") return `${subject} ${job.state === "cancelled" ? "was cancelled" : "failed"}: ${job.reason}`;
   return `${subject} is ${job.state}${job.progress === null ? "" : `, ${job.progress.done} of ${job.progress.total} pages`}`;
-}
-
-/**
- * What a CI run reading says: concluded with its conclusion, or the state it is in with its jobs done. PURE.
- * @param subject the wait's subject, as the sentence opens with it
- * @param reading the run reading
- * @returns the sentence
- */
-function runLine(subject: string, reading: Extract<Reading, { run: unknown }>): string {
-  const { run } = reading;
-  if (run.status === "completed") return `${subject} (${run.name}) concluded ${run.conclusion}: ${run.url}`;
-  return `${subject} (${run.name}) is ${run.status === "queued" ? "queued" : "running"}${run.jobs === null ? "" : `, ${run.jobs.done} of ${run.jobs.total} jobs done`}: ${run.url}`;
 }
 
 /**

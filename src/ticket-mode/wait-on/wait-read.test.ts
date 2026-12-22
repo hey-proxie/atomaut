@@ -280,3 +280,27 @@ test("HEY-248: a listing that cannot be trusted, or no client at all, is unreada
   assert.equal((await readWait(lease, { ...seamsOf({}).seams, fleetLeases: async () => { throw new Error("boom"); } })).status, "unreadable");
   assert.deepEqual(await readWait(lease, seamsOf({}).seams), { wait: lease, status: "unreadable", why: "the board has no client to list fleet leases here" });
 });
+
+test("HEY-264: a job or artifact wait with a code host of 4.13 is unreadable, and a failed artifact read is never a missing artifact", async () => {
+  const old: CiRun = { status: "completed", conclusion: "success", url: "u", name: "ci", jobs: null };
+  const wait = { kind: "ciRun", repository: "o/r", runId: 9 } as const;
+  const read = async (item: Wait, codeHost: Record<string, unknown>) => {
+    const reading = await readWait(item, { codeHost } as unknown as WaitSeams);
+    return reading.status === "unreadable" ? reading.why : reading.status;
+  };
+  const older = /older than contract 4\.14/;
+  assert.match(await read({ ...wait, job: "b" }, { readCiRun: async () => old }), older);
+  assert.match(await read({ ...wait, artifact: "k" }, { readCiRun: async () => ({ ...old, startedAt: "2026-12-22T13:00:00Z" }) }), older);
+  const now = { ...old, attempt: 1, startedAt: "2026-12-22T13:00:00Z" };
+  assert.equal(await read({ ...wait, artifact: "k" }, { readCiRun: async () => now, readRunArtifacts: async () => null }), "the code host could not read the run's artifacts");
+});
+
+test("HEY-264: the run is read before its artifacts", async () => {
+  const calls: string[] = [];
+  const codeHost = {
+    readCiRun: async () => { calls.push("run"); return { status: "queued", conclusion: null, url: "u", name: "ci", jobs: null, startedAt: "2026-12-22T13:00:00Z" }; },
+    readRunArtifacts: async () => { calls.push("artifacts"); return []; },
+  };
+  await readWait({ kind: "ciRun", repository: "o/r", runId: 9, artifact: "k" }, { codeHost } as unknown as WaitSeams);
+  assert.deepEqual(calls, ["run", "artifacts"]);
+});

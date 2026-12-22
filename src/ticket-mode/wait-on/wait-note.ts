@@ -78,9 +78,10 @@ export function declaredMark(note: WorkingNote, now: number, stallMs: number, ju
 }
 
 /** The first prompt a declared wait earns, from what was last read of it: its end (every item finished, or one failed), its deadline passing with items still pending, or null while it is still waiting. PURE. */
-function firstWake(note: WorkingNote, now: number, judged: Judged | null): Pick<WorkingNote, "woke" | "ended"> | null {
+function firstWake(note: WorkingNote, now: number, judged: Judged | null): Pick<WorkingNote, "woke" | "ended" | "stuckTold"> | null {
   if (judged === null) return null;
   const { verdict } = judged;
+  if (verdict.outcome === "failed" && verdict.stuck !== undefined) return { woke: { at: now, why: "failed", stuck: verdict.stuck }, ended: verdict.ended, stuckTold: [...new Set([...(note.stuckTold ?? []), ...verdict.stuck])] };
   if (verdict.outcome !== "pending") return { woke: { at: now, why: verdict.outcome }, ended: verdict.ended };
   const deadline = deadlineOf(note);
   // A reading taken before the deadline says nothing of what is pending at it: the next poll's is waited for.
@@ -91,9 +92,16 @@ function firstWake(note: WorkingNote, now: number, judged: Judged | null): Pick<
 function repeatMark(note: WorkingNote, now: number, stallMs: number, judged: Judged | null): WorkingNote {
   const fresh = withoutKeys(note, "repeat", "woke");
   if (judged === null) return { ...note, waiting: true, waitText: pendingText(note.waits ?? []) };
-  if (judged.verdict.outcome === "pending") return declaredMark(fresh, now, stallMs, judged);
+  if (isStillGoing(judged.verdict)) return declaredMark(fresh, now, stallMs, judged);
   return { ...note, stalled: true, stallReason: `re-declared a wait that had already ended: ${(note.ended ?? []).map(subjectOf).join("; ")}` };
 }
+
+/**
+ * Whether what a repeat declares is not over: still pending, or a CI run that is stuck (HEY-264), which goes on and is news the worker has not heard of this attempt.
+ * @param verdict where the declared wait stands
+ * @returns whether it is an ordinary wait
+ */
+const isStillGoing = (verdict: Judged["verdict"]): boolean => verdict.outcome === "pending" || (verdict.outcome === "failed" && verdict.stuck !== undefined);
 
 /** Whether a note's wake told the worker that items had ended (it finished or failed), and not only that the deadline passed. */
 const toldEnded = (note: WorkingNote | undefined): boolean => note?.woke !== undefined && note.woke.why !== "late";
@@ -110,5 +118,6 @@ export function repeatOf(earlier: WorkingNote | undefined, waits: readonly Wait[
 export function wakeRefused(note: WorkingNote, refusal: string, woke: Woke): WorkingNote {
   if (note.woke?.at !== woke.at) return note;
   const rest = withoutKeys(note, "woke");
-  return { ...rest, wakeTries: (note.wakeTries ?? 0) + 1, wakeRefusal: refusal };
+  const stuckTold = note.stuckTold?.filter((key) => woke.stuck?.includes(key) !== true);
+  return { ...rest, ...(stuckTold === undefined ? {} : { stuckTold }), wakeTries: (note.wakeTries ?? 0) + 1, wakeRefusal: refusal };
 }

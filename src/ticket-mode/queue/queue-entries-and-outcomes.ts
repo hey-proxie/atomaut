@@ -118,6 +118,8 @@ export type WorkingNote = Readonly<{
   waitingOn?: string; until?: number; waiting?: true;
   waits?: readonly Wait[]; waitText?: string; woke?: Woke; wakeTries?: number; wakeRefusal?: string; ended?: readonly Wait[]; repeat?: true;
   fed?: Readonly<Record<string, FedTrouble>>;
+  /** The stuck CI runs the worker was told of, by run and attempt (HEY-264): kept through its newer notes, so each attempt is told once. */
+  stuckTold?: readonly string[];
 }>;
 
 

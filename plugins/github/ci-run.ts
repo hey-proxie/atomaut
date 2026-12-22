@@ -1,12 +1,12 @@
-// module: a workflow run as the board reads it -- whether it has finished, how it concluded and how many of its jobs have (contract 1.17, A11-245)
+// module: a workflow run as the board reads it -- whether it has finished, how it concluded and how many of its jobs have (contract 1.17, A11-245), each job of its latest attempt and its artifacts of a name (contract 4.14, HEY-264)
 //
-// Read with `gh run view <id> --repo <repo> --json status,conclusion,url,name,jobs` through the plugin's own `gh`, so this stays the one place a call to GitHub is made on ticket mode's behalf. Null is "could not ask": a refused `gh`, an answer that does not
+// Read with `gh run view <id> --repo <repo> --json status,conclusion,url,name,jobs,attempt,startedAt`, and artifacts with `gh api`, through the plugin's own `gh`, so this stays the one place a call to GitHub is made on ticket mode's behalf. Null is "could not ask": a refused `gh`, an answer that does not
 // parse and a status this does not know are all null, never "not finished".
-import type { CiRun } from "../../src/plugins/contracts/code-host.ts";
+import type { CiJob, CiRun, RunArtifact } from "../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh, Gh } from "./gh.ts";
 
 /** The fields asked of `gh run view`. */
-export const CI_RUN_FIELDS = "status,conclusion,url,name,jobs";
+export const CI_RUN_FIELDS = "status,conclusion,url,name,jobs,attempt,startedAt";
 
 /** The statuses GitHub reports for a run that has not started: all are read as `queued`, the board's one word for "not running yet". A status this does not know is not guessed at. */
 const NOT_STARTED: readonly string[] = ["queued", "requested", "waiting", "pending"];
@@ -34,8 +34,61 @@ function runIn(text: string): CiRun | null {
   if (!["queued", "in_progress", "completed"].includes(known) || typeof url !== "string" || typeof name !== "string") return null;
   const concluded = typeof conclusion === "string" && conclusion !== "" ? conclusion : null;
   if ((known === "completed") !== (concluded !== null)) return null;
-  return { status: known, conclusion: concluded, url, name, jobs: jobsOf(answer.jobs) };
+  const attempt = Number.isInteger(answer.attempt) ? { attempt: answer.attempt, startedAt: timeOf(answer.startedAt) } : {};
+  const jobList = Array.isArray(answer.jobs) ? { jobList: answer.jobs.map(jobOf) } : {};
+  return { status: known, conclusion: concluded, url, name, jobs: jobsOf(answer.jobs), ...attempt, ...jobList };
 }
+
+/**
+ * A time `gh` printed, or null for none: it prints the year 1 for a time GitHub does not give.
+ * @param value what `gh` printed
+ * @returns the time
+ */
+const timeOf = (value: unknown): string | null => (typeof value === "string" && Date.parse(value) > 0 ? value : null);
+
+/**
+ * A job `gh` lists. A status that is not queued, running or completed (`waiting`, `pending`, `requested`) is a job held by something, not one wanting a runner.
+ * @param job the listed job
+ * @returns the job
+ */
+function jobOf(job: { name?: unknown; status?: unknown; conclusion?: unknown; startedAt?: unknown } | null): CiJob {
+  const status = job?.status === "queued" || job?.status === "in_progress" || job?.status === "completed" ? job.status : "waiting";
+  const conclusion = typeof job?.conclusion === "string" && job.conclusion !== "" ? job.conclusion : null;
+  return { name: String(job?.name ?? ""), status, conclusion, queuedAt: timeOf(job?.startedAt) };
+}
+
+/** The most artifacts of one name the listing answers: a run has one of a name for each attempt that uploaded it. */
+const ARTIFACTS_PER_PAGE = 100;
+
+/**
+ * Every artifact named `name` of run `runId` of `repository`, or null for "could not ask", and the board then asks again on its next poll: a refused `gh`, an answer that does not parse, and a list cut short at the page.
+ * @param ask the repository, the run and the name
+ * @param gh the plugin's `gh`
+ * @returns the artifacts, or null
+ */
+export async function readRunArtifactsAsync(ask: Readonly<{ repository: string; runId: number; name: string }>, gh: AsyncGh): Promise<readonly RunArtifact[] | null> {
+  const path = `repos/${ask.repository}/actions/runs/${ask.runId}/artifacts?name=${encodeURIComponent(ask.name)}&per_page=${ARTIFACTS_PER_PAGE}`;
+  return gh(["api", path]).then(artifactsIn).catch(() => null);
+}
+
+/**
+ * The artifacts in the text `gh` printed, or null for a listing this cannot trust whole.
+ * @param text what `gh` printed
+ * @returns the artifacts, or null
+ */
+function artifactsIn(text: string): readonly RunArtifact[] | null {
+  const { artifacts, total_count: total } = JSON.parse(text);
+  const whole = Array.isArray(artifacts) && total <= artifacts.length && artifacts.every(isListedArtifact);
+  return whole ? artifacts.map((artifact) => ({ createdAt: artifact.created_at, expired: artifact.expired })) : null;
+}
+
+/**
+ * Whether an entry of the listing says when it was created and whether it has expired.
+ * @param artifact the listed entry
+ * @returns whether it can be read
+ */
+const isListedArtifact = (artifact: { created_at?: unknown; expired?: unknown } | null): artifact is { created_at: string; expired: boolean } =>
+  timeOf(artifact?.created_at) !== null && typeof artifact?.expired === "boolean";
 
 /** The jobs a run lists, counted: those that have completed of all of them. Null when the answer lists none yet. */
 function jobsOf(jobs: unknown): CiRun["jobs"] {

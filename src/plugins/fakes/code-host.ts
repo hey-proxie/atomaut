@@ -14,7 +14,7 @@ import { pullRecordsOf } from "./code-host-pull-record.ts";
 import { type FakeRepoPaths, repoPathsOf } from "./code-host-repo-path.ts";
 import type { PullRecord } from "../contracts/code-host-pull-record.ts";
 import type { EqualPatchApproval } from "../contracts/equal-patch.ts";
-import { DEPENDENCY_PULL_AUTHOR, type ChangeRef, type CiRun, type ClosedCommit, type CodeHost, type CodeHostEvent, type CodeHostEventKind, type CodeHostRepositories, type CodeHostWrapper, type DefaultBranchRed, type HostRepository, type MergeFlow, type MergedFindings, type RepositoryOwner, type PullFeedback, type PullQueue, type QueueFailure, type Reply, type RetargetRequest, type ReviewClaimEntry, type ReviewState, type StackMergeFacts, type StackMergeRequest, type UpdateBranchResult, type VerdictDoor, type WrapperInputs } from "../contracts/code-host.ts";
+import { DEPENDENCY_PULL_AUTHOR, type ChangeRef, type CiRun, type ClosedCommit, type CodeHost, type CodeHostEvent, type CodeHostEventKind, type CodeHostRepositories, type CodeHostWrapper, type DefaultBranchRed, type HostRepository, type MergeFlow, type MergedFindings, type RepositoryOwner, type PullFeedback, type PullQueue, type QueueFailure, type Reply, type RetargetRequest, type ReviewClaimEntry, type ReviewState, type RunArtifact, type StackMergeFacts, type StackMergeRequest, type UpdateBranchResult, type VerdictDoor, type WrapperInputs } from "../contracts/code-host.ts";
 
 /** A pull request as the fake holds it. */
 export type FakePull = {
@@ -106,9 +106,9 @@ export type FakeComments = { refusals: Map<string, string>; posted: { url: strin
 export type FakeStackMerges = { facts: Map<string, Partial<StackMergeFacts>>; requestRefusal: string | null; requests: StackMergeRequest[] };
 
 /**
- * What the fake holds of workflow runs (contract 1.17), and what a test sets: each run by `owner/name#runId`. A run the fake was given none for cannot be asked about, and is null. `asked` lists each run it was asked about, in order.
+ * What the fake holds of workflow runs (contract 1.17), and what a test sets: each run by `owner/name#runId`, and its artifacts of any name under the same key (contract 4.14). A run the fake was given none for cannot be asked about, and is null. `asked` lists each run it was asked about, in order.
  */
-export type FakeCiRuns = { runs: Map<string, CiRun>; asked: string[] };
+export type FakeCiRuns = { runs: Map<string, CiRun>; artifacts: Map<string, readonly (RunArtifact & { name: string })[]>; asked: string[] };
 
 /**
  * What the fake holds of the merge queue's reads and the hold (contract 1.21), and what a test sets: the failing run behind a removal (`failures`, by `<url>@<groupCommit>`; one it was given none for cannot be found, and is null), why a hold is refused (`holdRefusal`),
@@ -164,7 +164,7 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
   const closes: FakeCloses = { refusals: new Map(), closed: [] };
   const comments: FakeComments = { refusals: new Map(), posted: [] };
   const stackMerges: FakeStackMerges = { facts: new Map(), requestRefusal: null, requests: [] };
-  const ciRuns: FakeCiRuns = { runs: new Map(), asked: [] };
+  const ciRuns: FakeCiRuns = { runs: new Map(), artifacts: new Map(), asked: [] };
   const branchCi: FakeBranchCi = { runs: new Map(), asked: [] };
   const workflowRuns: FakeWorkflowRuns = { runs: new Map(), asked: [] };
   const stackSettles: FakeStackSettles = { settles: new Map(), asked: [], refusal: null };
@@ -172,7 +172,7 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
   const repoPaths: FakeRepoPaths = { answers: new Map(), asked: [] };
   const names = new Map<string, string | null>();
   const host: CodeHost = {
-    ...readsOf(pulls, repositories, defaultBranches, login, calls), ...repositoryNamesOf(names, calls), ...actionsOf(pulls, subscribers, { armed, reviewRequests }), ...checksAndClaimsOf(checksAndClaims, calls), ...branchUpdatesOf(branchUpdates, pulls, calls), ...closesOf(closes, pulls, calls), ...commentsOf(comments, pulls, calls, login), ...stackMergesOf(stackMerges, pulls, calls), ...equalPatchesOf(pulls, calls), ...ciRunsOf(ciRuns, calls), ...branchCiOf(branchCi, calls), ...workflowRunsOf(workflowRuns, calls), ...stackSettlesOf(stackSettles, calls), ...closedWorkOf(pulls, calls), ...pullRecordsOf(pulls, calls), ...repoPathsOf(repoPaths, calls), ...queuesOf(queues, pulls, calls), ...mergeFlowsOf(mergeFlows, calls),
+    ...readsOf(pulls, repositories, defaultBranches, login, calls), ...repositoryNamesOf(names, calls), ...actionsOf(pulls, subscribers, { armed, reviewRequests }), ...checksAndClaimsOf(checksAndClaims, calls), ...branchUpdatesOf(branchUpdates, pulls, calls), ...closesOf(closes, pulls, calls), ...commentsOf(comments, pulls, calls, login), ...stackMergesOf(stackMerges, pulls, calls), ...equalPatchesOf(pulls, calls), ...ciRunsOf(ciRuns, calls), ...runArtifactsOf(ciRuns, calls), ...branchCiOf(branchCi, calls), ...workflowRunsOf(workflowRuns, calls), ...stackSettlesOf(stackSettles, calls), ...closedWorkOf(pulls, calls), ...pullRecordsOf(pulls, calls), ...repoPathsOf(repoPaths, calls), ...queuesOf(queues, pulls, calls), ...mergeFlowsOf(mergeFlows, calls),
     sweepRetargets: sweepOf(pulls, retargets), wrapper: wrapperOf(wrapperState), verdictDoor: FAKE_DOOR, rows: createFakeRows(rowsWorld), repositories: repositoriesOf(repositoriesWorld, calls),
     repoViewArgs: (repo) => ["fake-repo-view", repo], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
   };
@@ -388,6 +388,23 @@ function ciRunsOf(state: FakeCiRuns, calls: string[]): Pick<CodeHost, "readCiRun
       calls.push(`readCiRun ${key}`);
       state.asked.push(key);
       return state.runs.get(key) ?? null;
+    },
+  };
+}
+
+/**
+ * The read of a run's artifacts over what a test seeded: null for a run that was not seeded.
+ * @param state the runs and artifacts a test seeded
+ * @param calls where each read is recorded
+ * @returns the fake's artifact read
+ */
+function runArtifactsOf(state: FakeCiRuns, calls: string[]): Pick<CodeHost, "readRunArtifacts"> {
+  return {
+    async readRunArtifacts(repository, runId, name) {
+      const key = `${repository}#${runId}`;
+      calls.push(`readRunArtifacts ${key} ${name}`);
+      const named = (state.artifacts.get(key) ?? []).filter((artifact) => artifact.name === name);
+      return state.runs.has(key) ? named.map(({ createdAt, expired }) => ({ createdAt, expired })) : null;
     },
   };
 }

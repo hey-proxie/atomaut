@@ -1,6 +1,6 @@
 // A leaf of ticket mode, run by no command: the shape check of what a `working` outcome declares it waits on and by when (A11-245). PURE. The outcome file's check calls it, and a refusal is text that names the field and what the file wrote,
 // as every refusal of that check does. Items are checked for SHAPE only: whether the job, run, pull request or ticket exists is the board's reading, later.
-import { type SessionWait, type Wait, waitKey } from "./wait-types.ts";
+import { type CiRunWait, type SessionWait, type Wait, waitKey } from "./wait-types.ts";
 
 /** The most items one wait may declare. */
 export const MAX_WAITS = 20;
@@ -13,6 +13,9 @@ export const MAX_ASK_CHARS = 1000;
 /** The longest lease name (a holder or a label) a `fleetLease` item may write. */
 export const MAX_LEASE_NAME_CHARS = 200;
 const UNTIL_VALUES: Readonly<Record<string, readonly string[]>> = { pullRequest: ["merged", "reviewed"], ticket: ["done"] };
+
+/** The longest job or artifact name a `ciRun` item may write. */
+export const MAX_CI_NAME_CHARS = 300;
 
 /** A fleet job ID: it starts with a letter or digit, so it can never be read as an option of the program it is handed to. */
 const FLEET_JOB = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -65,7 +68,7 @@ function itemOf(item: unknown, at: string): Wait | string {
   const until = item.until;
   if (subject in UNTIL_VALUES && !untilKnown(until, UNTIL_VALUES[subject])) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
   const wait = waitOf(subject, value, until, at);
-  return typeof wait === "string" || wait.kind !== "session" || item.escalation === undefined ? wait : sessionEscalation(wait, item.escalation, at);
+  return typeof wait === "string" ? wait : withExtraKeys(wait, item, at);
 }
 
 /**
@@ -78,17 +81,48 @@ function untilKnown(until: unknown, values: readonly string[]): boolean {
   return typeof until === "string" && values.includes(until);
 }
 
+/**
+ * A subject's wait with what its item's other keys add to it.
+ * @param wait the event the subject names
+ * @param item the declared item
+ * @param at where the item sits in the declaration, for a refusal
+ * @returns the wait, or why a key's value is not one
+ */
+function withExtraKeys(wait: Wait, item: Record<string, unknown>, at: string): Wait | string {
+  if (wait.kind === "ciRun") return narrowedRun(wait, item, at);
+  return wait.kind !== "session" || item.escalation === undefined ? wait : sessionEscalation(wait, item.escalation, at);
+}
+
 /** A `session` wait with the escalation id it names (A11-460), as written: a string. Whether it is on the list is the Stop hook's to say, as it is for a `needs-human`. */
 function sessionEscalation(wait: SessionWait, escalation: unknown, at: string): Wait | string {
   return typeof escalation === "string" && escalation.trim() !== "" ? { ...wait, escalation: escalation.trim() } : `${at} session escalation needs the id of an item of the escalation list, a string, you wrote ${wrote(escalation)}`;
 }
+
+/**
+ * A `ciRun` wait narrowed to the one `job` or `artifact` its item names (HEY-264), or as it is when it names neither, or why the name is not one.
+ * @param wait the whole-run wait
+ * @param item the declared item
+ * @param at where the item sits in the declaration, for a refusal
+ * @returns the wait, or the refusal
+ */
+function narrowedRun(wait: CiRunWait, item: Record<string, unknown>, at: string): Wait | string {
+  const [part, more] = (["job", "artifact"] as const).filter((name) => item[name] !== undefined);
+  if (part === undefined) return wait;
+  if (more !== undefined) return `${at} ciRun takes a job or an artifact, not both`;
+  const name = typeof item[part] === "string" ? item[part].trim() : "";
+  if (name === "") return `${at} ciRun ${part} needs a name, you wrote ${wrote(item[part])}`;
+  return name.length > MAX_CI_NAME_CHARS ? `${at} ciRun ${part} takes a name of up to ${MAX_CI_NAME_CHARS} characters, you wrote ${name.length}` : { ...wait, [part]: name };
+}
+
+/** The keys a subject takes besides itself. */
+const EXTRA_KEYS: Readonly<Record<string, readonly string[]>> = { pullRequest: ["until"], ticket: ["until"], session: ["escalation"], ciRun: ["job", "artifact"] };
 
 /** The subject key an item names (exactly one of {@link SUBJECTS}, and no key it does not take), or why it names none. */
 function subjectKeyOf(item: Record<string, unknown>, at: string): string {
   const subjects = SUBJECTS.filter((name) => name in item);
   if (subjects.length !== 1) return `${at} needs exactly one of ${SUBJECTS.join(", ")}, you wrote ${subjects.length === 0 ? `${Object.keys(item).join(", ") || "no keys"}` : subjects.join(" and ")}`;
   const subject = subjects[0];
-  const allowed: readonly string[] = subject in UNTIL_VALUES ? [subject, "until"] : subject === "session" ? [subject, "escalation"] : [subject];
+  const allowed: readonly string[] = [subject, ...(EXTRA_KEYS[subject] ?? [])];
   const extra = Object.keys(item).filter((name) => !allowed.includes(name));
   return extra.length === 0 ? subject : `${at} (${subject}) has ${extra.join(", ")}, which it does not take${subject in UNTIL_VALUES ? "" : "; until goes only with pullRequest and ticket"}`;
 }
