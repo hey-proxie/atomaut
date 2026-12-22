@@ -858,7 +858,7 @@ test("A11-236: working status clears waiting along with the idle clock and the s
 // A11-82: runs that share a path in one repository start in turn, and a review round keeps the footprint of the run it continues.
 test("A11-82: runs that share a path in one repository start in turn: the earlier one starts and the later waits for it, while disjoint and other-repository runs start together", () => {
   const queued = resumeQueue(enqueue(emptyQueue(4), [ticket("A"), ticket("B"), ticket("C"), ticket("D")], choice, 1));
-  const queue = recordPaths(queued, new Map([["A", ["app:src/pool.ts"]], ["B", ["app:src/"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:docs/"]]]));
+  const queue = recordPaths(queued, new Map([["A", ["app:src/pool.ts"]], ["B", ["app:src/"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:config/"]]]));
   assert.deepEqual(nextStarts(queue, 0, 14).map((e) => e.ticket.key), ["A", "C", "D"], "B shares src/pool.ts with A, and waits for it in this pass");
   const running = markRunning(markStarting(queue, "A", 2), "A", "w1", "w1:p1");
   assert.deepEqual(nextStarts(running, 0, 14).map((e) => e.ticket.key), ["C", "D"], "with A live, B is held, and the rest start");
@@ -873,7 +873,7 @@ test("A11-82: runs that share a path in one repository start in turn: the earlie
 // A11-125: a run that has just ended with a pull request open holds its files from that moment, and while they are unread it holds its repository.
 test("A11-125: a finished run with a pull request whose files are not read yet holds its repository, and holds only its files once they are read", () => {
   const queued = resumeQueue(enqueue(emptyQueue(4), [ticket("A"), ticket("B"), ticket("C"), ticket("D")], choice, 1));
-  const queue = recordPaths(queued, new Map([["A", ["app:src/plan.ts"]], ["B", ["app:src/other.ts"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:docs/"]]]));
+  const queue = recordPaths(queued, new Map([["A", ["app:src/plan.ts"]], ["B", ["app:src/other.ts"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:config/"]]]));
   const ended = finish(markRunning(markStarting(queue, "A", 2), "A", "w1", "w1:p1"), "A", { kind: "draft-pr", prs: [pr] }, 3);
   const open = (fields: Record<string, unknown>) => ({ ...ended, entries: ended.entries.map((e) => (e.ticket.key === "A" ? { ...e, pullStates: { [pr.url]: "open" as const }, ...fields } : e)) });
   assert.deepEqual(nextStarts(open({}), 0, 14).map((e) => e.ticket.key), ["C"], "unread: B and D share its repository, and wait for the watch");
@@ -916,7 +916,7 @@ test("A11-125: Start anyway passes a run's overlap and the record survives a sta
 });
 
 test("A11-125: Start anyway is refused for a run that is not queued, that overlaps nothing, or that waits on a ticket", () => {
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticket("A"), ticket("B"), ticket("C")], choice, 1)), new Map([["A", ["app:src/pool.ts"]], ["B", ["app:docs/"]], ["C", ["app:src/"]]]));
+  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), [ticket("A"), ticket("B"), ticket("C")], choice, 1)), new Map([["A", ["app:src/pool.ts"]], ["B", ["app:config/"]], ["C", ["app:src/"]]]));
   const running = markRunning(markStarting(queued, "A", 2), "A", "w1", "w1:p1");
   assert.throws(() => startAnyway(running, "B", 5), /nothing overlaps B now, so there is no overlap to start past/, "B shares no path with A");
   const blocked = recordBlockers(running, new Map([["C", [{ key: "Z", state: "started", status: "In Progress", pulls: {} }]]]));

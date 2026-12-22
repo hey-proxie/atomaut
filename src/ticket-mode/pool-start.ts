@@ -1024,11 +1024,12 @@ async function writeWriterFiles(ctx: PoolContext, { queued, writer, checkRun }: 
   const model = checkRun ? VERIFIER_MODEL : queued.model ?? writer!.model; const effort = checkRun ? VERIFIER_EFFORT : queued.effort ?? writer!.effort;
   const place = writerPlace(ctx, queued);
   const writing = checkRun ? null : trackerWritingOf(ctx.settings.providers);
+  const boardFiles = ctx.source.runFiling !== undefined;
   // A Grill run's ticket is read as it is now: its brief is the grill of that text, and the run may file nothing (A11-134).
   const grilled = queued.ticket === undefined ? undefined : await readGrilled(ctx.source, queued.ticket);
   clearRunDir(ctx, place.folder, place.dir); const brief = checkRun ? checkRunBrief(ctx, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: ctx.settings.clones,
-    dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(ctx.settings.pick), writing: writing!, ...(grilled === undefined ? {} : { ticket: grilled }) });
-  writeFileSync(join(place.dir, BRIEF_FILE), brief); writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && writing !== null ? writerTools(writing) : [] })}\n`);
+    dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(ctx.settings.pick), writing: writing!, boardFiles, ...(grilled === undefined ? {} : { ticket: grilled }) });
+  writeFileSync(join(place.dir, BRIEF_FILE), brief); writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && !boardFiles && writing !== null ? writerTools(writing) : [] })}\n`);
   writeBoardRunFiles(ctx, place, { deny: [...ctx.settings.deny, ...PLANNING_DENY], readDirs: Object.values(ctx.settings.clones), model, writer: writing });
   return { place, tail: [writerPrompt(place.dir, queued.mode), ...workerFlags({ name: `${checkRun ? queued.mode : "writer"}-${queued.id}`, model, effort, addDirs: [place.dir], hostFile: ctx.hostFile })] };
 }

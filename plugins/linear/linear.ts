@@ -21,6 +21,7 @@ import { upkeepOf } from "./archive.ts";
 import { failureOf, logged } from "./call-line.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
 import { linearSetup, OPEN } from "./setup.ts";
+import { linearRunFiling } from "./run-filing.ts";
 import { type Create, type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
 import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions, TicketMissing } from "../../src/plugins/contracts/tracker.ts";
 
@@ -345,6 +346,8 @@ export function linearSource({ key, fetch: request = fetch, outside = once, pick
     keywords: KEYWORDS, ...trackerWritesOf(callsOf(client), { ticketLabel, pick }), ...upkeepOf(callsOf(client)),
 
     setup: linearSetup(callsOf(client), pick),
+
+    runFiling: linearRunFiling(callsOf(client), pick),
 
     async assigned() {
       return assignedTickets(client, pick);

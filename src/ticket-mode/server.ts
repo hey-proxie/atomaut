@@ -32,9 +32,8 @@ import { mintTerminalCode, type TerminalMint } from "./terminal-pair.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "./pool.ts";
-import { decisionRoute } from "./decision-route.ts";
+import { decisionWritingRoute, writesDecisions } from "./decision-writing-route.ts";
 import { boardWrites } from "./person-writes.ts";
-import { decisionLanded } from "./pool-decisions-change.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import { releaseWait } from "./queue/queue-blocker-wait.ts";
 import type { QueuedWritten } from "./pool-context.ts";
@@ -57,7 +56,8 @@ import type { QueueAfter } from "./queue/queue-after-writing.ts";
 import { WRITER_REQUEST_CHARS } from "./writer-limits.ts";
 import { isTrackerFull } from "./board-filing/agent-hold.ts";
 import { loadLedger } from "./board-filing/ledger.ts";
-import { agentName, queueAgentWriterRequest } from "./board-filing/writer-requests.ts";
+import { agentName, freshId, queueAgentWriterRequest } from "./board-filing/writer-requests.ts";
+import { askedAgain } from "./failed-retry.ts";
 import { type Placement, placementOf } from "./writer-placement.ts";
 import { approve, queuePublish, setMax, pauseQueue, resumeQueue, startAnyway } from "./queue/queue-transitions.ts";
 import { dismissFinishedWriters, dismissWriter, queueWriter, writerOf } from "./queue.ts";
@@ -848,10 +848,10 @@ async function queueActionRoute(board: Board, method: string, path: string, body
  * @param parts.body the request's body
  */
 async function queueActionOf({ board, verb, key, body }: Readonly<{ board: Board; verb: string; key: string; body: Json }>): Promise<[number, unknown] | undefined> {
-  const { store, pool, now } = board;
+  const { store, pool } = board;
   if (verb === "answer") return answerRoute(board, key, body);
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
-  if (verb === "decision") return decisionRoute({ source: board.source, now, landed: (written) => store.set(decisionLanded(store.get(), written, now())) }, key, body);
+  if (writesDecisions(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
   const notRemoved = verb === "remove" ? await refusalOf(() => pool.remove(key)) : undefined;
   if (notRemoved !== undefined) return notRemoved;
@@ -991,8 +991,8 @@ async function writerRoute(board: Board, method: string, path: string, body: Jso
   if (method === "POST" && path === "/api/writer") return newTicketRequest(board, body);
   if (method === "POST" && path === "/api/grill-ticket") return grillTicketRoute(board, body);
   if (method === "POST" && path === "/api/writer/dismiss-finished") return dismissFinishedRoute(board, body);
-  const writer = /^\/api\/writer\/([A-Za-z0-9_-]+)\/(stop|dismiss)$/.exec(path);
-  if (method === "POST" && writer) return writerRunAction(board, writer[1], writer[2]);
+  const writer = /^\/api\/writer\/([A-Za-z0-9_-]+)\/(stop|dismiss|retry)$/.exec(path);
+  if (method === "POST" && writer) return writer[2] === "retry" ? writerRetryRoute(board, writer[1], body) : writerRunAction(board, writer[1], writer[2]);
   return undefined;
 }
 
@@ -1118,6 +1118,24 @@ async function writerRunAction(board: Board, run: string, verb: string): Promise
   if (verb === "dismiss") store.set(dismissWriter(store.get(), run));
   wake();
   return [200, writersViewOf(store.get())];
+}
+
+/**
+ * A failed request asked again by a person's session (HEY-285), which the daily cap does not count since the board failed it. A tracker at its issue limit still holds it.
+ *
+ * @param board the board the request is on
+ * @param run the failed request's id
+ * @param body the request as the route was sent it: `agent`, who asked
+ */
+function writerRetryRoute(board: Board, run: string, body: Json): [number, unknown] {
+  const { settings, store, now, wake } = board;
+  const agent = agentName(body.agent);
+  const trackerFull = isTrackerFull(loadSignals(settings.stateDir));
+  if (trackerFull) return [429, { error: "held because the tracker is near or at its issue limit" }];
+  const id = freshId(store.get(), now());
+  store.set(askedAgain(store.get(), run, { agent, as: id, now: now() }));
+  wake();
+  return [200, { ...writersViewOf(store.get()), id }];
 }
 
 /**

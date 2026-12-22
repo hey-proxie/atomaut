@@ -20,7 +20,7 @@ import { withoutKeys } from "../lib/without-keys.ts";
 
 const WAITER = "NBF-1";
 const BLOCKER = "NBF-2";
-const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/README.md", "lab:middleware/src/", "lab:middleware-spike.yml"];
+const FILES = ["lab:middleware/runtime/main.py", "lab:middleware/pyproject.toml", "lab:middleware/src/", "lab:middleware-spike.yml"];
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const T0 = Date.UTC(2026, 9, 25, 12, 3, 0);
 const WAITS_ON_BLOCKER = { kind: "working", reason: "step 2 needs NBF-2's step 3", waitingOn: [{ ticket: BLOCKER, until: "done" }] };
@@ -268,7 +268,7 @@ function roundCycle() {
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => {
     if (entry.ticket.key === "NBF-1") return { ...entry, paths: FILES, blockersReadAt: 100, blockers: [] };
     if (entry.ticket.key === "NBF-2") return { ...entry, paths: [], blockersReadAt: 100, blockers: blocker("NBF-1") };
-    return { ...entry, paths: [], review: [{ repo: "lab", url }], pullFiles: { [url]: ["middleware/README.md"] }, stoppedForBlocker: { at: T0, keys: ["NBF-2"], others: [] }, blockersReadAt: 100, blockers: [] };
+    return { ...entry, paths: [], review: [{ repo: "lab", url }], pullFiles: { [url]: ["middleware/pyproject.toml"] }, stoppedForBlocker: { at: T0, keys: ["NBF-2"], others: [] }, blockersReadAt: 100, blockers: [] };
   }) });
   return { ...made, source };
 }

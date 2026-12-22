@@ -1079,14 +1079,14 @@ test("A11-117: a pull request whose file list was cut short holds only the files
   const url = "https://github.com/a11ign/agent-org/pull/3";
   const cut = holderOf("APP-1", { phase: "finished", outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: ["src/a.ts", ""] } });
   assert.deepEqual(footprintOf(cut), ["agent-org:src/a.ts"], "the empty name is no file");
-  const waiting = waitingOn(["agent-org:docs/unrelated.md"]);
+  const waiting = waitingOn(["agent-org:src/unrelated.ts"]);
   assert.equal(overlapWait(waiting, [cut, waiting]), null, "a path it was not listed in is not held: the files past the list are unknown, not untouched");
   assert.equal(cutListNote(waiting, [cut, waiting]), "APP-1 #3 lists only part of its changed files, so a clash in the rest shows only as a conflict on the pull request.");
   const overlapping = waitingOn(["agent-org:src/a.ts"]);
   assert.deepEqual(overlapWait(overlapping, [cut, overlapping]), { key: "APP-1", pull: "3", path: "src/a.ts", overlaps: [{ path: "src/a.ts", folderOf: null, folder: null }] }, "a file it lists still holds the run");
   assert.equal(cutListNote(overlapping, [cut, overlapping]), cutListNote(waiting, [cut, waiting]), "the note is the same whatever the path");
-  assert.equal(overlapWait(waitingOn(["nbl-ui-netbox:docs/unrelated.md"]), [cut]), null, "another repository is not");
-  assert.equal(cutListNote(waitingOn(["nbl-ui-netbox:docs/unrelated.md"]), [cut]), null, "and its cut list is no note for that repository");
+  assert.equal(overlapWait(waitingOn(["nbl-ui-netbox:src/unrelated.ts"]), [cut]), null, "another repository is not");
+  assert.equal(cutListNote(waitingOn(["nbl-ui-netbox:src/unrelated.ts"]), [cut]), null, "and its cut list is no note for that repository");
   assert.equal(cutListNote(waitingOn([]), [cut]), null, "a run with no paths declared has no note");
   assert.equal(cutListNote(waitingOn(["agent-org:.acceptance/admin~a11-2.md"]), [cut]), null, "a run whose paths are only scaffolding contests nothing, so it has no note");
   assert.equal(pathsOverlap("agent-org:", "agent-org:src/a.ts"), false, "an empty name is no path, so it overlaps nothing");
@@ -1096,10 +1096,10 @@ test("A11-117: a run's footprint and its hold leave out the scaffolding of .acce
   const url = "https://github.com/a11ign/agent-org/pull/4";
   const run = holderOf("APP-1", {
     phase: "finished",
-    paths: ["agent-org:.acceptance/", "agent-org:.acceptance/admin~a11-1.md", "agent-org:.changeset/", "agent-org:.changeset/brave-fox.md", "agent-org:src/a.ts", "agent-org:docs/.acceptance/x.md"],
+    paths: ["agent-org:.acceptance/", "agent-org:.acceptance/admin~a11-1.md", "agent-org:.changeset/", "agent-org:.changeset/brave-fox.md", "agent-org:src/a.ts", "agent-org:site/.acceptance/x.ts"],
     outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [".acceptance/admin~a11-1.md", ".changeset/brave-fox.md", "src/b.ts"] },
   });
-  assert.deepEqual(footprintOf(run), ["agent-org:src/a.ts", "agent-org:docs/.acceptance/x.md", "agent-org:src/b.ts"], "only the scaffolding at the root is left out");
+  assert.deepEqual(footprintOf(run), ["agent-org:src/a.ts", "agent-org:site/.acceptance/x.ts", "agent-org:src/b.ts"], "only the scaffolding at the root is left out");
   const scaffoldOnly = waitingOn([".acceptance/", ".changeset/", ".acceptance/admin~a11-2.md", ".changeset/calm-owl.md"].map((path) => `agent-org:${path}`));
   assert.equal(overlapWait(scaffoldOnly, [run, scaffoldOnly]), null, "a run whose paths are only scaffolding is not held, though the other run holds the same directories");
   assert.equal(overlapWait(waitingOn(["agent-org:.acceptance/admin~a11-1.md"]), [run]), null, "a ticket's own file is not held, though the other run listed it");
@@ -1809,7 +1809,7 @@ test("A11-302: the person's list shows no board or agent check, however old, and
 // A11-175: a run on one step of a multi-step plan holds that step's paths and its open pull requests' files, not the whole plan's. A11-160 (step 3 of 9) held every path its nine steps name, so A11-173 and
 // A11-174 sat Blocked on pool-settle.ts and safety-prompt.ts, which its open pull request does not touch.
 const STEP_PULL = "https://github.com/a11ign/agent-org/pull/1824";
-const PLAN_PATHS = ["agent-org:src/", "agent-org:plugins/", "agent-org:docs/gh-call-baseline.json"];
+const PLAN_PATHS = ["agent-org:src/", "agent-org:plugins/", "agent-org:data/gh-call-baseline.json"];
 const STEP_3_FILES = ["plugins/github/reviews.ts", "src/ticket-mode/reviewer-port.ts"];
 /** A11-160 as it stood: finished on step 3 with its pull request open, its plan's paths the whole nine steps'. */
 const stepThree = (patch: Partial<ViewEntry> = {}) => holderOf("A11-160", { phase: "finished", paths: PLAN_PATHS, partial: "step 3 of 9: reviews, checks and the verdict door", outcome: { kind: "ready-pr", prs: [pulled(STEP_PULL)] },

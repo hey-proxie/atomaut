@@ -3007,7 +3007,7 @@ test("A11-125: a run that has just finished with an open pull request holds that
 test("A11-125: when a run's pull request files cannot be read at its end, the run holds its repository until a watch reads them, and then only what it changes", async () => {
   const pulls: Record<number, unknown> = {};
   const { pool, entry, store, status, settings } = setup(1, ["NBF-1", "NBF-2"], { plan: "-plan-[^/]*\\.md$" }, { gh: ghFor(pulls), source: planFiles({
-    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:docs/guide.md"],
+    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/guide.ts"],
   }) });
   await pool.tick();
   status.set(herdrName("NBF-1"), "idle");
@@ -3063,11 +3063,11 @@ test("A11-117: a pull request whose file list was cut short holds only the files
     ["the files run past the pages read, and NBF-2's is not among those read: it starts", feedbackPull({ files: ["src/ticket-mode/server.ts"], more: true }), "running"],
     ["the page of files did not come back at all, so none is listed: it starts", { ...listed, files: undefined }, "running"],
     ["the page of files came back in another shape, so none is listed: it starts", { ...listed, files: { nodes: "all of them" } }, "running"],
-    ["a file among those read is NBF-2's: it waits on the listed file", feedbackPull({ files: ["docs/unrelated.md"], more: true }), "queued"],
+    ["a file among those read is NBF-2's: it waits on the listed file", feedbackPull({ files: ["src/unrelated.ts"], more: true }), "queued"],
   ] as const) {
     const gh = ghFor({ 1: pull });
     const { pool, entry, store, status } = setup(1, ["NBF-1", "NBF-2"], { plan: "-plan-[^/]*\\.md$" }, { gh: gh, source: planFiles({
-      "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:docs/unrelated.md"],
+      "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/unrelated.ts"],
     }) });
     await pool.tick();
     status.delete(herdrName("NBF-1"));
@@ -3075,7 +3075,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
     await captureStderr(async () => { await pool.watchFeedback(); });
     await pool.tick();
     assert.equal(entry("NBF-2").phase, phase, why);
-    if (phase === "queued") assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch docs/unrelated.md");
+    if (phase === "queued") assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/unrelated.ts");
   }
 });
 
@@ -4918,6 +4918,53 @@ test("a run that files its ticket and attaches its plan ends done, with the key 
   await filesThenEnds(unplanned, recordOf(["NBF-2"]), { kind: "created", created: ["NBF-2"] }, "done");
   assert.equal(unplanned.run().failure, "NBF-2 has no plan attached", "the run fails naming the ticket");
   assert.deepEqual(unplanned.run().tickets.map(({ key }) => key), ["NBF-2"], "and the ticket is still shown");
+});
+
+/** A tracker the board files a run's tickets through (HEY-285), each create answered by `create`. */
+function filingTracker(create: () => Promise<{ key: string; url: string }> = async () => ({ key: "NBF-1", url: "https://linear.app/x/NBF-1" })): TicketSource {
+  return { ...trackerOf({ "NBF-1": { url: "https://linear.app/x/NBF-1" } }), runFiling: { resolve: async () => ({ team: "NBF", input: {} }), create } };
+}
+
+/**
+ * A run of `id` under a tracker the board files through, started, whose agent writes one ticket and goes idle.
+ * @param id the request's id
+ * @param tracker the tracker the board files through
+ */
+async function writesOneTicket(id: string, tracker: TicketSource) {
+  const fixture = writing({ id }, WRITER, tracker);
+  await fixture.pool.tick();
+  leaveOutcome(fixture.dir, { kind: "tickets", tickets: [{ ref: "a", title: "A", description: "B", priority: "low" }] });
+  await agentIs(fixture, fixture.name, "working");
+  await agentIs(fixture, fixture.name, "idle");
+  await writerSettled();
+  return fixture;
+}
+
+test("HEY-285: with a tracker the board can file through, a writer run is granted no filing tool, its brief says the board files, and its written tickets are filed and shown", async () => {
+  const fixture = await writesOneTicket("f1", filingTracker());
+  assert.deepEqual(JSON.parse(readFileSync(join(fixture.dir, WRITER_FILE), "utf8")), { mode: "quick", tools: [] });
+  const brief = readFileSync(join(fixture.dir, "brief.md"), "utf8");
+  assert.match(brief, /The board files your tickets/);
+  assert.doesNotMatch(brief, /save_issue|CreateIssue|prepare_attachment_upload/);
+  assert.deepEqual([writerStatus(fixture.run()), fixture.run().tickets.map(({ key, url }) => [key, url])], ["done", [["NBF-1", "https://linear.app/x/NBF-1"]]]);
+});
+
+test("HEY-285: a create the tracker refused fails the run with the reason, and the run is not asked again, since the ticket may be there", async () => {
+  const fixture = await writesOneTicket("f2", filingTracker(async () => { throw new Error("Linear refused"); }));
+  assert.equal(fixture.run().failure, "the board could not file its tickets: Linear refused");
+  assert.equal(writerOf(fixture.store.get(), "f2-retry"), undefined);
+});
+
+test("HEY-285: a run stopped while the board files its ticket shows the ticket that was filed, and is not asked again", async () => {
+  let stop = (): void => {};
+  const fixture = writing({ id: "f3" }, WRITER, filingTracker(async () => (stop(), { key: "NBF-1", url: "https://linear.app/x/NBF-1" })));
+  stop = () => fixture.pool.stopWriterRun("f3");
+  await fixture.pool.tick();
+  leaveOutcome(fixture.dir, { kind: "tickets", tickets: [{ ref: "a", title: "A", description: "B", priority: "low" }] });
+  await agentIs(fixture, fixture.name, "working");
+  await agentIs(fixture, fixture.name, "idle");
+  await writerSettled();
+  assert.deepEqual([fixture.run().tickets.map(({ key }) => key), writerOf(fixture.store.get(), "f3-retry")], [["NBF-1"], undefined]);
 });
 
 test("a run whose record cannot be read shows no ticket and fails, and a run whose outcome names no ticket fails as it says", async () => {

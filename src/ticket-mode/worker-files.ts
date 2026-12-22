@@ -26,6 +26,7 @@ import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
 import { trackerRenamedTools } from "../plugins/registry.ts";
 import { type RenamedTools, newNamesOf } from "../plugins/renamed-tools.ts";
 import { DECISIONS_FILE, MAX_CREATED, PRIORITIES, type Priority } from "./writer.ts";
+import { boardFiledBriefText } from "./run-filing/brief.ts";
 import { repoOfProject } from "./project-repo.ts";
 import { OUTCOME_FILE, outcomeExamples } from "./outcome.ts";
 import { closingWordsOf } from "./ticket-references.ts";
@@ -271,7 +272,7 @@ const projectRepoLine = (ticket: Ticket, clones: Readonly<Record<string, string>
     : `${project} names the repository \`${repo}\`: the plan's \`repo\` is \`${repo}\` unless the work belongs in another repository, which the plan names.`;
 };
 
-const reposText = (clones: Readonly<Record<string, string>>): string => Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\``).join("\n");
+export const reposText = (clones: Readonly<Record<string, string>>): string => Object.entries(clones).map(([name, path]) => `- \`${name}\` at \`${path}\``).join("\n");
 
 /**
  * The organisation's live repositories this machine has no clone of (A11-355), for a planner to choose from beside the clones: the board clones one when a plan names it, so a ticket whose work belongs in a repository nobody cloned is planned
@@ -1158,7 +1159,7 @@ export function reviewPrompt(ticketDir: string, cause: RoundCause = "approved"):
 }
 
 /** The request, quoted line by line, so a request that names a command or a path reads as the person's words, not as instructions to this run. */
-const requestQuoted = (request: string): string => request.split("\n").map((line) => `> ${line}`).join("\n");
+export const requestQuoted = (request: string): string => request.split("\n").map((line) => `> ${line}`).join("\n");
 
 /** What each mode asks of the run, which the brief's `## The mode` section says. */
 const MODE_TEXT: Readonly<Record<TicketWriterMode, string>> = {
@@ -1185,7 +1186,7 @@ const AUTO_TEXT = "Auto placement: choose the project, repository, goal, priorit
  * The form's choices as the brief's requirements (A11-199). An `auto` request names none, and the writer makes all five. A `manual` request lists each
  * choice the person made, as a requirement, and leaves the rest to the writer. PURE.
  */
-const formText = (placement: Placement, form: WriterForm, priorities: TrackerWriting["priorities"]): string => {
+export const formText = (placement: Placement, form: WriterForm, priorities: TrackerWriting["priorities"]): string => {
   if (placement === "auto") return AUTO_TEXT;
   const lines = [
     form.project === undefined ? undefined : `- Project: ${form.project} (${CHOICE_LANDS.project})`,
@@ -1206,9 +1207,9 @@ const priorityChoices = (priorities: TrackerWriting["priorities"]): string => PR
  * A new-ticket run's brief (A11-94, A11-124, A11-135): the instruction the machine configures, with the person's request, the folder and the board's mode
  * filled in, the choices the form made and where each lands, the team, the repositories it may read, and the outcome it writes last. The run runs the
  * create-ticket skill in full, in the mode the board chose, and files its own ticket and plan through the tracker's tools (`writerTools`).
- * Its one prohibition is an update to a ticket it did not create. It names both forms of each granted tool that `renamed` lists. PURE.
+ * Its one prohibition is an update to a ticket it did not create. It names both forms of each granted tool that `renamed` lists. With `boardFiles` the board files what the run writes (HEY-285). PURE.
  */
-export function writerBriefText({ run, request, mode, placement, form, clones, dir, team = null, pickTeam, ticket, writing, renamed = trackerRenamedTools() }: {
+export function writerBriefText({ run, request, mode, placement, form, clones, dir, team = null, pickTeam, ticket, writing, renamed = trackerRenamedTools(), boardFiles = false }: {
   run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string;
   /** What the tracker plugin files a ticket with: its tools, its priority numbers and what to call it. */
   writing: TrackerWriting;
@@ -1219,8 +1220,10 @@ export function writerBriefText({ run, request, mode, placement, form, clones, d
   pickTeam: string | null;
   /** The ticket a Grill run grills, read as it is now. A Grill run's brief is the grill of that ticket, and files nothing (A11-134). */
   ticket?: Ticket;
+  boardFiles?: boolean;
 }): string {
   if (ticket !== undefined) return grillBriefText({ ticket, dir });
+  if (boardFiles) return boardFiledBriefText({ run, request, mode, placement, form, clones, dir, team, pickTeam, writing });
   const instruction = run.replaceAll("{request}", request).replaceAll("{dir}", dir).replaceAll("{mode}", mode);
   return `# New ticket: ${request.split("\n")[0].slice(0, 120)}
 

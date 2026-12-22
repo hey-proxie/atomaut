@@ -42,6 +42,25 @@ const REPLAN_ASK = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?re
 /** Whether any of the `added` lines of a Decisions change asks for the plan to be written again (HEY-248): it starts with `Re-plan`. The board cannot judge from other wording whether a decision changes a plan step. PURE. */
 export const asksForReplan = (added: readonly string[]): boolean => added.some((line) => REPLAN_ASK.test(line));
 
+/** The words the board opens a decision with when it records why a run was started past its overlap (HEY-297). */
+export const START_ANYWAY_MARK = "Start anyway:";
+
+const START_ANYWAY_ENTRY = new RegExp(String.raw`^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\*\*(?:[^*\n]+:\*\*\s*)?)?${START_ANYWAY_MARK}`);
+const DECISIONS_ENTRY_HEADING = /^#{1,6}\s+Decisions\b/;
+
+/** Whether a `change` of the Decisions alone leaves a run's plan standing: it only records a Start anyway, or the run has merged plan steps (`mergedSteps` of them) and no new decision asks for a re-plan (HEY-248). PURE. */
+export const keepsPlan = (change: DecisionsChange | null, mergedSteps: number): boolean => recordsStartAnywayOnly(change) || (mergedSteps > 0 && !asksForReplan(change?.added ?? []));
+
+/**
+ * Whether the `change` only records why the run was started past its overlap (HEY-297): nothing was taken out, and every new line but an entry's own `## Decisions (...)` heading opens with {@link START_ANYWAY_MARK}. Such a
+ * decision changes nothing the plan says, so it plans no run again. PURE.
+ */
+export function recordsStartAnywayOnly(change: DecisionsChange | null): boolean {
+  if (change === null || change.removed.length > 0) return false;
+  const entries = change.added.filter((line) => !DECISIONS_ENTRY_HEADING.test(line));
+  return entries.length > 0 && entries.every((line) => START_ANYWAY_ENTRY.test(line));
+}
+
 /** The brief's first section when the Decisions changed (A11-305): the instruction, the lines that differ, and what a reply that disputes the change must hold. PURE. */
 export function decisionsChangedSection(change: DecisionsChange): string {
   return `## The ticket's Decisions changed

@@ -23,7 +23,7 @@ const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "n
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 /** What A11-196 (Tickets) holds in the plan its worker was given: whole folders, as on the morning A11-200 sat queued. */
-const HELD_PLAN = "## Paths\n\n- `atomaut:ui/src/shell/`\n- `atomaut:ui/test/`\n- `atomaut:ui/captures/`\n";
+const HELD_PLAN = "## Paths\n\n- `atomaut:ui/src/shell/`\n- `atomaut:ui/e2e/`\n- `atomaut:ui/captures/`\n";
 const planOf = (...paths: string[]): string => `# Plan\n\n## Approach\n\nSettings page.\n\n## Paths\n\n${paths.map((path) => `- \`${path}\``).join("\n")}\n`;
 
 /** A pool with A11-196 holding folders (its plan is read for its paths) and A11-212 planning; the tracker records what it is asked to attach. With `spent`, the tickets have used their fresh planners (A11-492), so a refused plan parks. */
@@ -72,21 +72,21 @@ test("A11-212: the brief and the run's claims file hold the paths another ticket
   const given = JSON.parse(readFileSync(join(dir, CLAIMS_GIVEN_FILE), "utf8")) as { key: string; state: string; paths: string[] }[];
   assert.equal(given.length, 1);
   assert.equal(given[0].key, "A11-196");
-  assert.deepEqual(given[0].paths, ["atomaut:ui/src/shell/", "atomaut:ui/test/", "atomaut:ui/captures/"]);
+  assert.deepEqual(given[0].paths, ["atomaut:ui/src/shell/", "atomaut:ui/e2e/", "atomaut:ui/captures/"]);
   const brief = readFileSync(join(dir, "brief.md"), "utf8");
-  assert.ok(brief.includes(`- A11-196 (${given[0].state}): \`atomaut:ui/src/shell/\`, \`atomaut:ui/test/\`, \`atomaut:ui/captures/\``), "the brief prints the same array");
+  assert.ok(brief.includes(`- A11-196 (${given[0].state}): \`atomaut:ui/src/shell/\`, \`atomaut:ui/e2e/\`, \`atomaut:ui/captures/\``), "the brief prints the same array");
   assert.ok(brief.includes("## Paths other tickets hold"));
 });
 
 test("A11-212: a plan that claims a folder another ticket writes into is refused and sent back to its planner, with the narrower paths named, and nothing is attached", async () => {
   const { entry, attached, end, sentBack } = await planning();
-  await end(planOf("atomaut:ui/src/shell/", "atomaut:ui/test/", "atomaut:ui/captures/settings/"));
+  await end(planOf("atomaut:ui/src/shell/", "atomaut:ui/e2e/", "atomaut:ui/captures/settings/"));
   assert.deepEqual([entry("A11-212").outcome, entry("A11-212").phase], [undefined, "running"], "sent back to its planner, not to a person (A11-484)");
   const reason = sentBack();
   assert.match(reason, /^the plan claims a folder that other queued or running tickets also write into\./);
   assert.ok(reason.includes("`atomaut:ui/src/shell/` is a folder A11-196 (`ui/src/shell/`) also writes into"));
-  assert.ok(reason.includes("`atomaut:ui/test/` is a folder A11-196 (`ui/test/`) also writes into"));
-  assert.ok(reason.includes("a folder of its own such as `ui/test/<feature>/`"));
+  assert.ok(reason.includes("`atomaut:ui/e2e/` is a folder A11-196 (`ui/e2e/`) also writes into"));
+  assert.ok(reason.includes("a folder of its own such as `ui/e2e/<feature>/`"));
   assert.equal(reason.includes("captures/settings"), false, "a folder only this ticket writes in is not named");
   assert.equal(reason.includes("automatic retry"), false, "no retry was made");
   assert.deepEqual(attached, []);
@@ -94,14 +94,14 @@ test("A11-212: a plan that claims a folder another ticket writes into is refused
 
 test("A11-212: when the stop hook's retry was made, the refusal says the planner was asked once", async () => {
   const { dir, end, sentBack } = await planning();
-  writeFileSync(join(dir, CLAIMS_RETRIED_FILE), `${JSON.stringify({ at: 1, folders: ["atomaut:ui/test/"] })}\n`);
-  await end(planOf("atomaut:ui/test/"));
-  assert.match(sentBack(), /One automatic retry was made, asking for narrower paths, and the plan still claims `atomaut:ui\/test\/`$/);
+  writeFileSync(join(dir, CLAIMS_RETRIED_FILE), `${JSON.stringify({ at: 1, folders: ["atomaut:ui/e2e/"] })}\n`);
+  await end(planOf("atomaut:ui/e2e/"));
+  assert.match(sentBack(), /One automatic retry was made, asking for narrower paths, and the plan still claims `atomaut:ui\/e2e\/`$/);
 });
 
 test("A11-212: a plan of per-feature folders and files is attached, whatever else another ticket holds", async () => {
   const { entry, attached, end } = await planning();
-  await end(planOf("atomaut:ui/src/pages/settings/", "atomaut:ui/test/settings/", "atomaut:ui/captures/settings/", "atomaut:ui/src/shell/App.tsx"));
+  await end(planOf("atomaut:ui/src/pages/settings/", "atomaut:ui/e2e/settings/", "atomaut:ui/captures/settings/", "atomaut:ui/src/shell/App.tsx"));
   assert.equal(entry("A11-212").outcome, undefined, "nothing went to a person");
   assert.equal(entry("A11-212").phase, "queued", "the ticket is queued again to be worked");
   assert.deepEqual(attached.map(({ key }) => key), ["A11-212"]);
@@ -110,14 +110,14 @@ test("A11-212: a plan of per-feature folders and files is attached, whatever els
 test("A11-212: a run briefed before this check, with no claims file, is not refused for a folder", async () => {
   const { dir, entry, end } = await planning();
   rmSync(join(dir, CLAIMS_GIVEN_FILE), { force: true });
-  await end(planOf("atomaut:ui/test/"));
+  await end(planOf("atomaut:ui/e2e/"));
   assert.equal(entry("A11-212").outcome, undefined);
 });
 
 test("A11-212: a claims file that is there but is not a list refuses the plan, saying the folder claims cannot be checked, and attaches nothing", async () => {
   const { dir, entry, attached, end } = await planning({ spent: true });
   writeFileSync(join(dir, CLAIMS_GIVEN_FILE), "{}\n");
-  await end(planOf("atomaut:ui/test/"));
+  await end(planOf("atomaut:ui/e2e/"));
   assert.equal(entry("A11-212").outcome?.kind, "needs-human");
   assert.match(reasonOf(entry("A11-212").outcome), /the list of paths other tickets held \(.*claims-given\.json\) is not a list, so the plan's folder claims cannot be checked/);
   assert.deepEqual(attached, []);
@@ -127,7 +127,7 @@ test("A11-212: a claims file that cannot be read refuses the plan the same way",
   const { dir, entry, attached, end } = await planning({ spent: true });
   rmSync(join(dir, CLAIMS_GIVEN_FILE));
   mkdirSync(join(dir, CLAIMS_GIVEN_FILE));
-  await end(planOf("atomaut:ui/test/"));
+  await end(planOf("atomaut:ui/e2e/"));
   assert.match(reasonOf(entry("A11-212").outcome), /the list of paths other tickets held \(.*claims-given\.json\) cannot be read \(.*\), so the plan's folder claims cannot be checked/);
   assert.deepEqual(attached, []);
 });

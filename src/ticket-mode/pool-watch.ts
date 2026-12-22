@@ -1006,14 +1006,14 @@ async function watchWriters(ctx: PoolContext, status: ReadonlyMap<string, string
 
 /**
  * One new-ticket run's watch, taken as the queue holds it now: a start dialog is answered without holding the loop (A11-282), an overdue or missed run
- * ends, and a working run is observed as resumed while the others end on their outcome, wait for the person, or end with no outcome.
+ * ends, and a working run is observed as resumed while the others end on their outcome, wait for the person, or end with no outcome. A run whose outcome is being acted on is left alone: the board is filing its tickets (HEY-285).
  * @param ctx the pool
  * @param listed the run as the listing held it
  * @param status the listing's status by label
  */
 async function watchOneWriter(ctx: PoolContext, listed: WriterRun, status: ReadonlyMap<string, string>): Promise<void> {
   const run = ctx.store.get().writers?.find((w) => w.id === listed.id);
-  if (run?.phase !== "running") return;
+  if (run?.phase !== "running" || ctx.finishing.has(run.id)) return;
   const place = writerPlace(ctx, run);
   const overdue = writerOverdue(run, ctx.now());
   if (overdue !== null) return endWriter(ctx, run, overdue);

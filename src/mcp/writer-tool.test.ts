@@ -63,3 +63,14 @@ test("HEY-161: a board that answers no id is told so, not answered with a reques
   assert.equal(answer.isError, true);
   assert.match(answer.text, /the board answered no id for the request/);
 });
+
+test("HEY-285: write_tickets with retry_of has the board ask the failed request's own text again, and takes no request beside it", async () => {
+  const routes: Routes = { "POST /api/writer/w1-retry/retry": { id: "w5" } };
+  const { text, calls } = await call({ retry_of: "w1-retry", confirm: true }, routes);
+  assert.equal(text, "queued new-ticket request w5, the text of w1-retry again, not counted against the daily cap");
+  assert.deepEqual(calls, [{ method: "POST", path: "/api/writer/w1-retry/retry", body: { agent: "mcp" } }]);
+  for (const args of [{ retry_of: "w1", request: "x", confirm: true }, { retry_of: "w1" }]) {
+    const refused = await call(args, routes);
+    assert.deepEqual([refused.isError, refused.calls], [true, []]);
+  }
+});
