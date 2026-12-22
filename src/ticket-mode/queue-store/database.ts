@@ -4,7 +4,7 @@
  * THE INSTANCE'S BOARD THREAD IS THE ONE WRITER. Other processes open the file read-only (`read.ts`). It is in WAL mode, so a reader never waits on the writer and sees the state of one commit. A save is one transaction, committed before
  * `write` returns. `synchronous` is NORMAL: a commit survives the end of the process, as the renamed file did, and is not forced to the disk for a loss of power, after which the database is whole but may miss the last commits.
  *
- * WHAT CHANGED IS TOLD BY REFERENCE: the store keeps the reference of every part that says the same (`settle.ts`), so no row is compared by its content.
+ * WHAT CHANGED IS TOLD BY REFERENCE: the store keeps the reference of every part that says the same (`settle.ts`), so no row is compared by its content, and none that stayed is made into JSON.
  */
 import { DatabaseSync } from "node:sqlite";
 import { attempt } from "../../lib/attempt.ts";

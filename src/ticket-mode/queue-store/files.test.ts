@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { toolRootsInUse } from "../queue/queue-pins.ts";
-import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, loadQueue, queueWriter, saveQueue } from "../queue.ts";
 import { QueueDatabase } from "./database.ts";
 import { openQueueFiles, type QueueFiles } from "./files.ts";
@@ -65,6 +65,17 @@ test("HEY-274: a save changes the rows of what changed and no other", () => {
   files.save(withFields(QUEUE, "NBF-1", { trackerState: "started" }));
   const changed = rowsOf(database).filter((row) => !before.includes(row));
   assert.deepEqual(changed.map((row) => row.split(" ").slice(0, 2)), [["live_tickets", "NBF-1"]]);
+});
+
+test("HEY-274: a save makes JSON of the runs that changed alone, so its time on the board thread does not grow with the board", () => {
+  const files = folder().open();
+  const made: string[] = [];
+  const counted = (entry: Entry): Entry => Object.defineProperty({ ...entry }, "toJSON", { value: () => { made.push(entry.ticket.key); return entry; } });
+  const queue: Queue = { ...QUEUE, entries: QUEUE.entries.map(counted) };
+  files.save(queue);
+  assert.deepEqual(made.splice(0).sort(), ["NBF-1", "NBF-2", "NBF-3"]);
+  files.save({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "NBF-1" ? counted({ ...entry, trackerState: "started" }) : entry)) });
+  assert.deepEqual(made, ["NBF-1"]);
 });
 
 test("HEY-274: a run that finishes moves table, one taken off is gone, and the order and a dropped field are kept", () => {

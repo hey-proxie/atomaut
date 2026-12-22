@@ -5,6 +5,6 @@ Acceptance:
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/queue-store src/ticket-mode/ci-spend src/ticket-mode/board-thread.test.ts src/ticket-mode/worktree-hold.test.ts src/ticket-mode/card-command.test.ts src/ticket-mode/capture-command.test.ts
 ```
 
-Mutation: make `#writeRows` in `src/ticket-mode/queue-store/database.ts` put every row, changed or not, and `size.test.ts` fails, naming the bytes each save wrote.
+Mutation: make `#writeRows` in `src/ticket-mode/queue-store/database.ts` put every row, changed or not, and `files.test.ts` fails: a save makes JSON of every run (SQLite itself skips the disk write of a row that says the same). Make `outsideText` in `outside-file.ts` keep whole `entries`, and `size.test.ts` fails.
 
 Consumer-declaration: `queue.json` no longer holds the whole queue. Its readers in this repository are listed in `queue-store/outside-file.ts` (those that stay on the small file) and use `queue-store/read.ts` (those that need more). A program outside the repository that reads more than those fields has to run `atomaut ticket:card`, or ask the board.
