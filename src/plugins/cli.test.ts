@@ -1,11 +1,13 @@
 // no-token: none -- every command runs against a scratch copy of a host file, in a scratch folder
 import { after, test } from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseTicketSettings } from "../ticket-mode/settings.ts";
-import { loadOutgoing, type Outgoing, runPlugin } from "./cli.ts";
+import { loadOutgoing, type Outgoing, planContextOf, runPlugin } from "./cli.ts";
+import { pluginHealth } from "./health.ts";
 import { buildCatalog } from "./registry.ts";
 import type { CatalogPlugin, PluginSettings, StepResult } from "./manifest.ts";
 
@@ -342,7 +344,7 @@ test("A11-162: uninstalling the messaging plugin removes the whole messaging key
   assert.equal(JSON.parse(project.text()).messaging, undefined);
   assert.equal(project.backup(), projectOf(MESSAGING));
   assert.equal(host.text(), HOST);
-  assert.equal((await host.run("uninstall", "telegram")).err, "atomaut plugin: telegram is not installed: run `atomaut plugin install telegram`");
+  assert.equal((await host.run("uninstall", "telegram")).err, `atomaut plugin: telegram is not installed: run \`atomaut plugin install telegram --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'\``);
 });
 
 test("A11-162, HEY-102: a messaging plugin that tickets.messaging does not name is not installed, so it cannot be disabled, and a fake is not installable", async () => {
@@ -350,7 +352,7 @@ test("A11-162, HEY-102: a messaging plugin that tickets.messaging does not name 
   const disabled = await host.run("disable", "telegram");
   const fake = await host.run("install", "fake-messaging");
   assert.equal(disabled.status, 1);
-  assert.match(disabled.err, /telegram is not installed: run `atomaut plugin install telegram`/);
+  assert.equal(disabled.err, `atomaut plugin: telegram is not installed: run \`atomaut plugin install telegram --set 'tokenFile=~/.config/agent-org/telegram-token' --set 'chairmanFile=~/.config/agent-org/telegram-chairman.json'\``);
   assert.match(fake.err, /fake-messaging is an in-memory messaging for core's tests: it runs no host, so it cannot be installed or enabled/);
   assert.equal(host.text(), HOST);
 });
@@ -470,7 +472,7 @@ test("A11-162: enabling a plugin of a concern whose block names none is still re
   assert.doesNotMatch(host.text(), /"exposure"/);
   const result = await host.run("enable", "tailscale");
   assert.equal(result.status, 1);
-  assert.equal(result.err, "atomaut plugin: tailscale is not installed: run `atomaut plugin install tailscale`");
+  assert.equal(result.err, "atomaut plugin: tailscale is not installed: run `atomaut plugin install tailscale --replace`");
 });
 
 test("A11-162: the plugin a command leaves is loaded from its entry module, asked its name, and a release that throws is a refusal with its words, not a crash", async () => {
@@ -654,4 +656,66 @@ test("A11-161: uninstalling the reviewer keeps an explicit `required`: the block
   await plain.run("uninstall", "atomic");
   assert.equal(JSON.parse(plain.text()).tickets.providers.reviewer, undefined, "with no required to keep, the block goes whole");
   assert.deepEqual([settingsOf(plain.text()).reviewer, settingsOf(plain.text()).reviewerRequired], [null, false], "and a machine with no reviewer block is not required");
+});
+
+const hostOf = (providers: Record<string, unknown>) => JSON.stringify({ clones: { app: "/tmp/app" }, tickets: { providers } });
+
+/** Slack's command is refused without `run`, the person's own instruction for the publish run: the manifest has no value to suggest. */
+const NEEDS_A_PERSON = ["slack"];
+
+const STARTING_POINTS: readonly (readonly [string, Record<string, unknown>, Record<string, unknown> | undefined])[] = [
+  ["nothing set", {}, undefined],
+  ["tailscale on", { exposure: { provider: "tailscale" } }, undefined],
+  ["tailscale off", { exposure: { provider: "tailscale", enabled: false } }, undefined],
+  ["voice on", {}, { provider: "voice" }],
+  ["voice off", {}, { provider: "voice", enabled: false }],
+  ["telegram", {}, MESSAGING],
+  ["github-issues", { tracker: { provider: "github-issues" } }, undefined],
+];
+
+/** Runs every install command the page would show on the `hostText` and `projectText` files, bar those that need a person. */
+async function assertEveryCommandAccepted(hostText: string, projectText: string): Promise<void> {
+  const entries = await entriesOf(scratch(hostText), scratch(projectText));
+  const offered = entries.filter(({ installed, name }) => !installed && !NEEDS_A_PERSON.includes(name));
+  assert.ok(offered.length > 0);
+  for (const { installCommand } of offered) await assertAccepted(installCommand, hostText, projectText);
+}
+
+/** The entry the Plugins page would show for each plugin, read from the files of `host` and `project`. */
+async function entriesOf(host: Scratch, project: Scratch) {
+  const { providers, messaging, catalog } = await planContextOf({ hostPath: host.hostPath, projectPath: project.hostPath, catalog: buildCatalog() });
+  const health = pluginHealth({ catalog, providers, messaging, load: { loaded: [], unbuilt: [], refusals: [] }, checks: {}, version: "v0.0.0" });
+  return health.concerns.flatMap((concern) => concern.plugins);
+}
+
+/** Runs `installCommand` as pasted, on fresh copies of the `hostText` and `projectText` files, and fails unless the CLI accepts it. */
+async function assertAccepted(installCommand: string, hostText: string, projectText: string): Promise<void> {
+  const [program, subcommand, ...argv] = shellWords(installCommand);
+  assert.deepEqual([program, subcommand], ["atomaut", "plugin"]);
+  const project = scratch(projectText);
+  const { status, err } = await scratch(hostText, project.hostPath).run(...argv);
+  assert.equal(status, 0, `${installCommand}: ${err}`);
+}
+
+/** The words a real shell makes of `command`, as a person who pastes it would have them. */
+function shellWords(command: string): string[] {
+  const { status, stdout, stderr } = spawnSync("bash", ["-c", `printf '%s\\0' ${command}`], { encoding: "utf8" });
+  assert.equal(status, 0, stderr);
+  return stdout.split("\0").slice(0, -1);
+}
+
+for (const [label, providers, messaging] of STARTING_POINTS) {
+  test(`HEY-255: every install command the Plugins page shows is accepted by the CLI, with ${label}`, async () => {
+    await assertEveryCommandAccepted(hostOf(providers), projectOf(messaging));
+  });
+}
+
+test("HEY-255: telegram's printed command over voice writes both paths with `~` and keeps core's own messaging settings", async () => {
+  const core = { summary: { at: "08:00" }, milestones: "docs/milestones.json", liveDelivery: ["liaison"] };
+  const project = scratch(projectOf({ provider: "voice", ...core }));
+  const host = scratch(HOST, project.hostPath);
+  const telegram = (await entriesOf(host, project)).find(({ name }) => name === "telegram")!;
+  const result = await host.run(...shellWords(telegram.installCommand).slice(2));
+  assert.equal(result.status, 0, result.err);
+  assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "telegram", enabled: true, ...core, tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman.json" });
 });

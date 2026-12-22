@@ -17,11 +17,12 @@
 // off in the CLI's own words. A plugin that needs a secret is installed by a button only when the page can take each secret it needs (A11-445): each is then a write-only field, with
 // where it will be stored. A plugin with a secret set only by its command is installed from the CLI or onboard, never by a button that could not give it one. A secret is never
 // in an entry: only the command that sets it, and the place a field stores it.
+import { singleQuoted } from "../lib/single-quoted.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema.ts";
 import { isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, type Concern, REQUIRED_CONCERNS } from "./concerns.ts";
 import type { LoadResult } from "./loader.ts";
-import { messagingReport, type Plan, planDisable, planEnable, planInstallOrSwitch, type PlanContext, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
+import { installCommandOf, messagingReport, type Plan, planDisable, planEnable, planInstallOrSwitch, type PlanContext, PluginCommandRefusal, planUninstall, replacementOf } from "./manage.ts";
 import type { Catalog, CatalogPlugin, PluginCheck } from "./manifest.ts";
 import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
@@ -75,7 +76,7 @@ export type PluginEntry = Readonly<{
   checks: readonly PluginCheck[];
   failure: Failure | null;
   controls: Controls;
-  /** `atomaut plugin install <name>`. */
+  /** `atomaut plugin install <name>`, with `--replace` over another plugin and a `--set` of each suggested value. A setting with no suggested value (Slack's `run`) is still the person's to add. */
   installCommand: string;
   /** The command for each secret the plugin takes. Empty for a plugin that needs none. */
   secrets: readonly SecretCommand[];
@@ -132,7 +133,7 @@ const LOADER_FIX = "update atomaut, or the plugin";
 const ENABLE_FIX = "fix the check it summarises";
 
 /** A value as one word of a shell command: bare when it holds only characters a shell leaves alone (a path with `~` stays one a shell expands), else in single quotes, so a space or a metacharacter in it is text. */
-const shellWord = (value: string): string => (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`);
+const shellWord = (value: string): string => (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(value) ? value : singleQuoted(value));
 
 /** Whether two dotted settings are parts of one setting (`key.path` and `key.keychain`): alternative places of the same secret. */
 const sameParent = (one: string, other: string): boolean => one.includes(".") && one.slice(0, one.lastIndexOf(".")) === other.slice(0, other.lastIndexOf("."));
@@ -179,7 +180,7 @@ function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext
   const commandOnly = secrets.some((secret) => secret.field === null && !isGivenAtInstall(plugin, secret.setting) && !secrets.some((other) => other.field !== null && sameParent(other.setting, secret.setting)));
   const state: HealthState = failure !== null ? "failed" : enabled ? "enabled" : named ? "disabled" : "not installed";
   return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed, enabled,
-    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: `atomaut plugin install ${plugin.name}`, secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
+    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: installCommandOf(plugin, report), secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
 }
 
 /** Whether the page can leave the command of `setting` of `plugin` to the host: the install asks for it in its dialog, or the plugin does without it (`absent: "default"`). */

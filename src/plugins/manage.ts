@@ -16,6 +16,7 @@
 // is written, and a release that cannot refuses the change.
 import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
+import { singleQuoted } from "../lib/single-quoted.ts";
 import type { Change, EditFile } from "../ticket-mode/settings-edit.ts";
 import { concernSettingsOf, DEFAULT_PROVIDER, isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
 import { blockOf, CONCERN_LABEL, type Concern, type ProviderBlock } from "./concerns.ts";
@@ -68,10 +69,13 @@ const heldSettings = (report: BlockReport): [string, unknown][] => Object.entrie
  */
 export function planInstallOrSwitch(name: string, context: PlanContext, given: GivenSettings = {}): Plan {
   const { report } = targetOf(name, context);
-  const another = report.provider !== "none" && report.provider !== name;
-  if (another && report.from === "block") return planEnable(name, context, given);
-  return planInstall(name, { sets: [], replace: another, given }, context);
+  const another = otherNamed(report, name);
+  if (another !== null && report.from === "block") return planEnable(name, context, given);
+  return planInstall(name, { sets: [], replace: another !== null, given }, context);
 }
+
+/** The plugin other than `name` that the place in `report` runs on, named by a block or by its default, which an install of `name` has to replace. */
+const otherNamed = (report: BlockReport, name: string): string | null => (report.provider !== "none" && report.provider !== name ? report.provider : null);
 
 /** The settings the page's install was given (HEY-239), by name, each a text the person confirmed. They are written with the block, and win over a kept setting of the same name. */
 export type GivenSettings = Readonly<Record<string, string>>;
@@ -107,7 +111,7 @@ export function planInstall(name: string, options: Readonly<{ sets: readonly str
   const { plugin, place, report } = target;
   refuseFake(plugin);
   refuseWhileAliased(target, context.providers);
-  const replaced = report.provider !== "none" && report.provider !== plugin.name ? report.provider : null;
+  const replaced = otherNamed(report, plugin.name);
   if (replaced !== null && !options.replace) {
     refuse(`the ${CONCERN_LABEL[plugin.concern]} is ${replaced} (${report.from === "block" ? keyOf(place) : "its default"}) and exactly one ${CONCERN_LABEL[plugin.concern]} plugin is installed: use --replace to replace ${replaced} with ${name}, which drops ${replaced}'s settings`);
   }
@@ -211,7 +215,17 @@ function planSwitch(target: Target, context: PlanContext, given: GivenSettings =
 }
 
 function refuseUnlessInstalled(target: Target): void {
-  if (!isInstalled(target)) refuse(`${target.plugin.name} is not installed: run \`atomaut plugin install ${target.plugin.name}\``);
+  if (!isInstalled(target)) refuse(`${target.plugin.name} is not installed: run \`${installCommandOf(target.plugin, target.report)}\``);
+}
+
+/**
+ * The command that installs `plugin` as the CLI accepts it, `report` being its concern's place (HEY-255): `--replace` over another plugin, and a `--set` of the suggested value for each
+ * `atInstall` setting. Each is quoted whole, so a `~` is stored as `~` and not as the home of whoever runs it, in a project.json others share.
+ */
+export function installCommandOf(plugin: CatalogPlugin, report: BlockReport): string {
+  const replace = otherNamed(report, plugin.name) === null ? [] : ["--replace"];
+  const sets = Object.entries(plugin.settings).flatMap(([setting, { atInstall }]) => (atInstall === undefined ? [] : ["--set", singleQuoted(`${setting}=${atInstall}`)]));
+  return ["atomaut plugin install", plugin.name, ...replace, ...sets].join(" ");
 }
 
 /** What a concern does with no plugin: the board publishes nothing, starts no reviewer, serves on loopback only, or tells the chairman nothing. */

@@ -63,6 +63,6 @@ describe("a secret typed on the page", () => {
     if (head("Tracker").getAttribute("aria-expanded") !== "true") fireEvent.click(head("Tracker"));
     const choice = within(card("Tracker")).getByRole("radio", { name: /^github-issues/ }) as HTMLInputElement;
     expect(choice.disabled).toBe(true);
-    expect(within(card("Tracker")).getByText("Install with atomaut plugin install github-issues.")).toBeTruthy();
+    expect(within(card("Tracker")).getByText("Install with atomaut plugin install github-issues --replace.")).toBeTruthy();
   });
 });
