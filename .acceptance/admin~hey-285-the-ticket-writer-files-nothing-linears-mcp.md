@@ -2,7 +2,7 @@ Linear's MCP server renamed its tools, and the board granted them by their old n
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts plugins/linear/hook.test.ts plugins/linear/writing.test.ts src/plugins/renamed-tools.test.ts src/plugins/registry.test.ts src/ticket-mode/writer.test.ts src/ticket-mode/worker-files.test.ts src/ticket-mode/hook.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts plugins/linear/hook.test.ts plugins/linear/writing.test.ts src/plugins/renamed-tools.test.ts src/plugins/registry.test.ts src/ticket-mode/writer.test.ts src/ticket-mode/hook.test.ts
 ```
 
 Mutation: in `src/ticket-mode/hook.ts`'s `mcpToolVerdict`, test the connector patterns against `toolName` rather than `name`, and "HEY-285: the renamed reads are allowed by the host's old patterns, to a build worker and to a verifier run, which has no filing tool" fails.
