@@ -101,5 +101,8 @@ test("HEY-285: an answer of another shape is read for its shallowest ticket, nev
   assert.deepEqual(createdTicketOf({ data: { created: { identifier: "A11-150", id } } }, shape), { identifier: "A11-150", id });
   assert.deepEqual(createdTicketOf({ identifier: "A11-151", id: "A11-151" }, shape), { identifier: "A11-151" }, "a key is no UUID");
   assert.equal(createdTicketOf({ id, parent: { identifier: "A11-1" } }, shape), null);
+  assert.equal(createdTicketOf({ parent: { identifier: "A11-1" } }, shape), null);
+  assert.equal(createdTicketOf({ id, blockedBy: [{ identifier: "A11-3" }] }, shape), null, "what an entity holds is another ticket");
+  assert.equal(createdTicketOf({ error: "duplicate", existing: { identifier: "A11-7" } }, shape), null, "an error made nothing");
   assert.equal(createdTicketOf({ issues: [{ identifier: "A11-2" }, { identifier: "A11-3" }] }, shape), null);
 });

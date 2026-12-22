@@ -150,7 +150,7 @@ test("HEY-285: PostComment is a worker's only on an issue or in a comment thread
 test("HEY-285: a new-ticket run creates with CreateIssue, up to the cap, and writes on no other ticket", () => {
   const create = (input: Record<string, unknown>, over: Partial<typeof writerRun> = {}) => toolVerdict(NEW_CREATE, { title: "x", ...input }, { ...writerRun, ...over });
   assert.equal(create({ relationships: [{ isBlockedBy: UUID }, { isRelatedTo: UUID }] }).code, 0);
-  for (const relation of ["isBlocking", "isDuplicatedBy", "unrelatedTo"]) assertRelationRefused(create({ relationships: [{ isRelatedTo: UUID }, { [relation]: UUID }] }), relation);
+  for (const relation of ["isBlocking", "isDuplicateOf", "isDuplicatedBy", "unrelatedTo"]) assertRelationRefused(create({ relationships: [{ isRelatedTo: UUID }, { [relation]: UUID }] }), relation);
   for (const input of ["customerRequest", "sharedWith", "id"]) assert.equal(create({ [input]: {} }).code, 2, input);
   assert.equal(create({}, { created: Array.from({ length: 25 }, (_, i) => `A11-${i + 1}`) }).code, 2);
   for (const tool of [NEW_CREATE, NEW_ATTACH, "mcp__linear__PrepareFileUpload", "mcp__claude_ai_Linear__CreateIssue"]) assertFilingRefused(tool);

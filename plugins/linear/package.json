@@ -194,6 +194,10 @@
             "refusal": "is called with relationships.isBlocking, which writes a relation on another ticket: a new-ticket run sets parent, isBlockedBy and isRelatedTo only"
           },
           {
+            "input": "relationships.isDuplicateOf",
+            "refusal": "is called with relationships.isDuplicateOf, which writes a relation on another ticket: a new-ticket run sets parent, isBlockedBy and isRelatedTo only"
+          },
+          {
             "input": "relationships.isDuplicatedBy",
             "refusal": "is called with relationships.isDuplicatedBy, which marks another ticket as a duplicate: a new-ticket run never changes another ticket"
           },

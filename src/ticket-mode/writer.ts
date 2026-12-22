@@ -179,7 +179,11 @@ function shallowestTicketOf(parsed: unknown, field: string): CreatedTicket | nul
 
 const namesTicket = (value: unknown, field: string): value is Record<string, unknown> => isObject(value) && isKey(value[field]);
 
+/** An object with an `id` is an entity, so what it holds is another one, and an answer with an `error` made nothing. */
+const holdsNoCreation = (value: object): boolean => "id" in value || "error" in value;
+
 function childrenOf(value: unknown): unknown[] {
+  if (isObject(value) && holdsNoCreation(value)) return [];
   if (Array.isArray(value)) return value;
   return isObject(value) ? Object.entries(value).filter(([name]) => !OTHER_TICKETS.has(name)).map(([, child]) => child) : [];
 }
