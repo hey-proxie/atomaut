@@ -4,10 +4,10 @@
 // poll re-read a large context to learn nothing (three sessions in one day, 2026-09-27). "Has anything changed yet" is the
 // question `.claude/rules/agent-practices.md` says belongs in the gate, where it costs a disk read and not a turn.
 //
-// PUSH, NOT POLL. `packages/control/ansible/tasks/run-job.yml` is the one process that knows a job's outcome exactly, and
-// when it was dispatched with `-e row=<n>` it writes one record per InvocationID into the directory `atomaut state:path lab-jobs` prints.
-// This file reads the same directory (`labJobRecordDir()`).
-// This file reads them and turns each into an order for the row's holder, carrying the result in the prompt. The holder is
+// PUSH, NOT POLL. `ansible/tasks/run-job.yml` in `a11ign/control` is the one process that knows a job's outcome exactly, and
+// when it was dispatched with `-e row=<n>` it writes one record per InvocationID into the directory `atomaut state:path lab-jobs`
+// prints. This file reads that directory (`labJobRecordDir()`) and turns each record into an order for the row's holder,
+// carrying the result in the prompt. The holder is
 // woken WITH the answer, not told to go and look (#2005/#2027's standard).
 //
 // THE CORRELATION IS THE DISPATCHER'S, NOT THE UNIT'S. A unit is named `a11y-job-<job>`, which says nothing about which row
