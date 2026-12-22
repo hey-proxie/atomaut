@@ -8,8 +8,11 @@ import type { Ticket, TicketSource } from "../source.ts";
 import { namesTarget } from "./detectors.ts";
 import { WINDOW_MS } from "./ledger.ts";
 
-/** What a search says of a target: a ticket covers it, none does, or the tracker could not be asked, which is an unknown and files nothing. */
-export type Covering = Readonly<{ state: "covered"; key: string } | { state: "clear" } | { state: "unknown" }>;
+/** What a search says of a target: a ticket covers it (`alike` when only its title is like it, `same-defect.ts`), none does, or the tracker could not be asked, which is an unknown and files nothing. */
+export type Covering = Readonly<{ state: "covered"; key: string; alike?: true } | { state: "clear" } | { state: "unknown" }>;
+
+/** What a search looks for: a text a ticket names whole, and which of the open tickets found is `alike` when none does. A plain text is looked for whole only. */
+export type Sought = Readonly<{ text: string; alike?: (open: readonly Ticket[]) => string | null }>;
 
 /** The tracker a pass searches, and the pass's time (ms). */
 export type Tracker = Readonly<{ source: TicketSource; at: number }>;
@@ -22,15 +25,15 @@ export type Tracker = Readonly<{ source: TicketSource; at: number }>;
 const namedIn = (ticket: Pick<Ticket, "title" | "description">, text: string): boolean => namesTarget(`${ticket.title}\n${ticket.description}`, text);
 
 /**
- * What the tracker says of `text`: a ticket that covers it, none, or (said through `say`) that it could not be asked.
+ * What the tracker says of `sought`: a ticket that covers it, none, or (said through `say`) that it could not be asked.
  * @param tracker the tracker, which can search, and the pass's time
  * @param say where a line is said
- * @param text the target or title
+ * @param sought the target or title, or it with what else counts as naming it
  */
-export async function coveredBy(tracker: Tracker, say: (line: string) => void, text: string): Promise<Covering> {
+export async function coveredBy(tracker: Tracker, say: (line: string) => void, sought: string | Sought): Promise<Covering> {
+  const { text, alike = () => null } = typeof sought === "string" ? { text: sought } : sought;
   try {
-    const key = await coveringTicket(tracker, text);
-    return key === null ? { state: "clear" } : { state: "covered", key };
+    return await coveringTicket(tracker, { text, alike });
   } catch (err) {
     say(`board filing: the tracker could not be searched for ${JSON.stringify(text)}, so nothing is filed for it this pass: ${messageOf(err)}`);
     return { state: "unknown" };
@@ -38,13 +41,19 @@ export async function coveredBy(tracker: Tracker, say: (line: string) => void, t
 }
 
 /**
- * The key of an open ticket that names `text`, else of one closed in the last 7 days that does, else null. THROWS when the tracker cannot be asked.
+ * The open ticket that names the text, else one that is alike, else one closed in the last 7 days that names it, else none. THROWS when the tracker cannot be asked.
  * @param tracker the tracker, which can search, and the pass's time
- * @param text the target or title
+ * @param sought the target or title, and which open ticket is alike
  */
-async function coveringTicket(tracker: Tracker, text: string): Promise<string | null> {
-  const open = (await tracker.source.search!(text)).find((ticket) => namedIn(ticket, text));
-  return open === undefined ? closedCovering(tracker, text) : open.key;
+async function coveringTicket(tracker: Tracker, sought: Required<Sought>): Promise<Covering> {
+  const { text, alike } = sought;
+  const open = await tracker.source.search!(text);
+  const naming = open.find((ticket) => namedIn(ticket, text));
+  if (naming !== undefined) return { state: "covered", key: naming.key };
+  const like = alike(open);
+  if (like !== null) return { state: "covered", key: like, alike: true };
+  const closed = await closedCovering(tracker, text);
+  return closed === null ? { state: "clear" } : { state: "covered", key: closed };
 }
 
 /**

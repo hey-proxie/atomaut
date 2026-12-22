@@ -29,6 +29,7 @@ import { explainedBy } from "../ticket-mode/stalls/detect.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import type { FilingsView } from "../ticket-mode/board-filing/route.ts";
 import { withGroupedFilings } from "./attention/filing-items.ts";
+import { findingsBacklogItems } from "./attention/findings-backlog.ts";
 import { ATTENTION_LANES, type AttentionLane, laneOf } from "./attention/lanes.ts";
 
 /** How long a pull request may be approved and out of the merge queue, or the board may start nothing it could, before it is listed: the ticket's 20 minutes (A11-467, and `stuck.sh`'s, A11-481). */
@@ -37,7 +38,7 @@ const MINUTE_MS = 60_000;
 
 /** The kinds of item, most urgent first: the order the list is in. */
 export const ATTENTION_KINDS = [
-  "session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "run-frozen", "pressure-cause", "idle-at-prompt", "tracker-full", "crashed", "reviewer-stalled", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "unblocked-idle", "target-missed", "ticketless-pull", "stalled", "long-wait", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
+  "session-ask", "trust-defect", "needs-you", "claude-login", "repo-held", "run-frozen", "pressure-cause", "idle-at-prompt", "tracker-full", "findings-backlog", "crashed", "reviewer-stalled", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "unblocked-idle", "target-missed", "ticketless-pull", "stalled", "long-wait", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
@@ -99,7 +100,7 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
 export function attentionItems({ asks, queue, health, signals = null, filings = null }: AttentionReads, now: number): LanedItem[] {
   const { entries } = queue;
   const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...repoHeldItems(queue), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
-    ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries)];
+    ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries), ...findingsBacklogItems(filings, now)];
   const rank = (item: AttentionItem): number => rankOf(item.kind);
   const unknown = (item: AttentionItem): number => (rank(item) === ATTENTION_KINDS.length ? 1 : 0);
   const laned = withGroupedFilings(withoutSignalledHold(withoutExplainedStalls(items), signals), filings).map((item): LanedItem => ({ ...item, lane: laneOf(item) }));

@@ -12,13 +12,14 @@
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import { type CoveredElsewhere, fileOnOwningBoard, type MovedRepo, movedRepoOfRepository, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
+import type { Severity } from "./drain-order.ts";
 import type { HeldMeta } from "./held.ts";
 import { type FilingLedger, unconfirmedAs, withFiled } from "./ledger.ts";
 
 /**
- * A filing about a moved repository: its id in the ledger, the run whose worker found it (null for the board's own detector item, HEY-217), its title, and the text it is filed with. `item` is set for a detector item, with its kind and target for the words it is held in; `unconfirmed` is what was said of an earlier send of it that got no answer.
+ * A filing about a moved repository: its id in the ledger, the run whose worker found it (null for the board's own detector item, HEY-217), its title, and the text it is filed with. `item` is set for a detector item, with its kind and target for the words it is held in; `unconfirmed` is what was said of an earlier send of it that got no answer. `since` is when it began to wait, and `severity` what its worker marked it.
  */
-export type MovedFiling = Readonly<{ id: string; runKey: string | null; title: string; filing: Readonly<{ title: string; description: string; who: string }>; item?: Readonly<{ kind: string; target: string; repository: string | null }>; unconfirmed?: string }>;
+export type MovedFiling = Readonly<{ id: string; runKey: string | null; title: string; filing: Readonly<{ title: string; description: string; who: string }>; item?: Readonly<{ kind: string; target: string; repository: string | null }>; unconfirmed?: string; since: number; severity?: Severity }>;
 
 /** What the filing acts on: the owning board, and the pass's log, held signals, refusals, ledger and time. */
 export type MovedPass = Readonly<{
@@ -59,7 +60,7 @@ export async function fileMovedFinding(pass: MovedPass, moved: MovedRepo, findin
   const reason = finding.item === undefined
     ? `${finding.runKey}'s worker found "${finding.title}" in ${moved.repo}, which moved to ${moved.movedTo}: not filed on this board`
     : `the board's detector item "${finding.item.kind}: ${finding.item.target}" is about ${finding.item.repository ?? moved.repo}, which moved to ${moved.movedTo}: not filed on this board`;
-  pass.hold(finding.id, { key: null, since: null, reason, act: `${ownerWanted(moved.movedTo, read.refusal)} and the board files it there on its next pass` }, movedMeta(finding));
+  pass.hold(finding.id, { key: null, since: finding.since, reason, act: `${ownerWanted(moved.movedTo, read.refusal)} and the board files it there on its next pass` }, movedMeta(finding));
 }
 
 /**
@@ -114,7 +115,7 @@ export function holdUnconfirmed(pass: MovedPass, finding: MovedFiling, words: st
   const reason = finding.item === undefined ? `${finding.runKey}'s worker found "${finding.title}": ${words}` : `the board's detector item "${finding.item.kind}: ${finding.item.target}": ${words}`;
   const undo = finding.item === undefined ? "and remove the finding from found-on-path.json in the run's folder" : "then dismiss it here with filing_dismiss";
   const first = "the board does not send it again, since the first send may have filed it: look on that board, file it there by hand if it is not,";
-  pass.hold(finding.id, { key: null, since: null, reason, act: `${first} ${undo}` }, movedMeta(finding));
+  pass.hold(finding.id, { key: null, since: finding.since, reason, act: `${first} ${undo}` }, movedMeta(finding));
 }
 
 /**
@@ -122,4 +123,5 @@ export function holdUnconfirmed(pass: MovedPass, finding: MovedFiling, words: st
  *
  * @param finding what is filed, and the run whose worker found it, if any
  */
-const movedMeta = (finding: MovedFiling): HeldMeta => ({ title: finding.title, runKey: finding.runKey, why: "moved", escalation: null });
+export const movedMeta = (finding: Pick<MovedFiling, "title" | "runKey" | "severity">): HeldMeta =>
+  ({ title: finding.title, runKey: finding.runKey, why: "moved", escalation: null, ...(finding.severity === undefined ? {} : { severity: finding.severity }) });

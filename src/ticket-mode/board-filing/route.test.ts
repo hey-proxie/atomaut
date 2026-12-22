@@ -175,3 +175,46 @@ test("HEY-160: a mark whose filing the pass no longer holds is still listed, by 
   const [, view] = filingsRoute({ stateDir, now: () => NOW }, { method: "GET", path: "/api/filings", query: new URLSearchParams("state=dismissed") }) as [number, FilingsView];
   assert.deepEqual(view.groups.map(({ id, title, members }) => ({ id, title, runs: members.map(({ runKey }) => runKey) })), [{ id: "found:HEY-5:aa", title: "found:HEY-5:aa", runs: ["HEY-5"] }]);
 });
+
+const CAP_IDS = REAL_HELD.filter(({ why, title }) => why === "cap" && !/pnpm/.test(title)).map(({ id }) => id);
+
+test("HEY-265: release and dismiss take several ids: each group is marked, with a sentence and a view for each", () => {
+  const board = boardOf();
+  const [status, answer] = board.call("POST", "/api/filings/release", { ids: CAP_IDS.slice(0, 2) });
+  assert.equal(status, 200);
+  const released = answer as FilingActionView;
+  assert.equal(released.sentence.split("\n").length, 2);
+  assert.deepEqual(released.groups?.map(({ id }) => id), CAP_IDS.slice(0, 2));
+  assert.equal(released.group.id, CAP_IDS[0], "a caller that reads one group reads the first");
+  assert.deepEqual(Object.keys(board.marks().released), CAP_IDS.slice(0, 2));
+  assert.equal(board.call("POST", "/api/filings/dismiss", { ids: CAP_IDS.slice(2, 5), reason: "not ours" })[0], 200);
+  assert.deepEqual(board.marks().dismissed, Object.fromEntries(CAP_IDS.slice(2, 5).map((id) => [id, { at: NOW, reason: "not ours" }])));
+});
+
+test("HEY-265: two ids of one group are one release of it", () => {
+  const board = boardOf();
+  const { members } = pnpmGroup(board.list());
+  const [, answer] = board.call("POST", "/api/filings/release", { ids: [members[1].id, members[2].id] });
+  assert.equal((answer as FilingActionView).groups?.length, 1);
+  assert.deepEqual(Object.keys(board.marks().released), [members[1].id]);
+  assert.equal(Object.keys(board.marks().merged).length, 3);
+});
+
+testEach("several ids with one that is refused mark nothing", [
+  { name: "an id that is not held", bad: `found:HEY-1:${"0".repeat(64)}`, status: 404, error: /^found:HEY-1:0+ is not a held filing/ },
+  { name: "an ambiguous prefix", bad: "found:HEY-110:", status: 409, error: /^found:HEY-110: is the start of/ },
+], ({ bad, status, error }) => {
+  const board = boardOf();
+  const answers = ["release", "dismiss"].map((route) => board.call("POST", `/api/filings/${route}`, { ids: [CAP_IDS[0], bad], reason: "a reason" }));
+  assert.deepEqual(answers.map(([got]) => got), [status, status]);
+  for (const [, answer] of answers) assert.match((answer as { error: string }).error, error);
+  assert.deepEqual(board.marks(), NO_MARKS);
+});
+
+testEach("ids that are no list of 1 to 50, or are given beside an id, are a 400", [
+  { name: "both", body: { id: CAP_IDS[0], ids: [CAP_IDS[1]] } }, { name: "none", body: { ids: [] } }, { name: "51", body: { ids: Array(51).fill(CAP_IDS[0]) } }, { name: "no list", body: { ids: CAP_IDS[0] } },
+], ({ body }) => {
+  const board = boardOf();
+  assert.equal(board.call("POST", "/api/filings/release", body)[0], 400);
+  assert.deepEqual(board.marks(), NO_MARKS);
+});
