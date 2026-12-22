@@ -42,11 +42,11 @@ test("HEY-143: a run that does not fit waits with its reason, and the pool says 
   await run.pool.tick();
   assert.equal(run.opened(), 0);
   assert.equal(run.entry("NBF-1").phase, "queued");
-  const reason = "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work";
-  assert.deepEqual(run.entry("NBF-1").fitWait, { wait: reason, brief: "needs 1.5 GB" });
+  const reason = "waits for memory: needs about 4.0 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work";
+  assert.deepEqual(run.entry("NBF-1").fitWait, { wait: reason, brief: "needs 4.0 GB" });
   assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", new RegExp(reason.replace(/[()]/g, "\\$&")));
-  assert.equal(run.pool.figures().runs.holding, "1 queued that the host cannot take now: NBF-1 (needs 1.5 GB)");
-  assert.deepEqual(run.pool.heldForFit(), [{ run: "NBF-1", wait: reason, brief: "needs 1.5 GB" }]);
+  assert.equal(run.pool.figures().runs.holding, "1 queued that the host cannot take now: NBF-1 (needs 4.0 GB)");
+  assert.deepEqual(run.pool.heldForFit(), [{ run: "NBF-1", wait: reason, brief: "needs 4.0 GB" }]);
 });
 
 test("HEY-143: it starts on its own once it fits, and its wait is taken off", async () => {
@@ -64,7 +64,7 @@ test("HEY-143: one pass does not give the same free memory to two runs, before t
   const run = watched(["NBF-1", "NBF-2"], 4);
   await run.pool.tick();
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-2").phase], ["running", "queued"]);
-  assert.equal(run.entry("NBF-2").fitWait?.brief, "needs 1.5 GB");
+  assert.equal(run.entry("NBF-2").fitWait?.brief, "needs 4.0 GB");
   await run.pool.tick();
   assert.equal(run.entry("NBF-2").phase, "queued", "nor does the next pass, on the same sample");
 });
@@ -145,7 +145,7 @@ test("HEY-143: a reviewer that does not fit is not recorded as started, and is s
   await run.pool.startGreenReviewers();
   assert.deepEqual(run.reviewer.started, []);
   assert.equal(run.memory().started.has(`${run.url}@h1`), false);
-  assert.deepEqual(run.pool.heldForFit().map(({ run: name, brief }) => `${name}: ${brief}`), ["a review of a11ign/nbl-ui-netbox #1: needs 1.0 GB"]);
+  assert.deepEqual(run.pool.heldForFit().map(({ run: name, brief }) => `${name}: ${brief}`), ["a review of a11ign/nbl-ui-netbox #1: needs 4.0 GB"]);
   run.host.view = hostWith(8, { at: 200 });
   await run.pool.startGreenReviewers();
   assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: "h1" }]);
@@ -227,7 +227,7 @@ test("HEY-143: the wait of a replacement reviewer outlasts the look that found n
 
 test("HEY-156: a reviewer is not held behind a greedy reading, and a worker is", async () => {
   const run = await reviewable(24);
-  const reading = { id: "l", unit: "agent-org-run-HEY_140", name: "dev-loop", jobs: 16, memoryBytes: 16 * GB, pid: 2, at: 0, baselineBytes: 0 };
+  const reading = { id: "l", unit: "agent-org-run-HEY_140", name: "dev-loop", jobs: 16, memoryBytes: 12 * GB, pid: 2, at: 0, baselineBytes: 0 };
   run.host.view = { sample: hostSample({ load: 3 }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, ledger: [reading], peaks: {} };
   const ctx = run.context();
   assert.equal(waitKept(ctx, "a review", { role: "reviewer", keys: ["run:reviewer:a"] }), null);

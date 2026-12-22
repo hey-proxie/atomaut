@@ -28,6 +28,7 @@ function manager(units: Readonly<Record<string, number>>) {
   const usage = Object.entries(units).map(([path, bytes]) => ({ file: join(root, MANAGER, path, "memory.current"), bytes }));
   for (const { file } of usage) mkdirSync(dirname(file), { recursive: true });
   for (const { file, bytes } of usage) writeFileSync(file, `${bytes}\n`);
+  for (const { file } of usage) writeFileSync(join(dirname(file), "memory.stat"), "anon 1\n");
   return { ...liveSampleSeams({ [MEMINFO_ENV]: join(root, "meminfo"), [RUNS_CGROUP_ENV]: join(root, RUNS) }), pressure: async () => PSI };
 }
 
@@ -69,7 +70,7 @@ test("HEY-143: what a heavy service holds is free neither to a start nor to a wo
   const sample = hostSample({ availableBytes: 14 * GB + FLOOR, services: [{ service: "bookctx-mcp.service", bytes: GB, recentBytes: 11 * GB }] });
   const state = { state: "calm", why: "nothing stalls", quiet: 0 } as const;
   assert.deepEqual(admit({ role: "worker", keys: [] }, { sample: { ...sample, availableBytes: 13 * GB + FLOOR }, state, ledger: [], peaks: {} }, { runs: 1, claims: [] }), {
-    wait: "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 1.0 GB free (10.0 GB kept for services outside runs); 2 cores and 2.0 GB kept for short work", brief: "needs 1.5 GB",
+    wait: "waits for memory: needs about 4.0 GB (assumed: no worker run of its kind has been measured), 1.0 GB free (10.0 GB kept for services outside runs); 2 cores and 2.0 GB kept for short work", brief: "needs 4.0 GB",
   });
   const budget = budgetFor({ unit: null, pid: 1 }, { sample, state, ledger: [], runs: 0 });
   assert.deepEqual([budget.memoryBytes, budget.jobs], [2 * GB, 13]);
