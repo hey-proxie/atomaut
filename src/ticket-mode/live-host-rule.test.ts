@@ -21,7 +21,7 @@ test("the worker brief and the shipped house notes both carry the rule", () => {
 });
 
 test("the rule says why the variable is there, and names the runner and the preload form for running tests", () => {
-  assert.ok(LIVE_HOST_RULE.includes("the board cannot take it out of a run's shell"));
+  assert.ok(LIVE_HOST_RULE.includes("the board sets `ATOMAUT_HOST` to its live host file"));
   assert.ok(LIVE_HOST_RULE.includes(`\`${TICKET_ENV.host}\``));
   assert.match(LIVE_HOST_RULE, /only through its own runner \(atomaut's lays a fixture host and ignores yours\)/);
   assert.ok(LIVE_HOST_RULE.includes("`node --import ./src/test-host-setup.ts --test <file>`"));

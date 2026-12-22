@@ -16,6 +16,7 @@ import type { MergedStep, StepBase } from "./board-view/plan-steps.ts";
 import { isStackedOnOpenStep } from "./board-view/step-stack.ts";
 import { stackedStepText } from "./stacked-step-text.ts";
 import type { DenyRule } from "./settings.ts";
+import { HOST_FILE_ENV } from "./jobserver/ticket-state-dir.ts";
 import type { Continues, PullRequest, WriterForm, WriterMode } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "./queue/writer-modes.ts";
 import type { Placement } from "./writer-placement.ts";
@@ -1105,13 +1106,19 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
 }
 
 /**
- * The flags after the first prompt. `resume` is a Claude session to continue, the worker's own conversation, rather than a new one.
+ * The flags after the first prompt. `resume` is a Claude session to continue, the worker's own conversation, rather than a new one. `hostFile` is the host file the run is handed.
  * `--disallowedTools` is last, so a list never swallows a flag after it (`wake.ts`'s seat flags say why).
  */
-export function workerFlags({ name, model, effort, addDirs, resume }: { name: string; model: string; effort: string; addDirs: readonly string[]; resume?: string }): string[] {
+export function workerFlags({ name, model, effort, addDirs, resume, hostFile }: { name: string; model: string; effort: string; addDirs: readonly string[]; resume?: string; hostFile?: string | undefined }): string[] {
   return [...(resume ? ["--resume", resume] : []), "--model", model, "--effort", effort, "--name", name, ...addDirs.flatMap((dir) => ["--add-dir", dir]),
-    "--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion"];
+    ...hostFileSettings(hostFile), "--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion"];
 }
+
+/**
+ * The board's host file `hostFile`, set in Claude Code's own settings for the run (HEY-258): it wins over the `ATOMAUT_HOST` the pane inherits from a herdr server, which a restart is needed to change. None
+ * without a host file. PURE.
+ */
+const hostFileSettings = (hostFile: string | undefined): string[] => (hostFile === undefined ? [] : ["--settings", JSON.stringify({ env: { [HOST_FILE_ENV]: hostFile } })]);
 
 /** The first prompt of a new-ticket run: a pointer to its brief. */
 export function writerPrompt(dir: string, mode: WriterMode = "quick"): string {

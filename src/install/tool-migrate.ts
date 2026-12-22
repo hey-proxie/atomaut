@@ -12,6 +12,7 @@ import { migrateStateDirs } from "./state-dir-migration.ts";
 import { envAfterHomeMove, migrateToolHome, pathAfterHomeMove } from "./tool-home-migration.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 import { unitEnvironment } from "./unit-environment.ts";
+import { repointUnitHomes } from "./unit-home-references.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -38,6 +39,7 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
   const hostPathAfter = pathAfterHomeMove(hostPath, home);
   const changed = rewriteUnits({ ...services, toolRoot: entryAfter, env: envAfter }, warn);
   if (changed.length > 0) lines.push(...reloadRewrittenUnits(changed, { entry: entryAfter, env, services, warn }));
+  lines.push(...repointUnitHomes(services, warn));
   // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares
   // a project is an org host (any host file that is not ticket-only): its `tool` is the git checkout `update-tool` moves, and stays one.
   if (versionNameOf(oldRoot) !== null || isOrgHost(hostPathAfter)) return lines;
