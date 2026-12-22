@@ -588,7 +588,7 @@ export function registerService(name: Exclude<ServiceName, "ui" | "terminal">, d
 
 /**
  * The rename migration an update runs: each service whose OLD-named unit is on this machine has it stopped, its new-named unit written, enabled
- * and started in its place, and only then the old one disabled and deleted, carrying the old unit's `PATH` and `GH_CONFIG_DIR` (HEY-179),
+ * and started in its place, carrying the old unit's `PATH` and `GH_CONFIG_DIR` (HEY-179),
  * because the caller's environment — an updater's — may be a shell's.
  *
  * THE OLD FILE IS THE MARK OF AN UNFINISHED RENAME (HEY-280): it goes last, so a run that was killed anywhere before leaves it, and the next run

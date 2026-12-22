@@ -86,7 +86,7 @@ test("HEY-280: on a jump from before the renames, the instance starts on the mov
   assert.match(host.read(".config/systemd/user/atomaut-instance.service"), new RegExp(`ATOMAUT_HOST=${host.at(".atomaut", "host.json")}"`));
 });
 
-test("HEY-280: a herdr whose old unit is already stopped is renamed, whatever runs are live", ON_SYSTEMD, async () => {
+test("HEY-280: a herdr whose old unit is stopped, with no server outside it, is renamed whatever runs are live", ON_SYSTEMD, async () => {
   const host = cutShortHost();
   host.put(".config/systemd/user/agent-org-herdr.service", "[Service]\n");
   host.queueWith({ phase: "running" });
