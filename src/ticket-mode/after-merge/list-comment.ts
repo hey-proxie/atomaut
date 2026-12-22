@@ -10,8 +10,7 @@ import { GONE, isGone, postOnTicket } from "../missing-tickets/post.ts";
 import { log, messageOf, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { attempt } from "../../lib/attempt.ts";
-import type { ChecksFile } from "./checks.ts";
-import { namedOwner, recordsOfListed, runnerPhrase } from "./checks.ts";
+import { namedOwner, recordsOfListed, runnerPhrase, type ChecksFile } from "./checks.ts";
 import { seedListedChecks } from "./sweep.ts";
 
 /**

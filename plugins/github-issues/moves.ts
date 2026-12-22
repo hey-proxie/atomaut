@@ -3,8 +3,7 @@
 //
 // A MOVE TO AN OPEN STATE takes the issue's other state labels off and puts the new one on (Backlog has none), and reopens a closed issue. A MOVE TO A CLOSED STATE closes the issue with the
 // `state_reason` the state means, and leaves its labels, so reopening it later puts it back in the state it was in.
-import type { TicketMissing } from "../../src/plugins/contracts/tracker.ts";
-import type { StateMove } from "../../src/plugins/contracts/tracker.ts";
+import type { StateMove, TicketMissing } from "../../src/plugins/contracts/tracker.ts";
 import { callGitHub } from "./client.ts";
 import { type IssueJson, type Repository, fetchIssue, labelNames, repoPath } from "./issues.ts";
 import { isOpenState, isStateLabel, labelOfState, stateNamed, stateOf, type WorkflowState } from "./mapping.ts";
