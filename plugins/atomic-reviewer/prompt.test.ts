@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_COST_RULE } from "./ci-rule.ts";
-import { CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, standingBlockCommit, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
+import { BLOCKED_RULE, CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, standingBlockCommit, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
 const DONE_WHEN = "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the chairman, after 0.9.0";
@@ -50,6 +50,19 @@ test("HEY-275: a first review, a reprompt and a re-review say that an install li
     /When the pull request changes a `pnpm-lock\.yaml`, run the command as written; if it fails because the packages are read-only, judge the change of packages from the pull request's checks/,
   ];
   for (const words of says) assert.match(INSTALL_LINE_RULE, words);
+});
+
+test("HEY-275: a first review, a reprompt and a re-review say to write why no verdict can be given to the file the board reads, and never to a GitHub issue", () => {
+  const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: ".agent-org/roles/reviewer.md", replies: [], doneWhen: DONE_WHEN });
+  for (const words of [reviewWords(GATE, { doneWhen: DONE_WHEN }), reviewWords(GATE, undefined), again]) assert.ok(words.includes(BLOCKED_RULE));
+  const says = [
+    /^If one command cannot run but the others and the pull request's checks still let you judge it, give a verdict and say in it what did not run\./,
+    /Only if you cannot give a verdict, write `review-blocked\.json` at the top of your checkout, where a verdict file goes, and end your turn/,
+    /"head": "<the full commit you reviewed, all 40 characters>", "fault": "acceptance", "command": "[^"]+", "reason": "[^"]+"/,
+    /`environment` when this checkout, its sandbox or the host stops it/,
+    /Do not open, edit or comment on a GitHub issue to report it: this replaces any escalation your role file names\.$/,
+  ];
+  for (const words of says) assert.match(BLOCKED_RULE, words);
 });
 
 test("HEY-275: a re-review says what the board says of the checkout's packages after the diff, and with nothing to say is the prompt it was", () => {
@@ -157,7 +170,7 @@ test("A11-175: a step brief with no section says so, and the reviewer goes by th
 
 test("A11-175: with no step in the brief the prompt is the one it was: the whole ticket's Done-when under its own heading", () => {
   const words = reviewWords(GATE, { doneWhen: DONE_WHEN });
-  assert.equal(words, `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
+  assert.equal(words, `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
 });
 
 // A11-213: an explicit decision in the ticket overrides a general direction the reviewer holds, and the reviewer is told so wherever it reads the ticket.
@@ -198,7 +211,7 @@ test("HEY-207: the decisions reach the prompt whole up to 32,000 characters; ove
 
 test("A11-213: a ticket with no decision gets the prompt it always got, and a long decision is cut with the length said", () => {
   assert.equal(decisionWords(undefined), "");
-  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`, "a brief with no decisions reads as one from before them");
+  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`, "a brief with no decisions reads as one from before them");
   assert.ok(!reviewWords(GATE, { doneWhen: DONE_WHEN }).includes(DECISION_RULE), "and there is no rule about a decision that is not there");
   assert.match(decisionWords("z".repeat(33_000)), /\[cut: 1000 more characters on the pull request\]/);
 });
@@ -266,7 +279,7 @@ test("A11-257: a decision on an escalation-list item, or against a recorded chai
 
 test("A11-257: a brief with no plan decisions gets the prompt it always got, and a long set of decisions is cut with the length said", () => {
   assert.equal(planDecisionWords(undefined, ESCALATION), "");
-  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
+  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
   assert.ok(!reviewWords(GATE, { doneWhen: DONE_WHEN, decisions: DECISION }).includes(PLAN_DECISION_RULE), "and no rule about decisions of a plan that is not there");
   assert.match(planDecisionWords("z".repeat(9000), undefined), /\[cut: 1000 more characters on the pull request\]/);
   assert.ok(!planDecisionWords("a", undefined).includes("Only these reach a person"), "the list is quoted only when the brief carries it");

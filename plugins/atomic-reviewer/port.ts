@@ -15,6 +15,7 @@ import type { ListedAgent } from "../../src/herdr-agents.ts";
 import type { CodeHost, ReviewState } from "../../src/plugins/contracts/code-host.ts";
 import type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewBrief, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../../src/plugins/contracts/reviewer.ts";
 import type { DoorRunAsync, ReviewDiff, ReviewerBoard, ReviewerGate, ReviewerHelpers } from "../../src/plugins/manifest.ts";
+import { blockedFileIn } from "./blocked-file.ts";
 import type { Ensured } from "./codex-trust.ts";
 import { paneProgress } from "./progress.ts";
 import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "./prompt.ts";
@@ -131,6 +132,10 @@ export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}, 
     verdictFileOf: ({ pr, head }) => {
       const seat = seatOf(context, pr);
       return "refusal" in seat ? null : verdictFileIn(checkoutPathOf(context, seat.label), seat.number, head, boardOf(context).verdict);
+    },
+    blockedOf: ({ pr, head }) => {
+      const seat = seatOf(context, pr);
+      return "refusal" in seat ? null : blockedFileIn(checkoutPathOf(context, seat.label), head);
     },
     repostVerdict: (ref, file) => repostReviewerVerdict(context, ref, file),
     reprompt: (ref, brief) => repromptReviewer(context, ref, brief),
@@ -939,6 +944,7 @@ export function portWhereGateLoads(port: ReviewerPort, refusal: () => string | n
     listedPulls: async () => (loads() ? port.listedPulls() : []),
     settled: async (ref) => (loads() ? port.settled(ref) : "gone"),
     verdictFileOf: (ref) => (loads() ? port.verdictFileOf(ref) : null),
+    blockedOf: (ref) => (loads() ? port.blockedOf?.(ref) ?? null : null),
     repostVerdict: async (ref, file) => (loads() ? port.repostVerdict(ref, file) : { refusal: refused(ref.pr), final: true }),
     reprompt: async (ref, brief) => (loads() ? port.reprompt(ref, brief) : { refusal: refused(ref.pr) }),
     unblock: async (ref) => (loads() ? (await port.unblock?.(ref)) ?? null : null),

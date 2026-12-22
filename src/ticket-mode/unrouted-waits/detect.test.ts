@@ -7,6 +7,7 @@ import { firingWaits, unroutedWaits, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS, type W
 import { verdictNote } from "../board-view/pull-status-and-notes.ts";
 import { holderMove } from "../board-view/long-waits.ts";
 import { enqueue, type Entry, type Queue, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import { blockedLine } from "../review-blocks/block.ts";
 import { unansweredRuns } from "../session-answers.ts";
 import { waitingRunAsks } from "../session-asks.ts";
 import type { Ticket } from "../source.ts";
@@ -218,4 +219,11 @@ test("HEY-56: an approved, unqueued wait counts from the board's ask of the arm 
   assert.equal(since({ ...asked, refused: "HTTP 404" }), unmergedSince, "the ask was refused");
   assert.equal(since(undefined), unmergedSince, "nothing was asked");
   assert.equal(since({ ...asked, armAskedAt: NOW - 90 * MIN }), unmergedSince, "asked before the pull request last became ready: the wait is not older than its readiness");
+});
+
+test("HEY-275: a blocked review is no unrouted wait, since its worker is asked or its own signal lists it, and a verdict still owed beside one is", () => {
+  const blocked = blockedLine({ fault: "environment", command: "pnpm test", reason: "The sandbox is read-only.", at: NOW });
+  const run = (line: string) => ({ ticket: { key: "A11-10" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, verdictNotPosted: line });
+  assert.deepEqual(only([run(blocked)]), []);
+  assert.deepEqual(only([run(`verdict not posted: the head moved; ${blocked}`)]).map(({ kind }) => kind), ["verdict-not-posted"]);
 });

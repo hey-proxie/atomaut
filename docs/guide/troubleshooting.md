@@ -28,6 +28,20 @@ When the host's Claude login has ended, every worker opens at `Please run /login
 
 To stop this happening on an unattended host, use a token that does not end with an interactive login: [The Claude login on an unattended host](install.md#the-claude-login-on-an-unattended-host). `atomaut doctor` shows the `claude login` row (the login and when it ends) and the `claude token` row (whether the token is in place).
 
+## A review is blocked
+
+A run's card says ``review blocked: the reviewer could not run `<command>`: <reason>`` when its reviewer could give no verdict. The reviewer wrote why to `review-blocked.json`
+in its checkout. The board starts no other reviewer for that commit by itself, since the next one would meet the same thing. The card also says who acts next:
+
+- **The acceptance is at fault:** the board asks the worker, once, to change the acceptance and push. If the commit is the same an hour later, or no run holds the
+  pull request, `needs_attention` lists it (`unread-pull`).
+- **The host is at fault** (the checkout, the sandbox or the machine): `needs_attention` lists it at the board's next signal sweep, and no worker is asked.
+
+**What to do for a listed one:** mend what the reason names, then have your own Claude session call `review(pull: "<address>", restart: true, confirm: true)`. A new commit
+on the pull request starts a review by itself.
+
+If the reviewer's file cannot be used, the board's log says why once, and the board prompts and replaces the reviewer as it does for one that wrote nothing.
+
 ## The board's state and its files
 
 The board keeps its state in `board.db`, a SQLite database in `<stateDir>/tickets/`. `queue.json` beside it is a short summary for other programs. Do not edit either by hand. To copy the state, stop the instance and copy `board.db` with `board.db-wal` and `board.db-shm` if they are there.

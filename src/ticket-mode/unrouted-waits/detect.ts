@@ -13,6 +13,7 @@ import { holderMove, waitTarget } from "../board-view/long-waits.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
 import type { WaitingRun } from "../session-answers.ts";
 
 /** The health signal's name: one name, so the pool bar and the health page show the same thing. */
@@ -126,11 +127,12 @@ function sessionWaits(unanswered: readonly WaitingRun[]): WaitCase[] {
 /**
  * The finished runs among the queue's `entries` whose reviewer's verdict is not on their pull request, as the board's card says it ({@link verdictNote}): a run whose pull requests have all merged or closed owes none (A11-488). One with a retry
  * scheduled (`verdictRetryAt`, A11-485) is being moved on by the pool, which starts a fresh reviewer then: its wait is counted from that time, so it fires only when the retry is overdue by the limit, which a pool that retries never lets happen.
+ * A blocked review (HEY-275) is none: its worker is asked, or the `review-blocks` signal lists it.
  */
 function verdictsNotPosted(entries: readonly Entry[]): WaitCase[] {
   return entries.flatMap((entry): WaitCase[] => {
     const why = verdictNote(entry);
-    return why === null ? [] : [{ kind: "verdict-not-posted", id: `verdict-not-posted:${keyOf(entry)}`, ticket: keyOf(entry), what: `the reviewer of ${keyOf(entry)}'s pull request`, why, since: entry.verdictRetryAt ?? null }];
+    return why === null || why.startsWith(REVIEW_BLOCKED_PREFIX) ? [] : [{ kind: "verdict-not-posted", id: `verdict-not-posted:${keyOf(entry)}`, ticket: keyOf(entry), what: `the reviewer of ${keyOf(entry)}'s pull request`, why, since: entry.verdictRetryAt ?? null }];
   });
 }
 

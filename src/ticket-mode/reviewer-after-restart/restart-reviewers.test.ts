@@ -353,3 +353,14 @@ test("HEY-250: a head whose refusal over an earlier block is recorded has no pan
   await run.pass(HERDR);
   assert.deepEqual([run.reviewed, run.said], [[], []]);
 });
+
+test("HEY-275: a reviewer that ended with word that it could give no verdict is not taken as lost, whether a sweep has seen it or not", async () => {
+  const run = await world();
+  const [seen, unseen] = [await startedPull(run, { turn: "ended" }), await startedPull(run, { turn: "ended" })];
+  const blocked = { fault: "environment", command: "pnpm test", reason: "The sandbox is read-only", at: AFTER } as const;
+  run.memory.reposts.set(seen.key, { attempts: 0, blocked });
+  run.reviewer.wroteBlock({ pr: unseen.url, head: unseen.head }, blocked);
+  await run.pass(HERDR);
+  assert.deepEqual([run.reviewed, run.rereviewed], [[], []]);
+  assert.deepEqual(run.memory.reposts.get(unseen.key)?.blocked, blocked);
+});

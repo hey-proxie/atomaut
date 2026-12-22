@@ -1,9 +1,9 @@
 // @ts-check
 // module: the in-memory reviewer (A11-158) -- the reference that passes `runReviewerConformance`, and what core's tests use in place of the atomic reviewer
 //
-// IT STARTS NOTHING: a reviewer is a record of a head. A test sets the verdict file a reviewer wrote and how its turn stands (`wrote`, `turn`), what its pane shows (`showing`), makes the host refuse
+// IT STARTS NOTHING: a reviewer is a record of a head. A test sets the verdict file a reviewer wrote and how its turn stands (`wrote`, `turn`), or why it could give no verdict (`wroteBlock`, HEY-275), what its pane shows (`showing`), makes the host refuse
 // (`refuseWith`), says what a reviewer shows of its progress (`progressing`), and reads what the pool did (`started`, `closed`, `retired`, `reposted`, `reprompted`, `nudged`).
-import type { ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.ts";
+import type { BlockedRead, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.ts";
 
 const key = ({ pr, head }: ReviewerRef): string => `${pr}@${head}`;
 
@@ -57,6 +57,7 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
     listedPulls: async () => [...new Set([...live.keys()].map((held) => held.slice(0, held.lastIndexOf("@"))))],
     settled: async (ref) => entryOf(ref)?.turn ?? "gone",
     verdictFileOf: (ref) => checkout.fileOf(ref),
+    blockedOf: (ref) => checkout.blockOf(ref),
     async repostVerdict(ref, file) {
       reposted.push({ ref, file });
       return entryOf(ref) === undefined ? { refusal: `no reviewer for ${ref.pr}`, final: false } : { posted: true };
@@ -71,18 +72,26 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
     nudge: stalls.nudge,
   };
 
+  const wrote = (ref: ReviewerRef, file: string | null): void => {
+    const entry = entryOf(ref);
+    if (entry === undefined) throw new RangeError(`fake reviewer: none is live for ${key(ref)}`);
+    entry.turn = "ended";
+    checkout.keep(ref, file);
+  };
+
+  const wroteBlock = (ref: ReviewerRef, read: BlockedRead): void => {
+    wrote(ref, null);
+    checkout.keepBlock(ref, read);
+  };
+
   return Object.assign(reviewer, {
     /** Make the host refuse (or stop refusing) to start a reviewer, as `refusal()` says. */
     refuseWith(reason: string | null) {
       refusal = reason;
     },
     /** The reviewer for `ref` ended its turn, having written `file` (or none). */
-    wrote(ref: ReviewerRef, file: string | null) {
-      const entry = entryOf(ref);
-      if (entry === undefined) throw new RangeError(`fake reviewer: none is live for ${key(ref)}`);
-      entry.turn = "ended";
-      checkout.keep(ref, file);
-    },
+    wrote,
+    wroteBlock,
     /** The reviewer for `ref` is blocked on a dialog (`showing`), which `unblock` answers or leaves stuck, or on none (null). */
     showing: panes.showing,
     progressing: stalls.progressing,
@@ -122,11 +131,14 @@ const progressingOf = (shown: Map<string, ReviewerProgress>) => (ref: ReviewerRe
  */
 function fakeCheckout() {
   const files = new Map<string, string>();
+  const blocks = new Map<string, BlockedRead>();
   return {
+    keepBlock: (ref: ReviewerRef, read: BlockedRead): void => { blocks.set(key(ref), read); },
+    blockOf: (ref: ReviewerRef): BlockedRead | null => blocks.get(key(ref)) ?? null,
     keep: (ref: ReviewerRef, file: string | null): void => { if (file === null) files.delete(key(ref)); else files.set(key(ref), file); },
     fileOf: (ref: ReviewerRef): string | null => files.get(key(ref)) ?? null,
     /** Forgets what the checkout holds for `pr`, and the reviewers in `live` for it: its pull request is retired. */
-    forget: (pr: string, live: Map<string, unknown>): void => { for (const held of [files, live]) [...held.keys()].forEach((each) => { if (each.startsWith(`${pr}@`)) held.delete(each); }); },
+    forget: (pr: string, live: Map<string, unknown>): void => { for (const held of [files, blocks, live]) [...held.keys()].forEach((each) => { if (each.startsWith(`${pr}@`)) held.delete(each); }); },
   };
 }
 
