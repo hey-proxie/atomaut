@@ -4,64 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FakePull } from "../plugins/fakes/code-host.ts";
-import type { MergeFlow } from "../plugins/contracts/code-host.ts";
-import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
+import { APPROVED, ARMED, endRoundAndWatch, failSecond, HEAD_2, handRoundAfter, JOB, PAST_ARM_WAIT_MINUTES, withSecondPull } from "./pool-second-pull-fixture.ts";
+import { clock, MINUTE, standoffRun } from "./pool-standoff-fixture.ts";
 import { respond } from "./queue/queue-transitions.ts";
-import { clock, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";
 
-const HEAD_2 = "h2";
-const PAST_ARM_WAIT_MINUTES = 16;
-const ARMED = { repo: REPO, number: 2 };
-const FLOW: MergeFlow = { autoMerge: true, armWorkflow: true, defaultBranch: "main", private: false, mergeBot: false };
-const APPROVED: Partial<FakePull> = { feedback: { reviewDecision: "approved", verdictAtHead: "approved", armed: false }, queue: { queued: false, removals: [] } };
-const JOB = `https://github.com/${REPO}/actions/runs/7/job/8`;
-
-type Run = Awaited<ReturnType<typeof runWithSecondPull>>;
-type HostMethod = "readReviewState" | "rerunFailedChecks";
-
-/** NBF-1 with a second pull request that reads `second`, watched once. The queue is paused, so a round stays queued. */
+/** NBF-1 with a second pull request that reads `second`, watched once. */
 async function runWithSecondPull(second: Partial<FakePull>) {
-  const run = await standoffRun();
-  const { url } = run.host.seedPull(REPO, 2, { head: HEAD_2, settled: true, trust: "inside", ...second });
-  run.host.seedMergeFlow(REPO, FLOW);
-  const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: run.url }, { repo: "nbl-ui-netbox", url }] } as Outcome;
-  run.fixture.store.set({ ...run.fixture.store.get(), paused: true, entries: [{ ...run.entry(), outcome }] });
-  const watch = async () => {
-    await run.pool.watchFeedback();
-    await settled();
-  };
-  await watch();
-  return { ...run, second: url, watch };
-}
-
-/** The first call of `method` of the fake host of `run` hands the run a round, as a person pressing Respond does, once the call has answered. */
-function handRoundAfter(run: Run, method: HostMethod): void {
-  const host = run.host as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  const call = host[method].bind(run.host);
-  let handed = false;
-  host[method] = async (...args: unknown[]): Promise<unknown> => {
-    const answer = await call(...args);
-    if (!handed) {
-      handed = true;
-      run.fixture.store.set(respond(run.fixture.store.get(), "NBF-1", clock.ms));
-    }
-    return answer;
-  };
-}
-
-/** A check of the second pull request of `run` fails, with a log to read, so the pass reruns it. */
-function failSecond(run: Run): void {
-  run.host.checksAndClaims.logs.set(JOB, "error: the suite failed");
-  const pull = run.host.pullAt(run.second)!;
-  pull.feedback = { failing: ["test"], failures: [{ name: "test", detailsUrl: JOB }] };
-}
-
-/** Ends the round of `run`, and watches `minutes` later, twice, as the board does. */
-async function endRoundAndWatch(run: Run, minutes: number): Promise<void> {
-  run.endRound();
+  const run = withSecondPull(await standoffRun(), second);
   await run.watch();
-  clock.ms += minutes * MINUTE;
-  await run.watch();
+  return run;
 }
 
 test("HEY-194: an arm bot ask made in a pass that ends with no hand-off is recorded (the control of the next test)", async () => {
