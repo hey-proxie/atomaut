@@ -5,7 +5,6 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -14,7 +13,7 @@ import { INSIDE } from "../../review-trust.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
 import type { PullRead } from "../board-view/pull-review-state.ts";
-import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
+import { loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
@@ -152,12 +151,6 @@ test("HEY-262: the board's sweep runs the source before the stalls, which leaves
   clock.ms = CHECKOUT_REFUSED_MS;
   await source.sync(ctx);
   assert.equal(signalsOf(ctx)[0].target, URL_1);
-});
-
-test("HEY-262: a board with no refused checkout writes no signals file", async () => {
-  const { ctx } = await contextOf();
-  syncReviewCheckouts(ctx);
-  assert.equal(existsSync(boardSignalsPath(ctx.settings.stateDir)), false);
 });
 
 test("HEY-262: a fresh restart whose checkout is refused is seen as a first start is", async () => {

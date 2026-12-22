@@ -8,7 +8,7 @@
  */
 import { pullLabel } from "../board-view/pull-label.ts";
 import { CHECKOUT_REFUSAL_PREFIX, type PullRead } from "../board-view/pull-review-state.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { heldBy } from "../pool-standoff.ts";
 
@@ -19,25 +19,28 @@ export const CHECKOUT_REFUSED_MS = 15 * MS_PER_MINUTE;
 /** A checkout refused at `head` since `since` (ms), in the words of the last refusal. */
 type Refused = Readonly<{ head: string; since: number; refusal: string }>;
 
-/** The refused checkouts of each board, by pull request. */
-const REFUSED = new WeakMap<PoolContext, ReadonlyMap<string, Refused>>();
+/** What the source keeps of one board: its refused checkouts by pull request, and the list it last wrote (undefined until it has). */
+type Tracked = Readonly<{ refused: ReadonlyMap<string, Refused>; written: string | undefined }>;
+
+const TRACKED = new WeakMap<PoolContext, Tracked>();
 
 /**
- * Write the `review-checkouts` signals of `ctx`'s board: one for each pull request whose checkout has been refused for {@link CHECKOUT_REFUSED_MS} or more. Nothing is written while nothing is, and was not, listed, so a board with no such
- * pull request keeps no list; an item left by an earlier start is cleared. A read or write that fails THROWS, which `syncBoardSignals` logs, and the next sweep tries again.
+ * Write the `review-checkouts` signals of `ctx`'s board: one for each pull request whose checkout has been refused for {@link CHECKOUT_REFUSED_MS} or more. The file is written only when the list changed, and once after a start, so an item
+ * left by an earlier start is cleared. An item's reason counts its minutes, so a list that stands changes at each sweep. A write that fails THROWS, which `syncBoardSignals` logs, and the next sweep writes again.
  * @param ctx the board
  */
 export function syncReviewCheckouts(ctx: PoolContext): void {
   const now = ctx.now();
-  const refused = refusedAfter(REFUSED.get(ctx) ?? new Map<string, Refused>(), ctx.pullReads, now);
-  REFUSED.set(ctx, refused);
+  const before = TRACKED.get(ctx);
+  const refused = refusedAfter(before?.refused ?? new Map<string, Refused>(), ctx.pullReads, now);
+  TRACKED.set(ctx, { refused, written: before?.written });
   const signals = [...refused].filter(([, { since }]) => now - since >= CHECKOUT_REFUSED_MS)
     .map(([url, stands]) => signalOf(url, stands, { now, key: heldBy(ctx, url)?.ticket.key ?? null }));
-  if (signals.length > 0 || holdsItemsOfThisSource(ctx.settings.stateDir)) setSignals(ctx.settings.stateDir, "review-checkouts", signals);
+  const list = JSON.stringify(signals);
+  if (list === before?.written) return;
+  setSignals(ctx.settings.stateDir, "review-checkouts", signals);
+  TRACKED.set(ctx, { refused, written: list });
 }
-
-/** Whether the board's signals in `stateDir` hold an item of this source: the one `unread-pull` source that names a `target`. */
-const holdsItemsOfThisSource = (stateDir: string): boolean => loadSignals(stateDir).some(({ kind, target }) => kind === "unread-pull" && target !== undefined);
 
 /** The refused checkouts after the reads `reads` at `now`, given those `before`; a pull request no longer read is dropped. PURE. */
 function refusedAfter(before: ReadonlyMap<string, Refused>, reads: ReadonlyMap<string, PullRead>, now: number): ReadonlyMap<string, Refused> {
@@ -62,6 +65,6 @@ function signalOf(url: string, { since, refusal }: Refused, { now, key }: Readon
   return {
     kind: "unread-pull", key, target: url, since,
     reason: `${pullLabel(url)} is not reviewed: its head could not be checked out for ${Math.floor((now - since) / MS_PER_MINUTE)} min: ${refusal}`,
-    act: "no board action: the board tries the checkout again whenever it starts this head's reviewer; fetch the pull request's head in the host's clone to see why it fails",
+    act: "no board action: the board tries the checkout again on each sweep that finds the head ready for review; fetch the pull request's head in the host's clone to see why it fails",
   };
 }
