@@ -36,7 +36,17 @@ const ENVIRONMENT = { fault: "environment", command: "pnpm test", reason: "The s
 const ACCEPTANCE_LINE = "review blocked: the reviewer could not run `pnpm test:live`: It needs a server no clean checkout has; the worker is asked to change the acceptance";
 const ENVIRONMENT_LINE = "review blocked: the reviewer could not run `pnpm test`: The sandbox cannot write to node_modules; the host needs mending; the review starts again on a restart or a new push";
 
-/** A board whose finished run NBF-1 holds pull request 1 (or, with `held` false, whose pull request no run holds), with its reviewer started at `HEAD`. */
+type Board = Awaited<ReturnType<typeof board>>;
+
+/** {@link board} once its reviewer has ended with the word `said` a minute after it started, and the board has looked: with what the worker was asked. The board is made as `how` says. */
+async function blockedBoard(said: Omit<ReviewBlock, "at">, how: Parameters<typeof board>[0] = {}) {
+  const run = await board(how);
+  run.clock.ms += MINUTE;
+  run.reviewer.wroteBlock(run.ref, { ...said, at: run.clock.ms });
+  return { ...run, asked: await run.look() };
+}
+
+/** A board whose finished run NBF-1 holds pull request 1 (or, with `held` false, whose pull request no run holds), with its reviewer started at `HEAD`. Its `look` is one as the server's sweep and then the run's own watch make it, and answers what the worker is asked. */
 async function board({ held = true } = {}) {
   await loadReviewerGate();
   const clock = { ms: START };
@@ -52,7 +62,6 @@ async function board({ held = true } = {}) {
   const reload = () => { live.ctx = newPoolContext(fixture.store, fixture.deps({ codeHost: host, reviewer })); };
   reload();
   const entry = () => fixture.entry("NBF-1");
-  /** One look at the pull request, as the server's sweep and then the run's own watch make it; answers what the worker is asked. */
   const look = async (): Promise<string[]> => {
     await reviewNewHeads(live.ctx);
     return held ? reviewerLines(live.ctx, entry(), [url]) : [];
@@ -64,18 +73,8 @@ async function board({ held = true } = {}) {
   return { clock, host, url, ref, reviewer, fixture, live, reload, entry, look, signals, pull: host.pullAt(url)! };
 }
 
-type Board = Awaited<ReturnType<typeof board>>;
-
-/** {@link board} once its reviewer has ended with the word `said` a minute after it started, and the board has looked: with what the worker was asked. */
-async function blockedBoard(said: Omit<ReviewBlock, "at">, how: Parameters<typeof board>[0] = {}) {
-  const run = await board(how);
-  run.clock.ms += MINUTE;
-  run.reviewer.wroteBlock(run.ref, { ...said, at: run.clock.ms });
-  return { ...run, asked: await run.look() };
-}
-
-/** What the reviewer was started for and prompted with so far, as counts. */
-const tried = ({ reviewer }: Board) => ({ starts: reviewer.started.length, prompts: reviewer.reprompted.length });
+/** How often the reviewer of `run` was started and prompted so far. */
+const tried = (run: Board) => ({ starts: run.reviewer.started.length, prompts: run.reviewer.reprompted.length });
 
 test("a reported reason reaches the run's card and the pull request's line, and the ended reviewer's pane is closed", async () => {
   const run = await blockedBoard(ACCEPTANCE);
@@ -278,6 +277,15 @@ test("a restart pass keeps no block of a reviewer still at work, whose verdict m
   assert.equal(run.reviewer.started.length, 1);
 });
 
+/** What the board logs in two looks at a reviewer that wrote `word`, which it prompts once. */
+async function logOfPrompted(word: BlockedRead): Promise<string> {
+  const run = await board();
+  run.reviewer.wroteBlock(run.ref, word);
+  const logged = await loggedBy(async () => { await run.look(); await run.look(); });
+  assert.equal(run.reviewer.reprompted.length, 1);
+  return logged;
+}
+
 /** The board's log lines while `work` runs. */
 async function loggedBy(work: () => Promise<unknown>): Promise<string> {
   const written: string[] = [];
@@ -290,12 +298,7 @@ async function loggedBy(work: () => Promise<unknown>): Promise<string> {
 test("word the board cannot use, or written before the reviewer started, is as nothing written: the reviewer is prompted, and the unusable is said once", async () => {
   const words: BlockedRead[] = [{ unusable: "review-blocked.json gives no `reason`" }, { ...ENVIRONMENT, at: START - 1 }];
   const logs: string[] = [];
-  for (const word of words) {
-    const run = await board();
-    run.reviewer.wroteBlock(run.ref, word);
-    logs.push(await loggedBy(async () => { await run.look(); await run.look(); }));
-    assert.equal(run.reviewer.reprompted.length, 1);
-  }
+  for (const word of words) logs.push(await logOfPrompted(word));
   assert.equal(logs[0].split("which cannot be used: review-blocked.json gives no `reason`").length, 2);
   assert.doesNotMatch(logs[1], /blocked/);
 });

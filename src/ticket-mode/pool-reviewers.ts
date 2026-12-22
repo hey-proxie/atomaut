@@ -57,7 +57,7 @@ import { reviewVerdict as verdictOfText } from "../review-verdict.ts";
 import { isRereviewComment, asksNothingOfReviewer } from "./standoff-words.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { Reply, Review } from "../plugins/contracts/code-host.ts";
-import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerDialog, ReviewerRef, ReviewerReply } from "../plugins/contracts/reviewer.ts";
+import type { ReviewBlock, ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerDialog, ReviewerRef, ReviewerReply } from "../plugins/contracts/reviewer.ts";
 import type { PullState } from "./source.ts";
 import { attempt } from "../lib/attempt.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
@@ -257,8 +257,7 @@ export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readon
   const { reviewer, reviewerResumed } = ctx;
   if (reviewer === undefined) return [];
   const lines: string[] = [];
-  const unposted: { said: string; retryAt?: number }[] = [];
-  const blockedReviews: string[] = [];
+  const unposted: UnpostedLine[] = [];
   for (const url of urls) {
     const pulled = await reviewPull(ctx, reviewer, url);
     if (pulled === null) {
@@ -267,25 +266,33 @@ export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readon
     }
     const { state, unposted: said } = pulled;
     const key = `${url}@${state.head}`;
-    if (isReviewBlocked(ctx, url, state.head)) lines.push(...askToMendAcceptance(ctx, url, key));
-    if (said !== null && isReviewBlocked(ctx, url, state.head)) blockedReviews.push(said);
-    else if (said !== null) unposted.push({ said, retryAt: ctx.reviewerReposts.get(key)?.retryAt });
+    lines.push(...askToMendAcceptance(ctx, url, key));
+    if (said !== null) unposted.push({ said, retryAt: ctx.reviewerReposts.get(key)?.retryAt, blocked: isReviewBlocked(ctx, url, state.head) });
     if (reviewVerdict(state.reviews, state.head) === "not-convinced" && !reviewerResumed.has(key)) {
       reviewerResumed.add(key);
       rememberReviewers(ctx);
       lines.push(`${reviewerLogin()} requested changes on ${url} at ${state.head}: fix what its review found, then push.`);
     }
   }
-  // Said on the run when it changes, so the board shows what is not posted and the log says it once. The retry is the run's only when every head it says has one (A11-485): a head with none is waiting on nothing the pool does. A blocked review (HEY-275) has none and is said last, so the line opens as a blocked one only when no other verdict is owed.
-  const allSaid = [...unposted.map((each) => each.said), ...blockedReviews];
-  const said = allSaid.length > 0 ? allSaid.join("; ") : undefined;
-  const retries = unposted.flatMap((each) => (each.retryAt === undefined ? [] : [each.retryAt]));
-  const retryAt = retries.length > 0 && retries.length === unposted.length ? Math.min(...retries) : undefined;
+  const { said, retryAt } = notPostedOf(unposted);
   if (said !== entry.verdictNotPosted || retryAt !== entry.verdictRetryAt) {
     if (said !== undefined && said !== entry.verdictNotPosted) log(`${entry.ticket.key}: ${said}`);
     update(ctx, (queue) => recordVerdictNotPosted(queue, entry.ticket.key, said, retryAt));
   }
   return lines;
+}
+
+/** What a run says of one pull request whose verdict is not posted, when the pool tries again, and whether its review is `blocked` (HEY-275). */
+type UnpostedLine = Readonly<{ said: string; retryAt?: number; blocked: boolean }>;
+
+/**
+ * What a run says of all its `unposted` verdicts, and the retry it shows. The retry is the run's only when every head it says has one (A11-485): a head with none is waiting on nothing the pool does. A blocked review (HEY-275) has none and is said last, so the line opens as a blocked one only when no other verdict is owed. PURE.
+ */
+function notPostedOf(unposted: readonly UnpostedLine[]): Readonly<{ said: string | undefined; retryAt: number | undefined }> {
+  const owed = unposted.filter(({ blocked }) => !blocked);
+  const lines = [...owed, ...unposted.filter(({ blocked }) => blocked)].map(({ said }) => said);
+  const retries = owed.flatMap(({ retryAt }) => (retryAt === undefined ? [] : [retryAt]));
+  return { said: lines.length > 0 ? lines.join("; ") : undefined, retryAt: retries.length > 0 && retries.length === owed.length ? Math.min(...retries) : undefined };
 }
 
 /** What a round asks of the worker of the pull request at `url` whose acceptance stops the review of its head `key` (HEY-275): one line, once for the head, recorded in the pool `ctx` before it is asked; none for a block that is not the acceptance's. */
@@ -466,15 +473,20 @@ function pullReadOf(on: ReviewedHead, found: Readonly<{ reviewing: boolean; carr
   const head = state.head;
   const { reviewing, carried, started, unposted, tookOver, unclaimed, dialog } = found;
   const key = `${url}@${head}`;
-  const blocked = ctx.reviewerReposts.get(key)?.blocked;
-  const refusal = started?.refusal ?? restartRefusalsOf(ctx).get(url) ?? (blocked === undefined ? null : `${REVIEW_BLOCKED_PREFIX}${blocked.reason}`);
   const rereviewed = reviewing && ctx.reviewerRereviewed.has(key) && mayBeAnswered(reviewVerdict(state.reviews, head));
   return {
     head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
-    // A blocked head says so rather than that its earlier commit had changes requested (HEY-275): nothing is about to review it.
-    earlier: blocked === undefined ? earlierReviewWord(state.reviews, head) : null, refusal, unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
+    ...whyUnreviewed(on, started?.refusal ?? restartRefusalsOf(ctx).get(url) ?? null), unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
     ...(dialog === null ? {} : { dialog }), ...(rereviewed ? { rereview: true } : {}), ...decisionOwed(ctx, { url, state, reviewing }),
   };
+}
+
+/** Why the head of `on` has no review yet, as a part of the pool's read: the start that was `refused`, or the block its reviewer reported (HEY-275), said in place of a review an earlier commit had, since nothing is about to review it. */
+function whyUnreviewed(on: ReviewedHead, refused: string | null): Pick<PullRead, "earlier" | "refusal"> {
+  const { ctx, url, state } = on;
+  const blocked = ctx.reviewerReposts.get(`${url}@${state.head}`)?.blocked;
+  if (blocked === undefined) return { earlier: earlierReviewWord(state.reviews, state.head), refusal: refused };
+  return { earlier: null, refusal: refused ?? `${REVIEW_BLOCKED_PREFIX}${blocked.reason}` };
 }
 
 /**
@@ -626,63 +638,72 @@ const ownerOf = ({ since }: VerdictCycle): Pick<Repost, "since"> => (since === u
  * nothing to say: the reviewer is still working, or an attempt is still to come. Nothing is attempted while the reviewer is working.
  */
 async function unpostedVerdict(ctx: PoolContext, cycle: VerdictCycle): Promise<string | null> {
+  const { url, state: { head } } = cycle;
+  const line = isReviewBlocked(ctx, url, head) ? null : await owedVerdict(ctx, cycle);
+  const blocked = ctx.reviewerReposts.get(`${url}@${head}`)?.blocked;
+  return blocked === undefined ? line : blockedVerdict(cycle, blocked);
+}
+
+/** The line {@link unpostedVerdict} says of a head of the pool `ctx` whose reviewer had not said, before this look, that it can give no verdict: what `cycle` still owes it, or null. */
+async function owedVerdict(ctx: PoolContext, cycle: VerdictCycle): Promise<string | null> {
   const { url, state } = cycle;
   const key = `${url}@${state.head}`;
   const repost = ctx.reviewerReposts.get(key);
-  if (repost?.blocked !== undefined) return blockedVerdict(cycle, repost.blocked);
   if (repost?.retryAt !== undefined) return retryVerdict(ctx, cycle, { reason: repost.reason ?? NOT_ON_PULL, retryAt: repost.retryAt });
   const reason = await verdictGivenUp(ctx, cycle);
-  const blocked = ctx.reviewerReposts.get(key)?.blocked;
-  if (blocked !== undefined) return blockedVerdict(cycle, blocked);
   if (reason === null || awaitsAnswer(ctx, url, key) || cycle.handedOver()) return null;
   const personAnswered = ctx.reviewerMemory.looks.get(key)?.asked !== undefined;
   return scheduleRetry(ctx, url, key, { reason, wait: personAnswered ? 0 : VERDICT_RETRY_MS });
 }
 
 /** The line a run says of the head of `cycle`, whose reviewer is `blocked` (HEY-275). The reviewer has said all it will, so its pane is closed, on a later look if this one cannot; its checkout stays until a restart or the pull request's end. */
-async function blockedVerdict({ port, url, state }: VerdictCycle, blocked: Blocked): Promise<string> {
-  const ref = { pr: url, head: state.head };
-  if (await port.live(ref)) await closeEndedReviewer(port, ref);
+async function blockedVerdict(cycle: VerdictCycle, blocked: Blocked): Promise<string> {
+  const ref = { pr: cycle.url, head: cycle.state.head };
+  if (await cycle.port.live(ref)) await closeEndedReviewer(cycle.port, ref);
   return blockedLine(blocked);
 }
 
 /**
- * Keeps, in the pool, what the reviewer of the head of `on` wrote of why it can give no verdict (HEY-275), and answers whether it wrote any. `owner` says which cycle's record it is. Words from before the reviewer started are an earlier
- * one's; words the board cannot use are said once in the log, and the head goes on as one with nothing written.
+ * Keeps the word of the reviewer of the head of `on` that it can give no verdict (HEY-275) when no sweep has seen it yet, and answers whether the head is blocked. For the pass after a restart, which would take that reviewer for a lost one: one still at work may yet
+ * give a verdict, and a verdict file written since the reviewer started wins, and is the pass's to post.
  */
-function keepBlock({ ctx, reviewer, url, state: { head } }: ReviewedHead, owner: Pick<Repost, "since">): boolean {
-  const key = `${url}@${head}`;
-  const read = reviewer.blockedOf?.({ pr: url, head }) ?? null;
+export async function keepUnseenBlock(on: ReviewedHead): Promise<boolean> {
+  const { ctx, reviewer, url, state } = on;
+  if (isReviewBlocked(ctx, url, state.head)) return true;
+  if (wroteVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
+  const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
+  return keepBlock(on, look !== undefined && reviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
+}
+
+/** Whether the newest reviewer of the head of `on` wrote a verdict file (HEY-275): one left in the reused checkout by the reviewer before it is not its word, so it does not hide why this one gave none. */
+function wroteVerdictSinceStart(on: ReviewedHead): boolean {
+  const look = on.ctx.reviewerMemory.looks.get(`${on.url}@${on.state.head}`);
+  return fileWrittenSince(on.reviewer, { pr: on.url, head: on.state.head }, look === undefined ? 0 : startOfLook(look)) !== null;
+}
+
+/** Keeps, in the pool, what the reviewer of the head of `on` wrote of why it can give no verdict (HEY-275), and answers whether it wrote any. `owner` says which cycle's record it is. */
+function keepBlock(on: ReviewedHead, owner: Pick<Repost, "since">): boolean {
+  const { ctx, url, state: { head } } = on;
+  const read = usableBlockOf(on);
   if (read === null) return false;
-  if ("unusable" in read) {
-    sayOnce(ctx, `${key}#blocked-unusable`, `${url}: the reviewer for ${head.slice(0, 8)} left word that it could give no verdict, which cannot be used: ${redactForLog(read.unusable)}`);
-    return false;
-  }
-  const look = ctx.reviewerMemory.looks.get(key);
-  if (look !== undefined && read.at < startOfLook(look)) return false;
-  const blocked = blockedFrom(read);
+  const [key, blocked] = [`${url}@${head}`, blockedFrom(read)];
   ctx.reviewerReposts.set(key, { ...withoutKeys(ctx.reviewerReposts.get(key) ?? { attempts: 0 }, "retryAt"), ...owner, blocked });
   rememberReviewers(ctx);
   log(`${url}: the review of ${head.slice(0, 8)} is blocked (${blocked.fault}): ${couldNotRun(blocked)}; no other reviewer is started for it by itself`);
   return true;
 }
 
-/** Whether the newest reviewer of the head of `on` wrote a verdict file (HEY-275): one left in the reused checkout by the reviewer before it is not its word, so it does not hide why this one gave none. */
-function wroteVerdictSinceStart({ ctx, reviewer, url, state: { head } }: ReviewedHead): boolean {
+/** What the newest reviewer of the head of `on` wrote of why it can give no verdict (HEY-275), or null. Words from before it started are an earlier one's; words the board cannot use are said once in the log, and count as none. */
+function usableBlockOf(on: ReviewedHead): ReviewBlock | null {
+  const { ctx, url, state: { head } } = on;
+  const read = on.reviewer.blockedOf?.({ pr: url, head }) ?? null;
+  if (read === null) return null;
+  if ("unusable" in read) {
+    sayOnce(ctx, `${url}@${head}#blocked-unusable`, `${url}: the reviewer for ${head.slice(0, 8)} left word that it could give no verdict, which cannot be used: ${redactForLog(read.unusable)}`);
+    return null;
+  }
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
-  return fileWrittenSince(reviewer, { pr: url, head }, look === undefined ? 0 : startOfLook(look)) !== null;
-}
-
-/**
- * Whether the reviewer of the head of `on` ended with word that it can give no verdict (HEY-275), kept now when no sweep has seen it. For the pass after a restart, which would take that reviewer for a lost one: one still at work may yet
- * give a verdict, and a verdict file written since the reviewer started wins, and is the pass's to post.
- */
-export async function blockWrittenUnseen(on: ReviewedHead): Promise<boolean> {
-  const { ctx, reviewer, url, state } = on;
-  if (isReviewBlocked(ctx, url, state.head)) return true;
-  if (wroteVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
-  const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
-  return keepBlock(on, look !== undefined && reviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
+  return look !== undefined && read.at < startOfLook(look) ? null : read;
 }
 
 /** Forgets, in the pool `ctx`, the blocked reviews of `url` at every head but the one `kept` names (HEY-275): a new commit is reviewed afresh. */
@@ -1126,15 +1147,12 @@ const NO_ROUND: Allowance = { admits: (entry) => mayRereviewDecision(entry), sto
  *
  * Whether the run may be re-reviewed is asked before the description and the plan are compared: a plan that cannot be read is logged, and must not be on every sweep of a run at work.
  *
- * A head whose re-reviewer said it can give no verdict (HEY-275) is not re-reviewed by any answer: the next reviewer would meet the same obstacle, and would spend a round on it.
- *
  * Returns the start's answer for the head of `state` of the pull request at `url`, or null when nothing was asked of `reviewer`, the reviewer of the pool `ctx`.
  */
 async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<StartAnswer | null> {
   const { head } = state;
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
   const { block, answered } = reviewToAnswer(look, state);
-  if (isReviewBlocked(ctx, url, head)) return null;
   if (answered === null || !await rereviewable(ctx, reviewer, url, state, look)) return null;
   const on = { ctx, reviewer, url, state };
   const held = heldBy(ctx, url);
@@ -1344,11 +1362,11 @@ function unreviewedAtCap(ctx: PoolContext, held: Entry, answered: string): void 
 
 /**
  * Whether the head's block may be looked at again now: the checks have settled (or are red only for approval coverage, which the block's own review leaves red until the refusal is rerun, A11-549), no reviewer is live for the head, and it was not re-reviewed before looks were kept (such a head has no look to compare with, and
- * A11-156's one re-review by reply is spent).
+ * A11-156's one re-review by reply is spent). Nor may one whose re-reviewer said it can give no verdict (HEY-275), whatever answers the block: the next reviewer would meet the same obstacle, and would spend a round on it.
  */
 async function rereviewable(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, look: Look | undefined): Promise<boolean> {
   const spent = look === undefined && ctx.reviewerRereviewed.has(`${url}@${state.head}`);
-  return !spent && (state.settled || await onlyApprovalRed(ctx, state)) && !await reviewer.live({ pr: url, head: state.head });
+  return !spent && !isReviewBlocked(ctx, url, state.head) && (state.settled || await onlyApprovalRed(ctx, state)) && !await reviewer.live({ pr: url, head: state.head });
 }
 
 /**

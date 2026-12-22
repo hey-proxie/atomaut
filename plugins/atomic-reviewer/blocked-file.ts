@@ -35,7 +35,7 @@ export function blockedFileIn(tree: string, head: string): BlockedRead | null {
   }
 }
 
-/** {@link blockedFileIn} for the file at `path`. THROWS when it cannot be read. */
+/** {@link blockedFileIn} for the file at `path`, and the commit `head`. THROWS when it cannot be read. */
 function readBlock(path: string, head: string): BlockedRead | null {
   const stat = lstatSync(path, { throwIfNoEntry: false });
   if (stat === undefined) return null;

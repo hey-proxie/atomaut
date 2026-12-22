@@ -12,17 +12,18 @@ export const REVIEW_BLOCKED_PREFIX = "review blocked: ";
 const COMMAND_LIMIT = 200;
 const REASON_LIMIT = 500;
 
+/** The block the board keeps of what a reviewer `wrote`, its words fit for a card, a log and a prompt; the reason goes into a longer sentence, so its last full stop is dropped. PURE. */
+export const blockedFrom = (wrote: ReviewBlock): Blocked =>
+  ({ fault: wrote.fault, command: said(wrote.command, COMMAND_LIMIT), reason: said(wrote.reason, REASON_LIMIT).replace(/\.$/, ""), at: wrote.at });
+
 /** `text` on one line, redacted, and cut at `limit` characters. PURE. */
 function said(text: string, limit: number): string {
   const line = redactForLog(stripAnsi(text)).replace(/\s+/g, " ").trim();
   return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
 }
 
-/** The block the board keeps of what a reviewer wrote, its words fit for a card, a log and a prompt; the reason goes into a longer sentence, so its last full stop is dropped. PURE. */
-export const blockedFrom = ({ fault, command, reason, at }: ReviewBlock): Blocked => ({ fault, command: said(command, COMMAND_LIMIT), reason: said(reason, REASON_LIMIT).replace(/\.$/, ""), at });
-
-/** What the reviewer could not do, and why. PURE. */
-export const couldNotRun = ({ command, reason }: Blocked): string => `the reviewer could not run \`${command}\`: ${reason}`;
+/** What the reviewer of a `blocked` review could not do, and why. PURE. */
+export const couldNotRun = (blocked: Blocked): string => `the reviewer could not run \`${blocked.command}\`: ${blocked.reason}`;
 
 /** Who moves a blocked review on, by whose fault it is. */
 const NEXT: Readonly<Record<Blocked["fault"], string>> = {
@@ -30,9 +31,9 @@ const NEXT: Readonly<Record<Blocked["fault"], string>> = {
   environment: "the host needs mending; the review starts again on a restart or a new push",
 };
 
-/** The line the run's card shows for a blocked review: what could not run, why, and what happens next. PURE. */
+/** The line the run's card shows for a `blocked` review: what could not run, why, and what happens next. PURE. */
 export const blockedLine = (blocked: Blocked): string => `${REVIEW_BLOCKED_PREFIX}${couldNotRun(blocked)}; ${NEXT[blocked.fault]}`;
 
-/** What the worker's round is asked for the pull request at `url`, whose acceptance stops its review. PURE. */
+/** What the worker's round is asked for the pull request at `url`, whose acceptance stops its review, as `blocked` says. PURE. */
 export const acceptanceRoundLine = (url: string, blocked: Blocked): string =>
   `The review of ${url} could not be done: ${couldNotRun(blocked)}. Change the acceptance so that it runs in a review checkout, then push.`;

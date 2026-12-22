@@ -45,7 +45,8 @@ function signalsOf(ctx: PoolContext): BoardSignal[] {
 }
 
 /** Why the `blocked` review of a pull request held by the run of `ticket` (null for none) is the session's at `now`, or null while the worker is to mend it. PURE. */
-function unmendedWords({ fault, at, asked }: Blocked, { ticket, now }: Readonly<{ ticket: string | null; now: number }>): string | null {
+function unmendedWords(blocked: Blocked, { ticket, now }: Readonly<{ ticket: string | null; now: number }>): string | null {
+  const { fault, at, asked } = blocked;
   if (fault === "environment") return "the checkout, its sandbox or the host is at fault";
   if (ticket === null) return "its acceptance is at fault, and no run holds the pull request";
   if (now - (asked ?? at) < UNMENDED_MS) return null;
@@ -54,7 +55,8 @@ function unmendedWords({ fault, at, asked }: Blocked, { ticket, now }: Readonly<
 }
 
 /** The signal for the `blocked` review of `pull`, which is the session's for `why`. PURE. */
-function signalOf({ url, head, ticket }: Readonly<{ url: string; head: string; ticket: string | null }>, blocked: Blocked, why: string): BoardSignal {
+function signalOf(pull: Readonly<{ url: string; head: string; ticket: string | null }>, blocked: Blocked, why: string): BoardSignal {
+  const { url, head, ticket } = pull;
   return {
     kind: "unread-pull", key: ticket, target: url, since: blocked.at,
     reason: `${pullLabel(url)} is not reviewed at ${head.slice(0, 8)}: ${couldNotRun(blocked)} (${why})`,

@@ -11,14 +11,14 @@ import { BLOCKED_FILE, blockedFileIn } from "./blocked-file.ts";
 const HEAD = "a".repeat(40);
 const GOOD = { head: HEAD, fault: "environment", command: "pnpm test", reason: "The sandbox is read-only." };
 
+const readOf = (over: Readonly<Record<string, unknown>>) => blockedFileIn(checkoutWith(JSON.stringify({ ...GOOD, ...over })), HEAD);
+
 /** A checkout whose file holds `text`. */
 function checkoutWith(text: string): string {
   const tree = tmpDir("review-blocked-");
   writeFileSync(join(tree, BLOCKED_FILE), text);
   return tree;
 }
-
-const readOf = (over: Readonly<Record<string, unknown>>) => blockedFileIn(checkoutWith(JSON.stringify({ ...GOOD, ...over })), HEAD);
 
 test("a good file is read with when it was written, for either fault", () => {
   const tree = checkoutWith(JSON.stringify(GOOD));

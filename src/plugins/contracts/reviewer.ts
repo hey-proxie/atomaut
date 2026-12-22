@@ -1,8 +1,6 @@
 // @ts-check
 // module: the reviewer contract, version 2.5 -- `ReviewerPort`, moved as it was, with the two calls the pool makes before it starts one (A11-158)
 //
-// 2.5 (HEY-275): `blockedOf`, OPTIONAL: why a reviewer could give no verdict, as it wrote it in its checkout. A plugin of 2.4 has none, and its reviewer is prompted and replaced as before.
-//
 // 2.0 (A11-379): every call of the port that spawns a program ANSWERS A PROMISE, where it answered the value, which is a MAJOR change: `start`, `live`, `settled`, `close`, `retire`, `listedPulls`, `repostVerdict`, `reprompt` and `unblock`. A reviewer
 // start held the board's loop about nine times, about 10 s in all, because its `herdr`, `git`, install, token mint and claim calls were synchronous spawns on the board's thread. A promise resolves to what the call answered before, and the port runs its programs
 // through the async runners, so the loop goes on while a reviewer starts. `verdictFileOf` reads files and spawns nothing, and stays synchronous. A start, a close or a retire in flight holds its seat: a second call for that seat is refused until the first settles (a `close` answers

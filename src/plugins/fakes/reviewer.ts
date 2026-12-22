@@ -1,7 +1,7 @@
 // @ts-check
 // module: the in-memory reviewer (A11-158) -- the reference that passes `runReviewerConformance`, and what core's tests use in place of the atomic reviewer
 //
-// IT STARTS NOTHING: a reviewer is a record of a head. A test sets the verdict file a reviewer wrote and how its turn stands (`wrote`, `turn`), what its pane shows (`showing`), makes the host refuse
+// IT STARTS NOTHING: a reviewer is a record of a head. A test sets the verdict file a reviewer wrote and how its turn stands (`wrote`, `turn`), or why it could give no verdict (`wroteBlock`, HEY-275), what its pane shows (`showing`), makes the host refuse
 // (`refuseWith`), says what a reviewer shows of its progress (`progressing`), and reads what the pool did (`started`, `closed`, `retired`, `reposted`, `reprompted`, `nudged`).
 import type { BlockedRead, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.ts";
 
@@ -79,6 +79,11 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
     checkout.keep(ref, file);
   };
 
+  const wroteBlock = (ref: ReviewerRef, read: BlockedRead): void => {
+    wrote(ref, null);
+    checkout.keepBlock(ref, read);
+  };
+
   return Object.assign(reviewer, {
     /** Make the host refuse (or stop refusing) to start a reviewer, as `refusal()` says. */
     refuseWith(reason: string | null) {
@@ -86,11 +91,7 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
     },
     /** The reviewer for `ref` ended its turn, having written `file` (or none). */
     wrote,
-    /** The reviewer for `ref` ended its turn with no verdict file, having written why (`read`, HEY-275). */
-    wroteBlock(ref: ReviewerRef, read: BlockedRead) {
-      wrote(ref, null);
-      checkout.keepBlock(ref, read);
-    },
+    wroteBlock,
     /** The reviewer for `ref` is blocked on a dialog (`showing`), which `unblock` answers or leaves stuck, or on none (null). */
     showing: panes.showing,
     progressing: stalls.progressing,
