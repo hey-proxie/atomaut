@@ -10,8 +10,6 @@ import { realpathSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stateEntryPath } from "./host-config.ts";
-import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
-import { readTicketSettings } from "./ticket-mode/settings.ts";
 
 const USAGE = "usage: atomaut state:path <entry>   (one entry of the state directory, such as lab-jobs: a relative path with no `..`)";
 const USAGE_EXIT = 2;
@@ -19,7 +17,7 @@ const USAGE_EXIT = 2;
 function main(argv: readonly string[]) {
   const entry = entryOf(argv);
   if (entry === null) return refuseUsage();
-  process.stdout.write(`${pathOf(entry)}\n`);
+  process.stdout.write(`${stateEntryPath(entry)}\n`);
 }
 
 function refuseUsage() {
@@ -32,11 +30,6 @@ function entryOf(argv: readonly string[]): string | null {
   const [entry, ...rest] = argv;
   if (entry === undefined || rest.length > 0 || entry === "") return null;
   return entry.startsWith("-") || isAbsolute(entry) || entry.split("/").includes("..") ? null : entry;
-}
-
-/** `entry`'s path on this host. A ticket-only host's `stateDir` is read from its ticket settings, because `stateEntryPath` reads no declaration there. */
-function pathOf(entry: string): string {
-  return stateEntryPath(entry, HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? { host: readTicketSettings() } : {});
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main(process.argv.slice(2));

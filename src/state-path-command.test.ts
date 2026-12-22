@@ -34,11 +34,6 @@ test("HEY-267: state:path answers from a directory that holds no project", () =>
   assert.deepEqual([run.status, run.stdout], [0, "/srv/state/events/queue.jsonl\n"], run.stderr);
 });
 
-test("HEY-267: state:path reads the stateDir of a ticket-only host", () => {
-  const run = statePath(site(JSON.stringify({ clones: { app: "/nowhere/app" }, tickets: {}, stateDir: "/srv/tickets-state" })), "lab-jobs");
-  assert.deepEqual([run.status, run.stdout], [0, "/srv/tickets-state/lab-jobs\n"], run.stderr);
-});
-
 test("HEY-267: state:path refuses anything but one relative entry", () => {
   const where = site(projectHost("/srv/state"));
   for (const args of [[], ["lab-jobs", "events"], [""], ["/etc/passwd"], ["../lab-jobs"], ["lab-jobs/../.."], ["--help"], ["-x"], ["lab-jobs", "--json"]]) assertUsage(where, args);

@@ -63,7 +63,7 @@ unit: `atomaut doctor` fails `herdr scope` for it, and `atomaut start herdr --mo
 
 ## Where a state entry is
 
-`atomaut state:path <entry>` prints where one entry of the state directory lives on this host, such as `atomaut state:path lab-jobs`: the path and a newline, and nothing else. A process outside atomaut (a playbook, say) asks it instead of spelling the directory, because a host file may declare a `stateDir`. It answers from any directory, from `$ATOMAUT_HOST` or else the host file the services use. It creates nothing and does not check that the path exists. The entry is one relative path with no `..`; anything else exits 2 with the usage. A host file that cannot be read or parsed exits non-zero and prints no path.
+`atomaut state:path <entry>` prints where one entry of the state directory lives on this host, such as `atomaut state:path lab-jobs`: the path and a newline, and nothing else. A process outside atomaut (a playbook, say) asks it instead of spelling the directory, because a host file may declare a `stateDir`. It answers from any directory, from the host file `$ATOMAUT_HOST` names, or else the one onboard recorded, the instance service's unit names, or `~/.atomaut/host.json`, in that order. It creates nothing and does not check that the path exists. The entry is one relative path with no `..`; anything else exits 2 with the usage. A host file that cannot be read or parsed exits non-zero and prints no path.
 
 ## A ticket's own long-running processes
 
