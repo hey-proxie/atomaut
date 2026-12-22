@@ -27,7 +27,6 @@ const REASON_CHARS = 2000;
 
 /** How a writer run's outcome file says it ended: the keys it created, for a run that cannot finish why, or, for a Grill run, the ticket it answered (A11-134). */
 export type WriterOutcome = Readonly<{ kind: "created"; created: readonly string[] }
-  /** The tickets the run wrote for the board to file (HEY-285). */
   | { kind: "tickets"; tickets: readonly WrittenTicket[]; created: readonly string[] }
   | { kind: "needs-human"; reason: string; created: readonly string[] }
   | { kind: "decided"; ticket: string; created: readonly string[] }

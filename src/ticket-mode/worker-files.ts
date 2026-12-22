@@ -1207,7 +1207,7 @@ const priorityChoices = (priorities: TrackerWriting["priorities"]): string => PR
  * A new-ticket run's brief (A11-94, A11-124, A11-135): the instruction the machine configures, with the person's request, the folder and the board's mode
  * filled in, the choices the form made and where each lands, the team, the repositories it may read, and the outcome it writes last. The run runs the
  * create-ticket skill in full, in the mode the board chose, and files its own ticket and plan through the tracker's tools (`writerTools`).
- * Its one prohibition is an update to a ticket it did not create. It names both forms of each granted tool that `renamed` lists. PURE.
+ * Its one prohibition is an update to a ticket it did not create. It names both forms of each granted tool that `renamed` lists. With `boardFiles` the board files what the run writes (HEY-285). PURE.
  */
 export function writerBriefText({ run, request, mode, placement, form, clones, dir, team = null, pickTeam, ticket, writing, renamed = trackerRenamedTools(), boardFiles = false }: {
   run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string;
