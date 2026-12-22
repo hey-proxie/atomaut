@@ -44,10 +44,10 @@ const DEFAULT_CORES = 1;
 
 /**
  * The roles that install, build and test, so a kind of theirs with no history is taken to need more: the smaller of {@link HEAVY_DEFAULT_BYTES} and a share of the host's memory, never less than the figure above. The update that
- * first learnt held memory dropped every sample (HEY-290), and several of them must not start at once on the small figure. A worker was measured to hold 7.4 GB.
+ * first learnt held memory dropped every sample (HEY-290), and several of them must not start at once on the small figure. A worker was measured to hold 8.1 GB.
  */
 const HEAVY_ROLES: readonly string[] = ["worker", "round", "talk", "reviewer"];
-const HEAVY_DEFAULT_BYTES = 8 * BYTES_PER_GB;
+const HEAVY_DEFAULT_BYTES = 9 * BYTES_PER_GB;
 const HEAVY_DEFAULT_HOST_SHARE = 8;
 
 /** What a start needs, and where the figure comes from. */

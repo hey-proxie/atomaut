@@ -64,10 +64,10 @@ test("HEY-143: a reviewer is never started past what is free", () => {
   assert.match(waitOf(admit({ role: "reviewer", keys: ["run:reviewer:a/"] }, small, { runs: 0, claims: [] })), /^waits for memory/);
 });
 
-test("HEY-290: a kind with no history is taken to need an eighth of the host, at most 8 GB and never less than before", () => {
+test("HEY-290: a kind with no history is taken to need an eighth of the host, at most 9 GB and never less than before", () => {
   const host = (totalBytes: number) => view({ sample: hostSample({ totalBytes, availableBytes: totalBytes }) });
   const claimed = (role: string, totalBytes: number) => admit({ role, keys: [] }, host(totalBytes), BUSY);
-  assert.deepEqual(claimed("worker", 96 * GB), { start: true, claim: { memoryBytes: 8 * GB, tokens: 1 } });
+  assert.deepEqual(claimed("worker", 96 * GB), { start: true, claim: { memoryBytes: 9 * GB, tokens: 1 } });
   assert.deepEqual(claimed("worker", 24 * GB), { start: true, claim: { memoryBytes: 3 * GB, tokens: 1 } });
   assert.deepEqual(claimed("worker", 8 * GB), { start: true, claim: { memoryBytes: 1.5 * GB, tokens: 1 } });
   assert.deepEqual(claimed("reviewer", 8 * GB), { start: true, claim: { memoryBytes: GB, tokens: 1 } });
