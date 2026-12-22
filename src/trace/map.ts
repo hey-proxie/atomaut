@@ -9,7 +9,8 @@
 // REST only), so it is drawn marked `not held` with no edge and no figure. A row whose GitHub events were not read has only its merge, and is counted apart.
 // NEVER ZERO FOR UNKNOWN. A phase with no priced turn prints `n/a`, a figure with an unpriced turn in it is a FLOOR (`>=`), and a row with no turn in the store has no dollars.
 import { mergedRows, rowsClosedBy } from "../wakes-per-row.ts";
-import { nearestRank, weekStart } from "./aggregate.ts";
+import { weekStart } from "./aggregate-m2.ts";
+import { nearestRank } from "./aggregate-m1.ts";
 import { costOf } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import type { PullRequest } from "../wakes-per-row.ts";

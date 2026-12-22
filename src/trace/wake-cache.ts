@@ -13,7 +13,7 @@
 //
 // a11ign/a11ign#4062 (token efficiency v2, #4055 move 3): the same report also prints the 5-minute and 1-hour cache-write totals of each seat and the COLD-WAKE RATE, whole and by window
 // action and by gap. Whether a wake starts cold because the cache lapsed or because the gate emptied the window is the question the rate is split to answer.
-import { nearestRank, NOT_DERIVABLE } from "./aggregate.ts";
+import { nearestRank, NOT_DERIVABLE } from "./aggregate-m1.ts";
 
 import type { TraceEvent } from "./store.ts";
 

@@ -9,7 +9,7 @@
 //   203  week B                  nothing in the store but its merge: counted as unread, in no edge
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aggregate } from "./aggregate.ts";
+import { aggregate } from "./aggregate-m2.ts";
 import { buildMap, LOOPS, MAP_DEFINITIONS, PHASES, processMap, renderMap } from "./map.ts";
 import type { MapFilter } from "./map.ts";
 import { repriceEvents } from "./store.ts";

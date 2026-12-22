@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { DEFERRAL_LOG_FILE, deferralLogText } from "../deferral-log.ts";
 import { parseLedger } from "../wakes-per-row.ts";
 import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfDeferrals, eventsOfTranscript, openStore, openStoreLight, PRICES, readStore, readStoreLight, repriceEvents, subjectOf, subjectsOf, tokensOf, touchesOf, TraceEvent, TraceEvent } from "./store.ts";
-import { aggregate, weekStart } from "./aggregate.ts";
+import { aggregate, weekStart } from "./aggregate-m2.ts";
 import { ACTION, wakeCache } from "./wake-cache.ts";
 import { budgetedGh, budgetLine, githubEventsOfMerged, githubEventsOfNamed, githubSummary, httpStatusOf, ingestDeferrals, ingestTranscripts, isAggregate, isMap, isWakeCache, listMergedPulls, listOpenRows, meteredGhApi, NOT_HELD, parseAggregateArgs, parseArgs, parseMapArgs, parseWakeCacheArgs, parseWeek, readListings, render, resolveSubject, splitHttp, waterfallsOf, writeSwimlanes } from "./trace.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";

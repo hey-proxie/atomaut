@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { nearestRank } from "./aggregate.ts";
+import { nearestRank } from "./aggregate-m1.ts";
 import { defaultStore } from "./otel-receiver.ts";
 import { readStoreLight } from "./store.ts";
 import type { TraceEvent } from "./store.ts";

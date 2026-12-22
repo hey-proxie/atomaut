@@ -2,7 +2,8 @@
 // no-token: gh -- nothing here reaches GitHub
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aggregate, renderAggregate } from "./aggregate.ts";
+import { renderAggregate } from "./aggregate.ts";
+import { aggregate } from "./aggregate-m2.ts";
 import { eventsOfCodexSession } from "./codex-turns.ts";
 import { costOf, PRICES } from "./store.ts";
 import { withoutKeys } from "../lib/without-keys.ts";

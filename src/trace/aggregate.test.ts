@@ -9,7 +9,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { aggregate, compareWeeks, DEFINITIONS, MOVES, dearestPhase, nearestRank, NOT_DERIVABLE, NOT_HELD, phaseShares, renderAggregate, weekStart, type Move, type TrackerClass } from "./aggregate.ts";
+import { renderAggregate } from "./aggregate.ts";
+import { aggregate, compareWeeks, dearestPhase, phaseShares, weekStart } from "./aggregate-m2.ts";
+import {
+  DEFINITIONS, MOVES, nearestRank, NOT_DERIVABLE, NOT_HELD, type Move, type TrackerClass,
+} from "./aggregate-m1.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { eventsOfTranscript, PRICES, type TraceEvent } from "./store.ts";
 import { parseMergePaths, readMergePaths, readMoves } from "./trace.ts";
