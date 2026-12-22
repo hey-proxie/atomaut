@@ -112,6 +112,11 @@ Ticket mode is two services, both on `127.0.0.1`:
   blockers found` section naming each pull request by its address and saying how its findings apply or why they do not; a plan that leaves one
   out is refused. A dependent planned before the merge is planned again with the findings before it starts, and a worker queued with no planning
   has the files named in its brief.
+- **The next free slot goes by priority (HEY-276).** Of the queued runs that can start, the one whose ticket had the highest priority when it was queued goes first: urgent, high, medium, low, none. Within one priority, a Decisions round goes
+  first, then a run the board stopped at work and queued again (for an update or a restart, say), then the other rounds, talk sessions and next steps, then the run that has waited longest. A run with a pull request stacked on it goes ahead of the others of its priority and model. A run counts one level higher for each full 24
+  hours it has waited, up to urgent, and stays behind the runs filed urgent. A run that cannot start is passed over, and no run at work is stopped for another. An urgent run that has just been planned keeps its planner's slot while its
+  plan and blockers are read, so it goes on to its first step before every other queued run; a publish run or a new-ticket request waits for that too. The slot is let go when a read fails, or when something else holds the run. `board_status` says each run's place and
+  why: "2nd for a free slot: high, a feedback round".
 - **Queued together, planned together.** When `tickets.planner.run` names `{keys}`, the tickets one press of Queue plans first are one
   batch, and one planning run plans them, at most 8 to a run: a larger batch splits into runs of 8, in queue order. Tickets queued at
   different times are never batched. Every ticket of the batch shows as Planning, all linking to the run's one terminal, and the batch holds
@@ -237,8 +242,8 @@ Ticket mode is two services, both on `127.0.0.1`:
   the worker fix what is right with a test, answer what is wrong with evidence, push, and end at the push (A11-306). The board starts at most 3 such
   rounds. The next trigger goes to the round cap's deciding agent and not to you (see "At the round cap" below). Feedback that arrived while a
   round was running is not answered twice. Merged or closed pull requests are never watched.
-- **A change of the Decisions is answered first (A11-305, HEY-135).** When a finished run's ticket gains Decisions while a pull request is open, the board starts a round that answers them. It takes the next free slot, ahead of every other
-  queued run, a talk session included, since a queued round is dropped once its pull requests merge. A round already waiting to answer feedback or your Respond moves there too. It is held by what holds any run (a spent allowance, a full
+- **A change of the Decisions is answered first (A11-305, HEY-135).** When a finished run's ticket gains Decisions while a pull request is open, the board starts a round that answers them. It takes the next free slot ahead of every other
+  queued run of its priority, a talk session included, since a queued round is dropped once its pull requests merge; a run of a higher priority still goes first (HEY-276). A round already waiting to answer feedback or your Respond moves there too. It is held by what holds any run (a spent allowance, a full
   host, overlapping files or a reservation on them), and a queued run with a pull request stacked on it can still go first. A change that lands before or during a planner's round (the round cap or a stand-off) is answered by the worker round after it, which opens with it (HEY-195): the planner's round does not count as briefing the worker. A plan such a round amends is checked and stamped against the text its own planner read (HEY-253).
 - **A round that did nothing for a block goes to you (HEY-83).** A round that answers feedback, changed Decisions or your Respond to review does not end `reviewed` on the worker's word alone. When the reviewer still
   requests changes at a head it blocked before the round started, with no reply to that block, no changed description or Decisions and no stand-off still being decided, the run is Needs you instead, quoting the finding. The

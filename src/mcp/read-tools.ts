@@ -14,6 +14,7 @@ import type { RunFigures } from "../ticket-mode/health-figures.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalPositive, optionalText, textArg, timeArg, timeSchema, wantsDetail } from "./args.ts";
 import { type BoardClient, BoardRefusal, failureText } from "./board-client.ts";
+import { placeWords } from "../ticket-mode/start-order/place-words.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
 import { type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, readSearch } from "./board-reads.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
@@ -454,16 +455,16 @@ function holdingLines(runs: RunFigures | undefined): string[] {
 }
 
 /**
- * Why a queued run is not starting, in the card's words: what the board's last pass held it for; that the board is paused; its wait note (a blocker, an overlap or a stack, which outlasts a board-wide hold); that the
+ * Why a queued run is not starting, in the card's words: its place for the next free slot and why, when it can start and the board holds nothing on purpose (HEY-276); what the board's last pass held it for; that the board is paused; its wait note (a blocker, an overlap or a stack, which outlasts a board-wide hold); that the
  * board holds every queued run on purpose; else that it waits for a free slot when none is free, or for the board's next pass when one is (A11-473). PURE.
  */
 function queuedReason(entry: ViewEntry, queue: QueueRead, health: HealthRead | null, free: number): string {
+  const holding = health?.figures?.runs.holding;
+  if (entry.startPlace !== undefined && !holding) return placeWords(entry.startPlace);
   const held = health?.figures?.fill.held.find(({ key }) => key === entry.ticket.key)?.reason;
-  if (held !== undefined) return held;
-  if (queue.paused === true) return "the board is paused";
-  const note = waitNote(entry, queue.entries);
+  const note = held ?? (queue.paused === true ? "the board is paused" : waitNote(entry, queue.entries));
   if (note !== null) return note;
-  if (health?.figures?.runs.holding) return HELD_BY_BOARD;
+  if (holding) return HELD_BY_BOARD;
   const status = runStatus(entry, queue.entries);
   if (status !== "queued") return status;
   return free === 0 ? "waits for a free slot" : "waits for the board's next pass";

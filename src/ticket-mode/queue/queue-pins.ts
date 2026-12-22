@@ -91,13 +91,13 @@ export const requeueForUpdate = (queue: Queue, key: string, target: string, now:
 
 /**
  * A live run the board stopped is queued again where it was (A11-169, A11-272): the same ticket, plan, review round, branch records and worktrees, without what its live agent held, with `session` as the Claude
- * session its next round resumes and `record` saying why. It keeps its place in the queue, and the log says why it was queued again. Only a live entry is changed. PURE.
+ * session its next round resumes and `record` saying why. It keeps its place in the queue and is marked interrupted, so it starts before the runs of its priority that were only waiting (HEY-276), and the log says why it was queued again. Only a live entry is changed. PURE.
  */
 export function requeueStopped(queue: Queue, key: string, now: number, { why, record, drops = [], session }: Stop): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !isLive(entry)) return queue;
   const kept: Record<string, unknown> = { ...entry };
   for (const field of [...runtimeFields, ...drops]) delete kept[field];
-  const requeued = { ...kept, ...(session !== undefined ? { session } : {}), ...record, phase: "queued", queuedAt: now } as Entry;
+  const requeued = { ...kept, ...(session !== undefined ? { session } : {}), ...record, phase: "queued", queuedAt: now, interruptedAt: now } as Entry;
   return logEvent({ ...queue, entries: queue.entries.map((e) => (e.ticket.key === key ? requeued : e)) }, key, now, { kind: "requeued", why });
 }

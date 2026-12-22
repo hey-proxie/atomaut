@@ -210,6 +210,8 @@ export type Entry = Readonly<{
   waitMerged?: readonly string[];
   phase: Phase;
   queuedAt: number;
+  /** When the board stopped this run at work and queued it again (HEY-276): it starts before the runs of its priority that were only waiting. It counts while it is the entry's `queuedAt`, so a later queueing for another reason ends it. */
+  interruptedAt?: number;
   startedAt?: number;
   finishedAt?: number;
   /** The herdr workspace the run's agent is in, while it has one. A finished run that still has one is parked: see {@link park}. */

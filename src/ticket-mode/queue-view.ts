@@ -15,6 +15,8 @@ import type { ReadBoard } from "./read-routes.ts";
 import { ciViewOf } from "./ci-spend/view.ts";
 import { afterMergeQueueView, afterMergeTicketView } from "./after-merge/route.ts";
 import { idleFillQueueView } from "./idle-fill/figures.ts";
+import { startPlaces } from "./start-order/start-place.ts";
+import type { StartPlace } from "./board-view/view-types-and-filters.ts";
 import type { TicketCheck } from "./board-view.ts";
 import type { Ticket } from "./source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
@@ -46,6 +48,8 @@ export type QueueListEntry = Readonly<Omit<Pick<Entry, (typeof LIST_FIELDS)[numb
   repoHold?: Readonly<{ repo: string; reason: string }>;
   /** Set on a run whose block the reviewer is looking at again (HEY-277): see `ViewEntry.rereviewing`. */
   rereviewing?: readonly string[];
+  /** Set on a queued run that can start or keeps its planner's slot (HEY-276): see `ViewEntry.startPlace`. */
+  startPlace?: StartPlace;
 }>;
 
 /** A run in full, as its own page reads it: the list's fields, and whichever of the rest the board holds. A list entry is one, so a page can draw from the list until the full read answers. */
@@ -82,7 +86,8 @@ export function queueView(board: ViewBoard) {
   const stored = board.store.get();
   const queue = withoutKeys(stored, "ciSpend", "ciBudget", "interventions", "runLog");
   const pulls = board.pool.pullReviews?.() ?? {};
-  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls) }));
+  const places = startPlaces(stored, (board.now ?? Date.now)());
+  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
   // `update`: the version this instance runs and the breaking update that drains, if one does (A11-169), so the page words the banner and each run's line from one reading. `afterMergeChecks`: the open checks, oldest first (A11-277).
   // `publishWhen`: when a run can be published here (`tickets.providers.publish.when`), so the page ticks the runs `queuePublish` accepts. `live`: every live run by the rule `update` counts them by, writer runs of
   // every mode and the publish run among them, which `atomaut mcp`'s `restart_board` refuses to restart under (A11-504).
@@ -111,6 +116,13 @@ function rereviewingField(entry: Entry, pulls: Readonly<Record<string, string>>)
   const rereviewing = rereviewedBlocks(entry, pulls);
   return rereviewing.length === 0 ? {} : { rereviewing };
 }
+
+/**
+ * A run's place in the start order as the list is sent it (HEY-276): `{ startPlace }`, or nothing for a run that has none. PURE.
+ *
+ * @param startPlace the run's place, when it can start or keeps its planner's slot
+ */
+const startPlaceField = (startPlace: StartPlace | undefined): { startPlace?: StartPlace } => (startPlace === undefined ? {} : { startPlace });
 
 /** The events of each run's log that say the board opened a pull request for it, by ticket key: the whole of the log the Runs page reads (`unlistedPulls`, A11-286), which is the run's own page's to read in full. */
 function openedPullLog(runLog: Queue["runLog"]): Readonly<Record<string, readonly RunEvent[]>> {
