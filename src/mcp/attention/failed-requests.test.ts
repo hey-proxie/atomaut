@@ -10,6 +10,8 @@ import { dismissWriter, emptyQueue, STOPPED_ON_THE_BOARD } from "../../ticket-mo
 import type { Queue, WriterRun } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { attentionItems } from "../needs-attention.ts";
 import { healthOf, NOW, queueOf } from "../board-cases.test.support.ts";
+import { fakeBoard } from "../fake-board.test.support.ts";
+import { readTools } from "../read-tools.ts";
 import { failedRequestItems, QUOTED_REQUEST_CHARS } from "./failed-requests.ts";
 
 const run = (id: string, over: Partial<WriterRun> = {}): WriterRun => ({
@@ -61,4 +63,12 @@ test("HEY-285: a long request is cut, saying its full length and where the rest 
   const request = "x".repeat(QUOTED_REQUEST_CHARS + 100);
   const [{ reason }] = listed(run("w1", { request, failure: "first line\nsecond line" }));
   assert.ok(reason.includes(`first line second line. Request: ${"x".repeat(QUOTED_REQUEST_CHARS)}… (the first 500 of 600 characters; the board keeps the whole text on request w1 until it is dismissed)`), reason);
+});
+
+test("HEY-285: board_status with detail, where the item sends the reader, holds the whole text of a long request", async () => {
+  const request = "x".repeat(QUOTED_REQUEST_CHARS + 100);
+  const board = fakeBoard({ "GET /api/queue": queueOf([], { writers: [run("w1", { request })] }) });
+  const status = readTools({ board, now: () => NOW }).find(({ name }) => name === "board_status")!;
+  const { queue } = JSON.parse((await status.call({ detail: true })).text);
+  assert.equal(queue.writers[0].request, request);
 });
