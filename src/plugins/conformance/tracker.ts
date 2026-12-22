@@ -373,7 +373,7 @@ const UPKEEP: Readonly<Record<string, Conditional<Subject>>> = {
     const closed = await source.closedTickets!(before);
     expect(Array.isArray(closed), "closedTickets() must resolve a list");
     closed.forEach((ticket, index) => {
-      expect(isObject(ticket) && isString(ticket.key) && typeof ticket.closedAt === "number" && isCount(ticket.openChildren) && (ticket.canceled === undefined || typeof ticket.canceled === "boolean"), `closedTickets()[${index}] must be { key, closedAt, openChildren }, with canceled, when present, a boolean`);
+      expect(isObject(ticket) && isString(ticket.key) && typeof ticket.closedAt === "number" && isCount(ticket.openChildren) && (ticket.canceled === undefined || typeof ticket.canceled === "boolean") && (ticket.openRelated === undefined || isCount(ticket.openRelated)), `closedTickets()[${index}] must be { key, closedAt, openChildren }, with canceled, when present, a boolean, and openRelated, when present, a whole number`);
       expect(ticket.closedAt < before, `closedTickets(${before})[${index}], ${ticket.key}, closed at ${ticket.closedAt}, which is not before the time asked`);
     });
   }),

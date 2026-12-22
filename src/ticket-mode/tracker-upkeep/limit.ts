@@ -7,7 +7,7 @@ import type { TrackerUpkeep } from "./state.ts";
 export const WARN_SHARE = 0.9;
 
 /** What acts on the signal: a person, since the board only archives closed tickets nothing needs, and files findings no further than its reserve. */
-export const TRACKER_FULL_ACT = "no board action: close open tickets or raise the plan's limit; the board archives the closed tickets nothing needs (after 7 days, or, while the tracker holds more than 85% of its limit, canceled after 1 day and done after 2, pass after pass from 90%), and files findings into the room left but the last 4%, which is kept for people";
+export const TRACKER_FULL_ACT = "no board action: close open tickets or raise the plan's limit; the board archives the closed tickets nothing needs (after 7 days, or, while the tracker holds more than 85% of its limit, an hour after closing when no open ticket is related to it, else canceled after 1 day and done after 2, pass after pass from 90%), and files findings into the room left but the last 4%, which is kept for people";
 
 /**
  * The tracker-upkeep signals of `upkeep`: one `tracker-full` signal when the tracker refused a new ticket, which names the refusal and the last count, else when the last count is at or past {@link WARN_SHARE} of the limit;

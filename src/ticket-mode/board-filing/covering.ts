@@ -5,6 +5,7 @@
  */
 import { messageOf } from "../pool-state.ts";
 import type { Ticket, TicketSource } from "../source.ts";
+import type { ClosedAt } from "../tracker-upkeep/state.ts";
 import { namesTarget } from "./detectors.ts";
 import { WINDOW_MS } from "./ledger.ts";
 
@@ -14,8 +15,8 @@ export type Covering = Readonly<{ state: "covered"; key: string; alike?: true } 
 /** What a search looks for: a text a ticket names whole, and which of the open tickets found is `alike` when none does. A plain text is looked for whole only. */
 export type Sought = Readonly<{ text: string; alike?: (open: readonly Ticket[]) => string | null }>;
 
-/** The tracker a pass searches, and the pass's time (ms). */
-export type Tracker = Readonly<{ source: TicketSource; at: number }>;
+/** The tracker a pass searches, the pass's time (ms), and when each ticket the board archived lately had closed (HEY-293), which the tracker's closed list leaves out. */
+export type Tracker = Readonly<{ source: TicketSource; at: number; recentlyArchived?: () => ClosedAt }>;
 
 /**
  * Whether the text of `ticket` names `text` as a whole.
@@ -62,9 +63,11 @@ async function coveringTicket(tracker: Tracker, sought: Required<Sought>): Promi
  * @param text the target or title
  */
 async function closedCovering(tracker: Tracker, text: string): Promise<string | null> {
-  const { source, at } = tracker;
+  const { source, at, recentlyArchived = (): ClosedAt => ({}) } = tracker;
   const closed = (await source.search!(text, { closed: true })).filter((ticket) => namedIn(ticket, text));
   if (closed.length === 0 || source.closedTickets === undefined) return null;
-  const recent = new Set((await source.closedTickets(at)).filter(({ closedAt }) => at - closedAt < WINDOW_MS).map(({ key }) => key));
+  const listed = (await source.closedTickets(at)).map(({ key, closedAt }) => [key, closedAt] as const);
+  const all = [...listed, ...Object.entries(recentlyArchived())];
+  const recent = new Set(all.filter(([, closedAt]) => at - closedAt < WINDOW_MS).map(([key]) => key));
   return closed.find(({ key }) => recent.has(key))?.key ?? null;
 }

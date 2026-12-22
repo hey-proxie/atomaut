@@ -73,7 +73,7 @@ export function createFakeTracker(seed: readonly Ticket[] = []) {
   const created: FakeCreated[] = [];
   const hold = (ticket: Ticket) => held.set(ticket.key, { ticket, statusType: ticket.statusType ?? "unstarted", blockedBy: [], pulls: {}, titles: {}, files: [], discussion: [] });
   seed.forEach(hold);
-  const source: TicketSource = { ...readsOf(held, calls, comments), ...projectReadsOf(held), ...labelledReadOf(held, calls), ...writesOf(held, comments, claimed), ...filingOf(held, filing, relations, hold, created), ...upkeepOf(held, plan), setup: setupOf({ held, filing, created, hold }), keywords: DEFAULT_KEYWORDS };
+  const source: TicketSource = { ...readsOf(held, calls, comments), ...projectReadsOf(held), ...labelledReadOf(held, calls), ...writesOf(held, comments, claimed), ...filingOf(held, filing, relations, hold, created), ...upkeepOf(held, plan, relations), setup: setupOf({ held, filing, created, hold }), keywords: DEFAULT_KEYWORDS };
   return Object.assign(source, upkeepControlsOf(held, plan), {
     /** Add a ticket, or replace the one with its key. */
     seed: hold,
@@ -292,17 +292,27 @@ const closedAs = (entry: Held, statusType: "completed" | "canceled", at: number)
 });
 
 /**
- * Contract 1.11's upkeep over `held`: the count of the tickets not archived against `plan`'s limit, the closed tickets not archived that closed before a time, each with its open sub-issues read from the tickets' `parent`,
- * and the archive of one. A ticket closed other than by `closeAt` closed at the fake's epoch.
+ * Contract 1.11's upkeep over `held`: the count of the tickets not archived against `plan`'s limit, the closed tickets not archived that closed before a time, each with its open sub-issues read from the tickets' `parent`
+ * and its open related tickets from `relations` and the blockers, and the archive of one. A ticket closed other than by `closeAt` closed at the fake's epoch.
  */
-function upkeepOf(held: Tickets, plan: Readonly<{ limit: number | null }>): Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive"> {
+function upkeepOf(held: Tickets, plan: Readonly<{ limit: number | null }>, relations: readonly FakeRelation[]): Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive"> {
   const kept = (): Held[] => [...held.values()].filter(({ archived }) => archived !== true);
-  const closedOf = (entry: Held) => ({ key: entry.ticket.key, closedAt: entry.closedAt ?? Date.parse(EPOCH), openChildren: kept().filter((child) => child.ticket.parent === entry.ticket.key && isOpen(child)).length, canceled: entry.statusType === "canceled" });
   return {
     activeTicketCount: async (): Promise<ActiveCount> => ({ active: kept().length, limit: plan.limit }),
-    closedTickets: async (closedBefore) => kept().filter((entry) => !isOpen(entry)).map(closedOf).filter(({ closedAt }) => closedAt < closedBefore),
+    closedTickets: async (closedBefore) => kept().filter((entry) => !isOpen(entry)).map((entry) => closedOf(entry, kept(), relations)).filter(({ closedAt }) => closedAt < closedBefore),
     archive: async (key) => { Object.assign(heldOf(held, key), { archived: true }); },
   };
+}
+
+/** The contract's closed ticket of `entry`, with its sub-issues and related tickets counted among `kept`, by `relations`. */
+const closedOf = (entry: Held, kept: readonly Held[], relations: readonly FakeRelation[]) => ({ key: entry.ticket.key, closedAt: entry.closedAt ?? Date.parse(EPOCH), openChildren: kept.filter((child) => child.ticket.parent === entry.ticket.key && isOpen(child)).length, canceled: entry.statusType === "canceled", openRelated: openRelatedTo(entry, kept, relations) });
+
+/** How many of the open tickets of `kept` are related to `entry`, by a relation of `relations` or as a blocker, in either direction. */
+function openRelatedTo(entry: Held, kept: readonly Held[], relations: readonly FakeRelation[]): number {
+  const { ticket: { key }, blockedBy } = entry;
+  const linked = relations.flatMap((relation) => (relation.key === key ? [relation.other] : relation.other === key ? [relation.key] : []));
+  const others = new Set([...linked, ...blockedBy]);
+  return kept.filter((other) => isOpen(other) && (others.has(other.ticket.key) || other.blockedBy.includes(key))).length;
 }
 
 /** The team a new ticket is filed in: the parent's, else `tickets.pick`'s, else the workspace's only team. THROWS the sentence Linear's does when none is left. */
