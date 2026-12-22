@@ -57,7 +57,7 @@ test("a no-start restart 4 min ago keeps the restart rule's words", () => {
 });
 
 /** Feed `log` the reading of a flapping board at `minute`: whether the item is listed, and what the watchdog counts. Null while nothing is startable. */
-function readingAt(log: FillLog, minute: number) {
+function feedReading(log: FillLog, minute: number) {
   const now = minute * MINUTE;
   log.startable(minute % 6 === 5 ? 0 : 1, now);
   const { startableSince } = log.read();
@@ -68,7 +68,7 @@ function readingAt(log: FillLog, minute: number) {
 
 test("stretches of 5 min startable and 1 min not list the item once they pass 20 min, while the watchdog's count never reaches 10", () => {
   const log = new FillLog();
-  const readings = Array.from({ length: 30 }, (_, minute) => readingAt(log, minute)).filter((reading) => reading !== null);
+  const readings = Array.from({ length: 30 }, (_, minute) => feedReading(log, minute)).filter((reading) => reading !== null);
   assert.equal(readings.find(({ listed }) => listed)?.minute, 25, "four stretches of 5 min and 1 min of the fifth");
   assert.ok(Math.max(...readings.map(({ countedMs }) => countedMs)) < 10 * MINUTE);
 });

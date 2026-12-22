@@ -53,7 +53,7 @@ export function noteRunStarted({ fillState, now }: Pick<PoolContext, "fillState"
   fillState.started(now());
 }
 
-/** The figures the pool gives `/api/health`: the runs (the latest start, who could start and for how long (HEY-49, and in all since the last start, HEY-271; counted here, the one place the count is taken), the free slots, and how long a hold has stood), the passes, and, where the pool has a reviewer, its starts and restarts of the last hour (A11-519). */
+/** The figures the pool gives `/api/health`: the runs (the latest start, who could start, for how long (HEY-49) and for how long in all since the last start (HEY-271), both counted here, the one place the count is taken, the free slots, and how long a hold has stood), the passes, and, where the pool has a reviewer, its starts and restarts of the last hour (A11-519). */
 export function poolFigures(ctx: Pick<PoolContext, "store" | "deps" | "fillState" | "now" | "reviewerOn" | "reviewerMemory">): PoolFigures {
   const now = ctx.now();
   const startable = startableNow(ctx);

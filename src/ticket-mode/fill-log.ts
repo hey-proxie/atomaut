@@ -41,9 +41,9 @@ export class FillLog {
 
   /** `count` queued runs could start at `now`: the stretch begins when the count goes from 0 to more, and ends when it falls back to 0 (HEY-49), when its time joins the total since the last start (HEY-271). */
   startable(count: number, now: number): void {
-    const startableSince = count <= 0 ? null : this.#state.startableSince ?? now;
-    const startableEndedMs = count <= 0 ? this.startableInAllMs(now) : this.#state.startableEndedMs;
-    this.#state = { ...this.#state, startableSince, startableEndedMs };
+    this.#state = count <= 0
+      ? { ...this.#state, startableSince: null, startableEndedMs: this.startableInAllMs(now) }
+      : { ...this.#state, startableSince: this.#state.startableSince ?? now };
   }
 
   /** How long queued runs could start since this instance last started one, up to `now`, in ms: the ended stretches and the open one (HEY-271). */

@@ -168,7 +168,7 @@ function notStartingItems(queue: QueueRead, health: HealthRead | null): Attentio
 type Stall = Readonly<{ words: string; action: string }>;
 
 const RESTARTS_A_STALL = "the watchdog restarts a board that starts nothing";
-const RESTARTS_NO_FLAP = `the watchdog restarts a board only for a run that stays startable for ${NO_START_MS / MINUTE_MS} min; board_status says what holds each queued run`;
+const RESTARTS_ONLY_AN_UNBROKEN_STALL = `the watchdog restarts a board only for a run that stays startable for ${NO_START_MS / MINUTE_MS} min; board_status says what holds each queued run`;
 
 /**
  * The stall in starting to be listed from `runs`, else null: the stall as the watchdog counts it ({@link noStartForMs}, with the uptime in `health`) once it passes {@link STUCK_MINUTES}, or
@@ -177,13 +177,14 @@ const RESTARTS_NO_FLAP = `the watchdog restarts a board only for a run that stay
 function stallOf(runs: RunFigures, health: HealthRead | null): Stall | null {
   const counted = noStartForMs(runs, health?.figures?.uptimeMs);
   if (counted !== null && counted > STUCK_MINUTES * MINUTE_MS) return { words: startlessFor(counted), action: RESTARTS_A_STALL };
-  if (!restartsDidNotHelp(runs, health)) return stallThatComesAndGoes(runs);
-  const words = runs.sinceLastStartMs === null ? "no run has started, although the watchdog restarted the board" : startlessFor(runs.sinceLastStartMs);
-  return { words, action: RESTARTS_A_STALL };
+  return restartsDidNotHelp(runs, health) ? { words: startlessSinceRestart(runs), action: RESTARTS_A_STALL } : stallThatComesAndGoes(runs);
 }
 
 /** `ms` as the item says how long nothing has started. PURE. */
 const startlessFor = (ms: number): string => `no run has started for ${Math.round(ms / MINUTE_MS)} min`;
+
+/** How long nothing has started by `runs`, on a board the watchdog restarted, as the item says it. PURE. */
+const startlessSinceRestart = (runs: RunFigures): string => (runs.sinceLastStartMs === null ? "no run has started, although the watchdog restarted the board" : startlessFor(runs.sinceLastStartMs));
 
 /** Whether a run of `runs` could start now and none has for more than {@link STUCK_MINUTES}. PURE. */
 const startsNothingItCould = (runs: RunFigures): boolean => runs.startable > 0 && runs.freeSlots > 0 && startedNothingLately(runs);
@@ -193,9 +194,9 @@ const startsNothingItCould = (runs: RunFigures): boolean => runs.startable > 0 &
  * resets what {@link noStartForMs} counts from, so neither it nor the watchdog ever gets there (HEY-271). Null otherwise, and from an instance that serves no total. PURE.
  */
 function stallThatComesAndGoes(runs: RunFigures): Stall | null {
-  const inAll = runs.startableInAllMs ?? 0;
-  if (!startsNothingItCould(runs) || inAll <= STUCK_MINUTES * MINUTE_MS) return null;
-  return { words: `no run has started, although runs could for ${Math.round(inAll / MINUTE_MS)} min in all`, action: RESTARTS_NO_FLAP };
+  const inAllMs = runs.startableInAllMs ?? 0;
+  if (!startsNothingItCould(runs) || inAllMs <= STUCK_MINUTES * MINUTE_MS) return null;
+  return { words: `no run has started, although runs could for ${Math.round(inAllMs / MINUTE_MS)} min in all`, action: RESTARTS_ONLY_AN_UNBROKEN_STALL };
 }
 
 /**
