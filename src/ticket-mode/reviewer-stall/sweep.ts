@@ -115,7 +115,7 @@ async function replaceReviewer({ head, record, state }: Stalled): Promise<void> 
   keepFailure(head, record, messageOf(restarted.error));
 }
 
-/** Keeps on the `record` of `head` why its replacement `failed`, and says it. */
+/** Keeps on the `record` of a head why its replacement `failed`, under its `key` in `ctx`, and says it of `ref`. */
 function keepFailure({ ctx, ref, key }: Head, record: StallRecord, failed: string): void {
   // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- why the record loses what was just written is in no name
   // No `replacedAt`: a failure that passes must not use up the one replacement, so the next look tries again.
