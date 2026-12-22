@@ -205,7 +205,7 @@ async function archiveEach(ctx: PoolContext, { tickets, checks }: Chosen, say: S
 /** Archive the ticket of `one` through `ctx`'s tracker, telling `say`, and take it off the recorded count, so the filing room is right before the next count. Answers whether the tracker archived it. */
 async function archiveAndCount(ctx: PoolContext, one: Readonly<{ ticket: ClosedTicket; checks: ChecksFile }>, say: Say): Promise<boolean> {
   const done = await archiveOne(ctx.source, one, say);
-  if (done) changeUpkeep(ctx.settings.stateDir, (record) => moved(record, -1));
+  if (done) changeUpkeep(ctx.settings.stateDir, (record) => withActive(record, -1));
   return done;
 }
 
@@ -237,7 +237,7 @@ export function noteRefused(stateDir: string, message: string, at: number): stri
 export function noteFiled(stateDir: string): string | null {
   return recorded(() => {
     const { refused, ...after } = loadUpkeep(stateDir);
-    if (refused !== undefined || after.active !== null) writeSignals(stateDir, changeUpkeep(stateDir, () => moved(after, 1)));
+    if (refused !== undefined || after.active !== null) writeSignals(stateDir, changeUpkeep(stateDir, () => withActive(after, 1)));
   });
 }
 
@@ -251,7 +251,7 @@ export function noteQueued(stateDir: string): string | null {
 }
 
 /** `record` with `by` more active tickets than it says, when it was ever counted. PURE. */
-const moved = (record: TrackerUpkeep, by: number): TrackerUpkeep => (record.active === null ? record : { ...record, active: record.active + by });
+const withActive = (record: TrackerUpkeep, by: number): TrackerUpkeep => (record.active === null ? record : { ...record, active: record.active + by });
 
 /** Run `write`, and answer null when it ended, else the sentence that the record of the tracker's plan limit could not be written, with why. */
 function recorded(write: () => void): string | null {

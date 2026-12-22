@@ -6,7 +6,7 @@
 import type { TrackerUpkeep } from "./state.ts";
 
 /** The share of the limit agents never fill, in percent: 10 of Linear's free plan's 250. */
-export const RESERVE_PERCENT = 4;
+const RESERVE_PERCENT = 4;
 
 /** The places of `limit` agents never fill. PURE. */
 export const reserveOf = (limit: number): number => Math.ceil((limit * RESERVE_PERCENT) / 100);

@@ -50,7 +50,7 @@ export class PassState {
   private readonly aside: Hold[] = [];
 
   /**
-   * A pass of `ctx`'s board at its clock's time, from its signals, its ledger, and the person's marks. THROWS when any cannot be read.
+   * A pass of `ctx`'s board at its clock's time, from its signals, its ledger and the person's marks. THROWS when any cannot be read.
    * @param ctx the board
    * @param say where a line is said
    * @param owning how the board that owns a moved repository is reached
