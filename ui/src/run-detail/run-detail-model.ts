@@ -80,9 +80,10 @@ const isWaitingOnRunning = (entry: RunEntry, queue: Pick<QueueView, "publish" | 
 /** The board whose icon and status colour the header draws: the run's board, except that a Waiting run takes the Queued board's still ring and quiet colour, since nothing is at work in it (A11-272). */
 export const drawnBoardOf = (entry: RunEntry, queue: Pick<QueueView, "publish" | "entries">, board: RunBoard): RunBoard => (isWaitingOnRunning(entry, queue, board) ? "queued" : board);
 
-/** The title of a board's callout for a run: the board's, except that a run Waiting on the running board says Waiting, since nothing is at work in it (A11-272), and one Approved, not merging says so (A11-291). */
+/** The title of a board's callout for a run: the board's, except that a run Waiting on the running board says Waiting, since nothing is at work in it (A11-272), one Approved, not merging says so (A11-291), and one whose block is being re-reviewed says Awaiting review (HEY-277). */
 const titleOf = (entry: RunEntry, queue: QueueView, board: RunBoard): string => {
   if (isWaitingOnRunning(entry, queue, board)) return labelOf("waiting");
+  if (board === "awaiting" && entry.rereviewing !== undefined) return labelOf("awaiting-review");
   // An approved pull request that nothing merges is on the Awaiting board, which draws no icon and whose title is for a draft: it says what it is (A11-291).
   return shownStatus(entry, queue.publish, queue.entries) === "not-merging" ? labelOf("not-merging") : CALLOUT_TITLE[board];
 };

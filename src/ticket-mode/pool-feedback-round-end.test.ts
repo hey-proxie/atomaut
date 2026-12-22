@@ -6,28 +6,18 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { attentionItems } from "../mcp/needs-attention.ts";
 import { fakePullUrl } from "../plugins/fakes/code-host.ts";
-import { herdrName } from "./pool-herdr.ts";
+import { block, FINDING, feedbackRun, moveHead, NAME, needsYou, reasonOf, type Run, startQueuedRound, workerReplies, workerStops } from "./pool-feedback-round-fixture.ts";
 import { BODY, clock, HEAD, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";
-import { pullAnswer } from "./board-view/pull-answer.ts";
 import { runStatus, workingNote } from "./board-view/pull-status-and-notes.ts";
 import { STALE_BLOCK_MINUTES } from "./board-view/stale-block.ts";
-import { approve, feedbackRound, respond } from "./queue/queue-transitions.ts";
-import { logOf } from "./queue/run-log.ts";
+import { approve, respond } from "./queue/queue-transitions.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { REVIEWER_LOGIN, takeWorkersLogin } from "./reviewer-port.ts";
+import { takeWorkersLogin } from "./reviewer-port.ts";
 import { sessionAsksRoute, type SessionAsksView } from "./session-asks.ts";
-import { ticketDir } from "./ticket-paths.ts";
 
-const NAME = herdrName("NBF-1");
-const FINDING = "Blocker: the round-one fleet records are missing (`docs/evidence.md:12`).";
 const OTHER = "Blocker: the retry loop never ends (`src/retry.ts:40`).";
-const review = (finding: string, head: string) => `**Review of #1 at \`${head}\`, by reviewer: not convinced.**\n\nAcceptance: 4 of 4 passed.\n\n## Spec\n\n${finding}\n\n## Standards\n\nNo CI workflow is changed.`;
-
-type Run = Awaited<ReturnType<typeof standoffRun>>;
 
 test("HEY-83: a feedback round that ends with no push and no reply at the blocked head is Needs you, quoting the finding, logged, and listed in needs_attention", async () => {
   const run = await feedbackRun();
@@ -192,13 +182,6 @@ test("HEY-83: POSITIVE CONTROL: a round that waits on something else is still to
   assert.equal(run.prompted().length, 1);
 });
 
-const reasonOf = (run: Run): string => {
-  const { outcome } = run.entry();
-  return outcome?.kind === "needs-human" ? outcome.reason : "";
-};
-
-const needsYou = (run: Run): boolean => logOf(run.fixture.store.get(), "NBF-1").some((event) => event.kind === "needs-you");
-
 /** The run's entry without its workspace, as one whose agent is gone, in the `fixture` that holds it. */
 function dropWorkspace({ fixture }: Run): void {
   const queue = fixture.store.get();
@@ -255,64 +238,6 @@ async function minutePasses(run: Run): Promise<void> {
   await settled();
 }
 
-/** The run of A11-583: blocked since before its round, which the board has just started. */
-async function feedbackRun(): Promise<Run> {
-  const run = await standoffRun();
-  block(run, HEAD);
-  clock.ms = 40 * MINUTE;
-  run.fixture.store.set(feedbackRound(run.fixture.store.get(), "NBF-1", `reviewer requested changes on ${run.url} at ${HEAD}`, clock.ms));
-  await startQueuedRound(run);
-  clock.ms += MINUTE;
-  return run;
-}
-
-async function startQueuedRound(run: Run): Promise<void> {
-  clock.ms += MINUTE;
-  run.fixture.status.delete(NAME);
-  await run.pool.tick();
-  await settled();
-  assert.equal(run.entry().phase, "running");
-}
-
-/** A tick of the `run`'s pool that sees the `outcome` its worker has written and left. */
-async function workerStops(run: Run, outcome: Record<string, unknown>): Promise<void> {
-  const file = join(ticketDir(run.fixture.settings, "NBF-1"), "outcome.json");
-  writeFileSync(file, JSON.stringify(outcome));
-  utimesSync(file, new Date(clock.ms), new Date(clock.ms));
-  run.fixture.status.set(NAME, "idle");
-  await run.pool.tick();
-  await settled();
-}
-
-/** The reviewer asks for changes on the `run`'s pull request at `head`, now, saying `finding`. */
-function block(run: Run, head: string, finding = FINDING): void {
-  moveHead(run, head);
-  Object.assign(run.pull, {
-    reviews: [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: clock.ms }],
-    view: { reviews: [{ author: { login: REVIEWER_LOGIN }, state: "CHANGES_REQUESTED", body: review(finding, head) }] },
-  });
-}
-
-/** A push: the `pull` request is at `head`, with no review of it yet. */
-function moveHead({ pull }: Run, head: string): void {
-  Object.assign(pull, { head, reviews: [] });
-}
-
-const DISPUTE = "Disputes a decision: the plan keeps the 200 KB limit, and the finding asks for less.";
-
-/** A feedback round whose worker, the workers' App with the board acting as another account (`worker-bot`), as the real host is, replied `text` and a reasoning after it. A fixture with one login for both saw no such round (HEY-245). */
-async function disputedRun(text = DISPUTE): Promise<Run> {
-  takeWorkersLogin("x-workers[bot]");
-  const run = await feedbackRun();
-  workerReplies(run, { text: `${text}\n\nThe rest of my reasoning.` });
-  return run;
-}
-
-/** The pull request of `run` gets the reply `text`, posted at `minute` as the workers' App, whose account is not the board's own. */
-function workerReplies(run: Run, { text, minute = 41.5 }: Readonly<{ text: string; minute?: number }>): void {
-  Object.assign(run.pull, { replies: [...run.pull.replies, { author: "x-workers[bot]", at: minute * MINUTE, url: `${run.url}#c${minute}`, text }] });
-}
-
 test.afterEach(() => takeWorkersLogin(null));
 
 test("HEY-245: an ordinary reply by the workers' App, on a board that acts as another account, ends the round reviewed", async () => {
@@ -322,78 +247,4 @@ test("HEY-245: an ordinary reply by the workers' App, on a board that acts as an
   await workerStops(run, { kind: "reviewed" });
   assert.equal(run.entry().outcome?.kind, "reviewed");
   assert.equal(needsYou(run), false);
-});
-
-for (const phrase of ["Disputes a decision:", "Plan cannot be met:"]) {
-  test(`HEY-245: a round whose only output is a "${phrase}" reply ends needs-human under contradicts, quoting the line and linking the comment, not as no push and no reply`, async () => {
-    const run = await disputedRun(`${phrase} the plan keeps the 200 KB limit.`);
-    await workerStops(run, { kind: "reviewed" });
-    const { outcome } = run.entry();
-    assert.equal(outcome?.kind, "needs-human");
-    assert.equal(outcome?.kind === "needs-human" ? outcome.escalation : undefined, "contradicts");
-    assert.ok(reasonOf(run).startsWith(`The worker asks for a decision on a11ign/nbl-ui-netbox #1 at \`h1\`: ${phrase} the plan keeps the 200 KB limit.\n\nIts reply: ${run.url}#c41.5`), reasonOf(run));
-    assert.ok(reasonOf(run).includes(`> ${FINDING}`), "the finding is quoted");
-    assert.equal(reasonOf(run).includes("no new push and no reply"), false);
-    assert.equal(runStatus(run.entry()), "needs-you");
-    const items = attentionItems({ asks: [], queue: run.fixture.store.get(), health: { notStarting: null, queueStalled: false } as never }, clock.ms);
-    const item = items.find((each) => each.kind === "needs-you" && each.key === "NBF-1");
-    assert.ok(item?.reason.startsWith("contradicts a recorded decision — The worker asks for a decision"), JSON.stringify(items));
-    assert.equal(item?.reason.includes("Off the escalation list:"), false);
-  });
-}
-
-test("HEY-245: a dispute followed by a newer ordinary reply ends reviewed", async () => {
-  const run = await disputedRun();
-  workerReplies(run, { text: "On second thought, that is a defect; fixed.", minute: 42 });
-  await workerStops(run, { kind: "reviewed" });
-  assert.equal(run.entry().outcome?.kind, "reviewed");
-});
-
-test("HEY-245: a dispute at a head with an open stand-off ends reviewed", async () => {
-  const run = await disputedRun();
-  holdStandoff(run, "open");
-  await workerStops(run, { kind: "reviewed" });
-  assert.equal(run.entry().outcome?.kind, "reviewed");
-});
-
-test("HEY-245: a dispute with a description edit in the same round is still raised", async () => {
-  const run = await disputedRun();
-  Object.assign(run.pull, { body: `${BODY}\nThe records were deleted on 2026-12-01.` });
-  await workerStops(run, { kind: "reviewed" });
-  assert.equal(run.entry().outcome?.kind, "needs-human");
-});
-
-test("HEY-245: after the raise, an approval at the same head clears the item", async () => {
-  const run = await disputedRun();
-  await workerStops(run, { kind: "reviewed" });
-  assert.equal(run.entry().outcome?.kind, "needs-human");
-  clock.ms += MINUTE;
-  Object.assign(run.pull, { reviews: [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: clock.ms }], view: { reviews: [{ author: { login: REVIEWER_LOGIN }, state: "APPROVED", body: "ok" }] } });
-  await run.pool.watchFeedback();
-  await settled();
-  assert.deepEqual(run.entry().outcomeBlocks, { [run.url]: HEAD }, "the raise records the block it stopped on");
-  assert.equal(pullAnswer(run.entry() as never), "cleared", "the block is lifted at the head it was raised at");
-});
-
-/** The round of `run` started because a person answered in the ticket's Decisions. */
-function startedByDecisions(run: Run): void {
-  const queue = run.fixture.store.get();
-  run.fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], decisions: true }] });
-}
-
-test("HEY-245: a dispute from before a round the Decisions started is answered by it, and a dispute written in that round is raised", async () => {
-  takeWorkersLogin("x-workers[bot]");
-  const answered = await feedbackRun();
-  workerReplies(answered, { text: DISPUTE, minute: 35 });
-  startedByDecisions(answered);
-  await workerStops(answered, { kind: "reviewed" });
-  assert.equal(answered.entry().outcome?.kind, "reviewed");
-
-  const again = await feedbackRun();
-  workerReplies(again, { text: DISPUTE, minute: 35 });
-  workerReplies(again, { text: "Disputes a decision: the new decision still keeps the limit.", minute: 43 });
-  startedByDecisions(again);
-  clock.ms = 45 * MINUTE;
-  await workerStops(again, { kind: "reviewed" });
-  assert.equal(again.entry().outcome?.kind, "needs-human");
 });

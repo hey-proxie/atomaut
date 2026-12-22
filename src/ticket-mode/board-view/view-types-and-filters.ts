@@ -52,6 +52,8 @@ export type ViewEntry = Readonly<{
   blockersFailure?: Readonly<{ error: string; retryAt: number }>;
   /** Set on a queued run whose repository the board holds (HEY-109): the clone key and the hold's sentence. The board sends it with the list; it is not kept on the run. The run reads Blocked, with the sentence as its note. */
   repoHold?: Readonly<{ repo: string; reason: string }>;
+  /** Set on a run that stopped on a reviewer's block while the reviewer looks at it again (HEY-277): the pull requests. The board sends it with the run; it is not kept on the run. The run reads Awaiting review. */
+  rereviewing?: readonly string[];
   /** The version of atomaut the run was started on, and, when a breaking update stopped it and queued it again, when and for which release (A11-169). */
   toolVersion?: string;
   stoppedForUpdate?: Readonly<{ at: number; target: string }>;

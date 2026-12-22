@@ -35,7 +35,7 @@ export function disputedDecision(replies: readonly string[], decisions: readonly
 }
 
 /** The first line of `reply` that starts with one of {@link DISPUTE_PHRASES}, or null. PURE. */
-export function disputeLine(reply: string): string | null {
+function disputeLine(reply: string): string | null {
   const lines = reply.split("\n").map((line) => line.replace(/^[\s>*\-+]+/, "").replace(/\*+/g, "").trim());
   return lines.find((line) => DISPUTE_PHRASES.some((phrase) => line.toLowerCase().startsWith(phrase.toLowerCase()))) ?? null;
 }
