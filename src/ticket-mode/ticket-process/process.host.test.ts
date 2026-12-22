@@ -31,6 +31,13 @@ const LOOK_MS = 100;
 /** A server that answers with its pid, on the port it is given. */
 const SERVER = `const { createServer } = require("node:http"); createServer((_, answer) => answer.end(String(process.pid))).listen(Number(process.argv[2]), () => console.log("listening as " + process.pid));`;
 
+/** The files the tests share: the ticket's folder, the host file that names the state directory, and the server. */
+function layOut(): void {
+  mkdirSync(ticketDir, { recursive: true });
+  writeFileSync(join(root, "host.json"), JSON.stringify({ stateDir }));
+  writeFileSync(join(root, "server.cjs"), SERVER);
+}
+
 /** Why this test cannot run here, or false. */
 function whyNot(): string | false {
   if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd units: set ATOMAUT_HOST_TESTS=1 to run it";
@@ -39,13 +46,11 @@ function whyNot(): string | false {
 }
 
 const skip = whyNot();
-const root = tmpDirForFile("ticket-process-host-");
+const root = skip === false ? tmpDirForFile("ticket-process-host-") : "";
 const stateDir = join(root, "state");
 const ticketDir = ticketFilesDir(stateDir, KEY);
 const machine = liveMachine();
-mkdirSync(ticketDir, { recursive: true });
-writeFileSync(join(root, "host.json"), JSON.stringify({ stateDir }));
-writeFileSync(join(root, "server.cjs"), SERVER);
+if (skip === false) layOut();
 
 const env = { ...process.env, ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_HOST: join(root, "host.json") };
 
@@ -115,6 +120,17 @@ test("HEY-261: a second process on a port in use is refused, naming the one that
   const second = await inRun("start", "--name=second", "--limit=5m", `--port=${port}`, "--", process.execPath, "server.cjs", String(port));
   assert.deepEqual([second.code, second.said], [1, `process: port ${port} is in use by ${KEY}'s process first: nothing was started\n`]);
   assert.equal((await inRun("stop", "first")).code, 0);
+});
+
+test("HEY-261: of two starts of one name at once, one is refused, and the other is the one that is recorded and runs", { skip }, async () => {
+  const ports = [await freePort(), await freePort()];
+  const startOn = (port: number) => inRun("start", "--name=twice", "--limit=5m", `--port=${port}`, "--", process.execPath, "server.cjs", String(port));
+  const starts = await Promise.all(ports.map(startOn));
+  assert.deepEqual(starts.map(({ code }) => code).sort(), [0, 1]);
+  const winner = ports[starts.findIndex(({ code }) => code === 0)]!;
+  assert.match((await inRun("list")).said, new RegExp(`^twice: running, port ${winner}, `, "m"));
+  assert.notEqual(await pidOn(winner), null);
+  assert.equal((await inRun("stop", "twice")).code, 0);
 });
 
 test("HEY-261: at its limit a process ends with everything it started, a grandchild in a session of its own included", { skip }, async () => {

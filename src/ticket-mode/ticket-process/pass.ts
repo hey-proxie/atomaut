@@ -2,7 +2,7 @@
 /**
  * What the board does for the ticket processes (HEY-261), once a minute (`keepRunsCapped`): it writes what happened to each in its ticket's run log, tells a running run of one that ended, and stops those of a ticket that has ended.
  *
- * A TICKET HAS ENDED when the queue has no entry for it, or its run is finished and nothing of it is still to come: it is not parked, it did not crash, and it has no open pull request, or the tracker has settled the ticket. So a server lives
+ * A TICKET HAS ENDED when the queue has no entry for it, or its run is finished and nothing of it is still to come: it does not wait for a person, it did not crash, and it has no open pull request, or the tracker has settled the ticket. So a server lives
  * through review rounds, a queued next step, a park for a person and a crash's retry. A ticket must read as ended on TWO PASSES IN A ROW before anything is stopped, because a merge and the next step's requeue may be separate writes.
  *
  * THE UNITS ARE LISTED BEFORE THE RECORDS ARE READ, so a unit that ended in between has already written its last state. `board.json` holds what was last logged of each process, so a restarted board logs nothing twice.
@@ -23,6 +23,9 @@ import { listed, portsText } from "./words.ts";
 /** How long a process that says it lives may have no unit: the time from its record to its unit. */
 const LAUNCH_GRACE_MS = 60_000;
 const TOLD_LINE_MAX = 200;
+
+/** The outcomes that wait for a person. A run that ended with one is unparked when herdr loses its pane, and still waits. */
+const ASKS_A_PERSON: ReadonlySet<string> = new Set(["needs-human", "wrong-repo"]);
 
 /** What is said to a run of a process that ended without the run's doing. The other steps are not told. */
 const TOLD: Readonly<Partial<Record<TicketProcessStep, string>>> = {
@@ -128,7 +131,7 @@ async function stopEnded({ ctx, seams, live, memory }: Pass, records: readonly P
 export function hasEnded(entry: Entry | undefined): boolean {
   if (entry === undefined) return true;
   if (entry.phase !== "finished" || isParked(entry) || entry.outcome?.kind === "crashed") return false;
-  return openPulls(entry).length === 0 || SETTLED.has(entry.trackerState ?? "");
+  return SETTLED.has(entry.trackerState ?? "") || (openPulls(entry).length === 0 && !ASKS_A_PERSON.has(entry.outcome?.kind ?? ""));
 }
 
 /** Stop, through `seams`, the `live` units that have no record among `records`, when their ticket has a folder on the board `ctx`; `memory` holds what was said. One whose ticket has none may be another instance's, and is left alone. */

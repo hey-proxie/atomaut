@@ -162,6 +162,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("ticket-mode/unblocked/detect.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, read from the tracker (HEY-171), not the backlog label"),
   ...nonVocabulary("plugins/conformance/tracker.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, which the contract suite expects of labelled() (A11-559), not the backlog label"),
   ...nonVocabulary("ticket-mode/queue/queue-round-pulls.ts", ['"started"'], "the kind of a run's `started` event in its log, read to find the round that never started (HEY-196), not a board label"),
+  ...nonVocabulary("ticket-mode/ticket-process/pass.ts", ['"started"'], "the step of a `ticket-process` event in the run log, that a ticket's process was started (HEY-261), not a board label"),
   ...nonVocabulary("ticket-mode/idle-fill/sweep.ts", ['"started"'], "the kind of a run's `started` event in its log, read to see how its last run ended (A11-559), not a board label"),
   // A11-347: the same tracker state type, read off a blocker the queue recorded; `board-view/` imports nothing from outside itself, so it keeps its own copy of `pick-taken.ts`'s.
   ...nonVocabulary("ticket-mode/board-view/idle-blocker.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),

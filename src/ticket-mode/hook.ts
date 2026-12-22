@@ -221,13 +221,15 @@ const BOARD_PAIR_COMMAND_REFUSAL: Refusal = { pattern: startsCommand("ticket:pai
 const USE_TICKET_PROCESS = "For a long-running process of this ticket use `atomaut process start --name=<name> --limit=<time> -- <command>`, and `atomaut process list|log|restart|stop` for the ones it has";
 /** The rest of one command, over lines a backslash joins. */
 const SAME_COMMAND = String.raw`(?:\\\n|[^\n;&|])*`;
-const SERVICE_VERBS = "start|stop|restart|try-restart|reload|enable|disable|kill|mask|set-property|edit";
+const SERVICE_VERBS = "start|stop|restart|try-restart|reload|reload-or-restart|try-reload-or-restart|enable|disable|kill|mask|unmask|isolate|set-property|edit";
+/** What may stand before a command of a loop or a condition, and what detaches one. */
+const SHELL_WORDS = String.raw`(?:(?:do|then|else|if|while|until|!|setsid)\s+)*`;
 /**
  * A run may not manage the host's services: `systemctl` with a verb that changes one, and `systemd-run` but for a scope, which ends with its command, each where a command begins. A unit a run makes is one it may not stop, and nobody owns
  * it (HEY-261). Reads (`status`, `show`, `list-units`, `cat`) are let through. `atomaut process` calls systemd inside its own program, which this hook does not see.
  */
 const HOST_SERVICE_REFUSAL: Refusal = {
-  pattern: new RegExp(String.raw`${COMMAND_START}${WRAPPERS}(?:sudo\s+(?:-\S+\s+)*)?(?:[^\s;&|]*\/)?(?:systemctl\b${SAME_COMMAND}\s(?:${SERVICE_VERBS})(?=$|[\s;&|)<>\x60])|systemd-run\b(?!${SAME_COMMAND}\s--scope\b))`, "m"),
+  pattern: new RegExp(String.raw`${COMMAND_START}${SHELL_WORDS}${WRAPPERS}(?:sudo\s+(?:-\S+\s+)*)?(?:[^\s;&|]*\/)?(?:systemctl\b${SAME_COMMAND}\s(?:${SERVICE_VERBS})(?=$|[\s;&|)<>\x60])|systemd-run\b(?!\s+(?:--version|--help|-h)\b|${SAME_COMMAND}\s--scope\b))`, "m"),
   why: `the host's services are not a run's to manage. ${USE_TICKET_PROCESS}`,
 };
 /** Systemd's own commands, named anywhere in a command: a machine's refusal of one then says what to use instead. */

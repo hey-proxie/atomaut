@@ -64,6 +64,7 @@ testEach("HEY-261: a ticket that has ended has its process stopped on the second
 testEach("HEY-261: a ticket that goes on keeps its process", [
   { name: "running", over: {} },
   { name: "parked for a person", over: { phase: "finished", workspace: "w1", outcome: { kind: "needs-human", reason: "x" } } },
+  { name: "waiting for a person after a restart of herdr took its pane", over: finished({ outcome: { kind: "needs-human", reason: "x" } }) },
   { name: "crashed", over: finished({ outcome: { kind: "crashed", reason: "x" } }) },
   { name: "queued for its next step", over: { phase: "queued", workspace: undefined } },
   { name: "queued again on another model", over: { phase: "queued", workspace: undefined, model: "opus" } },

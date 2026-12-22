@@ -32,12 +32,22 @@ export function fakeMachine(over: Partial<ProcessMachine> = {}, onLaunch: OnLaun
   const clock = { now: START };
   const units = fakeUnits(onLaunch);
   const machine: ProcessMachine = {
-    ...units.seams, portProblem: async () => null, accepts: async () => true, isHealthy: async () => true, callerUnit: () => "agent-org-run-HEY_1",
+    ...units.seams, lock: fakeLock(), portProblem: async () => null, accepts: async () => true, isHealthy: async () => true, callerUnit: () => "agent-org-run-HEY_1",
     wait: async (ms) => { clock.now += ms; },
     now: () => clock.now,
     ...over,
   };
   return { machine, clock, live: units.live, launched: units.launched, stopped: units.stopped };
+}
+
+/** The lock files of the machine in memory. */
+function fakeLock(): ProcessMachine["lock"] {
+  const held = new Set<string>();
+  return (path) => {
+    if (held.has(path)) return { holder: 1 };
+    held.add(path);
+    return { release: () => void held.delete(path) };
+  };
 }
 
 /** The units of the machine in memory, each launch followed by `onLaunch`. */

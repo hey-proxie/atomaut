@@ -144,3 +144,8 @@ test("HEY-158: a ticket a person queued again after dismissing it is treated as 
   assert.equal(dismissedLast(logEvent(dismissed, IDLE, 950, { kind: "queued" } as never), IDLE), false);
   assert.equal(dismissedLast(emptyQueue(1), IDLE), false, "no log reads false");
 });
+
+test("HEY-261: a ticket whose process the board stopped after a person dismissed its run still reads as dismissed", () => {
+  const dismissed = logEvent(emptyQueue(1), IDLE, 900, { kind: "dismissed" });
+  assert.equal(dismissedLast(logEvent(dismissed, IDLE, 950, { kind: "ticket-process", name: "web", step: "ticket-ended", detail: "" }), IDLE), true);
+});

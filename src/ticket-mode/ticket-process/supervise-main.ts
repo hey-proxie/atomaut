@@ -49,12 +49,12 @@ function supervisedIn(dir: string): Readonly<{ spec: ProcessSpec; seams: Supervi
   return spec === null || begun === undefined ? null : { spec, seams: liveSeams(dir, spec, begun) };
 }
 
-/** The machine's own seams for `spec`, whose files are in `dir`, in the start that `begun` names. */
+/** The machine's own seams for `spec`, whose files are in `dir`, in the start that `begun` names. A state the disk refuses is dropped, as its log is: a full disk must not end a server that runs. */
 function liveSeams(dir: string, spec: ProcessSpec, begun: number): SupervisorSeams {
   const append = outputLog(dir);
   const tell: SupervisorSeams["tell"] = (state) => {
     append(`[atomaut process ${new Date().toISOString()}] ${[state.status, state.detail].filter(Boolean).join(": ")}\n`);
-    if (isStillOurs(dir, begun)) writeState(dir, { ...state, begun, at: Date.now() });
+    if (isStillOurs(dir, begun)) attempt(() => writeState(dir, { ...state, begun, at: Date.now() }));
   };
   return { now: Date.now, wait: (ms) => wait(ms), start: () => startCommand(spec, append), portProblem, isHealthy, tell };
 }

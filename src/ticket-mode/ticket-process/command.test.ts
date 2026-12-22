@@ -73,9 +73,48 @@ testEach("HEY-261: start refuses what it cannot start, and starts nothing", [
 test("HEY-261: a port in use is refused before anything starts, and the refusal names the ticket process that holds it", async () => {
   const made = runOf({ over: { portProblem: async (port) => `port ${port} is in use` } });
   recorded(made.stateDir, "HEY-2", { spec: specWith({ name: "pages" }) });
+  made.live.add("atomaut-ticket-HEY_2-pages.service");
   assert.equal(await made.run(...START_WEB), 1);
   assert.deepEqual([made.said, made.launched], [["process: port 8080 is in use by HEY-2's process pages: nothing was started"], []]);
   assert.equal(readSpec(made.dirOf("web")), null);
+});
+
+test("HEY-261: a port in use is not laid to a process whose unit is gone, though its record says it runs", async () => {
+  const made = runOf({ over: { portProblem: async (port) => `port ${port} is in use` } });
+  recorded(made.stateDir, "HEY-2", { spec: specWith({ name: "pages" }) });
+  await made.run(...START_WEB);
+  assert.deepEqual(made.said, ["process: port 8080 is in use: nothing was started"]);
+});
+
+test("HEY-261: of two starts of one name at once, one is refused, and the record stays the live one's", async () => {
+  const made = runOf();
+  const codes = await Promise.all([made.run(...START_WEB), made.run("start", "--name=web", "--limit=1h", "--", "node", "other.mjs")]);
+  assert.deepEqual([codes, made.launched.length], [[0, 1], 1]);
+  assert.match(made.said.join("\n"), /already has a live process web/);
+  assert.deepEqual([readSpec(made.dirOf("web"))!.limit, readState(made.dirOf("web"))!.status], ["6h", "running"]);
+});
+
+test("HEY-261: a start is refused while another call of the ticket holds its lock for longer than a stop takes", async () => {
+  const made = runOf({ over: { lock: () => ({ holder: 42 }) } });
+  assert.equal(await made.run(...START_WEB), 1);
+  assert.match(made.said[0]!, /another `atomaut process` of this ticket is starting or stopping one \(pid 42\)/);
+  assert.deepEqual([made.launched, made.clock.now - START], [[], 15_000]);
+});
+
+test("HEY-261: a start whose systemd-run was given up on, but whose unit lives, is a start", async () => {
+  const made = runOf();
+  const launch: ProcessMachine["launch"] = async (args) => { await made.machine.launch(args); throw new Error("timed out"); };
+  const late = { env: { ATOMAUT_TICKET: "HEY-1" }, cwd: made.cwd, stateDir: made.stateDir, machine: { ...made.machine, launch }, out: () => {}, err: () => {} };
+  assert.equal(await main(START_WEB, late), 0);
+  assert.equal(readState(made.dirOf("web"))!.status, "running");
+});
+
+test("HEY-261: restart of an ended process is held to the most a ticket may have", async () => {
+  const made = runOf();
+  recorded(made.stateDir, "HEY-1", { state: stateWith({ status: "ended" }) });
+  for (let at = 0; at < 8; at += 1) made.live.add(`atomaut-ticket-HEY_1-p${at}.service`);
+  assert.equal(await made.run("restart", "web"), 1);
+  assert.match(made.said[0]!, /already has 8 live processes/);
 });
 
 test("HEY-261: a name that lives is refused, and one that has ended is used again with its old log kept", async () => {

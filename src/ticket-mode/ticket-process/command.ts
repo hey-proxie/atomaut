@@ -9,12 +9,12 @@
  * IT TALKS TO SYSTEMD AND TO FILES, NOT TO THE BOARD, so it works while the board restarts.
  */
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { ticketStateDirOf } from "../jobserver/ticket-state-dir.ts";
-import { liveMachine, type ProcessMachine } from "./machine.ts";
+import { liveMachine, type Lock, type ProcessMachine } from "./machine.ts";
 import { lastLines, moveLogAside } from "./output-log.ts";
 import { type Owned, ownedBy } from "./owner.ts";
 import { allRecords, isLiveStatus, processDir, type ProcessRecord, type ProcessSpec, type ProcessState, processUnit, readState, recordsOf, writeSpec, writeState } from "./record.ts";
@@ -40,6 +40,9 @@ const READY_LOOK_MS = 500;
 /** How long a command with nothing to ask it must have run to be called started. */
 const SETTLED_MS = 1_000;
 const FAILED_LOG_LINES = 20;
+/** How long a call waits for another that starts or stops a process of the same ticket: longer than a unit takes to end. */
+const LOCK_MS = 15_000;
+const LOCK_LOOK_MS = 200;
 /** How long after its limit systemd itself ends a unit whose supervisor hangs. */
 const BACKSTOP_MS = 60_000;
 const MS_PER_SECOND = 1_000;
@@ -101,12 +104,36 @@ async function start({ deps, argv, owned }: Call): Promise<number> {
   const request = startRequestOf(argv);
   if (typeof request === "string") throw new Refusal(`${request}\n${USAGE}`, USAGE_EXIT);
   const spec = specOf(request, deps);
+  const startable = { dir: processDir(owned.ticketDir, spec.name), spec };
+  await alone(deps, owned, () => startNew(deps, owned, startable));
+  return untilReady(deps, owned.key, startable);
+}
+
+/** Start the process `spec` in `dir`, over `deps`, for the ticket `owned`, unless it may not be, with a record and a log of its own. */
+async function startNew(deps: ProcessDeps, owned: Owned, { dir, spec }: Startable): Promise<void> {
   await refuseUnstartable(deps, owned, spec);
-  const dir = processDir(owned.ticketDir, spec.name);
   moveLogAside(dir);
   writeSpec(dir, spec);
   await launch(deps, owned.key, { dir, spec });
-  return untilReady(deps, owned.key, { dir, spec });
+}
+
+/** Do `act` while no other call over `deps` starts or stops a process of the ticket `owned`: each checks what lives before it writes. */
+async function alone<T>(deps: ProcessDeps, owned: Owned, act: () => Promise<T>): Promise<T> {
+  const lock = await lockOf(deps, join(owned.ticketDir, "processes.lock"));
+  try {
+    return await act();
+  } finally {
+    lock.release();
+  }
+}
+
+/** The lock at `path` of `machine`, once its holder lets it go. THROWS {@link Refusal} when it does not in {@link LOCK_MS}. */
+async function lockOf({ machine }: ProcessDeps, path: string): Promise<Lock> {
+  const until = machine.now() + LOCK_MS;
+  let lock = machine.lock(path);
+  while ("holder" in lock && machine.now() < until) lock = await machine.wait(LOCK_LOOK_MS).then(() => machine.lock(path));
+  if ("holder" in lock) throw new Refusal(`another \`atomaut process\` of this ticket is starting or stopping one (pid ${lock.holder}): try again when it is done`);
+  return lock;
 }
 
 /** What is `asked`, as it is recorded, with its `dir` read from `cwd` and its limit of `limitMs` from now, by the clock of `machine`. */
@@ -119,11 +146,16 @@ function specOf({ limitMs, dir, ...asked }: StartRequest, { cwd, machine }: Proc
 async function refuseUnstartable(deps: ProcessDeps, { key }: Owned, spec: ProcessSpec): Promise<void> {
   const live = await liveUnits(deps);
   if (live.includes(processUnit(key, spec.name))) throw new Refusal(`${key} already has a live process ${spec.name}: use \`atomaut process restart ${spec.name}\`, or stop it first`);
-  const count = live.filter((unit) => unit.startsWith(processUnit(key, "").replace(/\.service$/, ""))).length;
-  if (count >= MAX_LIVE) throw new Refusal(`${key} already has ${count} live processes, the most a ticket may have: stop one first`);
+  refuseTooMany(live, key);
   if (!isFolder(spec.dir)) throw new Refusal(`${spec.dir} is not a folder`);
   refuseMissingEnv(deps, spec);
-  for (const port of spec.ports) await refuseTakenPort(deps, port);
+  for (const port of spec.ports) await refuseTakenPort(deps, port, live);
+}
+
+/** THROWS {@link Refusal} when as many of the `live` units are the ticket `key`'s as a ticket may have. */
+function refuseTooMany(live: readonly string[], key: string): void {
+  const count = live.filter((unit) => unit.startsWith(processUnit(key, "").replace(/\.service$/, ""))).length;
+  if (count >= MAX_LIVE) throw new Refusal(`${key} already has ${count} live processes, the most a ticket may have: stop one first`);
 }
 
 /** The live units of ticket processes, read through `machine`. THROWS {@link Refusal} where systemd's user manager does not answer. */
@@ -141,24 +173,29 @@ function refuseMissingEnv({ env }: ProcessDeps, spec: ProcessSpec): void {
   if (missing.length > 0) throw new Refusal(`${missing.join(", ")} is not set in this shell, and the process ${spec.name} is given it by name`);
 }
 
-/** THROWS {@link Refusal} when `port` cannot be bound on `machine`, naming the ticket process recorded under `stateDir` that declares it when one does. */
-async function refuseTakenPort({ machine, stateDir }: ProcessDeps, port: number): Promise<void> {
+/** THROWS {@link Refusal} when `port` cannot be bound on `machine`, naming the ticket process recorded under `stateDir` that declares it when one of the `live` units does. */
+async function refuseTakenPort({ machine, stateDir }: ProcessDeps, port: number, live: readonly string[]): Promise<void> {
   const problem = await machine.portProblem(port);
   if (problem === null) return;
-  const holder = allRecords(stateDir).find(({ spec, state }) => isLiveStatus(state.status) && spec.ports.includes(port));
+  const holder = allRecords(stateDir).find(({ key, spec }) => live.includes(processUnit(key, spec.name)) && spec.ports.includes(port));
   throw new Refusal(`${problem}${holder === undefined ? "" : ` by ${holder.key}'s process ${holder.spec.name}`}: nothing was started`);
 }
 
 /** A process to start: its folder, and what is recorded of it. */
 type Startable = Readonly<{ dir: string; spec: ProcessSpec }>;
 
-/** Start the unit of `spec`, whose folder is `dir`, for the ticket `key` on `machine`, with the variables of `env`. The state is written first, so that the board never finds a unit with no record. THROWS {@link Refusal} when systemd does not start it. */
-async function launch({ env, machine }: ProcessDeps, key: string, { dir, spec }: Startable): Promise<void> {
+/**
+ * Start the unit of `spec`, whose folder is `dir`, for the ticket `key` over `deps`. The state is written first, so that the board never finds a unit with no record. A `systemd-run` that was given up on may still have started it, so the
+ * unit itself is asked. THROWS {@link Refusal} when systemd does not start it.
+ */
+async function launch(deps: ProcessDeps, key: string, { dir, spec }: Startable): Promise<void> {
+  const { env, machine } = deps;
+  const unit = processUnit(key, spec.name);
   const begun = machine.now();
   const state: ProcessState = { status: "starting", begun, at: begun, failures: 0, detail: "" };
   writeState(dir, state);
-  const launched = await attemptAsync(() => machine.launch(unitArguments(processUnit(key, spec.name), { dir, spec }, { now: begun, env })));
-  if (launched.ok) return;
+  const launched = await attemptAsync(() => machine.launch(unitArguments(unit, { dir, spec }, { now: begun, env })));
+  if (launched.ok || (await liveUnits(deps)).includes(unit)) return;
   const why = `systemd did not start it (${messageOf(launched.error)})`;
   writeState(dir, { ...state, status: "stopped", at: machine.now(), detail: why });
   throw new Refusal(why);
@@ -248,8 +285,11 @@ async function restart(call: Call): Promise<number> {
   const { dir, spec } = namedRecord(call);
   if (deps.machine.now() >= spec.deadline) throw new Refusal(`${spec.name}'s time limit (${spec.limit}) has passed: start it again with a new --limit`);
   refuseMissingEnv(deps, spec);
-  await stopUnit(deps, processUnit(owned.key, spec.name), dir);
-  await launch(deps, owned.key, { dir, spec });
+  await alone(deps, owned, async () => {
+    await stopUnit(deps, processUnit(owned.key, spec.name), dir);
+    refuseTooMany(await liveUnits(deps), owned.key);
+    await launch(deps, owned.key, { dir, spec });
+  });
   return untilReady(deps, owned.key, { dir, spec });
 }
 
@@ -257,7 +297,7 @@ async function restart(call: Call): Promise<number> {
 async function stop(call: Call): Promise<number> {
   const { deps, owned } = call;
   const { dir, spec, state } = namedRecord(call);
-  const wasLive = await stopUnit(deps, processUnit(owned.key, spec.name), dir);
+  const wasLive = await alone(deps, owned, () => stopUnit(deps, processUnit(owned.key, spec.name), dir));
   deps.out(wasLive ? `${spec.name} stopped, with ${hoursAndMinutes(Math.max(0, spec.deadline - deps.machine.now()))} left of its limit` : `${spec.name} had already ended (${isLiveStatus(state.status) ? "lost" : state.status})`);
   return 0;
 }

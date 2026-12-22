@@ -3,7 +3,8 @@
 import { execFile } from "node:child_process";
 import { connect, createServer } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
-import { attemptAsync } from "../../lib/attempt.ts";
+import { attempt, attemptAsync } from "../../lib/attempt.ts";
+import { acquireLock, ListenerLockHeld } from "../../messaging/listener-lock.ts";
 import { unitOfProcess } from "../jobserver/service.ts";
 import { TICKET_UNIT } from "./record.ts";
 
@@ -22,6 +23,9 @@ export type UnitSeams = Readonly<{
   stop: (unit: string) => Promise<void>;
 }>;
 
+/** A lock file that was taken. */
+export type Lock = Readonly<{ release: () => void }>;
+
 /** What `atomaut process` reads and does on the machine. */
 export type ProcessMachine = UnitSeams & Readonly<{
   /** `systemd-run --user` with `args`; rejects with what it said. */
@@ -34,12 +38,14 @@ export type ProcessMachine = UnitSeams & Readonly<{
   isHealthy: (address: string) => Promise<boolean>;
   /** The run's unit of the scope the caller is in, or null outside every run's scope. */
   callerUnit: () => string | null;
+  /** Take the lock file at `path`, or say which live process has it; one whose holder is gone is taken over. */
+  lock: (path: string) => Lock | Readonly<{ holder: number }>;
   wait: (ms: number) => Promise<void>;
   now: () => number;
 }>;
 
 /** `program` with `args`; resolves to its output, and rejects with the first line it said. */
-const run = (program: string, args: readonly string[]): Promise<string> => new Promise((done, failed) => {
+const run = (program: "systemctl" | "systemd-run", args: readonly string[]): Promise<string> => new Promise((done, failed) => {
   execFile(program, [...args], { timeout: SYSTEMD_MS }, (err, stdout, stderr) => {
     if (err === null) done(stdout);
     else failed(new Error(stderr.trim().split("\n")[0] || err.message));
@@ -53,9 +59,18 @@ export function liveMachine(): ProcessMachine {
     launch: async (args) => void (await run("systemd-run", ["--user", ...args])),
     portProblem, accepts, isHealthy,
     callerUnit: () => unitOfProcess(process.pid),
+    lock: lockAt,
     wait: (ms) => wait(ms),
     now: Date.now,
   };
+}
+
+/** Take the lock file at `path`, or answer who has it. */
+function lockAt(path: string): Lock | Readonly<{ holder: number }> {
+  const taken = attempt(() => acquireLock(path));
+  if (taken.ok) return taken.value;
+  if (taken.error instanceof ListenerLockHeld) return { holder: taken.error.holder };
+  throw taken.error;
 }
 
 /** This machine's systemd, for the board's pass. */
