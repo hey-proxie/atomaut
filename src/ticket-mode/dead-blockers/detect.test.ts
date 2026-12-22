@@ -95,10 +95,15 @@ test("HEY-263: a finished run marked as waiting on a ticket is followed to it", 
   assert.deepEqual(summary(walk([waiting("A-1", "B-1"), waiter], { "B-2": facts({ ticket: ticketOf("B-2") }) })), [["B-2", ["A-1 through B-1"]]]);
 });
 
-test("HEY-263: a blocker the tracker does not have is dead, and only its unlink ends the wait", () => {
+test("HEY-263: an off-board blocker a person parked says so", () => {
+  const parked = ticketOf("B-1", { labels: [{ name: "do not queue", group: null }] });
+  assert.match(walk([waiting("A-1", "B-1")], { "B-1": facts({ ticket: parked }) }).roots[0].reason, /with no run on the board; a person parked it$/);
+});
+
+test("HEY-263: a blocker the tracker does not have is dead, and only queuing the waiter again ends the wait, since unlink refuses it", () => {
   const [root] = walk([waiting("A-1", "B-1")], { "B-1": facts({ ticket: null }) }).roots;
   assert.match(root.reason, /the tracker has no ticket by that key$/);
-  assert.equal(root.act, 'unlink(key: "B-1", other: "A-1", kind: "blocks", reason: "<why>", confirm: true) removes the wait');
+  assert.equal(root.act, 'remove(key: "A-1", confirm: true) then queue(keys: ["A-1"]) drops the wait');
 });
 
 const PARTIAL = { kind: "ready-pr", prs: [{ repo: "o/r", url: PULL }] } as const;

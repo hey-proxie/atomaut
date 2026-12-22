@@ -52,6 +52,7 @@ export async function syncUnblocked(ctx: PoolContext): Promise<void> {
   const unblocked = await attemptAsync(() => unblockedSignals(ctx));
   const dead = await attemptAsync(() => syncDeadBlockers(ctx));
   write(ctx, { unblocked: unblocked.ok ? unblocked.value : null, dead: dead.ok ? dead.value : null });
+  if (!unblocked.ok && !dead.ok) log(`dead blockers: failed too: ${firstLine(dead.error)}`);
   if (!unblocked.ok) throw unblocked.error;
   if (!dead.ok) throw dead.error;
 }

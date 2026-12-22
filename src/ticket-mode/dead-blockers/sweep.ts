@@ -25,8 +25,8 @@ export const READS_PER_PASS = 50;
 
 type Answer = Readonly<{ at: number; facts: TicketFacts }>;
 
-/** What the pass remembers between passes, in memory: the tracker's answers, and what it has said. */
-type Memory = { answers: Map<string, Answer>; said: Set<string> };
+/** What the pass remembers between passes, in memory: the tracker's answers, when a read last failed, and what it has said. */
+type Memory = { answers: Map<string, Answer>; failedAt?: number; said: Set<string> };
 
 const memories = new WeakMap<PoolContext, Memory>();
 
@@ -36,10 +36,11 @@ const memories = new WeakMap<PoolContext, Memory>();
  */
 export async function syncDeadBlockers(ctx: PoolContext): Promise<BoardSignal[] | null> {
   const memory = memoryOf(ctx);
-  const walked = await attemptAsync(() => walkReading(ctx, memory));
-  if (walked.ok) return signalsOf(ctx, walked.value);
-  sayOnce(memory, `dead blockers: the tracker could not be read (${firstLine(walked.error)}); the last list stands`);
-  return null;
+  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- why a failed read is not tried at the next refresh is not in the code
+  // A read that failed is tried again as seldom as one that succeeded: the board refreshes each minute, and a rate limit is not fed by asking for every ticket again.
+  if (memory.failedAt !== undefined && ctx.now() - memory.failedAt < READ_EVERY_MS) return null;
+  const walk = await walkReading(ctx, memory);
+  return walk === null ? null : signalsOf(ctx, walk);
 }
 
 /**
@@ -53,17 +54,30 @@ function memoryOf(ctx: PoolContext): Memory {
 }
 
 /**
- * Walk the waits, reading each off-board ticket the walk reaches that has no answer from the last five minutes until it wants no more, at most `left` of them. THROWS when the tracker cannot be asked.
+ * Walk the waits, reading each off-board ticket the walk reaches that has no answer from the last five minutes until it wants no more, at most `left` of them. Null when the tracker cannot be asked, which is said once.
  * @param ctx the pool
  * @param memory what the pass remembers
  * @param left how many tickets this pass may still read
  */
-async function walkReading(ctx: PoolContext, memory: Memory, left = READS_PER_PASS): Promise<Walk> {
+async function walkReading(ctx: PoolContext, memory: Memory, left = READS_PER_PASS): Promise<Walk | null> {
   const walk = walkOf(ctx, memory);
   const wanted = due(walk, memory, ctx.now()).slice(0, left);
   if (wanted.length === 0) return forget(memory, walk);
-  await readInto(ctx, memory, wanted);
+  const read = await attemptAsync(() => readInto(ctx, memory, wanted));
+  if (!read.ok) return failed(ctx, memory, read.error);
   return walkReading(ctx, memory, left - wanted.length);
+}
+
+/**
+ * Remember that a read failed now, and say so once.
+ * @param ctx the pool
+ * @param memory what the pass remembers
+ * @param error what the read threw
+ */
+function failed(ctx: PoolContext, memory: Memory, error: unknown): null {
+  Object.assign(memory, { failedAt: ctx.now() });
+  sayOnce(memory, `dead blockers: the tracker could not be read (${firstLine(error)}); the last list stands`);
+  return null;
 }
 
 /**

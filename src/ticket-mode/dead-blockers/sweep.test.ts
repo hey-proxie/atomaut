@@ -120,7 +120,12 @@ test("HEY-263: a tracker that cannot be read keeps the last list and is said onc
   made.world.down = true;
   made.advance(READ_EVERY_MS);
   const first = await sync(made);
-  made.advance(READ_EVERY_MS);
+  made.world.down = false;
+  made.advance(READ_EVERY_MS - 1);
+  await sync(made);
+  assert.equal(made.world.reads, reads, "not asked again within five minutes of a failure");
+  made.world.down = true;
+  made.advance(1);
   const second = await sync(made);
   assert.deepEqual(keys(made), ["B-1"]);
   assert.deepEqual([first, second].map((lines) => lines.filter((line) => line.includes("tracker down")).length), [1, 0]);

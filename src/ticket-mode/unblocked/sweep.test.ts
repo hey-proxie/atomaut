@@ -209,6 +209,14 @@ test("HEY-263: a failure of the unblocked half leaves the dead blockers listed, 
   assert.deepEqual(loadSignals(made.stateDir).map(({ target }) => target), ["dead-blocker:B-1"]);
 });
 
+test("HEY-263: when both halves fail, one is thrown and the other logged", async () => {
+  const made = board();
+  writeFileSync(unblockedPath(made.stateDir), "not json");
+  writeFileSync(deadBlockersPath(made.stateDir), "not json");
+  const lines = await logged(() => assert.rejects(syncUnblocked(made.ctx), SyntaxError));
+  assert.ok(lines.some((line) => line.includes("dead blockers: failed too")), lines.join(""));
+});
+
 test("HEY-263: a failure of the dead-blocker half leaves the unblocked half queuing and listing", async () => {
   const made = board();
   await sync(made);

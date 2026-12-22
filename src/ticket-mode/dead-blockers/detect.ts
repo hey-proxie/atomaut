@@ -33,8 +33,8 @@ export type Board = Readonly<{ queue: Queue; facts: ReadonlyMap<string, TicketFa
 /** A wait of one ticket on another: `blocks` when the tracker holds it as "`key` blocks the waiter", with the blocker's state type and name as the waiter's list last read them. */
 type Edge = Readonly<{ key: string; blocks: boolean; state?: string; status?: string }>;
 
-/** Why nothing works on a ticket, and the call that starts it, or null when nothing can. */
-type Death = Readonly<{ why: string; start: string | null }>;
+/** Why nothing works on a ticket, and the call that starts it, or null when nothing can; `missing` when the tracker has no ticket by its key. */
+type Death = Readonly<{ why: string; start: string | null; missing?: true }>;
 
 type Verdict = Readonly<{ kind: "alive" | "unknown" } | { kind: "follow"; next: readonly Edge[] } | ({ kind: "dead" } & Death)>;
 
@@ -170,11 +170,12 @@ function offBoardVerdict(board: Board, edge: Edge): Verdict {
   const facts = board.facts.get(edge.key);
   if (edge.state === "unknown" || facts === undefined) return UNKNOWN;
   const { ticket } = facts;
-  if (ticket === null) return { kind: "dead", why: "the tracker has no ticket by that key", start: null };
+  if (ticket === null) return { kind: "dead", why: "the tracker has no ticket by that key", start: null, missing: true };
   if (waitEndsIn(ticket.statusType ?? "") || Object.values(facts.pulls).includes("open") || facts.heldBy !== null) return ALIVE;
   const next = waitsOfOffBoard(board, ticket, facts.blockers);
   if (next.length > 0) return { kind: "follow", next };
-  return { kind: "dead", why: `it is ${ticket.status} with no run on the board`, start: `queue(keys: ["${edge.key}"]) starts it` };
+  const parked = isParkedByAPerson(board, ticket) ? "; a person parked it" : "";
+  return { kind: "dead", why: `it is ${ticket.status} with no run on the board${parked}`, start: `queue(keys: ["${edge.key}"]) starts it` };
 }
 
 /**
@@ -196,9 +197,17 @@ function waitsOfOffBoard(board: Board, ticket: Ticket, blockers: readonly Blocke
  * @param ticket as the tracker read it
  */
 function willBeQueued(board: Board, ticket: Ticket): boolean {
-  if (board.label === null || !isFollowed(ticket, board.label)) return false;
-  const parked = (ticket.labels ?? []).some(({ name }) => name.trim().toLowerCase() === DO_NOT_QUEUE);
-  return !parked && leftToAPersonBy(board.queue, ticket.key) === null;
+  return board.label !== null && isFollowed(ticket, board.label) && !isParkedByAPerson(board, ticket);
+}
+
+/**
+ * Whether a person parked `ticket`: the label `do not queue`, or a last run left to a person.
+ * @param board what the walk reads
+ * @param ticket as the tracker read it
+ */
+function isParkedByAPerson(board: Board, ticket: Ticket): boolean {
+  const labelled = (ticket.labels ?? []).some(({ name }) => name.trim().toLowerCase() === DO_NOT_QUEUE);
+  return labelled || leftToAPersonBy(board.queue, ticket.key) !== null;
 }
 
 /** A set of tickets nobody moves: one dead ticket, or the members of a loop, the smallest key first. */
@@ -297,11 +306,22 @@ function rootOf(graph: Graph, stuck: Stuck, held: readonly Held[]): Omit<Root, "
  * @param death why it is dead
  */
 function deathAct(graph: Graph, key: string, death: Death): string {
+  if (death.missing) return queueAgainAct(graph, key);
   const blocked = [...graph].filter(([, verdict]) => nextOf(verdict).some((edge) => edge.blocks && edge.key === key)).map(([waiter]) => waiter).sort(byKey);
   const unlinks = blocked.map((waiter) => unlinkCall(key, waiter)).join(" and ");
   const close = `set_state(key: "${key}", state: "<Done or Canceled>", reason: "<why>", confirm: true) closes it`;
   const calls = [death.start, unlinks === "" ? null : `${unlinks} removes the wait`, death.start === null ? null : close];
-  return calls.filter((call) => call !== null).join("; or ") || `remove or dismiss the run that waits on ${key}`;
+  return calls.filter((call) => call !== null).join("; or ");
+}
+
+/**
+ * The calls that drop a wait on a ticket the tracker does not have: `unlink` is refused for it, so each run that waits on it is taken off the board and queued again.
+ * @param graph the tickets reached
+ * @param key the missing ticket
+ */
+function queueAgainAct(graph: Graph, key: string): string {
+  const waiters = [...graph].filter(([, verdict]) => nextOf(verdict).some((edge) => edge.key === key)).map(([waiter]) => waiter).sort(byKey);
+  return waiters.map((waiter) => `remove(key: "${waiter}", confirm: true) then queue(keys: ["${waiter}"])`).join(" and ") + " drops the wait";
 }
 
 /**
