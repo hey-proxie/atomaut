@@ -99,6 +99,23 @@ testEach("a board that is starting runs, or could not, is not listed as not star
   assert.deepEqual(attentionItems({ asks: [], queue: queueOf([QUEUED]), health: healthOf(runs) }, NOW), []);
 });
 
+const ONE_STARTABLE = { startable: 1, freeSlots: 1 } as const;
+
+testEach("HEY-251: the not-starting item counts the stall as the watchdog does, not the time since the last start", [
+  { name: "a last start 25 min ago and a run startable for 30 s", runs: { sinceLastStartMs: 25 * MINUTE, startableForMs: 30_000 }, minutes: null },
+  { name: "a run startable for 25 min, last start 45 min ago", runs: { sinceLastStartMs: 45 * MINUTE, startableForMs: 25 * MINUTE }, minutes: 25 },
+  { name: "a run startable for exactly 20 min", runs: { sinceLastStartMs: 45 * MINUTE, startableForMs: 20 * MINUTE }, minutes: null },
+  { name: "a run startable for 45 min, with a start 10 min ago", runs: { sinceLastStartMs: 10 * MINUTE, startableForMs: 45 * MINUTE }, minutes: null },
+  { name: "no run ever started, startable for 25 min", runs: { sinceLastStartMs: null, startableForMs: 25 * MINUTE }, minutes: 25 },
+  { name: "no run ever started on an instance up 5 min", runs: { sinceLastStartMs: null }, uptimeMs: 5 * MINUTE, minutes: null },
+], ({ runs, uptimeMs, minutes }) => {
+  const { figures, watchdog } = healthOf({ ...ONE_STARTABLE, ...runs });
+  assert.ok(figures);
+  const health = { watchdog, figures: { ...figures, uptimeMs: uptimeMs ?? figures.uptimeMs } };
+  const reasons = attentionItems({ asks: [], queue: queueOf([QUEUED]), health }, NOW).map(({ kind, reason }) => [kind, reason]);
+  assert.deepEqual(reasons, minutes === null ? [] : [["not-starting", `1 queued run could start and 1 slot is free, but no run has started for ${minutes} min`]]);
+});
+
 test("with the health route unread, the not-starting check is skipped and the rest still listed", () => {
   const items = attentionItems({ asks: [A11_256_ASK], queue: queueOf([QUEUED]), health: null }, NOW);
   assert.deepEqual(items.map(({ kind }) => kind), ["session-ask"]);
