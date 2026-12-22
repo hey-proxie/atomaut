@@ -6,9 +6,8 @@
 //
 // PUSH, NOT POLL. `ansible/tasks/run-job.yml` in `a11ign/control` is the one process that knows a job's outcome exactly, and
 // when it was dispatched with `-e row=<n>` it writes one record per InvocationID into the directory `atomaut state:path lab-jobs`
-// prints. This file reads that directory (`labJobRecordDir()`) and turns each record into an order for the row's holder,
-// carrying the result in the prompt. The holder is
-// woken WITH the answer, not told to go and look (#2005/#2027's standard).
+// prints. This file reads that directory (`labJobRecordDir()`) and turns each record into an order for the row's holder, carrying
+// the result in the prompt. The holder is woken WITH the answer, not told to go and look (#2005/#2027's standard).
 //
 // THE CORRELATION IS THE DISPATCHER'S, NOT THE UNIT'S. A unit is named `a11y-job-<job>`, which says nothing about which row
 // is waiting; the row number arrives on the command line at dispatch and rides in the record.
