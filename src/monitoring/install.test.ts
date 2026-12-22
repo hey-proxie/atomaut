@@ -63,6 +63,11 @@ test("the store's door takes metrics on the path a shipper posts them to", () =>
   assert.equal(door.sources.received_metrics.path, posted);
 });
 
+test("Vector reads the current boot only, which it accepts on every systemd version", () => {
+  const config = parse(vectorConfig("/d", secretPatterns())) as { sources: { journal: { current_boot_only: boolean } } };
+  assert.equal(config.sources.journal.current_boot_only, true);
+});
+
 test("a template with a value missing is refused", () => {
   assert.throws(() => serviceText("monitoring-tunnel.service", {}), /nothing to put in @TARGET@/);
 });

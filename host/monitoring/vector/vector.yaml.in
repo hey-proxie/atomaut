@@ -6,7 +6,8 @@ data_dir: "@DATA_DIR@"
 sources:
   journal:
     type: journald
-    current_boot_only: false
+    # Vector refuses `false` on systemd 250 to 257 (Ubuntu 24.04 has 255). The price: what a host logs after Vector stops at a shutdown is never sent.
+    current_boot_only: true
     since_now: true
   host:
     type: host_metrics

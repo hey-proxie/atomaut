@@ -33,7 +33,7 @@ node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper
 
 The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`, so a later atomaut update changes nothing until you run it again.
 
-Vector reads the journal from the moment it is installed: earlier lines are not loaded.
+Vector reads the journal from the moment it is installed: earlier lines are not loaded. It reads the current boot only, so what a host logs after Vector stops at a shutdown is not sent either.
 
 ## Open it
 
