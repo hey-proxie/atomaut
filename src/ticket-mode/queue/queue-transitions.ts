@@ -90,7 +90,7 @@ export function startAnyway(queue: Queue, key: string, now: number): Queue {
  * What holds the queued run `entry` on files, as the override records it: the run it overlaps, else (A11-556) the run whose reservation holds it, with no pull request and the first file they share (null when they share a repository, not a
  * file). Null when neither holds it. `entries` is the queue. PURE.
  */
-function heldOverlap(entry: Entry, entries: readonly Entry[]): Omit<NonNullable<Entry["overlapOverride"]>, "at"> | null {
+export function heldOverlap(entry: Entry, entries: readonly Entry[]): Omit<NonNullable<Entry["overlapOverride"]>, "at"> | null {
   const wait = overlapWait(entry, entries);
   if (wait !== null) return { holder: wait.key, pull: wait.pull, path: wait.path };
   const reservation = reservedBy(entry, entries);

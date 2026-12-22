@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { asksForWork, DECISIONS_CHANGED, decisionsChange, linesToQuote, saysWhy, unquotedLines } from "./decisions-change.ts";
+import { asksForWork, DECISIONS_CHANGED, decisionsChange, linesToQuote, recordsStartAnywayOnly, saysWhy, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import type { Ticket } from "./source.ts";
@@ -166,4 +166,15 @@ test("A11-305: a pull request or a record the hook cannot read allows the stop o
   const last = stopVerdict(stuck, { ...unmoved, lastMessage: "Nothing." });
   assert.equal(last.code, 0, "past the count the stop is allowed");
   assert.match(last.say.join("\n"), /does not quote the new lines of the Decisions/);
+});
+
+test("HEY-297: a change records only a Start anyway when every new line but the entry's heading is one, and nothing was taken out", () => {
+  const change = (added: string[], removed: string[] = []) => ({ added, removed, diff: "" });
+  assert.equal(recordsStartAnywayOnly(change(["## Decisions (Dana, 2026-12-22)", "* **Decision:** Start anyway: idle"])), true);
+  assert.equal(recordsStartAnywayOnly(change(["- Start anyway: idle"])), true);
+  assert.equal(recordsStartAnywayOnly(change(["* **Decision:** Start anyway: idle", "* **Decision:** drop step 2"])), false);
+  assert.equal(recordsStartAnywayOnly(change(["* **Decision:** do not start anyway: wait"])), false);
+  assert.equal(recordsStartAnywayOnly(change(["## Decisions (Dana, 2026-12-22)"])), false);
+  assert.equal(recordsStartAnywayOnly(change(["- Start anyway: idle"], ["- keep the flag"])), false);
+  assert.equal(recordsStartAnywayOnly(null), false);
 });

@@ -526,6 +526,19 @@ test("A11-125: Start anyway, through the board, records the overlap it passes an
   assert.ok(served.ticks.includes("tick"), "starting anyway wakes the pool");
 });
 
+test("HEY-297: a start-anyway that gives a reason records it in the ticket's Decisions, starts the run past its overlap and wakes the pool", async () => {
+  const tracker = createFakeTracker([ticket("NBF-1"), ticket("NBF-2")]);
+  const served = board(4747, {}, {}, tracker);
+  const holder = { ticket: { key: "NBF-1", title: "t", url: "" }, repos: [], model: "opus", effort: "high", queuedAt: 1, phase: "running", paths: ["nbl-ui-netbox:src/pool.ts"] };
+  const waiting = { ...holder, ticket: { key: "NBF-2", title: "t", url: "" }, phase: "queued" };
+  served.store.set({ ...served.store.get(), entries: [holder, waiting] as never });
+  const [status, answer] = await served.api("POST", "/api/queue/NBF-2/start-anyway", { reason: "the host is idle" }) as [number, { startedAnyway: { past: string } }];
+  assert.deepEqual([status, answer.startedAnyway.past], [200, "NBF-1"]);
+  assert.match((await tracker.read("NBF-2"))!.description, /\*\*Decision:\*\* Start anyway: the host is idle \(it overlapped NBF-1 on src\/pool\.ts\)/);
+  assert.equal(served.store.get().entries[1].overlapOverride?.holder, "NBF-1");
+  assert.ok(served.ticks.includes("tick"));
+});
+
 test("Publish queues one publish run for the ticked runs Ready to merge on a machine that publishes, and is refused on one that does not", async () => {
   const run = "Post {prs}, then write {dir}/published.json";
   for (const [publish, expected] of [[{ run }, true], [undefined, false]] as const) {
