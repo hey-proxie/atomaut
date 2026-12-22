@@ -11,7 +11,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { emptyQueue } from "../queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
-import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteRefused, syncTrackerUpkeep } from "./sweep.ts";
+import { ARCHIVE_EVERY_MS, COUNT_EVERY_MS, noteFiled, noteQueued, noteRefused, syncTrackerUpkeep } from "./sweep.ts";
 import { loadUpkeep, saveUpkeep } from "./state.ts";
 import { reliabilityWatchesPath, saveWatches } from "../reliability/store.ts";
 import { newWatch } from "../reliability/watch.ts";
@@ -393,4 +393,18 @@ test("HEY-293: a count drops the places queued writer requests took since the la
   saveUpkeep(board.dir, { countedAt: NOW - COUNT_EVERY_MS, active: 230, limit: 250, archivedAt: NOW, queued: 2 });
   await board.sweep();
   assert.equal(loadUpkeep(board.dir).queued, undefined);
+});
+
+test("HEY-293: a ticket filed and a request queued while a count is being read are not lost to it", async () => {
+  const tracker = trackerOfDone(200, 0);
+  const holder = { dir: "" };
+  const board = boardOver({ ...tracker, activeTicketCount: async () => {
+    noteFiled(holder.dir);
+    noteQueued(holder.dir);
+    return tracker.activeTicketCount!();
+  } });
+  holder.dir = board.dir;
+  saveUpkeep(board.dir, { countedAt: NOW - COUNT_EVERY_MS, active: 200, limit: 250, archivedAt: NOW });
+  await board.sweep();
+  assert.deepEqual([loadUpkeep(board.dir).active, loadUpkeep(board.dir).queued], [201, 1]);
 });

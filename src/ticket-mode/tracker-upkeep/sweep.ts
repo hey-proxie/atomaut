@@ -81,19 +81,32 @@ const isPassDue = ({ markPass, archivedAt }: TrackerUpkeep, now: number): boolea
 const isDue = (last: number | null, every: number, now: number): boolean => last === null || now - last >= every;
 
 /**
- * Record the count `source` answers, asked for at `at`, in `stateDir`, and drop a refusal of a new ticket once the count is below the limit. A refusal recorded while the count was being read is newer than the count, and
- * is kept.
+ * Record the count `source` answers, asked for at `at`, in `stateDir`, and drop a refusal of a new ticket once the count is below the limit. A refusal, a filing and a queued request recorded while the count was being read may
+ * be newer than the count, and are kept: counting one twice holds one place more until the next count, losing it would file into the reserve.
  */
 async function countTickets(source: TicketSource, stateDir: string, at: number): Promise<void> {
-  const { active, limit } = await source.activeTicketCount!();
-  const roomNow = limit === null || active < limit;
-  changeUpkeep(stateDir, ({ refused, markPass, split, queued: _counted, ...kept }) => {
-    const keep = refused !== undefined && (!roomNow || refused.at > at);
-    const mark = markAfter({ ...kept, markPass }, { active, limit }, at);
-    const pressed = archiveWaits({ active, limit }).pressed;
-    return { ...kept, countedAt: at, active, limit, ...(keep ? { refused } : {}), ...(mark === undefined ? {} : { markPass: mark }), ...(split === undefined || !pressed ? {} : { split }) };
-  });
+  const before = loadUpkeep(stateDir);
+  const count = await source.activeTicketCount!();
+  changeUpkeep(stateDir, (record) => countedRecord(record, { before, count, at }));
 }
+
+/** A count: what the tracker answered, when it was asked for, and the record `before` the answer was awaited. */
+type Count = Readonly<{ before: TrackerUpkeep; count: ActiveCount; at: number }>;
+
+/** `record` with the count `read` in it. PURE. */
+function countedRecord(record: TrackerUpkeep, read: Count): TrackerUpkeep {
+  const { refused, markPass, split, queued, ...kept } = record;
+  const { before, count: { active, limit }, at } = read;
+  const since = recordedSince(before, record);
+  const keep = refused !== undefined && ((limit !== null && active >= limit) || refused.at > at);
+  const mark = markAfter({ ...kept, markPass }, { active, limit }, at);
+  const pressed = archiveWaits({ active, limit }).pressed;
+  return { ...kept, countedAt: at, active: active + since.filed, limit, ...(since.queued === 0 ? {} : { queued: since.queued }), ...(keep ? { refused } : {}), ...(mark === undefined ? {} : { markPass: mark }), ...(split === undefined || !pressed ? {} : { split }) };
+}
+
+/** How many tickets were filed and requests queued between the records `before` and `after`. PURE. */
+const recordedSince = (before: TrackerUpkeep, after: TrackerUpkeep): Readonly<{ filed: number; queued: number }> =>
+  ({ filed: Math.max(0, (after.active ?? 0) - (before.active ?? 0)), queued: Math.max(0, (after.queued ?? 0) - (before.queued ?? 0)) });
 
 /**
  * Where the mark's archive pass stands after a count of `active` against `limit` at `at`, from the record `before` it: asked for when the count first reaches the warning mark, and again at each later count while it stays above
