@@ -92,7 +92,7 @@ import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, claimsRetryAsk, folderClaimMiss
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { checkGate } from "./check-gate.ts";
 import { ciWaitRefusal } from "./ci-wait.ts";
-import { COMMIT_SUBCOMMANDS, gitSubcommands } from "./git-commands.ts";
+import { COMMIT_SUBCOMMANDS, commandsRun, gitSubcommands } from "./git-commands.ts";
 import { zshSyntaxRefusal } from "./zsh-syntax.ts";
 import type { DenyRule } from "./settings.ts";
 import { ASKED_FILE, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, PROTECTED_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE,
@@ -118,7 +118,7 @@ const refuse = (reason: string): HookResult => ({ code: 2, say: [`ticket-mode: $
 /** What a `working` outcome is refused with when the session has no live background work to wake it (A11-85). */
 const NOTHING_WAKES = "nothing is running that will wake you; wait in the foreground or arm a Monitor on the process (its PID or its log)";
 
-type Refusal = Readonly<{ pattern: RegExp; why: string }>;
+type Refusal = Readonly<{ pattern: RegExp; why: string; readsCalls?: true }>;
 
 /** Each command a ticket-mode worker may not run, and why. Matched against the Bash tool's whole command line. */
 const BASH_REFUSALS: readonly Refusal[] = [
@@ -237,7 +237,7 @@ const HOST_SERVICE_REFUSAL: Refusal = {
 const NAMES_SYSTEMD = /\bsystemctl\b|\bsystemd-run\b/;
 /** The machine's refusals `machine`, as they are said of `command`. PURE. */
 const machineRefusalsOf = (machine: readonly Refusal[], command: string): readonly Refusal[] =>
-  (NAMES_SYSTEMD.test(command) ? machine.map(({ pattern, why }) => ({ pattern, why: `${why}. ${USE_TICKET_PROCESS}` })) : machine);
+  (NAMES_SYSTEMD.test(command) ? machine.map((refusal) => ({ ...refusal, why: `${refusal.why}. ${USE_TICKET_PROCESS}` })) : machine);
 /** The tools that open a file by its path, and the input that names it: a run may not open the board's key with any of them. */
 const KEY_READERS: Readonly<Record<string, string>> = { Read: "file_path", Grep: "path", Write: "file_path", Edit: "file_path", MultiEdit: "file_path", NotebookEdit: "notebook_path" };
 /** Whether `path` is the board's key file. PURE. */
@@ -279,7 +279,8 @@ const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|atomaut)\s+(?:run
  */
 export const publisherSkills = (catalog = defaultCatalog()): readonly string[] => catalog.plugins.flatMap(({ concern, tooling }) => (concern === "publisher" ? tooling.skills : []));
 
-const PULL_REQUEST = /\bgh\s+pr\s+create\b|\bpr:open\s+create\b/;
+/** The calls `commandsRun` lists that open a pull request or push. */
+const HELD_CALLS: ReadonlySet<string> = new Set(["git push", "gh pr create", "pr:open create"]);
 
 const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
 
@@ -892,9 +893,9 @@ function checkVerdict(input: Record<string, unknown>, cwd: unknown): HookResult 
   return refusal === null ? { code: 0, say: notes } : refuse(refusal);
 }
 
-/** Whether a Bash command opens a pull request or pushes: the commands the gate holds until the review has run. PURE. */
+/** Whether a Bash command runs a call that opens a pull request or pushes, not one that only mentions it: the commands the gate holds until the review has run. PURE. */
 export function heldCommand(command: string): boolean {
-  return PULL_REQUEST.test(command) || gitSubcommands(command).includes("push");
+  return commandsRun(command).some((call) => HELD_CALLS.has(call));
 }
 
 /**
@@ -1039,7 +1040,7 @@ export function machineRefusals(ticketDir: string, read: (path: string) => strin
   const file = join(ticketDir, DENY_FILE);
   try {
     const rules = JSON.parse(read(file)) as DenyRule[];
-    return { refusals: rules.map(({ pattern, reason }) => ({ pattern: new RegExp(pattern), why: reason })) };
+    return { refusals: rules.map(({ pattern, reason, readsCalls }) => ({ pattern: new RegExp(pattern), why: reason, ...(readsCalls && { readsCalls }) })) };
   } catch (err) {
     if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return { refusals: [] };
     return { refusals: [], note: `ticket:hook: could not read ${file}, so only the built-in refusals apply.` };
@@ -1136,14 +1137,20 @@ function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions
   const early = bashEarlyRefusal(command, options);
   if (early !== null) return early;
   const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, HOST_SERVICE_REFUSAL, ...machineRefusalsOf(machine, command)]
-    .find(({ pattern }) => pattern.test(command));
+    .find(refuses(command));
   return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n")[0].slice(0, 120)}`) : ALLOW;
+}
+
+/** Whether a refusal holds `command`: its pattern is matched against each call the command runs when it says it reads calls, and against the whole text otherwise. */
+function refuses(command: string): (refusal: Refusal) => boolean {
+  const calls = commandsRun(command);
+  return ({ pattern, readsCalls }) => (readsCalls ? calls.some((call) => pattern.test(call)) : pattern.test(command));
 }
 
 /** The refusal the Bash `command` earns before the refusal list, or null when it earns none: a `gh pr create` that is no draft, a `--base` off the default branch `options` names, and a command no one can attend to. */
 function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookResult | null {
   const { ready = false } = options;
-  if (/\bgh\s+pr\s+create\b/.test(command) && !/--draft\b/.test(command) && !ready) return refuse("open the pull request as a draft: `gh pr create --draft`");
+  if (commandsRun(command).includes("gh pr create") && !/--draft\b/.test(command) && !ready) return refuse("open the pull request as a draft: `gh pr create --draft`");
   const stacked = /(?:--base|-B)/.test(command) ? commandBaseRefusal(command, options.defaultBranch?.() ?? "main") : null;
   if (stacked !== null) return refuse(stacked);
   const unattendable = ciWaitRefusal(command) ?? zshSyntaxRefusal(command);
