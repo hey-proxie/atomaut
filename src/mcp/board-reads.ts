@@ -10,6 +10,7 @@ import type { RepoHold } from "../ticket-mode/queue/queue-entries-and-outcomes.t
 import type { LiveRun } from "../ticket-mode/queue/live-runs.ts";
 import type { LogKind } from "../ticket-mode/board-log-kinds.ts";
 import type { BoardLogRead } from "../ticket-mode/board-log.ts";
+import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
 import type { PaneRead } from "../ticket-mode/pane-route.ts";
 import type { HealthFigures } from "../ticket-mode/health-figures.ts";
@@ -39,8 +40,8 @@ export type QueueRead = Readonly<{
 /** What `GET /api/queue/<key>` answers: the run in full and its log, oldest event first. */
 export type EntryRead = Readonly<{ entry: ViewEntry & Readonly<{ ticket: Readonly<{ title?: string }> }>; runLog: readonly RunEvent[] }>;
 
-/** What `GET /api/health` answers that the tools read: the rolling figures and the watchdog's record, each null when the board has none yet. */
-export type HealthRead = Readonly<{ figures?: HealthFigures | null; watchdog?: WatchdogView | null }>;
+/** What `GET /api/health` answers that the tools read: the rolling figures, the watchdog's record and the board's own load (HEY-274), each null when the board has none yet. */
+export type HealthRead = Readonly<{ figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null }>;
 
 /** What `GET /api/config` answers that the tools read: the saved choice and the version. */
 export type ConfigRead = Readonly<{ choice: Readonly<{ model: string; effort: string }>; version?: string | null; max?: number }>;

@@ -262,3 +262,13 @@ test("HEY-159: the first look empties a pressure-cause list that an instance whi
   await host.look();
   assert.deepEqual(host.signals(), []);
 });
+
+test("HEY-274: no run is named or stopped for a disk or CPU stall the board causes itself, though a run moves the most of all runs", async () => {
+  const host = rig();
+  const grow = heavyA(host);
+  const scopes = [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB })];
+  for (const [over, own] of [[IO_FULL, "io"], [CPU_SOME, "cpu"]] as const) {
+    for (let at = 0; at <= 11 * 60_000; at += LOOK_MS) { grow(); await host.watch.onSample(hostSample({ at, scopes, ...over }), [own]); }
+  }
+  assert.deepEqual([host.signals(), host.sent], [[], []]);
+});

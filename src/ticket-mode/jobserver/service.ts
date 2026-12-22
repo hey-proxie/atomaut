@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { OwnResource } from "../board-load/share.ts";
 import type { BudgetView } from "../budget-route.ts";
 import type { HostView } from "../host-pressure/admission.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
@@ -30,6 +31,8 @@ export type JobserverOptions = Readonly<{
   unitOf?: (pid: number) => string | null;
   serviceOf?: (pid: number) => string | null;
   isAlive?: (pid: number) => boolean;
+  /** What the board is the main cause of, asked at each look (HEY-274). Never rejects. Absent, nothing is set aside as the board's own. */
+  own?: () => Promise<readonly OwnResource[]>;
   /** Told of each look, after it is judged. */
   onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
 }>;
@@ -96,18 +99,18 @@ export class Jobserver {
 
   async #look(): Promise<void> {
     const sample = await takeSample(this.#seams);
-    this.#judge("unavailable" in sample ? sample : this.#services(sample));
+    this.#judge("unavailable" in sample ? sample : this.#services(sample), await this.#options.own?.());
     if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
     this.#desk.sweep();
     await this.#options.onSample?.(this.#sample, this.#pressure);
   }
 
-  /** Take `sample` as how the host is now. */
-  #judge(sample: Sample): void {
+  /** Take `sample` as how the host is now, with what the board causes itself in `own`. */
+  #judge(sample: Sample, own?: readonly OwnResource[]): void {
     this.#sample = sample;
     if ("unavailable" in sample) return this.#unread(sample.unavailable);
     this.#unreadSaid = false;
-    this.#pressure = pressureState(sample, this.#pressure);
+    this.#pressure = pressureState(sample, this.#pressure, own);
   }
 
   /** The host cannot be read, for `why`: that is said once while it lasts. */

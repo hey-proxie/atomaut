@@ -10,6 +10,8 @@
  * nor the agent (its direct child): they are protected by their place in the process tree, not by their name, so the rule holds for any agent. The process is read again by pid and start time before the signal, so a pid another process
  * has reused is never signalled. The run goes on: its agent's tool call fails, and the worker is told why.
  *
+ * A STALL THE BOARD CAUSES ITSELF IS NO HOLD (HEY-274): nothing waits for it, and no run's command is stopped for it. `board-load` lists it.
+ *
  * THE WATCH KEEPS NO FILE: a restarted instance starts the clocks again, so at worst it waits 10 min more. A stopped command leaves nothing to undo, unlike a freeze.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
@@ -19,7 +21,7 @@ import { gigabytes } from "../jobserver/budget.ts";
 import { CAUSE_SHARE, Hold, type HoldResource, type Tally } from "./hold.ts";
 import type { RunProcess } from "./run-processes.ts";
 import type { HostSample, Sample } from "./sample.ts";
-import { CPU_SOME_MARK, IO_FULL_MARK, memoryPressed } from "./state.ts";
+import { CPU_SOME_MARK, IO_FULL_MARK, memoryPressed, type SetAside } from "./state.ts";
 
 /** The looks without pressure in a row that end a hold (15 s at one look in 5 s): the rule `state.ts` leaves `pressure` by. */
 export const QUIET_LOOKS = 3;
@@ -79,25 +81,26 @@ export class PressureWatch {
    * Act on one look at the host. Never rejects: a look that fails is said once and costs nothing else.
    *
    * @param sample the look at the host
+   * @param setAside what of it the board causes itself
    */
-  async onSample(sample: Sample): Promise<void> {
+  async onSample(sample: Sample, setAside: readonly SetAside[] = []): Promise<void> {
     if (this.#signalled === null) this.#writeSignals([]);
-    const done = await attemptAsync(() => this.#look(sample));
+    const done = await attemptAsync(() => this.#look(sample, setAside));
     if (!done.ok) this.#sayOnce(`the pressure watch could not read the runs' processes: ${messageOf(done.error).split("\n")[0]}`);
   }
 
-  async #look(sample: Sample): Promise<void> {
+  async #look(sample: Sample, setAside: readonly SetAside[]): Promise<void> {
     await this.#finishKill(sample.at);
-    const resource = this.#resourceOf(sample);
+    const resource = this.#resourceOf(sample, setAside);
     if (resource === null || "unavailable" in sample) return this.#quietLook();
     await this.#holdLook(sample, resource);
   }
 
-  /** The resource that holds starts at `sample`, or null: the sample is unread, no start waits, memory presses, or neither mark is reached. */
-  #resourceOf(sample: Sample): HoldResource | null {
+  /** The resource that holds starts at `sample`, or null: the sample is unread, no start waits, memory presses, or neither mark is reached by more than what is `setAside`. */
+  #resourceOf(sample: Sample, setAside: readonly SetAside[]): HoldResource | null {
     if ("unavailable" in sample || this.#seams.held() === 0 || memoryPressed(sample)) return null;
-    if (sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast) return "io";
-    return sample.psi.cpu.some.avg10 >= this.#options.cpuSomeAtLeast ? "cpu" : null;
+    if (!setAside.includes("io") && sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast) return "io";
+    return !setAside.includes("cpu") && sample.psi.cpu.some.avg10 >= this.#options.cpuSomeAtLeast ? "cpu" : null;
   }
 
   /** Count a look with no hold, and end the hold after enough of them: its signals are emptied and its clocks forgotten. */

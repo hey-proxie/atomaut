@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { test } from "node:test";
+import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/peaks.ts";
 import type { SampleSeams } from "../host-pressure/sample.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -168,4 +169,18 @@ test("HEY-143: each look is handed on once judged, and the host's view has the s
   const { sample } = jobserver.hostView();
   assert.ok(!("unavailable" in sample));
   assert.deepEqual(sample.services, [{ service: "bookctx.service", bytes: 1024 ** 3, recentBytes: 4 * 1024 ** 3 }]);
+});
+
+/** Whether a worker's start is admitted on a host whose disk stalls while the board is the main cause of `own`: "starts", or why it waits. */
+async function startWhileDiskStalls(own: readonly "io"[]): Promise<string> {
+  const pressure = async (resource: string): Promise<string> => ["some", "full"].map((kind) => `${kind} avg10=${resource === "io" ? 25 : 0} avg60=0.00 avg300=0.00 total=0\n`).join("");
+  const jobserver = new Jobserver({ stateDir: socketStateDir(), keys: () => ({ queue: QUEUE, clones: ["atomaut"], plans: false }), log: () => undefined, seams: { ...seams({ some: 0, scopes: {}, clock: 0 }), pressure }, own: async () => own });
+  await jobserver.tick();
+  const admitted = admit({ role: "worker", keys: [] }, jobserver.hostView(), { runs: 1, claims: [] });
+  return "wait" in admitted ? admitted.brief : "starts";
+}
+
+test("HEY-274: a start is admitted on a host whose disk the board alone stalls, and waits on the same host when something else does", async () => {
+  assert.equal(await startWhileDiskStalls(["io"]), "starts");
+  assert.equal(await startWhileDiskStalls([]), "host under pressure");
 });

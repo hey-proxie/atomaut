@@ -1,6 +1,7 @@
 import type { LoopReading } from "../../../src/ticket-mode/loop-delay.ts";
 import type { HealthFigures } from "../../../src/ticket-mode/health-figures.ts";
-import { ageText, delayText, figureDetails, loopLine, WARN_MS } from "./loop-line.ts";
+import { delayText } from "../../../src/ticket-mode/board-load/words.ts";
+import { ageText, figureDetails, loopLine, WARN_MS } from "./loop-line.ts";
 
 const reading = (p99Ms: number, p50Ms = 1, maxMs = p99Ms): LoopReading => ({ p50Ms, p99Ms, maxMs, windowMs: 60_000, sinceStartMaxMs: maxMs, at: 1_761_400_000_000 });
 
@@ -82,5 +83,19 @@ describe("the figures under the loop line (A11-363)", () => {
 
   it("draws no figure lines for an instance that serves none", () => {
     expect(loopLine({ board: reading(18) })).toMatchObject({ details: [], flags: [] });
+  });
+});
+
+describe("the board's own load under the loop line (HEY-274)", () => {
+  const load = (writtenBytes: number | null) => ({ minutes: [{ endedAt: 1, writtenBytes, blockMs: 140 }], share: null, ownStalls: [] });
+
+  it("says what the board wrote in the last whole minute and the longest its loop was held, after the figures", () => {
+    expect(loopLine({ board: reading(18), figures: FIGURES, load: load(1_200_000) })?.details.at(-1)).toBe("Board writes 1.2 MB/min; longest loop block 140 ms");
+    expect(loopLine({ board: reading(18), load: load(null) })?.details).toEqual(["Longest loop block 140 ms"]);
+  });
+
+  it("says that the first reading is to come, and draws no line for an instance that sends no load", () => {
+    expect(loopLine({ board: reading(18), load: { minutes: [], share: null, ownStalls: [] } })?.details).toEqual(["Board writes: first reading in under a minute"]);
+    expect(loopLine({ board: reading(18) })?.details).toEqual([]);
   });
 });

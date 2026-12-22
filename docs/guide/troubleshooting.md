@@ -14,6 +14,12 @@ The watchdog is `atomaut ticket:watchdog`, run every minute by the `watchdog` se
 
 The board also keeps each stall in starting of a minute or more as a span in `tickets/stall-spans.json` in the state directory, counted by the same `noStartForMs` the watchdog uses (HEY-50), and `atomaut doctor` decides A11-364's check from it in the `A11-364 check` and `A11-364 record` rows: no board key or port is needed. The check passes when 7 days are covered and no span is over 10 minutes, fails on a span over 10 minutes (an open one is counted to now), and is not decided while the record covers fewer than 7 days or the board was down for longer than 10 minutes at a stretch.
 
+**The board's own load (HEY-274)** is under `load` in `/api/health`: `minutes`, the bytes the board itself wrote and the longest its loop was held in each of the last five whole minutes, and `share`, its part of the host's disk writes and CPU over the last minute, with the programs it ran counted. The sidebar and `board_status` show the last minute (`Board writes 1.2 MB/min; longest loop block 140 ms`). On a host with no `/proc`, such as macOS, only the loop's figure is known. `needs_attention` lists `board-load` when:
+
+- the board writes over 60 MB a minute, as the mean of five minutes: look for a file in the state directory that is large and changes often;
+- its loop was held 2 seconds or more in at least two of the last five minutes: `blocking` in `/api/health` names the calls that held it;
+- it is the main cause of the host's disk or CPU pressure, for five minutes after that was last seen. No start is held for that pressure (`docs/guide/services.md`).
+
 `atomaut doctor` and the board's sidebar show the figures, and flag a loop p99 over 100 ms (in either window), call failures over 1 in 100, and any watchdog restart in the last day.
 
 ## Every run waits on the Claude login
