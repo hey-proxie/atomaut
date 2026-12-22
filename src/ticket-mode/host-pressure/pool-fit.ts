@@ -56,15 +56,20 @@ export function waitFor(ctx: PoolContext, label: string, candidate: Candidate): 
   if (host === undefined) return null;
   const { fit } = ctx;
   fit.claims = fit.claims.filter((claim) => claim.at >= host.sample.at && claim.for !== label);
-  const reviewing = [...ctx.pullReads.values()].some(isStillReviewing);
-  const admission = admit(candidate, host, { runs: liveRunCount(ctx.store.get()), claims: fit.claims, reviewing });
+  const admission = admit(candidate, host, { runs: liveRunCount(ctx.store.get()), claims: fit.claims, reviewing: isAnyReviewing(ctx) });
   if ("wait" in admission) return admission;
   fit.claims.push({ ...admission.claim, at: ctx.now(), for: label });
   return null;
 }
 
-/** Whether a pull request's reviewer is still reviewing (HEY-290): one is `reviewing`, live for the head, which has no `verdict` yet or has a `rereview` under way. One whose verdict is posted has finished, though its pane still stands. PURE. */
-const isStillReviewing = ({ reviewing, verdict, rereview }: PullRead): boolean => reviewing && (verdict === null || rereview === true);
+/**
+ * Whether any reviewer is still reviewing (HEY-290), by the `pullReads` of the pool and the heads it has `reviewerRereviewed`: one live for its head, which has no verdict yet or has a re-review under way. One whose verdict is posted has finished, though its
+ * pane still stands. A block dismissed while its re-review runs leaves the read with no re-review, so `reviewerRereviewed` is asked too. PURE.
+ */
+function isAnyReviewing({ pullReads, reviewerRereviewed }: PoolContext): boolean {
+  const dismissedUnderRereview = (url: string, { head, verdict }: PullRead): boolean => verdict === "dismissed" && reviewerRereviewed.has(`${url}@${head}`);
+  return [...pullReads].some(([url, read]) => read.reviewing && (read.verdict === null || read.rereview === true || dismissedUnderRereview(url, read)));
+}
 
 /** The admission of one pass over the queue of `ctx`: `fits` says whether the run of an entry starts, and keeps in `waiting` why the others do not, by their key. */
 export function fitGate(ctx: PoolContext): Readonly<{ fits: (entry: Entry) => boolean; waiting: ReadonlyMap<string, Wait> }> {

@@ -7,6 +7,6 @@ npm run typecheck
 npm run lint
 ```
 
-Mutation: count every live reviewer in `pool-fit.ts`'s `isStillReviewing` and the finished-reviewer test in `pool-fit.test.ts` fails; drop its `rereview === true` and the still-reviewing test fails.
+Mutation: count every live reviewer in `pool-fit.ts`'s `isAnyReviewing` and the finished-reviewer test in `pool-fit.test.ts` fails; drop its `rereview === true` and the still-reviewing test fails.
 
 Consumer-declaration: none -- no host file key or contract changes.

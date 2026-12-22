@@ -238,7 +238,7 @@ test("HEY-290: a live reviewer whose verdict is posted on the head has finished,
 });
 
 test("HEY-290: a live reviewer with no verdict yet, or with a re-review under way, is still reviewing, so a run past what is free waits", async () => {
-  for (const reviews of [{}, { state: "CHANGES_REQUESTED", rereviewed: true }] as const) assert.match(await workerWaitBesideALiveReviewer(reviews) ?? "", /^waits for memory/);
+  for (const reviews of [{}, { state: "CHANGES_REQUESTED", rereviewed: true }, { state: "DISMISSED", rereviewed: true }] as const) assert.match(await workerWaitBesideALiveReviewer(reviews) ?? "", /^waits for memory/);
 });
 
 test("HEY-143: the wait of a replacement reviewer outlasts the look that found no room for it", async () => {
