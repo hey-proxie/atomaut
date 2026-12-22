@@ -9,6 +9,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { answerCall, RESTART_WINDOW_MS, RESTARTS, restartBudget, SNAPSHOT_MS, snapshotOf, startBoardThread, type RequestThread } from "./board-thread.ts";
 import { measuredOver } from "./health-fixture.ts";
 import type { HealthView } from "./health-route.ts";
+import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";
 import { claimantOf, parseTicketSettings } from "./settings.ts";
@@ -146,10 +147,22 @@ test(`the request thread is started again ${RESTARTS} times within ${RESTART_WIN
 /** A stand-in request thread: what it was told, and a way to say something to the board thread or to end. */
 class StandIn extends EventEmitter {
   readonly #told: ToRequests[] = [];
-  postMessage(message: ToRequests): void { this.#told.push(message); }
+  #refusing = false;
+  /** Refuse the next message, as `postMessage` does with a value it cannot clone. */
+  refuseNext(): void { this.#refusing = true; }
+  postMessage(message: ToRequests): void {
+    if (this.#refusing) {
+      this.#refusing = false;
+      throw new Error("DataCloneError");
+    }
+    this.#told.push(message);
+  }
   told(): readonly ToRequests[] { return this.#told; }
   say(message: ToBoard): void { this.emit("message", message); }
 }
+
+/** The queues `thread` was told, oldest first: a snapshot whose queue did not change carries none. */
+const queuesTold = (thread: StandIn): readonly Queue[] => thread.told().flatMap((message) => (message.kind === "snapshot" && message.snapshot.queue !== undefined ? [message.snapshot.queue] : []));
 
 /** The board thread over `boardOver()`'s board with stand-in threads, its interval driven by the test. */
 function startedThread() {
@@ -186,14 +199,31 @@ test("the request thread starts with the board's snapshot, and is posted another
   const { board, thread, threads, started, ticks } = startedThread();
   assert.equal(started[0].snapshot.terminal, null, "the stored address, until the board has worked it out");
   assert.deepEqual(started[0].snapshot.loop, HEALTH.loop.board);
-  await board.api("POST", "/api/paused", { paused: true });
+  await board.api("POST", "/api/paused", { paused: false });
   thread.queueChanged();
-  const last = threads[0].told().at(-1);
-  assert.equal(last?.kind === "snapshot" && last.snapshot.queue.paused, true, "the paused queue is posted");
+  assert.deepEqual(queuesTold(threads[0]).map(({ paused }) => paused), [false], "the started queue is posted");
   const before = threads[0].told().length;
   ticks[0]();
   await settle();
   assert.equal(threads[0].told().length, before + 1, "a snapshot every second, changed or not");
+});
+
+test("HEY-274: a queue that did not change is not posted again, a request thread that starts again gets it, and one it could not be told is posted with the next", async () => {
+  const { board, thread, threads, started, ticks } = startedThread();
+  await board.api("POST", "/api/paused", { paused: false });
+  thread.queueChanged();
+  ticks[0]();
+  thread.queueChanged();
+  assert.equal(queuesTold(threads[0]).length, 1, "posted once, though three snapshots followed");
+  threads[0].emit("exit", 1);
+  assert.equal(started[1].snapshot.queue, board.store.get(), "the new thread starts with it");
+  ticks[0]();
+  assert.equal(queuesTold(threads[1]).length, 0);
+  threads[1].refuseNext();
+  await board.api("POST", "/api/max", { max: 5 });
+  thread.queueChanged();
+  ticks[0]();
+  assert.deepEqual(queuesTold(threads[1]).map(({ max }) => max), [5]);
 });
 
 test("the exposure is asked for the terminal address once at start and again only when a read used it, never on the snapshot's second", async () => {

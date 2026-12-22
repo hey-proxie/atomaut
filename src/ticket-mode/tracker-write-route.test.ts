@@ -105,6 +105,19 @@ test("comment posts one comment and writes no Decisions entry; it needs confirm 
   assert.equal(tracker.comments.length, 1);
 });
 
+test("HEY-272: a comment posted by hand is told, so the board posts on that ticket again; a refused one is not", async () => {
+  const told: string[] = [];
+  const route = (over: Partial<TicketSource>, key = "A11-1") => {
+    const { tracker } = overTracker();
+    return trackerWriteRoute({ source: { ...tracker, ...over } as TicketSource, now: () => NOW, commented: (each) => void told.push(each) }, "POST", `/api/tracker/${key}/comment`, { body: "restored", confirm: true });
+  };
+  await route({ comment: async () => { throw new Error("Entity not found"); } });
+  assert.deepEqual(told, []);
+  await route({});
+  await route({ read: async () => fakeTicket("A11-1"), comment: async () => {} }, "a11-1");
+  assert.deepEqual(told, ["A11-1", "A11-1"]);
+});
+
 test("set_state records the decision before it moves the ticket", async () => {
   const order: string[] = [];
   const { post, tracker } = overTracker((fake) => ({

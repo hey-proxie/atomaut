@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { update } from "./update.ts";
@@ -63,6 +63,21 @@ test("the folder of the process that prunes is kept, and nothing is pruned when 
   rig.state.inUse = null;
   update({ version: undefined, channel: "release" }, rig.deps());
   assert.equal(existsSync(old), true, "a queue that cannot be read says nothing about what is in use");
+});
+
+test("HEY-280: a run that names its version folder at the old home keeps it", () => {
+  const rig = installedAtFirst({ states: { instance: "running" } });
+  const old = join(rig.home, ".agent-org");
+  rig.state.inUse = [join(old, "tool", "versions", "v0.1.0")];
+  rig.runFromVersion("v0.2.0");
+  update({ version: undefined, channel: "release" }, rig.deps());
+  assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), true, "on a host that moved before a link was left");
+  symlinkSync(join(rig.home, ".atomaut"), old, "dir");
+  update({ version: undefined, channel: "release" }, rig.deps());
+  assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), true, "and through the link");
+  rig.state.inUse = [];
+  update({ version: undefined, channel: "release" }, rig.deps());
+  assert.equal(existsSync(join(rig.tool, "versions", "v0.1.0")), false, "and it goes once no run names it");
 });
 
 test("a failed build leaves current and the services untouched, and no drain record", () => {

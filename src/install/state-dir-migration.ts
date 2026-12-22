@@ -8,30 +8,26 @@
  * move, and moving the old directories could strand a host that declares an old default by name. Such a host is skipped and nothing is
  * moved; a host file that is absent or cannot be read declares none, and its state moves.
  *
- * IT IS IDEMPOTENT, judged by the directories and not by what is loaded: a second run finds the old directories gone and moves nothing. When
- * both directories of a pair are there, that pair is untouched and `warn` says so, because merging two state trees is not this migration's
- * to guess at; one pair moving never holds the other back.
+ * THE MOVE ITSELF IS `folder-move.ts`'s, judged by the directories and not by what is loaded: each old path keeps a link to the new directory,
+ * so a live run, a git worktree or a queue entry that names it still reaches its files (HEY-280). When both directories of a pair stand, that
+ * pair is untouched and `warn` says so, because merging two state trees is not this migration's to guess at; one pair moving never holds the
+ * other back.
+ *
+ * WHAT A LIVE RUN RECREATED IS NOT A SECOND STATE TREE EITHER. A move of before HEY-280 left no link, so live runs recreated files under the old
+ * ticket directory's `tickets/worktrees`. An old one that holds nothing else, and no git worktree, is set aside in the new one.
  *
  * ONE LEFTOVER IS NOT A SECOND STATE TREE. The lab's `run-job.yml` spells `~/.cache/a11ign/lab-jobs` itself, so it recreates the old cache
  * directory after the move, and the gate reads its records there (HEY-213, `labJobRecordDirs()`). An old directory that holds nothing but
  * what such an outside writer puts there, or nothing at all, is left alone without a word (HEY-254). Any other entry still warns. The
  * exception can go once the playbook asks the tool where to write.
  */
-import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { attempt } from "../lib/attempt.ts";
+import { moveFolder, type MovableFolder, type Warn } from "./folder-move.ts";
 
-/** One state directory the rename moved: the default a host that declares none read before, and the one it reads now. */
-interface StateDirMove {
-  old: string;
-  next: string;
-  /** The entries an outside process is known to write under `old` after the move; `old` holding only these is nothing to warn about. */
-  writtenOutside: readonly string[];
-}
-
-const STATE_DIR_MOVES: readonly StateDirMove[] = [
-  { old: ".cache/a11ign", next: ".cache/atomaut", writtenOutside: ["lab-jobs"] },
-  { old: ".local/state/agent-org", next: ".local/state/atomaut", writtenOutside: [] },
-];
+/** The entries the lab's playbook is known to write under the old cache directory after the move. */
+const WRITTEN_BY_THE_PLAYBOOK: readonly string[] = ["lab-jobs"];
 
 /**
  * Move the old default state directories into the new ones, for a host that declares no `stateDir`.
@@ -39,31 +35,36 @@ const STATE_DIR_MOVES: readonly StateDirMove[] = [
  * @param seams.home the machine's home the state directories sit under
  * @param seams.hostPath the host file whose `stateDir` the gate reads
  * @param seams.warn where warnings go
- * @returns one line per directory that moved; none otherwise
+ * @returns one line per directory that moved or was set aside; none otherwise
  */
-export function migrateStateDirs(seams: { home: string, hostPath: string, warn: (line: string) => void }): string[] {
-  const { home, hostPath, warn } = seams;
-  if (declaresStateDir(hostPath)) return [];
-  return STATE_DIR_MOVES.flatMap(({ old, next, writtenOutside }) =>
-    movePair({ old: join(home, old), next: join(home, next), writtenOutside }, warn));
+export function migrateStateDirs({ home, hostPath, warn }: { home: string, hostPath: string, warn: Warn }): string[] {
+  return stateFolders({ home, hostPath }).flatMap((folder) => moveFolder(folder, warn));
 }
 
 /**
- * Move one pair of directories: a directory that is not there moves nothing and says nothing; both standing is a refusal said and skipped,
- * because merging two state trees is not the migration's to guess at, unless the old one holds only what is `writtenOutside` (the lab's
- * `run-job.yml` recreating `lab-jobs`), which is skipped in silence; otherwise the old directory moves into the new one.
- * @param pair the directory to move, the one to move it into and the entries an outside process writes under the old one
- * @param warn where warnings go
- * @returns one line when it moved; none otherwise
+ * The state directories the rename moves on this host: the defaults a host that declares no `stateDir` reads; none for one that does.
+ * @param seams the home and the host file
+ * @param seams.home the machine's home the state directories sit under
+ * @param seams.hostPath the host file whose `stateDir` the gate reads
  */
-function movePair(pair: StateDirMove, warn: (line: string) => void): string[] {
-  const { old, next, writtenOutside } = pair;
-  if (!existsSync(old)) return [];
-  if (existsSync(next)) {
-    if (!holdsOnly(old, writtenOutside)) warn(`atomaut update: ${old} and ${next} are both there, so the state directory was not moved`);
-    return [];
-  }
-  return moveStateDir(old, next, warn);
+export function stateFolders({ home, hostPath }: { home: string, hostPath: string }): MovableFolder[] {
+  if (declaresStateDir(hostPath)) return [];
+  const what = "state directory";
+  return [
+    { old: join(home, ".cache/a11ign"), next: join(home, ".cache/atomaut"), what, isLeftover: () => false, isWrittenOutside: (dir) => holdsOnly(dir, WRITTEN_BY_THE_PLAYBOOK) },
+    { old: join(home, ".local/state/agent-org"), next: join(home, ".local/state/atomaut"), what, isLeftover: holdsOnlyRunLeftovers, isWrittenOutside: () => false },
+  ];
+}
+
+/** Whether the old ticket directory `dir` holds nothing but files live runs recreated: `tickets/worktrees`, with no git worktree in it. */
+const holdsOnlyRunLeftovers = (dir: string): boolean =>
+  holdsOnly(dir, ["tickets"]) && (holdsOnly(dir, []) || holdsOnly(join(dir, "tickets"), ["worktrees"])) && !holdsGit(dir);
+
+/** Whether a `.git` is anywhere under `dir`. A directory that cannot be listed may hold one. */
+function holdsGit(dir: string): boolean {
+  const listed = attempt(() => readdirSync(dir, { withFileTypes: true }));
+  if (!listed.ok || listed.value.some(({ name }) => name === ".git")) return true;
+  return listed.value.some((entry) => entry.isDirectory() && holdsGit(join(dir, entry.name)));
 }
 
 /**
@@ -77,23 +78,6 @@ function holdsOnly(dir: string, names: readonly string[]): boolean {
     return readdirSync(dir).every((entry) => names.includes(entry));
   } catch {
     return false;
-  }
-}
-
-/**
- * Rename the old directory into the new one, saying on `warn` the refusal a rename the filesystem gives: the old directory stands.
- * @param oldDir the directory to move
- * @param newDir the directory to move it into
- * @param warn where warnings go
- * @returns one line when it moved; none when it could not
- */
-function moveStateDir(oldDir: string, newDir: string, warn: (line: string) => void): string[] {
-  try {
-    renameSync(oldDir, newDir);
-    return [`moved ${oldDir} to ${newDir}`];
-  } catch (cause) {
-    warn(`atomaut update: ${oldDir} was not moved to ${newDir}: ${(cause as Error).message}`);
-    return [];
   }
 }
 

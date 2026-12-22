@@ -19,7 +19,7 @@ export const JOIN_MS = 2_000;
 export type SavingStore = QueueStore & Required<Pick<QueueStore, "retry">> & Readonly<{ flush: () => void }>;
 
 export type QueueSaverDeps = Readonly<{
-  /** Writes the queue whole; throws when it cannot. */
+  /** Saves the queue; throws when it cannot. */
   save: (queue: Queue) => void;
   /** Told each queue that differs from the one before it. */
   changed?: (queue: Queue) => void;

@@ -1,6 +1,7 @@
 // no-token: none -- the unrouted-wait sweep and the dependency sweep's writer path over the fake code host, an in-memory queue, a stub tracker and a temporary state directory
 // A11-461: a wait on a person that names no escalation item fires `unrouted-human-wait`; its kind is filed once, and a new case of a kind with an open ticket is a comment on it
 // A11-516: a closed kind is filed again only once the version the board runs contains the closed ticket's merged pull request
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -96,7 +97,7 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const forgetPullStates = (): void => { delete (source as Partial<typeof source>).pullStates; };
   const versionUnknown = (why: string | null): void => { version.unknown = why; };
   const pullsUnreadable = (): void => { tracker.pullsUnreadable = true; };
-  return { store, clock, tracker, version, queued, logs, restartWith, tick, fire, filed, finish, queuePath, forgetPullStates, versionUnknown, pullsUnreadable, requests: () => store.get().writers ?? [], record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
+  return { source, store, clock, tracker, version, queued, logs, restartWith, tick, fire, filed, finish, queuePath, forgetPullStates, versionUnknown, pullsUnreadable, requests: () => store.get().writers ?? [], record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
 }
 
 test("A11-461: a wait fires the signal after more than thirty minutes, naming what waits, since when and why, and not before", async () => {
@@ -292,4 +293,16 @@ test("A11-516: a closed ticket whose pull requests the tracker cannot read files
   await harness.tick();
   assert.equal(harness.requests().length, 1);
   assert.equal(harness.logs.filter((line) => line.includes("whether the board runs A11-700's fix cannot be told (its pull requests cannot be read: the tracker is down), and until it can")).length, 1);
+});
+
+test("HEY-272: a case on a kind's ticket the tracker does not have is commented three times over five ticks, and then recorded as told", async () => {
+  const harness = board();
+  await harness.filed();
+  const gone = refusingWrite();
+  harness.source.comment = gone.write;
+  harness.store.set({ ...harness.store.get(), entries: [unposted("A11-10"), unposted("A11-20")] });
+  await harness.fire();
+  for (let at = 0; at < 4; at += 1) await harness.tick();
+  assert.equal(gone.calls.length, 3);
+  assert.ok(loadWaitsState(waitsPathOf(harness.queuePath)).kinds["verdict-not-posted"]?.reported.some((id) => id.includes("A11-20")));
 });

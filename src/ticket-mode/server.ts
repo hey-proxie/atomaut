@@ -10,6 +10,8 @@
 // browser pairs with, for this machine or for another one it reaches over SSH or https. A browser's cookie opens nothing here. A `Host` that
 // is not this server's is refused, which stops a DNS-rebinding page from reaching it, and a write from another origin is refused. The Linear
 // key never leaves this process.
+import { boardGuard } from "./missing-tickets/board.ts";
+import { forgetMissing } from "./missing-tickets/post.ts";
 import { existsSync, realpathSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -56,7 +58,7 @@ import { loadLedger } from "./board-filing/ledger.ts";
 import { agentName, queueAgentWriterRequest } from "./board-filing/writer-requests.ts";
 import { type Placement, placementOf } from "./writer-placement.ts";
 import { approve, queuePublish, setMax, pauseQueue, resumeQueue, startAnyway } from "./queue/queue-transitions.ts";
-import { dismissFinishedWriters, dismissWriter, loadQueue, queueWriter, saveQueue, writerOf } from "./queue.ts";
+import { dismissFinishedWriters, dismissWriter, queueWriter, writerOf } from "./queue.ts";
 import { claimantOf, hostFilePath, plansInBatches, readTicketSettings, type TicketSettings } from "./settings.ts";
 import { EFFORTS, MODELS } from "./settings-read.ts";
 import type { View } from "./settings-view.ts";
@@ -118,6 +120,8 @@ import { answerKeyed, holdsRun, plansOf, readChoice, type ReadBoard, readinessAn
 import { queueView, type QueueView } from "./queue-view.ts";
 import { startBoardThread } from "./board-thread.ts";
 import { startExitCode } from "./start-exit.ts";
+import { openQueueFiles } from "./queue-store/files.ts";
+import { historySweep } from "./queue-store/history.ts";
 import { createQueueStore, flushAtExit, onceSaved } from "./queue-store/store.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
@@ -336,6 +340,7 @@ async function serve(): Promise<void> {
   const unroutedWaits = unroutedWaitsOf(board, boardDeps);
   startFeedbackSweeps(board.pool, (run, ms) => { setInterval(run, intervalMs(process.env, ms === REVIEW_START_MS ? "REVIEW_START_MS" : ms === CLONE_INSTALL_MS ? "CLONE_INSTALL_MS" : "FEEDBACK_MS", ms)); }, { dependencyUpdates: dependencyUpdatesOf(board, boardDeps, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, boardDeps), idleFill: idleFillOf(board, boardDeps), retro: retroOf(board, boardDeps), operator: operatorOf(boardDeps),
     ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: boardDeps.now ?? Date.now }),
+    history: historySweep({ store: board.store, ledgerPath: ciDaysPath(settings.stateDir), now: boardDeps.now ?? Date.now }),
     cloneInstall: cloneInstallSweep({ clones: () => settings.clones }) });
 }
 
@@ -402,7 +407,7 @@ export function intervalMs(env: NodeJS.ProcessEnv, name: string, fallback: numbe
  * what schedules a sweep, which `serve` passes `setInterval` for, so a test sees each sweep and its interval without a timer.
  */
 export function startFeedbackSweeps(pool: Sweeping<Pick<ReturnType<typeof createPool>, "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "startGreenReviewers" | "recoverStalledReviewers" | "cloneMissing" | "keepRunsCapped">>>,
-  every: (run: () => void, ms: number) => unknown, board: { dependencyUpdates?: () => void | Promise<void>; unroutedWaits?: () => void | Promise<void>; idleBlockers?: () => void | Promise<void>; idleFill?: () => void | Promise<void>; retro?: () => void | Promise<void>; operator?: () => void | Promise<void>; ciLedger?: () => void; cloneInstall?: () => void | Promise<void> } = {}): void {
+  every: (run: () => void, ms: number) => unknown, board: { dependencyUpdates?: () => void | Promise<void>; unroutedWaits?: () => void | Promise<void>; idleBlockers?: () => void | Promise<void>; idleFill?: () => void | Promise<void>; retro?: () => void | Promise<void>; operator?: () => void | Promise<void>; ciLedger?: () => void; history?: () => void; cloneInstall?: () => void | Promise<void> } = {}): void {
   const sweeps: { sweep: () => unknown; failure: string; ms?: number }[] = [
     { sweep: () => pool.watchFeedback(), failure: "the pull requests' feedback could not be read" },
     // Its own sweep, not `watchFeedback`'s: that one returns early when no run is watched, and a merged run is no longer watched.
@@ -429,7 +434,7 @@ export function startFeedbackSweeps(pool: Sweeping<Pick<ReturnType<typeof create
     // The daily ticket-mode retro writes each repository's lessons (A11-432): it does nothing unless tickets.lessons is on and today's has not run. Asynchronous, so a failure is said when it settles.
     ...(board.retro === undefined ? [] : [{ sweep: board.retro, failure: "the daily retro could not write the lessons" }]),
     ...(board.operator === undefined ? [] : [{ sweep: board.operator, failure: "the operator run could not read the board or its ledger" }]),
-    ...(board.ciLedger === undefined ? [] : [{ sweep: board.ciLedger, failure: "the CI ledger could not be written" }]),
+    ...ledgerSweeps(board),
     ...(board.cloneInstall === undefined ? [] : [{ sweep: board.cloneInstall, failure: "the clones' installs could not be refreshed", ms: CLONE_INSTALL_MS }]),
   ];
   const said = (failure: string, err: unknown) => process.stderr.write(`ticket:serve: ${failure}: ${String((err as Error)?.message ?? err)}\n`);
@@ -450,6 +455,12 @@ export function startFeedbackSweeps(pool: Sweeping<Pick<ReturnType<typeof create
     }, ms);
   }
 }
+
+/** The sweep of the CI ledger and, after it, that of the history, which keeps what the ledger has not counted (HEY-274); none for a `board` that has no such sweep. PURE. */
+const ledgerSweeps = (board: Readonly<{ ciLedger?: () => void; history?: () => void }>): { sweep: () => void; failure: string }[] => [
+  ...(board.ciLedger === undefined ? [] : [{ sweep: board.ciLedger, failure: "the CI ledger could not be written" }]),
+  ...(board.history === undefined ? [] : [{ sweep: board.history, failure: "the history that nothing reads any more could not be cut" }]),
+];
 
 /** The sweep that continues, then replaces, a reviewer herdr calls working that retries a provider error or says nothing (HEY-260), for a `pool` that has it. */
 function stalledReviewerSweeps(pool: Readonly<{ recoverStalledReviewers?: () => void | Promise<void> }>): { sweep: () => unknown; failure: string; ms: number }[] {
@@ -473,7 +484,8 @@ export async function checkGhWrapperAtStart({ err = (line: string) => process.st
 export function createBoard(deps: BoardDeps) {
   const { settings, source, codeHost, key } = deps;
   const now = deps.now ?? Date.now;
-  const store = createQueueStore(loadQueue(deps.queuePath, settings.max), { save: (queue) => saveQueue(deps.queuePath, queue), changed: deps.queueChanged, err: log });
+  const files = openQueueFiles({ path: deps.queuePath, max: settings.max, log });
+  const store = createQueueStore(files.queue, { save: files.save, changed: deps.queueChanged, err: log });
   // A new-ticket run queues its tickets through the board's own checks (A11-420), which exist once the board does: the pool calls this only as a run ends.
   const queueWritten = (keys: readonly string[], after: QueueAfter, stillWanted: () => boolean): Promise<QueuedWritten> => queueWrittenOf(board, keys, after, stillWanted);
   const pool = deps.pool ?? createPool(store, { queueWritten, ...deps.poolDeps, settings, source, codeHost, hook: { node: process.execPath, bin: BIN } });
@@ -571,7 +583,7 @@ async function queueWrittenOf(board: Board, keys: readonly string[], { model, ef
  *
  * A PARENT IS QUEUED AS ITS OPEN SUB-ISSUES, never itself (A11-76, `refuseParents`). A page whose list was read before a parent's sub-issues existed still offers the parent's
  * checkbox, so Select all sends it, and a writer run that files an epic hands its parent over with its children: refusing the whole batch for that one key queued nothing (A11-429).
- * Each parent is replaced by its open sub-issues in the order `POST /api/queue-children` gives them, a sub-issue that is itself a parent by its own, and a key named twice is queued once.
+ * Each parent is replaced by its open sub-issues in the order `POST /api/queue-children` gives them, a sub-issue that is itself a parent by its own, and a ticket named twice, by whatever keys the tracker knows it, is queued once.
  */
 async function checkedForQueue(board: Pick<Board, "settings" | "source" | "store" | "known" | "claimant">, keys: readonly string[]): Promise<TakenCheck> {
   const tickets: Ticket[] = [];
@@ -582,7 +594,7 @@ async function checkedForQueue(board: Pick<Board, "settings" | "source" | "store
     const ticket = await queuedTicket(board, key, of);
     const children = ticket.children ?? [];
     if (children.length === 0) {
-      tickets.push(ticket);
+      if (!tickets.some((taken) => taken.key === ticket.key)) tickets.push(ticket);
       return;
     }
     const order = childOrder(children, board.source.blockers ? await board.source.blockers(children) : null);
@@ -711,7 +723,8 @@ function mcpDepsOf(board: Board): McpRouteDeps {
     pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     say: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
     movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing),
-    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter) };
+    unlinked: (blocker, waiter) => releaseUnlinked(board, blocker, waiter),
+    commented: (key) => forgetMissing(boardGuard(board.settings.stateDir, board.now), key) };
 }
 
 /** A person removed the relation `blocker` blocks `waiter` on `board` (HEY-248): the waiter's queued run, if the board stopped it for a wait on `blocker`, no longer waits on it, and the pool is woken to start it. */

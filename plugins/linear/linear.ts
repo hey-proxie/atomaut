@@ -22,7 +22,7 @@ import { failureOf, logged } from "./call-line.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
 import { linearSetup, OPEN } from "./setup.ts";
 import { type Create, type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
-import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
+import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions, TicketMissing } from "../../src/plugins/contracts/tracker.ts";
 
 export const LINEAR_API = "https://api.linear.app/graphql";
 /**
@@ -244,7 +244,7 @@ const callsOf = (client: Client): LinearCalls => ({
   issue: (identifier, fields) => issue(client, identifier, fields),
   create: (creation) => createOnce(client, creation),
   setState: (identifier, id, stateId, state) => setState(client, identifier, id, stateId, state),
-  noMatchFor,
+  noSuchTicket,
 });
 
 const query = <T>(client: Client, text: string, variables: Record<string, unknown>): Promise<T> => operate<T>(client, { text, variables });
@@ -289,6 +289,18 @@ async function issue<T>(client: Client, identifier: string, fields: string): Pro
   return data.issues.nodes[0] ?? null;
 }
 
+/** `message` as an error that says the ticket does not exist, which the board reads as data (tracker contract, `TicketMissing`, HEY-272). */
+const missingTicket = (message: string): TicketMissing => Object.assign(new Error(message), { ticketMissing: true as const });
+
+/** The error of a by-key lookup of `identifier` that found nothing. */
+const noSuchTicket = (identifier: string): TicketMissing => missingTicket(noMatchFor(identifier));
+
+/** Linear's refusal of a write whose ticket it does not have. A refusal that names another kind of record, such as a workflow state, is not one. */
+const ENTITY_NOT_FOUND = /Entity not found(?!:)|Entity not found: Issue\b/;
+
+/** `error`, marked as a missing ticket when it is Linear's refusal of a write for want of the ticket. */
+const markedIfMissing = (error: unknown): unknown => (error instanceof Error && ENTITY_NOT_FOUND.test(error.message) ? Object.assign(error, { ticketMissing: true as const }) : error);
+
 /**
  * What a by-key lookup that found nothing says (A11-360): the filter it asked with, so a lookup that is wrong shows as the lookup and is not told as a ticket that does not exist.
  * Archived tickets are part of the filter: Linear leaves them out of `issues` unless asked, and a closed ticket is archived after a while.
@@ -301,8 +313,11 @@ function noMatchFor(identifier: string): string {
 
 /** Set the ticket `id` to the state `stateId`, which is named `state` for the error that says so. */
 async function setState(client: Client, identifier: string, id: string, stateId: string, state: string): Promise<void> {
-  const { issueUpdate }: { issueUpdate: { success: boolean } } = await query(client,
-    "mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }", { id, stateId });
+  const { issueUpdate } = await query<{ issueUpdate: { success: boolean } }>(client,
+    "mutation($id: String!, $stateId: String!) { issueUpdate(id: $id, input: { stateId: $stateId }) { success } }", { id, stateId })
+    .catch((err: unknown) => {
+      throw markedIfMissing(err);
+    });
   // Linear can answer a mutation it did not carry out with success false and no error, so the answer is read, not assumed.
   if (!issueUpdate.success) throw new Error(`Linear did not move ${identifier} to ${state}`);
 }
@@ -612,7 +627,7 @@ async function attachedUploads(client: Client, identifier: string): Promise<{ ur
 /** Every comment on the ticket, a page at a time, at most {@link COMMENT_PAGES} pages (contract 1.8). Throws for a ticket Linear has none of. */
 async function commentsOn(client: Client, identifier: string): Promise<TicketComments> {
   const found = await issue<{ id: string; comments: CommentPage }>(client, identifier, `id comments(first: ${PAGE}) { ${COMMENT_FIELDS} }`);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const comments = commentsOfPage(found.comments);
   let { pageInfo } = found.comments;
   for (let pages = 1; pageInfo.hasNextPage && pages < COMMENT_PAGES; pages += 1) {
@@ -673,7 +688,7 @@ export function latestClaimant({ comments }: Claims): string | undefined {
 /** Record that `claimant` holds the ticket, unless its latest claim already names them, so nine steps of one ticket make one comment. */
 async function claimTicket(client: Client, identifier: string, claimant: string): Promise<void> {
   const found = await issue<{ id: string } & Claims>(client, identifier, `id ${CLAIMS}`);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   if (latestClaimant(found) === claimant) return;
   await postComment(client, { identifier, id: found.id }, `${CLAIM_PREFIX}${claimant}`);
 }
@@ -686,6 +701,8 @@ async function postComment(client: Client, { identifier, id }: Readonly<{ identi
     variables: { id: comment, issueId: id, body },
     made: (data) => ((data as { commentCreate: { success: boolean } }).commentCreate.success ? true : null),
     find: async () => ((await query<{ comment: { id: string } | null }>(client, "query($id: String!) { comment(id: $id) { id } }", { id: comment })).comment === null ? null : true),
+  }).catch((err: unknown) => {
+    throw markedIfMissing(err);
   });
   if (posted === null) throw new Error(`Linear did not post a comment on ${identifier}`);
 }
@@ -693,13 +710,13 @@ async function postComment(client: Client, { identifier, id }: Readonly<{ identi
 /** Post `body` on the ticket `identifier`, in whatever state it is in (A11-173). */
 async function commentOn(client: Client, identifier: string, body: string): Promise<void> {
   const found = await issue<{ id: string }>(client, identifier, "id");
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   await postComment(client, { identifier, id: found.id }, body);
 }
 
 async function completeTicket(client: Client, identifier: string, comment: string): Promise<string | null> {
   const found = await issue<Stateful>(client, identifier, STATEFUL);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   // A ticket already finished is left as it is, and gets no comment: whoever finished it has said what they meant.
   if (FINISHED_TYPES.has(found.state.type)) return null;
   // The completed state Linear lists first by position, when a team has more than one.
@@ -713,7 +730,7 @@ async function completeTicket(client: Client, identifier: string, comment: strin
 
 async function updateTicketTextOf(client: Client, identifier: string, text: Readonly<{ title?: string; description?: string }>): Promise<void> {
   const found = await issue<{ id: string }>(client, identifier, "id");
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const { issueUpdate }: { issueUpdate: { success: boolean } } = await query(client,
     "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }", { id: found.id, input: text });
   if (!issueUpdate.success) throw new Error(`Linear did not update the text of ${identifier}`);
@@ -721,7 +738,7 @@ async function updateTicketTextOf(client: Client, identifier: string, text: Read
 
 async function undoAutomaticCompletionOf(client: Client, identifier: string, comment: string): Promise<AutomaticCompletionUndo> {
   const found = await issue<Completed>(client, identifier, COMPLETED);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   if (found.state.type !== "completed") return { reopened: null, by: "none", note: null };
   const { by, from } = completionOf(found.history.nodes, found.state.id);
   if (by === "person") return { reopened: null, by, note: null };
@@ -761,7 +778,7 @@ async function restoreStateOf(client: Client, identifier: string, move: StateMov
 
 async function moveWorking(client: Client, identifier: string, state: string): Promise<Readonly<{ moved: StateMove | null; note: string | null }>> {
   const found = await issue<Stateful>(client, identifier, STATEFUL);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   return moveTo(client, identifier, found, state, BEFORE_WORK);
 }
 
@@ -784,7 +801,7 @@ async function moveTo(client: Client, identifier: string, found: Stateful, state
  */
 async function detachPlanOf(client: Client, identifier: string, titles: readonly string[]): Promise<void> {
   const found = await issue<{ attachments: { nodes: { id: string; url: string; title: string }[] } }>(client, identifier, "attachments(first: 50) { nodes { id url title } }");
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const named = new Set(titles);
   for (const { id, url, title } of found.attachments.nodes) {
     if (url.startsWith(UPLOAD_ORIGIN) && named.has(title)) await deleteAttachment(client, id, `${title} from ${identifier}`);
@@ -805,7 +822,7 @@ async function textsOf(client: Client, keys: readonly string[]): Promise<Readonl
 
 async function attachPlanTo(client: Client, identifier: string, files: readonly string[], state: string | null): Promise<string | null> {
   const found = await issue<Planning>(client, identifier, `${STATEFUL} ${ATTACHMENTS}`);
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const attached = new Set(uploadsIn(found).map(({ title }) => title));
   for (const path of files) {
     const title = basename(path);
@@ -862,7 +879,7 @@ function linkedTitles(node: Attached): Record<string, string> {
 async function addBlockersTo(client: Client, identifier: string, blockerKeys: readonly string[]): Promise<void> {
   type Blocked = { id: string; inverseRelations: { nodes: { type: string; issue: { identifier: string } }[] } };
   const found = await issue<Blocked>(client, identifier, "id inverseRelations(includeArchived: true) { nodes { type issue { identifier } } }");
-  if (found === null) throw new Error(noMatchFor(identifier));
+  if (found === null) throw noSuchTicket(identifier);
   const already = new Set(found.inverseRelations.nodes.filter(({ type }) => type === "blocks").map(({ issue: blocker }) => blocker.identifier));
   const missing = [...new Set(blockerKeys)].filter((key) => !already.has(key));
   if (missing.length === 0) return;
@@ -872,7 +889,7 @@ async function addBlockersTo(client: Client, identifier: string, blockerKeys: re
 
 /** Records through `client` that the ticket `blocker` names blocks the `blocked` one. Throws when Linear has no such ticket or does not record it. */
 async function recordBlocker(client: Client, blocker: Readonly<{ key: string; found: { id: string } | undefined }>, blocked: Readonly<{ id: string; identifier: string }>): Promise<void> {
-  if (blocker.found === undefined) throw new Error(noMatchFor(blocker.key));
+  if (blocker.found === undefined) throw noSuchTicket(blocker.key);
   // "A blocks B" is stored on A, with B as the related issue: the same relation `blockers` reads back from B.
   const { issueRelationCreate }: { issueRelationCreate: { success: boolean } } = await query(client,
     "mutation($issueId: String!, $relatedIssueId: String!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: blocks }) { success } }",

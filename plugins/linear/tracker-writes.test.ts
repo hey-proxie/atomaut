@@ -138,7 +138,7 @@ test("A11-507: unlink of a relation Linear does not have answers removed: false 
 
 test("A11-507: unlink throws when Linear does not delete the relation", async () => {
   const calls = { create: async () => null, query: async () => ({ issueRelationDelete: { success: false } }) as never, issue: async (identifier: string) => (identifier === "A11-1" ? RELATED([{ id: "rel-1", type: "blocks", relatedIssue: { identifier: "A11-2" } }]).data.issues.nodes[0] : { id: "uuid-2" }) as never,
-    setState: async () => {}, noMatchFor: (identifier: string) => `no ${identifier}` };
+    setState: async () => {}, noSuchTicket: (identifier: string) => new Error(`no ${identifier}`) };
   await assert.rejects(unlinkIssues(calls, "A11-1", { other: "A11-2", kind: "blocks" }), /^Error: Linear did not remove the relation: A11-1 blocks A11-2$/);
 });
 

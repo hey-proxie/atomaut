@@ -4,10 +4,13 @@
  * listed, and a person found it by looking. The feedback sweep tries a refused start again by itself, so what is left is to say when that does not help: a pull request whose head could not be checked out for {@link CHECKOUT_REFUSED_MS}
  * is one `unread-pull` signal (`../board-signals/store.ts`, source `review-checkouts`) naming it and git's error.
  *
+ * A head that is checked out and whose packages could not be installed (HEY-275) is refused as often and as quietly, so it is the same signal, in its own words.
+ *
  * It reads what the pool last read of each pull request (`pullReads`) and runs nothing. The clock is per pull request and head and is in memory: a restart starts it again, which delays the item and never loses it.
  */
 import { pullLabel } from "../board-view/pull-label.ts";
 import { CHECKOUT_REFUSAL_PREFIX, type PullRead } from "../board-view/pull-review-state.ts";
+import { DEPENDENCIES_REFUSAL_PREFIX } from "../reviewer-gate/dependencies-refusal.ts";
 import { setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { heldBy } from "../pool-standoff.ts";
@@ -56,15 +59,28 @@ function refusedAfter(before: ReadonlyMap<string, Refused>, reads: ReadonlyMap<s
  */
 function refusedAt(before: Refused | undefined, read: PullRead, now: number): Refused | null {
   const standing = before?.head === read.head ? before : null;
-  if (read.refusal?.startsWith(CHECKOUT_REFUSAL_PREFIX) === true) return { head: read.head, since: standing?.since ?? now, refusal: read.refusal };
+  if (read.refusal !== null && isCheckoutRefusal(read.refusal)) return { head: read.head, since: standing?.since ?? now, refusal: read.refusal };
   return read.refusal === null && !read.reviewing && read.verdict === null ? standing : null;
 }
 
+/** Whether a start was refused, in the words `refusal`, for its checkout: the head could not be checked out, or its packages could not be given. PURE. */
+const isCheckoutRefusal = (refusal: string): boolean => refusal.startsWith(CHECKOUT_REFUSAL_PREFIX) || lacksPackages(refusal);
+
+const lacksPackages = (refusal: string): boolean => refusal.startsWith(DEPENDENCIES_REFUSAL_PREFIX);
+
 /** The signal for the pull request at `url`, held by the run of ticket `key` (null for none), at `now`: refused since `since`, in the words of `refusal`. PURE. */
 function signalOf(url: string, { since, refusal }: Refused, { now, key }: Readonly<{ now: number; key: string | null }>): BoardSignal {
+  const { what, look } = failureOf(refusal);
   return {
     kind: "unread-pull", key, target: url, since,
-    reason: `${pullLabel(url)} is not reviewed: its head could not be checked out for ${Math.floor((now - since) / MS_PER_MINUTE)} min: ${refusal}`,
-    act: "no board action: the board tries the checkout again on each sweep that finds the head ready for review; fetch the pull request's head in the host's clone to see why it fails",
+    reason: `${pullLabel(url)} is not reviewed: ${what} for ${Math.floor((now - since) / MS_PER_MINUTE)} min: ${refusal}`,
+    act: `no board action: the board tries the checkout again on each sweep that finds the head ready for review; ${look}`,
   };
+}
+
+/** What failed, and where to see why, for a start refused in the words `refusal`. PURE. */
+function failureOf(refusal: string): Readonly<{ what: string; look: string }> {
+  return lacksPackages(refusal)
+    ? { what: "its checkout's packages could not be installed", look: "run the install the reason names in that checkout to see why it fails" }
+    : { what: "its head could not be checked out", look: "fetch the pull request's head in the host's clone to see why it fails" };
 }

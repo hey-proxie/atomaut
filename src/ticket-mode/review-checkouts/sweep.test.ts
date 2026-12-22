@@ -130,6 +130,17 @@ test("HEY-262: the item names the last refusal's words and is keyed to the ticke
   assert.match(item.reason, /fatal: two\)$/);
 });
 
+test("HEY-275: a checkout whose packages could not be installed is an item too, in its own words", async () => {
+  const { ctx, clock } = await contextOf();
+  ctx.pullReads.set(URL_1, read({ refusal: "no review dependencies for PR #1 at /reviews/reviewer-1 (`pnpm install` failed)" }));
+  syncReviewCheckouts(ctx);
+  clock.ms = CHECKOUT_REFUSED_MS;
+  syncReviewCheckouts(ctx);
+  const [item] = signalsOf(ctx);
+  assert.equal(item.reason, "a11ign/nbl-ui-netbox #1 is not reviewed: its checkout's packages could not be installed for 15 min: no review dependencies for PR #1 at /reviews/reviewer-1 (`pnpm install` failed)");
+  assert.match(item.act, /^no board action: .*; run the install the reason names in that checkout to see why it fails$/);
+});
+
 test("HEY-262: a restarted board clears an item its earlier start left", async () => {
   const { ctx, clock } = await contextOf();
   ctx.pullReads.set(URL_1, read());

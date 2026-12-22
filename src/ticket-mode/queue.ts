@@ -1,12 +1,12 @@
 // @ts-check
-// module: ticket mode's queue -- what you queued, what is running, and how each run ended; pure transitions plus one file
+// module: ticket mode's queue -- what you queued, what is running, and how each run ended; pure transitions, and the one-file form of it an older release reads
 //
 // THE PERSON CHOOSES EVERY ENTRY. Nothing is added by a filter or a label: an entry exists because someone selected the ticket on the board (or
 // named it to `ticket:serve`'s API) with the model and effort it runs with. A free slot goes to the queued run of the highest priority that can start, then to rounds and next steps, a round answering a change of a ticket's Decisions first (HEY-135), then to the run that has waited longest (HEY-276, `start-order/order.ts`). Which repositories a
 // ticket is worked in is the worker's call, made from the ticket itself, and is recorded here as the worker makes its worktrees.
 //
 // EVERY TRANSITION IS A PURE FUNCTION of the queue and returns a new one, so the board, the pool and the tests share one set of rules. The server is
-// the only writer of the file, which it replaces whole by rename, so a reader never sees half of one.
+// the queue's only writer, and keeps it in a database (`queue-store/`, ADR 0024).
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { overlapWait } from "./board-view/overlap-hold.ts";
@@ -136,21 +136,30 @@ const startable = (entry: Entry, queue: Queue, now: number | undefined): boolean
 /** The entry as it is once a start is recorded: starting, so it holds what a live run holds. */
 const asStarting = (entry: Entry): Entry => ({ ...entry, phase: "starting" });
 
-/** The queue on disk, or an empty one with `max` when there is no file yet. */
+/** A queue as a board saved it: an older one's writer runs may hold fields this board no longer writes. */
+export type SavedQueue = Partial<Omit<Queue, "writers">> & Readonly<{ writers?: readonly LegacyRun[] }>;
+
+/** The queue in the one file at `path`, or an empty one with `max` when there is no file yet. A board's own state is in its database: `queue-store/read.ts` reads either. */
 export function loadQueue(path: string, max: number): Queue {
-  if (!existsSync(path)) return emptyQueue(max);
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as Omit<Queue, "writers"> & { writers?: readonly LegacyRun[] };
-  return { entries: parsed.entries ?? [], max: parsed.max ?? max, paused: parsed.paused ?? true, ...(parsed.publish ? { publish: parsed.publish } : {}),
-    ...(parsed.writers ? { writers: parsed.writers.map(writerAsRead) } : {}), ...(parsed.runLog ? { runLog: parsed.runLog } : {}), ...(parsed.ciSpend ? { ciSpend: parsed.ciSpend } : {}),
-    ...(parsed.ciBudget === undefined ? {} : { ciBudget: parsed.ciBudget }),
-    ...(parsed.interventions ? { interventions: parsed.interventions } : {}), ...(parsed.allowance ? { allowance: parsed.allowance } : {}), ...(parsed.claudeLogin ? { claudeLogin: parsed.claudeLogin } : {}), ...(parsed.repoHolds ? { repoHolds: parsed.repoHolds } : {}), ...(parsed.repoMoves ? { repoMoves: parsed.repoMoves } : {}) };
+  return existsSync(path) ? queueAsRead(JSON.parse(readFileSync(path, "utf8")) as SavedQueue, max) : emptyQueue(max);
+}
+
+/** `records`, or undefined when it holds none: by-ticket records that are empty say what absent ones do. PURE. */
+const unlessEmpty = <T extends object>(records: T | undefined): T | undefined => (Object.keys(records ?? {}).length === 0 ? undefined : records);
+
+/** The queue `saved` holds, as this board reads it: with `max` workers when it names none, and paused when it does not say. PURE. */
+export function queueAsRead(saved: SavedQueue, max: number): Queue {
+  const { runLog, ciSpend, ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves } = saved;
+  const kept = { runLog: unlessEmpty(runLog), ciSpend: unlessEmpty(ciSpend), ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves, publish: saved.publish, writers: saved.writers?.map(writerAsRead) };
+  const present = Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined && value !== null));
+  return { entries: saved.entries ?? [], max: saved.max ?? max, paused: saved.paused ?? true, ...present };
 }
 
 export function emptyQueue(max: number): Queue {
   return { entries: [], max, paused: true };
 }
 
-/** Replace the file whole: write beside it, then rename over it. Without indentation, which was over a quarter of the file (HEY-274). */
+/** Write `queue` whole as the one file at `path`, the form an older release reads: beside it, then renamed over it. The board itself saves through `queue-store/files.ts`. */
 export function saveQueue(path: string, queue: Queue): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
