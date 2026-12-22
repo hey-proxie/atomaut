@@ -171,7 +171,7 @@ testEach("#1311 (fork): a fork pull request is started READ-ONLY: codex sandboxe
 /** What an outside start must show, all of it: the recorder is the only witness, so each claim reads one recorded call. */
 function assertOutsideStart(scene: ReturnType<typeof world>, session: string, pr: number) {
   const pane = callWith(scene.h, "workspace create");
-  assert.deepEqual(envNames(pane).sort(), ["A11Y_REVIEWER_SESSION"], `no account in the pane, got ${JSON.stringify(envNames(pane))}`);
+  assert.deepEqual(envNames(pane).sort(), ["A11Y_REVIEWER_SESSION", "DBUS_SESSION_BUS_ADDRESS"], `no account in the pane, got ${JSON.stringify(envNames(pane))}`);
   assert.equal(envValue(pane, "A11Y_REVIEWER_SESSION"), session);
   for (const name of ["GH_CONFIG_DIR", "GH_TOKEN", "ATOMAUT_GH_ROLE", "npm_config_cache"]) {
     assert.ok(!envNames(pane).includes(name), `${name} must not reach a read-only reviewer`);
@@ -251,7 +251,7 @@ test("#1311 (inside): a declared author in the org's own repository is started E
   const out = deliver([reviewOrderFor(pullRequest(7102, { crossRepository: false, login: "worker-1" }))], agents({}), ROSTER, scene.deps);
   assert.equal(out.sent.length, 1, `started; refused: ${JSON.stringify(out.refused)}`);
   const pane = callWith(scene.h, "workspace create");
-  assert.deepEqual(envNames(pane), ["GH_CONFIG_DIR", "ATOMAUT_GH_ROLE", "A11Y_REVIEWER_SESSION", "npm_config_cache", "A11Y_APP_TOKEN_DIR"],
+  assert.deepEqual(envNames(pane), ["DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "ATOMAUT_GH_ROLE", "A11Y_REVIEWER_SESSION", "npm_config_cache", "A11Y_APP_TOKEN_DIR"],
     "the reviewer's own account and its two caches: npm's, and since agent-org#1342 the App token's");
   assert.equal(envValue(pane, "GH_CONFIG_DIR"), REVIEWER_GH_CONFIG_DIR);
   const expected = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-7102", "wB:p1", {});

@@ -18,6 +18,7 @@ import { RUN_SCOPE } from "../host-memory/reading.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { TICKET_UNIT } from "../ticket-process/record.ts";
+import { endLeftBrowsers } from "./end-left-browsers.ts";
 import { boardOf, currentScopeTimes, type OpenPanes, openPanes } from "./end-left-scopes.ts";
 import { runUnitName, type ScopeSeams } from "./scope.ts";
 
@@ -56,7 +57,7 @@ const memoryOf = new WeakMap<PoolContext, Memory>();
 type Pass = Readonly<{ ctx: PoolContext; seams: ProcessSeams }>;
 
 /**
- * End the processes finished runs left in their worktrees. A pool given no `strayProcesses` does nothing. It never throws: a pass that cannot read the panes, the queue or the processes says so once and ends nothing.
+ * End the processes finished runs left in their worktrees, then stop the browser scopes runs left (`end-left-browsers.ts`). A pool given no `strayProcesses` does nothing. It never throws: a pass that cannot read the panes, the queue or the processes says so once and ends nothing.
  * @param ctx the board
  */
 export async function endLeftProcesses(ctx: PoolContext): Promise<void> {
@@ -64,6 +65,7 @@ export async function endLeftProcesses(ctx: PoolContext): Promise<void> {
   if (seams === undefined || ctx.deps.runScopes === undefined) return;
   const passed = await attemptAsync(() => passOver({ ctx, seams }, ctx.deps.runScopes!));
   if (!passed.ok) sayOnce(ctx, `the processes of finished runs were not checked (${messageOf(passed.error)}); nothing was ended`);
+  await endLeftBrowsers(ctx, (line) => sayOnce(ctx, line));
 }
 
 /** One pass of `pass`, with the panes read through `scopes`: read the panes, the queue and the processes, then end what was a stray on this pass and the one before. THROWS when a read fails, before anything is ended. */

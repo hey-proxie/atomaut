@@ -23,6 +23,9 @@ import { atomicReviewerPort } from "../plugins/atomic-reviewer/port.ts";
 import { answeredReviewDiff } from "../plugins/atomic-reviewer/review-diff.test.support.ts";
 import { REPO } from "./project-identity.ts";
 
+/** What every pane is given so that what runs in it stays in its scope (HEY-294). */
+const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
+
 /** The `--env` pairs of each `workspace create` in `calls`, in order. */
 const createdWith = (calls: readonly string[][]): Record<string, string>[] => calls.filter((args) => args.includes("workspace") && args.includes("create"))
   .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
@@ -53,17 +56,17 @@ test("A11-303: openPane opens the pane with TMPDIR naming a directory it made fo
   const base = tmpDir("session-tmp-");
   const herdr = recordingHerdr();
   assert.ok("pane" in openPane(herdr.run, "reviewer-7", { A: "1" }, "/work/tree", { tmpBase: base }));
-  assert.deepEqual(createdWith(herdr.calls), [{ A: "1", TMPDIR: join(base, "run-t-reviewer-7") }]);
+  assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1", TMPDIR: join(base, "run-t-reviewer-7") }]);
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-7"]);
 
   const named = recordingHerdr();
   openPane(named.run, "NBF-1", { TMPDIR: "/the/runs/own" }, undefined, { tmpBase: base });
-  assert.deepEqual(createdWith(named.calls), [{ TMPDIR: "/the/runs/own" }], "a ticket's run carries the one runEnvOf built, made before this");
+  assert.deepEqual(createdWith(named.calls), [{ ...BUS_OFF, TMPDIR: "/the/runs/own" }], "a ticket's run carries the one runEnvOf built, made before this");
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-7"], "and no second directory is made for it");
 
   const bare = recordingHerdr();
   openPane(bare.run, "reviewer-7", { A: "1" }, undefined, {});
-  assert.deepEqual(createdWith(bare.calls), [{ A: "1" }], "no base: no TMPDIR, as every caller that does not give one");
+  assert.deepEqual(createdWith(bare.calls), [{ ...BUS_OFF, A: "1" }], "no base: no TMPDIR, as every caller that does not give one");
 });
 
 test("A11-303: a pane whose directory cannot be made is still opened, without a TMPDIR", () => {
@@ -71,7 +74,7 @@ test("A11-303: a pane whose directory cannot be made is still opened, without a 
   writeFileSync(join(base, "a-file"), "");
   const herdr = recordingHerdr();
   assert.ok("pane" in openPane(herdr.run, "reviewer-7", { A: "1" }, undefined, { tmpBase: join(base, "a-file") }));
-  assert.deepEqual(createdWith(herdr.calls), [{ A: "1" }]);
+  assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1" }]);
 });
 
 test("A11-303: a reviewer the gate starts has a TMPDIR under the board's base, in its own directory, inside or outside the org", async () => {
@@ -141,4 +144,10 @@ test("A11-303: the board's instance and the on-demand review command give their 
   assert.match(moduleSource("ticket-mode/server.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\) \}\)/, "the instance's reviewers are started under the private base");
   assert.match(moduleSource("ticket-mode/server.ts"), /privateTmpBase: privateBase\(\), legacyTmp: \{ root: LEGACY_TMP_ROOT \}/, "and its pool makes its runs' directories there and sweeps /tmp");
   assert.match(moduleSource("ticket-mode/review-command.ts"), /reviewingBeforeActivation\(\{[^}]*tmpBase: privateBase\(\) \}\)/, "a reviewer started by `ticket:review` is started under it too");
+});
+
+test("HEY-294: a session bus the caller names is left as it is", () => {
+  const herdr = recordingHerdr();
+  openPane(herdr.run, "reviewer-7", { DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }, undefined, {});
+  assert.deepEqual(createdWith(herdr.calls), [{ DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }]);
 });

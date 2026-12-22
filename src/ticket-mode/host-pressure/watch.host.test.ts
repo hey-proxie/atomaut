@@ -15,6 +15,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { withSessionBus } from "../../lib/session-bus.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
@@ -28,6 +29,8 @@ const CGROUP_ROOT = "/sys/fs/cgroup";
 const UNIT_WAIT_MS = 10_000;
 const LOOK_MS = 500;
 const GIB = 1024 ** 3;
+
+restoreSessionBus();
 
 /** Why this test cannot run here, or false. */
 function whyNot(): string | false {
@@ -43,6 +46,11 @@ function hasUserBus(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Give this process the bus a run has switched off (HEY-294): `busctl --user` needs it, and without it these tests skip without a word. */
+function restoreSessionBus(): void {
+  Object.assign(process.env, withSessionBus(process.env));
 }
 
 const systemctl = (...args: string[]): void => void execFileSync("systemctl", ["--user", ...args], { stdio: "ignore" });

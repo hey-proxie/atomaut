@@ -23,6 +23,7 @@ import { HERDR_AGENT_RULE, derivedName } from "./derived-name.ts";
 import type { ExecResult } from "./plugins/manifest.ts";
 import { realExecAsync } from "./plugins/real-seams.ts";
 import { countProgram, type ProgramExit } from "./ticket-mode/outside-client.ts";
+import { NO_SESSION_BUS, SESSION_BUS_ENV } from "./lib/session-bus.ts";
 import { privateTmpEnv, TMPDIR_ENV } from "./session-tmp.ts";
 
 /** The herdr session the org runs in, and the default of every call in this file. */
@@ -391,13 +392,13 @@ export async function openPaneAsync(run: (args: string[]) => Promise<string>, la
   return { refusal: `${opened.refusal}${opened.workspace === undefined ? "" : await closedNoteAsync(run, opened.workspace, { session })}` };
 }
 
-/** The `workspace create` call for `label`: the pane's private `TMPDIR` is made here (said on stderr when it cannot be), and named in the pane's environment. */
+/** The `workspace create` call for `label`: the pane's private `TMPDIR` is made here (said on stderr when it cannot be), and named in the pane's environment, as is the switched-off session bus (HEY-294) unless `env` names one. */
 function paneCreateArgs(label: string, env: Record<string, string>, cwd: string | undefined, { session, tmpBase }: { session: string; tmpBase?: string }): string[] {
   const tmp = env[TMPDIR_ENV] === undefined ? privateTmpEnv(tmpBase, label) : { env: {} };
   if (tmp.refusal !== undefined) defaultSay(`${label} was started without a private TMPDIR: ${tmp.refusal}`);
   return ["--session", session, "workspace", "create", "--label", label, "--no-focus",
     ...(cwd === undefined ? [] : ["--cwd", cwd]),
-    ...Object.entries({ ...env, ...tmp.env }).flatMap(([key, value]) => ["--env", `${key}=${value}`])];
+    ...Object.entries({ [SESSION_BUS_ENV]: NO_SESSION_BUS, ...env, ...tmp.env }).flatMap(([key, value]) => ["--env", `${key}=${value}`])];
 }
 
 /** The refusal for a `workspace create` herdr would not answer. */
