@@ -935,21 +935,24 @@ export function reviewRound(entry: Entry, prs: readonly PullRequest[], now: numb
 }
 
 /**
+ * What a talk session with a planner's round keeps of it, so that the session is still that round: `cycleRound`, the wait cycle's run to give back (A11-497), and `plannerRead`, the text its planner read, which its plan is checked against (HEY-253). PURE.
+ */
+const roundOfItsOwn = ({ cycleRound, plannerRead }: Entry) => ({ ...(cycleRound ? { cycleRound } : {}), ...(plannerRead ? { plannerRead } : {}) });
+
+/**
  * A talk session for `entry`'s finished run, queued at `now`: the same ticket, session, batch and pull requests, so the run ends as the first one did. The run it
  * replaces is kept as `talkFrom`, and goes back on the board if the session cannot start. PURE.
  */
 export function talkRound(entry: Entry, now: number): Entry {
   const before = withoutKeys(entry, "talkFrom");
-  const { ticket, repos, model, effort, plan, planned, session, batch, published, overlapOverride, toolRoot, toolVersion, pluginCopy, cycleRound, plannerRead } = entry;
+  const { ticket, repos, model, effort, plan, planned, session, batch, published, overlapOverride, toolRoot, toolVersion, pluginCopy } = entry;
   // The session resumes the run's own settings, which name the version folder it was prepared with: the pin goes with it (A11-169).
   const pin = { ...(toolRoot !== undefined ? { toolRoot } : {}), ...(toolVersion !== undefined ? { toolVersion } : {}), ...(pluginCopy !== undefined ? { pluginCopy } : {}) };
   // The pull requests the finished run listed stay with the session as its `review`, so they stay linked while its agent waits for a person.
   const review = entry.review ?? (entry.outcome && "prs" in entry.outcome ? entry.outcome.prs : undefined);
   return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(planned ? { planned } : {}), ...(session ? { session } : {}), ...(batch ? { batch } : {}),
     ...(review ? { review } : {}), ...(published ? { published } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...pin,
-    // A talk session with the planner's round for a wait cycle is still that round, which gives back the run it replaced (A11-497).
-    ...(cycleRound ? { cycleRound } : {}),
-    ...(plannerRead ? { plannerRead } : {}),
+    ...roundOfItsOwn(entry),
     talk: true, talkFrom: before, phase: "queued", queuedAt: now };
 }
 
