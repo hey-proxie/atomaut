@@ -1,7 +1,7 @@
 // module: which checks cover a change -- the test files, and the lint scope -- for `npm run check:changed` (A11-307)
 //
 // THE SELECTION IS MEANT TO NEVER MISS A TEST THAT COVERS THE CHANGE, and where it cannot know, it says so and runs everything. A test is selected when it
-// is itself changed, imports a changed file directly or through the import graph, or names a changed file's path (`import-graph.ts`), or reads the source tree when a source file changed (`readsRepositoryTree`). It is never selected by its name.
+// is itself changed, is reached by a changed declaration (`declaration-graph.ts`), or, where a file cannot be followed that way, imports it directly or through the import graph (`import-graph.ts`); names a changed file's path; or reads the part of the tree that changed (`treeReaders`). It is never selected by its name.
 // A change the graph cannot follow -- a fixture every test copies, the runner's own files, a config, the manifest, the lockfile, the CI workflows -- FALLS BACK:
 // the whole suite (and, for the lint inputs, the whole lint) runs. Each fallback names the path and the reason, so the output says why it ran what it ran.
 //

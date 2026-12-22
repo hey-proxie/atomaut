@@ -3,7 +3,7 @@
 // WHAT RAN IS PRINTED, WITH THE REASON. The change is everything since the merge base with the default branch: committed, staged, unstaged and untracked files together.
 // Lint is ESLint with `--cache` on the changed files (`lint-cache.ts` keys the cache by the config and the data it reads, the lockfile and the plugin versions, so none of them can leave a stale pass).
 // Typecheck is `tsc --noEmit` over the WHOLE program, incrementally (`node_modules/.cache/tsc`), because a type error is in the file that uses the changed one.
-// Tests are every test file that imports a changed file at any depth, names its path, or is itself changed, and on a source change the tests that read the source tree (`scripts/rstest/select-tests.ts`), never tests matched by name.
+// Tests are every test file a changed declaration reaches, that names a changed file's path, or is itself changed, and the tests that read the changed part of the tree (`scripts/rstest/select-tests.ts`), never tests matched by name.
 // A change the import graph cannot judge (the runner's files, a shared fixture, a config, the manifest, the lockfile) FALLS BACK: the whole suite and the whole lint run, and the output says which path did it.
 //
 // CI IS UNCHANGED AND IS THE GATE: it runs every suite on every push. This command is what a worker runs while it works, so that it does not re-run everything after each edit.
