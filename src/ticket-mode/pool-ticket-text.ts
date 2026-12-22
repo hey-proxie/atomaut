@@ -34,7 +34,7 @@ import { heldRepoOf } from "./repo-holds/holds.ts";
 import type { MergedFindings } from "../plugins/contracts/code-host.ts";
 import { releaseWait, resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
 import { followDecisionsOf, followsDecisions } from "./pool-decisions-change.ts";
-import { asksForReplan, asksForWork, decisionsChange } from "./decisions-change.ts";
+import { asksForWork, decisionsChange, keepsPlan } from "./decisions-change.ts";
 import { withoutDecisions } from "./ticket-decisions.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
@@ -463,15 +463,15 @@ function staleReason(entry: Entry, fresh: Ticket): "description" | "findings" | 
 
 /**
  * Whether the description `now` makes the plan stamped on `entry` stale: it is not the text the plan was written against, and the change is not one the run goes on through (HEY-248). A run with a merged plan step keeps its plan when only its
- * Decisions changed and none of the new ones starts with `Re-plan`: its brief carries the whole ticket and says a decision overrides the plan, so it starts its next step on the plan it has. A run with no merged step is planned again on any change.
+ * Decisions changed and none of the new ones starts with `Re-plan`: its brief carries the whole ticket and says a decision overrides the plan, so it starts its next step on the plan it has. A run with no merged step is planned again on any change, but a recorded Start anyway (HEY-297).
  * One predicate for the stale mark and the re-plan, so a card never says a plan is stale when it will not be planned again. PURE.
  */
 function descriptionStale(entry: Entry, now: string): boolean {
   const stamp = entry.plannedAgainst;
   if (stamp === undefined || stamp.hash === descriptionHash(now)) return false;
-  const merged = (entry.steps?.length ?? 0) > 0;
+  const mergedSteps = entry.steps?.length ?? 0;
   const onlyDecisions = withoutDecisions(stamp.description) === withoutDecisions(now);
-  return !(merged && onlyDecisions && !asksForReplan(decisionsChange(stamp.description, now)?.added ?? []));
+  return !(onlyDecisions && keepsPlan(decisionsChange(stamp.description, now), mergedSteps));
 }
 
 /** The plan files of `ticket` the stale stamp lists, copied into the run's `previous-plan` folder under the names they were attached as. Returns the copies. */

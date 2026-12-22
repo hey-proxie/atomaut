@@ -142,7 +142,8 @@ test("HEY-5: the only tool that types into a pane is pane_input, which needs con
 test("A11-504: config and doctor are offered among the read tools and restart_board after the board's actions; restart_board is this server's under any name", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
   assert.deepEqual(names.slice(names.indexOf("pane"), names.indexOf("pane") + 4), ["pane", "config", "doctor", "answer_session_ask"]);
-  assert.deepEqual(names.slice(names.indexOf("add_decision"), names.indexOf("add_decision") + 3), ["add_decision", "restart_board", "file_ticket"]);
+  assert.deepEqual(names.slice(names.indexOf("add_decision"), names.indexOf("add_decision") + 3), ["add_decision", "start_anyway", "restart_board"]);
+  assert.ok(OWN_TOOL_NAMES.includes("start_anyway"));
   assert.ok(OWN_TOOL_NAMES.includes("restart_board"));
   assert.ok(!OWN_TOOL_NAMES.includes("config") && !OWN_TOOL_NAMES.includes("doctor"), "generic names are refused only under the atomaut server");
 });

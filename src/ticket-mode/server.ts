@@ -32,9 +32,8 @@ import { mintTerminalCode, type TerminalMint } from "./terminal-pair.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "./pool.ts";
-import { decisionRoute } from "./decision-route.ts";
+import { decisionWritingRoute, writesDecisions } from "./start-anyway-route.ts";
 import { boardWrites } from "./person-writes.ts";
-import { decisionLanded } from "./pool-decisions-change.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import { releaseWait } from "./queue/queue-blocker-wait.ts";
 import type { QueuedWritten } from "./pool-context.ts";
@@ -848,10 +847,10 @@ async function queueActionRoute(board: Board, method: string, path: string, body
  * @param parts.body the request's body
  */
 async function queueActionOf({ board, verb, key, body }: Readonly<{ board: Board; verb: string; key: string; body: Json }>): Promise<[number, unknown] | undefined> {
-  const { store, pool, now } = board;
+  const { store, pool } = board;
   if (verb === "answer") return answerRoute(board, key, body);
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
-  if (verb === "decision") return decisionRoute({ source: board.source, now, landed: (written) => store.set(decisionLanded(store.get(), written, now())) }, key, body);
+  if (writesDecisions(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
   const notRemoved = verb === "remove" ? await refusalOf(() => pool.remove(key)) : undefined;
   if (notRemoved !== undefined) return notRemoved;

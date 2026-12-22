@@ -7,29 +7,29 @@ import { parseOrder } from "./batch-order.ts";
 import { claimsRetryAsk, claimsText, folderClaimAsk, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";
 
 /** Tickets as the A11-200 / A11-196 morning had them: Tickets running, holding whole folders, and Settings about to claim files in each. */
-const TICKETS_RUN: HeldClaim = { key: "A11-196", state: "running", paths: ["agent-org:ui/src/shell/", "agent-org:ui/test/", "agent-org:ui/captures/", "agent-org:ui/src/pages/tickets/Tickets.tsx"] };
-const FIXTURES: HeldClaim = { key: "A11-198", state: "queued", paths: ["agent-org:ui/test/fixtures.ts"] };
+const TICKETS_RUN: HeldClaim = { key: "A11-196", state: "running", paths: ["agent-org:ui/src/shell/", "agent-org:ui/e2e/", "agent-org:ui/captures/", "agent-org:ui/src/pages/tickets/Tickets.tsx"] };
+const FIXTURES: HeldClaim = { key: "A11-198", state: "queued", paths: ["agent-org:ui/e2e/fixtures.ts"] };
 
 test("A11-212: a folder claim that another ticket writes inside is a miss, naming the ticket and its paths inside the folder", () => {
-  const misses = folderClaimMisses(["agent-org:ui/test/", "agent-org:ui/src/pages/settings/"], [{ ...TICKETS_RUN, paths: ["agent-org:ui/test/fixtures.ts"] }]);
-  assert.deepEqual(misses, [{ folder: "agent-org:ui/test/", holders: [{ key: "A11-196", paths: ["agent-org:ui/test/fixtures.ts"] }] }]);
+  const misses = folderClaimMisses(["agent-org:ui/e2e/", "agent-org:ui/src/pages/settings/"], [{ ...TICKETS_RUN, paths: ["agent-org:ui/e2e/fixtures.ts"] }]);
+  assert.deepEqual(misses, [{ folder: "agent-org:ui/e2e/", holders: [{ key: "A11-196", paths: ["agent-org:ui/e2e/fixtures.ts"] }] }]);
 });
 
 test("A11-212: a folder two tickets both claim is a miss, and so is a folder that holds a file one of them claims; each holder is named once with its own paths", () => {
-  const misses = folderClaimMisses(["agent-org:ui/test/"], [TICKETS_RUN, FIXTURES]);
-  assert.deepEqual(misses, [{ folder: "agent-org:ui/test/", holders: [{ key: "A11-196", paths: ["agent-org:ui/test/"] }, { key: "A11-198", paths: ["agent-org:ui/test/fixtures.ts"] }] }]);
+  const misses = folderClaimMisses(["agent-org:ui/e2e/"], [TICKETS_RUN, FIXTURES]);
+  assert.deepEqual(misses, [{ folder: "agent-org:ui/e2e/", holders: [{ key: "A11-196", paths: ["agent-org:ui/e2e/"] }, { key: "A11-198", paths: ["agent-org:ui/e2e/fixtures.ts"] }] }]);
 });
 
 test("A11-212: a file claim is never a miss, even for a file another ticket claims too: two tickets naming one file share it for real", () => {
-  assert.deepEqual(folderClaimMisses(["agent-org:ui/test/fixtures.ts", "agent-org:ui/src/shell/App.tsx"], [TICKETS_RUN, FIXTURES]), []);
+  assert.deepEqual(folderClaimMisses(["agent-org:ui/e2e/fixtures.ts", "agent-org:ui/src/shell/App.tsx"], [TICKETS_RUN, FIXTURES]), []);
 });
 
 test("A11-212: a folder only this ticket writes in is not a miss: a sibling folder, a folder nobody holds, a folder inside another ticket's folder, and another repository", () => {
-  const claims: HeldClaim[] = [{ key: "A11-196", state: "running", paths: ["agent-org:ui/src/pages/tickets/", "agent-org:ui/test/", "other:ui/src/pages/settings/x.ts"] }];
+  const claims: HeldClaim[] = [{ key: "A11-196", state: "running", paths: ["agent-org:ui/src/pages/tickets/", "agent-org:ui/e2e/", "other:ui/src/pages/settings/x.ts"] }];
   assert.deepEqual(folderClaimMisses(["agent-org:ui/src/pages/settings/"], claims), [], "a sibling folder, and the same path in another repository");
-  assert.deepEqual(folderClaimMisses(["agent-org:ui/test/settings/"], claims), [], "a folder inside a folder another ticket claims is this ticket's narrow claim, and the other's to narrow");
+  assert.deepEqual(folderClaimMisses(["agent-org:ui/e2e/settings/"], claims), [], "a folder inside a folder another ticket claims is this ticket's narrow claim, and the other's to narrow");
   assert.deepEqual(folderClaimMisses(["agent-org:ui/src/pages/tickets-extra/"], claims), [], "a name that only begins the same");
-  assert.deepEqual(folderClaimMisses(["agent-org:docs/"], claims), [], "nobody holds anything there");
+  assert.deepEqual(folderClaimMisses(["agent-org:config/"], claims), [], "nobody holds anything there");
 });
 
 test("A11-212: the scaffolding directories, the plan's own and the other tickets', are never counted", () => {
@@ -44,24 +44,24 @@ test("A11-212: a plan's paths are its Paths bullets and every step section's, ea
 });
 
 test("A11-212: the ask names the folder, who else writes in it and where, and the narrower forms; one ask per folder", () => {
-  const ask = folderClaimAsk(folderClaimMisses(["agent-org:ui/test/"], [{ ...TICKETS_RUN, paths: ["agent-org:ui/test/fixtures.ts"] }]));
-  assert.equal(ask, "`agent-org:ui/test/` is a folder A11-196 (`ui/test/fixtures.ts`) also writes into. Claim the files this ticket writes there, or a folder of its own such as `ui/test/<feature>/`, instead.");
-  const two = folderClaimAsk(folderClaimMisses(["agent-org:ui/test/", "agent-org:ui/captures/"], [TICKETS_RUN, FIXTURES]));
-  assert.match(two, /`agent-org:ui\/test\/` is a folder A11-196 \(`ui\/test\/`\) and A11-198 \(`ui\/test\/fixtures\.ts`\) also write into\./);
+  const ask = folderClaimAsk(folderClaimMisses(["agent-org:ui/e2e/"], [{ ...TICKETS_RUN, paths: ["agent-org:ui/e2e/fixtures.ts"] }]));
+  assert.equal(ask, "`agent-org:ui/e2e/` is a folder A11-196 (`ui/e2e/fixtures.ts`) also writes into. Claim the files this ticket writes there, or a folder of its own such as `ui/e2e/<feature>/`, instead.");
+  const two = folderClaimAsk(folderClaimMisses(["agent-org:ui/e2e/", "agent-org:ui/captures/"], [TICKETS_RUN, FIXTURES]));
+  assert.match(two, /`agent-org:ui\/e2e\/` is a folder A11-196 \(`ui\/e2e\/`\) and A11-198 \(`ui\/e2e\/fixtures\.ts`\) also write into\./);
   assert.match(two, /`agent-org:ui\/captures\/` is a folder A11-196 \(`ui\/captures\/`\) also writes into\. Claim the files this ticket writes there, or a folder of its own such as `ui\/captures\/<feature>\/`, instead\.$/);
 });
 
 test("A11-212: the board's refusal says the planner was asked once, when the retry was made", () => {
-  const misses = folderClaimMisses(["agent-org:ui/test/"], [FIXTURES]);
-  assert.match(folderClaimRefusal(misses), /^the plan claims a folder that other queued or running tickets also write into\. `agent-org:ui\/test\/` is a folder A11-198 \(`ui\/test\/fixtures\.ts`\) also writes into\./);
+  const misses = folderClaimMisses(["agent-org:ui/e2e/"], [FIXTURES]);
+  assert.match(folderClaimRefusal(misses), /^the plan claims a folder that other queued or running tickets also write into\. `agent-org:ui\/e2e\/` is a folder A11-198 \(`ui\/e2e\/fixtures\.ts`\) also writes into\./);
   assert.equal(folderClaimRefusal(misses).includes("automatic retry"), false);
-  assert.match(folderClaimRetriedRefusal(misses), /One automatic retry was made, asking for narrower paths, and the plan still claims `agent-org:ui\/test\/`$/);
+  assert.match(folderClaimRetriedRefusal(misses), /One automatic retry was made, asking for narrower paths, and the plan still claims `agent-org:ui\/e2e\/`$/);
 });
 
 test("A11-212: the hook's retry ask names each ticket's plan folder and the outcome file to write again, and says it is the one retry", () => {
-  const folders = folderClaimMisses(["agent-org:ui/test/"], [FIXTURES]);
+  const folders = folderClaimMisses(["agent-org:ui/e2e/"], [FIXTURES]);
   const ask = claimsRetryAsk([{ key: "A11-212", planDir: "/d/plan", folders }], "/d/outcome.json");
-  for (const part of ["A11-212 (plan in /d/plan)", "`agent-org:ui/test/` is a folder A11-198", "`## Paths` section", "write /d/outcome.json again as the last thing you do", "the one automatic retry"]) {
+  for (const part of ["A11-212 (plan in /d/plan)", "`agent-org:ui/e2e/` is a folder A11-198", "`## Paths` section", "write /d/outcome.json again as the last thing you do", "the one automatic retry"]) {
     assert.ok(ask.includes(part), `the ask says ${part}`);
   }
 });
@@ -70,8 +70,8 @@ test("A11-212: the brief lists the held paths grouped by repository, a line for 
   const text = claimsText([TICKETS_RUN, FIXTURES, { key: "A11-300", state: "open pull request", paths: ["screenreader-worker:src/a.ts", "agent-org:ui/src/shell/App.tsx", "agent-org:.changeset/x.md"] }]);
   assert.equal(text, [
     "### agent-org", "",
-    "- A11-196 (running): `agent-org:ui/src/shell/`, `agent-org:ui/test/`, `agent-org:ui/captures/`, `agent-org:ui/src/pages/tickets/Tickets.tsx`",
-    "- A11-198 (queued): `agent-org:ui/test/fixtures.ts`",
+    "- A11-196 (running): `agent-org:ui/src/shell/`, `agent-org:ui/e2e/`, `agent-org:ui/captures/`, `agent-org:ui/src/pages/tickets/Tickets.tsx`",
+    "- A11-198 (queued): `agent-org:ui/e2e/fixtures.ts`",
     "- A11-300 (open pull request): `agent-org:ui/src/shell/App.tsx`", "",
     "### screenreader-worker", "",
     "- A11-300 (open pull request): `screenreader-worker:src/a.ts`",
@@ -96,8 +96,8 @@ function orderOf(after: Record<string, string[]>) {
 }
 
 test("A11-212: the other tickets of a batch hold their plan paths against a ticket, unless the batch's order sequences them, directly or through the tickets between", () => {
-  const plans = [{ key: "A", paths: ["agent-org:ui/test/"] }, { key: "B", paths: ["agent-org:ui/test/b.ts"] }, { key: "C", paths: [] }, { key: "D", paths: ["agent-org:d.ts"] }];
-  assert.deepEqual(siblingClaims("A", plans, null), [{ key: "B", state: "planned in this batch", paths: ["agent-org:ui/test/b.ts"] }, { key: "D", state: "planned in this batch", paths: ["agent-org:d.ts"] }], "no order yet: every sibling holding a path, and not the ticket itself");
+  const plans = [{ key: "A", paths: ["agent-org:ui/e2e/"] }, { key: "B", paths: ["agent-org:ui/e2e/b.ts"] }, { key: "C", paths: [] }, { key: "D", paths: ["agent-org:d.ts"] }];
+  assert.deepEqual(siblingClaims("A", plans, null), [{ key: "B", state: "planned in this batch", paths: ["agent-org:ui/e2e/b.ts"] }, { key: "D", state: "planned in this batch", paths: ["agent-org:d.ts"] }], "no order yet: every sibling holding a path, and not the ticket itself");
   assert.deepEqual(siblingClaims("A", plans, orderOf({ A: [], B: ["A"], C: [], D: [] })).map(({ key }) => key), ["D"], "B is after A: they run in turn");
   assert.deepEqual(siblingClaims("A", plans, orderOf({ A: [], B: ["D"], C: [], D: ["A"] })).map(({ key }) => key), [], "D is after A and B is after D, so both are in turn with A");
   assert.deepEqual(siblingClaims("B", plans, orderOf({ A: ["B"], B: [], C: [], D: [] })).map(({ key }) => key), ["D"], "and from the other side");
@@ -113,7 +113,7 @@ test("A11-212: the board lists what each queued and running run holds, with why,
   const entries = [
     self,
     run("A11-196", { phase: "running", paths: ["agent-org:ui/src/shell/", "agent-org:.changeset/"] }),
-    run("A11-198", { paths: ["agent-org:ui/test/fixtures.ts"] }),
+    run("A11-198", { paths: ["agent-org:ui/e2e/fixtures.ts"] }),
     run("A11-199", { phase: "finished", outcome: { kind: "draft-pr", prs: [pull(url)] }, paths: ["agent-org:ui/src/pages/x.ts"], pullFiles: { [url]: ["ui/src/pages/y.ts"] } }),
     run("A11-213", { phase: "running", paths: ["agent-org:src/ticket-mode/worker-files.ts"] }),
     run("A11-214", { phase: "finished", paths: ["agent-org:src/z.ts"] }),
@@ -122,7 +122,7 @@ test("A11-212: the board lists what each queued and running run holds, with why,
   ];
   assert.deepEqual(heldClaims(entries, [self]), [
     { key: "A11-196", state: "running", paths: ["agent-org:ui/src/shell/"] },
-    { key: "A11-198", state: "queued", paths: ["agent-org:ui/test/fixtures.ts"] },
+    { key: "A11-198", state: "queued", paths: ["agent-org:ui/e2e/fixtures.ts"] },
     { key: "A11-199", state: "open pull request", paths: ["agent-org:ui/src/pages/x.ts", "agent-org:ui/src/pages/y.ts"] },
   ]);
 });

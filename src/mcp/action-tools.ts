@@ -108,7 +108,7 @@ async function runAction(deps: ActionDeps, key: string, verb: string, done: stri
 }
 
 /** The run of `key` as a queue answer has it after an action: its phase and the card's status, or that it left the board. PURE. */
-function phaseAfter(queue: unknown, key: string): string {
+export function phaseAfter(queue: unknown, key: string): string {
   const read = queue as QueueRead | null;
   if (read === null || !Array.isArray(read?.entries)) return "";
   const entry = entryOf(read, key);

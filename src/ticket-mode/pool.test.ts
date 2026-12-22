@@ -3007,7 +3007,7 @@ test("A11-125: a run that has just finished with an open pull request holds that
 test("A11-125: when a run's pull request files cannot be read at its end, the run holds its repository until a watch reads them, and then only what it changes", async () => {
   const pulls: Record<number, unknown> = {};
   const { pool, entry, store, status, settings } = setup(1, ["NBF-1", "NBF-2"], { plan: "-plan-[^/]*\\.md$" }, { gh: ghFor(pulls), source: planFiles({
-    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:docs/guide.md"],
+    "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/guide.ts"],
   }) });
   await pool.tick();
   status.set(herdrName("NBF-1"), "idle");
@@ -3063,11 +3063,11 @@ test("A11-117: a pull request whose file list was cut short holds only the files
     ["the files run past the pages read, and NBF-2's is not among those read: it starts", feedbackPull({ files: ["src/ticket-mode/server.ts"], more: true }), "running"],
     ["the page of files did not come back at all, so none is listed: it starts", { ...listed, files: undefined }, "running"],
     ["the page of files came back in another shape, so none is listed: it starts", { ...listed, files: { nodes: "all of them" } }, "running"],
-    ["a file among those read is NBF-2's: it waits on the listed file", feedbackPull({ files: ["docs/unrelated.md"], more: true }), "queued"],
+    ["a file among those read is NBF-2's: it waits on the listed file", feedbackPull({ files: ["src/unrelated.ts"], more: true }), "queued"],
   ] as const) {
     const gh = ghFor({ 1: pull });
     const { pool, entry, store, status } = setup(1, ["NBF-1", "NBF-2"], { plan: "-plan-[^/]*\\.md$" }, { gh: gh, source: planFiles({
-      "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:docs/unrelated.md"],
+      "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/unrelated.ts"],
     }) });
     await pool.tick();
     status.delete(herdrName("NBF-1"));
@@ -3075,7 +3075,7 @@ test("A11-117: a pull request whose file list was cut short holds only the files
     await captureStderr(async () => { await pool.watchFeedback(); });
     await pool.tick();
     assert.equal(entry("NBF-2").phase, phase, why);
-    if (phase === "queued") assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch docs/unrelated.md");
+    if (phase === "queued") assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/unrelated.ts");
   }
 });
 

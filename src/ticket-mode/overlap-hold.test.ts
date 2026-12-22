@@ -22,8 +22,8 @@ function holderAndWaiter(holds: string[], waitingPaths: string[]) {
   return both.entries;
 }
 
-const SETTINGS_PAGE = ["agent-org:ui/src/pages/settings/", "agent-org:ui/test/settings/", "agent-org:ui/captures/settings/"];
-const TICKETS_PAGE = ["agent-org:ui/src/pages/tickets/", "agent-org:ui/test/tickets/", "agent-org:ui/captures/tickets/"];
+const SETTINGS_PAGE = ["agent-org:ui/src/pages/settings/", "agent-org:ui/e2e/settings/", "agent-org:ui/captures/settings/"];
+const TICKETS_PAGE = ["agent-org:ui/src/pages/tickets/", "agent-org:ui/e2e/tickets/", "agent-org:ui/captures/tickets/"];
 
 test("A11-212: two plans with per-feature paths run side by side, and neither card has a wait note", () => {
   const both = queued({ "A11-196": TICKETS_PAGE, "A11-200": SETTINGS_PAGE });
@@ -35,19 +35,19 @@ test("A11-212: two plans with per-feature paths run side by side, and neither ca
 });
 
 test("A11-212: the A11-200 morning: whole folders held by a running ticket hold a ticket that needs one file in each, and the card says why", () => {
-  const entries = holderAndWaiter(["agent-org:ui/src/shell/", "agent-org:ui/test/", "agent-org:ui/captures/"], ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/test/fixtures.ts", "agent-org:ui/captures/settings/home.png"]);
+  const entries = holderAndWaiter(["agent-org:ui/src/shell/", "agent-org:ui/e2e/", "agent-org:ui/captures/"], ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/e2e/fixtures.ts", "agent-org:ui/captures/settings/home.png"]);
   assert.equal(runStatus(entries[1], entries), "blocked");
   assert.equal(waitNote(entries[1], entries),
-    "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/test/fixtures.ts, ui/captures/settings/home.png; a folder claim, not a shared file: narrow A11-196's `ui/src/shell/`, `ui/test/`, `ui/captures/` in its plan");
+    "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts, ui/captures/settings/home.png; a folder claim, not a shared file: narrow A11-196's `ui/src/shell/`, `ui/e2e/`, `ui/captures/` in its plan");
 });
 
 test("A11-212: the card names every file both write, not only the first", () => {
-  const files = ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/test/fixtures.ts"];
+  const files = ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/e2e/fixtures.ts"];
   const entries = holderAndWaiter(files, files);
-  assert.equal(waitNote(entries[1], entries), "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/test/fixtures.ts");
+  assert.equal(waitNote(entries[1], entries), "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts");
   assert.deepEqual(overlapWait(entries[1], entries)?.overlaps, [
     { path: "ui/src/shell/App.tsx", folderOf: null, folder: null },
-    { path: "ui/test/fixtures.ts", folderOf: null, folder: null },
+    { path: "ui/e2e/fixtures.ts", folderOf: null, folder: null },
   ]);
 });
 
@@ -56,23 +56,23 @@ test("A11-212: a hold caused by a folder claim alone is flagged as one to narrow
   assert.equal(waitNote(folderOnly[1], folderOnly), "Waits on A11-196: both touch ui/src/shell/App.tsx; a folder claim, not a shared file: narrow A11-196's `ui/src/shell/` in its plan");
   const own = holderAndWaiter(["agent-org:ui/src/shell/App.tsx"], ["agent-org:ui/src/shell/"]);
   assert.equal(waitNote(own[1], own), "Waits on A11-196: both touch ui/src/shell/App.tsx; a folder claim, not a shared file: narrow A11-200's `ui/src/shell/` in its plan", "the waiting ticket's own folder is the one to narrow");
-  const shared = holderAndWaiter(["agent-org:ui/src/shell/", "agent-org:ui/test/fixtures.ts"], ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/test/fixtures.ts"]);
-  assert.equal(waitNote(shared[1], shared), "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/test/fixtures.ts", "a file both name is shared for real, so nothing is flagged");
+  const shared = holderAndWaiter(["agent-org:ui/src/shell/", "agent-org:ui/e2e/fixtures.ts"], ["agent-org:ui/src/shell/App.tsx", "agent-org:ui/e2e/fixtures.ts"]);
+  assert.equal(waitNote(shared[1], shared), "Waits on A11-196: both touch ui/src/shell/App.tsx, ui/e2e/fixtures.ts", "a file both name is shared for real, so nothing is flagged");
 });
 
 test("A11-212: a folder inside another's folder overlaps at the narrower folder, and the one whose folder is wider is the one to narrow", () => {
-  const entries = holderAndWaiter(["agent-org:ui/test/"], ["agent-org:ui/test/settings/"]);
-  assert.equal(waitNote(entries[1], entries), "Waits on A11-196: both touch ui/test/settings/; a folder claim, not a shared file: narrow A11-196's `ui/test/` in its plan");
+  const entries = holderAndWaiter(["agent-org:ui/e2e/"], ["agent-org:ui/e2e/settings/"]);
+  assert.equal(waitNote(entries[1], entries), "Waits on A11-196: both touch ui/e2e/settings/; a folder claim, not a shared file: narrow A11-196's `ui/e2e/` in its plan");
 });
 
 test("A11-212: a hold is still one hold: the first run that overlaps is named, and `path`, which Start anyway records, is the waiting run's own first overlapping claim", () => {
-  const entries = holderAndWaiter(["agent-org:ui/src/shell/App.tsx"], ["agent-org:ui/src/shell/", "agent-org:docs/"]);
+  const entries = holderAndWaiter(["agent-org:ui/src/shell/App.tsx"], ["agent-org:ui/src/shell/", "agent-org:config/"]);
   const wait = overlapWait(entries[1], entries);
   assert.deepEqual([wait?.key, wait?.pull, wait?.path], ["A11-196", null, "ui/src/shell/"]);
 });
 
 test("A11-212: the file the card names for that hold is the narrower claim, and the folder to narrow is the waiting run's own", () => {
-  const entries = holderAndWaiter(["agent-org:ui/src/shell/App.tsx"], ["agent-org:ui/src/shell/", "agent-org:docs/"]);
+  const entries = holderAndWaiter(["agent-org:ui/src/shell/App.tsx"], ["agent-org:ui/src/shell/", "agent-org:config/"]);
   assert.deepEqual(overlapWait(entries[1], entries)?.overlaps, [{ path: "ui/src/shell/App.tsx", folderOf: "A11-200", folder: "ui/src/shell/" }]);
 });
 
@@ -105,7 +105,7 @@ test("A11-212: a hold over many files names the first five and how many more, an
     "Waits on A11-196 #12: both touch ui/src/f0.ts, ui/src/f1.ts, ui/src/f2.ts, ui/src/f3.ts, ui/src/f4.ts, and 3 more; a folder claim, not a shared file: narrow A11-200's `ui/` in its plan");
 });
 
-const MIDDLEWARE = ["lab:middleware/runtime/main.py", "lab:middleware/README.md", "lab:middleware/src/", "lab:middleware-spike.yml"];
+const MIDDLEWARE = ["lab:middleware/runtime/main.py", "lab:middleware/pyproject.toml", "lab:middleware/src/", "lab:middleware-spike.yml"];
 const LAB_PULL = "https://github.com/a11ign/lab/pull/7";
 
 /** A run parked on its worker's declared wait (A11-245), holding the middleware files: `waits` is what its note declares. */
@@ -123,7 +123,7 @@ test("A11-272: a run parked on a ticket wait does not hold that ticket behind it
 });
 
 test("A11-272: a run parked on a pull request does not hold a ticket that pull request's ticket is blocked by, directly or two tickets down", () => {
-  const owner = { ticket: { key: "B-1" }, phase: "finished", paths: [], outcome: { kind: "ready-pr", prs: [{ url: LAB_PULL, repo: "lab" }] }, pullFiles: { [LAB_PULL]: ["docs/x.md"] },
+  const owner = { ticket: { key: "B-1" }, phase: "finished", paths: [], outcome: { kind: "ready-pr", prs: [{ url: LAB_PULL, repo: "lab" }] }, pullFiles: { [LAB_PULL]: ["notes/x.ts"] },
     blockers: [{ key: "C-1", state: "started", status: "In Progress" }] } as unknown as ViewEntry;
   const middle = needsMiddleware("C-1", { blockers: [{ key: "D-1", state: "started", status: "In Progress" }] });
   const deepest = needsMiddleware("D-1");
@@ -179,7 +179,7 @@ test("A11-272: the holders of a queued run's files are all counted without the e
 
 test("A11-272: a run that holds none of a queued run's files, is its own ticket, or is sequenced with it is no holder", () => {
   const waiting = needsMiddleware("A11-229", { blockers: [{ key: "A11-100", state: "started", status: "In Progress" }] });
-  const elsewhere = parked("A11-231", [], { paths: ["lab:docs/"] });
+  const elsewhere = parked("A11-231", [], { paths: ["lab:config/"] });
   const blocker = parked("A11-100", []);
   assert.deepEqual(overlapHolders(waiting, [elsewhere, blocker, waiting]), [], "A11-100 is a blocker, sequenced on purpose");
   assert.deepEqual(overlapHolders({ ...waiting, paths: [] }, [parked("A11-231", [])]), [], "a run with no paths contests none");
@@ -196,7 +196,7 @@ test("A11-272: a run that holds none of a queued run's files, is its own ticket,
   test("A11-374: a queued run claims its plan's paths first, then its open pull requests' files, then its Region, then its repository", () => {
     assert.deepEqual(claimOf(queuedRun("A", { paths: [`${REPO}:src/plan.ts`], ...withPull, regionPaths: [":src/region.ts"] })), { paths: [`${REPO}:src/plan.ts`], repoWide: null });
     assert.deepEqual(claimOf(queuedRun("A", { paths: [], ...withPull, regionPaths: [":src/region.ts"] })), { paths: [`${REPO}:src/pull.ts`], repoWide: null }, "a plan that names no path gives way to the pull request");
-    assert.deepEqual(claimOf(queuedRun("A", { paths: [], regionPaths: [":src/region.ts", "lab:docs/x.md"] })), { paths: [`${REPO}:src/region.ts`, "lab:docs/x.md"], repoWide: null }, "then the Region, with the run's repository for a bare path");
+    assert.deepEqual(claimOf(queuedRun("A", { paths: [], regionPaths: [":src/region.ts", "lab:config/x.json"] })), { paths: [`${REPO}:src/region.ts`, "lab:config/x.json"], repoWide: null }, "then the Region, with the run's repository for a bare path");
     assert.deepEqual(claimOf(queuedRun("A", { paths: [] })), { paths: [], repoWide: REPO }, "and, with none of these, the whole repository");
     assert.deepEqual(claimOf(queuedRun("A", { projectRepo: undefined })), { paths: [], repoWide: null }, "a run with no repository known claims nothing");
     assert.deepEqual(claimOf(queuedRun("A", { overlapOverride: { holder: "B", pull: null, path: null, at: 1 } })), { paths: [], repoWide: null }, "nor does one started anyway");
@@ -216,7 +216,7 @@ test("A11-272: a run that holds none of a queued run's files, is its own ticket,
 
   // A11-452: a run at work that has committed holds the files its worktree's diff names, not its whole repository.
   test("A11-452: a run at work whose worktree has commits holds those files (and its plan's paths), and not its repository", () => {
-    const committed = [`${REPO}:src/install/doctor.ts`, `${REPO}:docs/doctor.md`];
+    const committed = [`${REPO}:src/install/doctor.ts`, `${REPO}:src/install/report.ts`];
     assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed })), { paths: committed, repoWide: null });
     assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed, paths: [`${REPO}:src/plan.ts`] })).paths, [`${REPO}:src/plan.ts`, ...committed], "with the plan's paths too");
     assert.deepEqual(holderClaimOf(working("B", { committedFiles: [`${REPO}:.acceptance/b.md`] })), { paths: [], repoWide: REPO }, "scaffolding alone is no file: its repository, as before");
@@ -225,7 +225,7 @@ test("A11-272: a run that holds none of a queued run's files, is its own ticket,
   test("A11-452: committed files do not outlive a pull request, and a run that commits keeps the paths its Region names", () => {
     const committed = [`${REPO}:src/b.ts`];
     assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed, ...withPull })).paths, [`${REPO}:src/pull.ts`], "the pull request's files alone");
-    assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed, regionPaths: [":docs/"] })).paths, [...committed, `${REPO}:docs/`], "its Region too");
+    assert.deepEqual(holderClaimOf(working("B", { committedFiles: committed, regionPaths: [":config/"] })).paths, [...committed, `${REPO}:config/`], "its Region too");
   });
 
   test("A11-452: a queued run whose files the committed ones do not touch starts, and the wait note no longer says files not known", () => {
