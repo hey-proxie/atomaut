@@ -5,10 +5,9 @@
  * THE BOARD'S SOURCE AND DOCTOR'S ROWS SHARE THEM, so a team is read and written one way. The calls are `linear.ts`'s own, passed in, and every value is a GraphQL variable. Nothing here runs on its own: something
  * is created only when a person consented (`doctor --fix`, or onboarding).
  */
-import { randomUUID } from "node:crypto";
 import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
-import { type LinearCalls, type Team, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
+import { createIssueOnce, type LinearCalls, type Team, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
 
 /** Linear requires a colour of a new state: its own grey for work not started, and its yellow for work under way. */
 const STATE_COLOURS: Readonly<Record<NewStateType, string>> = Object.freeze({ unstarted: "#e2e2e2", started: "#f2c94c" });
@@ -78,21 +77,9 @@ async function createLabel(calls: Query, input: Readonly<{ teamId: string; name:
   if (!issueLabelCreate.success) throw new Error(`Linear did not create the label ${input.name}`);
 }
 
-/** Files, through `calls`, the epic `input` describes under an id of its own, so it is filed once however often the create is tried (HEY-272). */
+/** Files the epic `input` describes through `calls`, once (HEY-272). */
 async function createEpic(calls: Creating, input: Readonly<{ teamId: string; title: string; description: string }>): Promise<Readonly<{ key: string }>> {
-  const id = randomUUID();
-  const epic = await calls.create<{ identifier: string }>({
-    text: "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier } } }",
-    variables: { input: { id, ...input } },
-    made: epicIn,
-    find: async () => (await calls.query<{ issue: { identifier: string } | null }>("query($id: String!) { issue(id: $id) { identifier } }", { id })).issue,
-  });
+  const epic = await createIssueOnce<{ identifier: string }>(calls, input, "identifier");
   if (epic === null) throw new Error(`Linear did not create the epic "${input.title}"`);
   return { key: epic.identifier };
-}
-
-/** The epic the create's answer `data` says was filed, or null when Linear did not file it. PURE. */
-function epicIn(data: unknown): { identifier: string } | null {
-  const { issueCreate } = data as { issueCreate: { success: boolean; issue: { identifier: string } | null } };
-  return issueCreate.success ? issueCreate.issue : null;
 }

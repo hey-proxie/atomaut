@@ -18,7 +18,7 @@ import { basename, extname, join } from "node:path";
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import { upkeepOf } from "./archive.ts";
-import { logged, TIMED_OUT } from "./call-line.ts";
+import { failureOf, logged } from "./call-line.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
 import { linearSetup, OPEN } from "./setup.ts";
 import { type Create, type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
@@ -144,9 +144,8 @@ function reportAnswered<T>(value: T, onAttempt: NonNullable<Parameters<ServiceCa
 
 /** The reason an attempt that did not answer failed, of its error `err`: the sentence of a timeout, else the code `fetch failed` carries in its cause, such as `ECONNRESET`, the status Linear answered with, or the error's own message. */
 const reasonOf = (err: unknown): string => {
-  const cause = (err as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
-  if (cause?.code === TIMED_OUT && typeof cause.message === "string") return cause.message;
-  return typeof cause?.code === "string" ? cause.code : String((err as Error)?.message ?? err);
+  const code = ((err as { cause?: { code?: unknown } } | null)?.cause)?.code;
+  return typeof code === "string" ? failureOf(err) : String((err as Error)?.message ?? err);
 };
 
 /** A call's address and request, and who is told when an attempt of it may have reached Linear and got no answer. */

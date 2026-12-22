@@ -37,10 +37,10 @@ function lineOf({ url, init, log }: LoggedCall): (came: string) => void {
 }
 
 /** The code `freshFetch` gives a call that ran past its time, whose message says which phase it waited in. */
-export const TIMED_OUT = "UND_ERR_HEADERS_TIMEOUT";
+const TIMED_OUT = "UND_ERR_HEADERS_TIMEOUT";
 
 /** Why no answer came, of `err`: a timeout's sentence, else its code or name. NEVER another error's message: the one for a bad header value quotes it, and the key is one. PURE. */
-function failureOf(err: unknown): string {
+export function failureOf(err: unknown): string {
   const { name, cause } = (err ?? {}) as { name?: string; cause?: { code?: unknown; message?: string } };
   if (cause?.code === TIMED_OUT) return String(cause.message);
   return typeof cause?.code === "string" ? cause.code : String(name);

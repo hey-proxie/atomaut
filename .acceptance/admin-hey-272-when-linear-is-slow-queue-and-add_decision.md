@@ -1,4 +1,4 @@
-Step 1 of 3 of HEY-272. A slow Linear call names the phase it waited in; every attempt logs its operation, duration, event-loop delay, sizes and limit headers, and never the key; a comment or ticket whose answer was lost is made once; a person's write goes ahead of background calls and is not refused by a breaker they opened.
+Step 1 of 3 of HEY-272. A slow Linear call names the phase it waited in; every attempt logs its operation, duration, event-loop delay, sizes and limit headers, and never the key; a comment or ticket whose answer was lost is made once; a person's write goes ahead of background calls and is tried once through a breaker they opened.
 
 Acceptance:
 ```bash

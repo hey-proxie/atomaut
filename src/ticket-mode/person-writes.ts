@@ -11,7 +11,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export const HOLD_LIMIT_MS = 10_000;
 
 /** The POST routes a person's write of the tracker arrives on: queueing, a decision or answer on a queued ticket, the MCP server's tracker writes, and the pull request routes that record on a ticket. */
-const WRITE_ROUTES = /^\/api\/(queue|queue-children|queue\/[\w-]+\/[\w-]+|tracker\/.+|pulls\/(close|arm))$/;
+const WRITE_ROUTES = /^\/api\/(queue|queue-children|queue\/[\w-]+\/(answer|decision|approve|apply-edit)|tracker\/.+|pulls\/(close|arm))$/;
 
 export type PersonWrites = Readonly<{
   /** Run `route`, the answer to a request of `method` and `path`, as a person's write when it is one. */

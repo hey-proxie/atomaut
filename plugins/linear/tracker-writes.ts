@@ -125,24 +125,28 @@ export async function createTicketIn(calls: LinearCalls, input: NewTicket, filin
 /** A ticket as a create or a read by id answers it. */
 type Filed = { identifier: string; url: string };
 
-/** Create, through `calls`, the ticket `input` describes, `placed` in its team with its label and parent, under an id of its own, so it is filed once (HEY-272). */
+/** Create, through `calls`, the ticket `input` describes, `placed` in its team with its label and parent. */
 async function createIssue(calls: LinearCalls, input: NewTicket, placed: Readonly<Record<string, unknown>>): Promise<Filed> {
-  const id = randomUUID();
-  const byId = "query($id: String!) { issue(id: $id) { identifier url } }";
-  const issue = await calls.create<Filed>({
-    text: "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier url } } }",
-    variables: { input: { id, title: input.title, description: input.description, priority: LINEAR_PRIORITIES[input.priority], ...placed } },
-    made: filedBy,
-    find: async () => (await calls.query<{ issue: Filed | null }>(byId, { id })).issue,
-  });
+  const ticket = { title: input.title, description: input.description, priority: LINEAR_PRIORITIES[input.priority], ...placed };
+  const issue = await createIssueOnce<Filed>(calls, ticket, "identifier url");
   if (issue === null) throw new Error(`Linear did not file the ticket "${input.title}"`);
   return issue;
 }
 
-/** The ticket the create's answer `data` says was filed, or null when Linear did not file it. PURE. */
-function filedBy(data: unknown): Filed | null {
-  const { issueCreate } = data as { issueCreate: { success: boolean; issue: Filed | null } };
-  return issueCreate.success ? issueCreate.issue : null;
+/**
+ * File the issue `input` describes through `calls`, under an id of its own, so it is filed once however often the create is tried (HEY-272), and answer its `fields`, or null when Linear did not file it.
+ */
+export function createIssueOnce<T>(calls: Pick<LinearCalls, "query" | "create">, input: Readonly<Record<string, unknown>>, fields: string): Promise<T | null> {
+  const id = randomUUID();
+  return calls.create<T>({
+    text: `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${fields} } } }`,
+    variables: { input: { id, ...input } },
+    made: (data) => {
+      const { issueCreate } = data as { issueCreate: { success: boolean; issue: T | null } };
+      return issueCreate.success ? issueCreate.issue : null;
+    },
+    find: async () => (await calls.query<{ issue: T | null }>(`query($id: String!) { issue(id: $id) { ${fields} } }`, { id })).issue,
+  });
 }
 
 /** The team a new ticket is filed in, in the writer brief's order (A11-267): the parent's, else the team `tickets.pick` names, else the workspace's only team. THROWS when none is left. */
