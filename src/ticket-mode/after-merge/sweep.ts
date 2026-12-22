@@ -1,5 +1,7 @@
 // @ts-check
 // module: the After-merge checks' sweep (A11-277, A11-302) -- copy the runs' listed lines into records with what their plans say, prune the old closed ones, let the board pass or fail the ones it watches, give the rest to verifier runs, and post each close on its ticket once
+import { boardGuard } from "../missing-tickets/board.ts";
+import { GONE, postOnTicket } from "../missing-tickets/post.ts";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { realExecAsync } from "../../plugins/active.ts";
@@ -265,12 +267,12 @@ function dependencyTickets(path: string): ObserveFacts["dependencyTickets"] {
 }
 
 /**
- * Post each of the closes `ids` names on its ticket. A post is claimed on the file as it is now before it is sent, so a sweep beside this one never posts it too, and released when it fails, so the next sweep
- * tries again. A tracker that cannot comment keeps the close on the board alone, and the log says so once.
+ * Post each of the closes `ids` names on its ticket, in the checks file at `path`. A post is claimed on the file as it is now before it is sent, so a sweep beside this one never posts it too, and released when it fails, so the next sweep
+ * tries again. A tracker that cannot comment keeps the close on the board alone, and the log says so once. So does a ticket the tracker does not have (HEY-272), which the guard of `ctx`'s board says.
  */
-async function postCloses({ source }: PoolContext, path: string, ids: readonly string[]): Promise<void> {
+async function postCloses(ctx: PoolContext, path: string, ids: readonly string[]): Promise<void> {
   for (const id of ids) {
-    if (source.comment === undefined) {
+    if (ctx.source.comment === undefined) {
       const check = changeChecks(path, (before) => markUnpostable(before, id)).checks[id];
       log(`${check.key}: its After-merge check ${id} closed ${check.state} on the board; this tracker cannot post it as a comment`);
       continue;
@@ -279,12 +281,18 @@ async function postCloses({ source }: PoolContext, path: string, ids: readonly s
     const claimed = claimPost(current, id);
     if (claimed === current) continue;
     saveChecks(path, claimed);
-    const check = claimed.checks[id];
-    try {
-      await source.comment(check.key, closeComment(check));
-    } catch (err) {
-      changeChecks(path, (file) => releasePost(file, id));
-      log(`${check.key}: its After-merge check ${id} could not be posted as a comment, and is tried again at the next refresh: ${messageOf(err)}`);
-    }
+    await sendClose(ctx, path, claimed.checks[id]);
+  }
+}
+
+/** Send the claimed close `check` of the file at `path` to its ticket, through the tracker of `ctx`. */
+async function sendClose(ctx: PoolContext, path: string, check: CheckRecord): Promise<void> {
+  const { source, settings, now } = ctx;
+  try {
+    const post = () => source.comment!(check.key, closeComment(check));
+    if ((await postOnTicket(boardGuard(settings.stateDir, now), check.key, post)) === GONE) changeChecks(path, (file) => markUnpostable(file, check.id));
+  } catch (err) {
+    changeChecks(path, (file) => releasePost(file, check.id));
+    log(`${check.key}: its After-merge check ${check.id} could not be posted as a comment, and is tried again at the next refresh: ${messageOf(err)}`);
   }
 }

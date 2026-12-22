@@ -23,6 +23,8 @@ import type { Placement } from "./writer-placement.ts";
 import { DEFAULT_KEYWORDS, type Blocker, type Keywords, type Ticket } from "./source.ts";
 import { PUBLISHED_FILE } from "../plugins/contracts/publisher.ts";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
+import { trackerRenamedTools } from "../plugins/registry.ts";
+import { type RenamedTools, newNamesOf } from "../plugins/renamed-tools.ts";
 import { DECISIONS_FILE, MAX_CREATED, PRIORITIES, type Priority } from "./writer.ts";
 import { repoOfProject } from "./project-repo.ts";
 import { OUTCOME_FILE, outcomeExamples } from "./outcome.ts";
@@ -1085,10 +1087,11 @@ export type HookCommand = Readonly<{ node: string; bin: string }>;
 /**
  * The ticket folder's `.claude/settings.local.json`. `readDirs` are the person's repositories, which the worker reads but never changes.
  * `plugins` are enabled here because a worker starts in the ticket's folder, where no project settings of the person's apply. A new-ticket run
- * (`writer`, the tracker's create tool) also records each ticket it creates, as the creation returns (`ticket:hook post-tool-use`), so the board can check its outcome. Any other run records, the same way, the pull request a Bash command of its own opens.
+ * (`writer`, the tracker's create tool, under its old name and any `renamed` one) also records each ticket it creates, as the creation returns (`ticket:hook post-tool-use`), so the board can check its outcome. Any other run records, the same way, the pull request a Bash command of its own opens.
  */
-export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer = null }: {
+export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [], writer = null, renamed = trackerRenamedTools() }: {
   model: string; ticketDir: string; readDirs: readonly string[]; hook: HookCommand; plugins?: readonly string[]; writer?: Pick<TrackerWriting, "createTool"> | null;
+  renamed?: RenamedTools;
 }): Record<string, unknown> {
   const command = (event: string) => ({ type: "command", command: hook.node, args: [hook.bin, "ticket:hook", event, ticketDir], timeout: 30 });
   return {
@@ -1100,7 +1103,7 @@ export function workerSettings({ model, ticketDir, readDirs, hook, plugins = [],
       Stop: [{ hooks: [command("stop")] }],
       PreToolUse: [{ matcher: "*", hooks: [command("pre-tool-use")] }],
       // A new-ticket run records each ticket it creates; every other run records the pull request a command of its own opens (A11-358).
-      PostToolUse: [{ matcher: writer === null ? "Bash" : writer.createTool, hooks: [command("post-tool-use")] }],
+      PostToolUse: [{ matcher: writer === null ? "Bash" : [writer.createTool, ...newNamesOf(writer.createTool, renamed)].join("|"), hooks: [command("post-tool-use")] }],
     },
   };
 }
@@ -1203,12 +1206,13 @@ const priorityChoices = (priorities: TrackerWriting["priorities"]): string => PR
  * A new-ticket run's brief (A11-94, A11-124, A11-135): the instruction the machine configures, with the person's request, the folder and the board's mode
  * filled in, the choices the form made and where each lands, the team, the repositories it may read, and the outcome it writes last. The run runs the
  * create-ticket skill in full, in the mode the board chose, and files its own ticket and plan through the tracker's tools (`writerTools`).
- * Its one prohibition is an update to a ticket it did not create. PURE.
+ * Its one prohibition is an update to a ticket it did not create. It names both forms of each granted tool that `renamed` lists. PURE.
  */
-export function writerBriefText({ run, request, mode, placement, form, clones, dir, team = null, pickTeam, ticket, writing }: {
+export function writerBriefText({ run, request, mode, placement, form, clones, dir, team = null, pickTeam, ticket, writing, renamed = trackerRenamedTools() }: {
   run: string; request: string; mode: TicketWriterMode; placement: Placement; form: WriterForm; clones: Readonly<Record<string, string>>; dir: string;
   /** What the tracker plugin files a ticket with: its tools, its priority numbers and what to call it. */
   writing: TrackerWriting;
+  renamed?: RenamedTools;
   /** The team the board set on this request (`WriterRun.team`), or null: the first team the brief's Team rule takes (A11-267). */
   team?: string | null;
   /** The team `tickets.pick` lists, or null: the configured tracker team, the second the Team rule takes. */
@@ -1244,7 +1248,7 @@ ${instruction}
 
 If the instruction above mentions draft files, ignore that: this run writes no draft, and it files its ticket as this brief says.
 
-Check the tracker before you file, with the read-only ${writing.label} tools (\`get\`, \`list\`, \`search\`, \`extract\`), for an open ticket that already asks for the same thing. Name each one under "Possible duplicates" in the description, with the reason. Read the repositories below to write the Done-when from what the code does today.
+Check the tracker before you file, with the read-only ${writing.label} tools, for an open ticket that already asks for the same thing. Name each one under "Possible duplicates" in the description, with the reason. Read the repositories below to write the Done-when from what the code does today.
 
 Repositories on this machine (read only; never change them):
 
@@ -1259,10 +1263,10 @@ ${STALLING_COMMANDS}
 - **Team:** ${teamRule({ team, pickTeam, writing })}
 - **Title, description, labels, project and goal:** the skill's Steps 5, 7 and 8, as written. The description ends with \`**Repository:** <repo>\`: the form's repository or, when it names none, the one of the repositories below that holds the work, if one clearly does.
 - **Priority:** the number of the form's priority when it names one, else the priority the request warrants, as one of these numbers: ${priorityChoices(writing.priorities)}.
-- **Relations:** \`parentId\`, \`blockedBy\` and \`relatedTo\` are set on the ticket you create. Never set \`blocks\`: it writes a relation on another ticket.
+- **Relations:** \`parentId\`, \`blockedBy\` and \`relatedTo\` are set on the ticket you create. Never set \`blocks\`: it writes a relation on another ticket.${renamedRelationsText(writing, renamed)}
 - **Status:** make no status move. The skill's Planned move does not happen in this run: the ticket stays in the state it lands in, since a ticket is never updated after it is created here.
 - **Plan:** write the plan and its ADRs as the skill's unattended create form says, with "Decisions made without a person", and attach them to the ticket you created, as its Step 10 and \`plan-attachment.md\` say.
-- **Tracker tools:** create the ticket with \`${writing.createTool}\`, with no \`id\`. Attach files with ${writing.attachTools.map((tool) => `\`${tool}\``).join(" and ")}, naming only a ticket this run created. ${writing.briefNote}
+- **Tracker tools:** create the ticket with ${bothNames(writing.createTool, renamed)}, with no \`id\`. Attach files with ${writing.attachTools.map((tool) => bothNames(tool, renamed)).join(" and ")}, naming only a ticket this run created.${renamedNamesText(writing, renamed)} ${writing.briefNote}
 - **Several tickets:** an epic is its parent and one child per repository. This run creates at most ${MAX_CREATED} tickets.
 
 ## The outcome file
@@ -1277,6 +1281,18 @@ Write \`${dir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 List in \`created\` every ticket you made, each by its key. Write \`created\` once every ticket is filed and its plan is attached. Write \`needs-human\` only when the run cannot finish at all, and then list in \`created\` any ticket you made before it stopped, so the board shows it. The board checks each key against the tickets this run created, so a key it did not make fails the run.
 `;
 }
+
+/** A `tool` by its name and each new name in `renamed` that stands for it, as the brief writes them. PURE. */
+const bothNames = (tool: string, renamed: RenamedTools): string => [tool, ...newNamesOf(tool, renamed)].map((name) => `\`${name}\``).join(" or ");
+
+/** Whether the creation tool of `writing` has a new name in `renamed`. PURE. */
+const isRenamed = (writing: TrackerWriting, renamed: RenamedTools): boolean => newNamesOf(writing.createTool, renamed).length > 0;
+
+const renamedNamesText = (writing: TrackerWriting, renamed: RenamedTools): string => (isRenamed(writing, renamed)
+  ? " Use the names your session offers. The new ones take UUIDs for `project`, `parent` and `issue`, and a UUID or the key for `team`." : "");
+
+const renamedRelationsText = (writing: TrackerWriting, renamed: RenamedTools): string => (isRenamed(writing, renamed)
+  ? " A tool under a new name takes `parent` as `{ id }`, and `relationships` with `isBlockedBy` and `isRelatedTo` only." : "");
 
 /**
  * The Team line of a new-ticket brief (A11-267): ONE ordered rule, in the same words for every run, so two runs of the same request cannot decide differently. The teams it names are the only part that varies, and they come from the

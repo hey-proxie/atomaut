@@ -19,8 +19,8 @@ import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port.ts";
 import { homeProjectDeclaration } from "../../src/project-config.ts";
 import { HOST_CONFIG_ENV, hostConfigPath } from "../../src/host-config.ts";
 import { CI_COST_RULE } from "./ci-rule.ts";
-import { closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_TICKET_LINE, POST_MERGE_RULE, RATCHET_RULE, reviewDiffRule, reviewDiffWords, unrequiredRedWords } from "./prompt.ts";
-import { REVIEW_CAUSE, atomicReviewerPort as portOver, clonedSeatOf, type Seams, verdictFileIn as verdictFileOver } from "./port.ts";
+import { BLOCKED_RULE, closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, INSTALL_LINE_RULE, NO_TICKET_LINE, POST_MERGE_RULE, RATCHET_RULE, reviewDiffRule, reviewDiffWords, unrequiredRedWords } from "./prompt.ts";
+import { REVIEW_CAUSE, atomicReviewerPort as portOver, clonedSeatOf, portWhereGateLoads, type Seams, verdictFileIn as verdictFileOver } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
 
 const PR_URL = `https://github.com/${REPO}/pull/7`;
@@ -124,7 +124,7 @@ test("the reviewer is asked the gate's own verdict prompt for the pull request a
   const prompt = herd.calls.find((args) => args.includes("prompt"))!;
   const GATE_WORDS = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
   const DIFF_WORDS = reviewDiffWords({ base: "main", baseTip: "ba5e7140", mergeBase: "3e26eba5", head: "h1", files: ["src/a.ts"] });
-  assert.equal(prompt[prompt.length - 1], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`,
+  assert.equal(prompt[prompt.length - 1], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`,
     "the gate's own words, the pull request's own diff (A11-375), then (A11-156) what a start with no brief tells the reviewer");
 });
 
@@ -585,6 +585,18 @@ test("a verdict file is found by what it says, in the checkout or one folder dow
   assert.equal(verdictFileIn(tree, 7, H2), join(tree, "old-head.md"), "a file for the head it names");
   assert.equal(verdictFileIn(tree, 8, H1), null, "none for another pull request");
   assert.equal(verdictFileIn(join(tree, "missing"), 7, H1), null, "none in a checkout that is not there");
+});
+
+test("HEY-275: why a reviewer could give no verdict is read from its seat's checkout, for the head it names, and a pull request with no seat has none", async () => {
+  await loadReviewerGate();
+  const tree = tmpDir("reviewer-blocked-");
+  writeFileSync(join(tree, "review-blocked.json"), JSON.stringify({ head: H1, fault: "environment", command: "pnpm test", reason: "read-only" }));
+  const { port } = verdictPort(tree);
+  const read = port.blockedOf!({ pr: PR_URL, head: H1 });
+  assert.ok(read !== null && "reason" in read && read.reason === "read-only");
+  assert.equal(port.blockedOf!({ pr: PR_URL, head: H2 }), null);
+  assert.equal(port.blockedOf!({ pr: "https://example.com/no/pull", head: H1 }), null);
+  assert.equal(portWhereGateLoads(port, () => "the gate does not load").blockedOf!({ pr: PR_URL, head: H1 }), null);
 });
 
 test("A11-290: the copy the door keeps of a refused verdict is found where the reviewer's own file is, so the result survives the reviewer deleting its file", async () => {

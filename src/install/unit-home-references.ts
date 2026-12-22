@@ -1,9 +1,10 @@
 /** module: re-point the systemd units that still name a path in the tool's old home, once that path is gone and stands in the new one (HEY-258) */
-import { copyFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { writeAtomic } from "./write-atomic.ts";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { nameStamp, replaceKeepingCopy } from "./write-atomic.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
-import { NEW_HOME, OLD_HOME } from "./tool-home-migration.ts";
+import { hasMoved } from "./folder-move.ts";
+import { NEW_HOME, OLD_HOME, toolHomeFolder } from "./tool-home-migration.ts";
 import type { ServiceDeps } from "./service.ts";
 
 /** systemd's specifier for the person's home directory. */
@@ -21,15 +22,16 @@ type Machine = Pick<ServiceDeps, "platform" | "home">;
  * restarted: a timer's job would then run off its day. Telling systemd to reload is the caller's, which has its own units to tell it of. macOS has no such units.
  *
  * It exists because an update rewrites only the tool's own services, so a unit left from when the host served a project kept naming `~/.agent-org`. Each path is judged on its own, and never on whether
- * the old home is gone: it can still stand with a few files left in it.
+ * the old home is gone: it can still stand with a few files left in it. Once the old home is only the link a move leaves, every path that stands in the new one has moved.
  * @param services the machine: its platform and the person's home
  * @param warn where a file that could not be re-pointed is said
+ * @param leave the names of units about to be deleted, which are left as they are
  * @returns one line per file rewritten
  */
-export function repointUnitHomes(services: Machine, warn: Warn): string[] {
+export function repointUnitHomes(services: Machine, warn: Warn, leave: readonly string[] = []): string[] {
   if (services.platform !== "linux") return [];
-  const pass = { home: services.home, stamp: new Date().toISOString().replace(/[:.]/g, "-"), warn };
-  return unitFiles(join(services.home, ".config", "systemd", "user"), warn).flatMap((file) => repointFile(file, pass));
+  const pass = { home: services.home, stamp: nameStamp(), warn };
+  return unitFiles(join(services.home, ".config", "systemd", "user"), warn).filter((file) => !leave.includes(basename(file))).flatMap((file) => repointFile(file, pass));
 }
 
 /** The units in `dir` and the drop-ins of its `*.service.d` directories; none when there is no `dir`. A directory that cannot be listed is said on `warn`. */
@@ -78,20 +80,21 @@ const isAlias = (file: string): boolean => isLink(file) && dirname(realpathSync(
 
 /** Write `next` to `file` in its own mode, keeping a copy of what it was, named by `stamp`, and say it with the tool homes under `home`. @returns that line */
 function rewrite(file: string, next: string, { home, stamp }: Pass): string {
-  const copy = `${file}.bak-${stamp}`;
-  copyFileSync(file, copy);
-  writeAtomic(file, next, statSync(file).mode & 0o777);
+  const copy = replaceKeepingCopy(file, next, stamp);
   return `pointed ${file} from ${join(home, OLD_HOME)} to ${join(home, NEW_HOME)} (the old copy is ${copy})`;
 }
 
 /** `text` with each moved path of the old home, as `home` or `%h` spells it, named under the new one. Comment lines are left as they are. */
 function repointed(text: string, home: string): string {
   const oldPath = new RegExp(`(?<![\\w./%])(${escaped(home)}|${HOME_SPECIFIER})/${escaped(OLD_HOME)}(?=[/\\s"':;,]|$)([^\\s"':;,\\\\]*)`, "g");
-  const newPath = (path: string, root: string, rest: string): string => (hasMoved(rest, home) ? `${root}/${NEW_HOME}${rest}` : path);
+  const newPath = (path: string, root: string, rest: string): string => (pathHasMoved(rest, home) ? `${root}/${NEW_HOME}${rest}` : path);
   return text.split("\n").map((line) => (/^\s*[#;]/.test(line) ? line : line.replace(oldPath, newPath))).join("\n");
 }
 
-/** Whether the path `rest` of a tool home is gone from the old home under `home` and stands in the new one. */
-const hasMoved = (rest: string, home: string): boolean => !existsSync(join(home, OLD_HOME, rest)) && existsSync(join(home, NEW_HOME, rest));
+/** Whether the path `rest` of a tool home is gone from the old home under `home`, or is there only through the link a move leaves, and stands in the new one. */
+function pathHasMoved(rest: string, home: string): boolean {
+  const { old, next } = toolHomeFolder(home);
+  return (hasMoved({ old, next }) || !existsSync(join(old, rest))) && existsSync(join(next, rest));
+}
 
 const escaped = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

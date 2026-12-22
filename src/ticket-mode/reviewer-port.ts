@@ -16,7 +16,7 @@ import { realExecAsync } from "../plugins/real-seams.ts";
 import type { ReviewWord } from "./board-view/pull-review-state.ts";
 import type { Review, ReviewState } from "../plugins/contracts/code-host.ts";
 import type { ReviewJudge } from "../plugins/manifest.ts";
-import type { ReviewBrief, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
+import type { ReviewBlock, ReviewBrief, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
 import { isReviewerStart, type ReviewerStart } from "./reviewer-restarts.ts";
 import type { ReviewerApp } from "./reviewer-gate/reviewer-environment.ts";
 
@@ -331,8 +331,12 @@ export function reviewerMemoryPath(stateDir: string): string {
  * prompt came to nothing (A11-459): a head gets one, and a second ending with no file is the failure the run says. `retryAt` is set once the pool has given up on the head's verdict that way (A11-485): at that time (epoch ms) it starts
  * the cycle again with a fresh reviewer, so a give-up is moved on by the pool and never parked for a person. On disk, so a restart keeps the retry. `since` is set on the record of a RE-REVIEW's verdict (HEY-145): the time of the
  * look of the re-review it belongs to, which tells it from a first review's record and from an earlier re-review's.
+ * `blocked` is set once the head's reviewer said it can give no verdict (HEY-275): the pool then prompts, starts and schedules nothing for the head by itself. An older board ignores it.
  */
-export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?: number; since?: number };
+export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?: number; since?: number; blocked?: Blocked };
+
+/** Why a head's reviewer could give no verdict (HEY-275), its words cleaned, when it wrote so (`at`, epoch ms), and when the worker was `asked` to mend the acceptance, once for the head. */
+export type Blocked = ReviewBlock & Readonly<{ asked?: number }>;
 
 /**
  * What a reviewer was started against for one `url@head` (A11-235): when it started, and the pull request body it was started with. A description edit is not a new head, so this is what a later look compares
@@ -436,7 +440,13 @@ function stringsOf(value: unknown): value is string[] {
 function repostOf(value: any): boolean {
   return value !== null && typeof value === "object" && Number.isInteger(value.attempts) && value.attempts >= 0
     && (value.reason === undefined || typeof value.reason === "string") && (value.fresh === undefined || value.fresh === true) && (value.retryAt === undefined || Number.isFinite(value.retryAt))
-    && (value.since === undefined || Number.isFinite(value.since));
+    && (value.since === undefined || Number.isFinite(value.since)) && (value.blocked === undefined || isBlocked(value.blocked));
+}
+
+/** Whether `value` is a well-formed record of a blocked review. PURE. */
+function isBlocked(value: any): value is Blocked {
+  return value !== null && typeof value === "object" && (value.fault === "acceptance" || value.fault === "environment") && typeof value.command === "string" && typeof value.reason === "string"
+    && Number.isFinite(value.at) && (value.asked === undefined || Number.isFinite(value.asked));
 }
 
 /**

@@ -11,6 +11,7 @@ import { byIdentifier, type Entry, type Queue, type RunChoice } from "../queue/q
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { regionClaimsOf } from "../region-claims.ts";
 import type { Blocker, Ticket } from "../source.ts";
+import { priorityRank } from "../start-order/order.ts";
 
 /** The label that keeps a ticket off the idle fill, matched whatever its case. */
 export const DO_NOT_QUEUE = "do not queue";
@@ -58,12 +59,6 @@ export function notReadyReason(ticket: Ticket, label: string): string | null {
  * @param blocker the blocking ticket as the tracker reports it, of which only the state is read
  */
 export const isOpenBlocker = (blocker: Pick<Blocker, "state">): boolean => !FINISHED_TYPES.has(blocker.state);
-
-/**
- * The rank of a priority in the order the fill takes tickets: urgent (1), high, medium, low, then none (0). PURE.
- * @param priority the tracker's priority number, 0 for none
- */
-const priorityRank = (priority: number): number => (priority >= 1 && priority <= 4 ? priority : 5);
 
 /**
  * The time a ticket was created (ms), or infinity when the tracker did not say, so such a ticket comes after those that have one. PURE.

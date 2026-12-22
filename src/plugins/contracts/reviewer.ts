@@ -1,5 +1,5 @@
 // @ts-check
-// module: the reviewer contract, version 2.2 -- `ReviewerPort`, moved as it was, with the two calls the pool makes before it starts one (A11-158)
+// module: the reviewer contract, version 2.5 -- `ReviewerPort`, moved as it was, with the two calls the pool makes before it starts one (A11-158)
 //
 // 2.0 (A11-379): every call of the port that spawns a program ANSWERS A PROMISE, where it answered the value, which is a MAJOR change: `start`, `live`, `settled`, `close`, `retire`, `listedPulls`, `repostVerdict`, `reprompt` and `unblock`. A reviewer
 // start held the board's loop about nine times, about 10 s in all, because its `herdr`, `git`, install, token mint and claim calls were synchronous spawns on the board's thread. A promise resolves to what the call answered before, and the port runs its programs
@@ -99,6 +99,11 @@ export type ReviewerPort = Readonly<{
   settled(ref: ReviewerRef): Promise<ReviewerSettled>;
   /** The verdict file the reviewer wrote for `ref` in its checkout, or null when it wrote none (A11-83). */
   verdictFileOf(ref: ReviewerRef): string | null;  // synchronous: it reads files and spawns nothing
+  /**
+   * OPTIONAL (contract 2.5, HEY-275). Why the reviewer for `ref` could give no verdict, as it wrote it in its checkout, or null when it wrote nothing for that head. Synchronous, as `verdictFileOf` is. The board asks once the
+   * reviewer has ended with no verdict file, and then starts no other for the head by itself. A reviewer without the method is prompted and replaced as before.
+   */
+  blockedOf?(ref: ReviewerRef): BlockedRead | null;
   /** Posts a verdict file through the verdict door for `ref`, minting the reviewer's token first (A11-83). */
   repostVerdict(ref: ReviewerRef, file: string): Promise<RepostAnswer>;
   /** Sends the reviewer its verdict prompt again, for a reviewer that ended without writing a verdict file (A11-83). */
@@ -115,6 +120,15 @@ export type ReviewerPort = Readonly<{
   /** OPTIONAL (contract 2.4). Interrupts the turn of the reviewer for `ref`, when it has one, and tells it to continue the review in the same checkout. */
   nudge?(ref: ReviewerRef): Promise<PromptAnswer>;
 }>;
+
+/** Whose fault it is that a review cannot be done (contract 2.5): the `acceptance`, which would fail in any clean checkout, or the `environment`, the checkout, sandbox or host that stops it. */
+export type ReviewFault = "acceptance" | "environment";
+
+/** Why a reviewer could give no verdict (contract 2.5): whose `fault` it is, the `command` that could not run, the `reason`, and when it was written (`at`, epoch ms), in the reviewer's own words, which the board cleans. */
+export type ReviewBlock = Readonly<{ fault: ReviewFault; command: string; reason: string; at: number }>;
+
+/** What `blockedOf` read (contract 2.5): the block, or why what the reviewer wrote is `unusable`, which the board logs and otherwise treats as nothing written. */
+export type BlockedRead = ReviewBlock | Readonly<{ unusable: string }>;
 
 /**
  * What a look at a reviewer's progress read (contract 2.4): `output` is a digest that changes only when the reviewer says something new, `error` the provider error line it shows, or null, and `idle` marks one between turns.

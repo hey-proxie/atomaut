@@ -2,6 +2,7 @@
 //
 // A11-249: a pull request the board holds is closed without merging (A11-229's announcement-emulator#14 was, with two commits that were not on main). The board lists what it still held against its base, keeps the list in the
 // ticket's folder, keeps the branch, and posts the list on the ticket. A pull request that held nothing unique is recorded as such. Every test runs the real pool over the contract's in-memory tracker and code host.
+import { refusingWrite } from "./missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -237,4 +238,36 @@ test("A11-249: a pull request that cannot be read is said once, not at every ref
     process.stderr.write = write;
   }
   assert.equal(said.filter((line) => line.includes("could not be read")).length, 1);
+});
+
+test("HEY-272: the work of a closed pull request of a ticket the tracker does not have is posted three times over five refreshes, and stays unposted", async () => {
+  const gone = refusingWrite();
+  const made = world({ comment: gone.write });
+  holding(made, { closedWork: { commits: COMMITS, files: FILES } });
+  for (let at = 0; at < 5; at += 1) await made.pool.refreshTracker();
+  assert.equal(gone.calls.length, 3);
+  assert.notEqual(recordOf(made).posted, true);
+});
+
+test("HEY-272: pull requests of tickets that count as gone take no place among the ten a refresh posts", async () => {
+  const keys = Array.from({ length: 11 }, (_, at) => `NBF-${at + 1}`);
+  const posted: string[] = [];
+  const gone = refusingWrite();
+  let lost = true;
+  const comment = async (key: string): Promise<void> => {
+    if (key !== "NBF-11") return gone.write(key);
+    if (lost) { lost = false; throw new Error("Linear did not answer"); }
+    posted.push(key);
+  };
+  const tracker = createFakeTracker(keys.map((key) => fakeTicket(key)));
+  const made = poolFixture({ keys, max: 11 });
+  const codeHost = createFakeCodeHost();
+  const pool = made.restart({ source: { assigned: tracker.assigned, read: tracker.read, download: tracker.download, keywords: tracker.keywords, comment }, codeHost });
+  keys.forEach((_, at) => codeHost.seedPull(REPOSITORY, at + 1, { state: "closed", base: "main", head: SECOND, closedWork: { branch: BRANCH, commits: COMMITS, files: FILES } }));
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry, at) => {
+    const url = `https://github.com/${REPOSITORY}/pull/${at + 1}`;
+    return { ...entry, phase: "finished" as const, finishedAt: 100, outcome: { kind: "ready-pr" as const, prs: [{ repo: "announcement-emulator", url }] }, pullStates: { [url]: "closed" as const } };
+  }) });
+  for (let at = 0; at < 6; at += 1) await pool.refreshTracker();
+  assert.deepEqual(posted, ["NBF-11"]);
 });

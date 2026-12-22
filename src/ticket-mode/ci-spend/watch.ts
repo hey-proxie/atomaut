@@ -15,8 +15,8 @@ import type { PoolContext } from "../pool-context.ts";
 import { budgetStep, holdDue, holdReason, warnPrompt } from "./budget.ts";
 import { requeueForCiHold, tellFinishedRun } from "./hold.ts";
 import { liveCiSettings, type CiSettings } from "./live-settings.ts";
-import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
-import { totalsOf } from "./weigh.ts";
+import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts, type TicketCi } from "./store.ts";
+import { ticketFiguresOf } from "./total.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
 const sweeping = new WeakSet<PoolContext>();
@@ -56,7 +56,7 @@ const budgeted = (entry: Entry): boolean =>
   entry.batch === undefined && (entry.repos?.length ?? 0) > 0 && (isLive(entry) || (entry.phase === "finished" && openPulls(entry).length > 0));
 
 /** The weighted minutes the ticket's pushes have cost, from the runs the board holds. */
-const weightedOf = (ctx: PoolContext, key: string): number => totalsOf(runsOf(ctx.store.get(), key)).weighted;
+const weightedOf = (ctx: PoolContext, key: string): number => ticketFiguresOf(ctx.store.get().ciSpend?.[key]).weighted;
 
 /** Whether the board may act on this run's worker: it is running, on its own, with nobody talking to it. A run still starting is acted on once it runs. */
 const actable = (entry: Entry): boolean => entry.phase === "running" && entry.batch === undefined && entry.talk !== true;
@@ -96,6 +96,17 @@ function closing(ctx: PoolContext, entry: Entry): boolean {
   if (!settled || record === undefined) return false;
   if (record.closedReadAt === undefined) return true;
   return ctx.now() - record.closedReadAt < CLOSING_READS_MS && Object.values(record.runs).some((run) => run.status !== "completed");
+}
+
+/**
+ * Whether nothing reads the jobs of a ticket's CI `record` any more at `now` (HEY-274), so that its counted runs can become a total. Its readers are the budget, while the ticket's run on the board (`entry`, or undefined for a ticket that left) is
+ * live or has a pull request open; the closing read, and the reads for {@link CLOSING_READS_MS} after it; and the CI ledger, which its caller asks. A run that ended without a pull request is given the same time, since its round may go on. PURE.
+ */
+export function isCiReadOver(entry: Entry | undefined, record: TicketCi, now: number): boolean {
+  if (entry === undefined) return true;
+  if (entry.phase !== "finished" || budgeted(entry)) return false;
+  const awaitsClosingRead = record.closedReadAt === undefined && entry.batch === undefined && (entry.repos?.length ?? 0) > 0 && pullsOf(entry).length > 0;
+  return !awaitsClosingRead && now - Math.max(record.closedReadAt ?? 0, entry.finishedAt ?? 0) >= CLOSING_READS_MS;
 }
 
 /** The entries due to be read, with no more than {@link FIRST_READS_PER_SWEEP} of the tickets this board has not read in full since it started: runs that are budgeted before closing reads, then the ones tried longest ago first. */
@@ -255,10 +266,15 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNulla
   // Only a read that every repository answered keeps a finished run's CI from being asked again for a while: a failed one is tried by the next sweep, as the log says.
   if (readInFull) noteTime(lastRead, ctx, key, now());
   const record = store.get().ciSpend?.[key];
-  const held = record?.runs ?? {};
   const firstFull = readInFull && record?.historyReadAt === undefined;
-  if (firstFull || JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now(), readInFull ? began : undefined));
+  if (firstFull || saysMore(record, read)) update(ctx, (queue) => recordRuns(queue, key, read, now(), readInFull ? began : undefined));
   if (readInFull && closingRead) update(ctx, (queue) => recordClosedRead(queue, key, began));
+}
+
+/** Whether the runs `read` say more of a ticket's CI than its `record` holds. PURE. */
+function saysMore(record: TicketCi | undefined, read: readonly BranchCiRun[]): boolean {
+  const held = record?.runs ?? {};
+  return JSON.stringify(mergedRuns(held, read, record?.total)) !== JSON.stringify(held);
 }
 
 /** Record `key` at `now` in the pool's `times`. */

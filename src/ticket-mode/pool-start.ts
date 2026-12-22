@@ -46,7 +46,7 @@ import { stepPathsOf } from "./plan-step-sections.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { talk, talkFailed } from "./queue/talk.ts";
 import { retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
-import { allowanceHolds, markWriterRunning, markWriterStarting, nextStarts, recordWriterPin, writerFailed, writerOf, writerToStart } from "./queue.ts";
+import { allowanceHolds, keptSlots, markWriterRunning, markWriterStarting, nextStarts, recordWriterPin, writerFailed, writerOf, writerToStart } from "./queue.ts";
 import { toolPinOf } from "./pool-pin.ts";
 import { recordPublishPin, recordToolPin } from "./queue/queue-pins.ts";
 import { isDraining } from "./pool-drain.ts";
@@ -373,12 +373,13 @@ function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
   return `${unfit.size} queued that the host cannot take now: ${named.join("; ")}${unfit.size > WHY_LISTED ? `; and ${unfit.size - WHY_LISTED} more` : ""}`;
 }
 
-/** Start the publish run and the next new-ticket run of `ctx`, each when it is queued and fits the host (HEY-143); a new-ticket run is picked as at `at`. */
+/** Start the publish run and the next new-ticket run of `ctx`, each when it is queued, fits the host (HEY-143) and leaves an urgent run the slot its planner held (HEY-276); a new-ticket run is picked as at `at`. */
 async function startBoardRuns(ctx: PoolContext, at: number): Promise<void> {
   const { store } = ctx;
   forgetBoardWaits(ctx);
-  if (!ctx.fillState.isStopping() && publishStarts(store.get()) && waitKept(ctx, boardRunLabel("publish"), { role: "publish", keys: PUBLISH_KEYS }) === null) await startPublish(ctx);
-  const writer = ctx.fillState.isStopping() ? undefined : writerToStart(store.get(), at);
+  const mayStart = (): boolean => !ctx.fillState.isStopping() && slotsHeld(store.get()) + keptSlots(store.get(), at) < store.get().max;
+  if (mayStart() && publishStarts(store.get()) && waitKept(ctx, boardRunLabel("publish"), { role: "publish", keys: PUBLISH_KEYS }) === null) await startPublish(ctx);
+  const writer = mayStart() ? writerToStart(store.get(), at) : undefined;
   if (writer === undefined) return;
   const role = writerRole(writer);
   if (waitKept(ctx, boardRunLabel(role, writer.id), { role, keys: roleRunKeys(role) }) === null) await startWriter(ctx);
@@ -418,9 +419,9 @@ export function whyNothingStarts(queue: Queue, load: number, cores: number, now:
   return `${queued.length} queued with free slots, and none starts: ${held.slice(0, WHY_LISTED).join("; ")}${held.length > WHY_LISTED ? `; and ${held.length - WHY_LISTED} more` : ""}`;
 }
 
-/** What holds a queued run now, as the board says it: its blockers or plan not read (or read too long ago), its repository held (HEY-109), or the wait its card shows. PURE. */
+/** What holds a queued run now, as the board says it: its blockers or plan not read (or read too long ago), its repository held (HEY-109), the wait its card shows, or a slot kept for an urgent run (HEY-276). PURE. */
 function heldNote(entry: Entry, queue: Queue, now: number): string {
-  return startReadHold(entry, now, SAID_ONCE) ?? repoHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? "nothing holds it";
+  return startReadHold(entry, now, SAID_ONCE) ?? repoHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
 }
 
 /** Say why `fill` starts nothing, when it is not what it said last (`ctx.idleSaid`). `null` is a pass that has no reason to give, and makes the next reason new. */

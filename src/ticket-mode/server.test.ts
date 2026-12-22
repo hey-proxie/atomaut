@@ -813,6 +813,12 @@ function epicBoard(blockers: TicketSource["blockers"] | null) {
   return { ...board(4747, {}, { source }), reads };
 }
 
+test("HEY-274: one ticket sent to /api/queue under two keys the tracker knows it by is queued once", async () => {
+  const source: TicketSource = { assigned: async () => [ticket("A11-50")], read: async () => ticket("A11-50"), download: async () => [] };
+  const [status, queue] = await board(4747, {}, { source }).api("POST", "/api/queue", { keys: ["A11-50", "OLD-7"], model: "opus", effort: "high" }) as [number, any];
+  assert.deepEqual([status, queue.entries.map((e: any) => e.ticket.key)], [200, ["A11-50"]]);
+});
+
 test("A11-429: a parent sent to /api/queue is queued as its open sub-issues, never itself, beside the ordinary tickets with it, and an epic of epics down to its leaves", async () => {
   const served = epicBoard(null);
   await served.api("GET", "/api/tickets", {});
@@ -1666,7 +1672,7 @@ test("A11-161: the Settings page lists slack and atomic with their folders and s
   const served = pluginsBoard({ ...FRESH_BLOCKS, publish, reviewer: { provider: "atomic" } });
   const view = await readPlugins(served);
   assert.deepEqual(["slack", "atomic"].map((name) => { const e = entryOf(view, name); return [name, e.where, e.contract, e.state]; }),
-    [["slack", "plugins/slack", "1.1", "enabled"], ["atomic", "plugins/atomic-reviewer", "2.4", "enabled"]]);
+    [["slack", "plugins/slack", "1.1", "enabled"], ["atomic", "plugins/atomic-reviewer", "2.5", "enabled"]]);
   const hostBlock = (block: string) => JSON.parse(readFileSync(served.hostPath, "utf8")).tickets.providers[block];
   const off = await saidBy(served, { action: "disable", name: "slack", base: view.bases["host.json"] });
   assert.match(off, /^disabled slack: the board publishes nothing, and its settings are kept for `enable`$/);

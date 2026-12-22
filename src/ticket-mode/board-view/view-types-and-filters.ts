@@ -26,6 +26,9 @@ export type TicketNode<T extends ViewTicket = ViewTicket> = Readonly<{ ticket: T
 /** An event a worker declared it waits on (A11-245), as the board reads it: a ticket by its key and a pull request by its address name a ticket's run; a fleet job, a CI run and an ask for the person's session name none. */
 type ViewWait = Readonly<{ kind: "ticket"; key: string }> | Readonly<{ kind: "pullRequest"; url: string }> | Readonly<{ kind: "fleetJob" | "ciRun" | "session" | "fleetLease" | "fleetFree" }>;
 
+/** Where a queued run stands for the next free slot, 1 for the next one, and why. `keepsSlot` marks an urgent run whose planner's slot is kept while its plan and blockers are read. */
+export type StartPlace = Readonly<{ place: number; reason: string; keepsSlot?: true }>;
+
 /** The fields of a queue entry the board reads. */
 export type ViewEntry = Readonly<{
   ticket: Readonly<{ key: string; url?: string; branch?: string }>; phase: string; outcome?: Readonly<{ kind: string; prs?: readonly PullRef[]; edit?: ViewEdit; reason?: string; where?: string; unreadable?: boolean; escalation?: string }>; waiting?: boolean;
@@ -54,6 +57,8 @@ export type ViewEntry = Readonly<{
   repoHold?: Readonly<{ repo: string; reason: string }>;
   /** Set on a run that stopped on a reviewer's block while the reviewer looks at it again (HEY-277): the pull requests. The board sends it with the run; it is not kept on the run. The run reads Awaiting review. */
   rereviewing?: readonly string[];
+  /** Its place in the start order (HEY-276), on a queued run that can start or keeps its planner's slot. The server works it out as it serves the queue (`start-order/start-place.ts`) and never stores it. */
+  startPlace?: StartPlace;
   /** The version of atomaut the run was started on, and, when a breaking update stopped it and queued it again, when and for which release (A11-169). */
   toolVersion?: string;
   stoppedForUpdate?: Readonly<{ at: number; target: string }>;

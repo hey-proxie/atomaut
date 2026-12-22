@@ -4,6 +4,7 @@
 // again at each further whole budget (three times, four times), because a hold that fired once and never again would let a loop run on unchecked. The hold is the board's own act and no person's: it stops a live run and queues it again. A HOLD IS FOR NEW CI ONLY (`holdDue`, HEY-122): a BACKFILL, the minutes of jobs that started before the ticket's first full read or last hold, however late they are read, never holds (a re-run's jobs start anew, so they count); an ADVISORY ticket (only public repositories, whose minutes are not billed) is warned and never held.
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { TicketCi } from "./store.ts";
+import { newerWeightedOf } from "./total.ts";
 import { totalsOf } from "./weigh.ts";
 
 /** The weighted CI minutes a ticket may run before the board warns its worker when the host file names no budget (`tickets.ciBudgetMinutes`). */
@@ -19,7 +20,7 @@ export type BudgetState = "ok" | "over" | "held";
 export const HOLD_GAP_MS = 30 * 60_000;
 
 /** What the board holds of a ticket's warning, holds and first full read, which decide whether a step is due. */
-export type BudgetRecord = Pick<TicketCi, "warned" | "held" | "heldBudget" | "heldAt" | "historyReadAt">;
+export type BudgetRecord = Pick<TicketCi, "warned" | "held" | "heldBudget" | "heldAt" | "historyReadAt" | "total">;
 
 /**
  * The step due for a ticket that has run `weighted` weighted minutes against `budget`, given what it was already warned and held at (its `record`). At twice the budget, and again at each further whole budget, it is a hold, which also stands for the
@@ -48,15 +49,9 @@ function timesHeld(record: BudgetRecord | undefined, budget: number): number {
  */
 export function holdDue(record: BudgetRecord | undefined, runs: readonly BranchCiRun[], { budget, now }: Readonly<{ budget: number; now: number }>): "due" | "unread" | "backfill" | "gap" {
   if (record?.historyReadAt === undefined) return "unread";
-  const since = Math.max(record.historyReadAt, record.heldAt ?? 0);
-  const multipleOf = (some: readonly BranchCiRun[]): number => Math.floor(totalsOf(some).weighted / budget);
-  if (multipleOf(runs) <= multipleOf(startedBy(runs, since))) return "backfill";
+  const weighted = totalsOf(runs).weighted + (record.total?.ticket.weighted ?? 0);
+  if (Math.floor(weighted / budget) <= Math.floor((weighted - newerWeightedOf(record, runs)) / budget)) return "backfill";
   return record.heldAt === undefined || now - record.heldAt >= HOLD_GAP_MS ? "due" : "gap";
-}
-
-/** `runs` with only the jobs that had not started after `since`: the CI that is not new to a hold. A job's own start decides, since a re-run keeps its run's creation time. PURE. */
-function startedBy(runs: readonly BranchCiRun[], since: number): BranchCiRun[] {
-  return runs.map((run) => ({ ...run, jobs: run.jobs.filter((job) => !(Date.parse(job.startedAt ?? "") > since)) }));
 }
 
 /** How the card shows `weighted` minutes against `budget`. PURE. */

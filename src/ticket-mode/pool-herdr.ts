@@ -7,7 +7,7 @@
 
 import { herdrAgentName, herdrAnswer, herdrRefusal, herdrRun } from "../herdr-agents.ts";
 import { spawn } from "node:child_process";
-import { serviceState, unitFor, type ServiceDeps } from "../install/service.ts";
+import { hasOldUnit, oldUnitNames, serviceState, unitFor, type ServiceDeps, type Unit } from "../install/service.ts";
 import type { ExecOptions, ExecResult } from "../plugins/manifest.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { outsideClient, type OutsideClient } from "./outside-client.ts";
@@ -81,16 +81,27 @@ export const defaultStartServer = (session: string): void => {
 /** The herdr service of this machine, when it has one registered: the instance starts the unit and never spawns the server itself. */
 export type HerdrService = Readonly<{ registered: () => boolean; start: () => void }>;
 
-/** This machine's herdr service: registered when its unit file exists, started with `start` (never a restart: a restart ends every pane). */
+/**
+ * This machine's herdr service: registered when its unit file exists, started with `start` (never a restart: a restart ends every pane). While live runs hold herdr in its old-named unit, that one is it (HEY-280):
+ * without it the instance would spawn a server in its own cgroup, which its next restart ends.
+ */
 export function herdrServiceOf(services: ServiceDeps): HerdrService {
   return {
-    registered: () => serviceState("herdr", services) !== "not-registered",
+    registered: () => hasOldUnit("herdr", services) || serviceState("herdr", services) !== "not-registered",
     start: () => {
-      const unit = unitFor("herdr", services);
-      if (unit.manager === "launchd") must(services.run("launchctl", ["kickstart", `gui/${services.uid}/${unit.id}`]), `launchctl kickstart ${unit.id}`);
-      else must(services.run("systemctl", ["--user", "start", unit.id]), `systemctl --user start ${unit.id}`);
+      const { manager, id } = herdrUnitOf(services);
+      if (manager === "launchd") must(services.run("launchctl", ["kickstart", `gui/${services.uid}/${id}`]), `launchctl kickstart ${id}`);
+      else must(services.run("systemctl", ["--user", "start", id]), `systemctl --user start ${id}`);
     },
   };
+}
+
+/** The service manager and the name of the unit that runs herdr on the machine `services` is: the new one, or the old one while only that stands. */
+function herdrUnitOf(services: ServiceDeps): Pick<Unit, "manager" | "id"> {
+  const { manager, id, path } = unitFor("herdr", services);
+  if (services.exists(path) || !hasOldUnit("herdr", services)) return { manager, id };
+  const old = oldUnitNames("herdr");
+  return { manager, id: manager === "launchd" ? old.launchd : old.systemd };
 }
 
 const must = (result: { status: number | null; stdout: string; stderr: string }, what: string): void => {

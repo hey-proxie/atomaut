@@ -9,6 +9,7 @@ import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { migrateRenamedUnits, startService, type RunResult, type ServiceDeps } from "./service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
+import { herdrServiceOf } from "../ticket-mode/pool-herdr.ts";
 
 /** The machine's stand-in answers: every call succeeds unless the test says otherwise. */
 type Answer = (file: string, args: readonly string[]) => RunResult;
@@ -60,29 +61,30 @@ function machine(platform: "linux" | "darwin" = "linux", answer: Answer = SUCCEE
   return { home, services, calls, unitFile, plistFile };
 }
 
-test("on systemd, a service's old-named unit is stopped, disabled and deleted, and the new-named one written, enabled and started in its place", () => {
+test("on systemd, a service's old-named unit is stopped, the new-named one written and enabled, the old one disabled, the new one started, and only then the old file deleted", () => {
   const host = machine();
   writeFileSync(host.unitFile("agent-org-instance.service"), "[Service]\n");
   const lines = migrateRenamedUnits(host.services);
   assert.deepEqual(lines, ["moved instance from its old unit (agent-org-instance.service, io.github.agent-org.instance) to the new name, enabled and started"]);
   assert.deepEqual(host.calls, [
     "systemctl --user stop agent-org-instance.service",
-    "systemctl --user disable agent-org-instance.service",
     "systemctl --user daemon-reload",
     "systemctl --user enable atomaut-instance.service",
+    "systemctl --user disable agent-org-instance.service",
     "systemctl --user restart atomaut-instance.service",
+    "systemctl --user daemon-reload",
   ]);
   assert.equal(existsSync(host.unitFile("agent-org-instance.service")), false, "the old unit is gone");
   assert.match(readFileSync(host.unitFile("atomaut-instance.service"), "utf8"), /^Description=atomaut instance/m);
 });
 
-test("the old-named timer is torn down before the old-named service it starts, so no tick runs from a unit about to be deleted", () => {
+test("HEY-280: the old auto-update timer is stopped, and the old service, which may be running the update, never is", () => {
   const host = machine();
   writeFileSync(host.unitFile("agent-org-auto-update.timer"), "[Timer]\n");
   writeFileSync(host.unitFile("agent-org-auto-update.service"), "[Service]\n");
   migrateRenamedUnits(host.services);
   const stopped = host.calls.filter((call) => call.startsWith("systemctl --user stop "));
-  assert.deepEqual(stopped, ["systemctl --user stop agent-org-auto-update.timer", "systemctl --user stop agent-org-auto-update.service"]);
+  assert.deepEqual(stopped, ["systemctl --user stop agent-org-auto-update.timer"]);
   assert.equal(existsSync(host.unitFile("agent-org-auto-update.timer")), false);
   assert.equal(existsSync(host.unitFile("agent-org-auto-update.service")), false);
   assert.ok(existsSync(host.unitFile("atomaut-auto-update.timer")), "the new timer takes its place");
@@ -128,6 +130,28 @@ test("on launchd, the old-named plist is booted out and deleted, and the new-nam
   assert.ok(existsSync(host.plistFile("io.github.atomaut.instance")), "the new plist takes its place");
 });
 
+test("HEY-280: on launchd, the old job that runs the update is not booted out, and the next run, in the new job, removes its plist and is not ended either", () => {
+  const host = machine("darwin", launchdDomain());
+  const old = "io.github.agent-org.auto-update";
+  writeFileSync(host.plistFile(old), "<plist/>\n");
+  const warned: string[] = [];
+  const runIn = (job: string) => migrateRenamedUnits({ ...host.services, env: { ...host.services.env, XPC_SERVICE_NAME: job } }, { warn: (line) => warned.push(line) });
+  runIn(old);
+  assert.equal(host.calls.includes(`launchctl bootout gui/1000/${old}`), false);
+  assert.ok(existsSync(host.plistFile(old)));
+  assert.ok(host.calls.includes(`launchctl bootstrap gui/1000 ${host.plistFile("io.github.atomaut.auto-update")}`), "the new job is loaded");
+  assert.match(warned.join("\n"), /io\.github\.agent-org\.auto-update is the job running this update, so it was not unloaded; the next update removes it/);
+  assert.ok(host.calls.includes(`launchctl disable gui/1000/${old}`), "it does not return at the next login");
+  host.calls.length = 0;
+  assert.deepEqual(runIn(old), [], "another tick of the old job renames nothing again");
+  assert.equal(host.calls.some((call) => /kickstart|bootstrap/.test(call)), false);
+  host.calls.length = 0;
+  runIn("io.github.atomaut.auto-update");
+  assert.equal(existsSync(host.plistFile(old)), false);
+  assert.ok(host.calls.includes(`launchctl bootout gui/1000/${old}`));
+  assert.deepEqual(host.calls.filter((call) => /bootout|kickstart/.test(call) && call.includes("io.github.atomaut")), [], "nothing ends the job the update runs in");
+});
+
 test("a bootout the manager answers not-loaded goes on, and any other refusal is said and leaves the old plist standing", () => {
   const domain = launchdDomain();
   const notLoaded: Answer = (file, args) => (file === "launchctl" && args[0] === "bootout" && String(args[1]).includes("agent-org")
@@ -155,6 +179,75 @@ test("the new unit carries the old unit's PATH and GH_CONFIG_DIR, so what `atoma
   assert.doesNotMatch(text, /\/shell\/bin/, "the shell's PATH does not reach the unit");
 });
 
+test("HEY-280: a new unit that will not start leaves the old one disabled, so a reboot does not start both, and its file for the next run", () => {
+  const host = machine("linux", (file, args) => (args.includes("restart") ? { status: 1, stdout: "", stderr: "refused" } : SUCCEEDED(file, args)));
+  writeFileSync(host.unitFile("agent-org-instance.service"), "[Service]\n");
+  assert.deepEqual(migrateRenamedUnits(host.services, { warn: () => undefined }), []);
+  assert.ok(host.calls.includes("systemctl --user disable agent-org-instance.service"));
+  assert.equal(existsSync(host.unitFile("agent-org-instance.service")), true);
+});
+
+test("HEY-280: an update run inside an old unit, as in a herdr pane, does not stop that unit, and says so", () => {
+  const host = machine();
+  writeFileSync(host.unitFile("agent-org-instance.service"), "[Service]\n");
+  const cgroup = "0::/user.slice/user@1000.service/app.slice/agent-org-instance.service\n";
+  const warned: string[] = [];
+  const inside = { ...host.services, read: (path: string) => (path === "/proc/self/cgroup" ? cgroup : host.services.read(path)) };
+  assert.deepEqual(migrateRenamedUnits(inside, { warn: (line) => warned.push(line) }), []);
+  assert.deepEqual(host.calls, []);
+  assert.match(warned.join(), /runs inside the old instance unit/);
+  const mac = machine("darwin", launchdDomain());
+  writeFileSync(mac.plistFile("io.github.agent-org.instance"), "<plist/>\n");
+  const inJob = { ...mac.services, env: { ...mac.services.env, XPC_SERVICE_NAME: "io.github.agent-org.instance" } };
+  assert.deepEqual(migrateRenamedUnits(inJob, { warn: () => undefined }), []);
+  assert.deepEqual(mac.calls, []);
+});
+
+test("HEY-280: on launchd, a start from a shell that inherited the service's job name still loads the job", async () => {
+  const mac = machine("darwin", launchdDomain());
+  const start = () => startService("instance", { ...mac.services, env: { ...mac.services.env, XPC_SERVICE_NAME: "io.github.atomaut.instance" } });
+  await start();
+  assert.ok(mac.calls.includes(`launchctl bootstrap gui/1000 ${mac.plistFile("io.github.atomaut.instance")}`));
+  mac.calls.length = 0;
+  await start();
+  assert.ok(mac.calls.includes("launchctl kickstart -k gui/1000/io.github.atomaut.instance"), "and restarts one that is loaded");
+});
+
+test("HEY-280: herdr waits for live runs when its old unit is stopped and its server runs outside it, or where it runs cannot be told", () => {
+  const stopped: Answer = (file, args) => (args.includes("is-active") ? { status: 3, stdout: "inactive\n", stderr: "" } : SUCCEEDED(file, args));
+  const unreadable: Answer = (file, args) => (file === "ps" ? { status: 1, stdout: "", stderr: "" } : launchdDomain()(file, args));
+  const outside: Answer = (file, args) => {
+    if (file !== "ps") return launchdDomain()(file, args);
+    return { status: 0, stdout: args.includes("pgid=") ? "4242\n" : "4242 herdr --session hey-280-fixture server\n", stderr: "" };
+  };
+  const [none, unknown, elsewhere] = [machine("linux", stopped), machine("darwin", unreadable), machine("darwin", outside)];
+  for (const { home, services } of [none, unknown, elsewhere]) {
+    writeFileSync(join(home, "bin", "herdr"), "");
+    services.write(services.env.ATOMAUT_HOST ?? "", JSON.stringify({ tickets: { herdrSession: "hey-280-fixture" } }));
+  }
+  writeFileSync(none.unitFile("agent-org-herdr.service"), "[Service]\n");
+  for (const held of [unknown, elsewhere]) writeFileSync(held.plistFile("io.github.agent-org.herdr"), "<plist/>\n");
+  const opts = { liveRuns: () => 1, warn: () => undefined };
+  assert.equal(migrateRenamedUnits(none.services, opts).length, process.platform === "linux" ? 1 : 0, "no server at all: nothing to hold");
+  assert.deepEqual(migrateRenamedUnits(unknown.services, opts), []);
+  assert.deepEqual(migrateRenamedUnits(elsewhere.services, opts), []);
+  assert.equal(migrateRenamedUnits(elsewhere.services, { ...opts, liveRuns: () => 0 }).length, 1, "with no run live it is renamed");
+});
+
+test("HEY-280: while herdr is held in its old unit, the instance starts that unit and spawns no server of its own", () => {
+  const host = machine();
+  writeFileSync(join(host.home, "bin", "herdr"), "");
+  const service = herdrServiceOf(host.services);
+  assert.equal(service.registered(), false);
+  writeFileSync(host.unitFile("agent-org-herdr.service"), "[Service]\n");
+  assert.equal(service.registered(), true);
+  service.start();
+  assert.equal(host.calls.at(-1), "systemctl --user start agent-org-herdr.service");
+  writeFileSync(host.unitFile("atomaut-herdr.service"), "[Service]\n");
+  service.start();
+  assert.equal(host.calls.at(-1), "systemctl --user start atomaut-herdr.service");
+});
+
 test("a stop that fails is a refusal: the old unit is not deleted under it, and no new unit stands beside it", () => {
   const host = machine("linux", (file, args) => (args.includes("stop") ? { status: 1, stdout: "", stderr: "Failed to stop agent-org-instance.service" } : SUCCEEDED(file, args)));
   writeFileSync(host.unitFile("agent-org-instance.service"), "[Service]\n");
@@ -163,6 +256,14 @@ test("a stop that fails is a refusal: the old unit is not deleted under it, and 
   assert.match(warned[0] ?? "", /the unit rename for instance was not finished: systemctl --user stop agent-org-instance\.service failed/);
   assert.equal(existsSync(host.unitFile("agent-org-instance.service")), true, "the old unit keeps running");
   assert.equal(existsSync(host.unitFile("atomaut-instance.service")), false);
+});
+
+test("HEY-280: a start of the auto-update does not stop its old service either", async () => {
+  const host = machine();
+  writeFileSync(host.unitFile("agent-org-auto-update.service"), "[Service]\n");
+  await startService("auto-update", host.services);
+  assert.equal(host.calls.includes("systemctl --user stop agent-org-auto-update.service"), false);
+  assert.equal(existsSync(host.unitFile("agent-org-auto-update.service")), false, "its file goes while it runs");
 });
 
 test("a start tears an old-named unit down, so a start on a machine that has not run the migration cannot register the service twice", async () => {

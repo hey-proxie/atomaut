@@ -1,6 +1,9 @@
 // @ts-check
 // module: what the unrouted-wait sweep does for one kind of wait that is firing (A11-461) -- ask for its ticket, comment its new cases on the open one, or move to the next generation when a case the closed one was never told of fires
 // once the closed one's fix is running on the board (A11-516)
+import { dirname } from "node:path";
+import { GONE, postOnTicket } from "../missing-tickets/post.ts";
+import { missingTicketsPath } from "../missing-tickets/record.ts";
 import { loadState as loadDependencyState } from "../dependency-updates/filed.ts";
 import type { TicketRequest } from "../dependency-updates/request.ts";
 import type { Ticket } from "../source.ts";
@@ -93,14 +96,16 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
       sayOnce(`${UNROUTED_WAIT_SIGNAL}: this tracker cannot post a comment, so ${ticket} is not told of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
       return;
     }
+    let posted: Awaited<ReturnType<typeof postOnTicket>>;
     try {
-      await deps.source.comment(ticket, caseComment(kind, fresh, deps.now()));
+      const guard = { path: missingTicketsPath(dirname(deps.statePath)), now: deps.now, log: deps.log };
+      posted = await postOnTicket(guard, ticket, () => deps.source.comment!(ticket, caseComment(kind, fresh, deps.now())));
     } catch (err) {
       deps.log(`${UNROUTED_WAIT_SIGNAL}: the comment on ${ticket} was not posted (${firstLine(err)}), so the next tick posts it again`);
       return;
     }
     setRecord(kind, { ...record, reported: [...record.reported, ...fresh.map(({ id }) => id)] });
-    deps.log(`${UNROUTED_WAIT_SIGNAL}: told ${ticket} of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
+    if (posted !== GONE) deps.log(`${UNROUTED_WAIT_SIGNAL}: told ${ticket} of ${fresh.length} new case(s) of ${KIND_WORDS[kind]}`);
   }
 
 

@@ -27,3 +27,34 @@ When the host's Claude login has ended, every worker opens at `Please run /login
 **What to do:** run `claude auth login` on that host. Within about a minute the board reads the login again. When it works, the banner and the item go by themselves, and each held run is queued again as `login-restored` with its Claude session, so a session that had started carries on with its context. A resume spends none of the run's fallbacks. A hold that a worker's pane raised also needs one small test call to the model to pass (at most every five minutes), because `claude auth status` can say logged in while the server refuses the login.
 
 To stop this happening on an unattended host, use a token that does not end with an interactive login: [The Claude login on an unattended host](install.md#the-claude-login-on-an-unattended-host). `atomaut doctor` shows the `claude login` row (the login and when it ends) and the `claude token` row (whether the token is in place).
+
+## A review is blocked
+
+A run's card says ``review blocked: the reviewer could not run `<command>`: <reason>`` when its reviewer could give no verdict. The reviewer wrote why to `review-blocked.json`
+in its checkout. The board starts no other reviewer for that commit by itself, since the next one would meet the same thing. The card also says who acts next:
+
+- **The acceptance is at fault:** the board asks the worker, once, to change the acceptance and push. If the commit is the same an hour later, or no run holds the
+  pull request, `needs_attention` lists it (`unread-pull`).
+- **The host is at fault** (the checkout, the sandbox or the machine): `needs_attention` lists it at the board's next signal sweep, and no worker is asked.
+
+**What to do for a listed one:** mend what the reason names, then have your own Claude session call `review(pull: "<address>", restart: true, confirm: true)`. A new commit
+on the pull request starts a review by itself.
+
+If the reviewer's file cannot be used, the board's log says why once, and the board prompts and replaces the reviewer as it does for one that wrote nothing.
+
+## The board's state and its files
+
+The board keeps its state in `board.db`, a SQLite database in `<stateDir>/tickets/`. `queue.json` beside it is a short summary for other programs. Do not edit either by hand. To copy the state, stop the instance and copy `board.db` with `board.db-wal` and `board.db-shm` if they are there.
+
+**The first start of a release with the database** moves the old `queue.json` in, compares what it reads back, and keeps the old file as `queue.v1.json`. You can delete that copy when you no longer want it.
+
+**To go back to a release from before the database:**
+
+1. Run `atomaut stop instance`.
+2. Run `atomaut ticket:queue-export`. It writes the whole queue into `queue.json`, where the older release reads it. The CI totals of finished tickets are left out, and that release reads those runs again.
+3. Set `toolVersion` in the host file to the older release, or the next automatic update moves on again.
+4. Run `atomaut update --version <the older release>`, then `atomaut start instance`.
+
+If you skip step 2, the older release starts on the summary and shows runs without their details. Update again, and the board reads its database, as it was before you went back. What the older release saved meanwhile is not taken over: it is kept as `queue.json.older-release-<time>`.
+
+**The instance does not start and names `board.db`:** the file is missing, or a newer release wrote it. Put the file back, or update to that release.

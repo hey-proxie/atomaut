@@ -6142,13 +6142,13 @@
       "count": 33
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 77
+      "count": 74
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 7
+      "count": 6
     },
     "max-params": {
       "count": 1
@@ -6261,7 +6261,7 @@
   },
   "src/install/tool-migrate.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 12
+      "count": 10
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 14
@@ -15758,7 +15758,7 @@
       "count": 3
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 23
+      "count": 21
     },
     "clean-code-book/max-block-statements": {
       "count": 3
@@ -16893,7 +16893,7 @@
       "count": 4
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 4
+      "count": 1
     },
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -17756,7 +17756,7 @@
       "count": 78
     },
     "clean-code-book/error-handling-is-one-thing": {
-      "count": 30
+      "count": 27
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 124
@@ -20071,7 +20071,7 @@
   },
   "src/ticket-mode/pool-reviewers.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 55
+      "count": 54
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 11
@@ -20398,10 +20398,10 @@
       "count": 45
     },
     "clean-code-book/max-block-statements": {
-      "count": 8
+      "count": 7
     },
     "max-lines-per-function": {
-      "count": 8
+      "count": 7
     },
     "max-params": {
       "count": 2
@@ -20855,13 +20855,13 @@
       "count": 12
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 59
+      "count": 55
     },
     "clean-code-book/max-block-statements": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
-      "count": 3
+      "count": 2
     },
     "max-params": {
       "count": 6
@@ -23447,13 +23447,10 @@
       "count": 3
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
+      "count": 7
     },
     "clean-code-book/max-block-statements": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "src/ticket-mode/zsh-syntax.test.ts": {

@@ -1,12 +1,12 @@
 // @ts-check
-// module: ticket mode's queue -- what you queued, what is running, and how each run ended; pure transitions plus one file
+// module: ticket mode's queue -- what you queued, what is running, and how each run ended; pure transitions, and the one-file form of it an older release reads
 //
 // THE PERSON CHOOSES EVERY ENTRY. Nothing is added by a filter or a label: an entry exists because someone selected the ticket on the board (or
-// named it to `ticket:serve`'s API) with the model and effort it runs with. The queue runs in the order entries were added, except that a round answering a change of a ticket's Decisions goes ahead (HEY-135, `queue/queue-decisions-place.ts`). Which repositories a
+// named it to `ticket:serve`'s API) with the model and effort it runs with. A free slot goes to the queued run of the highest priority that can start, then to rounds and next steps, a round answering a change of a ticket's Decisions first (HEY-135) and a run the board stopped at work next, then to the run that has waited longest (HEY-276, `start-order/order.ts`). Which repositories a
 // ticket is worked in is the worker's call, made from the ticket itself, and is recorded here as the worker makes its worktrees.
 //
 // EVERY TRANSITION IS A PURE FUNCTION of the queue and returns a new one, so the board, the pool and the tests share one set of rules. The server is
-// the only writer of the file, which it replaces whole by rename, so a reader never sees half of one.
+// the queue's only writer, and keeps it in a database (`queue-store/`, ADR 0024).
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { overlapWait } from "./board-view/overlap-hold.ts";
@@ -19,7 +19,10 @@ import { placementOf } from "./writer-placement.ts";
 import { notQueued, type AfterWriting } from "./queue/queue-after-writing.ts";
 import { isCheckRun } from "./after-merge/verify.ts";
 import { isCiHeld } from "./ci-spend/hold.ts";
-import { startReadHold } from "./queue/start-reads.ts";
+import { pathsUnread, startReadHold } from "./queue/start-reads.ts";
+import { logOf } from "./queue/run-log.ts";
+import { awaitsReadsAfterPlanning } from "./start-order/kept-slot.ts";
+import { inStartOrder } from "./start-order/order.ts";
 import { heldRepoOf } from "./repo-holds/holds.ts";
 import { isCyclePlanner } from "./queue/queue-cycle.ts";
 import { stepPaused } from "./queue/queue-stacked-step.ts";
@@ -42,29 +45,64 @@ export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace
  * takes a slot from one that can start. So is every run but a talk session while the Claude allowance is spent until a reset still ahead of `now` ({@link allowanceHolds}, A11-434), or while the host's Claude login is expired ({@link loginHolds}, HEY-120). The pool gives `now`; without it nothing about what was read is judged, and a run is held back for the other reasons alone.
  * A STEP STACKED ON THE OPEN PULL REQUEST OF THE STEP BELOW IT IS PAUSED while that pull request reads changes requested at its head (A11-557, {@link stepPaused}): it, and the next round of a run that has started, is passed over and holds no slot, until the head no longer reads so. A talk session is a person's, and is not held. A worker already running is not stopped.
  * A RUN THAT DOES NOT FIT THE HOST IS PASSED OVER (HEY-143): `fits`, asked once for a run that everything else lets start, says so. It takes no slot and holds no path, so a smaller run behind it may start.
- * A STACK IS A PRIORITY (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its model, since that run is waiting for it. The queue order holds among the runs that are equal in this.
+ * THE FREE SLOTS GO BY PRIORITY (HEY-276): the runs are offered them in the order of {@link inStartOrder}, and an urgent run that has just been planned keeps its planner's slot until its first reads end ({@link keepsSlot}).
+ * A STACK IS A PRIORITY WITHIN ONE LEVEL (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its level and model, since that run is waiting for it.
  */
 export function nextStarts(queue: Queue, load: number, cores: number, now?: number, fits: (entry: Entry) => boolean = () => true): Entry[] {
   if (queue.paused || load > cores) return [];
-  const free = queue.max - slotsHeld(queue);
+  const { walked, kept, stacks } = walkStarts(queue, { free: queue.max - slotsHeld(queue), now, fits });
+  const started = new Set(walked.filter((entry) => !kept.has(entry)));
+  // Chosen in the start order, returned in queue order: the caller starts a batch under its first member, and that is the queue's, not the order's.
+  return queue.entries.filter((entry) => started.has(entry)).map((entry) => (stacks.has(entry.ticket.key) ? { ...entry, overlapStack: stacks.get(entry.ticket.key) } : entry));
+}
+
+/** What a walk of the start order is given: how many slots it may fill, the pool's clock, and whether a run fits the host. */
+type WalkReading = Readonly<{ free: number; now?: number; fits: (entry: Entry) => boolean }>;
+
+/** What a walk came to: the runs that take a slot, in start order, those that only `kept` one, the queued runs nothing holds for a reason of their own (`ready`), the tickets with a run `stacked` on them, and the overlap stack of each run that starts on one, by key. */
+type StartWalk = Readonly<{ walked: readonly Entry[]; kept: ReadonlySet<Entry>; ready: ReadonlySet<Entry>; stacked: ReadonlySet<string>; stacks: ReadonlyMap<string, Entry["overlapStack"]> }>;
+
+/**
+ * Offer the free slots of `reading` to the queued runs of `queue` in start order (HEY-276, `start-order/order.ts`), as {@link nextStarts} says which may take one. An urgent run that has just been planned takes its slot in its turn and is
+ * `kept`, not started ({@link keepsSlot}), so no run after it in the order has that slot. PURE.
+ */
+export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
+  const { free, now, fits } = reading;
+  const kept = new Set(queue.entries.filter((entry) => keepsSlot(entry, queue, now)));
+  const ready = new Set(queue.entries.filter((entry) => startable(entry, queue, now)));
   const runs = new Set<string>();
   const unfit = new Set<string>();
-  const started: Entry[] = [];
+  const walked: Entry[] = [];
   const stacks = new Map<string, Entry["overlapStack"]>();
-  for (const entry of stackedFirst(queue.entries)) {
-    if (!startable(entry, queue, now)) continue;
-    if (!runs.has(runOf(entry)) && runs.size >= free) continue;
-    const holders = [...queue.entries, ...started.map(asStarting)];
-    if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null) continue;
+  const hasSlot = (entry: Entry): boolean => runs.has(runOf(entry)) || runs.size < free;
+  const mayStart = (entry: Entry): boolean => {
+    if (!ready.has(entry)) return false;
+    const holders = [...queue.entries, ...walked.filter((taken) => !kept.has(taken)).map(asStarting)];
+    if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null) return false;
+    if (!runs.has(runOf(entry)) && heldAsUnfit(entry, unfit, fits)) return false;
     const stack = overlapStackOf(entry, holders);
-    if (!runs.has(runOf(entry)) && heldAsUnfit(entry, unfit, fits)) continue;
     if (stack !== null) stacks.set(entry.ticket.key, overlapRecordOf(stack));
+    return true;
+  };
+  for (const entry of inStartOrder(queue.entries, { now, ready })) {
+    const takesSlot = hasSlot(entry) && (kept.has(entry) || mayStart(entry));
+    if (!takesSlot) continue;
+    walked.push(entry);
     runs.add(runOf(entry));
-    started.push(entry);
   }
-  // Chosen in the stack's order, returned in queue order: the caller starts a batch under its first member, and that is the queue's, not the stack's.
-  return queue.entries.filter((entry) => started.includes(entry)).map((entry) => (stacks.has(entry.ticket.key) ? { ...entry, overlapStack: stacks.get(entry.ticket.key) } : entry));
+  return { walked, kept, ready, stacked: keysWithStackAbove(queue.entries), stacks };
 }
+
+/** How many slots of `queue` are kept at `now` for urgent runs that have just been planned (HEY-276): none while it is paused, when plans are not read and a keep would last as long as the pause. PURE. */
+export const keptSlots = (queue: Queue, now: number): number => (queue.paused ? 0 : queue.entries.filter((entry) => keepsSlot(entry, queue, now)).length);
+
+/**
+ * Whether the queued run `entry` of `queue` keeps, at `now`, the slot its planner held until its first reads end ({@link awaitsReadsAfterPlanning}): nothing else that is known holds it. Overlap is asked only once its plan's paths are read, since a run whose paths are unread
+ * claims its whole repository. Without a clock no read is waited for, so none is kept. PURE.
+ */
+const keepsSlot = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
+  now !== undefined && awaitsReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !heldByWhatIsKnown(entry, queue) && !stepPaused(entry) && !boardHoldsStarts(queue, now)
+  && (pathsUnread(entry) || (overlapWait(entry, queue.entries) === null && reservedBy(entry, queue.entries) === null));
 
 /** Whether the run of `entry` does not fit the host. A batch is one run: once `fits` refuses a member, the run is kept in `unfit` and none of it starts. */
 function heldAsUnfit(entry: Entry, unfit: Set<string>, fits: (entry: Entry) => boolean): boolean {
@@ -73,58 +111,55 @@ function heldAsUnfit(entry: Entry, unfit: Set<string>, fits: (entry: Entry) => b
   return true;
 }
 
-/**
- * The entries with the queued runs that have a stack above them moved ahead of the other queued runs of their model (A11-370): the queued runs of each model keep the places they hold in the queue, and are taken in the order stack first, then queue order. A run of
- * another model, and a run that is not queued, keep their places. A run with no model of its own is of the model that no run names. PURE.
- */
-function stackedFirst(entries: readonly Entry[]): readonly Entry[] {
-  const stacked = keysWithStackAbove(entries);
-  const places = new Map<string, number[]>();
-  entries.forEach((entry, index) => {
-    if (entry.phase === "queued") places.set(entry.model ?? "", [...(places.get(entry.model ?? "") ?? []), index]);
-  });
-  const ordered = [...entries];
-  for (const indexes of places.values()) {
-    const taken = indexes.map((index) => entries[index]);
-    const promoted = (entry: Entry): boolean => stacked.has(entry.ticket.key);
-    [...taken.filter(promoted), ...taken.filter((entry) => !promoted(entry))].forEach((entry, at) => { ordered[indexes[at]] = entry; });
-  }
-  return ordered;
-}
-
 /** Whether a queued entry is held back for a reason of its own: its blockers or plan are not known (A11-364), its plan could not be downloaded, a session holds it, a blocker has not let go, the board holds it for its ticket's CI spend (A11-261), or the repository it works in is held (HEY-109). PURE. */
 const isHeldBack = (entry: Entry, queue: Queue, now?: number): boolean =>
   !isCyclePlanner(entry) && heldForItsOwnReasons(entry, queue, now);
 
 /** Whether a queued entry is held back for its own reasons ({@link isHeldBack}). The planner's round for a wait cycle (A11-497) has none: it is there because the run it replaced waits on its blockers, and it plans, so it needs neither its blockers nor its plan read. PURE. */
 const heldForItsOwnReasons = (entry: Entry, queue: Queue, now?: number): boolean =>
-  entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, now) !== null) || entry.sessionWait !== undefined || isCiHeld(entry) || waitsOn(entry, queue.entries).length > 0 || heldRepoOf(entry, queue) !== undefined;
+  entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, now) !== null) || heldByWhatIsKnown(entry, queue);
+
+/** Whether something already known holds the queued `entry` of `queue`, whatever is still to be read: a session, its ticket's CI spend, a blocker that has not let go, or its held repository. PURE. */
+const heldByWhatIsKnown = (entry: Entry, queue: Queue): boolean =>
+  entry.sessionWait !== undefined || isCiHeld(entry) || waitsOn(entry, queue.entries).length > 0 || heldRepoOf(entry, queue) !== undefined;
+
+/** Whether the spent Claude allowance (A11-434) or the host's expired Claude login (HEY-120) holds every start of `queue` at `now` but a talk session's. PURE. */
+const boardHoldsStarts = (queue: Queue, now: number | undefined): boolean => allowanceHolds(queue, now) || loginHolds(queue);
 
 /**
  * Whether a queued entry may start on what holds it alone: nothing holds it back, and neither the spent Claude allowance (A11-434) nor the host's expired Claude login (HEY-120) holds it. A talk session is a person at the run's terminal, who
  * can see the limit and act on it, so the allowance holds every start but that one. PURE.
  */
 const startable = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  entry.phase === "queued" && (entry.talk === true || !stepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || (!allowanceHolds(queue, now) && !loginHolds(queue)));
+  entry.phase === "queued" && (entry.talk === true || !stepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || !boardHoldsStarts(queue, now));
 
 /** The entry as it is once a start is recorded: starting, so it holds what a live run holds. */
 const asStarting = (entry: Entry): Entry => ({ ...entry, phase: "starting" });
 
-/** The queue on disk, or an empty one with `max` when there is no file yet. */
+/** A queue as a board saved it: an older one's writer runs may hold fields this board no longer writes. */
+export type SavedQueue = Partial<Omit<Queue, "writers">> & Readonly<{ writers?: readonly LegacyRun[] }>;
+
+/** The queue in the one file at `path`, or an empty one with `max` when there is no file yet. A board's own state is in its database: `queue-store/read.ts` reads either. */
 export function loadQueue(path: string, max: number): Queue {
-  if (!existsSync(path)) return emptyQueue(max);
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as Omit<Queue, "writers"> & { writers?: readonly LegacyRun[] };
-  return { entries: parsed.entries ?? [], max: parsed.max ?? max, paused: parsed.paused ?? true, ...(parsed.publish ? { publish: parsed.publish } : {}),
-    ...(parsed.writers ? { writers: parsed.writers.map(writerAsRead) } : {}), ...(parsed.runLog ? { runLog: parsed.runLog } : {}), ...(parsed.ciSpend ? { ciSpend: parsed.ciSpend } : {}),
-    ...(parsed.ciBudget === undefined ? {} : { ciBudget: parsed.ciBudget }),
-    ...(parsed.interventions ? { interventions: parsed.interventions } : {}), ...(parsed.allowance ? { allowance: parsed.allowance } : {}), ...(parsed.claudeLogin ? { claudeLogin: parsed.claudeLogin } : {}), ...(parsed.repoHolds ? { repoHolds: parsed.repoHolds } : {}), ...(parsed.repoMoves ? { repoMoves: parsed.repoMoves } : {}) };
+  return existsSync(path) ? queueAsRead(JSON.parse(readFileSync(path, "utf8")) as SavedQueue, max) : emptyQueue(max);
+}
+
+/** `records`, or undefined when it holds none: by-ticket records that are empty say what absent ones do. PURE. */
+const unlessEmpty = <T extends object>(records: T | undefined): T | undefined => (Object.keys(records ?? {}).length === 0 ? undefined : records);
+
+/** The queue `saved` holds, as this board reads it: with `max` workers when it names none, and paused when it does not say. PURE. */
+export function queueAsRead(saved: SavedQueue, max: number): Queue {
+  const { runLog, ciSpend, ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves } = saved;
+  const kept = { runLog: unlessEmpty(runLog), ciSpend: unlessEmpty(ciSpend), ciBudget, interventions, allowance, claudeLogin, repoHolds, repoMoves, publish: saved.publish, writers: saved.writers?.map(writerAsRead) };
+  const present = Object.fromEntries(Object.entries(kept).filter(([, value]) => value !== undefined && value !== null));
+  return { entries: saved.entries ?? [], max: saved.max ?? max, paused: saved.paused ?? true, ...present };
 }
 
 export function emptyQueue(max: number): Queue {
   return { entries: [], max, paused: true };
 }
 
-/** Replace the file whole: write beside it, then rename over it. Without indentation, which was over a quarter of the file (HEY-274). */
+/** Write `queue` whole as the one file at `path`, the form an older release reads: beside it, then renamed over it. The board itself saves through `queue-store/files.ts`. */
 export function saveQueue(path: string, queue: Queue): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;

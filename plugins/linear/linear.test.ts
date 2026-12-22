@@ -1156,3 +1156,34 @@ function boardSource(request: typeof globalThis.fetch, seams: BoardSeams = {}) {
   const client = createOutsideClient({ ledger, sleep, ...(attemptMs === undefined ? {} : { attemptMs: { ...ATTEMPT_MS, linear: attemptMs } }) });
   return linearSource({ key: "k", fetch: request, outside: depsFor("tracker", fakePluginDeps({ fetch: request }), client).outside, ...source });
 }
+
+/** Whether `error` carries the marker of a ticket the tracker does not have (HEY-272). */
+const marked = (error: unknown): boolean => (error as { ticketMissing?: unknown }).ticketMissing === true;
+
+const found = { data: { issues: { nodes: [{ id: "uuid-1" }] } } };
+const refusedWith = (message: string) => ({ errors: [{ message }] });
+
+test("HEY-272: a comment refused with Entity not found carries the missing-ticket marker, and another GraphQL error does not", async () => {
+  const refusalOf = async (message: string): Promise<boolean> => {
+    let thrown: unknown;
+    await linearSource({ key: "k", fetch: linear([found, refusedWith(message)]).fetch }).comment!("NBF-1", "c").catch((err: unknown) => { thrown = err; });
+    assert.ok(thrown instanceof Error, message);
+    return marked(thrown);
+  };
+  assert.equal(await refusalOf("Entity not found: Issue - Could not find referenced Issue."), true);
+  assert.equal(await refusalOf("Entity not found"), true);
+  assert.equal(await refusalOf("Argument Validation Error"), false);
+});
+
+test("HEY-272: a lookup that matches nothing carries the marker on a comment and on a completion", async () => {
+  const none = { data: { issues: { nodes: [] } } };
+  const source = () => linearSource({ key: "k", fetch: linear([none]).fetch });
+  await assert.rejects(source().comment!("NBF-1", "c"), marked);
+  await assert.rejects(source().complete!("NBF-1", "c"), marked);
+});
+
+test("HEY-272: a state change refused for want of the issue is marked, and one refused for want of the state is not", async () => {
+  const completing = (message: string) => linearSource({ key: "k", fetch: linear([finishable("started", "In Progress"), refusedWith(message)]).fetch }).complete!("NBF-1", "c");
+  await assert.rejects(completing("Entity not found: Issue"), marked);
+  await assert.rejects(completing("Entity not found: WorkflowState"), (err: unknown) => !marked(err));
+});

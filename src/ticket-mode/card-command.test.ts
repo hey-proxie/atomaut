@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { cardOf, type Card } from "./card-command.ts";
+import { openQueueFiles } from "./queue-store/files.ts";
 import { listEntry } from "./queue-view.ts";
 import type { Entry, PublishRun, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { statusWordOf } from "../../ui/src/run-detail/run-detail-model.ts";
@@ -181,6 +182,15 @@ test("HEY-15: the read changes nothing: every file of the state directory keeps 
   assert.equal(ticketCard(host, ["HEY-1"]).code, 0);
   assert.equal(ticketCard(host, ["HEY-404", "--json"]).code, 1);
   assert.deepEqual(snapshot(state), before);
+});
+
+test("HEY-274: the command reads a board whose state is in its database, and writes none of its files", () => {
+  const { host, state } = instance(undefined);
+  const files = openQueueFiles({ path: join(state, "tickets", "queue.json"), max: 1, log: assert.fail });
+  files.save(QUEUE);
+  const before = snapshot(state);
+  assert.deepEqual(ticketCard(host, ["HEY-1"]), { code: 0, out: `HEY-1: Awaiting review\nreview: none yet at ${AT}\n`, err: "" });
+  assert.deepEqual(snapshot(state).filter((file) => !file.startsWith("tickets/board.db-shm")), before.filter((file) => !file.startsWith("tickets/board.db-shm")), "but for the lock file SQLite shares between processes");
 });
 
 test("HEY-15: a key that is not on the board, and a board with no queue file, say so and exit 1", () => {

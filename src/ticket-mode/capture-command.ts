@@ -13,7 +13,7 @@
 // THE HERDR ON PATH IS A STUB. The instance asks its herdr session for its workspaces at start, and a real herdr would start a server that outlives this
 // command. The stub answers that one question with none (`HERDR_STUB`), so a machine with herdr and one without get the same capture.
 import { spawn } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { createConnection, createServer } from "node:net";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -24,6 +24,8 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { stopChild } from "../lib/stop-child.ts";
 import { chromiumProblems, chromiumReport, type ChromiumReport } from "../install/chromium.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
+import { saveQueue } from "./queue.ts";
+import { readQueueAt } from "./queue-store/read.ts";
 import { pairingCode } from "./pair-command.ts";
 import { buildCandidates, findBuild } from "./ui-build.ts";
 import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settings.ts";
@@ -62,7 +64,7 @@ export type CaptureDeps = Readonly<{
   request: typeof fetch;
   /** Opens a headless browser at `shot.url`, with `shot.cookie`, at `shot.size`, waits for `shot.ready`, and writes `shot.path`. */
   shoot: (shot: Shot) => Promise<void>;
-  /** Copies the `--queue` file into the throwaway state directory. */
+  /** Copies the queue whose `queue.json` is `from` into the throwaway state directory, whole in one file, which the board started there moves into a database of its own. */
   copyQueue: (from: string, to: string) => void;
   remove: (dir: string) => void;
   now: () => number;
@@ -200,11 +202,17 @@ export function defaultCaptureDeps(): CaptureDeps {
     listening: realListening,
     request: fetch,
     shoot: shootWithPlaywright,
-    copyQueue: (from, to) => copyFileSync(from, to),
+    copyQueue,
     remove: (dir) => rmSync(dir, { recursive: true, force: true }),
     now: () => Date.now(),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
   };
+}
+
+/** Writes the queue of the board whose `queue.json` is `from`, whole, into the one file `to`. REFUSES when there is no such file: an empty board would be captured in its place. */
+export function copyQueue(from: string, to: string): void {
+  if (!existsSync(from)) throw new CaptureRefusal(`there is no queue file ${from}`);
+  saveQueue(to, readQueueAt(from, 1));
 }
 
 /** Opens `shot` in a headless browser: the paired cookie, the size as the viewport, the section drawn, and the screenshot at that size. */

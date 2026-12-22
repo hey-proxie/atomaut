@@ -1,13 +1,13 @@
 // @ts-check
 // module: the instance's queue as the install side reads it -- the host file's ticket settings, the queue file they name, and how many runs are live (A11-90, A11-169)
 //
-// `update`, `start herdr` and `doctor` read the queue FILE: the instance is its one writer and they only look. A host file or queue that cannot be read is null, never zero: a caller that
+// `update`, `start herdr` and `doctor` read the queue as the instance last SAVED it: the instance is its one writer and they only look. A host file or queue that cannot be read is null, never zero: a caller that
 // needs to be sure (the drain) treats null as "unknown" and a caller that must not be held back by it (a machine with no host file) treats it as nothing live.
 import { join } from "node:path";
 import { liveRunCount } from "../ticket-mode/queue/live-runs.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { startingRunCount } from "../ticket-mode/queue/queue-readopt.ts";
-import { loadQueue } from "../ticket-mode/queue.ts";
+import { readQueueAt } from "../ticket-mode/queue-store/read.ts";
 import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "../ticket-mode/settings.ts";
 import { hostFilePath } from "./paths.ts";
 
@@ -31,7 +31,7 @@ export function readQueue(env: NodeJS.ProcessEnv = process.env): Queue | null {
 
 function loadedQueue(settings: TicketSettings): Queue | null {
   try {
-    return loadQueue(queueFileOf(settings), settings.max);
+    return readQueueAt(queueFileOf(settings), settings.max);
   } catch {
     return null;
   }

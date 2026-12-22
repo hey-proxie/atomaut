@@ -3,7 +3,7 @@
 /** The tool-home migration: `~/.agent-org` moves into `~/.atomaut`, and the host file's pointer and the atomaut command follow it */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -53,12 +53,12 @@ test("the old tool home moves into the new one, and its contents come with it", 
   fixture.putOldHome();
   const lines = migrateToolHome(fixture.seams);
   assert.deepEqual(lines, [`moved ${fixture.oldDir} to ${fixture.newDir}`]);
-  assert.equal(existsSync(fixture.oldDir), false, "the old home is gone");
+  assert.equal(readlinkSync(fixture.oldDir), fixture.newDir, "the old path is a link to the new home");
   assert.equal(readFileSync(join(fixture.newDir, "marker"), "utf8"), "old home", "the contents came with it");
   assert.deepEqual(fixture.warned, []);
 });
 
-test("a second run finds the old home gone and moves nothing", () => {
+test("a second run finds only the link at the old path and moves nothing", () => {
   const fixture = machine();
   fixture.putOldHome();
   assert.equal(migrateToolHome(fixture.seams).length, 1, "the first run moves it");
@@ -66,7 +66,7 @@ test("a second run finds the old home gone and moves nothing", () => {
   assert.deepEqual(fixture.warned, []);
 });
 
-test("when both homes are there, neither is touched and the refusal is said on warn", () => {
+test("when both homes are there and the old one holds more than an update writes, neither is touched and the refusal is said on warn", () => {
   const fixture = machine();
   fixture.putOldHome();
   mkdirSync(fixture.newDir, { recursive: true });
@@ -75,6 +75,32 @@ test("when both homes are there, neither is touched and the refusal is said on w
   assert.match(fixture.warned[0] ?? "", /both there, so the tool home was not moved/);
   assert.equal(existsSync(fixture.oldDir), true, "neither home is removed");
   assert.equal(existsSync(fixture.newDir), true);
+});
+
+test("HEY-280: an old home that holds only what an update wrote after the move is set aside in the new one, and the old path becomes the link", () => {
+  const fixture = machine();
+  mkdirSync(fixture.newDir, { recursive: true });
+  mkdirSync(join(fixture.oldDir, "logs"), { recursive: true });
+  writeFileSync(join(fixture.oldDir, "update-status.json"), "{}");
+  writeFileSync(join(fixture.oldDir, "herdr-status.json"), "{}");
+  const [line = ""] = migrateToolHome(fixture.seams);
+  const aside = line.split(" aside in ")[1] ?? "";
+  assert.ok(aside.startsWith(join(fixture.newDir, "left-in-old-")), line);
+  assert.equal(readFileSync(join(aside, "update-status.json"), "utf8"), "{}");
+  assert.equal(readlinkSync(fixture.oldDir), fixture.newDir);
+  assert.deepEqual([migrateToolHome(fixture.seams), fixture.warned], [[], []], "the next update has nothing to say");
+});
+
+test("HEY-280: a move that was killed before the pointer and the command were rewritten is finished by the next update", () => {
+  const fixture = machine();
+  fixture.putOldHome();
+  migrateToolHome(fixture.seams);
+  writeFileSync(join(fixture.newDir, "host-file"), `${join(fixture.oldDir, "host.json")}\n`);
+  const shim = join(fixture.binDir, "atomaut");
+  writeFileSync(shim, shimTextFor(join(fixture.oldDir, "tool")));
+  assert.equal(migrateToolHome(fixture.seams).length, 2);
+  assert.equal(readFileSync(join(fixture.newDir, "host-file"), "utf8").trim(), join(fixture.newDir, "host.json"));
+  assert.equal(readFileSync(shim, "utf8"), shimTextFor(join(fixture.newDir, "tool")));
 });
 
 test("a home that is not there moves nothing and says nothing", () => {
@@ -143,7 +169,7 @@ test("the update that carries the move runs it: migrateInstall moves the tool ho
     hostPath, binDir: fixture.binDir, warn: (line) => { fixture.warned.push(line); },
   });
   assert.ok(lines.includes(`moved ${fixture.oldDir} to ${fixture.newDir}`), "the update says the tool home moved");
-  assert.equal(existsSync(fixture.oldDir), false, "the old home is gone after the update");
+  assert.equal(readlinkSync(fixture.oldDir), fixture.newDir, "the old path is a link to the new home after the update");
   assert.equal(readFileSync(join(fixture.newDir, "marker"), "utf8"), "old home", "its contents came with it");
 });
 

@@ -6,12 +6,14 @@
 // answered by `createBoard(...).api`, the routes the instance always had.
 //
 // A SNAPSHOT IS POSTED AFTER EVERY QUEUE CHANGE AND EVERY SNAPSHOT_MS, changed or not: the request thread reads the snapshot's age as how long this thread has been held, so a quiet board
-// must not look like a held one. The terminal address is worked out here, so the request thread never asks the exposure: once at start, and again each time a read used it, as the
+// must not look like a held one. Its queue is left out when the thread has that one already. The terminal address is worked out here, so the request thread never asks the exposure: once at start, and again each time a read used it, as the
 // exposure was asked on every page read before (its name is kept once it has one).
 //
 // A REQUEST THREAD THAT DIES IS STARTED AGAIN, at most RESTARTS times in RESTART_WINDOW_MS. One more death ends the instance with 1, and its service starts it again, as a failed
 // start always has. One that cannot listen (LISTEN_FAILED: the port is taken) ends it at once with the refusal's status, which its service does not restart (HEY-123).
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
+import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "./server.ts";
 import type { HealthView } from "./health-route.ts";
 import { healthFigures, type HealthFigures } from "./health-figures.ts";
@@ -77,11 +79,14 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
 
   /** Starts a request thread, and answers how to tell it something. */
   const run = (): ((message: ToRequests) => void) => {
-    const thread = start({ ...deps.data, snapshot: snapshot() });
+    const first = snapshot();
+    const thread = start({ ...deps.data, snapshot: first });
+    let sent = first.queue;
     current = thread;
     const post = (message: ToRequests): void => {
       try {
-        thread.postMessage(message);
+        thread.postMessage(message.kind === "snapshot" ? withoutQueueSent(message, sent) : message);
+        if (message.kind === "snapshot") sent = message.snapshot.queue ?? sent;
       } catch (error) {
         // A value that cannot be cloned fails that message, never this thread: a call is still answered, as the socket answered a failure.
         err(`ticket:serve: the request thread could not be told a ${message.kind}: ${String((error as Error)?.message ?? error)}\n`);
@@ -133,6 +138,11 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
   refreshTerminal();
   every(postSnapshot, SNAPSHOT_MS);
   return { queueChanged: postSnapshot, stop };
+}
+
+/** The snapshot `message` without its queue when that is the very one `sent` last: a queue that did not change keeps its reference (`queue-store/settle.ts`). PURE. */
+function withoutQueueSent(message: Extract<ToRequests, { kind: "snapshot" }>, sent: Queue): ToRequests {
+  return message.snapshot.queue === sent ? { ...message, snapshot: withoutKeys(message.snapshot, "queue") } : message;
 }
 
 /** Whether a death at `now` may still be followed by a start: RESTARTS deaths within RESTART_WINDOW_MS are, one more is not. */
