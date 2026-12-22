@@ -29,7 +29,7 @@ function outputOf(name: string, fields: Record<string, string>, assertion: strin
 const PAGES = "announcement-emulator-frozen-pages.service";
 const PAGE_TEST = "announcement-emulator-frozen-pages-test-2595073.service";
 const TMP_PRUNE = "a11ign-tmp-prune.service";
-const access = (rest: string) => `192.168.1.2 - - [22/Dec/2026 21:21:26] ${rest}`;
+const access = (rest: string) => `192.0.2.2 - - [22/Dec/2026 21:21:26] ${rest}`;
 const denied = (profile: string) => `audit: type=1400 audit(1.2:3): apparmor="DENIED" operation="open" profile="${profile}" name="/etc/passwd" comm="${profile}"`;
 
 /** Lines that say "error" or "denied" and are no failure, as `[unit, line]`. */
