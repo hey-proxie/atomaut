@@ -13,6 +13,9 @@ const DEFAULT_LOG_LINES = 100;
 /** The variables a ticket process is never given: with the first it could act as its run, and the second names a folder that goes with the run. */
 const REFUSED_ENV: readonly string[] = ["ATOMAUT_TICKET", TMPDIR_ENV];
 
+/** The variables of the caller's shell every ticket process is given, besides the ones it names. */
+export const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG"];
+
 /** The process a `start` asks for. */
 export type StartRequest = Readonly<{ name: string; limit: string; limitMs: number; dir: string | null; ports: readonly number[]; health: string | null; env: readonly string[]; command: readonly string[] }>;
 

@@ -14,14 +14,14 @@ import { serviceOfProcess } from "../jobserver/service.ts";
 import { isHealthy, portProblem } from "./machine.ts";
 import { outputLog } from "./output-log.ts";
 import { type ProcessSpec, readSpec, readState, TICKET_UNIT, writeState } from "./record.ts";
+import { PASSED_ENV } from "./request.ts";
 import { type Child, type Exit, supervise, type SupervisorSeams } from "./supervisor.ts";
-
-/** The variables of the caller's shell every command is given, besides those its spec names. */
-const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG"];
 
 /** How long what is told to end has before it is killed: less than the unit's own `TimeoutStopSec`. */
 const END_MS = 8_000;
 const END_LOOK_MS = 100;
+/** How long the last output of a command that has ended is waited for. */
+const DRAIN_MS = 1_000;
 const USAGE_EXIT = 2;
 
 /** Whether systemd has told this program to stop. */
@@ -81,8 +81,18 @@ function startCommand(spec: ProcessSpec, append: (chunk: Uint8Array) => void): C
   const child = spawn(file, args, { cwd: spec.dir, env, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout.on("data", append);
   child.stderr.on("data", append);
+  return watched(child);
+}
+
+/** `child` as the supervisor sees it. Its end is over once everything it started has ended and its last output has been read. */
+function watched(child: ChildProcess): Child {
   const exit = exitOf(child);
-  return { exitWithin: (ms) => within(exit, ms), end: endOthers };
+  const drained = new Promise<true>((done) => void child.once("close", () => done(true)));
+  const end = async (): Promise<void> => {
+    await endOthers();
+    await within(drained, DRAIN_MS);
+  };
+  return { exitWithin: (ms) => within(exit, ms), end };
 }
 
 /** How `child` ends, or that it never started. */
@@ -91,11 +101,11 @@ const exitOf = (child: ChildProcess): Promise<Exit> => new Promise((done) => {
   child.once("exit", (code, signal) => done({ isClean: code === 0, detail: signal === null ? `exit ${code}` : `ended by ${signal}` }));
 });
 
-/** What `exit` comes to, or null when it has not after `ms`. */
-async function within(exit: Promise<Exit>, ms: number): Promise<Exit | null> {
+/** What `event` comes to, or null when it has not after `ms`. */
+async function within<T>(event: Promise<T>, ms: number): Promise<T | null> {
   const timer = new AbortController();
   const late = wait(ms, null, { signal: timer.signal }).catch(() => null);
-  const first = await Promise.race([exit, late]);
+  const first = await Promise.race([event, late]);
   timer.abort();
   return first;
 }

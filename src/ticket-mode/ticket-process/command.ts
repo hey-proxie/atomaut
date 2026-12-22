@@ -18,7 +18,7 @@ import { liveMachine, type ProcessMachine } from "./machine.ts";
 import { lastLines, moveLogAside } from "./output-log.ts";
 import { type Owned, ownedBy } from "./owner.ts";
 import { allRecords, isLiveStatus, processDir, type ProcessRecord, type ProcessSpec, type ProcessState, processUnit, readState, recordsOf, writeSpec, writeState } from "./record.ts";
-import { linesOf, ownArguments, type StartRequest, startRequestOf, valueOf } from "./request.ts";
+import { linesOf, ownArguments, PASSED_ENV, type StartRequest, startRequestOf, valueOf } from "./request.ts";
 import { boardsEnd, hoursAndMinutes, recordLine } from "./words.ts";
 
 const USAGE = [
@@ -43,9 +43,6 @@ const FAILED_LOG_LINES = 20;
 /** How long after its limit systemd itself ends a unit whose supervisor hangs. */
 const BACKSTOP_MS = 60_000;
 const MS_PER_SECOND = 1_000;
-
-/** The variables of the caller's shell a process is given besides the ones it names. */
-const PASSED_ENV: readonly string[] = ["PATH", "HOME", "LANG"];
 
 const SUPERVISOR = fileURLToPath(new URL("./supervise-main.ts", import.meta.url));
 

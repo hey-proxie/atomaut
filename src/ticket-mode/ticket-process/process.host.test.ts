@@ -134,10 +134,11 @@ test("HEY-261: at its limit a process ends with everything it started, a grandch
 });
 
 test("HEY-261: a command that fails at once is started 4 times and then left, and the start says why", { skip }, async () => {
-  const started = await inRun("start", "--name=loop", "--limit=5m", "--", process.execPath, "-e", "console.log('try'); process.exit(3)");
+  const started = await inRun("start", "--name=loop", "--limit=5m", "--", process.execPath, "-e", "console.log('try'); require('node:fs').writeSync(1, 'x'.repeat(50000) + '\\nlast words\\n'); process.exit(3)");
   assert.equal(started.code, 1);
   assert.match(started.said, /^process: loop is not running \(failed: exit 3\)/);
   assert.equal(started.said.match(/^try$/gm)?.length, 4);
+  assert.equal(started.said.match(/^last words$/gm)?.length, 4, "what a command says as it ends is in its log");
   assert.deepEqual(await ownUnits(), []);
 });
 
