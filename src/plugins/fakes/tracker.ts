@@ -4,7 +4,7 @@
 // IT HOLDS TICKETS AND NOTHING ELSE. A test seeds them (`seed`), and reads what the board did to them (`ticketOf`, `comments`, `calls`) rather than what core believes it did.
 // It implements every optional operation, so a test of the board's planning, ordering or completion has a tracker that takes part; a test of a tracker that has none builds
 // its own object, which is a `TicketSource` too.
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
 import { DEFAULT_KEYWORDS, type ActiveCount, type Assignee, type AutomaticCompletionUndo, type Blocker, type FiledTicket, type LinkKind, type NewStateType, type NewTicket, type People, type PullState, type ScopePage, type StateMove, type Ticket, type TicketComment, type TicketSource, type TrackerSetup } from "../contracts/tracker.ts";
@@ -329,7 +329,8 @@ function writesOf(held: Tickets, comments: { key: string; text: string }[], clai
   return {
     async attachPlan(key, files, state) {
       const entry = heldOf(held, key);
-      for (const file of files) if (!entry.files.some(({ name }) => name === file)) entry.files.push({ name: file, text: "" });
+      const attached = files.map((file) => ({ name: basename(file), text: existsSync(file) ? readFileSync(file, "utf8") : "" }));
+      entry.files = [...entry.files.filter(({ name }) => !attached.some((file) => file.name === name)), ...attached];
       if (state !== null && entry.statusType === "unstarted") Object.assign(entry, withStatus(entry, state, "started"));
       return null;
     },

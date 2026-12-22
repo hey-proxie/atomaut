@@ -20,6 +20,7 @@ import { afterMergeChecksRefusal } from "./after-merge/plan-section.ts";
 import { type FormatRefusal, formatRefusalOf, ofAfterMerge, pastSendBacks, sendBack, sendBacksLeft, toSendBack } from "./pool-plan-send-back.ts";
 import { dateOf } from "./pool-answer.ts";
 import { recordAnswer } from "./queue/queue-answer.ts";
+import { planReadOf } from "./queue/queue-decisions.ts";
 import { blockersOfPlan, writePlanBlockers } from "./pool-plan-blockers.ts";
 import { recordPlanBlockers } from "./queue/queue-plan-blockers.ts";
 import { batchPlanDone, finish, noteWorking, park, planDone, recordPullFiles, recordPullStates, unpark } from "./queue/queue-transitions.ts";
@@ -1005,11 +1006,12 @@ const replanThen = (reason: string): HandBack => ({ outcome: { kind: "needs-huma
 async function attachFiles(ctx: PoolContext, key: string, dir: string): Promise<HandBack | null> {
   const { source } = ctx;
   const member = entryOf(ctx, key);
-  const found = planFiles(dir, member === undefined ? {} : checksFor(runPlace(ctx, member).dir, key, member.findingsGiven, member.briefedAgainst, member.ticket, closedWorkOf(ticketDir(ctx.settings, key))));
+  const read = member === undefined ? undefined : planReadOf(member);
+  const found = planFiles(dir, member === undefined ? {} : checksFor(runPlace(ctx, member).dir, key, member.findingsGiven, read, member.ticket, closedWorkOf(ticketDir(ctx.settings, key))));
   if ("refusal" in found) return found.contradicts === true ? { outcome: contradictsOutcome(found.refusal) } : replanThen(found.refusal);
   if (source.attachPlan === undefined) return { outcome: { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${dir} by hand` } };
   try {
-    const recorded = await attachMoved(ctx, found.files, { key, moves: found.moves, briefed: member?.briefedAgainst });
+    const recorded = await attachMoved(ctx, found.files, { key, moves: found.moves, briefed: read });
     if (recorded !== null) update(ctx, recorded);
     return null;
   } catch (err) {

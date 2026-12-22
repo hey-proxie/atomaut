@@ -6,6 +6,7 @@
 // A run Respond could not act on, one whose workspace is open, and one that ended on draft pull requests (which a person approves, and whose round then opens with the same lines) is not given a round; it is marked, so the first-merge-flow card does not call a pull request that is about to change a pull request for a person to merge.
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
+import type { TicketRead } from "../ticket-read.ts";
 import { isCapPlanner } from "./queue-cap.ts";
 import { withDecisionsRound } from "./queue-decisions-place.ts";
 import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -27,6 +28,11 @@ export const awaitsDecisionsPlace = (entry: Entry): boolean => isQueuedRound(ent
  * opens with any change. PURE.
  */
 export const isPlannersRound = (entry: Entry): boolean => isCapPlanner(entry) || (entry.standoff?.stage === "planner" && entry.review !== undefined);
+
+/**
+ * The text of its ticket the author of the run `entry`'s plan read (HEY-253): a planner's round's own read, and any other run's briefing. A planner's round with no read of its own, started before the board kept it, falls back to the briefing. PURE.
+ */
+export const planReadOf = (entry: Entry): TicketRead | undefined => (isPlannersRound(entry) ? entry.plannerRead ?? entry.briefedAgainst : entry.briefedAgainst);
 
 /** Whether the round `entry` is a worker's, answering feedback or a Respond. PURE. */
 const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== undefined || entry.asked === true) && !isPlannersRound(entry);

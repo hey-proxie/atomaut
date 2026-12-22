@@ -22,6 +22,11 @@ export function moveBriefing(queue: Queue, key: string, read: TicketRead): Queue
   return replace(queue, key, (entry) => ({ ...entry, briefedAgainst: read }));
 }
 
+/** {@link moveBriefing} for the agent of a planner's round: `queue` with `read` as the text ticket `key`'s planner read, since that agent was told the answer and the worker was not (HEY-253). PURE. */
+export function movePlannerRead(queue: Queue, key: string, read: TicketRead): Queue {
+  return replace(queue, key, (entry) => ({ ...entry, plannerRead: read }));
+}
+
 /** Log, once the run has been told, that a person answered it through the answer route. */
 export const logAnswered = (queue: Queue, key: string, now: number): Queue => logEvent(queue, key, now, { kind: "answered", by: "answer" });
 

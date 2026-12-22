@@ -14,7 +14,7 @@ import { OUTCOME_FILE } from "./worker-files.ts";
 /** What the brief says of an amendment: how the amended plan is written and attached, or, on a machine whose tracker takes no plans (`takesPlans` false), that none can be amended and the decision is upheld or overridden instead (A11-553). The amended plan is copied from `pathsDir` into `planDir`. PURE. */
 const amendText = ({ takesPlans, pathsDir, planDir }: Readonly<{ takesPlans: boolean; pathsDir: string; planDir: string }>): string =>
   takesPlans
-    ? `Copy the plan's files from \`${pathsDir}\` into \`${planDir}\`, change the decision's own line, and add a bullet for the change under \`## Decisions made without a person\` that starts \`Technical:\` or \`Product:\` and gives its reason. Change nothing else in the plan. The board attaches the amended plan to the ticket, and the reviewer re-reviews the pull request bound by it.`
+    ? `Copy the plan's files from \`${pathsDir}\` into \`${planDir}\`, change the decision's own line, and add a bullet for the change under \`## Decisions made without a person\` that starts \`Technical:\` or \`Product:\` and gives its reason. Change nothing else in the plan, except its \`## Ticket decisions\` section, which gets a bullet for each Decision of the ticket it does not cover yet, and its \`## After-merge checks\` section, which gets any After-merge line of the ticket it leaves out. The board attaches the amended plan to the ticket, and the reviewer re-reviews the pull request bound by it.`
     : "This machine attaches no plans, so you cannot amend one: decide `upheld`, or `overridden` when the review is a defect, and never `amended`.";
 
 /**

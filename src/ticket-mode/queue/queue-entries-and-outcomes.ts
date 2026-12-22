@@ -158,9 +158,14 @@ export type Entry = Readonly<{
   plannedWith?: RunChoice;
   /**
    * The text of its ticket the run was last briefed with (A11-167): set as a brief is written, and moved to the new text when a change is sent to the live worker. A change in a ticket's
-   * description is told from it. Carried through a review round, whose brief says what changed since the last one.
+   * description is told from it. Carried through a review round, whose brief says what changed since the last one. A planner's round (round cap, stand-off) is not the worker and leaves it as it is (`plannerRead`).
    */
   briefedAgainst?: TicketRead;
+  /**
+   * The text of its ticket the agent of a planner's round (round cap, stand-off) read (HEY-253): set as that round's brief is written, and moved by a person's answer to it. The plan the round amends is checked and stamped against it
+   * (`planReadOf`), and `briefedAgainst` stays the worker's. Carried into a talk session with that round, and into no other round.
+   */
+  plannerRead?: TicketRead;
   /**
    * What its attached plan says of the text it was planned against, as read from the plan's stamp while the run is queued (A11-167): the board marks the plan stale when the ticket's description no
    * longer has this hash. Unset for a plan with no stamp, which is never read as stale, and until the plan has been read.
@@ -930,20 +935,24 @@ export function reviewRound(entry: Entry, prs: readonly PullRequest[], now: numb
 }
 
 /**
+ * What a talk session with a planner's round keeps of it, so that the session is still that round: `cycleRound`, the wait cycle's run to give back (A11-497), `capRound`, the round cap's, whose decision is read as the session ends, and `plannerRead`, the text its planner read, which its plan is checked against (HEY-253). PURE.
+ */
+const roundOfItsOwn = ({ cycleRound, capRound, plannerRead }: Entry) => ({ ...(cycleRound ? { cycleRound } : {}), ...(capRound ? { capRound } : {}), ...(plannerRead ? { plannerRead } : {}) });
+
+/**
  * A talk session for `entry`'s finished run, queued at `now`: the same ticket, session, batch and pull requests, so the run ends as the first one did. The run it
  * replaces is kept as `talkFrom`, and goes back on the board if the session cannot start. PURE.
  */
 export function talkRound(entry: Entry, now: number): Entry {
   const before = withoutKeys(entry, "talkFrom");
-  const { ticket, repos, model, effort, plan, planned, session, batch, published, overlapOverride, toolRoot, toolVersion, pluginCopy, cycleRound } = entry;
+  const { ticket, repos, model, effort, plan, planned, session, batch, published, overlapOverride, toolRoot, toolVersion, pluginCopy } = entry;
   // The session resumes the run's own settings, which name the version folder it was prepared with: the pin goes with it (A11-169).
   const pin = { ...(toolRoot !== undefined ? { toolRoot } : {}), ...(toolVersion !== undefined ? { toolVersion } : {}), ...(pluginCopy !== undefined ? { pluginCopy } : {}) };
   // The pull requests the finished run listed stay with the session as its `review`, so they stay linked while its agent waits for a person.
   const review = entry.review ?? (entry.outcome && "prs" in entry.outcome ? entry.outcome.prs : undefined);
   return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(planned ? { planned } : {}), ...(session ? { session } : {}), ...(batch ? { batch } : {}),
     ...(review ? { review } : {}), ...(published ? { published } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...pin,
-    // A talk session with the planner's round for a wait cycle is still that round, which gives back the run it replaced (A11-497).
-    ...(cycleRound ? { cycleRound } : {}),
+    ...roundOfItsOwn(entry),
     talk: true, talkFrom: before, phase: "queued", queuedAt: now };
 }
 

@@ -21,3 +21,7 @@ test("A11-553: the brief names the three decisions, the facts to check, and that
     assert.ok(brief.includes(named), named);
   }
 });
+
+test("HEY-253: the brief names the two other sections of the plan the deciding agent may change", () => {
+  assert.match(briefOf(), /Change nothing else in the plan, except its `## Ticket decisions` section, which gets a bullet for each Decision of the ticket it does not cover yet, and its `## After-merge checks` section, which gets any After-merge line of the ticket it leaves out\./);
+});
