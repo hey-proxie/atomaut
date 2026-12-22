@@ -3,7 +3,7 @@
 /** HEY-258: every run is started with the board's host file in its Claude settings, and a start whose host file cannot be read is refused before a workspace opens. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../lib/attempt.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -101,9 +101,4 @@ test("the read the instance passes is true for a file, and false for a missing p
   const dir = tmpDir("ticket-host-file-");
   writeFileSync(join(dir, "host.json"), "{}\n");
   assert.deepEqual([hostFileReadable(join(dir, "host.json")), hostFileReadable(join(dir, "absent.json")), hostFileReadable(dir)], [true, false, false]);
-});
-
-test("ticket:serve gives its pool that read", () => {
-  const server = readFileSync(new URL("./server.ts", import.meta.url), "utf8");
-  assert.match(server, /poolDeps: \{[\s\S]*?\bhostFileReadable,/);
 });

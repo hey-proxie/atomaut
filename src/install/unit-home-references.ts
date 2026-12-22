@@ -14,24 +14,22 @@ type Warn = (line: string) => void;
 /** What a pass over the units works with: the person's home, the stamp its copies are named by, and where a file it could not re-point is said. */
 type Pass = Readonly<{ home: string; stamp: string; warn: Warn }>;
 
-type Machine = Pick<ServiceDeps, "platform" | "home" | "run">;
+type Machine = Pick<ServiceDeps, "platform" | "home">;
 
 /**
  * Point each unit and drop-in of the person's systemd directory that names a missing path of the old home at the same path of the new one, keeping a copy of what it was. Nothing is started or
- * restarted: a timer's job would then run off its day. macOS has no such units.
+ * restarted: a timer's job would then run off its day. Telling systemd to reload is the caller's, which has its own units to tell it of. macOS has no such units.
  *
  * It exists because an update rewrites only the tool's own services, so a unit left from when the host served a project kept naming `~/.agent-org`. Each path is judged on its own, and never on whether
  * the old home is gone: it can still stand with a few files left in it.
- * @param services the machine: its platform, the person's home and the runner `systemctl` goes through
+ * @param services the machine: its platform and the person's home
  * @param warn where a file that could not be re-pointed is said
  * @returns one line per file rewritten
  */
 export function repointUnitHomes(services: Machine, warn: Warn): string[] {
   if (services.platform !== "linux") return [];
   const pass = { home: services.home, stamp: new Date().toISOString().replace(/[:.]/g, "-"), warn };
-  const lines = unitFiles(join(services.home, ".config", "systemd", "user"), warn).flatMap((file) => repointFile(file, pass));
-  if (lines.length > 0) reload(services, warn);
-  return lines;
+  return unitFiles(join(services.home, ".config", "systemd", "user"), warn).flatMap((file) => repointFile(file, pass));
 }
 
 /** The units in `dir` and the drop-ins of its `*.service.d` directories; none when there is no `dir`. A directory that cannot be listed is said on `warn`. */
@@ -97,9 +95,3 @@ function repointed(text: string, home: string): string {
 const hasMoved = (rest: string, home: string): boolean => !existsSync(join(home, OLD_HOME, rest)) && existsSync(join(home, NEW_HOME, rest));
 
 const escaped = (literal: string): string => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Tell systemd of the rewritten units through `services`; a refusal is said on `warn`. */
-function reload(services: Pick<ServiceDeps, "run">, warn: Warn): void {
-  const { status, stderr } = services.run("systemctl", ["--user", "daemon-reload"]);
-  if (status !== 0) warn(`atomaut update: systemd was not told to reload the re-pointed units: ${stderr.trim()}`);
-}
