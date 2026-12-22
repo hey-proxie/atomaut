@@ -9,10 +9,17 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MEMINFO_ENV } from "../../spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, runUsage, type SampleSeams, takeSample } from "./sample.ts";
-import { scopeSample } from "./samples.test.support.ts";
+import { GB, scopeSample } from "./samples.test.support.ts";
 
 const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
 const PSI = "some avg10=1.00 avg60=0.50 avg300=0.10 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";
+
+/** A `memory.stat` of a scope with no page cache. */
+const NO_CACHE = "anon 1\n";
+
+/** A scope's files: `bytes` charged to it, of which its `memory.stat` counts what `stat` names. */
+const charged = (bytes: number, stat: Readonly<Record<string, number>>): Readonly<Record<string, string>> =>
+  ({ "memory.current": `${bytes}\n`, "memory.stat": Object.entries(stat).map(([name, figure]) => `${name} ${figure}\n`).join("") });
 
 /** The seams of a host whose runs' slice holds `scopes`, each a map of its files' texts. */
 function host(scopes: Readonly<Record<string, Readonly<Record<string, string>>>>): SampleSeams {
@@ -30,8 +37,8 @@ function host(scopes: Readonly<Record<string, Readonly<Record<string, string>>>>
 
 test("HEY-143: the sample has the pressure, memory, load and cores, and each run scope's use", async () => {
   const sample = await takeSample(host({
-    "agent-org-run-HEY_114-1797.scope": { "memory.current": "1000\n", "memory.peak": "3000\n", "cpu.stat": "usage_usec 500\nuser_usec 400\n" },
-    "agent-org-run-HEY_114-cmd-123.scope": { "memory.current": "5000\n" },
+    "agent-org-run-HEY_114-1797.scope": { "memory.current": "1000\n", "memory.stat": NO_CACHE, "cpu.stat": "usage_usec 500\nuser_usec 400\n" },
+    "agent-org-run-HEY_114-cmd-123.scope": { "memory.current": "5000\n", "memory.stat": NO_CACHE },
     "agent-org-run-HEY_9-1.scope": {},
     "session-3.scope": { "memory.current": "9000\n" },
   }));
@@ -39,8 +46,8 @@ test("HEY-143: the sample has the pressure, memory, load and cores, and each run
   assert.deepEqual([sample.at, sample.load, sample.cores, sample.availableBytes], [1000, 2.5, 16, 24000000 * 1024]);
   assert.deepEqual(sample.psi.memory.some, { avg10: 1, avg60: 0.5 });
   assert.deepEqual([...sample.scopes].sort((a, b) => a.scope.localeCompare(b.scope)), [
-    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, peakBytes: 3000, cpuUsec: 500, swapBytes: 0 },
-    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, peakBytes: 5000, cpuUsec: null, swapBytes: 0 },
+    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, cpuUsec: 500, swapBytes: 0 },
+    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, cpuUsec: null, swapBytes: 0 },
   ]);
 });
 
@@ -73,10 +80,25 @@ test("HEY-143: a run's use is its own scope's and its heavy commands' together, 
 
 test("HEY-246: what a scope has swapped out counts in its run's use, and a scope with no swap file counts none", async () => {
   const sample = await takeSample(host({
-    "agent-org-run-HEY_1-1.scope": { "memory.current": "1000\n", "memory.swap.current": "9000\n" },
-    "agent-org-run-HEY_2-1.scope": { "memory.current": "4000\n" },
+    "agent-org-run-HEY_1-1.scope": { "memory.current": "1000\n", "memory.stat": NO_CACHE, "memory.swap.current": "9000\n" },
+    "agent-org-run-HEY_2-1.scope": { "memory.current": "4000\n", "memory.stat": NO_CACHE },
   }));
   assert.ok(!("unavailable" in sample));
   assert.deepEqual(sample.scopes.map(({ swapBytes }) => swapBytes).sort((a, b) => a - b), [0, 9000]);
   assert.deepEqual(runUsage(sample.scopes), [{ unit: "agent-org-run-HEY_1", bytes: 10_000 }, { unit: "agent-org-run-HEY_2", bytes: 4000 }]);
+});
+
+test("HEY-290: a scope holds what is charged to it less the page cache and reclaimable slab, and tmpfs stays counted", async () => {
+  const sample = await takeSample(host({
+    "agent-org-run-HEY_1-1.scope": charged(8 * GB, { anon: GB, active_file: 3 * GB, inactive_file: 3 * GB, slab_reclaimable: GB }),
+    "agent-org-run-HEY_2-1.scope": charged(8 * GB, { anon: 7 * GB, inactive_file: GB }),
+    "agent-org-run-HEY_3-1.scope": charged(3 * GB, { anon: GB, shmem: 2 * GB }),
+  }));
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual([...sample.scopes].sort((a, b) => a.scope.localeCompare(b.scope)).map(({ bytes }) => bytes), [GB, 7 * GB, 3 * GB]);
+});
+
+test("HEY-290: a scope with no readable memory.stat is left out, as its charge alone counts its cache", async () => {
+  const sample = await takeSample(host({ "agent-org-run-HEY_1-1.scope": { "memory.current": "1000\n" } }));
+  assert.deepEqual("unavailable" in sample ? null : sample.scopes, []);
 });

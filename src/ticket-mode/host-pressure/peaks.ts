@@ -1,12 +1,14 @@
 // @ts-check
 /**
- * What each kind of run, and each named heavy command, has taken at its peak (HEY-143), learnt from its scopes: `memory.peak` and `cpu.stat`. The last {@link PEAKS_KEPT} of each key are kept in
- * `<stateDir>/resource-peaks.json`, written when a scope is gone.
+ * What each kind of run, and each named heavy command, has held at its peak (HEY-143), learnt from its scopes: what each look shows them to hold, swap included, and `cpu.stat`. The last {@link PEAKS_KEPT} of each key are kept in
+ * `<stateDir>/held-memory-peaks.json`, written when a scope is gone.
+ *
+ * NOT `memory.peak` (HEY-290): the kernel counts page cache in it, which it takes back when others need memory, so a run that read and wrote many files looked far larger than it was.
  *
  * A RUN IS ITS OWN SCOPES TOGETHER: a heavy command's scope sits beside its run's, not inside it, and is learnt under `cmd:<name>` and reserved by its lease, so the run's peak leaves it out (HEY-172): it is the
- * most its own scopes used at one look (or their `memory.peak`, when that is more). A command is its own scope. A scope seen but once has a memory peak and no CPU figure.
+ * most its own scopes held together at one look, never a sum over looks. A command is its own scope. A scope seen but once has a memory peak and no CPU figure.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
@@ -19,12 +21,15 @@ export type Peak = Readonly<{ memoryBytes: number; cores: number; at: number; jo
 /** Each key's peaks, oldest first. A key is `run:<role>:<kind>` or `cmd:<name>`. */
 export type Peaks = Readonly<Record<string, readonly Peak[]>>;
 
-export const PEAKS_FILE = "resource-peaks.json";
+export const PEAKS_FILE = "held-memory-peaks.json";
+
+/** The file of the peaks learnt from `memory.peak` (before HEY-290): never read, and removed once {@link PEAKS_FILE} is written. */
+const CHARGED_PEAKS_FILE = "resource-peaks.json";
 
 /** The peaks kept of a key. */
 export const PEAKS_KEPT = 20;
 
-/** The newest peaks of a key that say what to expect of it: the largest of them (the median, for a key of unknown repository), with {@link HEADROOM} for growth. */
+/** The newest peaks of a key that say what to expect of it, with {@link HEADROOM} for growth: see {@link expectedPeak} for which of them. */
 const PEAKS_JUDGED = 5;
 const HEADROOM = 1.2;
 
@@ -51,15 +56,29 @@ export const withPeak = (peaks: Peaks, key: string, peak: Peak): Peaks => ({ ...
 export const isUnknownKind = (key: string): boolean => /^run:[^:]+:unknown(\/|$)/.test(key);
 
 /**
- * What `peaks` say to expect of a run or command known by any of `keys`: the largest over them, or null when none has a history. When every key is of unknown repository the median of the newest peaks is
- * taken instead, since one heavy reading of another repository's run must not be asked of them all (HEY-172). PURE.
+ * What `peaks` say to expect of a run or command known by any of `keys`, or null when none has a history. Of the newest peaks of each key one figure is taken, and the largest over the keys: of a run's the second largest, so that one
+ * heavy run does not set the figure for the next ones and two do (HEY-290), a key with fewer than three giving its largest; of a command's the largest, since a lease is a promise about that one command. Keys are not pooled, as a
+ * ticket with two labels records one run under both. When every key is of unknown repository the median of the newest peaks of them all is taken instead, since one heavy reading of another repository's run must not be asked of
+ * them all (HEY-172). PURE.
  */
 export function expectedPeak(peaks: Peaks, keys: readonly string[]): Expected | null {
-  const judged = keys.flatMap((key) => (peaks[key] ?? []).slice(-PEAKS_JUDGED));
+  const judged = keys.map((key) => ({ key, newest: (peaks[key] ?? []).slice(-PEAKS_JUDGED) })).filter(({ newest }) => newest.length > 0);
   if (judged.length === 0) return null;
-  const pick = keys.every(isUnknownKind) ? median : (figures: readonly number[]) => Math.max(...figures);
-  const figure = (of: (peak: Peak) => number): number => pick(judged.map(of)) * HEADROOM;
-  return { memoryBytes: Math.ceil(figure((peak) => peak.memoryBytes)), cores: figure((peak) => peak.cores), samples: judged.length };
+  const all = judged.flatMap(({ newest }) => newest);
+  const figure = (of: (peak: Peak) => number): number => {
+    if (keys.every(isUnknownKind)) return median(all.map(of)) * HEADROOM;
+    return Math.max(...judged.map(({ key, newest }) => figureOfKey(key, newest.map(of)))) * HEADROOM;
+  };
+  return { memoryBytes: Math.ceil(figure((peak) => peak.memoryBytes)), cores: figure((peak) => peak.cores), samples: all.length };
+}
+
+/** The least figures of a run's key for its largest to be passed over. */
+const OUTLIER_JUDGED_FROM = 3;
+
+/** The one of the `figures` of `key` that says what to expect of it: the second largest of a run's, once it has {@link OUTLIER_JUDGED_FROM}, else the largest. PURE. */
+function figureOfKey(key: string, figures: readonly number[]): number {
+  const [largest, second] = [...figures].sort((a, b) => b - a);
+  return key.startsWith("run:") && figures.length >= OUTLIER_JUDGED_FROM ? second! : largest!;
 }
 
 /** The median of `figures`, the mean of the two middle ones when there is an even number. PURE. */
@@ -84,12 +103,13 @@ function peaksIn(file: Record<string, unknown>): Peaks {
 /** Whether `value` is a peak. PURE. */
 const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs));
 
-/** Write `peaks` to the file at `stateDir`, over a neighbour renamed onto it. THROWS when it cannot be written. */
+/** Write `peaks` to the file at `stateDir`, over a neighbour renamed onto it, and remove the {@link CHARGED_PEAKS_FILE}. THROWS when it cannot be written. */
 export function savePeaks(stateDir: string, peaks: Peaks): void {
   const path = join(stateDir, PEAKS_FILE);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.next`, `${JSON.stringify(peaks)}\n`);
   renameSync(`${path}.next`, path);
+  rmSync(join(stateDir, CHARGED_PEAKS_FILE), { force: true });
 }
 
 /** How a live scope is named for learning: a run's unit by the keys of its kind, a command's scope by its command's. None for one the board cannot name. */
@@ -155,21 +175,18 @@ function peakOf({ memoryBytes, from, to, cpu, jobs }: Tracked, at: number): Peak
   return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs === undefined ? {} : { jobs }) };
 }
 
-/** The runs of the `scopes` of one look: the run's own scopes of each unit, and the most of what they use together and what they used at most. A heavy command's scope is left out (HEY-172). PURE. */
+/** The runs of the `scopes` of one look: the run's own scopes of each unit, and what they hold together. A heavy command's scope is left out (HEY-172). PURE. */
 function runsOf(scopes: readonly ScopeSample[]): Map<string, Seen> {
   const own = scopes.filter((scope) => !isCommandScope(scope));
-  return new Map([...groupBy(own, (scope) => scope.unit)].map(([unit, all]) => [unit, { scopes: all, memoryBytes: runBytes(all) }]));
+  return new Map([...groupBy(own, (scope) => scope.unit)].map(([unit, all]) => [unit, { scopes: all, memoryBytes: heldTogether(all) }]));
 }
 
-/** The memory the own scopes of one run, `all`, make now. PURE. */
-function runBytes(all: readonly ScopeSample[]): number {
-  const together = all.reduce((sum, scope) => sum + scope.bytes, 0);
-  return Math.max(together, ...all.map((scope) => scope.peakBytes));
-}
+/** What the `scopes` of one run or command hold now, swapped pages counted. PURE. */
+const heldTogether = (scopes: readonly ScopeSample[]): number => scopes.reduce((sum, scope) => sum + scope.bytes + scope.swapBytes, 0);
 
 /** Whether `scope`, of the run `unit`, is a heavy command's and not the run's own. PURE. */
 const isCommandScope = ({ scope, unit }: ScopeSample): boolean => scope.startsWith(`${unit}-cmd-`);
 
 /** The heavy commands of the `scopes` of one look, each by its scope. PURE. */
 const commandsOf = (scopes: readonly ScopeSample[]): Map<string, Seen> =>
-  new Map(scopes.filter(isCommandScope).map((scope) => [scope.scope, { scopes: [scope], memoryBytes: scope.peakBytes }]));
+  new Map(scopes.filter(isCommandScope).map((scope) => [scope.scope, { scopes: [scope], memoryBytes: heldTogether([scope]) }]));
