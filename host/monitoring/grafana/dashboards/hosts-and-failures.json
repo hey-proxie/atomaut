@@ -219,6 +219,18 @@
                 ]
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "last_line"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "It wrote no line of its own"
+              }
+            ]
           }
         ]
       },

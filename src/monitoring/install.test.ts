@@ -245,3 +245,14 @@ test("a unit taken off the list has its rule deleted on the next install, and on
   };
   assert.deepEqual([deletedByAnInstall(), deletedByAnInstall()], [["should-run-gone"], ["should-run-gone"]]);
 });
+
+test("a failing unit that wrote no line does not read as \"No unit is failing\", which is the empty table's text", () => {
+  interface Override {
+    matcher: { options: string };
+    properties: { id: string; value: unknown }[];
+  }
+  const dashboard = JSON.parse(readFileSync(join(MONITORING_DIR, "grafana/dashboards/hosts-and-failures.json"), "utf8")) as { panels: { title: string; fieldConfig: { overrides: Override[] } }[] };
+  const overrides = dashboard.panels.find((panel) => panel.title.startsWith("Units failing now"))?.fieldConfig.overrides ?? [];
+  const noValue = overrides.find((override) => override.matcher.options === "last_line")?.properties.find((property) => property.id === "noValue");
+  assert.equal(noValue?.value, "It wrote no line of its own");
+});
