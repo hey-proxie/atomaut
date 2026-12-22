@@ -4,7 +4,7 @@
 // (`OUTCOME_KINDS`) has no `created`, and a run without the writer's mark is still held to it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
@@ -85,4 +85,16 @@ test("A11-302: a migration pass ends on migrated with entries the plan check acc
   assert.equal(onSession.code, 2);
   assert.match(onSession.say.join("\n"), /"A11-1#1" has the runner "session", which is no runner: the person's session runs no check/);
   assert.match(stopVerdict(runWith({ kind: "passed", evidence: "x" }, { writer: true, mode: "migrate" })).say.join("\n"), /a migration pass ends on "migrated", not "passed"/);
+});
+
+test("HEY-285: a new-ticket run may end on the tickets the board files, once each file they attach is there", () => {
+  const outcome = { kind: "tickets", tickets: [{ ref: "a", title: "T", description: "D", priority: "low", attach: ["plan.md"] }] };
+  const dir = runWith(outcome, { writer: true });
+  const refused = stopVerdict(dir);
+  assert.equal(refused.code, 2);
+  assert.match(refused.say.join(" "), /its tickets attach files, and .*attach is not a folder/);
+  mkdirSync(join(dir, "attach"));
+  writeFileSync(join(dir, "attach", "plan.md"), "# Plan\n");
+  assert.equal(stopVerdict(dir).code, 0);
+  assert.equal(stopVerdict(runWith({ kind: "tickets", tickets: [] }, { writer: true })).code, 2);
 });

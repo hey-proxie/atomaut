@@ -220,7 +220,7 @@ export function writerAsRead(run: LegacyRun): WriterRun {
  * Add a new-ticket request, queued, with the model and effort it runs on. At most {@link MAX_WRITER_RUNS} are unfinished at once: a fourth is refused,
  * naming why, so a person clears one first. PURE.
  */
-export function queueWriter(queue: Queue, request: Pick<WriterRun, "id" | "request" | "mode" | "placement" | "form" | "model" | "effort"> & Partial<Pick<WriterRun, "ticket" | "startedFrom" | "team" | "checks" | "queueAfter" | "retryOf" | "agent">>, now: number): Queue {
+export function queueWriter(queue: Queue, request: Pick<WriterRun, "id" | "request" | "mode" | "placement" | "form" | "model" | "effort"> & Partial<Pick<WriterRun, "ticket" | "startedFrom" | "team" | "checks" | "queueAfter" | "retryOf" | "agent" | "capFree">>, now: number): Queue {
   // The board's own runs for its After-merge checks (A11-302) are not new-ticket requests: they neither count toward the cap nor are held by it.
   const open = (queue.writers ?? []).filter((run) => run.phase !== "finished" && !isCheckRun(run.mode)).length;
   if (!isCheckRun(request.mode) && open >= MAX_WRITER_RUNS) throw new Error(`${MAX_WRITER_RUNS} new-ticket requests are unfinished already: finish or stop one before you add another`);
@@ -301,6 +301,14 @@ export function writerEnded(queue: Queue, id: string, ended: Readonly<{ tickets:
 export function writerFailed(queue: Queue, id: string, failure: string, now: number): Queue {
   return replaceWriter(queue, id, (run) => ({ ...notWaiting(run), phase: "finished", finishedAt: now, failure }));
 }
+
+/**
+ * The tickets the board had filed for a run that ended while it was filing them (HEY-285): a finished run shows them.
+ * @param queue the queue the run is on
+ * @param id the run's id
+ * @param tickets the tickets its record holds
+ */
+export const writerFiled = (queue: Queue, id: string, tickets: readonly WriterTicket[]): Queue => replaceWriter(queue, id, (run) => ({ ...run, tickets }));
 
 /** The failure a writer run the person stopped begins with: a sweep that reads it leaves the run's tickets as the person left them (A11-498). */
 export const STOPPED_ON_THE_BOARD = "stopped on the board";

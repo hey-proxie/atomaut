@@ -85,3 +85,14 @@ export const entryOf = (queue: QueueRead, key: string): ViewEntry | undefined =>
 
 /** The runs that hold a slot or are taking one: starting or running. PURE. */
 export const liveRuns = (queue: QueueRead): readonly ViewEntry[] => queue.entries.filter(({ phase }) => phase === "starting" || phase === "running");
+
+/**
+ * The new-ticket request `id` of the queue as JSON, its text whole (HEY-285): the board's detail is cut at 200 KB and drops requests to fit. THROWS when the board holds none by that id. PURE.
+ * @param queue the queue read
+ * @param id the request's id
+ */
+export function requestText(queue: Pick<QueueRead, "writers">, id: string): string {
+  const run = queue.writers?.find((each) => each.id === id);
+  if (run === undefined) throw new Error(`no new-ticket request ${id} on the board`);
+  return JSON.stringify(run, null, 1);
+}
