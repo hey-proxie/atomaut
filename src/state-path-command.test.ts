@@ -78,4 +78,5 @@ function assertNoPath(hostJson: string) {
   const run = statePath(site(hostJson), "lab-jobs");
   assert.notEqual(run.status, 0, hostJson);
   assert.equal(run.stdout, "", hostJson);
+  assert.match(run.stderr, /host\.json/, "the refusal names the host file, so it is the command's own reading that failed");
 }
