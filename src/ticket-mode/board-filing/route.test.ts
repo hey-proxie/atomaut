@@ -4,10 +4,12 @@
  * HEY-160: `GET /api/filings` lists held filings in groups, and the release, dismiss and merge routes write the person's marks and file nothing
  */
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { saveUpkeep } from "../tracker-upkeep/state.ts";
+import { setSignals } from "../board-signals/store.ts";
+import { saveUpkeep, trackerUpkeepPath } from "../tracker-upkeep/state.ts";
 import { type HeldEntry, saveHeld } from "./held.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
 import { loadMarks, saveMarks, NO_MARKS, withDismissed } from "./marks.ts";
@@ -23,9 +25,16 @@ const TWO: readonly HeldEntry[] = [
 
 /** A board of {@link TWO} whose tracker holds `active` of `limit`, and the sentence of releasing the `ids` named. */
 function releasing(active: number, limit: number | null, ids: readonly string[] = TWO.map(({ id }) => id)): string[] {
-  const board = boardOf(TWO);
+  const board = heldBoard(TWO);
   saveUpkeep(board.stateDir, { countedAt: NOW, active, limit, archivedAt: null });
   return (board.call("POST", "/api/filings/release", { ids })[1] as FilingActionView).sentence.split("\n");
+}
+
+/** A board that keeps `entries` as held, with a `filing-held` signal for each of those `signalled`: the ones its last pass still held. */
+function heldBoard(entries: readonly HeldEntry[], signalled: readonly HeldEntry[] = entries) {
+  const board = boardOf(entries);
+  setSignals(board.stateDir, "board-filing", signalled.map(({ id }) => ({ kind: "filing-held", key: null, reason: "held", since: null, act: "none", target: id })));
+  return board;
 }
 
 /** A board over a temporary directory that holds `entries`, and a call of its routes. */
@@ -245,7 +254,7 @@ test("HEY-293: with room for one of two released filings, the more serious is sa
 });
 
 test("HEY-293: a release already waiting takes its place in the room before a later one", () => {
-  const board = boardOf(TWO);
+  const board = heldBoard(TWO);
   saveUpkeep(board.stateDir, { countedAt: NOW, active: 239, limit: 250, archivedAt: null });
   board.call("POST", "/api/filings/release", { id: TWO[1].id });
   const answer = board.call("POST", "/api/filings/release", { id: TWO[0].id })[1] as FilingActionView;
@@ -257,15 +266,41 @@ test("HEY-293: with no limit the release says what it did before", () => {
 });
 
 test("HEY-293: a refusal that stands is what a release and a merge say holds the filing", () => {
-  const board = boardOf(TWO);
+  const board = heldBoard(TWO);
   saveUpkeep(board.stateDir, { countedAt: NOW, active: 100, limit: 250, archivedAt: null, refused: { at: NOW, message: "usage limit exceeded" } });
   const merged = board.call("POST", "/api/filings/merge", { ids: TWO.map(({ id }) => id), into: TWO[1].id })[1] as FilingActionView;
   assert.match(merged.sentence, /: it stays held by the tracker's issue limit \(the tracker refused a new ticket\), and is filed once there is room, with a line for each of the others$/);
 });
 
 test("HEY-293: a merge into a ticket's key files nothing, so its sentence does not speak of the limit", () => {
-  const board = boardOf(TWO);
+  const board = heldBoard(TWO);
   saveUpkeep(board.stateDir, { countedAt: NOW, active: 250, limit: 250, archivedAt: null });
   const merged = board.call("POST", "/api/filings/merge", { ids: TWO.map(({ id }) => id), into: "HEY-160" })[1] as FilingActionView;
   assert.doesNotMatch(merged.sentence, /issue limit/);
+});
+
+test("HEY-293: a released filing the last pass no longer holds takes no place of the room", () => {
+  const gone: HeldEntry = { id: "stalled:gone", title: "a pull request stalled long ago", runKey: null, why: "tracker-full", escalation: null, since: NOW - 9000, severity: "defect" };
+  const board = heldBoard([gone, ...TWO], TWO);
+  saveMarks(board.stateDir, { ...NO_MARKS, released: { [gone.id]: NOW - 8000 } });
+  saveUpkeep(board.stateDir, { countedAt: NOW, active: 239, limit: 250, archivedAt: null });
+  assert.equal((board.call("POST", "/api/filings/release", { id: TWO[1].id })[1] as FilingActionView).sentence, TODAY("a timer never fires"));
+});
+
+test("HEY-293: a released escalation finding and one like it take one place, since the pass files them as one ticket", () => {
+  const alike: readonly HeldEntry[] = [
+    { id: "found:HEY-3:" + "c".repeat(64), title: "the page sweep skips the first element", runKey: "HEY-3", why: "escalation", escalation: "access", since: NOW - 2000 },
+    { id: "found:HEY-4:" + "d".repeat(64), title: "page sweep skips the first element of a page", runKey: "HEY-4", why: "tracker-full", escalation: null, since: NOW - 1000 },
+  ];
+  const board = heldBoard(alike);
+  saveUpkeep(board.stateDir, { countedAt: NOW, active: 239, limit: 250, archivedAt: null });
+  const answer = board.call("POST", "/api/filings/release", { ids: alike.map(({ id }) => id) })[1] as FilingActionView;
+  assert.doesNotMatch(answer.sentence, /issue limit/);
+});
+
+test("HEY-293: a release with an unreadable upkeep record is refused whole, and marks nothing", () => {
+  const board = heldBoard(TWO);
+  writeFileSync(trackerUpkeepPath(board.stateDir), "{}");
+  assert.throws(() => board.call("POST", "/api/filings/release", { id: TWO[0].id }), /is not a record/);
+  assert.deepEqual(board.marks(), NO_MARKS);
 });

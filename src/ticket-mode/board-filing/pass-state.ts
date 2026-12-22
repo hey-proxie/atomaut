@@ -40,8 +40,8 @@ export class PassState {
   private readonly owning: OwningBoardDeps;
   private readonly loaded: FilingLedger;
   private kept: FilingLedger;
-  /** The tickets that may still be filed under the tracker's limit, null for no limit (HEY-293). */
-  private room: number | null;
+  /** Whether the tracker refused a ticket of this pass for its plan's limit. */
+  private refused = false;
   /** What the guard rails hold, in the order it is filed next. */
   private readonly drained: Hold[] = [];
   /** What the board tries again at a later pass, before anything the cap holds. */
@@ -50,7 +50,7 @@ export class PassState {
   private readonly aside: Hold[] = [];
 
   /**
-   * A pass of `ctx`'s board at its clock's time, from its signals, its ledger, the person's marks and the upkeep's record. THROWS when any cannot be read.
+   * A pass of `ctx`'s board at its clock's time, from its signals, its ledger, and the person's marks. THROWS when any cannot be read.
    * @param ctx the board
    * @param say where a line is said
    * @param owning how the board that owns a moved repository is reached
@@ -64,7 +64,6 @@ export class PassState {
     this.candidates = candidatesOf(this.signals);
     this.loaded = loadLedger(ctx.settings.stateDir);
     this.kept = observed(this.loaded, this.candidates.map(({ id }) => id), this.at);
-    this.room = filingRoom(loadUpkeep(ctx.settings.stateDir));
     this.marked = readMarked(ctx.settings.stateDir);
   }
 
@@ -73,19 +72,14 @@ export class PassState {
     return this.kept;
   }
 
-  /** Whether the tracker has no room left for an agent's ticket. */
+  /** Whether the tracker has no room left for an agent's ticket, by the upkeep's record as it is now (HEY-293): each filing and queued request is recorded there. THROWS when the record cannot be read. */
   get full(): boolean {
-    return this.room === 0;
+    return this.refused || filingRoom(loadUpkeep(this.ctx.settings.stateDir)) === 0;
   }
 
   /** The tracker refused a ticket for its plan's limit: nothing more is filed in this pass. */
   noteFull(): void {
-    this.room = 0;
-  }
-
-  /** A ticket was filed, or a request handed to the ticket writer: one place of the room is taken. */
-  takeRoom(): void {
-    if (this.room !== null) this.room -= 1;
+    this.refused = true;
   }
 
   /**

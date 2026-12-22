@@ -387,3 +387,10 @@ test("HEY-293: a tracker with no limit runs no early or repeated pass", async ()
   assert.equal(closedReads.length, 1);
   assert.equal(loadUpkeep(board.dir).markPass, undefined);
 });
+
+test("HEY-293: a count drops the places queued writer requests took since the last one", async () => {
+  const board = boardOver(trackerOfDone(230, 0));
+  saveUpkeep(board.dir, { countedAt: NOW - COUNT_EVERY_MS, active: 230, limit: 250, archivedAt: NOW, queued: 2 });
+  await board.sweep();
+  assert.equal(loadUpkeep(board.dir).queued, undefined);
+});

@@ -7,4 +7,4 @@ npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/tracker-
 
 Mutation: make `filingRoom` in `src/ticket-mode/tracker-upkeep/filing-room.ts` answer 0 from 90% of the limit, and "HEY-293: at 234 of 250 the 6 most severe of 8 findings are filed" in `sweep-drain.test.ts` fails.
 
-Consumer-declaration: `tracker-upkeep.json` gains the optional `lastArchived` and `split`; a record without them is read as before.
+Consumer-declaration: `tracker-upkeep.json` gains the optional `lastArchived`, `split` and `queued`; a record without them is read as before.

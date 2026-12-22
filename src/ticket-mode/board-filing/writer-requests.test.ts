@@ -171,6 +171,7 @@ test("HEY-293: a request handed to the ticket writer takes one place of the trac
   saveUpkeep(board.stateDir, { countedAt: null, active: 239, limit: 250, archivedAt: null });
   board.write(JSON.stringify([{ request: "First" }, { request: "Second" }]));
   await board.pass();
-  assert.equal(board.writers().length, 1);
+  await board.pass();
+  assert.equal(board.writers().length, 1, "its place is still taken at the next refresh");
   assert.match(board.held()[0].reason, /^held because the tracker is near or at its issue limit: would queue the ticket-writer request "Second"/);
 });

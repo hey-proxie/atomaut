@@ -87,7 +87,7 @@ const isDue = (last: number | null, every: number, now: number): boolean => last
 async function countTickets(source: TicketSource, stateDir: string, at: number): Promise<void> {
   const { active, limit } = await source.activeTicketCount!();
   const roomNow = limit === null || active < limit;
-  changeUpkeep(stateDir, ({ refused, markPass, split, ...kept }) => {
+  changeUpkeep(stateDir, ({ refused, markPass, split, queued: _counted, ...kept }) => {
     const keep = refused !== undefined && (!roomNow || refused.at > at);
     const mark = markAfter({ ...kept, markPass }, { active, limit }, at);
     const pressed = archiveWaits({ active, limit }).pressed;
@@ -238,6 +238,15 @@ export function noteFiled(stateDir: string): string | null {
   return recorded(() => {
     const { refused, ...after } = loadUpkeep(stateDir);
     if (refused !== undefined || after.active !== null) writeSignals(stateDir, changeUpkeep(stateDir, () => moved(after, 1)));
+  });
+}
+
+/**
+ * Record in `stateDir` that a request went to the ticket writer: it takes one place of the filing room until the next count. Nothing is written when nothing was ever counted. Answers as {@link noteRefused} does.
+ */
+export function noteQueued(stateDir: string): string | null {
+  return recorded(() => {
+    if (loadUpkeep(stateDir).active !== null) changeUpkeep(stateDir, (record) => ({ ...record, queued: (record.queued ?? 0) + 1 }));
   });
 }
 

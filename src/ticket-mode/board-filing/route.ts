@@ -7,6 +7,7 @@
  *
  * Every action takes an id, or a prefix of one that names exactly one held filing and is at least {@link PREFIX_CHARS} characters long: a held finding's id is `found:<run key>:` and 64 hex characters.
  */
+import { loadSignals } from "../board-signals/store.ts";
 import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep, type TrackerUpkeep } from "../tracker-upkeep/state.ts";
 import { inDrainOrder } from "./drain-order.ts";
@@ -152,8 +153,9 @@ function release(board: FilingsBoard, body: Body): Answer {
   const moved = named.groups.find(({ group }) => group.why === "moved");
   if (moved !== undefined) return refuse(409, movedRefusal(held.find(({ id }) => id === moved.id) as HeldEntry));
   const at = board.now();
+  const upkeep = loadUpkeep(board.stateDir);
   saveMarks(board.stateDir, named.groups.reduce((next, each) => withMerged(withReleased(next, each.id, at), othersOf(each), each.id), marks));
-  const limitOf = heldByLimit(board);
+  const limitOf = heldByLimit(board, upkeep);
   return answerFor(named.groups.map((each) => ({ sentence: releasedWords(each, limitOf(each.id)), group: { ...each.group, id: each.id, state: "released", at } })));
 }
 
@@ -173,9 +175,9 @@ function releasedWords(named: NamedGroup, held: string | null): string {
  * Whether the tracker's issue limit holds the released filing `id` back, by the marks as they are now (HEY-293): the released filings that still wait are ranked as the pass files them, and those past the room left under the limit
  * stay held. Answers, for an id, why it stays held, or null when there is room for it.
  * @param board the board's state and clock
+ * @param upkeep the upkeep's record, read before the marks were saved so that one that cannot be read refuses the action whole
  */
-function heldByLimit(board: FilingsBoard): (id: string) => string | null {
-  const upkeep = loadUpkeep(board.stateDir);
+function heldByLimit(board: FilingsBoard, upkeep: TrackerUpkeep): (id: string) => string | null {
   const room = filingRoom(upkeep);
   if (room === null) return () => null;
   const past = new Set(releasedInOrder(board).slice(room).flat());
@@ -183,15 +185,16 @@ function heldByLimit(board: FilingsBoard): (id: string) => string | null {
 }
 
 /**
- * The ids of each group of filings that waits and that a person released, in the order the pass files them.
+ * The ids of each group of filings that waits and that a person released, in the order the pass files them. What waits is what the last pass holds: the held file also keeps marked filings that were filed or are gone.
  * @param board the board's state and clock
  */
 function releasedInOrder(board: FilingsBoard): string[][] {
   const { entries, marks } = readAll(board.stateDir);
   const ledger = loadLedger(board.stateDir);
   const released = releasedIds(marks);
-  const waits = ({ id, why }: HeldEntry): boolean => !(id in marks.dismissed) && !(id in marks.merged) && !(id in ledger.filed) && why !== "moved" && (why !== "escalation" || released.has(id));
-  const groups = groupHeld(entries.filter(waits)).map((group) => ({ ids: group.members.map(({ id }) => id), released: true, severity: group.severity, since: group.since ?? board.now() }));
+  const holding = new Set(loadSignals(board.stateDir).flatMap(({ kind, target }) => (kind === "filing-held" ? [target] : [])));
+  const waits = ({ id, why }: HeldEntry): boolean => holding.has(id) && !(id in marks.dismissed) && !(id in marks.merged) && !(id in ledger.filed) && why !== "moved" && (why !== "escalation" || released.has(id));
+  const groups = groupHeld(entries.filter(waits).map((entry): HeldEntry => ({ ...entry, why: "cap", escalation: null }))).map((group) => ({ ids: group.members.map(({ id }) => id), released: true, severity: group.severity, since: group.since ?? board.now() }));
   return inDrainOrder(groups.filter(({ ids }) => ids.some((id) => released.has(id)))).map(({ ids }) => ids);
 }
 
@@ -283,8 +286,9 @@ function merge(board: FilingsBoard, body: Body): Answer {
   if (moved !== undefined) return refuse(409, movedRefusal(moved));
   const into = intoOf(held, ids, body.into);
   if (typeof into !== "string") return into;
+  const upkeep = loadUpkeep(board.stateDir);
   saveMarks(board.stateDir, withMerged(marks, ids.filter((id) => id !== into), into));
-  return [200, mergedView(held, { ids, into, limited: isTicketKey(into) ? null : heldByLimit(board)(into) })];
+  return [200, mergedView(held, { ids, into, limited: isTicketKey(into) ? null : heldByLimit(board, upkeep)(into) })];
 }
 
 /**

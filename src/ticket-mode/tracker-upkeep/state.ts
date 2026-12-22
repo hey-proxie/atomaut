@@ -15,9 +15,9 @@ export type Split = Readonly<{ open: number; closed: number; kept: number }>;
 /**
  * What the upkeep recorded: when it last counted (ms, null before the first count), how many tickets the tracker held then and its plan's limit (null for none, or before the first count), when the last archive pass ran
  * (ms, null before the first), the refusal of a new ticket, while it stands, and `markPass`, the archive pass the count's reaching the warning mark asks for (HEY-273): `due` until a pass runs, then `done` until a count asks for it again or falls far enough to disarm it (HEY-293).
- * `lastArchived` is how many tickets the last pass archived, and `split` what it found, while the tracker is pressed.
+ * `lastArchived` is how many tickets the last pass archived, and `split` what it found, while the tracker is pressed. `queued` is how many requests went to the ticket writer since the last count: their tickets are not filed yet.
  */
-export type TrackerUpkeep = Readonly<{ countedAt: number | null; active: number | null; limit: number | null; archivedAt: number | null; refused?: Refusal; markPass?: MarkPass; lastArchived?: number; split?: Split }>;
+export type TrackerUpkeep = Readonly<{ countedAt: number | null; active: number | null; limit: number | null; archivedAt: number | null; refused?: Refusal; markPass?: MarkPass; lastArchived?: number; split?: Split; queued?: number }>;
 
 /** Where the archive pass that the warning mark asks for stands. */
 export type MarkPass = "due" | "done";
@@ -59,8 +59,8 @@ export function saveUpkeep(stateDir: string, upkeep: TrackerUpkeep): void {
 /** Whether `value` is what {@link saveUpkeep} writes. PURE. */
 function isUpkeep(value: unknown): value is TrackerUpkeep {
   if (typeof value !== "object" || value === null) return false;
-  const { countedAt, active, limit, archivedAt, refused, markPass, lastArchived, split } = value as Record<string, unknown>;
-  if (!isAbsentOrNumber(lastArchived) || !(split === undefined || isSplit(split))) return false;
+  const { countedAt, active, limit, archivedAt, refused, markPass, lastArchived, split, queued } = value as Record<string, unknown>;
+  if (![lastArchived, queued].every(isAbsentOrNumber) || !(split === undefined || isSplit(split))) return false;
   return [countedAt, active, limit, archivedAt].every(isNumberOrNull) && (refused === undefined || isRefusal(refused)) && (markPass === undefined || markPass === "due" || markPass === "done");
 }
 

@@ -12,10 +12,10 @@ export const RESERVE_PERCENT = 4;
 export const reserveOf = (limit: number): number => Math.ceil((limit * RESERVE_PERCENT) / 100);
 
 /**
- * How many more tickets agents may file by the upkeep's record: its `limit` less the reserve and its `active` tickets, never below 0; 0 while a `refused` ticket stands; and null, no limit, for a tracker with none or one never counted. PURE.
+ * How many more tickets agents may file by the upkeep's record: its `limit` less the reserve, its `active` tickets and the requests `queued` to the ticket writer, never below 0; 0 while a `refused` ticket stands; and null, no limit, for a tracker with none or one never counted. PURE.
  */
-export function filingRoom({ active, limit, refused }: Pick<TrackerUpkeep, "active" | "limit" | "refused">): number | null {
+export function filingRoom({ active, limit, refused, queued = 0 }: Pick<TrackerUpkeep, "active" | "limit" | "refused" | "queued">): number | null {
   if (refused !== undefined) return 0;
   if (active === null || limit === null) return null;
-  return Math.max(0, limit - reserveOf(limit) - active);
+  return Math.max(0, limit - reserveOf(limit) - active - queued);
 }
