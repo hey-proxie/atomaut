@@ -133,12 +133,12 @@ async function writeAnswer(ctx: PoolContext, entry: Entry, given: Answer, overru
       throw new Error(`${key}'s Decisions could not be written (${String((err as Error)?.message ?? err).split("\n")[0]}): nothing was sent to the run`);
     }
   }
-  const briefed = planReadOf(entry)?.hash === descriptionHash(fresh.description);
+  const hadLatest = planReadOf(entry)?.hash === descriptionHash(fresh.description);
   const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
   const read = ticketReadOf({ description: entered.description, updatedAt: fresh.updatedAt }, at);
   // Recorded with the write, delivered or not: the answer is the person's from now on, and an automatic answer the run still holds is overruled by it, or closed by an answer to a later question.
   const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, at, overruled ? "overruled" : "closed");
-  update(ctx, (queue) => (briefed ? move(recorded(queue), key, read) : recorded(queue)));
+  update(ctx, (queue) => (hadLatest ? move(recorded(queue), key, read) : recorded(queue)));
   return { question, answer: given.answer, heading: entered.heading, overruled };
 }
 
