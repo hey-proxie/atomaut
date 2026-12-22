@@ -4,6 +4,8 @@
 // the pull requests of those tickets stand. For each one it names closed, the code host's compare says what the pull request held that its base does not: the commits and the files. That list is written under the ticket's own
 // folder (`closed-pulls/<owner>-<repo>-<n>.md` and `.json`), where the next run's brief will read it (step 2 of A11-249), and posted on the ticket. The comment is posted AFTER the record is written and marked `posted` last, so a comment that fails is
 // posted again at the next refresh and never makes a second record. A pull request the code host cannot read is asked about again at the next refresh, and nothing is written for it. Nothing here deletes a branch.
+import { boardGuard } from "./missing-tickets/board.ts";
+import { GONE, isGone, postOnTicket } from "./missing-tickets/post.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { log, messageOf } from "./pool-state.ts";
@@ -46,7 +48,8 @@ export async function recordClosedWork(ctx: PoolContext): Promise<void> {
   sweeping.add(ctx);
   const swept = await attemptAsync(async () => {
     const held = heldPulls(ctx);
-    const unposted = held.filter(({ record: kept }) => kept !== null).slice(0, MAX_PER_REFRESH);
+    const guard = boardGuard(ctx.settings.stateDir, ctx.now);
+    const unposted = held.filter(({ key, record: kept }) => kept !== null && !isGone(guard, key)).slice(0, MAX_PER_REFRESH);
     for (const pull of unposted) await post(ctx, pull, pull.record!);
     const closed = await closedAmong(ctx, held.filter(({ record: kept }) => kept === null));
     for (const pull of closed.slice(0, MAX_PER_REFRESH)) await keepClosedWork(ctx, pull);
@@ -76,7 +79,8 @@ async function closedAmong(ctx: PoolContext, held: readonly Held[]): Promise<Hel
 async function post(ctx: PoolContext, held: Held, record: ClosedWorkRecord): Promise<void> {
   if (ctx.source.comment === undefined) return;
   try {
-    await ctx.source.comment(held.key, commentOf(record));
+    const comment = () => ctx.source.comment!(held.key, commentOf(record));
+    if ((await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), held.key, comment)) === GONE) return;
   } catch (err) {
     log(`${held.key}: the work of closed pull request #${record.number} could not be posted as a comment, and is posted again at the next refresh: ${messageOf(err)}`);
     return;

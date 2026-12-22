@@ -17,7 +17,7 @@ export type LinearCalls = Readonly<{
   issue: <T>(identifier: string, fields: string) => Promise<T | null>;
   create: <T>(creation: Create<T>) => Promise<T | null>;
   setState: (identifier: string, id: string, stateId: string, state: string) => Promise<void>;
-  noMatchFor: (identifier: string) => string;
+  noSuchTicket: (identifier: string) => Error;
 }>;
 
 /** What filing needs beyond the call: the instance's ticket label (the tracker block's `ticketLabel`, null when unset) and the board's `tickets.pick` scope. */
@@ -59,8 +59,8 @@ export const trackerWritesOf = (calls: LinearCalls, filing: Filing): Required<Pi
  */
 export async function unlinkIssues(calls: LinearCalls, identifier: string, { other, kind }: Readonly<{ other: string; kind: LinkKind }>): Promise<Readonly<{ removed: boolean }>> {
   const found = await calls.issue<Related>(identifier, RELATED_FIELDS_WITH_IDS);
-  if (found === null) throw new Error(calls.noMatchFor(identifier));
-  if ((await calls.issue<{ id: string }>(other, "id")) === null) throw new Error(calls.noMatchFor(other));
+  if (found === null) throw calls.noSuchTicket(identifier);
+  if ((await calls.issue<{ id: string }>(other, "id")) === null) throw calls.noSuchTicket(other);
   const id = relationId(found, other, kind);
   if (id === null) return { removed: false };
   const { issueRelationDelete }: { issueRelationDelete: { success: boolean } } = await calls.query("mutation($id: String!) { issueRelationDelete(id: $id) { success } }", { id });
@@ -74,9 +74,9 @@ export async function unlinkIssues(calls: LinearCalls, identifier: string, { oth
  */
 export async function linkIssues(calls: LinearCalls, identifier: string, other: string, kind: LinkKind): Promise<Readonly<{ added: boolean }>> {
   const found = await calls.issue<Related>(identifier, RELATED_FIELDS);
-  if (found === null) throw new Error(calls.noMatchFor(identifier));
+  if (found === null) throw calls.noSuchTicket(identifier);
   const target = await calls.issue<{ id: string }>(other, "id");
-  if (target === null) throw new Error(calls.noMatchFor(other));
+  if (target === null) throw calls.noSuchTicket(other);
   if (alreadyLinked(found, other, kind)) return { added: false };
   const { issueRelationCreate }: { issueRelationCreate: { success: boolean } } = await calls.query(
     "mutation($issueId: String!, $relatedIssueId: String!, $type: IssueRelationType!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: $type }) { success } }",
@@ -101,7 +101,7 @@ function relationOf(found: Pick<Related, "relations" | "inverseRelations">, othe
 /** Move `identifier` to its team's state named `state`, whatever it is in now (contract 1.10). A ticket already there writes nothing. THROWS for a name the team lacks, listing its states, and for no ticket. */
 export async function setStateOf(calls: LinearCalls, identifier: string, state: string): Promise<StateMove> {
   const found = await calls.issue<Stateful>(identifier, "id state { name } team { states { nodes { id name } } }");
-  if (found === null) throw new Error(calls.noMatchFor(identifier));
+  if (found === null) throw calls.noSuchTicket(identifier);
   const from = found.state.name;
   if (from === state) return { from, to: state };
   const target = found.team.states.nodes.find(({ name }) => name === state);
@@ -153,7 +153,7 @@ export function createIssueOnce<T>(calls: Pick<LinearCalls, "query" | "create">,
 async function teamFor(calls: LinearCalls, parent: string | null, pick: PickScope): Promise<Readonly<{ team: Team; parentId: string | null }>> {
   if (parent === null) return { team: await teamOfWorkspace(calls, pick), parentId: null };
   const found = await calls.issue<{ id: string; team: Team }>(parent, "id team { id key }");
-  if (found === null) throw new Error(calls.noMatchFor(parent));
+  if (found === null) throw calls.noSuchTicket(parent);
   return { team: found.team, parentId: found.id };
 }
 

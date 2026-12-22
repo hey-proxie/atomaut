@@ -8,6 +8,8 @@
 // THE REOPEN IS THE BOARD'S, AND IT IS DONE ONCE. The breach is written to the file first, with the readings. The ticket is then moved out of its completed state (`restoreState`, which moves only a ticket still in the
 // state it names, so a person's move is never undone), commented with the readings, and queued on the saved default model and effort. Each step is recorded when it is done, so one that failed is tried again at the next
 // refresh and none is done twice. A ticket reopened and closed again is watched again from that close.
+import { boardGuard } from "../missing-tickets/board.ts";
+import { GONE, postOnTicket } from "../missing-tickets/post.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withinTime } from "../../install/time-limit.ts";
@@ -68,8 +70,8 @@ async function postReadings(ctx: PoolContext, watch: Watch): Promise<boolean> {
     sayOnce(watch.key, `${watch.key}: this tracker cannot post the readings of its reopen as a comment, so the reopen stays owed its readings`);
     return false;
   }
-  await within(ctx, `comment on ${watch.key}`, ctx.source.comment(watch.key, reopenComment(watch)));
-  return true;
+  const comment = () => within(ctx, `comment on ${watch.key}`, ctx.source.comment!(watch.key, reopenComment(watch)));
+  return (await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), watch.key, comment)) !== GONE;
 }
 
 /** Queue a reopened ticket on the saved default model and effort. A ticket already queued is left; a finished run of it is cleared first. True when the ticket is on the queue afterwards. */

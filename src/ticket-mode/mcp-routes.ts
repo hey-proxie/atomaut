@@ -31,7 +31,7 @@ export type McpRouteDeps = Readonly<{
   boardLog?: (ask: BoardLogAsk) => Promise<BoardLogRead>; host?: () => Promise<HostRead>; pane?: (key: string, lines: number) => Promise<PaneTail | null>;
   pageAddress?: () => Promise<PageAddress>;
   settings?: Omit<SettingsKeyDeps, "decision">; doctor?: () => Promise<DoctorRead>;
-} & Pick<TrackerWriteDeps, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked"> & Pick<PullRouteDeps, "review">>;
+} & Pick<TrackerWriteDeps, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented"> & Pick<PullRouteDeps, "review">>;
 
 type Body = Readonly<Record<string, unknown>>;
 type McpRoute = (deps: McpRouteDeps, method: string, path: string, body: Body, query: URLSearchParams) => Promise<[number, unknown] | undefined>;

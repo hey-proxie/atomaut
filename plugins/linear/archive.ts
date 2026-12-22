@@ -79,7 +79,7 @@ const closedAtOf = (node: ClosedNode): number => Date.parse(node.completedAt ?? 
  */
 export async function archiveIssue(calls: LinearCalls, identifier: string): Promise<void> {
   const found = await calls.issue<{ id: string; archivedAt: string | null }>(identifier, "id archivedAt");
-  if (found === null) throw new Error(calls.noMatchFor(identifier));
+  if (found === null) throw calls.noSuchTicket(identifier);
   if (found.archivedAt !== null) return;
   const { issueArchive }: { issueArchive: { success: boolean } } = await calls.query("mutation($id: String!) { issueArchive(id: $id) { success } }", { id: found.id });
   if (!issueArchive.success) throw new Error(`Linear did not archive ${identifier}`);

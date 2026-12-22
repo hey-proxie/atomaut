@@ -149,3 +149,10 @@ test("HEY-8: GitHub Issues has no setup operations, so doctor warns that the tra
   assert.deepEqual(rows.at(-1), { name: "tracker states", ok: true, warning: true, detail: "this tracker cannot be checked: it has no setup operations", fix: "check by hand that the states and labels its settings name are there" });
   assert.equal(create({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" })).setup, undefined);
 });
+
+test("HEY-272: a comment or a completion on an issue the repository does not have carries the missing-ticket marker", async () => {
+  const { source } = sourceOver([]);
+  const marked = (err: unknown): boolean => (err as { ticketMissing?: unknown }).ticketMissing === true;
+  await assert.rejects(source.comment!("GH-9", "a note"), marked);
+  await assert.rejects(source.complete!("GH-9", "a note"), marked);
+});

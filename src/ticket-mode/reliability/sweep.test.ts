@@ -1,5 +1,6 @@
 // no-token: none -- the tracker is the in-memory fake, the queue is in memory and the state directory is temporary
 // A11-366: a board-reliability ticket is watched on the figure it names once its fix is released, and reopened once, with the readings, and queued when the figure does not hold
+import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -376,4 +377,14 @@ test("a tracker call that never answers ends the sweep as a failure of its step,
   harness.advance(60_000);
   await harness.sweep();
   assert.equal(harness.watch().state, "watching");
+});
+
+test("HEY-272: the readings of a reopen on a ticket the tracker does not have are posted three times over five sweeps, and stay owed", async () => {
+  const harness = world();
+  const gone = refusingWrite();
+  harness.tracker.comment = gone.write;
+  await breachAfterClose(harness);
+  for (let at = 0; at < 4; at += 1) await harness.sweep();
+  assert.equal(gone.calls.length, 3);
+  assert.equal(harness.watch().commented, false);
 });
