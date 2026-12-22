@@ -205,8 +205,12 @@ test("HEY-280: an update run inside an old unit, as in a herdr pane, does not st
 
 test("HEY-280: on launchd, a start from a shell that inherited the service's job name still loads the job", async () => {
   const mac = machine("darwin", launchdDomain());
-  await startService("instance", { ...mac.services, env: { ...mac.services.env, XPC_SERVICE_NAME: "io.github.atomaut.instance" } });
+  const start = () => startService("instance", { ...mac.services, env: { ...mac.services.env, XPC_SERVICE_NAME: "io.github.atomaut.instance" } });
+  await start();
   assert.ok(mac.calls.includes(`launchctl bootstrap gui/1000 ${mac.plistFile("io.github.atomaut.instance")}`));
+  mac.calls.length = 0;
+  await start();
+  assert.ok(mac.calls.includes("launchctl kickstart -k gui/1000/io.github.atomaut.instance"), "and restarts one that is loaded");
 });
 
 test("HEY-280: herdr waits for live runs when its old unit is stopped and where its server runs cannot be told", () => {
