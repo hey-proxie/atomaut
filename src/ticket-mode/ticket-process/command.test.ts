@@ -274,3 +274,12 @@ test("HEY-261: a run whose scope could not be made is judged by its variable alo
   const made = runOf({ over: { callerUnit: () => null } });
   assert.equal(await made.run(...START_WEB), 0);
 });
+
+test("HEY-294: a ticket process gets no session bus, so its browser stays in its unit, unless the caller passes the variable", async () => {
+  const off = runOf();
+  await off.run(...START_WEB);
+  assert.ok(off.launched[0]!.includes("--setenv=DBUS_SESSION_BUS_ADDRESS=disabled:"));
+  const own = runOf({ env: { DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" } });
+  await own.run("start", "--name=web", "--limit=30m", "--env=DBUS_SESSION_BUS_ADDRESS", "--", "node", "x.mjs");
+  assert.deepEqual(own.launched[0]!.filter((arg) => arg.includes("DBUS")), ["--setenv=DBUS_SESSION_BUS_ADDRESS"]);
+});

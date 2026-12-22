@@ -405,6 +405,9 @@ test("A11-279: a restart read that fails once keeps the record, so the next good
   assert.equal(await readRestart(ctx), null, "the service manager timed out once: herdr did not restart");
 });
 
+/** What every pane is given so that what runs in it stays in its scope (HEY-294). */
+const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
+
 /** The calls that opened a workspace, with the `--env` pairs each carried, in order. */
 const createdWith = (calls: readonly string[][]) => calls.filter((args) => args.includes("workspace") && args.includes("create"))
   .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
@@ -427,7 +430,7 @@ test("A11-279: herdr restarts under two live runs and restores both panes withou
     const entry = run.entry(key);
     assert.notEqual(entry.pane, PANES[key], `${key} is in a new pane`);
     // The decision's test: ATOMAUT_TICKET inside the resumed pane is the run's own, with its branch and the host file.
-    assert.deepEqual(run.herdr.envs.get(entry.pane ?? ""), { ATOMAUT_TICKET: key, ATOMAUT_TICKET_BRANCH: key.toLowerCase(), ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" }, `${key}: the environment inside the resumed pane`);
+    assert.deepEqual(run.herdr.envs.get(entry.pane ?? ""), { ...BUS_OFF, ATOMAUT_TICKET: key, ATOMAUT_TICKET_BRANCH: key.toLowerCase(), ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" }, `${key}: the environment inside the resumed pane`);
     assert.equal(run.herdr.envs.has(PANES[key]), false, `${key}: its old pane is gone`);
     assert.deepEqual(run.entry(key).resume, { at: T0 + 30_000, after: "restart", environment: "restored" });
     assert.equal(resumeLine(run.entry(key)), `Resumed after a restart at ${clockOf(T0 + 30_000)}; its environment was restored`);
@@ -654,7 +657,7 @@ test("A11-279: the environment start() gives a run's workspace is runEnvOf's, fo
   const run = await liveRuns(["NBF-1"]);
   const entry = run.entry("NBF-1");
   const [opened] = createdWith(run.herdr.calls);
-  assert.deepEqual(opened, runEnvOf({ hostFile: "/work/.agent-org/host.json" }, entry));
+  assert.deepEqual(opened, { ...BUS_OFF, ...runEnvOf({ hostFile: "/work/.agent-org/host.json" }, entry) });
   assert.deepEqual(runEnvOf({ hostFile: "/work/.agent-org/host.json" }, { ...entry, batch: "b-1" }), { ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
   assert.deepEqual(runEnvOf({ hostFile: undefined }, { ...entry, batch: "b-1" }), {});
 });

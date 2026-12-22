@@ -14,6 +14,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { withSessionBus } from "../../lib/session-bus.ts";
 import { fileURLToPath } from "node:url";
 import { attempt } from "../../lib/attempt.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
@@ -38,6 +39,8 @@ function layOut(): void {
   writeFileSync(join(root, "server.cjs"), SERVER);
 }
 
+restoreSessionBus();
+
 /** Why this test cannot run here, or false. */
 function whyNot(): string | false {
   if (process.env.ATOMAUT_HOST_TESTS !== "1") return "it makes real systemd units: set ATOMAUT_HOST_TESTS=1 to run it";
@@ -46,6 +49,11 @@ function whyNot(): string | false {
 }
 
 const skip = whyNot();
+
+/** Give this process the bus a run has switched off (HEY-294): `busctl --user` needs it, and without it these tests skip without a word. */
+function restoreSessionBus(): void {
+  Object.assign(process.env, withSessionBus(process.env));
+}
 const root = skip === false ? tmpDirForFile("ticket-process-host-") : "";
 const stateDir = join(root, "state");
 const ticketDir = ticketFilesDir(stateDir, KEY);
