@@ -29,6 +29,7 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "./pool.ts";
 import { decisionRoute } from "./decision-route.ts";
+import { boardWrites } from "./person-writes.ts";
 import { decisionLanded } from "./pool-decisions-change.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import { releaseWait } from "./queue/queue-blocker-wait.ts";
@@ -496,7 +497,7 @@ export function createBoard(deps: BoardDeps) {
     return effectiveTerminal(settings.terminal, name === null ? null : deps.exposure.terminal({ name, port: ports.terminal }));
   }
 
-  const wake = () => { void pool.tick(); };
+  const wake = () => { boardWrites.background(() => { void pool.tick(); }); };
   /**
    * Add tickets to the queue as Queue does, with `choice`, and planned first when `plan` is on, then wake the pool. The one place a queue add is made. A ticket already on the
    * queue is left as it is, unless `again` is set, which is a person's Queue: it is queued again on `choice` (A11-543), unless `keepExisting` is set, which leaves it on the choice it has. The choices answer each ticket as the queue holds it now.
@@ -536,8 +537,10 @@ export function createBoard(deps: BoardDeps) {
   }
 
   async function api(method: string, path: string, body: Json, query = new URLSearchParams()): Promise<[number, unknown]> {
-    const answer = routeApi(board, method, path, body, query);
-    return method === "GET" ? answer : onceSaved(store, answer);
+    return boardWrites.during({ method, path }, () => {
+      const answer = routeApi(board, method, path, body, query);
+      return method === "GET" ? answer : onceSaved(store, answer);
+    });
   }
 
   // `known`, `terminalAddress` and `update` are what the board thread's snapshot reads, and where a forwarded write's copies of the page's tickets are kept (`board-thread.ts`).

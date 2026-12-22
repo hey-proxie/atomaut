@@ -4,13 +4,18 @@
 // A PERSON'S WRITES, THROUGH THE BOARD. `atomaut mcp`'s `file_ticket`, `set_state`, `link` and `unlink` reach these through the board's `/api/tracker/` routes and the enabled tracker's source; a run never does
 // (the hook refuses the routes and the tools). Kept apart from `linear.ts`, which is long already; the calls it makes are `linear.ts`'s own, passed in as {@link LinearCalls}, so there is one way to Linear
 // and no import cycle. Every value is a GraphQL variable, never written into a query's text.
+import { randomUUID } from "node:crypto";
 import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove, TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 
-/** The calls to Linear these writes make, as `linear.ts` makes them: a GraphQL query, a ticket's fields by key (null when there is none), a state move, and what a key that matched nothing says. */
+/** A create that is safe to try again (HEY-272): its mutation, whose input names an id of its own, what its answer made (null for none), and how the thing is asked for by that id. */
+export type Create<T> = Readonly<{ text: string; variables: Record<string, unknown>; made: (data: unknown) => T | null; find: () => Promise<T | null> }>;
+
+/** The calls to Linear these writes make, as `linear.ts` makes them: a GraphQL query, a ticket's fields by key (null when there is none), a create made once, a state move, and what a key that matched nothing says. */
 export type LinearCalls = Readonly<{
   query: <T>(text: string, variables: Record<string, unknown>) => Promise<T>;
   issue: <T>(identifier: string, fields: string) => Promise<T | null>;
+  create: <T>(creation: Create<T>) => Promise<T | null>;
   setState: (identifier: string, id: string, stateId: string, state: string) => Promise<void>;
   noMatchFor: (identifier: string) => string;
 }>;
@@ -113,12 +118,35 @@ export async function createTicketIn(calls: LinearCalls, input: NewTicket, filin
   const label = filing.ticketLabel;
   if (label === null) throw new Error(`${LABEL_SETTING} is not set, so the ticket would have no ticket label: set it to the label tickets are filed with, such as Ticket mode`);
   const { team, parentId } = await teamFor(calls, input.parent, filing.pick);
-  const labelId = await labelFor(calls, label, team);
-  const { issueCreate }: { issueCreate: { success: boolean; issue: { identifier: string; url: string } | null } } = await calls.query(
-    "mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier url } } }",
-    { input: { teamId: team.id, title: input.title, description: input.description, priority: LINEAR_PRIORITIES[input.priority], labelIds: [labelId], ...(parentId === null ? {} : { parentId }) } });
-  if (!issueCreate.success || issueCreate.issue === null) throw new Error(`Linear did not file the ticket "${input.title}"`);
-  return { key: issueCreate.issue.identifier, url: issueCreate.issue.url, team: team.key, label };
+  const issue = await createIssue(calls, input, { teamId: team.id, labelIds: [await labelFor(calls, label, team)], ...(parentId === null ? {} : { parentId }) });
+  return { key: issue.identifier, url: issue.url, team: team.key, label };
+}
+
+/** A ticket as a create or a read by id answers it. */
+type Filed = { identifier: string; url: string };
+
+/** Create, through `calls`, the ticket `input` describes, `placed` in its team with its label and parent. */
+async function createIssue(calls: LinearCalls, input: NewTicket, placed: Readonly<Record<string, unknown>>): Promise<Filed> {
+  const ticket = { title: input.title, description: input.description, priority: LINEAR_PRIORITIES[input.priority], ...placed };
+  const issue = await createIssueOnce<Filed>(calls, ticket, "identifier url");
+  if (issue === null) throw new Error(`Linear did not file the ticket "${input.title}"`);
+  return issue;
+}
+
+/**
+ * File the issue `input` describes through `calls`, under an id of its own, so it is filed once however often the create is tried (HEY-272), and answer its `fields`, or null when Linear did not file it.
+ */
+export function createIssueOnce<T>(calls: Pick<LinearCalls, "query" | "create">, input: Readonly<Record<string, unknown>>, fields: string): Promise<T | null> {
+  const id = randomUUID();
+  return calls.create<T>({
+    text: `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${fields} } } }`,
+    variables: { input: { id, ...input } },
+    made: (data) => {
+      const { issueCreate } = data as { issueCreate: { success: boolean; issue: T | null } };
+      return issueCreate.success ? issueCreate.issue : null;
+    },
+    find: async () => (await calls.query<{ issue: T | null }>(`query($id: String!) { issue(id: $id) { ${fields} } }`, { id })).issue,
+  });
 }
 
 /** The team a new ticket is filed in, in the writer brief's order (A11-267): the parent's, else the team `tickets.pick` names, else the workspace's only team. THROWS when none is left. */

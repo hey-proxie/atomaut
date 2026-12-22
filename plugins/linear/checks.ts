@@ -154,7 +154,7 @@ const WRITE_CALL_MS = 30_000;
 function linearPreflight(settings: PluginSettings, deps: PluginDeps): TrackerPreflight {
   let key: string | undefined;
   const callsCutAt = (cutMs?: number) => rowCalls({ key: (key ??= keyOf(keySource(settings.key), deps)), request: deps.freshFetch ?? deps.fetch, cutMs });
-  const setup = linearSetup({ query: async (text, variables) => callsCutAt(text.startsWith("mutation") ? WRITE_CALL_MS : undefined).query(text, variables) }, deps.pick);
+  const setup = linearSetup({ query: async (text, variables) => callsCutAt(text.startsWith("mutation") ? WRITE_CALL_MS : undefined).query(text, variables), create: async (creation) => callsCutAt(WRITE_CALL_MS).create(creation) }, deps.pick);
   return { setup, filingTeam: setup.filingTeam, readTicket: async (identifier) => callsCutAt().issue(identifier, "id") };
 }
 
