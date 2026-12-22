@@ -8,6 +8,7 @@ import { tellFromBoard } from "../pool-pane-input.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { log, messageOf, updateEach } from "../pool-state.ts";
+import type { PullRead } from "../board-view/pull-review-state.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { runOf } from "../queue/queue-transitions.ts";
@@ -55,12 +56,15 @@ export function waitFor(ctx: PoolContext, label: string, candidate: Candidate): 
   if (host === undefined) return null;
   const { fit } = ctx;
   fit.claims = fit.claims.filter((claim) => claim.at >= host.sample.at && claim.for !== label);
-  const reviewing = [...ctx.pullReads.values()].some((read) => read.reviewing);
+  const reviewing = [...ctx.pullReads.values()].some(isStillReviewing);
   const admission = admit(candidate, host, { runs: liveRunCount(ctx.store.get()), claims: fit.claims, reviewing });
   if ("wait" in admission) return admission;
   fit.claims.push({ ...admission.claim, at: ctx.now(), for: label });
   return null;
 }
+
+/** Whether a pull request's reviewer is still reviewing (HEY-290): one is `reviewing`, live for the head, which has no `verdict` yet or has a `rereview` under way. One whose verdict is posted has finished, though its pane still stands. PURE. */
+const isStillReviewing = ({ reviewing, verdict, rereview }: PullRead): boolean => reviewing && (verdict === null || rereview === true);
 
 /** The admission of one pass over the queue of `ctx`: `fits` says whether the run of an entry starts, and keeps in `waiting` why the others do not, by their key. */
 export function fitGate(ctx: PoolContext): Readonly<{ fits: (entry: Entry) => boolean; waiting: ReadonlyMap<string, Wait> }> {

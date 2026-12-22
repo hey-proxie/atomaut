@@ -216,6 +216,31 @@ test("HEY-143: a live reviewer whose scope no sample shows yet is something unde
   assert.match(waitFor(ctx, "NBF-9", { role: "worker", keys: ["run:worker:a/"] })?.wait ?? "", /^waits for memory/);
 });
 
+/**
+ * The wait of a worker past what is free, on an idle host with a reviewer live for a head whose reviews are in `state` (none yet with no `state`), `rereviewed` when a re-review of it was asked. The reviewer is still at
+ * work by its pane, so it is not closed.
+ */
+async function workerWaitBesideALiveReviewer({ state, rereviewed = false }: Readonly<{ state?: "APPROVED" | "CHANGES_REQUESTED" | "DISMISSED"; rereviewed?: boolean }>): Promise<string | null> {
+  const run = await reviewable(8);
+  const ctx = run.context();
+  ctx.reviewerStarted.clear();
+  await startGreenReviewers(ctx);
+  if (state !== undefined) run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state, commit: "h1", at: 1000 }];
+  if (rereviewed) ctx.reviewerRereviewed.add(`${run.url}@h1`);
+  await reviewerLines(ctx, run.entry("NBF-1"), [run.url]);
+  assert.equal(await run.reviewer.live({ pr: run.url, head: "h1" }), true);
+  run.host.view = { ...hostWith(0.5, { at: 200_000 }), ledger: [] };
+  return waitFor(ctx, "NBF-9", { role: "worker", keys: ["run:worker:a/"] })?.wait ?? null;
+}
+
+test("HEY-290: a live reviewer whose verdict is posted on the head has finished, so an idle host starts a run past what is free", async () => {
+  for (const state of ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"] as const) assert.equal(await workerWaitBesideALiveReviewer({ state }), null, state);
+});
+
+test("HEY-290: a live reviewer with no verdict yet, or with a re-review under way, is still reviewing, so a run past what is free waits", async () => {
+  for (const reviews of [{}, { state: "CHANGES_REQUESTED", rereviewed: true }] as const) assert.match(await workerWaitBesideALiveReviewer(reviews) ?? "", /^waits for memory/);
+});
+
 test("HEY-143: the wait of a replacement reviewer outlasts the look that found no room for it", async () => {
   const run = await reviewable(0.5);
   const ctx = run.context();
