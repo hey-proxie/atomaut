@@ -12,6 +12,7 @@
  */
 import type { ChecksFile } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, loadChecks } from "../after-merge/store.ts";
+import { WINDOW_MS } from "../board-filing/ledger.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { isCheckedRunSignal } from "../checked-runs/detect.ts";
 import { syncCheckedRuns } from "../checked-runs/sweep.ts";
@@ -171,7 +172,7 @@ type PassReport = Readonly<{ archived: number; old: number; count: Pick<TrackerU
  */
 function passLine({ archived, old, count: { active, limit }, waits, split }: PassReport): string {
   const counted = active === null || limit === null ? "the tracker has not been counted" : `the tracker held ${active} of ${limit}`;
-  const wait = waits.pressed ? "canceled tickets wait 1 day and done ones 2" : "closed tickets wait 7 days";
+  const wait = waits.pressed ? "a ticket with no open related one waits 1 hour, else a canceled one 1 day and a done one 2" : "closed tickets wait 7 days";
   const found = split === undefined ? "" : `; ${split.open} open, ${split.closed} closed, ${split.kept} of those kept`;
   return `tracker upkeep: archive pass archived ${archived} of ${old} closed tickets old enough; ${counted}, so ${wait}${found}`;
 }
@@ -218,8 +219,15 @@ async function archiveEach(ctx: PoolContext, { tickets, checks }: Chosen, say: S
 /** Archive the ticket of `one` through `ctx`'s tracker, telling `say`, and take it off the recorded count, so the filing room is right before the next count. Answers whether the tracker archived it. */
 async function archiveAndCount(ctx: PoolContext, one: Readonly<{ ticket: ClosedTicket; checks: ChecksFile }>, say: Say): Promise<boolean> {
   const done = await archiveOne(ctx.source, one, say);
-  if (done) changeUpkeep(ctx.settings.stateDir, (record) => withActive(record, -1));
+  if (done) changeUpkeep(ctx.settings.stateDir, (record) => withArchived(withActive(record, -1), one.ticket, ctx.now()));
   return done;
+}
+
+/** `record` with `ticket`, archived at `now`, among those closed within {@link WINDOW_MS}, the time a closed ticket still covers a filing; the older ones are dropped. PURE. */
+function withArchived(record: TrackerUpkeep, ticket: ClosedTicket, now: number): TrackerUpkeep {
+  const { key, closedAt } = ticket;
+  const all = Object.entries({ ...record.recentlyArchived, [key]: closedAt });
+  return { ...record, recentlyArchived: Object.fromEntries(all.filter(([, at]) => now - at < WINDOW_MS)) };
 }
 
 /** Archive `ticket` through `source`, and say through `say` that it was, with whether `checks` held its After-merge checks, or that the tracker refused. Answers whether it was archived. */

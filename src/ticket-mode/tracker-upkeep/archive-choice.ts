@@ -1,7 +1,8 @@
 // @ts-check
 /**
- * Which closed tickets the board archives (A11-535). A ticket is archived some days after it closed, once nothing on the board or in the tracker still needs it: no open sub-issue, no open pull request, no run on the
- * board that is not settled, no board-reliability watch that may still reopen it, and every After-merge check of it passed or superseded, or none at all. PURE.
+ * Which closed tickets the board archives (A11-535). A ticket is archived once nothing on the board or in the tracker still needs it: no open sub-issue, no open pull request, no run on the board that is not settled,
+ * no board-reliability watch that may still reopen it, and every After-merge check of it passed or superseded, or none at all. It also has to have been closed long enough: some days, or, on a pressed tracker with no
+ * open ticket related to it, an hour (HEY-293). PURE.
  */
 import type { ChecksFile } from "../after-merge/checks.ts";
 import type { ClosedTicket } from "../source.ts";
@@ -18,6 +19,8 @@ export const PRESSED_SHARE = 0.85;
 export const PRESSED_CANCELED_DAYS = 1;
 /** While the tracker is pressed, the days after which a completed ticket is archived. */
 export const PRESSED_DONE_DAYS = 2;
+/** While the tracker is pressed, how long after it closed a ticket no open ticket is related to is archived (HEY-293): its After-merge checks may not be listed yet, and one closed by mistake can be reopened first. */
+export const PRESSED_UNRELATED_MS = 60 * 60 * 1000;
 /** The most tickets one pass archives, so a backlog costs the tracker a bounded number of calls each pass. */
 export const MAX_ARCHIVES_PER_PASS = 50;
 
@@ -46,7 +49,7 @@ export function archiveWaits({ active, limit }: Pick<TrackerUpkeep, "active" | "
 export const shortestWait = ({ done, canceled }: ArchiveWaits): number => Math.min(done, canceled);
 
 /**
- * The tickets of `closed` to archive this pass at `now`, oldest first, at most {@link MAX_ARCHIVES_PER_PASS}: closed longer than `facts.waits` say, with no open sub-issue, and, by `facts`, no open pull request, nothing the
+ * The tickets of `closed` to archive this pass at `now`, oldest first, at most {@link MAX_ARCHIVES_PER_PASS}: closed long enough ({@link oldEnough}), with no open sub-issue, and, by `facts`, no open pull request, nothing the
  * board keeps it for, and every check done. PURE.
  */
 export function toArchive(closed: readonly ClosedTicket[], facts: ArchiveFacts, now: number): ClosedTicket[] {
@@ -55,9 +58,20 @@ export function toArchive(closed: readonly ClosedTicket[], facts: ArchiveFacts, 
     .slice(0, MAX_ARCHIVES_PER_PASS);
 }
 
-/** The tickets of `closed` that closed more than `waits` before `now` (a canceled one by `waits.canceled`, any other by `waits.done`), with no open sub-issue: those worth asking the tracker about pull requests for, oldest first. PURE. */
+/** The tickets of `closed` with no open sub-issue that closed long enough before `now`, by `waits`: those worth asking the tracker about pull requests for, oldest first. PURE. */
 export function oldEnough(closed: readonly ClosedTicket[], now: number, waits: ArchiveWaits): ClosedTicket[] {
-  return closed.filter(({ closedAt, openChildren, canceled }) => closedAt < now - (canceled === true ? waits.canceled : waits.done) && openChildren === 0).sort((a, b) => a.closedAt - b.closedAt);
+  return closed.filter((ticket) => ticket.openChildren === 0 && hasWaited(ticket, now, waits)).sort((a, b) => a.closedAt - b.closedAt);
+}
+
+/**
+ * Whether `ticket` closed long enough before `now` by `waits`: more than `waits.canceled` for a canceled one and `waits.done` for any other, or, while pressed, more than {@link PRESSED_UNRELATED_MS} when the tracker says no open
+ * ticket is related to it. An open relation only delays: the board relates every filed finding to its finder's ticket. PURE.
+ */
+function hasWaited(ticket: ClosedTicket, now: number, waits: ArchiveWaits): boolean {
+  const { closedAt, canceled, openRelated } = ticket;
+  const unrelated = waits.pressed && openRelated === 0;
+  const wait = canceled === true ? waits.canceled : waits.done;
+  return closedAt < now - (unrelated ? PRESSED_UNRELATED_MS : wait);
 }
 
 /** Whether every After-merge check of `key` in `checks` is passed or superseded; a ticket with none has nothing to wait for. PURE. */

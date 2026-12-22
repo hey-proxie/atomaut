@@ -29,11 +29,11 @@ function workspace(...identifiers: string[]) {
   const node = (entry: Held) => ({
     id: entry.id, identifier: entry.identifier, title: entry.title, description: entry.description, updatedAt: "2026-10-21T12:00:00.000Z", url: `https://linear.app/x/issue/${entry.identifier}`, branchName: entry.identifier.toLowerCase(), priority: 2,
     state: { name: entry.state, position: entry.state === "Done" ? 5 : 1, type: TYPE_OF[entry.state] }, team: { id: `team-${entry.identifier.split("-")[0]}`, key: entry.identifier.split("-")[0], states: { nodes: STATES } },
-    relations: { nodes: (entry.relations ?? []).map(({ type, other }) => ({ id: relationId(entry, type, other), type, relatedIssue: { identifier: other } })) },
+    relations: { nodes: (entry.relations ?? []).map(({ type, other }) => ({ id: relationId(entry, type, other), type, relatedIssue: { identifier: other, archivedAt: null, state: { type: TYPE_OF[held.get(other)?.state ?? "Todo"] } } })), pageInfo: { hasNextPage: false } },
     project: null, assignee: { id: "u-1", name: "Dan Beck" }, parent: null, children: { nodes: [] }, labels: { nodes: [] }, attachments: { nodes: [] },
     archivedAt: entry.archivedAt ?? null, completedAt: entry.state === "Done" ? "2026-10-20T12:00:00.000Z" : null, canceledAt: null,
     comments: { nodes: entry.comments.map((comment) => ({ ...comment, user: { name: "Dan Beck" }, externalUser: null, botActor: null })), pageInfo: { hasNextPage: false, endCursor: null } },
-    inverseRelations: { nodes: entry.blockedBy.map((blocker) => ({ type: "blocks", issue: { identifier: blocker, branchName: blocker.toLowerCase(), state: { type: TYPE_OF[held.get(blocker)?.state ?? "Todo"], name: held.get(blocker)?.state ?? "Todo" }, attachments: { nodes: [] } } })) },
+    inverseRelations: { nodes: entry.blockedBy.map((blocker) => ({ type: "blocks", issue: { identifier: blocker, branchName: blocker.toLowerCase(), state: { type: TYPE_OF[held.get(blocker)?.state ?? "Todo"], name: held.get(blocker)?.state ?? "Todo" }, attachments: { nodes: [] } } })), pageInfo: { hasNextPage: false } },
   });
   const open = () => [...held.values()].filter((entry) => TYPE_OF[entry.state] !== "completed");
   const page = (entries: Held[]) => ({ nodes: entries.map(node), pageInfo: { hasNextPage: false, endCursor: null } });
@@ -50,7 +50,7 @@ function workspace(...identifiers: string[]) {
     if (text.includes("issueLabels(")) return { issueLabels: { nodes: [{ id: "label-ticket-mode", team: null }] } };
     const kept = () => [...held.values()].filter((entry) => entry.archivedAt === undefined);
     if (text.includes("nodes { id } pageInfo")) return { issues: page(kept()) };
-    if (text.includes('in: ["completed", "canceled"]')) return { issues: page(kept().filter((entry) => TYPE_OF[entry.state] === "completed")) };
+    if (text.includes('type: { in: ["completed", "canceled", "duplicate"]')) return { issues: page(kept().filter((entry) => TYPE_OF[entry.state] === "completed")) };
     if (text.includes("nodes { assignee { id name } } pageInfo")) return { issues: { nodes: open().map(() => ({ assignee: { id: "u-1", name: "Dan Beck" } })), pageInfo: { hasNextPage: false, endCursor: null } } };
     if (text.includes("$after: String")) return { issues: page(open()) };
     if (text.includes("$team: String!, $number: Float!")) {

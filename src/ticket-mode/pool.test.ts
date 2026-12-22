@@ -1,4 +1,5 @@
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
+import { loadUpkeep, saveUpkeep } from "./tracker-upkeep/state.ts";
 import { createSettledPool, readsSettled } from "./pool-settled-fixture.ts";
 import { type Flake, flakesPath, flakesView, readFlakes, recordFlakes } from "./flakes.ts";
 import type { PreflightExec } from "./preflight.ts";
@@ -8309,4 +8310,15 @@ test("HEY-225: Queue continues a run whose words name no step, with what merged 
   const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(brief, /## What already merged/);
   assert.ok(brief.includes(`- ${STEP_1_PR}`) && brief.includes("What remains, as the last run declared: the settings page."), "its brief names the merged pull request and what remains");
+});
+
+test("HEY-293: a ticket the board files from a writer run is added to the tracker's recorded count at once", async () => {
+  const fixture = writing({ id: "f293" }, WRITER, filingTracker());
+  saveUpkeep(fixture.settings.stateDir, { countedAt: 0, active: 200, limit: 250, archivedAt: null });
+  await fixture.pool.tick();
+  leaveOutcome(fixture.dir, { kind: "tickets", tickets: [{ ref: "a", title: "A", description: "B", priority: "low" }] });
+  await agentIs(fixture, fixture.name, "working");
+  await agentIs(fixture, fixture.name, "idle");
+  await writerSettled();
+  assert.equal(loadUpkeep(fixture.settings.stateDir).active, 201);
 });

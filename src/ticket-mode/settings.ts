@@ -42,8 +42,11 @@ export { TicketSettingsRefusal };
 /** The host file's variable and path, which `jobserver/ticket-state-dir.ts` declares for the trace jobs too (HEY-249). */
 export { HOST_FILE_ENV, hostFilePath };
 
-/** A command this machine's workers may not run: a regular expression matched against the whole Bash command, and the reason the worker is told. */
-export type DenyRule = Readonly<{ pattern: string; reason: string }>;
+/**
+ * A command this machine's workers may not run: a regular expression matched against the whole Bash command, and the reason the worker is told. A rule with `readsCalls`, which only the built-in
+ * rules set, is matched instead against each call the command runs (`commandsRun`), so a command that only mentions one passes (HEY-299).
+ */
+export type DenyRule = Readonly<{ pattern: string; reason: string; readsCalls?: true }>;
 
 export type TicketSettings = Readonly<{
   /**

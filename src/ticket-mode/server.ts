@@ -54,7 +54,6 @@ import { markQueuedBy, type QueuedOrigin } from "./queue/run-log.ts";
 import { amend, childOrder, enqueue, find, type PlanFirst, type Queue, type RunChoice, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import type { QueueAfter } from "./queue/queue-after-writing.ts";
 import { WRITER_REQUEST_CHARS } from "./writer-limits.ts";
-import { isTrackerFull } from "./board-filing/agent-hold.ts";
 import { loadLedger } from "./board-filing/ledger.ts";
 import { agentName, freshId, queueAgentWriterRequest } from "./board-filing/writer-requests.ts";
 import { askedAgain } from "./failed-retry.ts";
@@ -107,7 +106,7 @@ import { idleBlockerSweep } from "./idle-blockers.ts";
 import { idleFillSweep } from "./idle-fill/sweep.ts";
 import { liveClaudeLoginReads } from "./claude-login.ts";
 import { fileLedger } from "./idle-fill/ledger.ts";
-import { loadSignals, setSignals } from "./board-signals/store.ts";
+import { setSignals } from "./board-signals/store.ts";
 import { askClaude, retroSweep } from "./retro/retro-job.ts";
 import { lessonsRoute } from "./retro/lessons-route.ts";
 import { operatorOf } from "./operator/sweep.ts";
@@ -117,7 +116,9 @@ import { sessionAnswerRoute } from "./session-answers.ts";
 import { sessionAsksRoute } from "./session-asks.ts";
 import { boardSignalsRoute } from "./board-signals/route.ts";
 import { filingsRoute } from "./board-filing/route.ts";
-import { noteFiled, noteRefused } from "./tracker-upkeep/sweep.ts";
+import { noteFiled, noteQueued, noteRefused } from "./tracker-upkeep/sweep.ts";
+import { filingRoom } from "./tracker-upkeep/filing-room.ts";
+import { loadUpkeep, recentlyArchivedIn } from "./tracker-upkeep/state.ts";
 import { boardUnroutedWaits, type WaitSweep } from "./unrouted-waits/board.ts";
 import { startHealth } from "./health-route.ts";
 import { CLOSES_WAIT_MS, STARTS_WAIT_MS, untilNoneStarting } from "./shutdown-wait.ts";
@@ -801,8 +802,8 @@ function moveDepsOf(board: Board): MoveRouteDeps {
 }
 
 /** What the write route tells of the tracker's plan limit (A11-535), into `stateDir`'s record at `now`: a refused new ticket is reported in `needs_attention` at once, and a filed one ends the report. */
-function limitNotesOf({ settings: { stateDir }, now }: Pick<Board, "settings" | "now">): Pick<McpRouteDeps, "noteRefused" | "noteFiled"> {
-  return { noteRefused: (message) => noteRefused(stateDir, message, now()), noteFiled: () => noteFiled(stateDir) };
+function limitNotesOf({ settings: { stateDir }, now }: Pick<Board, "settings" | "now">): Pick<McpRouteDeps, "noteRefused" | "noteFiled" | "recentlyArchived"> {
+  return { noteRefused: (message) => noteRefused(stateDir, message, now()), noteFiled: () => noteFiled(stateDir), recentlyArchived: () => recentlyArchivedIn(stateDir) };
 }
 
 /** The repositories the board works in, as the reviewer gate names them (the clones' origins read first), or none when the gate does not load: a bare `repo#n` then names no repository, and the refusal says so. */
@@ -1121,8 +1122,11 @@ async function writerRunAction(board: Board, run: string, verb: string): Promise
   return [200, writersViewOf(store.get())];
 }
 
+/** Whether the upkeep's record in `stateDir` leaves an agent no room to file (HEY-293). */
+const hasNoFilingRoom = (stateDir: string): boolean => filingRoom(loadUpkeep(stateDir)) === 0;
+
 /**
- * A failed request asked again by a person's session (HEY-285), which the daily cap does not count since the board failed it. A tracker at its issue limit still holds it.
+ * A failed request asked again by a person's session (HEY-285), which the daily cap does not count since the board failed it. A tracker with no filing room still holds it (HEY-293).
  *
  * @param board the board the request is on
  * @param run the failed request's id
@@ -1131,12 +1135,11 @@ async function writerRunAction(board: Board, run: string, verb: string): Promise
 function writerRetryRoute(board: Board, run: string, body: Json): [number, unknown] {
   const { settings, store, now, wake } = board;
   const agent = agentName(body.agent);
-  const trackerFull = isTrackerFull(loadSignals(settings.stateDir));
-  if (trackerFull) return [429, { error: "held because the tracker is near or at its issue limit" }];
+  if (hasNoFilingRoom(settings.stateDir)) return [429, { error: "held because the tracker is near or at its issue limit" }];
   const id = freshId(store.get(), now());
   store.set(askedAgain(store.get(), run, { agent, as: id, now: now() }));
   wake();
-  return [200, { ...writersViewOf(store.get()), id }];
+  return [200, takePlaceAndAnswer(board, id)];
 }
 
 /**
@@ -1170,8 +1173,21 @@ function agentWriterRequest(board: Board, body: Json, request: string): [number,
   const named = PERSON_ONLY_FIELDS.filter((field) => body[field] !== undefined);
   if (named.length > 0) throw new Error(`an agent's request names no ${named.join(", ")}: the writer places its tickets`);
   const queued = queueAgentWriterRequest({ settings, store, choice: () => readChoice(deps.choicePath), now, wake },
-    { request, agent, ledger: loadLedger(settings.stateDir), trackerFull: isTrackerFull(loadSignals(settings.stateDir)) });
-  return "held" in queued ? [429, { error: queued.held.text }] : [200, { ...writersViewOf(store.get()), id: queued.id }];
+    { request, agent, ledger: loadLedger(settings.stateDir), trackerFull: hasNoFilingRoom(settings.stateDir) });
+  return "held" in queued ? [429, { error: queued.held.text }] : [200, takePlaceAndAnswer(board, queued.id)];
+}
+
+/**
+ * Take one place of the tracker's filing room for the queued agent's request `id` until the next count (HEY-293), and answer the list of `board`'s requests with it. A record that cannot be written is said in the board's
+ * log, and the request stays queued.
+ * @param board the board the request is queued on
+ * @param id the new request's id
+ */
+function takePlaceAndAnswer(board: Board, id: string): unknown {
+  const { settings, store } = board;
+  const unrecorded = noteQueued(settings.stateDir);
+  if (unrecorded !== null) log(`board filing: ${unrecorded}`);
+  return { ...writersViewOf(store.get()), id };
 }
 
 /**
