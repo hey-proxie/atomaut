@@ -17,7 +17,7 @@ import { ticketStateDirOf } from "../jobserver/ticket-state-dir.ts";
 import { liveMachine, type Lock, type ProcessMachine } from "./machine.ts";
 import { lastLines, moveLogAside } from "./output-log.ts";
 import { type Owned, ownedBy } from "./owner.ts";
-import { allRecords, isLiveStatus, processDir, type ProcessRecord, type ProcessSpec, type ProcessState, processUnit, readState, recordsOf, writeSpec, writeState } from "./record.ts";
+import { allRecords, isLiveStatus, processDir, type ProcessRecord, type ProcessSpec, type ProcessState, processUnit, readState, recordsOf, UnreadableRecord, writeSpec, writeState } from "./record.ts";
 import { linesOf, ownArguments, PASSED_ENV, type StartRequest, startRequestOf, valueOf } from "./request.ts";
 import { boardsEnd, hoursAndMinutes, recordLine } from "./words.ts";
 
@@ -77,9 +77,10 @@ export async function main(argv: readonly string[], deps: ProcessDeps = liveDeps
   const [verb = "", ...rest] = argv;
   const done = await attemptAsync(() => actOn(verb, rest, deps));
   if (done.ok) return done.value;
-  if (!(done.error instanceof Refusal)) throw done.error;
-  deps.err(`process: ${done.error.message}`);
-  return done.error.code;
+  const { error } = done;
+  if (!(error instanceof Refusal || error instanceof UnreadableRecord)) throw error;
+  deps.err(`process: ${error.message}`);
+  return error instanceof Refusal ? error.code : REFUSED_EXIT;
 }
 
 /** The machine this is typed on. */
@@ -177,7 +178,7 @@ function refuseMissingEnv({ env }: ProcessDeps, spec: ProcessSpec): void {
 async function refuseTakenPort({ machine, stateDir }: ProcessDeps, port: number, live: readonly string[]): Promise<void> {
   const problem = await machine.portProblem(port);
   if (problem === null) return;
-  const holder = allRecords(stateDir).find(({ key, spec }) => live.includes(processUnit(key, spec.name)) && spec.ports.includes(port));
+  const holder = allRecords(stateDir).records.find(({ key, spec }) => live.includes(processUnit(key, spec.name)) && spec.ports.includes(port));
   throw new Refusal(`${problem}${holder === undefined ? "" : ` by ${holder.key}'s process ${holder.spec.name}`}: nothing was started`);
 }
 

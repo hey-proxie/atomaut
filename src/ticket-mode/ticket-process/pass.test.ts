@@ -2,8 +2,8 @@
 // no-token: gh -- herdr, the tracker, the code host and systemd are injected; the pool is driven over fakes and its state is in a throwaway folder
 /** HEY-261: the board logs what happens to a ticket's processes, tells the run, and stops those of a ticket that has ended */
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { logged } from "../pool-blocker-cleared.test.support.ts";
@@ -156,6 +156,49 @@ test("HEY-261: a unit with no record is stopped when its ticket is this board's,
   const lines = await logged(async () => { await pool.keepRunsCapped(); await pool.keepRunsCapped(); });
   assert.deepEqual(made.machine.stopped, ["atomaut-ticket-NBF_7-old.service"]);
   assert.equal(lines.filter((line) => line.includes("atomaut-ticket-ELSE_9-web.service is a process of a ticket this board does not have")).length, 1);
+});
+
+testEach("HEY-261: a ticket whose processes cannot be read is said once and its unit is left, while the other tickets are looked after", [
+  { name: "its folder", spoil: (dir: string) => { renameSync(dirname(dir), `${dirname(dir)}-aside`); writeFileSync(dirname(dir), ""); } },
+  { name: "a spec that is cut short", spoil: (dir: string) => writeFileSync(join(dir, "spec.json"), '{ "name": "we') },
+  { name: "a state that is none", spoil: (dir: string) => writeFileSync(join(dir, "state.json"), "{}") },
+  { name: "a state that is a folder", spoil: (dir: string) => { rmSync(join(dir, "state.json")); mkdirSync(join(dir, "state.json")); } },
+], async ({ spoil }) => {
+  const made = await boardWith();
+  recorded(made.settings.stateDir, "NBF-7");
+  made.machine.live.add("atomaut-ticket-NBF_7-web.service");
+  spoil(made.dir);
+  made.change(null);
+  const pool = made.board();
+  const lines = await logged(async () => { await pool.keepRunsCapped(); await pool.keepRunsCapped(); });
+  assert.deepEqual(made.machine.stopped, ["atomaut-ticket-NBF_7-web.service"], "the ended ticket that can be read");
+  assert.equal(lines.filter((line) => /NBF-1: its processes were not checked and are left as they are \(.* cannot be read: /.test(line)).length, 1);
+});
+
+test("HEY-261: when the tickets' folder cannot be read, the pass says so and stops nothing, and goes on once it can", async () => {
+  const made = await boardWith();
+  made.change(null);
+  const tickets = dirname(ticketFilesDir(made.settings.stateDir, KEY));
+  const pool = made.board();
+  renameSync(tickets, `${tickets}-aside`);
+  writeFileSync(tickets, "");
+  const lines = await logged(async () => { await pool.keepRunsCapped(); await pool.keepRunsCapped(); });
+  assert.equal(lines.filter((line) => /the processes of the tickets were not checked \(.*tickets cannot be read: /.test(line)).length, 1);
+  assert.deepEqual(made.machine.stopped, []);
+  rmSync(tickets);
+  renameSync(`${tickets}-aside`, tickets);
+  await made.pass(pool);
+  await made.pass(pool);
+  assert.deepEqual(made.machine.stopped, [UNIT]);
+});
+
+test("HEY-261: the brief of a ticket whose processes cannot be read says so, and the run starts", async () => {
+  const made = poolFixture({ now: () => START });
+  writeFileSync(join(recorded(made.settings.stateDir, KEY), "state.json"), "");
+  await made.pool.tick();
+  const brief = readFileSync(join(ticketFilesDir(made.settings.stateDir, KEY), BRIEF_FILE), "utf8");
+  assert.match(brief, /\n## This ticket's processes\n[\s\S]*could not be read: .*state\.json cannot be read: /);
+  assert.equal(made.store.get().entries[0]?.phase, "running");
 });
 
 test("HEY-261: a systemd that does not answer stops nothing, is said once, and does not stop the passes after it", async () => {

@@ -4,10 +4,13 @@
  *
  * WHO WRITES WHAT: `spec.json` is the command's (`atomaut process`), `state.json` the supervisor's, and the command's as it starts and stops one, `output.log` the supervisor's, and `board.json` the board's alone. Each JSON file is written
  * whole and renamed into place, so no reader sees half of one. No variable's VALUE is ever in them, only the names.
+ *
+ * WHAT CANNOT BE READ IS NOT EMPTY. A folder or a file that is not there holds no process; one that is there and cannot be read, or is not what was written, throws {@link UnreadableRecord}. Taken for no record, it would have the board stop
+ * a live process as one nobody owns, or leave it without a word.
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { attempt } from "../../lib/attempt.ts";
+import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { TicketProcessStep } from "../queue/run-log.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 
@@ -35,6 +38,14 @@ export type BoardNote = Readonly<{ begun: number; step: TicketProcessStep }>;
 
 /** One process as its files hold it, with the ticket it belongs to and its folder. */
 export type ProcessRecord = Readonly<{ key: string; dir: string; spec: ProcessSpec; state: ProcessState; note: BoardNote | null }>;
+
+/** A ticket's processes are on the disk and cannot be read. The message names the path and says why. */
+export class UnreadableRecord extends Error {
+  constructor(path: string, why: string) {
+    super(`${path} cannot be read: ${why}`);
+    this.name = "UnreadableRecord";
+  }
+}
 
 const SPEC = "spec.json";
 const STATE = "state.json";
@@ -74,17 +85,26 @@ export const writeSpec = (dir: string, spec: ProcessSpec): void => writeJson(dir
 export const writeState = (dir: string, state: ProcessState): void => writeJson(dir, STATE, state);
 export const writeNote = (dir: string, note: BoardNote): void => writeJson(dir, NOTE, note);
 
-/** The processes of the ticket `key` whose files are in `ticketDir`, by name. */
+/** The processes of the ticket `key` whose files are in `ticketDir`, by name. THROWS {@link UnreadableRecord}. */
 export const recordsOf = (ticketDir: string, key: string): ProcessRecord[] =>
   foldersIn(join(ticketDir, "processes")).sort().flatMap((name) => readRecord(ticketDir, key, name) ?? []);
 
-/** The tickets that have a folder under `stateDir`. */
+/** The tickets that have a folder under `stateDir`. THROWS {@link UnreadableRecord}. */
 export const ticketKeysIn = (stateDir: string): string[] => foldersIn(ticketsDir(stateDir));
 
-/** The processes of every ticket under `stateDir`. */
-export const allRecords = (stateDir: string): ProcessRecord[] => ticketKeysIn(stateDir).flatMap((key) => recordsOf(ticketFilesDir(stateDir, key), key));
+/** What was read of every ticket's processes: the records, and why those of a ticket could not be read, by its key. */
+export type AllRecords = Readonly<{ records: readonly ProcessRecord[]; unreadable: ReadonlyMap<string, string> }>;
 
-/** The process `name` of the ticket `key` whose files are in `ticketDir`, or null when there is none that can be read. */
+/** The processes of every ticket under `stateDir`. One ticket that cannot be read does not hide the others. THROWS {@link UnreadableRecord} when the tickets themselves cannot be listed. */
+export function allRecords(stateDir: string): AllRecords {
+  const reads = ticketKeysIn(stateDir).map((key) => ({ key, read: attempt(() => recordsOf(ticketFilesDir(stateDir, key), key)) }));
+  return {
+    records: reads.flatMap(({ read }) => (read.ok ? read.value : [])),
+    unreadable: new Map(reads.flatMap(({ key, read }) => (read.ok ? [] : [[key, messageOf(read.error)] as const]))),
+  };
+}
+
+/** The process `name` of the ticket `key` whose files are in `ticketDir`, or null when there is none. THROWS {@link UnreadableRecord}. */
 export function readRecord(ticketDir: string, key: string, name: string): ProcessRecord | null {
   const dir = processDir(ticketDir, name);
   const spec = readSpec(dir);
@@ -92,23 +112,30 @@ export function readRecord(ticketDir: string, key: string, name: string): Proces
   return spec === null || state === null ? null : { key, dir, spec, state, note: readJson<BoardNote>(dir, NOTE) };
 }
 
-/** The spec in the folder `dir`, or null when it holds none that can be used. */
+/** The spec in the folder `dir`, or null when it holds none. THROWS {@link UnreadableRecord}. */
 export function readSpec(dir: string): ProcessSpec | null {
   const spec = readJson<ProcessSpec>(dir, SPEC);
-  const isWhole = spec !== null && PROCESS_NAME.test(spec.name) && [spec.command, spec.ports, spec.env].every(Array.isArray) && Number.isFinite(spec.deadline);
-  return isWhole ? spec : null;
+  if (spec === null) return null;
+  const isWhole = PROCESS_NAME.test(spec.name) && [spec.command, spec.ports, spec.env].every(Array.isArray) && Number.isFinite(spec.deadline);
+  if (!isWhole) throw new UnreadableRecord(join(dir, SPEC), "it is not the spec of a process");
+  return spec;
 }
 
-/** The state in the folder `dir`, or null when it holds none that can be used. */
+/** The state in the folder `dir`, or null when it holds none. THROWS {@link UnreadableRecord}. */
 export function readState(dir: string): ProcessState | null {
   const state = readJson<ProcessState>(dir, STATE);
-  return state !== null && typeof state.status === "string" && Number.isFinite(state.begun) ? state : null;
+  if (state !== null && !(typeof state.status === "string" && Number.isFinite(state.begun))) throw new UnreadableRecord(join(dir, STATE), "it is not the state of a process");
+  return state;
 }
 
-/** The JSON file `name` of the folder `dir`, or null when it is not there or is not an object. */
+/** The JSON object in the file `name` of the folder `dir`, or null when it is not there. THROWS {@link UnreadableRecord}. */
 function readJson<T>(dir: string, name: string): T | null {
-  const read = attempt(() => JSON.parse(readFileSync(join(dir, name), "utf8")) as T | null);
-  return read.ok && typeof read.value === "object" ? read.value : null;
+  const path = join(dir, name);
+  const text = readUnlessAbsent(path, () => readFileSync(path, "utf8"));
+  if (text === null) return null;
+  const parsed = attempt(() => JSON.parse(text) as T | null);
+  if (parsed.ok && parsed.value !== null && typeof parsed.value === "object") return parsed.value;
+  throw new UnreadableRecord(path, "it does not hold a JSON object");
 }
 
 /** Write `value` as the JSON file `name` of the folder `dir`, whole or not at all. */
@@ -119,8 +146,13 @@ function writeJson(dir: string, name: string, value: unknown): void {
   renameSync(partial, join(dir, name));
 }
 
-/** The names of the folders in `path`; none when it is not there. */
-function foldersIn(path: string): string[] {
-  const read = attempt(() => readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name));
-  return read.ok ? read.value : [];
+/** The names of the folders in `path`; none when it is not there. THROWS {@link UnreadableRecord}. */
+const foldersIn = (path: string): string[] => readUnlessAbsent(path, () => readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)) ?? [];
+
+/** What `read` gives of `path`, or null when nothing is there. THROWS {@link UnreadableRecord} for every other failure. */
+function readUnlessAbsent<T>(path: string, read: () => T): T | null {
+  const done = attempt(read);
+  if (done.ok) return done.value;
+  if ((done.error as NodeJS.ErrnoException).code === "ENOENT") return null;
+  throw new UnreadableRecord(path, messageOf(done.error));
 }

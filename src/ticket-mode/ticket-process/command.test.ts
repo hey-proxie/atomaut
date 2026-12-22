@@ -219,6 +219,18 @@ test("HEY-261: log prints the end of the output, over the file that was moved as
   assert.equal(made.said.at(-1), "two\nthree");
 });
 
+testEach("HEY-261: a record that cannot be read is said, and never taken for no process", [
+  { name: "list", argv: ["list"] },
+  { name: "log", argv: ["log", "web"] },
+  { name: "stop", argv: ["stop", "web"] },
+], async ({ argv }) => {
+  const made = runOf();
+  writeFileSync(join(recorded(made.stateDir, "HEY-1"), "state.json"), "{");
+  assert.equal(await made.run(...argv), 1);
+  assert.match(made.said.join("\n"), /^process: .*web\/state\.json cannot be read: it does not hold a JSON object$/);
+  assert.deepEqual(made.stopped, []);
+});
+
 testEach("HEY-261: another ticket's process is not found by its name, and nothing is called on the machine", [
   { name: "log", argv: ["log", "pages"] },
   { name: "restart", argv: ["restart", "pages"] },

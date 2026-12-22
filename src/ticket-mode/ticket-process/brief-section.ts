@@ -1,14 +1,23 @@
 // @ts-check
 /** What a brief says of the processes its ticket already has (HEY-261), so the next session of the ticket knows of them */
 import { appendFileSync } from "node:fs";
+import { attempt, messageOf } from "../../lib/attempt.ts";
 import { type ProcessRecord, recordsOf } from "./record.ts";
 import { boardsEnd, listed, recordLine } from "./words.ts";
 
-/** Add the section to the brief at `path` when the ticket `key`, whose files are in `ticketDir`, has processes, as they are at `now`. */
+/** Add the section to the brief at `path` when the ticket `key`, whose files are in `ticketDir`, has processes, as they are at `now`. Records that cannot be read are said to be so: they must not keep the session from starting, nor pass for none. */
 export function addProcessesSection(path: string, ticketDir: string, { key, now }: Readonly<{ key: string; now: number }>): void {
-  const records = recordsOf(ticketDir, key);
-  if (records.length > 0) appendFileSync(path, processesText(records, now));
+  const read = attempt(() => recordsOf(ticketDir, key));
+  if (!read.ok) appendFileSync(path, unreadableText(messageOf(read.error)));
+  else if (read.value.length > 0) appendFileSync(path, processesText(read.value, now));
 }
+
+/** The section of a ticket whose processes cannot be read, for the reason `why`. PURE. */
+const unreadableText = (why: string): string => `
+## This ticket's processes
+
+This ticket may have processes an earlier session started, and what is recorded of them could not be read: ${why}. Look with \`atomaut process list\` before you start one.
+`;
 
 /** The section that lists `records` as they are at `now`. PURE. */
 export function processesText(records: readonly ProcessRecord[], now: number): string {

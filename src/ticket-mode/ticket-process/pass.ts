@@ -17,7 +17,7 @@ import { type Entry, find, SETTLED } from "../queue/queue-entries-and-outcomes.t
 import { logEvent, type TicketProcessStep } from "../queue/run-log.ts";
 import type { UnitSeams } from "./machine.ts";
 import { lastLines } from "./output-log.ts";
-import { allRecords, isLiveStatus, type ProcessRecord, type ProcessStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
+import { type AllRecords, allRecords, isLiveStatus, type ProcessRecord, type ProcessStatus, processUnit, TICKET_UNIT, ticketKeysIn, unitKeyOf, writeNote } from "./record.ts";
 import { listed, portsText } from "./words.ts";
 
 /** How long a process that says it lives may have no unit: the time from its record to its unit. */
@@ -55,10 +55,11 @@ export async function keepTicketProcesses(ctx: PoolContext): Promise<void> {
 
 /** One `pass`: log what happened, then stop what ended tickets left and what has no record. */
 async function passOver(pass: Pass): Promise<void> {
-  const records = allRecords(pass.ctx.settings.stateDir);
-  for (const record of records) await noteChanges(pass, record);
-  await stopEnded(pass, records);
-  await stopUnrecorded(pass, records);
+  const all = allRecords(pass.ctx.settings.stateDir);
+  for (const [key, why] of all.unreadable) sayOnce(pass.memory, `${key}: its processes were not checked and are left as they are (${why}); tried again at the next pass`);
+  for (const record of all.records) await noteChanges(pass, record);
+  await stopEnded(pass, all.records);
+  await stopUnrecorded(pass, all);
 }
 
 /** Log each step of `record` that the board has not, on this `pass`, and tell its run of the last one when that is an end. */
@@ -134,14 +135,17 @@ export function hasEnded(entry: Entry | undefined): boolean {
   return SETTLED.has(entry.trackerState ?? "") || (openPulls(entry).length === 0 && !ASKS_A_PERSON.has(entry.outcome?.kind ?? ""));
 }
 
-/** Stop, through `seams`, the `live` units that have no record among `records`, when their ticket has a folder on the board `ctx`; `memory` holds what was said. One whose ticket has none may be another instance's, and is left alone. */
-async function stopUnrecorded({ ctx, seams, live, memory }: Pass, records: readonly ProcessRecord[]): Promise<void> {
+/**
+ * Stop, through `seams`, the `live` units that have no record among `records`, when their ticket has a folder on the board `ctx`; `memory` holds what was said. One whose ticket has none may be another instance's, and is left alone, and so is
+ * one of a ticket that is `unreadable`: it may well have a record.
+ */
+async function stopUnrecorded({ ctx, seams, live, memory }: Pass, { records, unreadable }: AllRecords): Promise<void> {
   const recorded = new Set(records.map(unitOf));
   const keys = new Map(ticketKeysIn(ctx.settings.stateDir).map((key) => [unitKeyOf(key), key]));
   for (const unit of [...live].filter((each) => !recorded.has(each))) {
     const key = keys.get(TICKET_UNIT.exec(unit)?.[1] ?? "");
     if (key === undefined) sayOnce(memory, `${unit} is a process of a ticket this board does not have; it is left alone`);
-    else if (await isStopped({ seams, memory }, unit, key)) log(`${key}: stopped ${unit}, which had no record`);
+    else if (!unreadable.has(key) && await isStopped({ seams, memory }, unit, key)) log(`${key}: stopped ${unit}, which had no record`);
   }
 }
 
