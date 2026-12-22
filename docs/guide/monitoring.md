@@ -84,6 +84,8 @@ node ~/.atomaut/tool/current/src/monitoring/scan.ts
 
 It prints counts by unit and pattern, never the text.
 
+Many matches are no secret of yours. A server of saved web pages (`announcement-emulator-frozen-pages`) logs a request line for everything a page asks for, and third parties' public values and parts of URLs in them match `google-api-key`, `telegram-token` and `named-secret`. Those lines are dropped all the same, so they are missing from the dashboard too.
+
 ## What it costs
 
 On the store, while the stack runs:
