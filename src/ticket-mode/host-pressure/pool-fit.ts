@@ -8,6 +8,7 @@ import { tellFromBoard } from "../pool-pane-input.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { log, messageOf, updateEach } from "../pool-state.ts";
+import type { PullRead } from "../board-view/pull-review-state.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { runOf } from "../queue/queue-transitions.ts";
@@ -55,11 +56,19 @@ export function waitFor(ctx: PoolContext, label: string, candidate: Candidate): 
   if (host === undefined) return null;
   const { fit } = ctx;
   fit.claims = fit.claims.filter((claim) => claim.at >= host.sample.at && claim.for !== label);
-  const reviewing = [...ctx.pullReads.values()].some((read) => read.reviewing);
-  const admission = admit(candidate, host, { runs: liveRunCount(ctx.store.get()), claims: fit.claims, reviewing });
+  const admission = admit(candidate, host, { runs: liveRunCount(ctx.store.get()), claims: fit.claims, reviewing: isAnyReviewing(ctx) });
   if ("wait" in admission) return admission;
   fit.claims.push({ ...admission.claim, at: ctx.now(), for: label });
   return null;
+}
+
+/**
+ * Whether any reviewer is still reviewing (HEY-290), by the `pullReads` of the pool and the heads it has `reviewerRereviewed`: one live for its head, which has no verdict yet or has a re-review under way. One whose verdict is posted has finished, though its
+ * pane still stands. A block dismissed while its re-review runs leaves the read with no re-review, so `reviewerRereviewed` is asked too. PURE.
+ */
+function isAnyReviewing({ pullReads, reviewerRereviewed }: PoolContext): boolean {
+  const dismissedUnderRereview = (url: string, { head, verdict }: PullRead): boolean => verdict === "dismissed" && reviewerRereviewed.has(`${url}@${head}`);
+  return [...pullReads].some(([url, read]) => read.reviewing && (read.verdict === null || read.rereview === true || dismissedUnderRereview(url, read)));
 }
 
 /** The admission of one pass over the queue of `ctx`: `fits` says whether the run of an entry starts, and keeps in `waiting` why the others do not, by their key. */
