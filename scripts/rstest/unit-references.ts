@@ -3,11 +3,16 @@
  *
  * @module
  */
+import { posix } from "node:path";
 import ts from "typescript";
 
 const RELATIVE_PATH = /^\.{1,2}\/[^'"`\s${}]+$/;
 
-export interface References { refs: Set<string>; dynamic: string[]; paths: string[] }
+const BUILT_MODULE = /\.(ts|tsx|mjs|js)$/;
+const BUILDS_PATH: ReadonlySet<string> = new Set(["join", "resolve", "toolFile"]);
+
+/** `built` holds the module paths a call assembles from literal parts, the parts alone. */
+export interface References { refs: Set<string>; dynamic: string[]; paths: string[]; built: string[] }
 
 /** Add what `node` and everything under it refers to, to `into`. */
 export function collect(node: ts.Node, into: References): void {
@@ -18,8 +23,23 @@ export function collect(node: ts.Node, into: References): void {
     into.dynamic.push(specifier);
     return;
   }
-  if (ts.isStringLiteralLike(node) && RELATIVE_PATH.test(node.text)) into.paths.push(node.text);
+  notePaths(node, into);
   ts.forEachChild(node, (child) => collect(child, into));
+}
+
+/** Add the path `node` spells, as one literal or assembled from parts, to `into`. */
+function notePaths(node: ts.Node, into: References): void {
+  if (ts.isStringLiteralLike(node) && RELATIVE_PATH.test(node.text)) into.paths.push(node.text);
+  const built = ts.isCallExpression(node) ? builtPath(node) : undefined;
+  if (built !== undefined) into.built.push(built);
+}
+
+/** The module path the last literal `parts` given to a `join`-like `expression` spell, whatever stands before them. */
+function builtPath({ expression, arguments: parts }: ts.CallExpression): string | undefined {
+  if (!ts.isIdentifier(expression) || !BUILDS_PATH.has(expression.text)) return undefined;
+  const fixed = parts.findLastIndex((part) => !ts.isStringLiteralLike(part)) + 1;
+  const path = posix.join(...parts.slice(fixed).map((part) => (part as ts.StringLiteralLike).text));
+  return BUILT_MODULE.test(path) ? path : undefined;
 }
 
 /** The literal `import()` of `node`, when it is one. */

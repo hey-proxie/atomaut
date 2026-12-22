@@ -12,6 +12,7 @@
  * @module
  */
 import { dirname, join } from "node:path";
+import { builtUsers } from "./built-paths.ts";
 import { type ChangedDeclarations, changedDeclarations } from "./changed-declarations.ts";
 import { type Binding, type FileUnits, MAIN_GUARD, readUnits, type Reexport, type Unit } from "./declaration-units.ts";
 import { type ImporterMap, resolveSpecifier, type SourceText, sourcesNaming } from "./import-graph.ts";
@@ -78,12 +79,14 @@ class Walk {
   readonly reached = new Map<string, Origin>();
   private readonly graph: Graph;
   private readonly sources: ReadonlyMap<string, SourceText>;
+  private readonly builders: ReadonlyMap<string, ReadonlyArray<{ path: string; unit: Unit }>>;
   private readonly seen = new Set<string>();
   private readonly queue: Array<() => void> = [];
 
   constructor(graph: Graph) {
     this.graph = graph;
     this.sources = new Map(graph.sources.map((source) => [source.path, source]));
+    this.builders = builtUsers(graph.sources, unitsOfSource);
   }
 
   seed(path: string, changes: ChangedDeclarations): void {
@@ -176,6 +179,7 @@ class Walk {
   /** The units that use `target` whole, by `import()` or a relative path; the reach started at `origin`. */
   private followWholeUsers(target: string, origin: Origin): void {
     this.followLiterals(target, origin, (unit, resolves, path) => unit.dynamic.some((specifier) => this.resolves(path, specifier, target)) || unit.paths.some(resolves));
+    for (const { path, unit } of this.builders.get(target) ?? []) this.reachUnit(path, unit, origin);
   }
 
   /** The name `name` of `path`'s own scope: the units that refer to it, and the names it is exported under, reached from `origin`. */

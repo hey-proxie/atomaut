@@ -197,3 +197,18 @@ test("a plugin's README selects no test, and one that names it still runs", () =
   const files = { "plugins/README.md": "x\n", "src/names.test.ts": 'const at = "plugins/README.md";\nat;\n', "src/other.test.ts": "export {};\n" };
   assert.deepEqual(selected(files, { "plugins/README.md": null }), ["src/names.test.ts"]);
 });
+
+testEach("an entry run by a path built from parts is reached by what it loads", [
+  { name: "from the checkout's root", spawn: 'join(ROOT, "src", "entry.ts")' },
+  { name: "from the file's own folder", spawn: 'join(import.meta.dirname, "..", "src", "entry.ts")' },
+  { name: "with `toolFile`", spawn: 'toolFile("src/entry.ts")' },
+], ({ spawn }) => {
+  const files = {
+    "src/lib.ts": "export const one = () => 2;\n",
+    "src/entry.ts": 'import { one } from "./lib.ts";\nexport const serve = () => one();\n',
+    "scripts/start.ts": `export const start = () => run(${spawn});\n`,
+    "src/serve.test.ts": uses("start", "../scripts/start.ts"),
+    "src/apart.test.ts": uses("apart", "./apart.ts"),
+  };
+  assert.deepEqual(selected(files, { "src/lib.ts": "export const one = () => 1;\n" }), ["src/serve.test.ts"]);
+});
