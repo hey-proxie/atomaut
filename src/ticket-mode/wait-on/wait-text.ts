@@ -32,7 +32,7 @@ type PullReading = Extract<Reading, { pull: object; }>;
 function detailOf(reading: Reading, now: number): string {
   if (reading.status === "unreadable") return unreadableDetail(reading);
   if ("job" in reading) return jobDetail(reading, now);
-  if ("run" in reading) return ciDetail({ run: reading.run, status: reading.status, facts: reading.facts ?? { what: "run" } });
+  if ("run" in reading) return ciDetail(reading);
   if ("pull" in reading) return pullDetail(reading);
   if ("held" in reading) return reading.status === "finished" ? (reading.wait.kind === "fleetLease" ? "no longer held" : "free") : heldWords(reading.held);
   if ("result" in reading) return reading.result === null ? "asked, no answer yet" : "answered";

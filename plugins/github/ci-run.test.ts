@@ -7,7 +7,7 @@ import { GhFailure, type Gh } from "./gh.ts";
 const REPOSITORY = "a11ign/agent-org";
 const URL = "https://github.com/a11ign/agent-org/actions/runs/42";
 
-/** The shape `gh run view --json status,conclusion,url,name,jobs` prints: a run with three jobs, two of them completed. */
+/** The shape `gh run view --json` prints, without the attempt: a run with three jobs, two of them completed. */
 const RUNNING = { status: "in_progress", conclusion: "", url: URL, name: "ci", jobs: [{ name: "lint", status: "completed", conclusion: "success" }, { name: "types", status: "completed", conclusion: "success" }, { name: "suite", status: "in_progress", conclusion: "" }] };
 
 const answering = (answer: unknown): Gh => () => JSON.stringify(answer);

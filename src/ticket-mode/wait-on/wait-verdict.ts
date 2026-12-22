@@ -34,7 +34,7 @@ export function lineOf(reading: Reading): string {
   const subject = subjectOf(reading.wait);
   if (reading.status === "unreadable") return `${subject}: the board could not read it (${reading.why})`;
   if ("job" in reading) return jobLine(subject, reading);
-  if ("run" in reading) return ciLine(subject, { run: reading.run, status: reading.status, facts: reading.facts ?? { what: "run" } });
+  if ("run" in reading) return ciLine(subject, reading);
   if ("pull" in reading) return pullLine(subject, reading);
   if ("held" in reading) return leaseLine(subject, reading);
   if ("result" in reading) return resultLine(subject, reading);

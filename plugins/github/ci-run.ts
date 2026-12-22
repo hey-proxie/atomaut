@@ -1,6 +1,6 @@
-// module: a workflow run as the board reads it -- whether it has finished, how it concluded and how many of its jobs have (contract 1.17, A11-245)
+// module: a workflow run as the board reads it -- whether it has finished, how it concluded and how many of its jobs have (contract 1.17, A11-245), each job of its latest attempt and its artifacts of a name (contract 4.14, HEY-264)
 //
-// Read with `gh run view <id> --repo <repo> --json status,conclusion,url,name,jobs` through the plugin's own `gh`, so this stays the one place a call to GitHub is made on ticket mode's behalf. Null is "could not ask": a refused `gh`, an answer that does not
+// Read with `gh run view <id> --repo <repo> --json status,conclusion,url,name,jobs,attempt,startedAt`, and artifacts with `gh api`, through the plugin's own `gh`, so this stays the one place a call to GitHub is made on ticket mode's behalf. Null is "could not ask": a refused `gh`, an answer that does not
 // parse and a status this does not know are all null, never "not finished".
 import type { CiJob, CiRun, RunArtifact } from "../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh, Gh } from "./gh.ts";

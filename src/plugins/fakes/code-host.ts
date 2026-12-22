@@ -106,7 +106,7 @@ export type FakeComments = { refusals: Map<string, string>; posted: { url: strin
 export type FakeStackMerges = { facts: Map<string, Partial<StackMergeFacts>>; requestRefusal: string | null; requests: StackMergeRequest[] };
 
 /**
- * What the fake holds of workflow runs (contract 1.17), and what a test sets: each run by `owner/name#runId`. A run the fake was given none for cannot be asked about, and is null. `asked` lists each run it was asked about, in order.
+ * What the fake holds of workflow runs (contract 1.17), and what a test sets: each run by `owner/name#runId`, and its artifacts of any name under the same key (contract 4.14). A run the fake was given none for cannot be asked about, and is null. `asked` lists each run it was asked about, in order.
  */
 export type FakeCiRuns = { runs: Map<string, CiRun>; artifacts: Map<string, readonly (RunArtifact & { name: string })[]>; asked: string[] };
 

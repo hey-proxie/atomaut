@@ -1,5 +1,5 @@
 // A leaf of ticket mode, run by no command: one read of each kind of event a worker may declare it waits on (A11-245). Every seam is handed in, so a test answers it and the board's pool supplies the real ones: the code host for CI runs
-// and pull requests, the tracker for tickets, and the job service's client (`tickets.fleetCommand`, `fleet` by default) for fleet jobs. ONE CALL PER UNFINISHED ITEM; an item already read as finished or failed is not read again. A read that says nothing, throws or runs out of time is
+// and pull requests, the tracker for tickets, and the job service's client (`tickets.fleetCommand`, `fleet` by default) for fleet jobs. ONE CALL PER UNFINISHED ITEM, and a second for a run's artifact; an item already read as finished or failed is not read again. A read that says nothing, throws or runs out of time is
 // `unreadable`, never a verdict. Nothing here throws. The fleet and tracker reads are cut after {@link READ_TIMEOUT_MS}; the code host's reads are synchronous (its contract), so they cannot be cut and are bounded by its own `gh` timeout.
 import { execFile } from "node:child_process";
 import type { CiRun, CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";

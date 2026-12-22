@@ -20,10 +20,13 @@ const PASSING = new Set(["success", "skipped", "neutral"]);
 export type CiJudged = Readonly<{ status: Settled; facts: CiFacts }>;
 
 /** A run as judged, which the words are made of. */
-export type CiSaid = CiJudged & Readonly<{ run: CiRun }>;
+export type CiSaid = Readonly<{ run: CiRun; status: Settled; facts?: CiFacts }>;
 
 /** When a whole run is judged, and whether its worker has been told that a run is stuck, by {@link stuckKey}. */
 export type StuckAsk = Readonly<{ now: number; told: (key: string) => boolean }>;
+
+/** The facts of a reading that says nothing beyond its run. */
+const WHOLE_RUN: CiFacts = { what: "run" };
 
 type StuckFacts = Extract<CiFacts, { what: "stuck" }>;
 type JobsFacts = Extract<CiFacts, { what: "job" }>;
@@ -48,9 +51,9 @@ export const stuckKey = (wait: CiRunWait, attempt: number): string => `${wait.re
  * @returns the judged run
  */
 export function judgeWholeRun(wait: CiRunWait, run: CiRun, ask: StuckAsk): CiJudged {
-  if (run.status === "completed") return { status: passes(run.conclusion) ? "finished" : "failed", facts: { what: "run" } };
+  if (run.status === "completed") return { status: passes(run.conclusion) ? "finished" : "failed", facts: WHOLE_RUN };
   const facts = stuckFacts(wait, run, ask.now);
-  return facts === null || ask.told(facts.key) ? { status: "pending", facts: { what: "run" } } : { status: "failed", facts };
+  return facts === null || ask.told(facts.key) ? { status: "pending", facts: WHOLE_RUN } : { status: "failed", facts };
 }
 
 /**
@@ -116,7 +119,7 @@ export function judgeArtifact(run: CiRun, startedAt: string, artifacts: readonly
  * @returns the sentence
  */
 export function ciLine(subject: string, said: CiSaid): string {
-  const { run, facts, status } = said;
+  const { run, status, facts = WHOLE_RUN } = said;
   switch (facts.what) {
     case "job": return jobLine(subject, said, facts);
     case "artifact": return artifactLine(subject, said, facts);
@@ -185,7 +188,7 @@ function stuckLine(subject: string, run: CiRun, facts: StuckFacts): string {
  * @returns the words
  */
 export function ciDetail(said: CiSaid): string {
-  const { run, facts } = said;
+  const { run, facts = WHOLE_RUN } = said;
   switch (facts.what) {
     case "job": return jobDetail(said, facts);
     case "artifact": return artifactDetail(said);
