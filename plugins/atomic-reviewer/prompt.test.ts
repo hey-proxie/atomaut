@@ -163,11 +163,21 @@ test("A11-213: the decision and its rule are in a re-review too, so the reply to
   assert.deepEqual(order, [...order].sort((a, b) => a - b), "after the replies, before the post-merge rule and the verdict instructions");
 });
 
+test("HEY-207: the decisions reach the prompt whole up to 32,000 characters; over it the oldest sections go, the newest stays and the count is said", () => {
+  const section = (name: string, size: number) => `## Decisions (${name}, 2026-12-22)\n\n* **Decision:** ${name} ${"x".repeat(size)}`;
+  const three = ["first", "second", "third"].map((name) => section(name, 4000)).join("\n\n");
+  assert.ok(decisionWords(three).includes(three), "all three whole");
+  const over = ["first", "second", "third"].map((name) => section(name, 15_000)).join("\n\n");
+  const words = decisionWords(over);
+  assert.ok(words.includes("[left out: 1 older section of decisions, which is on the ticket]"));
+  assert.ok(!words.includes("**Decision:** first") && words.includes(section("second", 15_000)) && words.includes(section("third", 15_000)));
+});
+
 test("A11-213: a ticket with no decision gets the prompt it always got, and a long decision is cut with the length said", () => {
   assert.equal(decisionWords(undefined), "");
   assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }), `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`, "a brief with no decisions reads as one from before them");
   assert.ok(!reviewWords(GATE, { doneWhen: DONE_WHEN }).includes(DECISION_RULE), "and there is no rule about a decision that is not there");
-  assert.match(decisionWords("z".repeat(9000)), /\[cut: 1000 more characters on the pull request\]/);
+  assert.match(decisionWords("z".repeat(33_000)), /\[cut: 1000 more characters on the pull request\]/);
 });
 
 const REREVIEW = { number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: ".agent-org/roles/reviewer.md", doneWhen: DONE_WHEN };

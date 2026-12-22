@@ -29,6 +29,7 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "./pool.ts";
 import { decisionRoute } from "./decision-route.ts";
+import { ticketTextRead } from "./queue/queue-held-text.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import { releaseWait } from "./queue/queue-blocker-wait.ts";
 import type { QueuedWritten } from "./pool-context.ts";
@@ -787,7 +788,7 @@ async function queueActionOf({ board, verb, key, body }: Readonly<{ board: Board
   const { store, pool, now } = board;
   if (verb === "answer") return answerRoute(board, key, body);
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
-  if (verb === "decision") return decisionRoute({ source: board.source, now }, key, body);
+  if (verb === "decision") return decisionRoute({ source: board.source, now, landed: (written) => store.set(ticketTextRead(store.get(), written.key, written)) }, key, body);
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
   const notRemoved = verb === "remove" ? await refusalOf(() => pool.remove(key)) : undefined;
   if (notRemoved !== undefined) return notRemoved;

@@ -59,6 +59,51 @@ test("the route heads the entry with the name given, and the same decision sent 
   assert.equal(await held(), `## Problem\n\nIt is red.\n\n${ENTRY}`);
 });
 
+/** A tracker whose write is lost: `lagging` reads show the text from before it, `failing` reads throw, after the write; `landed` and `count` are what the route told its caller and did. */
+function losingWrites({ lagging = Infinity, failing = false }: Readonly<{ lagging?: number; failing?: boolean }> = {}) {
+  const tracker = createFakeTracker([ticket("A11-1", "Intro.\n")]);
+  const landed: string[] = [];
+  const count = { waits: 0, stale: 0 };
+  let written: string | null = null;
+  const source: TicketSource = { ...tracker,
+    updateTicketText: async (_key, text) => { written = text.description ?? null; },
+    read: async (key) => {
+      if (written === null) return tracker.read(key);
+      if (failing) throw new Error("Linear answered 500\nstack");
+      const shown = count.stale < lagging ? "Intro.\n" : written;
+      count.stale += 1;
+      return { ...(await tracker.read(key))!, description: shown };
+    } };
+  const post = () => decisionRoute({ source, now: () => NOW, landed: ({ description }) => landed.push(description), wait: async () => { count.waits += 1; } }, "A11-1", { text: "Yes.", who: "Dana" });
+  return { post, landed, count };
+}
+
+test("HEY-207: a write the tracker accepts and drops is a 502 that says it was not recorded, after one more read, and no copy is told", async () => {
+  const run = losingWrites();
+  assert.deepEqual(await run.post(), [502, { error: "A11-1's Decisions do not show the decision after the write: it was not recorded" }]);
+  assert.deepEqual([run.count.waits, run.count.stale, run.landed], [1, 2, []]);
+});
+
+test("HEY-207: a write the tracker shows only on the second read is recorded, and the caller is told of the ticket as shown", async () => {
+  const run = losingWrites({ lagging: 1 });
+  assert.equal((await run.post())[0], 200);
+  assert.equal(run.count.waits, 1);
+  assert.match(run.landed[0] ?? "", /\*\*Decision:\*\* Yes\./);
+});
+
+test("HEY-207: a write whose read-back fails is a 502 that says it could not be confirmed", async () => {
+  const run = losingWrites({ failing: true });
+  assert.deepEqual(await run.post(), [502, { error: "the decision was sent to A11-1, but could not be confirmed (Linear answered 500): read the ticket before you send it again" }]);
+  assert.deepEqual(run.landed, []);
+});
+
+test("HEY-207: a decision the ticket already ends with tells the caller of the ticket too, so sending it again repairs a stale copy", async () => {
+  const landed: string[] = [];
+  const tracker = createFakeTracker([ticket("A11-1", `Intro.\n\n${ENTRY}`)]);
+  const [status] = await decisionRoute({ source: tracker, now: () => NOW, landed: ({ description }) => landed.push(description) }, "A11-1", { text: "Ship it behind a flag.", who: "the chairman" });
+  assert.deepEqual([status, landed], [200, [`Intro.\n\n${ENTRY}`]]);
+});
+
 testEach("the route refuses a malformed request with a 400, and writes nothing", [
   { name: "no text", body: {}, error: "text must be the decision, and it is empty" },
   { name: "empty text", body: { text: "   " }, error: "text must be the decision, and it is empty" },

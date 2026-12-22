@@ -21036,9 +21036,6 @@
   "src/ticket-mode/queue/queue-held-text.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 1
     }
   },
   "src/ticket-mode/queue/queue-long-waits.test.ts": {

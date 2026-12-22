@@ -108,6 +108,7 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
   };
   /** The board writes a person's answer into the ticket's Decisions and the run's copy of the ticket moves on, as the answer route does; the sweep then re-reviews the head with the changed Decisions in its brief. */
   const decide = async (description: string) => {
+    await tracker?.updateTicketText?.("NBF-1", { description });
     fixture.store.set(recordAnswer(fixture.store.get(), "NBF-1", ticketReadOf({ description }, clock.ms)));
     await pool.reviewNewHeads();
     clock.ms += MINUTE;

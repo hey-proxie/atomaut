@@ -195,6 +195,12 @@ test("add_decision says so when the ticket's Decisions already end with the same
   assert.equal(text, "A11-1's Decisions already end with that decision under \"## Decisions (the chairman, 2026-12-04)\": nothing was written again");
 });
 
+test("HEY-207: add_decision answers an error when the board says the write did not land", async () => {
+  const lost = "A11-1's Decisions do not show the decision after the write: it was not recorded";
+  const answer = await act("add_decision", { key: "A11-1", text: "Yes." }, { ...ROUTES, "POST /api/queue/A11-1/decision": () => [502, { error: lost }] });
+  assert.deepEqual([answer.text, answer.isError], [lost, true]);
+});
+
 testEach("add_decision refuses in the board's words or its own", [
   { name: "the board's refusal, passed through", args: { key: "A11-1", text: "x".repeat(4_001) }, text: "the decision is over 4000 characters", posted: 1 },
   { name: "no text", args: { key: "A11-1" }, text: "text must be a non-empty string", posted: 0 },

@@ -351,7 +351,7 @@ function followFinished(ctx: PoolContext, entry: Entry, read: TicketRead): void 
 
 /** Move a finished run's copy of its ticket's description on to what the ticket says now (A11-250), for the reviewer's next brief. Nothing is written when the text is the one it holds. */
 function readHeldText(ctx: PoolContext, entry: Entry, read: TicketRead): void {
-  if (entry.ticket.description !== read.description) update(ctx, (queue) => ticketTextRead(queue, entry.ticket.key, read.description));
+  if (entry.ticket.description !== read.description) update(ctx, (queue) => ticketTextRead(queue, entry.ticket.key, read));
 }
 
 /**

@@ -130,9 +130,25 @@ export const UNSUPPORTED_RULE = "This claims a person's decision that the ticket
 const unsupportedWords = (claims: readonly string[] | undefined): string =>
   (claims === undefined || claims.length === 0 ? "" : `${UNSUPPORTED_RULE}\n\n${claims.map((claim) => `- ${indented(cut(claim, REPLY_LIMIT)).trimStart()}`).join("\n")}`);
 
-/** The ticket's explicit decisions, as the ticket words them, cut at the Done-when's limit, with the rule that they come first. Nothing when the ticket states none: a prompt without decisions is the one it was. */
+/** The most of the ticket's decisions a prompt quotes (HEY-207): the prompt is one argument of a command, which Linux caps at 131,072 bytes. */
+const DECISIONS_LIMIT = 32000;
+
+/** The ticket's explicit decisions, as the ticket words them, the newest kept when they are over {@link DECISIONS_LIMIT}, with the rule that they come first. Nothing when the ticket states none: a prompt without decisions is the one it was. */
 export const decisionWords = (decisions: string | undefined): string =>
-  (decisions === undefined ? "" : `The ticket's explicit decisions, as the ticket states them:\n\n${cut(decisions, DONE_WHEN_LIMIT)}\n\n${DECISION_RULE}`);
+  (decisions === undefined ? "" : `The ticket's explicit decisions, as the ticket states them:\n\n${newestDecisions(decisions)}\n\n${DECISION_RULE}`);
+
+/** Where one section of the decisions, as `decisionsOf` joins them, ends and the next begins. */
+const NEXT_SECTION = /\n\n(?=#{2,4}\s+(?:decisions|behaviou?r)\b)/i;
+
+/** The sections of `decisions` that fit {@link DECISIONS_LIMIT}, the oldest dropped whole and counted; the newest is always kept, and cut only when it alone is over. PURE. */
+function newestDecisions(decisions: string): string {
+  if (decisions.length <= DECISIONS_LIMIT) return decisions;
+  const sections = decisions.split(NEXT_SECTION);
+  let dropped = 0;
+  while (sections.length - dropped > 1 && sections.slice(dropped).join("\n\n").length > DECISIONS_LIMIT) dropped += 1;
+  const kept = cut(sections.slice(dropped).join("\n\n"), DECISIONS_LIMIT);
+  return dropped === 0 ? kept : `[left out: ${dropped} older section${dropped === 1 ? "" : "s"} of decisions, which ${dropped === 1 ? "is" : "are"} on the ticket]\n\n${kept}`;
+}
 
 /** The plan's decisions as the plan words them, cut at the Done-when's limit, with the order of authority and the escalation list they cannot override. Nothing when the plan records none. */
 export const planDecisionWords = (planDecisions: string | undefined, escalation: string | undefined): string =>
