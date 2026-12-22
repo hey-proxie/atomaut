@@ -7,8 +7,8 @@
  */
 export const TRACKER_CONTRACT_VERSION = "1.14";
 
-/** The reviewer contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 2.1 (A11-496) adds the optional `text` and `trust` of a `stuck` {@link ReviewerDialog}. 2.2 (A11-549) adds the optional `approvalOnlyRed` of a {@link ReviewBrief}. 2.3 (HEY-82) adds the optional `rereview.askedDecision` of a {@link ReviewBrief}. */
-export const REVIEWER_CONTRACT_VERSION = "2.3";
+/** The reviewer contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 2.1 (A11-496) adds the optional `text` and `trust` of a `stuck` {@link ReviewerDialog}. 2.2 (A11-549) adds the optional `approvalOnlyRed` of a {@link ReviewBrief}. 2.3 (HEY-82) adds the optional `rereview.askedDecision` of a {@link ReviewBrief}. 2.4 (HEY-260) adds the optional `progress` and `nudge`, and the optional `stalled` of a retire and `fallback` of a start. */
+export const REVIEWER_CONTRACT_VERSION = "2.4";
 
 /** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`; 4.11 (HEY-23) adds the optional `readStackSettles`; 4.12 (HEY-171) adds the optional `readPullMerge`; 4.13 (HEY-198) adds the optional `BranchCiRun.attempt` and makes `readBranchCi`'s `settled` a map of run id to held attempt. */
 export const CODE_HOST_CONTRACT_VERSION = "4.13";

@@ -13,9 +13,10 @@ import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from
 import { join } from "node:path";
 import type { ListedAgent } from "../../src/herdr-agents.ts";
 import type { CodeHost, ReviewState } from "../../src/plugins/contracts/code-host.ts";
-import type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewBrief, ReviewerDialog, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../src/plugins/contracts/reviewer.ts";
+import type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewBrief, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../../src/plugins/contracts/reviewer.ts";
 import type { DoorRunAsync, ReviewDiff, ReviewerBoard, ReviewerGate, ReviewerHelpers } from "../../src/plugins/manifest.ts";
 import type { Ensured } from "./codex-trust.ts";
+import { paneProgress } from "./progress.ts";
 import { approvalOnlyRedWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "./prompt.ts";
 import { answerDialog, readPaneDialog, type PaneDialog } from "./reviewer-dialog.ts";
 
@@ -45,6 +46,13 @@ const FINAL_DOOR_EXITS: readonly number[] = [2, 3, 5];
 /** How many changed paths a discard report names before it says how many more there were. */
 const REPORTED_PATHS = 20;
 
+/** What the reviewer a stalled one is continued with is told (HEY-260). */
+export const CONTINUE_WORDS = "Continue the review of this head from where you stopped, in the same checkout. Run a long command so that it prints progress while it runs. Post your verdict through the door as you were first asked.";
+
+/** How long a continue waits for the interrupted turn to stop, and how often it looks. */
+const INTERRUPT_WAIT_MS = 10_000;
+const INTERRUPT_LOOK_MS = 1000;
+
 /** The host's checkouts by repository name (`host.json`'s `clones`), which carry no owner: a name is one of this org's repositories. */
 type Clones = Readonly<Record<string, string>>;
 
@@ -55,10 +63,10 @@ type Clones = Readonly<Record<string, string>>;
 type Seat = { label: string; number: number; key: string; repository?: string; clone?: string };
 
 /** What the port reads of the board and the gate, as one record: `board` is the board's collaborators, and `gate` the gate's modules, each asked when it is used. `trustAnswers` counts the trust dialogs answered for each seat's head (`unblock`). `holding` is what each seat is busy with, by label, until the call that holds it settles (a start, a close or a retire). `checkouts` is the last git call made against each clone (by its path, "" for the primary's), which the next waits for. `idleSince` is when each seat's reviewer was first read between turns for its head (`label@head`, epoch ms), with no other read since (A11-519). */
-type Context = Readonly<{ helpers: ReviewerHelpers; seams: Seams; trustAnswers: Map<string, number>; holding: Map<string, SeatWork>; checkouts: Map<string, Promise<unknown>>; idleSince: Map<string, number> }>;
+type Context = Readonly<{ helpers: ReviewerHelpers; seams: Seams; settings: ReviewerSettings; trustAnswers: Map<string, number>; holding: Map<string, SeatWork>; checkouts: Map<string, Promise<unknown>>; idleSince: Map<string, number> }>;
 
 /** What holds a seat: a call of the port that has not settled. */
-type SeatWork = "starting" | "closing" | "retiring";
+type SeatWork = "starting" | "closing" | "retiring" | "continuing";
 
 const boardOf = ({ helpers }: Context) => helpers.board();
 const gateOf = ({ helpers }: Context): ReviewerGate => helpers.gate();
@@ -82,12 +90,17 @@ export type Seams = Readonly<{
   /** Runs the verdict door with the reviewer's environment: rejects on a non-zero exit, with the door's stderr. */
   door?: DoorRunAsync;
   now?: () => number;
+  /** Waits between the looks a continue takes at an interrupted turn. */
+  sleep?: (ms: number) => Promise<void>;
   /**
    * Makes Codex trust the repository a review checkout belongs to, before the reviewer starts (A11-221): `rootOf` finds the checkout's clone root (the one Codex resolves a worktree's trust to),
    * `ensure` trusts it when the host file names it, and `log` says what was added. Absent, the port trusts nothing.
    */
   codexTrust?: Readonly<{ rootOf: (tree: string) => Promise<string | null>; ensure: (root: string) => Ensured; log: (line: string) => void }>;
 }>;
+
+/** What the host file sets for the reviewer: `fallbackModel` is the model a replacement of a stalled reviewer starts on. */
+export type ReviewerSettings = Readonly<{ fallbackModel?: string }>;
 
 const spawnOf = (context: Context) => context.seams.spawn ?? gateOf(context).wake.spawnReviewerAsync;
 const checkoutSeam = (context: Context) => context.seams.checkout ?? gateOf(context).wake.prepareReviewCheckoutAsync;
@@ -105,12 +118,15 @@ const nowOf = (context: Context): number => (context.seams.now ?? Date.now)();
  * here, and nothing else about them changes. It refuses a pull request whose author is not the org's own (`review-trust.ts`): the gate's verdict door and pane reader run only in the org's
  * session, so an outside reviewer has no place to post from. The head each reviewer was started for is in the board's `heads` (by seat label), which the pool keeps across a restart, so a restart
  * starts a reviewer again only for a head it has not reviewed. It refuses a head whose checks have not settled green: the gate's verdict is asked only of settled checks.
+ * `settings` is what the host file sets for it.
  */
-export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}): ReviewerPort {
-  const context: Context = { helpers, seams, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map() };
+export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}, settings: ReviewerSettings = {}): ReviewerPort {
+  const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map() };
   return {
     live: (ref) => liveReviewer(context, ref),
-    start: (ref, brief) => startReviewerOnce(context, ref, brief),
+    start: (ref, brief, how) => startReviewerOnce(context, ref, brief, how),
+    progress: (ref) => progressOfReviewer(context, ref),
+    nudge: (ref) => nudgeReviewer(context, ref),
     settled: (ref) => settledReviewer(context, ref),
     verdictFileOf: ({ pr, head }) => {
       const seat = seatOf(context, pr);
@@ -120,7 +136,7 @@ export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}):
     reprompt: (ref, brief) => repromptReviewer(context, ref, brief),
     unblock: (ref) => unblockReviewer(context, ref),
     close: (ref) => closeReviewer(context, ref),
-    retire: (pr) => retireReviewer(context, pr),
+    retire: (pr, how) => retireReviewer(context, pr, how),
     listedPulls: () => listedPullUrls(context),
   };
 }
@@ -281,14 +297,14 @@ const codeHostOf = (context: Context): CodeHost => boardOf(context).codeHost();
 /**
  * A START IN FLIGHT HOLDS ITS SEAT (A11-379). The loop runs between the steps of a start, so two sweeps, or a sweep and `ticket:review`, could start the same seat at once: a second start of a seat whose start has not settled is refused, which the pool
  * reads as "try on a later sweep". The seat leaves the set when its start ends, whatever it came to. A start that went ahead is a new turn, so the seat's idle time is forgotten (A11-519): what was read of its last reviewer
- * says nothing of this one. A refused start began none, and the old reviewer's time stands. `context` is the port's, `ref` the pull request and head, and `brief` what the reviewer is told.
+ * says nothing of this one. A refused start began none, and the old reviewer's time stands. `context` is the port's, `ref` the pull request and head, `brief` what the reviewer is told, and `how` which model it starts on.
  */
-async function startReviewerOnce(context: Context, ref: ReviewerRef, brief: ReviewBrief | undefined): ReturnType<ReviewerPort["start"]> {
+async function startReviewerOnce(context: Context, ref: ReviewerRef, brief: ReviewBrief | undefined, how?: StartHow): ReturnType<ReviewerPort["start"]> {
   const seat = seatOf(context, ref.pr);
   if ("refusal" in seat) return seat;
   const doing = context.holding.get(seat.label);
   if (doing !== undefined) return { refusal: `no reviewer for ${ref.pr}: a reviewer for it is still ${doing}` };
-  const started = await holdingSeat(context, seat.label, "starting", () => startReviewer(context, ref, brief, seat));
+  const started = await holdingSeat(context, seat.label, "starting", () => startReviewer(context, ref, { brief, seat, model: how?.fallback === true ? context.settings.fallbackModel : undefined }));
   if (!("refusal" in started)) forgetIdle(context, seat.label);
   return started;
 }
@@ -311,7 +327,7 @@ async function runReleasingSeat<T>(context: Context, label: string, work: () => 
   }
 }
 
-async function startReviewer(context: Context, ref: ReviewerRef, brief: ReviewBrief | undefined, seat: Seat): ReturnType<ReviewerPort["start"]> {
+async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, model }: Readonly<{ brief: ReviewBrief | undefined; seat: Seat; model: string | undefined }>): ReturnType<ReviewerPort["start"]> {
   const { pr, head } = ref;
   const { trust } = gateOf(context);
   const board = boardOf(context);
@@ -336,7 +352,7 @@ async function startReviewer(context: Context, ref: ReviewerRef, brief: ReviewBr
   if ("refusal" in claimed) return claimed;
   // A reviewer started without a claim wrote none, so it has none to give up.
   const giveUpClaim = async () => { if (claimed.unclaimed === undefined) await releaseClaim(context, seat, { pr, head, tree: tree.path }); };
-  const started = await spawnOf(context)({ session: seat.label, cause: REVIEW_CAUSE, causeKey: `${pr}@${head}`, trust: trust.INSIDE },
+  const started = await spawnOf(context)({ session: seat.label, cause: REVIEW_CAUSE, causeKey: `${pr}@${head}`, trust: trust.INSIDE, ...(model === undefined ? {} : { model }) },
     agents.filter((agent) => agent.label !== seat.label), { run: herdrOf(context), cwd: tree.path, env: reviewerEnvOf(context, seat), ...(boardOf(context).tmpBase === undefined ? {} : { tmpBase: boardOf(context).tmpBase }) });
   if ("refusal" in started) {
     await giveUpClaim();
@@ -711,21 +727,99 @@ async function closeAll(context: Context, pr: string, label: string): Promise<Re
   return closed ? { state: "closed" } : { refusal: `no close for ${pr}: ${problems.join(" ") || `${label} would not close`}` };
 }
 
-async function retireReviewer(context: Context, pr: string): Promise<RetireAnswer> {
+/**
+ * What the pane of the reviewer for `pr` at `head` shows of its progress (HEY-260), read through `context`, or null when there is none to judge: no reviewer for the head, one whose pane is gone, one a call of the port holds, or one that is blocked, which is `unblock`'s.
+ */
+async function progressOfReviewer(context: Context, { pr, head }: ReviewerRef): Promise<ReviewerProgress | null> {
+  const seat = seatOf(context, pr);
+  if ("refusal" in seat || boardOf(context).heads.get(seat.label) !== head || context.holding.has(seat.label)) return null;
+  const agents = await listedOf(context);
+  if (agents === null) return { unread: `herdr did not list the ${boardOf(context).session} session` };
+  const holders = agents.filter((agent) => agent.label === seat.label);
+  return isJudged(holders) ? readProgress(context, seat.label, holders) : null;
+}
+
+/** Whether a seat's `holders` include a reviewer whose pane says something of its progress: not none, not gone, and not blocked. */
+const isJudged = (holders: readonly ListedAgent[]): boolean => !holders.every((agent) => agent.paneless === true) && !holders.some((agent) => agent.status === BLOCKED_STATUS);
+
+/** The progress the pane of the seat `label` shows through `context`, marked idle when all its `holders` are between turns. */
+async function readProgress(context: Context, label: string, holders: readonly ListedAgent[]): Promise<ReviewerProgress> {
+  const pane = await readPane(boardOf(context), label);
+  if (typeof pane !== "string") return pane;
+  const idle = holders.every((agent) => BETWEEN_TURNS_STATUSES.includes(agent.status));
+  return { ...paneProgress(pane), ...(idle ? { idle: true as const } : {}) };
+}
+
+/** Interrupts the turn of the reviewer for `pr` at `head`, when herdr says it is working, and tells it to continue (HEY-260), through `context`. */
+async function nudgeReviewer(context: Context, { pr, head }: ReviewerRef): Promise<PromptAnswer> {
+  const seat = seatOf(context, pr);
+  if ("refusal" in seat) return seat;
+  if (boardOf(context).heads.get(seat.label) !== head) return { refusal: `no continue for ${pr}: ${seat.label} was not started for ${head}` };
+  const doing = context.holding.get(seat.label);
+  if (doing !== undefined) return { refusal: `no continue for ${pr}: a reviewer for it is still ${doing}` };
+  return holdingSeat(context, seat.label, "continuing", () => continueHeld(context, seat, pr));
+}
+
+async function continueHeld(context: Context, seat: Seat, pr: string): Promise<PromptAnswer> {
+  const working = await isSeatWorking(context, seat.label);
+  if (working === null) return { refusal: `no continue for ${pr}: herdr did not list the ${boardOf(context).session} session` };
+  const failed = await interruptAndPrompt(context, seat.label, working ? "interrupts" : "prompts");
+  if (failed !== null) return { refusal: `no continue for ${pr}: ${failed}` };
+  forgetIdle(context, seat.label);
+  return { prompted: true };
+}
+
+/** Whether herdr, asked through `context`, says the seat `label` is working, or null when it lists nothing it can read. */
+async function isSeatWorking(context: Context, label: string): Promise<boolean | null> {
+  return (await listedOf(context))?.some((agent) => agent.label === label && agent.status === "working") ?? null;
+}
+
+/** Sends the seat `label`, through `context`, an Escape when `turn` is `interrupts`, then the continue message: null, or why herdr would not take one. */
+function interruptAndPrompt(context: Context, label: string, turn: "interrupts" | "prompts"): Promise<string | null> {
+  return interruptThenPrompt(context, label, turn).then(() => null, (err: unknown) => boardOf(context).herdr.firstLine(err));
+}
+
+async function interruptThenPrompt(context: Context, label: string, turn: "interrupts" | "prompts"): Promise<void> {
+  if (turn === "interrupts") await interrupt(context, label);
+  await toAgent(context, label, ["prompt", CONTINUE_WORDS]);
+}
+
+/** Sends keys or words to the seat `label`'s agent through `context`, as herdr's `agent` `verb` with `what`. */
+function toAgent(context: Context, label: string, [verb, what]: readonly [string, string]): Promise<string> {
+  const { session, runAsync, herdr } = boardOf(context);
+  return runAsync(["--session", session, "agent", verb, herdr.agentName(label), what]);
+}
+
+/** Interrupts the turn of the seat `label` through `context`, and waits for it to stop. */
+async function interrupt(context: Context, label: string): Promise<void> {
+  await toAgent(context, label, ["send-keys", "esc"]);
+  await turnStopped(context, label);
+}
+
+/** Waits, up to {@link INTERRUPT_WAIT_MS}, for herdr to stop saying, through `context`, that the seat `label` is working. A turn that goes on is prompted all the same: Codex queues the message. */
+async function turnStopped(context: Context, label: string): Promise<void> {
+  const sleep = context.seams.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let waited = 0; waited < INTERRUPT_WAIT_MS; waited += INTERRUPT_LOOK_MS) {
+    await sleep(INTERRUPT_LOOK_MS);
+    if (await isSeatWorking(context, label) === false) return;
+  }
+}
+
+async function retireReviewer(context: Context, pr: string, how?: RetireHow): Promise<RetireAnswer> {
   const seat = seatOf(context, pr);
   if ("refusal" in seat) return seat;
   const doing = context.holding.get(seat.label);
   if (doing !== undefined) return { refusal: `no retire for ${pr}: a reviewer for it is still ${doing}, and is retired once it is not` };
   forgetIdle(context, seat.label);
-  return holdingSeat(context, seat.label, "retiring", () => retireHeld(context, seat, pr));
+  return holdingSeat(context, seat.label, "retiring", () => retireHeld(context, seat, { pr, stalled: how?.stalled === true }));
 }
 
-async function retireHeld(context: Context, seat: Seat, pr: string): Promise<RetireAnswer> {
+async function retireHeld(context: Context, seat: Seat, { pr, stalled }: Readonly<{ pr: string; stalled: boolean }>): Promise<RetireAnswer> {
   const board = boardOf(context);
   const agents = await listedOf(context);
   if (agents === null) return { refusal: `no retire for ${pr}: herdr did not list the ${board.session} session` };
   const holders = agents.filter((agent) => agent.label === seat.label);
-  if (holders.some((agent) => agent.status === "working")) return { refusal: `no retire for ${pr}: ${seat.label} is still working, and is retired once it is not` };
+  if (!stalled && holders.some((agent) => agent.status === "working")) return { refusal: `no retire for ${pr}: ${seat.label} is still working, and is retired once it is not` };
   // The workspaces first, since nothing may be reading the tree when it goes; the checkout only once every workspace under the label has closed.
   if (holders.length > 0) {
     const closed = await closeAll(context, pr, seat.label);
@@ -830,10 +924,12 @@ export function portWhereGateLoads(port: ReviewerPort, refusal: () => string | n
   const refused = (pr: string): string => `no reviewer for ${pr}: the reviewer's gate does not load on this host: ${refusal()}`;
   const loads = (): boolean => refusal() === null;
   return {
-    start: async (ref, brief) => (loads() ? port.start(ref, brief) : { refusal: refused(ref.pr) }),
+    start: async (ref, brief, how) => (loads() ? port.start(ref, brief, how) : { refusal: refused(ref.pr) }),
+    progress: async (ref) => (loads() ? (await port.progress?.(ref)) ?? null : null),
+    nudge: async (ref) => (loads() && port.nudge !== undefined ? port.nudge(ref) : { refusal: refused(ref.pr) }),
     live: async (ref) => loads() && port.live(ref),
     close: async (ref) => (loads() ? port.close(ref) : { refusal: refused(ref.pr) }),
-    retire: async (pr) => (loads() ? port.retire(pr) : { refusal: refused(pr) }),
+    retire: async (pr, how) => (loads() ? port.retire(pr, how) : { refusal: refused(pr) }),
     listedPulls: async () => (loads() ? port.listedPulls() : []),
     settled: async (ref) => (loads() ? port.settled(ref) : "gone"),
     verdictFileOf: (ref) => (loads() ? port.verdictFileOf(ref) : null),

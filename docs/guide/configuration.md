@@ -52,6 +52,7 @@ a worker can choose from:
 | [`tickets.providers.reviewer.provider`](../../src/ticket-mode/config-schema.ts) | |
 | [`tickets.providers.reviewer.enabled`](../../src/ticket-mode/config-schema.ts) | |
 | [`tickets.providers.reviewer.required`](../../src/ticket-mode/config-schema.ts) | |
+| [`tickets.providers.reviewer.fallbackModel`](../../src/ticket-mode/config-schema.ts) | |
 | [`tickets.providers.exposure`](../../src/ticket-mode/config-schema.ts) | |
 | [`tickets.providers.exposure.provider`](../../src/ticket-mode/config-schema.ts) | |
 | [`tickets.providers.exposure.enabled`](../../src/ticket-mode/config-schema.ts) | |

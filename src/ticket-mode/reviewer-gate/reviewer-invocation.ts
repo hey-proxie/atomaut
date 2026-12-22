@@ -98,9 +98,9 @@ function readCodexConfig() {
  * #1311: AN OUTSIDE REVIEWER IS STARTED IN A READ-ONLY SANDBOX, and only codex has the sandbox pair `outsideReviewArgs` replaces. A profile that is not
  * codex, or one with no sandbox to replace, is refused here rather than started with the sandbox it came with.
  */
-export function startInvocation(order: { cause?: string; reviewDepth?: Depth; session: string; causeKey?: string; trust?: ReviewTrust; }, session: string, pane: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
+export function startInvocation(order: { cause?: string; reviewDepth?: Depth; model?: string; session: string; causeKey?: string; trust?: ReviewTrust; }, session: string, pane: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
   const effort = depthEffort(order.reviewDepth);
-  const invocation = spawnInvocation({ ...order, cause: String(order.cause) }, session, pane, effort === undefined ? {} : { effort });
+  const invocation = spawnInvocation({ ...order, cause: String(order.cause) }, session, pane, { effort, model: order.model });
   if ("refusal" in invocation) return invocation;
   const sandboxed = invocation.args.some((arg) => arg.startsWith("sandbox_mode="));
   const outside = order.trust === OUTSIDE;

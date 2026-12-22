@@ -70,7 +70,7 @@
       "count": 9
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 3
+      "count": 2
     }
   },
   "plugins/atomic-reviewer/long-seat-name.test.ts": {
@@ -12505,7 +12505,7 @@
       "count": 44
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 5
+      "count": 3
     }
   },
   "src/plugins/contracts/tracker.ts": {

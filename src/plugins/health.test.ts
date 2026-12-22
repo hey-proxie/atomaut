@@ -238,7 +238,7 @@ test("A11-163: an entry names the schema keys of its own settings, so the page d
   assert.ok(pluginOf(health, "linear").settingKeys.includes("tickets.providers.tracker.workingState"));
   assert.ok(pluginOf(health, "tailscale").settingKeys.includes("tickets.providers.exposure.tailnetPorts"));
   assert.equal(pluginOf(health, "local").settingKeys.includes("tickets.providers.exposure.tailnetPorts"), false, "a setting of another plugin of the concern is not its own");
-  assert.deepEqual(pluginOf(health, "atomic").settingKeys, [], "a plugin that declares none has none");
+  assert.deepEqual(pluginOf(health, "atomic").settingKeys, ["tickets.providers.reviewer.fallbackModel"]);
 });
 
 test("A11-163: a value filled into a command is one word of it: a path with a space or a metacharacter is quoted, and a path with a ~ is left for the shell to expand", () => {
