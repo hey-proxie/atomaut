@@ -8,13 +8,13 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { INSIDE } from "../../review-trust.ts";
-import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
+import { defaultGitAsync, prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
 import { BRANCH, gitIn, remoteWithoutPullRef } from "./review-head.test.support.ts";
 
 const SESSION = "reviewer-7";
 
 /** The checkout of pull request 7 in the clone of `world`, expecting `head` on `branch`; its tree is under the world's own directory and nothing is linked. */
-const checkout = (world: ReturnType<typeof remoteWithoutPullRef>, head: string, branch: string = BRANCH) => prepareReviewCheckoutAsync({ pr: 7, session: SESSION, trust: INSIDE, repoRoot: world.clone, root: join(world.dir, "reviews"), link: () => null, expected: { head, branch } });
+const checkout = (world: ReturnType<typeof remoteWithoutPullRef>, head: string, branch: string = BRANCH) => prepareReviewCheckoutAsync({ pr: 7, session: SESSION, trust: INSIDE, repoRoot: world.clone, root: join(world.dir, "reviews"), git: defaultGitAsync, link: () => null, expected: { head, branch } });
 
 const treeOf = (world: ReturnType<typeof remoteWithoutPullRef>): string => join(world.dir, "reviews", SESSION);
 

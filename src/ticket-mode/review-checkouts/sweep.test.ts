@@ -18,7 +18,7 @@ import { SOURCES } from "../board-signals/sweep.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { reviewNewHeads } from "../pool-reviewers.ts";
-import { prepareReviewCheckoutAsync } from "../reviewer-gate/reviewer-start-async.ts";
+import { defaultGitAsync, prepareReviewCheckoutAsync } from "../reviewer-gate/reviewer-start-async.ts";
 import { remoteWithoutPullRef } from "../reviewer-gate/review-head.test.support.ts";
 import { loadReviewerGate } from "../reviewer-port.ts";
 import { CHECKOUT_REFUSED_MS, syncReviewCheckouts } from "./sweep.ts";
@@ -41,7 +41,7 @@ test("HEY-262: a checkout that keeps failing is tried again on each sweep, is on
   let tries = 0;
   const checkingOut: typeof reviewer = { ...reviewer, start: async (ref, brief, how) => {
     tries += 1;
-    const tree = await prepareReviewCheckoutAsync({ pr: 1, session: "reviewer-1", trust: INSIDE, repoRoot: world.clone, root: join(world.dir, "reviews"), link: () => null, expected: { head: ref.head, branch } });
+    const tree = await prepareReviewCheckoutAsync({ pr: 1, session: "reviewer-1", trust: INSIDE, repoRoot: world.clone, root: join(world.dir, "reviews"), git: defaultGitAsync, link: () => null, expected: { head: ref.head, branch } });
     return "refusal" in tree ? tree : start(ref, brief, how);
   } };
   const { ctx, clock } = await contextOf({ reviewer: checkingOut, codeHost: host });
