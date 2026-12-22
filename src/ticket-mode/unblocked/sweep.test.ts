@@ -6,8 +6,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
+import { deadBlockersPath } from "../dead-blockers/store.ts";
+import { DEAD_AFTER_MS } from "../dead-blockers/sweep.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { logged } from "../pool-blocker-cleared.test.support.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -195,6 +198,35 @@ test("HEY-171: a tracker that cannot be read is said once, queues nothing, and k
   assert.deepEqual([lines.filter((line) => line.includes("tracker down")).length, again.filter((line) => line.includes("tracker down")).length, made.calls.length], [1, 0, 0]);
 });
 
+test("HEY-263: a failure of the unblocked half leaves the dead blockers listed, and is still thrown", async () => {
+  const made = board();
+  writeFileSync(unblockedPath(made.stateDir), "not json");
+  const waiter = { ticket: ticketOf("A-5"), repos: [], model: "m", effort: "e", phase: "queued", queuedAt: T0, blockers: [blocker("B-1", "backlog")] };
+  made.store.set({ ...made.store.get(), entries: [waiter] } as Queue);
+  await assert.rejects(sync(made), SyntaxError);
+  made.advance(DEAD_AFTER_MS + 1);
+  await assert.rejects(sync(made), SyntaxError);
+  assert.deepEqual(loadSignals(made.stateDir).map(({ target }) => target), ["dead-blocker:B-1"]);
+});
+
+test("HEY-263: when both halves fail, one is thrown and the other logged", async () => {
+  const made = board();
+  writeFileSync(unblockedPath(made.stateDir), "not json");
+  writeFileSync(deadBlockersPath(made.stateDir), "not json");
+  const lines = await logged(() => assert.rejects(syncUnblocked(made.ctx), SyntaxError));
+  assert.ok(lines.some((line) => line.includes("dead blockers: failed too")), lines.join(""));
+});
+
+test("HEY-263: a failure of the dead-blocker half leaves the unblocked half queuing and listing", async () => {
+  const made = board();
+  await sync(made);
+  writeFileSync(deadBlockersPath(made.stateDir), "not json");
+  made.finish("A-1");
+  later(made);
+  await assert.rejects(sync(made), SyntaxError);
+  assert.equal(made.calls.length, 1);
+});
+
 /**
  * A board whose tracker lists `tickets` with `blockers`, which a test changes, whose queue add is `add`, and whose clock a test moves.
  * @param over what the board is given beside the defaults
@@ -213,7 +245,7 @@ function board(over: { claims?: Map<string, string>; add?: (keys: readonly strin
   const calls: { keys: readonly string[]; after: unknown }[] = [];
   const ctx = {
     settings: { stateDir, takenStates: [], instance: "inst", providers: { blocks: { tracker: { settings: { ticketLabel: { value: over.label === undefined ? LABEL : over.label } } } } } },
-    source: { labelled: async () => { world.reads += 1; return world.tickets; }, blockers: async (keys: readonly string[]) => new Map(keys.flatMap((key) => (world.blockers.has(key) ? [[key, world.blockers.get(key)!] as const] : []))), claims: async () => over.claims ?? new Map() },
+    source: { read: async (key: string) => ticketOf(key), labelled: async () => { world.reads += 1; return world.tickets; }, blockers: async (keys: readonly string[]) => new Map(keys.flatMap((key) => (world.blockers.has(key) ? [[key, world.blockers.get(key)!] as const] : []))), claims: async () => over.claims ?? new Map() },
     store: { get: () => queue, set: (next: Queue) => { queue = next; } },
     now: () => world.now,
     deps: { runChoice: () => ({ model: "opus", effort: "max" }), queueWritten: async (keys: readonly string[], after: unknown, wanted: () => boolean) => { calls.push({ keys, after }); void wanted; return queueWritten(keys); } },

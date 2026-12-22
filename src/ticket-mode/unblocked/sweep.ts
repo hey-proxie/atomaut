@@ -8,9 +8,13 @@
  *     a person parked it (`do not queue`, taken off the queue by hand, left to a person by its last run, held by another instance). It is logged `queued by=board reason=unblocked`;
  *   - a ticket with every blocker done that is neither queued nor running for more than 15 minutes is an `unblocked-idle` signal of `needs_attention`, with why.
  * The tracker is asked at most every five minutes (`labelled`, one paged read, then `blockers`, one batch read), and at once when a pull request merged since. The idle fill's daily cap and idle-slot rule do not apply: the ticket waited on its blockers only.
+ *
+ * The pass also lists the blockers of queued tickets that nobody is working on (`dead-blockers/sweep.ts`, HEY-263), under the same source. The two halves fail apart: the one that fails keeps its last list.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import { setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
+import { syncDeadBlockers } from "../dead-blockers/sweep.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { DO_NOT_QUEUE } from "../idle-fill/detect.ts";
 import { inWork, takenState } from "../pick-taken.ts";
@@ -29,26 +33,39 @@ export const UNBLOCKED_ORIGIN: QueuedOrigin = { by: "board", reason: "unblocked"
 /** What the queue's answer is when the board was given no way to queue by itself. */
 const NO_WAY = "this board has no way to queue by itself";
 
-/** What the sweep remembers between passes, in memory: what it has seen, when the tracker was last read, the tickets and blockers it listed, who holds each, the queue's refusals, the signals last written and what it has already said. */
+/** What the sweep remembers between passes, in memory: what it has seen, when the tracker was last read, the tickets and blockers it listed, who holds each, the queue's refusals and what it has already said. */
 type Memory = {
   seen: Seen;
   readAt: number | null;
   listed: ReadonlyMap<string, Listed>;
   heldBy: ReadonlyMap<string, string>;
   refused: Map<string, string>;
-  written: string | undefined;
   said: Set<string>;
 };
 
 /**
- * The source of the board's signals that queues a ticket whose last blocker is done and lists one that waits: see the header. A read that fails is said once and tried again at the next refresh.
+ * The source of the board's signals that queues a ticket whose last blocker is done, lists one that waits, and lists the blockers nobody is working on: see the header. A read that fails is said once and tried again at the next refresh. Any
+ * other failure of either half is thrown once both have run and what succeeded is written.
  * @param ctx the pool
  */
 export async function syncUnblocked(ctx: PoolContext): Promise<void> {
+  const unblocked = await attemptAsync(() => unblockedSignals(ctx));
+  const dead = await attemptAsync(() => syncDeadBlockers(ctx));
+  write(ctx, { unblocked: unblocked.ok ? unblocked.value : null, dead: dead.ok ? dead.value : null });
+  if (!unblocked.ok && !dead.ok) log(`dead blockers: failed too: ${firstLine(dead.error)}`);
+  if (!unblocked.ok) throw unblocked.error;
+  if (!dead.ok) throw dead.error;
+}
+
+/**
+ * The `unblocked` half: queue what is to be queued, and give the `unblocked-idle` signals. An instance with no ticket label has none.
+ * @param ctx the pool
+ */
+async function unblockedSignals(ctx: PoolContext): Promise<BoardSignal[]> {
+  if (ticketLabelOf(ctx) === null || ctx.source.labelled === undefined || ctx.source.blockers === undefined) return [];
   const memory = memoryOf(ctx);
-  if (ticketLabelOf(ctx) === null || ctx.source.labelled === undefined || ctx.source.blockers === undefined) return write(ctx, memory, []);
   if (readDue(ctx, memory)) await readAndAct(ctx, memory);
-  write(ctx, memory, signalsOf(ctx, memory));
+  return signalsOf(ctx, memory);
 }
 
 /**
@@ -222,16 +239,16 @@ function ticketLabelOf(ctx: PoolContext): string | null {
 }
 
 /**
- * Replace the sweep's signals with `signals`, unless they are the ones last written.
+ * Replace the source's signals with the two halves', unless they are the ones written already. A half that is null failed, and its signals stay as they are.
  * @param ctx the pool
- * @param memory what the sweep remembers
- * @param signals the signals the sweep holds now
+ * @param halves what each half gave
  */
-function write(ctx: PoolContext, memory: Memory, signals: readonly BoardSignal[]): void {
-  const json = JSON.stringify(signals);
-  if (memory.written === json) return;
-  setSignals(ctx.settings.stateDir, "unblocked", signals);
-  remember(memory, { written: json });
+function write(ctx: PoolContext, halves: Readonly<{ unblocked: readonly BoardSignal[] | null; dead: readonly BoardSignal[] | null }>): void {
+  const { stateDir } = ctx.settings;
+  const isDead = ({ target }: BoardSignal): boolean => target?.startsWith(DEAD_BLOCKER_TARGET) === true;
+  const last = loadSignals(stateDir).filter((signal) => signal.kind === "unblocked-idle" || isDead(signal));
+  const next = [...(halves.unblocked ?? last.filter((signal) => !isDead(signal))), ...(halves.dead ?? last.filter(isDead))];
+  if (JSON.stringify(next) !== JSON.stringify(last)) setSignals(stateDir, "unblocked", next);
 }
 
 /**
@@ -263,7 +280,7 @@ const memories = new WeakMap<PoolContext, Memory>();
 function memoryOf(ctx: PoolContext): Memory {
   const kept = memories.get(ctx);
   if (kept !== undefined) return kept;
-  const made: Memory = { seen: load(ctx.settings.stateDir), readAt: null, listed: new Map(), heldBy: new Map(), refused: new Map(), written: undefined, said: new Set() };
+  const made: Memory = { seen: load(ctx.settings.stateDir), readAt: null, listed: new Map(), heldBy: new Map(), refused: new Map(), said: new Set() };
   memories.set(ctx, made);
   return made;
 }
