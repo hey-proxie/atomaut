@@ -79,7 +79,7 @@ import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./cycle-files.ts";
 import { parseCycleDecision, parseCycleMark, relationsWords } from "./cycle-decision.ts";
 import { parseCapDecision } from "./cap-decision.ts";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
-import { type RenamedTools, inputValues, judgedName } from "../plugins/renamed-tools.ts";
+import { type RenamedTools, inputValues, judgedName, standsFor } from "../plugins/renamed-tools.ts";
 import { defaultCatalog, trackerRenamedTools } from "../plugins/registry.ts";
 import { lastAssistantText, liveBackgroundWork, liveCount } from "./background-work.ts";
 import { findingsMiss, parseFindingsGiven, retryAsk } from "./blocker-findings-check.ts";
@@ -1212,9 +1212,13 @@ function writerFiling(call: Readonly<{ called: string; name: string; input: Reco
     if (created.length >= MAX_CREATED) return refuse(`this run has already created ${MAX_CREATED} tickets, the most a new-ticket run may create`);
     return ALLOW;
   }
-  const named = input[writing.attachTicketInput];
-  const issue = String((typeof named === "object" && named !== null ? (named as { id?: unknown }).id : named) ?? "");
+  const issue = ticketNamed(input[writing.attachTicketInput]);
   return [...created, ...createdIds].includes(issue) ? ALLOW : refuse(`${called} names ${issue || "no ticket"}, which this run did not create: a new-ticket run attaches only to a ticket it created`);
+}
+
+/** The ticket an attach call names by its input `value`: the key or UUID itself, or the `id` a renamed tool's object holds; empty when it names none. */
+function ticketNamed(value: unknown): string {
+  return String((typeof value === "object" && value !== null ? (value as { id?: unknown }).id : value) ?? "");
 }
 
 /**
@@ -1224,8 +1228,8 @@ function writerFiling(call: Readonly<{ called: string; name: string; input: Reco
  * is not a creation by a new-ticket run is ignored.
  */
 export function recordCreated(ticketDir: string, toolName: string, response: unknown, writings: readonly TrackerWriting[] = trackerWritings()): HookResult {
-  const judged = judgedName(toolName, {}, trackerRenamedTools());
-  const writing = "name" in judged ? writings.find(({ createTool }) => createTool === judged.name) : undefined;
+  const name = standsFor(toolName, trackerRenamedTools());
+  const writing = writings.find(({ createTool }) => createTool === name);
   if (writing === undefined || !existsSync(join(ticketDir, WRITER_FILE))) return ALLOW;
   const ticket = createdTicketOf(response, writing.createdKey);
   const unwritten = appendCreated(ticketDir, ticket);

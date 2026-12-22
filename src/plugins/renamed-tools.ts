@@ -14,14 +14,17 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 /** The name the call of `toolName` with `input` is judged under by the `renamed` table, or why its entry's `only` refuses it. PURE. */
 export function judgedName(toolName: string, input: Record<string, unknown>, renamed: RenamedTools): Readonly<{ name: string } | { refusal: string }> {
-  if (!Object.hasOwn(renamed, toolName)) return { name: toolName };
-  const { as, only = {} } = renamed[toolName];
+  const name = standsFor(toolName, renamed);
+  const only = name === toolName ? {} : renamed[toolName].only ?? {};
   const outside = Object.entries(only).find(([path, allowed]) => {
     const values = inputValues(input, path);
     return values.length === 0 || !values.every((value) => allowed.includes(value as string));
   });
-  return outside === undefined ? { name: as } : { refusal: `${toolName} may be called only with \`${outside[0]}\` ${outside[1].join(" or ")}` };
+  return outside === undefined ? { name } : { refusal: `${toolName} may be called only with \`${outside[0]}\` ${outside[1].join(" or ")}` };
 }
+
+/** The name `toolName` stands for in the `renamed` table, or itself, whatever its input. PURE. */
+export const standsFor = (toolName: string, renamed: RenamedTools): string => (Object.hasOwn(renamed, toolName) ? renamed[toolName].as : toolName);
 
 /** Every value `input` holds at the dotted `path`, read through objects and lists: none when the input is absent. PURE. */
 export function inputValues(input: unknown, path: string): unknown[] {
