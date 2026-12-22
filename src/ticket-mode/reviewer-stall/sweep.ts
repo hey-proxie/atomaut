@@ -3,10 +3,9 @@
  * The reviewers that have stalled while herdr calls them working (HEY-260), recovered once a minute. On 2026-12-22 a reviewer sat for 40 minutes retrying a model at capacity: the pool trusts herdr's status, and nothing read the pane.
  *
  * Each head with a started reviewer is looked at under `oneLookAtATime`. `decide.ts` says what the look means; this module continues the reviewer (`ReviewerPort.nudge`), replaces it by the board's own restart (HEY-141),
- * which retires it first, so there are never two on one head and a retired one posts nothing, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`). A verdict written and not posted before a replacement is posted in its place.
+ * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-review-by-hand.ts";
@@ -101,34 +100,18 @@ async function continueReviewer({ ctx, reviewer, ref, key }: Head, record: Stall
   writeStall(ctx.settings.stateDir, key, counted);
 }
 
-/** Retires the stalled reviewer of `head`, of the given `record` and `state`, and starts another, by the board's own restart: the re-review form for a head being re-reviewed. A verdict it wrote and never posted is posted instead. */
+/** Retires the stalled reviewer of `head`, of the given `record` and `state`, and starts another, by the board's own restart: the re-review form for a head being re-reviewed. */
 async function replaceReviewer({ head, record, state }: Stalled): Promise<void> {
   const { ctx, ref, key } = head;
-  const isRereview = isRereviewing(head, state);
-  if (!isRereview && await postWrittenVerdict(head)) return;
-  writeStall(ctx.settings.stateDir, key, { ...withoutKeys(record, "failed"), replacedAt: ctx.now(), rebase: true });
+  const replaced: StallRecord = { ...record, replacedAt: ctx.now(), rebase: true };
+  writeStall(ctx.settings.stateDir, key, replaced);
   say(ref, `its reviewer is stalled (${showing(record)}), so it is retired and another is started`);
-  const restart = isRereview ? restartLostRereview : restartLostReviewer;
+  const restart = isRereviewing(head, state) ? restartLostRereview : restartLostReviewer;
   const restarted = await attemptAsync(() => restart(ctx, ref.pr));
   if (restarted.ok) return say(ref, restarted.value.said);
-  keepFailure(head, record, messageOf(restarted.error));
-}
-
-/** Keeps on the `record` of a head why its replacement `failed`, under its `key` in `ctx`, and says it of `ref`. */
-function keepFailure({ ctx, ref, key }: Head, record: StallRecord, failed: string): void {
-  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- why the record loses what was just written is in no name
-  // No `replacedAt`: a failure that passes must not use up the one replacement, so the next look tries again.
-  writeStall(ctx.settings.stateDir, key, { ...record, failed });
+  const failed = messageOf(restarted.error);
+  writeStall(ctx.settings.stateDir, key, { ...replaced, failed });
   say(ref, `its stalled reviewer was not recovered: ${failed}`);
-}
-
-/** Posts, through the verdict door of `reviewer`, the verdict file it wrote for `ref` and did not post; false when it wrote none or the door refuses it. */
-async function postWrittenVerdict({ reviewer, ref }: Head): Promise<boolean> {
-  const file = reviewer.verdictFileOf(ref);
-  if (file === null) return false;
-  const answer = await reviewer.repostVerdict(ref, file);
-  say(ref, "posted" in answer ? "posted the verdict its stalled reviewer had written" : answer.refusal);
-  return "posted" in answer;
 }
 
 /** Whether the reviewer of the head `key` in `ctx`, whose pull request is in `state`, is re-reviewing: its block stands at the head, or at an earlier commit a rebase left (HEY-250). */

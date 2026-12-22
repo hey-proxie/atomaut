@@ -133,27 +133,6 @@ test("an error left on the screen by a reviewer that goes on writing is left alo
   assert.deepEqual([run.reviewer.nudged, run.reviewer.retired], [[], []]);
 });
 
-test("a replacement that fails once is tried again, and the signal clears when it works", async () => {
-  const run = await board();
-  const { retire } = run.reviewer;
-  Object.assign(run.reviewer, { retire: async () => ({ refusal: "herdr did not answer" }) });
-  run.reviewer.progressing(run.ref, CAPACITY);
-  for (let minute = 0; minute <= 17; minute += 1) await run.at(minute);
-  assert.equal(run.signals().length, 1);
-  Object.assign(run.reviewer, { retire });
-  await run.at(18);
-  assert.equal(run.reviewer.started.length, 2);
-});
-
-test("a verdict the stalled reviewer wrote is posted, not thrown away with it", async () => {
-  const run = await board();
-  const posted: string[] = [];
-  Object.assign(run.reviewer, { verdictFileOf: () => "/tree/verdict.md", repostVerdict: async (_ref: unknown, file: string) => { posted.push(file); return { posted: true }; } });
-  run.reviewer.progressing(run.ref, CAPACITY);
-  for (let minute = 0; minute <= 17; minute += 1) await run.at(minute);
-  assert.deepEqual([posted, run.reviewer.retired, run.reviewer.started.length], [["/tree/verdict.md"], [], 1]);
-});
-
 test("a review posted before the replacement stops it", async () => {
   const run = await board();
   run.reviewer.progressing(run.ref, CAPACITY);
