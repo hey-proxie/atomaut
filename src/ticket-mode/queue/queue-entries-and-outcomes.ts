@@ -461,6 +461,8 @@ export type Entry = Readonly<{
   decisions?: boolean;
   /** The first line of the Decisions a round already queued gained (HEY-305): no `round` event names it, so a round dropped unstarted says it from here. */
   decisionsAsked?: string;
+  /** Set on a queued review round while the pool's last look has every open pull request of it approved (HEY-325): the round goes ahead of the new tickets of its priority (`approvedRoundsAhead`). */
+  approvedPulls?: true;
   /** Set on a finished run whose Decisions round ended with no worker, because the reviewer approved these heads after reading the decision (HEY-325): the card says so. A round of the run drops it. */
   decisionsSettled?: Readonly<{ pulls: readonly ApprovedPull[] }>;
   /**

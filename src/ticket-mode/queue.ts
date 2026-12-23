@@ -22,7 +22,7 @@ import { isCiHeld } from "./ci-spend/hold.ts";
 import { pathsUnread, startReadHold } from "./queue/start-reads.ts";
 import { logOf } from "./queue/run-log.ts";
 import { awaitsReadsAfterPlanning } from "./start-order/kept-slot.ts";
-import { inStartOrder } from "./start-order/order.ts";
+import { approvedRoundsAhead, inStartOrder } from "./start-order/order.ts";
 import { afterPriority, hasPriority, isSelfQueuedFinding } from "./self-queued/after-priority.ts";
 import { heldRepoOf } from "./repo-holds/holds.ts";
 import { isCyclePlanner } from "./queue/queue-cycle.ts";
@@ -88,7 +88,8 @@ export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
     if (stack !== null) stacks.set(entry.ticket.key, overlapRecordOf(stack));
     return true;
   };
-  for (const entry of afterPriority(inStartOrder(queue.entries, { now, ready }), queue)) {
+  const ordered = afterPriority(inStartOrder(queue.entries, { now, ready }), queue);
+  for (const entry of approvedRoundsAhead(ordered, ready)) {
     const takesSlot = hasSlot(entry) && (kept.has(entry) || mayStart(entry));
     if (!takesSlot) continue;
     walked.push(entry);

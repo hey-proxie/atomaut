@@ -6,6 +6,7 @@ import { cycleRoundStarted } from "../queue/queue-cycle.ts";
 import { requeueForUpdate } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../source.ts";
+import { logEvent } from "../queue/run-log.ts";
 import { startPlaces } from "./start-place.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 15, 10);
@@ -142,4 +143,45 @@ test("HEY-276: the tickets of a batch share a place, and one that is not its bes
   const batch = { batch: "b1", plan: { model: "opus", effort: "max" } };
   const places = startPlaces(queueOf([queued("B-LOW", [LOW, MINUTE], batch), queued("B-HIGH", [HIGH, 28 * MINUTE], batch)]), NOW);
   assert.deepEqual(Object.fromEntries(places), { "B-HIGH": { place: 1, reason: "high, queued 14:42Z" }, "B-LOW": { place: 1, reason: "high, queued 14:42Z, in one batch with B-HIGH" } });
+});
+
+const APPROVED: Partial<Entry> = { ...DECISIONS_ROUND, approvedPulls: true };
+/** A run stacked on `key`, which is finished and so takes no place in the order. */
+const stackedOn = (key: string): Entry => queued("ABOVE", [NONE, MINUTE], { phase: "finished", outcome: { kind: "ready-pr", prs: [PULL] }, stackBase: { key, repo: "atomaut", branch: "base" } as Entry["stackBase"] });
+
+test("HEY-325: an approved round goes ahead of a new ticket of its priority that moved up by waiting", () => {
+  const entries = [queued("AGED", [MEDIUM, DAY + MINUTE]), queued("ROUND", [MEDIUM, MINUTE], APPROVED)];
+  assert.deepEqual(startOrder(entries), ["ROUND", "AGED"]);
+  assert.deepEqual(startOrder([entries[0], queued("ROUND", [MEDIUM, MINUTE], DECISIONS_ROUND)]), ["AGED", "ROUND"], "a round with no approval keeps today's order");
+});
+
+test("HEY-325: an approved round goes ahead of a new ticket of its priority with a run stacked on it", () => {
+  const entries = [queued("BASE", [HIGH, MINUTE]), queued("ROUND", [HIGH, MINUTE], APPROVED), stackedOn("BASE")];
+  assert.deepEqual(startOrder(entries), ["ROUND", "BASE"]);
+});
+
+test("HEY-325: an approved round passes no higher priority when no new ticket of its own is ahead", () => {
+  assert.deepEqual(startOrder([queued("ROUND", [MEDIUM, 9 * MINUTE], APPROVED), queued("HIGH", [HIGH, MINUTE]), queued("NEW", [MEDIUM, MINUTE])]), ["HIGH", "ROUND", "NEW"]);
+});
+
+test("HEY-325: a new ticket that cannot start moves no approved round ahead of a higher priority", () => {
+  const blocked = queued("BLOCKED", [MEDIUM, 2 * DAY], { blockers: [{ key: "HEY-1", done: false }] as unknown as Entry["blockers"] });
+  assert.deepEqual(startOrder([blocked, queued("HIGH", [HIGH, MINUTE]), queued("ROUND", [MEDIUM, MINUTE], APPROVED)]), ["HIGH", "ROUND"]);
+});
+
+test("HEY-325: an approved round of no priority does not ride a finding the board queued past a higher priority", () => {
+  const entries = [queued("FINDING", [NONE, 4 * DAY]), queued("HIGH", [HIGH, MINUTE]), queued("ROUND", [NONE, MINUTE], APPROVED)];
+  const queue = logEvent(queueOf(entries), "FINDING", NOW, { kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", finding: true });
+  assert.deepEqual([...startPlaces(queue, NOW)].sort(([, first], [, second]) => first.place - second.place).map(([key]) => key), ["HIGH", "ROUND", "FINDING"]);
+});
+
+test("HEY-325: approved rounds that pass the same new ticket keep their order", () => {
+  const entries = [queued("AGED", [LOW, DAY]), queued("FIRST", [LOW, 2 * MINUTE], APPROVED), queued("SECOND", [LOW, MINUTE], APPROVED)];
+  assert.deepEqual(startOrder(entries), ["FIRST", "SECOND", "AGED"]);
+});
+
+test("HEY-325: the place of an approved round says what it is", () => {
+  const reason = (over: Partial<Entry>): string | undefined => startPlaces(queueOf([queued("ROUND", [HIGH, MINUTE], over)]), NOW).get("ROUND")?.reason;
+  assert.equal(reason(APPROVED), "high, a Decisions round for an approved pull request");
+  assert.equal(reason({ ...FEEDBACK_ROUND, approvedPulls: true }), "high, a feedback round for an approved pull request");
 });

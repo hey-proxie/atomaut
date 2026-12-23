@@ -59,6 +59,7 @@ import { forceDrain } from "./pool-drain.ts";
 import { releaseTicketWaits } from "./pool-ticket-wait.ts";
 import { settleQueuedRounds } from "./pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "./decision-rounds/settled-by-approval.ts";
+import { markApprovedRounds } from "./decision-rounds/approved-rounds.ts";
 import { recordWaits } from "./queue/queue-long-waits.ts";
 import { recordReservations } from "./queue/queue-reserve.ts";
 import { logEvent, shortReason } from "./queue/run-log.ts";
@@ -207,10 +208,11 @@ async function beginFeedbackWatch(ctx: PoolContext): Promise<FeedbackReads | nul
   return { reads, foreign: foreignRedsOf(ctx, reads.map(({ entry, reads: pulls }) => ({ entry, open: pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read?.state === "open") }))) };
 }
 
-/** Ends the queued rounds nothing is left for (A11-298, HEY-325), before the watch reads which runs are finished, so it picks them up in the same pass. `ctx` is the pool. */
+/** Ends the queued rounds nothing is left for (A11-298, HEY-325), before the watch reads which runs are finished, so it picks them up in the same pass, and marks the approved ones among those that stay. `ctx` is the pool. */
 async function endSettledRounds(ctx: PoolContext): Promise<void> {
   await settleQueuedRounds(ctx);
   await settleApprovedDecisionRounds(ctx);
+  markApprovedRounds(ctx);
 }
 
 /** What `ctx` notes of the pull requests of the `finished` runs before any is answered: the unread ones, and who holds which. A person's hold is read with no finished run too, as it outlives the run it was made on (HEY-305). */

@@ -7,6 +7,7 @@
  */
 import { keysWithStackAbove } from "../board-view/stack-wait.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { isQueuedRound } from "../queue/queue-round-pulls.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 
 /** How long a run waits to count one level higher, and again for each such time after it. */
@@ -43,6 +44,31 @@ export function inStartOrder(entries: readonly Entry[], reading: OrderReading): 
   const stacked = keysWithStackAbove(entries);
   return [...levels.values()].flatMap((level) => stackedFirst(level, stacked));
 }
+
+/** Whether `entry` is a queued review round whose pull requests are approved (HEY-325): minutes of work that free a finished change. PURE. */
+export const isApprovedRound = (entry: Entry): boolean => entry.approvedPulls === true && isQueuedRound(entry);
+
+/**
+ * `ordered`, the queued runs in start order, with each approved round ({@link isApprovedRound}) moved to just before the first new ticket of its own filed priority that is `ready` to start, when that ticket is ahead of it, by waiting or by a run
+ * stacked on it (HEY-325). The others keep their places, and approved rounds that move past the same ticket keep their order. A ticket that cannot start moves no round, so none passes a higher priority for a ticket that would not have started. PURE.
+ */
+export function approvedRoundsAhead(ordered: readonly Entry[], ready: ReadonlySet<Entry>): Entry[] {
+  const moved = [...ordered];
+  for (const round of ordered.filter(isApprovedRound)) movePastNewTickets(moved, round, ready);
+  return moved;
+}
+
+/** Moves `round` in `order` to just before the first `ready` new ticket of its priority that is ahead of it, when there is one. */
+function movePastNewTickets(order: Entry[], round: Entry, ready: ReadonlySet<Entry>): void {
+  const at = order.indexOf(round);
+  const ahead = order.slice(0, at).findIndex((entry) => ready.has(entry) && isNewTicketOfPriority(entry, round));
+  if (ahead === -1) return;
+  order.splice(at, 1);
+  order.splice(ahead, 0, round);
+}
+
+/** Whether `entry` is a first start whose ticket has the filed priority of the ticket of `round`. PURE. */
+const isNewTicketOfPriority = (entry: Entry, round: Entry): boolean => startKindOf(entry) === "first" && priorityRank(entry.ticket.priority) === priorityRank(round.ticket.priority);
 
 /**
  * The entry each queued run of `entries` stands by, by run: its own, or for a batch, which takes one slot, the best placed of its members that can start (of all of them when none can), as `reading` says. PURE.
