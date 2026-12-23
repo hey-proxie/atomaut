@@ -26,13 +26,18 @@ export async function firingAlerts({ grafana, tokenFile }: Readonly<{ grafana: s
   return alerts.filter((alert) => !isQuiet(alert));
 }
 
-/** A rule Grafana could not run fires as `DatasourceError` in its `labels`, which says nothing of a host: it is one failure for each rule. */
-const isUnevaluated = ({ labels }: Alert): boolean => labels.alertname === "DatasourceError";
+/**
+ * A rule Grafana could not run says nothing of a host: it is one failure for each rule. Its alert's `state` is `Error`, named in its `labels` by the rule's title, and as `DatasourceError` when it is sent on,
+ * with the title as `rulename`.
+ */
+const isUnevaluated = ({ state, labels }: Alert): boolean => /^error/i.test(state) || labels.alertname === "DatasourceError";
 
-const identityOf = (alert: Alert): string => (isUnevaluated(alert) ? `rule ${alert.labels.rulename}` : [alert.labels.host, alert.labels.unit, alert.labels.kind].join(" "));
+const ruleOf = ({ labels }: Alert): string | undefined => labels.rulename ?? labels.alertname;
+
+const identityOf = (alert: Alert): string => (isUnevaluated(alert) ? `rule ${ruleOf(alert)}` : [alert.labels.host, alert.labels.unit, alert.labels.kind].join(" "));
 
 const reasonOf = (alert: Alert): string => {
-  if (isUnevaluated(alert)) return `the monitoring rule "${alert.labels.rulename}" could not be run, so what it watches for is not seen`;
+  if (isUnevaluated(alert)) return `the monitoring rule "${ruleOf(alert)}" could not be run, so what it watches for is not seen`;
   return alert.annotations?.summary ?? `${alert.labels.unit} on ${alert.labels.host} has a firing alert: ${alert.labels.alertname}`;
 };
 

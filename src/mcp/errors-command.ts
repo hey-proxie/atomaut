@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { errorsText } from "../ticket-mode/failure-alerts/errors.ts";
 import { timeArg } from "./args.ts";
-import { type BoardClient, readBoardClients } from "./board-client.ts";
+import { type BoardClient, BoardRefusal, readBoardClients } from "./board-client.ts";
 import { askErrors } from "./errors-tool.ts";
 
 const HOUR_MS = 3_600_000;
@@ -21,9 +21,15 @@ async function fromCommandLine(): Promise<void> {
   try {
     console.log(await errorsAnswer(process.argv.slice(2), readBoardClients().board));
   } catch (error) {
-    process.stderr.write(`atomaut errors: ${String((error as Error).message)}\n${USAGE}\n`);
+    process.stderr.write(failureText(error));
     process.exitCode = 1;
   }
+}
+
+/** What stderr says of `error`. The usage line follows unless the board failed (a status of 500 or more), where the arguments are not at fault. PURE. */
+export function failureText(error: unknown): string {
+  const said = `atomaut errors: ${String((error as Error).message)}\n`;
+  return error instanceof BoardRefusal && error.status >= 500 ? said : `${said}${USAGE}\n`;
 }
 
 /** What `atomaut errors` prints for `argv`, asked of `board` at `now`, in ms. THROWS for an argument it does not take and for a refusal of the board's. */
