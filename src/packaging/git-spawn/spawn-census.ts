@@ -90,6 +90,18 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
   "src/work-gate/causes/pr-reviews.ts":
     '`readWorktreeStamps(run = defaultSpawn)` passes `"git"` to an INJECTED `run`; the default is `defaultSpawn` from `../reads.ts`, which spawns with `sandboxGitEnv()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (a11ign#5152, split out of work-gate.ts together with the helper it was classified through)",
+  "src/row-claim.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./row-claim/claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
+  "src/row-claim/claim-worktree-creation.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
+  "src/row-claim/claim-worktree-removal.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
+  "src/row-claim/worktree-git-readings.ts":
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/wake-review-recheckout.test.ts":
     'its `git` is an injected fake seam (`checkout: { git, exists, link, root, repoRoot }`) that records each call '
     + "and answers from a map of tree heads -- the file imports node:test, node:assert/strict, node:fs/os/path and "
@@ -108,6 +120,20 @@ export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
   "src/work-gate/reads.ts":
     '`git` is passed to an injected `run` (`run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS])`); the scrubbed default is `defaultSpawn` in `./reads/read-memo-and-exit.ts`, which spawns '
     + "with `sandboxGitEnv()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
+  "src/prune-worktrees/dirty-recovery.ts":
+    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
+  "src/prune-worktrees/git-activity.ts":
+    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
+  "src/prune-worktrees/owner-holds.ts":
+    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
+  "src/prune-worktrees/removal-and-log.ts":
+    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
+  "src/prune-worktrees/salvage-pins.ts":
+    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
+  "src/prune-worktrees/stranded-report.ts":
+    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
+  "src/prune-worktrees/worktree-verdicts.ts":
+    "`git` is passed to an injected `run` (each function takes its `run`, and the callers pass `run(\"git\", ...)`); the scrubbed default is `defaultRun` in `./git-runner.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (split of src/prune-worktrees.ts)",
 };
 
 /**

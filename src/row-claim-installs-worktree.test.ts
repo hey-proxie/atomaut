@@ -210,7 +210,7 @@ test("a claim that is REFUSED installs nothing, and an ADOPTED tree (somebody's 
 });
 
 test("the CLI hands the claim's `install` to `claimLineFor`, so the word reaches the worker", () => {
-  const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "row-claim.ts"), "utf8");
+  const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "row-claim/claim-cli-commands.ts"), "utf8");
   const call = source.match(/claimLineFor\(mode, issueNumber, mySession, \{[\s\S]*?\}\);/)?.[0] ?? "";
   assert.ok(/install: \(result as \{ install\?: string \}\)\.install/.test(call), `claimLineFor's call in the CLI hands it the result's install: ${call.slice(0, 300)}`);
 });

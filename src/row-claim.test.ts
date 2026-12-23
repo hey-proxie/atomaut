@@ -213,7 +213,7 @@ test("the printed line names a keyed row `<key>#<n>` as `check` does, and the fi
 });
 
 test("THE WIRING: `--tracker=` reaches the write through `claimOrDispatch` and `runDecline`, and only a non-empty key adds a tracker to a call", () => {
-  const source = readFileSync(resolve(here, "row-claim.ts"), "utf8");
+  const source = ["row-claim.ts", "row-claim/claim-cli-commands.ts"].map((file) => readFileSync(resolve(here, file), "utf8")).join("\n");
   const between = (from: string, to: string) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
   const claim = between("function claimOrDispatch(", "\n/**");
   assert.match(claim, /\.\.\.\(tracker \? \{ tracker \} : \{\}\)/, "the claim's deps carry the tracker only when there is one");

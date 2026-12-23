@@ -100,7 +100,7 @@ test("#1116: a closure refusal names `// no-token:` when that declaration would 
     + "fixture has changed and the rest of this test proves nothing");
   const message = closureRequirementMessage(token);
 
-  assert.match(message, /via mergeReadiness → closingClaimReasons → claimStatus → READY_LABEL → .+\.ts:\d+/, "the chain is still named -- the fault half is kept");
+  assert.match(message, /via mergeReadiness → closingClaimReasons → claimStatus → .+\.ts:\d+/, "the chain is still named -- the fault half is kept");
   assert.match(message, /may declare `\/\/ no-token: \w+`/,
     "and the REMEDY is named, with the function to declare. Without this an author learns the mechanism "
     + "exists only by getting it wrong, which is the one path that reports it");
