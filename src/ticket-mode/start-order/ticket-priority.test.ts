@@ -154,6 +154,15 @@ test("HEY-312: a ticket that cannot be read does not stop the watched runs' tick
   assert.deepEqual([asked, priorityOf(made, "NBF-1")], [[["NBF-1", "NBF-2"], ["NBF-1"]], URGENT]);
 });
 
+test("HEY-312: a read the tracker fails is said in the board's log", async () => {
+  const made = onOneSlot(["NBF-1"], { wrap: (tracker) => ({ ...tracker, texts: async () => {
+    throw new Error("the tracker is down");
+  } }) });
+  made.change("NBF-1", { phase: "running", briefedAgainst: ticketReadOf({ description: "" }, 0) });
+  const said = await logged("could not be followed", () => made.pool.refreshTracker());
+  assert.deepEqual(said, ["ticket:serve: the tickets' texts and priorities could not be followed, and are asked for again at the next refresh: the tracker is down\n"]);
+});
+
 test("HEY-312: a finished run is not asked about for its priority", async () => {
   const asked: string[][] = [];
   const made = onOneSlot(["NBF-1", "NBF-2"], {

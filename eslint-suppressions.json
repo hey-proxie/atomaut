@@ -20377,10 +20377,10 @@
   },
   "src/ticket-mode/pool-tracker.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 26
+      "count": 25
     },
     "clean-code-book/error-handling-is-one-thing": {
-      "count": 29
+      "count": 12
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 45
