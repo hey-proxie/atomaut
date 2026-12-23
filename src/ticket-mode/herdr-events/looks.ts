@@ -72,8 +72,10 @@ export class Looks {
     this.resume();
   }
 
-  /** Waits for `starts`, runs a pass is opening, while looks run beside them. */
-  beside<T>(starts: Promise<T>): Promise<T> {
+  /** Waits for `starts`, runs a pass is opening, while looks run beside them, from when `after` has settled if it is given. A pool that hears no events gets `starts` itself back, so its pass takes not one turn more. */
+  beside<T>(starts: Promise<T>, after?: Promise<unknown>): Promise<T> {
+    if (this.events === undefined) return starts;
+    if (after !== undefined) return Promise.allSettled([after]).then(() => this.beside(starts));
     this.starting += 1;
     this.resume();
     return starts.finally(() => this.startsEnded());

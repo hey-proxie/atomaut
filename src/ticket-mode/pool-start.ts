@@ -504,10 +504,9 @@ function startTalkBatch({ ctx, entry, begun, opening, store }: StartTalkBatchPr)
  * Wait for the short runs' starts, `opening`, and for `chosen`, the ticket runs being chosen and opened. The quick looks of `ctx` run beside a wait for starts alone (HEY-281): not while `chosen` is still choosing,
  * which {@link openChosen} opens its own wait after.
  */
-async function openBesideShortRuns(ctx: PoolContext, opening: readonly Promise<void>[], chosen: Promise<void>): Promise<void> {
+function openBesideShortRuns(ctx: PoolContext, opening: readonly Promise<void>[], chosen: Promise<void>): Promise<void> {
   const all = allStarted([...opening, chosen]);
-  await Promise.allSettled([chosen]);
-  await ctx.looks.beside(all);
+  return opening.length === 0 ? all : ctx.looks.beside(all, chosen);
 }
 
 /**
