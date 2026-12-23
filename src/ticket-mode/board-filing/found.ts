@@ -8,7 +8,7 @@
  *
  * `repository` (HEY-318) is the repository the fault is in, as `owner/name` or a clone key of this board, which may not be the one the worker works in: the board files the finding where that repository's board is.
  *
- * It and two more fields are optional (HEY-265). `severity` is one of {@link SEVERITIES}, which the board files by. `step`, `{ "after": "<pull request URL>", "needs": "merged" | "installed" }`, says that the finding asks for a step that may happen by
+ * `repository` is optional, and so are two more fields (HEY-265). `severity` is one of {@link SEVERITIES}, which the board files by. `step`, `{ "after": "<pull request URL>", "needs": "merged" | "installed" }`, says that the finding asks for a step that may happen by
  * itself, and the board drops it once it has. A bad one of any of them is said and read as not given: dropping the finding for it would lose a defect to a typo.
  *
  * THE FILE IS A RUN'S, SO IT IS READ STRICTLY. A file that cannot be read as an array is skipped whole and said; a finding that breaks a limit is dropped and said; the rest are read. Nothing in it is run or fetched.

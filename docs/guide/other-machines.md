@@ -29,11 +29,11 @@ shows its reason without affecting the others. The connections file is `~/.confi
   `"repos": ["hey-proxie/atomaut"]`. When this board holds a repository because it moved to one of them, it files that repository's
   new tickets on that instance, and `move_ticket` moves a queued one there. A worker's finding is searched for first, on that instance's own
   tracker: when an open ticket, or one closed in the last 7 days, already names its title, that instance files nothing and this board
-  records that ticket instead. A ticket a person files there is filed as asked.
+  records that ticket instead. A ticket a person files there is filed as asked. This machine's own connection takes no `repos`.
 - A worker names the repository each finding is about (`repository` in `found-on-path.json`); without it, a title that names exactly one
   repository of some connection's `repos` counts. The finding goes to the board whose connection lists that repository, even when this board
   keeps a clone of it. Else, when the origin of one of this board's clones names it, it is filed here. Else it is held for a person, until a
-  connection lists it or a clone here has it. This machine's own connection takes no `repos`.
+  connection lists it or a clone here has it.
 - A name is 1 to 32 letters, digits, `-` or `_`. With no file, the page shows this machine's instance alone, as
   `{ "local": { "local": true } }`. A file that is not JSON or breaks a rule above is refused, the page's service names why in its log and
   on the page, and it shows this machine's instance alone.
