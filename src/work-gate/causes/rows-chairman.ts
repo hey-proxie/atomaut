@@ -1,4 +1,4 @@
-import { subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { PROVENANCE as CHAIRMAN_ANSWER_PROVENANCE } from "../../messaging/answer-provenance.ts";
 import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project-vocabulary.ts";
 import { defaultRun } from "../reads/read-memo-and-exit.ts";

@@ -7,8 +7,8 @@
 import { readAgents, readAgentsAsync, herdrRunAsync, ORG_SESSION, firstLine, herdrAgentName } from "../herdr-agents.ts";
 import { readDialogLines } from "../pane-dialog-read.ts";
 import { cloneKeys } from "../derived-name.ts";
-import { reviewerInstance, reviewerSeat } from "../review-attribution.ts";
-import { headMatches, reviewVerdict } from "../review-verdict.ts";
+import { reviewerInstance, reviewerSeat } from "../review/review-attribution.ts";
+import { headMatches, reviewVerdict } from "../review/review-verdict.ts";
 import { isReviewerAuthor } from "../ticket-mode/reviewer-port.ts";
 import { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf } from "../ticket-port/review-claim.ts";
 import type { Active } from "./active.ts";

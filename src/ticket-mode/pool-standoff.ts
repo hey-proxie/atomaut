@@ -7,7 +7,7 @@
 // the plan's decisions are in the re-review's brief and its look, so an amended decision is a new answer and the reviewer re-reviews bound by it.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { reviewVerdict as readVerdict, type Verdict } from "../review-verdict.ts";
+import { reviewVerdict as readVerdict, type Verdict } from "../review/review-verdict.ts";
 import type { Reply } from "../plugins/contracts/code-host.ts";
 import { samePull } from "./board-view/pull-url.ts";
 import { samePullMoved } from "./repo-moves/moves.ts";

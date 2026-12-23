@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { SeatSessionRefusal } from "../seat-session.ts";
+import { SeatSessionRefusal } from "../seat/seat-session.ts";
 import { realQueue } from "./converse.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "converse-seat-session-"));

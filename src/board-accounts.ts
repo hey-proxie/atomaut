@@ -6,7 +6,7 @@
 import { join } from "node:path";
 import { declaredGhAccount } from "./gh-identity.ts";
 import { GITHUB_ROLES, homeHostConfig, roleIdentity, type GithubRole, type HostConfig } from "./host-config.ts";
-import { REVIEWER_GH_CONFIG_DIR } from "./reviewer-gh-config-dir.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "./reviewer/reviewer-gh-config-dir.ts";
 
 /** The `gh` config directory each role's login is held in on a host with user accounts. */
 const ACCOUNT_DIRS: Partial<Record<GithubRole, (host: HostConfig) => string>> = {

@@ -19,7 +19,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { refusalLifted, verdictAmong } from "../review-verdict.ts";
+import { refusalLifted, verdictAmong } from "../review/review-verdict.ts";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");

@@ -23,7 +23,7 @@ import { handoffId } from "./wake/seat-reset.ts";
 import { repointedForReviewer } from "./wake/reviewer-tokens-and-checkouts.ts";
 import { promptOrQueue, STANCE, EXIT } from "./prompt-session.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
-import { INSIDE } from "./review-trust.ts";
+import { INSIDE } from "./review/review-trust.ts";
 
 const REVIEW_ROOT = "/reviews-root";
 const PRIMARY = "/primary";

@@ -31,7 +31,7 @@
 // about the host rather than a check on it. This reports the drift a copy allows instead of silently
 // adopting a different install strategy -- and `hostUnitsInstall` below re-copies, so the remedy is one
 // command either way.
-import { reviewerDoorPath } from "./reviewer-door-path.ts";
+import { reviewerDoorPath } from "./reviewer/reviewer-door-path.ts";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, mkdirSync, rmSync, existsSync, realpathSync, writeFileSync, renameSync, chmodSync, lstatSync } from "node:fs";
 import { homedir } from "node:os";

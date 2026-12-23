@@ -47,7 +47,7 @@ import { stateEntryPath } from "./host-config.ts";
 import { summarizeTestLog, testIdentity } from "./parent-recheck-summary.ts";
 import { READY_LABEL } from "./claims/claim-labels.ts";
 import { REPO } from "./project-identity.ts";
-import { subjectRef } from "./review-attribution.ts";
+import { subjectRef } from "./review/review-attribution.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
 // #2619 (child 3d of #69): the `session:` prefix, moved to the project's declared vocabulary.
