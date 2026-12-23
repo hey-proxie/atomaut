@@ -34,7 +34,7 @@ export async function syncFailureAlerts(ctx: Board): Promise<void> {
 
 async function syncItems(ctx: Board, monitoring: MonitoringSettings | null): Promise<void> {
   const { grafana = null, tokenFile = null } = monitoring ?? {};
-  if (grafana === null || tokenFile === null) return clearItems(ctx.settings.stateDir);
+  if (grafana === null || tokenFile === null) return write(ctx.settings.stateDir, []);
   return readItems(ctx, { grafana, tokenFile });
 }
 
@@ -78,14 +78,9 @@ const unreadItem = (grafana: string, since: number, error: unknown): BoardSignal
 
 const listed = (stateDir: string): boolean => loadSignals(stateDir).some(({ kind }) => kind === "failure-repeats");
 
-/** Write `signals` as this source's list in `stateDir`. Nothing is written while nothing is, and was not, listed. */
+/** Write `signals` as this source's list in `stateDir`. Nothing is written while nothing is, and was not, listed; an empty list drops what an earlier setting left. */
 function write(stateDir: string, signals: readonly BoardSignal[]): void {
   if (signals.length > 0 || listed(stateDir)) setSignals(stateDir, SOURCE, signals);
-}
-
-/** Drop the items an earlier setting left in `stateDir`. */
-function clearItems(stateDir: string): void {
-  write(stateDir, []);
 }
 
 async function sendCounts(ctx: Board, monitoring: MonitoringSettings | null): Promise<void> {
