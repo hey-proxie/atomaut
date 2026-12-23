@@ -11,10 +11,7 @@ import { type ShortRunTurn, shortRunTurns } from "../short-run-turn/turn.ts";
 import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { retryTime } from "../queue/start-reads.ts";
-import { LEVEL_UP_MS, leadersOf, levelOf, NOT_RECORDED, priorityRank, startKindOf, type StartKind, waitingSince } from "./order.ts";
-
-const LEVEL_NAMES = ["urgent", "high", "medium", "low", "no priority"] as const;
-const levelName = (rank: number): string => LEVEL_NAMES[rank - 1];
+import { LEVEL_UP_MS, leadersOf, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, type StartKind, waitingSince } from "./order.ts";
 
 /** What each kind is called. A first start has no name: its reason says when it was queued. */
 const KIND_WORDS: Readonly<Partial<Record<StartKind, string>>> = { decisions: "a Decisions round", interrupted: "stopped at work and queued again", talk: "a talk session", round: "a feedback round", step: "the next step of its plan", planned: "planned, and goes on to its first step" };

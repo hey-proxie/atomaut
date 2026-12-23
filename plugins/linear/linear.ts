@@ -817,10 +817,10 @@ async function deleteAttachment(client: Client, id: string, what: string): Promi
   if (!attachmentDelete.success) throw new Error(`Linear did not remove ${what}`);
 }
 
-/** Each key's description and `updatedAt`, in the batched requests `stateTypes` uses (A11-167). */
+/** Each key's description, `updatedAt` and priority, in the batched requests `stateTypes` uses (A11-167). */
 async function textsOf(client: Client, keys: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
-  const found = await eachIssue<{ description: string | null; updatedAt: string }>(client, keys, "description updatedAt");
-  return new Map([...found].map(([key, node]): [string, TicketText] => [key, { description: node.description ?? "", updatedAt: node.updatedAt }]));
+  const found = await eachIssue<{ description: string | null; updatedAt: string; priority: number }>(client, keys, "description updatedAt priority");
+  return new Map([...found].map(([key, node]): [string, TicketText] => [key, { description: node.description ?? "", updatedAt: node.updatedAt, priority: node.priority }]));
 }
 
 async function attachPlanTo(client: Client, identifier: string, files: readonly string[], state: string | null): Promise<string | null> {

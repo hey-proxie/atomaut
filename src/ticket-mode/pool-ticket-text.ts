@@ -37,6 +37,7 @@ import { followDecisionsOf, followsDecisions } from "./pool-decisions-change.ts"
 import { asksForWork, decisionsChange, keepsPlan } from "./decisions-change.ts";
 import { withoutDecisions } from "./ticket-decisions.ts";
 import { attemptAsync } from "../lib/attempt.ts";
+import { textsFollowingPriorities } from "./start-order/follow-priority.ts";
 
 /** The most a findings file holds, as a plan file's: a pull request body past it is cut, and the file says so. */
 const FINDINGS_FILE_BYTES = PLAN_FILE_BYTES;
@@ -288,17 +289,16 @@ const holdsBlockedPull = (ctx: PoolContext, entry: Entry): boolean =>
   entry.phase === "finished" && openPulls(entry).some(({ url }) => awaitsDecisions(ctx.pullReads.get(url)));
 
 /**
- * Check the description of every queued and live run's ticket in one request, and act on a change (A11-167): a queued run whose plan was stamped with another hash is marked stale (and the mark goes when the
- * ticket holds the planned text again), and a live run is sent the change. A source that cannot give texts changes nothing. Throws when the tracker cannot be asked; the next refresh asks again.
+ * Read the tickets of the watched runs ({@link watchedKeys}) and of every unfinished one in one request, each following its ticket's priority (HEY-312). For the watched runs alone a changed description is acted on (A11-167): a stamped plan is
+ * marked stale (and the mark goes when the planned text is back), and a live run is sent the change. A source that cannot give texts changes nothing. Throws when the tracker cannot be asked; the next refresh asks again.
  */
 export async function followTicketTexts(ctx: PoolContext): Promise<void> {
   const { source, store } = ctx;
   if (source.texts === undefined) return;
-  const keys = watchedKeys(ctx);
-  if (keys.length === 0) return;
-  const texts = await source.texts(keys);
+  const watched = watchedKeys(ctx);
+  const texts = await textsFollowingPriorities(ctx, source.texts, watched);
   // Read again now the await is over: a run may have started, been stopped or been planned again meanwhile.
-  for (const listed of store.get().entries.filter((e) => keys.includes(e.ticket.key))) {
+  for (const listed of store.get().entries.filter((e) => watched.includes(e.ticket.key))) {
     // A live run is told without holding the loop (A11-282), so the queue moves between two runs: each is taken as the queue holds it now.
     const entry = store.get().entries.find((e) => e.ticket.key === listed.ticket.key);
     const text = texts.get(listed.ticket.key);
@@ -315,7 +315,7 @@ export async function followTicketTexts(ctx: PoolContext): Promise<void> {
 }
 
 /**
- * The runs whose tickets are asked about: queued work runs with a stamped plan, live runs whose text is known and whose agent is not planning (A11-167), finished runs that hold a blocked pull request, whose
+ * The runs whose descriptions are followed: queued work runs with a stamped plan, live runs whose text is known and whose agent is not planning (A11-167), finished runs that hold a blocked pull request, whose
  * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
  */
 function watchedKeys(ctx: PoolContext): string[] {

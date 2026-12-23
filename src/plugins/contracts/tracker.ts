@@ -117,8 +117,11 @@ export type Ticket = Readonly<{
 /** A person in the tracker, as a ticket names them: the id that tells two people with one name apart, and the name shown. */
 export type Assignee = Readonly<{ id: string; name: string }>;
 
-/** A ticket's description and when the tracker last changed the ticket, as `texts` gives them (A11-167). */
-export type TicketText = Readonly<{ description: string; updatedAt: string }>;
+/**
+ * A ticket's description and when the tracker last changed the ticket, as `texts` gives them (A11-167). `priority` (HEY-312) is the ticket's, numbered as `Ticket.priority` is (0 is none, 1 the most urgent): the board moves a run that is not
+ * finished to it, so a queued run keeps its place by what the ticket says now. A tracker that leaves it out changes nothing: the run keeps the priority it was queued with.
+ */
+export type TicketText = Readonly<{ description: string; updatedAt: string; priority?: number }>;
 
 /** One comment on a ticket (contract 1.8): the name of whoever wrote it, when, as an ISO time, and its markdown as the tracker stores it. */
 export type TicketComment = Readonly<{ author: string; createdAt: string; body: string }>;
@@ -391,7 +394,7 @@ export interface TicketSource {
    */
   attachPlan?(key: string, files: readonly string[], state: string | null): Promise<string | null>;
   /**
-   * The description and `updatedAt` of each key's ticket as the tracker holds them now, for the keys it has a ticket for, in one request however many keys: the board checks every queued and
+   * The description, `updatedAt` and priority of each key's ticket as the tracker holds them now, for the keys it has a ticket for, in one request however many keys: the board checks every queued and
    * running ticket on each refresh. A key the tracker has no ticket for is left out. A source without it never marks a plan stale and never tells a running worker of a change (A11-167).
    * Throws when the tracker cannot be asked.
    */

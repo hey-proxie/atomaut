@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { FAKE_TRACKER_WRITING } from "./tracker-writing.ts";
-import { DEFAULT_KEYWORDS, type ActiveCount, type Assignee, type AutomaticCompletionUndo, type Blocker, type FiledTicket, type LinkKind, type NewStateType, type NewTicket, type People, type PullState, type ScopePage, type StateMove, type Ticket, type TicketComment, type TicketSource, type TrackerSetup } from "../contracts/tracker.ts";
+import { DEFAULT_KEYWORDS, type ActiveCount, type Assignee, type AutomaticCompletionUndo, type Blocker, type FiledTicket, type LinkKind, type NewStateType, type NewTicket, type People, type PullState, type ScopePage, type StateMove, type Ticket, type TicketComment, type TicketSource, type TicketText, type TrackerSetup } from "../contracts/tracker.ts";
 
 export { FAKE_TRACKER_WRITING };
 
@@ -74,7 +74,7 @@ export function createFakeTracker(seed: readonly Ticket[] = []) {
   const hold = (ticket: Ticket) => held.set(ticket.key, { ticket, statusType: ticket.statusType ?? "unstarted", blockedBy: [], pulls: {}, titles: {}, files: [], discussion: [] });
   seed.forEach(hold);
   const source: TicketSource = { ...readsOf(held, calls, comments), ...projectReadsOf(held), ...labelledReadOf(held, calls), ...writesOf(held, comments, claimed), ...filingOf(held, filing, relations, hold, created), ...upkeepOf(held, plan, relations), setup: setupOf({ held, filing, created, hold }), keywords: DEFAULT_KEYWORDS };
-  return Object.assign(source, upkeepControlsOf(held, plan), {
+  return Object.assign(source, upkeepControlsOf(held, plan), priorityControlOf(held), {
     /** Add a ticket, or replace the one with its key. */
     seed: hold,
     /** The ticket as the fake holds it now, or undefined. */
@@ -264,6 +264,14 @@ export function fakeTicket(key: string, over: Partial<Ticket> = {}): Ticket {
     status: "Todo", statusOrder: 1, team: "FAKE", project: null, priority: 0, parent: null, ...over };
 }
 
+/** The control over the priority of the tickets of `held`: `setPriority` sets one as a person would in the tracker (HEY-312), numbered as `Ticket.priority` is. */
+const priorityControlOf = (held: Tickets) => ({
+  setPriority: (key: string, priority: number): void => {
+    const entry = heldOf(held, key);
+    entry.ticket = { ...entry.ticket, priority };
+  },
+});
+
 /** The fields of `entry` once in `status`, of `statusType`. PURE. */
 const withStatus = (entry: Held, status: string, statusType: string): Partial<Held> => ({ ticket: { ...entry.ticket, status, statusType }, statusType });
 
@@ -401,6 +409,9 @@ function writesOf(held: Tickets, comments: { key: string; text: string }[], clai
   };
 }
 
+/** What `texts` gives of `ticket`. PURE. */
+const textOf = (ticket: Ticket): TicketText => ({ description: ticket.description, updatedAt: ticket.updatedAt ?? EPOCH, priority: ticket.priority });
+
 /** The reads: what the board lists, looks up and asks of the tracker. */
 function readsOf(held: Tickets, calls: string[], comments: readonly { key: string; text: string }[]): Pick<TicketSource, "assigned" | "viewer" | "me" | "people" | "scoped" | "read" | "download" | "stateTypes" | "texts" | "readComments" | "pullStates" | "blockers" | "projectSummaries" | "claims"> {
   return {
@@ -429,7 +440,7 @@ function readsOf(held: Tickets, calls: string[], comments: readonly { key: strin
       });
     },
     stateTypes: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, heldOf(held, key).statusType] as const] : []))),
-    texts: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, { description: heldOf(held, key).ticket.description, updatedAt: heldOf(held, key).ticket.updatedAt ?? EPOCH }] as const] : []))),
+    texts: async (keys) => new Map(keys.flatMap((key) => (held.has(key) ? [[key, textOf(heldOf(held, key).ticket)] as const] : []))),
     // The people's comments, then the ones the board posted, written as the key's person at the fake's epoch, as a tracker lists every comment on the ticket.
     async readComments(key) {
       calls.push(`readComments ${key}`);

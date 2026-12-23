@@ -8,17 +8,17 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { pathsUnread } from "../queue/start-reads.ts";
-import { isFiledUrgent } from "./order.ts";
+import { isTicketUrgent } from "./order.ts";
 
 /**
- * Whether the queued run `entry` was filed urgent, has just been planned, and waits only for the first reads after its planning, neither of which has failed. A review round, a talk session, a later step and a run queued again after it
+ * Whether the queued run `entry` has an urgent ticket, has just been planned, and waits only for the first reads after its planning, neither of which has failed. A review round, a talk session, a later step and a run queued again after it
  * had started, as its `log` tells, are none of these. PURE.
  */
 export function awaitsReadsAfterPlanning(entry: Entry, log: readonly RunEvent[]): boolean {
   const isPlannedWork = entry.phase === "queued" && entry.planned === true && entry.plan === undefined && entry.review === undefined && entry.talk !== true;
   const isUnread = entry.blockersReadAt === undefined || pathsUnread(entry);
   const hasFailed = entry.blockersFailure !== undefined || entry.pathsFailure !== undefined;
-  return isPlannedWork && isFiledUrgent(entry) && isUnread && !hasFailed && hasJustBeenPlanned(log);
+  return isPlannedWork && isTicketUrgent(entry) && isUnread && !hasFailed && hasJustBeenPlanned(log);
 }
 
 /** The events that say where a run is: planned, or past it, started or ended since. */

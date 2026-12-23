@@ -81,11 +81,8 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
   await noteAfterMerge(ctx);
   // What each queued run's blockers' merged pull requests found reaches its planner, and a change in a ticket's description reaches its stamped plan or its live worker (A11-167).
   await learnFromBlockers(ctx);
-  try {
-    await followTicketTexts(ctx);
-  } catch {
-    // the tracker could not be asked: the next refresh asks again
-  }
+  const followed = await attemptAsync(() => followTicketTexts(ctx));
+  if (!followed.ok) log(`the tickets' texts and priorities could not be followed, and are asked for again at the next refresh: ${messageOf(followed.error)}`);
   // Last, so a restore the tracker is slow to answer delays none of the reads above.
   await restoreStranded(ctx);
   // The heads of the queued runs' stacked blockers come after the tracker's own reads: a git read per branch must not delay them.
