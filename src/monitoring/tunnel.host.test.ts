@@ -265,7 +265,7 @@ describe("the monitoring tunnel", () => {
   });
 
   test("a login from outside the line's from= is refused", { skip, timeout: 120 * SECOND_MS }, async () => {
-    const made = await world((dir, key, ports) => authorizedKeysLine({ dir, key, from: "10.255.255.0/24" }, ports));
+    const made = await world((dir, key, ports) => authorizedKeysLine({ dir, key, from: "198.51.100.0/24" }, ports));
     await startSshd(made.shipper.dir, made.shipper.sshd);
     const refused = spawnSync("ssh", ["-F", join(made.store, "tunnel.ssh_config"), "-o", `UserKnownHostsFile=${join(made.store, "tunnel.known_hosts")}`, "tunnel", "release"], { encoding: "utf8" });
     assert.equal(refused.status, 255);

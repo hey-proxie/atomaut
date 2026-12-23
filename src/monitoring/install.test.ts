@@ -102,11 +102,11 @@ function fakeHost() {
     run: (command, args) => {
       ran.push([command, ...args].join(" "));
       if (command === "ssh-keygen") writeFileSync(args.at(-1) ?? "", "private key");
-      if (command === "sh") writeFileSync(join(dirname(args[0] ?? ""), "tunnel.address"), "192.168.1.9\n");
+      if (command === "sh") writeFileSync(join(dirname(args[0] ?? ""), "tunnel.address"), "192.0.2.9\n");
     },
     output: (command, args) => {
-      if (command === "ip") return args.includes("route") ? "default via 192.168.1.1 dev eth0 proto dhcp\n" : "2: eth0    inet 192.168.1.108/24 brd 192.168.1.255 scope global eth0\n";
-      if (args[0] === "-G") return "user me\nhostname 192.168.1.7\nport 22\nhostkeyalias agents\n";
+      if (command === "ip") return args.includes("route") ? "default via 192.0.2.1 dev eth0 proto dhcp\n" : "2: eth0    inet 192.0.2.108/24 brd 192.0.2.255 scope global eth0\n";
+      if (args[0] === "-G") return "user me\nhostname 192.0.2.7\nport 22\nhostkeyalias agents\n";
       return args[0] === "-y" ? `${STORE_KEY} atomaut-monitoring-tunnel\n` : `# Host agents found: line 1\nagents ${SHIPPER_KEY}\n`;
     },
     fetchVector: async (path) => writeFileSync(path, "binary"),
@@ -176,11 +176,11 @@ test("the tunnel's files are its own: the login ssh would use, the key and the p
   await install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, seams);
   const config = readFileSync(join(place.dir, "tunnel.ssh_config"), "utf8");
   const key = join(place.sshDir, "monitoring-tunnel_ed25519");
-  for (const line of ["HostName 192.168.1.7", "User me", "Port 22", "HostKeyAlias agents", "StrictHostKeyChecking yes", "ServerAliveInterval 15", `IdentityFile "${key}"`]) {
+  for (const line of ["HostName 192.0.2.7", "User me", "Port 22", "HostKeyAlias agents", "StrictHostKeyChecking yes", "ServerAliveInterval 15", `IdentityFile "${key}"`]) {
     assert.ok(config.includes(`  ${line}\n`), line);
   }
   assert.equal(readFileSync(join(place.dir, "tunnel.known_hosts"), "utf8"), `agents ${SHIPPER_KEY}\n`);
-  assert.equal(readFileSync(join(place.dir, "tunnel.address"), "utf8"), "192.168.1.9\n", "the address that worked in the trial");
+  assert.equal(readFileSync(join(place.dir, "tunnel.address"), "utf8"), "192.0.2.9\n", "the address that worked in the trial");
   assert.ok(!existsSync(join(place.sshDir, "config")));
 });
 
@@ -252,7 +252,7 @@ test("the shipper gets the release script, and prints the authorized_keys line a
   const script = join(place.dir, "release-tunnel.sh");
   assert.equal(statSync(script).mode & 0o111, 0o111);
   const [, line, , command] = (said.find((text) => text.startsWith("Add this line")) ?? "").split("\n");
-  assert.equal(line, `restrict,port-forwarding,permitlisten="127.0.0.1:9428",permitlisten="127.0.0.1:8428",permitopen="127.0.0.1:1",from="192.168.1.0/24",command="${script}" ${STORE_KEY} atomaut-monitoring-tunnel`);
+  assert.equal(line, `restrict,port-forwarding,permitlisten="127.0.0.1:9428",permitlisten="127.0.0.1:8428",permitopen="127.0.0.1:1",from="192.0.2.0/24",command="${script}" ${STORE_KEY} atomaut-monitoring-tunnel`);
   assert.equal(command, `node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=${userInfo().username}@<this host's address> --host-key="${SHIPPER_KEY}"`);
   assert.ok(!existsSync(join(place.sshDir, "authorized_keys")), "printed, never written");
 });
@@ -260,10 +260,10 @@ test("the shipper gets the release script, and prints the authorized_keys line a
 test("the from= of the line that already holds the key stays on the printed line, and authorized_keys is left as it was", async () => {
   const { place, said, seams } = fakeHost();
   const file = join(place.sshDir, "authorized_keys");
-  const held = `# from="1.2.3.4" ${STORE_KEY}\nfrom="5.6.7.8" ssh-ed25519 AAAAanother\nrestrict,from="192.168.1.61,10.0.0.0/8",command="/bin/true" ${STORE_KEY} old\n`;
+  const held = `# from="1.2.3.4" ${STORE_KEY}\nfrom="5.6.7.8" ssh-ed25519 AAAAanother\nrestrict,from="192.0.2.61,203.0.113.0/24",command="/bin/true" ${STORE_KEY} old\n`;
   writeFileSync(file, held);
   await install(optionsOf(["--role=shipper", `--tunnel-key=${STORE_KEY}`]), place, seams);
-  assert.match(said.join("\n"), /,from="192\.168\.1\.61,10\.0\.0\.0\/8",command=/);
+  assert.match(said.join("\n"), /,from="192\.0\.2\.61,203\.0\.113\.0\/24",command=/);
   assert.equal(readFileSync(file, "utf8"), held);
 });
 
@@ -283,7 +283,7 @@ test("a key option that is not exactly one public key, or is on the other role, 
   assert.throws(() => optionsOf(["--role=shipper", `--host-key=${SHIPPER_KEY}`]), /store only/);
   assert.throws(() => optionsOf(["--role=store", `--host-key=${SHIPPER_KEY}`]), /--tunnel-to/);
   assert.throws(() => optionsOf(["--role=store", `--tunnel-key=${STORE_KEY}`]), /shipper only/);
-  assert.throws(() => authorizedKeysLine({ dir: "/home/a b", key: STORE_KEY, from: "10.0.0.0/24" }), /space or a quote/);
+  assert.throws(() => authorizedKeysLine({ dir: "/home/a b", key: STORE_KEY, from: "203.0.113.0/24" }), /space or a quote/);
 });
 
 test("--uninstall removes the services and containers and leaves the data", async () => {

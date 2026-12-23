@@ -27,7 +27,7 @@ Three steps join a shipper to the store. Here the store is `ai-server` and the s
    node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=<user>@<address>
    ```
 
-   It makes the tunnel's key, `~/.ssh/monitoring-tunnel_ed25519`, if there is none. With no host key of the shipper to pin, or no way in yet, it prints step 2's command with the public key in it and stops.
+   It makes the tunnel's key, a file `monitoring-tunnel_ed25519` in this user's `.ssh` folder, if there is none. With no host key of the shipper to pin, or no way in yet, it prints step 2's command with the public key in it and stops.
 
 2. On the shipper, run the printed command:
 
