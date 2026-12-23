@@ -21,8 +21,7 @@ test("HEY-287: a delivery causes one read of its pull request, which starts the 
   const board = await hintedBoard();
   assert.equal(board.reads("readReviewState"), 0, "nothing is read with no delivery");
   await board.deliver({});
-  assert.equal(board.reads("readReviewState"), 1);
-  assert.equal(board.reads("refreshPull"), 1, "what was read of the repository is dropped first");
+  assert.equal(board.reads("refreshPull"), 1, "what was read of the repository is dropped once, so its reads share one query");
   assert.equal(board.reviewer.started.length, 1);
 });
 
@@ -46,7 +45,7 @@ test("HEY-287: a delivery stored twice reads its pull request once, even when th
   await board.deliver({});
   await board.endWindow();
   await board.deliver({});
-  assert.equal(board.reads("readReviewState"), 1);
+  assert.equal(board.reads("refreshPull"), 1);
 });
 
 test("HEY-287: hints that could not be taken are reported again by the next look", async () => {
@@ -138,7 +137,7 @@ test("HEY-287: with an old heartbeat the source says so once, the stored deliver
   await board.look();
   assert.equal(board.logged.filter((said) => said.includes("heartbeat is 120 s old")).length, 1);
   await board.deliver({});
-  assert.equal(board.reads("readReviewState"), 1);
+  assert.equal(board.reads("refreshPull"), 1);
   board.host.pullAt(board.url)!.settled = true;
   await board.pool.startGreenReviewers();
   assert.equal(board.reviewer.started.length, 1);

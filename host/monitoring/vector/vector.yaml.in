@@ -1,4 +1,4 @@
-# Vector on one host: the journal to VictoriaLogs, and load, memory and disk to VictoriaMetrics, both on 127.0.0.1 (on a shipping host, through the SSH tunnel the store opens).
+# Vector on one host: the journal to VictoriaLogs, and load, processor, memory, pressure, drives and temperature to VictoriaMetrics, both on 127.0.0.1 (on a shipping host, through the SSH tunnel the store opens).
 # Rendered by `src/monitoring/install.ts`, which fills in the checkpoint folder, the condition built from secret-patterns.json and the two ports.
 # A sink acknowledges, so the journal checkpoint moves only past lines the store took: while the store is away the lines wait in the journal, not in a buffer on disk.
 data_dir: "@DATA_DIR@"
@@ -11,16 +11,68 @@ sources:
     since_now: true
   host:
     type: host_metrics
-    collectors: [load, memory, filesystem]
+    collectors: [cpu, disk, load, memory, filesystem, temperature]
+    scrape_interval_secs: 30
+    # Whole drives only: a partition or a mapped volume counts each write again.
+    disk:
+      devices:
+        excludes: ["loop*", "ram*", "dm-*", "md*", "nvme*p*", "mmcblk*p*", "sd[a-z][0-9]*", "vd[a-z][0-9]*", "xvd[a-z][0-9]*"]
+    filesystem:
+      devices:
+        includes: ["/dev/*"]
+      mountpoints:
+        excludes: ["/", "/snap/*", "/boot", "/boot/*", "/var/lib/docker/*"]
+  # `/` whatever its device is called (a ZFS dataset, say), which the source above would leave out.
+  root_drive:
+    type: host_metrics
+    collectors: [filesystem]
     scrape_interval_secs: 30
     filesystem:
       mountpoints:
         includes: ["/"]
+  # Vector has no collector for pressure. A kernel without the files gives no line, and `grep`'s error is left out.
+  pressure:
+    type: exec
+    command: ["grep", "-H", "", "/proc/pressure/cpu", "/proc/pressure/memory", "/proc/pressure/io"]
+    mode: scheduled
+    scheduled:
+      exec_interval_secs: 30
+    include_stderr: false
   internal:
     type: internal_metrics
     scrape_interval_secs: 60
 
 transforms:
+  # Vector reports every sensor. Only the processor's own is kept.
+  processor_sensor:
+    type: filter
+    inputs: [host]
+    condition:
+      type: vrl
+      source: |-
+        !starts_with(string!(.name), "temperature_") || (.name == "temperature_celsius" && match(string(.tags.component) ?? "", r'^(k10temp Tctl|zenpower Tdie|coretemp Package id \d+|cpu_thermal temp1)'))
+  # `total=` is the microseconds some or all tasks have stalled since the host started. A line that does not parse is dropped.
+  pressure_lines:
+    type: remap
+    inputs: [pressure]
+    source: |-
+      line, error = parse_regex(.message, r'^/proc/pressure/(?P<resource>cpu|memory|io):(?P<kind>some|full) .*total=(?P<total>\d+)$')
+      if error != null { abort }
+      . = { "resource": line.resource, "kind": line.kind, "seconds": to_int!(line.total) / 1000000, "host": get_hostname!(), "timestamp": now() }
+  pressure_metrics:
+    type: log_to_metric
+    inputs: [pressure_lines]
+    metrics:
+      - type: counter
+        field: seconds
+        namespace: host
+        name: pressure_seconds_total
+        kind: absolute
+        increment_by_value: true
+        tags:
+          host: "{{ host }}"
+          resource: "{{ resource }}"
+          kind: "{{ kind }}"
   # A line that holds a secret is dropped whole, before anything else reads it. Vector counts what a filter discards, under this component's id.
   drop_secrets:
     type: filter
@@ -89,7 +141,7 @@ sinks:
       enabled: true
   metrics:
     type: prometheus_remote_write
-    inputs: [host, name_dropped_secrets]
+    inputs: [processor_sensor, root_drive, pressure_metrics, name_dropped_secrets]
     endpoint: "http://127.0.0.1:@METRICS_PORT@/api/v1/write"
     healthcheck:
       enabled: false

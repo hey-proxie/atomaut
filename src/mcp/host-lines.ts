@@ -1,8 +1,4 @@
 // @ts-check
-// module: `board_status`'s host lines (A11-478) -- the host's load against its cores, the compile cache's figures, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran -- PURE
-//
-// They come from the board's `GET /api/host` (`host-route.ts`). A load past the cores is said with what it does (`fill` starts nothing while it lasts, `pool-start.ts`), and a service that is not running is listed
-// first, in capitals, so it is seen. The version and the last check are the update status file's, as `doctor`'s `update lag` reads it. A route that fails is one line that says so; the rest of `board_status` stands.
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/host-route.ts";
 import { gigabytes } from "../compile-cache/report.ts";
 import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.ts";
@@ -104,7 +100,11 @@ const heldWords = ({ held }: PressureRead): string[] => (held.length === 0 ? [] 
 /** What is `frozen` and for how long at `now`, when anything is. PURE. */
 const frozenWords = ({ frozen }: PressureRead, now: number): string[] => (frozen.length === 0 ? [] : [`frozen: ${frozen.map(({ run, since }) => `${run} for ${agoWords(since, now)}`).join(", ")}`]);
 
-/** The auto-update line: when it last checked, from the status file's `checkedAt`. PURE. */
+/**
+ * The auto-update line: when it last checked, from the status file's `checkedAt`. PURE.
+ * @param update the update status file as read
+ * @param now the moment it is said (ms)
+ */
 function autoUpdateLine(update: StatusFile, now: number): string {
   if (update.kind === "absent") return "Auto-update: has not run yet";
   if (update.kind === "unreadable") return `Auto-update: status unreadable: ${update.why}`;
@@ -114,7 +114,7 @@ function autoUpdateLine(update: StatusFile, now: number): string {
 }
 
 /**
- * The version line: what is deployed against the newest release, from the update status file. PURE.
+ * The version line: what is deployed against the newest release, from the update status file, read as doctor's update lag reads it. PURE.
  * @param update the update status file as read
  * @param now the moment it is said (ms)
  */
@@ -144,7 +144,11 @@ function oldVersionWords(status: UpdateStatus, now: number): string {
 /** The services nobody is told to have: the voice listener is switched on on purpose (`atomaut start listener`), so a machine that never did is not missing it. */
 const OPTIONAL_SERVICES: readonly string[] = ["listener"];
 
-/** The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE. */
+/**
+ * The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE.
+ * Services not running come first, in capitals, so that they are seen.
+ * @param all the services as the host read them
+ */
 function servicesLine(all: readonly ServiceRow[]): string {
   const services = all.filter(({ name, state }) => !(OPTIONAL_SERVICES.includes(name) && state === "not-registered"));
   const down = services.filter(({ state }) => state !== "running");
@@ -152,7 +156,13 @@ function servicesLine(all: readonly ServiceRow[]): string {
   return `Services: ${[...down, ...up].map(serviceWords).join(", ")}`;
 }
 
-/** A service in words: `instance running`, or one that is not running in capitals, with why when its state is unknown. PURE. */
+/**
+ * A service in words: `instance running`, or one that is not running in capitals, with why when its state is unknown. PURE.
+ * @param service the service's row
+ * @param service.name the service's name, such as instance
+ * @param service.state the service's state, such as running or not-registered
+ * @param service.why the reason its state is unknown, when it is
+ */
 function serviceWords({ name, state, why }: ServiceRow): string {
   if (state === "running") return `${name} running`;
   return `${name.toUpperCase()} ${state.replace("-", " ")}${why === undefined ? "" : ` (${why.split("\n")[0].slice(0, 80)})`}`;

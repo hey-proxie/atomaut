@@ -22,7 +22,7 @@ import { FLAG_REGISTRY } from "../machinery-flag.ts";
 import { MACHINERY_SIGNALS, SESSION_PR_OUTSIDE_MINUTES, sessionPrOutsideReading, sessionPrOutsideReadings } from "../org-health/hold-and-rerun-readings.ts";
 import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { machineryValues, withMachineryFlag } from "../org-health.ts";
-import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "../review-trust.ts";
+import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "../review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "../work-gate/vocabulary.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 

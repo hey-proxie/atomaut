@@ -2,6 +2,8 @@
 // so two instances that sweep the same pull request start one reviewer between them. THE PROTOCOL IS PURE over an injected `read` and `write`; the calls that back
 // them are the code host's (`readReviewClaims`, `writeReviewClaim`, contract 1.5, answering a promise since 3.0), which the GitHub plugin makes. The protocol awaits both, so it answers a promise and the board's loop goes on between its steps (A11-379).
 
+import { setTimeout as delay } from "node:timers/promises";
+
 /** The commit status context a claim is written under, and the one the door writes the verdict to. ONE SPELLING WITH `pr-review-verdict.sh`. */
 export const REVIEW_CLAIM_CONTEXT = "agent-org/review";
 
@@ -12,6 +14,15 @@ const MINUTE_MS = 60_000;
 
 /** The lease in milliseconds: a claim younger than this holds its head, and one at or past it is expired. */
 export const REVIEW_LEASE_MS = REVIEW_LEASE_MINUTES * MINUTE_MS;
+
+/**
+ * The waits between the reads that look for a claim just written (HEY-337): GitHub accepts the write and can answer a read made within about a second from before it. The first read is at once, and one more
+ * follows each wait.
+ */
+export const READBACK_WAITS_MS: readonly number[] = [500, 1_000, 2_000, 2_000];
+
+/** How long after the first read-back another one may still begin (HEY-337). A read that hangs is cut only after many seconds, and the sweep waits on it, so slow reads are not made five times. */
+export const READBACK_LIMIT_MS = 10_000;
 
 /** One status under the claim's context: its id (GitHub's order between two of the same second), its description, and when GitHub wrote it, in ms. */
 export type ClaimEntry = Readonly<{ id: number; description: string; created: number }>;
@@ -74,8 +85,10 @@ type Listing = Readonly<{ entries: readonly ClaimEntry[] }> | Readonly<{ answer:
  *    after the verdict that stands, and only the entries after that verdict are read.
  * 2. The live claims (under the lease) are read in GitHub's order. When the earliest of them is another instance's, it holds the head: `held`. When it is
  *    this instance's own, the head is its own already (a restart): `won`, and nothing new is written.
- * 3. Otherwise (no live claim, or only expired ones) this instance writes its claim, reads the entries again, and takes the earliest live claim. A claim
+ * 3. Otherwise (no live claim, or only expired ones) this instance writes its claim once, reads the entries again, and takes the earliest live claim. A claim
  *    that expired with no verdict before this one is taken over, and `tookOver` says so.
+ * 4. A read after the write that shows no live claim and no verdict, or fails, is made again after `wait` (HEY-337, `READBACK_WAITS_MS`). Only a listing says who claimed first, so a claim
+ *    that never shows is `unclaimed`, although GitHub accepted it. No further read begins `READBACK_LIMIT_MS` after the first, by `clock`.
  *
  * Two instances that both see no claim both write one; both then read the same ordered list and agree on one winner, because GitHub orders the entries and
  * no instance needs a clock that agrees with another's. A read or write that fails is `unclaimed`, and says at which `step`: a reviewer that cannot claim does not
@@ -86,8 +99,8 @@ type Listing = Readonly<{ entries: readonly ClaimEntry[] }> | Readonly<{ answer:
  * (asked after that second read, which the caller's `read` may record), or null for none. A read that failed cannot show a claim, and a write that landed but was not read back
  * may hold the head, so neither is `alone`. With no `otherSeen` given, nothing is `alone`.
  */
-export async function claimHead({ instance, now, read, write, rereview = false, otherSeen = () => now /* none given: another instance is taken to be seen, so nothing is `alone` */ }: {
-  instance: string; now: number; read: () => Promise<readonly ClaimEntry[]>; write: (description: string) => Promise<void>; rereview?: boolean; otherSeen?: () => number | null;
+export async function claimHead({ instance, now, read, write, wait = delay, clock = () => performance.now(), rereview = false, otherSeen = () => now /* none given: another instance is taken to be seen, so nothing is `alone` */ }: {
+  instance: string; now: number; read: () => Promise<readonly ClaimEntry[]>; write: (description: string) => Promise<void>; wait?: (ms: number) => Promise<void>; clock?: () => number; rereview?: boolean; otherSeen?: () => number | null;
 }): Promise<ClaimAnswer> {
   const listingOfHead = rereview ? listingAfterVerdict : listingOf;
   const first = await listingOfHead(read, "read");
@@ -100,16 +113,46 @@ export async function claimHead({ instance, now, read, write, rereview = false, 
   const expired = claims.filter((claim) => now - claim.created >= REVIEW_LEASE_MS && claim.instance !== instance).at(-1);
   const written = await attempt("write", () => write(claimDescriptionOf({ instance, now })));
   if ("unclaimed" in written) return aloneOrRefused({ refused: written.unclaimed, instance, now, read: () => listingOfHead(read, "write"), otherSeen });
-  const second = await listingOfHead(read, "readback");
-  if ("answer" in second) return second.answer;
-  const after = second.entries;
-  // Our own claim was written a moment ago, so it is on the list unless GitHub's clock says it is older than the lease: then nothing can be said.
-  const winner = claimsIn(after).find((claim) => now - claim.created < REVIEW_LEASE_MS);
-  if (winner === undefined) return { outcome: "unclaimed", reason: "the claim was not on the head after it was written", step: "readback" };
+  const back = await readBack({ now, read: () => listingOfHead(read, "readback"), wait, clock });
+  if ("answer" in back) return back.answer;
+  const { winner } = back;
   if (winner.instance !== instance) return { outcome: "held", instance: winner.instance, since: winner.created };
   const tookOver = expired === undefined ? null : `took over the claim of ${expired.instance}, ${minutesOf(now - expired.created)} old with no verdict`;
   return { outcome: "won", tookOver };
 }
+
+/** The claim that holds the head among `entries` at `now`: the earliest one standing and under the lease, or none. */
+const holderIn = (entries: readonly ClaimEntry[], now: number): Claim | undefined => claimsIn(entries).find((claim) => now - claim.created < REVIEW_LEASE_MS);
+
+/**
+ * What the reads after the claim's write come to, at `now`, by the reads `looking` describes (HEY-337): the claim that holds the head, or the answer that ends it, which after the last read
+ * is that read's own failure or that the claim never showed. Our own claim was written a moment ago, so a listing that has it shows a holder unless GitHub's clock says it is older than the lease.
+ */
+async function readBack({ now, ...looking }: Looking): Promise<Readonly<{ winner: Claim }> | Readonly<{ answer: ClaimAnswer }>> {
+  const { listed, reads } = await readUntilDecided({ now, ...looking });
+  if ("answer" in listed) return listed;
+  const winner = holderIn(listed.entries, now);
+  if (winner !== undefined) return { winner };
+  return { answer: { outcome: "unclaimed", reason: `the claim was not on the head after it was written, read back ${reads} times`, step: "readback" } };
+}
+
+/** What the looking for a claim just written is made of. */
+type Looking = Readonly<{ now: number; read: () => Promise<Listing>; wait: (ms: number) => Promise<void>; clock: () => number }>;
+
+/** The first listing `read` gives that decides at `now`, or the last one made, and how many were made: one after each `wait`, none beginning past the limit by `clock`. */
+async function readUntilDecided({ now, read, wait, clock }: Looking): Promise<Readonly<{ listed: Listing; reads: number }>> {
+  const until = clock() + READBACK_LIMIT_MS;
+  let listed = await read();
+  let reads = 1;
+  for (; reads <= READBACK_WAITS_MS.length && !isDecided(listed, now) && clock() < until; reads += 1) {
+    await wait(READBACK_WAITS_MS[reads - 1]);
+    listed = await read();
+  }
+  return { listed, reads };
+}
+
+/** Whether `listed`, made after the write, ends the looking at `now`: it shows a verdict or a live claim. A read that failed, or a list with neither, may be from before the write. */
+const isDecided = (listed: Listing, now: number): boolean => ("answer" in listed ? listed.answer.outcome === "finished" : holderIn(listed.entries, now) !== undefined);
 
 /**
  * The claims standing among `entries`, in GitHub's order. A claim is standing until its instance releases it: a release cancels that instance's most
@@ -148,7 +191,7 @@ async function aloneOrRefused({ refused, instance, now, read, otherSeen }: {
 }): Promise<ClaimAnswer> {
   const again = await read();
   if ("answer" in again) return again.answer.outcome === "finished" ? again.answer : refused;
-  const holder = claimsIn(again.entries).find((claim) => now - claim.created < REVIEW_LEASE_MS);
+  const holder = holderIn(again.entries, now);
   if (holder !== undefined && holder.instance !== instance) return { outcome: "held", instance: holder.instance, since: holder.created };
   const seen = otherSeen();
   return seen === null || now - seen >= REVIEW_LEASE_MS ? { outcome: "alone", reason: refused.reason } : refused;

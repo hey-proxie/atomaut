@@ -1,13 +1,4 @@
 // @ts-check
-// module: the MCP server's tracker tools (A11-476): file_ticket, comment, set_state, link and unlink (A11-507)
-//
-// EACH WRITE IS THE BOARD'S TRACKER ADAPTER'S, NEVER A TRACKER CLIENT OF THE SERVER'S. A tool sends its write to the board's `/api/tracker/` route (`tracker-write-route.ts`), which writes through the enabled tracker's
-// source: atomaut is tracker-agnostic, and this server holds no tracker key. A refusal is the route's own sentence, unchanged.
-//
-// EACH NEEDS `confirm: true`, refused here with the sentence every action tool uses (`confirmRefusal`), and checked again by the route. `set_state`, `link` and `unlink` take the person's `reason`, which the route records in the
-// ticket's Decisions before it acts; `file_ticket` puts its entry in the new ticket's own description. Every answer is one line.
-//
-// A RUN NEVER REACHES THEM: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses this server's tools (`tool-names.ts`) and the `/api/tracker/` routes.
 import { LINK_KINDS, PRIORITIES } from "../ticket-mode/source.ts";
 import { LINK_WORDS } from "../ticket-mode/tracker-write-route.ts";
 import { actionTool } from "./action-tools.ts";
@@ -37,7 +28,11 @@ const OTHER_SCHEMA = { ...KEY_SCHEMA, description: "the other ticket's key" } as
 const KIND_SCHEMA = { type: "string", enum: [...LINK_KINDS], description: "blocks: key blocks other; related; duplicate: key is a duplicate of other" } as const;
 const REASON_SCHEMA = { type: "string", description: "why, in the person's words: recorded in the ticket's Decisions before the write (at most 4000 characters)" } as const;
 
-/** `body` with `who` when the call gave one. */
+/**
+ * `body` with `who` when the call gave one.
+ * @param args the tool arguments, whose `who` is read
+ * @param body the request body the `who` is added to
+ */
 const withWho = (args: Args, body: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
   const who = optionalText(args, "who");
   return who === undefined ? body : { ...body, who };
@@ -46,7 +41,11 @@ const withWho = (args: Args, body: Readonly<Record<string, unknown>>): Readonly<
 /** The tracker path of `key`'s write `verb`. */
 const pathOf = (key: string, verb: string): string => `/api/tracker/${encodeURIComponent(key)}/${verb}`;
 
-/** The tracker tools, over `deps`. */
+/**
+ * The tracker tools, over `deps`. Each write goes through the board's tracker adapter, since atomaut is tracker-agnostic and this server holds no tracker key, and the route checks `confirm: true` again.
+ * A run never reaches these tools, since the server refuses to start under `ATOMAUT_TICKET` and the hook refuses them.
+ * @param deps the board the writes are sent to
+ */
 export function trackerTools(deps: TrackerToolDeps): Tool[] {
   return [
     actionTool({ name: "file_ticket", title: "File a ticket", annotations: WRITES_TRACKER,
@@ -89,7 +88,11 @@ async function unlink(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   return { text: unlinked.removed ? `removed: ${said}; recorded the decision` : `no relation: ${said} was not in the tracker, so nothing was removed; recorded the decision` };
 }
 
-/** `link(key, other, kind, reason, who?, confirm)`: the decision recorded, then the relation made, unless the tracker has it already. */
+/**
+ * `link(key, other, kind, reason, who?, confirm)`: the decision recorded, then the relation made, unless the tracker has it already.
+ * @param deps the board the link is sent to
+ * @param args the tool arguments: key, other, kind, reason, who and confirm
+ */
 async function link(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const other = keyArg(args, "other");
@@ -102,7 +105,13 @@ async function link(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   return { text: linked.added ? `${said}; recorded the decision` : `already linked: ${said}; recorded the decision` };
 }
 
-/** `args[name]` when it is one of `names`, else `fallback` when it is not given. THROWS a sentence naming the choices otherwise. */
+/**
+ * `args[name]` when it is one of `names`, else `fallback` when it is not given. THROWS a sentence naming the choices otherwise.
+ * @param args the tool arguments
+ * @param name the name of the argument to read
+ * @param names the values the argument may take
+ * @param fallback the value used when the argument is not given, if there is one
+ */
 function choiceArg<T extends string>(args: Args, name: string, names: readonly T[], fallback?: T): T {
   const value = args[name];
   if (value === undefined && fallback !== undefined) return fallback;
@@ -110,7 +119,11 @@ function choiceArg<T extends string>(args: Args, name: string, names: readonly T
   return value as T;
 }
 
-/** `set_state(key, state, reason, who?, confirm)`: the decision recorded, then the ticket moved to the state of that name. */
+/**
+ * `set_state(key, state, reason, who?, confirm)`: the decision recorded, then the ticket moved to the state of that name.
+ * @param deps the board the move is sent to
+ * @param args the tool arguments: key, state, reason, who and confirm
+ */
 async function setState(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const state = textArg(args, "state");
@@ -121,7 +134,11 @@ async function setState(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> 
   return { text: moved.from === moved.to ? `${key} is already in ${moved.to}: nothing was moved; recorded the decision` : `moved ${key} from ${moved.from} to ${moved.to}; recorded the decision` };
 }
 
-/** `comment(key, body, confirm)`: one comment posted on the ticket. */
+/**
+ * `comment(key, body, confirm)`: one comment posted on the ticket.
+ * @param deps the board the comment is sent to
+ * @param args the tool arguments: key, body and confirm
+ */
 async function commentOn(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const body = textArg(args, "body");
@@ -131,7 +148,11 @@ async function commentOn(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer>
   return { text: `commented on ${key}` };
 }
 
-/** `file_ticket(title, description, priority?, parent?, repo?, who?, confirm)`: a ticket filed in the instance's team with its ticket label, or on the board that owns `repo` when it moved. */
+/**
+ * `file_ticket(title, description, priority?, parent?, repo?, who?, confirm)`: a ticket filed in the instance's team with its ticket label, or on the board that owns `repo` when it moved.
+ * @param deps the board the ticket is sent to
+ * @param args the tool arguments: title, description, priority, parent, repo, who and confirm
+ */
 async function fileTicket(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const title = textArg(args, "title");
   const description = textArg(args, "description");

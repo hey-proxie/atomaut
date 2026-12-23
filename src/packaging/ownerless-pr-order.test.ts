@@ -27,7 +27,7 @@ import { DEPENDENCY_BOT_LOGIN } from "../dependency-bot-login.ts";
 import { MACHINERY_SIGNALS } from "../org-health/hold-and-rerun-readings.ts";
 import { UNQUEUED_MINUTES, machineryValues } from "../org-health.ts";
 import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState } from "../org-health/fleet-build-readings.ts";
-import { type DeclaredIdentities } from "../review-trust.ts";
+import { type DeclaredIdentities } from "../review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "../work-gate/vocabulary.ts";
 import { testEach } from "../lib/test-each.ts";
 

@@ -121,8 +121,12 @@ export type BlockedRead = ReviewBlock | Readonly<{ unusable: string }>;
  */
 export type ReviewerProgress = Readonly<{ output: string; error: string | null; idle?: true }> | Readonly<{ unread: string }>;
 
-/** How a reviewer is started: `fallback` starts it on the reviewer's configured fallback model, when it has one. */
-export type StartHow = Readonly<{ fallback?: true }>;
+/**
+ * How a reviewer is started.
+ * `fallback` starts it on the reviewer's configured fallback model, when it has one.
+ * `claimWaits` is called once, before the port first waits to read back the claim it wrote; the start's answer still comes only when the start is over.
+ */
+export type StartHow = Readonly<{ fallback?: true; claimWaits?: () => void }>;
 
 /** How a reviewer is retired: `stalled` retires one that reads as working, which is otherwise refused. */
 export type RetireHow = Readonly<{ stalled?: true }>;

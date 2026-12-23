@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tmpDir } from "./lib/tmp-fixture.ts";
-import { testEach } from "./lib/test-each.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { testEach } from "../lib/test-each.ts";
 import {
   SETS, RECORDED_DIR, REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, score, verdictOf,
   type EvalDeps, type EvalPr, type Label, type Result,

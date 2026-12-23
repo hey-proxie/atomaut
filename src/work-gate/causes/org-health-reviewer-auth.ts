@@ -1,6 +1,6 @@
 import { readFileSync, appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { reviewerInstance } from "../../review-attribution.ts";
+import { reviewerInstance } from "../../review/review-attribution.ts";
 import { herdrRun } from "../reads.ts";
 import { MS_PER_MINUTE, REVIEWER_REGISTRY_FILE, REVIEWER_STATE_DIR } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";

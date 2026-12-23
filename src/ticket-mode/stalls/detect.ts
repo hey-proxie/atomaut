@@ -187,7 +187,7 @@ function isOwned(entry: Entry, reads: StallReads): boolean {
  * @param entry the queued run
  * @param queue the queue the runs are on
  */
-function isHeldByWait(entry: Entry, queue: Queue): boolean {
+export function isHeldByWait(entry: Entry, queue: Queue): boolean {
   const { entries } = queue;
   if (entry.pathsFailure !== undefined || blockersFailureNote(entry) !== null || entry.sessionWait !== undefined) return false;
   return waitsOn(entry, entries).length > 0 || overlapWait(entry, entries) !== null || reservedBy(entry, entries) !== null;

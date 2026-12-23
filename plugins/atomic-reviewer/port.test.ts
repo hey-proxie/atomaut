@@ -11,7 +11,7 @@ import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
 import type { ReviewerPort } from "../../src/plugins/contracts/reviewer.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
-import { INSIDE } from "../../src/review-trust.ts";
+import { INSIDE } from "../../src/review/review-trust.ts";
 import type { DoorRunAsync } from "../../src/plugins/manifest.ts";
 import { cloneKeys } from "../../src/derived-name.ts";
 import { REPO } from "../../src/project-identity.ts";

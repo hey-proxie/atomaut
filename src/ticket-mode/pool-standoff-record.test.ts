@@ -2,7 +2,7 @@
 // module: a re-review that the verdict door refuses is never lost (A11-290) -- its verdict and reasons are in the run's log and on the pull request
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { verdictAtHead, verdictBearers } from "../review-verdict.ts";
+import { verdictAtHead, verdictBearers } from "../review/review-verdict.ts";
 import { logOf } from "./queue/run-log.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { heldBy, rereviewRecorded } from "./pool-standoff.ts";

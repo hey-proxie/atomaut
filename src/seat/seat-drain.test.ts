@@ -11,8 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createSeatDrain, type DrainDeps } from "./seat-drain.ts";
-import { queueHandoff, readHandoffs } from "./ticket-mode/seat-prompt/handoff-queue.ts";
-import { deliverToSeat } from "./ticket-mode/seat-prompt/seat-delivery.ts";
+import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { deliverToSeat } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "seat-drain-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

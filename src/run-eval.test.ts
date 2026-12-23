@@ -11,7 +11,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
-import { REVIEWER_EFFORT, REVIEWER_MODEL } from "./review-eval.ts";
+import { REVIEWER_EFFORT, REVIEWER_MODEL } from "./review/review-eval.ts";
 import { barMain, compareMain, evaluateTicket, failureOf, main, report, setFile, WORKER_FAILED_FILE, ticketReviewPrompt, type RunEvalDeps, type StoreOptions, type TicketResult } from "./run-eval.ts";
 import { LOCAL_REVIEW_TOKENS_FILE } from "./run-eval/local-review.ts";
 import { runPath, storeRun, type StoredRun } from "./run-eval/store.ts";
