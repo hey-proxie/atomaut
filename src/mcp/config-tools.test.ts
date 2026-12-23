@@ -20,8 +20,8 @@ const row = (over: Partial<KeyRow> & Pick<KeyRow, "key">): KeyRow =>
 
 /**
  * `config` over a board whose keys route answers `read` for any path, and the calls it was sent.
- * @param args the arguments the tool is called with
- * @param read the answer of the keys route
+ * @param args the arguments given to `config`
+ * @param read the keys route's answer
  */
 async function readWith(args: Record<string, unknown>, read: KeysRead) {
   const board = fakeBoard({ [`GET /api/settings/keys${args.path === undefined ? "" : `?path=${encodeURIComponent(String(args.path))}`}`]: read as unknown as Routes[string] });

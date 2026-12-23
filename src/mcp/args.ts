@@ -1,12 +1,12 @@
 // @ts-check
-/**
- * A client may send anything, whatever the schema says, so every tool reads its arguments through these checks, which THROW a sentence that names the argument.
- */
 import type { ToolAnswer } from "./protocol.ts";
 
 /** A ticket's key as the board's routes take it: letters, digits, `_` and `-`, such as `A11-467`. */
 const TICKET_KEY = /^[A-Za-z0-9_-]+$/;
 
+/**
+ * A client may send anything, whatever the schema says, so each tool reads its arguments through the checks in this file. A check that fails throws a sentence naming the argument, and the transport answers a throw as the tool's refusal.
+ */
 export type Args = Readonly<Record<string, unknown>>;
 
 /** The schema of an object tool input with `properties`, of which `required` must be given. */
@@ -23,8 +23,8 @@ export const CONFIRM_SCHEMA = { type: "boolean", description: "must be true: thi
 
 /**
  * `args[name]` as a ticket key. THROWS when it is missing or not a key.
- * @param args the call's arguments
- * @param name the argument's name, `key` unless given
+ * @param args the tool call's arguments
+ * @param name the argument's name, key by default
  */
 export const keyArg = (args: Args, name = "key"): string => checkedKey(args[name], name);
 
@@ -36,7 +36,7 @@ function checkedKey(value: unknown, name: string): string {
 
 /**
  * `args[name]` as a non-empty string. THROWS when it is missing or empty.
- * @param args the call's arguments
+ * @param args the tool call's arguments
  * @param name the argument's name
  */
 export function textArg(args: Args, name: string): string {
@@ -50,17 +50,15 @@ const isBoolean = (value: unknown): value is boolean => typeof value === "boolea
 
 /**
  * `args[name]` as a string, or undefined when it is not given. THROWS when it is given and is not a string.
- * @param args the call's arguments
+ * @param args the tool call's arguments
  * @param name the argument's name
  */
 export const optionalText = (args: Args, name: string): string | undefined => optionalOf(args, name, isString, "a string");
 
 /**
  * `args[name]` when it is given and is a `what` (by `check`), undefined when it is not given. THROWS when it is given and is not one.
- * @param args the call's arguments
+ * @param args the tool call's arguments
  * @param name the argument's name
- * @param check tells whether a given value is the wanted kind
- * @param what the kind's name, as the refusal says it
  */
 function optionalOf<T>(args: Args, name: string, check: (value: unknown) => value is T, what: string): T | undefined {
   const value = args[name];
@@ -71,14 +69,14 @@ function optionalOf<T>(args: Args, name: string, check: (value: unknown) => valu
 
 /**
  * `args[name]` as true or false, or undefined when it is not given. THROWS when it is given and is neither.
- * @param args the call's arguments
+ * @param args the tool call's arguments
  * @param name the argument's name
  */
 export const optionalFlag = (args: Args, name: string): boolean | undefined => optionalOf(args, name, isBoolean, "true or false");
 
 /**
  * `args[name]` as a whole number of at least 1, or undefined when it is not given. THROWS when it is given and is not one.
- * @param args the call's arguments
+ * @param args the tool call's arguments
  * @param name the argument's name
  */
 export const optionalPositive = (args: Args, name: string): number | undefined =>
@@ -86,8 +84,8 @@ export const optionalPositive = (args: Args, name: string): number | undefined =
 
 /**
  * The refusal of an action that needs `confirm: true` and was not given it, or null when it was: one sentence for every tool that needs it. PURE.
- * @param args the call's arguments
- * @param what the action, as the refusal names it
+ * @param args the tool call's arguments
+ * @param what the action that needs confirm
  */
 export function confirmRefusal(args: Args, what: string): ToolAnswer | null {
   return optionalFlag(args, "confirm") === true ? null : { text: `refused: ${what} needs confirm: true, so it is never done by a default or a guess`, isError: true };
@@ -95,14 +93,14 @@ export function confirmRefusal(args: Args, what: string): ToolAnswer | null {
 
 /**
  * Whether the call asked for the full record.
- * @param args the call's arguments
+ * @param args the tool call's arguments
  */
 export const wantsDetail = (args: Args): boolean => optionalFlag(args, "detail") === true;
 
 /**
  * `args[name]` as a list of ticket keys, at least one. THROWS when it is not.
- * @param args the call's arguments
- * @param name the argument's name, `keys` unless given
+ * @param args the tool call's arguments
+ * @param name the argument's name
  */
 export function keysArg(args: Args, name = "keys"): string[] {
   const value = args[name];
@@ -112,15 +110,14 @@ export function keysArg(args: Args, name = "keys"): string[] {
 
 /**
  * The schema of a time argument: an ISO time, or a duration back from now.
- * @param what what the argument is, for its description
+ * @param what the argument the time is for
  */
 export const timeSchema = (what: string) => ({ type: "string", description: `${what}: an ISO time, or a duration back from now such as 30m, 2h or 1d` }) as const;
 
 /**
  * A time `args[name]` names: an ISO time, or a duration back from `now` such as `30m`, `2h` or `1d`; undefined when it is not given. THROWS a sentence for anything else. PURE.
- * @param args the call's arguments
+ * @param args the tool call's arguments
  * @param name the argument's name
- * @param now the current time, epoch ms, which a duration counts back from
  */
 export function timeArg(args: Args, name: string, now: number): number | undefined {
   const value = optionalText(args, name);

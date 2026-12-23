@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { herdrAgentName } from "../herdr-agents.ts";
-import { reviewerInstance } from "../review-attribution.ts";
-import { reviewerDoorPath } from "../reviewer-door-path.ts";
-import { OUTSIDE, VERDICT_DELIVERY_FLAG, outsideVerdictBlock, postOutsideVerdicts, type DoorRun } from "../review-trust.ts";
+import { reviewerInstance } from "../review/review-attribution.ts";
+import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
+import { OUTSIDE, VERDICT_DELIVERY_FLAG, outsideVerdictBlock, postOutsideVerdicts, type DoorRun } from "../review/review-trust.ts";
 import { recordWrittenVerdicts } from "../verdict-delivery.ts";
 import { machineryFlagOn } from "../org-health/fleet-build-readings.ts";
 import { readReenqueueState } from "../work-gate/causes/pr-ejected.ts";

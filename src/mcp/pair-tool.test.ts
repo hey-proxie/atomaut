@@ -21,9 +21,9 @@ const addressRoute = (address: PageAddress): Routes[string] => async () =>
 
 /**
  * `pair_code` over a board that names `address` and a page on a real socket that mints {@link MINTED} for the key, or answers `mint`; the calls each was sent.
- * @param args the arguments the tool is called with
- * @param address the board's page address, with a null page when it cannot name one
- * @param mint what the page answers its pair-code request with
+ * @param args the arguments given to `pair_code`
+ * @param address the page address the board names
+ * @param mint the page's answer to the pair-code route
  */
 async function call(args: Record<string, unknown>, address: PageAddress, mint: Routes[string] = MINTED) {
   const board = fakeBoard({ "GET /api/page-address": addressRoute(address) });

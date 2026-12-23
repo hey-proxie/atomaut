@@ -14,10 +14,11 @@ import { readTools } from "./read-tools.ts";
 const queuedRun = (key: string): ViewEntry => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}/x`, branch: `admin/${key.toLowerCase()}-x` }, phase: "queued", queuedAt: NOW - 30 * MINUTE });
 const runningRun = (key: string): ViewEntry => ({ ...queuedRun(key), phase: "running", startedAt: NOW - 40 * MINUTE });
 
+/** The board of 2026-12-04 at about 20:58Z: ten slots, five running, four queued. */
 const QUEUED_KEYS = ["A11-601", "A11-602", "A11-603", "A11-604"];
 const BOARD: readonly ViewEntry[] = [...["A11-501", "A11-502", "A11-503", "A11-504", "A11-505"].map(runningRun), ...QUEUED_KEYS.map(queuedRun)];
 const LOAD_HOLD = "4 queued, and the host's load is past its 16 cores";
-/** The three holds a board pass makes on purpose, worded exactly as `deliberateHold` words them. */
+/** The three holds a pass of the board makes on purpose (A11-472), as `deliberateHold` words them. */
 const DELIBERATE_HOLDS = [LOAD_HOLD, "4 queued, and the queue is paused", "4 queued, and the Claude allowance is spent until 2026-12-04T23:00:00.000Z"];
 
 const toolOf = (name: string, board: BoardClient) => {
@@ -26,6 +27,7 @@ const toolOf = (name: string, board: BoardClient) => {
   return tool;
 };
 
+/** The routes of a board with `entries` on ten slots, answering `health`. */
 const routesOf = (entries: readonly ViewEntry[], health: ReturnType<typeof healthOf>): Routes => ({
   "GET /api/queue": queueOf(entries, { max: 10 }), "GET /api/config": { version: "v0.364.2", max: 10 }, "GET /api/health": health, "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
 });
@@ -33,6 +35,7 @@ const routesOf = (entries: readonly ViewEntry[], health: ReturnType<typeof healt
 const statusOf = async (entries: readonly ViewEntry[], health: ReturnType<typeof healthOf>): Promise<string> => (await toolOf("board_status", fakeBoard(routesOf(entries, health))).call({})).text;
 const attentionOf = async (entries: readonly ViewEntry[], health: ReturnType<typeof healthOf>): Promise<string> => (await toolOf("needs_attention", fakeBoard(routesOf(entries, health))).call({})).text;
 
+/** The line of `text` for each queued run. */
 const queuedLines = (text: string): string[] => text.split("\n").filter((line) => QUEUED_KEYS.some((key) => line.startsWith(`  ${key}:`)));
 const occurrences = (text: string, part: string): number => text.split(part).length - 1;
 

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../region-paths.ts";
 import { hostConfigPath } from "../../host-config.ts";
 import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";

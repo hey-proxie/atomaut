@@ -3,6 +3,9 @@ import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters
 import type { HealthRead, QueueRead } from "./board-reads.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks.ts";
 
+/**
+ * Each case is shaped as the list view sends it, with the fields the board's own functions read, so the tests match the real board.
+ */
 export const NOW = Date.UTC(2026, 11, 4, 18, 0, 0);
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -46,15 +49,15 @@ export const PR_2017_RUN: ViewEntry = {
 
 /**
  * A queue of `entries`, unpaused, with two slots.
- * @param entries the queue's entries, in order
- * @param extra the fields that replace the defaults
+ * @param entries the runs in the queue
+ * @param extra the queue fields that replace the defaults, such as paused
  */
 export const queueOf = (entries: readonly ViewEntry[], extra: Partial<QueueRead> = {}): QueueRead => ({ entries, max: 2, paused: false, update: { version: "v0.360.0" }, ...extra });
 
 /**
  * The health route's answer with the run figures given and the rest quiet.
- * @param runs the run figures to set over the quiet defaults
- * @param extra the held fields and the restart count, both optional
+ * @param runs the run figures to set, such as startable or freeSlots
+ * @param extra the fill holds and the watchdog restart count, when any
  */
 export function healthOf(runs: Partial<NonNullable<NonNullable<HealthRead["figures"]>["runs"]>> = {}, extra: Readonly<{ held?: readonly Readonly<{ key: string; reason: string }>[]; restarts?: number }> = {}): HealthRead {
   const call = { calls: 40, failures: 2, failuresPer100: 5 };

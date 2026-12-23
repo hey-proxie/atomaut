@@ -7,14 +7,14 @@ type Body = Readonly<Record<string, unknown>>;
 /** A route's answer: JSON it answers with 200, a function of the body that answers `[status, json]` (or a promise of it, for a board route served as it is, A11-476), or undefined for a route that is not served. */
 type Answered = readonly [number, unknown];
 export type Route = ((body: Body) => Answered | Promise<Answered>) | Readonly<Record<string, unknown>> | readonly unknown[] | undefined;
+/**
+ * Routes keyed by `METHOD /path`, each with the JSON it answers or a function of the request's body. A path no route names answers 404, so a tool that calls a route the test did not expect fails loudly.
+ */
 export type Routes = Readonly<Record<string, Route>>;
+/** A request as the fake board received it, recorded so that a test asserts what a tool sent. */
 export type Call = Readonly<{ method: string; path: string; body?: Body }>;
 
-/**
- * A board client over `routes`, in memory, and the calls it was sent.
- * Every call is recorded, so a test asserts what a tool sent.
- * @param routes the routes the board answers from
- */
+/** A board client over `routes`, in memory, and the calls it was sent. */
 export function fakeBoard(routes: Routes): BoardClient & Readonly<{ calls: Call[] }> {
   const calls: Call[] = [];
   const call = async (method: string, path: string, body: Body = {}): Promise<unknown> => {
@@ -28,11 +28,10 @@ export function fakeBoard(routes: Routes): BoardClient & Readonly<{ calls: Call[
 
 /**
  * The status and JSON `routes` answer a request with. PURE apart from calling a route's function.
- * A path no route names answers 404, so a tool that calls a route the test did not expect fails loudly.
- * @param routes the routes the board answers from
+ * @param routes the routes the board serves
  * @param method the HTTP method of the request
- * @param path the request's path, without a query
- * @param body the request's JSON body, `{}` when it has none
+ * @param path the request path
+ * @param body the parsed JSON body of the request
  */
 export async function answerOf(routes: Routes, method: string, path: string, body: Body): Promise<Answered> {
   const route = routes[`${method} ${path}`];

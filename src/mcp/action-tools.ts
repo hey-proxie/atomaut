@@ -19,15 +19,13 @@ const refused = (text: string): ToolAnswer => ({ text, isError: true });
 
 /**
  * `pause(confirm)`: the board starts no new run while it holds.
- * @param deps the board's client, which the pause is sent to
+ * @param deps the board the tools call
  */
 const pauseBoard = (deps: ActionDeps): Promise<ToolAnswer> => sendPaused(deps, { paused: true }, (queued) => `paused the board: it starts no new run; ${queued} queued`);
 
 /**
  * Send the board's pause as `body` says, and answer `said` of how many runs are queued after it.
- * @param deps the board's client, which the pause is sent to
- * @param body the pause the board is set to
- * @param said the sentence that tells how many runs are queued
+ * @param deps the board the tools call
  */
 async function sendPaused(deps: ActionDeps, body: Readonly<{ paused: boolean }>, said: (queued: number) => string): Promise<ToolAnswer> {
   const queue = (await deps.board.send("/api/paused", body)) as QueueRead;
@@ -36,7 +34,7 @@ async function sendPaused(deps: ActionDeps, body: Readonly<{ paused: boolean }>,
 
 /**
  * `unpause()`: the board starts queued runs again.
- * @param deps the board's client, which the unpause is sent to
+ * @param deps the board the tools call
  */
 const unpauseBoard = (deps: ActionDeps): Promise<ToolAnswer> => sendPaused(deps, { paused: false }, (queued) => `unpaused the board: it starts queued runs again; ${queued} queued`);
 
@@ -60,7 +58,10 @@ const RUN_ACTIONS = [
   { name: "approve", title: "Approve", done: "approved", description: "Approve a run's draft pull requests, as the card's Approve does: the board marks them ready and sees them through their checks and review." },
 ] as const;
 
-/** The action tools, over `deps`. */
+/**
+ * The action tools, over `deps`.
+ * Each action calls the route the page's button calls, and a refusal is the route's own sentence, unchanged.
+ */
 export function actionTools(deps: ActionDeps): Tool[] {
   return [
     actionTool({ name: "answer_session_ask", title: "Answer a session ask", annotations: CHANGES,
@@ -100,8 +101,8 @@ export function actionTools(deps: ActionDeps): Tool[] {
 
 /**
  * An action whose every failure is the board's own sentence, answered as a refusal.
- * @param spec the tool's name, title, hints and schema
- * @param run the action, which answers what the board did
+ * @param spec the tool's name, title, hints, description and input schema
+ * @param run what the call does with its arguments
  */
 export function actionTool(spec: Omit<Tool, "call">, run: (args: Args) => Promise<ToolAnswer>): Tool {
   return { ...spec, call: (args) => answerOrRefusal(() => run(args)) };
@@ -109,7 +110,7 @@ export function actionTool(spec: Omit<Tool, "call">, run: (args: Args) => Promis
 
 /**
  * `add_decision(key, text, who?)`: append a person's decision to the ticket's Decisions through the board's tracker, so it is recorded in the ticket first; the same decision twice in a row is written once.
- * @param deps the board's client
+ * @param deps the board the tools call
  * @param args the call's arguments
  */
 async function addDecision(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
@@ -123,10 +124,10 @@ async function addDecision(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
 
 /**
  * A run action the page's button sends: `POST /api/queue/<key>/<verb>`, answered with the run's phase after it.
- * @param deps the board's client
- * @param key the ticket's key
- * @param verb the route's verb, such as `retry`
- * @param done the words that say the action was taken
+ * @param deps the board the tools call
+ * @param key the ticket's key of the run
+ * @param verb the route's verb, such as stop or retry
+ * @param done the words the answer starts with
  */
 async function runAction(deps: ActionDeps, key: string, verb: string, done: string): Promise<ToolAnswer> {
   const queue = await deps.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {});
@@ -135,8 +136,7 @@ async function runAction(deps: ActionDeps, key: string, verb: string, done: stri
 
 /**
  * The run of `key` as a queue answer has it after an action: its phase and the card's status, or that it left the board. PURE.
- * @param queue the board's queue answer
- * @param key the ticket's key
+ * @param queue the board's queue answer, as the route returned it
  */
 export function phaseAfter(queue: unknown, key: string): string {
   const read = queue as QueueRead | null;
@@ -147,7 +147,7 @@ export function phaseAfter(queue: unknown, key: string): string {
 
 /**
  * `remove(key, confirm)`: take a queued run off the queue; refused while its ticket has an open pull request, which remove would leave with no run to answer it.
- * @param deps the board's client
+ * @param deps the board the tools call
  * @param args the call's arguments
  */
 async function remove(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
@@ -159,12 +159,7 @@ async function remove(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   return open ?? takenOff(deps, entry, "remove");
 }
 
-/**
- * The refusal for taking `entry`'s run off the board while its ticket has an open pull request, which the run is the board's way to answer (`doing` is what was asked, `instead` what to do first); null when it has none. PURE.
- * @param entry the run to take off
- * @param doing what was asked, such as `removing`
- * @param instead what to do first
- */
+/** The refusal for taking `entry`'s run off the board while its ticket has an open pull request, which the run is the board's way to answer (`doing` is what was asked, `instead` what to do first); null when it has none. PURE. */
 function openPullRefusal(entry: ViewEntry, doing: string, instead: string): ToolAnswer | null {
   const open = openPulls(entry);
   if (open.length === 0) return null;
@@ -276,8 +271,8 @@ async function close(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
 }
 
 /**
- * `queue(keys, model?, effort?, plan?)`: queue tickets as the page's Queue does, on the person's saved choice unless named; a ticket already on the board is queued again on it, unless neither is named: the saved choice is for new tickets, and one already there keeps its own.
- * @param deps the board's client
+ * `queue(keys, model?, effort?, plan?)`: queue tickets as the page's Queue does, on the person's saved choice unless named; a ticket already on the board is queued again on it, unless neither is named: the saved choice is for new tickets, and one already there keeps its own (A11-543).
+ * @param deps the board the tools call
  * @param args the call's arguments
  */
 async function queueTickets(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
@@ -333,8 +328,8 @@ function remainsQueuedWords(choice: QueuedChoice): string {
 
 /**
  * The model and effort to queue on: each as named, else the person's saved choice, which is read only when one is not named.
- * @param deps the board's client
- * @param named the model and effort, each given only when the call named it
+ * @param deps the board the tools call
+ * @param named the model and effort the call names, each if given
  */
 async function choiceFor(deps: ActionDeps, named: Readonly<{ model?: string; effort?: string }>): Promise<Readonly<{ model: string; effort: string }>> {
   if (named.model !== undefined && named.effort !== undefined) return { model: named.model, effort: named.effort };
@@ -344,7 +339,7 @@ async function choiceFor(deps: ActionDeps, named: Readonly<{ model?: string; eff
 
 /**
  * `answer_session_ask(key, result, ask?)`: post what the session saw for the run's ask; the ask defaults to the one the board lists for the key.
- * @param deps the board's client
+ * @param deps the board the tools call
  * @param args the call's arguments
  */
 async function answerSessionAsk(deps: ActionDeps, args: Args): Promise<ToolAnswer> {

@@ -32,10 +32,9 @@ const rpc = (id: number, method: string, params: Record<string, unknown> = {}) =
 
 /**
  * One tool called through `atomaut mcp` against the board `host` names: its result, from a server that exited 0.
- *
- * @param host the host file naming the board
- * @param name the tool's name
- * @param args the tool's arguments
+ * @param host the ATOMAUT_HOST value that names the board
+ * @param name the tool to call
+ * @param args the tool arguments
  */
 async function callTool(host: string, name: string, args: Record<string, unknown> = {}): Promise<Readonly<{ isError: boolean; content: readonly { text: string }[] }>> {
   const { code, stdout, stderr } = await runMcp(childEnv(host), [rpc(1, "tools/call", { name, arguments: args })]);
@@ -45,9 +44,8 @@ async function callTool(host: string, name: string, args: Record<string, unknown
 
 /**
  * Run `atomaut mcp`, write `lines` to it, close its stdin, and answer what it printed and how it ended.
- *
  * @param env the environment the server starts with
- * @param lines the messages written to its stdin, one per line
+ * @param lines the JSON-RPC messages written to its stdin, one per line
  */
 function runMcp(env: NodeJS.ProcessEnv, lines: readonly unknown[]): Promise<Readonly<{ code: number | null; stdout: string; stderr: string }>> {
   return new Promise((done, fail) => {

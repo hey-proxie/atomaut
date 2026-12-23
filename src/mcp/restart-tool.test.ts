@@ -15,8 +15,8 @@ const writer = (id: string, phase: string, mode = "check"): WriterRun => ({ id, 
 const queue = (...entries: Entry[]) => queueRead(entries);
 /**
  * `GET /api/queue` as the board answers it: the entries, and `live`, every live run by the board's own rule (`liveRunsOf`).
- * @param entries the queue's entries
- * @param more the writer and publish runs a test puts in the queue, none by default
+ * @param entries the queue entries the board holds
+ * @param more the writer and publish runs the queue holds besides its entries
  */
 function queueRead(entries: Entry[], more: Partial<Pick<Queue, "writers" | "publish">> = {}) {
   const stored = { entries, max: 3, paused: false, ...more } as Queue;

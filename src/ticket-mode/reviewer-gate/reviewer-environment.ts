@@ -4,11 +4,11 @@
  * @module
  */
 
-import { REVIEWER_GH_CONFIG_DIR } from "../../review-trust.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
 import { HOST_CONFIG_ENV, hostConfigPath, type AppIdentity, homeHostConfig, roleIdentity } from "../../host-config.ts";
 import { fileURLToPath } from "node:url";
 import { firstLine } from "../../herdr-agents.ts";
-import { reviewerInstance } from "../../review-attribution.ts";
+import { reviewerInstance } from "../../review/review-attribution.ts";
 import { codeRepositoryOf } from "./repository-scopes.ts";
 import { ownPackagesEnvironment } from "./own-packages.ts";
 

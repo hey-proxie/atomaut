@@ -15,8 +15,8 @@ type PairCode = Readonly<{ code: string; minutes: number }>;
 const MINUTE_MS = 60_000;
 
 /**
- * The pair_code tool, over `deps`.
- * @param deps the board that names the page's address and the page that mints the code
+ * The pair_code tool, over `deps`. No `confirm: true` is asked: the page mints the code unasked, as `ticket:pair` does for the key's holder, and the code is a one-time one that lasts ten minutes.
+ * @param deps the board and the page the tool reads and mints from
  */
 export function pairTools(deps: PairDeps): Tool[] {
   return [
@@ -29,10 +29,9 @@ export function pairTools(deps: PairDeps): Tool[] {
 
 /**
  * `pair_code(detail?)`: the page's address from the board, then a code from the page; refused, minting nothing, when the board cannot name its page.
- * Mints no code unless the board names its page, so no code goes out without the board it pairs.
- * It takes no confirm flag: the code is the page's own one-time state, which ticket:pair mints for the key's holder unasked.
- * @param deps the board that names the page's address and the page that mints the code
- * @param args the tool's arguments; detail true answers the code as JSON
+ * The address comes first so that a code always names the board it pairs, and the code is asked of the page because the page's service holds it in memory.
+ * @param deps the board and the page
+ * @param args the tool arguments: detail
  */
 async function pairCode(deps: PairDeps, args: Args): Promise<ToolAnswer> {
   const address = (await deps.board.read("/api/page-address")) as PageAddress;
@@ -45,9 +44,9 @@ async function pairCode(deps: PairDeps, args: Args): Promise<ToolAnswer> {
 
 /**
  * The concise answer: the code, where and within how long to type it, and that another board refuses it. PURE.
- * @param minted the page's code and how many minutes it lasts
- * @param page the address of the page the code is for
- * @param reach how the page is reached, which says whether it is served on this machine's loopback only
+ * @param minted the code and its minutes, as the page minted them
+ * @param page the address of the page the code is typed into
+ * @param reach how the page is reached: tailnet or loopback
  */
 function concisePairCode(minted: PairCode, page: string, reach: PageAddress["reach"]): string {
   return [minted.code, whereLine(page, reach, minted.minutes), "A code typed into another board's page is refused there."].join("\n");
@@ -55,8 +54,8 @@ function concisePairCode(minted: PairCode, page: string, reach: PageAddress["rea
 
 /**
  * The second line of the concise answer: where to type the code and within how long, or that the page is reached only on this machine's loopback. PURE.
- * @param page the address of the page the code is for
- * @param reach how the page is reached, which says whether it is served on this machine's loopback only
+ * @param page the address of the page the code is typed into
+ * @param reach how the page is reached: tailnet or loopback
  * @param minutes how many minutes the code lasts
  */
 function whereLine(page: string, reach: PageAddress["reach"], minutes: number): string {

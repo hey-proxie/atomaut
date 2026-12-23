@@ -23,17 +23,17 @@ const clock: TimeWords = (at) => (at === null ? "no time" : clockOf(at));
 const datedClock: TimeWords = (at) => (at === null ? "no time" : `${new Date(at).toISOString().slice(5, 10)} ${clockOf(at)}`);
 
 /**
- * One log line as the concise answer says it: its time, unit and text, cut to {@link LINE_CHARS}. PURE.
- * @param line the board log line to say
+ * One log line as the concise answer says it: its time in `timeWords`, unit and text, cut to {@link LINE_CHARS}. PURE.
+ * @param line the log line to say
  * @param timeWords how the line's time is said
  */
-const lineWords =(line: BoardLogLine, timeWords: TimeWords): string => `${timeWords(line.at)} [${line.unit}] ${oneLine(line.text, LINE_CHARS)}`;
+const lineWords = (line: BoardLogLine, timeWords: TimeWords): string => `${timeWords(line.at)} [${line.unit}] ${oneLine(line.text, LINE_CHARS)}`;
 
 const LOG_LINES: TrimmableList = { path: ["lines"], drop: "front", get: () => "board_log with a later since, or with a kind" };
 
 /**
- * The board_log tool. Read only: a run never reaches it, because the hook refuses this server's tools and the route.
- * @param deps the board client and clock the reads use
+ * The log tool, over `deps`. It reads the board's own journal, so this server reads nothing of the host. It is read only, and a run never reaches it: the hook refuses this server's tools and the route.
+ * @param deps the board and clock the tool reads with
  */
 export function logTools(deps: ReadDeps): Tool[] {
   return [
@@ -47,9 +47,8 @@ export function logTools(deps: ReadDeps): Tool[] {
 
 /**
  * `board_log(since?, kind?, detail?)`: the board's own log lines since `since` (an hour when not given), of `kind` when named, newest last.
- * The board reads its own journal, and this server reads nothing of the host.
- * @param deps the board client and clock the reads use
- * @param args the tool's arguments: since, kind and detail
+ * @param deps the board and clock the read uses
+ * @param args the arguments the caller sent
  */
 async function boardLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const now = deps.now();
@@ -62,7 +61,7 @@ async function boardLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
 
 /**
  * `args.kind` as a log kind, or undefined when not given. THROWS a sentence naming the kinds for anything else. PURE.
- * @param args the tool's arguments, which may name a kind
+ * @param args the arguments the caller sent
  */
 function kindArg(args: Args): LogKind | undefined {
   const kind = optionalText(args, "kind");
@@ -72,10 +71,10 @@ function kindArg(args: Args): LogKind | undefined {
 
 /**
  * The concise answer: the head, then the lines newest last within 2 KB, the oldest dropped first; an empty `fill` read says why it may be empty. PURE.
- * @param read the board's log read: its lines and where it was cut short
- * @param kind the log kind asked for, or undefined for every kind
- * @param since the start of the window, in epoch milliseconds
- * @param now the current time, in epoch milliseconds
+ * @param read the lines read from the board, with what was cut
+ * @param kind the kind of line asked for, when one was named
+ * @param since the start of the window, in milliseconds
+ * @param now the current time, in milliseconds
  */
 export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, since: number, now: number): string {
   const head = headLine(read, kind, since);
@@ -86,9 +85,9 @@ export function conciseLog(read: BoardLogRead, kind: LogKind | undefined, since:
 
 /**
  * The head line: how many lines of what since when, and what was read; with what has no time and where the read stopped short, when either is so. PURE.
- * @param read the board's log read: its lines, unknown-time count and where it was cut short
- * @param kind the log kind asked for, or undefined for every kind
- * @param since the start of the window, in epoch milliseconds
+ * @param read the lines read from the board, with what was cut
+ * @param kind the kind of line asked for, when one was named
+ * @param since the start of the window, in milliseconds
  */
 function headLine(read: BoardLogRead, kind: LogKind | undefined, since: number): string {
   const what = kind === undefined ? "" : ` ${kind}`;

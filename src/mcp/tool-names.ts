@@ -1,13 +1,12 @@
 // @ts-check
-/**
- * This file imports nothing on purpose: `ticket:hook` starts for every tool call of every run, and must not load the server's code to know which tools to refuse.
- */
 
 /** The name `atomaut mcp` is registered under in the README's `claude mcp add` line: every tool of a server so named is refused to a run as well. */
 export const MCP_SERVER_NAME = "atomaut";
 
 /**
- * Every tool the server offers, read tools first. The server offers a tool only under a name listed here (`server.test.ts` pins it).
+ * Every tool the server offers, read tools first.
+ * The hook, a process started for every tool call, reads this list instead of importing the server's code, and the server offers a tool only under a name listed here.
+ * A generic name such as `stop` is refused only under `agent-org`, so another server's tool of that name stays the connector allow-list's to decide.
  */
 export const MCP_TOOL_NAMES = [
   "board_status", "needs_attention", "ticket", "search_tickets", "run_log", "board_log", "errors", "budget", "pane", "config", "doctor",
@@ -21,15 +20,12 @@ export const MCP_TOOL_NAMES = [
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
 /**
- * The tools refused under any server name: those no other server is likely to offer under these names. `close`, `review` and `filings` are generic names, so they are refused under `atomaut` only, as `stop` and `remove` are.
+ * The tools refused under any server name: those no other server is likely to offer under these names. `close`, `review` (HEY-5) and `filings` (HEY-160) are generic names, so they are refused under `atomaut` only, as `stop` and `remove` are.
+ * They are refused to every run under any server name, whatever `tickets.connectors` allows.
  */
 export const OWN_TOOL_NAMES: readonly McpToolName[] = ["board_status", "needs_attention", "answer_session_ask", "file_ticket", "write_tickets", "close_pr", "pair_code", "board_log", "restart_board", "repo_file", "pane_input", "move_ticket", "release_repo", "filing_release", "filing_dismiss", "filing_merge", "start_anyway"];
 
-/**
- * Whether `toolName` is this server's: any tool of a server named `atomaut`, or one of {@link OWN_TOOL_NAMES} under any server. PURE.
- * The hook refuses these to every run whatever `tickets.connectors` allows.
- * @param toolName the tool's name as Claude Code gives it, `mcp__<server>__<tool>`
- */
+/** Whether `toolName`, as Claude Code names a connector's tool (`mcp__<server>__<tool>`), is this server's: any tool of a server named `atomaut`, or one of {@link OWN_TOOL_NAMES} under any server. PURE. */
 export function isBoardMcpTool(toolName: string): boolean {
   const named = /^mcp__(.+?)__(.+)$/.exec(toolName);
   if (named === null) return false;

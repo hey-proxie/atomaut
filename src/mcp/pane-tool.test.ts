@@ -33,8 +33,7 @@ async function assertLinesRefusedUnread(lines: unknown): Promise<void> {
 
 /**
  * `pane` over a fake board whose pool reads `fixture`, and the paths it was sent.
- * @param args the arguments the `pane` tool is called with.
- * @param fixture the recorded pane the pool reads, or null when the pool has no run for the key.
+ * @param args the arguments `pane` is called with
  */
 async function call(args: Record<string, unknown>, fixture: PaneFixture | null = "trust") {
   const routes = new Proxy({} as Routes, {
@@ -52,8 +51,7 @@ async function call(args: Record<string, unknown>, fixture: PaneFixture | null =
 
 /**
  * The board's own `/api/pane` answer over `tail`, as `mcpRoutes` serves it.
- * @param path the request path, with its query string.
- * @param tail the pool's read of a run's pane, for a key and a line count.
+ * @param path the request path, with its query string
  */
 async function paneAnswer(path: string, tail: (key: string, lines: number) => Promise<PaneTail | null>): Promise<readonly [number, unknown]> {
   const [bare, query = ""] = path.split("?");

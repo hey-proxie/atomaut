@@ -1,7 +1,4 @@
 // @ts-check
-/**
- * This file reads no state of the board's but the host file's ports and the key file: it never reads `queue.json`, the journal or the tracker, and every answer is a call to the instance on 127.0.0.1.
- */
 import { boardKeyPath, readBoardKey } from "../ticket-mode/board-key.ts";
 import { readTicketSettings } from "../ticket-mode/settings.ts";
 import { BoardPending, footnote } from "./board-pending.ts";
@@ -57,14 +54,20 @@ export type ClientOptions = Readonly<{ request?: Fetch; service?: Service }>;
 /** The clients this machine's instance is called through, each with the same key: its board's API, and its page (A11-480). */
 export type BoardClients = Readonly<{ board: BoardClient; page: BoardClient }>;
 
-/** The clients of this machine's instance: their ports from the host file `env` names, the key from its file. THROWS the reader's own sentence when either cannot be read. */
+/**
+ * The clients of this machine's instance: their ports from the host file `env` names, the key from its file. THROWS the reader's own sentence when either cannot be read.
+ * The key comes from its mode-600 file, which `readBoardKey` refuses when another user owns or can read it.
+ */
 export function readBoardClients(env: Record<string, string | undefined> = process.env): BoardClients {
   const settings = readTicketSettings(env);
   const key = readBoardKey(boardKeyPath(settings.stateDir));
   return { board: boardClientOf(settings.port, key), page: boardClientOf(settings.uiPort, key, { service: PAGE_SERVICE }) };
 }
 
-/** A client of the instance's service on `port` that sends `key`, calling through `request` to `service`. */
+/**
+ * A client of the instance's service on `port` that sends `key`, calling through `request` to `service`.
+ * It keeps no state and never reads `queue.json`, the journal or the tracker, so every answer is the running instance's.
+ */
 export function boardClientOf(port: number, key: string, { request = fetch, service = BOARD_SERVICE }: ClientOptions = {}): BoardClient {
   const base = `http://127.0.0.1:${port}`;
   async function call(method: "GET" | "POST", path: string, body?: Readonly<Record<string, unknown>>, { timeoutMs = CALL_MS, accepts }: CallOptions = {}): Promise<unknown> {
@@ -127,8 +130,8 @@ async function isOnlySlow(error: unknown, running: Unanswered["running"]): Promi
 }
 
 /**
- * The sentence a failed `response` carries: its `error`, else its text, else its status. A route that says no answers `{ error }`, and that sentence is what the tool answers,
- * never a rewording, so an agent reads the reason the page would show.
+ * The sentence a failed `response` carries: its `error`, else its text, else its status.
+ * It is the board's own sentence, never reworded, so an agent reads the reason the page would show.
  */
 async function refusalOf(response: Response): Promise<BoardRefusal> {
   const text = await response.text().catch(() => "");

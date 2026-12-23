@@ -1,7 +1,4 @@
 // @ts-check
-/**
- * The pane tool of `atomaut mcp`: the end of a run's terminal, with its status and the prompt it shows. It is read only: it types nothing, and a run never reaches it, because the hook refuses this server's tools and the route.
- */
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "../ticket-mode/pane-lines.ts";
 import type { PaneRead } from "../ticket-mode/pane-route.ts";
@@ -16,16 +13,14 @@ const LINE_CHARS = 240;
 
 /**
  * Where the pane is, in words. PURE.
- *
- * @param read the pane as the board reads it
+ * @param read the pane read to describe
  */
 const placeWords = (read: PaneRead): string =>
   (read.workspace === null ? "no workspace" : `pane ${read.pane ?? "unknown"} in workspace ${read.workspace}`);
 
 /**
- * The pane tool, over `deps`.
- *
- * @param deps the board the pane is read through
+ * The pane tool, over `deps`. It types nothing, and a run never reaches it: the hook refuses this server's tools and the route to a run.
+ * @param deps the board and the queue the tool reads
  */
 export function paneTools(deps: ReadDeps): Tool[] {
   return [
@@ -40,10 +35,8 @@ export function paneTools(deps: ReadDeps): Tool[] {
 
 /**
  * `pane(key, lines?, detail?)`: the last lines of the terminal of `key`'s run, with its status and the prompt it shows.
- * The board reads and redacts the pane; this server reads nothing of the host.
- *
- * @param deps the board the pane is read through
- * @param args the call's arguments
+ * @param deps the board and the queue to read
+ * @param args the tool arguments: key, lines and detail
  */
 async function pane(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
@@ -58,8 +51,7 @@ async function pane(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
 
 /**
  * `args.lines` as a line count from 1 to {@link MAX_PANE_LINES}, {@link DEFAULT_PANE_LINES} when not given. THROWS a sentence naming the range for anything else. PURE.
- *
- * @param args the call's arguments
+ * @param args the tool arguments, whose `lines` is read
  */
 function linesArg(args: Args): number {
   const lines = optionalPositive(args, "lines") ?? DEFAULT_PANE_LINES;
@@ -69,9 +61,8 @@ function linesArg(args: Args): number {
 
 /**
  * The run's status as the page says it, or its phase when the queue no longer lists it. PURE.
- *
- * @param read the pane as the board reads it
- * @param queue the queue read, which lists the run
+ * @param read the pane read, which names the run
+ * @param queue the queue read to find the run in
  */
 function statusOf(read: PaneRead, queue: QueueRead): string {
   const entry = entryOf(queue, read.key);
@@ -80,8 +71,7 @@ function statusOf(read: PaneRead, queue: QueueRead): string {
 
 /**
  * The pane's lines, with the blank ones it ends on dropped. PURE.
- *
- * @param text the pane's text, or null when the board has none
+ * @param text the pane's text, or null when it has none
  */
 function paneLines(text: string | null): string[] {
   if (text === null) return [];
@@ -92,9 +82,8 @@ function paneLines(text: string | null): string[] {
 
 /**
  * The concise answer: the head and its notes, then the pane's lines newest last within 2 KB, the oldest dropped first; a run with no pane says why. PURE.
- *
- * @param read the pane as the board reads it
- * @param status the run's status, as the page says it
+ * @param read the pane read to answer from
+ * @param status the run's status, as the page words it
  */
 export function concisePane(read: PaneRead, status: string): string {
   const lines = paneLines(read.text);
@@ -106,8 +95,7 @@ export function concisePane(read: PaneRead, status: string): string {
 
 /**
  * The lines that follow the head: the prompt the pane shows, and what was redacted, each when there is one. PURE.
- *
- * @param read the pane as the board reads it
+ * @param read the pane read whose prompt and redactions are named
  */
 function noteLines(read: PaneRead): string[] {
   const prompt = read.prompt === null ? [] : [`Prompt (${read.prompt.kind}): ${read.prompt.firstLine}. A person answers it, with pane_input or in the run's terminal.`];
@@ -118,10 +106,9 @@ function noteLines(read: PaneRead): string[] {
 
 /**
  * The head line: the key, its status, its pane, how many lines and when they were read. PURE.
- *
- * @param read the pane as the board reads it
- * @param status the run's status, as the page says it
- * @param count how many lines the pane shows
+ * @param read the pane read, which names the key, pane and read time
+ * @param status the run's status, as the page words it
+ * @param count how many pane lines the answer shows
  */
 function headLine(read: PaneRead, status: string, count: number): string {
   const at = `${new Date(read.readAt).toISOString().slice(11, 19)}Z`;

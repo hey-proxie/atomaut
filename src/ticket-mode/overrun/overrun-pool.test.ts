@@ -63,6 +63,7 @@ function world({ known, standing = {}, usual = USUAL }: { known?: CheckHead; sta
       host.pullAt(URL)!.feedback = { ...standing, ...shows };
       await board.pool.watchFeedback();
     },
+    hint: () => board.pool.hintedReads().readPulls([URL]),
     restart: () => { board.pool = fixture.restart({ codeHost: host, hostFile }); },
     record: () => entry().checkHeads?.[URL],
     card: () => checkNote(entry() as unknown as ViewEntry),
@@ -244,6 +245,14 @@ test(`HEY-278: ${MAX_REFUSALS} refused cancels end in the card's note, with GitH
   assert.equal(board.card(), `ui has run 14 min on ${AT}, usually 4, and could not be stopped (Resource not accessible by integration): a person decides`);
   await board.watch(1, GREEN);
   assert.deepEqual([board.card(), board.reruns(), board.flakes()], [null, [], []], "it passed by itself: nothing is said of it and it is no flake");
+});
+
+test("HEY-287: hinted watches do not spend the refusals a cancel has", async () => {
+  const board = world();
+  board.checks.cancelRefusal = "Resource not accessible by integration";
+  await board.watch(14, runningUi(1, START));
+  for (let hint = 0; hint < MAX_REFUSALS; hint += 1) await board.hint();
+  assert.equal(board.host.calls.filter((call) => call === "cancelRuns").length, 1);
 });
 
 test("HEY-278: a run still going 15 minutes after the host took the cancel is named for a person, and is rerun once it does end", async () => {

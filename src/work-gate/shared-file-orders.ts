@@ -2,7 +2,7 @@
  * Pure: the orders come from the list handed in, and nothing here reads gh, git or herdr.
  */
 import { createHash } from "node:crypto";
-import { subjectMention, subjectRef } from "../review-attribution.ts";
+import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { isAcceptancePath } from "../acceptance-file.ts";

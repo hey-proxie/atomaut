@@ -19,7 +19,10 @@ export type RestartDeps = Readonly<{ board: BoardClient; services: ServiceContro
 export const HEALTH_WAIT_MS = 90_000;
 export const HEALTH_EVERY_MS = 3_000;
 
-/** This host's services, as the watchdog restarts them. */
+/**
+ * This host's services, as the watchdog restarts them.
+ * The restart runs from this process on the host, because an instance that restarts itself is killed before it can answer the call.
+ */
 export function hostServices(): ServiceControl {
   return { restart: (name) => restartService(name, defaultServiceDeps()), state: (name) => serviceState(name, defaultServiceDeps()) };
 }
@@ -36,9 +39,10 @@ export function restartTools(deps: RestartDeps): Tool[] {
 }
 
 /**
- * `restart_board(confirm)`: refused while a run is live; else the instance restarted, then the page when it runs, then the board waited for. It is restarted from here, never from inside the instance, since an instance that restarts itself is killed before it can answer the call. herdr is never restarted, so the workers' panes survive.
+ * `restart_board(confirm)`: refused while a run is live; else the instance restarted, then the page when it runs, then the board waited for.
+ * herdr is never restarted, so the workers' panes survive. No Decisions entry is recorded, since the restart changes the board itself, as `pause` does.
  * @param deps the board, the host's services, the wait and the clock
- * @param args the tool's arguments, which must carry `confirm: true`
+ * @param args the tool's arguments, which must carry confirm: true
  */
 async function restartBoard(deps: RestartDeps, args: Args): Promise<ToolAnswer> {
   const refusal = confirmRefusal(args, "restarting the board") ?? (await liveRefusal(deps.board));
@@ -54,18 +58,16 @@ async function restartBoard(deps: RestartDeps, args: Args): Promise<ToolAnswer> 
 }
 
 /**
- * The refusal while runs are live, naming each with its phase, or null when none is. A queue that cannot be read, or that does not list its live runs (an older board), refuses: nothing shows that none is live. A restart while a run starts or runs breaks it, so the queue is read first, by the rule `atomaut update` counts live runs by.
- * @param board the board client
+ * The refusal while runs are live, naming each with its phase, or null when none is. A queue that cannot be read, or that does not list its live runs (an older board), refuses: nothing shows that none is live.
+ * A restart while a run starts or runs breaks it, so the live runs are checked first.
+ * @param board the board whose queue is read
  */
 async function liveRefusal(board: BoardClient): Promise<ToolAnswer | null> {
   const queue = await queueOrRefusal(board);
   return "text" in queue ? queue : listedLiveRefusal(queue.live);
 }
 
-/**
- * The queue's `live` list, or the refusal when the queue cannot be read.
- * @param board the board client
- */
+/** The queue's `live` list, or the refusal when `board`'s queue cannot be read. */
 async function queueOrRefusal(board: BoardClient): Promise<Pick<QueueRead, "live"> | ToolAnswer> {
   try {
     return { live: (await readQueue(board)).live };
@@ -86,8 +88,9 @@ function listedLiveRefusal(live: QueueRead["live"]): ToolAnswer | null {
 }
 
 /**
- * The instance restarted through `services`: null, or the refusal when it did not restart. A run that begins between the check and the restart is not cut off, since the instance's own stop holds it: from SIGTERM its pool starts nothing, and it waits for the runs already starting.
- * @param services the host's services
+ * The instance restarted through `services`: null, or the refusal when it did not restart.
+ * A run that begins between the check and the restart is not cut off: the instance's own stop holds starts from SIGTERM and waits for the runs already starting. A run not yet recorded as starting stays queued for the next instance.
+ * @param services the host's services, which restart the instance
  */
 function instanceRestartRefusal(services: ServiceControl): ToolAnswer | null {
   try {
@@ -99,9 +102,9 @@ function instanceRestartRefusal(services: ServiceControl): ToolAnswer | null {
 }
 
 /**
- * The seconds until the board answers again, asked every {@link HEALTH_EVERY_MS} for at most {@link HEALTH_WAIT_MS}, or null when it has not by then. A key read only when the board starts is in force once the board answers.
- * @param deps the board, the wait and the clock
- * @param since when the restart was sent, epoch ms
+ * The seconds until the board answers again, asked every {@link HEALTH_EVERY_MS} for at most {@link HEALTH_WAIT_MS}, or null when it has not by then.
+ * @param deps the board, the clock and the wait
+ * @param since the moment the restart began (ms)
  */
 async function secondsUntilAnswering(deps: RestartDeps, since: number): Promise<number | null> {
   while (deps.now() - since <= HEALTH_WAIT_MS) {
@@ -113,7 +116,7 @@ async function secondsUntilAnswering(deps: RestartDeps, since: number): Promise<
 
 /**
  * Whether the board answers `GET /api/health`.
- * @param board the board client
+ * @param board the board that is asked
  */
 async function answers(board: BoardClient): Promise<boolean> {
   try {
@@ -126,7 +129,7 @@ async function answers(board: BoardClient): Promise<boolean> {
 
 /**
  * The page restarted when its service runs: what was done to it, in words. A page that does not restart is said, and the board is still waited for.
- * @param services the host's services
+ * @param services the host's services, which restart the page
  */
 function restartPage(services: ServiceControl): string {
   try {

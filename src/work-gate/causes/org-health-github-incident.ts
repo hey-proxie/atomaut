@@ -4,7 +4,7 @@ import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { newestPerName } from "../../newest-check-run.ts";
 import { sharedFailureTick, type RedPr } from "../../ci-failure-class.ts";
-import { subjectRef } from "../../review-attribution.ts";
+import { subjectRef } from "../../review/review-attribution.ts";
 import { machineryCanaryTick, readCanaryOptions, realCanaryIo, type Suppression, type CanaryIo } from "../../org-health.ts";
 import { readClaimRefusals } from "../../org-health/claim-and-tick-readings.ts";
 import type { ReleaseRuns } from "../../org-health/sweep-readings.ts";
@@ -15,7 +15,7 @@ import { rows } from "../../plugins/rows.ts";
 import { REVIEWER_STATE_DIR } from "../vocabulary.ts";
 import { accountAuthoringTimes, type AuthorLedger } from "../../gh-author-fallback.ts";
 import { GITHUB_ROLES, type GithubRole, homeHostConfig, roleIdentity, type HostConfig } from "../../host-config.ts";
-import { REVIEWER_GH_CONFIG_DIR } from "../../review-trust.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "../../review/review-trust.ts";
 import { GITHUB_STATUS_URL } from "../github-status-url.ts";
 
 export { GITHUB_STATUS_URL };

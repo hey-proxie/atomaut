@@ -3,7 +3,7 @@ import { loadavg, availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { transcriptCounts } from "../engineer-escalation.ts";
 import { ANSWER_PREFIX } from "../waiting-condition.ts";
-import { subjectMention } from "../review-attribution.ts";
+import { subjectMention } from "../review/review-attribution.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
 import { REPO } from "../project-identity.ts";
 import { rows } from "../plugins/rows.ts";

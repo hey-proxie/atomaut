@@ -18,8 +18,8 @@ import { endedByItself, isAmongFailures, isLate, isOverlong, isRerunGoing, isUns
 import { cancelledRerunRound, overrunRound, refusedNote, refusedRerunRound, reranNote, stoppedNote, unstoppableNote } from "./overrun-words.ts";
 import { usualDuration } from "./usual-duration.ts";
 
-/** The pull request a check runs too long on, with the run that holds it and what the board read. */
-export type WatchedPull = Readonly<{ ctx: PoolContext; entry: Entry; url: string; read: PullFeedback }>;
+/** The pull request a check runs too long on, with the run that holds it and what the board read; `hinted` when a hint and not the timer had it read. */
+export type WatchedPull = Readonly<{ ctx: PoolContext; entry: Entry; url: string; read: PullFeedback; hinted?: boolean }>;
 
 /** Whether the board is still stopping the checks of `held`. PURE. */
 const isStopping = (held: OverrunHead): boolean => held.step === "rerun" && held.rerun.overrun.stage === "stopping" && held.rerun.passed !== true;
@@ -110,9 +110,10 @@ async function act(watched: WatchedPull, held: OverrunHead, step: StopStep): Pro
 const isPassOfRerun = (held: OverrunHead, read: PullFeedback): boolean =>
   held.rerun.overrun.final === true && held.rerun.candidates.length > 0 && !isAmongFailures(held.rerun.overrun, read);
 
-/** Asks the code host to stop the runs of `found` on the pull request `watched`. The record is written first, so a board that restarts in between knows it was stopping them. A check that has ended meanwhile is not asked for. */
+/** Asks the code host to stop the runs of `found` on the pull request `watched`. The record is written first, so a board that restarts in between knows it was stopping them. A check that has ended meanwhile is not asked for. A cancel the host refused is asked again by the timed watch alone, not a `hinted` one: the refusals it takes are counted by watch (HEY-287). */
 async function cancel(watched: WatchedPull, found: OverrunHead): Promise<OverrunAnswer> {
-  const { ctx, read } = watched;
+  const { ctx, read, hinted } = watched;
+  if (hinted === true && (found.rerun.overrun.refused ?? 0) > 0) return { lines: [], answer: found };
   writeRecord(watched, found);
   const addresses = addressesOf(found).filter((address) => (read.running ?? []).some(({ detailsUrl }) => detailsUrl === address));
   const why = await refusalOf(async () => ctx.codeHost.cancelRuns === undefined ? "the code host cannot stop a run" : ctx.codeHost.cancelRuns(addresses));

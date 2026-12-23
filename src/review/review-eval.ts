@@ -20,7 +20,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { homeProjectDeclaration } from "./project-config.ts";
+import { homeProjectDeclaration } from "../project-config.ts";
 
 export type Label = "convinced" | "not convinced";
 
@@ -31,7 +31,7 @@ export type Label = "convinced" | "not convinced";
 export type EvalPr = { repo: string; number: number; label: Label; recorded?: string; };
 
 /** Where the recorded pull requests are: `pull-request.md` and `ticket.md`, each opening `# <title>`, and `fixture.json` with the two commits. */
-export const RECORDED_DIR = fileURLToPath(new URL("../evals/review/", import.meta.url));
+export const RECORDED_DIR = fileURLToPath(new URL("../../evals/review/", import.meta.url));
 
 /** `blind-2026-10-12` is the blind read of 24 merged PRs (a11ign#928), the eleven the row (agent-org#1268) names. */
 export const SETS: Readonly<Record<string, readonly EvalPr[]>> = Object.freeze({
@@ -58,7 +58,7 @@ export const REVIEWER_MODEL = "gpt-5.6-luna";
 export const REVIEWER_EFFORT = "medium";
 
 /** The skill AS THE REPOSITORY SHIPS IT, which the eval puts in the reviewed tree's `.agents/skills/` (Codex reads a project's skills there, probed 2026-10-13), so the proof is of the file in this checkout and never of whichever copy `host:install` last wrote. */
-export const SKILL_SOURCE = fileURLToPath(new URL("./skills/row-review/", import.meta.url));
+export const SKILL_SOURCE = fileURLToPath(new URL("../skills/row-review/", import.meta.url));
 const SKILL_FILES = ["SKILL.md", "LICENSE"];
 
 export const idOf = (pr: EvalPr): string => `${pr.repo.replace(/^[^/]+\//, "")}#${pr.number}`;

@@ -148,10 +148,7 @@ test("with the health route unread, the not-starting check is skipped and the re
   assert.deepEqual(items.map(({ kind }) => kind), ["session-ask"]);
 });
 
-/**
- * The one item `entry` alone is listed as, asserted to be a Needs-you item.
- * @param entry the run that is listed
- */
+/** The one item `entry` alone is listed as, asserted to be a Needs-you item. */
 function needsYouItemOf(entry: ViewEntry) {
   const [item] = attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW);
   assert.equal(item.kind, "needs-you");
@@ -206,9 +203,9 @@ test("A11-479: a Needs-you run that holds no workspace is not pointed at pane, w
 
 const ARMED_URL = "https://github.com/a11ign/agent-org/pull/2140";
 /**
- * A finished run whose one pull request is approved at its head and carries the readings given as `head`.
- * @param head the readings of that pull request's head
- * @param over the run's fields that differ from the default
+ * A finished run whose one pull request is approved at its head and carries `head`'s readings.
+ * @param head the pull request readings to carry, such as red or pending checks
+ * @param over the run fields to change from that default, such as its outcome or workspace
  */
 const outOfQueueRun = (head: Partial<PullHead>, over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A11-510", url: "u", branch: "b" }, phase: "finished", trackerState: "started", finishedAt: NOW - 2 * HOUR,
   outcome: { kind: "ready-pr", prs: [{ url: ARMED_URL }] }, pullStates: { [ARMED_URL]: "open" }, pullHeads: { [ARMED_URL]: { head: "c0ffee1234567890", approved: true, review: "approved", red: [], pending: [], ...head } }, ...over });
@@ -326,11 +323,7 @@ test("A11-559: an idle-fill-cap item is listed after a stalled one, in watching,
   assert.deepEqual(items.map(({ kind }) => kind), ["stalled", "idle-fill-cap", "filing-held"]);
 });
 
-/**
- * HEY-2 as it sat on 2026-12-13: running, its agent idle at an empty prompt since `minutes` ago, with `over` it.
- * @param minutes how long the agent has been idle at its prompt
- * @param over the run's fields that differ from the default
- */
+/** HEY-2 as it sat on 2026-12-13: running, its agent idle at an empty prompt since `minutes` ago, with `over` it. */
 const idleRun = (minutes: number, over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "HEY-2", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR,
   workspace: "w1", pane: "w1:p1", idleSince: NOW - minutes * MINUTE, ...over });
 const idleOf = (entry: ViewEntry) => attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW).filter(({ kind }) => kind === "idle-at-prompt");
@@ -360,10 +353,7 @@ test("HEY-5: an idle item does not hide the same run's stalled item, which the o
   assert.deepEqual(items.map(({ kind }) => kind), ["idle-at-prompt", "stalled"]);
 });
 
-/**
- * The `needs-you` reason `needs_attention` gives a running run waiting at a dialog, with the `working` note it left.
- * @param working the `working` note the run left, when it left one
- */
+/** The `needs-you` reason `needs_attention` gives a running run waiting at a dialog, with the `working` note it left. */
 const dialogReason = (working?: ViewEntry["working"]): string => {
   const entry: ViewEntry = { ticket: { key: "A11-468", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR, workspace: "w8", pane: "w8-1", waiting: true, prompt: "Which database?", working };
   return attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW).find(({ kind }) => kind === "needs-you")?.reason ?? "";
@@ -374,10 +364,7 @@ test("HEY-136: a run at a dialog is off the list in needs_attention as on its ca
   assert.match(dialogReason({ reason: "step 2", at: NOW - HOUR }), /^Off the escalation list: step 2/);
 });
 
-/**
- * The finished run of HEY-1 whose one pull request merged, declaring `partial`, after steps 1 and 2 of its plan.
- * @param partial the partial the run declares
- */
+/** The finished run of HEY-1 whose one pull request merged, declaring `partial`, after steps 1 and 2 of its plan. */
 const mergedPartialRun = (partial: string): ViewEntry => ({
   ticket: { key: "HEY-1" }, phase: "finished", finishedAt: NOW - HOUR, trackerState: "started", partial, declared: { kind: "partial", remains: partial, urls: [PASS_PULL] },
   outcome: { kind: "ready-pr", prs: [{ repo: "a", url: PASS_PULL }] }, pullStates: { [PASS_PULL]: "merged" }, steps: [{ step: 1, of: 3, prs: [] }, { step: 2, of: 3, prs: [] }],

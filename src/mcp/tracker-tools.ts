@@ -1,8 +1,4 @@
 // @ts-check
-/**
- * Each write goes through the board's tracker adapter, never a tracker client of this server: atomaut is tracker-agnostic, and this server holds no tracker key.
- * Each write needs `confirm: true`, which is checked here and again by the route. A run never reaches these tools: the server refuses to start under `ATOMAUT_TICKET`.
- */
 import { LINK_KINDS, PRIORITIES } from "../ticket-mode/source.ts";
 import { LINK_WORDS } from "../ticket-mode/tracker-write-route.ts";
 import { actionTool } from "./action-tools.ts";
@@ -34,8 +30,8 @@ const REASON_SCHEMA = { type: "string", description: "why, in the person's words
 
 /**
  * `body` with `who` when the call gave one.
- * @param args the call's arguments
- * @param body the write's fields
+ * @param args the tool arguments, whose `who` is read
+ * @param body the request body the `who` is added to
  */
 const withWho = (args: Args, body: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
   const who = optionalText(args, "who");
@@ -45,7 +41,11 @@ const withWho = (args: Args, body: Readonly<Record<string, unknown>>): Readonly<
 /** The tracker path of `key`'s write `verb`. */
 const pathOf = (key: string, verb: string): string => `/api/tracker/${encodeURIComponent(key)}/${verb}`;
 
-/** The tracker tools, over `deps`. */
+/**
+ * The tracker tools, over `deps`. Each write goes through the board's tracker adapter, since atomaut is tracker-agnostic and this server holds no tracker key, and the route checks `confirm: true` again.
+ * A run never reaches these tools, since the server refuses to start under `ATOMAUT_TICKET` and the hook refuses them.
+ * @param deps the board the writes are sent to
+ */
 export function trackerTools(deps: TrackerToolDeps): Tool[] {
   return [
     actionTool({ name: "file_ticket", title: "File a ticket", annotations: WRITES_TRACKER,
@@ -90,8 +90,8 @@ async function unlink(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
 
 /**
  * `link(key, other, kind, reason, who?, confirm)`: the decision recorded, then the relation made, unless the tracker has it already.
- * @param deps the board the write is sent to
- * @param args the call's arguments
+ * @param deps the board the link is sent to
+ * @param args the tool arguments: key, other, kind, reason, who and confirm
  */
 async function link(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
@@ -107,10 +107,10 @@ async function link(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
 
 /**
  * `args[name]` when it is one of `names`, else `fallback` when it is not given. THROWS a sentence naming the choices otherwise.
- * @param args the call's arguments
- * @param name the argument's name
- * @param names the choices it may take
- * @param fallback the value when the argument is not given
+ * @param args the tool arguments
+ * @param name the name of the argument to read
+ * @param names the values the argument may take
+ * @param fallback the value used when the argument is not given, if there is one
  */
 function choiceArg<T extends string>(args: Args, name: string, names: readonly T[], fallback?: T): T {
   const value = args[name];
@@ -121,8 +121,8 @@ function choiceArg<T extends string>(args: Args, name: string, names: readonly T
 
 /**
  * `set_state(key, state, reason, who?, confirm)`: the decision recorded, then the ticket moved to the state of that name.
- * @param deps the board the write is sent to
- * @param args the call's arguments
+ * @param deps the board the move is sent to
+ * @param args the tool arguments: key, state, reason, who and confirm
  */
 async function setState(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
@@ -136,8 +136,8 @@ async function setState(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> 
 
 /**
  * `comment(key, body, confirm)`: one comment posted on the ticket.
- * @param deps the board the write is sent to
- * @param args the call's arguments
+ * @param deps the board the comment is sent to
+ * @param args the tool arguments: key, body and confirm
  */
 async function commentOn(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
@@ -150,8 +150,8 @@ async function commentOn(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer>
 
 /**
  * `file_ticket(title, description, priority?, parent?, repo?, who?, confirm)`: a ticket filed in the instance's team with its ticket label, or on the board that owns `repo` when it moved.
- * @param deps the board the write is sent to
- * @param args the call's arguments
+ * @param deps the board the ticket is sent to
+ * @param args the tool arguments: title, description, priority, parent, repo, who and confirm
  */
 async function fileTicket(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const title = textArg(args, "title");

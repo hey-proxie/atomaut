@@ -28,8 +28,8 @@ const line = (at: number, text: string, kinds: BoardLogLine["kinds"] = []): Boar
 
 /**
  * `board_log` over a fake board that answers `read` for any since and kind, and the paths it was sent.
- * @param args the arguments the tool is called with
- * @param read the board's answer: a read to return, or a status and a body to answer with
+ * @param args the board_log arguments, such as kind and since
+ * @param read the answer for every board-log request: a function of the path, or a fixed status and body
  */
 async function call(args: Record<string, unknown>, read: BoardLogRead | [number, unknown]) {
   const answer = Array.isArray(read) ? () => read : read;

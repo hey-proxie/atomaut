@@ -35,7 +35,7 @@ const { cloneOfKey } = await import("../claim-stall/stall-causes-and-claim-readi
 const { noReviewCheckoutFor, prepareReviewCheckout, removeReviewCheckout, reviewCloneOf } = await import("../wake/reviewer-tokens-and-checkouts.ts");
 const { cloneOfDeclared } = await import("../declared-clone.ts");
 const { verifyCheckoutOf } = await import("../verify-stamp.ts");
-const { reviewerInstance, reviewerSeat } = await import("../review-attribution.ts");
+const { reviewerInstance, reviewerSeat } = await import("../review/review-attribution.ts");
 
 const SESSION = "reviewer-github-6";
 const HEAD = "abc12345deadbeefcafe000011112222";

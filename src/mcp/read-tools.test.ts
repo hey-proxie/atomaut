@@ -18,6 +18,7 @@ import type { UpdateStatus } from "../install/update-safety.ts";
 import type { BoardClient } from "./board-client.ts";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };
+/** The host on 2026-12-04 (A11-478): loaded past its 16 cores, every service running, a release behind, auto-update 7 minutes ago. */
 const STATUS: UpdateStatus = { checkedAt: new Date(NOW - 7 * MINUTE).toISOString(), channel: "release", installed: "v0.364.3", latest: "v0.365.0", latestSince: "2026-12-04T15:00:00Z" };
 const SERVICES = ["herdr", "instance", "ui", "terminal", "auto-update", "watchdog"] as const;
 const HOST: HostRead = { load: [17.2, 15.1, 12.4], cores: 16, services: SERVICES.map((name) => ({ name, state: "running" })), update: { kind: "status", status: STATUS } };
@@ -91,10 +92,7 @@ test("HEY-274: board_status says what the board wrote in the last minute and its
   assert.deepEqual(await lines(), []);
 });
 
-/**
- * The board_status lines about the host, for `host`.
- * @param host the host read the board answers with
- */
+/** board_status's four host lines (A11-478) for `host`. */
 async function hostLinesOf(host: HostRead): Promise<string[]> {
   const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/host": host });
   return text.split("\n").filter((line) => /^(?:Host|Pressure|Services|Version|Auto-update): /.test(line));
@@ -295,7 +293,7 @@ type Omitted = Readonly<Record<string, Readonly<{ dropped: number; get: string; 
 
 /**
  * A `detail: true` answer parsed, after checking it was not refused and fits the cap.
- * @param answer the answer the read tool returned
+ * @param answer the tool's answer, with its text and whether it is a refusal
  */
 function parsedDetail(answer: Readonly<{ text: string; isError?: boolean }>): Record<string, unknown> {
   assert.equal(answer.isError, undefined, answer.text);
@@ -423,7 +421,7 @@ test("HEY-159: board_status says the run that causes a hold in one Pressure caus
   assert.deepEqual(failed.filter((line) => line.startsWith("Board: ") || line.startsWith("Slots: ") || line.startsWith("Runs: ")).length, 3, "the rest of the status stands");
 });
 
-/** The held filings, as `needs_attention` reads them. */
+/** HEY-160: the held filings, as `needs_attention` reads them. */
 const HELD_SIGNAL = { kind: "filing-held", key: null, target: "found:HEY-28:aa", reason: "held by the daily cap of 10 agent-filed tickets: would file pnpm 12 breaks install (found by HEY-28's worker)", since: NOW - 2 * HOUR, act: "no board action" };
 const ESCALATED_SIGNAL = { kind: "filing-held", key: null, target: "found:HEY-77:bb", reason: "HEY-77's worker found \"no jq\" in the escalation list's frozen area: a person decides", since: null, act: "no board action" };
 const QUIET_BOARD = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] } };

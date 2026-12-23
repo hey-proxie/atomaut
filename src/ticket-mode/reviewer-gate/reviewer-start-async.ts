@@ -19,13 +19,13 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { programFailure, firstLine, herdrRunAsync, openPaneAsync, closedNoteAsync } from "../../herdr-agents.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review-trust.ts";
+import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review/review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
 import { clearedBeforeInstall, installArgs, installFailed, installFinished, type TreeInstallAsync, uiSteps, uiStepFailed } from "./review-install.ts";
 import type { ReviewDiff } from "./review-diff.ts";
 import { recordRemoval } from "../../worktree-removal-log.ts";
-import type { Depth } from "../../review-depth.ts";
+import type { Depth } from "../../review/review-depth.ts";
 import { type ReviewerEntry, reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./reviewer-invocation.ts";
 import type { AppIdentity } from "../../host-config.ts";
 import { join } from "node:path";
@@ -66,7 +66,7 @@ export const defaultInstallAsync: TreeInstallAsync = async ({ cwd, args }) => {
 };
 
 /**
- * {@link import("../../reviewer-gate-sync.ts").prepareReviewCheckout} over an async `git` and an async dependency step: the same tree, the same calls in the same order, the same answers. Given `expected` (the port's alone, HEY-262), a head
+ * {@link import("../../reviewer/reviewer-gate-sync.ts").prepareReviewCheckout} over an async `git` and an async dependency step: the same tree, the same calls in the same order, the same answers. Given `expected` (the port's alone, HEY-262), a head
  * whose pull reference cannot be fetched is fetched from its branch ({@link fetchReviewHead}).
  */
 export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, link, expected }:
@@ -114,7 +114,7 @@ async function linkRootAsync({ path, repoRoot, fs, install }: TreeLinking): Prom
 /** A review tree, the clone it takes packages from, and what links and installs them. */
 type TreeLinking = { path: string; repoRoot: string; fs: LinkFs; install: TreeInstallAsync; };
 
-/** {@link import("../../reviewer-gate-sync.ts").linkShapedDependencies} for `path` and `repoRoot` over `fs` and an async `install`. */
+/** {@link import("../../reviewer/reviewer-gate-sync.ts").linkShapedDependencies} for `path` and `repoRoot` over `fs` and an async `install`. */
 async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking): Promise<LinkResult> {
   const where = { path, repoRoot };
   const linked = reviewDependencyStep(fs, where) === "hybrid"
@@ -123,7 +123,7 @@ async function linkFromCloneAsync({ path, repoRoot, fs, install }: TreeLinking):
   return withOwnSources(fs, where, linked);
 }
 
-/** {@link import("../../reviewer-gate-sync.ts").linkKeyedDependencies} over an async install. */
+/** {@link import("../../reviewer/reviewer-gate-sync.ts").linkKeyedDependencies} over an async install. */
 export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install = defaultInstallAsync }: { path: string; repoRoot: string; fs: LinkFs; install?: TreeInstallAsync; }): Promise<LinkResult> {
   const plan = keyedPlan(fs, path, repoRoot);
   if ("answer" in plan) return plan.answer;
@@ -189,7 +189,7 @@ async function diffAgainstFetchedBase({ git, repoRoot, ref, base, head }: { git:
   return { base, baseTip, mergeBase, head, files: changedPathsOf(await git("git", ["-C", repoRoot, ...REVIEW_GIT.changedPaths(mergeBase, head)])) };
 }
 
-/** {@link import("../../reviewer-gate-sync.ts").removeReviewCheckout} over an async `git`: the tree and its private refs removed, `null` when nothing is left, else why. */
+/** {@link import("../../reviewer/reviewer-gate-sync.ts").removeReviewCheckout} over an async `git`: the tree and its private refs removed, `null` when nothing is left, else why. */
 export async function removeReviewCheckoutAsync({ pr, session, key = "", git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }:
   { pr: number; session: string; key?: string; } & CheckoutDepsAsync): Promise<string | null> {
   const path = reviewCheckoutPath(session, root);
@@ -220,12 +220,12 @@ async function removeLoggedCheckoutAsync({ path, session, git, repoRoot, record 
   record({ ...line, event: "removed" });
 }
 
-/** {@link import("../../reviewer-gate-sync.ts").uncommittedPathsOf} over an async `git`: it rejects when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect. */
+/** {@link import("../../reviewer/reviewer-gate-sync.ts").uncommittedPathsOf} over an async `git`: it rejects when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect. */
 export async function uncommittedPathsOfAsync(path: string, git: GitAsync = defaultGitAsync): Promise<string[]> {
   return uncommittedPathsIn(await git("git", ["-C", path, ...UNCOMMITTED_STATUS]));
 }
 
-/** {@link import("../../reviewer-gate-sync.ts").spawnReviewer} over an async `herdr` and an async token mint: the same pane opened, the same agent started, the same refusals. */
+/** {@link import("../../reviewer/reviewer-gate-sync.ts").spawnReviewer} over an async `herdr` and an async token mint: the same pane opened, the same agent started, the same refusals. */
 export async function spawnReviewerAsync(order: { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; model?: string; trust?: ReviewTrust; }, agents: { label: string; status: string; }[],
   { run = herdrRunAsync, env, cwd, registry, codexConfig, token, tmpBase }: {
     run?: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string;
@@ -256,7 +256,7 @@ export function reviewerTokenMinterAsync(app: ReviewerApp): (tree: string) => Pr
 }
 
 /**
- * {@link import("../../reviewer-gate-sync.ts").ensureReviewerToken} with the mint run through `realExecAsync`: the token is minted into a scratch directory that is renamed over the old one only when it succeeds,
+ * {@link import("../../reviewer/reviewer-gate-sync.ts").ensureReviewerToken} with the mint run through `realExecAsync`: the token is minted into a scratch directory that is renamed over the old one only when it succeeds,
  * and the key reaches the mint's environment and nothing else's (the mint is given that environment and none of this process's).
  * @returns `null` when the token is good (or there is no app to mint for), else the reason it is not.
  */

@@ -13,7 +13,7 @@ const FRONT: TrimmableList = { path: ["list"], drop: "front", get: (dropped) => 
 
 /**
  * The answer parsed, after checking it fits the cap.
- * @param text the answer's JSON text.
+ * @param text the answer as detailText wrote it
  */
 function assertParsedWithin(text: string): Record<string, unknown> {
   assert.ok(bytesOf(text) <= DETAIL_BYTES, `${bytesOf(text)} bytes is over ${DETAIL_BYTES}`);

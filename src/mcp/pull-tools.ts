@@ -1,9 +1,4 @@
 // @ts-check
-/**
- * The MCP server's pull request tools: pr reads one in full, close_pr closes one only after salvaging it, and review starts or restarts its reviewer.
- * Every call goes to the board's code host through its `/api/pulls/` route, never to a `gh` of this server, which runs no program and holds no token; a refusal is the route's own sentence, unchanged.
- * A run never reaches these tools: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses them and the routes too.
- */
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
@@ -40,8 +35,8 @@ const RECORD_LISTS: readonly TrimmableList[] = [
 
 /**
  * The pull request tools, over `deps`.
- *
- * @param deps the board the tools read and write through
+ * Every call goes to the board's `/api/pulls/` route, which reads and closes through the code host as the workers' GitHub App: the server runs no program and holds no token, and a refusal is the route's own sentence.
+ * A run never reaches them: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses these tools (`tool-names.ts`) and the `/api/pulls/` routes.
  */
 export function pullTools(deps: PullToolDeps): Tool[] {
   return [
@@ -66,9 +61,8 @@ export function pullTools(deps: PullToolDeps): Tool[] {
 
 /**
  * `close_pr(pull, key, successor?, who?, confirm)`: the carry-over recorded in the ticket's Decisions, then the pull request closed with a comment that says where the work went.
- * The close route checks again that the Decisions hold the decision to close, so the check here is not the only one.
- *
- * @param deps the board the close is sent to
+ * The route refuses a close unless the ticket's Decisions already hold the person's decision to close, and checks `confirm` again.
+ * @param deps the board the tools call
  * @param args the call's arguments
  */
 async function closePull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
@@ -100,8 +94,7 @@ async function startReview(deps: PullToolDeps, args: Args): Promise<ToolAnswer> 
 
 /**
  * `pr(pull, detail?)`: the pull request read in full through the board's code host.
- *
- * @param deps the board the record is read from
+ * @param deps the board the tools call
  * @param args the call's arguments
  */
 async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
@@ -110,24 +103,19 @@ async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
   return { text: wantsDetail(args) ? detailText(record, RECORD_LISTS, "pr without detail: true") : conciseRecord(record) };
 }
 
-/** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as, absent when the board could not say. */
+/** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say. */
 type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string }>;
 
 /**
  * The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE.
- *
- * @param record the pull request's record as the board answers it
+ * @param record the record `pr` reads from the board
  */
 export function conciseRecord(record: BoardPullRecord): string {
   const head = `${record.repository}#${record.number} "${oneLine(record.title, 120)}" by ${record.author}, ${record.state}${record.draft ? ", draft" : ""}: ${record.base} ← ${record.branch} at ${short(record.head)}`;
   return fitLines(head, recordLines(record), CONCISE_BYTES);
 }
 
-/**
- * The concise answer's lines after its head, for `record`. PURE.
- *
- * @param record the pull request's record as the board answers it
- */
+/** The concise answer's lines after its head, for `record`. PURE. */
 function recordLines(record: BoardPullRecord): string[] {
   const { merge } = record;
   const unresolved = record.inlineComments.filter(({ resolved }) => !resolved).length;
@@ -147,8 +135,7 @@ function recordLines(record: BoardPullRecord): string[] {
 
 /**
  * The checks line: how many are green, red (named) and pending, and which required ones are red. PURE.
- *
- * @param checks the pull request's checks, as its record lists them
+ * @param checks the checks on the pull request
  */
 function checksLine(checks: readonly PullRecordCheck[]): string {
   const red = checks.filter(isRed);
@@ -159,8 +146,7 @@ function checksLine(checks: readonly PullRecordCheck[]): string {
 
 /**
  * The reviews line: each reviewer's newest review, oldest reviewer first. PURE.
- *
- * @param reviews the pull request's reviews, as its record lists them
+ * @param reviews the reviews on the pull request, oldest first
  */
 function reviewsLine(reviews: readonly PullRecordReview[]): string {
   const newest = new Map<string, string>();

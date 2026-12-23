@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { ORG_SESSION as HERDR_ORG_SESSION } from "./herdr-agents.ts";
+import { ORG_SESSION as HERDR_ORG_SESSION } from "../herdr-agents.ts";
 import { claudeProjectFolder, DEFAULT_HERDR_SESSION, homeSeatSession, liaisonTranscripts, ORG_SESSION, SeatSessionRefusal, seatSessionOf } from "./seat-session.ts";
 
 const TICKET_HOST = { tickets: { herdrSession: "board-x" } };

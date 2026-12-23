@@ -17,8 +17,8 @@ const LINES: readonly DoctorLine[] = [
 
 /**
  * `doctor` over a board whose doctor answers `lines`, and the reads it was sent with their options.
- * @param args the arguments the tool is called with
- * @param lines the rows the board's doctor answers with
+ * @param args the tool's arguments, such as { detail: true }
+ * @param lines the doctor's rows that the fake board answers with
  */
 async function call(args: Record<string, unknown>, lines: readonly DoctorLine[] = LINES) {
   const board = fakeBoard({ "GET /api/doctor": { lines } });

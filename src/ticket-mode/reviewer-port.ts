@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { repositoryOfClone } from "../declared-clone.ts";
-import { reviewVerdict as verdictOfBody, type Verdict } from "../review-verdict.ts";
+import { reviewVerdict as verdictOfBody, type Verdict } from "../review/review-verdict.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import type { ReviewWord } from "./board-view/pull-review-state.ts";
@@ -28,9 +28,9 @@ export type { ReviewState, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAns
  * (`plugins/manifest.ts`), the part of each it calls, with a signature of its own; `reviewing-helpers.ts` is where the two are held to each other.
  */
 type ReviewerGate = {
-  wake: typeof import("../reviewer-gate-sync.ts") & typeof import("./reviewer-gate/reviewer-start-async.ts") & typeof import("./reviewer-gate/reviewer-environment.ts") & typeof import("./reviewer-gate/reviewer-workspaces.ts");
-  trust: typeof import("../review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
-  identity: typeof import("../project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer-door-path.ts"); host: typeof import("../host-config.ts");
+  wake: typeof import("../reviewer/reviewer-gate-sync.ts") & typeof import("./reviewer-gate/reviewer-start-async.ts") & typeof import("./reviewer-gate/reviewer-environment.ts") & typeof import("./reviewer-gate/reviewer-workspaces.ts");
+  trust: typeof import("../review/review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
+  identity: typeof import("../project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer/reviewer-door-path.ts"); host: typeof import("../host-config.ts");
 };
 
 /** What `loadReviewerGate` found: the modules, or the refusal that keeps them from loading on this host. Null until it has run. */
@@ -65,7 +65,7 @@ async function importReviewerGate(): Promise<ReviewerGate> {
 /** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
 function importSteps() {
   return Promise.all([
-    import("../reviewer-gate-sync.ts"),
+    import("../reviewer/reviewer-gate-sync.ts"),
     import("./reviewer-gate/reviewer-start-async.ts"),
     import("./reviewer-gate/reviewer-environment.ts"),
     import("./reviewer-gate/reviewer-workspaces.ts"),
@@ -75,11 +75,11 @@ function importSteps() {
 /** The modules the gate reads a project and a pull request through. */
 function importReadings() {
   return Promise.all([
-    import("../review-trust.ts"),
+    import("../review/review-trust.ts"),
     import("../project-config.ts"),
     import("../project-identity.ts"),
     import("./reviewer-gate/verdict-orders.ts"),
-    import("../reviewer-door-path.ts"),
+    import("../reviewer/reviewer-door-path.ts"),
   ]);
 }
 

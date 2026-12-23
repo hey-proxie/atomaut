@@ -11,24 +11,13 @@ import { agoWords } from "./cap.ts";
 /** When the lines are said. */
 type Said = Readonly<{ now: number }>;
 
-/**
- * `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE.
- * @param host the host read from `/api/host`, or `null` when it could not be read
- * @param failure why `/api/host` could not be read, or `null` when no reason was given
- * @param said when the lines are said
- * @param said.now the moment, in ms
- */
+/** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE. */
 export function hostLines(host: HostRead | null, failure: string | null, { now }: Said): string[] {
   if (host === null) return [`Host: unknown (/api/host: ${failure ?? "not served"})`];
   return [loadLine(host), ...pressureLines(host, now), ...compileCacheLines(host, now), servicesLine(host.services), versionLine(host.update, now), autoUpdateLine(host.update, now)];
 }
 
-/**
- * The pressure line of a host read: its `pressure` as the state with what stalls, the memory and swap free and the load, with what waits to fit and what is frozen, as at `now`. None from a board that serves none. PURE.
- * @param host the host read
- * @param host.pressure the board's pressure figures, absent from a board that serves none
- * @param now the moment the line is said, in ms
- */
+/** The pressure line of a host read: its `pressure` as the state with what stalls, the memory and swap free and the load, with what waits to fit and what is frozen, as at `now`. None from a board that serves none. PURE. */
 function pressureLines({ pressure }: HostRead, now: number): string[] {
   if (pressure === undefined) return [];
   const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...boardWords(pressure), ...heavyServiceWords(pressure), ...tokenWords(pressure)];
@@ -114,7 +103,7 @@ const frozenWords = ({ frozen }: PressureRead, now: number): string[] => (frozen
 /**
  * The auto-update line: when it last checked, from the status file's `checkedAt`. PURE.
  * @param update the update status file as read
- * @param now the moment it is said, in ms
+ * @param now the moment it is said (ms)
  */
 function autoUpdateLine(update: StatusFile, now: number): string {
   if (update.kind === "absent") return "Auto-update: has not run yet";
@@ -125,7 +114,7 @@ function autoUpdateLine(update: StatusFile, now: number): string {
 }
 
 /**
- * The version line: what is deployed against the newest release, from the update status file. PURE.
+ * The version line: what is deployed against the newest release, from the update status file, read as doctor's update lag reads it. PURE.
  * @param update the update status file as read
  * @param now the moment it is said (ms)
  */
@@ -157,7 +146,8 @@ const OPTIONAL_SERVICES: readonly string[] = ["listener"];
 
 /**
  * The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE.
- * @param all every service the board reports, in its order
+ * Services not running come first, in capitals, so that they are seen.
+ * @param all the services as the host read them
  */
 function servicesLine(all: readonly ServiceRow[]): string {
   const services = all.filter(({ name, state }) => !(OPTIONAL_SERVICES.includes(name) && state === "not-registered"));
@@ -169,9 +159,9 @@ function servicesLine(all: readonly ServiceRow[]): string {
 /**
  * A service in words: `instance running`, or one that is not running in capitals, with why when its state is unknown. PURE.
  * @param service the service's row
- * @param service.name its name
- * @param service.state `running`, or the state it is in when it is not
- * @param service.why why its state is unknown, when it is
+ * @param service.name the service's name, such as instance
+ * @param service.state the service's state, such as running or not-registered
+ * @param service.why the reason its state is unknown, when it is
  */
 function serviceWords({ name, state, why }: ServiceRow): string {
   if (state === "running") return `${name} running`;

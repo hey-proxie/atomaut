@@ -1,5 +1,5 @@
 // @ts-check
-/** The most a concise answer says, in UTF-8 bytes. */
+/** The most a concise answer says, in UTF-8 bytes. An agent reads every byte it is sent, so a concise answer stays small. */
 export const CONCISE_BYTES = 2048;
 
 /** The most a `detail: true` answer says, in UTF-8 bytes. */
@@ -13,11 +13,9 @@ const bytesOf = (text: string): number => Buffer.byteLength(text, "utf8");
 /**
  * A head line and as many of `lines` as fit in `limit` bytes, one per line, then "and N more" with the way to all of them when some are left out. `fromEnd` keeps the last lines rather than the first, for a log read
  * newest last. The head is always kept; a head over the limit is cut by {@link capText}. PURE.
- * @param head the first line, always kept
- * @param lines the lines that follow the head, in the order they are shown
- * @param limit the most bytes the answer may take
- * @param options the flags that choose the end the lines are kept from
- * @param options.fromEnd whether to keep the last lines rather than the first
+ * @param head the first line of the answer, always kept whole
+ * @param lines the lines to add after the head, in the order they read
+ * @param limit the most UTF-8 bytes the answer may take
  */
 export function fitLines(head: string, lines: readonly string[], limit: number = CONCISE_BYTES, { fromEnd = false }: { fromEnd?: boolean } = {}): string {
   const ordered = fromEnd ? [...lines].reverse() : [...lines];
@@ -69,8 +67,8 @@ const moreLine = (count: number): string => `and ${count} more: call again with 
 
 /**
  * One line of free text, its first line trimmed and cut to `chars` with an ellipsis, so a long reason does not take a whole answer. PURE.
- * @param text the text whose first non-empty line is kept
- * @param chars the most characters the line keeps, the ellipsis included
+ * @param text the free text to shorten
+ * @param chars the most characters kept, the ellipsis included
  */
 export function oneLine(text: string, chars = 160): string {
   const line = text.split("\n").map((part) => part.trim()).find((part) => part !== "") ?? "";
@@ -106,9 +104,9 @@ const valueAt = (record: unknown, path: readonly string[]): unknown =>
 
 /**
  * The answer's text: the record with its `omitted` note when anything was dropped. PURE.
- * @param trimmed the record and the notes of what was dropped from it
+ * @param trimmed the record after trimming
  * @param trimmed.record the record to answer with
- * @param trimmed.omitted the notes of what was dropped, by the list's path
+ * @param trimmed.omitted the note of what each list lost
  */
 const answerOf = ({ record, omitted }: Trimmed): string =>
   pretty(Object.keys(omitted).length === 0 ? record : { ...(record as Readonly<Record<string, unknown>>), omitted });
@@ -116,9 +114,9 @@ const answerOf = ({ record, omitted }: Trimmed): string =>
 /**
  * The full record as a `detail: true` answer: pretty JSON of at most {@link DETAIL_BYTES}, which always parses. A record over the cap drops whole items of `lists`, in their order, as few as fit, and says
  * under a top-level `omitted` how many each lost and how to read them. A record that is itself a list is answered `{ items, omitted }` when it is trimmed. A record still over the cap with every list empty
- * is answered `{ omitted: { record: { bytes, limit, get: whole } } }`. PURE. The text is never cut: a cut lands inside a string and no parser reads the rest.
- * @param record the value to answer with
- * @param lists the lists that may be trimmed, in the order they are trimmed
+ * is answered `{ omitted: { record: { bytes, limit, get: whole } } }`. JSON is never cut, since a cut lands inside a string and no parser reads the rest. PURE.
+ * @param record the value to answer with in full
+ * @param lists the lists that may be trimmed, in the order to trim them
  * @param whole the sentence that says how to read the whole record
  */
 export function detailText(record: unknown, lists: readonly TrimmableList[] = [], whole = "the same tool without detail: true"): string {
@@ -156,8 +154,8 @@ function dropping(trimmed: Trimmed, list: TrimmableList, count: number): Trimmed
 
 /**
  * What one list's note says of `dropped`. PURE.
- * @param list the list the items were dropped from
- * @param dropped the items that were dropped
+ * @param list the list the dropped items came from
+ * @param dropped the items dropped from it
  */
 function omittedOf(list: TrimmableList, dropped: readonly unknown[]): OmittedList {
   const keys = list.keyOf === undefined ? [] : dropped.map(list.keyOf).filter((key): key is string => key !== undefined);

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { activeCodeHost } from "../plugins/active.ts";
 import type { CodeHostWrapper, VerdictDoor } from "../plugins/contracts/code-host.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
-import { reviewerDoorPath } from "../reviewer-door-path.ts";
+import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { agreementReport } from "../lib/tool-version-agreement.ts";
 import { appRoleSilent, appRoleSilentEvents, type LedgerSource, type MintFailure, type SilentRole } from "../app-role-silent.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "../failure-ledger.ts";

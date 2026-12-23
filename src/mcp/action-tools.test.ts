@@ -45,9 +45,9 @@ const ROUTES: Routes = {
 
 /**
  * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
- * @param name the tool's name, as it is listed
+ * @param name the tool's name
  * @param args the arguments the tool is called with
- * @param routes the board's answers, `ROUTES` by default
+ * @param routes the board's routes, the default set unless a test names its own
  */
 async function act(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
   const board = fakeBoard(routes);

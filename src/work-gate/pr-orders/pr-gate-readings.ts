@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { newestPerName } from "../../newest-check-run.ts";
-import { reviewerSeat, subjectMention, subjectRef } from "../../review-attribution.ts";
+import { reviewerSeat, subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { NO_VERDICT } from "../../merge-guard/checks-rule.ts";
 import { armabilityOf } from "../../pr-hold-state.ts";
 import { holdsOn, isHeldRed, isWaitingRed } from "../../red-pr.ts";
@@ -14,14 +14,14 @@ import { ORG_LOGINS } from "../../messaging/sources/readers.ts";
 import { VERIFY_STATE } from "../../verify-stamp.ts";
 import type { OrgSideVerdict } from "../../acceptance-commands.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../dependency-bot-login.ts";
-import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, outsidePrompt, type ReviewTrust } from "../../review-trust.ts";
+import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, outsidePrompt, type ReviewTrust } from "../../review/review-trust.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { labelsOf, sessionOf } from "../vocabulary.ts";
 import { conflictStateOf, CONFLICT_STATE, reviewStateOf, BLOCKING_REVIEW_STATES, anyChecksRed, REVIEW_STATE } from "../pr-state.ts";
 import { requiredCheckNames } from "../causes/pr-checks.ts";
 import { awaitingEvidence } from "../causes/pr-reviews.ts";
 import { checksSettledGreen, blockingChecks, conclusionOf, stillRunning, type ReviewHeads, reviewerRoleFile } from "../../ticket-mode/reviewer-gate/verdict-orders.ts";
-import { CHAIRMAN_LOGINS } from "../../review-trust.ts";
+import { CHAIRMAN_LOGINS } from "../../review/review-trust.ts";
 export { type ReviewHeads, reviewerRoleFile } from "../../ticket-mode/reviewer-gate/verdict-orders.ts";
 
 /**

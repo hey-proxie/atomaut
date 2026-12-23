@@ -36,9 +36,8 @@ const ROUTES: Routes = {
 
 /**
  * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
- *
  * @param name the tool's name
- * @param args the arguments the call is made with
+ * @param args the arguments the tool is called with
  * @param routes what the fake board answers
  */
 async function call(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {

@@ -13,14 +13,13 @@ import { READ_ONLY } from "./read-tools.ts";
 export type DoctorDeps = Readonly<{ board: BoardClient }>;
 
 /**
- * How long the read waits for the board's answer: the doctor's own limit, and half a minute for the board to answer. The board runs the doctor in a
- * child of its own, which takes minutes, so no other read waits this long.
+ * How long the read waits for the board's answer: the doctor's own limit, and half a minute for the board to answer. The board runs the doctor in a child of its own, which takes minutes, so no other read waits this long.
  */
 export const DOCTOR_READ_MS = DOCTOR_MS + 30_000;
 
 /**
  * A row's verdict: WARN for a warning, which is itself `ok`; FAIL for any other row that is not; null for one that passes. PURE.
- * @param line the doctor's row
+ * @param line the doctor row to judge
  */
 const verdictOf = (line: DoctorLine): "FAIL" | "WARN" | null => {
   if (line.warning === true) return "WARN";
@@ -29,11 +28,11 @@ const verdictOf = (line: DoctorLine): "FAIL" | "WARN" | null => {
 
 /**
  * One FAIL or WARN row: its verdict, name and detail, and its fix when it has one. PURE.
- * @param verdict FAIL or WARN
- * @param row the check's own line
- * @param row.name the check's name
- * @param row.detail what the check found
- * @param row.fix how to fix it, when it has one
+ * @param verdict the row's verdict, FAIL or WARN
+ * @param line the check's own line
+ * @param line.name the name of the check
+ * @param line.detail what the check found
+ * @param line.fix the fix for the row, when it has one
  */
 const rowLine = (verdict: string, { name, detail, fix }: DoctorLine): string => `${verdict} ${name}: ${detail}${typeof fix === "string" && fix !== "" ? ` (fix: ${fix})` : ""}`;
 
@@ -48,8 +47,8 @@ export function doctorTools(deps: DoctorDeps): Tool[] {
 
 /**
  * `doctor(detail?)`: the host's doctor as the board ran it.
- * @param deps the board the doctor is read from
- * @param args the tool's arguments, which say whether to answer every row
+ * @param deps the board that runs the doctor
+ * @param args the tool arguments: detail
  */
 async function doctor(deps: DoctorDeps, args: Args): Promise<ToolAnswer> {
   const { lines } = (await deps.board.read("/api/doctor", { timeoutMs: DOCTOR_READ_MS })) as DoctorAnswer;
@@ -58,7 +57,7 @@ async function doctor(deps: DoctorDeps, args: Args): Promise<ToolAnswer> {
 
 /**
  * The concise answer: how many checks and how many fail or warn, then each FAIL row and each WARN row; or that all pass. PURE.
- * @param lines the checks the board ran
+ * @param lines the doctor rows, one per check
  */
 export function conciseDoctor(lines: readonly DoctorLine[]): string {
   const fails = lines.filter((line) => verdictOf(line) === "FAIL");

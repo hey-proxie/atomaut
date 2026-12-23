@@ -9,7 +9,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { stateEntryPath, type HostConfig, type HostMode } from "../host-config.ts";
 import { herdrConfigDir } from "../install/terminal.ts";
-import { ORG_SESSION } from "../seat-session.ts";
+import { ORG_SESSION } from "../seat/seat-session.ts";
 
 /** What the mode is read from: the environment (for the state and herdr directories) and the one question asked of the disk. A test gives both. */
 export type HostModeSeams = { env?: NodeJS.ProcessEnv; stat?: (path: string) => unknown };
