@@ -42,8 +42,8 @@ function waitingQueue(): Queue {
 
 const EXPECTED = ASKS.map((ask, n) => ({ ask, result: `saw ${n}` }));
 
-/** Answers the ask `ask` by sending `sent` for it, and asserts it is accepted and the reply quotes the ask as declared. */
-async function answersAs(answer: ReturnType<typeof session>["answer"], ask: string, sent: string): Promise<void> {
+/** Calls `answer` with `sent` for the declared ask `ask`, and asserts it is accepted and the reply quotes the ask as declared. */
+async function answersAs(answer: (sent: string, result: string) => Promise<Readonly<{ text: string; isError?: boolean }>>, ask: string, sent: string): Promise<void> {
   const answered = await answer(sent, `saw ${ASKS.indexOf(ask)}`);
   assert.equal(answered.isError, undefined, answered.text);
   assert.ok(answered.text.startsWith(`answered ${KEY}'s session ask "${ask.slice(0, 20)}`), answered.text);
