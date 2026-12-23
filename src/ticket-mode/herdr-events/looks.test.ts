@@ -95,6 +95,18 @@ test("HEY-281: a run that exits is read within 2 s, and a pass ends it only once
   assert.equal(made.run().outcome?.kind, "crashed");
 });
 
+test("HEY-281: a quick look's miss after a pass's own keeps the next pass from ending the run for 10 s", async () => {
+  const made = await working();
+  made.status.delete(NAME);
+  await made.pool.tick();
+  await made.looked(exitedLine(PANE));
+  await made.pool.tick();
+  assert.equal(made.run().phase, "running");
+  made.clock.at += 10_000;
+  await made.pool.tick();
+  assert.equal(made.run().outcome?.kind, "crashed");
+});
+
 test("HEY-281: a parked run missing from two quick looks keeps its workspace", async () => {
   const made = await working();
   made.status.set(NAME, "idle");

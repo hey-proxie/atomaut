@@ -125,7 +125,7 @@ export const runMembers = (ctx: PoolContext, entry: Entry): Entry[] => {
     : store.get().entries.filter((e) => e.batch === entry.batch && e.phase === entry.phase && e.workspace === entry.workspace);
 };
 
-/** The listings in a row a run was missing from, and when a quick look took the first of them, when one did. */
+/** The listings in a row a run was missing from, and when a quick look last found it missing, when one did. */
 export type Miss = Readonly<{ count: number; lookedAt?: number }>;
 
 /** How long after a quick look acted on a run what it saw is not taken as a second sighting (HEY-281): an event brings the look in the middle of a change. */
@@ -134,14 +134,17 @@ export const AFTER_LOOK_MS = 10_000;
 /** Whether a quick look at `lookedAt` was less than {@link AFTER_LOOK_MS} before `now`. PURE. */
 export const justLooked = (lookedAt: number | undefined, now: number): boolean => lookedAt !== undefined && now - lookedAt < AFTER_LOOK_MS;
 
-/** A quick look (HEY-281) found the run named `name` missing from its listing. It notes the first miss alone, in the pool `ctx`, and answers false: a look ends no run. */
+/**
+ * A quick look (HEY-281) found the run named `name` missing from its listing. It counts the first miss alone, in the pool `ctx`, notes when it last saw the run missing, so no pass confirms that miss for {@link AFTER_LOOK_MS}, and
+ * answers false: a look ends no run.
+ */
 export function missedByLook(ctx: PoolContext, name: string): boolean {
-  if (!ctx.misses.has(name)) ctx.misses.set(name, { count: 1, lookedAt: ctx.now() });
+  ctx.misses.set(name, { count: ctx.misses.get(name)?.count ?? 1, lookedAt: ctx.now() });
   return false;
 }
 
 /**
- * Count one more listing in a row that the run named `name` of the pool `ctx` was missing from. True once that reaches {@link MISSES_TO_GONE}, so a pass ends the run, unless a quick look noted the first miss a moment before:
+ * Count one more listing in a row that the run named `name` of the pool `ctx` was missing from. True once that reaches {@link MISSES_TO_GONE}, so a pass ends the run, unless a quick look found it missing a moment before:
  * then a later pass does.
  * @param ctx the pool's context
  * @param name the run's name
