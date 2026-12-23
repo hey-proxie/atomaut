@@ -52,56 +52,90 @@ const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
   return read();
 };
 
+const bodyAndLabelsIn = (world: FakeRowsWorld, repo: string, number: number) => {
+  const row = rowIn(world, repo, number);
+  return world.rules.bodyless.has(number) ? { labels: labelNodes(row.labels) } : { body: row.body, labels: labelNodes(row.labels) };
+};
+
+const rowShapeIn = (world: FakeRowsWorld, repo: string, number: number) => {
+  const row = rowIn(world, repo, number);
+  const subIssues = world.rules.subIssues.get(number) ?? 0;
+  return world.rules.uncarried.has(number) ? { body: row.body, subIssues } : { body: row.body, labels: labelNodes(row.labels), blockedBy: blockedByNodes(world, row), subIssues };
+};
+
+const openReviewsIn = (world: FakeRowsWorld, repo: string, limit: number) => openIn(world, repo).slice(0, limit).map((pull): OpenPullReview => (
+  { number: pull.number, headRefOid: pull.headRefOid, reviewDecision: pull.reviewDecision ?? null, reviews: [], ...(pull.author === undefined || pull.author === null ? {} : { author: { login: pull.author } }), ...world.rules.reviews.get(pull.number) }));
+
+const closingPullsIn = (world: FakeRowsWorld, repo: string, number: number): ClosingPullRead[] => pullsIn(world, repo)
+  .filter((pull) => (pull.closes ?? []).some((closed) => closed.number === number && (closed.repo === undefined || closed.repo === repo)))
+  .map((pull) => ({ number: pull.number, state: stateOf(pull), headRefOid: pull.headRefOid ?? `head-${pull.number}` }));
+
+const crossReferencesIn = (world: FakeRowsWorld, repo: string, number: number) => {
+  const found = world.rules.crossReferences.get(`${isHome(world, repo) ? world.repo : repo}#${number}`) ?? [];
+  if (found instanceof Error) throw found;
+  return found;
+};
+
+const openFilesListingIn = (world: FakeRowsWorld, repo: string) => {
+  const refused = world.rules.listRefused.get(isHome(world, repo) ? world.repo : repo);
+  if (refused !== undefined) throw refused;
+  return openIn(world, repo).map((pull) => {
+    const files = pull.files ?? [];
+    const listing = world.rules.listings.get(pull.number);
+    return { number: pull.number, changedFiles: listing?.changedFiles ?? files.length, files: (listing?.listed ?? files).map((path) => ({ path })), body: pull.body, labels: labelNodes(pull.labels), ...(pull.headRefName === "" ? {} : { headRefName: pull.headRefName }) };
+  });
+};
+
+const pullFilePathsIn = (world: FakeRowsWorld, repo: string, number: number): string[] => {
+  const refused = world.rules.pagedFilesRefused.get(number);
+  if (refused !== undefined) throw refused;
+  return [...(pullIn(world, repo, number).files ?? [])];
+};
+
+const labelEnsured = (world: FakeRowsWorld, repo: string, name: string): void => {
+  if (!world.labelsCreated.includes(name)) world.labelsCreated.push(name);
+  world.filing.labelsCreatedIn.push(`${repo}:${name}`);
+};
+
+const labelAddedTo = (world: FakeRowsWorld, { repo, number, label }: Parameters<CodeHostRows["addLabelToRowIn"]>[0]): void => {
+  const row = rowIn(world, repo, number);
+  if (!labelExists(world, label)) throw refusal(`issue edit ${number} --repo ${repo}`, `could not add label: '${label}' not found`);
+  if (!row.labels.includes(label)) row.labels.push(label);
+};
+
+const rowFactOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "blockedByOf" | "bodyAndLabelsOf" | "rowShapeFactsOf" | "rowCarriesLabel"> => ({
+  blockedByOf: ({ repo, number }) => noted(world, `blockedByOf ${repo}#${number}`, () => ({ blockedBy: blockedByNodes(world, rowIn(world, repo, number)) })),
+  bodyAndLabelsOf: ({ repo, number }) => noted(world, `bodyAndLabelsOf ${repo}#${number}`, () => bodyAndLabelsIn(world, repo, number)),
+  rowShapeFactsOf: ({ repo, number }) => noted(world, `rowShapeFactsOf ${repo}#${number}`, () => rowShapeIn(world, repo, number)),
+  rowCarriesLabel: ({ repo, number, label }) => rowIn(world, repo, number).labels.includes(label),
+});
+
+const pullOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "openPullReviewsOf" | "commitsOfPull" | "closingPullsOf" | "crossReferencingPullsOf"> => ({
+  openPullReviewsOf: ({ repo, limit }) => noted(world, `openPullReviewsOf ${repo} limit ${limit}`, () => openReviewsIn(world, repo, limit)),
+  commitsOfPull: ({ repo, number }) => noted(world, `commitsOfPull ${repo}#${number}`, () => world.rules.commits.get(number) ?? []),
+  closingPullsOf: ({ repo, number }) => noted(world, `closingPullsOf ${repo}#${number}`, () => closingPullsIn(world, repo, number)),
+  crossReferencingPullsOf: ({ repo, number }) => noted(world, `crossReferencingPullsOf ${repo}#${number}`, () => crossReferencesIn(world, repo, number)),
+});
+
+const pullFileOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "changedPathsOfPull" | "openPullsWithFilesOf" | "pullFilePathsOf" | "compareShaWithMain"> => ({
+  changedPathsOfPull: ({ repo, number }) => noted(world, `changedPathsOfPull ${repo}#${number}`, () => [...(pullIn(world, repo, number).files ?? [])]),
+  openPullsWithFilesOf: ({ repo }) => noted(world, `openPullsWithFilesOf ${repo}`, () => openFilesListingIn(world, repo)),
+  pullFilePathsOf: ({ repo, number }) => noted(world, `pullFilePathsOf ${repo}#${number}`, () => pullFilePathsIn(world, repo, number)),
+  compareShaWithMain: ({ sha }) => world.rules.compare.get(sha) ?? null,
+});
+
+const labelOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "ensureLabelIn" | "addLabelToRowIn"> => ({
+  ensureLabelIn: ({ repo, name }) => labelEnsured(world, repo, name),
+  addLabelToRowIn: (request) => labelAddedTo(world, request),
+});
+
 export function rulesOperations(world: FakeRowsWorld): Pick<CodeHostRows, "blockedByOf" | "bodyAndLabelsOf" | "rowShapeFactsOf" | "rowCarriesLabel" | "openPullReviewsOf" | "commitsOfPull" | "closingPullsOf"
   | "crossReferencingPullsOf" | "changedPathsOfPull" | "openPullsWithFilesOf" | "pullFilePathsOf" | "ensureLabelIn" | "addLabelToRowIn" | "compareShaWithMain"> {
   return {
-    blockedByOf: ({ repo, number }) => noted(world, `blockedByOf ${repo}#${number}`, () => ({ blockedBy: blockedByNodes(world, rowIn(world, repo, number)) })),
-    bodyAndLabelsOf: ({ repo, number }) => noted(world, `bodyAndLabelsOf ${repo}#${number}`, () => {
-      const row = rowIn(world, repo, number);
-      return world.rules.bodyless.has(number) ? { labels: labelNodes(row.labels) } : { body: row.body, labels: labelNodes(row.labels) };
-    }),
-    rowShapeFactsOf: ({ repo, number }) => noted(world, `rowShapeFactsOf ${repo}#${number}`, () => {
-      const row = rowIn(world, repo, number);
-      const subIssues = world.rules.subIssues.get(number) ?? 0;
-      return world.rules.uncarried.has(number) ? { body: row.body, subIssues } : { body: row.body, labels: labelNodes(row.labels), blockedBy: blockedByNodes(world, row), subIssues };
-    }),
-    rowCarriesLabel: ({ repo, number, label }) => rowIn(world, repo, number).labels.includes(label),
-    openPullReviewsOf: ({ repo, limit }) => noted(world, `openPullReviewsOf ${repo} limit ${limit}`, () => openIn(world, repo).slice(0, limit).map((pull): OpenPullReview => (
-      { number: pull.number, headRefOid: pull.headRefOid, reviewDecision: pull.reviewDecision ?? null, reviews: [], ...(pull.author === undefined || pull.author === null ? {} : { author: { login: pull.author } }), ...world.rules.reviews.get(pull.number) }))),
-    commitsOfPull: ({ repo, number }) => noted(world, `commitsOfPull ${repo}#${number}`, () => world.rules.commits.get(number) ?? []),
-    closingPullsOf: ({ repo, number }): ClosingPullRead[] => noted(world, `closingPullsOf ${repo}#${number}`, () => pullsIn(world, repo)
-      .filter((pull) => (pull.closes ?? []).some((closed) => closed.number === number && (closed.repo === undefined || closed.repo === repo)))
-      .map((pull) => ({ number: pull.number, state: stateOf(pull), headRefOid: pull.headRefOid ?? `head-${pull.number}` }))),
-    crossReferencingPullsOf: ({ repo, number }) => noted(world, `crossReferencingPullsOf ${repo}#${number}`, () => {
-      const found = world.rules.crossReferences.get(`${isHome(world, repo) ? world.repo : repo}#${number}`) ?? [];
-      if (found instanceof Error) throw found;
-      return found;
-    }),
-    changedPathsOfPull: ({ repo, number }) => noted(world, `changedPathsOfPull ${repo}#${number}`, () => [...(pullIn(world, repo, number).files ?? [])]),
-    openPullsWithFilesOf: ({ repo }) => noted(world, `openPullsWithFilesOf ${repo}`, () => {
-      const refused = world.rules.listRefused.get(isHome(world, repo) ? world.repo : repo);
-      if (refused !== undefined) throw refused;
-      return openIn(world, repo).map((pull) => {
-        const files = pull.files ?? [];
-        const listing = world.rules.listings.get(pull.number);
-        return { number: pull.number, changedFiles: listing?.changedFiles ?? files.length, files: (listing?.listed ?? files).map((path) => ({ path })), body: pull.body, labels: labelNodes(pull.labels), ...(pull.headRefName === "" ? {} : { headRefName: pull.headRefName }) };
-      });
-    }),
-    pullFilePathsOf: ({ repo, number }) => noted(world, `pullFilePathsOf ${repo}#${number}`, () => {
-      const refused = world.rules.pagedFilesRefused.get(number);
-      if (refused !== undefined) throw refused;
-      return [...(pullIn(world, repo, number).files ?? [])];
-    }),
-    ensureLabelIn: ({ repo, name }) => {
-      if (!world.labelsCreated.includes(name)) world.labelsCreated.push(name);
-      world.filing.labelsCreatedIn.push(`${repo}:${name}`);
-    },
-    addLabelToRowIn: ({ repo, number, label }) => {
-      const row = rowIn(world, repo, number);
-      if (!labelExists(world, label)) throw refusal(`issue edit ${number} --repo ${repo}`, `could not add label: '${label}' not found`);
-      if (!row.labels.includes(label)) row.labels.push(label);
-    },
-    compareShaWithMain: ({ sha }) => world.rules.compare.get(sha) ?? null,
+    ...rowFactOperations(world),
+    ...pullOperations(world),
+    ...pullFileOperations(world),
+    ...labelOperations(world),
   };
 }
 

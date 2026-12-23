@@ -45,24 +45,25 @@ const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
   return read();
 };
 
+const reviewRowOf = (world: FakeRowsWorld, repo: string, number: number): Pick<FakeRow, "title" | "body"> => {
+  const { title, body } = rowOf(world, repo, number);
+  return { title, body };
+};
+
 /**
  * The operations act on the world a test seeds and ignore the `run` their caller hands them. Release, run and log reads answer from `world.tail.plumbing`, and row reads from the world's rows.
  * @param world the seeded world the operations read
  */
 export function plumbingOperations(world: FakeRowsWorld): Pick<CodeHostRows, keyof RowsPlumbing> {
-  const held = () => world.tail.plumbing;
   return {
-    releasePublishedAtOf: ({ repo, tag }) => noted(world, `releasePublishedAtOf ${repo}@${tag}`, () => seeded("release", held().releases.get(`${repo}@${tag}`), `${repo}@${tag}`)),
-    gatingCiRunOf: ({ repo }) => noted(world, `gatingCiRunOf ${repo}`, () => seeded("workflow runs", held().ciRuns.get(repo), repo)),
-    ciRunLogOf: ({ repo, id }) => noted(world, `ciRunLogOf ${repo} ${id}`, () => seeded("run log", held().runLogs.get(id), `run ${id}`)),
+    releasePublishedAtOf: ({ repo, tag }) => noted(world, `releasePublishedAtOf ${repo}@${tag}`, () => seeded("release", world.tail.plumbing.releases.get(`${repo}@${tag}`), `${repo}@${tag}`)),
+    gatingCiRunOf: ({ repo }) => noted(world, `gatingCiRunOf ${repo}`, () => seeded("workflow runs", world.tail.plumbing.ciRuns.get(repo), repo)),
+    ciRunLogOf: ({ repo, id }) => noted(world, `ciRunLogOf ${repo} ${id}`, () => seeded("run log", world.tail.plumbing.runLogs.get(id), `run ${id}`)),
     restLabelNamesOf: ({ repo, number }) => noted(world, `restLabelNamesOf ${repo}#${number}`, () => [...rowOf(world, repo, number).labels]),
     graphqlPoolProbeArgs: () => FAKE_GRAPHQL_POOL_PROBE,
     answeringRunnerWith: () => noProgram("a runner of the code host's program that never throws"),
-    pullForReviewEvalOf: ({ repo, number }) => noted(world, `pullForReviewEvalOf ${repo}#${number}`, () => ({ ...seeded("pull request", held().evalPulls.get(`${repo}#${number}`), `${repo}#${number}`) })),
-    rowForReviewEvalOf: ({ repo, number }) => noted(world, `rowForReviewEvalOf ${repo}#${number}`, () => {
-      const { title, body } = rowOf(world, repo, number);
-      return { title, body };
-    }),
+    pullForReviewEvalOf: ({ repo, number }) => noted(world, `pullForReviewEvalOf ${repo}#${number}`, () => ({ ...seeded("pull request", world.tail.plumbing.evalPulls.get(`${repo}#${number}`), `${repo}#${number}`) })),
+    rowForReviewEvalOf: ({ repo, number }) => noted(world, `rowForReviewEvalOf ${repo}#${number}`, () => reviewRowOf(world, repo, number)),
   };
 }
 

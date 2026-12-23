@@ -52,33 +52,53 @@ type Operations = Pick<CodeHostRows, "readRowAsync" | "commentOnRowAsync" | "rem
  * @param world the fake's world, which the operations read and write
  */
 export function messagingOperations(world: FakeRowsWorld): Operations {
-  const comment = (repo: string, number: number, body: string): void => {
-    rowIn(world, repo, number).comments.push({ id: world.takeCommentId(), body, createdAt: iso(world), association: world.reports.messaging.commenterAssociation });
+  return {
+    ...rowOperations(world),
+    ...pullOperations(world),
   };
-  const operations: Operations = {
-    readRowAsync: async ({ repo, number }) => {
-      const row = rowIn(world, repo, number);
-      return { state: row.state.toLowerCase(), labels: [...row.labels], comments: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, authorAssociation: c.association ?? "NONE" })) };
-    },
-    commentOnRowAsync: async ({ repo, number, body }) => comment(repo, number, body),
-    removeLabelAsync: async ({ repo, number, label }) => {
-      const row = rowIn(world, repo, number);
-      row.labels = row.labels.filter((existing) => existing !== label);
-    },
-    addLabelAsync: async ({ repo, number, label }) => {
-      const row = rowIn(world, repo, number);
-      if (!row.labels.includes(label)) row.labels.push(label);
-    },
+}
+
+function rowOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readRowAsync" | "commentOnRowAsync" | "removeLabelAsync" | "addLabelAsync" | "issueCommentsAsync"> {
+  return {
+    readRowAsync: async ({ repo, number }) => readRowOf(world, repo, number),
+    commentOnRowAsync: async (request) => addCommentTo(world, request),
+    removeLabelAsync: async (request) => removeLabelFrom(world, request),
+    addLabelAsync: async (request) => addLabelTo(world, request),
     issueCommentsAsync: async ({ repo, number }) => rowIn(world, repo, number).comments.map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, authorAssociation: c.association ?? "NONE", author: { login: c.author ?? "" } })),
+  };
+}
+
+function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullChecksAsync" | "restGetAsync" | "pullReviewDecisionAsync"> {
+  return {
     openPullChecksAsync: async ({ limit }) => [...world.pulls.values()].filter((pull) => !pull.merged && !closedUnmerged(pull)).slice(0, limit)
       .map((pull) => ({ number: pull.number, labels: pull.labels.map((name) => ({ name })), ...(pull.rollup === undefined ? {} : { statusCheckRollup: pull.rollup }) })),
     restGetAsync: async ({ path }) => structuredClone(restDocumentOf(world, path)),
-    pullReviewDecisionAsync: async ({ number }) => {
-      if (!world.pulls.has(number)) throw new Error(`the fake holds no pull request #${number}`);
-      return world.reports.messaging.reviewDecisions.get(number) ?? world.pulls.get(number)!.reviewDecision ?? null;
-    },
+    pullReviewDecisionAsync: async ({ number }) => reviewDecisionOf(world, number),
   };
-  return operations;
+}
+
+function readRowOf(world: FakeRowsWorld, repo: string, number: number) {
+  const row = rowIn(world, repo, number);
+  return { state: row.state.toLowerCase(), labels: [...row.labels], comments: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, authorAssociation: c.association ?? "NONE" })) };
+}
+
+function addCommentTo(world: FakeRowsWorld, { repo, number, body }: Parameters<CodeHostRows["commentOnRowAsync"]>[0]): void {
+  rowIn(world, repo, number).comments.push({ id: world.takeCommentId(), body, createdAt: iso(world), association: world.reports.messaging.commenterAssociation });
+}
+
+function removeLabelFrom(world: FakeRowsWorld, { repo, number, label }: Parameters<CodeHostRows["removeLabelAsync"]>[0]): void {
+  const row = rowIn(world, repo, number);
+  row.labels = row.labels.filter((existing) => existing !== label);
+}
+
+function addLabelTo(world: FakeRowsWorld, { repo, number, label }: Parameters<CodeHostRows["addLabelAsync"]>[0]): void {
+  const row = rowIn(world, repo, number);
+  if (!row.labels.includes(label)) row.labels.push(label);
+}
+
+function reviewDecisionOf(world: FakeRowsWorld, number: number) {
+  if (!world.pulls.has(number)) throw new Error(`the fake holds no pull request #${number}`);
+  return world.reports.messaging.reviewDecisions.get(number) ?? world.pulls.get(number)!.reviewDecision ?? null;
 }
 
 /**

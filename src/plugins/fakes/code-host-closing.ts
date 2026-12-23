@@ -72,23 +72,14 @@ export const closingOperations = (world: FakeRowsWorld): Pick<CodeHostRows, keyo
  */
 function closingWrites(world: FakeRowsWorld): Pick<CodeHostRows, "closeCompletedRow" | "fileRowInMilestone" | "addBlockedByEdge" | "addSubIssueTo"> {
   return {
-    closeCompletedRow: ({ repo, row, comment }) => {
-      const refusal = world.tail.closing.closeRefusals.get(row);
-      if (refusal !== undefined) throw refusal;
-      const held = rowIn(world, repo, row);
-      held.comments.push({ id: world.takeCommentId(), body: comment, createdAt: iso(world) });
-      held.state = "CLOSED";
-      held.closedAt = iso(world);
-      world.calls.push(`closeCompletedRow #${row}`);
-    },
-    fileRowInMilestone: ({ repo, title, body, labels, milestone }) => {
-      const number = world.takeNumber();
-      const row: FakeRow = { number, title, body, state: "OPEN", labels: [...labels], createdAt: iso(world), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null,
-        milestone: milestone === null ? null : { number: 0, title: milestone, description: null, dueOn: null } };
-      if (isHome(world, repo)) world.rows.set(number, row);
-      else world.foreignRows.set(`${repo}#${number}`, row);
-      return number;
-    },
+    closeCompletedRow: (request) => closeRowIn(world, request),
+    fileRowInMilestone: (request) => fileRowIn(world, request),
+    ...edgeWrites(world),
+  };
+}
+
+function edgeWrites(world: FakeRowsWorld): Pick<CodeHostRows, "addBlockedByEdge" | "addSubIssueTo"> {
+  return {
     addBlockedByEdge: ({ repo, row, blocker }) => {
       rowIn(world, repo, row).blockedBy.push(blocker);
     },
@@ -97,6 +88,25 @@ function closingWrites(world: FakeRowsWorld): Pick<CodeHostRows, "closeCompleted
       world.tail.closing.subIssues.push([parent, child]);
     },
   };
+}
+
+function closeRowIn(world: FakeRowsWorld, { repo, row, comment }: Parameters<CodeHostRows["closeCompletedRow"]>[0]): void {
+  const refusal = world.tail.closing.closeRefusals.get(row);
+  if (refusal !== undefined) throw refusal;
+  const held = rowIn(world, repo, row);
+  held.comments.push({ id: world.takeCommentId(), body: comment, createdAt: iso(world) });
+  held.state = "CLOSED";
+  held.closedAt = iso(world);
+  world.calls.push(`closeCompletedRow #${row}`);
+}
+
+function fileRowIn(world: FakeRowsWorld, { repo, title, body, labels, milestone }: Parameters<CodeHostRows["fileRowInMilestone"]>[0]): number {
+  const number = world.takeNumber();
+  const row: FakeRow = { number, title, body, state: "OPEN", labels: [...labels], createdAt: iso(world), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null,
+    milestone: milestone === null ? null : { number: 0, title: milestone, description: null, dueOn: null } };
+  if (isHome(world, repo)) world.rows.set(number, row);
+  else world.foreignRows.set(`${repo}#${number}`, row);
+  return number;
 }
 
 function rowIn(world: FakeRowsWorld, repo: string | undefined, number: number): FakeRow {
@@ -110,64 +120,108 @@ function rowIn(world: FakeRowsWorld, repo: string | undefined, number: number): 
  * @param world the seeded world the reads answer from
  */
 function closingReads(world: FakeRowsWorld): Omit<Pick<CodeHostRows, keyof RowsClosing>, keyof ReturnType<typeof closingWrites>> {
+  return { ...rowReadsOf(world), ...declaredReadsOf(world), ...pullReadsOf(world) };
+}
+
+function rowReadsOf(world: FakeRowsWorld): Pick<CodeHostRows, "rowNumberStateAndLabelsOf" | "rowStateAndLabelsOf" | "commentsOfRowIn" | "rowWithCommentsOf" | "claimedRowsWithComments"> {
+  return {
+    rowNumberStateAndLabelsOf: ({ repo, number }) => rowSummaryIn(world, repo, number),
+    rowStateAndLabelsOf: ({ repo, number }) => rowStateIn(world, repo, number),
+    commentsOfRowIn: ({ repo, number }) => commentsIn(world, repo, number),
+    rowWithCommentsOf: ({ repo, number }) => rowWithCommentsIn(world, repo, number),
+    claimedRowsWithComments: (request) => claimedRowsIn(world, request),
+  };
+}
+
+function declaredReadsOf(world: FakeRowsWorld): Pick<CodeHostRows, "declaredRowOf" | "declaredBuildRowOf" | "buildRowOf" | "isPullRequestNumber"> {
+  return {
+    declaredRowOf: ({ repo, number }) => declaredRowIn(world, repo, number),
+    declaredBuildRowOf: ({ repo, number }) => declaredBuildIn(world, repo, number),
+    buildRowOf: ({ repo, number }) => buildRowIn(world, repo, number),
+    isPullRequestNumber: ({ repo, number }) => isPullRequestNumberIn(world, repo, number),
+  };
+}
+
+function pullReadsOf(world: FakeRowsWorld): Pick<CodeHostRows, "rateLimitDumpOf" | "mergedPullClosingOf" | "closingRowsOfMergedPull" | "closedRowPageOf" | "headBranchAndForkOf" | "consumerFileTextOf"> {
   return {
     rateLimitDumpOf: () => world.tail.closing.rateLimitDump,
-    rowNumberStateAndLabelsOf: ({ repo, number }) => {
-      const row = rowIn(world, repo, number);
-      return { number: row.number, state: row.state, labels: [...row.labels] };
-    },
-    rowStateAndLabelsOf: ({ repo, number }) => {
-      world.calls.push(`rowStateAndLabelsOf ${repo}#${number}`);
-      const row = rowIn(world, repo, number);
-      return { state: row.state, labels: [...row.labels] };
-    },
-    commentsOfRowIn: ({ repo, number }) => rowIn(world, repo, number).comments.map((comment) => ({ id: String(comment.id), body: comment.body, createdAt: comment.createdAt,
-      author: comment.author === undefined ? null : { login: comment.author } })),
-    declaredRowOf: ({ repo, number }) => {
-      const row = findRow(world, repo, number);
-      return row === null ? null : declaredOf(world, row);
-    },
-    declaredBuildRowOf: ({ repo, number }) => {
-      const row = findRow(world, repo, number);
-      return row === null ? null : { row: declaredOf(world, row), build: buildOf(world, row) };
-    },
-    isPullRequestNumber: ({ repo, number }) => {
-      if (isHome(world, repo) && world.pulls.has(number) && !world.rows.has(number)) return true;
-      if (findRow(world, repo, number) !== null) return false;
-      throw new Error(`GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issueOrPullRequest)`);
-    },
-    buildRowOf: ({ repo, number }) => {
-      const row = findRow(world, repo, number);
-      return row === null ? null : buildOf(world, row);
-    },
-    mergedPullClosingOf: ({ number }) => ({ ...mergedPull(world, number), closing: closingRowsOf(world, number).map(({ entry, row }) => ({ ...declaredOf(world, row), repo: entry.repo ?? null })) }),
-    closingRowsOfMergedPull: ({ number }) => {
-      const { mergedAt, headRefName, body, mergeSha } = mergedPull(world, number);
-      return { mergedAt, headRefName, body, mergeSha, rows: closingRowsOf(world, number).map(({ row }) => ({ ...declaredOf(world, row), build: buildOf(world, row) })) };
-    },
+    mergedPullClosingOf: ({ number }) => mergedPullClosingIn(world, number),
+    closingRowsOfMergedPull: ({ number }) => closingRowsOfMergedIn(world, number),
     closedRowPageOf: ({ after }) => closedPage(world, after),
-    claimedRowsWithComments: ({ repo, label, count, window }) => {
-      const open = [...(isHome(world, repo) ? world.rows.values() : [...world.foreignRows].filter(([key]) => key.startsWith(`${repo}#`)).map(([, row]) => row))].filter((row) => row.state === "OPEN" && row.labels.includes(label));
-      return { total: open.length, rows: open.slice(0, count).map((row) => ({ number: row.number, commentsTotal: row.comments.length,
-        comments: row.comments.slice(-window).map((comment) => ({ id: String(comment.id), body: comment.body, createdAt: comment.createdAt, author: { login: comment.author } })) })) };
-    },
-    headBranchAndForkOf: ({ number }): PullHeadRead => {
-      const pull = pullOf(world, number);
-      if (pull.headRefName === "") throw new Error("the PR names no head branch");
-      return { branch: pull.headRefName, fork: pull.isCrossRepository === true };
-    },
-    consumerFileTextOf: ({ repo, path, ref }) => {
-      const text = world.tail.closing.consumerFiles.get(`${repo}:${path}${ref === undefined ? "" : `@${ref}`}`);
-      if (text === undefined) throw new Error(`the fake holds no file ${repo}:${path}${ref === undefined ? "" : `@${ref}`}`);
-      return text;
-    },
-    rowWithCommentsOf: ({ repo, number }) => {
-      const row = findRow(world, repo, number);
-      if (row === null) return null;
-      return { state: row.state, labels: [...row.labels], body: row.body, comments: row.comments.map((comment) => ({ id: String(comment.id), url: `https://github.com/${repo}/issues/${number}#issuecomment-${comment.id}`,
-        body: comment.body, createdAt: comment.createdAt })) };
-    },
+    headBranchAndForkOf: ({ number }) => headBranchAndForkIn(world, number),
+    consumerFileTextOf: (request) => consumerFileTextIn(world, request),
   };
+}
+
+function rowSummaryIn(world: FakeRowsWorld, repo: string, number: number) {
+  const row = rowIn(world, repo, number);
+  return { number: row.number, state: row.state, labels: [...row.labels] };
+}
+
+function rowStateIn(world: FakeRowsWorld, repo: string, number: number) {
+  world.calls.push(`rowStateAndLabelsOf ${repo}#${number}`);
+  const row = rowIn(world, repo, number);
+  return { state: row.state, labels: [...row.labels] };
+}
+
+function commentsIn(world: FakeRowsWorld, repo: string, number: number) {
+  return rowIn(world, repo, number).comments.map((comment) => ({ id: String(comment.id), body: comment.body, createdAt: comment.createdAt,
+    author: comment.author === undefined ? null : { login: comment.author } }));
+}
+
+function rowWithCommentsIn(world: FakeRowsWorld, repo: string, number: number) {
+  const row = findRow(world, repo, number);
+  if (row === null) return null;
+  return { state: row.state, labels: [...row.labels], body: row.body, comments: row.comments.map((comment) => ({ id: String(comment.id), url: `https://github.com/${repo}/issues/${number}#issuecomment-${comment.id}`,
+    body: comment.body, createdAt: comment.createdAt })) };
+}
+
+function claimedRowsIn(world: FakeRowsWorld, { repo, label, count, window }: Parameters<CodeHostRows["claimedRowsWithComments"]>[0]) {
+  const open = [...(isHome(world, repo) ? world.rows.values() : [...world.foreignRows].filter(([key]) => key.startsWith(`${repo}#`)).map(([, row]) => row))].filter((row) => row.state === "OPEN" && row.labels.includes(label));
+  return { total: open.length, rows: open.slice(0, count).map((row) => ({ number: row.number, commentsTotal: row.comments.length,
+    comments: row.comments.slice(-window).map((comment) => ({ id: String(comment.id), body: comment.body, createdAt: comment.createdAt, author: { login: comment.author } })) })) };
+}
+
+function declaredRowIn(world: FakeRowsWorld, repo: string, number: number) {
+  const row = findRow(world, repo, number);
+  return row === null ? null : declaredOf(world, row);
+}
+
+function declaredBuildIn(world: FakeRowsWorld, repo: string, number: number) {
+  const row = findRow(world, repo, number);
+  return row === null ? null : { row: declaredOf(world, row), build: buildOf(world, row) };
+}
+
+function buildRowIn(world: FakeRowsWorld, repo: string, number: number) {
+  const row = findRow(world, repo, number);
+  return row === null ? null : buildOf(world, row);
+}
+
+function isPullRequestNumberIn(world: FakeRowsWorld, repo: string, number: number): boolean {
+  if (isHome(world, repo) && world.pulls.has(number) && !world.rows.has(number)) return true;
+  if (findRow(world, repo, number) !== null) return false;
+  throw new Error(`GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issueOrPullRequest)`);
+}
+
+function mergedPullClosingIn(world: FakeRowsWorld, number: number | string) {
+  return { ...mergedPull(world, number), closing: closingRowsOf(world, number).map(({ entry, row }) => ({ ...declaredOf(world, row), repo: entry.repo ?? null })) };
+}
+
+function closingRowsOfMergedIn(world: FakeRowsWorld, number: number) {
+  const { mergedAt, headRefName, body, mergeSha } = mergedPull(world, number);
+  return { mergedAt, headRefName, body, mergeSha, rows: closingRowsOf(world, number).map(({ row }) => ({ ...declaredOf(world, row), build: buildOf(world, row) })) };
+}
+
+function headBranchAndForkIn(world: FakeRowsWorld, number: number): PullHeadRead {
+  const pull = pullOf(world, number);
+  if (pull.headRefName === "") throw new Error("the PR names no head branch");
+  return { branch: pull.headRefName, fork: pull.isCrossRepository === true };
+}
+
+function consumerFileTextIn(world: FakeRowsWorld, { repo, path, ref }: Parameters<CodeHostRows["consumerFileTextOf"]>[0]): string {
+  const text = world.tail.closing.consumerFiles.get(`${repo}:${path}${ref === undefined ? "" : `@${ref}`}`);
+  if (text === undefined) throw new Error(`the fake holds no file ${repo}:${path}${ref === undefined ? "" : `@${ref}`}`);
+  return text;
 }
 
 /**
