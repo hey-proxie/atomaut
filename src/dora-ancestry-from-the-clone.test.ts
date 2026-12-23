@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects; the clone is a throwaway git repository built in a temporary directory (a11ign/a11ign#4690)
-/**
- * `src/dora.ts`, a11ign/a11ign#4690: ANCESTRY IS READ FROM THE DECLARED CLONE, SO A REPOSITORY THAT RELEASES ~70 TIMES A DAY READS ITS LEAD TIME AS A NUMBER.
- *
- * The retro of 2026-10-10 read `a11ign/atomaut: Lead time for changes: unknown -- ancestry of #569 could not be read (gh api .../compare/... hit its time limit)`: the range was 1,341
- * commits, fourteen pages of 2 to 7 s against a 90 s read timeout. `git merge-base --is-ancestor` on the checkout `host.json` declares answers the same question in 6 ms.
- *
- * THE FIXTURE IS REAL GIT: at least `MIN_RELEASES` commits in a temporary repository, a release at each and a change shipping in the very next one. THE `range` READER THROWS, so a
- * passing reading can only have come from the clone. POSITIVE CONTROLS: the same fixture with no clone declared must CALL the reader and reach it (and say so), a clone that lacks the
- * release commit must fall back and say which commit, and the population asserted below is not empty.
- */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -34,7 +25,11 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" }) }).trim();
 
-/** A linear history of `commits` empty commits, returned oldest first. */
+/**
+ * A linear history of `commits` empty commits, returned oldest first.
+ * @param name the clone's directory name under the scratch directory
+ * @param commits how many commits to make
+ */
 function buildClone(name: string, commits: number): string[] {
   const dir = join(scratch, name);
   execFileSync("git", ["init", "-q", dir], { env: sandboxGitEnv() });
@@ -61,6 +56,11 @@ const minute = (index: number) => FIRST_RELEASE_AT + index * MS_PER_MINUTE;
 const releases = chain.map((commit, index) => ({ id: `v${index}`, publishedAt: new Date(minute(index)).toISOString(), commit, deprecated: false }));
 const merged = chain.slice(1).map((commit, offset) => ({ number: offset + 1, mergedAt: new Date(minute(offset + 1) - SHIPS_AFTER_MS).toISOString(), mergeCommit: commit, paths: [`src/${offset + 1}.mjs`] }));
 
+/**
+ * The range reader throws when a test does not hand one in, so a passing reading can only have come from the clone.
+ * @param calls the list the reader records its calls in
+ * @param range an optional range reader to use instead of the throwing one
+ */
 const readers = (calls: string[], range?: Any) => ({
   releases: () => releases,
   mergedPrs: () => merged,

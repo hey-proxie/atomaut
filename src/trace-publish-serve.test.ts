@@ -1,6 +1,5 @@
-// no-token: none -- nothing here reaches `gh`, `tailscale`, `systemctl` or GitHub: the server listens on loopback at an ephemeral port over a temporary directory.
-// a11ign/agent-org#1159: THE TRACE PAGES' SERVER, pinned by running it. The requests go through `node:http` with the path written as sent, because `fetch` would
-// collapse a `%2e%2e` segment before it reached the server, and the traversal cases are the point of the test.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- nothing here reaches `gh`, `tailscale`, `systemctl` or GitHub: the server listens on loopback at an ephemeral port over a temporary directory. a11ign/agent-org#1159: THE TRACE PAGES' SERVER, pinned by running it. The requests go through `node:http` with the path written as sent, because `fetch` would collapse a `%2e%2e` segment before it reached the server, and the traversal cases are the point of the test.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request, type IncomingHttpHeaders, type Server } from "node:http";
@@ -19,7 +18,12 @@ const ROW = "<!doctype html><title>row 5216</title>\n";
 let server: Server;
 let port: number;
 
-/** One request with the path exactly as written, and the whole reply. */
+/**
+ * One request with the path exactly as written, and the whole reply. It goes through node:http, not fetch, because fetch would collapse a `%2e%2e` segment before the server saw it.
+ * @param method the HTTP method
+ * @param path the path, as it is to be sent
+ * @param port the port of the server to ask
+ */
 function send(method: string, path: string, port: number): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const req = request({ host: LOOPBACK, port, method, path }, (res) => {

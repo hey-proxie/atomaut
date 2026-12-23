@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every open-PR listing here is the fake code host's (seeded in memory); nothing spawns `gh`. What GitHub's answer to the listing looks like, and the argument list that asks for it, are `plugins/github/rows/open-pull-heads.test.ts`.
 /**
  * a11ign/agent-org#1167: AN OPEN PR OF A TREE'S BRANCH, OR OF ITS SESSION'S LABEL, HOLDS THE TREE -- BEHIND `prune.holdOpenPr`.
@@ -7,6 +8,8 @@
  * tree and says why. With the flag OFF (the shipped default) the prune is exactly what it was, and GitHub is not asked anything.
  *
  * Every tree is a real git worktree under one disposable base made here and removed in `after`; none of them can reach this checkout.
+ * The host is named before `./prune-worktrees.ts` is imported, because the tool resolves its project at import, and only when the caller named none.
+ * Removals write a log line, and this file points that log under its own base, never at the host's.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -50,7 +53,6 @@ const HOST = (() => {
   writeFileSync(host, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout: project }] }));
   return host;
 })();
-// The tool's modules resolve their project when IMPORTED, so the host is named BEFORE they are, and only when the caller named none.
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const { pruneWorktrees, formatAppliedReport, listOpenPulls, openPrHoldOn, OPEN_PR_HOLD_FLAG, PULL_LIST_LIMIT, CLOSED_ROW_RELEASE_AGE_MS } =
   await import("./prune-worktrees.ts");
@@ -59,7 +61,6 @@ const { stampWorktree } = await import("./worktree-owner.ts");
 const { REMOVAL_LOG_ENV } = await import("./worktree-removal.ts");
 const { sandboxGitEnv } = await import("./lib/git-env.ts");
 
-// #2782: every removal writes a line, and a fixture must not write the host's log.
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
@@ -71,7 +72,14 @@ const IDLE_PAST_AGE = () => Date.now() + CLOSED_ROW_RELEASE_AGE_MS + 60_000;
 
 let counter = 0;
 
-/** A STAMPED tree whose own commit is on main, so `heldByOwner` lets it go -- the case the session-label hold exists for. */
+/**
+ * A STAMPED tree whose own commit is on main, so `heldByOwner` lets it go -- the case the session-label hold exists for.
+ * @param primary the primary checkout the tree is added to, with the commit `main` points at
+ * @param primary.root the primary checkout's directory
+ * @param primary.tip the commit `main` points at
+ * @param name the tree's directory name, also the suffix of its branch
+ * @param session the session the tree is stamped with
+ */
 function deliveredStampedTree(primary: { root: string, tip: string }, name: string, session: string) {
   const path = join(primary.root, name);
   const branch = `agent/${name}`;
@@ -96,7 +104,13 @@ function pruneOfPushedTree(name: string, pulls: (branch: string) => OpenPull[], 
   return { path, branch, report, listed };
 }
 
-/** A clean tree on its own branch at main's tip, pushed (the origin ref is made here), NOT stamped: the prune removes it today. */
+/**
+ * A clean tree on its own branch at main's tip, pushed (the origin ref is made here), NOT stamped: the prune removes it today.
+ * @param primary the primary checkout the tree is added to, with the commit `main` points at
+ * @param primary.root the primary checkout's directory
+ * @param primary.tip the commit `main` points at
+ * @param name the tree's directory name, also the suffix of its branch
+ */
 function pushedTree(primary: { root: string, tip: string }, name: string) {
   const path = join(primary.root, name);
   const branch = `agent/${name}`;
@@ -123,6 +137,8 @@ function buildPrimary() {
 /**
  * The fake code host, installed, whose repository has these open pull requests (the head branch and the label names each carries), or cannot list them (`unread` is the reason it gives). `listed()` is how many
  * times the prune asked it for the listing, and `asked` is what it was asked: the repository, and the cap on the listing.
+ * @param pulls the open pull requests of the repository, each with its number, head branch and label names
+ * @param unread the reason the listing cannot be read, or `null` when it can
  */
 function openPullsOf(pulls: OpenPull[], unread: string | null = null) {
   const host = createFakeCodeHost();
@@ -145,7 +161,6 @@ test("#1167: with the flag ON, a clean pushed tree whose branch has an open PR i
   assert.match(report.held[0].reason, /open pull request #1201/);
   assert.match(report.held[0].reason, new RegExp(`has head branch ${branch}`));
   assert.ok(existsSync(path), "the held tree must still be on disk");
-  // The log line is the report's line: it names the PR, so the hold can be read from the output.
   assert.match(formatAppliedReport(report), /open pull request #1201 \(https:\/\/github\.com\/fake\/pull\/1201\)/);
 });
 
@@ -166,7 +181,6 @@ test("#1167 OFF: an explicit `holdOpenPr: false` is the same as omitting it -- r
 type Primary = ReturnType<typeof buildPrimary>;
 type Report = ReturnType<typeof pruneWorktrees>;
 
-/** Each case keeps its tree on disk when the open-PR listing cannot be used, and checks the reason the report gives for it. */
 testEach("#1167: an open-PR listing the hold cannot use keeps the tree, and says why", [
   {
     name: "#1167: a listing that FAILS keeps every removable tree and says so -- nothing is removed on an unknown",
@@ -221,8 +235,6 @@ test("#1167: the listing is read ONCE per run, not once per tree", () => {
   assert.equal(listed(), 1);
 });
 
-// A11-160, step 9: how GitHub's answer to the listing is parsed (its fields, the labels flattened to names, a full page refused, a failed call read as unreadable) and the argument list that asks for it are
-// `plugins/github/rows/open-pull-heads.test.ts`. What is core's is the repository it asks about and the cap it puts on the listing.
 test("listOpenPulls asks the code host for the open PRs of this repo, capped at the limit, and answers what it read", () => {
   const { asked } = openPullsOf([{ number: 7, headRefName: "h", labels: ["session:x", "lane:y"] }]);
   const listing = listOpenPulls();
@@ -263,12 +275,16 @@ function writeCanary(dir: string, canaryFile: string, text: string | null): void
   if (text !== null) writeFileSync(join(dir, canaryFile), text);
 }
 
+/**
+ * The flag as org-health reads it from the same text. Org-health throws on a shape it does not read, and the open-PR read is off on any unreadable state.
+ * @param text the canary state file's text, or `null` when the file is absent
+ */
 async function referenceOf(text: string | null): Promise<boolean> {
   const { machineryFlagOn, parseCanaryState } = await import("./org-health/fleet-build-readings.ts");
   try {
     return machineryFlagOn(parseCanaryState(text), OPEN_PR_HOLD_FLAG);
   } catch {
-    return false; // org-health THROWS on a shape it does not read; the open-PR read is OFF on any unreadable state
+    return false;
   }
 }
 

@@ -1,70 +1,16 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ask whether a PR's checks actually ran and passed, never trusting mergeStateStatus alone
-// IS THIS PR ACTUALLY TESTED? -- asked of the check RUNS, never of `mergeStateStatus`.
-//
-// `mergeStateStatus` cannot tell "every required check passed" from "no check ever ran", and on
-// 2026-09-07 the second one presented as the greenest PR on the board. #148's base was another open PR's
-// branch rather than `main`:
-//
-//     #148  lead/gate-ages-what-it-scored -> lead/real-page-outcome-is-stated
-//     CLEAN/MERGEABLE   check-runs: []   182 insertions into check-real-page-findings.ts
-//
-// `ci.yml` was `on: pull_request: branches: [main]` (A11-370 dropped the filter), so a PR into a non-`main` base triggered no workflow
-// at all and branch protection -- which covers `main` -- applies to nothing. **`CLEAN/MERGEABLE` is the
-// CORRECT answer to the question GitHub was asked**, which is exactly what makes it dangerous: a required
-// context that never ran is not a failing check, it is NO check, and the field cannot express the
-// difference. That is this repository's most-recorded defect -- a check reporting cleanly having examined
-// nothing -- arriving in the merge flow itself. It was caught by a human noticing the check-run list was
-// EMPTY rather than green.
-//
-// THIS TOOL THEREFORE NEVER READS `mergeStateStatus`, and `merge-guard.test.ts` asserts that it does not.
-// A verification that shares a failure mode with the action verifies nothing -- the same rule as checking
-// `/health` over HTTP rather than through the deploy channel that just failed.
-//
-//   node packages/agent-org/src/merge-guard.ts <pr-number> [--session=<name>] [--allow-claimed-close=<name>]
-//
-// Exit codes are the contract:
-//   0  READY      -- based on main, every required context present and concluded, tested against this main
-//   1  REFUSED    -- and it NAMES which of the reasons, because they need different fixes
-//   2  CANNOT ASK -- a lookup failed. INCONCLUSIVE, never "fine": reporting an unaskable question as
-//                    clean is how "verified" comes to mean "unexamined"
-//
-// #455 (A4 of the merge-conflict-prevention plan): ONE MODULE PER RULE, THIS FILE KEEPS THE ENTRY POINT.
-//
-// Three changes to this one file in one night produced two conflicts and a deadlock between rules nobody
-// read together (#442, the armed-race rule and the ancestry rule interacting under strict protection --
-// see `packages/agent-org/src/merge-guard/armed-race-rule.ts` for the full account). Each check now lives in its own
-// file under `packages/agent-org/src/merge-guard/`, with its own test, so a rule can be read, changed and
-// mutation-checked without touching the seven others:
-//
-//   packages/agent-org/src/merge-guard/base-rule.ts          is the PR based on `main`?               (#148)
-//   packages/agent-org/src/merge-guard/head-tip-rule.ts       does GitHub's recorded head match the tip? (#294/#195)
-//   packages/agent-org/src/merge-guard/checks-rule.ts         did every required context run and conclude? (#148)
-//   packages/agent-org/src/merge-guard/staleness-rule.ts      did every run finish after main's CURRENT tip? (#100/#135)
-//   packages/agent-org/src/merge-guard/ancestry-rule.ts       does this head CONTAIN main's tip?        (#182/#165)
-//   packages/agent-org/src/merge-guard/claimed-row-rule.ts    would arming close a row someone else holds? (#249)
-//   packages/agent-org/src/merge-guard/pr-hold-rule.ts        is somebody else actively working this PR?  (#266/#258)
-//   packages/agent-org/src/merge-guard/armed-race-rule.ts     would a push race an already-armed merge?    (#386/#442)
-//
-// Two more modules hold shared machinery that is not itself a refusal rule, so splitting it per-rule
-// would recreate the fact-stated-twice shape rather than fix it:
-//
-//   packages/agent-org/src/merge-guard/reason-kind.ts         classifies a reason string -- read by every rule's own
-//                                                test AND by the reconciliation log below
-//   packages/agent-org/src/merge-guard/lookups.ts             the network/process calls every rule's facts come from
-//   packages/agent-org/src/merge-guard/reconciliation.ts      #188's verdict log and its `--reconcile` comparison
-//
-// This file composes them (`mergeReadiness`, the full composition; `mergeSafetyVerdict`, the narrower
-// self-reference-safe one), re-exports every name a rule module owns (so the five existing importers --
-// `merge-queue.ts`, `row-claim.ts`, `workflow-run-liveness.ts`, and
-// `pre-push-armed-pr.test.ts` -- need no changes at all), and runs the CLI.
+/**
+ * Each refusal rule lives in its own module under `merge-guard/`, and this file keeps only the entry point and the composition.
+ * Every name a rule module owns is re-exported here, since existing importers depend on it.
+ * Imports stay relative, not the package specifier, since a pre-install entry must load this file without a build.
+ * It never reads `mergeStateStatus`, which cannot tell a passed check from one that never ran, and `merge-guard.test.ts` asserts that it does not.
+ * The shared modules (`reason-kind.ts`, `lookups.ts`, `reconciliation.ts`) are not split per rule, since that would state each fact twice.
+ */
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-// RELATIVE, NOT the `@a11ign/screenreader-fleet/cli-flags` package specifier: that export map
-// points at `dist/`, so it needs both `node_modules` AND a completed build. This file is reachable
-// from a pre-install entry (see `pre-install-import-graph.test.ts`, which derives that population
-// rather than naming it), and there it dies on startup with ERR_MODULE_NOT_FOUND.
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { REPO } from "./project-identity.ts";
 
@@ -90,9 +36,6 @@ import {
   realOutcomeFor, reconcile,
 } from "./merge-guard/reconciliation.ts";
 
-// RE-EXPORTED so every existing importer keeps working unchanged -- see the header above for who reads
-// which. Each name is now DEFINED in its own rule/shared module; this is the one place all of them are
-// visible together, which is what an entry point is for.
 const reads = delegates("pullForCiGate", "pullForGuard", "mainTipDateOf", "behindByOf", "pullOutcomeOf");
 
 export {
@@ -111,6 +54,9 @@ import {
 export { testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict };
 export type { TestsFirstFacts };
 
+/**
+ * Exit 0 is READY, 1 REFUSED and 2 CANNOT ASK. CANNOT ASK is inconclusive, never fine: reporting an unaskable question as clean is how "verified" comes to mean "unexamined".
+ */
 function main() {
   refuseUnknownFlags(["--reconcile", "--session", "--allow-claimed-close", "--ci-gate", "--armed-check"],
     { entry: import.meta.url, command: "node packages/agent-org/src/merge-guard.ts" });
@@ -194,11 +140,12 @@ function readAllowClaimedClose(): string | null {
  * `--armed-check=<branch>`: is THIS branch's own open PR armed with auto-merge AND already green?
  * #386's pre-push wiring calls this on the pushing branch itself -- never a PR number, since the hook
  * only ever knows its own branch, not whether a PR exists for it yet.
+ * `status` is non-null where it is cast, since `racesAnArmedMerge(null)` is false.
+ * @param branch the branch being pushed
  */
 function armedCheckCommand(branch: string) {
   const status = lookupArmedPrStatus(branch);
   if (racesAnArmedMerge(status)) {
-    // `status` is non-null here (racesAnArmedMerge(null) is false), so `.number` is safe.
     console.error(`REFUSING: #${(status as {number: number}).number} is armed and its gate `
       + "is already green -- pushing now risks racing a merge that can complete before this push "
       + "finishes (#386), stranding the commit on a branch nothing can find afterward. Wait a moment "
@@ -212,16 +159,16 @@ function armedCheckCommand(branch: string) {
   process.exit(EXIT.READY);
 }
 
+/**
+ * Narrow on `record`, never on `code`: `code` is a plain number in both branches of `reconcile`'s return, so comparing it to `EXIT.READY` cannot tell them apart. The `@ts-check` at the top of this file is what catches a wrong narrowing, so it stays.
+ * @param number the PR's number
+ */
 function reconcileCommand(number: number) {
   const recordedVerdict = latestVerdictFor(verdictLogPath(), number);
   const pr = reads.pullOutcomeOf({ repo: REPO, number });
   const realOutcome = realOutcomeFor(pr.state);
   const resolvedAt = pr.mergedAt ?? pr.closedAt ?? null;
   const result = reconcile({ prNumber: number, recordedVerdict, realOutcome, resolvedAt });
-  // NARROWED ON `record`, NEVER ON `code` -- `code` is typed as plain `number` in both branches of
-  // `reconcile`'s return union, so comparing it to `EXIT.READY` (also a plain number) cannot narrow
-  // which branch this is. `record` is the actual discriminant: null in one branch, an object in the
-  // other. Checking the wrong field type-checked as fine before #234 added `@ts-check` to this file.
   if (result.record === null) {
     console.error(`CANNOT RECONCILE #${number}: ${result.reason}`);
     process.exit(result.code);
@@ -257,24 +204,10 @@ function ciGateCommand(number: number) {
 }
 
 /**
- * `mergeSafetyVerdict`'s inputs, none of which ask about this run's own sibling check-runs -- see that
- * function's own comment for why that omission is deliberate rather than an oversight. Cheaper than
- * `facts()` too: no required-contexts or check-runs lookup at all.
- * @param {number} number
- */
-/**
- * REST, NOT `gh pr view`, AND THAT IS A PROPERTY OF THE REQUIRED GATE RATHER THAN A PREFERENCE.
- *
- * `gh pr view` spends GRAPHQL. On 2026-09-09 the shared GraphQL pool reached 5000 of 5000 at 14:41Z and
- * every `gh pr list`/`view`/`checks` in every session failed for twenty-two minutes. `gate` is the ONLY
- * required context on this repository, so a GraphQL outage would make the one check that must answer
- * unable to answer -- and an unanswerable required check is a queue that stops. `gh api repos/.../pulls/N`
- * is core, a separate pool, and returns the labels on the same payload, so the hold read below costs
- * nothing extra.
- *
- * `prLabels` is `null` when the read failed, NEVER `[]`. The two need opposite responses: an empty list
- * means nobody holds this PR and it may proceed; a failed lookup means nobody LOOKED, and this whole tool
- * exists because a merge happened when nothing looked (#294's "Unreadable is not unheld").
+ * The facts it reads ask nothing about this run's own sibling check-runs, on purpose, and no required-contexts or check-runs lookup is made, so it is cheaper than `facts()`.
+ * Reads go through REST, not `gh pr view`, because that spends the shared GraphQL pool, and `gate` is the only required context here: an unanswerable gate stops the queue.
+ * `prLabels` is `null` when the read failed, never `[]`: an empty list means nobody holds the PR, and a failed lookup means nobody looked.
+ * @param number the PR's number
  */
 function ciGateFacts(number: number) {
   const { pr, prLabels, body, author } = reads.pullForCiGate({ repo: REPO, number });
@@ -293,8 +226,23 @@ function ciGateFacts(number: number) {
  * Each input is a FACT somebody looked up; `null` means the lookup failed and is never treated as an
  * empty answer. `[]` and `null` are the difference between "nothing ran" and "I could not ask", and this
  * whole tool exists because two states that need opposite responses were being reported as one.
- *
- * @returns
+ * The lookups are non-null once `missingLookupsOf` returns nothing, but TS's narrowing does not follow a null check inside an array literal, so the casts below restate it.
+ * @param facts the lookups and the session of this run
+ * @param facts.pr the pull request as GitHub reports it
+ * @param facts.pr.number the PR's number
+ * @param facts.pr.state whether it is open, merged or closed
+ * @param facts.pr.baseRefName the branch it targets
+ * @param facts.pr.headRefOid the commit at its head
+ * @param facts.required the required status checks for `main`, or null when they could not be read
+ * @param facts.runs the check runs of the head, or null
+ * @param facts.mainTipIso the current tip of `main`, or null
+ * @param facts.behindBy how many commits of `main` the head lacks, or null
+ * @param facts.branchTip the branch's real tip, or null
+ * @param facts.closes the rows the PR would close, or null
+ * @param facts.prLabels the PR's own labels, or null when the read failed
+ * @param facts.session the session asking, if any
+ * @param facts.approvals the reviews and the commits since each approval
+ * @param facts.testsFirst the tests its rows name, its first commit and its reviews
  */
 export function mergeReadiness({ pr, required, runs, mainTipIso, behindBy, branchTip, closes = [],
   prLabels = [],
@@ -321,8 +269,6 @@ export function mergeReadiness({ pr, required, runs, mainTipIso, behindBy, branc
 
   const notes = pr.state === "OPEN" ? []
     : [`note: #${pr.number} is ${pr.state}, so this is a post-mortem rather than a merge decision.`];
-  // Already proven non-null by `missingLookups` above -- TS's narrowing does not follow a null check
-  // performed inside an array-literal expression, so the casts restate what the guard clause established.
   const knownRequired = (required as string[]);
   const knownRuns = (runs as {name: string, status: string, conclusion: string | null, completedAt: string | null}[]);
   const knownMainTipIso = (mainTipIso as string);

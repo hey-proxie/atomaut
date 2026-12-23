@@ -1,10 +1,5 @@
-// no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`), and `defaultGh` against the fake code host;
-// no real `gh` starts and nothing reaches the network or any account's config.
-//
-// #4397: `plugins/github/wrapper/gh` REFUSES `gh pr create` unless `A11Y_PR_OPEN` is set, and `pr:open` sets it on its own `gh` child. A raw create skips the
-// session label, the `Acceptance:`/`Closes` check and the Region check (agent-org#436 was opened that way). The positive control for every
-// "never reached gh-real" assertion is the stub's own marker file: the same call WITH the variable must leave it, so a wrapper that
-// refuses everything, or a stub that never runs, cannot pass.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`), and `defaultGh` against the fake code host; no real `gh` starts and nothing reaches the network or any account's config.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +13,11 @@ import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
-const STUB_EXIT = 7; // a status nothing else here returns, so it can only have come from the stub
+/** The status the stub exits with: nothing else here returns it, so it can only have come from the stub. */
+const STUB_EXIT = 7;
+/**
+ * The wrapper refuses `gh pr create` unless `A11Y_PR_OPEN` is set, which `pr:open` sets on its own `gh` child: a raw create skips the session label, the `Acceptance:`/`Closes` check and the Region check.
+ */
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
   const rendered = join(tmpDirForFile("pr-open-only-creates-render-"), "gh");
@@ -86,8 +85,6 @@ test("#4397: `pr list`, `pr view`, `pr edit` and `pr merge` are untouched withou
 
 test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one variable the wrapper reads, on the child alone", async () => {
   const { defaultGh } = await import("./pr-open.ts");
-  // A11-160, step 9: the process is the code host's. This case holds what pr:open ASKS of it (the variable, set for the child and not for this process, so the row's Acceptance command never
-  // inherits it); the child that carries it and the wrapper that reads it are `plugins/github/rows/runners-inherit.test.ts`.
   const asked: { request: any; args: readonly string[] }[] = [];
   const base = createFakeCodeHost();
   substituteCodeHost({ ...base, rows: { ...base.rows!, runnerWith: (request: any) => (args: readonly string[]) => { asked.push({ request, args }); return ""; } } });

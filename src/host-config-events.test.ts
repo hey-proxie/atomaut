@@ -1,10 +1,6 @@
-// #977 (a11ign/a11ign#5043): THE HOST DECLARES HOW THE GATE LEARNS OF CHANGES. `events.source` is `poll` (the default, and today's behaviour) or `webhook`,
-// which names a receiver; `reconcileMinutes` is the interval. This pins the READER only: nothing consumes the declaration yet, so no test here starts a
-// receiver, opens a secret or calls GitHub. Three things are pinned, each by running `parseHostConfig` and not by reading it:
-//   1. THE DEFAULT: an absent block, and a block with no `source`, read as `{ source: "poll" }` exactly;
-//   2. THE DECLARATION: a `webhook` block reads back whole, and an omitted `reconcileMinutes` is the stated 20;
-//   3. THE REFUSALS: each rule is refused BY FIELD NAME, and each refusal is the one field that was wrong (the NEGATIVE CONTROL: the same block with
-//      that one field put right is read).
+/**
+ * No test here starts a receiver, opens a secret or calls GitHub, since nothing consumes the declaration yet and these tests only read it.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SUPPORTED_SCHEMA } from "./project-config.ts";
@@ -16,7 +12,12 @@ const HOST = {
 };
 const RECEIVER = { port: 8787, secretPath: "/abs/path/to/webhook-secret", tunnel: "cloudflare" };
 const parse = (events?: unknown) => parseHostConfig(JSON.stringify(events === undefined ? HOST : { ...HOST, events }), "host.json");
-// `undefined` drops a key from the JSON, which is how a test says the field is missing.
+/**
+ * A `webhook` events block. A field set to `undefined` is dropped from the JSON, which is how a test says the field is missing.
+ *
+ * @param receiver the receiver fields that replace the defaults
+ * @param extra the other events fields, such as `reconcileMinutes`
+ */
 const webhook = (receiver: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({ source: "webhook", receiver: { ...RECEIVER, ...receiver }, ...extra });
 const refusalField = (events: unknown) => {
   try { parse(events); } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }

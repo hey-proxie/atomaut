@@ -1,16 +1,5 @@
 /**
- * a11ign/a11ign#5128: the gate's hot polling reads, moved to REST with `If-None-Match` where a validator can answer them, read only where
- * something changed, and held to a per-tick budget of GraphQL points.
- *
- * WHY IT IS GRAPHQL THAT IS BUDGETED. `gh pr list`, `gh pr view` and `gh issue list` spend the GraphQL pool (5,000 points an hour per
- * account); `gh api` spends REST core. GitHub's documentation says a 304 is not charged to the primary limit; that is not measured here, and
- * the live measurement is what would confirm it. The per-tick cap is therefore a limit on what the tick may still ask GraphQL, not on REST.
- *
- * THE FLAG IS A MARKER FILE, as `draining` is (`work-gate/reads.ts`): `touch` turns the REST path on for the next tick, `rm` turns it off,
- * and nothing needs a unit-file edit. With the marker absent the reads are the ones the gate has always made.
- *
- * THE CAP IS A GUARD, NOT A MEASUREMENT. The points a caller charges to each cause are its own estimates; the live one-hour measurement (#5169)
- * reads the `gate-budget` lines the tick writes once the gate's reads go through this module, and that is where the estimates are checked.
+ * The gate's hot polling reads, moved to REST with `If-None-Match` where a validator can answer them, read only where something changed, and held to a per-tick budget of GraphQL points.
  */
 import { existsSync } from "node:fs";
 import { stateEntryPath } from "./host-config.ts";
@@ -20,21 +9,27 @@ export const REST_CONDITIONAL_MARKER = "gate-rest-conditional";
 /** Where the kept ETags live between ticks: a directory of its own, so the trace publisher's store is never read as the gate's. */
 export const GATE_VALIDATORS_DIR = "gate-conditional";
 
-/** A tick may spend this many GraphQL points before the rest of its reads are refused (the row's "a tick stops at its cap").
- * Kept at 60 on a measurement (agent-org#1620, a11ign/agent-org#1618): the scheduler account spent about 74% of the 5,000-point hour, so a higher cap
- * has no pool to pay for it, and `repository.issues` was 55% of the points (agent-org#1636 cuts it). */
+/**
+ * A tick may spend this many GraphQL points before the rest of its reads are refused. It is 60 because the scheduler account spent about 74% of its 5,000-point hour, so a higher cap has no pool to pay for it.
+ */
 export const TICK_POINTS_CAP = 60;
 
 /**
  * Is the REST path on? The marker is read at the start of each tick, so a change takes effect on the next one and never mid-tick.
+ * The flag is a marker file, so `touch` turns the REST path on and `rm` turns it off with no unit-file edit, and the gate makes its usual reads while the marker is absent.
+ * @param path the marker file, in the state directory by default
+ * @param exists the test that the file is there, `existsSync` by default
  */
 export function restConditionalOn(path: string = stateEntryPath(REST_CONDITIONAL_MARKER), exists: (p: string) => boolean = existsSync) {
   return exists(path);
 }
 
 /**
- * GETs that send the ETag they were last given and answer a 304 from the value kept with it, for ONE tick. `held` is the store the
- * caller loads with `readValidators` and saves with `saveValidators`; this does not write it.
+ * GETs that send the ETag they were last given and answer a 304 from the value kept with it, for ONE tick. This does not write the store it is given.
+ * @param given the store, the GET to make and the time of the tick
+ * @param given.held the store the caller loads with `readValidators` and saves with `saveValidators`
+ * @param given.ask the function that makes one GET, given a path and the ETag it was last given
+ * @param given.now the time the kept answers are read against
  */
 export function conditionalGate({ held, ask, now }: { held: Validators; ask: Ask; now: number; }) {
   return conditionalReader({ held, ask, now });
@@ -49,6 +44,8 @@ export const seenOf = (prs: readonly { number: number; headRefOid: string; updat
 /**
  * The pull requests whose detail must be read again. One whose head AND `updatedAt` both match the last tick's is unchanged, and its
  * kept detail is still true. A pull request not seen before is read.
+ * @param prs the open pull requests this tick read
+ * @param seen what the last tick saw of each, as `seenOf` gives it
  */
 export function partitionUnchanged<T extends { number: number; headRefOid: string; updatedAt: string; }>(prs: readonly T[], seen: Seen) {
   const reread: T[] = [];
@@ -65,7 +62,9 @@ export type BudgetSummary = { total: number; cap: number; byCause: Record<string
 
 /**
  * The tick's GraphQL points. `spend` charges a read to its cause and returns true, or refuses it and charges nothing when it would pass the
- * cap; a caller that gets `false` stops the reads it has not yet made.
+ * cap; a caller that gets `false` stops the reads it has not yet made. The cap is a guard, not a measurement: each caller's points are its own estimates, checked against the gate-budget lines in a live one-hour measurement.
+ * @param options the budget's settings
+ * @param options.cap the most points the tick may spend, `TICK_POINTS_CAP` by default
  */
 export function budgetOf({ cap = TICK_POINTS_CAP }: { cap?: number; } = {}) {
   const byCause = new Map<string, number>();
@@ -82,7 +81,13 @@ export function budgetOf({ cap = TICK_POINTS_CAP }: { cap?: number; } = {}) {
   };
 }
 
-/** The line the tick log carries for one tick, so the spend by cause is read from the log and not inferred. */
+/**
+ * The line the tick log carries for one tick, so the spend by cause is read from the log and not inferred.
+ * @param summary the tick's spend, as `budgetOf` reports it
+ * @param summary.total the points spent
+ * @param summary.cap the cap they were spent against
+ * @param summary.byCause the points spent on each cause
+ */
 export function budgetLine({ total, cap, byCause }: BudgetSummary): string {
   const causes = Object.entries(byCause).map(([cause, points]) => `${cause} ${points}`).join(", ");
   return `gate-budget: ${total}/${cap} points (${causes})`;
@@ -107,6 +112,8 @@ const refusalOf = (args: string[], budget: Budget) => `gate-budget: refused \`gh
  * `run`, metered: a GraphQL read is charged to the budget first, and REFUSED when the charge would pass its cap. A refusal THROWS, as a failed
  * `gh` does, so every reader's own refusal path takes it: nothing new is thrown at a caller. A `null` budget is the flag being off, and
  * `run` comes back as it was.
+ * @param run the `gh` runner it wraps
+ * @param budget the tick's budget, or null when the flag is off
  */
 export function meteredRun(run: (args: string[], repo?: string) => string, budget: Budget | null): (args: string[], repo?: string) => string {
   if (budget === null) return run;
@@ -118,7 +125,8 @@ export function meteredRun(run: (args: string[], repo?: string) => string, budge
 
 /**
  * A read that spends GraphQL: `gh pr|issue list|view` and `gh api graphql` that is a QUERY. A mutation is not a read and is never refused
- * by the cap, because a refused write is a lost write (`pr merge`, `issue edit`, the graphql arm call).
+ * by the cap, because a refused write is a lost write (`pr merge`, `issue edit`, the graphql arm call). Only GraphQL is budgeted: `gh pr` and `gh issue` spend the GraphQL pool (5,000 points an hour per account), while `gh api` spends REST core, and GitHub's documentation says a 304 is not charged to the primary limit, which is not measured here.
+ * @param args the `gh` arguments of the call
  */
 export function graphqlReadOf(args: string[]): boolean {
   const [head, verb] = args;
@@ -132,6 +140,10 @@ export function graphqlReadOf(args: string[]): boolean {
  * would pass the cap is answered as a failed call (`refused`) and never sent. The charge is made BEFORE the batch goes out, so a batch whose
  * worker is killed is still counted, which is what GitHub may have spent; the caller's one-by-one fallback then charges its reads again.
  * A `null` budget sends the whole batch as it always was.
+ * @param calls the batch of calls, each with its `gh` arguments
+ * @param budget the tick's budget, or null when the flag is off
+ * @param send sends the calls it is given and returns their answers, in order
+ * @param refused makes the answer of a call that was refused, from its message
  */
 export function meteredBatch<T extends { args: string[]; }, A>(calls: T[], budget: Budget | null, send: (sent: T[]) => A[], refused: (message: string) => A): A[] {
   if (budget === null) return send(calls);

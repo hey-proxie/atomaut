@@ -1,46 +1,7 @@
 // @ts-check
-// A RED `main` WAKES A FIXER -- it does not open a revert (#2356, the chairman's ruling of 2026-09-24).
-//
-// THE ORG ALWAYS FIXES FORWARD. Until this row `trunk.yml`'s revert job reverted a merge whose own
-// gate failed, unattended, and #2341 showed the price: it would have removed a correct doc for a two-entry
-// map miss in a test, and the fix (#2346/#2347) was smaller than the re-land. The chairman ruled that
-// nothing reverts a merge automatically and that there is no fallback either -- not after 60 minutes
-// (#2349), not ever. THE OBJECTION WAS TO THE MECHANISM BEING IN CI at all.
-//
-// A RULING THAT ONLY DELETES LEAVES `main` RED UNTIL SOMEBODY HAPPENS TO LOOK, so this is the second half:
-// what makes a fix-forward FAST. `work-gate.ts` reads it once a tick, no model, and hands what it finds to
-// `wake.ts` -- the gate, not a cron and not a retry loop.
-//
-// WHAT THIS FILE KEEPS OF THE OLD DECISION, because it was the good part of it. the revert script knew
-// two ways a bare "act on red" is worse than nothing, both measured live: an INHERITED failure (13 of 19
-// PRs read red on one bad commit and none was at fault) and a STALE parent reading (#616: the parent was
-// green when measured and red when asked again). Neither is a reason to stay silent now -- `main` is red
-// either way and somebody must fix it -- but both decide WHO IS TOLD AND WHAT THEY ARE TOLD, so the order
-// says which of three it is and never blames a merge for a failure it did not cause.
-//
-// A DECLARED CODE REPOSITORY'S `main` WAKES SOMEBODY TOO (#3079). agent-org's `main` was red 57 minutes on 2026-10-02 with every session
-// idle, because this file read ONE workflow of ONE repository. THREE DECISIONS, each argued here where the code is:
-//   1. WHAT "RED" IS WITHOUT `trunk.yml`. A repository that is not the primary has no `trunk.yml` and no `trunkBuildTest / run` or `trunkRecheck`
-//      job, and giving it a `trunk.yml` would be a second workflow doing what its `ci.yml` already says on `push: branches: [main]` ("so
-//      green on main is a run"). So the reader takes WHAT TO READ AS DATA (`TrunkSource`): the newest `success`/`failure` push run of
-//      `ci.yml`, a cancelled or in-flight one looked through exactly as `newestVerdictRun` does. `event=push` is asked for, because
-//      `ci.yml` also runs on `pull_request` and `merge_group`, and only a run on `main` itself says anything about `main`. the `schedule` event is
-//      asked for as well (a11ign/agent-org#539): a nightly runs with no commit, and the tool at its newest tag and the registry move when none does.
-//      There is no parent re-check there, so the attribution is `unknown` and the order says so: it never blames a merge, and agent-org's `gate`
-//      tests the tool against a11ign at `main`, which moves on its own, so a red there may be the project's change and no merge's.
-//   2. WHO RECEIVES IT. The primary's order goes to the merging PR's session with `engineers` as the way out. For another repository the merging
-//      session is usually a released `worker-N`, and an engineer refuses an order that is not its own row's (#2407), so that fallback reaches
-//      nobody. `product-manager` is a standing seat and the first reader for rows and process, so it is both the way out AND the
-//      addressee when no merge is known or the failure is not the merge's. It is told to FILE A `ready` ROW and not to fix the red itself:
-//      the `ready-row-unclaimed` order then reaches an engineer who can claim it, which is the one path that reaches somebody who can act.
-//   3. WHAT IT COSTS THE PRIMARY. NOTHING: `readTrunkRed()` with no argument is the call it always was, and its order is byte for byte
-//      what it was. The other repositories' reads are made by `scopeTick` (`work-gate.ts`), which one declared project never runs.
-// A RED `cross-repo` LEG IS RED `main` TOO (a11ign/agent-org#539). `ci.yml` sets `continue-on-error` on that matrix leg so that it never blocks, and
-// the price is that the RUN reads `success` and `gate` passes while the leg is red: the leg's own job conclusion is the only place the red is.
-// Measured 2026-10-10 on lab's `main`: the `checks (cross-repo)` job read `failure` on every one of the newest 11 `push` and `schedule` runs
-// while each run read `success`. So a repository's newest verdict run is asked for its jobs even when green, and the order names the leg.
-// WHAT THIS DOES NOT DO: escalate a stuck atomaut red to `answer:ceo`. `stuckRowOf` reads a `pr-<n>` subject as a row of the PRIMARY, and
-// labelling a11ign's #56 for agent-org's would be wrong, so a keyed subject (`pr-agent-org#56`) names no row and is reported, not labelled.
+/**
+ * A red `main` must wake a fixer without anyone looking, so `readTrunkRed` runs once per `work-gate.ts` tick, never on a cron or a retry loop.
+ */
 import { refusalStatus } from "./lib/gh-status.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -51,7 +12,6 @@ import { REPO } from "./project-identity.ts";
 import { subjectRef } from "./review/review-attribution.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
-// #2619 (child 3d of #69): the `session:` prefix, moved to the project's declared vocabulary.
 import { LANE_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
 
 /** The workflow whose newest run on `main` says whether `main` is red. */
@@ -80,19 +40,25 @@ export type TrunkSource = { repo: string, repoKey: string, workflow: string, tes
 export const PRIMARY_TRUNK = Object.freeze({ repo: REPO, repoKey: "", workflow: TRUNK_WORKFLOW, testJob: BUILD_TEST_JOB,
   recheckJob: RECHECK_JOB, eventFilters: Object.freeze([]), crossRepoLeg: false });
 
-/** `push` is the merge itself and `schedule` the nightly (`pull_request` and `merge_group` say nothing about `main`). */
+/**
+ * `push` is the merge itself and `schedule` the nightly (`pull_request` and `merge_group` say nothing about `main`).
+ * The nightly runs with no commit, and reads red when the tool it tests moves.
+ */
 const CODE_REPOSITORY_EVENT_FILTERS: readonly string[] = Object.freeze(["event=push", "event=schedule"]);
 
 /**
  * The `cross-repo` leg of a matrix, by the name GitHub gives its job: `cross-repo`, `checks (cross-repo)` or `ci / cross-repo`, and not
  * `cross-repo-copies`. The leg's name is the matrix value (`scripts/cross-repo-tests.ts` of the lab says which tests it holds).
+ * `ci.yml` marks this leg `continue-on-error`, so the run reads success while the leg is red, and only the leg's own job says so.
  */
 const CROSS_REPO_LEG = /(^|[\s(/])cross-repo\)?$/;
 
 /**
  * A declared code repository's: its `ci.yml`, whose one job `gate` is the required check and runs the suite. A repository declared with no
  * `ci.yml` answers 404, which is a refused read (`undefined`, nothing emitted) and never a red.
- * @param repoKey @param {string} repo @returns {TrunkSource}
+ * @param repoKey the key the repository is declared under
+ * @param repo the repository's owner and name
+ * @returns the source the repository's trunk is read from
  */
 export function trunkOfCodeRepository(repoKey: string, repo: string): TrunkSource {
   return { repo, repoKey, workflow: "ci.yml", testJob: "gate", recheckJob: null, eventFilters: CODE_REPOSITORY_EVENT_FILTERS, crossRepoLeg: true };
@@ -102,8 +68,8 @@ export function trunkOfCodeRepository(repoKey: string, repo: string): TrunkSourc
 export const MAX_RECORDED_PARENT_FAILURES = 30;
 
 /**
- * `gh`, with ITS STDERR CAPTURED (agent-org#693): inherited, its own `gh: Not Found (HTTP 404)` reached the tick's journal for a call whose answer this file
- * handles. A refusal that is not a 404 still writes what `gh` said, so a 403 or a 5xx is as audible as it was; the 404 is the caller's to say, once.
+ * Runs `gh` with its stderr captured. A refusal that is not a 404 still writes what `gh` said; the 404 is the caller's to say, once.
+ * @param args the arguments `gh` is run with
  */
 const defaultRun: RowsRun = (args) => {
   try {
@@ -114,7 +80,7 @@ const defaultRun: RowsRun = (args) => {
   }
 };
 
-/** How long a repository found to have NO such workflow is not asked again, and how often it is said (agent-org#693). */
+/** How long a repository found to have NO such workflow is not asked again, and how often it is said. */
 export const NO_WORKFLOW_RECHECK_EVERY_MS = 86_400_000;
 
 /** What a source's marker file holds: `present` once its runs read answered 200 (the workflow exists), `absent` once it answered 404, and when. */
@@ -124,25 +90,10 @@ type WorkflowMarker = { state: "present" | "absent", at: number };
 export type TrunkReadOptions = { stateDir?: string, now?: number, report?: (line: string) => void };
 
 /**
- * THE POLICY THE ROW ASKED TO BE DECIDED, WRITTEN AS DATA SO A TEST CAN PIN IT (#2356 done-when 3).
- *
- * WHILE A FIX IS IN FLIGHT, OTHER PULL REQUESTS KEEP MERGING. Nothing freezes the queue, for three reasons
- * that each stand alone:
- *   1. A FREEZE NEEDS A MECHANISM THIS ORG DOES NOT HAVE AND COULD NOT SAFELY BUILD HERE. The
- *      `merge-queue-main` ruleset and `branches/main/protection` are admin surfaces, and a session that
- *      edits either to stop merges holds a hole in the requirement (`main-review-requirement.md`).
- *   2. A RED `main` ALREADY STOPS THE MERGES THAT WOULD MAKE IT WORSE. The queue tests each PR's merge
- *      result with the full gate, so a change that touches the broken area reads red on its own and does
- *      not land; what lands is what is independent of the break -- and holding that back is the cost the
- *      chairman's "always fix forward" ruling exists to avoid, because it slows the fix's own reviewers.
- *   3. `trunkGate` KEEPS RUNNING. The one way a merge onto a red `main` does real damage -- silently undoing
- *      work already there (#411) -- is still refused by `trunk-revert-guard.ts`, red or not.
- *
- * THE FIX GOES FIRST BY THE ORDER, NOT BY THE QUEUE: it is the first order `decide` emits, ahead of every
- * other cause, not withheld by a drain, and re-offered on `wake`'s twenty-minute expiry until `main` is
- * green. JUMPING THE FIX PR PAST THE MERGE QUEUE (`enqueuePullRequest`'s `jump`) IS NOT BUILT HERE -- the
- * mutation exists (schema read 2026-09-24) but arming it is a write that only a live queue can verify,
- * and a queue jump that misfires costs more than the wait it saves. It is its own row, #2391.
+ * The policy as data, so a test can pin it: while a fix is in flight, other pull requests keep merging.
+ * A freeze would need the merge queue's and branch protection's admin surfaces, which a session must not edit; a red main already stops the merges that would make it worse, because the queue tests each one with the full gate.
+ * `trunkGate` still refuses a merge that silently undoes work, red or not.
+ * The fix goes first by the order, not by the queue; jumping it past the merge queue is not built, because only a live queue can verify that and a misfire costs more than the wait it saves.
  */
 export const RED_TRUNK_POLICY = Object.freeze({
   othersKeepMerging: true,
@@ -151,23 +102,8 @@ export const RED_TRUNK_POLICY = Object.freeze({
 });
 
 /**
- * The one order a red `main` produces -- or `[]` when it is not red.
- *
- * ADDRESSED BY WHO OWES IT, WITH A WAY OUT WHEN THAT SESSION IS NOT THERE. Own or unknown: the merged
- * PR's session, which holds the context, falling back to `engineers` (any idle engineer) when that
- * session is gone or busy -- `wake.ts` reads `fallback`. Inherited: `engineers`, because nothing about it
- * is the merged PR's own and waking its author for a failure they did not cause is the misattribution the
- * old revert made. The order is NEVER withheld for being inherited (#2356 done-when 2).
- *
- * THE SUBJECT IS THE MERGED PR WHEN KNOWN (`pr-<n>`), which is what lets `wake`'s STUCK breaker label it
- * `answer:ceo` if six offers do not clear the red (#2636) -- a fix-forward nobody picks up must reach the session
- * that unsticks it. THE MERGED PR IS NO LONGER OPEN, and the `answer-owed` reader asks for it by label name
- * (`readClosedAnswerRows`, #2641: `pr list --state all` with `-is:open`), beside open rows, open pull requests and closed
- * ISSUES, so that label is read and the session it names is woken. `needs:chairman` had a blind spot here that this does
- * not repair (`readChairmanBlocked` is open issues only), which is why the escalation goes to `answer:ceo`.
- *
+ * The one order a red `main` produces -- or `[]` when it is not red. The order fixes forward and never reverts, and it is never withheld for being inherited.
  * @param red `null` or omitted when `main` is not red (or was not read)
- * @returns
  */
 export function trunkRedOrders(red: ReturnType<typeof readTrunkRed> | undefined): {
     session: string; fallback?: string; cause: string; subject: string; discriminator: string;
@@ -204,16 +140,19 @@ export function trunkRedOrders(red: ReturnType<typeof readTrunkRed> | undefined)
 }
 
 /**
- * WHOSE FAILURE IS IT -- three answers, because the third is real and folding it into either of the others
- * is what made the old revert wrong twice.
+ * WHOSE FAILURE IS IT -- three answers, because folding the third into either of the others is what made the old revert wrong.
  *
  * `own`: the parent PASSES the suite now (or only the silent-undo guard failed, a question about THIS
- * merge's own two parents), or it fails something DISJOINT from what this merge failed (#1359).
+ * merge's own two parents), or it fails something DISJOINT from what this merge failed.
  * `inherited`: the parent fails the SAME test now, on a tree this merge did not touch -- the world's
  * failure (a wall-clock assertion, an outage, a dependency that moved), or one already on `main`.
  * `unknown`: the re-check could not run, or could not name the tests on one side. The order is still sent.
  *
- * @returns
+ * An inherited failure and a stale parent reading both happen, and neither is a reason to stay silent: attribution decides who is told and what they are told, and never blames a merge for a failure it did not cause.
+ * @param given the re-check's answer and the failing tests on each side
+ * @param given.recheck the re-check's answer
+ * @param given.pushFailingTests the tests the merge's run failed, or null when they could not be named
+ * @param given.parentFailingTests the tests the parent fails now, or null when they could not be named
  */
 export function attributionOf({ recheck, pushFailingTests, parentFailingTests }: {
         recheck: "pass" | "fail" | "unknown"; pushFailingTests: string[] | null;
@@ -244,28 +183,16 @@ function attributionParagraph(attribution: ReturnType<typeof attributionOf>) {
 
 /**
  * Everything the order needs, read from GitHub -- or `null` when `main` was READ and is not red, or `undefined` when
- * the question could not be answered. A refused read reports nothing, which is what the gate does for every lane
- * it cannot read (#1286), and the tick's PARTIAL exit is unchanged by it. THE TWO EMPTY ANSWERS ARE NOT ONE (agent-org#674):
- * the order is the same for both (`!red`), but the failure ledger ends a standing red on `null` and must not on `undefined`,
- * so an API blip is never counted as a green. A 404 on the runs read is a third thing (agent-org#693): the repository has NO such workflow, so there is no `main` to
- * be red there and it reads `null` -- unless a marker says it HAD the workflow, when it is `undefined`, unread. `undefined` is: a runs read that was refused (a 403, a 5xx, a timeout), no completed verdict run among the newest
- * (all in flight or cancelled, which says nothing about `main`), and a green run whose jobs could not be read (a red `continue-on-error`
- * leg lives only there, so its absence is not a green).
- *
- * ONE CALL WHEN THE PRIMARY'S `main` IS HEALTHY. The unconditional read is the newest runs of the source's workflow on `main`; the
- * four that follow are paid only by a tick that found a red (three where there is no re-check job). Each is a single REST call on the core pool,
- * and each may be refused independently -- a refused one degrades that FACT to `null`/`unknown`, and the
- * order is still sent, because a red `main` with an unnamed test is still a red `main`.
- *
- * A DECLARED CODE REPOSITORY PAYS MORE (agent-org#539): one runs call per filter in `source.eventFilters`, and its newest verdict run's jobs even when
- * that run is green, because a `continue-on-error` leg reads red only there. Every runs read must answer, or the whole read is refused: a nightly
- * read without the push that came after it would report a red that is already fixed. The newest run of either event decides, so a green nightly
- * clears a red push and a green push clears a red nightly.
- *
- * @param [run]
- * @param [source] omitted for the primary project, whose calls are then exactly what they were
- * @param [options] where the markers live, and the clock and the line's destination
- * @returns
+ * the question could not be answered. A refused read reports nothing, which is what the gate does for every lane it cannot read, and the tick's PARTIAL exit is unchanged by it.
+ * The two empty answers are not one: the order is the same for both, but the failure ledger ends a standing red on `null` and must not on `undefined`, so an API blip is never counted as a green.
+ * A 404 on the runs read means the repository has no such workflow, so it reads `null`, unless a marker says it had one, when it is `undefined`.
+ * `undefined` is also a refused runs read, and a run list with no completed verdict run among its newest (all in flight or cancelled, which says nothing about `main`), and a green run whose jobs could not be read.
+ * The primary makes one runs call while its `main` is healthy, and the four that follow only for a red one (three where there is no re-check job). A refused one degrades that fact to `null` or `unknown`, and the order is still sent, because a red `main` with an unnamed test is still a red `main`.
+ * A declared code repository makes one runs call per filter in `source.eventFilters`, and reads its newest verdict run's jobs even when green, because a `continue-on-error` leg reads red only there. Every runs read must answer, or the whole read is refused: a nightly read without the push after it would report a red that is already fixed.
+ * A repository found to have no such workflow is not asked again for a day, because the call can never succeed.
+ * @param run how `gh` is run
+ * @param source the repository read; omitted for the primary project, whose calls are then exactly what they were
+ * @param options where the markers live, and the clock and the line's destination
  */
 export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PRIMARY_TRUNK, options: TrunkReadOptions = {}): {
     runId: number; url: string; sha: string; failedJobs: string[]; failingTests: string[] | null;
@@ -277,7 +204,6 @@ export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PR
   const { now = Date.now(), report = (line) => process.stderr.write(`${line}\n`) } = options;
   const markerPath = markerPathOf(source, options.stateDir);
   const marker = readMarker(markerPath);
-  // A REPOSITORY FOUND TO HAVE NO SUCH WORKFLOW IS NOT ASKED AGAIN UNTIL THE MARKER IS A DAY OLD: the call can never succeed, and nothing is said either (agent-org#693).
   if (marker?.state === "absent" && now - marker.at < NO_WORKFLOW_RECHECK_EVERY_MS) return null;
   const lists = readRunLists(run, source, repo);
   if ("error" in lists) return refusalStatus(lists.error) === 404 ? noSuchWorkflow(source, marker, { markerPath, now, report }) : undefined;
@@ -292,6 +218,7 @@ export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PR
  * The runs of every event filter the source asks for, one read each, or the error a refused read threw.
  * A 404 on the RUNS read says the repository has no such workflow; every other failure (403, 5xx, a timeout, a body that does not parse) is a refused read.
  * The other filters would answer the same 404, and a refused read is refused whole.
+ * An answer with no run list is `null`: the workflow exists, or the answer is not about a workflow.
  * @param run how `gh` is run
  * @param source the repository read
  * @param repo the source's repository
@@ -299,7 +226,6 @@ export function readTrunkRed(run: RowsRun = defaultRun, source: TrunkSource = PR
  */
 function readRunLists(run: RowsRun, source: TrunkSource, repo: string): { answers: (any[] | null)[] } | { error: unknown } {
   const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
-  /** The run list each read carried, `null` for an answer that carried none (the workflow exists or the answer is not about a workflow). */
   const answers: (any[] | null)[] = [];
   for (const filter of filters) {
     try {
@@ -333,6 +259,9 @@ type FactsSeams = { run: RowsRun; source: TrunkSource; repo: string; newest: { i
 /**
  * The facts of the newest verdict run: the jobs it carries and the red leg a green run hides, then the re-check, the failing tests and the origin PR,
  * carried with the repository's key when the source has one.
+ * A green run's jobs are read too, because a red `continue-on-error` leg is visible only there, and a green run whose jobs could not be read is unknown rather than green.
+ * A red run whose jobs were not read is still red, with no job named.
+ * The primary's facts carry no repository or key, and a push's event is left out, so those stay what they were.
  * @param seams what the facts are read from
  * @param seams.run how `gh` is run
  * @param seams.source the repository read
@@ -345,23 +274,24 @@ function factsOfNewestRun({ run, source, repo, newest, runRed }: FactsSeams): { 
   const jobsRead = tryRead(() => rows().jobsOfRun(repo, newest.id, run) as any[]);
   const jobs = jobsRead ?? [];
   const failedJobs = jobs.filter((j: any) => j.conclusion === "failure").map((j: any) => String(j.name));
-  // A GREEN RUN WITH A RED LEG IS RED `main`: `continue-on-error` keeps the run and `gate` green, and the leg's own conclusion is where the red is.
   const leg = runRed ? undefined : failedJobs.find((name: string) => CROSS_REPO_LEG.test(name));
-  // A GREEN RUN WHOSE JOBS WERE NOT READ IS UNREAD, NOT GREEN: the leg is only visible there. (A red run whose jobs were not read is still red, with no job named.)
   if (!runRed && leg === undefined) return jobsRead !== null ? null : undefined;
   const recheck = recheckOf(run, source, jobs);
   const failingTests = failedJobs.includes(source.testJob) ? readFailingTests(run, source, newest.id) : null;
-  // The primary's facts carry no `repo`/`repoKey`, so they stay what they were. Nor does a push's `event`, so a push run read red is the fact it was.
   const facts = { runId: newest.id, url: newest.html_url, sha: newest.head_sha, failedJobs, failingTests, recheck: recheck.result, parentFailingTests: recheck.parentFailingTests, originPr: readOriginPr(run, repo, newest.head_sha) };
   return source.repoKey === "" ? facts : { ...facts, repo, repoKey: source.repoKey, ...(newest.event === "schedule" ? { event: newest.event } : {}), ...(leg === undefined ? {} : { leg }) };
 }
 
-/** @template T @param {() => T} read @returns {T | null} what the read answered, or `null` when it was refused or its answer was not the shape asked for */
+/**
+ * A refusal is reported by the caller as a fact it does not have, never as an empty answer.
+ * @template T
+ * @param read the read to make
+ * @returns what the read answered, or `null` when it was refused or its answer was not the shape asked for
+ */
 function tryRead<T>(read: () => T): T | null {
   try {
     return read();
   } catch {
-    // A refusal is reported by the caller as a fact it does not have, never as an empty answer.
     return null;
   }
 }
@@ -369,8 +299,9 @@ function tryRead<T>(read: () => T): T | null {
 /**
  * Which merged PR introduced `sha`, and which session it carried -- resolved by GitHub itself (the commit's
  * associated-PR list), never parsed out of the merge message.
- * @param run @param {string} repo @param {string} sha
- * @returns
+ * @param run how `gh` is run
+ * @param repo the repository the commit is in
+ * @param sha the commit to find the pull request of
  */
 function readOriginPr(run: RowsRun, repo: string, sha: string): { number: number; title: string; session: string | null; } | null {
   const pull = tryRead(() => rows().originPullOfCommit({ repo, sha, run }));
@@ -379,7 +310,13 @@ function readOriginPr(run: RowsRun, repo: string, sha: string): { number: number
   return { number: pull.number, title: pull.title, session: session ? session.slice(SESSION_PREFIX.length) : null };
 }
 
-/** @param run @param {TrunkSource} source @param {number} runId @returns {string[] | null} */
+/**
+ * The failing test identities of the test job in a run's failed log, or `null` when the log could not be read.
+ * @param run how `gh` is run
+ * @param source the repository the run belongs to
+ * @param runId the run whose failed log is read
+ * @returns the failing test identities, or `null` when the log could not be read
+ */
 function readFailingTests(run: RowsRun, source: TrunkSource, runId: number): string[] | null {
   try {
     return failingTestsFromJobLog(rows().failedLogOfRun(source.repo, runId, run), source.testJob);
@@ -393,21 +330,26 @@ function readFailingTests(run: RowsRun, source: TrunkSource, runId: number): str
  * tab-separates every failed step as `job\tstep\tline`. The same TAP parser the parent re-check uses, so
  * "the same test" means the same thing measured the same way on both sides.
  * `null` when the job has no lines here or names no real failing subtest.
- * @returns
+ * The timestamp comes off first, because `summarizeTestLog`'s `not ok` pattern is anchored to the start of a line, so a timestamped one matches nothing, silently.
+ * @param logFailedOutput the `gh run view --log-failed` dump
+ * @param jobName the job whose lines are read
  */
 export function failingTestsFromJobLog(logFailedOutput: string, jobName: string): string[] | null {
   const prefix = `${jobName}\t`;
   const jobLines = logFailedOutput.split("\n")
     .filter((line) => line.startsWith(prefix))
-    // The timestamp has to come off first: `summarizeTestLog`'s `not ok` pattern is anchored to the START
-    // of a line, so a timestamp-prefixed one matches nothing, silently -- measured against a real run's log.
     .map((line) => line.split("\t").slice(2).join("\t").replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z /, ""));
   if (jobLines.length === 0) return null;
   const { verdict, notOkLines } = summarizeTestLog(jobLines.join("\n"));
   return verdict === "fail" ? notOkLines.map(testIdentity) : null;
 }
 
-/** @param run @param {TrunkSource} source @param {any[]} jobs */
+/**
+ * The re-check's answer from the annotation its job wrote on the check run. A repository with no re-check job reads `unknown`, because its gate tests the tool against the project at `main`, which moves on its own.
+ * @param run how `gh` is run
+ * @param source the repository read
+ * @param jobs the jobs of the newest verdict run
+ */
 function recheckOf(run: RowsRun, source: TrunkSource, jobs: any[]) {
   const job = source.recheckJob === null ? undefined : jobs.find((j) => j.name === source.recheckJob);
   const annotations = job ? tryRead(() => rows().annotationsOfCheckRun({ repo: source.repo, checkRunId: job.id, run })) : null;
@@ -418,8 +360,7 @@ function recheckOf(run: RowsRun, source: TrunkSource, jobs: any[]) {
  * The parent re-check's recorded answer, and the failing test names it saw, from the annotation
  * `trunk.yml`'s `trunkRecheck` job wrote. `unknown` for anything this cannot read: an absent annotation
  * is not a pass, and a pass is the only answer that blames the merge.
- *
- * @returns
+ * @param annotations the check run's annotations, or `null` when they could not be read
  */
 export function recheckFromAnnotations(annotations: { message?: string; }[] | null): { result: "pass" | "fail" | "unknown"; parentFailingTests: string[] | null; } {
   for (const { message } of annotations ?? []) {
@@ -431,7 +372,12 @@ export function recheckFromAnnotations(annotations: { message?: string; }[] | nu
   return { result: "unknown", parentFailingTests: null };
 }
 
-/** NEVER THROWS INTO THE TICK: a marker that could not be written is said, and the next tick asks again. */
+/**
+ * NEVER THROWS INTO THE TICK: a marker that could not be written is said, and the next tick asks again.
+ * @param path where the marker is written, or `null` when it cannot be resolved
+ * @param marker the marker to write
+ * @param report where the line about a marker that was not written goes
+ */
 function writeMarker(path: string | null, marker: WorkflowMarker, report: (line: string) => void): void {
   if (path === null) return;
   try {
@@ -443,11 +389,16 @@ function writeMarker(path: string | null, marker: WorkflowMarker, report: (line:
 }
 
 /**
- * A 404 on the runs read (agent-org#693). THE TWO CASES ARE TOLD APART BY THE MARKER, and neither is the `undefined` of a refused read for the first:
+ * A 404 on the runs read. THE TWO CASES ARE TOLD APART BY THE MARKER, and neither is the `undefined` of a refused read for the first:
  *   - NEVER HAD IT (no marker, or `absent`): `null`, nothing to be red, said once per repository per day.
  *   - HAD IT (`present`): the workflow was renamed or deleted, or the read lost its access (GitHub answers an unreadable repository 404 too), so `main` is
  *     UNREAD and not green (`undefined`, which the failure ledger does not end a standing red on), and it is said every tick, as `gh`'s own line was.
- * @returns
+ * @param source the repository whose workflow is missing
+ * @param marker the marker read before the runs
+ * @param given where the marker lives, the clock and the line's destination
+ * @param given.markerPath where the marker lives, or `null` when it cannot be resolved
+ * @param given.now the clock's reading
+ * @param given.report where a line that cannot be unsaid is written
  */
 function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { markerPath, now, report }: { markerPath: string | null, now: number, report: (line: string) => void }): null | undefined {
   if (marker?.state === "present") {
@@ -459,7 +410,11 @@ function noSuchWorkflow(source: TrunkSource, marker: WorkflowMarker | null, { ma
   return null;
 }
 
-/** @returns where the source's marker is, or `null` when the state directory cannot be resolved: the read is then made and said every tick, never thrown into the tick */
+/**
+ * @param source the repository whose marker it is
+ * @param stateDir the state directory, or `undefined` for the default
+ * @returns where the source's marker is, or `null` when the state directory cannot be resolved: the read is then made and said every tick, never thrown into the tick
+ */
 function markerPathOf(source: TrunkSource, stateDir: string | undefined): string | null {
   try {
     return join(stateDir ?? stateEntryPath(""), `trunk-workflow-${`${source.repo}-${source.workflow}`.replace(/[^A-Za-z0-9._-]/g, "-")}`);
@@ -468,7 +423,10 @@ function markerPathOf(source: TrunkSource, stateDir: string | undefined): string
   }
 }
 
-/** @returns the marker, or `null` when there is none or it cannot be read (an unreadable marker is no marker: the read is made and the line said) */
+/**
+ * @param path the marker's file, or `null` when it cannot be resolved
+ * @returns the marker, or `null` when there is none or it cannot be read (an unreadable marker is no marker: the read is made and the line said)
+ */
 function readMarker(path: string | null): WorkflowMarker | null {
   if (path === null) return null;
   try {
@@ -498,7 +456,6 @@ function readableMarker(parsed: any): boolean {
  * because ISO-8601 sorts lexically.
  *
  * @param payload the `actions/workflows/<f>/runs` body
- * @returns
  */
 export function newestVerdictRun(payload: {
         workflow_runs?: {
@@ -519,16 +476,16 @@ export function newestVerdictRun(payload: {
 const isKeyed = (red: { repoKey?: string; }) => (red.repoKey ?? "") !== "";
 
 /**
- * WHO OWES IT (decision 2 of the header). The primary's own: the merged PR's session, else `engineers`, and `engineers` as the way out.
- * @param red @param {ReturnType<typeof attributionOf>} attribution
- * @returns
+ * WHO OWES IT. The primary's own: the merged PR's session, else `engineers`, with `engineers` as the way out. An inherited failure goes to `engineers`, because waking the merged pull request's author for a failure they did not cause is the misattribution the old revert made.
+ * For another repository the merging session is usually a released worker, and an engineer refuses an order that is not its own row's, so `engineers` reaches nobody there. `product-manager` is the addressee when no merge is known, and the way out otherwise; it has none of its own, and a seat that cannot be woken is reported by the wake, never routed to a pool that refuses.
+ * A nightly has no commit of its own, so the session that merged the newest commit does not owe it.
+ * @param red the red run's facts
+ * @param attribution whose failure it is
  */
 function addressee(red: NonNullable<ReturnType<typeof readTrunkRed>>, attribution: ReturnType<typeof attributionOf>): { session: string; fallback?: string; } {
   const owner = red.originPr?.session ?? null;
-  // A nightly runs with no commit of its own, so the session that merged the newest commit is not the one who owes it.
   if (isKeyed(red) && red.event === "schedule") return { session: ROUTER };
   if (isKeyed(red)) {
-    // `product-manager` has no way out of its own: a seat that cannot be woken is reported by the wake, never routed to a pool that refuses.
     return owner === null || owner === ROUTER ? { session: ROUTER } : { session: owner, fallback: ROUTER };
   }
   const session = attribution.kind === "inherited" || owner === null ? "engineers" : owner;
@@ -541,7 +498,9 @@ const ROUTER = "product-manager";
 /**
  * THE SUBJECT IS THE MERGED PR WHEN KNOWN (`pr-<n>`), else the sha. A keyed repository's carries its key (`pr-agent-org#56`), which `stuckRowOf`
  * reads as NO row: its number is that repository's, and `pr-56` would have the breaker label a11ign's #56.
- * @param red @param {string} sha8
+ * The merged pull request is the subject so that the stuck breaker can label it `answer:ceo` and reach the session that unsticks it; the `answer-owed` reader asks for closed pull requests by label, because the merged one is no longer open.
+ * @param red the red run's facts
+ * @param sha8 the first eight characters of the sha
  */
 function subjectOf(red: NonNullable<ReturnType<typeof readTrunkRed>>, sha8: string) {
   const key = red.repoKey ?? "";
@@ -550,8 +509,9 @@ function subjectOf(red: NonNullable<ReturnType<typeof readTrunkRed>>, sha8: stri
 }
 
 /**
- * THE LEG, NAMED (agent-org#539). The run and `gate` read `success`, so the fixer reading the run page sees green and would stop: the order says
+ * THE LEG, NAMED. The run and `gate` read `success`, so the fixer reading the run page sees green and would stop: the order says
  * where the red is and why nothing blocked.
+ * @param leg the job name of the red leg
  */
 const legParagraph = (leg: string) => `THE RED IS THE \`${leg}\` LEG, NOT \`own\`, AND \`gate\` READ GREEN. That leg is \`continue-on-error\`, so the run and the required check say `
   + `\`success\` while it fails and nothing blocked. Its tests read what is outside the repository (the core's workflows and baselines, the tool at its `
@@ -572,7 +532,7 @@ const RULING_PARAGRAPH = "THE RULING (chairman, 2026-09-24): the org always fixe
 
 /**
  * What makes the fix findable by `readFixRow` (`messaging/sources/readers.ts`), which lists open items labelled `incident` and matches an `Incident: <key>` body
- * line. Without this sentence the fix is invisible and the chairman's message says nobody has picked the incident up while a pull request is open (#3449).
+ * line. Without this sentence the fix is invisible and the chairman's message says nobody has picked the incident up while a pull request is open.
  */
 const FIX_MARKER = "Mark it so the chairman's messages can find it: label it `incident` (`gh label create incident` first if `gh` says it does not exist) "
   + "and put the line `Incident: incident:trunk-red` on a line of its own in its body.";

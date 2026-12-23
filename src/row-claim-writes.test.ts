@@ -1,19 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows hold the rows in memory, and the batch is a fake; nothing reaches `gh` or the network
 /**
- * a11ign/a11ign#3566, slice 9: THE CLAIM'S FOUR LABEL CREATES WAIT TOGETHER, NOT ONE AFTER THE OTHER.
- *
- * One real claim tick was read call by call (the census on the row, 2026-10-06T13:25Z): `applyClaimLabels` made four `gh label create <label> --repo
- * --force` before the label `PUT`, one after another, 3,168 ms of a claim's 15,662 ms (1,063, 439, 773 and 893). They create-or-update a label to the
- * same colour and description each time, so none depends on another and each is idempotent. The fix moves WHEN they wait (the gate's batch, as slice
- * 4 did for the reads) and nothing else, so what is pinned is:
- *   - the control: a claim handed no `labelBatch` makes the four creates one at a time, in order, before the label set;
- *   - the four go out as ONE batch, the code host's own four commands (`ensureLabelArgs`), none added and none dropped, and none of them is then created again;
- *   - the label set, the fresh label read before it and the re-read after it are NOT in the batch and keep their order (condition 3 of the Region);
- *   - a refused create is retried one at a time, and the claim says what the one-at-a-time claim says (a throw before any label was written);
- *   - a batch that cannot start does not stop the claim: the creates run one at a time, as before;
- *   - the wiring: the real batch is the default ONLY when `run` is the real `gh`.
- *
- * A11-160, step 7: the rows are the fake code host's, watched; the argument lists of the creates and of the label set are the plugin's test (`plugins/github/rows/claim-ops.test.ts`).
+ * The four label creates may go out in one batch, because each one create-or-updates a label to the same colour and description, so none depends on another and each is idempotent.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,10 +25,16 @@ const FOUR = ["in-progress", "session:worker-3566", "started", "was-ready"];
 
 afterEach(() => forgetActivation());
 
-/** `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot only, so a `gh` through it is a loud mistake, and a claim handed it makes no batch of its own. */
+/**
+ * `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot only, so a `gh` through it is a loud mistake, and a claim handed it makes no batch of its own.
+ * @param cmd the command the claim tried to run
+ */
 const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
 
-/** `rows` with the create of a `refuse`d label refused, as `gh` refuses a create: the operation throws for that label alone. The rows handed in are not changed. */
+/**
+ * `rows` with the create of a `refuse`d label refused, as `gh` refuses a create: the operation throws for that label alone. The rows handed in are not changed.
+ * @param refuse the label names whose create is refused
+ */
 const refusing = (refuse: string[]) => (rows: any) => ({
   ...rows,
   ensureLabelIn: (request: { name: string }) => {
@@ -51,6 +45,8 @@ const refusing = (refuse: string[]) => (rows: any) => ({
 
 /**
  * The fake code host holding a ready row 3566 of the tracker's repository, watched: `ops` are the operations asked of the rows in order. A label the code host is refused a create of is `refuse`d.
+ * @param options the labels the code host refuses to create
+ * @param options.refuse the label names whose create the code host refuses
  */
 function fakeClaim({ refuse = [] as string[] } = {}) {
   const host = createFakeCodeHost();
@@ -62,7 +58,11 @@ function fakeClaim({ refuse = [] as string[] } = {}) {
   return { world: host.rowsWorld, calls: watched.calls, ops };
 }
 
-/** A batch that answers every create and notes each batch it was handed; a label in `refuse` fails in the batch. */
+/**
+ * A batch that answers every create and notes each batch it was handed; a label in `refuse` fails in the batch.
+ * @param batches the list each batch handed in is noted on
+ * @param refuse the label names that fail in the batch
+ */
 function fakeBatch(batches: Call[][], refuse: string[] = []) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);
@@ -70,7 +70,11 @@ function fakeBatch(batches: Call[][], refuse: string[] = []) {
   };
 }
 
-/** The stderr a claim wrote while it ran: a batch that could not run is said aloud, never swallowed. */
+/**
+ * The stderr a claim wrote while it ran: a batch that could not run is said aloud, never swallowed.
+ * @param act the claim to run while stderr is captured
+ * @returns the claim's result and the lines written to stderr
+ */
 function saidAloud<T>(act: () => T): { result: T, said: string[] } {
   const said: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
@@ -147,8 +151,6 @@ test("THE WIRING: the real batch is the default only when `run` is the real `gh`
   assert.match(apply, /ensureLabelsExist\([^)]*batch: labelBatch/, "`applyClaimLabels` hands the batch to the creates");
   assert.ok(apply.indexOf("ensureLabelsExist(") < apply.indexOf("fetchLabels(issueNumber"), "and they are still made BEFORE the fresh label read");
 });
-
-// --- a11ign/a11ign#4737: the same claim in a KEYED tracker, over two repositories that both hold row 481
 
 const PRIMARY_REPO = REPO;
 const KEYED_REPO = "a11ign/agent-org";
@@ -240,7 +242,6 @@ test("a11ign/a11ign#4737: a half-finished keyed claim (labels written, then the 
       fake.world.failures.delete("postRowComment");
     }
   }) as never;
-  // A clone that holds no such branch: `rev-parse --verify` fails, `ls-remote --exit-code` exits 2, and every other git call answers nothing.
   const missing = (status: number) => Object.assign(new Error(`Command failed: git (exit ${status})`), { status, stdout: "", stderr: "" });
   const run = (cmd: string, args: string[]) => {
     if (cmd !== "git") return noGh(cmd);

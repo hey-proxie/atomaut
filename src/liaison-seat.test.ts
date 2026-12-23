@@ -1,13 +1,9 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`, the claim's rows are the fake code host's, and the roster is a temp-dir fixture; nothing here reaches a pane, `gh` or a network
-// A PERSISTENT SEAT IS NEVER CLEARED (a11ign/a11ign#3415, chairman messaging B1): `"persistent": true` on a roster entry is a ROLE
-// fact, and `clearBeforeOrder` keeps (and, over the threshold, `/compact`s) that seat's window instead of wiping it before an order.
-//
-// THE ROSTER IS A FIXTURE, never the host's: this row adds no entry (B5 does) and starts no process (E2 does).
-//
-// POSITIVE CONTROLS, because "nothing was cleared" is also what a `clearBeforeOrder` that clears nothing reports: every test that
-// asserts a seat is not cleared sits beside `ceo` -- the same fixture roster, no fact -- being cleared, and a per-row instance
-// behaving as it did before.
+/**
+ * The roster is a fixture, never the host's, and nothing here starts a process. A standing seat is cleared however large its transcript is, since the compact branch is for a seat that keeps its window.
+ */
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -42,7 +38,12 @@ writeFileSync(SESSIONS, JSON.stringify({ live: [
 /** A transcript root holding no transcript at all: "cannot tell". */
 const NO_TRANSCRIPTS = join(scratch, "no-transcripts");
 
-/** A transcript root whose newest turn for `label`, on `model`, read `cacheRead` tokens (`instanceCacheRead`'s own reader). @param {string} label @param {number} cacheRead @param {string} model */
+/**
+ * A transcript root whose newest turn for `label`, on `model`, read `cacheRead` tokens (`instanceCacheRead`'s own reader).
+ * @param label the seat the transcript is of
+ * @param cacheRead the cache-read tokens of that turn
+ * @param model the model the turn ran on
+ */
 function transcriptRootFor(label: string, cacheRead: number, model = "claude-opus-5") {
   const dir = mkdtempSync(join(scratch, "t-"));
   writeFileSync(join(dir, "t.jsonl"), `${[
@@ -106,7 +107,6 @@ describe("clearBeforeOrder", () => {
     const recording = recorder();
     assert.deepEqual(clearBeforeOrder(recording.run, "ceo", noSettle, NO_TRANSCRIPTS, SESSIONS), { sent: true, refusal: null });
     assert.deepEqual(recording.typed(), ["ceo: /clear"]);
-    // ... and a standing seat is cleared however large it is: the compact branch is for a seat that keeps its window.
     const big = recorder();
     clearBeforeOrder(big.run, "ceo", noSettle, transcriptRootFor("ceo", COMPACT_THRESHOLD_TOKENS * 2), SESSIONS);
     assert.deepEqual(big.typed(), ["ceo: /clear"]);
@@ -166,7 +166,6 @@ describe("the seat is never offered a row, and cannot claim one", () => {
   });
 
   test("(4) row-claim refuses it, naming `persistent`, before a single write", () => {
-    // The code host's rows hold the row (A11-160, step 7); the claim reads it over REST, and the seat is refused before anything is written.
     const fake = createFakeCodeHost();
     fake.rowsWorld.repo = REPO;
     fake.rowsWorld.rows.set(3415, fakeRow(fake.rowsWorld, 3415, { title: "t", labels: ["ready"] }));

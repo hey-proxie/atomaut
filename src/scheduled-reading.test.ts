@@ -1,6 +1,6 @@
-// A fixed measurement is a scheduled script that posts its number on the row (#4639). Fixtures only: rows, comments, the clock and the
-// command runner are literals, so nothing here reaches the network or `corpus`. One test spawns real `git` in a throwaway directory, and
-// it is the positive control for the default runner the others replace.
+/**
+ * Fixtures only: nothing here reaches the network or `corpus`, so the rows, comments, clock and command runner are literals.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

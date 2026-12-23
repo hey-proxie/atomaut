@@ -1,27 +1,10 @@
 /**
- * The remembered open-PR list (a11ign/a11ign#5043, design item 3): THE LIST `gh pr list` LAST ANSWERED, KEPT ON DISK SO A TICK CAN PATCH IT FROM
- * THE PULL REQUESTS ITS EVENTS NAMED instead of asking GitHub for all of them. The gate is a fresh process each tick, so the list cannot live in
- * memory (the precedent is `PAGED_FILES_CACHE` in `work-gate.ts`). NOTHING CALLS THIS YET: the wiring is a later row, so this module is pure
- * apart from the one file it is handed and the `view` it is injected with.
- *
- * A PATCH THAT CANNOT BE TRUSTED IS NOT A PATCH. Every way the memory could be wrong returns `whole` with a reason of its own, and the caller reads
- * the whole list: a missing, unreadable or too-old memory, a scope that names no pull request, a `view` that failed. An unreadable file is never an
- * empty list: an empty list would tell the next tick there are no open pull requests.
- *
- * THE CLOCK IS AN ARGUMENT, never read here. A patched list keeps the `readAtMs` of the WHOLE read it came from: it is the age of the last full
- * reconcile, so a run of patches ages out and is read whole, instead of drifting for ever on events that were never delivered.
+ * This module is pure apart from the one file it is handed and the view it is injected with. The clock is an argument, never read here.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Scope } from "./event-queue.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
-
-/**
- * WHAT `view` MUST ASK FOR is the `--json` list of `openPrsArgs` in `work-gate.ts`, EXACTLY, plus `state`, so a patched entry and a listed one have
- * one shape. The list is not repeated here: the guard of #2956 reads a module that names the check rollup as a reader of red, and a second copy of
- * the list is one more place to forget a field. The wiring row takes it from `openPrsArgs`, which it is editing anyway. `state` is the one addition:
- * `pr list --state open` never needed it, and it is how a view says the pull request left the list. `narrowedPrList` strips it again.
- */
 
 const VERSION = 1;
 
@@ -40,7 +23,14 @@ const isEntry = (value: unknown): value is PrEntry => typeof value === "object" 
  * whole read. `prs` may be `[]`: a repository with no open pull requests is a list, not a missing one.
  *
  * Throws on an entry with no number and on a disk that refuses the write. It is NOT swallowed, because the file left behind would be the previous
- * list, which reads back as fresh and is missing this tick's patch; the caller decides what a failed remember means.
+ * list, which reads back as fresh and is missing this tick's patch; the caller decides what a failed remember means. The list is kept on disk, not in
+ * memory, since the gate is a fresh process each tick.
+ *
+ * @param given the file, the repository, its pull requests and the instant the whole read was made
+ * @param given.path the memory file, shared by every repository
+ * @param given.repo the repository the list is for
+ * @param given.prs the open pull requests, as the whole read listed them
+ * @param given.readAtMs the instant of the whole read
  */
 export function writePrList({ path, repo, prs, readAtMs }: { path: string; repo: string; prs: readonly PrEntry[]; readAtMs: number; }): void {
   const bad = prs.find((pr) => !isEntry(pr));
@@ -56,7 +46,11 @@ export function writePrList({ path, repo, prs, readAtMs }: { path: string; repo:
 
 type Stored = Record<string, { readAtMs: number; prs: PrEntry[]; }>;
 
-/** The file's repositories, or why there are none. */
+/**
+ * The file's repositories, or why there are none. An unreadable file is never an empty list: an empty list would tell the next tick there are no open pull requests.
+ *
+ * @param path the memory file to read
+ */
 function readFile(path: string): { repos: Stored; error?: undefined; } | { repos?: undefined; error: { reason: "missing" | "unreadable"; detail: string; }; } {
   let text: string;
   try {
@@ -97,6 +91,12 @@ function malformedMemory(memory: any): boolean {
  * `repo`'s remembered list and when it was read whole, or the reason there is none: `missing` (no file, or no entry for `repo`), `unreadable`
  * (not JSON, the wrong shape, an instant in the future that says nothing about its age) and `too-old` (read whole more than `maxAgeMs` before
  * `nowMs`; exactly `maxAgeMs` is still young). A damaged file is damaged for every repository in it. Never throws.
+ *
+ * @param given the file, the repository, the instant now and the oldest a whole read may be
+ * @param given.path the memory file to read
+ * @param given.repo the repository whose list is wanted
+ * @param given.nowMs the instant now, which the caller supplies
+ * @param given.maxAgeMs how old a whole read may be before it is too old to patch
  */
 export function readPrList({ path, repo, nowMs, maxAgeMs }: { path: string; repo: string; nowMs: number; maxAgeMs: number; }): PrListRead {
   const file = readFile(path);
@@ -139,7 +139,14 @@ export type NarrowedPrList =
  *
  * Each named pull request is viewed ONCE: an `OPEN` one replaces its entry (or joins the list), a `MERGED` or `CLOSED` one leaves it. A repository
  * with no such scope returns the memory with ZERO `view` calls. A `view` that throws, or answers something that is not that pull request's state, is
- * `whole`: a patch that failed is not a patch, and the list is not half-applied.
+ * `whole`: a patch that failed is not a patch, and the list is not half-applied. The patched list keeps the `readAtMs` of the whole read it came from,
+ * so a run of patches ages out and is read whole, instead of drifting for ever on events that were never delivered.
+ *
+ * @param given the repository, the remembered list, the scopes this tick's events named and the view of one pull request
+ * @param given.repo the repository the list is for
+ * @param given.memory the remembered list, as `readPrList` read it
+ * @param given.scopes the scopes of every repository this tick's events named
+ * @param given.view answers one pull request as `pr list --json` shapes it, plus `state`, which says it left the list: a patched entry and a listed one must have one shape, so the fields are the `openPrsArgs` list in `work-gate.ts`
  */
 export function narrowedPrList({ repo, memory, scopes, view }: {
   repo: string;

@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: REPO
-// This file imports board-report.ts, whose closure reads REPO from board-data.ts. Every test here reads the trackers through the fake code host's rows and renders from an injected fact set; nothing here calls or spawns `gh`.
+/**
+ * Nothing here calls or spawns `gh`. The closure of board-report.ts reads REPO from board-data.ts, which is why the no-token line names it.
+ */
 /**
  * #4080 (row 2 of #4056): THE EDITION READS EVERY DECLARED TRACKER, not the first one's board. A row filed in a second tracker was in no edition,
  * because `facts()` asked `issues()` of the one `REPO` and `render` printed one queue.
@@ -54,8 +57,12 @@ const MINIMAL_FACTS = {
 const homeSeven = { number: 7, title: "home seven", url: "https://github.com/a11ign/a11ign/issues/7", labelNames: ["ready"], state: "OPEN" };
 const render = (d: any) => report.render(d, new Date(NOW), () => "atomaut vTEST");
 
-/** @param otherTrackers @param {any[]} [ready] */
-const edition = (otherTrackers: any[], ready: any[] = []) => render({ ...MINIMAL_FACTS, open: ready, ready, blockers: ready, otherTrackers });
+/**
+ * The edition printed with the other trackers' rows, and the given rows printed as ready.
+ * @param otherTrackers the rows the other trackers hold, as `readOtherTrackers` gives them
+ * @param ready the rows printed as ready, none by default
+ */
+const edition =(otherTrackers: any[], ready: any[] = []) => render({ ...MINIMAL_FACTS, open: ready, ready, blockers: ready, otherTrackers });
 
 test("a row that exists only in the SECOND tracker appears in the edition", () => {
   trackers([[12, "only in the org tracker"]]);

@@ -1,7 +1,7 @@
-// a11ign/a11ign#3510 (slice 3 of #3494): the durable deferral log. Fixtures in a scratch directory only: nothing here reaches the fleet, GitHub or a real ledger.
-//
-// POSITIVE CONTROLS: every "appends nothing" assertion below has a twin that DOES append (`endedDeferrals` is not vacuous), and a leaf that appended on every tick rather than on the end is
-// RED in "a key still deferred yields no line" and in "the same tick run twice" (measured by mutation, pasted in the pull request).
+/**
+ * Fixtures live in a scratch directory only: nothing here reaches the fleet, GitHub or a real ledger.
+ * `finishTick` is the gate's one caller, and it hands the ledger over. The quiet-tick test asks no herdr, since the quiet exit comes before the roster is read.
+ */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -54,7 +54,12 @@ test("the ledger is read only when something ended", () => {
   assert.equal(reads, 1);
 });
 
-/** One tick as the gate runs it: `deferralAges` over this tick's deferred keys, the ledger beside the file. */
+/**
+ * One tick as the gate runs it: `deferralAges` over this tick's deferred keys, the ledger beside the file.
+ * @param dir the scratch directory holding the deferred file and the ledger
+ * @param keys the keys deferred this tick
+ * @param now the tick's clock, in milliseconds
+ */
 function tick(dir: string, keys: string[], now: number) {
   return deferralAges(join(dir, "wake-deferred"), keys, now, { ledgerPath: join(dir, "wake-ledger") });
 }
@@ -106,7 +111,6 @@ test("a caller that names no ledger keeps no log (it could not say `delivered`),
     deferralAges(join(dir, "wake-deferred"), [], T0 + MINUTE);
     assert.equal(logOf(dir), "");
   });
-  // The control that the skip above is not what the gate does: `finishTick` is the gate's one caller, and it hands the ledger over.
   const wake = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "wake.ts"), "utf8");
   assert.match(wake, /deferralAges\(`\$\{dirname\(ledgerPath\)\}\/wake-deferred`, keys, Date\.now\(\), \{ ledgerPath \}\)/);
 });
@@ -130,7 +134,6 @@ test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went
   inTmp((dir) => {
     const wake = join(dirname(fileURLToPath(import.meta.url)), "wake.ts");
     writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0}\n`);
-    // No herdr is asked: the quiet exit comes before the roster is read, so this is the whole entry run for real against a scratch ledger directory.
     const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() } });
     assert.equal(ran.status, 0, ran.stderr);
     const [span, ...rest] = parseDeferralLog(logOf(dir));

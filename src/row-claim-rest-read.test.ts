@@ -1,13 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows answer every read from a world held in memory; nothing here reaches `gh` or the network
 /**
- * `src/row-claim.ts`, agent-org#1302 (a11ign/a11ign#5282, class `claim-refused`): THE CLAIM PATH'S ISSUE READS GO OVER REST. `fetchLabels` and `fetchClaimComments` were
- * `gh issue view`, which is GraphQL, so an exhausted GraphQL pool refused every claim it read. REST is another pool on the same token (#1113), and both reads now ask it.
- *
- * A11-160, step 7: THE READ AND THE READING OF GITHUB'S ANSWER ARE THE CODE HOST'S (`readRestRow`, `readRestComments`; the argument lists, the JSON and the shape of the answer are tested in
- * `plugins/github/rows/claim-ops.test.ts`). What stays here is the claim's: the IssueClaim it makes of a row, and the refusal it says when the read failed or the answer was not a row, naming what `gh` said.
- *
- * MUTATIONS, each run by hand with the file copied to the scratchpad and restored byte-identical after: the state dropped from the IssueClaim (case 2 goes red); the comments window widened past the
- * last 100 (case 6, in the fake and in the plugin's test).
+ * The claim's issue reads go over REST, because GraphQL reads were refused whenever the GraphQL pool was exhausted, which refused every claim.
+ * The argument lists, the JSON and the shape of GitHub's answer are tested in `plugins/github/rows/claim-ops.test.ts`; these tests cover the IssueClaim made of a row and the refusal it says when a read failed.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +16,10 @@ const ROW = 1302;
 
 afterEach(() => forgetActivation());
 
-/** The fake code host holding row #1302 of `REPO` with `over`, active for the case. */
+/**
+ * The fake code host holding row #1302 of `REPO`, active for the case.
+ * @param over the fields of the row that differ from the defaults
+ */
 function held(over: Parameters<typeof fakeRow>[2] = {}) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
@@ -30,7 +28,10 @@ function held(over: Parameters<typeof fakeRow>[2] = {}) {
   return host.rowsWorld;
 }
 
-/** The refusal `gh` gave, in the shape `execFileSync` threw it. */
+/**
+ * The refusal `gh` gave, in the shape `execFileSync` threw it.
+ * @param stderr the text `gh` wrote to stderr
+ */
 const refusal = (stderr: string) => Object.assign(new Error("Command failed: gh api"), { status: 1, stderr });
 
 test("#1302 (2) a REST row maps to the IssueClaim: labels, title, number, and the state in the upper case callers read", () => {

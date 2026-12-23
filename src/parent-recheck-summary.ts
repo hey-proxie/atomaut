@@ -1,17 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: read a node:test TAP log and print its failing subtests by name -- #744, never a fixed tail
-//
-// `trunk.yml`'s #616 parent re-check used to print `tail -40 /tmp/parent-test.log` when the parent
-// failed. The last forty lines of a `node:test` run are the TAP SUMMARY -- trailing PASSING subtests,
-// never the failing ones, which are wherever they happen to sit in a run of thousands. Measured live on
-// #718 (2026-09-09): a genuine failure produced a step output of nothing but `ok 4180`, `ok 4181`, `ok
-// 4182` -- twenty-eight lines, not one of them a failure -- and the decision downstream correctly refused to act on
-// a verdict with no named cause, so main stayed red for ninety minutes.
-//
-// `node:test`'s TAP output ends with `# fail N` and names every failing subtest as its own `not ok <n>`
-// line, wherever it falls. Both survive to the end of the log regardless of length, so this never needs
-// to know how long a run is or where in it a failure landed.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
@@ -23,12 +13,15 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
  * between them, so raw `node:test` numbering is not a safe key for "is this the same test". `"not ok 722
  * - the README's quickstart workflow is one a stranger can actually paste"` becomes `"the README's
  * quickstart workflow is one a stranger can actually paste"`.
- * @returns
+ * @param notOkLine the `not ok` line, with its number
  */
 export function testIdentity(notOkLine: string): string {
   return notOkLine.replace(/^not ok \d+\s*-?\s*/, "").trim();
 }
 
+/**
+ * Prints the failing subtests, then the `RECHECK_RESULT` line that the workflow captures to decide `result=fail` or `result=unknown`, so that line's text must not change.
+ */
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/parent-recheck-summary.ts <log-file>" });
   const path = process.argv[2];
@@ -45,8 +38,6 @@ function main() {
   } else {
     process.stdout.write(`UNKNOWN: ${reason}\n`);
   }
-  // The workflow step captures this exact line to decide `result=fail` vs `result=unknown` -- see
-  // `trunk.yml`'s own re-check step, and `parent-recheck-summary.test.ts`'s CLI test pinning it.
   process.stdout.write(`RECHECK_RESULT=${verdict}\n`);
 }
 
@@ -57,8 +48,8 @@ function main() {
  * `fail`, because a verdict this function cannot back up must not be recorded as though it
  * could. See `trunk-red.ts`'s `attributionOf`: `unknown` is its own answer, never read as inherited (which
  * would send the fix to nobody in particular) and never as this merge's own (which would blame it).
- *
- * @returns
+ * Every `not ok` line is read wherever it falls, never a fixed tail: the last lines of a long run are trailing passing subtests, so the function never needs to know how long a run is.
+ * @param text the log, as text
  */
 export function summarizeTestLog(text: string): { verdict: "fail" | "unknown"; notOkLines: string[]; failCount: number | null; reason: string | null; } {
   const notOkLines = text.split("\n").filter((line) => /^not ok \d+/.test(line));

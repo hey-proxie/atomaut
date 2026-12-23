@@ -1,19 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no gh and no journalctl here: the shipped allowlist is read from disk, the gate-rest line is the tick's own formatter, and the read memo line is written by a child process whose `gh` is a stub on PATH.
 /**
- * `repeating-lines.allowlist.json`, a11ign/agent-org#1196: THE GATE'S TWO STEADY COUNTERS ARE THE ORG WORKING AS DESIGNED, NOT FAULTS.
- *
- * `orchestrator`'s repeating-lines digest measured both in `a11ign-work-tick`: `gate-rest: 15 of 21 conditional reads answered 304` for 36 to 42 consecutive
- * ticks, and `read memo: 11 identical read(s) answered from memory, 32 distinct answer(s) held at the end of the tick.` since 11:06Z. Neither reports a fault:
- * the first is the conditional-read cache answering from its kept body, the second is the read memo deduplicating an identical read within one tick. The
- * counts move every tick, but `normaliseLine` turns every number to `N`, so each is one line to the detector.
- *
- * THE LINES ARE THE WRITERS' OWN OUTPUT: `gate-rest:` comes from `tickReadingLines` (src/work-gate/tick.ts), and `read memo:` is written at exit by the
- * gate's process (src/work-gate/reads.ts), so it is read here from a child process that imports the reads AS the gate does. A change to either wording
- * fails here rather than silently stopping the match.
- *
- * THE CONTROLS GO BOTH WAYS: each counter IS offered at 40 ticks with an empty allowlist (so "not offered" below could not pass on a fixture that never
- * repeated), and the same family's other tails (`gate-rest: ... conditional reads refused`, `read memo: N read(s) refused`), which no writer prints today, are
- * still offered with the shipped allowlist, so neither pattern is a bare prefix.
+ * The lines come from their writers' own code, so a change to either wording fails here rather than silently stopping the match.
  */
 import { test } from "node:test";
 import { testEach } from "./lib/test-each.ts";
@@ -46,11 +34,12 @@ const shipped = () => loadAllowlist();
 const entryFor = (line: string) => shipped().find((a) => a.pattern.test(normaliseLine(line)));
 
 const WORK_GATE = fileURLToPath(new URL("./work-gate.ts", import.meta.url));
+/** The module that defines `defaultRun` and writes the `read memo:` line at exit. */
 const READS = fileURLToPath(new URL("./work-gate/reads/read-memo-and-exit.ts", import.meta.url));
-// The reads module whose import holds the memo for the gate (`reads.ts`); `READS` names where `defaultRun` is.
+/** The reads module whose import holds the memo for the gate. */
 const READS_MODULE = fileURLToPath(new URL("./work-gate/reads.ts", import.meta.url));
 
-/** The gate gets its `gate-rest:` line from the tick's own formatter: 15 of 21 conditional reads answered 304, the figures the digest measured. */
+/** The gate's `gate-rest:` line, from the tick's own formatter, with the counts the digest measured. */
 const GATE_REST = tickReadingLines(budgetOf(), { asked: 21, notModified: 15 }).find((line) => line.startsWith("gate-rest: "));
 
 /**
@@ -79,7 +68,6 @@ function readMemoLine(): string | undefined {
   }
 }
 
-/** Each counter line is found in the shipped allowlist, and its reason names the file that writes the counter. */
 testEach("the shipped allowlist allows a counter line, with a reason that names its writer", [
   {
     name: "the gate-rest line is the tick's own line, and the shipped allowlist allows it with a reason that names its writer",

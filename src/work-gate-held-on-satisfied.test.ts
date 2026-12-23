@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: `waitTickFacts` is handed a fake `run` AND fake release readers, `orgHealthNow` the clock, the last merge and the log
 /**
  * #4005: A ROW HELD ON A CONDITION THAT IS ALREADY TRUE, OR ON AN UMBRELLA ROW THAT NAMES NO CONDITION. The fixtures are the rows of 2026-10-07, built from the shapes the
@@ -24,7 +25,12 @@ const FIVE_DONE_WHENS = ["## Done-when", ...[1, 2, 3, 4, 5].map((n) => `${n}. do
 const umbrella = { number: 3778, labels: [{ name: "in-progress" }, { name: "session:worker-3778" }], body: FIVE_DONE_WHENS, updatedAt: ISO(NOW - 3_600_000), blockedBy: { nodes: [] } };
 const oneDoneWhen = { ...umbrella, number: 3779, body: "## Done-when\n\n1. the only one\n" };
 
-/** A `ready` row with the native edge `blocked_by_added` recorded, 5 done-whens on the other end. */
+/**
+ * A `ready` row with the native edge `blocked_by_added` recorded, 5 done-whens on the other end.
+ * @param number the row's issue number
+ * @param body the row's body text, empty unless a test names a condition
+ * @param blocker the open row it is blocked by
+ */
 const held = (number: number, body = "", blocker = 3778) => ({
   number, labels: [{ name: "ready" }, { name: "lane:any" }], body, updatedAt: ISO(NOW - 3_000_000),
   blockedBy: { nodes: [{ number: blocker, state: "OPEN" }] },

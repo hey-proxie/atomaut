@@ -1,17 +1,4 @@
 // @ts-check
-// module: the sweep protocol -- a declared freeze window for a repo-wide mechanical change (a11ign/a11ign#4603, lock-gridlock fix 2 of 4, epic #4437)
-//
-// A rename, a codemod or a formatter run has no protocol, so it ran as an ordinary long ticket and held the lock while its CI was fixed: a11ign#4389 opened a 100-file pull request
-// with red CI and its holder then filed follow-up rows while 28 ready rows were shelved behind it. A row that declares itself a SWEEP (`Sweep:`, `declaresSweep`, #4601) now runs
-// under four rules, and this leaf holds all of them:
-//
-//   1. FREEZE: while the sweep is claimed, `row-claim` refuses any OTHER claim whose Region shares a file with the sweep's ({@link sweepFreezeAtClaim}).
-//   2. THE PULL REQUEST OPENS WITHIN {@link SWEEP_PR_OPEN_MINUTES}: a sweep with none that long after the claim is `stalled`, reported on the row (a row write, not an order).
-//   3. CI-FIX TIME IS BOXED at {@link SWEEP_CI_BOX_MINUTES}, counted from the pull request opening. Past it the window is `overrun` and RELEASED BY CONSTRUCTION: the freeze stops
-//      refusing, the overrun is recorded once (`sweep-window-released`) and the holder is told to revert or split. A sweep never holds the lock past its box.
-//   4. FOLLOW-UPS WAIT FOR THE MERGE: `row-file` refuses a session holding a claimed sweep to file a row whose Region overlaps the sweep's ({@link sweepFilingReason}).
-//
-// THE STATE IS PURE ({@link sweepWindowState}); the reads go through an injected `run`, so a test reaches no network.
 import { declaresSweep, openRestListing } from "./blast-radius.ts";
 import { claimRecordOf, type RowComment } from "./claims/claim-record.ts";
 import { FAILURE_LEDGER_FILE, SWEEP_WINDOW_RELEASED_KIND, recordFailures } from "./failure-ledger.ts";
@@ -31,7 +18,7 @@ const MS_PER_MINUTE = 60_000;
 export const SWEEP_CI_BOX_MINUTES = 60;
 /** How long after the claim a sweep may go without an open pull request before it is `stalled`. */
 export const SWEEP_PR_OPEN_MINUTES = 15;
-/** The failure-ledger kind of a claim REFUSED on a swept Region after the sweep's overrun notice (agent-org#1314): the release went wrong for the claim it let through. */
+/** The failure-ledger kind of a claim REFUSED on a swept Region after the sweep's overrun notice: the release went wrong for the claim it let through. */
 export const SWEEP_OVERRUN_KIND = "sweep-overrun";
 /** What the holder is told on an overrun. */
 export const OVERRUN_ADVICE = "revert or split; do not hold the lock";
@@ -46,6 +33,9 @@ type Clock = { claimedAt: number; prOpenedAt: number | null; now: number };
 /**
  * WHEN THE CI BOX STARTS: at the pull request opening, and for a sweep with none at the deadline for opening one. A sweep that never opens a pull request must not hold the lock
  * for ever, so its box runs from the moment its pull request was due.
+ * @param clock the claim's time and the pull request's opening, when there is one
+ * @param clock.claimedAt when the row was claimed
+ * @param clock.prOpenedAt when its pull request opened, or null while none is open
  */
 const boxStartOf = ({ claimedAt, prOpenedAt }: Pick<Clock, "claimedAt" | "prOpenedAt">): number => prOpenedAt ?? claimedAt + SWEEP_PR_OPEN_MINUTES * MS_PER_MINUTE;
 
@@ -57,12 +47,16 @@ export type SweepRow = {
 };
 export type SweepReads = { run?: (args: string[]) => string; repo?: string; repos?: readonly { key: string; repo: string }[] };
 
-/** #5039: THE SAME READ `lookupClaimedRegions` makes, on purpose -- `plugins/github/wrapper/gh` answers an identical repeated read from disk for 20 seconds, so the claim's second look at the claimed rows costs no API call. WITHOUT SEARCH: see {@link readClaimedRows}. */
 type ListedRow = { number: number; labels?: { name: string }[]; body?: string | null };
 
 const sessionOf = (row: ListedRow): string | null => (row.labels ?? []).map((label) => label.name).find((name) => name.startsWith(SESSION_PREFIX))?.slice(SESSION_PREFIX.length) ?? null;
 
-/** Is a report already on the row from after the claim? An older one belongs to an earlier claim of the same row. */
+/**
+ * Is a report already on the row from after the claim? An older one belongs to an earlier claim of the same row.
+ * @param comments the row's comments
+ * @param claimedAt the time the claim was made
+ * @param marker the text that marks the report
+ */
 const reportedSince = (comments: RowComment[], claimedAt: number, marker: string): boolean =>
   comments.some((comment) => String(comment.body ?? "").includes(marker) && Date.parse(String(comment.createdAt ?? "")) >= claimedAt);
 
@@ -70,14 +64,19 @@ const stateOf = (sweep: SweepRow, now: number): SweepWindowState => sweepWindowS
 
 /**
  * `overrun` once the box is spent (STRICTLY past {@link SWEEP_CI_BOX_MINUTES}: at 60 minutes the holder still has the box), `stalled` when no pull request is open
- * {@link SWEEP_PR_OPEN_MINUTES} after the claim, else `open`. `stalled` still FREEZES: only `overrun` releases.
+ * {@link SWEEP_PR_OPEN_MINUTES} after the claim, else `open`. `stalled` still FREEZES: only `overrun` releases. The state is pure: it reads nothing but `clock`.
+ * @param clock the claim's time, the pull request's opening when there is one, and now
  */
 export function sweepWindowState(clock: Clock): SweepWindowState {
   if (clock.now - boxStartOf(clock) > SWEEP_CI_BOX_MINUTES * MS_PER_MINUTE) return "overrun";
   if (clock.prOpenedAt === null && clock.now - clock.claimedAt >= SWEEP_PR_OPEN_MINUTES * MS_PER_MINUTE) return "stalled";
   return "open";
 }
-/** The sweeps whose window still holds: `overrun` ones are released and are no one's competitor. */
+/**
+ * The sweeps whose window still holds: `overrun` ones are released and are no one's competitor.
+ * @param sweeps the claimed sweep rows
+ * @param now the time to judge their windows at
+ */
 const holdingAt = (sweeps: SweepRow[], now: number): SweepRow[] => sweeps.filter((sweep) => stateOf(sweep, now) !== "overrun");
 const sharesAFile = (mine: string[], sweep: SweepRow): boolean => claimedRegionOverlapReason(mine, [{ number: sweep.number, files: sweep.files }]) !== null;
 const unread = (then: string): string => `the sweeps already claimed could not be read, so this ${then} cannot be compared with their windows. INCONCLUSIVE, not clear -- retry.`;
@@ -93,10 +92,16 @@ const overrunText = (sweep: SweepRow): string => `${OVERRUN_MARKER}\n**Sweep win
   + `${OVERRUN_ADVICE}. Recorded as \`${SWEEP_WINDOW_RELEASED_KIND}\`.`;
 
 /**
- * THE REFUSAL AFTER AN OVERRUN (agent-org#1314): a claim REFUSED on a swept Region whose sweep has already posted its overrun notice. The release was the guard working; a claim
+ * THE REFUSAL AFTER AN OVERRUN: a claim REFUSED on a swept Region whose sweep has already posted its overrun notice. The release was the guard working; a claim
  * the released area then turns away is the failure, so it is ONE `sweep-overrun` line, ref = the REFUSED row. The refusal is the one `row-claim` prints, read for the holder it
  * names (`overlaps the Region of #N`); a refusal that names no swept holder, or a holder with no notice on its row, writes nothing. Called at the final verdict, never by `check`.
  * Never throws into the claim that asked: a failed write is one stderr line, as for the row writes.
+ * @param refusal the refusal the claim printed
+ * @param options the claim's row, the reads, the clock and the ledger seams
+ * @param options.issueNumber the number of the claim that was refused
+ * @param options.reads where the sweep rows are read from, the live reads when omitted
+ * @param options.now the time of the refusal, in ms
+ * @param options.io the seams of the ledger write, the live ones when omitted
  */
 export function recordOverrunRefusal(refusal: string, { issueNumber, reads = {}, now = Date.now(), io = {} }: { issueNumber: number; reads?: SweepReads; now?: number; io?: ReportIo }): void {
   const named = /\boverlaps the Region of #(\d+)/.exec(refusal);
@@ -109,7 +114,12 @@ export function recordOverrunRefusal(refusal: string, { issueNumber, reads = {},
   }, report);
 }
 
-/** One report, never throwing into the claim that asked: a failed write is one stderr line, and the next ask (the marker is absent) tries again. */
+/**
+ * One report, never throwing into the claim that asked: a failed write is one stderr line, and the next ask (the marker is absent) tries again.
+ * @param what the report's name, for the stderr line
+ * @param write the row write or ledger append to make
+ * @param report where the stderr line goes
+ */
 function attempt(what: string, write: () => void, report: (line: string) => void): void {
   try {
     write();
@@ -123,6 +133,11 @@ function attempt(what: string, write: () => void, report: (line: string) => void
  * read must not pass as one that is not there. With no sweep claimed (the usual case) it costs the one list read the claim already makes.
  *
  * The box counts from the LATER of the pull request opening and the claim: a pull request open before the claim (an adopted one) must not start the box before the window did.
+ * The reads go through the injected `run`, so a test reaches no network.
+ * @param reads the GitHub reader, the tracker repository and the code repositories, each live when omitted
+ * @param reads.run runs a `gh` call and returns its output
+ * @param reads.repo the tracker repository the claimed rows are in
+ * @param reads.repos the code repositories whose pull requests are read
  */
 export function readSweepWindows({ run = gh, repo = REPO, repos = homeProjectDeclaration().code }: SweepReads = {}): SweepRow[] | null {
   return lookup(() => {
@@ -138,11 +153,23 @@ export function readSweepWindows({ run = gh, repo = REPO, repos = homeProjectDec
   });
 }
 
+/**
+ * Reads the claimed rows as `lookupClaimedRegions` does, on purpose: gh answers an identical repeated read from disk for 20 seconds, so the claim's second look costs no API call. It uses no search query, see {@link readClaimedRows}.
+ * @param reads the GitHub reader and the tracker repository
+ * @param reads.run runs a `gh` call and returns its output
+ * @param reads.repo the tracker repository the rows are in
+ */
 function listClaimedRows({ run, repo }: Required<Pick<SweepReads, "run" | "repo">>): ListedRow[] {
   return readClaimedRows({ run, repo });
 }
 
-/** When each row's pull request opened: the EARLIEST open one declaring `Closes #<row>`, in any code repository the project declares. */
+/**
+ * When each row's pull request opened: the EARLIEST open one declaring `Closes #<row>`, in any code repository the project declares.
+ * @param reads the GitHub reader, the tracker repository and the code repositories
+ * @param reads.run runs a `gh` call and returns its output
+ * @param reads.repo the tracker repository the rows are in
+ * @param reads.repos the code repositories to scan
+ */
 function prOpenTimes({ run, repo, repos }: Required<SweepReads>): Map<number, number> {
   const opened = new Map<number, number>();
   repos.forEach(({ repo: codeRepo }) => {
@@ -155,7 +182,13 @@ function prOpenTimes({ run, repo, repos }: Required<SweepReads>): Map<number, nu
   return opened;
 }
 
-/** The claim record's time and the reports already made, from the row's comments. Throws when the row has no claim record: a window with no start cannot be judged. */
+/**
+ * The claim record's time and the reports already made, from the row's comments. Throws when the row has no claim record: a window with no start cannot be judged.
+ * @param row the number of the claimed row
+ * @param reads the GitHub reader and the tracker repository
+ * @param reads.run runs a `gh` call and returns its output
+ * @param reads.repo the tracker repository the row is in
+ */
 function claimOf(row: number, { run, repo }: Required<Pick<SweepReads, "run" | "repo">>): { claimedAt: number; reported: SweepRow["reported"] } {
   const comments: RowComment[] = rows().commentsOfRowIn({ repo, number: row, run });
   const record = claimRecordOf(comments);
@@ -163,7 +196,15 @@ function claimOf(row: number, { run, repo }: Required<Pick<SweepReads, "run" | "
   return { claimedAt: record.at, reported: { stalled: reportedSince(comments, record.at, STALLED_MARKER), overrun: reportedSince(comments, record.at, OVERRUN_MARKER) } };
 }
 
-/** The claim's half: read, make the row writes the windows call for, then the verdict. */
+/**
+ * The claim's half: read, make the row writes the windows call for, then the verdict.
+ * @param options the claim's files, number, reads, clock and ledger seams
+ * @param options.myFiles the files the claim touches
+ * @param options.issueNumber the number of the row being claimed
+ * @param options.reads where the sweep rows are read from, the live reads when omitted
+ * @param options.now the time to judge the windows at, in ms
+ * @param options.io the seams of the row writes, the live ones when omitted
+ */
 export function sweepFreezeAtClaim({ myFiles, issueNumber, reads = {}, now = Date.now(), io }: { myFiles: string[]; issueNumber: number; reads?: SweepReads; now?: number; io?: ReportIo }): string | null {
   if (myFiles.length === 0) return null;
   const sweeps = readSweepWindows(reads);
@@ -173,7 +214,13 @@ export function sweepFreezeAtClaim({ myFiles, issueNumber, reads = {}, now = Dat
 
 /**
  * THE ROW WRITES a window's state calls for, once each: `stalled` is a comment on the row; `overrun` is a comment (the holder's notice) and a `sweep-window-released` line in the
- * failure ledger, a count that is no class and no repeat (agent-org#1314). A report is a ROW WRITE, not an order -- nobody is woken. The marker comment is what keeps it to one however many claims ask.
+ * failure ledger, a count that is no class and no repeat. A report is a ROW WRITE, not an order -- nobody is woken. The marker comment is what keeps it to one however many claims ask.
+ * @param sweeps the claimed sweep rows to report on
+ * @param options the time, repo, run and seams of the row writes
+ * @param options.now the time to judge the windows at, in ms
+ * @param options.repo the tracker repository the rows are in
+ * @param options.run runs a `gh` call and returns its output
+ * @param options.io the seams of the row writes, the live ones when omitted
  */
 export function reportSweepWindows(sweeps: SweepRow[], { now, repo = REPO, run = gh, io = {} }: { now: number; repo?: string; run?: (args: string[]) => string; io?: ReportIo }): void {
   const { comment = (row, body) => void rows().commentOnIssue({ repo, issue: row, body, run }), record = recordFailures,
@@ -188,7 +235,14 @@ export function reportSweepWindows(sweeps: SweepRow[], { now, repo = REPO, run =
   }
 }
 
-/** The freeze over sweeps ALREADY READ -- `null` is a failed read and refuses as INCONCLUSIVE. What `check` asks, and the claim after its row writes: one verdict for both, so the prediction is the refusal. */
+/**
+ * The freeze over sweeps ALREADY READ -- `null` is a failed read and refuses as INCONCLUSIVE. What `check` asks, and the claim after its row writes: one verdict for both, so the prediction is the refusal.
+ * @param options the claim's files, number, the sweeps read and the clock
+ * @param options.myFiles the files the claim touches
+ * @param options.issueNumber the number of the row being claimed
+ * @param options.sweeps the claimed sweep rows, or null when they could not be read
+ * @param options.now the time to judge the windows at, in ms, the current time when omitted
+ */
 export function sweepFreezeOf({ myFiles, issueNumber, sweeps, now = Date.now() }: { myFiles: string[]; issueNumber: number; sweeps: SweepRow[] | null; now?: number }): string | null {
   if (myFiles.length === 0) return null;
   return sweeps === null ? unread("row's Region") : sweepFreezeReason({ myFiles, issueNumber, sweeps, now });
@@ -198,6 +252,11 @@ export function sweepFreezeOf({ myFiles, issueNumber, sweeps, now = Date.now() }
  * THE FREEZE, as a verdict over what was read: the refusal naming the sweep row and the minutes left, or `null`. An overrun sweep is skipped (released by construction). A sweep
  * asking for itself is skipped, and when the asker is ITSELF a sweep it yields only to a LOWER number -- two sweeps over one file would otherwise refuse each other for ever, the
  * same rule as `claimedRegionsVerdict`'s.
+ * @param options the claim's files, number, the sweeps read and the clock
+ * @param options.myFiles the files the claim touches
+ * @param options.issueNumber the number of the row being claimed
+ * @param options.sweeps the claimed sweep rows
+ * @param options.now the time to judge the windows at, in ms
  */
 export function sweepFreezeReason({ myFiles, issueNumber, sweeps, now }: { myFiles: string[]; issueNumber: number; sweeps: SweepRow[]; now: number }): string | null {
   const askerIsSweep = sweeps.some((sweep) => sweep.number === issueNumber);
@@ -209,12 +268,23 @@ export function sweepFreezeReason({ myFiles, issueNumber, sweeps, now }: { myFil
     + `waits until #${holder.number} merges or its window runs out (the gate offers it again by itself).`;
 }
 
-/** Whole minutes until the box releases the window, rounded UP so a refusal never says 0 while it is still refusing; 0 once overrun. */
+/**
+ * Whole minutes until the box releases the window, rounded UP so a refusal never says 0 while it is still refusing; 0 once overrun.
+ * @param clock the claim's time, the pull request's opening when there is one, and now
+ */
 export function sweepMinutesLeft(clock: Clock): number {
   return Math.max(0, Math.ceil((boxStartOf(clock) + SWEEP_CI_BOX_MINUTES * MS_PER_MINUTE - clock.now) / MS_PER_MINUTE));
 }
 
-/** `row-file`'s half: read, make the row writes the windows call for, then the verdict. */
+/**
+ * `row-file`'s half: read, make the row writes the windows call for, then the verdict.
+ * @param options the session, body, reads, clock and ledger seams of the filing
+ * @param options.session the session that files the row
+ * @param options.body the row's body, which names its Region
+ * @param options.reads where the sweep rows are read from, the live reads when omitted
+ * @param options.now the time to judge the windows at, in ms
+ * @param options.io the seams of the row writes, the live ones when omitted
+ */
 export function sweepFilingAtFiling({ session, body, reads = {}, now = Date.now(), io }: { session: string; body: string; reads?: SweepReads; now?: number; io?: ReportIo }): string | null {
   const sweeps = readSweepWindows(reads);
   if (sweeps === null) return `row-file: REFUSING to file -- ${unread("filing")} Nothing was filed.`;
@@ -225,6 +295,11 @@ export function sweepFilingAtFiling({ session, body, reads = {}, now = Date.now(
 /**
  * FOLLOW-UPS ARE FILED ONLY AFTER THE MERGE: the refusal for a session holding a claimed sweep that files a row whose Region overlaps the sweep's, naming the sweep row, or `null`.
  * An `overrun` sweep no longer binds its holder -- "revert or split" needs rows filed -- and a row elsewhere in the tree is no follow-up of the sweep.
+ * @param options the session, body, sweeps and clock of the filing
+ * @param options.session the session filing the row
+ * @param options.body the row's body, which names its Region
+ * @param options.sweeps the claimed sweep rows
+ * @param options.now the time to judge the windows at, in ms
  */
 export function sweepFilingReason({ session, body, sweeps, now }: { session: string; body: string; sweeps: SweepRow[]; now: number }): string | null {
   const filing = declaredRegionFiles(body) ?? [];

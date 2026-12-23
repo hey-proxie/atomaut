@@ -1,8 +1,3 @@
-// agent-org#978: the event receiver. `receiveDelivery` is a pure function, so most of these need no socket; the last block starts `serve` on a loopback port for the cases only a socket shows
-// (the bound address, a body refused before it is read, the heartbeat of a process that refused to start).
-//
-// POSITIVE CONTROL: the first test sends a correctly signed delivery and requires it queued; every refusal below it is only worth anything because that one is accepted.
-// NEGATIVE CONTROL: each refusal test asserts the queue AND the ledger are still empty, and the same body under the right signature is then accepted, so the refusal is the signature's and not the body's.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -58,7 +53,6 @@ test("NEGATIVE CONTROL: a body altered by one byte, a wrong secret, a missing he
     assert.equal(receiveDelivery(attempt, ports).status, 401, name);
     assert.deepEqual(queue, [], name);
     assert.equal(ids.size, 0, `${name}: a refused delivery must not mark its id seen`);
-    // the unaltered, correctly signed delivery under the same id is then accepted: the id was not burned
     assert.equal(receiveDelivery(delivery(PULL_REQUEST), ports).status, 200, name);
   }
 });
@@ -159,6 +153,12 @@ test("parseArgs takes the three flags in both spellings and has no way to name a
   assert.throws(() => parseArgs(["--port=99999", "--secret-file=/a", "--queue=/b"]), /not a port/);
 });
 
+/**
+ * Sends a request to a real socket, for the cases only a socket shows: the bound address and a body refused before it is read.
+ * @param port the port the receiver listens on
+ * @param body the request body, sent as it is
+ * @param headers the request headers, sent with the content length
+ */
 function post(port: number, body: string, headers: Record<string, string>): Promise<{ status: number; text: string; }> {
   return new Promise((resolve, reject) => {
     const outgoing = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { "content-length": String(Buffer.byteLength(body)), ...headers } }, (response) => {

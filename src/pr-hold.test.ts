@@ -1,7 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the hold-holder step is pure over the pull requests, the herdr listing and the declarations handed to it; `holdHolderOrdersNow` is given its listing and a temp state directory; the take-level cycle tests run the real CLI over the fake code host, in a child process with no `gh` on its PATH
 /**
- * #4970: A HOLD ON A PULL REQUEST OUTLIVES NO HOLDER. A holder idle 30 minutes with no declared state, or gone, is woken ONCE; 30 minutes later, still idle or gone, the seat that decides
- * is asked ONCE; and nothing here removes a label. Every "left alone" has a sibling that differs in the one thing that makes it act.
+ * Nothing here removes a hold's label.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +23,14 @@ const HOLDER = "worker-9";
 const STANDING = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
 const listing = (status: string | null, holder = HOLDER) => [...STANDING, ...(status === null ? [] : [{ label: holder, status }])];
 
-/** An open pull request carrying `hold:<holder>`, its marker comment dated `HELD_AT`, as the gate's list reads it. */
+/**
+ * An open pull request carrying `hold:<holder>`, its marker comment dated `HELD_AT`, as the gate's list reads it.
+ * @param [over] the pull request's fields that differ from the default
+ * @param over.number the pull request's number
+ * @param over.holders the sessions the pull request is held by
+ * @param over.approved whether the pull request is approved
+ * @param over.marked whether its marker comment is there
+ */
 const heldPr = (over: { number?: number; holders?: string[]; approved?: boolean; marked?: boolean } = {}) => ({
   number: over.number ?? 4971,
   labels: (over.holders ?? [HOLDER]).map((holder) => ({ name: `hold:${holder}` })),
@@ -36,7 +43,14 @@ const tick = (over: { prs?: ReturnType<typeof heldPr>[]; agents?: { label: strin
   holderOrdersOf({ prs: over.prs ?? [heldPr()], agents: over.agents === undefined ? listing("idle") : over.agents, declarations: over.declarations ?? new Map(),
     memory: over.memory ?? {}, now: HELD_AT + over.at * MINUTE });
 
-/** Run the ticks at these minute offsets over one listing, carrying the memory, and return every tick's orders. */
+/**
+ * Run the ticks at these minute offsets over one listing, carrying the memory, and return every tick's orders.
+ * @param at the minutes after the hold began, one tick each
+ * @param [over] the listing, declarations and pull requests the ticks share
+ * @param over.agents the seat listing the ticks read
+ * @param over.declarations what each holder has declared it waits on
+ * @param over.prs the pull requests the ticks read
+ */
 function ticks(at: number[], over: { agents?: { label: string; status: string }[] | null; declarations?: Map<string, HolderDeclaration>; prs?: ReturnType<typeof heldPr>[] } = {}) {
   let memory: Memory = {};
   return at.map((minute) => {
@@ -45,8 +59,6 @@ function ticks(at: number[], over: { agents?: { label: string; status: string }[
     return { at: minute, orders: result.orders, memory };
   });
 }
-
-// --- the holder is idle: woken once
 
 test("an idle holder is woken ONCE, at 30 minutes, with the pull request and the hold named, and never again by later idle ticks", () => {
   const run = ticks([0, 10, HOLDER_IDLE_MINUTES, HOLDER_IDLE_MINUTES + 10, HOLDER_IDLE_MINUTES + 20]);
@@ -69,8 +81,6 @@ test("control: the same holder one minute short of 30 is not woken", () => {
   assert.deepEqual(second.orders, [], "the clock started at the first idle tick, and 29 minutes is short");
   assert.equal(tick({ memory: first.memory, at: HOLDER_IDLE_MINUTES }).orders.length, 1, "and 30 is not");
 });
-
-// --- still idle after the wake: the seat that decides is asked once, and the label stays
 
 test("after the second 30 minutes `orchestrator` is asked to decide, once, and the hold's label is left where it was", () => {
   const prs = [heldPr()];
@@ -110,8 +120,6 @@ test("`orchestrator` holding a hold is never asked to decide its own: `ceo` is",
   assert.deepEqual(run.map((t) => t.orders.map((o) => o.session)), [[], ["orchestrator"], ["ceo"]]);
 });
 
-// --- left alone
-
 test("a working holder is left alone however long it has held, and leaves no memory", () => {
   const run = ticks([0, 45, 90, 400], { agents: listing("working") });
   assert.deepEqual(run.flatMap((t) => t.orders), []);
@@ -143,8 +151,6 @@ test("a declaration excuses by the pull request's repository when it names one",
   assert.equal(declarationExcusesHold(undefined, pr), false);
 });
 
-// --- gone: the one order is the decision
-
 test("a GONE holder's single order falls back to `orchestrator`, carrying the decision text, and the later tick does not ask again", () => {
   const run = ticks([0, HOLDER_IDLE_MINUTES, HOLDER_IDLE_MINUTES + HOLDER_ESCALATE_MINUTES, HOLDER_IDLE_MINUTES + 90], { agents: listing(null) });
   assert.deepEqual(run.map((t) => t.orders.length), [0, 1, 0, 0]);
@@ -156,8 +162,6 @@ test("a GONE holder's single order falls back to `orchestrator`, carrying the de
   assert.match(order.fallbackPrompt ?? "", /4971/);
   assert.match(order.fallbackPrompt ?? "", /take the work over/);
 });
-
-// --- silence and memory
 
 test("a listing that is not the whole org, or no listing, is silence and the memory stays as it was", () => {
   const memory: Memory = { [holdHolderKey({ pr: { number: 4971, since: HELD_AT, approved: true }, holder: HOLDER })]: { idleSince: HELD_AT } };
@@ -189,8 +193,6 @@ test("a pull request nobody holds yields nothing, and is the positive control fo
   assert.deepEqual(tick({ prs: [unheld], at: 600 }), { orders: [], memory: {} });
   assert.equal(holderStep({ holder: HOLDER, pr: { number: 1, since: null, approved: true }, agents: listing("idle"), declaration: undefined }, { memory: { idleSince: 0 }, now: 31 * MINUTE }).step, "wake");
 });
-
-// --- the gate's wrapper
 
 const dir = mkdtempSync(join(tmpdir(), "hold-holders-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -234,7 +236,6 @@ test("the tick calls it: `main()` in work-gate.ts spreads `holdHolderOrdersNow` 
   assert.equal(calls.length, 1, "exactly one call in the tick, so a deleted wiring is a red test and not a silent gate");
 });
 
-// --- the take refuses a hold that closes a cycle (#1396): the real CLI over the fake code host, which holds each pull request and row by `repo#n`
 
 const REPO = "a11ign/agent-org";
 const FIRST_REPO = "a11ign/a11ign";
@@ -245,8 +246,13 @@ const CLOSER_PR = 1378;
 const HELD_REF = `${REPO}#${HELD_PR}`;
 
 /**
- * `product-manager` takes a hold on agent-org#1365 with `argv` over the fake code host. The 2026-10-13 shape: #1325 is an open row, closed by the open pull request #1378, and the held #1365 waits `closed #1325`;
+ * `product-manager` takes a hold on agent-org#1365 with `argv` over the fake code host. #1325 is an open row, closed by the open pull request #1378, and the held #1365 waits `closed #1325`;
  * `closerBody` is #1378's body, and `heldBody` the held pull request's. `closer: false` leaves #1378 unreadable (GitHub lists it as closing #1325, the code host has none of it).
+ * @param shape the bodies of the held and closing pull requests, and whether the closing one can be read
+ * @param shape.closerBody the closing pull request's body
+ * @param shape.heldBody the held pull request's body
+ * @param shape.closer whether the closing pull request can be read
+ * @param argv the arguments of the take, after the held pull request's number
  */
 function cycleTake(shape: { closerBody?: string, heldBody?: string, closer?: boolean }, ...argv: string[]) {
   const { closerBody = "", heldBody = "", closer = true } = shape;

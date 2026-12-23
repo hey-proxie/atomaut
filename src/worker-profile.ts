@@ -1,30 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: worker-profile -- which model and effort a wake order's CAUSE deserves. Data, not judgment.
-//
-// The org ran six sessions on Opus at xhigh (the ceo on Fable at high) because nothing ever chose: the
-// model and the effort were whatever the session happened to be started with, by hand, months ago. This
-// is the table that chooses, keyed on `work-gate`'s `cause` -- a string derived from GitHub state by a
-// script, so the choice costs no model turn. A router that had to think would rebuild the burn it exists
-// to remove.
-//
-// THE POLICY IS NOT INVENTED HERE. `.claude/rules/agent-practices.md` already carries the chairman's
-// routing rule, ruled for subagents and applied here unchanged to whole workers:
-//
-//   haiku  -- data gathering: file reads, counting, directory walks, grep, API listings
-//   sonnet -- analysis and judgment over gathered material
-//   opus   -- ONLY for multi-step reasoning that a cheaper tier has MEASURABLY got wrong
-//
-// So nothing below starts on Opus, and that is the policy's plain reading rather than a cost preference.
-// The measurement the rule asks for does not exist yet for any of these causes: nobody has run a review
-// or a row build on sonnet and recorded it failing. Until someone has, "opus by default" is the option
-// the rule specifically refuses, and the same 30-day measurement it cites -- Opus carrying 66% of
-// billable tokens with no routing rule anywhere -- is what that default already cost.
-//
-// ESCALATION IS EXPECTED, AND IS EVIDENCE, NOT PREFERENCE. When a cause is measurably beyond its tier,
-// raise it HERE, in this table, with the run that showed it. That keeps the reason attached to the
-// number. A session quietly restarted on a bigger model is how the org got back to Opus-everywhere with
-// nobody able to say who decided it.
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { realpathSync, readFileSync } from "node:fs";
 import { codexArgs, modelRefusal, OPENCODE_EFFORTS, opencodeArgs } from "./agent-kinds.ts";
@@ -62,24 +39,19 @@ export const DECLARED_CLAUDE_MODELS = Object.freeze({
 /** Effort vocabulary per agent kind -- the three products do not share one. */
 export const EFFORTS = Object.freeze({ claude: CLAUDE_EFFORTS, codex: CODEX_EFFORTS, opencode: OPENCODE_EFFORTS });
 
-// #2717's REGRESSION (2026-09-28, worker-2623). THE WINDOW PASSED TO `--autocompact` IS NOT THE TRIGGER --
-// Claude Code compacts roughly this far BELOW it. Measured directly: worker-2623's 139 auto-compactions
-// against a 120,000 window all fired at preTokens 86k-94k, never at 120k itself. Rounded up from the
-// worse (larger) margin observed, so a future measurement inside this range does not need a second fix.
+/**
+ * The gap Claude Code compacts below the `--autocompact` window, not at it, as measured. It is rounded up from the worse (larger) margin observed, so a future measurement inside this range needs no second fix.
+ */
 export const AUTO_COMPACT_TRIGGER_MARGIN_TOKENS = 35_000;
 
-// A FRESH per-row worker's own usage before it has done any work at all -- system prompt, tools,
-// CLAUDE.md, the rules files this org loads on every wake. Measured on worker-2623's first turn: 62,861
-// tokens. Rounded up, not trimmed to the exact reading: a rules file growing by a few hundred bytes
-// should not silently eat back the margin this constant exists to hold.
+/**
+ * A fresh per-row worker's own usage before any work: the system prompt, the tools, CLAUDE.md and the rules files loaded on every wake. It is rounded up, so a rules file growing by a few hundred bytes does not silently eat the margin this constant holds.
+ */
 export const MEASURED_FRESH_WORKER_BASE_TOKENS = 65_000;
 
-// Real working room a row needs ABOVE that base before Claude Code's own compaction fires -- enough to
-// read a large doc (ADR 0040, ~16k tokens) or a large module (layer-edges.mjs, ~11k) more than once in
-// one turn without immediately re-triggering. #2717's original 120,000 window cleared the trigger margin
-// and the base and left only ~22k here -- one such read away from the exact failure this constant now
-// names: 139 compactions, 5.4 hours, an estimated $95-125, for a copied LICENSE file and one package.json
-// field.
+/**
+ * The working room a row needs above its base before compaction fires, enough to read a large doc or module more than once in one turn. The first 120,000 window left about 22k of it, one such read away from thrashing.
+ */
 export const MIN_WORKING_ROOM_TOKENS = 100_000;
 
 /**
@@ -88,6 +60,7 @@ export const MIN_WORKING_ROOM_TOKENS = 100_000;
  * Still far below the 479k-615k peaks #2717 set out to cap in the first place (see `worker-profile.ts`'s
  * own history), so a genuinely runaway row still compacts before reaching them -- the margin and the
  * base are cleared FIRST, not assumed away.
+ * @param parts the token counts to add up
  */
 const sumTokens = (...parts: number[]): number => parts.reduce((total, part) => total + part, 0);
 
@@ -95,19 +68,14 @@ export const AUTOCOMPACT_WINDOW_TOKENS = sumTokens(
   AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, MEASURED_FRESH_WORKER_BASE_TOKENS, MIN_WORKING_ROOM_TOKENS,
 );
 
-// --- THE HAIKU TIER, A TRIAL (a11ign/a11ign#4382, the chairman's spend direction of 2026-10-09, part 2) ---
-//
-// A row labelled `tier:haiku` gets a `claude-haiku-5-5` worker. THE ONE DESIGN FACT: Haiku 5.5 takes a prompt of at most
-// 100,000 tokens (`PRICES` in `trace/store.ts`: a request above it costs `null`, and the model refuses it), while the Sonnet
-// window above is 200,000. `--autocompact` compacts about AUTO_COMPACT_TRIGGER_MARGIN_TOKENS below its window, so the Haiku
-// window is the ceiling less a little headroom, PLUS that margin: the trigger lands at 95,000, inside the ceiling. A fresh
-// worker's own base is MEASURED_FRESH_WORKER_BASE_TOKENS, which leaves about 30,000 of working room -- the shape of #2717's
-// thrash -- and is why the tier is for rows small enough to finish in it, and why more than 10 compactions of one Haiku worker
-// is a stop-rule hit on the row, not a number to tune.
 export const HAIKU_TIER_LABEL = "tier:haiku";
 export const HAIKU_MODEL_ID = "claude-haiku-5-5";
+/** The most tokens a Haiku 5.5 prompt may hold: the model refuses a larger one, while the Sonnet window is 200,000. */
 export const HAIKU_PROMPT_CEILING_TOKENS = 100_000;
 export const HAIKU_TRIGGER_HEADROOM_TOKENS = 5_000;
+/**
+ * The Haiku window: the ceiling less a little headroom, plus the trigger margin, so the trigger lands at 95,000, inside the ceiling. A fresh worker's base leaves about 30,000 tokens of working room, so more than 10 compactions of one Haiku worker is a stop-rule hit on the row, not a number to tune.
+ */
 export const HAIKU_AUTOCOMPACT_WINDOW_TOKENS =
   HAIKU_PROMPT_CEILING_TOKENS - HAIKU_TRIGGER_HEADROOM_TOKENS + AUTO_COMPACT_TRIGGER_MARGIN_TOKENS;
 
@@ -132,29 +100,39 @@ export function ordinaryWorkerEffort(): string {
 
 export type TierProfile = { kind: "claude" | "codex" | "opencode"; model: string; effort: string; why: string; autocompactWindow: number };
 
-// --- THE WINDOW A ROUTE SETS (a11ign/a11ign#4738, the chairman's "use 1b" on #4627) ---
-//
-// A row that touches many files compacted mid-edit in the ordinary window (worker-agent-org-575), so the route sizes the `--autocompact` window as well as the model and effort.
-// The ordinary window stays the FLOOR of every Sonnet route: a window below it is #2717's thrash (MIN_WORKING_ROOM_TOKENS is the least a row needs), so a reading may only
-// keep it or raise it. The two larger rungs are added working room above that floor, to be tuned from the per-route compaction log, not a measurement.
+/**
+ * A large row that touches many files compacted mid-edit in the ordinary window, so the larger rungs add working room above the floor, to be tuned from the per-route compaction log rather than measured.
+ */
 export const LARGE_WINDOW_TOKENS = AUTOCOMPACT_WINDOW_TOKENS + 200_000;
 export const LARGEST_WINDOW_TOKENS = AUTOCOMPACT_WINDOW_TOKENS + 400_000;
-/** The Sonnet windows a route may take, smallest first; a reading moves a row one rung and never off either end. */
+/** The Sonnet windows a route may take, smallest first; a reading moves a row one rung and never off either end. The ordinary window is the floor, since a smaller one brings back the compaction thrash of #2717. */
 export const SONNET_WINDOW_RUNGS: readonly number[] = Object.freeze([AUTOCOMPACT_WINDOW_TOKENS, LARGE_WINDOW_TOKENS, LARGEST_WINDOW_TOKENS]);
 
-/** The ordinary Sonnet worker's model and effort at a window of the route's choosing: how a Sonnet/high row takes a non-ordinary window without changing what it is. */
+/**
+ * The ordinary Sonnet worker's model and effort at a window of the route's choosing: how a Sonnet/high row takes a non-ordinary window without changing what it is.
+ * @param input the route's window and reason
+ * @param input.autocompactWindow the window the route asks for, before the model's ceiling
+ * @param input.why the reason the route is taken, kept on the profile
+ */
 export function ordinaryTierProfile({ autocompactWindow, why }: { autocompactWindow: number; why: string }): TierProfile {
   const ordinary = profileFor(ORDINARY_WORKER_CAUSE);
   if ("refusal" in ordinary) throw new Error(`worker-profile: the ordinary profile is read from "${ORDINARY_WORKER_CAUSE}" and that profile is refused: ${ordinary.refusal}`);
   return { kind: "claude", model: ordinary.model, effort: ordinary.effort, autocompactWindow: clampWindow(ordinary.model, autocompactWindow), why };
 }
 
-/** `tokens`, held to {@link windowCeiling}. The one place a route's window is bounded, so no caller restates the Haiku ceiling. */
+/**
+ * `tokens`, held to {@link windowCeiling}. The one place a route's window is bounded, so no caller restates the Haiku ceiling.
+ * @param model the model the window is for
+ * @param tokens the window asked for, in tokens
+ */
 export function clampWindow(model: string, tokens: number): number {
   return Math.min(tokens, windowCeiling(model));
 }
 
-/** The most window a model may be given: a Haiku worker's is its prompt ceiling (see the Haiku tier above), whatever a provider says about the row. */
+/**
+ * The most window a model may be given: a Haiku worker's is its prompt ceiling (see the Haiku tier above), whatever a provider says about the row.
+ * @param model the model id or alias
+ */
 export function windowCeiling(model: string): number {
   return /haiku/i.test(model) ? HAIKU_AUTOCOMPACT_WINDOW_TOKENS : LARGEST_WINDOW_TOKENS;
 }
@@ -199,7 +177,7 @@ export function whyLoweringRefused(row: { labels: readonly string[]; body: strin
 /**
  * The switch, read. A MISSING OR MALFORMED FILE IS `enabled: false`, with the reason: the tier fails SAFE to the ordinary (Sonnet) profile,
  * and the caller logs the reason so a deleted file is seen rather than silently turning a spend experiment off.
- * @param [path]
+ * @param path the switch file to read, by default the one beside this file
  */
 export function readHaikuSwitch(path: string = HAIKU_TIER_SWITCH_PATH): { enabled: true } | { enabled: false; reason: string } {
   let text: string;
@@ -218,21 +196,9 @@ export function readHaikuSwitch(path: string = HAIKU_TIER_SWITCH_PATH): { enable
   }
 }
 
-// #2750 (chairman's 2026-09-28 token-cost reading, ceo's ruling): FIVE MORE TOOLS a per-row Claude
-// engineer never needs, disallowed the same way `AskUserQuestion` already is below. A bare tool name on
-// `--disallowedTools` removes that tool's FULL DEFINITION from the system prompt, not merely its calls --
-// measured directly: `AskUserQuestion` is disallowed and is absent from the 12 tools a fresh worker's
-// first turn actually sends. `Artifact`/`SendFeedback`/`Workflow`/`ReportFindings` cost ~13k tokens
-// between them (~$20/day across the org's own volume, 8,251 Claude calls in 24h at the $0.20/MTok
-// cache-read proxy) and are never a row's job: publishing a page, feedback on Claude Code itself,
-// orchestrating OTHER agents, and a code-review-specific report format, respectively -- none of it is
-// what a row's Region/Acceptance/Done-when ever asks for. `ListAgents` is cut for the same reason: this
-// org's inter-session channel is the GitHub row (labels, comments, `answer:<session>`), never live
-// Claude-Code-to-Claude-Code messaging for a spawned worker, so the tool has nothing of this org's to
-// list. `Agent` STAYS, deliberately: disallowing it would cut against `agent-practices.md`'s own routing
-// rule (haiku to gather, sonnet to digest), which is a real remedy for the SAME reading's other finding --
-// worker-2623 read `layer-edges.mjs` five times and ADR 0040 twice directly into its own context, growth a
-// subagent read would not have cost the holding session.
+/**
+ * A bare tool name on `--disallowedTools` removes that tool's full definition from the prompt, and a per-row engineer never needs these: publishing, feedback on Claude Code itself, orchestrating other agents, a code-review report, and the list of agents, since this org's channel between sessions is the GitHub row. `Agent` stays, since disallowing it would cut against the subagent routing rule in `agent-practices.md`.
+ */
 export const PER_ROW_DISALLOWED_TOOLS =
   Object.freeze(["AskUserQuestion", "Artifact", "SendFeedback", "Workflow", "ReportFindings", "ListAgents"]);
 
@@ -247,7 +213,7 @@ export const ARM = Object.freeze({ CALM: "calm", CONTROL: "control" });
  * number exists before the worker does, is fixed for the row, is unrelated to difficulty or lane, and is readable afterwards from the session
  * name (`worker-<row>`), so any record yields the arm with no field to lose and no randomness to reproduce. A respawn of the same row is the
  * same arm, which keeps a row's turns in one arm however many instances it took.
- * @returns
+ * @param row the row number of the worker
  */
 export function armOf(row: number): "calm" | "control" {
   return row % 2 === 0 ? ARM.CALM : ARM.CONTROL;
@@ -262,7 +228,7 @@ export const TRIPS_ARM = Object.freeze({ BATCHED: "batched", CONTROL: "control" 
  * rows that carry the calm one and neither result could be read. Over any four consecutive row numbers each of the four cells (calm or control by
  * `armOf`, batched or control here) occurs once, so the two assignments are independent by construction, are fixed by the row, and are readable from
  * the session name (`worker-<row>`) with no field to lose. Read the results as a 2 by 2, never as two A/Bs.
- * @returns
+ * @param row the row number of the worker
  */
 export function tripsArmOf(row: number): "batched" | "control" {
   return Math.floor(row / 2) % 2 === 0 ? TRIPS_ARM.BATCHED : TRIPS_ARM.CONTROL;
@@ -310,22 +276,24 @@ export const ROUND_TRIPS_PARAGRAPH = "Every tool call is a round trip that reads
  * `kind` IS PART OF THE PROFILE BECAUSE THE ORG IS NOT ALL ONE PRODUCT. The reviewers are `codex` and
  * the engineers are `claude`; a table that named only a model would have handed a reviewer a Claude
  * alias that `codex -m` cannot resolve. The first version of this file did exactly that.
+ *
+ * Nothing starts on Opus: the routing rule in `.claude/rules/agent-practices.md` allows it only where a cheaper tier has measurably got a cause wrong, and no such measurement exists yet for any of these causes.
+ * A cause moves up a model only here, with the run that showed it, so the reason stays attached to the number and no session is quietly restarted on a bigger model.
  */
 export { PROFILES };
 
 /**
- * The profile for a cause, or a refusal.
+ * The profile for a cause, or a refusal. Its key is the cause, which a script derives from GitHub state, so choosing costs no model turn: a router that had to think would rebuild the spend it removes.
  *
  * REFUSES AN UNKNOWN CAUSE rather than defaulting. Both defaults are wrong in a way that hides: falling
  * back to opus/xhigh silently restores exactly the spend this table exists to end, and falling back to
  * haiku/low silently gives hard work to a tier that cannot do it. A refusal is the only answer that
  * makes a new cause someone's decision -- and `work-gate` adding one is the moment to make it.
  *
- * @param cause the string
+ * @param cause the cause name, a key of PROFILES
  * @param [override] operator override, both fields optional
  * @param override.model the string
  * @param override.effort the string
- * @returns
  */
 export function profileFor(cause: string, override: { model?: string; effort?: string; } = {}): { kind: "claude" | "codex" | "opencode"; model: string; effort: string; why: string; } | { refusal: string; } {
   const base = (PROFILES as Record<string, {kind: "claude"|"codex"|"opencode", model: string, effort: string, why: string}>)[cause];
@@ -341,7 +309,7 @@ export function profileFor(cause: string, override: { model?: string; effort?: s
   }
   const badModel = modelRefusal(kind, model);
   if (badModel !== null) return { refusal: badModel };
-  const allowed = EFFORTS[kind];  // keyed by the profile's own kind
+  const allowed = EFFORTS[kind];
   if (!allowed.includes(effort)) {
     return { refusal: `effort "${effort}" is not one of ${allowed.join(", ")} for a ${kind} worker` };
   }
@@ -396,64 +364,21 @@ function main() {
  * `launch.headless` is the ONE switch to the other form (#4075, #4055 move 9): absent, which is every caller today,
  * the arguments are the pane form below, byte for byte. No `PROFILES` entry carries it and no cause turns it on.
  *
+ * A Claude worker has no equivalent of codex's `approval_policy`, so it could raise a menu and wait, which herdr reports as blocked until a human clears it. So `AskUserQuestion` is disallowed, and a session that cannot ask must escalate.
+ * `--autocompact` bounds compaction within a turn, not only between orders, and its window is derived from the measured margin and base, since the window itself is not the trigger.
+ * `--settings` turns off the auto-memory index and three plugins that only org process work needs, which a row never does.
+ *
  * @param profile the object with `kind`, `model`, `effort`, and 1 more
  * @param profile.kind the string
  * @param profile.model the string
  * @param profile.effort the string
  * @param profile.autocompactWindow the number
- * @param [launch]
- * @returns
+ * @param launch the headless caps and claimed worktree, optional
  */
 export function agentArgs(profile: { kind: string; model: string; effort: string; autocompactWindow?: number; }, launch: AgentLaunch = {}): string[] {
   if (launch.headless) return headlessClaudeArgs(profile, launch.headless);
   if (profile.kind === "codex") return codexArgs(profile, launch);
   if (profile.kind === "opencode") return opencodeArgs();
-  // `--disallowedTools AskUserQuestion` IS THE CLAUDE HALF OF WHAT CODEX ALREADY HAS ABOVE.
-  //
-  // A codex worker carries `approval_policy="never"` -- "never stop to ask" -- and a Claude worker
-  // carried NO equivalent. So a Claude session could raise a menu and WAIT, and herdr reports that
-  // state as `blocked`: not wakeable, taking no further cause, until a human clears it by hand.
-  //
-  // MEASURED TWICE. `worker-capture` behind a menu, found by the chairman from a screenshot; and
-  // `orchestrator` on 2026-09-19, which correctly worked out that deploying protocol 19 would cost
-  // ~2,122 recaptures and ~4h of fleet time, correctly listed "Hold and escalate to ceo first" as one
-  // of its options -- AND THEN ASKED A HUMAN TO PICK IT. `ceo` owns fleet-time decisions under the
-  // routing rule, so the escalation WAS the autonomous path; the session had the right answer and used
-  // the wrong channel to deliver it.
-  //
-  // #1744 made this VISIBLE (`work-tick` prints `BLOCKED <name>`); it never made it impossible, and a
-  // rule in a prompt saying "never stop and wait on a human" is a sentence -- the exact class of
-  // instruction this org has repeatedly proved it cannot keep by habit. Removing the tool is the
-  // mechanical version: a session that cannot ask must escalate, which is what the routing rule
-  // already tells it to do.
-  //
-  // #2750 extends this list and moves it to `PER_ROW_DISALLOWED_TOOLS` above -- see that constant's own
-  // comment for which tools joined it and why.
-  //
-  // `--autocompact` (#2717) bounds compaction to a TURN, not only to the gap between orders. #2688's
-  // `/compact`-before-order (`wake.ts`'s `deliver()`, `prompt-session.ts`'s `clearThenPrompt()`) only
-  // checks cache-read tokens at the seam where an order REACHES a session; a session that never returns
-  // for a new order on one long-running row (measured: 340 calls, peak context 479k in a single turn) is
-  // never checked there.
-  //
-  // #2717's FIRST CUT reused #2688's 120,000 outright and REGRESSED (2026-09-28): the window is not the
-  // trigger, and 120,000 minus Claude Code's own ~35k margin minus a fresh worker's own ~65k base left
-  // only ~22k of real working room -- worker-2623 thrashed on it for 5.4 hours across 139 compactions
-  // before delivering a copied LICENSE file and one package.json field. `AUTOCOMPACT_WINDOW_TOKENS` above
-  // is derived from the measured margin, the measured base and a real working-room floor instead of
-  // reusing a number chosen for a different seam; it is still far below the 479k-615k peaks #2717 set out
-  // to cap. Codex reviewers are a different product and are untouched below.
-  //
-  // `--settings worker-settings.json` (#2750) carries the two remaining token-cost levers that are not
-  // tool-shaped: `autoMemoryEnabled: false` (the auto-memory index is git-repo-scoped, so every worktree
-  // of THIS repo shares the same one, and it loads in full -- ~9.4k tokens -- on every fresh worker
-  // regardless of relevance; a row that needs a specific past lesson cites it in its own body, the way
-  // rows already do, rather than a worker discovering it ambiently) and `enabledPlugins` turning off the
-  // three plugins that only ever matter to ORG PROCESS work a row's Region never covers
-  // (`claude-code-setup`, `claude-md-management`, `code-simplifier` -- each contributes to the skills
-  // listing a fresh worker pays for on every spawn whether or not the row ever touches CLAUDE.md or asks
-  // for a simplification pass). Layered on top of the host's own settings, per Claude Code's own
-  // precedence, not a replacement for it.
   return ["--model", profile.model, "--effort", profile.effort, "--dangerously-skip-permissions",
     "--disallowedTools", PER_ROW_DISALLOWED_TOOLS.join(","), "--autocompact", String(profile.autocompactWindow ?? AUTOCOMPACT_WINDOW_TOKENS),
     "--settings", WORKER_SETTINGS_PATH];
@@ -474,7 +399,13 @@ export function agentArgs(profile: { kind: string; model: string; effort: string
  * rather than bypassing them) and `--autocompact` (the pane's context window knob, #2717; not measured in print mode).
  * `--verbose` is required by the CLI for stream-json output under `-p`.
  *
- * @returns
+ * @param profile the claude profile to run
+ * @param profile.kind the product, which must be claude
+ * @param profile.model the model id or alias
+ * @param profile.effort the effort level
+ * @param caps the turn and dollar ceilings, both required
+ * @param caps.maxTurns the most turns the run may take
+ * @param caps.maxBudgetUsd the most dollars the run may spend
  */
 function headlessClaudeArgs(profile: { kind: string; model: string; effort: string; }, caps: HeadlessCaps): string[] {
   if (profile.kind !== "claude") throw new Error(`headless workers are claude-only, not "${profile.kind}"`);

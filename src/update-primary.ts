@@ -1,15 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: the one sanctioned way to move the primary checkout: fetch, detach at origin/main, install if the lockfile moved, rebuild
-// THE ONE WAY TO UPDATE THE PRIMARY CHECKOUT — issue #126. Fetch, then detach at `origin/main`. Nothing
-// else: no merge, no rebase, no branch, because the primary is read-only except fast-forward and the
-// `post-checkout` hook will otherwise immediately undo anything this script leaves it on.
-//
-//   pnpm run primary:update
-//
-// Refuses outside the primary — running this in a worktree would detach it from whatever branch it holds,
-// which is never what a worktree is for. `isPrimaryWorktree` is the same `.git`-is-a-directory check
-// `pre-commit`/`post-checkout` already use, imported rather than restated.
+/**
+ * `isPrimaryWorktree` is the same `.git`-is-a-directory check that `pre-commit` and `post-checkout` use, imported rather than restated, so the three cannot disagree.
+ */
 import { execFileSync } from "node:child_process";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
@@ -58,10 +53,14 @@ function readHostFile(path: string): unknown {
 export const LOCKFILE = "pnpm-lock.yaml";
 
 /**
+ * This fetches, then detaches at `origin/main`, and nothing else: the primary is read-only except fast-forward, and the `post-checkout` hook would undo any other move.
+ * It refuses a linked worktree, since detaching it would drop the branch it holds.
+ * `before` is read before the checkout, since afterwards HEAD is the new commit and the old one is the only way to ask what the move changed.
+ * The install runs before the build, because the build compiles against `node_modules`.
  * @param root the primary checkout to move
- * @param [run]
- * @param [runAt] runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
- * @param [changed] the paths a range touched
+ * @param run runs a git command in `root` and returns its output
+ * @param runAt runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
+ * @param changed the paths a range touched
  */
 export function updatePrimary(root: string, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt: (root: string, argv: string[]) => void = runTool,
@@ -72,14 +71,10 @@ changed: (range: string[], pathspec: string[]) => string[] = (range, pathspec) =
       + "directory) — this script only ever updates the primary. Use plain `git pull`/`git fetch` here.");
   }
   run(["fetch", "origin"]);
-  // Read BEFORE the checkout: afterwards HEAD is the new commit, and the old one is the only way to ask
-  // what the move changed.
   const before = run(["rev-parse", "HEAD"]).trim();
   run(["checkout", "--detach", "origin/main", "--quiet"]);
   const sha = run(["rev-parse", "HEAD"]).trim();
   moveLocalMain(run, sha);
-  // INSTALL BEFORE BUILD: the build compiles against `node_modules`, so building first would compile the
-  // new source against the old dependencies and fail on exactly the module the install was about to add.
   if (lockfileMoved(changed, before, sha)) installAt(root, runAt);
   buildUnlessCurrent(root, runAt, { before, sha });
   return sha;
@@ -99,7 +94,9 @@ changed: (range: string[], pathspec: string[]) => string[] = (range, pathspec) =
  * It reads the answer as a LIST OF PATHS and looks for the lockfile by name, rather than treating any
  * output as "changed", so that a `run` answering something unexpected cannot install by accident.
  *
- * @param changed @param {string} before @param {string} after
+ * @param changed lists the paths a range touched
+ * @param before the commit the checkout moved from
+ * @param after the commit the checkout moved to
  */
 export function lockfileMoved(changed: (range: string[], pathspec: string[]) => string[], before: string, after: string) {
   if (before === after) return false;
@@ -128,14 +125,16 @@ export function lockfileMoved(changed: (range: string[], pathspec: string[]) => 
  * NOT `git branch -f`, which would move a diverged branch without complaint -- the one thing this must
  * not do.
  *
- * @param run @param {string} sha
+ * A missing local `main` is left alone: creating one is not this command's job.
+ * @param run runs a git command and returns its output
+ * @param sha the commit `origin/main` is at
  */
 function moveLocalMain(run: (args: string[]) => string, sha: string) {
   let before: string;
   try {
     before = run(["rev-parse", "refs/heads/main"]).trim();
   } catch {
-    return; // no local `main` at all -- nothing to move, and creating one is not this command's job
+    return;
   }
   if (before === sha) return;
   try {
@@ -171,9 +170,8 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  * `null` FOR EVERY UNASKABLE CASE, NEVER A CLEAN READING -- a linked worktree (CI, a reviewer's clone), a repository with no
  * `origin/main`, a git that failed, a blank `root` (a ticket-only host has no primary checkout: git would run with `cwd: ""`, HEY-149). "Could not look" and "looked and it is current" must not share a value.
  *
- * @param root the string
- * @param [run]
- * @returns
+ * @param root the checkout to read
+ * @param run runs a git command and returns its output
  */
 export function readPrimaryDrift(root: string, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
@@ -188,7 +186,7 @@ export function readPrimaryDrift(root: string, run: (args: string[]) => string =
       .map((line) => line.slice(3));
     return Number.isInteger(behind) && Number.isInteger(ahead) ? { sha, originSha, behind, ahead, dirty } : null;
   } catch {
-    return null; // not asked: the caller must treat this as unreadable, never as current
+    return null;
   }
 }
 
@@ -209,7 +207,8 @@ export function readPrimaryDrift(root: string, run: (args: string[]) => string =
  * the checkout has already moved and is correct. The message also says a re-run will not retry, because
  * the next run finds HEAD already at the target and so asks no lockfile question at all.
  *
- * @param root @param {(root: string, argv: string[]) => void} runAt
+ * @param root the primary checkout to install in
+ * @param runAt runs `argv` in `root`; throws on a non-zero exit
  */
 function installAt(root: string, runAt: (root: string, argv: string[]) => void) {
   try {
@@ -247,7 +246,11 @@ const BUILD_STAMP = join(".git", "primary-build-stamp.json");
  * and is retried on every tick exactly as before -- HEAD staying put after a failure must never turn a loud
  * failure into a silent stale `dist`, which is what `buildAt` forbids.
  *
- * @param root @param {(root: string, argv: string[]) => void} runAt @param {{ before: string, sha: string }} moved
+ * @param root the primary checkout to build in
+ * @param runAt runs `argv` in `root`; throws on a non-zero exit
+ * @param moved the commits HEAD moved between
+ * @param moved.before the commit HEAD was at before the move
+ * @param moved.sha the commit HEAD is at now
  */
 function buildUnlessCurrent(root: string, runAt: (root: string, argv: string[]) => void, { before, sha }: { before: string; sha: string; }) {
   if (!declaresBuildScript(root)) return;
@@ -274,7 +277,8 @@ function declaresBuildScript(root: string): boolean {
  * there. Neither alone will do: the sha alone would trust a `dist` somebody deleted, and the outputs alone
  * would trust a `dist` built from other source.
  *
- * @param root @param {string} sha
+ * @param root the checkout whose build is asked about
+ * @param sha the commit HEAD is at
  */
 function buildIsCurrent(root: string, sha: string) {
   const stamp = readBuildStamp(root);
@@ -353,11 +357,11 @@ function buildAt(root: string, runAt: (root: string, argv: string[]) => void) {
 
 /**
  * Runs `argv` in `root`, its first element naming the tool, which is always `pnpm`: it installs and it runs the scripts.
- * @param root @param {string[]} argv
+ * It spawns `pnpmCliInvocation`, never a bare `pnpm`: a bare spawn is unsafe on Windows, and `no-npm-spawn.test.ts` refuses one anywhere in the tree.
+ * @param root the checkout to run in
+ * @param argv the tool and its arguments
  */
 function runTool(root: string, argv: string[]) {
-  // `pnpmCliInvocation`, never a bare `pnpm` -- a bare spawn is unsafe on Windows, and this repository's own guard
-  // (`no-npm-spawn.test.ts`) refuses one anywhere in the tree. Same call shape as every other site.
   const [tool, ...args] = argv;
   if (tool !== "pnpm") throw new Error(`update-primary runs pnpm and nothing else, not \`${tool}\``);
   const invocation = pnpmCliInvocation(args);

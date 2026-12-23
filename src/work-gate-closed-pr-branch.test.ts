@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts`, whose default reader spawns `gh`; the pull requests of a branch are the fake code host's rows (A11-160, step 6), so nothing is spawned (#3892)
 /**
  * #3892: A READY ROW WHOSE BRANCH'S PULL REQUEST WAS CLOSED UNMERGED IS OFFERED, NOT SHELVED.
@@ -11,6 +12,7 @@
  *
  * THE PULL REQUESTS OF A BRANCH ARE THE CODE HOST'S (A11-160, step 6): `readBranchPrs` asks `pullsOfBranch`, and these cases seed the fake code host's world with the pull requests a branch carries. The command the GitHub plugin
  * sends for it (`pr list --head <branch> --state all`) is held beside the operation (`plugins/github/rows/gate-pull-reads.test.ts`, #3892).
+ * The host file is set before the tool is imported below, so the imports must stay after it, and the acceptance command runs with no `ATOMAUT_HOST`.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -21,10 +23,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 
-// THE PROJECT THIS RUNS AGAINST IS A RECORDED ONE (`claimed-region-overlap.test.ts`'s shape): the host file is set FIRST and the tool imported AFTER it, so the
-// acceptance command as written -- no `$ATOMAUT_HOST` -- runs.
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-pr-branch-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
+/** The fixture project: a Region names a path under a top-level directory the project tracks, or it declares nothing, so `docs/` is tracked below. */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -32,7 +33,6 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-// A Region names a path under a top-level directory the project TRACKS, or it declares nothing (#3073): `docs/` is tracked here.
 mkdirSync(join(PROJECT, "docs"), { recursive: true });
 writeFileSync(join(PROJECT, "docs", "tracked"), "");
 execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
@@ -51,7 +51,10 @@ const { createFakeCodeHost } = await import("./plugins/fakes/code-host.ts");
 
 after(() => forgetActivation());
 
-/** The fake code host in place, with `branches`' pull requests as [branch, number, state] (a closed one is closed unmerged); `asked` records each `pullsOfBranch` read's branch and limit. */
+/**
+ * The fake code host in place, with `branches`' pull requests as [branch, number, state] (a closed one is closed unmerged); `asked` records each `pullsOfBranch` read's branch and limit.
+ * @param pulls the pull requests to seed, each as [branch, number, state]
+ */
 function codeHostWith(...pulls: [string, number, "OPEN" | "MERGED" | "CLOSED"][]) {
   const host = createFakeCodeHost();
   for (const [branch, number, state] of pulls) {
@@ -164,7 +167,6 @@ test("readBranchPrs reads every pull request of each branch in any state, and a 
 });
 
 test("readBranchPrs refuses a FULL page: `gh` cuts the oldest, so a merged pull request can hide beyond the limit (#3892 review)", () => {
-  // newest first, as `gh` returns them: the cut-off merged one is the OLDEST and is not in the page
   const page = (size: number, ...branches: string[]) => {
     const { asked } = codeHostWith(...manyClosed(BRANCH, size));
     return { limit: () => asked[0]?.limit ?? 0, read: () => readBranchPrs(branches.map((branch) => ({ branch }))) };
@@ -173,7 +175,6 @@ test("readBranchPrs refuses a FULL page: `gh` cuts the oldest, so a merged pull 
   assert.equal(one.read()?.length, 1);
   const limit = one.limit();
   assert.ok(limit > 1, "the page limit is read off the call itself");
-  // positive control: one short of the limit is the whole list and is read
   assert.equal(page(limit - 1, BRANCH).read()?.length, limit - 1);
   assert.equal(page(limit, BRANCH).read(), null, "a page exactly at the limit may have been cut");
   assert.equal(page(limit, BRANCH, "agent/other-3835").read(), null);
@@ -200,7 +201,6 @@ test("branchesToReplace names the closed PRs per branch", () => {
     [{ branch: BRANCH, head: SHA, prs: [3834, 3700] }]);
 });
 
-// --- the spawner's claim: the half that makes the order startable
 
 type Ran = { cmd: string; args: string[]; cwd: string };
 
@@ -212,7 +212,13 @@ function claimWith(tree: string, order: Record<string, unknown>, host: { treeDir
   return { out, ran };
 }
 
-/** An `exec` that answers the git reads a replacement's claim makes and records every call; `tree` is the porcelain block for the previous holder's tree. */
+/**
+ * An `exec` that answers the git reads a replacement's claim makes and records every call.
+ * @param tree the porcelain block for the previous holder's tree
+ * @param given the git answers to give, both optional
+ * @param given.status the output of `git status`
+ * @param given.ahead the commits ahead of origin, from `git rev-list`
+ */
 function fakeHost(tree: string, { status = "", ahead = "0" }: { status?: string; ahead?: string } = {}) {
   const ran: Ran[] = [];
   const exec = (cmd: string, rawArgs: string[], { cwd }: { cwd: string }) => {

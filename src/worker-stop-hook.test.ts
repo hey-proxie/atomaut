@@ -1,9 +1,10 @@
-// no-token: gh -- no `gh`, `herdr` or `git` is run: the pull requests, the session and the tracker list are seams, the row the bound declares on is the fake code host's, and the only files written are a temporary state directory's
-// a11ign#4957 cause 4: a claimed worker that ends its turn with no open pull request and no declaration is REFUSED the stop, by name, twice at most (agent-org#853).
-//
-// EVERY ALLOWANCE HAS A TWIN: the refusal fixture with ONE thing changed. A hook that refuses nothing turns the refusal case red, and one that refuses everything turns the
-// allowances red. THE REFUSAL CASE IS THE POSITIVE CONTROL for the four allowances: it is what proves the allowances are not "the hook never fires". The mutations, both
-// directions, are in the pull request.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- no `gh`, `herdr` or `git` is run: the pull requests, the session and the tracker list are seams, the row the bound declares on is the fake code host's, and the only files written are a temporary state directory's a11ign#4957 cause 4: a claimed worker that ends its turn with no open pull request and no declaration is REFUSED the stop, by name, twice at most (agent-org#853).
+/**
+ * The project this file runs against is a recorded one, so the host file is set before the hook is imported: the hook's imports read the project's declaration when they are imported,
+ * and with no host file that is wherever the suite happens to be run from. The fake code host is imported after the host file is named, as the hook is. Each pull request is stamped
+ * with the repository it was listed from, since a bare `#<row>` in a body names that repository.
+ */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -15,9 +16,6 @@ import { FAILURE_LEDGER_FILE, parseFailureLedger } from "./failure-ledger.ts";
 import type { Gh } from "./worker-state.ts";
 import type { Seams, StopPr } from "./worker-stop-hook.ts";
 
-// agent-org#1147: THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health.test.ts`'s #3233 rule). The hook's imports reach `board-snapshot-scope.ts`, which reads the
-// project's declaration when it is imported, and with no `$ATOMAUT_HOST` that is wherever the suite happens to be run from: the file passed in the project's tree (CI) and the
-// program run below exited 1 anywhere else. The host file is set FIRST and the hook imported AFTER it, dynamically, and the program is handed the same file.
 const SCRATCH = mkdtempSync(join(tmpdir(), "worker-stop-hook-project-"));
 test.after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -30,7 +28,6 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 const { WORKER_STATE_DIR, readDeclarations, writeDeclaration } = await import("./worker-state.ts");
 const { ANSWER_PREFIX, SESSION_PREFIX } = await import("./project-vocabulary.ts");
 const { MAX_REFUSALS, STOP_HOOK_BOUND_KIND, STOP_HOOK_DIR, claimedRowOf, main, pullsOfRepository, runHook } = await import("./worker-stop-hook.ts");
-// The fake code host is imported after the host file is named, as the hook is.
 const { forgetActivation, substituteCodeHost } = await import("./plugins/active.ts");
 const { createFakeCodeHost } = await import("./plugins/fakes/code-host.ts");
 const { fakeRow } = await import("./plugins/fakes/code-host-rows.ts");
@@ -44,8 +41,12 @@ const SESSION = "worker-agent-org-853";
 const TRACKERS = [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }];
 const REPO = "a11ign/agent-org";
 const PR_OF_THE_ROW: StopPr = { number: 901, state: "OPEN", headRefName: "agent/a-stop-hook-in-agent-org-853", title: "A Stop hook (agent-org#853)", labels: [{ name: `session:${SESSION}` }] };
-/** `ownsPr`'s rungs that matter here, restated so the pure half needs no project declaration: the head ends `-<row>`, or the title ends with the reference, or the body
- * closes the row by it (`Closes <repo>#<row>`, the rung `liveSeams` adds to `ownsPr`). */
+/** `ownsPr`'s rungs that matter here: the head ends `-<row>`, or the title ends with the reference, or the body closes the row by it (`Closes <repo>#<row>`, the rung `liveSeams` adds to `ownsPr`).
+ * It restates them so the pure half needs no project declaration.
+ *
+ * @param claim the claimed row and the repository it is tracked in
+ * @param pr the pull request being asked about
+ */
 const owns: Seams["owns"] = (claim, pr) => (pr.headRefName ?? "").endsWith(`-${claim.row}`) || (pr.title ?? "").trimEnd().endsWith(`${claim.trackerRepo}#${claim.row})`)
   || new RegExp(`^Closes ${claim.trackerRepo}#${claim.row}$`, "m").test(pr.body ?? "");
 
@@ -59,8 +60,12 @@ const NO_RUN: Gh = () => {
 /** A comment as the row carries it: the fake numbers it, and its address is the one the fake renders. */
 type RowCommentSeed = { id: string; url: string; createdAt: string; body: string };
 /**
- * The fake code host, installed, holding the row the bound declares on (`agent-org#853`): OPEN or CLOSED (`row`) with `comments` and `labels` on it, or one the read of which is refused (`unreadable`, as a 502).
+ * The fake code host, installed, holding the row the bound declares on: OPEN or CLOSED (`row`) with `comments` and `labels` on it, or one the read of which is refused (`unreadable`, as a 502).
  * `asked` is the writes the bound asked of the code host (a label made, a label put on, a comment posted), recorded when they are called.
+ *
+ * @param row whether the row is open, closed, or cannot be read
+ * @param comments the comments the row carries when it is read
+ * @param labels the labels the row carries when it is read
  */
 function boundHost(row: "open" | "closed" | "unreadable" = "open", comments: RowCommentSeed[] = [], labels: string[] = []) {
   const host = createFakeCodeHost();
@@ -83,14 +88,23 @@ const declare = (dir: string, atMinutes: number, state: "done" | "waiting-ci" = 
   writeDeclaration(`${dir}/${WORKER_STATE_DIR}`, { session: SESSION, state, at: T0 + atMinutes * MIN, ...(state === "done" ? {} : { pr: { number: 901 } }) });
 const countFile = (dir: string) => `${dir}/${STOP_HOOK_DIR}/${SESSION}.json`;
 const ledgerEntries = (dir: string) => (existsSync(`${dir}/${FAILURE_LEDGER_FILE}`) ? parseFailureLedger(readFileSync(`${dir}/${FAILURE_LEDGER_FILE}`, "utf8")) : []);
-/** The hook's verdict on a stop, with the session's declaration made `atMinutes` from the clock and a delivery ten minutes before it. */
+/**
+ * The hook's verdict on a stop, with the session's declaration made `atMinutes` from the clock and a delivery ten minutes before it.
+ *
+ * @param atMinutes the minutes from the clock at which the declaration is made, negative for before it
+ */
 const stopVerdictAfterDelivery = (atMinutes: number): number => {
   const dir = stateDir();
   declare(dir, atMinutes);
   writeFileSync(`${dir}/wake-ledger`, `${T0 - 10 * MIN}\t${SESSION}/claim-stalled/row-853\n`);
   return runHook(OFF, seams(dir)).code;
 };
-/** The refusal fixture, with `over` changed. `prs` is what the repository lists. */
+/**
+ * The refusal fixture, with `over` changed. `prs` is what the repository lists.
+ *
+ * @param dir the temporary state directory the hook reads and writes
+ * @param over the seams to change from the refusal fixture
+ */
 function seams(dir: string, over: Omit<Partial<Seams>, "prs"> & { prs?: StopPr[] } = {}): Seams {
   const { prs = [], ...rest } = over;
   return { session: SESSION, trackers: TRACKERS, stateDir: dir, now: T0, prs: () => prs, owns, regionRepos: () => [], gh: NO_RUN, answerPrefix: ANSWER_PREFIX, sessionPrefix: SESSION_PREFIX, ...rest };
@@ -100,7 +114,11 @@ function stateDir(): string {
   dirs.push(dir);
   return dir;
 }
-/** A row's third consecutive stop, `T0 + 5 min`, after two refusals: the verdict on the third. */
+/**
+ * A row's third consecutive stop, `T0 + 5 min`, after two refusals: the verdict on the third.
+ *
+ * @param dir the temporary state directory the stops are counted in
+ */
 const thirdStopAtBound = (dir: string) => {
   runHook(OFF, seams(dir));
   runHook(OFF, seams(dir));
@@ -183,7 +201,14 @@ test("negative controls for the ruling at the bound: a ruling older than the wor
   assert.deepEqual(reviewer.labels(), [`${ANSWER_PREFIX}product-manager`], "a reviewer's comment is not a ruling");
 });
 
-/** A `BLOCKED` comment the worker left on the row, owing an answer to `to`, with the reason as `applyLabel` writes it. */
+/**
+ * A `BLOCKED` comment the worker left on the row, owing an answer to `to`, with the reason as `applyLabel` writes it.
+ *
+ * @param createdAt the time the comment was made, in milliseconds
+ * @param id the comment's number on the row
+ * @param reason the reason the worker gave
+ * @param to the seat the block is owed by
+ */
 const blockedComment = (createdAt: number, id: number, reason: string, to = "product-manager") =>
   commentAt(createdAt, id, `BLOCKED (\`${SESSION}\`, declared with \`worker:state\`): ${reason}\n\nOwed by \`${to}\`; the row carries \`${ANSWER_PREFIX}${to}\`.`);
 const answeredReason = (earlier: string) => `second bound after an answered block (${earlier}); the turn ended again with no pull request and no declaration`;
@@ -292,11 +317,16 @@ test("the program itself, run as the hook is: stop_hook_active ends in exit 0 an
   assert.match(garbled.stderr, /ALLOWED/);
 });
 
-// agent-org#1713: a deliverable whose `## Region` names a file of another code repository is a pull request THERE. The row here is agent-org#853; its Region names the first
-// repository (`a11ign/a11ign`), and the pull request is in that repository and closes the row by its reference.
+/** The repository the row's Region names besides its own: a deliverable whose `## Region` names a file of another code repository is a pull request there. */
 const ELSEWHERE = "a11ign/a11ign";
 const CLOSES_THE_ROW: StopPr = { number: 77, state: "OPEN", headRefName: "agent/stop-hook-in-the-hook-repo", title: "Stop hook, in the hook repository", labels: [], body: `Closes ${REPO}#853` };
-/** `prs` answering only for the repositories named in `listed`, every repository asked recorded in `read`. */
+/**
+ * `prs` answering only for the repositories named in `listed`, every repository asked recorded in `read`.
+ *
+ * @param read the repositories asked so far, in order
+ * @param listed the pull requests of each repository that answers
+ * @param unreadable the repositories whose listing fails
+ */
 function listing(read: string[], listed: Record<string, StopPr[]>, unreadable: string[] = []): Seams["prs"] {
   return (repo) => {
     read.push(repo);
@@ -359,9 +389,6 @@ test("claimedRowOf: the first tracker's row, another tracker's, and the names th
   assert.equal(claimedRowOf("worker-agent-org-7-853", TRACKERS), null, "a key that ends in digits parses two ways, so it is none");
 });
 
-// A11-160, step 9: the live hook lists a repository's pull requests through the code host's rows (`pullsOfRepository`), with the `Gh` it runs `gh` through for everything else. These cases hold what the hook DOES with the listing:
-// the repository is stamped on each pull request (a bare `#1713` in a body names the repository it was listed from), every state is listed, and a listing the code host cannot make THROWS, which the hook turns into an
-// allowance that says it could not read them. The arguments and the answer's parse (`--state all --limit 100`, an object that is not a list) are `plugins/github/rows/pullwork-rows.test.ts`.
 test("the pull requests of a repository are listed in any state, each stamped with the repository it was listed from", () => {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;

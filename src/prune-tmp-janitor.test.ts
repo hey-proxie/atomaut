@@ -1,4 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `pruneTmp` here is handed a fake `run` and `--fixtures-only` never reads the pull request list; the one `gh`-reaching family (review leftovers) is not run, and nothing imported reaches the real `gh`
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: git -- `installTmpfiles` and `toolForm` never run `git`; the orphan check that does (`orphanOrigin`) is not imported here
 /**
  * a11ign/a11ign#3849: THE /TMP FIXTURE JANITOR -- the third family, the small-batch shape of a run, the timer that runs it and the user
@@ -9,7 +11,7 @@
  * remove in one pass what accumulated over days, and it must not remove what a process still holds.
  *
  * Every fixture lives under ONE base directory made at the top and removed in `after`, so this file leaves `/tmp` as it found it (#3848). No
- * test reads or writes the real `/tmp`; the one that needs `/proc` builds a fake `proc` directory, which is the shape `processStrings` reads.
+ * test reads or writes the real `/tmp`; the one that needs `/proc` builds a fake `proc` directory, which is the shape `processStrings` reads. A symlink's own stat follows its target, and a directory's mtime moves when a link is made, so the test ages the target too. A doomed tree is removed at any age, even though its mtime was refreshed by the removals. The host is named before the tool's modules are imported, because they resolve their project at import. Every removal writes a line to the removal log, and a fixture must not write the host's log.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -51,7 +53,6 @@ const HOST = (() => {
   writeFileSync(host, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout: project }] }));
   return host;
 })();
-// The tool's modules resolve their project when IMPORTED, so the host is named BEFORE they are, and only when the caller named none.
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const {
   DOOMED_PREFIX, FIXTURE_PREFIXES, FIXTURE_WINDOW_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS,
@@ -61,7 +62,6 @@ const { installTmpfiles } = await import("./host-units.ts");
 const { toolForm } = await import("./host-units/shipped-unit-texts-and-declarations.ts");
 const { REMOVAL_LOG_ENV } = await import("./worktree-removal.ts");
 
-// #2782: every removal writes a line, and a fixture must not write the host's log.
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
 const CLI = fileURLToPath(new URL("./prune-tmp.ts", import.meta.url));
@@ -79,7 +79,11 @@ const fresh = (label: string): string => {
 
 const noPause = () => {};
 type Deps = NonNullable<Parameters<typeof pruneTmpWithClaims>[1]>;
-/** One run over `root`: no real `/proc` (an empty one), no `gh`, no claim read, no sleeping, and applying. */
+/**
+ * One run over `root`: no real `/proc` (an empty one), no `gh`, no claim read, no sleeping, and applying.
+ * @param root the tmp root the run classifies
+ * @param deps overrides for the run's dependencies, merged over the defaults
+ */
 const run = (root: string, deps: Deps = {}) => pruneTmpWithClaims(root, {
   dryRun: false, now: NOW, procRoot: emptyProc(), run: () => "[]", claim: () => ({ refused: false }), pause: noPause, ...deps,
 });
@@ -121,12 +125,9 @@ function fixture(root: string, name: string, { hoursOld = 5, files = 0 }: { hour
 
 const names = (dir: string): string[] => readdirSync(dir).sort();
 
-// --- THE THIRD FAMILY
-
 test("#3849: a directory carrying a fixture prefix is the `fixture` family, and a near miss is not", () => {
   assert.deepEqual(familyOf("verify-stamp-test-Ab12Cd"), { family: "fixture", prefix: "verify-stamp-test-" });
   assert.deepEqual(familyOf("host-units-2184-xYz789"), { family: "fixture", prefix: "host-units-" });
-  // POSITIVE CONTROLS FOR THE REFUSAL HALF: a name that merely RESEMBLES a fixture, and a nested path, are the unrecognised family.
   assert.equal(familyOf("host-unitsX").family, "unknown", "the prefix ends at its dash");
   assert.equal(familyOf("host-units-").family, "unknown", "a prefix with nothing after it names no directory a test made");
   assert.equal(familyOf("board.json").family, "unknown");
@@ -153,7 +154,6 @@ test("#3849: a fixture younger than an hour is REFUSED, with the reason", () => 
 
 type Run = ReturnType<typeof run>;
 
-/** A fixture a running process holds is REFUSED, whatever its age; each case checks its own neighbour and the reasons it was refused for. */
 testEach("a fixture a running process holds is REFUSED, and its neighbour is judged on its own", [
   {
     name: "#3849: a fixture a running process names is REFUSED however old it is, and its neighbour goes",
@@ -188,7 +188,6 @@ testEach("a fixture a running process holds is REFUSED, and its neighbour is jud
   scenario.check(held, other, report);
 });
 
-// A11-60: the prefixes the 2026-10-17 pile carried, which the list did not name until that day (`FIXTURE_PREFIXES` after its first sixteen).
 const LEAKED = [
   "installed-layout-", "engineer-route-", "triage-route-", "outside-nightly-project-", "outside-nightly-stub-",
   "patch-target-", "patch-verdict-", "patch-vars-", "patch-stage-", "patch-naming-", "control-host-run-",
@@ -237,15 +236,12 @@ test("#3849: a symlink INSIDE a fixture is unlinked and never followed", () => {
   writeFileSync(join(outside, "keep"), "do not delete");
   const dir = fixture(root, "ingest-state-link1", { hoursOld: 9 });
   symlinkSync(outside, join(dir, "node_modules"));
-  // The link's own stat follows it, and the directory's mtime moved when the link was made: both read OLD, as a long-dead fixture's do.
   const longAgo = new Date(NOW - 9 * HOUR_MS);
   for (const path of [dir, outside, join(outside, "keep")]) utimesSync(path, longAgo, longAgo);
   run(root);
   assert.equal(existsSync(dir), false);
   assert.equal(readFileSync(join(outside, "keep"), "utf8"), "do not delete", "the tree behind the link is the primary checkout's, in the real case");
 });
-
-// --- THE SHAPE OF A RUN: SMALL, PAUSED, AND FINISHABLE
 
 test("#3849: a /tmp of 3N fixtures needs three runs, each removing N and no more", () => {
   const root = fresh("threeN");
@@ -265,7 +261,6 @@ test("#3849: a run over an empty /tmp removes nothing and says so", () => {
   assert.equal(report.removed.length, 0);
   assert.equal(report.candidates, 0);
   assert.match(formatAppliedReport(report), /^tmp-entries: 0\nnothing to remove: 0 classified path\(s\) found/);
-  // The control for "says so": a root WITH a removable fixture does not print that sentence.
   fixture(root, "ingest-state-one", { hoursOld: 5 });
   assert.doesNotMatch(formatAppliedReport(run(root)), /nothing to remove/);
 });
@@ -305,7 +300,7 @@ test("#3849: a pause follows every removal, and never fewer", () => {
   for (let i = 0; i < 5; i += 1) fixture(root, `org-retro-p${i}`, { files: 2 });
   const pauses: number[] = [];
   run(root, { pause: (ms: number) => { pauses.push(ms); } });
-  const removals = 5 * 3; // two files and the directory, each
+  const removals = 5 * 3;
   assert.equal(pauses.length, removals);
   assert.ok(pauses.every((ms) => ms === PAUSE_BETWEEN_REMOVALS_MS));
 });
@@ -320,7 +315,6 @@ test("#3849: a tree larger than the budget is taken from its leaves over several
   const doomed = doomedPaths(root);
   assert.equal(doomed.length, 1);
   assert.equal(readdirSync(doomed[0]).length, MAX_REMOVALS_PER_RUN + 40, "exactly one run's worth is gone");
-  // The doomed tree is finished at ANY age: its mtime was just refreshed by the removals, and it still goes.
   run(root);
   const third = run(root);
   assert.equal(third.removed.length, 1, "the run that finishes it reports it removed");
@@ -398,15 +392,16 @@ test("#3849: the CLI over a fixture root, dry by default and removing under --ap
   assert.equal(existsSync(dir), false);
 });
 
-// --- THE AGED FAMILY (A11-348)
-//
-// The board asked a person "/tmp holds 1,738 entries" because the named families (fixtures, review leftovers, scratchpads) were the whole of what
-// the janitor could call dead, and the pile was the workers' own logs, body files and `a11-<n>-*` scratch directories. An entry the agent user owns
-// that nothing has written for a day is dead by the ticket's own reading, whatever it is called -- unless something still holds it.
-
 const ME = process.getuid?.() ?? 0;
 
-/** A file or directory directly under `root`, last written `hoursOld` hours before NOW (a directory with `files` children, all of that age). */
+/**
+ * A file or directory directly under `root`, last written `hoursOld` hours before NOW (a directory with `files` children, all of that age).
+ * @param root the directory the entry is made in
+ * @param name the entry's name under root
+ * @param given the options, all optional
+ * @param given.hoursOld how many hours old the entry reads, 30 by default
+ * @param given.files how many children a directory is made with, or null for a file
+ */
 function leftover(root: string, name: string, { hoursOld = 30, files = null }: { hoursOld?: number; files?: number | null } = {}): string {
   const path = join(root, name);
   if (files === null) writeFileSync(path, "x");
@@ -636,8 +631,6 @@ test("A11-348: the report tallies thousands of young aged entries by reason inst
   assert.match(report, /\.\.\.and 15 more \[aged\] -- written less than 24\.0h ago, so a run may still be using it/);
 });
 
-// --- THE UNITS
-
 const shipped = (name: string): string => readFileSync(join(SHIPPED, name), "utf8");
 const directives = (text: string): string => text.split("\n").filter((line) => !line.startsWith("#")).join("\n");
 
@@ -670,13 +663,10 @@ test("#3849: host:install copies the shipped tmpfiles rule verbatim into the use
   assert.deepEqual(written, ["a11ign-tmp.conf"]);
   assert.equal(readFileSync(join(tmpfilesDir, "a11ign-tmp.conf"), "utf8"), shipped("a11ign-tmp.tmpfiles.conf.in"), "the installed bytes are the shipped bytes");
   assert.match(out.join(""), /installed a11ign-tmp\.conf/);
-  // THE CONTROL: a host directory with no rule installs nothing and does not even create the rule directory.
   const none = join(fresh("none"), "user-tmpfiles.d");
   assert.deepEqual(installTmpfiles({ shippedDir: fresh("noshipped"), tmpfilesDir: none, out: noPause }), []);
   assert.equal(existsSync(none), false);
 });
-
-// --- THE USER TMPFILES RULE
 
 const haveTmpfiles = spawnSync("systemd-tmpfiles", ["--version"], { encoding: "utf8" }).status === 0;
 

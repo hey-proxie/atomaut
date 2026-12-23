@@ -1,16 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr`, `git` and `gh` call here is an injected seam; nothing imported reaches the real one
 /**
- * `wake.ts`, agent-org#459 (epic a11ign/a11ign#4437, class `claimed-worker-stalled`): WHO A READY ROW IS OFFERED TO.
- *
- * Measured 2026-10-09 from `journalctl --user -u a11ign-work-tick`: `worker-4466` was started at 08:52 for its own row, never claimed anything, and was
- * then PROMPTED five times for five other rows (4475, 4408, 4275, agent-org#449, 4275) -- each `(no clear)` -- until the spare teardown ended it at 09:47.
- * Its idle address was the first the pool router found, and `engineerEligibility` refuses a spare only once it HAS held a row, so a spare that had held
- * none was eligible for every row and the spawn path (a fresh worker) was never reached. Every row it was offered was a cause key spent on a session
- * that was not going to claim it.
- *
- * Every case drives `deliver`, the production entry, as `wake-start-fresh.test.ts` does, with the pool's real eligibility composition
- * (`engineerEligibility` through `poolEngineerReason`) and a recording `herdr`. The controls come first in each group so a pass is the rule's doing
- * and not what the fixture always does.
+ * A holder that is idle, done or working does not occupy the slot a fresh start needs: nothing in route, spawnableRole or spawnWorker counts a holder toward a slot.
+ * spawnableRole refuses a start only when the row's own address holds a process.
+ * A tick makes one start, so a second order in the same tick is refused for the pace limit, and the refusal names the seats it saw.
+ * A cross-tracker spare needs the host's declared tracker keys, so this file does not assert that case.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,7 +23,10 @@ const orderFor = (row: number, extra: Record<string, unknown> = {}) => ({
   prompt: `Ready row #${row} is unclaimed.`, ...extra,
 });
 
-/** A `herdr` that records every call and answers a pane start; `prompted` is the sessions a prompt was typed into. */
+/**
+ * A `herdr` that records every call and answers a pane start; `prompted` is the sessions a prompt was typed into.
+ * Each call makes one tick's `herdr`, which does not list a start made by an earlier tick.
+ */
 function recordingHerdr() {
   const calls: string[] = [];
   const pane = startedPanes();
@@ -47,7 +44,10 @@ function recordingHerdr() {
 
 const HAIKU = { kind: "claude" as const, model: "claude-haiku-5-5", effort: "low", why: "the `tier:haiku` label", autocompactWindow: 100_000 };
 
-/** The claim a spawn makes: always lands, names the worktree for the row, and reads the tier off `haikuRows`. */
+/**
+ * The claim a spawn makes: always lands, names the worktree for the row, and reads the tier off `haikuRows`.
+ * @param haikuRows the rows that start on the Haiku profile
+ */
 const claimer = (haikuRows: number[] = []) => ({
   claim: (order: { causeKey: string }, role: string) => {
     const row = Number(/\/(\d+)$/.exec(order.causeKey)?.[1]);
@@ -62,6 +62,8 @@ const isSpare = (label: string) => /^worker-\d+$/.test(label);
 /**
  * The pool's eligibility as the tick composes it (`poolEligibility` + `poolEngineerReason`). `held` is what the registry says each spare has held, which
  * is how the production teardown records a row a spare was seen holding; a spare absent from it has held none.
+ * A spare is refused only once it has held a row, so a spare that has held none is eligible for every row.
+ * @param held the rows each spare label was seen holding, keyed by label
  */
 function pool(held: Record<string, number[]> = {}) {
   const instances = Object.fromEntries(Object.entries(held).map(([label, rows]) => [label, { spawnedAt: 0, rows }]));
@@ -98,7 +100,6 @@ test("#459: an offer never targets a session that is not a fresh worker -- five 
   const sent: string[] = [];
   const calls: string[] = [];
   for (const row of rows) {
-    // ONE `herdr` PER TICK, as in production: the second 4275 is a later tick, in which the first start has not been listed.
     const herdr = recordingHerdr();
     const got = deliver([orderFor(row)], agents({ ...BUSY, "worker-4466": "idle" }), [], { run: herdr.run, ineligibleReason: pool(), claimer: claimer() });
     sent.push(...got.sent);
@@ -127,7 +128,6 @@ test("#459: when no fresh worker can start either, the refusal names the row, th
 
 test("#459: a deferral behind a spare that waits for its own row is a CAPACITY wait, named with the row, reason and holders -- not a fault", () => {
   const herdr = recordingHerdr();
-  // Two orders, one tick: the first takes the tick's one start, so the second is refused for the pace limit with the seats it saw in its line.
   const got = deliver([orderFor(4475), orderFor(4408)], agents({ ...BUSY, "worker-4466": "idle", "worker-4202": "working" }), [],
     { run: herdr.run, ineligibleReason: pool(), claimer: claimer() });
   const split = splitRefusals(got.refused);
@@ -143,11 +143,6 @@ test("#459: a deferral behind a spare that waits for its own row is a CAPACITY w
 });
 
 test("#459 CONTROL (change 2): a holder does not occupy the slot a fresh start needs -- idle, done or working, the same row is started on a fresh worker", () => {
-  // THE ROW'S PREMISE, TESTED AT A HOLDER THAT IS NOT AT THE ROW'S ADDRESS. `idle` and `done` are the statuses `idle-claimant.ts` reads as a stalled
-  // holder (`IDLE_STATUSES`); `working` is the negative control the row asked for ("deferred while a holder is working"), and it is NOT deferred:
-  // nothing in `route`, `spawnableRole` or `spawnWorker` counts a holder toward a slot, so the start does not depend on whether it is stalled.
-  // The journal's 45 `ready-row-unclaimed` deferral lines, 2026-10-09 08:40-10:40 (`grep` of the unit's journal; classified by the `no spawn:` /
-  // `MAX_SPAWNS_PER_TICK` / `host load` text): 36 the pace limit, 2 host load, 1 B4, and 6 an address held (#2469) -- tested in the next case.
   const results = ["idle", "done", "working"].map((status) => {
     const herdr = recordingHerdr();
     const got = deliver([orderFor(4475)], agents({ ...BUSY, "worker-4202": status }), [],
@@ -162,9 +157,6 @@ test("#459 CONTROL (change 2): a holder does not occupy the slot a fresh start n
 });
 
 test("#459 (change 2) THE ADDRESS: a holder at the address the row would be named for -- idle and done are offered the row, working is deferred", () => {
-  // THE ONE PLACE A HOLDER OCCUPIES A SLOT THE ROW NEEDS. Elsewhere a fresh worker starts under the row's own name whatever the others do (the control
-  // above); `spawnableRole` refuses only when the row's OWN ADDRESS holds a process (#2469). The journal's six such lines (2026-10-09 08:40-10:40) are all
-  // row 4082, whose address `worker-4082` had been prompted for #4415 at 07:24 -- the change-1 path -- and held it until 08:36.
   const seat = (status: string, held: Record<string, number[]> = {}) => {
     const herdr = recordingHerdr();
     const got = deliver([orderFor(4475)], agents({ ...BUSY, "worker-4475": status }), [],
@@ -194,7 +186,6 @@ test("#459 (change 2) THE ADDRESS, `done`: a spare that finished its turn withou
 });
 
 test("#459 (change 3): a ready `tier:haiku` row is offered in the same circumstances as a Sonnet row, and starts on the Haiku profile", () => {
-  // The circumstances that deferred rows in the journal, applied to both: the pool is full of holders and an idle spare that is not for this row.
   const seats = agents({ ...BUSY, "worker-4202": "working", "worker-4372": "idle", "worker-4466": "idle" });
   const eligibility = pool({ "worker-4202": [4202], "worker-4372": [4372] });
   const start = (row: number) => deliver([orderFor(row)], seats, [], { run: recordingHerdr().run, ineligibleReason: eligibility, claimer: claimer([4442]) });
@@ -208,8 +199,6 @@ test("#459 (change 3): a ready `tier:haiku` row is offered in the same circumsta
 });
 
 test("#459: spareLabelForRow is what 'its own row' means: the family's prefix and the row's number", () => {
-  // The family is passed, not read from the host: the project this runs in declares its own, and the point is the shape of the name. (A
-  // cross-tracker spare, `worker-agent-org-481`, needs the host's declared tracker keys, so it is not asserted here.)
   const families = [{ prefix: "worker-", from: 4 }];
   assert.equal(spareLabelForRow({ row: 4466, families }), "worker-4466");
   assert.equal(spareLabelForRow({ row: 3, families }), null, "below the family's `from`, so no name a router would recognise");

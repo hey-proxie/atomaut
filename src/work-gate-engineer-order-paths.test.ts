@@ -1,14 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `decide` and `addressed` are pure here: every read is an injected fixture and the filesystem question is an injected `exists`; nothing imported reaches the real `gh`
 /**
- * #2405: NO ENGINEER ORDER NAMES A PATH THAT DOES NOT EXIST, AND NONE SAYS TO BORROW ANOTHER SESSION'S WORKTREE.
- *
- * `rowOrders` told every woken engineer to run the claim from `/home/agent/repos/role-<you>` "(or any other linked
- * worktree `git worktree list` names)". Read on the host at `a7a91408a`, `role-<name>` existed for two of the eight
- * engineer addresses, and the fallback made the other six BORROW a peer's tree while that peer worked in it.
- *
- * The gate cannot know who takes a pool order, so it leaves `LAUNCH_PLACEHOLDER` and `wake.ts` fills it in at
- * delivery -- and these tests read the order as the ENGINEER receives it, once for each engineer role in
- * `sessions.json` and in both states of the filesystem, so a role added tomorrow is judged without anyone listing it.
+ * The gate cannot know who takes a pool order, so it leaves the launch placeholder and `wake.ts` fills it in at delivery.
+ * The source check reads `work-gate/pr-orders.ts` as well, because the pull-request orders' prompts moved there, so an absence asserted over the gate alone would pass having read less.
+ * A directory path under a regular file is refused with ENOTDIR on any host and as any user, as `mkdirSync` reports it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,8 +22,6 @@ import { engineerBrief } from "./wake/session-endings.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { SPARE_FAMILIES } from "./arm-pr.ts";
 
-// Any absolute path in the text: the host's repos directory and the primary checkout are both declared by the host, and a CI runner's primary is
-// not under /home/agent/repos, so `paths` keeps the two it counts by name and not by a fixed prefix.
 const PATH_RE = /\/[^\s`),;]+/g;
 
 /** The gate's own order for one Ready row -- the real `decide`, so a reworded gate is judged, not a copy of it. */
@@ -40,9 +33,12 @@ const gateOrder = () => {
   return order;
 };
 
-// THE BRIEF'S OWN ABSOLUTE PATH IS NOT A WORKTREE (#850): the engineer is sent to read it by its path in the home project, so it is the one
-// host path in the text that names no directory to work in, and it is left out of what is counted here.
+/** The brief's own absolute path is not a worktree: the engineer is sent to read it in the home project, so it names no directory to work in. */
 const BRIEF_PATH = join(HOME_CHECKOUT, engineerBrief());
+/**
+ * The host paths a text names, minus the brief's own. The host's repos directory and the primary checkout are kept by name, not by a fixed prefix: a CI runner's primary is not under /home/agent/repos.
+ * @param text the text whose absolute paths are read
+ */
 const paths = (text: string) => (text.match(PATH_RE) ?? [])
   .filter((path) => (path.startsWith(`${HOST_REPOS}/`) || path.startsWith(PRIMARY_CHECKOUT)) && path !== BRIEF_PATH);
 
@@ -52,9 +48,10 @@ test("#2405 the gate names NO directory: it leaves the placeholder, because only
   assert.deepEqual(paths(prompt), [], "and nothing else in the gate's text names a host path");
 });
 
-// THE ADDRESSES A STANDING ENGINEER CAN HAVE: the roster's own (none since #2505 retired the last three) and the first
-// four members of each spare family, `worker-4` to `worker-7` today. Derived from the two sources `addressed` itself reads, so a roster
-// change moves this list with it rather than leaving the sweeps below running over a population that no longer exists.
+/**
+ * The addresses a standing engineer can have: the roster's own, and the first four members of each spare family, `worker-4` to `worker-7` today.
+ * Derived from the two sources `addressed` itself reads, so a roster change moves this list with it rather than leaving the sweeps below running over a population that no longer exists.
+ */
 const ADDRESSES = [...engineerRoles(),
   ...SPARE_FAMILIES.flatMap(({ prefix, from }) => [0, 1, 2, 3].map((i) => `${prefix}${from + i}`))];
 
@@ -112,9 +109,6 @@ test("#2405 NO ORDER SAYS TO BORROW: neither the delivered text nor the source c
     }
   }
   assert.doesNotMatch(launchAdvice("worker-9", { exists: () => true }), borrow);
-  // THE SOURCE, for the words being GONE rather than merely unreachable: the phrase was in two files' comments once.
-  // #2542: `work-gate/pr-orders.ts` holds the pull-request orders' prompts now, so an absence asserted over the
-  // gate alone would pass having read less of the gate than before.
   for (const file of ["wake.ts", "work-gate.ts", "work-gate/pr-orders.ts"]) {
     const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, /any other linked worktree/i, `${file} still says it`);
@@ -127,16 +121,20 @@ test("#2405 an order that carries no placeholder is delivered unchanged (only th
   assert.doesNotMatch(addressed(order, "reviewer", { exists: () => false }), /worktree/);
 });
 
-// --- #2845: A READY ROW THE CLAIM REFUSES, TICK AFTER TICK, WAKES `product-manager`
-
 const unclaimableTicks = UNCLAIMABLE_AFTER_TICKS;
 const ROW = { number: 2824, title: "t", labels: [{ name: "ready" }] };
 const TREE = /wt-2824$/;
 type Seams = { exists: (p: string) => boolean; owner: (p: string) => string | null };
-/** A host where `../wt-2824` exists and `worker-2824` stamped it -- the refusal the journal recorded 211 times. */
+/** A host where `../wt-2824` exists and `worker-2824` stamped it. */
 const treeStamped: Seams = { exists: (p) => TREE.test(p), owner: () => "worker-2824" };
 
-/** `ticks` consecutive gate ticks over `rows`, in a scratch state directory, returning the orders of the LAST one. */
+/**
+ * `ticks` consecutive gate ticks over `rows`, in a scratch state directory, returning the orders of the LAST one.
+ * @param ticks how many gate ticks to run
+ * @param rows the Ready rows each tick sees
+ * @param host the seams the claim check reads: whether the tree exists and who stamped it
+ * @param dir the scratch state directory the streaks are kept in
+ */
 const tickNTimes = (ticks: number, rows: unknown[], host: Seams, dir: string) => {
   let streaks: Record<string, unknown> = {};
   for (let i = 0; i < ticks; i++) streaks = claimRefusalStreaksNow(rows, { stateDir: dir, worktreesDir: "/w", log: () => {}, ...host });
@@ -175,9 +173,7 @@ test("#2845 a row refused and then CLAIMED makes none: the streak is not carried
     tickNTimes(unclaimableTicks - 1, [ROW], treeStamped, dir);
     const freed = tickNTimes(1, [ROW], { exists: () => false, owner: () => null }, dir);
     assert.deepEqual(freed, [], "the tree is gone: no refusal");
-    // and one more refused tick afterwards starts at 1, not at `unclaimableTicks`: the claim that cleared it reset the count
     assert.deepEqual(tickNTimes(1, [ROW], treeStamped, dir), []);
-    // a row that LEAVES Ready (claimed, so no longer offerable) is dropped from the memory altogether
     tickNTimes(unclaimableTicks - 1, [ROW], treeStamped, dir);
     assert.deepEqual(tickNTimes(1, [], treeStamped, dir), []);
     assert.deepEqual(tickNTimes(1, [ROW], treeStamped, dir), []);
@@ -226,7 +222,6 @@ test("#2845 a state directory that cannot be written reports no streaks, says so
     const blocker = join(dir, "a-file");
     writeFileSync(blocker, "");
     const lines: string[] = [];
-    // A directory path UNDER A REGULAR FILE: `mkdirSync` refuses it with ENOTDIR, on any host and as any user.
     const got = claimRefusalStreaksNow([ROW], { stateDir: join(blocker, "state"), worktreesDir: "/w", log: (line) => lines.push(line), ...treeStamped });
     assert.deepEqual(got, {});
     assert.match(lines.join(""), /claim-refusals: could not run/);

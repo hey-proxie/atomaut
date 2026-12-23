@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/wake.ts`, #2401: ONE CODEX REVIEWER PER PULL REQUEST, addressed by herdr name.
@@ -12,6 +13,12 @@
  * more is placed); `reviewer-<n>` receives PR n's orders and nobody else's; the checkout goes when the instance does;
  * and the engineer path -- `spawnableRole`, `SPAWN_CAUSES`, `registerSpawn`, the `spare-cycles` ledger -- reads
  * exactly as it did.
+ *
+ * No test here may write the host's real removal record: `removeReviewCheckout` writes it.
+ * A pane that herdr restores after a restart keeps none of the `--env` given to `workspace create`, so a new site that opens or starts a reviewer pane must carry `reviewerEnvironment` and be pinned in (2a).
+ * This file has no path that resumes a process, so a pane with no `A11Y_REVIEWER_SESSION` is one this file did not start.
+ * `work-tick` must call the teardown on a quiet gate, where a merge produces no order and `wake` never runs, and `wake` must register what it starts: neither is reachable by a test that injects the seam.
+ * A reviewer order's own `fallback` is never consulted, since it would name another instance.
  */
 import { moduleSource } from "./lib/source-text-reads.ts";
 import { test } from "node:test";
@@ -43,7 +50,6 @@ import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { testEach } from "./lib/test-each.ts";
 import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
-// #2827: `removeReviewCheckout` now writes #2782's removal log, and a test must not write the host's real record.
 process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("review-removal-log-"), "worktree-removals");
 
 /**
@@ -62,10 +68,15 @@ const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
 /** `engineerRoles()` since #2505: the three standing engineers are retired and the spares are a FAMILY, so no address is listed. */
 const ROSTER: string[] = [];
-const STUB_MODE = 0o755; // the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable
+/** The mode of the stub commands: the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable. */
+const STUB_MODE = 0o755;
 const TICK_ENTRY = fileURLToPath(new URL("./work-tick.ts", import.meta.url));
 
-/** The order the gate emits for PR `prNumber`: addressed to `reviewer-<prNumber>`, the name `parityOwner` returns. */
+/**
+ * The order the gate emits for PR `prNumber`: addressed to `reviewer-<prNumber>`, the name `parityOwner` returns.
+ * @param prNumber the pull request the order is for
+ * @param cause the gate's reason for the order
+ */
 const reviewOrder = (prNumber: number, cause = "draft-awaiting-verdict") => ({
   session: `reviewer-${prNumber}`, cause, causeKey: `reviewer-${prNumber}/${cause}/pr-${prNumber}/abc12345`,
   prompt: `Draft #${prNumber} is green with no verdict at its head.`, trust: INSIDE,
@@ -85,7 +96,12 @@ const PRIMARY = "/primary";
 /** A head for pull request `pr` -- a 40-hex string, `gen` being which push it is. */
 const headOf = (pr: number, gen = 1) => `${String(gen).padStart(8, "d")}${String(pr).padStart(32, "0")}`;
 
-/** The reviewer path's seams for one test: herdr, git and the tree set, sharing an event log. */
+/**
+ * The reviewer path's seams for one test: herdr, git and the tree set, sharing an event log.
+ * @param over the checkout failure this test asks for: `failFetch` or `failLink`, both off by default
+ * @param over.failFetch make the fetch of the pull request's head fail
+ * @param over.failLink make the dependency step fail
+ */
 function world(over: { failFetch?: boolean; failLink?: boolean } = {}) {
   const events: Events = [];
   const fakeHerdr = recordingHerdr(events);
@@ -95,6 +111,11 @@ function world(over: { failFetch?: boolean; failLink?: boolean } = {}) {
 /**
  * A `git` and a filesystem that behave as the checkout path needs and record what was asked, in the same event log
  * as herdr. NOTHING here touches a disk: a checkout is a set of paths and the head each one is at.
+ * @param events the event log, shared with herdr
+ * @param given the failures to inject, all off by default
+ * @param given.failFetch make the fetch of the pull request's head fail
+ * @param given.failRemove make removing a checkout fail
+ * @param given.failLink make the dependency step fail
  */
 function fakeCheckout(events: Events = [], { failFetch = false, failRemove = false, failLink = false } = {}) {
   const trees = new Map<string, string>();
@@ -121,7 +142,6 @@ function fakeCheckout(events: Events = [], { failFetch = false, failRemove = fal
     if (line.includes("update-ref -d")) { refs.delete(pr); return ""; }
     throw new Error(`unexpected git ${line}`);
   };
-  /** The dependency step (#2498): recorded in the event log so a test can say it ran BEFORE the pane opened. */
   const link = ({ path }: { path: string }) => {
     events.push(`link ${path}`);
     return failLink ? `${PRIMARY}/node_modules does not exist: the tick's own checkout has no dependencies to link` : null;
@@ -130,7 +150,10 @@ function fakeCheckout(events: Events = [], { failFetch = false, failRemove = fal
     seams: { git, link, exists: (path: string) => trees.has(path), root: REVIEW_ROOT, repoRoot: PRIMARY } };
 }
 
-/** A `herdr` that records every call and answers `workspace create` as the live org did on 2026-09-23. */
+/**
+ * A `herdr` that records every call and answers `workspace create` with the shape the live org answers.
+ * @param events the event log each call is appended to
+ */
 function recordingHerdr(events: Events = []) {
   const calls: string[][] = [];
   const pane = startedPanes();
@@ -147,8 +170,6 @@ function recordingHerdr(events: Events = []) {
   const said = (verb: string) => calls.map((c) => c.join(" ")).filter((s) => s.includes(verb));
   return { calls, run, said, events };
 }
-
-// --- the instance for PR n is the workspace `reviewer-<n>`
 
 test("#2401 (1): with no `reviewer-<n>` live, the order STARTS one -- a codex in a workspace of that name, "
   + "as the reviewer's account, with its own session name in the environment", () => {
@@ -215,8 +236,6 @@ test("#2401 (1c): the owner of PR n is `reviewer-<n>` for every n, and no two pu
   assert.equal(new Set(spread.map(parityOwner)).size, spread.length, "a name is never reused for another pull request");
 });
 
-// --- NO CEILING: the pool follows the pull requests waiting (chairman, 2026-09-24)
-
 test("#2401 (2c) NO COUNT LIMIT: with TWELVE instances already live, an order for one more is PLACED and started", () => {
   const twelve = agents(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`reviewer-${101 + i}`, i % 2 ? "working" : "idle"])));
   const scene = world();
@@ -233,7 +252,6 @@ test("#2401 (2d): TWO waiting pull requests are BOTH started in one tick, and no
   assert.equal(out.sent.length, 3, JSON.stringify(out.refused));
   assert.equal(scene.herdr.said("workspace create").length, 3);
   assert.deepEqual(scene.herdr.said("workspace create").map((c) => /--label (\S+)/.exec(c)?.[1]), ["reviewer-201", "reviewer-202", "reviewer-203"]);
-  // The refusal a reviewer start CAN produce names its cause, never a number of instances.
   const refusals = [
     deliver([reviewOrder(9)], agents({ "reviewer-9": "working" }), ROSTER, scene.deps).refused[0],
     deliver([reviewOrder(9)], agents({}), ROSTER, world({ failFetch: true }).deps).refused[0],
@@ -271,8 +289,6 @@ test("#2401: only the two reviewer causes start an instance -- a `pr-checks-fail
   assert.equal(scene.herdr.said("workspace create").length, 0);
   assert.equal(out.refused.length, 1);
 });
-
-// --- DONE-WHEN 7: a per-PR checkout that EXISTS before the order names it
 
 test("#2401 (7a): the checkout is prepared BEFORE the pane opens, the pane opens IN it, and the order names that path", () => {
   const scene = world();
@@ -332,7 +348,10 @@ test("#2401 (7d): `prepareReviewCheckout` and `removeReviewCheckout` are a pair 
   assert.match(String(removeReviewCheckout({ pr: 7, session: "reviewer-7", ...stuck.seams })), /could not remove \/reviews-root\/reviewer-7 \(fatal: cannot remove: locked\)/);
 });
 
-/** The removal log's lines, parsed; `[]` when nothing was ever written. */
+/**
+ * The removal log's lines, parsed; `[]` when nothing was ever written.
+ * @param file the removal log's path
+ */
 const removalLines = (file: string): Record<string, unknown>[] =>
   existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
 
@@ -397,13 +416,13 @@ test("#2401 (7e): the checkout is REAL git, not only a fake -- fetched from `ref
     writeFileSync(join(origin, "a.txt"), "one\n");
     mkdirSync(join(origin, "packages", "a"), { recursive: true });
     writeFileSync(join(origin, "packages", "a", "index.js"), "// package a\n");
-    writeFileSync(join(origin, "packages", "a", "package.json"), JSON.stringify({ name: "@a11ign/a" })); // linked by NAME since #3201
+    writeFileSync(join(origin, "packages", "a", "package.json"), JSON.stringify({ name: "@a11ign/a" }));
     git(origin, "add", "."); git(origin, "commit", "-q", "-m", "one");
     const first = git(origin, "rev-parse", "HEAD");
     git(origin, "update-ref", "refs/pull/7/head", first);
     const primary = join(dir, "primary");
     git(dir, "clone", "-q", origin, primary);
-    mkdirSync(join(primary, "node_modules", "left-pad"), { recursive: true }); // what the tick's own checkout carries (#2498)
+    mkdirSync(join(primary, "node_modules", "left-pad"), { recursive: true });
     const root = join(dir, "reviews");
 
     const one = prepareReviewCheckout({ pr: 7, session: "reviewer-7", root, repoRoot: primary });
@@ -443,12 +462,6 @@ test("#2401 (7f): the path is named for the INSTANCE, so two pull requests can n
     /^P\n\nYour checkout of #7 is `\/r\/reviewer-7`, detached at the pull request's current head `aaaaaaaa`/);
 });
 
-// --- #2498: THE INSTANCE CAN RUN ITS PULL REQUEST'S ACCEPTANCE, AND SIGNS ITS VERDICT
-//
-// Measured 2026-09-25 with `codex sandbox -c sandbox_mode="workspace-write"` (the reviewer's own policy): the checkout and `/tmp`
-// are writable, `~/.npm` and the checkout's parent are not, and `npx` in a tree with NO `node_modules` died with `rofs` writing
-// `~/.npm/_logs` -- #2376's "0/4; `npx` failed before execution". With the tree's dependencies linked in, the same `npx` runs.
-
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync: removeSync };
 
 /** The live shape (#3201): directories that are NOT their names, an unscoped package, a `README.md` beside them, and the primary's own `a11ign` link. */
@@ -461,12 +474,21 @@ function renamedWorld() {
   symlinkSync("../packages/cli", join(layout.primary, "node_modules", "a11ign"));
   return layout;
 }
-/** A package directory of `tree` whose manifest declares `name` (#3201: the link is made by the NAME, so a fixture without one links nothing). */
+/**
+ * A package directory of `tree` whose manifest declares `name` (#3201: the link is made by the NAME, so a fixture without one links nothing).
+ * @param tree the review tree the package goes into
+ * @param dir the directory name under `packages/`
+ * @param name the name the manifest declares
+ */
 function writePackage(tree: string, dir: string, name: string) {
   mkdirSync(join(tree, "packages", dir), { recursive: true });
   writeFileSync(join(tree, "packages", dir, "package.json"), JSON.stringify({ name }));
 }
-/** A tick checkout with dependencies and a review tree with two packages, on a real disk, so a link is a real link. */
+/**
+ * A tick checkout with dependencies and a review tree with two packages, on a real disk, so a link is a real link.
+ * The reviewer's sandbox cannot write `~/.npm`, so an `npx` in a tree with no `node_modules` fails with `rofs`, and with the tree's dependencies linked in the same `npx` runs.
+ * pnpm links a workspace package into the root scope by a relative link into `packages/`, which is what tells it from the registry's.
+ */
 function depsWorld() {
   const dir = mkdtempSync(join(tmpdir(), "wake-rv-deps-"));
   const primary = join(dir, "primary");
@@ -474,13 +496,15 @@ function depsWorld() {
   for (const d of ["node_modules/left-pad", "node_modules/@a11ign", "packages/a", "node_modules/.bin", "node_modules/.cache/rstest", ".venv"]) {
     mkdirSync(join(primary, d), { recursive: true });
   }
-  // The live shape (#3816): pnpm links a workspace package into the root scope by a RELATIVE link into `packages/`, which is what tells it from the registry's.
   symlinkSync("../../packages/a", join(primary, "node_modules", "@a11ign", "a"));
   writeFileSync(join(primary, "node_modules", ".package-lock.json"), "{}");
   for (const p of ["a", "b"]) writePackage(tree, p, `@a11ign/${p}`);
   return { dir, primary, tree, modules: join(tree, "node_modules") };
 }
-/** `realFs` that counts what it WROTE, so a second run can be shown to write nothing. */
+/**
+ * `realFs` that counts what it WROTE, so a second run can be shown to write nothing.
+ * @param writes the list each write is appended to
+ */
 function countingFs(writes: string[]) {
   return { ...realFs,
     symlinkSync: (...a: Parameters<typeof symlinkSync>) => { writes.push(`symlink ${a[1]}`); return symlinkSync(...a); },
@@ -701,15 +725,8 @@ test("#2498 (2a): `A11Y_REVIEWER_SESSION` reaches the pane by EVERY path the tic
 
 test("#2498 (2b): the tick has exactly ONE way to open a reviewer's pane and ONE to start its agent -- and neither is a resume", () => {
   const wake = moduleSource("wake.ts");
-  // The two spellings moved to `herdr-agents.ts` (with a `session` that defaults to the org's), so the tick reaches them only through it: the count
-  // is taken there, and `wake.ts` must hold neither, or a second spelling has appeared beside the shared one.
   const source = readFileSync(fileURLToPath(new URL("./herdr-agents.ts", import.meta.url)), "utf8");
   assert.doesNotMatch(wake, /"workspace",\s*"create"|"agent",\s*"start"/, "the tick opens a pane and starts an agent only through herdr-agents.ts");
-  // Measured 2026-09-25: `herdr.service` restarted at 12:01:57Z and `reviewer-2485`'s live codex was `codex resume <uuid>` from 12:01:58Z, with four
-  // `claude --resume` in the same two seconds: herdr's own restore, which keeps none of the `--env` given to `workspace create`. This file has no
-  // path that resumes a PROCESS (its `resume` is a plain PROMPT to a pane that exists, #2470), so a pane with no `A11Y_REVIEWER_SESSION` is one
-  // this file did not start. A NEW site that opens or starts one must carry `reviewerEnvironment`, and this count is where that is decided:
-  // change it deliberately, and pin the new site's environment in (2a).
   assert.equal((source.match(/"workspace",\s*"create"/g) ?? []).length, 1, "the one `workspace create`, in openPane");
   assert.equal((source.match(/"agent",\s*"start"/g) ?? []).length, 1, "the one `agent start`, in agentStartArgs");
   assert.doesNotMatch(wake + source, /["'`]codex["'`]\s*,\s*["'`]resume["'`]|--resume/, "and no codex/claude process is resumed from here");
@@ -722,9 +739,11 @@ test("#2498 (2c): the order names the dependencies, the cache and the session fo
   assert.match(order, new RegExp("SIGN AS `reviewer-7`.*`A11Y_REVIEWER_SESSION=reviewer-7 " + escapedForRegex(DOOR_SPELLING) + " <n> <convinced\\|not-convinced> <file>`"));
 });
 
-// --- #2498 Done-when 3: `reviewer.md` says what a verdict that did not execute must say
-
-/** One `## ` section of a file: from its heading to the next `## `, so a phrase elsewhere in the file cannot satisfy a pin on it. */
+/**
+ * One `## ` section of a file: from its heading to the next `## `, so a phrase elsewhere in the file cannot satisfy a pin on it.
+ * @param text the whole file
+ * @param heading the heading that opens the section
+ */
 function section(text: string, heading: RegExp): string {
   const start = text.search(heading);
   assert.notEqual(start, -1, `no section matching ${heading}`);
@@ -746,8 +765,6 @@ test("#2498 (3): `reviewer.md` pins the rule for a verdict whose Acceptance did 
   assert.match(rule, /If it still does not execute, post NO review/);
   assert.doesNotMatch(rule, /not convinced \(environment\) —/);
 });
-
-// --- DONE-WHEN 8: `reviewer-<n>` reviews PR n and NOTHING ELSE
 
 test("#2401 (8a): an order for PR m is NEVER routed to `reviewer-<n>`, even when it is idle and the only reviewer alive", () => {
   const scene = world();
@@ -782,7 +799,6 @@ test("#2401 (8c): a FALLBACK cannot carry another pull request's order into an i
   const out = deliver([viaFallback], agents({ "reviewer-5": "idle" }), ROSTER, scene.deps);
   assert.deepEqual([out.sent, scene.herdr.said("agent prompt")], [[], []]);
   assert.match(out.refused[0], /"reviewer-5" reviews PR #5 and nothing else/);
-  // And a reviewer order's own `fallback` is never consulted -- it would name another instance.
   const reviewerFallback = { ...reviewOrder(6), fallback: "reviewer-5" };
   const placed = deliver([reviewerFallback], agents({ "reviewer-5": "idle" }), ROSTER, scene.deps);
   assert.equal(placed.sent.length, 1);
@@ -799,8 +815,6 @@ test("#2401 (8d): `orderPullRequest` and `reviewerMismatch` read the cause key, 
     assert.equal(reviewerMismatch({ causeKey: "a/pr-8/b" }, label), null, `${label} is not an instance`);
   }
 });
-
-// --- THE ENGINEER PATH IS NOT CHANGED (Done-when 3)
 
 test("#2401 (3b): `spawnableRole`, `SPAWN_CAUSES` and `MAX_SPAWNS_PER_TICK` read exactly as before -- a reviewer "
   + "cause is still not a pilot cause", () => {
@@ -842,10 +856,15 @@ test("#2401 (3d): the reviewer registry is its OWN file -- it is never the spare
   }
 });
 
-// --- THE TEARDOWN: an instance ends when its pull request merges or closes
-
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
 
+/**
+ * Runs the teardown over a fake herdr and registry: an instance ends when its pull request merges or closes.
+ * A label that names a pull request is an instance, so its workspace is ended when that pull request is no longer open, and the standing panes are never ended.
+ * A registry entry whose name is a standing pane's is refused, since it names no pull request an instance could own.
+ * @param over the dependencies to replace, such as `prState` or `removeCheckout`
+ * @param live the herdr workspaces, by label and agent status
+ */
 function teardown(over: Record<string, unknown> = {}, live = { "reviewer-9001": "idle" } as Record<string, string>) {
   const closed: string[] = [];
   const removed: string[] = [];
@@ -899,7 +918,6 @@ test("#2401 (7h): a tree that will NOT be removed leaves the instance REGISTERED
   assert.deepEqual([stuck.got.ended, stuck.records], [[], []]);
   assert.deepEqual(Object.keys(stuck.got.registry), ["reviewer-9001"]);
   assert.match(stuck.warned[0], /its checkout was not removed \(could not remove \/reviews\/reviewer-9001 \(locked\)\) -- retried next tick/);
-  // The retry: the workspace is already gone, so nothing is closed a second time and the ending is recorded.
   const retry = teardown({}, {});
   assert.deepEqual([retry.closed, retry.removed, retry.records[0].workspace], [[], ["reviewer-9001:9001"], "already gone"]);
 });
@@ -926,12 +944,9 @@ test("#2401: a workspace that will not close is left, said and retried -- no led
 
 test("#2401 (6): THE STANDING PANES ARE NEVER ENDED -- a merged PR 2, a merged PR 1 and a `reviewer` label "
   + "close nothing (cutover is `ceo`'s)", () => {
-  // `reviewer-9001` WAS in this fixture as "merely LOOKS like an instance" and is now ended on purpose (#3458): its label names a pull request, which answers
-  // whether it may stay. `packaging/reviewer-restored-by-herdr.test.ts` holds that case; the three names below are the ones that still must not be.
   const { got, closed } = teardown({ registry: {} },
     { reviewer: "idle", "reviewer-1": "idle", "reviewer-2": "idle" });
   assert.deepEqual([got.ended, closed], [[], []], "a standing pane's name is not an instance's");
-  // And a registry entry for the retired name is refused too: it names no pull request an instance could own.
   const stray = teardown({ registry: { "reviewer-2": { spawnedAt: T0 } } }, { "reviewer-2": "idle" });
   assert.deepEqual([stray.got.ended, stray.closed], [[], []]);
 });
@@ -939,6 +954,7 @@ test("#2401 (6): THE STANDING PANES ARE NEVER ENDED -- a merged PR 2, a merged P
 /**
  * A `git` on PATH for the process tests: it logs every call, answers the head, makes a tree on `worktree add` and
  * removes it on `worktree remove` -- so the checkout the tick makes is a real directory the test can look for.
+ * @param dir the directory the stub is written into, which the test puts on PATH
  */
 function writeGitStub(dir: string) {
   writeFileSync(join(dir, "git"), `#!/bin/sh
@@ -953,11 +969,6 @@ esac
 `);
   chmodSync(join(dir, "git"), STUB_MODE);
 }
-
-// --- THE WIRING, AS PROCESSES
-//
-// `work-tick` must call the teardown on a QUIET gate (a merge produces no order, and `wake` is never run on a quiet
-// gate), and `wake` must register what it starts. Neither is reachable by a test that injects the seam.
 
 test("#2401 THE TICK: a QUIET gate still ends a finished reviewer instance, and never closes the standing pair", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-tick-reviewer-"));
@@ -993,7 +1004,11 @@ test("#2401 THE TICK: a QUIET gate still ends a finished reviewer instance, and 
   }
 });
 
-/** A `/proc/meminfo` for an idle host, for a test that drives the wake ENTRY and is not about memory. */
+/**
+ * A `/proc/meminfo` for an idle host, for a test that drives the wake ENTRY and is not about memory.
+ * The memory gate reads the host unless it is told a file, so a test that is not about memory is handed this one.
+ * @param dir the directory the file is written into
+ */
 function idleMeminfo(dir: string) {
   const path = join(dir, "meminfo");
   writeFileSync(path, "MemTotal:       31594708 kB\nMemAvailable:   23830268 kB\n");
@@ -1020,7 +1035,6 @@ test("#2401 THE WAKE ENTRY: a started reviewer instance is REGISTERED with its s
     const before = Date.now();
     const ran = spawnSync(process.execPath, [TICK_ENTRY.replace("work-tick.ts", "wake.ts"), `--ledger=${ledger}`,
       "--roster=worker-4"], { input: `${JSON.stringify(reviewOrder(2398))}\n`, encoding: "utf8",
-      // The memory gate (#2508) reads the HOST unless told a file: this test is about the registry, so it is handed an idle host.
       env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: idleMeminfo(dir) } });
     assert.match(ran.stdout, /WOKE reviewer-2398 <- reviewer-2398\/draft-awaiting-verdict\/pr-2398\/abc12345 \(STARTED gpt-5\.6-luna\/medium\)/, ran.stderr);
     const registry = JSON.parse(readFileSync(reviewerPathsFrom(ledger).registry, "utf8"));
@@ -1041,14 +1055,17 @@ test("#2401 THE WAKE ENTRY: a started reviewer instance is REGISTERED with its s
   }
 });
 
-// --- agent-org#1348: WAKE MINTS THE REVIEWER'S TOKEN, and the reviewer's environment never names the key
-
 const APP_KEY = "/home/h/.config/agent-org/apps/a11ign-reviewer.pem";
 const APP = { appId: "5289999", keyPath: APP_KEY, installationId: "170704524", slug: "a11ign-reviewer" };
 const NOW_MS = 1_000_000_000_000;
 const EXPIRES_IN = (seconds: number) => `${NOW_MS / 1000 + seconds} old-token\n`;
 
-/** A minter stand-in: records the key PATH it was handed (never a key), and writes a one-hour token into the directory it is given. */
+/**
+ * A minter stand-in: records the key PATH it was handed (never a key), and writes a one-hour token into the directory it is given.
+ * @param dir the directory the stand-in script and its log are written into
+ * @param options the stand-in's behaviour
+ * @param options.fail make the stand-in refuse to mint
+ */
 function stubMinter(dir: string, { fail = false }: { fail?: boolean } = {}) {
   const script = join(dir, "mint.mjs");
   const log = join(dir, "minter.log");
@@ -1093,7 +1110,10 @@ test("#1348 (2): `ensureReviewerToken` MINTS into the tree's token directory thr
   assert.deepEqual(readdirSync(join(tree, "node_modules/.cache/app-tokens")), ["reviewer.token"], "the scratch directory is gone");
 });
 
-/** A scratch directory holding a checkout whose app-token cache directory exists: the arrange of the token cases. */
+/**
+ * A scratch directory holding a checkout whose app-token cache directory exists: the arrange of the token cases.
+ * @param prefix the prefix of the scratch directory's name
+ */
 function tokenCacheIn(prefix: string) {
   const dir = tmpDirForFile(prefix);
   const tree = join(dir, "tree");

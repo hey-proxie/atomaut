@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: the in-process cases run on a code host whose runner counts the calls it is asked, and the two cases that start the gate's process put a stub `gh` first on PATH that only counts.
 /**
  * agent-org#1095: THE GATE ASKS AN IDENTICAL READ ONCE A TICK.
@@ -48,7 +49,6 @@ function hostWithCountingRunner() {
   return host;
 }
 
-/** A stub `gh` for the cases that start the gate's process: it logs its argv and the repository it was aimed at, and answers `answer-<n>` (its own call count). */
 beforeEach(() => {
   asked = [];
   refusing = { first: false, head: null };
@@ -136,7 +136,7 @@ test("a write between two identical reads makes two calls (positive control: wit
 test("a write that is refused still forgets: it may have landed before it failed", () => {
   holdReadMemo();
   defaultRun(LIST);
-  refusing.head = "issue"; // refuses every `issue` call
+  refusing.head = "issue";
   assert.throws(() => defaultRun(["issue", "edit", "7", "--add-label", "x"]));
   defaultRun(LIST);
   assert.equal(calls().length, 3);
@@ -180,7 +180,11 @@ test("a batch that holds a write forgets, and keeps none of its reads", () => {
   assert.equal(calls().length, 5, "both are asked again after the batch");
 });
 
-/** Imports the reads in a fresh process whose `argv[1]` is `entry`, asks the same read twice, and reports what the stub `gh` was asked and what the process said. */
+/**
+ * Imports the reads in a fresh process whose `argv[1]` is `entry`, asks the same read twice, and reports what the stub `gh` was asked and what the process said.
+ * Importing `reads.ts` is what holds the memo in that process.
+ * @param entry the script path the process is made to believe it was started as
+ */
 function importedAs(entry: string): { asked: number; said: string } {
   const code = `const [entry, readsPath, exitPath] = process.argv.slice(1);
     process.argv[1] = entry;
@@ -188,7 +192,6 @@ function importedAs(entry: string): { asked: number; said: string } {
     const reads = await import("file://" + exitPath);
     reads.defaultRun(["pr", "list", "--state", "merged", "--limit", "100"]);
     reads.defaultRun(["pr", "list", "--state", "merged", "--limit", "100"]);`;
-  // The reads module holds the memo when it is imported (`reads.ts`, the gate's entry-side import), and `defaultRun` is in `reads/read-memo-and-exit.ts`.
   const reads = fileURLToPath(new URL("./work-gate/reads.ts", import.meta.url));
   const exit = fileURLToPath(new URL("./work-gate/reads/read-memo-and-exit.ts", import.meta.url));
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", code, entry, reads, exit], { encoding: "utf8", env: process.env });

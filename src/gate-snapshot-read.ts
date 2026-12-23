@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: gate-snapshot-read -- what the gate last stored of the open pull requests, the open rows and the board, with the age of each
 /**
  * (agent-org#1517) A MANAGER READS THE GATE'S SNAPSHOT FOR A LIST, NOT THE API. The gate reads the open pull requests, the open rows and the board
@@ -50,7 +51,12 @@ const USAGE = "usage: atomaut gate-snapshot-read <prs|rows|board> [--repo <owner
 
 /**
  * The command. Returns the exit status; prints to stdout and stderr only. Nothing here calls `gh`: the stores are files the gate wrote.
- * @param argv @returns {number}
+ * @param argv the arguments after the command name: what to read and its flags
+ * @param options what the run reads the time, the environment and the checkout from
+ * @param options.nowMs the instant ages are measured from
+ * @param options.env the environment, whose `GH_REPO` names the repository when `--repo` does not
+ * @param options.root the checkout whose `runs/board-snapshots` is read
+ * @returns the exit status
  */
 export function main(argv: readonly string[], { nowMs = Date.now(), env = process.env, root = process.cwd() }: { nowMs?: number; env?: NodeJS.ProcessEnv; root?: string; } = {}): number {
   const [what, ...rest] = argv;
@@ -130,25 +136,41 @@ function readOpenStore(store: { what: string; stateDir: string; repo: string; no
     : readOpenRows({ path: join(store.stateDir, GATE_VALIDATORS_DIR, KEPT_READS_STORE), repo: store.repo });
 }
 
-/** `rows --json`: one object with the instant the store was read at and its age (never negative, as the header's), and each stored row whole. */
+/**
+ * `rows --json`: one object with the instant the store was read at and its age (never negative, as the header's), and each stored row whole.
+ * @param read the successful read whose stored rows are printed
+ * @param nowMs the instant the age is measured from
+ */
 export function renderRowsJson(read: Extract<SnapshotRead, { ok: true; }>, nowMs: number): string {
   return JSON.stringify({ source: read.source, readAt: new Date(read.readAtMs).toISOString(), ageMs: Math.max(0, nowMs - read.readAtMs), rows: read.stored ?? [] });
 }
 
-/** The lines the command prints for one read: a header that says the age, then one line per item; or the reason, which is the whole answer when there is none. */
+/**
+ * The lines the command prints for one read: a header that says the age, then one line per item; or the reason, which is the whole answer when there is none.
+ * @param what the argument naming what was read
+ * @param read the read, successful or not
+ * @param nowMs the instant the age is measured from
+ */
 export function renderRead(what: string, read: SnapshotRead, nowMs: number): string[] {
   if (!read.ok) return [`gate-snapshot-read ${what}: no snapshot (${read.reason}) in ${read.source}`];
   const at = new Date(read.readAtMs).toISOString().replace(/\.\d{3}Z$/, "Z");
   return [`${what} from the gate's snapshot in ${read.source}: read ${at}, ${ageText(nowMs - read.readAtMs)} ago, ${read.items.length} item(s)`, ...read.items];
 }
 
-/** `4 min 12 s` for an age, never a negative one: a snapshot read after this instant (a clock that moved) is said to be read `0 s` ago. */
+/**
+ * `4 min 12 s` for an age, never a negative one: a snapshot read after this instant (a clock that moved) is said to be read `0 s` ago.
+ * @param ageMs the time since the snapshot was read, in milliseconds
+ */
 export function ageText(ageMs: number): string {
   const seconds = Math.max(0, Math.floor(ageMs / 1000));
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
-/** The newest board snapshot under `dir` (by its file's time), named by path: its age is the file's, and the board is read from it by the caller. */
+/**
+ * The newest board snapshot under `dir` (by its file's time), named by path: its age is the file's, and the board is read from it by the caller.
+ * @param given the directory to search
+ * @param given.dir the board snapshot directory of the checkout
+ */
 export function readBoard({ dir }: { dir: string; }): SnapshotRead {
   if (!existsSync(dir)) return { ok: false, source: dir, reason: "missing: no board snapshot directory" };
   const files = readdirSync(dir).filter((name) => name.endsWith(".json")).map((name) => ({ path: join(dir, name), at: statSync(join(dir, name)).mtimeMs }))
@@ -157,7 +179,12 @@ export function readBoard({ dir }: { dir: string; }): SnapshotRead {
   return { ok: true, source: files[0].path, readAtMs: files[0].at, items: [files[0].path] };
 }
 
-/** The open rows the gate last read for `repo` from its kept reads. Written only while the conditional read is on, so a missing entry says so. */
+/**
+ * The open rows the gate last read for `repo` from its kept reads. Written only while the conditional read is on, so a missing entry says so.
+ * @param given the kept reads file and the repository to read
+ * @param given.path the kept reads file in the state directory
+ * @param given.repo the repository whose open rows are read
+ */
 export function readOpenRows({ path, repo }: { path: string; repo: string; }): SnapshotRead {
   let kept: any;
   try {
@@ -172,7 +199,13 @@ export function readOpenRows({ path, repo }: { path: string; repo: string; }): S
   return { ok: true, source: path, readAtMs: rows.readAt, items: rows.rows.map(titled), stored: rows.rows.map(stored) };
 }
 
-/** The open pull requests the gate last read whole for `repo`, or why there are none. A remembered list is kept whole, so its instant is the read's. */
+/**
+ * The open pull requests the gate last read whole for `repo`, or why there are none. A remembered list is kept whole, so its instant is the read's.
+ * @param given the store file, the repository and the instant ages are measured from
+ * @param given.path the open pull requests' store file
+ * @param given.repo the repository whose pull requests are read
+ * @param given.nowMs the instant the read is judged at
+ */
 export function readOpenPrs({ path, repo, nowMs }: { path: string; repo: string; nowMs: number; }): SnapshotRead {
   const read = readPrList({ path, repo, nowMs, maxAgeMs: Number.POSITIVE_INFINITY });
   if (!read.ok) return { ok: false, source: path, reason: `${read.reason}: ${read.detail}` };

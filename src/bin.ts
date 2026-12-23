@@ -1,23 +1,7 @@
 #!/usr/bin/env node
-// #3068: `atomaut <command> [args]` -- the ONE bin. It takes a command name from `commands.ts`'s table and runs the program the table names,
-// with the caller's arguments after the table's own, exactly as `node packages/agent-org/src/<program>.mjs <args>` did.
-//
-// THE PROGRAM IS RUN AS A CHILD PROCESS, NOT IMPORTED. Every program decides whether it is being run by comparing its own URL with
-// `process.argv[1]` (`if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main()`), so an `import()` from here would load
-// each one and run none. A child keeps what a project's scripts relied on: argv, the exit code, stdio, and a signal that ends it.
-//
-// THIS FILE IMPORTS NOTHING FROM THE PROJECT-CONFIG CHAIN, on purpose. Listing the commands and refusing an unknown one must work in a directory
-// that holds no project; only the program that runs reads the declaration, and it refuses by name when there is none.
-//
-// `update`, `host:install` AND `start` REFUSE TO RUN FROM A COPY THAT IS NOT THE INSTALLED TOOL AND IS OLDER THAN IT (A11-285): `install/command-guard.ts` decides, here, between the table and the program, so no program changes.
-// Other commands never compare, so they start as fast as before.
-//
-// A `ticket:*` PROGRAM AND `state:path` (HEY-267, no `gh` account) ARE HANDED THE HOST FILE THE SERVICES USE (A11-68). Ticket mode reads `$ATOMAUT_HOST`, and a non-interactive
-// `ssh <machine> atomaut ticket:remote-info` sets none, so it read `~/.agent-org/host.json`, which on a machine onboarded with another host file
-// does not exist. With the variable unset, the child gets the path `install/paths.ts` resolves (onboard's record, then the instance unit's), the
-// same one `atomaut start` wrote into the unit. Only those: every other program resolves a PROJECT from that variable, and setting it there
-// would change which project it serves. With `GH_CONFIG_DIR` unset, a `ticket:*` child also gets the workers' `gh` account the host file declares
-// (`<gh.workers>/gh`), the one the services run with, so a `ticket:*` command run from a plain shell reads GitHub as the board does.
+/**
+ * Imports nothing from the project-config chain, on purpose: listing the commands and refusing an unknown one must work in a directory that holds no project. Only the program that runs reads the declaration, and it refuses by name when there is none.
+ */
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { constants, homedir } from "node:os";
@@ -35,8 +19,8 @@ const SRC = dirname(fileURLToPath(import.meta.url));
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /**
- * Runs `atomaut` with `argv`. UNDER LAUNCHD A REFUSAL EXITS 0 (HEY-71, HEY-123): this is the process a tool daemon's plist runs, so the rule of `install/refused-exit.ts` is applied here, once, for every
- * daemon, and {@link programEnv} keeps the variable that asks for it from the program.
+ * Runs `atomaut` with `argv`. Under launchd a refusal exits 0, because this is the process a tool daemon's plist runs, so the rule of `install/refused-exit.ts` is applied here once for every daemon.
+ * @param argv what follows `atomaut`
  */
 async function main(argv: readonly string[]) {
   const { code, line } = launchdExit(argv[0] ?? "", await runCommand(argv), process.env);
@@ -44,7 +28,11 @@ async function main(argv: readonly string[]) {
   process.exitCode = code;
 }
 
-/** Runs what `argv` names, or says why not. @returns the exit code before launchd's rule */
+/**
+ * Runs what `argv` names, or says why not. Only `update`, `host:install` and `start` compare this copy with the installed tool and refuse an older copy; other commands never compare, so they start as fast as before.
+ * @param argv what follows `atomaut`
+ * @returns the exit code before launchd's rule
+ */
 async function runCommand(argv: readonly string[]): Promise<number> {
   const plan = isGuarded(argv[0] ?? "") ? planGuardedInvocation(argv, realGuard()) : planInvocation(argv);
   if ("refusal" in plan) {
@@ -54,7 +42,13 @@ async function runCommand(argv: readonly string[]): Promise<number> {
   return runProgram(plan.run.program, plan.run.args, programEnv(argv[0] ?? "", process.env, () => hostFilePath(process.env, homedir()), (host) => hostGhConfigDir(readOrNull(host))));
 }
 
-/** @returns the program's exit code, 128 + n for a signal n */
+/**
+ * Runs the program as a child process, not an import: each program decides whether it is being run by comparing its own URL with `process.argv[1]`, so an import would load each one and run none. A child keeps argv, the exit code, stdio and a signal that ends it.
+ * @param program the program's file to run
+ * @param args the arguments the program receives
+ * @param env the environment the program runs with
+ * @returns the program's exit code, 128 + n for a signal n
+ */
 function runProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<number> {
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [program, ...args], { stdio: "inherit", env });
@@ -66,7 +60,11 @@ function runProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Pr
 
 /**
  * The environment `name`'s program runs with: the caller's without the variable `bin.ts` acts on, and for a `ticket:*` command or `state:path` with no `ATOMAUT_HOST`, that variable set
- * to the host file `hostFile` resolves; a `ticket:*` command with no `GH_CONFIG_DIR` also gets the `gh` account `ghConfigDir` reads from that host file. PURE over its arguments.
+ * to the host file `hostFile` resolves; a `ticket:*` command with no `GH_CONFIG_DIR` also gets the `gh` account `ghConfigDir` reads from that host file. Only those two get the host file, because every other program resolves a project from `ATOMAUT_HOST`, and setting it there would change which project it serves. PURE over its arguments.
+ * @param name the command the caller ran
+ * @param env the caller's environment
+ * @param hostFile returns the host file's path, used when `ATOMAUT_HOST` is unset
+ * @param ghConfigDir returns the workers' `gh` account folder that the host file at a path declares, or null
  */
 export function programEnv(name: string, env: NodeJS.ProcessEnv, hostFile: () => string, ghConfigDir: (hostFile: string) => string | null = () => null): NodeJS.ProcessEnv {
   const inherited = withoutRefusedExit(env);
@@ -86,6 +84,9 @@ function realGuard(): Omit<Guarded, "command" | "argv"> {
 /**
  * What `atomaut <argv>` should do: run a program, or refuse. PURE, so a test drives every refusal with an array.
  * @param argv what follows `atomaut`
+ * @param options the tables to plan with, by default the ones from `commands.ts`
+ * @param options.commands each command's program file, by command name
+ * @param options.fixedArgs the arguments the table supplies before the caller's, by command name
  */
 export function planInvocation(argv: readonly string[], { commands = COMMANDS, fixedArgs = FIXED_ARGS }: { commands?: Readonly<Record<string, string>>; fixedArgs?: Readonly<Record<string, readonly string[]>>; } = {}): { run: { program: string; args: string[]; }; } | { refusal: string; } {
   const [name, ...rest] = argv;
@@ -97,8 +98,7 @@ export function planInvocation(argv: readonly string[], { commands = COMMANDS, f
 }
 
 /**
- * #3357: `pr:open create --title ...` reached `gh` as `gh pr create create`, because the table already supplies `create` and the program's own
- * usage text spells it too. A caller who repeats the fixed arguments exactly, leading, gets one copy, so both spellings of the command mean the same.
+ * A caller who repeats the fixed arguments exactly, leading, gets one copy, so both spellings of the command mean the same.
  * @param rest the caller's arguments
  * @param fixed the table's arguments for this command
  */
@@ -108,9 +108,10 @@ function withoutRepeatedFixed(rest: readonly string[], fixed: readonly string[])
 }
 
 /**
- * `planInvocation`, then the guard of the three commands that change the install (A11-285): a refusal when this copy is older than the installed tool, else the plan with the override flag removed.
+ * `planInvocation`, then the guard of the three commands that change the install: a refusal when this copy is older than the installed tool, else the plan with the override flag removed.
  * PURE over `guard.compare`, so a test drives it with a comparison and spawns nothing.
  * @param argv what follows `atomaut`
+ * @param guard this copy's root and folders, and `compare`, which says whether this copy is older than the installed tool
  */
 export function planGuardedInvocation(argv: readonly string[], guard: Omit<Guarded, "command" | "argv">): ReturnType<typeof planInvocation> {
   const plan = planInvocation(argv);

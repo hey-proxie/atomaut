@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every GitHub read is an injected `holder`; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/wake.ts`, #2853: A QUEUED ORDER THAT CAN NEVER BE DELIVERED IS RETIRED, NOT KEPT FOR EVER.
@@ -26,7 +27,14 @@ const TORN_DOWN = Date.parse("2026-09-30T13:00:00Z");
 type Facts = { open: boolean; sessions: string[] } | null;
 const agents = (...labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
 
-/** One resolution over a scratch queue; returns the result, every record appended and the lookups made. */
+/**
+ * One resolution over a scratch queue; returns the result, every record appended and the lookups made.
+ * @param queued the order to resolve, as `order` makes it
+ * @param deps the live sessions, the ended ones with when they ended, and the rows GitHub reads
+ * @param deps.live the labels of the live sessions
+ * @param deps.ended the ended sessions, with when each ended
+ * @param deps.rows the reading of each row, by number
+ */
 function resolve(queued: ReturnType<typeof order>, deps: { live: string[]; ended?: [string, number][]; rows: Record<number, Facts> }) {
   const dir = mkdtempSync(join(tmpdir(), "orphaned-handoff-"));
   try {
@@ -43,7 +51,12 @@ function resolve(queued: ReturnType<typeof order>, deps: { live: string[]; ended
   }
 }
 
-/** The shape of the real entry: `prompt-session`'s attribution line, then the order. */
+/**
+ * The shape of the real entry: `prompt-session`'s attribution line, then the order.
+ * @param session the session the order is for
+ * @param author the session that wrote it
+ * @param text the order's own text
+ */
 function order(session: string, author: string, text: string) {
   const prompt = `Sent to you by \`${author}\` (reply by messaging that session, or on the row), through \`prompt:session\`:\n\n${text}`;
   return { id: handoffId(session, prompt), session, prompt, queuedAt: NOW - 18 * HOUR, decision: false };

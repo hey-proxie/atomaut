@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read of the tracker in this file is the fake code host's (A11-160, step 9); the live read was run by hand and is pasted on the pull request (a11ign/a11ign#4126)
-// #4126 (child B of #4122): a second closed row under one `class:<id>` label is a repeat, and org-health offers it to `ceo` ONCE.
-//
-// THE FAKE TRACKER IS THE CODE HOST'S WORLD: its listing of closed rows honours the label the reader narrows to, the closed state and the page, because a fake that answers every query accepts one that asks for the wrong
-// thing (the row's own warning). What GitHub's REST listing is made of (an open row or a pull request handed back anyway, a body that is not a list) is the plugin's (`plugins/github/rows/class-row-reads.test.ts`).
-// POSITIVE CONTROLS: every "trips nothing" case has a twin that DOES trip, over the same tracker with one fact changed, so a reading that never trips turns
-// the twin red and one that always trips turns the case red. The mutations, both directions, are pasted in the pull request.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,21 +26,42 @@ const INDEX = JSON.stringify({ classes: [
 ] });
 const REPO = "a11ign/a11ign";
 
-/** @param agoMs @returns {string} */
+/**
+ * The ISO time a number of milliseconds before `NOW`.
+ * @param agoMs how long before `NOW` the moment was, in milliseconds
+ */
 const closedAgo = (agoMs: number): string => new Date(NOW - agoMs).toISOString();
-/** A closed row of the tracker. @param {number} number @param {string[]} labels @param {number} agoMs @param {object} [over] */
+/**
+ * A closed row of the tracker.
+ * @param number the row's number
+ * @param labels the labels the row carries
+ * @param agoMs how long before `NOW` the row was closed, in milliseconds
+ * @param over the fields that differ from the defaults
+ */
 const closed = (number: number, labels: string[], agoMs: number, over: Partial<FakeRow> = {}): Partial<FakeRow> => ({ number, state: "CLOSED", closedAt: closedAgo(agoMs), labels, ...over });
 
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it. */
 const NO_GH = (): string => { throw new Error("the fake code host runs nothing"); };
 
-/** @param issues @param {object} [io] */
+/**
+ * The class-repeat fact for `issues`, read through the fake tracker.
+ * @param issues the rows of the tracker's world
+ * @param io the reader's options
+ * @param io.how how the tracker fails, as `tracker` takes it
+ * @param io.index the text of the failure classes index
+ * @param io.now the instant the read is made at
+ */
 const factOf = (issues: Partial<FakeRow>[], { how = {}, index = INDEX, now = NOW }: { how?: any; index?: any; now?: any } = {}) =>
   readClassRepeat(tracker(issues, how).run, REPO, { root: "/project", read: () => index, now });
 
 /**
  * The fake code host in place with `issues` as the rows of its world, newest-updated first as the tracker lists them. `calls()` is every listing of closed rows it was asked for, by the class label it narrowed to.
- * @param issues @param {{ notAListing?: boolean, fail?: string }} [how] `notAListing` makes the listing something that is not a list of rows; `fail` is the message every listing throws
+ * The fake honours the label, the closed state and the page it is asked for, because a fake that answers every query accepts one that asks for the wrong thing.
+ * It does not model GitHub's REST listing shapes (an open row or a pull request handed back anyway, a body that is not a list); the plugin's tests cover those.
+ * @param issues the rows of the tracker's world
+ * @param how how the tracker misbehaves
+ * @param how.notAListing makes the listing something that is not a list of rows
+ * @param how.fail the message every listing throws
  */
 function tracker(issues: Partial<FakeRow>[], { notAListing = false, fail = "" }: { notAListing?: boolean; fail?: string; } = {}) {
   const host = createFakeCodeHost();
@@ -56,7 +72,11 @@ function tracker(issues: Partial<FakeRow>[], { notAListing = false, fail = "" }:
   if (notAListing) world.tail.classes.notAListing = ["class-rows", "titled-rows"];
   return { run: NO_GH, world, calls: () => world.calls.filter((call) => call.startsWith("closedClassRowsOf")) };
 }
-/** @param issues @param {object} [io] */
+/**
+ * The class-repeat readings over `issues`, read through the fake tracker.
+ * @param issues the rows of the tracker's world
+ * @param io the options `factOf` takes
+ */
 const readingsOf = (issues: Partial<FakeRow>[], io: object = {}) => classRepeatReadings({ now: NOW, classRepeat: factOf(issues, io) });
 
 const TWO_IN_X = [closed(11, ["class:x"], 10 * MINUTE), closed(10, ["bug", "class:x"], 3 * DAY)];
@@ -175,7 +195,6 @@ test("a repeat in a class nobody has touched for days is not offered, and costs 
 });
 
 test("a class repeated over all time is counted over all time, not over the newest page", () => {
-  // A hundred rows closed since fill the newest page, so the two old instances are on no page of the cheap read and only the read of the class finds them.
   const fillers = Array.from({ length: 100 }, (_, i) => closed(100 + i, ["bug"], DAY + i * MINUTE));
   const old = [closed(11, ["class:x"], 5 * MINUTE), closed(2, ["class:x"], 60 * DAY), closed(1, ["class:x"], 90 * DAY), ...fillers];
   const [reading] = classRepeatReadings({ now: NOW, classRepeat: readClassRepeat(tracker(old).run, REPO, { root: "/project", read: () => INDEX, now: NOW }) });
@@ -244,8 +263,10 @@ test("a ledger holding two refs under each counter and no closed rows reads CLEA
   assert.ok(typo[0].detail.includes("`class:mystery-kind`") && !typo[0].detail.includes("unclassified"));
 });
 
-// agent-org#1316 (a11ign/a11ign#5282): a class's ledger refs count from its `countedSince`. The refs before it are the defect the guard fixed, so they are no repeat.
-const COUNTED_SINCE = "2026-10-08T13:00:00Z";
+/**
+ * Refs of a class from before this time are the defect its guard fixed, so they are no repeat.
+ */
+const COUNTED_SINCE ="2026-10-08T13:00:00Z";
 const COUNTED_INDEX = JSON.stringify({ classes: [{ id: "claim-refused", name: "the claim refused", guard: "the claim guard", guardNote: null, countedSince: COUNTED_SINCE }] });
 const at = (iso: string) => Date.parse(iso);
 const refLine = (key: string, iso: string, ref: string) => `${key}\t${at(iso)}\t${ref}`;
@@ -280,15 +301,20 @@ test("countedSince is per class: another kind's refs before its line still repea
   assert.deepEqual(fact.ledger.map(({ classKey }) => classKey), ["other-kind"], "a class with no countedSince counts every ref it has");
 });
 
-// agent-org#1551 (a11ign/a11ign#4690, #5156, #5166 and two the detector wrote for a step pull request that said its row stays open): a ref a person has read as NOT the class is
-// left out of its count. The ledger keeps the line; the index says which refs are no occurrence.
+/**
+ * Refs a person has read as not the class are left out of its count: the ledger keeps their lines, and the index names them as no occurrence.
+ */
 const NOT_FINISHABLE_REFS = ["a11ign/a11ign#4690", "a11ign/a11ign#5156", "a11ign/a11ign#5166", "a11ign/a11ign#5409@a11ign/.github#4", "a11ign/a11ign#5462@a11ign/a11ign#5538"];
 const FALSE_REFS = NOT_FINISHABLE_REFS.slice(3);
 const NOT_FINISHABLE_LINES = NOT_FINISHABLE_REFS.map((ref, i) => refLine("row-not-finishable", `2026-10-08T12:${10 + i}:00Z`, ref));
 const notFinishableIndex = (notOccurrences?: unknown) => JSON.stringify({ classes: [{ id: "row-not-finishable", name: "the row not finishable", guard: "the row-finishable check", guardNote: null,
   ...(notOccurrences === undefined ? {} : { notOccurrences }) }] });
 const listed = (refs: string[]) => refs.map((ref) => ({ ref, reason: "the step pull request said its row stays open, so the row was finishable" }));
-/** the refs a class reads as in the repeats, `undefined` when it is not a repeat at all */
+/**
+ * The refs a class reads as in the repeats, `undefined` when it is not a repeat at all.
+ * @param fact the result of `readClassRepeat`
+ * @param classKey the class to read, `row-not-finishable` by default
+ */
 const refsOf = (fact: ClassRepeatFact, classKey = "row-not-finishable") => {
   assert.ok(!("unreadable" in fact) && Array.isArray(fact.ledger), "the ledger is read");
   return fact.ledger.find((repeat) => repeat.classKey === classKey)?.refs;

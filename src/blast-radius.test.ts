@@ -1,12 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #4601: `row-file` MEASURES A NEW ROW'S REGION AT FILING and refuses one over 20 files or overlapping more than 5 open rows and pull requests,
-// unless it is split or declares a `Sweep:` (lock-gridlock fix 1 of 4, epic #4437).
-//
-// NO NETWORK: the three reads (`treeFiles`, `openRows`, `openPrs`) are stubs, so the open-row list is in memory and the tree is a generated list.
-//
-// POSITIVE CONTROLS, NAMED: the 20-file Region and the 5-overlap Region below FILE, each asserted at its measured number, so the refusals are read
-// against a measurement that is not zero. Every refusal is asserted at 21 / 6, one over, and the pair is the threshold pinned from both sides.
+/** The open rows are read over REST, the core pool, never `gh issue list`, which spends the GraphQL pool. */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -25,7 +19,14 @@ const row = (number: number, region: string, labels: string[] = ["ready"], repo?
   ({ number, labels: labels.map((name) => ({ name })), body: regionOf(region), ...(repo === undefined ? {} : { repo }) });
 const pr = (number: number, files: string[], extra: Partial<OpenPr> = {}): OpenPr => ({ number, files, ...extra });
 
-/** Reads that answer from memory and RECORD that they were asked. */
+/**
+ * Reads that answer from memory and RECORD that they were asked. No network: the three reads are stubs, so the open-row list is in memory and the tree is a generated list.
+ *
+ * @param given the answers the reads give
+ * @param given.tree the code repository's files, or `null` when the tree is unreadable
+ * @param given.rows the open rows, or `null` when the listing is unreadable
+ * @param given.prs the open pull requests, or `null` when the listing is unreadable
+ */
 function reads({ tree = treeOf(3), rows = [], prs = [] }: { tree?: string[] | null; rows?: OpenRow[] | null; prs?: OpenPr[] | null; } = {}) {
   const asked: string[] = [];
   const stub: BlastReads = {
@@ -184,8 +185,6 @@ test("THROUGH ghBlastReads: a pull request listing 1 of 2 files whose pagination
   assert.ok(world.calls.includes("pullFilePathsOf a11ign/agent-org#9"), "the pages of the short list were asked for");
 });
 
-// agent-org#1005: the open rows are read over REST, the core pool, never `gh issue list`, which spends the GraphQL pool. WHAT IS ASKED (the REST path, paged from the first page) and that a pull request in that listing is not a row
-// are the plugin's (`misc-rows.test.ts`); here the gate's reads take the code host's REST listing of the tracker's open rows.
 test("THROUGH ghBlastReads: the open rows are the code host's REST listing of every declared tracker, and a pull request is not a row", () => {
   const { rowsWorld: world } = activateFakeHost();
   world.rows.set(1, fakeRow(world, 1, { labels: ["ready"], body: regionOf("src/a.ts") }));
@@ -214,7 +213,6 @@ test("blastRadiusVerdict is pure over the reading: at each threshold files, one 
   assert.notEqual(blastRadiusVerdict({ files: 1, filesComplete: true, overlaps: Array(6).fill("#1"), overlapsComplete: true }).refusal, null);
 });
 
-// --- THE WIRING: `createIssue` asks the gate before anything is filed, and the gate's reads are the code host's. ---
 const FILING_BODY = (extra = "") => `## Region\n\n\`\`\`\nagent-org:src/\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx tsx --test x\n\`\`\`\n\n## Open-check\n\n\`\`\`\ngh issue view 735 --json state\n\`\`\`\n${extra}`;
 
 function fileThroughCreateIssue(body: string, treeSize: number) {
@@ -236,14 +234,19 @@ function fileThroughCreateIssue(body: string, treeSize: number) {
   }
 }
 
-/** The fake code host a whole filing runs on: the code repository's tree is `treeSize` files, no row or pull request is open, and row #900, the one `spawnGh` answers, reads back as `body`. */
+/**
+ * The fake code host a whole filing runs on: the code repository's tree is `treeSize` files, no row or pull request is open, and row #900, the one `spawnGh` answers, reads back as `body`.
+ *
+ * @param treeSize how many files the code repository's tree holds
+ * @param body the body row #900 reads back with
+ */
 function filingHost(treeSize: number, body: string) {
   const host = activateFakeHost();
   host.rowsWorld.tail.readouts.trees.set("a11ign/agent-org", treeOf(treeSize));
   seedFiledRow(host.rowsWorld, body);
   return host;
 }
-/** The fake code host (A11-160, step 9) the real reads ask: `ghBlastReads` is handed a program runner that must never be reached, because the code host answers from its world. */
+/** The fake code host the real reads ask: `ghBlastReads` is handed a program runner that must never be reached, because the code host answers from its world. */
 function activateFakeHost() {
   const host = createFakeCodeHost();
   substituteCodeHost(host);

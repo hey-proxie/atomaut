@@ -1,30 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: print which session stamped a worktree, so a session can tell whose tree it is standing in
-//          before it moves HEAD, and where that tree's `@a11ign/*` resolve (#2181) --
-//          `pnpm run worktree:whose [-- <path>]`, and stamp the tree you just made with
-//          `pnpm run worktree:stamp [-- <path>]`
-//
-// #1128: WHOSE WORKTREE IS THIS? The question the incident needed answered and nothing could.
-//
-// A reviewer moved HEAD inside two worktrees another session was working in, 46 seconds after that
-// session's own merge commit. Nothing was lost -- every tree was clean -- but they then counted in what
-// they believed was their branch and got 16/21/8 against their tree's 21/22/9, and were minutes from
-// filing a row on it. **The cost was a wrong measurement that looked exactly like a right one.**
-//
-// `git worktree list` shows the worktree, never who is using it. A detached checkout leaves the other
-// session's files intact and correct for a DIFFERENT commit, so their next command answers honestly
-// about the wrong tree, and `21` and `16` are both plausible counts.
-//
-// THE TREES THAT ALREADY EXIST ARE OUT OF SCOPE, and saying so is the point rather than an omission.
-// A stamp is written by whoever MAKES a worktree; the 17 that predate this row were made by sessions
-// that are no longer running, and nothing can recover who made them -- `git worktree list` never
-// recorded it, which is the whole incident. They answer UNSTAMPED, and that is the honest answer rather
-// than a gap: a stamp invented for them now would name whoever ran the sweep. One is adopted
-// deliberately, by the session that knows it owns it, with `pnpm run worktree:stamp <path>`.
-//
-// ADVISORY, NOT ENFORCING, and that is the choice rather than the cheap option. A stamp answers "whose
-// tree is this"; it does not answer "is anyone using it", and those are different questions -- the
-// lesson the prune report's ACTIVE column taught this repo twice in one morning. A hook that refused on
-// this would be answering the second with the first.
+/**
+ * The command note above goes on: before it moves HEAD, and where that tree's `@a11ign/*` resolve -- `pnpm run worktree:whose [-- <path>]`, and stamp the tree you just made with `pnpm run worktree:stamp [-- <path>]`.
+ */
 
 import { writeFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -36,7 +14,7 @@ import { resolutionLines } from "./worktree-scopes.ts";
 export { OWNER_FILE, worktreeOwner };
 
 /**
- * A11-464: THE OWNER THE PERSON'S OWN CLAUDE SESSION STAMPS ITS TREE WITH. A ticket run is its own owner and a row's session is named by its row; a session the
+ * THE OWNER THE PERSON'S OWN CLAUDE SESSION STAMPS ITS TREE WITH. A ticket run is its own owner and a row's session is named by its row; a session the
  * person talks to in a terminal is neither, and had no legitimate way to be a pull request's owner. `session:claim` writes this name, through `stampWorktree`
  * like `row-claim` does, and `pr:open` labels the pull request `session:interactive`.
  */
@@ -45,11 +23,10 @@ export const INTERACTIVE_SESSION = "interactive";
 /**
  * `pnpm run worktree:whose [-- <path>]` reads; `pnpm run worktree:stamp [-- <path>]` writes. Both default
  * to the tree you are standing in.
+ * Owning a tree is not the whole of safe to work in: a tree that is yours can still resolve its scoped packages to another checkout, so a suite run in it measures that checkout. That is reported, never refused.
+ * The flag guard refuses an unknown flag, since a mistyped `--stamp` would otherwise fall through to a read that writes nothing.
  */
 function main() {
-  // ONE KNOWN FLAG, and the guard still runs for the reason #453 names: a typo'd `--stamp` falls through
-  // to the READ, which prints a perfectly good answer and writes nothing -- the mode most likely to be
-  // mistyped is the one that changes something.
   refuseUnknownFlags(["--stamp"], { entry: import.meta.url, command: "pnpm run worktree:whose <path>" });
   const args = process.argv.slice(2);
   const target = args.find((a) => !a.startsWith("--")) ?? process.cwd();
@@ -57,18 +34,17 @@ function main() {
   if (args.includes("--stamp")) return stamp(target, session);
   const asking = session ?? "(no A11Y_SESSION set)";
   process.stdout.write(`${whoseWorktree(target, asking)}\n`);
-  // #2181: OWNERSHIP IS NOT THE WHOLE OF "SAFE TO WORK IN". A tree that is yours can still resolve its
-  // scoped packages to another checkout, so a suite run in it measures that checkout. Reported, never refused.
   for (const line of resolutionLines(target)) process.stdout.write(`${line}\n`);
 }
 
 /**
- * What `worktree:whose` prints. Three answers, never two.
+ * What `worktree:whose` prints. Three answers, never two. A tree made before stamps existed answers UNSTAMPED, since a stamp invented for it now would name whoever ran the sweep that made it.
  *
  * @param worktree the worktree whose owner is asked
  * @param asking the session running the command
- * @param [deps] @returns {string}
- * @param deps.owner the owner
+ * @param [deps] the seams for the owner read
+ * @param deps.owner the function that reads a worktree's owner, or null when it has none
+ * @returns the line to print
  */
 export function whoseWorktree(worktree: string, asking: string, { owner = worktreeOwner }: { owner?: typeof worktreeOwner; } = {}): string {
   const who = owner(worktree);
@@ -84,13 +60,12 @@ export function whoseWorktree(worktree: string, asking: string, { owner = worktr
 /**
  * The writer, reached from `--stamp`. Extracted so `main` stays one level of abstraction, and because
  * the refusal below is the interesting half rather than the write.
+ * A stamp naming nobody is worse than no stamp: a placeholder would read as an owner, so the write is refused instead.
  *
- * @param target @param {string | undefined} session
+ * @param target the worktree to stamp
+ * @param session the session to record, from A11Y_SESSION, or undefined when it is not set
  */
 function stamp(target: string, session: string | undefined) {
-  // A STAMP NAMING NOBODY IS WORSE THAN NO STAMP. Writing "(no A11Y_SESSION set)" would turn the honest
-  // UNSTAMPED answer into a confident wrong one, and the next reader could not tell them apart -- the
-  // substitution this whole file refuses, arriving through its own writer.
   if (!session) {
     process.stderr.write("worktree:stamp: A11Y_SESSION is not set, so there is no owner to record. "
       + "Refusing rather than stamping a placeholder -- UNSTAMPED is a true answer and "
@@ -108,13 +83,13 @@ function stamp(target: string, session: string | undefined) {
 }
 
 /**
- * What a scratchpad worktree gets from its PATH, supplied for `wt-*` trees that get nothing.
+ * Writes a worktree's owner file. Scratchpad trees are named for their row, not their session, so their path gives no owner and they need a stamp.
+ * A stamp is advisory, not enforcing: it answers whose tree this is, not whether anyone is using it, and a refusal on it would answer the second question with the first.
  *
- * A scratchpad tree's path carries the owning session's uuid, which is why the transcript-mtime check
- * works there -- and why it covers none of this population: `/private/tmp/wt-1009` is named for the ROW,
- * not the session, which is exactly why it was reached for.
- *
- * @param worktree @param {string} session @param {{ write?: typeof writeFileSync }} [deps]
+ * @param worktree the tree to stamp
+ * @param session the session that owns it
+ * @param [deps] the seams for the write
+ * @param deps.write writes the owner file; a seam for a test
  */
 export function stampWorktree(worktree: string, session: string, { write = writeFileSync }: { write?: typeof writeFileSync; } = {}) {
   write(join(worktree, OWNER_FILE), `${session}\n`);

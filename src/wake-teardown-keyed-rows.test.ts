@@ -1,16 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` call here is an injected seam (`read`, `run`) and every row read is the fake code host's, from its world; nothing imported reaches the real one
 /**
- * agent-org#4893 (a11ign#4893): AN ENGINEER KEYED TO ANOTHER TRACKER (`worker-agent-org-<n>`) IS READ, WOKEN AND ENDED LIKE ANY OTHER, AND
- * A READ THAT FAILS SAYS WHY.
- *
- * The row's premise was that the gate "cannot read the rows an agent-org-keyed engineer holds". The journal said otherwise: 15 sessions,
- * keyed and unkeyed alike, logged `could not read the rows ... leaving it running` through the two windows the workers account's GraphQL
- * pool was exhausted, and not once between them. What the log lacked was the cause, so a dead pool read as a keyed-tracker bug. These pin
- * the three things the row asked for as already true (the keyed read, the keyed owner wake, the keyed teardown) and the one it was right
- * about (a failed read names its cause), each with the mutation that turns it red in the PR.
- *
- * The project is a RECORDED one (`wake-spawn-worktree.test.ts`'s shape): the host file is set FIRST and the tool imported AFTER it, because
- * a keyed name is a member of a spare family only for a key the project declares (`familyMember`).
+ * The host file is set FIRST, and the tool is imported AFTER it by the dynamic imports below: a keyed name is a member of a spare family only for a key the project declares (`familyMember`).
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -50,7 +41,11 @@ const UNKEYED = "worker-4874";
 const T0 = Date.UTC(2026, 9, 10, 20, 0, 0);
 
 type ReadDeps = { repo?: string; run?: (args: string[]) => string };
-/** A reader that records what it was asked and answers `rows`; or, with `fail`, drives the runner it was handed and lets the failure through as `null`. */
+/**
+ * A reader that records what it was asked and answers `rows`; or, with `fail`, drives the runner it was handed and lets the failure through as `null`.
+ * @param rows the rows the reader answers with, or null
+ * @param fail the error the runner throws, when the read should fail
+ */
 function reader(rows: number[] | null, fail?: Error) {
   const asked: { session: string; exclude: number; deps: ReadDeps }[] = [];
   const read = (session: string, exclude: number, deps: ReadDeps = {}) => {
@@ -133,11 +128,8 @@ test("agent-org#4893 (2): a red agent-org pull request with no label is OWNED by
 });
 
 /**
- * agent-org#942 (a11ign#4148 residual): THE TICK READS EACH TRACKER'S `in-progress` ROWS ONCE, not once per live spare. A spare's rows are read
- * off its own `session:` label in that list, so every spare on a tracker sees the same answer the per-spare read gave it.
- *
- * The rows are the fake code host's world: the first tracker's are the world's own, `a11ign/agent-org`'s are its foreign rows. `asked` is the repository of
- * each `readClaimedRows` the code host was asked, refused or not.
+ * The first tracker's rows are the fake world's own, and `a11ign/agent-org`'s are its foreign rows.
+ * @param failure the error the code host's `readClaimedRows` fails with, or none for a healthy read
  */
 function trackersAsked(failure?: Error) {
   const host = createFakeCodeHost();

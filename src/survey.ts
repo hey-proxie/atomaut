@@ -1,26 +1,13 @@
 // @ts-check
-// command: batch several small grep/read/gh-jq checks into ONE call -- engineer.md's "batch related small
-// checks into one command rather than several" habit, given a tool to reach for (#2690).
-//
-// #928 MEASURED 844 grep/sed/cat calls averaging ~0.6k of output each, late in a session where each one
-// re-reads ~150k of accumulated context to answer one small question. This tool does not make any single
-// check cheaper -- `git grep -n`, a `Read` range and `gh --jq` are already the cheap FORMS engineer.md
-// names elsewhere in the same section. It answers the COUNT half instead: N of them run in one process pay
-// the accumulated-context re-read ONCE rather than N times.
-//
-// A TASK LIST, NOT A DSL. Each task is one of the three checks an engineer already reaches for by hand
-// (`grep`, `read`, `gh`), given as plain data -- so this file never has to parse a second command
-// language: the caller already knows `git grep`/`Read`/`gh --jq`'s own syntax, and hands it here as a list
-// instead of running each one as its own call.
-//
-// ONE TASK FAILING NEVER DISCARDS THE REST. A batch answering five questions where one `gh` call 404s is
-// four real answers and one named failure, not a thrown exception that loses the four beside it.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// command: batch several small grep/read/gh-jq checks into ONE call -- engineer.md's "batch related small checks into one command rather than several" habit, given a tool to reach for (#2690).
+/**
+ * This file imports only its own package's copies in `lib/`, never another package, because agent-org imports nothing outside itself.
+ */
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-// RELATIVE, not `@a11ign/screenreader-fleet/cli-flags` or `@a11ign/guards/git-env`: `agent-org` imports nothing
-// outside its own package (#2658, ADR 0040 decision 4) -- these are its own copies, in `lib/`.
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { rows } from "./plugins/rows.ts";
@@ -28,6 +15,9 @@ import { rows } from "./plugins/rows.ts";
 export type GrepTask = { kind: "grep", pattern: string, paths: string[], flags?: string[] };
 export type ReadTask = { kind: "read", path: string, offset?: number, limit?: number };
 export type GhTask = { kind: "gh", args: string[] };
+/**
+ * A task is plain data naming one of the three checks an engineer already runs by hand, so this file never parses a second command language.
+ */
 export type Task = GrepTask | ReadTask | GhTask;
 export type Result = { task: Task, ok: true, output: string } | { task: Task, ok: false, error: string };
 
@@ -60,14 +50,18 @@ function tasksFromArgv(): Task[] {
 /**
  * The rendered batch: one heading and body per task, in the order given -- so a batch of five reads as
  * five answers, not one blob a reader has to re-split themselves.
- * @param results @returns {string}
+ * @param results the results of the batch's tasks
+ * @returns the rendered text
  */
 export function render(results: Result[]): string {
   return results.map((r) => `### ${labelOf(r.task)}\n${r.ok ? (r.output || "(no output)") : `ERROR: ${r.error}`}`).join("\n\n");
 }
 
-/** One task's own label, so a heading names what ran without reprinting the task JSON beside it.
- * @param task @returns {string} */
+/**
+ * One task's own label, so a heading names what ran without reprinting the task JSON beside it.
+ * @param task the task to label
+ * @returns the label
+ */
 function labelOf(task: Task): string {
   if (task.kind === "grep") return `grep -e ${task.pattern} -- ${task.paths.join(" ")}`;
   if (task.kind === "read") return `read ${task.path}:${task.offset ?? 1}+${task.limit ?? DEFAULT_READ_LIMIT}`;
@@ -78,8 +72,12 @@ function labelOf(task: Task): string {
  * Every task, run and returned TOGETHER -- one call answering what would otherwise be N. An unrecognised
  * kind is refused as its OWN task, never thrown: one bad entry in a batch must not discard the rest.
  * `run` starts `git`; a `gh` task goes to the code host's runner, which a test substitutes with the code host.
- * @param tasks @param {{ cwd: string, run?: typeof defaultRun, readFile?: typeof readFileSync }} ctx
- * @returns
+ * A batch runs N checks in one process, so the accumulated context is re-read once rather than N times; it makes no single check cheaper.
+ * @param tasks the checks to run, in order
+ * @param args the directory to run in, and the seams a test replaces
+ * @param args.cwd the directory the checks run in
+ * @param args.run starts `git`, or the default
+ * @param args.readFile reads a file, or the default
  */
 export function survey(tasks: Task[], { cwd, run = defaultRun, readFile = readFileSync }: { cwd: string; run?: typeof defaultRun; readFile?: typeof readFileSync; }): Result[] {
   return tasks.map((task) => {
@@ -93,7 +91,11 @@ export function survey(tasks: Task[], { cwd, run = defaultRun, readFile = readFi
 /**
  * One `git grep -n` task. Exit 1 is git's OWN "no match" answer, not a failure -- reported `ok: true` with
  * empty output, the same shape a caller reading a grep's silence by hand would see.
- * @param task @param {{ cwd: string, run: typeof defaultRun }} ctx @returns {Result}
+ * @param task the grep task
+ * @param args the directory to run in and the runner
+ * @param args.cwd the directory git runs in
+ * @param args.run starts `git`
+ * @returns the task's result
  */
 export function runGrep(task: GrepTask, { cwd, run }: { cwd: string; run: typeof defaultRun; }): Result {
   try {
@@ -106,7 +108,11 @@ export function runGrep(task: GrepTask, { cwd, run }: { cwd: string; run: typeof
   }
 }
 
-/** The first line of whatever a caught spawn or read failure says. @param {unknown} cause @returns {string} */
+/**
+ * The first line of whatever a caught spawn or read failure says.
+ * @param cause the caught failure
+ * @returns the failure's first line
+ */
 function firstLine(cause: unknown): string {
   return String((cause as { message?: unknown })?.message ?? cause).split("\n")[0];
 }
@@ -114,7 +120,11 @@ function firstLine(cause: unknown): string {
 /**
  * One file range, matching engineer.md's "Read ranges, not files": 1-indexed `offset`, and never a whole
  * file by default.
- * @param task @param {{ cwd: string, readFile: typeof readFileSync }} ctx @returns {Result}
+ * @param task the read task
+ * @param args the directory the file is in and the reader
+ * @param args.cwd the directory the path is relative to
+ * @param args.readFile reads the file
+ * @returns the task's result
  */
 export function runRead(task: ReadTask, { cwd, readFile }: { cwd: string; readFile: typeof readFileSync; }): Result {
   try {
@@ -131,9 +141,12 @@ export function runRead(task: ReadTask, { cwd, readFile }: { cwd: string; readFi
 /**
  * One `gh` call, run exactly as given -- the caller supplies its own `--jq`, matching engineer.md's "No
  * raw `gh` JSON where a projection answers"; this neither adds one nor refuses its absence, because not
- * every `gh` call is a JSON projection. THE PROCESS IS THE CODE HOST'S (A11-160, step 9): the arguments are the caller's and cannot be a named operation of what core asks, so this asks the code host for a runner
+ * every `gh` call is a JSON projection. THE PROCESS IS THE CODE HOST'S: the arguments are the caller's and cannot be a named operation of what core asks, so this asks the code host for a runner
  * with the policy it has always run under (the directory the survey was aimed at, the cap on what `gh` may print) and applies no guard, because it has never refused an argument list.
- * @param task @param {{ cwd: string }} ctx @returns {Result}
+ * @param task the gh task
+ * @param args the directory the survey was aimed at
+ * @param args.cwd the directory the survey was aimed at
+ * @returns the task's result
  */
 export function runGh(task: GhTask, { cwd }: { cwd: string; }): Result {
   try {

@@ -1,12 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads and writes temp directories and the fixture project; nothing here reaches `gh`, `herdr` or `git`
-//
-// agent-org#1247: A NEW IDENTITY GOES LIVE ON ONE REPOSITORY FIRST AND PROVES ITS EFFECT BEFORE IT WIDENS. Three pins, each with the refusal it depends on:
-//   1. no proof reading: the new `github-apps` identity stays on the canary repository and widening is REFUSED, naming the proof it lacks;
-//   2. a proof reading that counts (the PR moved to APPROVED by the role's own bot, on the canary): widening is allowed;
-//   3. a proof reading that ends at REVIEW_REQUIRED after the approval does NOT count, and neither does a reading of a permission rather than of the PR.
-// The controls are the paired tests (the same host, the same canary, one reading different) and the record-once writer. Remove the refusal in `widenIdentity` and
-// pin 1 goes red; make `countsAsProof` accept any reading and pin 3 goes red.
-import "./packaging/host-units-project.ts"; // FIRST: it names the fixture project the tool resolves at import
+/**
+ * A new identity goes live on one repository first and proves its effect there before it widens. The import of host-units-project.ts must come first: it names the fixture project the tool resolves at import.
+ */
+import "./packaging/host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -21,14 +18,22 @@ const CANARY = "a11ign/agent-org";
 const REVIEWER_BOT = "a11ign-ai-reviewer[bot]";
 const AT = "2026-10-12T09:00:00Z";
 
-/** A `host.json` whose reviewer role is a new GitHub App, and whose other roles are user accounts (so only the reviewer is the new identity). */
+/**
+ * A `host.json` whose reviewer role is a new GitHub App, and whose other roles are user accounts (so only the reviewer is the new identity).
+ *
+ * @param root the scratch directory the host's bin directory is placed in
+ */
 const hostWithReviewerApp = (root: string) => parseHostConfig(JSON.stringify({
   ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")),
   binDir: join(root, "bin"),
   github: { identity: { reviewer: { mode: "github-apps", appId: "id-reviewer", keyPath: "/scratch/reviewer.pem", slug: "a11ign-ai-reviewer" } } },
 }), "scratch host.json");
 
-/** One reading as the proof file takes it: who approved, on which repository, which PR, the decision either side, and when. */
+/**
+ * One reading as the proof file takes it: who approved, on which repository, which PR, the decision either side, and when.
+ *
+ * @param over the fields that replace the defaults
+ */
 const reading = (over: Partial<IdentityProofReading> = {}): IdentityProofReading => ({
   who: REVIEWER_BOT, repository: CANARY, pr: 1247, reviewDecisionBefore: "REVIEW_REQUIRED", reviewDecisionAfter: "APPROVED", at: AT, ...over,
 });
@@ -40,8 +45,6 @@ const recorded = (root: string, readings: IdentityProofReading[] = []) => {
   for (const each of readings) recordIdentityProof("reviewer", each, { file });
   return { host, file };
 };
-
-// ---- pin 1: no proof reading, so the canary is the whole of it and widening is refused
 
 test("#1247 NEGATIVE: a new github-apps identity with no proof reading stays on the canary repository and widening names the missing proof", () => {
   const root = tmpDir("identity-canary-1247-none-");
@@ -64,19 +67,12 @@ test("#1247 NEGATIVE: a reading that ends at REVIEW_REQUIRED after the approval 
 
 test("#1247 NEGATIVE: a reading that is not this role's approval on the canary does not count", () => {
   const identity = { appId: "id-reviewer", keyPath: "/scratch/reviewer.pem", slug: "a11ign-ai-reviewer" };
-  // the PR was already APPROVED before the approval, so "APPROVED after" proves nothing about this identity
   assert.equal(countsAsProof(reading({ reviewDecisionBefore: "APPROVED" }), { canary: CANARY, identity }), false);
-  // a human's login is not the role's bot
   assert.equal(countsAsProof(reading({ who: "a11ign-chairman" }), { canary: CANARY, identity }), false);
-  // another app's bot is not this role's bot
   assert.equal(countsAsProof(reading({ who: "a11ign-ai-leads[bot]" }), { canary: CANARY, identity }), false);
-  // a reading on another repository is not the canary's effect
   assert.equal(countsAsProof(reading({ repository: "a11ign/other" }), { canary: CANARY, identity }), false);
-  // a reading with no PR is not a reading of an approval
   assert.equal(countsAsProof(reading({ pr: 0 }), { canary: CANARY, identity }), false);
 });
-
-// ---- pin 2: a counting proof reading lets the identity widen
 
 test("#1247 POSITIVE: with a reading that counts for that role, the identity widens", () => {
   const root = tmpDir("identity-canary-1247-proof-");
@@ -109,8 +105,6 @@ test("#1247 POSITIVE: a user-accounts role is not a new identity and widens with
   assert.deepEqual(widenIdentity("reviewer", { host, canary: CANARY, file: join(root, "none.json") }), { widen: true });
 });
 
-// ---- the record: written once, never rewritten, and an unreadable record is refused rather than overwritten
-
 test("#1247 RECORD: a reading is written once; the same reading again is refused and the file keeps one entry", () => {
   const root = tmpDir("identity-canary-1247-once-");
   const { file } = recorded(root, [reading()]);
@@ -118,12 +112,16 @@ test("#1247 RECORD: a reading is written once; the same reading again is refused
   assert.equal(identityProofs(file)["reviewer"]?.length, 1);
 });
 
-/** A scratch home with the reviewer's app configured, and its identity proof file recorded once. */
+/**
+ * A scratch home with the reviewer's app configured, and its identity proof file recorded once.
+ *
+ * @param prefix the prefix of the scratch directory's name
+ */
 function recordedProof(prefix: string) {
   const root = tmpDir(prefix);
   const host = hostWithReviewerApp(root);
   const file = identityProofFile({ host, home: root, env: {} });
-  recordIdentityProof("reviewer", reading(), { file }); // creates the file and its directory
+  recordIdentityProof("reviewer", reading(), { file });
   return { host, file };
 }
 

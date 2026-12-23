@@ -1,5 +1,4 @@
-// A multi-reading row declares its schedule as DATA (#4638): the gate advances the wait itself, and no taker hand-sets the next reading.
-// Fixtures only: rows, comments and the clock are literals, so nothing here reaches the network or `corpus`.
+/** Fixtures only: rows, comments and the clock are literals, so nothing here reaches the network or `corpus`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { nextNotBefore, readingsDeclared, readingsPosted } from "./reading-schedule.ts";

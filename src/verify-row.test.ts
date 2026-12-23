@@ -1,11 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #4641 (class `row-not-finishable`; the chairman, 2026-10-09: READY MEANS FINISHABLE): a build row closes on merge and its live reading becomes its own verify row.
-//
-// NO NETWORK AND NO CORPUS: the rows, the effects and the clock are fixtures; the effects COUNT their calls, so "files nothing" is asserted as zero creates and a stray
-// read would throw. POSITIVE CONTROLS, NAMED (an emptiness assertion points at where its population is): `LIVE` is the non-empty population every "files nothing" case
-// is the negative of; case 1 is the build with no live reading beside it; cases 7 and 8 break the wiring (`fileVerifyRowsFor`, and `close-rows-for-merged-pr.ts`'s main
-// reading) so a deleted call site fails here.
+/**
+ * Nothing here reaches the network: the rows, the effects and the clock are fixtures.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -128,8 +125,6 @@ test("10. the main flow calls it: the close path reads fileVerifyRowsFor and a l
   assert.match(source, /fileVerifyRowsFor\(tail\.closed,/);
   assert.match(source, /tail\.code === EXIT\.DONE && lost\.length \? EXIT\.COULD_NOT_CLOSE : tail\.code/);
 });
-
-// --- a11ign/agent-org#719: a live-check item is a verify item; the close says what it filed, or that it filed none and why ---
 
 const LIVE_CHECK = build({ number: 4630, title: "Use 1 is live", body: bodyWith("1. The tests pass.\n2. One record per use is quoted on #4627.") });
 

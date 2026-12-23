@@ -1,12 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a stub or an injected seam, and `git` is a fake: nothing imported reaches a real one
 /**
- * `packages/agent-org/src/wake.ts`, #3031: A HANDOFF TO A LIVE REVIEWER INSTANCE IS DELIVERED, NOT REFUSED AS "ABOUT NO PULL REQUEST".
- *
- * `reviewerMismatch` read the pull request from the cause key, and a handoff's key (`handoff/<session>/<id>`) names none, so the
- * author's re-prompt (`prompt:session -- reviewer-<n>`), once queued because the seat was mid-turn, was refused on every tick until the
- * instance was torn down. THE CHOICE PINNED HERE: a handoff addressed TO the instance is judged as about the instance's own pull
- * request; a handoff to a different session, and any derived order about a different pull request, are refused exactly as before.
- *
  * No real git, no real pane, per the no-token contract.
  */
 import { test } from "node:test";

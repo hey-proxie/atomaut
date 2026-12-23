@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: order:verify -- is the order I was sent one the gate typed? Checks a wake:<session>:<epoch ms> id against the wake ledger.
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -9,16 +10,8 @@ import { stateEntryPath } from "./host-config.ts";
 import { processState, printDiagnostic } from "./triage-provider.ts";
 
 /**
- * #5147: AN ORDER THE GATE TYPED INTO A PANE CAN BE CHECKED AGAINST THE GATE'S OWN LEDGER, and a worker that doubts one can ask.
- *
- * The id is the one `wake.ts` types into an order's header, `wake:<session>:<epoch ms>` (`wakeIdOf`), and the ledger line for that
- * delivery carries the same epoch ms and the same recipient (#4068). So verifying is a join on lines the tick already writes: nothing
- * is recorded twice. A ledger line is `<epochMs>\t<causeKey>[\t<recipient>[\tno-clear]]`, or a marker `RESET`, `ESCALATED` or
- * `VOIDED` (`ledgerLine` in `wake.ts`). This module stays off `wake.ts`, which pulls in the whole tick, so its test writes lines with
- * the real `ledgerLine` and reads them here: a change of format breaks that test and not the release.
- *
- * PURE: the ledger's text in, verdicts and repeats out. `repeatedOrdersNow` is the one part that files, and it takes its reads and its
- * writes as arguments; `repeatedOrdersTick` is the gate's entry point and the only place that reads the real switch and ledger.
+ * Verifying records nothing: it reads the wake ledger the tick already writes. This module must not import `wake.ts`, which pulls in the whole tick, so its test writes lines with the real `ledgerLine` instead.
+ * PURE: the ledger's text comes in as an argument, and only `repeatedOrdersTick` reads the real switch and ledger.
  */
 
 export type Delivery = { at: number, key: string, session: string | undefined };
@@ -40,16 +33,23 @@ export const ORDER_REPEATED_CLASS = "order-repeated";
 
 export type GateOrder = { session: string, causeKey: string, cause: string, subject: string, prompt: string };
 
-/** The gate's entry point: the real switch and the real wake ledger, read once per tick. */
+/**
+ * The gate's entry point: the real switch and the real wake ledger, read once per tick.
+ * @param now the time of this tick, in epoch ms
+ */
 export function repeatedOrdersTick(now: number = Date.now()): GateOrder[] {
   const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
   return repeatedOrdersNow({ ledgerPath: stateEntryPath("wake-ledger"), switches, now });
 }
 
 /**
- * The gate's tick for the detector. Each repeat is filed in the failure ledger under its (holder, causeKey) pair, and the first filing
- * wakes `orchestrator` with the order the holder ignored. `recordFailures` skips a pair already logged, so the tick that finds the same
- * repeat again does not wake `orchestrator` again, and a refused filing is not counted as filed.
+ * The gate's tick for the detector. Each repeat is filed in the failure ledger under its (holder, causeKey) pair, and the first filing wakes `orchestrator` with the order the holder ignored. A pair already logged is skipped, so a later tick does not wake `orchestrator` again.
+ * @param options the tick's inputs, as one object
+ * @param options.ledgerPath the path of the wake ledger
+ * @param options.switches the decision switches read for this tick
+ * @param options.now the time of this tick, in epoch ms
+ * @param options.read reads the ledger's text, from the file by default
+ * @param options.record files a repeat in the failure ledger, `recordFailures` by default
  */
 export function repeatedOrdersNow({ ledgerPath, switches, now, read = (path) => readFileSync(path, "utf8"), record = recordFailures }: {
   ledgerPath: string, switches: Partial<Record<DecisionUse, boolean>>, now: number,
@@ -75,6 +75,7 @@ export function repeatedOrdersNow({ ledgerPath, switches, now, read = (path) => 
  * An order delivered TWICE to the same holder under the same causeKey, which is an order it ignored. A PR order's causeKey ends in
  * the head it was made for (`<owner>/pr-merge-conflict/<ref>/<head8>`), so an unchanged key IS an unchanged head, and a head that
  * moved takes a new key and is not a repeat. A key with no head is the same order again, which is what the check is for.
+ * @param raw the wake ledger's text
  */
 export function repeatedOrdersIn(raw: string): RepeatedOrder[] {
   const groups = new Map<string, RepeatedOrder>();
@@ -90,6 +91,7 @@ export function repeatedOrdersIn(raw: string): RepeatedOrder[] {
 /**
  * The ledger's real deliveries. A marker line is not one, and a delivery a restart VOIDED does not count: a VOIDED line names the
  * delivery it takes back by its causeKey and its own epoch ms (`<epochMs>\tVOIDED\t<causeKey>\t<deliveredAt>`).
+ * @param raw the wake ledger's text
  */
 export function deliveriesIn(raw: string): Delivery[] {
   const lines = raw.split("\n").filter((line) => /^\d+\t/.test(line)).map((line) => line.split("\t"));
@@ -99,7 +101,11 @@ export function deliveriesIn(raw: string): Delivery[] {
     .map((fields) => ({ at: Number(fields[0]), key: fields[1] ?? "", session: fields[2] || undefined }));
 }
 
-/** `atomaut order:verify <id>`: exit 0 when the gate's ledger holds that delivery, 1 when it does not, 2 when the ledger cannot be read. */
+/**
+ * `atomaut order:verify <id>`: exit 0 when the gate's ledger holds that delivery, 1 when it does not, 2 when the ledger cannot be read.
+ * @param argv the arguments after the script's name, the order id first
+ * @param read reads the wake ledger's text from a path
+ */
 export function main(argv: string[] = process.argv.slice(2), read: (path: string) => string = (path) => readFileSync(path, "utf8")): number {
   const [id] = argv;
   if (id === undefined) {
@@ -115,7 +121,11 @@ export function main(argv: string[] = process.argv.slice(2), read: (path: string
   return 0;
 }
 
-/** Whether `id` is a delivery the gate's ledger records: the same recipient and the same epoch ms. */
+/**
+ * Whether `id` is a delivery the gate's ledger records: the same recipient and the same epoch ms.
+ * @param raw the wake ledger's text
+ * @param id the order id, `wake:<session>:<epoch ms>`
+ */
 export function verifyOrder(raw: string, id: string): Verdict {
   const match = ORDER_ID.exec(id);
   if (match === null) return { verified: false, reason: "not an order id: expected wake:<session>:<epoch ms>" };

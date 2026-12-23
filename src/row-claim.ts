@@ -1,72 +1,18 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: check, claim, or decline a tracker row by reading its labels, the record, never git history
-// IS THIS ROW CLAIMED? -- reads the BOARD (issue labels), never git history.
-//
-// #28 and #30 (2026-09-06) were both pulled twice in one hour. Both workers ran the documented collision
-// check -- `git log --branches='agent/*' --not origin/main -- <region path>` -- and both got a clean,
-// correct answer to the wrong question. That check answers "would I collide with someone in this FILE";
-// it does not answer "is somebody already on this ROW", and a branch existing (or not) is not a claim.
-// The claim that DID exist sat on the board the whole time: Status `In progress` plus the `in-progress`
-// label, unconsulted because the documented procedure named the region check, never the board.
-//
-// `in-progress` is the label to trust, not the Project Status field, per `product-manager`'s own ruling:
-// the Project Status field is a VIEW, and the label -- applied to the issue itself, timestamped by
-// GitHub's own timeline -- is the record. `session:<name>` labels name who.
-//
-// THE VACUITY GUARD IS THE SHARPEST VERSION OF THIS REPO'S OWN RECURRING SHAPE: a query that fails and
-// is read as "no labels" would report every row UNCLAIMED, turning one duplicate pull into a queue-wide
-// free-for-all. So `fetchLabels` refuses to guess -- any malformed, incomplete, or failed response is a
-// thrown error, never a silent empty array. See `decideClaim`'s own doc for why "unclaimed" must be
-// EARNED, not defaulted to.
-//
-// #176 (2026-09-07): a `session:` label marked who held a row AFTER they took it, but nothing marked it
-// as it went OUT -- so a row handed out in a dispatcher message and a row taken by `claim` were
-// indistinguishable from unclaimed until the SECOND of the two acted, and three real double-dispatches
-// (#156, #158, #159) were caught only by a worker's own caution, not by this tool. The fix, per
-// `dispatcher`'s 2026-09-07 ruling quoted on the row: apply `in-progress` + `session:<name>` at DISPATCH,
-// not only at claim -- so THREE states exist, not two: unclaimed, dispatched-but-not-started (in-progress
-// + session, no `started`), and started (`started` too). `dispatchRow` writes the first pair;
-// `claimRow`/`startRow` additionally writes `started`, so a worker pulling a row itself with no prior
-// dispatch goes straight from unclaimed to started, and a worker beginning a row dispatcher already
-// marked goes from dispatched to started without a second race window.
-//
-// The cost this trades for: a row dispatched and then declined would sit marked forever with nobody
-// obligated to un-label it -- `dispatcher`'s own judgement is that a STALE `in-progress` is visible and
-// costs a question, while a double-dispatch is invisible and costs a worker's evening, and that trade is
-// right. `declineRow` is the remedy: it returns a row this session holds to genuinely unclaimed, and is
-// also the general "give it back" this tool always lacked -- #186 needed it too, when `worker-audit`
-// claimed a row, found it unstartable, and had no way to release it short of a hand edit.
-//
-// #226: A WORKER FINDING A DISPATCHED ROW ALREADY CLOSED, HELD OR BUILT IS A DISAGREEMENT NOBODY RECORDS.
-// Three times on 2026-09-07 a worker ran `check`, was told a verdict, and then discovered reality was
-// different -- and every one of those reached `dispatcher` as a message and died there. This is #188 one
-// layer out: `merge-guard`'s wrong answers were absorbed by branch protection, so nothing recorded them
-// being wrong; `row-claim check`'s wrong answers are absorbed by a person being careful, which does not
-// survive the session.
-//
-// So EVERY `check` call now appends its own verdict to a log -- unconditionally, not only when something
-// later turns out wrong. That is what makes "how often is this tool wrong" answerable rather than "three
-// times that somebody happened to mention": the check-log is the DENOMINATOR, and a `conflict` entry
-// (recorded by a worker who found reality different, pairing the tool's own verdict with what they found)
-// is the NUMERATOR. A log that only ever grew on disagreement could never tell "the tool was right" from
-// "nobody checked" -- the exact trap #188's `agreementLogPath` already exists to avoid, and the reason
-// this reuses its `gitCommonDir`/`appendJsonl` (both exported from `merge-guard.ts` for exactly this)
-// rather than inventing a second version of "append one JSON line, fail loud".
-//
-// IT RECORDS; IT NEVER GATES -- same as `reportReachability` below. A log write failing is reported and
-// never touches `process.exitCode`, for the identical reason `reportReachability`'s own failure does not:
-// "I could not tell you whether it is claimed" and "I could not log that I told you" are different
-// failures, and conflating them would make a full disk read as an unreadable board.
+/**
+ * Imports are relative, never a package specifier: this file is reachable from a pre-install entry where a dist build may be missing.
+ * `CLAIM_LABEL` and `STARTED_LABEL` are imported and then exported in two statements, because the local names are needed and a bare `export ... from` creates none.
+ * The claim scope and the claim-record leaves live in their own files, because the tick cannot import this file.
+ * The entry guard compares `fileURLToPath` values, not `.pathname`, since a pathname is percent-encoded and a path with a space would never match.
+ */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { existsSync, realpathSync, readFileSync, writeFileSync, renameSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-// RELATIVE, NOT the `@a11ign/screenreader-fleet/cli-flags` package specifier: that export map
-// points at `dist/`, so it needs both `node_modules` AND a completed build. This file is reachable
-// from a pre-install entry (see `pre-install-import-graph.test.ts`, which derives that population
-// rather than naming it), and there it dies on startup with ERR_MODULE_NOT_FOUND.
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project-identity.ts";
 import { homeProjectDeclaration, PROJECT_DECLARATION_PATH } from "./project-config.ts";
@@ -83,7 +29,7 @@ import { isPersistentRole, readSpareRegistry } from "./wake/fyi-delivery-and-lim
 import { readWaitRef } from "./work-gate/org-health.ts";
 import { readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import { readChairmanPriority, EMERGENCY_PRIORITY_LABEL, readEmergencyPriority, readEmergencyPriorityOption } from "./work-gate/causes/rows-offer.ts";
-import { CHAIRMAN_PRIORITY_LABEL } from "./work-gate/vocabulary.ts"; // #3566, slice 4: `wake.ts` above already loads it, and it never loads this file. #4793: and the gate's own reading of whose a chairman row is. #989: and the gate's own verdict on which emergency row is honoured
+import { CHAIRMAN_PRIORITY_LABEL } from "./work-gate/vocabulary.ts";
 import { lookup } from "./merge-guard/lookups.ts";
 import { readJsonObject, cloneOfKey, unmetWaitingFor } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { writeJsonObject } from "./claims/claim-stall.ts";
@@ -91,18 +37,13 @@ import { inBuildReason, lookupHeldRows, lookupOtherHeldIssues } from "./row-clai
 import { resolveBlockedByOverride, blockedByExceptionNote } from "./row-claim/blocked-by-rule.ts";
 import { blockedByEdgeReason, lookupBlockedByEdge } from "./row-claim/blocked-by-edge-rule.ts";
 import { claimedRegionOverlapReason, fileOverlapReason, lookupClaimedRegions, lookupMyRegionFiles, lookupOpenPrFiles } from "./row-claim/file-overlap-rule.ts";
-import { isRowsByLabelRead, readRowsByLabel } from "./ticket-port/rows-by-label.ts"; // #5039: label reads without SEARCH
-import { readSweepWindows, recordOverrunRefusal, sweepFreezeAtClaim, sweepFreezeOf, type SweepRow } from "./sweep-window.ts"; // #4603: a declared sweep freezes its Region for its window
+import { isRowsByLabelRead, readRowsByLabel } from "./ticket-port/rows-by-label.ts";
+import { readSweepWindows, recordOverrunRefusal, sweepFreezeAtClaim, sweepFreezeOf, type SweepRow } from "./sweep-window.ts";
 import { templateFieldsReason, lookupIssueBody } from "./row-claim/template-fields-rule.ts";
-import { scopeHash, claimedScopeOf, CLAIM_RECORD_SCOPE } from "./claims/claim-scope.ts"; // #4759: the leaf the tick compares the record with the live row from
+import { scopeHash, claimedScopeOf, CLAIM_RECORD_SCOPE } from "./claims/claim-scope.ts";
 import { REPOSITORY as INSTALLED_RULE_REPOSITORY, staleRuleReason } from "./row-claim/stale-rule-guard.ts";
 import { stateEntryPath } from "./host-config.ts";
-import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "./failure-ledger.ts"; // #972: a refusal is a line of the ledger the storm signal reads
-// #2031 EXTRACTED THE RULE THIS FILE DEFINED, and the extraction is the whole of this file's change.
-// `work-gate.ts` now asks the same question of every Ready row, and #2031's own filing names the reason
-// it may not re-derive it: "both parse a trailing `-<n>` out of an `ls-remote` listing, and #2014's
-// `rowBranchesOnOrigin` is the tested spelling". The FAILURE POLICY stayed here -- see `rowBranchesOnOrigin`
-// below, which still throws -- because the gate's is deliberately different.
+import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "./failure-ledger.ts";
 import { LS_REMOTE_ARGS, branchesForRow } from "./row-claim/row-branch-rule.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
@@ -110,10 +51,9 @@ import { primaryWorktreeOf } from "./lib/worktree-git.ts";
 import { unverifiedRecords } from "./lib/worktree-records.ts";
 import { claimRefusal, recordRemoval } from "./worktree-removal.ts";
 
-/** What the worktree-removal log (#2782) names as the asker for this file's two removers. */
+/** What the worktree-removal log names as the asker for this file's two removers. */
 const CALLER = "row-claim.ts";
 import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER, STATE_LABELS, stateLabelFindings } from "./claims/claim-labels.ts";
-// #2619 (child 3d of #69): the rest of this file's vocabulary -- `blocked`, `answer:`, `session:`.
 import { BLOCKED_LABEL, BACKLOG_LABEL, ANSWER_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
 import { worktreeOwner, stampWorktree, OWNER_FILE } from "./worktree-owner.ts";
 import { launchGate } from "./board-snapshot-scope.ts";
@@ -122,87 +62,44 @@ import { rows } from "./plugins/rows.ts";
 import { PluginActivationRefusal } from "./plugins/code-host-slot.ts";
 import type { CodeHostRows, RowsRun } from "./plugins/contracts/code-host-rows.ts";
 
-// #804: CLAIM_LABEL/STARTED_LABEL are IMPORTED (above) from the leaf claim-labels.ts and re-exported
-// here, not declared in this file -- see claim-labels.ts's own header for why. Every existing
-// `import { CLAIM_LABEL } from "./row-claim.ts"` call site is unchanged. A bare `export {...} from`
-// would forward the binding WITHOUT creating a local one, and this file's own code below needs the local
-// name -- hence import-then-export as two separate statements rather than one re-export line.
 export { CLAIM_LABEL, STARTED_LABEL };
-// #2619 (child 3d of #69): IMPORTED, NOT REDECLARED -- `project-vocabulary.ts`'s field, bound here under
-// this file's own established name so the code below reads as it did before the import moved.
-/** #2470: `decline --answer=<session>` adds `answer:<session>`, the label `waiting-condition.ts` reads as "that session owes an answer". */
+/** `decline --answer=<session>` adds `answer:<session>`, the label `waiting-condition.ts` reads as "that session owes an answer". */
 const ANSWER_LABEL_PREFIX = ANSWER_PREFIX;
 
-// #656: THE CLAIM RECORDS THE BRANCH. `session:*` names WHO holds a row; nothing named WHAT git object
-// that session was actually working on, so the dispatcher's own attempt to carry #614 -- "the row moves
-// to whoever is free" -- discovered only by running `git worktree add` that the branch was checked out
-// on this same machine, in the owner's own worktree, with no way to have known that beforehand. A row's
-// claim is now the one place that fact is recorded, so an escalating session can tell a PORTABLE row
-// (branch not held anywhere) from a HELD one before it ever offers to take it.
+/** A claim records the branch it works on, so a portable row can be told from a held one before anyone offers to take it. */
 const BRANCH_LABEL_PREFIX = "branch:";
-// #665: THE CLAIM RECORDS THE WORKTREE TOO. Measured 2026-09-09T10:03Z: 115 worktrees on the host with
-// ~57 MB free -- each row taken opens one and nothing closes it when the row is done, because "prune
-// after every merge" is a habit, and this repository's own rule is that anything a human has to
-// remember is something that does not happen. Recording the path at claim time is what lets RELEASING
-// the claim -- the moment the releasing session, and only it, is known to be done with that directory --
-// remove it automatically rather than trusting the next sweep to notice.
+/** Recording the path lets releasing the claim remove that directory automatically, because only the releasing session knows it is done with it. */
 const WORKTREE_LABEL_PREFIX = "worktree:";
 
-// #987: AND NEITHER OF THOSE TWO FACTS FITS IN A LABEL. GitHub caps a label NAME at 50 characters, so
-// `worktree:` (9) leaves 41 for a path and `branch:` (7) leaves 43. An ordinary worktree beside this
-// checkout -- `/Users/<user>/Documents/repos/personal/a11y-wt-987` -- is 50 characters on its own, making
-// a 59-character label, and `gh issue edit --add-label` answers HTTP 422. Measured 2026-09-11 while
-// claiming #986 (72 characters, refused); measured again the day this row was built: of the 33 rows that
-// have ever carried one, every single `worktree:` label names a short `/private/tmp/wt-<row>` path,
-// because that is the only shape that fits. The flag's documented usage could not be followed for the
-// common case, so engineers dropped the flag -- and #933's hazard (uncommitted work in a retired
-// session's worktree, invisible to every enumeration) went unrecorded precisely where it is most likely.
-//
-// SO THE RECORD MOVES TO A CLAIM COMMENT, and the two labels are no longer written.
-//
-// A comment rather than the row BODY, deliberately. The body is a read-modify-write with no atomicity and
-// it is not this tool's to own: rows carry `## Region`/`## Acceptance`/`## Open-check` sections that
-// product-manager amends -- one was amended on THIS row while it sat in the Ready column -- and a claim
-// rewriting a body it read a moment earlier would silently drop that edit. A comment is append-only, so
-// two writers cannot clobber each other, and `row-claim` already posts one (#741's exception note).
-// IMPORTED FROM THE LEAF, not declared here -- #2110 gave `work-gate.ts` a reason to read it, and
-// this file is unimportable from a tick (see `claim-labels.ts`'s own header for the whole argument).
-// Its importers take it from `claim-labels.ts` directly, so this file does not export it.
+/**
+ * The claim record is a comment, not a label: GitHub caps a label name at 50 characters, and a worktree path does not fit.
+ * A comment is append-only, so two writers cannot clobber each other, which a rewritten row body could let them do.
+ */
 const CLAIM_RECORD_BRANCH = "Claimed-branch:";
 const CLAIM_RECORD_WORKTREE = "Claimed-worktree:";
-// #3407: the spelling of a claim that names NO git object (a host act, a fleet or lab reading, a hand-claim). It is a CLAIM -- "claimed by", with
-// a field -- and so is not a release, which has no field; the stall check reads it by the clock and never releases it.
+/** A claim that names no git object, such as a host act or a hand-claim, is still a claim: the stall check reads it by the clock and never releases it. */
 const CLAIM_RECORD_NOTHING = "Claimed-nothing:";
 const NOTHING_REASON = "the claim named no branch and no worktree";
-// #4739 (class `row-not-finishable`, #4627): WHAT THE ROW PROMISED WHEN IT WAS CLAIMED. A claim record named who holds a row and which git
-// objects, and nothing named the scope the holder agreed to -- so a Region or Acceptance widened UNDER a holder was indistinguishable from one the
-// row always carried (a11ign#4737 was folded into a claimed row and the worker compacted mid-edit). The hash is the record of the scope as it
-// stood. THE HASH, ITS TWO SECTIONS AND THE READER OF THE LINE LIVE IN `claim-scope.ts` (a11ign#4759): the tick compares the record with the live row
-// and cannot import this file, so `scopeHash` is re-exported here and every call site and `row-claim.test.ts` are unchanged.
 export { scopeHash };
 
 type IssueClaim = { number: number, title: string, labels: string[], state?: "OPEN" | "CLOSED" };
 
 /**
- * #709: `git worktree remove` (below) DESTROYS A DIRECTORY, and an unscrubbed spawn inherits any
- * `GIT_DIR`/`GIT_WORK_TREE` a caller's environment carries -- the exact shape that once redirected a
- * spawned git call onto the wrong repository. `sandboxGitEnv()` scrubs every `GIT_*` var; applying it to
- * every spawn here, `gh` included, costs nothing (`gh` reads none of them) and needs no second helper for
- * the one call that actually matters.
- * @type {(cmd: string, args: string[]) => string}
+ * Every spawn scrubs the `GIT_*` variables, because `git worktree remove` destroys a directory and an inherited `GIT_DIR` once redirected a spawned call onto the wrong repository.
+ * @param cmd the program to run
+ * @param args its argument list
  */
 const defaultRun: (cmd: string, args: string[]) => string = (cmd, args): string => {
-  assertNoLeakInArgv(cmd, args); // #1053: guarded in the SPAWN HELPER
+  assertNoLeakInArgv(cmd, args);
   return execFileSync(cmd, args, { encoding: "utf8", env: sandboxGitEnv() });
 };
 
-/** The command the leak guard is keyed on (`assertNoLeakInArgv` judges the argument list of this command and no other): the tracker's CLI, which the code host starts. */
+/** The leak guard judges the argument list of this command and no other: the tracker's CLI, which the code host starts. */
 const CODE_HOST_COMMAND = "gh";
 
 /**
- * (A11-160, step 7) EVERY GITHUB CALL OF A CLAIM IS A NAMED OPERATION OF THE CODE HOST'S `rows`, and this is the `run` the claim hands each: the code host's own runner behind the leak guard #1053 put in the spawn helper
- * (an argv bound for the tracker with a leak in its body is refused here, before it is sent). `run` below stays for the claim's `git` and the board snapshot; `gh` is no longer reached through it.
- * @type {(args: string[]) => string}
+ * Every GitHub call of a claim is a named operation of the code host's rows, and this is the run the claim hands each.
+ * @param args the argument list of one `gh` call
  */
 export const claimGh: RowsRun = (args) => {
   assertNoLeakInArgv(CODE_HOST_COMMAND, args);
@@ -210,80 +107,24 @@ export const claimGh: RowsRun = (args) => {
 };
 
 /**
- * The longest a claim waits for one `gh` call. Before step 7 a claim's `gh` had NO bound at all (`execFileSync`), and the code host's own runner cuts a call at 30 s, which would throw for a label `PUT` or a comment that
- * GitHub then applied: a partial claim reported for a write that landed. Ten minutes is the bound the claim's batch and the gate's slowest call already allow; it only turns a call that never returns into a refusal.
+ * The longest a claim waits for one `gh` call. Ten minutes is the bound the claim's batch and the gate's slowest call already allow; a call that never returns becomes a refusal.
  */
 export const CLAIM_CALL_MS = 600_000;
 
 /** The words a claim in a tracker that declares no board says instead of a move, and `runDispatchOrClaim` reads them back to print the line. */
 export const NO_BOARD_DECLARED = "no board declared for tracker";
 
-/**
- * WRITE-THEN-VERIFY, not verify-then-write. Shared by `dispatchRow` and `claimRow`, which differ only in
- * whether `started` is among the labels written.
- *
- * Reading labels and THEN writing them leaves the gap between the two open to another session doing the
- * same thing -- and propagation lag is measured, not hypothetical (a bulk board query reported a row
- * `Ready` moments after it was known taken, 2026-09-06). Writing first narrows that window: this session's
- * own write lands as one atomic label-add, and the RE-READ after writing is what would catch a genuine
- * collision in the gap, not the read before it.
- *
- * NOT proven race-free, and that is stated rather than hidden: two `gh issue edit --add-label` calls a
- * few hundred milliseconds apart both succeed (label add is idempotent, not compare-and-swap), so a
- * collision landing inside this function's own write-then-reread window is only DETECTED after the fact,
- * on the re-read -- via `session:*` labels both being present -- never prevented outright. GitHub's REST
- * API has no compare-and-swap primitive for labels to close that window completely; building one (an
- * external lock service, or polling the issue timeline for the event PRECEDING commitment) is
- * disproportionate to a defect that, both times it fired today, was "nobody checked the board at all" --
- * not two sessions racing within the same second. That narrower race is refuted as a target for THIS row;
- * see the commit message for the measurement this claim rests on.
- *
- * Re-adding a label the row already carries (e.g. `claimRow` on a row `dispatchRow` already marked for
- * this same session) is a harmless no-op -- `--add-label` is idempotent -- so this needs no special case
- * for "already dispatched to me, now starting".
- *
- * ALSO REMOVES `ready` IN THE SAME CALL. `dispatchRow`/`claimRow` only ever added labels, so a row still
- * carrying `ready` at the moment it was dispatched came out the other side as `ready` + `in-progress` +
- * `session:*` -- exactly the state `ready-label-audit.ts` exists to catch (a row cannot be both
- * "unclaimed, pickable" and "claimed"), found on #197's own review after being stripped by hand seventeen
- * times in one evening. `--remove-label` on a label a row does not carry is a harmless no-op, so this needs
- * no branch for "was it ready in the first place".
- *
- * `runner:*` (#444) IS DELIBERATELY NEVER REMOVED HERE -- it survives a claim, unlike `ready`. It records
- * WHO the row was reserved for, and that fact does not stop being true once the reservation is honoured;
- * removing it would lose the record of why a specific session took this row rather than another. A closed
- * row still carrying it is handled separately, as debris (`ready-label-audit.ts`'s `isClosedDebrisLabel`).
- */
 
 /**
- * B2 (#476) + B4 (#462) + the row's own `blockedBy` edge (#1886), COMPOSED: should `mySession` start a
- * NEW row right now, independent of whether this particular row is claimed by someone else? `null` means
- * proceed; a string is the refusal reason.
- *
- * ALL THREE FAIL OPEN ON A LOOKUP FAILURE, deliberately -- the opposite of `decideClaim`'s own "unclaimed
- * must be EARNED, not defaulted to" rule a few functions up. That rule protects a VERDICT about who holds
- * a row; this protects a session's ability to claim ANYTHING at all when the network is down or `gh` is
- * unauthenticated -- the identical reasoning `merge-guard.ts`'s `racesAnArmedMerge` states for the same
- * choice made the other way: a convenience guard that blocks all work on a lookup failure gets bypassed
- * and then never consulted again, which is worse than the rare miss it would have caught.
- *
- * #989: THE CHECK-STATE DEPS ARE GONE. B2 used to read the session's own PR colour and this paragraph
- * explained why `requiredContexts`/`checkRuns` were injected separately from `run` -- they reach `gh`
- * through `merge-guard/lookups.ts`'s own helper, so a fixture injecting `run` alone placed a real network
- * call. B2 now asks whether a ROW is in build and reads no check state at all, so the deps have no
- * subject; callers still passing them are simply ignored, which is why no test had to change for it.
- * #2617: `repo` is the TRACKER the row lives in (default the first), and every read below that is about a ROW -- B2's held rows, the
- * `blockedBy` edge, the Region -- reads it there. B4's pull-request read is NOT that repository's alone: it reads every code
- * repository the project declares (`lookupOpenPrFiles`), and `repo` only tells it whose rows a `Closes` names.
- * @param issueNumber the row about to be claimed -- excluded from B2's "other held rows" check
- * @param mySession the string
- * @param deps `ghRun` (A11-160, step 7) is the `run` the reads are handed (the claim's read-once one, for the claim); absent, the code host's own. `repos` is the code repositories B4 reads; absent, every one the project declares. `adoptedBranch` (#2769) is
- *   the branch `--adopt` is re-stamping, so the open PR from it is the row's own work under B4 even if it declares `Closes: none`
- * @param deps.ghRun `ghRun` (A11-160, step 7) is the `run` the reads are handed (the claim's read-once one, for the claim)
- * @param deps.repo #2617: `repo` is the TRACKER the row lives in (default the first), and every read below that is about a ROW -- B2's held rows, the `blockedBy` edge, the Region -- reads it there.
- * @param deps.repos `repos` is the code repositories B4 reads
- * @param deps.adoptedBranch `adoptedBranch` (#2769) is the branch `--adopt` is re-stamping, so the open PR from it is the row's own work under B4 even if it declares `Closes: none`
- * @returns
+ * Whether `mySession` may start a new row right now, with the row's own `blockedBy` edge, B2 and B4 composed. `null` means proceed; a string is the refusal reason.
+ * All three checks fail open on a lookup failure, unlike `decideClaim`, because that rule protects a verdict about who holds a row while this one protects a session's ability to claim anything at all. A convenience guard that blocks all work on a lookup failure gets bypassed and then never consulted again, which is worse than the rare miss it would catch.
+ * @param issueNumber the row about to be claimed
+ * @param mySession the session asking
+ * @param deps the reads the check makes
+ * @param deps.ghRun the run the reads are handed; the code host's own when absent
+ * @param deps.repo the tracker the row lives in, the first one by default
+ * @param deps.repos the code repositories B4 reads, every one the project declares when absent
+ * @param deps.adoptedBranch the branch `--adopt` is re-stamping, so the open pull request from it is the row's own work under B4 even if it declares `Closes: none`
  */
 export function sessionEligibilityReason(issueNumber: number, mySession: string, deps: {
     ghRun?: RowsRun; repo?: string; repos?: readonly { key: string; repo: string; }[]; adoptedBranch?: string;
@@ -291,36 +132,30 @@ export function sessionEligibilityReason(issueNumber: number, mySession: string,
   return sessionEligibility(issueNumber, mySession, deps).reason;
 }
 
-/** #4793: a holder B4 would have refused over and a `priority:chairman` row was let past -- `repo` is a pull request of a repository other than the first's. */
+/** A holder a priority row was let past. `repo` is set for a pull request in a repository other than the first. */
 type WalkedPast = { kind: "row" | "pr"; number: number; repo?: string; };
 
 /**
- * #4793: {@link sessionEligibilityReason}'s verdict AND the holders a priority row was let past, so the claim can say whose rebase it has ordered. `walked` is
- * empty for every row that is not a verified priority row and for every claim that overlapped nothing. `emergency` is the incident a `priority:emergency`
- * yield was for (#989), and `null` for a chairman's yield and for a refusal.
- * @returns
+ * The verdict of {@link sessionEligibilityReason}, and the holders a priority row was let past, so the claim can say whose rebase it has ordered. `walked` is empty for every row that is not a verified priority row and for every claim that overlapped nothing. `emergency` is the incident a `priority:emergency` yield was for, and `null` for a chairman's yield and for a refusal.
+ * B2 asks whether a row is in build, not whether a pull request is open, and an inconclusive lookup returns no refusal: a failed lookup must never invent a block any more than a clearance.
+ * The row being claimed may itself carry an open `blockedBy` edge, checked before B4's file-overlap round trip, because a row that should not be claimed at all needs no comparison against anyone's pull request.
+ * @param issueNumber the row being claimed
+ * @param mySession the session asking
+ * @param deps the reads and the tracker they are about
+ * @param deps.ghRun the run the reads are handed
+ * @param deps.repo the tracker the row lives in
+ * @param deps.repos the code repositories B4 reads
+ * @param deps.adoptedBranch the branch `--adopt` is re-stamping
  */
 export function sessionEligibility(issueNumber: number, mySession: string, { ghRun = claimGh, repo = REPO, repos, adoptedBranch }: {
     ghRun?: RowsRun; repo?: string; repos?: readonly { key: string; repo: string; }[]; adoptedBranch?: string;
 } = {}): YieldVerdict {
   const refused = (reason: string): YieldVerdict => ({ reason, walked: [], emergency: null });
 
-  // #989: B2 asks whether a ROW is in build, not whether a PR is open. `null` from the lookup is
-  // INCONCLUSIVE and returns no refusal, exactly as the PR-shaped version did -- a failed lookup must
-  // never invent a block any more than it may invent a clearance.
   const heldRows = lookupHeldRows(mySession, issueNumber, { run: ghRun, repo });
   const inBuild = heldRows === null ? null : inBuildReason(heldRows, Date.now(), { repo });
   if (inBuild) return refused(inBuild);
 
-  // #1886: THE ROW BEING CLAIMED may itself carry an open `blockedBy` edge -- a declared wait GitHub
-  // already records, and the gate's own wake computation already reads before ever offering this row.
-  // Checked before B4's file-overlap round trip: a row that should not be claimed AT ALL right now needs
-  // no comparison against anyone else's open PR. PR #1891 NOT CONVINCED: `writeRowLabels` now also runs
-  // this same check unconditionally, before it decides whether this function is even called (see its own
-  // comment) -- so on the `!alreadyMine` path that reaches here, this is a second read of a fact already
-  // known not to be blocking. Kept here rather than dropped: this function is called directly (#1886's own
-  // Open-check), and its own contract -- "is THIS row startable at all right now" -- is not truthfully
-  // answered without it.
   const blockedRow = lookupBlockedByEdge(issueNumber, { run: ghRun, repo });
   const blocked = blockedByEdgeReason(blockedRow, repo === REPO ? {} : { repo });
   if (blocked) return refused(blocked);
@@ -331,37 +166,40 @@ export function sessionEligibility(issueNumber: number, mySession: string, { ghR
   return refusal === null ? { reason: null, walked: [], emergency: null } : chairmanYield(ask, refusal);
 }
 
-/** #4793, #989: a B4 verdict and the holders a priority row was let past. `emergency` is the incident its `priority:emergency` yield was for, else `null`. */
+/** A B4 verdict and the holders a priority row was let past. `emergency` is the incident its `priority:emergency` yield was for, else `null`. */
 type YieldVerdict = { reason: string | null; walked: WalkedPast[]; emergency: string | null; };
 
 type ClaimedRows = { number: number; files: string[]; blockedBy: number[]; }[];
 
+/**
+ * The inputs of B4's halves. `made` is set for `check`, which asks the same questions of the reads it already made and writes nothing; the claim reads its own.
+ */
 type B4Ask = {
   myFiles: string[] | null; otherPrFiles: Parameters<typeof fileOverlapReason>[1] | null; issueNumber: number; adoptedBranch?: string;
   run: (args: string[]) => string; repo: string; repos?: readonly { key: string; repo: string; }[];
-  /**
-   * #4799: THE READS `check` HAS ALREADY MADE, and the one thing it must not do that the claim does. Absent for the claim, which reads its own and posts the sweep windows'
-   * row writes; present for `check`, which asks the same questions of what it read and writes nothing. `chairmanRows` and `emergencyRows` are lazy because they are asked only after a refusal.
-   */
   made?: { claimed: ClaimedRows | null; sweepFreeze: (myFiles: string[]) => string | null; chairmanRows: () => ReadonlySet<number> | null;
     emergencyRows: () => ReadonlyMap<number, string> | null; };
 };
 
-/** The rows a listed pull request declares it closes, which `closes` may carry bare (as the hand-run fixtures write it). */
+/**
+ * The rows a listed pull request declares it closes. `closes` may carry a bare number, as the hand-run fixtures write it.
+ * @param pr a listed pull request
+ * @param pr.closes the rows the pull request says it closes
+ */
 const closedByPr = (pr: { closes?: number[] | number | null; }): number[] => (Array.isArray(pr.closes) ? pr.closes : Number.isInteger(pr.closes) ? [Number(pr.closes)] : []);
 
 /**
- * B4's two halves over every holder, or -- with `only` (#4793) -- over the holders that are those rows' own: a pull request declaring `Closes` on one, a claimed
- * row that is one. The comparison, its exclusions and its refusals are the same code either way, which is what makes "the holders that remain" the gate's
- * `overlapVerdict` and not a second reading of it.
+ * B4's two halves over every holder, or, with `only` (#4793), over the holders that are those rows' own: a pull request declaring `Closes` on one, a claimed row that is one.
+ * The comparison, its exclusions and its refusals are the same code with or without `only`, so the holders that remain are the gate's own verdict and not a second reading of it.
+ * The row's own pull request is not a competitor for its files: without the row's number, B4 would refuse a row whose pull request was opened before its claim.
+ * @param ask the row's files, the open pull requests and the claimed rows B4 compares them with
+ * @param only the holders to compare with, when not all of them
  */
 function b4Refusal(ask: B4Ask, only?: ReadonlySet<number>): string | null {
   const { myFiles, otherPrFiles, issueNumber, adoptedBranch } = ask;
   if (myFiles === null) return null;
   const prs = otherPrFiles === null || only === undefined ? otherPrFiles : otherPrFiles.filter((pr) => closedByPr(pr).some((n) => only.has(n)));
   if (prs !== null) {
-    // #2101: the row's OWN pull request is not a competitor for its files. Without this number B4
-    // refuses a row whose PR was opened before its claim -- against the very work that would finish it.
     const { reason, emptyOtherPrs } = fileOverlapReason(myFiles, prs, { rowNumber: issueNumber, adoptedBranch });
     for (const prNumber of only === undefined && ask.made === undefined ? emptyOtherPrs : []) {
       process.stderr.write(`row-claim: ${prLabel(prNumber)} is open and reports ZERO changed files -- not folded `
@@ -374,14 +212,10 @@ function b4Refusal(ask: B4Ask, only?: ReadonlySet<number>): string | null {
 }
 
 /**
- * #4793 (chairman direction on a11ign#4524, 2026-10-09; `ceo` agreed): "B4 overlap does NOT shelve a `priority:chairman` row when the overlapping holder is not
- * itself a chairman row. The chairman row proceeds, and the holder rebases onto it when it lands. Every other eligibility check still applies." The gate offered
- * the row (`overlapVerdict`) and this refused it, for the same overlap, every tick: the offer and the claim must give one answer for one set of inputs.
- *
- * ONLY A B4 REFUSAL IS RELAXED, and only for a row the CHAIRMAN labelled -- {@link lookupChairmanRows} reads the labeller from the tracker's history exactly as the
- * gate does, so a label somebody else added buys nothing and an unreadable history fails CLOSED to today's refusal. TWO CHAIRMAN ROWS STILL EXCLUDE EACH OTHER: B4 is
- * asked again over the chairman holders alone, and a refusal from that is the answer. A sweep's freeze, a Region that could not be read and every check
- * before B4 are inside or ahead of the same two halves and are untouched.
+ * Only a B4 refusal is relaxed, and only for a row the chairman labelled, so a label somebody else added buys nothing and an unreadable history fails closed to the refusal.
+ * Two chairman rows still exclude each other, because B4 is asked again over the chairman holders alone, and the offer and the claim must give one answer for one set of inputs.
+ * @param ask the reads the B4 verdict was made from
+ * @param refusal the refusal B4 gave
  */
 function chairmanYield(ask: B4Ask, refusal: string): YieldVerdict {
   const verdict = chairmanYieldVerdict(ask, refusal);
@@ -393,11 +227,10 @@ function chairmanYield(ask: B4Ask, refusal: string): YieldVerdict {
 }
 
 /**
- * #4799: THE DECISION, WITHOUT THE WORDS: what the claim does with a B4 refusal, and what `check` predicts of it from the reads it made. Both call this, so a
- * `check` that says "yields" says it by the same code that lets the claim past, and the two cannot be taught different rules for whose a row is.
- *
- * #989: a PRIORITY row is one the chairman labelled `priority:chairman` (#4793) OR one whose `priority:emergency` the gate honours. The two are read as one set, so
- * two priority rows still exclude each other whichever kind they are.
+ * The decision, shared by the claim and `check`, of what happens to a B4 refusal: both call this, so the two cannot be taught different rules for whose a row is.
+ * A priority row is one the chairman labelled `priority:chairman` or one whose `priority:emergency` the gate honours; the two are read as one set, so two priority rows still exclude each other.
+ * @param ask the reads the B4 verdict was made from
+ * @param refusal the refusal B4 gave
  */
 function chairmanYieldVerdict(ask: B4Ask, refusal: string): YieldVerdict {
   const chairmanRows = ask.made === undefined ? lookupChairmanRows({ run: ask.run, repo: ask.repo }) : ask.made.chairmanRows();
@@ -409,7 +242,11 @@ function chairmanYieldVerdict(ask: B4Ask, refusal: string): YieldVerdict {
   return { reason: null, walked: holdersWalkedPast(ask), emergency: emergencyRows?.get(ask.issueNumber) ?? null };
 }
 
-/** Every holder that would have refused this row alone: the claimed rows and the pull requests, in the order B4's halves are read. */
+/**
+ * Every holder that would have refused this row alone: the claimed rows and the pull requests, in the order B4's halves are read.
+ * Each holder is judged beside the asker alone, so the "lower number proceeds" rule sees the same two rows it saw.
+ * @param ask the reads the B4 verdict was made from
+ */
 function holdersWalkedPast(ask: B4Ask): WalkedPast[] {
   const { myFiles, otherPrFiles, issueNumber, adoptedBranch } = ask;
   if (myFiles === null) return [];
@@ -417,7 +254,6 @@ function holdersWalkedPast(ask: B4Ask): WalkedPast[] {
   const prs = openPrs.filter((pr) => fileOverlapReason(myFiles, [pr], { rowNumber: issueNumber, adoptedBranch }).reason !== null)
     .map((pr): WalkedPast => ({ kind: "pr", number: pr.number, ...(pr.repo === undefined ? {} : { repo: pr.repo }) }));
   const claimed = (ask.made === undefined ? lookupClaimedRegions({ run: ask.run, repo: ask.repo }) : ask.made.claimed) ?? [];
-  // Each holder beside the asker alone, so the verdict is that holder's and the "lower number proceeds" rule sees the same two rows it saw.
   const rows = claimed.filter((holder) => holder.number !== issueNumber
     && claimedRegionsVerdict(myFiles, claimed.filter((row) => row.number === holder.number || row.number === issueNumber), { issueNumber, openPrs }) !== null)
     .map((holder): WalkedPast => ({ kind: "row", number: holder.number }));
@@ -428,16 +264,16 @@ const walkedNames = (walked: WalkedPast[]): string => walked
   .map((holder) => (holder.kind === "row" ? `row #${holder.number}` : `pull request #${holder.number}${holder.repo === undefined ? "" : ` in ${holder.repo}`}`)).join(", ");
 
 /**
- * The open rows the CHAIRMAN labelled `priority:chairman`, or `null` when that could not be read (which every caller reads as NOT a chairman row). It is the
- * gate's `readChairmanPriority` over the tracker's own list, so the claim and the offer cannot disagree about whose a row is: the same logins, the same newest
- * `labeled` event. Asked only AFTER B4 has refused, so a claim that overlaps nothing pays nothing for it.
- *
- * `readChairmanPriority` asks for `repos/{owner}/{repo}/issues/<n>/events`, and `gh` fills that placeholder from the directory it runs in -- the gate's own
- * checkout. The claim's tracker is a parameter and its working directory is a worktree, possibly of another repository, so the placeholder is filled here.
+ * The open rows the chairman labelled `priority:chairman`, or `null` when that could not be read, which every caller reads as not a chairman row.
+ * It is the gate's `readChairmanPriority` over the tracker's own list, so the claim and the offer read whose a row is the same way and cannot disagree.
+ * It is asked only after B4 has refused, so a claim that overlaps nothing pays nothing for it. A list that cannot be held whole throws, since a chairman row missing from it would read as not the chairman's.
+ * `gh` fills the `{owner}/{repo}` placeholder of the events path from the directory it runs in, which may be another repository, so the placeholder is filled here.
+ * @param given the run the reads are handed and the tracker they are about
+ * @param given.run the function that runs `gh`
+ * @param given.repo the tracker to read
  */
 function lookupChairmanRows({ run, repo }: { run: (args: string[]) => string; repo: string; }): ReadonlySet<number> | null {
   return lookup(() => {
-    // #5039: WITHOUT SEARCH (see rows-by-label.ts). A list that cannot be held whole THROWS: a chairman row missing from it would read as not the chairman's.
     const listed = readRowsByLabel({ label: CHAIRMAN_PRIORITY_LABEL, state: "OPEN", select: "number labels(first:50){nodes{name}}", run, repo })
       .map((row) => ({ number: Number(row.number), labels: (row.labels?.nodes ?? []).map((label: { name: string; }) => ({ name: String(label.name) })) }));
     const inThisTracker = (args: string[]) => run(args.map((arg) => arg.replace("repos/{owner}/{repo}/", `repos/${repo}/`)));
@@ -446,12 +282,12 @@ function lookupChairmanRows({ run, repo }: { run: (args: string[]) => string; re
 }
 
 /**
- * #989: THE ROWS WHOSE `priority:emergency` THE GATE HONOURS this tick, each with the incident it fixes, or `null` when the labelled rows could not be listed
- * (which every caller reads as NOT honoured). It is the gate's `readEmergencyPriority` over the tracker's own list, so the claim and the offer cannot disagree.
- * Nothing is read at all while `emergencyPriority.enabled` is off, which is the default (#5032).
- *
- * `readEmergencyPriority` names the incident by the gate's repository, and reads `repos/{owner}/{repo}/...` from the directory `gh` runs in; the same placeholder
- * fill as {@link lookupChairmanRows} points both at this tracker.
+ * The rows whose `priority:emergency` the gate honours this tick, each with the incident it fixes, or `null` when the labelled rows could not be listed, which every caller reads as not honoured.
+ * It is the gate's `readEmergencyPriority` over the tracker's own list, so the claim and the offer cannot disagree.
+ * `readEmergencyPriority` reads `repos/{owner}/{repo}/...` from the directory `gh` runs in, so the placeholder is filled here, as for {@link lookupChairmanRows}.
+ * @param given the run the reads are handed and the tracker they are about
+ * @param given.run the function that runs `gh`
+ * @param given.repo the tracker to read
  */
 function lookupEmergencyRows({ run, repo }: { run: (args: string[]) => string; repo: string; }): ReadonlyMap<number, string> | null {
   const option = readEmergencyPriorityOption();
@@ -465,50 +301,41 @@ function lookupEmergencyRows({ run, repo }: { run: (args: string[]) => string; r
 }
 
 /**
- * #3475: B4's SECOND HALF AT THE CLAIM -- this row's Region against the Regions of the rows already `in-progress`, which hold files from
- * their claim and have no open pull request until their first push. A FAILED READ REFUSES, naming itself INCONCLUSIVE: unlike the
- * pull-request read above, which fails open and always has, this comparison is the only thing standing between two claims and one file
- * for the whole claim-to-first-push window, so "could not read who holds what" must not pass as "nobody does". The gate offers the row
- * again on its next tick, so the cost of a transient failure is one tick. A row whose Region declares no file reads nothing at all.
- *
- * @param myFiles this row's Region entries
- * @param where
- *   `openPrs` is what the pull-request comparison was given, so a claimed row with a pull request is counted once, by its files
- * @param where.issueNumber the number
- * @param where.openPrs `openPrs` is what the pull-request comparison was given, so a claimed row with a pull request is counted once, by its files
- * @param where.run the function
- * @param where.repo the string
- * @param where.repos the readonly list of object with `key`, `repo`
- * @param where.only the ReadonlySet
- * @param where.made the made
- * @returns
+ * B4's second half at the claim: this row's Region against the Regions of the rows already `in-progress`, which hold files from their claim and have no open pull request until their first push.
+ * A failed read refuses, naming itself inconclusive, because this comparison is the only thing between two claims and one file for the whole claim-to-first-push window; "could not read who holds what" must not pass as "nobody does".
+ * A declared sweep freezes its whole Region for its window, pull request or none, and `check` reads the same freeze without writing.
+ * @param myFiles the row's Region files
+ * @param where the row and the reads the comparison is made with
+ * @param where.issueNumber the row being claimed
+ * @param where.openPrs the open pull requests the pull-request comparison was given
+ * @param where.run the function that runs `gh`
+ * @param where.repo the tracker the row lives in
+ * @param where.repos the code repositories B4 reads
+ * @param where.only the chairman holders alone, for a chairman row's yield, with the asker itself
+ * @param where.made the reads `check` already made, when `check` is asking
  */
 function claimedRegionsReason(myFiles: string[], { issueNumber, openPrs, run, repo, repos, only, made }: { issueNumber: number; openPrs: { closes?: number[] | number | null; }[]; run: (args: string[]) => string; repo: string; repos?: readonly { key: string; repo: string; }[]; only?: ReadonlySet<number>; made?: B4Ask["made"]; }): string | null {
   if (myFiles.length === 0) return null;
   const claimed = made === undefined ? lookupClaimedRegions({ run, repo }) : made.claimed;
   if (claimed === null) return claimedRowsUnread("retry the claim (the gate offers the row again by itself).");
-  // #4603: A DECLARED SWEEP'S FREEZE BEFORE THE VERDICT -- it holds its whole Region for its window, pull request or none, and its refusal names the minutes left.
-  // #4799: `check` asks the same freeze over the windows it read and writes nothing; the claim's half posts the stalled and overrun notices.
   const frozen = made === undefined ? sweepFreezeAtClaim({ myFiles, issueNumber, reads: { run, repo, ...(repos === undefined ? {} : { repos }) } }) : made.sweepFreeze(myFiles);
   if (frozen) return frozen;
-  // #4793: `only` is a chairman row's yield -- the holders that are chairman rows themselves, and the asker, whose own place in the list decides who proceeds.
   const holders = only === undefined ? claimed : claimed.filter((row) => only.has(row.number) || row.number === issueNumber);
   return claimedRegionsVerdict(myFiles, holders, { issueNumber, openPrs });
 }
 
-/** @param then what happens next, which differs between the claim and `check` @returns {string} */
+/** @param then what happens next, which differs between the claim and `check` */
 const claimedRowsUnread = (then: string): string => "B4 COULD NOT BE ASKED which rows are already claimed: that list could not be read, so this row's "
   + `Region cannot be compared with theirs. INCONCLUSIVE, not clear -- ${then}`;
 
 /**
- * #3475: THE VERDICT OVER A READ THAT SUCCEEDED, shared by the claim and `check` so the prediction is the refusal. Two rows that were
- * BOTH dispatched `in-progress` before either claimed would each refuse the other and neither could ever start; so a row that is
- * itself already claimed yields only to the claimed rows with a LOWER number, and the lowest proceeds. A row not yet claimed yields
- * to every one.
- *
- * @param myFiles the list of string
+ * The verdict over a read that succeeded, shared by the claim and `check` so the prediction is the refusal.
+ * A row already claimed yields only to the claimed rows with a lower number, because two rows dispatched before either claimed would otherwise refuse each other forever; a row not yet claimed yields to every one.
+ * @param myFiles the row's Region files
  * @param claimed every `in-progress` row with a Region, the asker's included
- * @returns
+ * @param where the row being asked about and the open pull requests
+ * @param where.issueNumber the row being asked about
+ * @param where.openPrs the open pull requests
  */
 function claimedRegionsVerdict(myFiles: string[], claimed: { number: number; files: string[]; blockedBy: number[]; }[], { issueNumber, openPrs }: { issueNumber: number; openPrs: { closes?: number[] | number | null; }[]; }): string | null {
   const alreadyClaimed = claimed.some((row) => row.number === issueNumber);
@@ -519,25 +346,16 @@ function claimedRegionsVerdict(myFiles: string[], claimed: { number: number; fil
 }
 
 /**
- * #1399: THE EXIT CODE FOR A COMMAND THAT WROTE, THEN FAILED. Distinct from 0 (clean), 1 (refused, nothing
- * written), 2 (`COULD NOT DETERMINE`: nothing known to be written) and 3 (claimed, but the Status view could
- * not follow). Measured on #1399 at `326c9b71`: `claim` wrote four label definitions, added its labels and
- * removed `ready`, then its verify read failed on an exhausted GraphQL pool -- and printed `COULD NOT
- * DETERMINE`, exit 2, with nothing on stdout, so the caller read a claimed row as untouched. `decline` did the
- * same after removing the worktree and the labels, when its release record failed.
+ * Exit 4 means the command wrote something before it failed, so a caller must not read the row as untouched.
+ * Distinct from 0 (clean), 1 (refused, nothing written), 2 (could not determine) and 3 (claimed, but the status view could not follow).
  */
 const LANDED_WRITE_EXIT = 4;
 
 /**
- * THE REFUSAL TEXTS THIS FILE CAN PRINT, each listed once beside its kind, by the text it prints (agent-org#1262, and agent-org#1453 for the last two guards).
- * A refusal matching a `claim-guard-held` entry is the claim guard WORKING: no class and no repeat. The worktree cap (#1036), a B4 overlap (`overlaps #N`), a tree or branch
- * that already exists, a read the rate limit refused, a checkout whose copy of the rule is behind the release the host runs (`stale-rule-guard.ts`, #1014, a11ign#5282), a
- * claim on a row that another session holds (`is already claimed by`), a claim on a row whose `Waiting-for:` is not yet true (#1281), and a copy of `src/` run from
- * outside any git work tree (agent-org#1458: a scratch copy is the guard unable to ask, not a failed claim). A refusal matching a
- * `claim-refused` entry is a FAILURE of the claim path: an unreadable read, B4 not askable, an unknown tracker key, a checkout whose rule cannot be asked about from a git history.
- * The entries are matched in order and the guard entries come first, so a rate-limited read is held and not a failure.
- * A refusal no entry matches still counts as `claim-refused` at runtime: the default errs toward the signal, never away from it. `row-claim-refusal-kind.test.ts` is what makes
- * an unlisted refusal a red build, by reading every refusal literal this file builds against this list.
+ * The refusal texts this file can print, each listed once beside its kind, matched by the text it prints.
+ * A refusal matching a `claim-guard-held` entry is the claim guard working, with no class and no repeat; one matching `claim-refused` is a failure of the claim path.
+ * The entries are matched in order and the guard entries come first, so a rate-limited read is held and not a failure; a refusal no entry matches still counts as `claim-refused`, since the default errs toward the signal.
+ * `row-claim-refusal-kind.test.ts` makes an unlisted refusal a red build by reading every refusal literal this file builds against this list.
  */
 export const CLAIM_REFUSAL_TEXTS: readonly { pattern: RegExp; kind: string; }[] = [
   { pattern: /live worktrees, at or over the cap of/, kind: CLAIM_GUARD_HELD_KIND },
@@ -556,72 +374,65 @@ export const CLAIM_REFUSAL_TEXTS: readonly { pattern: RegExp; kind: string; }[] 
   { pattern: /^CANNOT ASK whether (?:this checkout's copy|the INSTALLED copy) of the rule is current/, kind: CLAIM_REFUSED_KIND },
 ];
 
-// --- #2617 (child 3b of #69): WHICH TRACKER A ROW IS IN, AND WHAT A NAME IS WHEN TWO TRACKERS BOTH HAVE A ROW 7
-//
-// A project declares its trackers in `.agent-org/project.json` and each carries a KEY; the empty key is the primary project's first
-// tracker, so every name, ledger line and label that exists today keeps its meaning (ADR 0040, decision 2). `--tracker=<key>` says which
-// tracker a row number is in, and absent it is the empty key: a command written before this row is the same command.
-//
-// A NAME IS `<role>-<key>-<n>` FOR A NON-EMPTY KEY AND `<role>-<n>` FOR THE EMPTY ONE, which is what keeps `worker-7` and
-// `worker-agent-org-7` two sessions and `../wt-7` and `../wt-agent-org-7` two directories. `claimNames` is that grammar in ONE place.
-//
-// WHAT A CLAIM IN ANOTHER TRACKER CAN DO (agent-org#575, a11ign/a11ign#4737): `check` reads it in full, and `claim`, `dispatch`, `decline` and
-// `conflict` WRITE it -- in THAT tracker's repository, never the first's same-numbered issue: the row is read there, its labels made and set
-// there, its claim and release comments posted there, and its card moved on THAT tracker's board (or, for a tracker that declares none, left
-// alone and SAID to be: `no board declared for tracker <key>`). A claim that creates its worktree creates it from THAT tracker's clone and
-// takes the worktree and the labels back, in the same call, when it stops half-way. The board move is the one `item-edit` and no snapshot --
-// see `moveProjectStatus`. `conflict` logs under the tracker's key, so two trackers' row 7 are two rows in the log.
 
 /**
- * `board` is READ AS POSSIBLY ABSENT here although `project-config.ts` requires it of a declaration: a tracker with no board is a tracker whose card
- * is nobody's to move, and `moveProjectStatus` says so rather than moving the FIRST tracker's card in its place (a11ign/a11ign#4737, item 2).
+ * The empty key is the primary project's first tracker, so every name, ledger line and label that exists today keeps its meaning.
+ * A write to another tracker goes to that tracker's repository, never the first's same-numbered issue.
+ * `board` is optional: a tracker with no board has a card nobody may move, and `moveProjectStatus` says so rather than moving the first tracker's card.
  */
 export type Tracker = { key: string, repo: string, board?: { owner: string, number: number } };
 
-// --- #1432: `claim` OWNS THE WORKTREE
-//
-// Twice on 2026-09-13 a hand-written claim chain continued after `git worktree add` FAILED on a path or branch a peer
-// had already created, and acted INSIDE the peer's worktree (wt-1408 at 20:49Z, wt-1398 about 21:00Z). `claim` only
-// RECORDED the branch and worktree it was given; it never created or checked them, so the chain that did was typed by
-// hand in every session, and a failed step left the next command running wherever the failure left it.
-//
-// So given `--branch` and `--worktree`, `claim` refuses before ANY write when the path or the branch already exists --
-// naming the owner where one is recorded -- and otherwise creates the worktree itself, stamps it, then claims.
-//
-// WORKER-JUDGE'S QUESTION, DECIDED: `claim` does NOT refuse when its cwd's branch differs from `--branch`. The worktree
-// is now created at `--worktree` by `claim` itself, so where `claim` runs no longer decides where the work lands; and
-// the normal recipe runs `claim` from the session's PREVIOUS worktree, whose branch is by definition a different one,
-// so that refusal would refuse every correct claim. The incident's danger was a chain acting in a tree it did not
-// create, and a claim that creates its own tree closes that.
 
 /**
- * #2748: the "cannot tell" answer to "is this session's predecessor instance confirmed gone" -- a pure
- * stub, kept for tests and for any caller with no ledger to read. Production no longer uses it directly
- * (see {@link predecessorGoneReading}): `adoptFor` reads a real record now, so the ordinary CLI claim can
- * actually reach the adoption this row promises, not just the mechanism for it.
- * @returns
+ * The "cannot tell" answer to whether this session's predecessor instance is confirmed gone: a pure stub for tests and for callers with no ledger to read.
+ * Production reads the ledger through {@link predecessorGoneReading}, so the ordinary claim can reach the adoption its row promises.
  */
 export function predecessorLivenessUnknown(): null {
   return null;
 }
 
-/** #2748: where a decline's "predecessor confirmed gone" attestations live -- beside the wake ledger, one entry per session. */
+/** Where a decline's "predecessor confirmed gone" attestations live, beside the wake ledger, one entry per session. */
 const PREDECESSOR_GONE_FILE = "declined-predecessors";
 
 /**
- * agent-org#1036: THE MOST LIVE WORKTREES A CHECKOUT MAY HOLD before a claim that would create one is refused. Measured 2026-10-11 (`git worktree
- * list | wc -l` on the primary checkout, the main one included, a11ign/a11ign#3870 reading 3): 97, down from 356 on 2026-10-06 (#3850), so a cap of
- * 100 leaves three claims of room. Only the prune brings the count down; a claim never removes a worktree to make room for itself.
+ * The cap leaves room for three claims above the count it was set from.
+ * Only the prune brings the count down, since a claim never removes a worktree to make room for itself.
  */
 export const WORKTREE_CAP = 100;
 
-/** agent-org#871: a command run IN a directory, which `defaultRun` cannot be: it takes no `cwd`, and a `git -C` is not an install. */
+/**
+ * A command run in a directory, which `defaultRun` cannot be, since it takes no `cwd`; a `git -C` is not an install.
+ * @param cmd the program to run
+ * @param args its argument list
+ * @param where where the command runs
+ * @param where.cwd the directory it runs in
+ */
 const defaultExec: (cmd: string, args: string[], where: { cwd: string; }) => string = (cmd, args, { cwd }): string =>
   execFileSync(cmd, args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"], timeout: 10 * 60 * 1000 });
 
 /**
- * #1399: `declineRow` from the worktree removal on -- every write recorded in `landed` as it succeeds.
- * @returns
+ * The part of `declineRow` from the worktree removal on; every write is recorded in `given.landed` as it succeeds, so a later failure can say what landed.
+ * The release goes on the record, so the newest claim-record comment stops naming a worktree this call has just removed.
+ * A label carries no free text, so the blocked reason goes in a comment a future reader can see.
+ * @param issueNumber the row being released
+ * @param given the release's inputs and the reads it made
+ * @param given.run the function that runs commands
+ * @param given.moveStatus moves the row's Status view
+ * @param given.blockedReason why the row is marked blocked, when it is
+ * @param given.removeWorktree removes the claimed worktree
+ * @param given.keepWorktree whether the recorded worktree stays
+ * @param given.predecessorGone whether the caller asserts the predecessor is gone
+ * @param given.answer the session that owes an answer, when there is one
+ * @param given.mySession the session releasing the row
+ * @param given.before the row's state before the release
+ * @param given.status the row's claim status
+ * @param given.recorded the branch and worktree the claim recorded
+ * @param given.recorded.branch the branch the claim recorded, when one was
+ * @param given.recorded.worktree the worktree the claim recorded, when one was
+ * @param given.recorded.nothing set when the claim named no git object
+ * @param given.landed the writes made so far, appended as they succeed
+ * @param given.recordGone records the predecessor as gone
+ * @param given.tracker the tracker the row lives in, the first one when absent
  */
 function releaseRow(issueNumber: number,
   { run, moveStatus, blockedReason, removeWorktree, keepWorktree, predecessorGone, answer, mySession, before, status, recorded, landed, recordGone, tracker }: {
@@ -640,15 +451,10 @@ function releaseRow(issueNumber: number,
   const removeLabels = declineRemoveLabels(status, mySession, { wasReady });
   writeDeclineLabels(issueNumber, removeLabels, addLabels, { landed, closed: isClosed, repo });
 
-  // #987: AND THE RELEASE GOES ON THE RECORD, so the newest claim-record comment stops naming a worktree
-  // this call has just removed.
   postReleaseRecord(issueNumber, { session: mySession, recorded }, repo);
   if (recorded.branch || recorded.worktree || recorded.nothing) landed.push("posted the release record");
 
   if (blockedReason && !isClosed) {
-    // A LABEL CARRIES NO FREE TEXT -- the reason has to live somewhere a future reader can see it, and an
-    // issue comment is where every other "record why" in this codebase already puts one
-    // (board-report.ts, npm-token-liveness.mjs).
     rows().postRowComment({ repo, row: issueNumber, body: `Declined by \`${mySession}\` and marked \`blocked\`: ${blockedReason}`, run: claimGh });
     landed.push("posted the blocked reason");
   }
@@ -656,16 +462,26 @@ function releaseRow(issueNumber: number,
   return declineVerdict({ issueNumber, isClosed, restoreReady, blockedReason, moveStatus, tracker });
 }
 
+/**
+ * Takes the worktree off first, before any label is touched: a dirty one refuses the whole decline, so the claim record stays intact until an operator has dealt with the uncommitted work.
+ * A keep-worktree decline is not by itself proof the predecessor is gone, so only an explicit predecessor-gone assertion writes the record.
+ * @param given the decline's inputs
+ * @param given.recorded the branch and worktree the claim recorded
+ * @param given.recorded.branch the branch the claim recorded, when one was
+ * @param given.recorded.worktree the worktree the claim recorded, when one was
+ * @param given.recorded.nothing set when the claim named no git object
+ * @param given.keepWorktree whether the recorded worktree stays
+ * @param given.predecessorGone whether the caller asserts the predecessor is gone
+ * @param given.mySession the session releasing the row
+ * @param given.run the function that runs commands
+ * @param given.landed the writes made so far, appended as they succeed
+ * @param given.recordGone records the predecessor as gone
+ * @param given.removeWorktree removes the recorded worktree
+ */
 function removeOrKeepWorktree({ recorded, keepWorktree, predecessorGone, mySession, run, landed, recordGone, removeWorktree }: { recorded: { branch: string | null; worktree: string | null; nothing?: true; }; keepWorktree: boolean; predecessorGone: boolean; mySession: string; run: typeof defaultRun; landed: string[]; recordGone: typeof recordPredecessorGone; removeWorktree: typeof removeClaimedWorktree; }): { declined: false; reason: string; } | null {
-  // #665: THE WORKTREE COMES OFF FIRST, before any label is touched -- a dirty one refuses the WHOLE
-  // decline (see this function's own header for why), so the claim record stays intact until an operator
-  // has dealt with the uncommitted work by hand.
   if (!recorded.worktree) return null;
   if (keepWorktree) {
     landed.push(`KEPT the recorded worktree ${recorded.worktree} (#2470: it holds the released instance's work)`);
-    // #2748 (reviewer-2754's second verdict): a --keep-worktree decline is NOT by itself proof the
-    // predecessor is gone -- a standing engineer's stalled release keeps its process running (#2470 (6)),
-    // so only an EXPLICIT --predecessor-gone assertion from a caller that actually knows writes the record.
     if (predecessorGone) recordGone(mySession);
     return null;
   }
@@ -675,21 +491,22 @@ function removeOrKeepWorktree({ recorded, keepWorktree, predecessorGone, mySessi
   return null;
 }
 
+/**
+ * Chooses the reply of a decline. A closed row is off the board's lanes, so nothing moves; a blocked row has no Status to move to, so only labels change.
+ * `statusMoved` reads as "nothing needed moving", not "something moved". Unclaimed and Ready are the same state, so a decline moves the Status view back the way a claim moved it forward.
+ * @param given the decline's inputs
+ * @param given.issueNumber the row being declined
+ * @param given.isClosed whether the row is closed
+ * @param given.restoreReady whether the row goes back to Ready
+ * @param given.blockedReason why the row is marked blocked, when it is
+ * @param given.moveStatus moves the row's Status view
+ * @param given.tracker the tracker the row lives in
+ */
 function declineVerdict({ issueNumber, isClosed, restoreReady, blockedReason, moveStatus, tracker }: {
   issueNumber: number; isClosed: boolean; restoreReady: boolean; blockedReason: string | undefined; moveStatus: typeof moveProjectStatus; tracker?: Tracker;
 }): ReturnType<typeof declineRow> {
-  // NO STATUS MOVE -- a closed row is off the board's lanes entirely, and `statusMoved: true` here
-  // means the identical "nothing needed moving" reading the other no-restore branch already uses.
   if (isClosed) return { declined: true, restoredReady: false, blocked: false, closed: true, statusMoved: true };
-  // Neither a genuine restore (nothing to move to "Ready" for) nor a verified "Blocked" Status option
-  // exists to move to instead -- labels only, per this row's own stated Region. `statusMoved: true` here
-  // means "nothing needed moving", not "something moved"; it reads as a clean decline either way.
   if (!restoreReady) return { declined: true, restoredReady: false, blocked: Boolean(blockedReason), closed: false, statusMoved: true };
-  // #400: THE MATCHING MOVE ON RELEASE. "Genuinely unclaimed" and "Ready" are the same state in this
-  // tracker's own model (`ready-label-audit.ts`'s definition: a row cannot be both "unclaimed, pickable"
-  // and "claimed"), so a decline moves the view back the same way a claim moved it forward. Never throws;
-  // see `moveProjectStatus`'s own comment for why an unexpected failure here is surfaced distinctly rather
-  // than folded into a plain `declined: true`.
   const statusResult = moveStatus(issueNumber, "Ready", tracker ? { tracker } : {});
   if (statusResult.moved) return { declined: true, restoredReady: true, blocked: false, closed: false, statusMoved: true };
   return { declined: true, restoredReady: true, blocked: false, closed: false, statusMoved: false,
@@ -697,29 +514,12 @@ function declineVerdict({ issueNumber, isClosed, restoreReady, blockedReason, mo
 }
 
 /**
- * Pure: does this label set say the row is claimed, and by whom, and has work actually started?
- *
- * `sessions` can be EMPTY even when `claimed` is true -- a row moved to In progress by the dispatcher
- * before assigning it (exactly how #55 itself was claimed) has `in-progress` with no `session:*` yet.
- * That is still a claim; "claimed, owner not yet recorded" and "unclaimed" are different states and this
- * function does not conflate them.
- *
- * `started` is a THIRD, independent bit (#176): `in-progress` alone (or with a session) means dispatched
- * but not yet begun; `in-progress` + `started` means the assigned session is actually working it. A row
- * can be `claimed` with `started: false` -- that is the dispatched-not-started state this function exists
- * to make visible, not an inconsistency to normalise away.
- *
- * `branch` (#656) is the row's recorded `branch:<name>` label, or `null` when none is set -- a row can
- * be legitimately claimed with no branch yet (dispatched but not started, or a non-code row entirely), so
- * absence here is a real state, not a parse failure. Only the FIRST such label is read; more than one
- * would mean two claims wrote branches without one being declined first, which `writeRowLabels`'s own
- * race handling already prevents from standing.
- *
- * `worktree` (#665) is the identical shape one field over -- the row's recorded `worktree:<path>` label,
- * or `null`. Recorded alongside `branch` so `declineRow` knows what directory to remove when the claim
- * is released, without guessing a path from a naming convention nobody enforces.
- *
- * @returns
+ * Pure: does this label set say the row is claimed, by whom, and has work actually started?
+ * A claim can be recorded before its session is, so an empty `sessions` list is still a claim, not an unclaimed row.
+ * `started` is a third, independent bit: `in-progress` alone is dispatched but not begun, and that state is what this function exists to make visible.
+ * `branch` is `null` when no branch is recorded, a real state for a row dispatched but not started; only the first such label is read, since two would mean two claims wrote branches without one being declined first.
+ * `worktree` is recorded beside `branch` so `declineRow` knows which directory to remove, without guessing a path.
+ * @param labels the row's label names
  */
 export function claimStatus(labels: string[]): { claimed: boolean; started: boolean; sessions: string[]; branch: string | null; worktree: string | null; } {
   const branchLabel = labels.find((label) => label.startsWith(BRANCH_LABEL_PREFIX));
@@ -734,18 +534,11 @@ export function claimStatus(labels: string[]): { claimed: boolean; started: bool
 }
 
 /**
- * #2748: RECORDS THAT THIS SESSION'S PREDECESSOR IS GONE, at the one moment something already knows it --
- * an EXPLICIT `--predecessor-gone` assertion on a `--keep-worktree` decline, never a `--keep-worktree`
- * decline alone (reviewer-2754's second verdict, at `8396865b7`: a `--keep-worktree` decline is not proof
- * of death by itself -- #2470 (6)'s own standing-engineer release keeps that session's process running,
- * so a decline can land while the "predecessor" is still very much alive). The trust placed in the
- * explicit flag is the SAME trust `#2470`'s own `--adopt=<session>` flag already places in whoever types
- * it: this file does not re-verify liveness with herdr (that general read is #2747's, and out of scope
- * here, see the row's own "Not in this row"), it remembers that a caller who actually knows already
- * attested it -- a human confirming a predecessor gone by hand (#2623's own shape) or #2470's automated
- * stall release, which passes the flag only when `closeHolder` truly closed the workspace or found it
- * already absent, never when a standing seat's process was left running.
- * @param mySession @param {{ ledgerPath?: string }} [deps]
+ * Records that this session's predecessor is gone, and only on an explicit predecessor-gone assertion: a keep-worktree decline alone is not proof the process has stopped.
+ * This file does not re-verify liveness; it remembers that a caller who knows, such as the stall release that passes the flag only when its workspace is closed or already absent, has attested it.
+ * @param mySession the session whose predecessor is gone
+ * @param deps the record's inputs
+ * @param deps.ledgerPath the wake ledger the record sits beside
  */
 export function recordPredecessorGone(mySession: string, { ledgerPath = ledgerPathFrom(process.argv) }: { ledgerPath?: string; } = {}) {
   const path = predecessorGonePath(ledgerPath);
@@ -754,66 +547,28 @@ export function recordPredecessorGone(mySession: string, { ledgerPath = ledgerPa
   writeJsonObject(path, all);
 }
 
-/** @param ledgerPath @returns {string} */
+/** @param ledgerPath the wake ledger file, whose directory holds the attestations */
 function predecessorGonePath(ledgerPath: string): string {
   return `${dirname(ledgerPath)}/${PREDECESSOR_GONE_FILE}`;
 }
 
 /**
- * Moves an issue's Project Status field -- the VIEW -- to match the label that is the RECORD. #400: a
- * claim writing the label and leaving Status behind is what let 45 stale Status values regenerate at the
- * rate work is claimed, measured live as `unlabeled ready / labeled in-progress` for the three minutes
- * between a real claim and the next hourly audit.
- *
- * SNAPSHOTTED FIRST, via `withBoardSnapshot` (#399): the day this row was filed, a single-field Project
- * mutation silently dropped all 112 items' Status values, and only a snapshot taken minutes earlier for
- * an unrelated reason made recovery possible. No board write ships without one.
- *
- * NEVER THROWS, on purpose -- but the two ways it can fail to move Status are NOT the same failure, per
- * `ceo`'s 2026-09-08 ruling on this issue: "'could not ask' and 'asked and wrote' must not look the same,
- * and a half-applied claim is worse than none."
- *
- * A row genuinely not on the Project is a real, common state -- four existed the night this was written --
- * and `gh project item-edit` refuses it with a STABLE, recognisable message ("is not an item in project
- * N"); this is the one case this issue's own acceptance text names outright ("a claim on a row that is not
- * on the Project at all must not fail"), so it is reported as `notOnBoard: true` and never treated as a
- * defect for a caller to surface as a failure.
- *
- * ANY OTHER failure -- auth, network, a field-name typo, a real API error -- is the half-applied case ceo's
- * ruling is about: the label (the record) was written and the view write genuinely did not reach the
- * board. That is reported as `notOnBoard: false`, and callers (`writeRowLabels`/`declineRow` below) surface
- * it distinctly rather than folding it into an ordinary success.
- *
- * Reading that a mutation failed is not the same failure as being unable to tell whether it failed at all
- * -- matching `reportReachability`'s own rule a few functions up -- so this still never THROWS; it reports
- * via the return value and `log`, and it is `writeRowLabels`/`declineRow`'s job to decide what that means
- * for their own exit code.
- *
- * `issueNumber` ITSELF IS EXCLUDED FROM THE SNAPSHOT'S OWN #747 FLOOR (#891, live 2026-09-09): that floor
- * refuses if any open `ready` row has no Status, and it does not know the difference between "a row
- * silently lost its Status, neglected" and "this exact call is what is about to give it one" -- so a row
- * that already carries `ready` by the time it reaches `gh project item-add` (any caller passing gh's own
- * `-l ready`/`--label=ready` straight through does this; `row-file.ts`'s `--ready` sentinel is a separate,
- * later convention that does not stop it) trips the floor on ITSELF, refusing every time. See
- * `readyRowsMissingStatus`'s own header for the full account.
- *
- * @param issueNumber the number
- * @param statusName exactly one of the Project's real Status option names ("Ready", "In progress", …)
- * agent-org#575: `tracker` is the tracker the row lives in, and absent is the first's, so every caller written before this row moves the card
- * it always moved. A move on ANOTHER tracker's board is the one `item-edit` on THAT board and no snapshot: the snapshot reads the first
- * tracker's board (`board-snapshot-scope.ts` binds its project and its repository at import), so one taken here would be a reading of the
- * wrong board standing in for a guard of the right one. `row-file.ts`'s `moveTrackerStatus` (#4078) is the same rule for a filing.
- * @param [deps]
- * @param deps.log it reports via the return value and `log`, and it is `writeRowLabels`/`declineRow`'s job to decide what that means for their own exit code.
- * @param deps.snapshot the snapshot
- * @param deps.tracker the Tracker
- * @returns
+ * Moves an issue's Project Status field, which is only the view, to match the label that is the record: a claim that wrote the label and left Status behind let stale values regenerate.
+ * On the first tracker's board it snapshots first, because a single-field Project mutation once dropped every item's Status and only a snapshot made recovery possible; the snapshot covers only the item this edit touches and excludes it from the floor that refuses a board with an open `ready` row lacking Status.
+ * It never throws, because "could not ask" and "asked and wrote" must not look the same: a half-applied claim is worse than none, so a failed write is reported with `notOnBoard: false`.
+ * A row not on the Project at all is a common, stable state, reported as `notOnBoard: true` and not as a failure; `gh` marks it with "is not an item in project".
+ * A tracker that declares no board has no card to move, and the first tracker's board is never the fallback.
+ * Another tracker's board gets its own `item-edit` and no snapshot, because the snapshot reads the first tracker's board.
+ * @param issueNumber the row whose Status moves
+ * @param statusName one of the Project's real Status option names, such as "Ready" or "In progress"
+ * @param deps the reads and writes it makes, all optional
+ * @param deps.log where the one-line report goes
+ * @param deps.snapshot the board snapshot wrapper
+ * @param deps.tracker the tracker the row lives in, the first one when absent
  */
 export function moveProjectStatus(issueNumber: number, statusName: string,
   { log = (line) => process.stderr.write(`${line}\n`), snapshot = withBoardSnapshot, tracker }: { log?: (line: string) => void; snapshot?: typeof withBoardSnapshot; tracker?: Tracker; } = {}): { moved: true; } | { moved: false; reason: string; notOnBoard: boolean; } {
   const url = `https://github.com/${tracker?.repo ?? REPO}/issues/${issueNumber}`;
-  // a11ign/a11ign#4737: A TRACKER THAT DECLARES NO BOARD HAS NO CARD TO MOVE, and the FIRST tracker's board is never the fallback -- a card moved
-  // there would be the same-numbered row's, the confusion `trackerClaimRefusal` exists to prevent. The labels stand and the claim says so.
   if (tracker !== undefined && tracker.board === undefined) {
     const reason = `${NO_BOARD_DECLARED} \`${tracker.key}\` -- the labels are the whole of the claim and there is no card to move`;
     log(`row-claim: ${reason}`);
@@ -823,14 +578,11 @@ export function moveProjectStatus(issueNumber: number, statusName: string,
   const edit = () => rows().setProjectStatus({ owner: board.owner, projectNumber: board.number, url, status: statusName, run: claimGh });
   const firstBoard = board.owner === PROJECT_OWNER && board.number === PROJECT_NUMBER;
   try {
-    // #1275: the snapshot covers the one item this edit touches, not the whole board.
     if (firstBoard) snapshot(edit, { run: claimGh, log, excludeIssueNumber: issueNumber, touches: issueNumber });
     else edit();
     return { moved: true };
   } catch (error) {
     const message = (error as Error).message;
-    // `gh`'s own wording, observed live against issue #393 (closed, never added to the Project): stable
-    // enough to match on because it names the mechanism ("is not an item in project N"), not a paraphrase.
     const notOnBoard = /is not an item in project/.test(message);
     const reason = `could not move #${issueNumber}'s Status to "${statusName}" -- ${message}`;
     log(`row-claim: ${reason}`);
@@ -839,29 +591,17 @@ export function moveProjectStatus(issueNumber: number, statusName: string,
 }
 
 /**
- * #665: Removes `worktreePath` via `git worktree remove` -- REFUSING on a dirty tree, by name, never
- * `--force`. A dirty worktree is exactly the state this function exists to protect; forcing past it would
- * be the destructive shortcut CLAUDE.md already warns against for `git checkout --` one door over. A path
- * that no longer exists is treated as already-removed success, not a failure to report.
- *
- * #1373: CLEAN IS A FACT ABOUT WHAT GIT TRACKS. `runs/` is gitignored, so a worktree holding the only copies
- * of board snapshots reads clean and `git worktree remove` deletes them. It refuses, naming the count, unless
- * every `runs/` file is in the primary checkout with a matching non-empty sha256 -- `lib/worktree-records.ts`'s
- * `unverifiedRecords`, the one predicate both removers share. `hash` is injectable so a test can drive the
- * row's incident: two failed reads that compare equal.
- * #2782: THE ROW'S CLAIM IS READ, AND THE LINE IS WRITTEN. `decline` already proved the row is claimed by `session`; this asks
- * whether the row the TREE names (its branch, its `wt-<n>` directory) carries anyone ELSE's `session:` label, which is the copy
- * of a claim `.a11y-owner` cannot be. A `removing` line precedes the delete and a `removed`/`failed` line follows it.
- *
- * @param worktreePath the string
- * @param [deps]
- * @param deps.run the run
- * @param deps.hash `hash` is injectable so a test can drive the row's incident: two failed reads that compare equal.
- * @param deps.session `decline` already proved the row is claimed by `session`
- * @param deps.branch the string or literal
- * @param deps.claim the claim
- * @param deps.record the record
- * @returns
+ * Removes `worktreePath` with `git worktree remove`, refusing on a dirty tree by name and never with `--force`: a dirty worktree is exactly the state this function exists to protect.
+ * Clean means what git tracks: `runs/` is gitignored, so a worktree holding the only copies of board snapshots reads clean, and the removal refuses unless every such file is in the primary checkout with a matching sha256.
+ * The row the tree names is checked for a session label that is not the declining one, which the owner file cannot show, and a `removing` line precedes the delete.
+ * @param worktreePath the worktree to remove
+ * @param deps the reads and writes it makes, all optional
+ * @param deps.run the function that runs commands
+ * @param deps.hash the file hash, injectable so a test can supply one
+ * @param deps.session the session that declined the row, already proved to hold its claim
+ * @param deps.branch the branch the worktree holds, when known
+ * @param deps.claim the claim check
+ * @param deps.record the removal log writer
  */
 function removeClaimedWorktree(worktreePath: string, { run = defaultRun, hash, session, branch = null, claim = claimRefusal,
   record = recordRemoval }: {
@@ -915,60 +655,35 @@ function worktreeStatus(worktreePath: string, { run = defaultRun }: { run?: type
 }
 
 /**
- * Pure: what a decline's label EDIT should add, and whether that amounts to a `ready` restore -- pulled
- * out of `declineRow` to keep its own complexity below the lint gate, same reason `declineRemoveLabels`
- * was. `isClosed` wins over every other reason to add a label (#752): a closed row has no lane to go back
- * to, so neither `wasReady` nor `blockedReason` may add anything once it is true.
- * @param facts
- * `keepsState` is a state label the claim kept and the decline does not remove (a claim since agent-org#1568 keeps only the non-`ready`/`backlog` ones).
- * @param facts.isClosed `isClosed` wins over every other reason to add a label (#752): a closed row has no lane to go back to, so neither `wasReady` nor `blockedReason` may add anything once it is true.
- * @param facts.wasReady `isClosed` wins over every other reason to add a label (#752): a closed row has no lane to go back to, so neither `wasReady` nor `blockedReason` may add anything once it is true.
- * @param facts.blockedReason `isClosed` wins over every other reason to add a label (#752): a closed row has no lane to go back to, so neither `wasReady` nor `blockedReason` may add anything once it is true.
- * @param facts.answer the string
- * @param facts.keepsState `keepsState` is a state label the claim kept and the decline does not remove (a claim since agent-org#1568 keeps only the non-`ready`/`backlog` ones).
- * @returns
+ * Pure: what a decline's label edit should add, and whether that amounts to a `ready` restore. `isClosed` wins over every other reason to add a label: a closed row has no lane to go back to.
+ * `answer:` is not a state and clears by being removed, so a row answered with nothing else would be left in no state; `backlog` is the one state nobody has to remember to remove, and `ready` beside `answer:` would be offered.
+ * The claim took `backlog` off a row, so a release with no other state puts it back, since a released row left with no state label trips `row-without-exactly-one-state`.
+ * @param facts the row's state at the decline
+ * @param facts.isClosed whether the row is closed
+ * @param facts.wasReady whether the row was Ready before the claim
+ * @param facts.blockedReason why the row is marked blocked, when it is
+ * @param facts.answer the session that owes an answer, when there is one
+ * @param facts.keepsState whether the claim kept a state label the decline does not remove
  */
 function declineAddLabels({ isClosed, wasReady, blockedReason, answer, keepsState = false }: { isClosed: boolean; wasReady: boolean; blockedReason: string | undefined; answer?: string; keepsState?: boolean; }): { restoreReady: boolean; addLabels: string[]; } {
   if (isClosed) return { restoreReady: false, addLabels: [] };
-  // #2470: `answer:<session>` says the row is not for the pool: a session owes a RULING on it (the work merged and the row is
-  // still open, or it needs a decision), so it neither returns to `ready` nor is marked `blocked`.
-  // #3942: BUT `answer:` IS NOT A STATE, and it clears by being REMOVED -- so as the row's only label of the kind it left the row in
-  // NO state once answered (fourteen rows). `backlog` is the one state the gate does not offer and nobody has to remember to remove:
-  // `ready` beside `answer:` WOULD be offered (the prefix is not in `NOT_STARTABLE`), and `blocked` has no referent.
   if (answer) return { restoreReady: false, addLabels: [`${ANSWER_LABEL_PREFIX}${answer}`, ...(keepsState ? [] : [BACKLOG_LABEL])] };
   const restoreReady = wasReady && !blockedReason;
   if (blockedReason) return { restoreReady, addLabels: [BLOCKED_LABEL] };
   if (restoreReady) return { restoreReady, addLabels: [READY_LABEL] };
-  // The claim took `backlog` off a row claimed from it (`labelSetForClaim`), so a release with no other state puts it back: a
-  // released row left with no state label trips `row-without-exactly-one-state`. A row that still holds one keeps it.
   return { restoreReady, addLabels: keepsState ? [] : [BACKLOG_LABEL] };
 }
 
 /**
- * #2746: THE DECLINE LABEL WRITE, VERIFIED. `gh issue edit --remove-label ... --add-label ...` in one
- * call is NOT one write -- #677's own live reproduction had the `--remove-label` apply while every
- * `--add-label` did not, because a label named for the first time (`branch:`/`worktree:` there;
- * `${ANSWER_LABEL_PREFIX}<session>` here is the identical PER-SESSION-UNIQUE shape) does not yet exist,
- * and `gh` refuses to add a label it has never created. #749/#2151 fixed this for `claimRow`
- * (`ensureLabelsExist` before the write, then a re-read `writeRowLabels`'s own header calls
- * WRITE-THEN-VERIFY) -- `declineRow` never got either half, and #2623's row is the live cost: the gate's
- * `claim-stall.ts` released it at 03:44:09Z, `decline` exited clean and printed `DECLINED`, and the
- * row's `in-progress`/`started`/`session:worker-2623` labels never moved on GitHub. A `gh` exit code is
- * proof the COMMAND ran, never proof the EFFECT landed (`docs/operational-lessons.md`'s own standing
- * rule, restated here because this call had never had to honour it): create what is about to be added,
- * then read the row back and REFUSE to report a decline that did not durably change it.
- *
- * #3942: AND ONE STATE LABEL, NOT NONE. `answer:<session>` is not a state, so the decline-with-answer edit that added only it left
- * fourteen open rows in no state at all -- invisible to the Ready lane, the claim pool and every label-keyed count -- once the answerer
- * removed it (the correct act). An OPEN row whose labels after the write hold no state label is refused here for the same reason a label
- * that did not land is: the edit ran and its effect is not the one a decline promises. A closed row has no lane to be in (`closed`).
+ * Writes the decline's label edit, then reads the row back and refuses to report a decline that did not durably change it. Labels are created first, because `gh` refuses to add a label it has never created, and a `gh` exit code proves the command ran, never that its effect landed.
+ * An open row must hold exactly one state label afterwards: `answer:` is not a state, so a row left with none would be absent from the Ready lane and every label-keyed count.
  * @param issueNumber the row's number
  * @param removeLabels the labels the decline edit takes off
  * @param addLabels the labels the decline edit adds
- * @param deps `repo` (agent-org#575) is the tracker's repository; absent, the first's
- * @param deps.landed the list of string
- * @param deps.closed A closed row has no lane to be in (`closed`).
- * @param deps.repo `repo` (agent-org#575) is the tracker's repository
+ * @param given the write's inputs
+ * @param given.landed the list the verified write is appended to
+ * @param given.closed whether the row is closed; a closed row has no lane to be in
+ * @param given.repo the tracker's repository, the first's when absent
  */
 function writeDeclineLabels(issueNumber: number, removeLabels: string[], addLabels: string[], { landed, closed, repo = REPO }: { landed: string[]; closed: boolean; repo?: string; }) {
   ensureLabelsExist(addLabels, { repo });
@@ -992,44 +707,33 @@ function writeDeclineLabels(issueNumber: number, removeLabels: string[], addLabe
 }
 
 /**
- * Reads an issue's CURRENT labels from the real board, through the code host, so it is testable without a network call or a real repo.
+ * Reads an issue's current labels from the real board, through the code host, so it is testable without a network call or a real repo.
+ * It refuses to guess: a failed read, or an answer of a shape it does not recognise, throws, because an empty label list would read every failure as unclaimed. It reads REST rather than GraphQL, since an exhausted GraphQL pool refused every claim it read and REST is another pool.
+ * A code host that serves no rows is refused by name, rather than reported as a failed read. The `state` field is optional: an absent or unrecognised value is read as not verified closed, so every mock without it behaves as before.
+ * @param issueNumber the row's number
+ * @param deps the tracker and the project declaration to read it with
+ * @param deps.repo the tracker the row lives in, the first one by default
+ * @param deps.declaration the project's declaration
+ * @param deps.declaration.tracker the trackers the project declares
  *
- * REFUSES TO GUESS: `gh` failing (network, auth, a deleted issue), or answering with a shape this
- * function does not recognise, throws -- it never falls through to an empty label list, which is
- * indistinguishable from "genuinely no labels" and would make every failure read as UNCLAIMED.
- *
- * #2617: `repo` is the TRACKER the row lives in -- the one the project's declaration names for it (default the first).
- *
- * A11-160, step 7: the read and the reading of GitHub's REST answer are the code host's (`readRestRow`); what a refusal SAYS (and what a 404 hints) stays here. There is no `run`: `gh` is reached through the code host.
- *
- * @param issueNumber the number
- * @param [deps]
- * @param deps.repo #2617: `repo` is the TRACKER the row lives in -- the one the project's declaration names for it (default the first).
- * @param deps.declaration the object with `tracker`
- * @param deps.declaration.tracker the readonly list of Tracker
- * @returns
+ * The `in-progress` label is the record: applied to the issue itself and timestamped by GitHub's timeline. The Project Status field is only a view, so it is not read here.
  */
 export function fetchLabels(issueNumber: number, { repo = REPO, declaration }: { repo?: string; declaration?: { tracker: readonly Tracker[]; }; } = {}): IssueClaim {
   let read: ReturnType<CodeHostRows["readRestRow"]>;
   try {
-    // agent-org#1302: REST, not `gh issue view` (GraphQL). An exhausted GraphQL pool refused every claim it read; REST is another pool (#1113).
     read = rows().readRestRow({ repo, number: issueNumber, run: claimGh });
   } catch (cause) {
-    if (cause instanceof PluginActivationRefusal) throw cause; // a code host that serves no rows is refused by name, and is not a read that failed
+    if (cause instanceof PluginActivationRefusal) throw cause;
     throw new Error(`row-claim: could not read issue #${issueNumber} from ${repo} -- refusing to guess `
       + `whether it is claimed${ghSaid(cause)}. ${(cause as Error).message}${missingRowHint(issueNumber, repo, cause, declaration)}`, { cause });
   }
   if ("unreadable" in read) throw new Error(read.unreadable);
-  // #752: OPTIONAL, DELIBERATELY -- every existing caller/test that mocks a read without a `state` field must keep behaving exactly as it did
-  // (the open case), so an absent or unrecognised value is treated as "not verified closed" rather than refused outright. `declineRow`
-  // is the one place this actually changes behaviour, and only when `state` is the literal `"CLOSED"`.
   return read.row;
 }
 
 /**
- * #1246: WHY `gh` refused a read, as a parenthetical for a refusal's first line -- empty when gh said nothing. `execFileSync` (`defaultRun`) puts a failed
- * child's stderr on the error it throws (`.stderr`), and `recordClaimRefusal` keeps only the first line of a refusal, so a rate limit, a missing issue and a 401
- * all read "could not read issue" in the ledger. The first non-empty stderr line, bounded, so the ledger line stays one line.
+ * The first line of `gh`'s stderr, as a parenthetical for a refusal's first line, or empty when `gh` said nothing. `recordClaimRefusal` keeps only the first line of a refusal, so without this a rate limit, a missing issue and a 401 would all read alike.
+ * A rate limit names its pool, so every refusal of one exhausted pool reads as one cause on the ledger line.
  * @param cause the error a failed `gh` call threw
  * @returns ` (gh said: …)`, or ""
  */
@@ -1037,21 +741,18 @@ function ghSaid(cause: unknown): string {
   const stderr = String((cause as { stderr?: unknown })?.stderr ?? "");
   const line = stderr.split("\n").map((text) => text.trim()).find((text) => text !== "");
   if (line === undefined) return "";
-  // agent-org#1302: a rate limit names its cause, so every refusal of one exhausted pool reads as one cause on the ledger line.
   const pool = /rate limit/i.test(line) ? "api-pool-exhausted; " : "";
   return ` (${pool}gh said: ${line.slice(0, 200)})`;
 }
 
 /**
- * agent-org#1562: a 404 on the row read is a row NOT IN THAT TRACKER, which is what a row of another tracker reads as when its number is given to the first
- * (#1538 is an atomaut row, read in the primary's repository). Named on a second line, so the ledger's first line, the refusal's cause, is unchanged. It is a hint and
- * NOT a kind change: GitHub also answers 404 for a repository this token cannot see, so the refusal stays `claim-refused` and says both readings.
- * `declaration` is read from the process's checkout when not given, and an unreadable declaration names no tracker rather than guessing one.
+ * A 404 on the row read usually means the row is in another tracker, which is what a row of another tracker reads as when its number is given to the first. GitHub also answers 404 for a repository this token cannot see, so the refusal stays `claim-refused` and names both readings.
+ * The hint is named on a second line, so the ledger's first line is unchanged; an unreadable declaration names no tracker rather than guessing one.
  * @param issueNumber the row's number, the one the read answered 404 for
  * @param repo the tracker the row was asked for
  * @param cause the error a failed `gh` call threw
- * @param [declaration]
- * @param declaration.tracker the readonly list of Tracker
+ * @param declaration the trackers the project declares, read from the checkout when absent
+ * @param declaration.tracker the trackers the project declares
  * @returns "\n…", or "" when the read was not a 404 or no other tracker is declared
  */
 function missingRowHint(issueNumber: number, repo: string, cause: unknown, declaration?: { tracker: readonly Tracker[]; }): string {
@@ -1064,12 +765,15 @@ function missingRowHint(issueNumber: number, repo: string, cause: unknown, decla
   return `\n#${issueNumber} does not exist in ${repo}, or this token cannot see it; ${elsewhere}. If the row is in one of them, claim it with that tracker's \`--tracker=\` key.`;
 }
 
-/** agent-org#1562: a declared tracker as a caller spells it: its repository, and the `--tracker=` key that names it (the empty key is `--tracker=`). */
+/**
+ * A declared tracker as a caller spells it: its repository, and the `--tracker=` key that names it.
+ * @param tracker the declared tracker
+ */
 function trackerSpelling(tracker: Tracker): string {
   return tracker.key === "" ? `\`${tracker.repo}\` (the empty key, \`--tracker=\`)` : `\`${tracker.repo}\` (\`--tracker=${tracker.key}\`)`;
 }
 
-/** agent-org#1562: the declaration of this checkout, or `undefined` when it cannot be read (the refusal then names nothing, which is the honest answer). */
+/** The declaration of this checkout, or `undefined` when it cannot be read: the refusal then names nothing, which is the honest answer. */
 function readableHomeDeclaration(): { tracker: readonly Tracker[]; } | undefined {
   try {
     return homeProjectDeclaration();
@@ -1078,22 +782,14 @@ function readableHomeDeclaration(): { tracker: readonly Tracker[]; } | undefined
   }
 }
 
-// #749: `gh issue edit --add-label <name>` REFUSES a label that does not exist -- and #677's own
-// reproduction (13:23:15Z) showed the failure is NOT atomic: the SAME command's `--remove-label ready`
-// still applied while every `--add-label` (including `branch:agent/activation-budget-677`) did not,
-// because `branch:<name>` and `worktree:<path>` are PER-ROW-UNIQUE labels this repo has never created in
-// advance -- `gh label list | grep '^branch:'` returned 0 the day this row was filed, and `worktree:`
-// (#665, the identical shape one field over) was found to be exactly as unwritten while fixing this.
-// `--force` makes creation idempotent (updates color/description rather than erroring) so this never
-// fails on a label a previous claim already made.
 /**
- * #883: EXPORTED, not module-private -- `row-file.ts` needs the identical creation for the `lane:<owner>`
- * labels it derives, and a second copy of "create a label idempotently before adding it" is the same
- * fact-stated-twice shape #749 itself exists to name. Behaviour is unchanged for every existing caller.
- * agent-org#575: `repo` is the repository the labels are created in -- the tracker's, for a claim in a tracker that is not the first, whose
- * repository holds none of them until a claim makes them (the first tracker's default is what every caller written before this row meant).
- * A11-160, step 7: the creates are the code host's (`ensureLabelIn`, and `ensureLabelArgs` for the ones its executor waits for together), so this takes no `run`.
- * @param labels @param {{ batch?: typeof runBatch, repo?: string }} [deps] `batch` (#3566, slice 9) asks the creates together; absent, one by one
+ * Creates each label before it is added, because `gh issue edit --add-label` refuses a label that does not exist, and the failure is not atomic: the same command's `--remove-label` still applies. `--force` makes creation idempotent, so a label a previous claim made does not fail.
+ * Exported, not module-private, because `row-file.ts` needs the identical creation for the `lane:<owner>` labels it derives.
+ * `repo` is the repository the labels are created in: the tracker's, for a claim in a tracker that is not the first, since that repository holds none of them until a claim makes them.
+ * @param labels the label names to create
+ * @param deps the creation's options, all optional
+ * @param deps.batch asks the creates together; absent, one by one
+ * @param deps.repo the repository the labels are created in
  */
 export function ensureLabelsExist(labels: string[], { batch, repo = REPO }: { batch?: typeof runBatch; repo?: string; } = {}) {
   if (batch !== undefined && labels.length > 1 && createdTogether(labels.map((label) => rows().ensureLabelArgs(label, repo)), batch)) return;
@@ -1101,18 +797,16 @@ export function ensureLabelsExist(labels: string[], { batch, repo = REPO }: { ba
 }
 
 /**
- * (#3566, slice 9) THE CLAIM'S LABEL CREATES WAIT TOGETHER: a real claim made four `label create --force` one after another, 3,168 ms of its 15,662 ms.
- * Each creates-or-updates one label to the same colour and description every time, so none reads another's result and each is idempotent. The commands
- * are the sequential ones' own.
- *
- * A REFUSED CREATE, OR A BATCH THAT COULD NOT RUN, IS SAID AND THEN ASKED AGAIN ONE AT A TIME: `--force` makes the repeat harmless, and the repeat is what
- * throws the error the claim always threw, before any label of the row is written. `false` here means "nothing is known to have landed, ask them one by one".
- * @param argvs @param {typeof runBatch} batch
+ * The claim's label creates run together. Each create is idempotent and reads nothing of another's, so they can run as one batch.
+ * A refused create, or a batch that could not run, is asked again one at a time: `--force` makes the repeat harmless, and the repeat is what throws before any label of the row is written. `false` here means nothing is known to have landed.
+ * The batch is a spawn of its own, so the leak guard is asked here as well.
+ * @param argvs the argument list of each create
+ * @param batch the batch runner
  * @returns whether every create was answered
  */
 function createdTogether(argvs: string[][], batch: typeof runBatch): boolean {
   try {
-    for (const args of argvs) assertNoLeakInArgv(CODE_HOST_COMMAND, args); // #1053: the batch is a spawn of its own, so the guard `defaultRun` carries is asked here as well
+    for (const args of argvs) assertNoLeakInArgv(CODE_HOST_COMMAND, args);
     const answers = batch(argvs.map((args) => ({ args, repo: undefined })));
     if (answers.every((answer) => !("failed" in answer))) return true;
     process.stderr.write("NOTE: a label create was refused in the batch, so the creates run one by one\n");
@@ -1123,12 +817,13 @@ function createdTogether(argvs: string[][], batch: typeof runBatch): boolean {
 }
 
 /**
- * Pure: every label a decline removes -- pulled out of `declineRow` to keep that function's own
- * complexity below the lint gate, and because "what comes off a decline" is a fact worth naming on its
- * own. #656/#665: the branch and worktree labels come off too -- a released row is no longer this
- * session's, and a stale `branch:*`/`worktree:*` naming an object nobody here is working any more is
- * worse than none: it would tell a future escalation "held" for a row that is actually free.
- * @returns
+ * Every label a decline removes. The branch and worktree labels come off too: a stale one would tell a future escalation that a free row is held.
+ * @param status the branch and worktree the claim recorded
+ * @param status.branch the branch the claim recorded, when one was
+ * @param status.worktree the worktree the claim recorded, when one was
+ * @param mySession the session releasing the row
+ * @param given the decline's inputs
+ * @param given.wasReady whether the row was Ready before the claim
  */
 function declineRemoveLabels(status: { branch: string | null; worktree: string | null; }, mySession: string, { wasReady }: { wasReady: boolean; }): string[] {
   return [CLAIM_LABEL, `${SESSION_PREFIX}${mySession}`, STARTED_LABEL,
@@ -1138,14 +833,16 @@ function declineRemoveLabels(status: { branch: string | null; worktree: string |
 }
 
 /**
- * #987: posts the RELEASE record, superseding whatever the last claim recorded -- pulled out of
- * `declineRow` for the same reason `postBlockedByNoteIfAny` and `declineRemoveLabels` were (a called
- * function's own branches are not the caller's, and `declineRow` sits one step from the complexity gate).
- *
- * Nothing is posted when nothing was recorded: a row that never named a branch or worktree has no record
- * to supersede, and a marker comment on it would be noise a future `claimRecordFrom` then has to read. A
- * #3407 nothing-claim IS a record, and it is superseded like any other: left newest, a later claim that
- * wrote nothing would inherit its time.
+ * Posts the release record, superseding whatever the last claim recorded. Nothing is posted when nothing was recorded: a row that named no branch or worktree has no record to supersede, and a marker comment on it would be noise.
+ * A nothing-claim is a record too, and it is superseded like any other: left newest, a later claim that wrote nothing would inherit its time.
+ * @param issueNumber the row being released
+ * @param given the release's inputs
+ * @param given.session the session releasing the row
+ * @param given.recorded the branch, worktree or nothing the claim recorded
+ * @param given.recorded.branch the branch the claim recorded, when one was
+ * @param given.recorded.worktree the worktree the claim recorded, when one was
+ * @param given.recorded.nothing set when the claim named no git object
+ * @param repo the tracker's repository, the first's when absent
  */
 function postReleaseRecord(issueNumber: number, { session, recorded }: { session: string; recorded: { branch: string | null; worktree: string | null; nothing?: true; }; }, repo: string = REPO) {
   if (!recorded.branch && !recorded.worktree && !recorded.nothing) return;
@@ -1153,22 +850,18 @@ function postReleaseRecord(issueNumber: number, { session, recorded }: { session
 }
 
 /**
- * Pure: the claim-record comment for a claim (or, with both fields absent, for a RELEASE).
- *
- * The marker is an HTML comment so it is invisible in the rendered thread while still being the thing
- * `claimRecordFrom` matches on -- a prose heading would be matched by anyone quoting this comment, which
- * is the mention-versus-use trap `acceptance-commands.ts`'s header already names.
- *
- * A release writes the marker with NO field lines rather than writing nothing, because "released" and
- * "never recorded" have to be distinguishable: without it the last CLAIM comment would still be the
- * newest record, and `check` would keep naming a worktree this tool had already removed.
- *
- * #3407: `nothing` is the reason a CLAIM names no git object (`Claimed-nothing: <reason>`). It is what makes that claim legible to the stall
- * check, which reads a record's own time and cannot evaluate a claim that wrote none.
- *
- * #4739: `scope` is the row's `scopeHash` as the claim read it (`Claimed-scope: <hash>`). A release never carries one, and a claim that did not
- * read the body passes none, so a record without the line reads `scope: null` exactly as every record written before this row does.
- * @returns
+ * The claim-record comment for a claim, or, with both fields absent, for a release.
+ * The marker is an HTML comment, so it is invisible in the rendered thread while still being the thing `claimRecordFrom` matches; a prose heading would be matched by anyone quoting the comment.
+ * A release writes the marker with no field lines, so "released" and "never recorded" stay distinguishable; without it `check` would keep naming a worktree this tool had removed.
+ * `nothing` is the reason a claim names no git object: it is what makes that claim legible to the stall check, which cannot evaluate a claim that wrote none.
+ * `scope` is the row's scope hash as the claim read it; a record without the line reads `scope: null`, as every record written before it does.
+ * @param given the record's fields
+ * @param given.session the session that claimed or released the row
+ * @param given.branch the branch the claim records, when one is recorded
+ * @param given.worktree the worktree the claim records, when one is recorded
+ * @param given.nothing the reason the claim names no git object
+ * @param given.scope the scope hash the claim read
+ * @param given.released whether the record is a release
  */
 export function claimRecordComment({ session, branch, worktree, nothing, scope, released = false }: { session: string; branch?: string | null; worktree?: string | null; nothing?: string | null; scope?: string | null; released?: boolean; }): string {
   const what = released ? `released by \`${session}\`` : `claimed by \`${session}\``;
@@ -1186,49 +879,30 @@ export function claimRecordComment({ session, branch, worktree, nothing, scope, 
 }
 
 /**
- * #2617: A PULL REQUEST NAMED IN A LINE -- `#7` for the first repository's, which is a number and always was, and `owner/repo#7`
- * (already a string) for another's, because two repositories both have a #7.
- * @returns
+ * A pull request is named by its number for the first repository, and by `owner/repo#n` for another, because two repositories both have a #7.
+ * @param pr the number, or the spelled name for another repository
  */
 function prLabel(pr: number | string): string {
   return typeof pr === "number" ? `#${pr}` : pr;
 }
 
 /**
- * EVERY FLAG THIS COMMAND ACCEPTS, exported so a test can drive the argv its callers build (`wake.ts`'s claim, release and undo) through the
- * REAL list rather than a restated copy. #2841: `--predecessor-gone` was parsed below and sent by `performRelease` from #2748, but was
- * never added here, so every gone-worker release was refused at the guard before any parse -- each side was tested alone.
+ * Every flag this command accepts, exported so a test drives the argv its callers build through this real list, not a copy: a flag missing here is refused before any parse.
  */
 export const ROW_CLAIM_FLAGS = ["--session", "--row=", "--found=", "--blocked=", "--branch=", "--worktree=",
   "--blocked-by=", "--keep-worktree", "--predecessor-gone", "--answer=", "--adopt=", "--tracker="];
 
+/**
+ * Runs the command. Unknown flags are refused by name, because a flag this command silently discards is the worst place for a typo, and the pull loop rests on it; `--row=` is listed beside `--session` because the bare status read uses it.
+ * The launch gate runs before any read, so a run from the primary checkout or a plain clone refuses with exit 2.
+ * The stale-rule guard runs at this one choke point, before any verdict, since a refusal printed from a retired rule names a policy the org no longer has; `COULD NOT DETERMINE` with exit 2 is the outcome every consumer already classifies.
+ */
 async function main() {
-  // THE PULL LOOP RESTS ON THIS COMMAND, so a flag it silently discards is the worst place for one.
-  // Measured 2026-09-07 before this guard: `row-claim.ts check 161 --jsonn` printed the ordinary claim
-  // line and exited 0, and so did `--format=json`. Both look like a machine-readable request that was
-  // honoured.
-  //
-  // `--row=` IS DECLARED ALONGSIDE `--session` because #197 added it while this branch was open: it is
-  // the bare status-read shape below, and a guard listing only `--session` would refuse the command's
-  // own documented invocation. A flag guard that has not been merged forward is a guard that breaks the
-  // thing it protects.
   refuseUnknownFlags(ROW_CLAIM_FLAGS, { entry: import.meta.url, command: "node packages/agent-org/src/row-claim.ts" });
-  // #1352: FIRST OF ALL, where it was launched. From the primary checkout or a plain clone this refuses before any read,
-  // exit 2 -- the "could not determine at all" outcome every consumer already classifies, as the stale-rule guard does.
   if (launchGate("row-claim")) {
     process.exitCode = 2;
     return;
   }
-  // #1014: BEFORE ANY VERDICT, ask whether this checkout's copy of the rule is the current one. A refusal
-  // printed from a retired rule names a policy the org no longer has, and nothing in the message says which
-  // version produced it -- measured 2026-09-12, when BOTH halves of one refusal described rules replaced
-  // four minutes apart. `COULD NOT DETERMINE` and exit 2 deliberately, not a new prefix: this is the
-  // existing "could not determine at all" outcome, and every consumer already classifies it.
-  //
-  // AT THE ONE CHOKE POINT, not per mode. `check` prints the same rule-derived verdict `claim` does, so a
-  // guard on the claim path alone would leave the read that people quote unheld -- this repository's most
-  // expensive recurring shape is a remedy applied at one call site when the behaviour reaches several.
-  // The guard is a leaf and spawns no `gh`: an installed copy of the rule asks GitHub through the code host (#3188, A11-160).
   const stale = staleRuleReason({ compare: (sha) => rows().compareShaWithMain({ repo: INSTALLED_RULE_REPOSITORY, sha, run: (args) => rows().ownRun(args) }) });
   if (stale) {
     process.stderr.write(`COULD NOT DETERMINE: ${stale}\n`);
@@ -1239,7 +913,6 @@ async function main() {
   const argv = process.argv.slice(2);
   const rowFlag = argv.find((a) => a.startsWith("--row="));
 
-  // Bare `--row=<n>` (the acceptance's own invocation shape) is a status read with no mode word.
   if (rowFlag && argv[0] === rowFlag) {
     const issueNumber = Number(rowFlag.slice("--row=".length));
     if (!Number.isInteger(issueNumber) || issueNumber <= 0) {
@@ -1297,21 +970,20 @@ function usage() {
 }
 
 /**
- * #2617: the tracker key a command names with `--tracker=<key>`; the EMPTY key, the first tracker, when it names none.
- * @returns
+ * The tracker key a command names with `--tracker=<key>`; the empty key, the first tracker, when it names none.
+ * @param args the command's arguments
  */
 function trackerKeyOf(args: string[]): string {
   return args.find((a) => a.startsWith("--tracker="))?.slice("--tracker=".length) ?? "";
 }
 
 /**
- * #972: EVERY REFUSAL THIS FILE PRINTS (`NOT CLAIMED:` or `COULD NOT DETERMINE:`) IS ALSO ONE LINE OF THE FAILURE LEDGER, the line `claimRefusalStormReading`
- * (agent-org#889) counts: `claim-refused` for a failure of the claim path, `claim-guard-held` for the guard working (agent-org#1262). The reason is the refusal's FIRST line, with its tabs spaced out, so the line parses. Called AFTER the verdict is printed and never throws into the claim:
- * an append that is refused is said on stderr by `recordFailure`, and the verdict and exit code are what they were. A landed claim is never passed here.
+ * Every refusal this file prints is also one failure-ledger line: `claim-refused` for a failure of the claim path, `claim-guard-held` for the guard working.
+ * It is written after the verdict is printed and never throws into the claim, and a landed claim is never passed here. The reason is the refusal's first line, with tabs spaced out so the line parses.
  * @param refusal the text after the prefix
- * @param [where] the ledger (the host's, by default) and the time (now, by default)
- * @param where.logPath the string
- * @param where.now the number
+ * @param where the ledger (the host's, by default) and the time (now, by default)
+ * @param where.logPath the ledger file
+ * @param where.now the time in milliseconds
  */
 export function recordClaimRefusal(refusal: string, { logPath = stateEntryPath(FAILURE_LEDGER_FILE), now = Date.now() }: { logPath?: string; now?: number; } = {}): void {
   try {
@@ -1322,11 +994,21 @@ export function recordClaimRefusal(refusal: string, { logPath = stateEntryPath(F
   }
 }
 
-/** @param refusal the whole refusal text @returns {string} the failure-ledger kind it is written under */
+/**
+ * The failure-ledger kind a refusal is written under.
+ * @param refusal the whole refusal text
+ * @returns the failure-ledger kind it is written under
+ */
 function claimRefusalKind(refusal: string): string {
   return CLAIM_REFUSAL_TEXTS.find(({ pattern }) => pattern.test(refusal))?.kind ?? CLAIM_REFUSED_KIND;
 }
 
+/**
+ * Claims, dispatches or declines a row for a session. A row of another tracker is refused before any write when its key is not declared.
+ * @param mode whether the row is dispatched or claimed
+ * @param issueNumber the row
+ * @param rest the command's arguments after the issue number
+ */
 function runDispatchOrClaim(mode: "dispatch" | "claim", issueNumber: number, rest: string[]) {
   const sessionFlag = rest.find((a) => a.startsWith("--session="));
   const mySession = sessionFlag?.slice("--session=".length);
@@ -1343,7 +1025,6 @@ function runDispatchOrClaim(mode: "dispatch" | "claim", issueNumber: number, res
     process.exitCode = 2;
     return;
   }
-  // #2617: A ROW OF ANOTHER TRACKER is named per decision 2 and refused before any write when it is not (agent-org#575, a11ign/a11ign#4737).
   const trackerRefusal = trackerClaimRefusal({ mode, key: trackerKeyOf(rest), number: issueNumber, session: mySession, worktree });
   if (trackerRefusal) {
     refuseClaim(trackerRefusal);
@@ -1364,50 +1045,52 @@ function runDispatchOrClaim(mode: "dispatch" | "claim", issueNumber: number, res
       refuseClaim(result.reason);
     }
   } catch (error) {
-    // #1399: a failure after a landed write exits LANDED_WRITE_EXIT and names the writes; otherwise exit 2.
     process.exitCode = reportFailure(error);
   }
 }
 
+/**
+ * Reads the claim's flags from the command's arguments. `--branch`, `--worktree` and `--blocked-by` only mean anything for `claim`: a dispatch precedes any of them existing, so it ignores them rather than refusing.
+ * `--adopt` claims that session's existing tree in place, so a respawned released row starts in its work.
+ * @param rest the command's arguments after the issue number
+ */
 function claimFlags(rest: string[]): { branch?: string; worktree?: string; blockedBy?: string; adoptFlag?: string; } {
-  // #656/#665: `--branch=`/`--worktree=` ONLY MEAN ANYTHING FOR `claim` -- a dispatch precedes either
-  // existing, so `dispatchRow` never reads them (it does not accept those deps at all); silently ignoring
-  // them on `dispatch` rather than refusing here matches `wasReady`'s own "unused declaration is a
-  // warning, never a hard error" tolerance elsewhere in this file, not a new inconsistency.
   const branchFlag = rest.find((a) => a.startsWith("--branch="));
   const branch = branchFlag?.slice("--branch=".length);
   const worktreeFlag = rest.find((a) => a.startsWith("--worktree="));
   const worktree = worktreeFlag?.slice("--worktree=".length);
-  // #741: `--blocked-by=` ONLY MEANS ANYTHING FOR `claim`, for the identical reason `--branch=`/
-  // `--worktree=` do -- a dispatch precedes any of this session's own PR existing at all.
   const blockedByFlag = rest.find((a) => a.startsWith("--blocked-by="));
   const blockedBy = blockedByFlag?.slice("--blocked-by=".length);
-  // #2470: `--adopt=<session>` claims that session's EXISTING tree in place (the respawn of a released row starts in the work).
   const adoptFlag = rest.find((a) => a.startsWith("--adopt="))?.slice("--adopt=".length);
   return { branch, worktree, blockedBy, adoptFlag };
 }
 
+/**
+ * Prints the claim's line and sets the exit code for it. A half-applied claim, where the label is written but the board Status write failed, must never look like plain success, so it exits 3.
+ * A row with no Project item at all is a known gap, not a failure, and a tracker that declares no board says so in the claim's own line.
+ * Only a claim is recorded as held: a dispatch is an offer the worker may decline, and recording it would leave an entry no release removes.
+ * @param given the outcome to print
+ * @param given.mode whether the row was dispatched or claimed
+ * @param given.issueNumber the row
+ * @param given.mySession the session that took the row
+ * @param given.result the claim's result
+ * @param given.branch the branch flag, when given
+ * @param given.worktree the worktree flag, when given
+ * @param given.adopt the session whose tree was adopted, when one was
+ * @param given.key the tracker key, empty for the first tracker
+ */
 function claimedOutcome({ mode, issueNumber, mySession, result, branch, worktree, adopt, key }: { mode: "dispatch" | "claim"; issueNumber: number; mySession: string; result: Extract<ReturnType<typeof claimOrDispatch>, { claimed: true; }>; branch: string | undefined; worktree: string | undefined; adopt: string | undefined; key: string; }): void {
-  // #4387: only a CLAIM is a row the instance holds. A dispatch is an offer ("DISPATCHED (not started)") the worker may decline, and
-  // recording it would leave an entry no release removes, refusing the worker's later legitimate claim.
   if (mode === "claim") recordHeldRow(mySession, issueNumber);
   const claimLine = claimLineFor(mode, issueNumber, mySession, { branch, worktree, adopt, replacedTip: (result as { replacedTip?: string }).replacedTip, install: (result as { install?: string }).install, ...(key === "" ? {} : { key }) });
   if (result.statusMoved) { process.stdout.write(`${claimLine}\n`); process.exitCode = 0; }
-  // #400's own acceptance case: a row with no Project item at all is a known, permitted gap, not a
-  // failure -- the claim (the record) stands and this exits clean.
-  // a11ign/a11ign#4737: a tracker that declares no board says so, in the claim's own line, rather than the generic note.
   else if (result.notOnBoard) { const note = result.statusReason.startsWith(NO_BOARD_DECLARED) ? result.statusReason : "not on the Project board -- Status view not applicable"; process.stdout.write(`${claimLine} (${note})\n`); process.exitCode = 0; }
-  // ceo's ruling: a half-applied claim -- the label (the record) is written, but the board Status
-  // write genuinely failed -- must never look like the plain success above. Exit code 3, distinct
-  // from 0 (clean), 1 (not claimed) and 2 (could not determine at all).
   else { process.stdout.write(`${claimLine}, BUT the Project Status could not be moved to match: ${result.statusReason}\n`); process.exitCode = 3; }
 }
 
 /**
- * agent-org#575: the declared tracker a keyed claim or decline writes, or `undefined` for the first tracker -- which is how a command written
- * before this row keeps making the calls it always made. Called only AFTER `trackerClaimRefusal` has answered `null`, so a non-empty key is
- * declared; an undeclared one still has no tracker here and the refusal above is what said so.
- * @returns
+ * The declared tracker a keyed claim or decline writes, or `undefined` for the first tracker, which is how a command written before keyed trackers keeps making the calls it always made.
+ * Called only after `trackerClaimRefusal` has answered `null`, so a non-empty key is declared.
+ * @param key the tracker key the command named
  */
 function trackerOfKey(key: string): Tracker | undefined {
   if (key === "") return undefined;
@@ -1416,12 +1099,11 @@ function trackerOfKey(key: string): Tracker | undefined {
 }
 
 /**
- * The tracker a key names, or a refusal that lists what IS declared -- never a fallback to the first, which is how a row number in the
- * wrong repository would be read as the right one without an error.
- * @param key the string
- * @param [declaration] the project's declaration; defaults to this checkout's
- * @param declaration.tracker the readonly list of Tracker
- * @returns
+ * The tracker a key names, or a refusal that lists what is declared: never a fallback to the first, which is how a row number in the wrong repository would be read as the right one without an error.
+ * @param key the tracker key the command named
+ * @param declaration the project's declaration; defaults to this checkout's
+ * @param declaration.tracker the trackers the project declares
+ * @returns the tracker, or the refusal
  */
 export function trackerFor(key: string, declaration: { tracker: readonly Tracker[]; } = homeProjectDeclaration()): { ok: true; tracker: Tracker; } | { ok: false; reason: string; } {
   const found = declaration.tracker.find((tracker) => tracker.key === key);
@@ -1432,10 +1114,10 @@ export function trackerFor(key: string, declaration: { tracker: readonly Tracker
 }
 
 /**
- * agent-org#1562: a key that is not declared but IS a declared repository's `owner/repo`, name or owner is a caller who knows the repository and not the key
- * (`a11ign/agent-org` for `agent-org`; the primary's repository for the empty key). An exact `owner/repo` names one tracker and is the only thing named; otherwise
- * every tracker whose name or owner matches is listed and none is picked, because an owner can own two declared repositories.
- * @param key @param {{ tracker: readonly Tracker[] }} declaration
+ * A key that is not declared but is a declared repository's `owner/repo`, name or owner means a caller who knows the repository and not the key. An exact `owner/repo` names one tracker and is the only thing named; otherwise every tracker whose name or owner matches is listed and none is picked, because an owner can own two declared repositories.
+ * @param key the key the caller gave
+ * @param declaration the project's declaration
+ * @param declaration.tracker the trackers the project declares
  * @returns "; …", or "" when no declared repository matches the key
  */
 function undeclaredKeyHint(key: string, declaration: { tracker: readonly Tracker[]; }): string {
@@ -1449,22 +1131,21 @@ function undeclaredKeyHint(key: string, declaration: { tracker: readonly Tracker
 }
 
 /**
- * The catch of every claim and decline: names a thrown error on stderr, records it as a refusal unless a
- * write landed, and returns the exit code to set.
- * @returns
+ * The catch of every claim and decline: names a thrown error on stderr, records it as a refusal unless a write landed, and returns the exit code to set.
+ * Only the could-not-determine outcome is recorded as a refusal, since a partial write is not one; a failure after a landed write exits `LANDED_WRITE_EXIT` and names the writes.
+ * @param error the thrown error
+ * @returns the exit code
  */
 function reportFailure(error: unknown): number {
   const report = failureReport(error);
   process.stderr.write(`${report.text}\n`);
-  // #972: only the "could not determine" outcome is a refusal; a partial write is not one, and says so on its own line.
   if (report.exitCode !== LANDED_WRITE_EXIT) recordClaimRefusal((error as Error).message);
   return report.exitCode;
 }
 
 /**
- * What a `claim`/`dispatch`/`decline` CLI prints, and exits with, for a thrown error -- one function so the
- * three catches cannot drift apart. Pure.
- * @returns
+ * What a claim, dispatch or decline prints, and exits with, for a thrown error. One function, so the three catches cannot drift apart.
+ * @param error the thrown error
  */
 function failureReport(error: unknown): { exitCode: number; text: string; } {
   const message = (error as Error).message;
@@ -1475,7 +1156,7 @@ function failureReport(error: unknown): { exitCode: number; text: string; } {
 
 /**
  * The writes a `withLandedWrites` failure carries, or `null` for an error that landed nothing.
- * @returns
+ * @param error the thrown error
  */
 function landedWritesOf(error: unknown): string[] | null {
   const landed = (error as { landed?: unknown } | null)?.landed;
@@ -1483,10 +1164,12 @@ function landedWritesOf(error: unknown): string[] | null {
 }
 
 /**
- * #1432: Pure: a claim given ONE of `--branch`/`--worktree` is refused -- `claim` creates the worktree from both, and
- * recording one without the other is the half-claim the hand-written chain used to leave.
- * #2470: and `--adopt=<session>` is refused without both, since it names the tree it claims in place.
- * @returns
+ * Refuses a claim given one of `--branch` and `--worktree`: `claim` creates the worktree from both, and recording one without the other is the half-claim a hand-written chain used to leave.
+ * `--adopt` is refused without both, since it names the tree it claims in place.
+ * @param given the claim's flags
+ * @param given.branch the branch flag, when given
+ * @param given.worktree the worktree flag, when given
+ * @param given.adopt the adopt flag, when given
  */
 export function worktreeFlagsReason({ branch, worktree, adopt }: { branch?: string; worktree?: string; adopt?: string; }): string | null {
   if (adopt !== undefined && !(branch && worktree)) {
@@ -1498,52 +1181,41 @@ export function worktreeFlagsReason({ branch, worktree, adopt }: { branch?: stri
 }
 
 /**
- * Pure: the one-line summary of a successful dispatch/claim -- pulled out of `runDispatchOrClaim` to keep
- * that function's own complexity below the lint gate. `record` bundles `branch`/`worktree` rather than
- * two more positional parameters, per this repo's own "no boolean-flag-shaped argument lists" convention.
- * @param mode the literal or literal
- * @param issueNumber the number
- * @param mySession the string
- * @param record `install` (agent-org#871) is
- *   `installed`, `install failed: <line>` or `not ready: <what>`, said after the worktree; `key` (agent-org#575) names a row of a
- *   tracker that is not the first `<key>#<n>`, as `check` does, so two trackers' row 7 read as two rows
- * @param record.branch `record` bundles `branch`/`worktree` rather than two more positional parameters, per this repo's own "no boolean-flag-shaped argument lists" convention.
- * @param record.worktree `record` bundles `branch`/`worktree` rather than two more positional parameters, per this repo's own "no boolean-flag-shaped argument lists" convention.
- * @param record.adopt the string
- * @param record.replacedTip the string
- * @param record.install `install` (agent-org#871) is `installed`, `install failed: <line>` or `not ready: <what>`, said after the worktree
- * @param record.key `key` (agent-org#575) names a row of a tracker that is not the first `<key>#<n>`, as `check` does, so two trackers' row 7 read as two rows
- * @returns
+ * The one-line summary of a successful dispatch or claim. The branch is spelled `branch <name>`, not `branch:<name>`, because no label is written any more; the old tip of a leftover branch is named so a reader can find what the name held.
+ * @param mode whether the row was dispatched or claimed
+ * @param issueNumber the row
+ * @param mySession the session that took the row
+ * @param record the summary's fields
+ * @param record.branch the branch the claim records
+ * @param record.worktree the worktree the claim records
+ * @param record.adopt the session whose tree was adopted
+ * @param record.replacedTip the old tip of a leftover branch the name was recreated over
+ * @param record.install what installing the new tree's lockfile came to, said after the worktree so the first failing command is not a mystery
+ * @param record.key the tracker key, when the row is in a tracker that is not the first
  */
 export function claimLineFor(mode: "dispatch" | "claim", issueNumber: number, mySession: string, { branch, worktree, adopt, replacedTip, install, key = "" }: { branch?: string; worktree?: string; adopt?: string; replacedTip?: string; install?: string; key?: string; }): string {
   const label = mode === "dispatch" ? "DISPATCHED" : "STARTED";
   const startedSuffix = mode === "claim" ? ` / ${STARTED_LABEL}` : "";
-  // #987: `branch <name>`, not `branch:<name>` -- the colon form named a LABEL, and this claim no longer
-  // writes one. The same two facts are in the claim-record comment, and saying `branch:` here would tell a
-  // reader to go looking for a label that is not there.
   const branchSuffix = mode === "claim" && branch ? ` / branch ${branch}` : "";
   const worktreeSuffix = mode === "claim" && worktree ? ` / worktree ${worktree}${adopt ? ` (ADOPTED from ${adopt}, work kept)` : ""}` : "";
-  // #3745: the leftover branch's tip, so a reader can find what the name held; it is an ancestor of origin/main by construction.
   const replacedSuffix = replacedTip ? ` (recreated over a leftover branch merged into origin/main, old tip ${replacedTip})` : "";
-  // agent-org#871: what installing the new tree's lockfile came to, so the worker's first failing command is not a mystery.
   const installSuffix = mode === "claim" && install ? ` / ${install}` : "";
   return `${label} -- ${key}#${issueNumber} is now ${CLAIM_LABEL} / session:${mySession}`
     + `${startedSuffix}${branchSuffix}${worktreeSuffix}${replacedSuffix}${installSuffix}`;
 }
 
 /**
- * #1432: which write a `dispatch`/`claim` CLI makes -- a claim given a branch and worktree creates them first.
+ * Which write a dispatch or claim makes: a claim given a branch and worktree creates them first.
  * @param mode the CLI's mode: `dispatch` or `claim`
  * @param issueNumber the row's number
  * @param mySession the session making the claim
- * @param flags `tracker` (agent-org#575) is the declared
- *   tracker the row is in when it is not the first; absent adds nothing to a call. `clone` (a11ign/a11ign#4737) is that tracker's clone, which the worktree is made from
- * @param flags.branch the string
- * @param flags.worktree the string
- * @param flags.blockedBy the string
- * @param flags.adopt the string
- * @param flags.tracker `tracker` (agent-org#575) is the declared tracker the row is in when it is not the first
- * @param flags.clone `clone` (a11ign/a11ign#4737) is that tracker's clone, which the worktree is made from
+ * @param flags the claim's options
+ * @param flags.branch the branch to create the worktree on
+ * @param flags.worktree the worktree to create
+ * @param flags.blockedBy the raw `--blocked-by` value
+ * @param flags.adopt the session whose tree is adopted
+ * @param flags.tracker the declared tracker the row is in, when it is not the first
+ * @param flags.clone the tracker's clone, which the worktree is made from
  */
 function claimOrDispatch(mode: "dispatch" | "claim", issueNumber: number, mySession: string, { branch, worktree, blockedBy, adopt, tracker, clone }: { branch?: string; worktree?: string; blockedBy?: string; adopt?: string; tracker?: Tracker; clone?: string; }) {
   if (mode === "dispatch") return dispatchRow(issueNumber, mySession, tracker ? { tracker } : {});
@@ -1554,37 +1226,27 @@ function claimOrDispatch(mode: "dispatch" | "claim", issueNumber: number, mySess
 }
 
 /**
- * CLAIM / START: mark a row as actually being worked. Used two ways -- a worker self-pulling a row with
- * no prior dispatch goes straight from unclaimed to started; a worker beginning a row `dispatchRow`
- * already marked for it goes from dispatched to started, re-adding the same `in-progress`/`session:*`
- * labels harmlessly and adding `started`.
+ * Claims a row and marks it started. A worker pulling a row with no prior dispatch goes straight from unclaimed to started; one beginning a row `dispatchRow` already marked goes from dispatched to started.
+ * `branch` and `worktree` are optional, because not every claimed row changes code, and neither may exist when `started` is written.
+ * `blockedBy` releases B2 only, when the claimant's own open pull request carries a qualifying comment and the row it names is open.
+ * @param issueNumber the row to claim
+ * @param mySession the session claiming it
+ * @param deps the reads and writes it makes, all optional
+ * @param deps.run the function that runs `gh` for the row's labels
+ * @param deps.moveStatus moves the row's Status view
+ * @param deps.branch the branch the worktree holds
+ * @param deps.worktree the worktree the claim records
+ * @param deps.blockedBy the raw `--blocked-by=#N` value
+ * @param deps.drained the roles the drain holds back now
+ * @param deps.instance what the asking session's instance holds or has held
+ * @param deps.instance.spare whether the instance is a spare
+ * @param deps.instance.rows the rows the instance holds or has held
+ * @param deps.adoptedBranch the branch of the tree `--adopt` resumes, whose open pull request is the row's own work
+ * @param deps.persistent whether the roster marks the session a persistent seat
+ * @param deps.tracker the tracker the row lives in
+ * @param deps.testsFirst whether the project requires tests to be written first
  *
- * `branch` (#656) and `worktree` (#665) are OPTIONAL, deliberately -- not every claimed row changes code
- * (a doc row, a filing task) and neither may exist at the moment `started` is written even for one that
- * does. Passed once here, at the point a worker actually knows its own worktree's path and branch name.
- *
- * `blockedBy` (#741) is the raw `--blocked-by=#N` flag value -- releases B2 ONLY, and only when the
- * claimant's own open PR already carries a qualifying measurement comment and `#N` is confirmed open;
- * see `blocked-by-rule.ts`. Absent, B2 behaves exactly as it always has.
- *
- * @param issueNumber the number
- * @param mySession the string
- * @param [deps]
- * `adoptedBranch` (#2769) is set by `--adopt` alone: the branch of the tree it resumes, whose open PR is the row's own work for B4.
- * @param deps.run the run
- * @param deps.moveStatus the moveStatus
- * @param deps.branch `branch` (#656) and `worktree` (#665) are OPTIONAL, deliberately -- not every claimed row changes code (a doc row, a filing task) and neither may exist at the moment `started` is written even for one that does.
- * @param deps.worktree `branch` (#656) and `worktree` (#665) are OPTIONAL, deliberately -- not every claimed row changes code (a doc row, a filing task) and neither may exist at the moment `started` is written even for one that does.
- * @param deps.blockedBy `blockedBy` (#741) is the raw `--blocked-by=#N` flag value -- releases B2 ONLY, and only when the claimant's own open PR already carries a qualifying measurement comment and `#N` is confirmed open
- * @param deps.drained the readonly list of string
- * @param deps.instance the object with `spare`, `rows`
- * @param deps.instance.spare the boolean
- * @param deps.instance.rows the readonly list of number
- * @param deps.adoptedBranch `adoptedBranch` (#2769) is set by `--adopt` alone: the branch of the tree it resumes, whose open PR is the row's own work for B4.
- * @param deps.persistent the boolean
- * @param deps.tracker the Tracker
- * @param deps.testsFirst the boolean
- * @returns
+ * It also writes `started`, so a row pulled with no prior dispatch goes straight from unclaimed to started, and a dispatched row goes to started without a second race window.
  */
 export function claimRow(issueNumber: number, mySession: string, deps: {
     run?: typeof defaultRun; moveStatus?: typeof moveProjectStatus; branch?: string;
@@ -1596,36 +1258,30 @@ export function claimRow(issueNumber: number, mySession: string, deps: {
 }
 
 /**
- * @param issueNumber the number
- * @param mySession the string
- * @param extraLabels labels written alongside `in-progress` + `session:<name>` -- `[]` for a
- *   dispatch, `[STARTED_LABEL]` for a claim/start
- * @param deps
- *   `labelBatch` (#3566, slice 9) asks the four label creates BEFORE the claiming write together, with the same default as `batch`; the write itself and
- *   its reads either side stay one at a time. `batch` (#3566, slice 4) answers the pre-write reads together: absent, it is the real batch ONLY when `run` is the real `gh` -- a test's `run`
- *   stands for `gh` and sees its calls one at a time. `persistent` (#3415) is whether the roster marks the asking session a persistent seat -- see {@link persistentNow};
- *   absent is not one. `drained` (#2324) is the roles the drain holds back now -- see {@link drainedNow}. ABSENT MEANS NONE, so a
- *   caller that does not say is not refused for a fact it never asked about; the CLI is what asks. `instance`
- *   (#2407) is what the asking session's instance holds or has held -- see {@link instanceNow}, and the same
- *   convention: absent is a standing engineer with no rows. `tracker` (agent-org#575) is the declared tracker the row lives in: its repository is where
- *   the row is read, its labels made and set, its claim comments posted, and its board is where the card moves. ABSENT IS THE FIRST TRACKER, and a claim
- *   there makes exactly the calls it always made.
- * @param deps.run `batch` (#3566, slice 4) answers the pre-write reads together: absent, it is the real batch ONLY when `run` is the real `gh` -- a test's `run` stands for `gh` and sees its calls one at a time.
- * @param deps.moveStatus the moveStatus
- * @param deps.branch the string
- * @param deps.worktree the string
- * @param deps.blockedBy the string
- * @param deps.drained `drained` (#2324) is the roles the drain holds back now -- see {@link drainedNow}.
- * @param deps.instance `instance` (#2407) is what the asking session's instance holds or has held -- see {@link instanceNow}, and the same convention: absent is a standing engineer with no rows.
- * @param deps.instance.spare the boolean
- * @param deps.instance.rows the readonly list of number
- * @param deps.adoptedBranch the string
- * @param deps.persistent `persistent` (#3415) is whether the roster marks the asking session a persistent seat -- see {@link persistentNow}
- * @param deps.batch `labelBatch` (#3566, slice 9) asks the four label creates BEFORE the claiming write together, with the same default as `batch`
- * @param deps.labelBatch `labelBatch` (#3566, slice 9) asks the four label creates BEFORE the claiming write together, with the same default as `batch`
- * @param deps.tracker `tracker` (agent-org#575) is the declared tracker the row lives in: its repository is where the row is read, its labels made and set, its claim comments posted, and its board is where the card moves.
- * @param deps.testsFirst the boolean
- * @returns
+ * A label write is followed by a re-read, because a read before the write leaves a gap another session can fill; a collision is detected after the fact, never prevented, since GitHub has no compare-and-swap for labels.
+ * The checks only read, so the reads they make first go out together, and nothing from the first write on is part of that. The `ready` label is removed in the same call, because a row cannot be both unclaimed and claimed; `runner:*` is never removed, because it records who the row was reserved for.
+ * A failure from the first write on is a partial write, never "could not determine"; the checks above wrote nothing, so their failures propagate as they did.
+ * `batch` and `labelBatch` are absent for a test's `run`, which stands for `gh` and sees its calls one at a time.
+ * `drained` and `instance` absent mean none, so a caller that does not say is not refused for a fact it never asked about. `tracker` absent is the first tracker, and a claim there makes exactly the calls it always made.
+ * @param issueNumber the row
+ * @param mySession the session asking
+ * @param extraLabels labels written alongside `in-progress` and `session:<name>`: `[]` for a dispatch, `[STARTED_LABEL]` for a claim
+ * @param deps the reads and writes it makes, all optional
+ * @param deps.run the function that runs `gh`
+ * @param deps.moveStatus moves the row's Status view
+ * @param deps.branch the branch the worktree holds
+ * @param deps.worktree the worktree the claim records
+ * @param deps.blockedBy the raw `--blocked-by=#N` value
+ * @param deps.drained the roles the drain holds back now
+ * @param deps.instance what the asking session's instance holds or has held
+ * @param deps.instance.spare whether the instance is a spare
+ * @param deps.instance.rows the rows the instance holds or has held
+ * @param deps.adoptedBranch the branch of the tree `--adopt` resumes
+ * @param deps.persistent whether the roster marks the session a persistent seat
+ * @param deps.batch answers the pre-write reads together
+ * @param deps.labelBatch asks the label creates together, before the claiming write
+ * @param deps.tracker the tracker the row lives in
+ * @param deps.testsFirst whether the project requires tests to be written first
  */
 function writeRowLabels(issueNumber: number, mySession: string, extraLabels: string[],
   { run = defaultRun, moveStatus = moveProjectStatus, branch, worktree, blockedBy, drained = [],
@@ -1641,14 +1297,10 @@ function writeRowLabels(issueNumber: number, mySession: string, extraLabels: str
   const gate = claimGate({ issueNumber, mySession, persistent, repo });
   if ("refusal" in gate) return gate.refusal;
 
-  // #3566, slice 4: THE CHECKS BELOW ONLY READ, so the reads they can be seen to make FIRST go out together (`readWithFirstWaveTogether`, the gate's
-  // seam): the claim waited for the SUM of a dozen `gh` round trips, and now waits for the slowest. The commands, their parsing and every verdict are
-  // the checks' own; a read the rehearsal could not foresee (the claimed rows' Regions wait for a Region that names a file) runs on its own as before.
-  // NOTHING FROM THE FIRST WRITE ON IS PART OF THIS: the labels above and the labels `applyClaimLabels` reads again stay fresh and sequential.
   const checked = readWithFirstWaveTogether(
     (together) => preWriteChecks({ issueNumber, mySession, before: gate.before, drained, instance, adoptedBranch, blockedBy, repo, testsFirst },
       readsOnce((args) => {
-        assertNoLeakInArgv(CODE_HOST_COMMAND, args); // #1053: the batch is a spawn of its own, so the guard `claimGh` carries is asked here as well
+        assertNoLeakInArgv(CODE_HOST_COMMAND, args);
         return together(args);
       })),
     claimGh, batch);
@@ -1657,8 +1309,6 @@ function writeRowLabels(issueNumber: number, mySession: string, extraLabels: str
 
   const sessionLabel = `${SESSION_PREFIX}${mySession}`;
   const landed: string[] = [];
-  // #1399: FROM THE FIRST WRITE ON, A FAILURE IS A PARTIAL WRITE, never `COULD NOT DETERMINE` -- see
-  // `LANDED_WRITE_EXIT`. The checks above wrote nothing, so a throw from them still propagates as it did.
   return withLandedWrites(issueNumber, landed, () => {
     const { refusal } = applyClaimLabels(issueNumber, { mySession, extraLabels, landed, labelBatch, repo });
     if (refusal) return { claimed: false, reason: refusal };
@@ -1681,11 +1331,11 @@ function defaultBatchFor(run: typeof defaultRun): typeof runBatch | undefined {
 }
 
 /**
- * #1399: runs `act`, which pushes a description onto `landed` after each write it KNOWS succeeded. A failure
- * after at least one is re-thrown carrying that list, so the CLI reports what the row now holds rather than
- * `COULD NOT DETERMINE`. A failure before any write propagates unchanged -- that is still "nothing written".
+ * Runs `act`, which pushes a description onto `landed` after each write it knows succeeded. A failure after at least one is re-thrown carrying that list, so the CLI reports what the row now holds rather than "could not determine"; a failure before any write propagates unchanged, since nothing was written.
  * @template T
- * @returns
+ * @param issueNumber the row
+ * @param landed the writes so far
+ * @param act the writes to run
  */
 function withLandedWrites<T>(issueNumber: number, landed: string[], act: () => T): T {
   try {
@@ -1699,9 +1349,22 @@ function withLandedWrites<T>(issueNumber: number, landed: string[], act: () => T
 }
 
 /**
- * #1399: the claim after its labels landed -- the verify, the race back-off, the records and the Status move --
- * split from `writeRowLabels` so every write here is recorded in `landed` as it succeeds.
- * @returns
+ * The claim after its labels landed: the verify, the race back-off, the records and the Status move. It is split out so every write here is recorded in `landed` as it succeeds.
+ * A lost race backs off by removing only this session's own label and extras, never `in-progress`, which the other session's claim needs.
+ * The claim-record comment and the exception note are posted only after the race check, so a claim that lost the race writes neither, and the branch and worktree go on the record only once the race is won.
+ * The Status view moves in the same act as the label, since a view corrected only by a later sweep is wrong between sweeps; a claim this session holds completes even when the view cannot be moved, but a failed write is reported rather than folded into success.
+ * @param issueNumber the row
+ * @param given the claim's inputs
+ * @param given.moveStatus moves the row's Status view
+ * @param given.mySession the session claiming the row
+ * @param given.sessionLabel the session's label on the row
+ * @param given.extraLabels the labels written alongside `in-progress`
+ * @param given.blockedByNote the note for a `blocked-by` edge, when there is one
+ * @param given.branch the branch the claim records
+ * @param given.worktree the worktree the claim records
+ * @param given.scope the scope hash the claim read
+ * @param given.landed the writes so far, appended as they succeed
+ * @param given.tracker the tracker the row lives in
  */
 function completeClaim(issueNumber: number,
   { moveStatus, mySession, sessionLabel, extraLabels, blockedByNote, branch, worktree, scope, landed, tracker }: {
@@ -1714,47 +1377,29 @@ function completeClaim(issueNumber: number,
   const afterStatus = claimStatus(after.labels);
   const otherSessions = afterStatus.sessions.filter((s) => s !== mySession);
   if (otherSessions.length > 0) {
-    // LOST THE RACE, DETECTED AFTER THE FACT: back off rather than leave a contested claim standing.
-    // Removing only OUR OWN session label and any of our extras, never `in-progress` (which the other
-    // session's claim needs) and never the other session's label (not ours to touch).
-    //
-    // #987: there is no branch/worktree label to take back any more, and nothing to retract in the thread
-    // either -- the claim-record comment is posted BELOW this block, so a claim that lost the race never
-    // wrote one. That ordering is the same reason #741's exception note sits where it does.
     rows().editRowLabels({ repo, number: issueNumber, remove: [sessionLabel, ...extraLabels], add: [], run: claimGh });
     landed.push(`backed off: removed labels ${[sessionLabel, ...extraLabels].join(", ")}`);
     return { claimed: false, reason: `lost a race to ${otherSessions.join(", ")} -- backed off` };
   }
-  // #741: THE EXCEPTION GOES ON THE RECORD, in the same act that wins the claim -- never on a race we
-  // then lost (the block above already returned), so a losing session's attempted override leaves no
-  // comment behind naming an exception it never actually exercised.
   postBlockedByNoteIfAny(issueNumber, blockedByNote, repo);
   if (blockedByNote) landed.push("posted the exception note (--blocked-by, or the chairman row's B4 yield)");
-  // #987: THE BRANCH AND WORKTREE GO ON THE RECORD HERE, for the identical reason #741's note above does
-  // -- after the race is known to be won, so a losing session never leaves a record naming a worktree it
-  // did not get to keep. `branch`/`worktree` are the values this claim was GIVEN, not values read back:
-  // there is nothing to read back yet, and the comment IS the record.
   postClaimRecord(issueNumber, { session: mySession, branch, worktree, scope }, repo);
   landed.push(`posted the claim record (branch ${branch ?? "none"}, worktree ${worktree ?? "none"})`);
-  // #400: THE LABEL IS THE RECORD; THIS MOVES THE VIEW TO MATCH IT, IN THE SAME ACT. A view corrected only
-  // by a later sweep is wrong between sweeps, and "between sweeps" is where a worker reads it -- measured
-  // live, a row read `unlabeled ready / labeled in-progress` for the three minutes between a real claim and
-  // the next audit pass. `moveStatus` never throws (see its own comment); a claim this session actually
-  // holds must complete regardless of whether the Project view could be updated to match -- but a genuine,
-  // unexpected Status-write failure (as opposed to the row simply not being on the board) is a HALF-APPLIED
-  // claim, per ceo's ruling, and must be visible to the caller rather than folded into a plain success.
   const statusResult = moveStatus(issueNumber, "In progress", tracker ? { tracker } : {});
   if (statusResult.moved) return { claimed: true, statusMoved: true };
   return { claimed: true, statusMoved: false, notOnBoard: statusResult.notOnBoard, statusReason: statusResult.reason };
 }
 
 /**
- * #987: posts the claim record -- the branch and worktree, in a comment, because neither fits in a label.
- *
- * A claim that names NEITHER posts the #3407 nothing-claim (`Claimed-nothing:`): it has no git object to record, but it
- * still has a time and a claimant, and a claim that wrote no record was skipped by the stall check on every tick, so an
- * abandoned one could never be told from a live one. A RELEASE is spelled "released by" with no field, and the two states
- * must not share a spelling.
+ * Posts the claim record: the branch and worktree, in a comment, because neither fits in a label.
+ * A claim that names neither posts the nothing-claim, `Claimed-nothing:`: it still has a time and a claimant, and a claim that wrote no record was skipped by the stall check on every tick. A release is spelled "released by" with no field, and the two states must not share a spelling.
+ * @param issueNumber the row
+ * @param given the record's fields
+ * @param given.session the session that claimed the row
+ * @param given.branch the branch the claim was given
+ * @param given.worktree the worktree the claim was given
+ * @param given.scope the scope hash the claim read
+ * @param repo the tracker's repository, the first's when absent
  */
 function postClaimRecord(issueNumber: number, { session, branch, worktree, scope }: { session: string; branch?: string; worktree?: string; scope?: string | null; }, repo: string = REPO) {
   const body = claimRecordComment({ session, branch, worktree, scope, nothing: !branch && !worktree ? NOTHING_REASON : null });
@@ -1762,8 +1407,10 @@ function postClaimRecord(issueNumber: number, { session, branch, worktree, scope
 }
 
 /**
- * #741: posts the exception comment IF an override actually fired -- pulled out purely so the `if` does
- * not add to `writeRowLabels`'s own complexity count (a called function's branches are not the caller's).
+ * Posts the exception comment when an override actually fired. It is split out so that check does not add to the complexity of its caller.
+ * @param issueNumber the row
+ * @param blockedByNote the exception note, or `null` when no override fired
+ * @param repo the tracker's repository, the first's when absent
  */
 function postBlockedByNoteIfAny(issueNumber: number, blockedByNote: string | null, repo: string = REPO) {
   if (blockedByNote) {
@@ -1772,20 +1419,13 @@ function postBlockedByNoteIfAny(issueNumber: number, blockedByNote: string | nul
 }
 
 /**
- * `run` that asks GitHub for a given ROW READ once (a11ign/a11ign#3566, slice 5). One claim's checks each read the row they are about -- the template
- * check and B4's Region lookup both read its `body`; the claim's own `blockedBy` check and B2/B4's both read its edge -- so the same `gh issue
- * view`/`list` went out twice, about 0.45 s each, inside a tick that waits for it. A repeated read of the same arguments returns the first answer.
- *
- * ONLY THE PRE-WRITE CHECKS ARE GIVEN THIS: it is a snapshot of the row from the start of the claim, which is what those checks already compare
- * against, and nothing after the first write may be answered from it (the labels are read again, fresh, right before and right after the write that
- * claims). A read that THROWS is not remembered, so a failed read is retried exactly as before; a write is never passed through the cache.
- * @returns
+ * A `run` that asks GitHub for a given row's reads once. One claim's checks each read the row they are about, so the same read would otherwise go out twice; a repeated read of the same arguments returns the first answer.
+ * Only the pre-write checks are given this, because nothing after the first write may be answered from a snapshot taken before it. A read that throws is not remembered, so a failed read is retried, and a write is never passed through the cache.
+ * @param run the function that runs the reads
  */
 function readsOnce(run: RowsRun): RowsRun {
   const answers: Map<string, string> = new Map();
   return (args) => {
-    // #5039: the claimed rows are a connection read now, not an `issue list`, and the claim asks for them from three places (B4, B2 and the sweep freeze).
-    // agent-org#1302: a row's own labels and comments are read over REST now, so the REST read is one of the reads this answers once too.
     const isRowRead = (args[0] === "issue" && (args[1] === "view" || args[1] === "list")) || isRowsByLabelRead(args)
       || (args[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/\d+(\/comments)?(\?|$)/.test(args[1] ?? ""));
     if (!isRowRead) return run(args);
@@ -1799,30 +1439,20 @@ function readsOnce(run: RowsRun): RowsRun {
 }
 
 /**
- * Pure: given the labels read BEFORE this session's own claim attempt, should it proceed?
- *
- * A row already carrying `session:<mySession>` is not a collision -- resuming your own claimed row (the
- * pull-before-report loop revisiting a row it already owns) must not read as someone else having it.
- *
- * @param labelsBefore the list of string
- * @param mySession the string
- * @param [lane] #947: the row number and the
- *   records of spawns, so a one-shot seat standing in for a lane owner passes THAT owner's lane for THAT row. Absent
- *   (the merge guard's call), no record is read and the lane rule is exactly what it was.
- * @param lane.row the number
- * @param lane.standIns the readonly list of LaneStandIn
- * @param lane.now the number
- * @returns
+ * Pure: given the labels read before this session's own claim attempt, should it proceed?
+ * An unclaimed row is one a read has earned, never one a failed read defaulted to. A row already carrying this session's label is not a collision, since resuming your own claimed row must not read as someone else having it.
+ * The reservation and lane checks come before the claimed check: a row can be `ready` and still reserved for one session, and an unclaimed row in somebody else's lane must not be takeable.
+ * @param labelsBefore the labels read before the claim attempt
+ * @param mySession the session asking
+ * @param lane the row and the stand-ins that may pass its lane; absent for the merge guard's call, when no record is read
+ * @param lane.row the row number
+ * @param lane.standIns the stand-in records of spawns
+ * @param lane.now the current time in milliseconds
  */
 export function decideClaim(labelsBefore: string[], mySession: string, lane?: { row?: number; standIns?: readonly LaneStandIn[]; now?: number; }): { proceed: true; } | { proceed: false; reason: string; } {
-  // #444: a RESERVATION check, ahead of the CLAIM check -- a row can be `ready` (not yet `in-progress`)
-  // and still reserved for a specific session, which is #324's own shape before anyone claims it.
   const reserved = runnerReason(labelsBefore, mySession);
   if (reserved) return { proceed: false, reason: reserved };
 
-  // #1039: BESIDE THE RESERVATION, AND BEFORE THE `claimed` CHECK for the same reason. A row can be
-  // `ready` and in somebody else's lane, which is exactly the state #965 was in when it was claimed --
-  // a check gated on `claimed` first would let anyone take an unclaimed row out of its owner's lane.
   const laneRefusal = laneReason(labelsBefore, mySession, lane);
   if (laneRefusal) return { proceed: false, reason: laneRefusal };
 
@@ -1833,47 +1463,29 @@ export function decideClaim(labelsBefore: string[], mySession: string, lane?: { 
   return { proceed: false, reason: `issue is already claimed by ${by}` };
 }
 
-/** #947: the stand-in records handed to `decideClaim`, and only for an open row (an unread `state` is "not verified closed", as everywhere above). */
+/**
+ * The stand-in records handed to `decideClaim`, for an open row only: an unread state is not verified closed.
+ * @param issueNumber the row
+ * @param issue the row as read
+ */
 function standInFor(issueNumber: number, issue: IssueClaim): { row?: number; standIns?: readonly LaneStandIn[]; } {
   return issue.state === "CLOSED" ? {} : { row: issueNumber, standIns: readStandIns() };
 }
 
 /**
- * #749, then #2151: writes the claim's labels, split from `writeRowLabels` for the same reason
- * `postBlockedByNoteIfAny` above is (a called function's own lines are not the caller's).
- *
- * THE WRITE IS ONE `PUT`, NOT AN ADD FOLLOWED BY A REMOVAL. #749 split the two because #677 measured one
- * `gh issue edit` half-applying (its `--remove-label ready` landed while every `--add-label` did not), and
- * ordering the removal last kept a failure recoverable -- but it left a window in which the row carried
- * `ready` beside `in-progress`, PERMANENTLY if the second call never ran, which `ready-label-audit`'s
- * `handClaims` reads as a claim made outside this mechanism. A set replacement has no window: the row's
- * labels are exactly the list below or, if the request failed, untouched.
- *
- * WHAT A SET COSTS THAT A DELTA DID NOT, and the answer: it carries every OTHER label the row holds, so a
- * label added by somebody else between the read it was computed from and the write is ERASED, not merely
- * outraced -- and when that label is ANOTHER SESSION'S CLAIM it would erase the very record the after-the-fact
- * race check below needs to find. So the list is computed from a read taken HERE, one request before the
- * write and not the several lookups earlier that `writeRowLabels` read `before` at, and a claim by anyone
- * else in that fresh read is REFUSED rather than written over. GitHub offers no compare-and-set on labels,
- * so the window narrows and never closes; what remains is the `completeClaim` re-read, unchanged, which
- * still backs off a claim that lost a race in it. A resume is answered by `decideClaim`, which proceeds on
- * this session's own claim, and by {@link labelSetForClaim}, which keeps what it holds.
- *
- * The label must EXIST before it is named (see `ensureLabelsExist`'s own header), and that too happens
- * before the read, so the read stays as close to the write as it can.
- *
- * #987: NO `branch:`/`worktree:` LABEL IS BUILT HERE ANY MORE -- see `CLAIM_RECORD_MARKER`'s own header
- * for why (GitHub's 50-character label-name cap made the documented `--worktree=<path>` usage impossible
- * for any path outside `/private/tmp`). The two facts are written as a claim COMMENT instead, by
- * `writeRowLabels` after it knows it won the race.
- * @param issueNumber the number
- * @param args
- *   `repo` (agent-org#575) is the tracker's repository the labels are made in and set on; absent, the first's. `landed` gains the write once it has succeeded (#1399)
- * @param args.mySession the string
- * @param args.extraLabels the list of string
- * @param args.landed `landed` gains the write once it has succeeded (#1399)
- * @param args.labelBatch the labelBatch
- * @param args.repo `repo` (agent-org#575) is the tracker's repository the labels are made in and set on
+ * Writes the claim's labels, after a read taken here confirms no other session holds the row.
+ * The write is one set replacement, not an add and then a removal, because a removal-last order left the row carrying `ready` beside `in-progress` for as long as the second call did not run.
+ * A set also carries every other label the row holds, so a label added since the read would be erased, and that could erase another session's claim; the list is therefore computed from a read taken here, and a claim by anyone else in it is refused.
+ * GitHub offers no compare-and-set on labels, so the window narrows and never closes; the `completeClaim` re-read still backs off a race that lands in it. The label must exist before it is named, which happens before the read.
+ * `ready` is seen only here, so the marker `declineRow` restores it from is decided on the read the write is computed from.
+ * No `branch:` or `worktree:` label is built any more, because GitHub caps a label name at 50 characters; the two facts go in a claim comment instead.
+ * @param issueNumber the row
+ * @param args the claim's inputs
+ * @param args.mySession the session claiming the row
+ * @param args.extraLabels the labels written alongside `in-progress` and the session label
+ * @param args.landed the writes so far, appended as they succeed
+ * @param args.labelBatch asks the label creates together
+ * @param args.repo the tracker's repository the labels are made in and set on, the first's when absent
  * @returns a refusal means NOTHING was written
  */
 function applyClaimLabels(issueNumber: number, { mySession, extraLabels, landed, labelBatch, repo = REPO }: { mySession: string; extraLabels: string[]; landed: string[]; labelBatch?: typeof runBatch; repo?: string; }): { refusal: string | null; } {
@@ -1885,24 +1497,18 @@ function applyClaimLabels(issueNumber: number, { mySession, extraLabels, landed,
     return { refusal: `${decision.reason} -- as read immediately before the label write, which a claim that `
       + "landed since the first read would otherwise have been erased by. Nothing was written." };
   }
-  // #449: `ready` is seen ONLY here, so the marker `declineRow` restores it from is decided here, on the
-  // read the write is computed from. A resume finds `ready` already gone and adds nothing.
   const wasReady = fresh.labels.includes(READY_LABEL);
   const labels = labelSetForClaim(fresh.labels, wasReady ? [...claimLabels, WAS_READY_LABEL] : claimLabels);
-  rows().setRowLabels({ repo, number: issueNumber, labels, run: claimGh }); // #2151: `PUT /repos/<repo>/issues/<n>/labels`, the whole list in ONE request, so there is no add half and no remove half to come apart
+  rows().setRowLabels({ repo, number: issueNumber, labels, run: claimGh });
   landed.push(`set the row's labels to ${labels.join(", ")} (\`${READY_LABEL}\` removed in the same write)`);
   return { refusal: null };
 }
 
 /**
- * #2151: THE WHOLE LABEL LIST a claim leaves the row carrying, computed from `labels` as read immediately
- * before the write: everything it already holds stays, `ready` and `backlog` go (a claim leaves the row in
- * exactly one state, `in-progress`), and each of `add` joins unless the row has it. Pure.
- *
- * KEEPING what is there is what makes the `dispatched -> started` resume safe as a SET: the row already
- * holds `in-progress`, `session:<me>` and `was-ready` (its `ready` went at the dispatch), so they are
- * passed through rather than re-added, and a `was-ready` marker the resume would not recompute survives.
- * @returns
+ * The whole label list a claim leaves the row carrying, computed from the labels read immediately before the write: everything the row holds stays, `ready` and `backlog` go, since a claim leaves the row in exactly one state, and each of `add` joins unless the row has it.
+ * Keeping what is there makes the dispatched-to-started resume safe as a set: the row already holds `in-progress`, its session and `was-ready`, so they are passed through rather than re-added.
+ * @param labels the labels read before the write
+ * @param add the labels the claim adds
  */
 export function labelSetForClaim(labels: readonly string[], add: readonly string[]): string[] {
   const kept = labels.filter((label) => label !== READY_LABEL && label !== BACKLOG_LABEL);
@@ -1910,11 +1516,10 @@ export function labelSetForClaim(labels: readonly string[], add: readonly string
 }
 
 /**
- * RULE: IS THE ASKING SESSION A PERSISTENT SEAT? -- #3415. A persistent seat is a conversation, not an engineer, so it is
- * refused EVERY claim, resumed or new (it can hold none to resume). The router's half is `engineerEligibility`, which never
- * offers it a row; **the offer alone is not the limit, the claim is the other half** -- a seat told to claim by hand goes
- * around any router. THE FACT IS INJECTED, as `drained` is: {@link persistentNow} reads it at the CLI.
- * @param mySession @param {boolean} persistent
+ * A persistent seat is a conversation, not an engineer, so it is refused every claim, resumed or new. The offer alone is not the limit: a seat told to claim by hand goes around any router, so the claim refuses it too.
+ * @param mySession the session asking
+ * @param given the session's roster flags
+ * @param given.persistent whether the roster marks the session a persistent seat
  * @returns a refusal reason, or null if `mySession` may claim
  */
 export function persistentReason(mySession: string, { persistent }: { persistent: boolean; }): string | null {
@@ -1924,45 +1529,42 @@ export function persistentReason(mySession: string, { persistent }: { persistent
     + "work to an engineer.";
 }
 
+/**
+ * Everything a claim checks before it writes: the template fields, the row's own `blockedBy` edge and, for a new row, B2 and B4. It runs twice under `readWithFirstWaveTogether`, first as a rehearsal against empty answers to see which reads it makes first, so it writes nothing and says nothing on that run; that is what makes the second run safe.
+ * The template fields and the `blockedBy` edge are properties of the row, not of who claims it, so they are checked on every attempt, resumed or new. The session-eligibility questions ask whether this session may start any new row, so they are skipped when resuming a row it already holds.
+ * The scope is the hash of the body the template check read, so the record names the row as it was checked; it is `null` when the body could not be read.
+ * @param given the claim's inputs
+ * @param given.issueNumber the row
+ * @param given.mySession the session claiming the row
+ * @param given.before the row's labels before the claim
+ * @param given.before.labels the row's labels
+ * @param given.drained the roles the drain holds back now
+ * @param given.instance what the asking session's instance holds or has held
+ * @param given.instance.spare whether the instance is a spare
+ * @param given.instance.rows the rows the instance holds or has held
+ * @param given.adoptedBranch the branch of the tree `--adopt` resumes
+ * @param given.blockedBy the raw `--blocked-by` value
+ * @param given.repo the tracker the row lives in
+ * @param given.testsFirst whether the project requires tests to be written first
+ * @param preWrite the claim's read-once run
+ * @returns the refusal, if any, the blocked-by note, and the scope
+ */
 function preWriteChecks({ issueNumber, mySession, before, drained, instance, adoptedBranch, blockedBy, repo = REPO, testsFirst = false }: {
         issueNumber: number; mySession: string; before: { labels: string[]; }; drained: readonly string[];
         instance: { spare: boolean; rows: readonly number[]; }; adoptedBranch?: string; blockedBy?: string; repo?: string; testsFirst?: boolean;
     }, preWrite: RowsRun): { refusal: { claimed: false; reason: string; } | null; blockedByNote: Parameters<typeof postBlockedByNoteIfAny>[1]; scope: string | null; } {
-  // #707: THE TEMPLATE FIELDS, checked on EVERY claim attempt -- unlike the session-eligibility block
-  // below, this is a property of the ROW, not of who is claiming it or when they last touched it, so it
-  // is not skipped on a resumed (`alreadyMine`) claim: a row dispatched before this check shipped, or by
-  // a hand-claim (#673) that bypassed row-claim entirely, must still be caught the first time row-claim
-  // itself acts on it, which may well be a "resume".
   const body = lookupIssueBody(issueNumber, { run: preWrite, repo });
   if (body !== null) {
     const templateReason = templateFieldsReason(body, issueNumber);
     if (templateReason) return { refusal: { claimed: false, reason: templateReason }, blockedByNote: null, scope: null };
-    // #5109: a row that says `Tests-first:` and names no test file is incomplete for the same reason, so it is asked on every attempt too.
     const testsFirstRefusal = testsFirstClaimReason(body, issueNumber, { enabled: testsFirst });
     if (testsFirstRefusal) return { refusal: { claimed: false, reason: testsFirstRefusal }, blockedByNote: null, scope: null };
   }
 
-  // #1886, PR #1891 NOT CONVINCED (reviewer, 576a678b): THE ROW'S OWN `blockedBy` EDGE, checked on EVERY
-  // claim attempt -- same reasoning as the template-fields check just above, and for the same reason: it
-  // is a property of the ROW, not of who is claiming it or when. The first fix put this check inside
-  // `sessionEligibilityReason` and called it only from the `!alreadyMine` branch below, which meant a
-  // row already dispatched to this session (the `dispatched -> started` resume) never saw it at all --
-  // reviewer reproduced this directly against #1883's open edge: `claimRow` still returned `claimed: true`
-  // with zero `blockedBy` reads. `sessionEligibilityReason` keeps its own copy of this check below, for
-  // its non-resumed B2/B4 bundle and for any caller (such as #1886's own Open-check) that reads it
-  // directly -- this one is what makes the row-owned property actually hold on every attempt, resumed or
-  // not.
   const blockedRow = lookupBlockedByEdge(issueNumber, { run: preWrite, repo });
   const blockedReason = blockedByEdgeReason(blockedRow, repo === REPO ? {} : { repo });
   if (blockedReason) return { refusal: { claimed: false, reason: blockedReason }, blockedByNote: null, scope: null };
 
-  // B2 (#476) + B4 (#462): SESSION ELIGIBILITY, not row ownership -- `decideClaim` above already answered
-  // "is this row somebody else's"; these ask "should THIS session start ANY new row right now", which is
-  // why they are skipped entirely when resuming a row this session already holds (the `dispatched ->
-  // started` transition is not a NEW front, and re-running these lookups on every resume would be pure
-  // cost for a question already answered the first time this row was claimed). The row-owned `blockedBy`
-  // check above is not part of this bundle any more precisely because it is NOT a session-eligibility
-  // question -- see the comment just above it.
   const alreadyMine = claimStatus(before.labels).sessions.includes(mySession);
   let blockedByNote = null;
   if (!alreadyMine) {
@@ -1973,40 +1575,41 @@ function preWriteChecks({ issueNumber, mySession, before, drained, instance, ado
   return { refusal: null, blockedByNote, scope: body === null ? null : scopeHash(body) };
 }
 
+/**
+ * Decides whether a claim may take a row, for a session that does not already hold it. A drained role and a spare holding another row are refused a new row, since resuming one is not a new row.
+ * A row whose `Waiting-for:` is not yet true is refused, since taking it would hold the slot for the length of the wait; a resume is not refused, because the holder is there.
+ * A priority row that B4 let past holders says so on the row, in the note a `--blocked-by` exception already leaves. A refusal on a swept Region is the sweep-overrun failure, recorded only at the final verdict, so a chairman's yield lets it past.
+ * @param given the claim's inputs
+ * @param given.mySession the session claiming the row
+ * @param given.drained the roles the drain holds back now
+ * @param given.issueNumber the row
+ * @param given.instance what the asking session's instance holds or has held
+ * @param given.instance.spare whether the instance is a spare
+ * @param given.instance.rows the rows the instance holds or has held
+ * @param given.body the row's body, when it could be read
+ * @param given.repo the tracker the row lives in
+ * @param given.adoptedBranch the branch of the tree `--adopt` resumes
+ * @param given.blockedBy the raw `--blocked-by` value
+ * @param given.preWrite the claim's read-once run
+ */
 function newRowOutcome({ mySession, drained, issueNumber, instance, body, repo, adoptedBranch, blockedBy, preWrite }: { mySession: string; drained: readonly string[]; issueNumber: number; instance: { spare: boolean; rows: readonly number[]; }; body: string | null; repo: string; adoptedBranch: string | undefined; blockedBy: string | undefined; preWrite: RowsRun; }): { refusal: { claimed: false; reason: string; }; blockedByNote: null; scope: null; } | { blockedByNote: string | null; } {
-  // #2324: A NEW ROW, which is the only kind a drained role is refused -- resuming its own is not one.
   const drain = drainReason(mySession, drained); if (drain) return { refusal: { claimed: false, reason: drain }, blockedByNote: null, scope: null };
-  // #2407: ONE INSTANCE, ONE ROW -- the same "new row only" placement, for a spare that holds or has held another.
   const oneRow = oneRowReason(mySession, issueNumber, instance); if (oneRow) return { refusal: { claimed: false, reason: oneRow }, blockedByNote: null, scope: null };
-  // #1281: A row whose `Waiting-for:` is still unmet is not finishable, and the gate releases a claim on one. Taking it again would hold the
-  // slot for the length of the wait, so the new claim is refused until the condition is true. A resume is not refused: the holder is there.
   const unmet = unmetWaitingFor(body, repo, (ref) => readWaitRef(ref, preWrite)); if (unmet !== null) return { refusal: { claimed: false, reason: `\`Waiting-for: ${unmet}\` is not yet true: the row cannot be finished until it is, and a claim on it is released again. Claim it once the condition holds.` }, blockedByNote: null, scope: null };
   const { reason: ineligible, walked, emergency } = sessionEligibility(issueNumber, mySession, { ghRun: preWrite, adoptedBranch, repo });
-  // #4793: a priority row that B4 let past holders SAYS SO on the row, through the note a `--blocked-by` exception already leaves (#989: and the incident, for an emergency one).
   const note = walkedPastNote(issueNumber, walked, emergency);
   const eligibility = ineligible ? eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, blockedBy }, { ghRun: preWrite, repo }) : null;
-  // #1314: a refusal on a swept Region after that sweep's overrun notice is the failure (`sweep-overrun`), written at the final verdict only: a chairman's yield lets it past.
   if (eligibility?.proceed === false) { recordOverrunRefusal(eligibility.reason, { issueNumber, reads: { run: preWrite, repo } }); return { refusal: { claimed: false, reason: eligibility.reason }, blockedByNote: null, scope: null }; }
   return { blockedByNote: eligibility === null ? note : eligibility.blockedByNote };
 }
 
 /**
- * (#3566, slice 4) EVERYTHING A CLAIM CHECKS BEFORE IT WRITES -- the template fields, the row's own `blockedBy` edge and, for a new row, B2/B4 -- moved
- * out of `writeRowLabels` unchanged so it can be run twice by `readWithFirstWaveTogether`: once as a rehearsal against empty answers, to see which reads
- * it makes first, and once against the real ones. IT WRITES NOTHING AND SAYS NOTHING on the rehearsal (every answer is empty, so no pull request is
- * listed to be reported), which is what makes the second run safe. `preWrite` is the claim's read-once `run`.
- * @param {{ issueNumber: number, mySession: string, before: { labels: string[] }, drained: readonly string[],
- *           instance: { spare: boolean, rows: readonly number[] }, adoptedBranch?: string, blockedBy?: string, repo?: string }} claim
- *   `repo` (agent-org#575) is the tracker the row lives in, which every read here about the ROW reads it from; absent, the first
- * @param {RowsRun} preWrite
- * @returns {{ refusal: { claimed: false, reason: string } | null, blockedByNote: Parameters<typeof postBlockedByNoteIfAny>[1], scope: string | null }}
- *   `scope` (#4739) is the `scopeHash` of the very body the template check just read, so the record names the row as it was checked and not
- *   as a second read finds it; `null` when the body could not be read, which the record leaves out rather than hashing nothing.
- */
-/**
- * #5109, ROWS ARE HAIKU-READY: a row that says `Tests-first:` must NAME A TEST FILE, because the worker's first commit adds those
- * tests unchanged and a row that names none gives a small model a spec with no oracle. `null` is "claimable". Unmarked rows
- * (decomposition, investigation, fleet) are exempt by saying nothing, and `enabled` is `rows.testsFirst`, OFF by default.
+ * A row that says `Tests-first:` must name a test file, because the worker's first commit adds those tests unchanged, and a row that names none gives a small model a spec with no oracle. Unmarked rows are exempt by saying nothing.
+ * @param body the row's body
+ * @param issueNumber the row
+ * @param given the check's switch
+ * @param given.enabled whether the check runs, which `rows.testsFirst` turns on
+ * @returns the refusal, or `null` when the row is claimable
  */
 export function testsFirstClaimReason(body: string, issueNumber: number, { enabled }: { enabled: boolean; }): string | null {
   if (!enabled) return null;
@@ -2033,7 +1636,15 @@ export function testsFirstClaimReason(body: string, issueNumber: number, { enabl
  * records on the issue. A flag value present while the refusal is NOT a B2 one, or absent entirely, is a
  * plain pass-through of `ineligible`.
  *
- * @returns
+ * A row in build has no open pull request to carry its measurement comment, so the override cannot fire on it; moving the comment onto the row would change what #741 asks for.
+ * @param given the refusal's inputs
+ * @param given.issueNumber the row
+ * @param given.mySession the session asking
+ * @param given.ineligible the refusal reason
+ * @param given.blockedBy the raw `--blocked-by` flag value
+ * @param deps the reads the override makes
+ * @param deps.ghRun the run the reads are handed
+ * @param deps.repo the tracker the row lives in
  */
 function eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, blockedBy }: { issueNumber: number; mySession: string; ineligible: string; blockedBy: string | undefined; }, deps: { ghRun: (args: string[]) => string; repo?: string; }): { proceed: true; blockedByNote: string | null; } | { proceed: false; reason: string; } {
   if (!blockedBy) return { proceed: false, reason: ineligible };
@@ -2041,11 +1652,6 @@ function eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, blockedB
   const heldRows = lookupHeldRows(mySession, issueNumber, { run: deps.ghRun, repo });
   const inBuild = heldRows === null ? null : inBuildReason(heldRows, Date.now(), { repo });
   if (!inBuild) return { proceed: false, reason: ineligible };
-  // #741's OVERRIDE NEEDS AN OPEN PR TO CARRY ITS MEASUREMENT COMMENT, AND A ROW IN BUILD HAS NONE -- that
-  // is what "in build" means. So the override cannot fire on a #989 refusal, and `resolveBlockedByOverride`
-  // says exactly that ("no open PR of this session's own was found to attach a measurement comment to")
-  // rather than being silently skipped. Moving the measurement comment onto the ROW is a separate row; it
-  // is a change to what #741 asks for, not a rename.
   const override = resolveBlockedByOverride(null, blockedBy, { run: deps.ghRun, repo });
   if (!override.ok) {
     return { proceed: false,
@@ -2054,7 +1660,12 @@ function eligibilityWithBlockedBy({ issueNumber, mySession, ineligible, blockedB
   return { proceed: true, blockedByNote: blockedByExceptionNote(override) };
 }
 
-/** The comment a claim that went ahead over holders leaves on the row, so the rebase order has something to read. `null` when it walked past nobody. */
+/**
+ * The comment a claim that went ahead over holders leaves on the row, so the rebase order has something to read; `null` when it walked past nobody.
+ * @param issueNumber the row
+ * @param walked the holders the claim walked past
+ * @param emergency the incident a `priority:emergency` yield was for, or `null`
+ */
 function walkedPastNote(issueNumber: number, walked: WalkedPast[], emergency: string | null = null): string | null {
   if (walked.length === 0) return null;
   if (emergency !== null) {
@@ -2068,35 +1679,26 @@ function walkedPastNote(issueNumber: number, walked: WalkedPast[], emergency: st
 }
 
 /**
- * #1432: CLAIM, CREATING THE WORKTREE -- `row-claim claim --branch=BRANCH --worktree=PATH`. In order: refuse if the path or
- * branch exists, or (#2014) if origin already holds a branch for THIS ROW; fetch; `git worktree add -b BRANCH PATH
- * origin/main` (or, for THIS ROW'S OWN existing branch, `git worktree add PATH BRANCH`, adopting its commits -- see `branchTaking`); stamp it; claim.
- * A claim that is refused or loses its race removes what this created, and keeps an adopted branch. A failure after the worktree landed carries it in #1399's landed list.
- *
- * a11ign/a11ign#4737: `clone` is the checkout of the repository a ROW OF ANOTHER TRACKER's work is in (`host.json`'s `clones.<key>`), and given it every
- * `git` call of this claim -- the target's checks, the fetch, the `worktree add`, the removal -- runs IN it, and a relative `--worktree` is the path
- * from it. Without it the process's cwd decided WHICH REPOSITORY's `origin/main` the tree was made from, and a claim run from the first tracker's
- * checkout made a keyed row a tree of the wrong repository. Absent, nothing changes. And for a claim given a `tracker`, a claim that THROWS after the
- * tree was made is undone in the same call -- the row's labels taken back where any landed, the tree and branch removed -- and the error says what was
- * and was not undone; the first tracker's claim leaves them for `decline`, as it always did.
- * @param issueNumber the number
- * @param mySession the string
- * @param args
- *   `adopt` (#2470) claims the EXISTING tree of the session it names, in place -- see {@link adoptionReason}. `exec` (agent-org#871) runs
- *   {@link installLockedDependencies}'s `pnpm install` IN the tree, which `run` cannot say: it names no directory
- * @param args.branch the string
- * @param args.worktree the string
- * @param args.adopt `adopt` (#2470) claims the EXISTING tree of the session it names, in place -- see {@link adoptionReason}.
- * @param args.run `exec` (agent-org#871) runs {@link installLockedDependencies}'s `pnpm install` IN the tree, which `run` cannot say: it names no directory
- * @param args.exists the function
- * @param args.owner the function
- * @param args.stamp the function
- * @param args.claim the claim
- * @param args.claimDeps the claimDeps
- * @param args.clone a11ign/a11ign#4737: `clone` is the checkout of the repository a ROW OF ANOTHER TRACKER's work is in (`host.json`'s `clones.<key>`), and given it every `git` call of this claim -- the target's checks, the fetch, the `worktree add`, the removal -- runs IN it, and a relative `--worktree` is the path from it.
- * @param args.release the release
- * @param args.exec `exec` (agent-org#871) runs {@link installLockedDependencies}'s `pnpm install` IN the tree, which `run` cannot say: it names no directory
- * @returns
+ * Claims a row and creates its worktree: refuses if the path or branch exists, or if origin already holds a branch for this row; fetches; adds the worktree on a new branch from `origin/main`, or on the row's own existing branch when adopting it; stamps it; then claims.
+ * A claim that is refused or loses its race removes what it created and keeps an adopted branch; a claim that would create a tree is refused at the worktree cap before any write.
+ * `clone` is the checkout of the repository a row of another tracker's work is in, and every git call runs in it, since the working directory would otherwise decide which repository's `origin/main` the tree is made from.
+ * For a claim given a tracker, a claim that throws after the tree was made is undone in the same call; the first tracker's claim leaves that for `decline`, as it always did.
+ * The claim is given `ranIn`, not the `-C` wrapper, because it speaks `gh` alone and only the real run gets the real batch. The claim stands first, so an install that fails is a line in the report, never a reason to take the row back.
+ * @param issueNumber the row
+ * @param mySession the session claiming it
+ * @param given the claim's options
+ * @param given.branch the branch the worktree is created on
+ * @param given.worktree the path of the worktree
+ * @param given.adopt the session whose existing tree is claimed in place
+ * @param given.run the function that runs commands
+ * @param given.exists whether a path exists
+ * @param given.owner the session that owns a worktree, when one is stamped
+ * @param given.stamp stamps a worktree with its owning session
+ * @param given.claim the claim to make once the tree exists
+ * @param given.claimDeps the claim's own inputs
+ * @param given.clone the checkout the row's git calls run in
+ * @param given.release the decline that undoes a failed claim
+ * @param given.exec runs `pnpm install` in the tree, which `run` cannot say since it names no directory
  */
 export function claimWithWorktree(issueNumber: number, mySession: string, { branch, worktree, adopt, run: ranIn = defaultRun, exists = existsSync,
   owner = worktreeOwner, stamp = stampWorktree, claim = claimRow, claimDeps = {}, clone, release = declineRow, exec = defaultExec }: {
@@ -2105,13 +1707,11 @@ export function claimWithWorktree(issueNumber: number, mySession: string, { bran
         claim?: typeof claimRow; claimDeps?: Parameters<typeof claimRow>[2]; clone?: string; release?: typeof declineRow;
         exec?: typeof defaultExec;
     }): ReturnType<typeof claimRow> {
-  // The keyed claim's git calls name their checkout (`-C`), as `git-reads-name-their-checkout.test.ts` asks of every read; `gh` is untouched.
   const run: typeof defaultRun = clone === undefined ? ranIn : (cmd, args) => ranIn(cmd, cmd === "git" ? ["-C", clone, ...args] : args);
   const tree = clone === undefined ? worktree : resolve(clone, worktree);
   const refusal = worktreeTargetReason({ branch, worktree: tree, issueNumber, adopt, mySession }, { run, exists, owner });
   if (refusal) return { claimed: false, reason: refusal };
   if (adopt !== undefined) return adoptWorktree(issueNumber, mySession, { branch, worktree: tree, adopt, run: ranIn, stamp, claim, claimDeps });
-  // agent-org#1036: a claim that would create a tree is refused at the cap, before the fetch or any write.
   const live = liveWorktreeCount(run);
   if (live >= WORKTREE_CAP) return { claimed: false, reason: worktreeCapReason(live) };
   const landed: string[] = [];
@@ -2127,14 +1727,12 @@ export function claimWithWorktree(issueNumber: number, mySession: string, { bran
     landed.push(`stamped ${tree} as ${mySession}'s`);
     let result: ReturnType<typeof claimRow>;
     try {
-      // `ranIn`, not the `-C` wrapper: the claim speaks `gh` alone, and `run === defaultRun` is what makes its reads and creates the real batch.
       result = claim(issueNumber, mySession, { run: ranIn, ...claimDeps, branch, worktree: tree });
     } catch (cause) {
       if (claimDeps.tracker === undefined) throw cause;
       throw takenBack(cause, { issueNumber, mySession, branch, worktree: tree, run, tracker: claimDeps.tracker, release, landed, keepBranch: adopted });
     }
     if (!result.claimed) return { claimed: false, reason: `${result.reason} -- and ${undoCreatedWorktree({ branch, worktree: tree, keepBranch: adopted }, run)}` };
-    // agent-org#871: the claim stands first; an install that fails is a line in its report, never a reason to take the row back.
     const install = installLockedDependencies(tree, { exec, exists });
     const made = taken.how === "replaced" ? { ...result, replacedTip: taken.tip } : result;
     return install === null ? made : { ...made, install };
@@ -2142,65 +1740,29 @@ export function claimWithWorktree(issueNumber: number, mySession: string, { bran
 }
 
 /**
- * DECLINE: give a row back. The second acceptance case for #176 -- a row dispatched (or claimed) and then
- * declined must return to genuinely unclaimed and say so, not sit `in-progress` forever with nobody
- * obligated to un-label it. Also the general "release" this tool always lacked: #186 needed exactly this
- * when `worker-audit` claimed a row, found it unstartable, and had to be un-labelled by hand.
+ * Gives a row back. A row dispatched or claimed and then declined returns to genuinely unclaimed and says so, rather than sitting `in-progress` with nobody obligated to un-label it.
+ * It refuses to release a row this session does not hold, and a row with more than one session label, since removing them all could take back the other session's legitimate claim.
+ * It restores the label the row carried before the claim, not always `ready`, because a row that was not ready would otherwise become invisible to the Ready queue; `WAS_READY_LABEL` is the only place that fact survives.
+ * A `blockedReason` makes the decline a finding: the row is blocked, not merely ready again, and the reason goes in an issue comment, since a label carries no free text.
+ * The worktree is removed first: a dirty one refuses the whole decline, so the claim record cannot disappear while uncommitted work survives untracked. Only the releasing session owns the worktree it removes.
+ * A closed row has no lane to go back to, so `isClosed` wins over every other reason to add a label, and labels only come off.
+ * `keepWorktree` leaves the recorded worktree in place, since a dirty tree from a stalled session would otherwise destroy its unpushed commits or refuse the decline entirely; the caller decides what becomes of the tree.
+ * The recorded objects come from the claim comment, with the old label read only as a migration, and are read after the ownership check so a refused decline costs no call.
+ * @param issueNumber the row
+ * @param mySession the session declining the row
+ * @param deps the reads and writes it makes, all optional
+ * @param deps.run the function that runs commands
+ * @param deps.moveStatus moves the row's Status view
+ * @param deps.blockedReason why the row is blocked, when the decline is a finding
+ * @param deps.removeWorktree removes the recorded worktree
+ * @param deps.keepWorktree whether the recorded worktree stays
+ * @param deps.predecessorGone whether the caller asserts the predecessor is gone
+ * @param deps.answer the session that owes an answer, which releases the row to `answer:<session>` instead of `ready`
+ * @param deps.fetchComments reads the row's comments
+ * @param deps.recordGone records the predecessor as gone
+ * @param deps.tracker the tracker the row lives in, the first one when absent
  *
- * Refuses to release a row this session does not hold -- decline is a session giving BACK its own claim,
- * never a way to clear someone else's. A row with more than one session label (a race not yet resolved
- * one way or the other) is also refused rather than guessed at, because removing all of them would take
- * back a claim that may be the OTHER session's legitimate one.
- *
- * #449: RESTORES THE LABEL THE ROW CARRIED BEFORE THE CLAIM, NOT ALWAYS `ready`. Measured live on #171:
- * a row claimed then correctly declined came out `[backlog]` -- not held, not `ready`, invisible to the
- * Ready queue, because the old code only ever stripped the claim labels and never asked what was true
- * before them. `WAS_READY_LABEL` (written by `writeRowLabels`, in the same edit that removed `ready`) is
- * the only place that fact survives, so this reads it rather than assuming.
- *
- * THE ASYMMETRY: a decline is not always a return to `ready`. `blockedReason`, when given, means the
- * decline is itself a finding -- the row is blocked, not merely released -- and must NOT read as ready
- * again just because it was before. It adds `BLOCKED_LABEL` instead, and records the reason as an issue
- * comment (never a label -- a label carries no free text) so the finding survives for whoever picks the
- * row up next. Either way the marker is removed in the same edit: its job -- carrying the fact from claim
- * to decline -- is done the moment this function reads it.
- *
- * #665: REMOVES THE RECORDED WORKTREE FIRST, before touching any label. A dirty worktree refuses the
- * WHOLE decline, not merely the removal -- otherwise the claim record disappears while the directory (and
- * whatever uncommitted work sits in it) silently survives, untracked by anything that could tell a future
- * session it still needs attention. Safe specifically because DECLINING is releasing YOUR OWN claim: the
- * releasing session is, by construction, the one that owns the worktree being removed.
- *
- * #752: A CLOSED ROW HAS NO LANE TO GO BACK TO. Measured live: `decline`d #721 restored `ready` because
- * it carried `WAS_READY_LABEL`, and #721 was already closed -- the row that was "genuinely unclaimed,
- * pickable" one edit ago is now "done", and a closed row cannot be both. `ready-label-audit.ts`'s own
- * `isClosedDebrisLabel` already names `ready`/`in-progress`/`session:*` as debris ON a closed row; this
- * is that same fact enforced at the ONE place that was still writing `ready` onto one. `isClosed` wins
- * over EVERY other reason to add a label -- `wasReady` and `blockedReason` both describe what the row
- * needs going forward, and a closed row has no "forward". Labels only come OFF; nothing goes back on, and
- * no Project Status move is attempted (there is no board lane for done work to return to).
- *
- * @param issueNumber the number
- * @param mySession
- * #2470: `keepWorktree` LEAVES THE RECORDED WORKTREE IN PLACE. Without it a decline removes the tree first and refuses while it is
- * dirty, which for a session that stalled with 215 uncommitted lines either destroys a clean tree's unpushed commits (the branch
- * survives, the tree does not) or cannot run at all. With it the release is a LABEL and RECORD operation and touches no file;
- * the caller decides what becomes of the tree. `answer` releases to `answer:<session>` instead of `ready` -- see `declineAddLabels`.
- *
- * @param [deps]
- *   `tracker` (agent-org#575) is the declared tracker the row lives in -- the repository its labels are read from and written to, its release
- *   comments posted to and its card moved on the board of; absent is the first tracker, and a decline there makes the calls it always made.
- * @param deps.run the run
- * @param deps.moveStatus the moveStatus
- * @param deps.blockedReason `blockedReason`, when given, means the decline is itself a finding -- the row is blocked, not merely released -- and must NOT read as ready again just because it was before.
- * @param deps.removeWorktree the removeWorktree
- * @param deps.keepWorktree the boolean
- * @param deps.predecessorGone the boolean
- * @param deps.answer the string
- * @param deps.fetchComments the fetchComments
- * @param deps.recordGone the recordGone
- * @param deps.tracker `tracker` (agent-org#575) is the declared tracker the row lives in -- the repository its labels are read from and written to, its release comments posted to and its card moved on the board of
- * @returns
+ * A row dispatched and then declined sits marked until someone releases it: a stale marker is visible and costs a question, while a double dispatch is invisible and costs a worker's evening.
  */
 export function declineRow(issueNumber: number, mySession: string,
   { run = defaultRun, moveStatus = moveProjectStatus, blockedReason, removeWorktree = removeClaimedWorktree,
@@ -2222,21 +1784,18 @@ export function declineRow(issueNumber: number, mySession: string,
   const status = claimStatus(before.labels);
   const ownershipReason = declineOwnershipReason(status, mySession);
   if (ownershipReason) return { declined: false, reason: ownershipReason };
-  // #987: THE RECORDED OBJECTS COME FROM THE CLAIM COMMENT NOW, with the old `worktree:` label as a
-  // migration read for the three open rows that still carry one -- `claimedObjects`' own header carries
-  // the count and the command that says when the fallback can go. Read AFTER the ownership check, so a
-  // decline this session was never entitled to make costs no extra `gh` call.
   const recorded = claimedObjects({ labels: before.labels, comments: fetchComments(issueNumber, { repo }) });
   const landed: string[] = [];
-  // #1399: as `writeRowLabels` -- from the worktree removal on, a failure reports what it already changed.
   return withLandedWrites(issueNumber, landed, () => releaseRow(issueNumber,
     { run, moveStatus, blockedReason, removeWorktree, keepWorktree, predecessorGone, answer, mySession, before, status, recorded, landed, recordGone, tracker }));
 }
 
 /**
- * Pure: may `mySession` decline this row at all, given its labels? Pulled out of `declineRow` to keep
- * that function's own complexity below the lint gate -- the three ownership checks it always ran, now
- * named as the single question they jointly answer.
+ * Pure: may `mySession` decline this row at all, given its labels?
+ * @param status the row's claim status
+ * @param status.claimed whether the row is claimed
+ * @param status.sessions the sessions holding it
+ * @param mySession the session asking to decline
  * @returns a refusal reason, or `null` to proceed
  */
 function declineOwnershipReason(status: { claimed: boolean; sessions: string[]; }, mySession: string): string | null {
@@ -2253,22 +1812,11 @@ function declineOwnershipReason(status: { claimed: boolean; sessions: string[]; 
 }
 
 /**
- * Pure: the branch and worktree a row records, preferring the claim comment and falling back to a
- * `branch:`/`worktree:` LABEL written before #987 landed.
- *
- * THE FALLBACK IS A MIGRATION READ WITH AN END CONDITION, not a second spelling of the same fact. The
- * comment is the only place a NEW claim writes; the label is only ever read. Measured the day this
- * landed: **3 open rows** carried one (#772, #987, #1019) and 30 closed ones did. It can be deleted once
- * this prints 0:
- *
- * ```bash
- * gh issue list --state open --limit 200 --json labels \
- *   --jq '[.[]|select(.labels|map(.name)|any(startswith("branch:") or startswith("worktree:")))]|length'
- * ```
- *
- * Dropping it sooner would leave a stale `worktree:` label on one of those three and skip removing the
- * directory it names, which is the one outcome #665 exists to prevent.
- * @returns
+ * Pure: the branch and worktree a row records, preferring the claim comment and falling back to a `branch:` or `worktree:` label written before the comment existed.
+ * The label is only ever read, and the fallback can go once no open row carries one: until then, dropping it would leave a stale worktree label unread and skip removing the directory it names.
+ * @param given the row's labels and comments
+ * @param given.labels the row's labels
+ * @param given.comments the row's comment bodies, oldest first
  */
 function claimedObjects({ labels, comments }: { labels: string[]; comments: string[]; }): { branch: string | null; worktree: string | null; } {
   const fromComment = claimRecordFrom(comments);
@@ -2280,15 +1828,10 @@ function claimedObjects({ labels, comments }: { labels: string[]; comments: stri
 }
 
 /**
- * Pure: the branch and worktree the NEWEST claim-record comment names, or nulls when none does.
- *
- * Newest wins, and only comments carrying the marker are read -- a row can be claimed, released and
- * claimed again, and each of those appended its own record. `comments` is oldest-first, the order
- * the REST comments list returns (agent-org#1302).
- * @param comments comment bodies, oldest first
- * @returns `nothing` is present only for a
- *   #3407 nothing-claim, so every reading that does not know of it is unchanged. `scope` (#4739) is the `Claimed-scope:` hash, `null` for no
- *   record, a release, and every claim written before the line existed.
+ * Pure: the branch and worktree the newest claim-record comment names, or nulls when none does.
+ * Newest wins, and only comments carrying the marker are read: a row can be claimed, released and claimed again, and each of those appended its own record.
+ * @param comments comment bodies, oldest first, as the REST comments list returns them
+ * @returns the branch, the worktree and whether a record was found; `nothing` is present only for a nothing-claim, and `scope` is `null` for no record, a release, or a claim written before the line existed
  */
 export function claimRecordFrom(comments: string[]): { branch: string | null; worktree: string | null; recorded: boolean; scope: string | null; nothing?: true; } {
   const records = comments.filter((c) => c.includes(CLAIM_RECORD_MARKER));
@@ -2303,22 +1846,16 @@ export function claimRecordFrom(comments: string[]): { branch: string | null; wo
 }
 
 /**
- * #987: the row's comment bodies, oldest first -- the thread `claimRecordFrom` reads the recorded branch
- * and worktree out of.
- *
- * THROWS rather than returning null on a failed read, unlike the `lookup`-wrapped helpers next door, and
- * that asymmetry is the point: `declineRow` uses this to decide which directory to remove, so a read that
- * silently became "no worktree recorded" would skip the removal and report a clean decline -- unreadable
- * is not unrecorded, the same distinction `arm-pr`'s own label read already refuses to blur.
- * @param issueNumber the number
- * @param [deps] `repo` is the tracker the row lives in
- * @param deps.repo `repo` is the tracker the row lives in
- * @returns
+ * The row's comment bodies, oldest first: the thread `claimRecordFrom` reads the recorded branch and worktree out of.
+ * It throws rather than returning null on a failed read, because `declineRow` decides which directory to remove from this: a read that silently became "no worktree recorded" would skip the removal and report a clean decline.
+ * REST rather than GraphQL, since an exhausted GraphQL pool refuses; the last 100 comments are kept, as GraphQL gave them.
+ * @param issueNumber the row's number
+ * @param deps the tracker to read
+ * @param deps.repo the tracker the row lives in, the first one by default
  */
 export function fetchClaimComments(issueNumber: number, { repo = REPO }: { repo?: string; } = {}): string[] {
   let read: ReturnType<CodeHostRows["readRestComments"]>;
   try {
-    // agent-org#1302: REST, as `fetchLabels` is, and the last 100 comments are kept, as GraphQL's `comments(last: 100)` gave them.
     read = rows().readRestComments({ repo, number: issueNumber, run: claimGh });
   } catch (cause) {
     if (cause instanceof PluginActivationRefusal) throw cause;
@@ -2331,13 +1868,18 @@ export function fetchClaimComments(issueNumber: number, { repo = REPO }: { repo?
 }
 
 /**
- * #2470: THE CLAIM OF A TREE THAT ALREADY HOLDS WORK. Re-stamps it to the claimant and claims with the branch and worktree
- * recorded, and creates NOTHING -- no fetch, no `worktree add`, and above all no removal: a claim that loses its race leaves the
- * tree exactly where it found it, RE-STAMPED BACK to its previous owner, because unlike a tree this call made, this one holds
- * somebody's unpushed work and `undoCreatedWorktree` would destroy it.
+ * Claims a tree that already holds work: it re-stamps the tree to the claimant and claims with the branch and worktree recorded, and creates nothing.
+ * A claim that loses its race leaves the tree where it found it, re-stamped back to its previous owner, because the tree holds somebody's unpushed work and `undoCreatedWorktree` would destroy it. The adopted branch's own pull request is not a competitor for the row, even when it declares `Closes: none`.
  * @param issueNumber the row's number
  * @param mySession the session taking the tree
- * @returns
+ * @param given the adoption's inputs
+ * @param given.branch the branch the tree is on
+ * @param given.worktree the tree being adopted
+ * @param given.adopt the session that owned the tree
+ * @param given.run the function that runs commands
+ * @param given.stamp stamps a worktree with its owning session
+ * @param given.claim the claim to make
+ * @param given.claimDeps the claim's own inputs
  */
 function adoptWorktree(issueNumber: number, mySession: string, { branch, worktree, adopt, run, stamp, claim, claimDeps }: {
         branch: string; worktree: string; adopt: string; run: typeof defaultRun;
@@ -2347,7 +1889,6 @@ function adoptWorktree(issueNumber: number, mySession: string, { branch, worktre
   return withLandedWrites(issueNumber, landed, () => {
     stamp(worktree, mySession);
     landed.push(`re-stamped ${worktree} from ${adopt} to ${mySession}`);
-    // #2769: the branch being adopted is B4's fact that its own PR is not a competitor, even when that PR is a `Closes: none` split.
     const result = claim(issueNumber, mySession, { run, ...claimDeps, branch, worktree, adoptedBranch: branch });
     if (result.claimed) return result;
     stamp(worktree, adopt);
@@ -2356,16 +1897,13 @@ function adoptWorktree(issueNumber: number, mySession: string, { branch, worktre
 }
 
 /**
- * agent-org#871 (a11ign#4957 cause 2; replaces #851's npm form): A WORKTREE THE CLAIM MAKES IS PROVISIONED FROM THE COMMITTED PNPM LOCKFILE.
- * `git worktree add` makes a tree with no `node_modules`, so a fresh worker's Acceptance (`node --test`, `rstest`) exited 1 before it tested
- * anything and agent-org#816 stopped on exactly that. Runs `pnpm install --frozen-lockfile --ignore-scripts` in `tree` -- through `pnpmCliInvocation`,
- * as `update-primary.ts` does, never a bare spawn -- when the tree HAS a `pnpm-lock.yaml` and NO `node_modules`, then the readiness probe, and answers
- * the word the claim's line carries: `installed`, `install failed: <first error line>` or `not ready: <what failed>`. A repository with no lockfile,
- * or a tree that already has its modules, answers `null` and is claimed exactly as before.
- *
- * NEVER THROWS: the claim is already made and the row is the worker's, so a failed install is REPORTED, where it is the worker's first command that
- * would otherwise have failed with no word of why. `--ignore-scripts`: a claim must not run a package's lifecycle scripts as a side effect.
- * @returns
+ * Provisions a new worktree from the committed pnpm lockfile, because `git worktree add` makes a tree with no `node_modules` and a fresh worker's first command would fail. It answers the word the claim's line carries.
+ * It never throws: the claim is already made and the row is the worker's, so a failed install is reported, where the worker's first command would otherwise fail with no word of why. `--ignore-scripts` keeps a claim from running a package's lifecycle scripts as a side effect.
+ * @param tree the worktree to provision
+ * @param given the install's tools
+ * @param given.exec runs a command in a directory
+ * @param given.exists whether a path exists
+ * @returns `installed`, `install failed: …`, `not ready: …`, or `null` when nothing was needed
  */
 function installLockedDependencies(tree: string, { exec, exists }: { exec: typeof defaultExec; exists: (path: string) => boolean; }): string | null {
   if (!exists(join(tree, "pnpm-lock.yaml")) || exists(join(tree, "node_modules"))) return null;
@@ -2379,7 +1917,10 @@ function installLockedDependencies(tree: string, { exec, exists }: { exec: typeo
   return reason === null ? "installed" : `not ready: ${reason}`;
 }
 
-/** The first line of a failure that says what went wrong: an error-looking line of stderr, stdout or the message, else the first line there is. */
+/**
+ * The first line of a failure that says what went wrong: an error-looking line of stderr, stdout or the message, else the first line there is.
+ * @param cause the error a failed command threw
+ */
 function firstErrorLine(cause: unknown): string {
   const failed = cause as { stderr?: unknown; stdout?: unknown; message?: unknown; };
   const lines = [failed.stderr, failed.stdout, failed.message].flatMap((text) => String(text ?? "").split("\n").map((line) => line.trim()).filter(Boolean));
@@ -2387,9 +1928,13 @@ function firstErrorLine(cause: unknown): string {
 }
 
 /**
- * The readiness probe (agent-org#871): what a worker's first command needs. `node_modules/.bin/rstest` exists, and a trivial `node --test` file runs
- * in the tree (Node 24 strips types, so `tsx`, which is not a dependency, is not the probe). Answers what failed, or `null` when the tree is ready.
- * The probe file lives in a scratch directory, never in the tree: a claim leaves the worktree clean.
+ * The readiness probe: what a worker's first command needs, which is `node_modules/.bin/rstest` and a trivial `node --test` file that runs in the tree. Node 24 strips types, so `tsx`, which is not a dependency, is not the probe.
+ * The probe file lives in a scratch directory, never in the tree, so a claim leaves the worktree clean.
+ * @param tree the worktree to probe
+ * @param given the probe's tools
+ * @param given.exec runs a command in a directory
+ * @param given.exists whether a path exists
+ * @returns what failed, or `null` when the tree is ready
  */
 function notReadyReason(tree: string, { exec, exists }: { exec: typeof defaultExec; exists: (path: string) => boolean; }): string | null {
   if (!exists(join(tree, "node_modules", ".bin", "rstest"))) return "node_modules/.bin/rstest is missing";
@@ -2407,16 +1952,14 @@ function notReadyReason(tree: string, { exec, exists }: { exec: typeof defaultEx
 }
 
 /**
- * #3745 and the adoption of this row's own work: HOW THE CLAIM TAKES ITS BRANCH. ASKED AGAIN after the fetch, because the fetch is what moves
- * `origin/main` and a branch force-pushed away from main would make the first answer wrong. `worktreeTargetReason` has already let the name
- * through, and this says which of three ways it goes:
- *   - `new`: no such local branch, so `-b` makes it from origin/main;
- *   - `replaced`: a leftover that holds nothing (merged into origin/main, held by no tree), so `-B` recreates the name; the tip is returned, and
- *     `tip` must be an ancestor of `origin/main` or the recreate would be the loss the refusal exists to prevent (#3745);
- *   - `adopted`: THIS ROW's own unmerged work (see `isOwnRowBranch`), checked out as it is, its commits kept.
+ * How the claim takes its branch, asked again after the fetch because the fetch is what moves `origin/main`. `worktreeTargetReason` has already let the name through, and this says which of three ways it goes:
+ *   - `new`: no such local branch, so `-b` makes it from `origin/main`;
+ *   - `replaced`: a leftover that holds nothing (merged into `origin/main`, held by no tree), so `-B` recreates the name; the tip is returned, and it must be an ancestor of `origin/main`, or the recreate would be the loss the refusal exists to prevent;
+ *   - `adopted`: this row's own unmerged work (see `isOwnRowBranch`), checked out as it is, its commits kept.
  * Anything else throws before any write: recreating or adopting a name nobody can account for is the loss the refusal exists to prevent.
- * @param branch @param {number} issueNumber @param {typeof defaultRun} run
- * @returns
+ * @param branch the branch the claim names
+ * @param issueNumber the row
+ * @param run the function that runs commands
  */
 function branchTaking(branch: string, issueNumber: number, run: typeof defaultRun): { how: "new"; } | { how: "replaced"; tip: string; } | { how: "adopted"; } {
   const tip = localBranchTip(branch, run);
@@ -2430,12 +1973,11 @@ function branchTaking(branch: string, issueNumber: number, run: typeof defaultRu
 }
 
 /**
- * Is the existing local `branch` THIS ROW'S OWN WORK, to be adopted in place rather than refused? Yes when an earlier claim record of the
- * row names it, or when its trailing number is this row's AND origin holds it (the pushed form of the standard name). A branch of another
- * row, or a local-only branch no record names, is not. A claim record that cannot be read is "no": the owner is unknown, so the refusal
- * stands, as it did before this read existed.
- * @param branch @param {number} issueNumber @param {typeof defaultRun} run
- * @returns
+ * Is the existing local `branch` this row's own work, to be adopted in place rather than refused? Yes when an earlier claim record of the row names it, or when its trailing number is this row's and origin holds it.
+ * A claim record that cannot be read is "no": the owner is unknown, so the refusal stands.
+ * @param branch the local branch
+ * @param issueNumber the row
+ * @param run the function that runs commands
  */
 function isOwnRowBranch(branch: string, issueNumber: number, run: typeof defaultRun): boolean {
   try {
@@ -2448,9 +1990,9 @@ function isOwnRowBranch(branch: string, issueNumber: number, run: typeof default
 }
 
 /**
- * The row a branch name is for: its trailing `-<n>`, which is where the standard `agent/<slug>-<repo>-<n>` form ends. `null` when the
- * name carries no number.
- * @param branch @returns {number | null}
+ * The row a branch name is for: its trailing `-<n>`, where the standard `agent/<slug>-<repo>-<n>` form ends.
+ * @param branch the branch name
+ * @returns the row number, or `null` when the name carries none
  */
 function rowNumberOfBranch(branch: string): number | null {
   const match = /-(\d+)$/.exec(branch);
@@ -2458,10 +2000,12 @@ function rowNumberOfBranch(branch: string): number | null {
 }
 
 /**
- * `git` answered "no such ref" (`absentStatus`) -> false; a zero exit -> true; ANY other failure throws, because
- * "could not ask" is not "absent", and creating a branch on a guess is how the incident started.
- * @param args @param {number} absentStatus @param {string} what @param {typeof defaultRun} run
- * @returns
+ * `git` answering "no such ref" (`absentStatus`) is false, and a zero exit is true. Any other failure throws, because "could not ask" is not "absent", and creating a branch on a guess is how the incident started.
+ * @param args the git arguments
+ * @param absentStatus the exit status that means the ref is absent
+ * @param what what is being asked about, for the message
+ * @param run the function that runs commands
+ * @returns whether the ref exists
  */
 function gitRefExists(args: string[], absentStatus: number, what: string, run: typeof defaultRun): boolean {
   try {
@@ -2474,17 +2018,19 @@ function gitRefExists(args: string[], absentStatus: number, what: string, run: t
   }
 }
 
-/** @param error @returns {number | null} */
+/**
+ * The exit status a failed command carries, or `null` when it carries none.
+ * @param error the thrown error
+ */
 function exitStatusOf(error: unknown): number | null {
   const status = (error as { status?: unknown } | null)?.status;
   return typeof status === "number" ? status : null;
 }
 
 /**
- * Every branch a claim record names, oldest first. A RELEASE names none, so the newest record is not the only one to read: a row claimed,
- * released and claimed again names its first branch only in the first record.
+ * Every branch a claim record names, oldest first. A release names none, so every record is read, not only the newest: a row claimed, released and claimed again names its first branch only in the first record.
  * @param comments comment bodies, oldest first
- * @returns
+ * @returns the branch names, oldest first
  */
 function claimedBranchesOf(comments: string[]): string[] {
   const key = new RegExp(`^${CLAIM_RECORD_BRANCH}\\s*(.+)$`, "m");
@@ -2495,10 +2041,10 @@ function claimedBranchesOf(comments: string[]): string[] {
 }
 
 /**
- * The tip of `refs/heads/<branch>`, or `null` when there is no such branch. Any other failure throws: creating a branch on a guess is
- * how #1432 started.
- * @param branch @param {typeof defaultRun} run
- * @returns
+ * The tip of `refs/heads/<branch>`, or `null` when there is no such branch. Any other failure throws: creating a branch on a guess is how the incident started.
+ * @param branch the local branch
+ * @param run the function that runs commands
+ * @returns the tip commit, or `null`
  */
 function localBranchTip(branch: string, run: typeof defaultRun): string | null {
   try {
@@ -2511,15 +2057,11 @@ function localBranchTip(branch: string, run: typeof defaultRun): string | null {
 }
 
 /**
- * #3745: WHAT A LOCAL BRANCH OF THE CLAIM'S NAME HOLDS, so a leftover that holds nothing is not a collision. A multi-slice row leaves
- * its first slice's branch behind after the PR merges (origin deletes its copy, the local one stays), and the next claim for the row
- * derives the same name: #3566 was offered and refused on 93 ticks in 24 hours. THE TEST IS THE LOSS THE REFUSAL GUARDS AGAINST: the
- * tip is an ancestor of `origin/main` (so recreating the name loses no commit) and NO worktree holds the branch (so no tree is
- * standing on it). Either reading that is not `yes` refuses, and one git cannot answer is not `yes`: "could not ask" is never "free".
- * `origin/main` is the ref as this clone last fetched it, which can only be BEHIND origin, so a stale one refuses a branch that is
- * in fact merged and never frees one that is not.
- * @param branch @param {typeof defaultRun} run
- * @returns
+ * What a local branch of the claim's name holds, so that a leftover holding nothing is not a collision. A multi-slice row leaves its first slice's branch behind after its pull request merges, and the next claim for the row derives the same name.
+ * The test is the loss the refusal guards against: the tip must be an ancestor of `origin/main`, so recreating the name loses no commit, and no worktree may hold the branch. Any reading that is not free refuses, and one git cannot answer is never free.
+ * `origin/main` is the ref as this clone last fetched it, so a stale one refuses a branch that is in fact merged and never frees one that is not.
+ * @param branch the local branch
+ * @param run the function that runs commands
  */
 function localBranchReading(branch: string, run: typeof defaultRun): { exists: false; } | { exists: true; free: true; tip: string; } | { exists: true; free: false; held: boolean; why: string; } {
   const tip = localBranchTip(branch, run);
@@ -2533,10 +2075,9 @@ function localBranchReading(branch: string, run: typeof defaultRun): { exists: f
 }
 
 /**
- * Is the tip of the local `branch` an ancestor of `origin/main`? A "no" counts the commits it is ahead by; a git failure is its own
- * answer ("NOT known to be merged"), never a "yes".
- * @param branch @param {typeof defaultRun} run
- * @returns
+ * Is the tip of the local `branch` an ancestor of `origin/main`? A "no" counts the commits it is ahead by; a git failure is its own answer, never a yes.
+ * @param branch the local branch
+ * @param run the function that runs commands
  */
 function mergedIntoMain(branch: string, run: typeof defaultRun): { merged: true; } | { merged: false; why: string; } {
   try {
@@ -2556,10 +2097,9 @@ function mergedIntoMain(branch: string, run: typeof defaultRun): { merged: true;
 }
 
 /**
- * The worktree whose HEAD is `refs/heads/<branch>` (`git worktree list --porcelain`, the main one included). A listing git cannot give
- * is `held` with no path, never "not held".
- * @param branch @param {typeof defaultRun} run
- * @returns
+ * The worktree whose HEAD is `refs/heads/<branch>` (`git worktree list --porcelain`, the main one included). A listing git cannot give is `held` with no path, never "not held".
+ * @param branch the local branch
+ * @param run the function that runs commands
  */
 function worktreeHolding(branch: string, run: typeof defaultRun): { held: false; } | { held: true; path?: string; why: string; } {
   let listing: string;
@@ -2578,25 +2118,23 @@ function worktreeHolding(branch: string, run: typeof defaultRun): { held: false;
 }
 
 /**
- * A claim that did not win leaves nothing behind: the worktree and branch this call created a moment ago are removed.
- * A removal that fails is SAID, never swallowed.
- * @param target @param {typeof defaultRun} run
- * @param target.branch the string
- * @param target.worktree the string
- * @param target.keepBranch the boolean
- * @returns
+ * A claim that did not win leaves nothing behind: the worktree and branch this call created a moment ago are removed. A removal that fails is said, never swallowed.
+ * This is the one remover that does not ask the row's claim, because the claim was lost, so the row carries the winner's session label by construction; what makes it safe is that `worktreeTargetReason` refused an existing path before this call made the tree. It still writes its line, which is how a later reader tells this remover from a prune.
+ * An adopted branch is the row's own work with commits no remote may hold, so removing the tree keeps the branch, which `-D` would lose.
+ * @param given the tree this call created
+ * @param given.branch the branch it was created on
+ * @param given.worktree the path it was created at
+ * @param given.keepBranch whether the branch stays, because it was adopted with its commits
+ * @param run the function that runs commands
+ * @param record writes the removal log line
+ * @returns what happened, said in words
  */
 function undoCreatedWorktree({ branch, worktree, keepBranch = false }: { branch: string; worktree: string; keepBranch?: boolean; }, run: typeof defaultRun, record = recordRemoval): string {
-  // #2782: THE ONE REMOVER THAT DOES NOT ASK THE ROW'S CLAIM, deliberately. It runs because the claim was LOST, so the row
-  // carries the WINNER's `session:` label by construction and `claimRefusal` would refuse every time; what makes it safe is that
-  // `worktreeTargetReason` refused an existing path before this call made the tree, so nothing in it predates this call.
-  // It still writes its line, and that line is how a later reader tells this remover from a prune.
   const line = { path: worktree, branch, caller: CALLER, reason: "the claim did not win; removing the tree this call created" };
   try {
     record({ ...line, event: "removing" });
     run("git", ["worktree", "remove", "--force", worktree]);
     record({ ...line, event: "removed" });
-    // An ADOPTED branch is the row's own work with commits no remote may hold: removing the tree keeps the branch, which `-D` would lose.
     if (keepBranch) return `the worktree ${worktree} it had just checked out was removed, and branch ${branch} was KEPT: it is this row's own work`;
     run("git", ["branch", "-D", branch]);
     return `the worktree ${worktree} and branch ${branch} it had just created were removed`;
@@ -2607,12 +2145,19 @@ function undoCreatedWorktree({ branch, worktree, keepBranch = false }: { branch:
 }
 
 /**
- * a11ign/a11ign#4737: THE KEYED CLAIM THAT STOPPED HALF-WAY, UNDONE IN THE SAME CALL. A claim that threw after its tree was made left the tree, the
- * branch and -- when a label landed -- a row that said it was held; the spawner's `releaseClaim` was the only thing that would take them back, and it
- * runs only from the spawner. Here the labels are taken back by the tool's own release (`declineRow`, keeping the tree, which this call is about to
- * remove with the remover that does not ask the row's claim), and the error that comes out says which of the two happened. A step that cannot be
- * undone is SAID, never dropped: the caller reads the row before it retries.
- * @returns
+ * A keyed claim that threw after its tree was made is undone in the same call: its labels are taken back by the tool's own release, keeping the tree, and the tree is removed with the remover that does not ask the row's claim.
+ * The error says which of the two happened. A step that cannot be undone is said, never dropped, so the caller reads the row before it retries.
+ * @param cause the error the claim threw
+ * @param given the claim's inputs
+ * @param given.issueNumber the row
+ * @param given.mySession the session that claimed it
+ * @param given.branch the branch the tree is on
+ * @param given.worktree the tree this call made
+ * @param given.run the function that runs commands
+ * @param given.tracker the tracker the row lives in
+ * @param given.release the decline that takes the labels back
+ * @param given.landed the writes so far, appended as they succeed
+ * @param given.keepBranch whether the branch stays, because it was adopted with its commits
  */
 function takenBack(cause: unknown, { issueNumber, mySession, branch, worktree, run, tracker, release, landed, keepBranch }: {
         issueNumber: number; mySession: string; branch: string; worktree: string; run: typeof defaultRun; tracker: Tracker;
@@ -2637,25 +2182,19 @@ function takenBack(cause: unknown, { issueNumber, mySession, branch, worktree, r
 }
 
 /**
- * #1432: THE REFUSAL, BEFORE ANY WRITE: the target PATH exists, or the target BRANCH exists locally or on origin. Each
- * of those three names its owner where one is recorded -- the path's `.a11y-owner` stamp (#1128), the branch's claim
- * record (one `gh issue view`).
- * #2014 adds a fourth, asked of the ROW rather than of the name the claimer typed: all three above interrogate
- * `branch`, which is the author's free choice, so two sessions picking different slugs collided with nothing.
- * The fourth NAMES NO OWNER, deliberately, so that it spends nothing: a `gh` read here would be a GraphQL call on
- * the one path whose whole premise is an exhausted GraphQL pool. `rowBranchRefusal` carries the full reasoning.
- * @param target
- *   `adopt` (#2470) names the session whose EXISTING tree this claim takes in place -- see {@link adoptionReason}.
- *   `mySession` (#2842) is the claimant, so a refusal over the claimant's OWN tree can say which cleanliness reading failed
- * @param target.branch #2014 adds a fourth, asked of the ROW rather than of the name the claimer typed: all three above interrogate `branch`, which is the author's free choice, so two sessions picking different slugs collided with nothing.
- * @param target.worktree the string
- * @param target.issueNumber the number
- * @param target.adopt `adopt` (#2470) names the session whose EXISTING tree this claim takes in place -- see {@link adoptionReason}.
- * @param target.mySession `mySession` (#2842) is the claimant, so a refusal over the claimant's OWN tree can say which cleanliness reading failed
- * @param [deps]
- * @param deps.run the run
- * @param deps.exists the function
- * @param deps.owner the function
+ * The refusal, before any write, when the target path exists, or the target branch exists locally or on origin. Each of the three names its owner where one is recorded: the path's owner stamp and the branch's claim record.
+ * The fourth check is asked of the row rather than of the name the claimer typed, and names no owner, so that it spends no GraphQL: an owner read here would spend the pool whose exhaustion is the case this guard exists for.
+ * A row's own unmerged branch is adopted in place and returns before the origin checks would refuse it; a tree standing on the branch is still a refusal, since two trees would share one branch.
+ * @param target the claim's target
+ * @param target.branch the branch the claim names
+ * @param target.worktree the path the claim names
+ * @param target.issueNumber the row
+ * @param target.adopt the session whose existing tree this claim takes in place, when one
+ * @param target.mySession the claimant, so a refusal over its own tree can say which cleanliness reading failed
+ * @param deps the reads it makes
+ * @param deps.run the function that runs commands
+ * @param deps.exists whether a path exists
+ * @param deps.owner the session stamped on a worktree, when one is
  * @returns the refusal, or null to go ahead
  */
 export function worktreeTargetReason({ branch, worktree, issueNumber, adopt, mySession }: { branch: string; worktree: string; issueNumber: number; adopt?: string; mySession?: string; }, { run = defaultRun, exists = existsSync, owner = worktreeOwner }: { run?: typeof defaultRun; exists?: (path: string) => boolean; owner?: (worktree: string) => string | null; } = {}): string | null {
@@ -2668,8 +2207,6 @@ export function worktreeTargetReason({ branch, worktree, issueNumber, adopt, myS
   }
   const local = localBranchReading(branch, run);
   if (local.exists && !local.free) {
-    // This row's own unmerged work is adopted in place, with its commits, and returns here before the origin checks below would refuse it
-    // for being on origin. A tree standing on the branch is still a refusal: `claimWithWorktree` would have two trees on one branch.
     if (!local.held && isOwnRowBranch(branch, issueNumber, run)) return null;
     return `--branch=${branch} ALREADY EXISTS locally (${branchOwnerText(branch)}), ${local.why}. Refusing before any write.`
       + (local.held ? "" : localBranchRemedy(branch, issueNumber));
@@ -2683,20 +2220,10 @@ export function worktreeTargetReason({ branch, worktree, issueNumber, adopt, myS
 }
 
 /**
- * #2014: The refusal for a row whose work may already be on `origin` under a branch nobody here named. It must be
- * FOLLOWABLE, and "claim it again with --branch=<that branch>" is not -- the check one line up would refuse that too.
- * So it names the three real exits, including the one for a trailing number that is a coincidence.
- *
- * IT DOES NOT NAME AN OWNER, and that is the correction reviewer-2 found at `47d9c128`. It called `branchOwnerText`,
- * which is `gh issue view --json comments` -- GraphQL -- so the guard advertised as pool-free spent the pool in the
- * one outage it exists for. Two reasons it is dropped rather than made conditional: every branch here has THIS row's
- * trailing number by construction, so the only record it could read is the record of the row the reader is already
- * looking at; and it is unreadable exactly when it would matter, because a stale row means the pool that would
- * answer is gone. `git log origin/<branch>` is in the message below and says whose work it is without spending
- * anything. Taking no `run` is what HOLDS that -- the constraint is held by construction, not by assertion, the same
- * way `reportB4` holds read-only one screen down.
- * @param issueNumber @param {{ branch: string, head: string }[]} found
- * @returns
+ * The refusal for a row whose work may already be on `origin` under a branch nobody here named. It must be followable, and "claim it again with `--branch=<that branch>`" is not, since the check would refuse that too; so it names the real exits, including one for a trailing number that is a coincidence.
+ * It names no owner and reads no claim record, because reading one would spend the GraphQL pool in the outage this guard exists for: a stale row means that pool is gone. `git log origin/<branch>` says whose work it is without spending anything.
+ * @param issueNumber the row
+ * @param found the row's branches on origin, with their heads
  */
 function rowBranchRefusal(issueNumber: number, found: { branch: string; head: string; }[]): string {
   const named = found.map(({ branch, head }) => `\`${branch}\` at ${head}`).join("; ");
@@ -2713,14 +2240,10 @@ function rowBranchRefusal(issueNumber: number, found: { branch: string; head: st
 }
 
 /**
- * #2014: Every branch `origin` holds whose name ends `-<issueNumber>` -- the ROW's branches, whatever the claimer chose
- * to call theirs. `ls-remote` spends no GraphQL, which is the point: the board goes stale exactly when the pool is
- * exhausted and no PR could be opened, so a detector that spent the pool would be blind in that same outage.
- * That has to hold for the REFUSAL as well as the detection, or the guard spends the pool it says it does not --
- * see `rowBranchRefusal`, which is why it takes no `run`.
- * A listing that FAILS throws; "could not ask origin" is not "the row has no branch".
- * @param issueNumber @param {typeof defaultRun} run
- * @returns
+ * Every branch `origin` holds whose name ends `-<issueNumber>`, whatever the claimer chose to call theirs. `ls-remote` spends no GraphQL, which is the point: the board goes stale exactly when the pool is exhausted and no pull request could be opened, so a detector that spent the pool would be blind in that same outage.
+ * The gate reads the same listing under a different failure policy, deliberately, so this function keeps its own: a listing that fails throws, since "could not ask origin" is not "the row has no branch".
+ * @param issueNumber the row
+ * @param run the function that runs commands
  */
 function rowBranchesOnOrigin(issueNumber: number, run: typeof defaultRun): { branch: string; head: string; }[] {
   let listing: string;
@@ -2735,8 +2258,8 @@ function rowBranchesOnOrigin(issueNumber: number, run: typeof defaultRun): { bra
 
 /**
  * Who a branch belongs to, as far as the tracker records: the claim record of the row its trailing number names.
- * A read that fails SAYS so; it is never turned into an owner or into "nobody".
- * @returns
+ * A read that fails says so; it is never turned into an owner or into "nobody".
+ * @param branch the branch whose owner is asked for
  */
 function branchOwnerText(branch: string): string {
   const match = /-(\d+)$/.exec(branch);
@@ -2753,10 +2276,8 @@ function branchOwnerText(branch: string): string {
 }
 
 /**
- * #1432: Pure: the session the NEWEST claim-record comment was written by, or null -- null for no record, and for a
- * RELEASE, which names who released it and claims nothing.
+ * The session the newest claim-record comment was written by, or `null` for no record and for a release, which names who released it and claims nothing.
  * @param comments comment bodies, oldest first
- * @returns
  */
 function claimRecordSession(comments: string[]): string | null {
   const newest = comments.filter((c) => c.includes(CLAIM_RECORD_MARKER)).at(-1);
@@ -2766,9 +2287,10 @@ function claimRecordSession(comments: string[]): string | null {
 }
 
 /**
- * The remedy that works for an existing local branch this row does not own. A branch carrying this row's number that origin does not hold
- * is pushed, and a pushed one is adopted; any other is another row's work, which that row keeps or which is deleted if nothing on it is wanted.
- * @param branch @param {number} issueNumber @returns {string}
+ * The remedy that works for an existing local branch this row does not own. A branch carrying this row's number that origin does not hold is pushed, and a pushed one is adopted; any other is another row's work, which that row keeps or which is deleted if nothing on it is wanted.
+ * @param branch the local branch
+ * @param issueNumber the row
+ * @returns the remedy line
  */
 function localBranchRemedy(branch: string, issueNumber: number): string {
   if (rowNumberOfBranch(branch) === issueNumber) {
@@ -2780,14 +2302,17 @@ function localBranchRemedy(branch: string, issueNumber: number): string {
 }
 
 /**
- * #2470: THE ONE CASE IN WHICH A CLAIM MAY GO ON INSIDE A TREE IT DID NOT CREATE: `--adopt=<session>` names the session that made
- * it, and the tree must be that session's, on that branch. `release` (`decline --keep-worktree`) leaves a stalled holder's tree
- * in place with the work in it, and the next instance for the row starts THERE -- which the refusal above forbids for a tree it
- * finds, and rightly (two 2026-09-13 incidents of acting in a peer's tree). So the exception is made narrow enough to keep the
- * guard's whole reason: the named session must be the one the STAMP names (#1128), so a tree stamped by anybody else, or by
- * nobody, is still refused; and the tree must already be on the branch the claim records, so it cannot be pointed at a
- * different one. Refuses BEFORE any write, like every reason here.
- * @returns
+ * The one case in which a claim may go on inside a tree it did not create: `--adopt=<session>` names the session that made it, which a stalled holder's kept worktree requires, since the next instance for the row starts in it.
+ * The exception is narrow: the named session must be the one the stamp names, so a tree stamped by anybody else, or by nobody, is still refused; and the tree must already be on the branch the claim records, so it cannot be pointed at a different one.
+ * @param given the claim's flags
+ * @param given.branch the branch the claim names
+ * @param given.worktree the tree the claim names
+ * @param given.adopt the session whose tree is adopted
+ * @param deps the reads it makes
+ * @param deps.run the function that runs commands
+ * @param deps.exists whether a path exists
+ * @param deps.owner the session stamped on a worktree, when one is
+ * @returns the refusal, or null to go ahead
  */
 function adoptionReason({ branch, worktree, adopt }: { branch: string; worktree: string; adopt: string; }, { run, exists, owner }: { run: typeof defaultRun; exists: (path: string) => boolean; owner: (worktree: string) => string | null; }): string | null {
   if (!exists(worktree)) {
@@ -2806,7 +2331,12 @@ function adoptionReason({ branch, worktree, adopt }: { branch: string; worktree:
   return null;
 }
 
-/** @param worktree @param {typeof defaultRun} run @returns {string | null} the branch checked out there, `null` when detached or unreadable */
+/**
+ * The branch checked out in a worktree, or `null` when it is detached or cannot be read.
+ * @param worktree the directory to read
+ * @param run the function that runs commands
+ * @returns the branch checked out there, `null` when detached or unreadable
+ */
 function headBranchOf(worktree: string, run: typeof defaultRun): string | null {
   try {
     return String(run("git", ["-C", worktree, "symbolic-ref", "--short", "HEAD"])).trim() || null;
@@ -2816,14 +2346,13 @@ function headBranchOf(worktree: string, run: typeof defaultRun): string | null {
 }
 
 /**
- * #2842: THE SENTENCE A REFUSAL OVER THE CLAIMANT'S OWN TREE ENDS WITH -- which cleanliness reading failed, and the two exits.
- * Empty for anyone else's tree: the reading is the claimant's to act on only where the tree is theirs.
- * @param tree @param {typeof defaultRun} run
- * @param tree.worktree the string
- * @param tree.branch the string
- * @param tree.who the string or literal
- * @param tree.mySession the string
- * @returns
+ * The sentence a refusal over the claimant's own tree ends with: which cleanliness reading failed, and the two exits. It is empty for anyone else's tree, since the reading is the claimant's to act on only where the tree is theirs.
+ * @param given the tree and the claimant
+ * @param given.worktree the tree
+ * @param given.branch the branch the claim names
+ * @param given.who the session stamped on the tree, when one is
+ * @param given.mySession the claimant
+ * @param run the function that runs commands
  */
 function ownTreeRemedy({ worktree, branch, who, mySession }: { worktree: string; branch: string; who: string | null; mySession?: string; }, run: typeof defaultRun): string {
   if (!mySession || who !== mySession) return "";
@@ -2834,24 +2363,19 @@ function ownTreeRemedy({ worktree, branch, who, mySession }: { worktree: string;
 }
 
 /**
- * #2842: IS THIS TREE PROVABLY LOSING NOTHING if a claim goes on inside it? FOUR readings, each a way a deletion or a careless
- * adoption could lose work, and the FIRST that fails is named -- so a refusal can tell the next session which one it was rather
- * than only that the path exists: (1) a tracked file modified or staged, (2) an untracked file (`git status --porcelain` reads
- * both; they are split so the message says which), (3) HEAD ahead of `origin/main`, (4) the claim branch's tip (`branch`, else
- * the one checked out) not an ancestor of `origin/main`. Reading 4 differs from 3 only when HEAD is detached somewhere else
- * while the branch holds commits -- the case a HEAD-only reading calls clean. Gitignored files are not read, as in
- * {@link worktreeStatus}; that is safe HERE only because an adoption deletes nothing.
- * A reading git cannot answer is `clean: false` with that said: "could not ask" is never "clean".
- * @param tree @param {{ run?: typeof defaultRun }} [deps]
- * @param tree.worktree the string
- * @param tree.branch they are split so the message says which), (3) HEAD ahead of `origin/main`, (4) the claim branch's tip (`branch`, else the one checked out) not an ancestor of `origin/main`.
- * @returns
+ * Is this tree provably losing nothing if a claim goes on inside it? Four readings each name a way work could be lost: a tracked file modified or staged, an untracked file, HEAD ahead of `origin/main`, and the claim branch's tip not an ancestor of `origin/main`. The last differs from the third when HEAD is detached elsewhere while the branch holds commits, which a HEAD-only reading calls clean.
+ * The first reading that fails is named. Gitignored files are not read, which is safe here only because an adoption deletes nothing; the owner stamp is not work, though a tree cut before it was gitignored would otherwise read dirty.
+ * A reading git cannot answer is not clean: "could not ask" is never "clean".
+ * @param given the tree and the branch it is judged on
+ * @param given.worktree the tree
+ * @param given.branch the claim branch, else the one checked out there
+ * @param deps the reads it makes
+ * @param deps.run the function that runs commands
  */
 export function worktreeCleanliness({ worktree, branch }: { worktree: string; branch?: string; }, { run = defaultRun }: { run?: typeof defaultRun; } = {}): { clean: true; } | { clean: false; why: string; } {
   const git = (...args: string[]) => String(run("git", ["-C", worktree, ...args]));
   try {
     const lines = git("status", "--porcelain").split("\n").filter(Boolean);
-    // The owner stamp is this tree's own marker, not work: a tree cut before `.a11y-owner` was gitignored would otherwise read dirty.
     const untracked = lines.filter((line) => line.startsWith("??") && line !== `?? ${OWNER_FILE}`);
     const tracked = lines.filter((line) => !line.startsWith("??"));
     if (tracked.length > 0) return { clean: false, why: `it has uncommitted changes to tracked files (${tracked.slice(0, 5).join("; ")})` };
@@ -2869,9 +2393,10 @@ export function worktreeCleanliness({ worktree, branch }: { worktree: string; br
 }
 
 /**
- * @param worktree @param {string} branch @param {typeof defaultRun} run
- * @returns true when the LOCAL branch exists and its tip is not an ancestor of `origin/main`. A branch that does not
- *   exist has no tip to lose (exit 1 of both reads is "no"); any OTHER failure throws, because "could not ask" is not "absent".
+ * True when the local branch exists and its tip is not an ancestor of `origin/main`. A branch that does not exist has no tip to lose, since exit 1 of both reads is "no"; any other failure throws, because "could not ask" is not "absent".
+ * @param worktree the worktree the branch is read in
+ * @param branch the local branch
+ * @param run the function that runs commands
  */
 function branchTipIsUnpushed(worktree: string, branch: string, run: typeof defaultRun): boolean {
   const ref = `refs/heads/${branch}`;
@@ -2886,10 +2411,8 @@ function branchTipIsUnpushed(worktree: string, branch: string, run: typeof defau
 }
 
 /**
- * agent-org#1036: THE LIVE WORKTREE COUNT of the checkout `run` is in, the main one included -- one `worktree` line per entry of
- * `git worktree list --porcelain`. A listing git cannot give THROWS, as {@link rowBranchesOnOrigin} does: a count that cannot be read is
- * not a count under the cap, so the claim refuses to create a tree on a guess.
- * @returns
+ * The live worktree count of the checkout `run` is in, the main one included: one `worktree` line per entry of `git worktree list --porcelain`. A listing git cannot give throws, since a count that cannot be read is not a count under the cap.
+ * @param run the function that runs commands
  */
 function liveWorktreeCount(run: typeof defaultRun): number {
   let listing: string;
@@ -2902,9 +2425,8 @@ function liveWorktreeCount(run: typeof defaultRun): number {
 }
 
 /**
- * agent-org#1036: THE REFUSAL AT THE CAP, before any write. It names the count and the prune: a claim creates a worktree, so the only way
- * under the cap is for the prune to remove some.
- * @returns
+ * The refusal at the cap, before any write. It names the count and the prune, since a claim creates a worktree and only the prune brings the count down.
+ * @param live the live worktree count
  */
 function worktreeCapReason(live: number): string {
   return `this checkout holds ${live} live worktrees, at or over the cap of ${WORKTREE_CAP} (agent-org#1036). Refusing before any write: `
@@ -2913,34 +2435,22 @@ function worktreeCapReason(live: number): string {
 }
 
 /**
- * DISPATCH: mark a row taken the moment it is handed to a session, before that session has done anything.
- * This is the fix for #176 -- called by `dispatcher`/`product-manager` in the same action as assigning a
- * row in a message, so a second dispatch in the same window sees this one on the board rather than
- * reading unclaimed. Writes `in-progress` + `session:<name>` only; `started` is NOT set, which is what
- * makes `check`/`status` able to report "dispatched but not started" rather than collapsing it into
- * "started".
- *
- * @param issueNumber the number
- * @param mySession the string
- * @param [deps]
- * @param deps.run the run
- * @param deps.moveStatus the moveStatus
- * @param deps.tracker the Tracker
+ * Marks a row taken the moment it is handed to a session, so a second dispatch in the same window sees it on the board rather than reading it unclaimed. It writes `in-progress` and the session label only: `started` is not set, so `check` can report "dispatched but not started".
+ * @param issueNumber the row
+ * @param mySession the session the row is handed to
+ * @param deps the reads and writes it makes, all optional
+ * @param deps.run the function that runs commands
+ * @param deps.moveStatus moves the row's Status view
+ * @param deps.tracker the tracker the row lives in
  */
 export function dispatchRow(issueNumber: number, mySession: string, deps: { run?: typeof defaultRun; moveStatus?: typeof moveProjectStatus; tracker?: Tracker; } = {}) {
   return writeRowLabels(issueNumber, mySession, [], deps);
 }
 
 /**
- * #2324: the roles the drain holds back at the moment of THIS claim -- the same `activeDrain` `wake.ts`'s router
- * reads, so the offer and the refusal cannot disagree. Read here, at the CLI, and not inside the library
- * functions: a test or another caller handing `claimRow` a session gets the claim's other rules and not a fact
- * about this host's ledger.
- *
- * FAILS OPEN AND SAYS SO, like B2/B4/#1886 beside it: a claim guard that stops every claim when a file is
- * unreadable gets bypassed and then never consulted. A lifted drain costs one avoidable claim; a stuck one
- * strands the row.
- * @returns
+ * The roles the drain holds back at the moment of this claim, the same `activeDrain` the router reads, so the offer and the refusal cannot disagree. It is read at the CLI and not inside the library functions, so a caller handing `claimRow` a session gets the claim's other rules and not a fact about this host's ledger.
+ * It fails open and says so: a claim guard that stops every claim when a file is unreadable gets bypassed and then never consulted, and a lifted drain costs one avoidable claim while a stuck one strands the row.
+ * @returns the roles held back, `[]` when none or when the drain cannot be read
  */
 function drainedNow(): string[] {
   try {
@@ -2953,10 +2463,9 @@ function drainedNow(): string[] {
 }
 
 /**
- * #3415: is the asking session a persistent seat, for {@link persistentReason} -- read here, at the CLI, as {@link drainedNow} is.
- * FAILS OPEN AND SAYS SO, like the drain: a claim guard that stops every claim when the roster is unreadable gets bypassed and
- * then never consulted, and the router's own refusal (`engineerEligibility`) still never offers the seat a row.
- * @returns
+ * Whether the asking session is a persistent seat, read at the CLI as `drainedNow` is. It fails open and says so, like the drain: a claim guard that stops every claim when the roster is unreadable gets bypassed and then never consulted.
+ * @param mySession the session asking
+ * @returns whether the session is a persistent seat
  */
 function persistentNow(mySession: string): boolean {
   try {
@@ -2969,17 +2478,11 @@ function persistentNow(mySession: string): boolean {
 }
 
 /**
- * #2407: what the asking session's INSTANCE holds or has held, for {@link oneRowReason} -- read here, at the CLI, as
- * {@link drainedNow} is, so the rule takes a fact and not a host's files.
- *
- * ONLY A SPARE IS ASKED ABOUT: the mark is the roster's (`isSpareRole`), so a standing engineer costs no lookup and is
- * never refused. The rows are the registry beside the wake ledger (every row a tick has seen this instance hold, which
- * outlives the row's `session:` label) plus the open rows labelled with the session right now (which a tick may not
- * have observed yet). FAILS OPEN AND SAYS SO, like the drain: a claim guard that stops every claim when a file or the
- * API is unreadable gets bypassed and then never consulted, and a leak this misses is exactly what the ledger's
- * failed-cycle line records.
- * @param mySession @param {number} issueNumber
- * @returns
+ * What the asking session's instance holds or has held, read at the CLI as `drainedNow` is, so the rule takes a fact and not a host's files. Only a spare is asked about, since the mark is the roster's and a standing engineer is never refused.
+ * The rows are the registry beside the wake ledger, which outlives a row's session label, plus the open rows labelled with the session now. It fails open and says so: a claim guard that stops every claim when a file or the API is unreadable gets bypassed and then never consulted.
+ * @param mySession the session asking
+ * @param issueNumber the row being claimed
+ * @returns what the instance holds: whether it is a spare, and its rows
  */
 function instanceNow(mySession: string, issueNumber: number): { spare: boolean; rows: number[]; } {
   try {
@@ -2998,17 +2501,11 @@ function instanceNow(mySession: string, issueNumber: number): { spare: boolean; 
 }
 
 /**
- * #4387: A SPARE'S CLAIM IS RECORDED IN THE REGISTRY WHEN IT IS MADE, not when a tick next looks. {@link instanceNow}
- * reads the registry and the open `session:<name>` labels, and the registry was written only by `wake.mjs`'s teardown, so
- * a row claimed and RELEASED before a tick left neither: `worker-4069` claimed #4069, released it ninety seconds later,
- * and claimed #4274, and the rule that was written to stop exactly that saw an instance that had held nothing. The row
- * stays in the registry after the release, which is the point: the instance HELD it.
- *
- * Idempotent, so resuming a row records nothing new. FAILS OPEN AND SAYS SO, like {@link instanceNow}: the claim has
- * landed by now, and a guard that un-claims or crashes a claim over a state file gets bypassed. The write is a rename, so
- * the tick reading the registry never sees half of one. THE RESIDUAL: the teardown rewrites the whole file from what it read
- * at the start of its pass, so a claim recorded inside that pass is lost to it; the labels cover a row still held.
- * @param mySession @param {number} issueNumber
+ * A spare's claim is recorded in the registry when it is made, not when a tick next looks: a row claimed and released before a tick would otherwise leave no trace. Resuming a row records nothing new.
+ * It fails open and says so, like `instanceNow`: the claim has landed by now, and a guard that un-claims over a state file gets bypassed. The write is a rename, so the tick never reads half of one.
+ * The teardown rewrites the whole file from what it read at the start of its pass, so a claim recorded inside that pass is lost to it; the labels cover a row still held.
+ * @param mySession the session that claimed the row
+ * @param issueNumber the row
  */
 function recordHeldRow(mySession: string, issueNumber: number): void {
   try {
@@ -3027,25 +2524,18 @@ function recordHeldRow(mySession: string, issueNumber: number): void {
 }
 
 /**
- * Pure: is a claim in tracker `key` named the way decision 2 says? `null` for the empty key -- every claim written before this row --
- * and otherwise the FIRST thing wrong, in the order a person fixes them: an undeclared key, a worktree whose directory name would be
- * shared with the same-numbered row of another tracker, or a session named as though it held that row in the first tracker.
- *
- * agent-org#575, a11ign/a11ign#4737: NO MODE IS REFUSED FOR BEING IN A SECOND TRACKER any more -- `claim`, `dispatch` and `decline` write the
- * tracker's own repository and board (`claimRow`/`dispatchRow`/`declineRow`'s `tracker`), and `conflict` logs under the tracker's key.
- * WITHOUT THAT THREADING A `null` HERE WOULD CLAIM THE FIRST TRACKER'S SAME-NUMBERED ISSUE, which is why the refusal and the write path are one
- * change. `mode` stays in the argument: the callers name it, and a mode that needs its own rule has the place to say so.
- *
- * ONLY THE ONE COLLIDING SESSION SHAPE IS REFUSED (`worker-<n>` for a row that is not the first tracker's): a standing seat is named by
- * its seat (`worker-5`) and claims whatever row it is handed, so the rule is that the row's number is never the only thing telling two
- * trackers' workers apart -- not that every session must spell its tracker.
- * @param [declaration]
- * @param declaration.mode `mode` stays in the argument: the callers name it, and a mode that needs its own rule has the place to say so.
- * @param declaration.key Pure: is a claim in tracker `key` named the way decision 2 says? `null` for the empty key -- every claim written before this row -- and otherwise the FIRST thing wrong, in the order a person fixes them: an undeclared key, a worktree whose directory name would be shared with the same-numbered row of another tracker, or a session named as though it held that row in the first tracker.
- * @param declaration.number the number
- * @param declaration.session the string
- * @param declaration.worktree the string
- * @returns
+ * Pure: is a claim in tracker `key` named the way decision 2 says? `null` for the empty key, and otherwise the first thing wrong, in the order a person fixes them.
+ * A keyed tracker's claim, dispatch and decline write that tracker's repository and board, and `conflict` logs under its key, so no mode is refused for being in a second tracker; without that threading a `null` here would claim the first tracker's same-numbered issue.
+ * Only the one colliding session shape is refused, `worker-<n>` for a row that is not the first tracker's: a standing seat is named by its seat and claims whatever row it is handed, so the row's number is never the only thing telling two trackers' workers apart.
+ * @param given the claim's inputs
+ * @param given.mode the command's mode, which needs no rule of its own today
+ * @param given.key the tracker key the command named
+ * @param given.number the row
+ * @param given.session the session named, when one is
+ * @param given.worktree the worktree named, when one is
+ * @param declaration the project's declaration
+ * @param declaration.tracker the trackers the project declares
+ * @returns the first thing wrong, or `null`
  */
 export function trackerClaimRefusal({ key, number, session, worktree }: { mode: "dispatch" | "claim" | "decline" | "conflict"; key: string; number: number; session?: string; worktree?: string; }, declaration: { tracker: readonly Tracker[]; } = homeProjectDeclaration()): string | null {
   if (key === "") return null;
@@ -3060,8 +2550,6 @@ export function trackerClaimRefusal({ key, number, session, worktree }: { mode: 
     return `\`${session}\` is the name of the session that holds the FIRST tracker's row ${number}; a worker on tracker \`${key}\`'s row ${number} is `
       + `\`${names.session}\` (ADR 0040, decision 2), or its \`${SESSION_PREFIX}\` label would name two rows`;
   }
-  // agent-org#575, a11ign/a11ign#4737: ALL FOUR WRITES of a keyed tracker's worker are built -- `claim`, `dispatch` and `decline` write THAT
-  // tracker's repository and board (`tracker` is threaded through them), and `conflict` logs under the tracker's key.
   return null;
 }
 
@@ -3077,6 +2565,7 @@ export function claimNames({ key, number }: { key: string; number: number; }): {
 
 /**
  * The `NOT CLAIMED:` line of a refused claim or decline, the same line in the failure ledger, and exit 1.
+ * @param refusal the reason the claim was refused
  */
 function refuseClaim(refusal: string): void {
   process.stdout.write(`NOT CLAIMED: ${refusal}\n`);
@@ -3105,14 +2594,14 @@ export function claimCloneFor(key: string, { branch, worktree }: { branch?: stri
 }
 
 /**
- * #2748: the CLI's `--adopt=` value, resolving the implicit case -- pulled out of `runDispatchOrClaim` to keep
- * that function's own complexity below the lint gate, same reason `drainedNow`/`instanceNow` were. Nobody types
- * `--adopt=<name>` naming THEMSELVES -- a same-session respawn just runs the ordinary claim command, which is
- * why it used to refuse on its own predecessor's leftovers. Resolved once, here, so both the claim and the
- * printed line (`claimLineFor`) agree on what actually happened.
+ * The `--adopt=` value of the CLI, resolving the implicit case. Nobody types `--adopt=<name>` naming themselves: a same-session respawn just runs the ordinary claim command. Resolved once, here, so both the claim and the printed line (`claimLineFor`) agree on what actually happened.
  * @param mode the CLI's mode: `dispatch` or `claim`
  * @param mySession the session the adoption is for
- * @returns
+ * @param given the flags the command was given
+ * @param given.adoptFlag the value of `--adopt=`, when one was given
+ * @param given.branch the branch flag, when one was given
+ * @param given.worktree the worktree flag, when one was given
+ * @returns the session that adopts the row, or `undefined`
  */
 export function adoptFor(mode: "dispatch" | "claim", mySession: string, { adoptFlag, branch, worktree }: { adoptFlag?: string; branch?: string; worktree?: string; }): string | undefined {
   if (adoptFlag !== undefined) return adoptFlag;
@@ -3122,24 +2611,16 @@ export function adoptFor(mode: "dispatch" | "claim", mySession: string, { adoptF
 }
 
 /**
- * #2748: the session to treat as `--adopt` when the claimant typed none. Live-discovered on #2623's own
- * respawn: re-claiming a row under the SAME session name refused on that session's OWN leftovers (the
- * worktree/branch it had stamped itself), a case #2470's `--adopt` already solves once the claimant knows
- * to type it -- but nothing told the ordinary respawn path to. This is the ruling that lets the ORDINARY
- * claim command find it: `undefined` unless the claim target is ALREADY the very session's own stamped
- * tree AND that session's predecessor instance is independently confirmed gone (never merely "quiet" --
- * see {@link predecessorLivenessUnknown}). Where either is not true, this answers `undefined` and
- * `worktreeTargetReason` refuses precisely as it always has: this narrows that refusal, it does not
- * remove the #1128 safety it was built for.
- * #2842 widens "AND that session's predecessor is confirmed gone" to "OR the tree is demonstrably clean" ({@link worktreeCleanliness}).
- * @param args `clean` defaults to "not clean", so a caller that supplies none behaves as before
- * @param args.worktree the string
- * @param args.mySession the string
- * @param args.exists the function
- * @param args.owner the function
- * @param args.predecessorGone the function
- * @param args.clean `clean` defaults to "not clean", so a caller that supplies none behaves as before
- * @returns
+ * The adoption a claim may make inside a tree it did not create, in the implicit case with no `--adopt` flag: the tree must be stamped to this session, and that session's predecessor must be independently confirmed gone, or the tree must be demonstrably clean ({@link worktreeCleanliness}). Otherwise this answers `undefined`, and `worktreeTargetReason` refuses as it always has.
+ * A reading that says the predecessor is alive outranks "the tree looks clean". A demonstrably clean tree holds nothing an adoption could lose, so it needs no record that the predecessor is gone: that record proves that nothing is still working in it. Adopting removes nothing, so it cannot lose a gitignored file either.
+ * @param given the claim's inputs
+ * @param given.worktree the tree
+ * @param given.mySession the session asking
+ * @param given.exists whether a path exists
+ * @param given.owner the session stamped on a worktree, when one is
+ * @param given.predecessorGone whether the predecessor is confirmed gone, or `null` when that cannot be told
+ * @param given.clean whether the tree is demonstrably clean; defaults to "not clean", so a caller that supplies none behaves as before
+ * @returns the session that adopts the tree, or `undefined`
  */
 export function implicitAdoptSession({ worktree, mySession, exists, owner, predecessorGone, clean = () => false }: {
         worktree: string; mySession: string; exists: (path: string) => boolean;
@@ -3150,31 +2631,26 @@ export function implicitAdoptSession({ worktree, mySession, exists, owner, prede
   if (owner(worktree) !== mySession) return undefined;
   const gone = predecessorGone(mySession);
   if (gone === true) return mySession;
-  if (gone === false) return undefined; // a reading that says the predecessor is ALIVE outranks "the tree looks clean"
-  // #2842: a tree that is demonstrably CLEAN holds nothing an adoption could lose, so it needs no record that its
-  // predecessor is gone -- the record is a proof of a different thing (that nothing is still WORKING in it) and a clean tree
-  // has no work for a live predecessor to lose. Adopting rather than deleting and recreating: it removes nothing, so it
-  // cannot lose a gitignored file either, and it needs no knowledge of which branch the old tree was on.
+  if (gone === false) return undefined;
   return clean(worktree) ? mySession : undefined;
 }
 
 /**
- * #2748: THE REAL ANSWER `adoptFor` GIVES `implicitAdoptSession` IN PRODUCTION. `true` only when a decline
- * carrying an EXPLICIT `--predecessor-gone` assertion recorded this exact session as gone
- * ({@link recordPredecessorGone}); `null` ("cannot tell") for everything else, including a session this
- * file has simply never heard of and an ordinary `--keep-worktree` decline that made no such assertion --
- * it has no way to attest "still alive", only "declared gone" or "nothing recorded", so it can never
- * manufacture the `false` a live, contrary predecessor would need (Done-when 2's positive control).
- * @param session @param {{ ledgerPath?: string }} [deps]
- * @returns
+ * The real answer `adoptFor` gives `implicitAdoptSession` in production. `true` only when a decline carrying an explicit `--predecessor-gone` assertion recorded this exact session as gone ({@link recordPredecessorGone}). `null` ("cannot tell") for everything else: the ledger can attest "declared gone" or "nothing recorded", never "still alive", so it cannot manufacture the `false` a live predecessor would need.
+ * @param session the session whose predecessor is asked about
+ * @param given the ledger to read
+ * @param given.ledgerPath the ledger file, found from the command line by default
+ * @returns whether the predecessor is gone, or `null` when that cannot be told
  */
 export function predecessorGoneReading(session: string, { ledgerPath = ledgerPathFrom(process.argv) }: { ledgerPath?: string; } = {}): boolean | null {
   return readJsonObject(predecessorGonePath(ledgerPath))[session] ? true : null;
 }
 
 /**
- * #2617: `decline` and `conflict`, BEFORE EITHER READS A THING -- a second tracker's row of this number must never be acted on as the first's.
- * @param mode @param {number} issueNumber @param {string[]} rest
+ * `decline` and `conflict`, before either reads anything: a second tracker's row of this number must never be acted on as the first's.
+ * @param mode the command
+ * @param issueNumber the row
+ * @param rest the arguments after the command
  */
 function runDeclineOrConflict(mode: "decline" | "conflict", issueNumber: number, rest: string[]) {
   const refusal = trackerClaimRefusal({ mode, key: trackerKeyOf(rest), number: issueNumber });
@@ -3187,11 +2663,10 @@ function runDeclineOrConflict(mode: "decline" | "conflict", issueNumber: number,
 }
 
 /**
- * A worker recording that reality differed from `check`'s own last-recorded verdict for this issue (#226)
- * -- CLOSED when it read startable, already built, a held region that turned out to matter, or the
- * inverse. Pairs the tool's verbatim answer with what was actually found, the same way `merge-guard`'s
- * `reconcile` pairs a recorded verdict with the real PR outcome -- except here nothing can look the real
- * outcome up automatically, so the worker who found it IS the reconciliation.
+ * A worker recording that reality differed from `check`'s last-recorded verdict for this issue, CLOSED when it read startable, already built, a held region that turned out to matter, or the inverse. Nothing can look the real outcome up automatically, so the worker who found it is the reconciliation.
+ * @param issueNumber the row
+ * @param rest the arguments after the command
+ * @param key the tracker the row is in, the first one when empty
  */
 function runConflict(issueNumber: number, rest: string[], key: string = "") {
   const foundFlag = rest.find((a) => a.startsWith("--found="));
@@ -3217,13 +2692,14 @@ function runConflict(issueNumber: number, rest: string[], key: string = "") {
 }
 
 /**
- * Appends ONE `conflict` -- a worker's own finding, paired with the tool's most recently recorded verdict
- * for the SAME issue. This is the log's NUMERATOR. `recordedVerdict` is whatever `latestCheckFor` returned
- * -- `null` when nobody ever ran `check` on this issue first, which is itself worth keeping rather than
- * inventing a verdict that was never given.
- *
- * a11ign/a11ign#4737: `tracker` is the key of the tracker the row is in, present ONLY for a non-empty key, as `recordCheck`'s is -- so a first-tracker
- * entry is the line it always was, and a conflict found on another tracker's row 7 cannot be counted against the first tracker's `check 7`.
+ * Appends ONE `conflict`: a worker's own finding, paired with the tool's most recently recorded verdict for the same issue. This is the log's numerator. `recordedVerdict` is `null` when nobody ran `check` on this issue first, which is itself worth keeping rather than inventing a verdict that was never given.
+ * A conflict found on another tracker's row cannot be counted against the first tracker's `check`, so `tracker` is present only for a non-empty key, as in {@link recordCheck}.
+ * @param logPath the check log
+ * @param entry the conflict
+ * @param entry.issueNumber the row
+ * @param entry.tracker the tracker key, present only when one is named
+ * @param entry.recordedVerdict the verdict `check` last recorded, or `null`
+ * @param entry.found what the worker found
  */
 export function recordConflict(logPath: string, entry: { issueNumber: number; tracker?: string; recordedVerdict: object | null; found: string; }) {
   appendJsonl(logPath, { kind: "conflict", at: new Date().toISOString(), ...entry });
@@ -3233,10 +2709,12 @@ export function recordConflict(logPath: string, entry: { issueNumber: number; tr
  * The most recently recorded `check` entry for an issue, or `null` if `check` was never run against it --
  * mirrors `merge-guard.ts`'s `latestVerdictFor` exactly, one field renamed.
  *
- * @param logPath the string
- * @param issueNumber the number
- * @param [key] the tracker the row is in; absent is the first's, whose entries carry no `tracker` (a11ign/a11ign#4737)
- * @returns
+ * A check of another tracker's row of this number is not this row's verdict; `key` says which tracker the row is in.
+ *
+ * @param logPath the check log
+ * @param issueNumber the row
+ * @param key the tracker the row is in, the first one when empty
+ * @returns the row's latest check, or `null` when none was logged
  */
 export function latestCheckFor(logPath: string, issueNumber: number, key: string = ""): Record<string, any> | null {
   let text: string;
@@ -3247,7 +2725,6 @@ export function latestCheckFor(logPath: string, issueNumber: number, key: string
     throw error;
   }
   const entries = text.split("\n").filter(Boolean).map((line) => JSON.parse(line))
-    // #2617: a `check` of ANOTHER tracker's row of this number is not this row's verdict (a11ign/a11ign#4737: and `key` says which tracker this row is in).
     .filter((entry) => entry.kind === "check" && entry.issueNumber === issueNumber && (entry.tracker ?? "") === key);
   return entries.length > 0 ? entries[entries.length - 1] : null;
 }
@@ -3291,16 +2768,18 @@ function runDecline(issueNumber: number, rest: string[]) {
       process.exitCode = 1;
     }
   } catch (error) {
-    // #1399: a failure after a landed write exits LANDED_WRITE_EXIT and names the writes; otherwise exit 2.
     process.exitCode = reportFailure(error);
   }
 }
 
+/**
+ * What came back from a decline, not just that something did: restored (pickable again), blocked (a finding, not to be picked again yet), closed (done, so "restored to ready" would be false), or neither (it was never `ready`, so unclaimed is all it implies).
+ * @param given the decline's result and its inputs
+ * @param given.result the decline's result
+ * @param given.name the row's name in the report
+ * @param given.answer the session that owes an answer, when there is one
+ */
 function declineOutcome({ result, name, answer }: { result: Extract<ReturnType<typeof declineRow>, { declined: true; }>; name: string; answer?: string; }): void {
-  // #449/#752: WHAT CAME BACK, NOT JUST THAT SOMETHING DID -- the four shapes read differently to a
-  // human deciding what happens next: restored (pickable again), blocked (a finding, do not repick
-  // yet), closed (done -- "restored to ready" would be false on its face), or neither (was never
-  // `ready`, unclaimed and no more startable than that already implies).
   const outcome = result.closed ? `; the row is CLOSED, so it is NOT returned to \`${READY_LABEL}\``
     : answer ? `and labelled \`${ANSWER_PREFIX}${answer}\` (NOT returned to \`${READY_LABEL}\`)`
     : result.blocked ? `and marked \`${BLOCKED_LABEL}\``
@@ -3312,10 +2791,9 @@ function declineOutcome({ result, name, answer }: { result: Extract<ReturnType<t
 }
 
 /**
- * #2470: `--keep-worktree` (leave the recorded tree in place) and `--answer=<session>` (release to that session's `answer:` label).
- * #2748: `--predecessor-gone` is a SEPARATE, explicit assertion -- never implied by `--keep-worktree` alone (reviewer-2754's second
- * verdict) -- that the session named by `--session=` is independently confirmed gone, not merely that its claim is being released.
- * @returns
+ * `--keep-worktree` leaves the recorded tree in place. `--answer=<session>` releases to that session's `answer:` label. `--predecessor-gone` is a separate, explicit assertion, never implied by `--keep-worktree` alone, that the session named by `--session=` is independently confirmed gone.
+ * @param rest the arguments after the command
+ * @returns the flags, or a refusal when they are malformed
  */
 function releaseFlags(rest: string[]): { keepWorktree: boolean; predecessorGone: boolean; answer: string | undefined; } | { refusal: string; } {
   const answer = rest.find((a) => a.startsWith("--answer="))?.slice("--answer=".length);
@@ -3324,10 +2802,10 @@ function releaseFlags(rest: string[]): { keepWorktree: boolean; predecessorGone:
 }
 
 /**
- * #2617: the row is read in the tracker `trackerKey` names (default the first). ITS OWN FUNCTION for a second tracker rather than a
- * parameter of `renderStatus`, because `renderStatus`'s unclaimed branch is pinned to call `reportB4(issueNumber)` literally
- * (`row-claim.test.ts`) and that is the first tracker's read exactly as it was.
- * @param issueNumber @param {string} [trackerKey]
+ * The row is read in the tracker `trackerKey` names, the first one by default. It is its own function for a second tracker, because the unclaimed branch of `renderStatus` is pinned to read the first tracker's B4 literally.
+ * The recorded branch and worktree come from the claim comment, the same resolution `declineRow` uses, so the two cannot disagree about which directory a claim is holding open.
+ * @param issueNumber the row
+ * @param trackerKey the tracker key the command named
  */
 function runStatus(issueNumber: number, trackerKey: string = "") {
   const found = trackerFor(trackerKey);
@@ -3340,11 +2818,7 @@ function runStatus(issueNumber: number, trackerKey: string = "") {
   const { repo } = found.tracker;
   try {
     const { labels, title } = fetchLabels(issueNumber, { repo });
-    // #771: the same lookup `writeRowLabels` makes, handed the code host's runner.
     const body = lookupIssueBody(issueNumber, { run: claimGh, repo });
-    // #987: the recorded branch/worktree now live in a comment, so `check` reads the thread too. Same
-    // `claimedObjects` resolution `declineRow` uses, so the two can never disagree about which directory
-    // a claim is holding open.
     const recorded = claimedObjects({ labels, comments: fetchClaimComments(issueNumber, { repo }) });
     if (trackerKey !== "") {
       renderTrackerStatus(found.tracker, { issueNumber, title, status: claimStatus(labels), body, recorded });
@@ -3359,9 +2833,16 @@ function runStatus(issueNumber: number, trackerKey: string = "") {
 }
 
 /**
- * #2617: `renderStatus` for a row of a tracker that is not the first: the same three-state answer and the same B4, named `<key>#<n>` (decision 2)
- * so two trackers' row 7 read as two rows, and with the reachability read left out and SAID to be -- `row-reachability.ts` reads the first
- * tracker's rows and would answer about the wrong one. The log entry carries the key, so it is never taken for the first tracker's `check`.
+ * `renderStatus` for a row of a tracker that is not the first: the same three-state answer and the same B4, named `<key>#<n>` so two trackers' row 7 read as two rows. The reachability read is left out and said to be, since `row-reachability.ts` reads the first tracker's rows and would answer about the wrong one. The log entry carries the key, so it is never taken for the first tracker's `check`.
+ * @param tracker the tracker the row is in
+ * @param given the row's facts
+ * @param given.issueNumber the row
+ * @param given.title the row's title
+ * @param given.status the row's claim status
+ * @param given.body the row's raw body, `null` on a failed lookup
+ * @param given.recorded the branch and worktree the claim recorded
+ * @param given.recorded.branch the branch, when one is recorded
+ * @param given.recorded.worktree the worktree, when one is recorded
  */
 function renderTrackerStatus(tracker: Tracker, { issueNumber, title, status, body, recorded }: {
         issueNumber: number; title: string; status: ReturnType<typeof claimStatus>; body: string | null;
@@ -3404,6 +2885,9 @@ function renderTrackerStatus(tracker: Tracker, { issueNumber, title, status, bod
  * @param deps.sweeps the function
  * @param deps.chairmanRows the function
  * @param deps.emergencyRows the function
+ * There is no emptiness guard, because the lines are never empty: a dead guard reads as a live one.
+ * The claimed-row half is asked only when the first half could be asked; a failed read there has already said inconclusive.
+ * A yield replaces the verdict, not the notes: `lines[0]` is the verdict, and what follows it is true either way.
  */
 export function reportB4(issueNumber: number, deps: {
     write?: (s: string) => void;
@@ -3418,18 +2902,12 @@ export function reportB4(issueNumber: number, deps: {
   const write = deps.write ?? ((text: string) => process.stdout.write(text));
   const mine = deps.mine ?? lookupMyRegionFiles;
   const others = deps.others ?? lookupOpenPrFiles;
-  // NO EMPTINESS GUARD, because `b4Lines` is never empty -- and a dead guard reads as a live one. It was
-  // here until #1085's review: the `reportB4 never writes` mutation was 1 red and this `if` is what that
-  // red would have been credited to, so the next person mutating here would conclude the empty case was
-  // covered by a branch that can no longer be taken.
   const myFiles = mine(issueNumber, { repo: deps.repo });
   const otherPrs = others({ trackerRepo: deps.repo });
   const lines = b4Lines(myFiles, otherPrs, issueNumber);
-  // #3475: THE CLAIMED-ROW HALF, only when the first half could be asked -- a failed read there has already said INCONCLUSIVE.
   if (myFiles !== null && otherPrs !== null) {
     const reads = readClaimedHalf(deps);
     const yielded = chairmanYieldLine({ myFiles, issueNumber, openPrs: otherPrs, reads, repo: deps.repo, chairmanRows: chairmanRowsOf(deps), emergencyRows: emergencyRowsOf(deps) });
-    // #4799: A YIELD REPLACES THE VERDICT, NOT THE NOTES: `lines[0]` is `b4Lines`'s verdict, always, and what follows it is the empty-file-list note, which is true either way.
     if (yielded === null) lines.push(claimedB4Line(myFiles, issueNumber, otherPrs, reads));
     else lines.splice(0, 1, yielded);
   }
@@ -3458,9 +2936,19 @@ function claimedB4Line(myFiles: string[], issueNumber: number, openPrs: { closes
  * #4799: `check`'s sentence for a PRIORITY row that B4 would refuse and the claim now lets past (a11ign#4793, or #989 for an emergency row), or `null` when the claim
  * would refuse it too, or there is nothing to refuse. It is the claim's own decision ({@link chairmanYieldVerdict}) over the reads `check` made, so what is printed is
  * what the claim does: a label somebody else added, an unreadable history and a second priority row all come back as `null`, and the lines are then exactly what they were.
+ * An unread claimed list refuses the claim before a yield is asked, since the priority history is not worth a round trip to learn nothing.
+ * @param given the reads `check` made
+ * @param given.myFiles this row's Region files
+ * @param given.issueNumber the row
+ * @param given.openPrs the other open pull requests
+ * @param given.reads the claimed rows and the sweeps read for them
+ * @param given.reads.claimed the claimed rows, or `null` when they cannot be read
+ * @param given.reads.sweeps the sweep windows read for them, or `null`
+ * @param given.repo the tracker the row lives in
+ * @param given.chairmanRows the rows the chairman labelled
+ * @param given.emergencyRows the rows whose emergency the gate honours
  */
 function chairmanYieldLine({ myFiles, issueNumber, openPrs, reads, repo, chairmanRows, emergencyRows }: { myFiles: string[]; issueNumber: number; openPrs: NonNullable<B4Ask["otherPrFiles"]>; reads: { claimed: ClaimedRows | null; sweeps: SweepRow[] | null; }; repo?: string; chairmanRows: () => ReadonlySet<number> | null; emergencyRows: () => ReadonlyMap<number, string> | null; }): string | null {
-  // An unread claimed list refuses the claim before a yield is asked (and the priority history is not worth a round trip to learn nothing).
   if (reads.claimed === null) return null;
   const made = { claimed: reads.claimed, chairmanRows, emergencyRows, sweepFreeze: (files: string[]) => sweepFreezeOf({ myFiles: files, issueNumber, sweeps: reads.sweeps }) };
   const ask: B4Ask = { myFiles, otherPrFiles: openPrs, issueNumber, run: claimGh, repo: repo ?? REPO, made };
@@ -3473,8 +2961,15 @@ function chairmanYieldLine({ myFiles, issueNumber, openPrs, reads, repo, chairma
 }
 
 /**
- * #989: whose `priority:emergency` rows the gate honours, as `check` asks it -- lazily, and only after a refusal, as {@link chairmanRowsOf} does for chairman rows.
- * A caller that injects any other read supplies this one too, or gets none: an injected test read has declared no label history, so nothing is honoured for it.
+ * Whose `priority:emergency` rows the gate honours, as `check` asks it: lazily, and only after a refusal, as {@link chairmanRowsOf} does for chairman rows. A caller that injects any other read supplies this one too, or gets none.
+ * @param deps the reads, each optional
+ * @param deps.repo the tracker the row lives in
+ * @param deps.mine injected read of this row's Region files
+ * @param deps.others injected read of the other open pull requests
+ * @param deps.claimed injected read of the claimed rows
+ * @param deps.chairmanRows injected read of the chairman's rows
+ * @param deps.emergencyRows injected read of the emergency rows
+ * @returns the emergency rows, or `null` when they cannot be read
  */
 function emergencyRowsOf(deps: { repo?: string; mine?: unknown; others?: unknown; claimed?: unknown; chairmanRows?: unknown; emergencyRows?: (where?: { repo?: string; }) => ReadonlyMap<number, string> | null; }): () => ReadonlyMap<number, string> | null {
   const { repo, emergencyRows } = deps;
@@ -3484,8 +2979,14 @@ function emergencyRowsOf(deps: { repo?: string; mine?: unknown; others?: unknown
 }
 
 /**
- * #4799: whose rows are the chairman's, as `check` asks it -- lazily, and only after a refusal. A caller that injects any other read supplies them all, and one that
- * injects nothing here has declared no history to read: that is today's refusal, which is also what an unreadable history gives the claim.
+ * Whose rows are the chairman's, as `check` asks it: lazily, and only after a refusal. A caller that injects any other read supplies them all, and one that injects nothing here has declared no history to read, which is today's refusal.
+ * @param deps the reads, each optional
+ * @param deps.repo the tracker the row lives in
+ * @param deps.mine injected read of this row's Region files
+ * @param deps.others injected read of the other open pull requests
+ * @param deps.claimed injected read of the claimed rows
+ * @param deps.chairmanRows injected read of the chairman's rows
+ * @returns the chairman's rows, or `null` when they cannot be read
  */
 function chairmanRowsOf(deps: { repo?: string; mine?: unknown; others?: unknown; claimed?: unknown; chairmanRows?: (where?: { repo?: string; }) => ReadonlySet<number> | null; }): () => ReadonlySet<number> | null {
   const { repo, chairmanRows } = deps;
@@ -3497,11 +2998,16 @@ function chairmanRowsOf(deps: { repo?: string; mine?: unknown; others?: unknown;
 /**
  * #4799: the reads of B4's claimed-row half, made once and handed to both the sentence and the yield, so `check` asks the tracker one question and the two
  * agree on its answer. `sweeps` is read only for a list that was readable: an unread one has already said INCONCLUSIVE before a freeze is asked.
+ * A caller that injects `claimed` supplies every read, so it reads no sweep unless it injects `sweeps` too.
+ * @param deps the reads, each optional
+ * @param deps.repo the tracker the row lives in
+ * @param deps.claimed reads the claimed rows
+ * @param deps.sweeps reads the sweep windows
+ * @returns the claimed rows, and the sweeps read for them
  */
 function readClaimedHalf(deps: { repo?: string; claimed?: (where?: { repo?: string; }) => ClaimedRows | null; sweeps?: (where?: { repo?: string; }) => SweepRow[] | null; }): { claimed: ClaimedRows | null; sweeps: SweepRow[] | null; } {
   const claimed = (deps.claimed ?? lookupClaimedRegions)({ repo: deps.repo });
   if (claimed === null) return { claimed, sweeps: null };
-  // #4603: A caller that injects `claimed` supplies every read, so it reads no sweep unless it injects `sweeps` too -- as the pull-request reads beside it behave, and so a test of this line never reaches `gh`.
   const sweeps = (deps.sweeps ?? (deps.claimed === undefined ? readSweepWindows : () => []))({ repo: deps.repo });
   return { claimed, sweeps };
 }
@@ -3537,10 +3043,8 @@ function readClaimedHalf(deps: { repo?: string; claimed?: (where?: { repo?: stri
  *   request of a repository other than the first
  * @param [rowNumber] the row this is being asked about (#2101), so its own pull request is
  *   excluded. `check` knows it and passes it; omitting it is the unconditional B4 of before.
- * @returns lines to print -- NEVER empty. Three states, three sentences: refused,
- *   could-not-ask, clear. It said "empty only when B4 genuinely found no overlap" until #1085's review,
- *   which is the shape this repo records most: a doc line two lines above the function, stating what the
- *   code used to do, in the place it will be believed.
+ * The lines are never empty: a refusal, a could-not-ask and a clear each get their own sentence, so a clear reading is never printed as silence.
+ * @returns the lines to print
  */
 export function b4Lines(myFiles: string[] | null, otherPrFiles: { number: number; files: string[]; changedFiles: number; closes?: number[]; repo?: string; repoKey?: string; }[] | null, rowNumber: number | null = null): string[] {
   if (myFiles === null || otherPrFiles === null) {
@@ -3549,11 +3053,6 @@ export function b4Lines(myFiles: string[] | null, otherPrFiles: { number: number
   }
   const { reason, emptyOtherPrs } = fileOverlapReason(myFiles, otherPrFiles, { rowNumber });
   const lines = [];
-  // THREE STATES, THREE SENTENCES -- worker-capture reviewing #1085. The first version printed a refusal,
-  // announced INCONCLUSIVE, and said NOTHING when clear. So `row-claim check` on a clean row was
-  // byte-identical to `row-reachability.ts` run standalone, while the verdict above promised the reader
-  // they had the B4 half. **I closed the null-versus-clean conflation inside this function and left the
-  // clean-versus-not-run one open at its edge**, which is the same defect one step out.
   lines.push(reason
     ? `B4 REFUSES THIS CLAIM: ${reason}`
     : "B4: no open pull request holds any file in this row's Region.");
@@ -3565,18 +3064,17 @@ export function b4Lines(myFiles: string[] | null, otherPrFiles: { number: number
 }
 
 /**
- * The line a claimed row prints, and exit 1: who holds it, and the branch and worktree recorded for it.
- * @param line `subject` is the row's name as it
- *   reads on the line: `#7`, or `<key>#7` for a row of another tracker.
- * @param line.subject `subject` is the row's name as it reads on the line: `#7`, or `<key>#7` for a row of another tracker.
- * @param line.title the string
- * @param line.filedBy the string
- * @param line.status the object with `started`, `sessions`
- * @param line.status.started the boolean
- * @param line.status.sessions the list of string
- * @param line.recorded the object with `branch`, `worktree`
- * @param line.recorded.branch the string or literal
- * @param line.recorded.worktree the string or literal
+ * Prints a claimed row's state, its session, and the branch and worktree the claim recorded, so a session weighing whether to escalate can tell a portable claim from a held one before it tries `git worktree add` on the branch name, and can see from the board whether a local directory is holding the row open.
+ * @param line the row's printed fields
+ * @param line.subject what the line names
+ * @param line.title the row's title
+ * @param line.filedBy who filed the row
+ * @param line.status the row's claim status
+ * @param line.status.started whether work has started
+ * @param line.status.sessions the sessions holding the row
+ * @param line.recorded the branch and worktree the claim recorded
+ * @param line.recorded.branch the branch, when one is recorded
+ * @param line.recorded.worktree the worktree, when one is recorded
  */
 function printClaimedRow({ subject, title, filedBy, status, recorded }: {
   subject: string; title: string; filedBy: string;
@@ -3585,23 +3083,16 @@ function printClaimedRow({ subject, title, filedBy, status, recorded }: {
 }): void {
   const by = status.sessions.length > 0 ? status.sessions.join(", ") : "someone (no session label yet)";
   const state = status.started ? "STARTED" : "DISPATCHED (not started)";
-  // #656: THE RECORDED BRANCH, so a session weighing whether to escalate can tell a portable claim (no
-  // branch recorded, or none checked out here) from a held one BEFORE it ever tries `git worktree add`
-  // on the branch name -- exactly the check the dispatcher's own #614 attempt had no way to make first.
   const branchSuffix = recorded.branch ? `, branch ${recorded.branch}` : "";
-  // #665: THE RECORDED WORKTREE, for the identical reason -- and so a session reading a stale-looking
-  // claim can see, from the board alone, whether a local directory is what is actually holding it open.
   const worktreeSuffix = recorded.worktree ? `, worktree ${recorded.worktree}` : "";
   process.stdout.write(`${state} by ${by}${branchSuffix}${worktreeSuffix} -- ${subject} "${title}" `
     + `-- Filed-by: ${filedBy}\n`);
   process.exitCode = 1;
 }
 /**
- * #771: the `Filed-by: <session>` line `row-file.ts` writes, or `null` when absent -- a LITERAL line
- * match only. Older prose ("Filed by `orchestrator`", no hyphen, no colon-value structure) is NEVER
- * inferred as this: #737 and #758 both carry that sentence and both must read `unrecorded`, the same rule
- * #603's owned-path sign-off already applies to "I checked" standing in for a stated fact.
- * @returns
+ * The `Filed-by: <session>` line `row-file.ts` writes, a literal line match only. Older prose ("Filed by `orchestrator`") is never inferred as this: such a row reads `unrecorded`.
+ * @param body the row's raw body
+ * @returns the session named, or `null` when absent
  */
 export function filedByLine(body: string): string | null {
   const match = /^Filed-by:\s*(.+)$/m.exec(body);
@@ -3609,9 +3100,9 @@ export function filedByLine(body: string): string | null {
 }
 
 /**
- * Records the `check` verdict without letting a LOGGING failure read as a CLAIM-DETERMINATION failure --
- * the same distinction `reportReachability`'s own doc draws for reachability. A full disk should not turn
- * a correctly-answered `check` into `COULD NOT DETERMINE`.
+ * Records the `check` verdict without letting a logging failure read as a claim-determination failure, the same distinction {@link reportReachability} draws. A full disk should not turn a correctly-answered `check` into `COULD NOT DETERMINE`.
+ * @param entry the verdict to log
+ * It never sets the exit code.
  */
 function recordCheckSafely(entry: Parameters<typeof recordCheck>[1]) {
   try {
@@ -3623,12 +3114,16 @@ function recordCheckSafely(entry: Parameters<typeof recordCheck>[1]) {
 }
 
 /**
- * Appends ONE `check` verdict -- called on EVERY `check`/`--row=` invocation, whatever it found. This is
- * the log's DENOMINATOR (#226): without an entry for every ask, a reader can never tell "the tool has been
- * asked N times and wrong M of them" from "the tool has only ever been asked when someone suspected it".
- *
- * #2617: `tracker` is the key of the tracker the row is in, present ONLY for a non-empty key -- so a first-tracker entry is the line it always
- * was, and a second tracker's `check 7` cannot be read as the first's (`latestCheckFor`).
+ * Appends ONE `check` verdict, called on every `check` whatever it found. This is the log's denominator: without an entry for every ask, a reader cannot tell "asked N times and wrong M of them" from "only asked when someone suspected it".
+ * A second tracker's `check 7` cannot be read as the first's, so `tracker` is present only for a non-empty key, and a first-tracker entry is the line it always was.
+ * @param logPath the check log
+ * @param entry the verdict
+ * @param entry.claimed whether the row is claimed
+ * @param entry.started whether work has started
+ * @param entry.sessions the sessions holding the row
+ * @param entry.reachability the reachability verdict, when it was asked
+ * @param entry.issueNumber the row
+ * @param entry.tracker the tracker key, present only when one is named
  */
 export function recordCheck(logPath: string, entry: {
         issueNumber: number; tracker?: string; claimed: boolean; started: boolean; sessions: string[];
@@ -3667,18 +3162,15 @@ export function recordCheck(logPath: string, entry: {
  * @param read.recorded `recorded` is #987's branch/worktree, resolved from the claim comment rather than from `status`'s labels
  * @param read.recorded.branch the string or literal
  * @param read.recorded.worktree the string or literal
+ * B4, read-only, is printed after reachability, since reachability says whether the work can start at all and B4 whether the claim will be allowed.
+ * Filed-by is printed for both branches, since who filed a row is a fact about the row, whether or not it is claimed.
  */
 function renderStatus(issueNumber: number, title: string, status: { claimed: boolean; started: boolean; sessions: string[]; branch: string | null; worktree: string | null; }, { body, recorded }: { body: string | null; recorded: { branch: string | null; worktree: string | null; }; }) {
-  // #771: printed for BOTH branches below -- who filed a row is a fact about the row, independent of
-  // whether it is currently claimed.
   const filedBy = body === null ? "(could not read body)" : filedByLine(body) ?? "unrecorded";
   if (!status.claimed) {
     process.stdout.write(`UNCLAIMED -- #${issueNumber} "${title}" -- Filed-by: ${filedBy}\n`);
     process.exitCode = 0;
     const reachability = reportReachability(issueNumber);
-    // #1063: and B4, read-only. Printed AFTER reachability because it is the narrower question: the
-    // reachability report is about whether the work can start at all, this is about whether the claim
-    // will be allowed.
     reportB4(issueNumber);
     recordCheckSafely({ issueNumber, claimed: false, started: false, sessions: [], reachability });
     return;
@@ -3689,30 +3181,13 @@ function renderStatus(issueNumber: number, title: string, status: { claimed: boo
 }
 
 /**
- * Print whether the row can be STARTED today, alongside whether it is claimed (#177).
- *
- * A SEPARATE PROCESS on purpose. `row-reachability.ts` walks every remote ref and shells `git` dozens of
- * times; importing it would make every `check` pay that even when the answer is not wanted, and a slow
- * claim tool is one people stop running before claiming -- which is the defect `row-claim` exists for.
- *
- * ITS FAILURE IS NOT THIS COMMAND'S FAILURE. If reachability cannot be computed, the claim answer above
- * is still correct and is what the caller asked for; swallowing the reachability error here keeps
- * "I could not tell you whether it is startable" from reading as "I could not tell you whether it is
- * claimed". The exit code is set before this runs and is never touched by it.
- *
- * RETURNS the verdict (#226), rather than only printing it, so the caller can log the exact same answer
- * it showed the worker -- `code: null` for the one case not even the subprocess's own exit code can name
- * (the spawn itself failing, e.g. `node` missing), kept distinct from `row-reachability.ts`'s own real
- * `CANNOT_ASK` (2), which IS a code and is logged as one.
- *
- * @returns
+ * Runs the reachability report as a separate process. It is not imported, since it walks every remote ref and shells `git` dozens of times, and a slow claim tool is one people stop running before claiming.
+ * Its failure is not this command's failure: swallowing the reachability error keeps "could not tell whether it is startable" from reading as "could not tell whether it is claimed". The exit code is never touched here.
+ * @param issueNumber the row
+ * @returns the verdict's exit code (`null` when the spawn itself failed) and its output
  */
 function reportReachability(issueNumber: number): { code: number | null; output: string; } {
   try {
-    // `fileURLToPath`, NOT `.pathname` -- a URL's pathname is percent-ENCODED, so a checkout under a
-    // path containing a space becomes `%20` and node cannot find the file. This repo already records that
-    // exact defect for entry-point guards built by string concatenation; it is the same trap read from
-    // the other end.
     const out = execFileSync("node",
       [fileURLToPath(new URL("row-reachability.ts", import.meta.url)), String(issueNumber)],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

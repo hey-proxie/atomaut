@@ -1,37 +1,11 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: check on the morning of an edition whether that day's hand-written board summary exists
-// THE MORNING CHECK: is TODAY's executive summary written, 45 and 15 minutes before the edition?
-//
-// The 08:00 job refuses an edition with no hand-written summary for that day, which is correct and was
-// approved -- a summary a machine wrote is the thing the board explicitly forbade. But a refusal at 08:00
-// is a missing edition discovered at 08:00, by nobody, in a log. This puts the same gap in front of a
-// person ELEVEN HOURS EARLIER, on the tracker the board already reads.
-//
-// IT GENERATES NO SUMMARY TEXT, and that is the whole point. It reports an absence; it does not fill one.
-// The moment this script writes a sentence of summary, it has become the machine-written summary that the
-// gate exists to prevent, arriving through the warning instead of through the document.
-//
-// IT ALSO ASKS THE SAME QUESTION OF `reported.json`, WHICH CARRIES MORE (#131). The summary is one
-// hand-written paragraph; `docs/board/reported.json` holds every number the document quotes that no gate
-// can recompute -- the gate outputs, the fleet-hours figure, the capacity note, every achievement. Both
-// are read by the 08:00 job from `origin/main`, so both have the identical failure: a correct, complete
-// record on the wrong side of a merge, which reads locally as done. That happened three times on
-// 2026-09-06 -- a corrected achievement replacing one that had become FALSE, #22's pre-registered median,
-// and the refreshed real-page gate output -- and each was found by a person typing `git show
-// origin/main:...` by hand. None was found by a tool.
-//
-//   pnpm run board:summary-check            say whether TODAY's summary exists
-//
-// IT USED TO ASK ABOUT TOMORROW, AND THAT WAS RIGHT WHEN IT RAN AT 21:00. The board moved it on
-// 2026-09-08 (`2a1bdd92`), in its own words: "it should be 30 mins before as it should be as fresh
-// as possible as a lot happens over night." A summary written the evening before is a forecast
-// about a night that has not happened -- measured on 8 September, the queue went from twelve open
-// pull requests to zero between the summary being written and the edition rendering, and the
-// forecast's own hedge was an instruction addressed to a person who would not be there at 03:00.
-// So the evening run is RETIRED ON PURPOSE, not lost: do not restore it without taking that back
-// to the board. `board-summary-check-schedule.test.ts` pins the morning hours for this reason.
-//   pnpm run board:summary-check --post  and comment on the report issue if it does not
+/**
+ * It generates no summary text, and must not: a sentence of summary written here would be the machine-written summary the board forbade, arriving through the warning instead of the document.
+ * The evening run is retired on purpose: do not restore it without taking that back to the board. `board-summary-check-schedule.test.ts` pins the morning hours.
+ */
 import { existsSync, readFileSync, readdirSync} from "node:fs";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -51,74 +25,32 @@ const REPORTED = "docs/board/reported";
 const EXIT = { WILL_RENDER: 0, ACT_TONIGHT: 1, CANNOT_ASK: 2 };
 
 /**
- * ONE FETCH PER RUN, AND THE REASON IS NOT ECONOMY.
- *
- * Two `git fetch`es can straddle a push, so two reads of "origin/main" become two reads of two different
- * commits -- and this file would then compare a summary from one and a record from another while calling
- * both `origin/main`. That is the "two correct counts over different windows" defect that `board-data`'s
- * own header records, arriving inside the check written to catch its sibling. The document is built once
- * for the same reason; so is the ref this one reads.
- *
- * A FAILED FETCH IS REMEMBERED AS A FAILURE, not retried per caller: a second attempt that happened to
- * succeed would leave one answer inconclusive and the other confident about the same instant.
- *
- * @type {{ ok: true } | { ok: false, why: string } | undefined}
+ * Two `git fetch`es can straddle a push, so two reads of "origin/main" could compare a summary from one commit with a record from another. A failed fetch is remembered as a failure and never retried, since a retry that succeeded would leave one answer inconclusive and the other confident about the same instant.
  */
 let fetchedOriginMain: { ok: true; } | { ok: false; why: string; } | undefined;
 
 /**
- * THE SUMMARY AS `origin/main` HAS IT.
- *
- * This check said *"the 08:00 edition will render"* on the strength of the local file. **Correct about
- * what it examined, and examining the wrong copy**: a gate that does not exercise what ships, where the
- * thing that ships is the version on `origin/main`.
- *
- * It cost twice in one evening (#91). A rewritten summary was committed locally and the push was refused
- * three times — a non-fast-forward, a worktree with no toolchain, and a real test failure — and each time
- * this check went on saying the edition would render. Separately a correction to a false achievement was
- * pushed to a branch while `origin/main` kept the false sentence, caught only because somebody ran
- * `git show origin/main:...` by hand.
- *
- * @returns
+ * The summary as `origin/main` has it, since the edition renders from that copy and not from the working tree.
+ * @param day the edition's date
  */
 const summaryOnOriginMain = (day: string): { text: string | null; asked: boolean; why: string; } => fileOnOriginMain(`docs/board/summaries/${day}.md`);
 
 /**
- * ONE TRACKED FILE, AS `origin/main` HAS IT — the only copy the 08:00 edition will ever see.
- *
- * `board-report.yml` checks out `ref: main` on a GitHub runner, so anything in a working tree or on an
- * unmerged branch does not exist as far as the edition is concerned.
- *
- * FETCHES FIRST, and that is not belt-and-braces. A remote-tracking ref is only as fresh as the last
- * fetch, so reading `origin/main` without one reproduces the identical defect one layer along: a
- * confident answer about a copy that has moved. Failing to fetch is INCONCLUSIVE rather than absent —
- * "I could not ask" and "it is not there" demand opposite responses, and only one of them is somebody's
- * fault.
- *
- * ONE READER, TWO CALLERS, deliberately. The summary and the record ask the identical question of the
- * identical remote, and two hand-written copies of that question are this repository's most-recorded
- * shape -- the second copy is the one that forgets to fetch.
- *
- * @returns
+ * One tracked file as `origin/main` has it, the only copy the 08:00 edition sees: `board-report.yml` checks out `main` on a runner, so a working tree or an unmerged branch does not exist for the edition.
+ * It fetches first, because a remote-tracking ref is only as fresh as its last fetch. A failed fetch is INCONCLUSIVE rather than absent, since "I could not ask" and "it is not there" demand opposite responses.
+ * The summary and the record share this one reader, so the same question is asked the same way.
+ * Stderr is captured so a path the ref does not carry prints nothing, and the sandboxed git environment stops an inherited `GIT_DIR` from pointing at another repository. `git show` fails the same way for a missing path and a broken repository.
+ * @param relPath the file's path in the repository
  */
 function fileOnOriginMain(relPath: string): { text: string | null; asked: boolean; why: string; } {
   const ref = `origin/main:${relPath}`;
   const fetch = fetchOriginMain();
   if (!fetch.ok) return { text: null, asked: false, why: fetch.why };
   try {
-    // STDERR CAPTURED, not forwarded. `git show` on a path the ref does not carry writes
-    // `fatal: path ... does not exist in 'origin/main'`, and `execFileSync` passes a child's stderr
-    // through by default -- so the ORDINARY "not written yet" run printed a `fatal:` above its own
-    // sentence. An expected state that prints a fatal error reads as a broken tool, and a tool that looks
-    // broken on its normal path is one people stop believing. `sandboxGitEnv` is kept: an inherited
-    // GIT_DIR would point this at another repository, which is the 2026-09-06 incident.
     const text = execFileSync("git", ["show", ref],
       { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
     return { text, asked: true, why: "read from origin/main" };
   } catch (error) {
-    // `git show` fails the same way for "the ref has no such path" and for a broken repository. The first
-    // is the finding; treating the second as the finding would report an unwritten file on a machine
-    // that simply could not look, so the message carries what git said rather than swallowing it.
     void error;
     return { text: null, asked: true, why: `no such path on origin/main (${ref})` };
   }
@@ -141,7 +73,9 @@ const wordsIn = (text: string) => text.trim().split(/\s+/).filter(Boolean).lengt
 /** Identity field per array section, so a difference names an ENTRY a reader recognises. */
 const ARRAY_IDENTITY = ({ gates: "command", achievements: "issue" } as Record<string, string>);
 
-/** Key order is not a value; this makes two spellings of one record compare equal.
+/**
+ * Key order is not a value; this makes two spellings of one record compare equal.
+ * @param value the value to compare
  */
 const canonical = (value: unknown) => JSON.stringify(value, (_key, val) =>
   val && typeof val === "object" && !Array.isArray(val)
@@ -149,13 +83,11 @@ const canonical = (value: unknown) => JSON.stringify(value, (_key, val) =>
     : val);
 
 
-/**
- * #1345: the month names a summary writes ("on 13 September"), derived from the platform rather than retyped.
- * `board-document.ts` has its own `MONTHS`, and importing it would put that file's `gh` spawns in this file's
- * closure -- and it already imports this one.
- */
 const MONTHS_IN_YEAR = 12;
 const ANY_YEAR = 2000;
+/**
+ * The month names a summary writes ("on 13 September"), derived from the platform rather than retyped. Importing `board-document.ts`'s own `MONTHS` would pull that file's `gh` spawns into this one, and `board-document.ts` already imports this file.
+ */
 const MONTH_NAMES = Array.from({ length: MONTHS_IN_YEAR }, (_, month) =>
   new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(Date.UTC(ANY_YEAR, month, 1)).toLowerCase());
 const MINUTES_PER_HOUR = 60;
@@ -164,23 +96,9 @@ const MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR;
 const MS_PER_MINUTE = 60_000;
 
 /**
- * Pure: the writing time the summary CLAIMS, and how far it is from the moment given.
- *
- * EXPORTED SO IT CAN BE SHOWN TO FAIL. The style test reads TODAY's summary, so on any day before the
- * rule takes effect it returns early and the assertion inside it is never exercised -- a guard that
- * cannot be demonstrated on the day you write it is the shape this repository has shipped green four
- * times. Driving this function directly with fixtures is what makes the freshness check verified rather
- * than merely present.
- *
- * #1345: THE AGE IS THE MINUTES THAT PASSED. Compared "HH:MM" with "HH:MM", a summary written at 23:50 and read at
- * 00:30 was 1,400 minutes old. Given an instant, the stated "on D Month" places the time on its day and the age
- * crosses midnight; a day named more than a day AHEAD of now is last year's (31 December read on 1 January). A time
- * stated later than now stays its distance ahead, never wrapped into yesterday.
- *
- * STATED LIMIT: the difference is in London WALL-CLOCK minutes, so across the two nights the clocks change a
- * summary is aged one hour wrong in either direction. A text with no day, or an "HH:MM" `now` (which carries no
- * day), keeps the within-one-day age it always had.
- *
+ * Pure: the writing time the summary CLAIMS, and how far it is from the moment given. It is exported so a test can drive it with fixtures, since the style test reads today's summary and returns early on most days.
+ * The age is the minutes that passed: comparing `HH:MM` strings makes a summary written at 23:50 and read at 00:30 about 1,400 minutes old. A day named more than a day ahead of now is last year's, and a time stated later than now stays its distance ahead, never wrapped into yesterday.
+ * The difference is in London wall-clock minutes, so across a clock change the age is one hour wrong either way.
  * @param text the summary's own text
  * @param now the render instant, or "HH:MM" in Europe/London
  * @returns null when no time is stated at all
@@ -205,9 +123,9 @@ export function statedWritingTime(text: string, now: Date | string): { stated: s
 
 /**
  * An instant as LONDON wall-clock minutes since 1970-01-01 00:00 on that wall clock, with its London year. The
- * date is `editionDay`'s, the one definition (#1302); only the hour and minute are read here, from the same
+ * date is `editionDay`'s, the one definition of today; only the hour and minute are read here, from the same
  * instant, so there is one clock read however many fields come from it.
- * @param now @returns {{ year: number, minutes: number }}
+ * @param now the instant to convert
  */
 function londonWallMinutes(now: Date): { year: number; minutes: number; } {
   const day = editionDay(now);
@@ -217,6 +135,11 @@ function londonWallMinutes(now: Date): { year: number; minutes: number; } {
   return { year, minutes: Date.parse(`${day}T00:00:00Z`) / MS_PER_MINUTE + hour * MINUTES_PER_HOUR + minute };
 }
 
+/**
+ * The morning check: is today's summary written, and is the record on `origin/main`? A refusal at 08:00 is a missing edition found by nobody, so this reports the gap to a person earlier, on the tracker the board reads.
+ * The record is asked whatever the summary says, since they are independent facts about the same edition. The directory is read once into `files`, since `tsc` cannot narrow a repeated read past its null check. The worse exit code wins, and an inconclusive check outranks a finding, so an unchecked case never reads as clean.
+ * `--reminder` (07:15) reports an absence and exits 0, since the summary is not late yet and a red mark every morning would be ignored. Without it (07:45) the absence is a refusal, because the 08:00 edition is fifteen minutes away and will refuse anyway.
+ */
 function main() {
   refuseUnknownFlags(["--post", "--issue", "--day", "--reminder"],
     { entry: import.meta.url, command: "pnpm run board:summary-check" });
@@ -232,10 +155,6 @@ function main() {
     day, present, localText: present ? readFileSync(file, "utf8") : "", remote,
   });
 
-  // THE RECORD IS ASKED WHATEVER THE SUMMARY SAYS. They are independent facts about the same edition: a
-  // summary that will render says nothing about whether the figures beside it are published, and a
-  // missing summary does not make an unpushed gate result any less unpushed. Reporting only one of them
-  // is how the other stays invisible, which is the whole of #131.
   const localDir = path.join(ROOT, REPORTED);
   const localPaths = existsSync(localDir)
     ? REPORTED_KINDS.flatMap((kind) => (existsSync(path.join(localDir, kind))
@@ -250,8 +169,6 @@ function main() {
       : null,
     remote: {
       asked: remoteDir.asked, why: remoteDir.why,
-      // BOUND ONCE. `remoteDir.files` was read three times inside one ternary, so `tsc` could not narrow
-      // it past the null check -- and a reader cannot see that the three reads are the same object.
       text: files === null ? null
         : JSON.stringify(assembleReported((rel) => files.get(rel) ?? null, [...files.keys()])),
     },
@@ -260,8 +177,6 @@ function main() {
   if (verdict.message) {
     (verdict.code === EXIT.WILL_RENDER ? console.log : console.error)(verdict.message);
     (reported.code === EXIT.WILL_RENDER ? console.log : console.error)(reported.message);
-    // SEVERITY WINS, and INCONCLUSIVE outranks a finding: "I could not check everything" must never leave
-    // the run reading as clean. Both messages are printed either way, so nothing is lost to the code.
     process.exit(Math.max(verdict.code, reported.code));
   }
 
@@ -271,12 +186,6 @@ function main() {
     + "date, what changed since yesterday, what must the board decide today.\n"
     + "Do not restate a count the document computes -- it goes stale between writing this and rendering.");
 
-  // TWO MODES, AND THEY MUST EXIT DIFFERENTLY. `--reminder` (07:15) reports the absence and exits 0: at
-  // 07:15 the summary is not late, it is simply not written yet, and a red mark every morning for a
-  // normal working state is how a signal gets ignored -- this file's own reasoning about the wrong-half
-  // run, applied to the right-half one. Without `--reminder` (07:45) the absence is a REFUSAL, because
-  // the 08:00 edition is fifteen minutes away and will refuse anyway; failing here says so while there
-  // is still time to act.
   const reminder = argv.includes("--reminder");
   const exitCode = reminder ? 0 : 1;
 
@@ -288,17 +197,13 @@ function main() {
 }
 
 /**
- * Post the "no summary" comment, once per DAY rather than once per run -- a warning that repeats is a
- * warning people filter.
- *
- * EXTRACTED because `main` reached a complexity of 18 once the 07:15/07:45 modes were added on top of the
- * directory restructure: two changes each reasonable alone, and the limit is what noticed they had landed
- * in the same function. It does one thing at one level of abstraction, which is the rule the limit exists
- * to enforce rather than the number itself.
- *
- * THIS IS ALSO WHAT MAKES THE SECOND ACTOR DO NOTHING when `outside.board` is on (agent-org#1574): the project's own job and the outside home both run it, the marker is read from the issue and
- * not from either actor's memory, so whichever runs second finds the warning posted. Exported with an injected `run` so a test drives both orders.
- *
+ * Post the "no summary" comment, once per DAY rather than once per run: a warning that repeats is a warning people filter.
+ * The marker is read from the issue, not from either actor's memory, so when a second actor runs the check it finds the warning already posted. `run` is injected so a test can drive both orders.
+ * @param given the day, the issue, whether this is the 07:15 reminder and the `gh` runner
+ * @param given.day the edition's date
+ * @param given.issue the issue the comment is posted on
+ * @param given.reminder whether this is the 07:15 reminder, which words its deadline differently
+ * @param given.run runs `gh` with the given arguments and returns its output
  * @returns whether a comment was written (false = already reported for this date)
  */
 export function postAbsence({ day, issue, reminder, run = gh }: { day: string; issue: string; reminder: boolean; run?: (args: string[]) => string; }): boolean {
@@ -323,36 +228,23 @@ export function postAbsence({ day, issue, reminder, run = gh }: { day: string; i
   return true;
 }
 
-/** The date the NEXT 08:00 edition will render for. */
 /**
- * THE EDITION BEING CHECKED IS TODAY'S, because this now runs on the MORNING of the edition rather than
- * the evening before. It used to return tomorrow, and that was correct for a 21:00 check: at 21:00 the
- * next edition is tomorrow's. At 07:15 the next edition is in forty-five minutes, and it is today's.
- *
- * The board asked for this: "it should be 30 mins before as it should be as fresh as possible as a lot
- * happens over night." A summary written the evening before is a forecast about a night that has not
- * happened, and every overnight merge makes it staler. Written at 07:30 it describes the state the
- * document will actually render from.
+ * The edition checked is today's, because the check runs on the morning of the edition. A summary written the evening before is a forecast about a night that has not happened, and every overnight merge makes it staler.
+ * @param now the instant to read the London date from
  */
 function nextEditionDay(now = new Date()) {
-  // LONDON's date, from the one definition every edition script shares (#1302). This file had its own copy,
-  // `londonDay`, which was right while the render and the Discussion used UTC: two copies of "today".
   return editionDay(now);
 }
 
 /**
- * THE RECORD'S VERDICT, PURE — the same separation `summaryVerdict` uses, for the same reason: the state
- * this exists for (edited locally, unpushed) is otherwise reachable only by arranging an unpushed commit
- * at the moment the test runs.
- *
- * IT REPORTS; IT DOES NOT BLOCK A RENDER. Editing `reported.json` and not pushing yet is a normal working
- * state, sometimes for hours -- what must never happen is BELIEVING it is published. So this lands on
- * `ACT_TONIGHT`, which this file already defines as *"refused, but for a cause a person can act on
- * tonight"*: nothing is prevented, and the run does not read as clean while a number the board will see
- * sits unpushed. A refusal that stops a render belongs in `board:document`, which is the thing that
- * renders.
- *
- * @returns
+ * The record's verdict, pure, so the unpushed state can be reached without arranging an unpushed commit. It reports and does not block a render: an unpushed edit is a normal working state, and what must never happen is believing it is published.
+ * A refusal that stops a render belongs in `board:document`, which is the thing that renders.
+ * @param given what the record was read as, here and on `origin/main`
+ * @param given.localText the record as the working tree has it, or null when absent
+ * @param given.remote the record as `origin/main` has it
+ * @param given.remote.text the record's text on `origin/main`, or null when absent
+ * @param given.remote.asked whether `origin/main` could be asked at all
+ * @param given.remote.why what the read said, for the message
  */
 export function reportedVerdict({ localText, remote }: { localText: string | null; remote: { text: string | null; asked: boolean; why: string; }; }): { code: number; message: string; } {
   if (!remote.asked) {
@@ -385,22 +277,11 @@ export function reportedVerdict({ localText, remote }: { localText: string | nul
 }
 
 /**
- * WHICH ENTRIES DIFFER, never a bare "the file differs".
- *
- * *"reported.json has changed"* sends a reader to diff it themselves; *"gates[pnpm run
- * rules:real-pages] differs"* tells them whether it matters in one line. This repo's own rule -- a count
- * is where an investigation stops -- applied to a comparison.
- *
- * KEYED ON EACH SECTION'S OWN IDENTITY FIELD, NOT ON ARRAY POSITION. Position-keyed identity is the
- * defect `withRealisticScale` already paid for: inserting one entry re-labels every entry after it, so a
- * single added gate would report the whole list as changed and the real difference would be one line in
- * a wall of noise. An item with no identity field falls back to its own content, which makes it
- * added/removed rather than changed -- honest, since there is nothing stable to call it by.
- *
- * COMPARED CANONICALLY, so a reformat is not a finding. The edition reads values; key order and
- * indentation are not values, and reporting them would train people to ignore the line.
- *
- * @returns
+ * Names the entries that differ, not a bare "the file differs", so a reader sees in one line whether it matters.
+ * Entries are keyed on each section's identity field, not on array position: inserting one entry would otherwise re-label every entry after it. An item with no identity field is keyed by its content, so it reads as added or removed.
+ * Compared canonically, since key order and indentation are not values. An unreadable side is its own answer, because diffing against a parse failure would report every entry as differing.
+ * @param localText the record in the working tree
+ * @param remoteText the record on `origin/main`
  */
 export function reportedDifferences(localText: string, remoteText: string): string[] {
   const parsed = [["your tree", localText], ["origin/main", remoteText]].map(([where, text]) => {
@@ -411,8 +292,6 @@ export function reportedDifferences(localText: string, remoteText: string): stri
     }
   });
   const broken = parsed.filter((p) => p.broken).map((p) => (p.broken as string));
-  // UNREADABLE IS ITS OWN ANSWER. Diffing against a parse failure would report every entry as differing,
-  // which is a true statement that hides the one fact worth acting on.
   if (broken.length > 0) return broken;
   return sectionDifferences(parsed[0].value, parsed[1].value);
 }
@@ -444,9 +323,6 @@ function arrayDifferences(section: string, localItems: unknown[], remoteItems: u
   return out;
 }
 
-/**
- * @returns
- */
 function indexEntries(section: string, items: unknown[]): Map<string, unknown> {
   const key = ARRAY_IDENTITY[section];
   const named = (item: unknown) => {
@@ -457,14 +333,18 @@ function indexEntries(section: string, items: unknown[]): Map<string, unknown> {
 }
 
 /**
- * THE VERDICT, PURE — so the four states can be exercised without a network, a clock or a checkout.
- *
- * The IO is `summaryOnOriginMain` and `main`; everything decided here is a function of what those found.
- * That separation is what lets `board-summary-check.test.ts` drive the state this check exists for — a
- * summary present locally and absent from `origin/main` — which is otherwise reachable only by arranging
- * an unpushed commit at the moment the test runs.
- *
- * @returns
+ * The verdict, pure, so the states can be exercised without a network, a clock or a checkout: everything decided here is a function of what `summaryOnOriginMain` and `main` found.
+ * The length is checked here too, not only at render time: the render-time gate reads today's summary, so an over-length one written the evening before sits unnoticed until the morning. It is counted on the remote text, since an unpushed trim changes nothing.
+ * Both files can exist and be non-empty, so only a comparison tells a pushed summary from a corrected one that was never pushed.
+ * A summary present locally but not on `origin/main` has its own refusal, because the remedy is a push. It has no `--post` branch, since the scheduled runner checks out `main` and cannot reach this state.
+ * @param given the edition's date, and what was read locally and on `origin/main`
+ * @param given.day the edition's date
+ * @param given.present whether the summary exists in the working tree
+ * @param given.localText the summary in the working tree
+ * @param given.remote the summary as `origin/main` has it
+ * @param given.remote.text the summary's text on `origin/main`, or null when absent
+ * @param given.remote.asked whether `origin/main` could be asked at all
+ * @param given.remote.why what the read said, for the message
  */
 export function summaryVerdict({ day, present, localText, remote }: {
         day: string; present: boolean; localText: string;
@@ -481,20 +361,12 @@ export function summaryVerdict({ day, present, localText, remote }: {
 
   const onMain = remote.text !== null && remote.text.trim().length > 0;
   if (onMain) {
-    // THE LENGTH IS CHECKED HERE, NOT ONLY AT RENDER TIME, and the reason is a real trap. The render-time
-    // gate reads TODAY's summary, so one written the evening before is the one nobody checks until the
-    // morning it is due -- an over-length summary sits looking fine all night and refuses the edition at
-    // 08:00, when nobody is awake to cut two words. Found by writing a 122-word summary and watching every
-    // check pass. COUNTED ON THE REMOTE TEXT, because a local trim that was never pushed changes nothing.
     const words = wordsIn((remote.text as string));
     if (words > SUMMARY_WORDS) {
       return { code: EXIT.ACT_TONIGHT,
         message: `The summary for ${day} is ${words} words on origin/main, over the ${SUMMARY_WORDS}-word `
           + "cap.\nThe 08:00 edition will REFUSE it. Cut it now, while there is somebody awake to." };
     }
-    // "IT IS ON MAIN" DOES NOT MEAN "WHAT YOU WROTE IS ON MAIN". The second 2026-09-06 incident was
-    // exactly this: a correction pushed to a branch while origin/main kept the previous version. Both
-    // files exist and both are non-empty, so only a comparison tells them apart.
     if (present && localText.trim() !== (remote.text ?? "").trim()) {
       return { code: EXIT.ACT_TONIGHT,
         message: `The ${day} summary on origin/main is NOT the one in your working tree `
@@ -507,13 +379,6 @@ export function summaryVerdict({ day, present, localText, remote }: {
       message: `summary for ${day} is on origin/main, ${words} words. The 08:00 edition will render.` };
   }
 
-  // WRITTEN, AND NOT WHERE THE EDITION LOOKS. Its own refusal, because the remedy differs: the summary
-  // exists and somebody has to PUSH it, which is not the same job as writing one.
-  //
-  // NO `--post` BRANCH FOR THIS STATE, deliberately, and it is not an omission. The scheduled workflow checks
-  // out `main` on a runner, so there the working tree IS origin/main and this state cannot arise --
-  // handling it there would be code that can never run. It is a LOCAL finding for the person who wrote
-  // the summary, which is exactly who needs it.
   if (present) {
     return { code: EXIT.ACT_TONIGHT,
       message: `The ${day} summary exists in your working tree and NOT on origin/main `
@@ -526,21 +391,10 @@ export function summaryVerdict({ day, present, localText, remote }: {
   return { code: EXIT.ACT_TONIGHT, message: "" };
 }
 
-/** The SAME question of a DIRECTORY, which `git show` cannot answer (#159).
- *
- * `reported.json` became `reported/`, one file per entry, because several agents record into it and
- * JSON is line-oriented to git -- two entries that disagree about nothing still conflicted. The
- * comparison this file exists for must survive that change, and it must survive it in the form that
- * makes it useful: naming WHICH ENTRIES differ, not that "the directory differs".
- *
- * `git show origin/main:<dir>` prints a tree listing, not content, so it would have compared two
- * listings and reported nothing when an entry's CONTENT moved. `ls-tree -r` then one `show` per blob is
- * the only shape that answers the real question.
- *
- * A FILE PRESENT ON ONE SIDE ONLY IS THE POINT, not an edge case: an entry recorded locally and never
- * pushed is exactly the state that reached the board three times on 2026-09-06.
- *
- * @returns
+/**
+ * The same question of a directory, which `git show` cannot answer: it prints a tree listing, not content, so an entry whose content moved would go unreported. Listing with `ls-tree -r` and showing each file is the shape that answers the real question.
+ * A file present on one side only is the point, not an edge case: an entry recorded locally and never pushed is a real state. An empty listing is absence, since `ls-tree` reports an empty or missing directory with exit 0, and git cannot track an empty directory.
+ * @param relDir the directory's path in the repository
  */
 function dirOnOriginMain(relDir: string): { files: Map<string, string> | null; asked: boolean; why: string; } {
   const fetch = fetchOriginMain();
@@ -549,12 +403,6 @@ function dirOnOriginMain(relDir: string): { files: Map<string, string> | null; a
     const listing = execFileSync("git", ["ls-tree", "-r", "--name-only", "origin/main", "--", relDir],
       { encoding: "utf8", cwd: ROOT, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
     const paths = listing.split("\n").map((line) => line.trim()).filter((line) => line.endsWith(".json"));
-    // AN EMPTY LISTING IS ABSENCE, and `ls-tree` reports it with exit 0 and no output rather than by
-    // failing -- so the catch below never sees the commonest case: the directory is not on origin/main
-    // at all. Found in review by running it against the real remote during this migration's own
-    // aftermath, where it produced a fourteen-line wall of "X — in your tree, NOT on origin/main"
-    // instead of the one line worth acting on. Git cannot track an empty directory, so "no entries" and
-    // "no such path" are the same fact, and the honest answer is the shorter one.
     if (paths.length === 0) {
       return { files: null, asked: true, why: `no such directory on origin/main (origin/main:${relDir})` };
     }
@@ -568,12 +416,10 @@ function dirOnOriginMain(relDir: string): { files: Map<string, string> | null; a
   }
 }
 
-/** Reassemble the directory into the ONE OBJECT the differ already understands (#159).
- *
- * `reportedDifferences` takes two JSON texts and names the entries that differ, keyed on `command` and
- * `issue`. That contract is right and its tests are the ones worth keeping green, so the directory is
- * assembled back into that shape rather than the differ being rewritten around a new one. The migration
- * changes where entries are STORED; it must not change what a reader is told.
+/**
+ * Reassembles the directory into the one object `reportedDifferences` reads, so a reader is told the same thing whether the entries are stored in one file or many.
+ * @param read reads a file's text by its path, or null when it has none
+ * @param paths the paths of the record's files
  */
 export function assembleReported(read: (rel: string) => string | null, paths: string[]) {
   const pick = (kind: string) => paths.filter((rel) => rel.includes(`/${kind}/`) && rel.endsWith(".json"))

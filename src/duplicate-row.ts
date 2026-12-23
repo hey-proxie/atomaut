@@ -1,13 +1,3 @@
-// #4634: DOES THIS NEW ROW DUPLICATE AN OPEN ONE? `duplicateTitleRefusal` (#4294) compares titles by an exact rule, and #4535 and #4536 were twins and were filed anyway. Code chooses
-// the open rows whose titles share at least half their words (the CANDIDATES, by the board-truth audit's own measure, imported and never copied), at most five; the decision provider is then
-// asked three atomic questions per candidate: the same change, the same defect, or does one supersede the other.
-//
-// THE PROVIDER IS OPTIONAL (chairman, #4627). With no provider declared, no key, the use switched off, a refusal, a timeout or a confidence under the floor, `decide` answers each
-// question's fallback ("no"), nothing here is refused, and `row-file` goes on to `duplicateTitleRefusal` exactly as it did. The provider only classifies: this module turns an answer into a
-// refusal or a warning line, and the provider never files, merges or approves anything.
-//
-// THE STATE IS TRIMMED. Per pair: both titles and both Region lists, never a body. The candidate's Region is read from its row (one `gh issue view` per candidate, five at most), the new
-// row's from the body being filed.
 import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decision-provider.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 import { readFileSync } from "node:fs";
@@ -19,7 +9,7 @@ import { extractRegionSection, regionPathsFromBody } from "./region-paths.ts";
 export const DISTINCT_FROM_FLAG = "--distinct-from=";
 /** At most this many candidates are asked about: each costs three questions and a row read. */
 export const MAX_CANDIDATES = 5;
-/** Title words in common, over all words, at or above which an open row is a candidate. Never above the audit's own bar, so every twin the audit would name is asked about. */
+/** Title words in common, over all words, at or above which an open row is a candidate. Never above the audit's own bar, so every twin the audit would name is asked about. It is the audit's own measure, imported and never copied. */
 export const CANDIDATE_OVERLAP = Math.min(0.5, DUPLICATE_SIMILARITY);
 const MAX_REGION_PATHS = 12;
 const USE = "duplicate-row";
@@ -51,14 +41,21 @@ export type DuplicateInput = {
 
 const numberOf = (text: string): number | null => (/^#?(\d+)$/.exec(text.trim()) ? Number(text.trim().replace(/^#/, "")) : null);
 
-/** The `Distinct-from:` lines that record on the new row which open rows its filer said it is not a copy of. */
+/**
+ * The `Distinct-from:` lines that record on the new row which open rows its filer said it is not a copy of.
+ * @param body the body being filed
+ * @param argv the command's arguments, which may carry `--distinct-from=`
+ */
 export function appendDistinctFrom(body: string, argv: string[]): string {
   const { numbers } = distinctFromOf(argv);
   if (numbers.length === 0) return body;
   return `${body.replace(/\s+$/, "")}\n\n${[...new Set(numbers)].map((n) => `Distinct-from: #${n}`).join("\n")}\n`;
 }
 
-/** Every `--distinct-from=<n>` value given, as row numbers; a value that is not one is in `bad`. */
+/**
+ * Every `--distinct-from=<n>` value given, as row numbers; a value that is not one is in `bad`.
+ * @param argv the command's arguments
+ */
 export function distinctFromOf(argv: string[]): { numbers: number[]; bad: string[] } {
   const values = argv.filter((arg) => arg.startsWith(DISTINCT_FROM_FLAG)).map((arg) => arg.slice(DISTINCT_FROM_FLAG.length));
   return { numbers: values.flatMap((v) => numberOf(v) ?? []), bad: values.filter((v) => numberOf(v) === null) };
@@ -83,14 +80,15 @@ const FOLLOWED = "distinct-from-followed";
 const REFUSED = "refused";
 
 /**
- * THE SEMANTIC DUPLICATE CHECK. `refusal` is null when the filing may go on, which is also the answer whenever the provider did not say `yes` above its floor: the caller then runs the
+ * `refusal` is null when the filing may go on, which is also the answer whenever the provider did not say `yes` above its floor: the caller then runs the
  * exact-title rule as it always did. A `--distinct-from=<n>` takes row n out of the candidates (the filer has said it is not a copy) and is recorded in the decision log as followed.
+ * @param input the new row's title, body, repo and arguments, with the provider's dependencies
  */
 export async function duplicateRowCheck(input: DuplicateInput): Promise<DuplicateCheck> {
   const { numbers, bad } = distinctFromOf(input.argv);
   if (bad.length > 0) return { refusal: `row-file: REFUSING to file -- \`${DISTINCT_FROM_FLAG}${bad[0]}\` is not a row number. Nothing was filed (#4634).`, warnings: [] };
   if (numbers.length > 0) recordFollowed(input, numbers);
-  if (!askedAtAll(input)) return { refusal: null, warnings: [] }; // provider absent or the use off: asks nobody, reads nothing, takes the exact-title rule
+  if (!askedAtAll(input)) return { refusal: null, warnings: [] };
   const open = openRows(input.repo, input.run);
   if (open === null) return { refusal: null, warnings: [] };
   const verdicts = await Promise.all(candidatesFor(input.title, open, { skip: numbers }).map(async (candidate) => ({ candidate, verdict: await askPair(input, candidate) })));
@@ -101,19 +99,34 @@ export async function duplicateRowCheck(input: DuplicateInput): Promise<Duplicat
   return { refusal: refusalText(input.title, same.candidate, same.verdict, input.repo), warnings };
 }
 
-/** A filing that carries `--distinct-from` answers the refusal; the log hears that it followed, for every pair the provider was configured to be asked about. */
+/**
+ * A filing that carries `--distinct-from` answers the refusal; the log hears that it followed, for every pair the provider was configured to be asked about.
+ * @param input the filing being checked
+ * @param numbers the row numbers it names with `--distinct-from`
+ */
 function recordFollowed(input: DuplicateInput, numbers: readonly number[]): void {
   if (input.host.triage?.provider !== "jev" || input.ledgerPath === undefined) return;
   for (const n of numbers) recordOutcome(USE, pairId(input.title, n), FOLLOWED, { ...input.deps, logPath: decisionLogPathFrom(input.ledgerPath) });
 }
 
-/** Whether this use would be asked at all: a provider declared AND the use switched on. Checked first so a host that has not opted in reads no row and runs no `gh`. */
+/**
+ * Whether this use would be asked at all: a provider declared AND the use switched on. Checked first so a host that has not opted in reads no row and runs no `gh`.
+ * @param input the filing being checked
+ * @param input.host the host's config, which declares the triage provider
+ * @param input.projectDir the project directory, where the switches file is
+ * @param input.deps the injected dependencies, when a test gives them
+ */
 function askedAtAll({ host, projectDir, deps }: DuplicateInput): boolean {
   if (host.triage?.provider !== "jev") return false;
   const switches = deps?.switches ?? (projectDir === undefined ? {} : readSwitches(decisionSwitchesPath(projectDir), { diagnostic: deps?.diagnostic ?? printDiagnostic, state: deps?.state ?? processState, read: deps?.read ?? readFileSync }));
   return switches[USE] === true;
 }
 
+/**
+ * The provider only classifies: it never files, merges or approves anything, and this module turns its answer into a refusal or a warning line. The state holds both titles and both Region lists, never a body.
+ * @param input the filing being checked
+ * @param candidate the open row being asked about, with its title overlap
+ */
 async function askPair(input: DuplicateInput, candidate: RowRef & { overlap: number }): Promise<Verdict> {
   const { title, body, repo, run, host, projectDir, ledgerPath, deps } = input;
   const state = {
@@ -129,23 +142,40 @@ async function askPair(input: DuplicateInput, candidate: RowRef & { overlap: num
   return { sameChange: yes(decision.answers.sameChange), sameDefect: yes(decision.answers.sameDefect), supersedes: yes(decision.answers.supersedes) };
 }
 
+/**
+ * The body of an open row, or empty when it cannot be read: a body that cannot be read gives an empty Region, not a reason to stop asking about the titles.
+ * @param number the open row's number
+ * @param repo the repository the row is in
+ * @param run the caller's own `gh`, when it gave one
+ */
 function bodyOf(number: number, repo: string, run: RowsRun | undefined): string {
   try {
     return rows().rowBodyIn({ repo, number, run });
   } catch {
-    return ""; // a Region that cannot be read is an empty list in the state, not a reason to stop asking about the titles
+    return "";
   }
 }
 
+/**
+ * The open rows of the repository, or null when the board cannot be read: an unreadable board asks nobody, and the exact-title rule still runs and says so itself when it cannot read either.
+ * @param repo the repository whose open rows are listed
+ * @param run the caller's own `gh`, when it gave one
+ */
 function openRows(repo: string, run: RowsRun | undefined): RowRef[] | null {
   try {
     return (rows().openRestListingOf({ repo, kind: "issues", run }) as RowRef[]).filter((r) => Number.isInteger(r.number) && typeof r.title === "string");
   } catch {
-    return null; // an unreadable board asks nobody: the exact-title rule still runs, and says so itself when IT cannot read
+    return null;
   }
 }
 
-/** The open rows worth asking about, most alike first: code chooses them, and the provider never sees a row code did not. */
+/**
+ * The open rows worth asking about, most alike first: code chooses them, and the provider never sees a row code did not.
+ * @param title the new row's title
+ * @param open the open rows to choose from
+ * @param given the options
+ * @param given.skip the row numbers never to ask about
+ */
 export function candidatesFor(title: string, open: readonly RowRef[], { skip = [] }: { skip?: readonly number[] } = {}): (RowRef & { overlap: number })[] {
   const wanted = wordsOf(title);
   return open

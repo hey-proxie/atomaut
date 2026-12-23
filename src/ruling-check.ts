@@ -1,12 +1,4 @@
 // @ts-check
-// #2997: A RULING CARRIES ITS OWN CHECK THAT IT TOOK EFFECT, AND THE TICK RE-READS IT UNTIL IT DOES (the chairman, 2026-10-02: "why do I have to keep messaging
-// it?"). `ceo` ruled at 06:50Z that the freeze was over, acted on the process and ended its turn; the fields that encoded the freeze stood four hours, because a
-// ruling is a claim about state and nothing re-read the state. This is the PURE half: the closed vocabulary a check is written in, and the verdict over the open
-// rows and pull requests the tick already holds. `ruling-record.ts` is the half that touches a file, `work-gate.ts` the half that touches GitHub.
-//
-// THE VOCABULARY IS CLOSED ON PURPOSE: a check that is free text is a sentence, and a sentence cannot be re-read by a program. The single-reference kinds are
-// #2996's own grammar (`closed #n`, `merged #n`, `labelled|unlabelled <label> #n`), parsed and decided by `wait-condition.ts` and not restated here; the
-// population kinds are this file's: `no-open-row-body-matches <regex>`, `no-open-pr-label <label>`, `no-open-row-label <label> [except #n ...]`.
 import { parseWaits, conditionHolds, isItemWait } from "./wait-condition.ts";
 
 /** The grace a ruling gets before a failing check is offered, in minutes: the ruling's own to override (`--grace=`). */
@@ -25,7 +17,12 @@ export type Ruling = { id: string, on: number, by: string, at: number, checks: s
 export type World = { rows: import("./wait-condition.ts").WaitItem[] | null, prs: import("./wait-condition.ts").WaitItem[] | null, facts: import("./wait-condition.ts").WaitFacts };
 export type Reading = { verdict: "pass" | "fail" | "unknown", failing: string[] };
 
-/** @param at @param {number} grace minutes @param {number} now @returns {boolean} */
+/**
+ * @param at when the ruling was recorded, in milliseconds
+ * @param grace the minutes a ruling is given before a failing check is offered
+ * @param now the current time, in milliseconds
+ * @returns whether the grace is over
+ */
 export const pastGrace = (at: number, grace: number, now: number): boolean => now - at >= grace * MS_PER_MINUTE;
 
 /** @param ms @returns {string} the clock hour, `2026-10-02T19`: what makes an offer one per hour and not one per tick */
@@ -35,8 +32,10 @@ const hourOf = (ms: number): string => new Date(ms).toISOString().slice(0, 13);
  * WHAT THE TICK DOES WITH EACH UNRESOLVED RULING: a passing check is `took-effect` (at any time, inside its grace too), a failing one past its grace is
  * `offer`, and everything else (inside the grace, or unknown) is `wait`. A resolved ruling is not read at all: RESOLVED STAYS RESOLVED, and a ruling that passed
  * and later fails is a new ruling's business.
- * @param rulings @param {World} world @param {number} now
- * @returns
+ * A ruling is a claim about state, so the tick re-reads its check until it passes.
+ * @param rulings the rulings the tick holds
+ * @param world what the checks are read against
+ * @param now the current time, in milliseconds
  */
 export function settleRulings(rulings: Ruling[], world: World, now: number): { ruling: Ruling; action: "took-effect" | "offer" | "wait"; reading: Reading; }[] {
   return rulings.filter((r) => !r.resolved).map((ruling) => {
@@ -49,7 +48,9 @@ export function settleRulings(rulings: Ruling[], world: World, now: number): { r
 /**
  * A RULING'S READING: every one of its checks, all of which must pass. One failing check fails it however many others are unknown, because the failure is
  * evidence and the unknown is not.
- * @param checks @param {World} world @returns {Reading}
+ * @param checks the check texts of one ruling
+ * @param world what the checks are read against
+ * @returns the verdict, and the items that fail it
  */
 export function evaluateChecks(checks: string[], world: World): Reading {
   const readings = checks.map((text) => {
@@ -63,7 +64,11 @@ export function evaluateChecks(checks: string[], world: World): Reading {
 
 /**
  * ONE PREDICATE, PARSED, or the reason it is not in the vocabulary. The reason names the vocabulary, because a refusal that does not is a dead end.
- * @param text @returns {{ ok: true, check: Check } | { ok: false, why: string }}
+ * The vocabulary is closed on purpose: a free-text check is a sentence a program cannot re-read.
+ * The single-reference kinds are parsed by `wait-condition.ts` and not restated here.
+ * A release state is not in the vocabulary: a check that could only ever read unknown would never resolve.
+ * @param text the check as it was recorded
+ * @returns the parsed check, or why it is refused
  */
 export function parseCheck(text: string): { ok: true; check: Check; } | { ok: false; why: string; } {
   const trimmed = text.trim();
@@ -73,16 +78,16 @@ export function parseCheck(text: string): { ok: true; check: Check; } | { ok: fa
   if (word === PR_LABEL && rest.length === 1) return { ok: true, check: { kind: "pr-label", text: trimmed, label: rest[0] } };
   if (word === ROW_LABEL) return rowLabelCheck(trimmed, argument);
   const [wait] = parseWaits(`Waiting-for: ${trimmed}`);
-  // A release state is not in a ruling's vocabulary: its facts are read for waits (`readReleaseFacts`), not for a ruling's checks, and a check that could only ever read `unknown` would never resolve.
   if (wait && isItemWait(wait)) return { ok: true, check: { kind: "ref", text: trimmed, wait } };
   return { ok: false, why: `\`${trimmed}\` is not in the vocabulary: closed #n, merged #n, labelled|unlabelled <label> #n, ${ROW_BODY} <regex>, ${PR_LABEL} <label>, `
     + `${ROW_LABEL} <label> [except #n ...]` };
 }
 
 /**
- * The regex is MULTILINE: a row body is lines, and `^Not-before:` means a field at the start of a line, not a row that merely quotes it. (Measured 2026-10-02: the
- * row that carries this very check names its own regex mid-line, so the unanchored form failed on the row that records it.)
- * @param text @param {string} argument @returns {{ ok: true, check: Check } | { ok: false, why: string }}
+ * The regex is MULTILINE: a row body is lines, and `^Not-before:` means a field at the start of a line, not a row that merely quotes it.
+ * @param text the check as it was recorded
+ * @param argument the regex text after the check's word
+ * @returns the parsed check, or why it is refused
  */
 function rowBodyCheck(text: string, argument: string): { ok: true; check: Check; } | { ok: false; why: string; } {
   const source = argument.replace(/^(["'])(.*)\1$/, "$2");
@@ -94,7 +99,11 @@ function rowBodyCheck(text: string, argument: string): { ok: true; check: Check;
   }
 }
 
-/** @param text @param {string} argument @returns {{ ok: true, check: Check } | { ok: false, why: string }} */
+/**
+ * @param text the check as it was recorded
+ * @param argument the text after the check's word
+ * @returns the parsed check, or why it is refused
+ */
 function rowLabelCheck(text: string, argument: string): { ok: true; check: Check; } | { ok: false; why: string; } {
   const except = EXCEPT.exec(argument);
   const label = (except ? argument.slice(0, except.index) : argument).trim();
@@ -106,7 +115,12 @@ function rowLabelCheck(text: string, argument: string): { ok: true; check: Check
 /**
  * ONE CHECK READ AGAINST THE WORLD. `unknown` is a read the tick could not make (a refused list, a reference it could not fetch) and is NEVER a pass: an
  * unreadable population says nothing about whether the ruling took effect. `failing` names every item that makes it fail, so the offer says WHICH twelve.
- * @param check @param {World} world @returns {Reading}
+ * @param check the check to read
+ * @param world what the check is read against
+ * @param world.rows the open rows, or `null` when the tick could not read them
+ * @param world.prs the open pull requests, or `null` when the tick could not read them
+ * @param world.facts the facts the single-reference checks are read from
+ * @returns the verdict, and the items that fail it
  */
 export function evaluateCheck(check: Check, { rows, prs, facts }: World): Reading {
   if (check.kind === "ref") {
@@ -119,7 +133,11 @@ export function evaluateCheck(check: Check, { rows, prs, facts }: World): Readin
   return { verdict: failing.length === 0 ? "pass" : "fail", failing };
 }
 
-/** @param check @param {import("./wait-condition.ts").WaitItem} item @returns {boolean} */
+/**
+ * @param check the population check to test
+ * @param item the row or pull request to test
+ * @returns whether the item offends the check
+ */
 function offends(check: Exclude<Check, { kind: "ref"; }>, item: import("./wait-condition.ts").WaitItem): boolean {
   if (check.kind === "row-body") return check.pattern.test(item.body);
   if (check.kind === "pr-label") return item.labels.includes(check.label);
@@ -130,7 +148,9 @@ function offends(check: Exclude<Check, { kind: "ref"; }>, item: import("./wait-c
  * THE ORDER FOR A RULING THAT HAS NOT TAKEN EFFECT, to the session that recorded it. It is the `org-health` cause, as #2996's stale-wait order is: a cause of its
  * own would be declared in `cause-declaration.ts`, outside this row's Region, and judgment-high is the right profile for an order to look and fix. The discriminator
  * carries the clock hour, so a ruling still failing is offered once an hour and not once a tick.
- * @param ruling @param {Reading} reading @param {number} now
+ * @param ruling the ruling that has not taken effect
+ * @param reading its reading, with the items that fail it
+ * @param now the current time, in milliseconds
  */
 export function rulingOrder(ruling: Ruling, reading: Reading, now: number) {
   const named = reading.failing.slice(0, NAMED_AT_MOST).join(", ");

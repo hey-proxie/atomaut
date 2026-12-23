@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the ticket port is a fake and the journal is a string handed in; nothing here spawns `gh` or `journalctl`
 /**
  * agent-org#492 (Phase 1 of a11ign/a11ign#4505): `repeating-log-line` DOES NOT WAKE `orchestrator` FOR A LINE AN OPEN ROW ALREADY CITES.
@@ -6,7 +7,9 @@
  * calls, with `settleCitedRepeatingLines` as its `settle`, so "no order" is what the detector returns and not what a helper says it would.
  *
  * THE THRESHOLD IS WRITTEN OUT AS 30, 31, 60 HERE, NEVER AS `REPEAT_TICKS`, for the reason `packaging/repeating-lines.test.ts` gives: a test built from the
- * constant moves with it.
+ * constant moves with it. The spawn's name is assembled from parts, so that this file does not itself hold the `// no-token:` shape it declares absent.
+ * The detector fails open when the lookup itself throws, so a defect here is a wake and never a silence.
+ * Lines that began on the same tick form one group, and a cited headline settles the whole group.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,10 +24,12 @@ const KEYED = "a11ign/agent-org";
 const LINE = (n: number) => `NOT RELEASED decline of #${n} as worker-${n} did not land (Refusing rather than ignoring it: an ignored flag runs the default and reports success.)`;
 const OTHER = (n: number) => `claim-stall: #${n} carries session:orchestrator but no claim record names when or where the claim was made`;
 
-// --- the journal the detector reads
-
 const pad = (n: number) => String(n).padStart(2, "0");
-/** `count` complete ticks, then the one still running (which the detector does not count), each carrying `make(i)`. */
+/**
+ * `count` complete ticks, then the one still running (which the detector does not count), each carrying `make(i)`.
+ * @param count how many complete ticks the journal holds
+ * @param make the lines one tick logs, given its index
+ */
 const journalOf = (count: number, make: (i: number) => string[]) =>
   Array.from({ length: count + 1 }, (_, i) => tickText(i, make(i))).join("\n").replace(/\n[^\n]*Finished a11ign-work-tick[^\n]*$/, "");
 function tickText(index: number, lines: string[]) {
@@ -34,8 +39,6 @@ function tickText(index: number, lines: string[]) {
     ...lines.map((line) => row("node", line)),
     row("systemd", "Finished a11ign-work-tick.service - a11ign: ask work-gate whether there is work.")].join("\n");
 }
-
-// --- the fake port
 
 type Row = { number: number; title?: string; body?: string; repo?: string; };
 /** What the fake tracker holds, by `scope#id`; an id it does not hold reads `null`, which is "could not ask". */
@@ -47,7 +50,15 @@ const CITING_BODY = `The gate repeats this line:\n\n    ${LINE(2500)}\n\nFix: th
 const heldRow = (id: number, item: { title?: string; body?: string; state?: TicketItem["state"]; } = {}, scope = HOME): [string, { item: any; }] =>
   [keyOf(scope, id), { item: { title: `a row about #${id}`, body: CITING_BODY, ...item } }];
 
-/** One tick of the detector: the journal has `count` complete ticks of `lines`, the open rows are `openRows`, and the port is the fake. */
+/**
+ * One tick of the detector: the journal has `count` complete ticks of `lines`, the open rows are `openRows`, and the port is the fake.
+ * @param given the options of one tick
+ * @param given.count how many complete ticks the journal holds, 30 by default
+ * @param given.lines the line each tick logs, given the line's number
+ * @param given.rows the open rows the detector checks for a cite
+ * @param given.held what the fake tracker holds
+ * @param given.env the environment the switch is read from
+ */
 function tick({ count = 30, lines = LINE, rows, held, env = {} }: { count?: number; lines?: (n: number) => string; rows: Row[]; held: Held; env?: Record<string, string | undefined>; }) {
   const ports = fakePorts(held);
   const said: string[] = [];
@@ -58,6 +69,10 @@ function tick({ count = 30, lines = LINE, rows, held, env = {} }: { count?: numb
   return { orders, said, ...ports };
 }
 
+/**
+ * The fake port the cite lookup is handed for each scope. A row is read through the port of its own repository, and a row that names none through the checkout's own.
+ * @param held what the fake tracker holds
+ */
 function fakePorts(held: Held) {
   const reads: ItemRef[] = [];
   const writes: { ref: ItemRef; decision: Decision; }[] = [];
@@ -81,8 +96,6 @@ function fakePorts(held: Held) {
 const CITING: Row[] = [{ number: 4001, title: "a row about #4001", body: CITING_BODY, repo: HOME }];
 const NOT_CITING: Row[] = [{ number: 4002, title: "an unrelated row", body: "Nothing about any log line.", repo: HOME }];
 
-// --- the row's Acceptance, one test per named case
-
 test("a repeating line cited by an open row produces no order and one row write", () => {
   const { orders, writes, said } = tick({ count: 30, rows: CITING, held: new Map([heldRow(4001)]) });
   assert.deepEqual(orders, [], "the cited line wakes nobody");
@@ -102,7 +115,6 @@ test("a line no open row cites produces the order as today", () => {
   assert.equal(orders[0].cause, "repeating-log-line");
   assert.match(orders[0].prompt, /NOT RELEASED decline of #2629/);
   assert.deepEqual([reads.length, writes.length], [0, 0], "no row is a candidate, so no read is paid and nothing is written");
-  // the same order the detector made before this row, to the byte: the unsettled tick is the control.
   const before = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i)]), allow: [], log: () => {} });
   assert.deepEqual(orders, before);
 });
@@ -113,11 +125,9 @@ test("the lookup goes through a fake port, not a direct gh spawn", () => {
   assert.deepEqual(reads, [{ tracker: "github", scope: HOME, id: 4001 }], "the lowest-numbered candidate was read through the port, and it held, so the other was not asked");
   assert.equal(writes.length, 1);
   assert.deepEqual(scopesAsked, [HOME], "a port per scope, asked for by the row's own repository");
-  // a row of a scope the gate holds no repository for is asked of THAT scope's port, never of the home one.
   const keyed = tick({ count: 30, rows: [{ ...CITING[0], number: 4003, repo: KEYED }], held: new Map([heldRow(4003, {}, KEYED)]) });
   assert.deepEqual(keyed.orders, []);
   assert.deepEqual(keyed.reads, [{ tracker: "github", scope: KEYED, id: 4003 }]);
-  // a row that names no repository is the checkout's own.
   const bare = tick({ count: 30, rows: [{ number: 4004, title: "t", body: CITING_BODY }], held: new Map([heldRow(4004, {}, repoNow())]) });
   assert.deepEqual(bare.orders, []);
   assert.equal(bare.reads[0].scope, repoNow());
@@ -130,7 +140,6 @@ test("the function that looks up a cite spawns nothing, and the scan that says s
   const spawns = (text: string) => /execFileSync|execSync|spawnSync|spawn\(|defaultRun|runBatch|\bgh\b/.test(text);
   assert.ok(start > 0 && body.length > 500, "the scan found the function it is about");
   assert.equal(spawns(body), false, "the lookup reaches a tracker only through the `portFor` it is handed");
-  // the spawn's name is assembled so that THIS file does not itself hold the `// no-token:` shape it declares absent.
   const spawner = ["exec", "File", "Sync"].join("");
   assert.equal(spawns(`${body}\n  ${spawner}("gh", ["issue", "view"]);`), true, "the scan notices a direct spawn");
 });
@@ -145,8 +154,6 @@ test("negative control: with the switch off, the cited line produces today's ord
   const unrelated = tick({ count: 30, rows: CITING, held: new Map([heldRow(4001)]), env: { [REPEATING_LINE_SWITCH_ENV]: "on" } });
   assert.deepEqual(unrelated.orders, [], "only `off` turns it off");
 });
-
-// --- what makes the suppression safe: every doubt is a wake
 
 test("a candidate the port cannot read, or reads closed, or reads without the line, does not suppress", () => {
   const unreadable = tick({ rows: CITING, held: new Map() });
@@ -183,7 +190,6 @@ test("a write that fails is said and the cite still holds; a lookup that throws 
     settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: failing, env: {}, log: (line) => said.push(line) }) });
   assert.deepEqual(orders, []);
   assert.ok(said.some((line) => /cited by open row a11ign\/a11ign#4001 -- no order, COULD NOT WRITE THE COUNT \(HTTP 502\)/.test(line)), said.join(""));
-  // the detector fails OPEN when the lookup itself throws, so a defect here is a wake and never a silence.
   const thrown: string[] = [];
   const offered = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i)]), allow: [], log: (line) => thrown.push(line),
     settle: () => { throw new Error("port exploded"); } });
@@ -197,7 +203,6 @@ test("two lines, one cited: the cited one is settled and the other is still offe
   const ports = fakePorts(new Map([heldRow(4001)]));
   const both = repeatingLinesTick({ run: () => journalOf(30, (i) => [LINE(2600 + i), OTHER(2600 + i)]), allow: [], log: () => {},
     settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: ports.portFor, env: {}, log: () => {} }) });
-  // both lines began on the same tick, so they are ONE group whose headline is the first: it is cited, so the group is settled whole.
   assert.deepEqual(both, []);
   const second = repeatingLinesTick({ run: () => journalOf(31, (i) => [i >= 1 ? LINE(2600 + i) : "", OTHER(2600 + i)].filter(Boolean)), allow: [], log: () => {},
     settle: (groups) => settleCitedRepeatingLines(groups, { openRows: CITING, portFor: ports.portFor, env: {}, log: () => {} }) });

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: a stub `gh` is put first on PATH, and the calls the batch makes are its own.
 /**
  * a11ign/a11ign#3843: A BATCHED `gh` CALL IS CUT LIKE A SINGLE ONE.
@@ -19,7 +20,11 @@ import { BATCH_OUTER_GRACE_MS, GH_READ_TIMEOUT_MS, readWithFirstWaveTogether, ru
 const CALL_MS = 500;
 const STALL_SECONDS = 30;
 
-/** Runs `body` with a stub `gh` first on PATH. `exec sleep` replaces the shell, so the kill reaches the sleeper and not an orphan holding the pipe. */
+/**
+ * Runs `body` with a stub `gh` first on PATH. `exec sleep` replaces the shell, so the kill reaches the sleeper and not an orphan holding the pipe.
+ * @param script the shell lines the stub `gh` runs
+ * @param body the code that runs while the stub is on PATH, given the environment that puts it there
+ */
 function withStub<T>(script: string, body: (env: NodeJS.ProcessEnv) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "batch-timeout-"));
   try {
@@ -73,7 +78,6 @@ test("the batch's default bound is the one a single `gh` gets, and the worker's 
 });
 
 test("a worker that does not finish is killed at the outer bound, and `runBatch` throws rather than waiting on it", () => {
-  // A preloaded timer keeps the worker alive after it has printed, standing for a worker that cannot report: only the outer bound can end it.
   const dir = mkdtempSync(join(tmpdir(), "batch-hang-"));
   try {
     const hang = join(dir, "hang.cjs");

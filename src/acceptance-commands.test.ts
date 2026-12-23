@@ -1,13 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the reader and the report list are pure over (body, diff, readFile); the one spawn below runs `main()` in an empty temp directory with a body that runs nothing, so nothing reaches `gh`
 /**
- * agent-org#666: THE ACCEPTANCE READER IS HANDED THE PULL REQUEST'S AUTHOR; agent-org#519: AND ONLY THE FILE-LESS CASE READS IT.
- *
- * agent-org#666 carried the value through (`PR_AUTHOR` -> `main()` -> `BodyReportInput.author` -> `resolveAcceptanceSource`) and changed no
- * verdict; agent-org#519 removed the body fallback and keyed its one exemption on it (a11ign#4811), so what is pinned is each beside its control:
- *   (a) an unset or empty `PR_AUTHOR` is `undefined` and a set one is itself, read from the environment alone;
- *   (b) the author decides the source ONLY when no file is added (the body for Dependabot, a refusal for anyone else): an added file still wins
- *       and two are still a duplicate whoever wrote them;
- *   (c) the author REACHES the reader at every link, seen through the `resolveSource` seam, so (b) cannot be passing for another reason.
+ * The CLI test deletes `PR_AUTHOR` first, so the runner's own environment cannot set the author the unset case reads. The outside switches are handed in empty where a test pins the env switch alone, since the host's decisions file may carry `outside.acceptance`.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -29,7 +23,6 @@ const OTHER = ".acceptance/agent~example-667.md";
 const FILE_TEXT = "## Acceptance\n\n```bash\nnode -e \"process.exit(0)\"\n```\n";
 const BODY = "Acceptance: none — the body's own\n\nCloses: none — a test body\n";
 const read = (path: string) => (path === FILE ? FILE_TEXT : "");
-/** `undefined` is the control: no author is what every caller passed before this row. */
 const AUTHORS: (string | undefined)[] = [undefined, "", "dependabot[bot]", "a-person"];
 
 test("(a) PR_AUTHOR: unset and empty are `undefined`, a set one is itself, and nothing else in the environment is read as the author", () => {
@@ -61,7 +54,6 @@ test("(b) resolveAcceptanceSource: an added file and a duplicate are the same fo
     for (const author of NOT_EXEMPT) assert.deepEqual(resolveAcceptanceSource({ ...input, author }), { kind: "refused", why, author }, `${name}: author ${JSON.stringify(author)}`);
     assert.deepEqual(resolveAcceptanceSource({ ...input, author: BOT }), { kind: "body", text: BODY, why, author: BOT }, `${name}: Dependabot`);
   }
-  // The controls that make "the same" mean something: the four outcomes really are four.
   assert.deepEqual(resolveAcceptanceSource({ body: BODY, added: [FILE], read, author: BOT }), { kind: "file", path: FILE, text: FILE_TEXT });
   assert.deepEqual(resolveAcceptanceSource({ body: BODY, added: [FILE, OTHER], read, author: BOT }), { kind: "duplicate", paths: [FILE, OTHER] });
 });
@@ -102,7 +94,7 @@ test("(b) acceptanceSourceOfThisPullRequest takes the author as its third argume
 test("(b) the CLI entry: PR_AUTHOR unset or empty is refused and exits 1; dependabot[bot] is read and passes; a person naming it in the body is refused", () => {
   const dir = mkdtempSync(join(tmpdir(), "acceptance-author-cli-"));
   try {
-    delete process.env.PR_AUTHOR; // the unset case is unset, whatever this run's own environment holds
+    delete process.env.PR_AUTHOR;
     const job = (env: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("./acceptance-commands.ts", import.meta.url).pathname],
       { cwd: dir, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body, ...env }) });
     for (const env of [{}, { PR_AUTHOR: "" }, { PR_AUTHOR: "a-person" }] as Record<string, string>[]) {
@@ -115,7 +107,6 @@ test("(b) the CLI entry: PR_AUTHOR unset or empty is refused and exits 1; depend
     assert.match(read.stdout, /ACCEPTANCE-SOURCE: body \(exempt author dependabot\[bot\]/, read.stdout + read.stderr);
     assert.doesNotMatch(read.stdout, /ACCEPTANCE: MISSING/);
     assert.equal(read.status, 0, `CONTROL: the exempt author's body runs and passes: ${read.stdout}${read.stderr}`);
-    // The author is the environment's, never the body's: the body names the bot and its author is someone else.
     const forged = job({ PR_AUTHOR: "a-person" }, `Author: ${BOT}\n${BODY}`);
     assert.match(forged.stdout, /ACCEPTANCE-SOURCE: none \(/, forged.stdout);
     assert.notEqual(forged.status, 0);
@@ -164,19 +155,19 @@ test("(c) acceptanceSourceOfThisPullRequest and the CLI's own input carry the au
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// --- agent-org#1502: THE ORG SIDE RUNS AN AGENT PULL REQUEST'S ACCEPTANCE, SAME-REPOSITORY AGENT BRANCHES ONLY, AND ITS VERDICT GATES ARMING
-//
-// WHERE: the host gate, in a checkout of the pull request's merge ref. WHO: not from a fork (GitHub's own flag), head repository the base, branch `agent/*`, author a
-// declared identity. Every test below that says "executes nothing" is the same assertion: the `checkout` seam, the only thing that puts the pull request's files on the
-// host, and the `report` seam, the only thing that runs its text, were never called.
-
 const BASE = "a11ign/a11ign";
 const HEAD = "1111111111111111111111111111111111111111";
 const DECLARED = { exact: ["a11ign-worker[bot]"], pattern: [] as RegExp[] };
-/** `review-trust.ts`'s decision with a fixed declaration: the one the gate injects. */
+/**
+ * `review-trust.ts`'s decision with a fixed declaration: the one the gate injects.
+ * @param pr the pull request as the gate read it
+ */
 const byDeclaredIdentity = (pr: any) => reviewTrustOf(pr, DECLARED) === INSIDE;
 const agentPr = (over: Record<string, unknown> = {}) => ({ number: 7, headRefName: "agent/some-row-1502", headRefOid: HEAD, isCrossRepository: false, body: BODY,
   headRepository: { name: "a11ign" }, author: { login: "a11ign-worker[bot]" }, ...over });
+/**
+ * The checkout seam is the only thing that puts the pull request's files on the host, and the report seam is the only thing that runs its text, so a test that says nothing executes checks that neither was called.
+ */
 const guardedSeams = () => {
   const calls = { checkout: 0, report: 0, release: 0 };
   return { calls, seams: {
@@ -358,7 +349,6 @@ test("(1502 h) gateUnarmedOnAcceptance: OFF by default reads and runs nothing; O
   const prs = [agentPr({ number: 1 }), agentPr({ number: 2, headRefName: "feature/y" }), agentPr({ number: 3, isCrossRepository: true }), agentPr({ number: 4, author: { login: "a-stranger" } })];
   const asked: number[] = [];
   const verdictOf = (pr: any) => { asked.push(pr.number); return { kind: "fail" as const, head: pr.headRefOid, lines: ["ACCEPTANCE: FAIL exit 1"], why: "acceptance FAILED" }; };
-  // the host's own decisions file may carry `outside.acceptance` (a11ign#5613): this pins the env switch, so the outside switches are handed empty
   const off = gateUnarmedOnAcceptance([1, 2, 3, 4], { openPrs: prs, scope: BASE, env: {}, declared: DECLARED, verdictOf, outsideSwitches: () => ({}) });
   assert.deepEqual(off, { armable: [1, 2, 3, 4], withheld: [] });
   assert.deepEqual(asked, [], "off: no verdict was asked for");

@@ -1,54 +1,41 @@
 // @ts-check
-// A markdown -> HTML converter for EXACTLY the subset `board-document.ts` emits, and no more.
-//
-// Not a general markdown library, and deliberately not one. The alternative was a dependency (`marked`,
-// `markdown-it`) in a repo whose isolation gate exists to catch phantom dependencies, or a system binary
-// (`pandoc`) that is not installed on this machine and would make the board's daily document depend on an
-// operator's `brew install`. The subset below is what one generator emits, it is written by that
-// generator, and it is pinned by tests.
-//
-// If you add syntax to the document, add it here and to `board-markdown.test.ts`. Anything unhandled
-// passes through as literal text rather than being silently dropped -- a missing sentence in a board
-// document is the failure mode to avoid, and a stray asterisk is visible where an absence is not.
-//
-// THAT SENTENCE WAS A CLAIM AND NOT A PROPERTY UNTIL 2026-09-06, AND IT COST TWO PARAGRAPHS OF EDITION 1.
-// The paragraph fallback decided "this line starts a new block" from the character class `^[#>|`-]`, so
-// any paragraph beginning with inline code -- `` `fleet:hours`, built and measured... `` -- was refused by
-// the paragraph branch, claimed by no other branch, and DISCARDED by a bare `i++`. Two board achievements
-// rendered as headings with no body, on the one page that promises every claim carries its evidence. A
-// backtick only starts a block when it is a fence and a dash only when it is a rule or a bullet, so the
-// class was answering a question it could not answer. It is now `startsBlock()`, the SAME predicates the
-// branches themselves use, and the fallback is unconditional: a line no branch claimed IS a paragraph.
-// Found by the CEO reading the rendered PDF, not by the converter, which is the point of the test below.
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// The code placeholder is deliberately not a bare number in spaces: ` 0 ` occurs in ordinary prose, and a
-// converter that reaches into its own output for a token the text can also contain corrupts the text.
+/**
+ * The placeholder is not a bare number in spaces: ordinary prose contains ` 0 `, and a converter that reads its own output for a token the text can also contain corrupts the text.
+ * @param i the index of the code span it stands for
+ */
 const SLOT = (i: number) => `§CODE${i}§`;
 
 const cells = (row: string) => row.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
-/** Does this line BEGIN a block? Asked with the same predicates the branches use, never by first
- * character -- see the note at the top of this file for what guessing cost.
- * @param line @param {string} [next] */
+/**
+ * Does this line BEGIN a block? The branches' own predicates decide it, not the first character: a backtick starts a block only as a fence, and a dash only as a rule or a bullet.
+ * @param line the line to ask about
+ * @param next the line after it, which makes a table header a table when it is the separator
+ */
 const startsBlock = (line: string, next: string = "") => /^```/.test(line) || /^\s*$/.test(line)
   || /^---+\s*$/.test(line) || /^#{1,4}\s+/.test(line) || /^>\s?/.test(line)
   || /^\s*[-*]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)
   || (/^\|/.test(line) && /^\|[\s:|-]+\|?\s*$/.test(next));
 
+/**
+ * One handler per block kind: it takes the lines and the cursor, and returns `[html, nextIndex]` when it claims the line or `null` when it does not, so `toHtml` is a loop over handlers.
+ */
 export type BlockHandler = (lines: string[], cursor: number) => [string, number] | null;
 
-// ONE HANDLER PER BLOCK KIND. Each takes the lines and the cursor, and returns `[html, nextIndex]` when
-// it claims the line or `null` when it does not -- so `toHtml` is a loop over handlers rather than a
-// fifteen-branch conditional. Extracted when `complexity` refused the single function at 25 against a
-// budget of 15; the handlers are the shape the file already had, named.
 const fence: BlockHandler = (lines, start) => {
   if (!/^```/.test(lines[start])) return null;
   const end = endOfRun(lines, start + 1, (line) => !/^```/.test(line));
   return [`<pre><code>${escape(lines.slice(start + 1, end).join("\n"))}</code></pre>`, end + 1];
 };
 
-/** The index of the first of `lines` from `start` on for which `isPart` is false, or `lines.length` when the run reaches the end. */
+/**
+ * The index of the first of `lines` from `start` on for which `isPart` is false, or `lines.length` when the run reaches the end.
+ * @param lines the lines of the document
+ * @param start the index the run starts from
+ * @param isPart whether a line still belongs to the run
+ */
 function endOfRun(lines: string[], start: number, isPart: (line: string) => boolean): number {
   const after = lines.findIndex((line, index) => index >= start && !isPart(line));
   return after === -1 ? Math.max(start, lines.length) : after;
@@ -64,6 +51,7 @@ const heading: BlockHandler = (lines, cursor) => {
 
 /**
  * Inline: `code`, **bold**, *italic*, [text](url). Code first, so markup inside it stays literal.
+ * @param text the inline text to convert
  */
 export function inline(text: string) {
   const codes: string[] = [];
@@ -92,7 +80,10 @@ const quote: BlockHandler = (lines, start) => {
   return [`<blockquote>${toHtml(body.join("\n"))}</blockquote>`, end];
 };
 
-/** @param tag @param {RegExp} pattern @returns {BlockHandler} */
+/**
+ * @param tag the list's HTML tag, `ul` or `ol`
+ * @param pattern the marker that starts each item
+ */
 const listOf = (tag: string, pattern: RegExp): BlockHandler => (lines, start) => {
   if (!pattern.test(lines[start])) return null;
   const end = endOfRun(lines, start, (line) => pattern.test(line));
@@ -103,6 +94,11 @@ const listOf = (tag: string, pattern: RegExp): BlockHandler => (lines, start) =>
 const HANDLERS: BlockHandler[] = [fence, blank, rule, heading, table, quote,
   listOf("ul", /^\s*[-*]\s+/), listOf("ol", /^\s*\d+\.\s+/)];
 
+/**
+ * Converts the subset of markdown `board-document.ts` emits, one block at a time. A line no handler claims is a paragraph and is never dropped, because a fallback that can decline can delete a line.
+ * A deliberate subset, not a markdown library, since a dependency would enter a repo whose isolation gate catches phantom dependencies. New syntax needs a handler here and a case in `board-markdown.test.ts`.
+ * @param md the markdown text
+ */
 export function toHtml(md: string) {
   const lines = md.split("\n");
   const out: string[] = [];
@@ -112,9 +108,6 @@ export function toHtml(md: string) {
       cursor = pushClaimed(claimed, out);
       continue;
     }
-    // UNCONDITIONAL FALLBACK. Every handler has declined, so this is a paragraph -- the first line is
-    // taken without asking and only the CONTINUATION is guarded. A fallback that can decline is a
-    // fallback that can delete; see the note at the top of this file for what that cost.
     const para = [lines[cursor++]];
     for (; cursor < lines.length && !startsBlock(lines[cursor], lines[cursor + 1] ?? ""); cursor++) para.push(lines[cursor]);
     out.push(`<p>${inline(para.join(" "))}</p>`);

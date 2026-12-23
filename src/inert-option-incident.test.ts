@@ -1,7 +1,8 @@
+/**
+ * The tests call no `gh` and touch no file outside a temp directory: the pull requests, consumer files and clock are fixtures.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- no `gh` or file outside a temp directory is touched; the pull requests are the fake code host's, the consumer files and the clock are fixtures (agent-org#839; A11-160, step 8)
-// agent-org#839 (class `closed-on-merge-not-outcome`): an option a merged pull request declared as a consumer's to set, with no matching value in the consumer's file two hours after the
-// merge, is a ledger incident. EVERY "NO INCIDENT" HAS A TWIN: the same fixture with ONE thing changed that DOES produce one, so a detector that never fires turns the twins red and one that
-// always fires turns the controls red. The mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +26,10 @@ const CONSUMER = "a11ign/a11ign";
 const FILE = ".agent-org/project.json";
 const LINE = `Consumer-declaration: ${CONSUMER}:${FILE} routing.question=choice`;
 
-/** A merged atomaut pull request that declared `routing.question=choice`, merged `minutes` ago. */
+/**
+ * A merged atomaut pull request that declared `routing.question=choice`, merged `minutes` ago.
+ * @param over the fields that differ from the default pull request
+ */
 const pr = (over: Partial<MergedOptionPr> = {}): MergedOptionPr => ({ repo: "a11ign/agent-org", number: 782, mergedAt: ago(121), acceptanceText: `Acceptance:\n${LINE}\n`, body: "Closes: none -- the switch is a11ign/a11ign#4904", ...over });
 const consumer = (json: unknown): ConsumerFileReader => (repo, path) => (repo === CONSUMER && path === FILE ? JSON.stringify(json) : null);
 const SET = consumer({ routing: { question: "choice" } });
@@ -131,11 +135,7 @@ test("the summary is null for a read nobody made, and names the file, key, wante
   assert.match(summary?.details[0] ?? "", /a11ign\/a11ign:\.agent-org\/project\.json `routing\.question` must be `choice`, absent, 121 minutes after the merge; the consumer's switch row is a11ign\/a11ign#4904/);
 });
 
-// ---- the live read, over fakes ----
-
 const declaration = { code: [{ repo: "a11ign/agent-org" }] } as any;
-// A11-160 (step 8): the merged list is the fake code host's pull requests of the declared repository, each with the files it changed, the commit it merged at and the time it merged; a repository the host holds
-// nothing of is a refused read.
 type Merged = { number: number; body?: string; mergedAt: string; mergeCommit?: { oid: string } | null; files?: { path: string }[] };
 afterEach(() => forgetActivation());
 function codeHost(prs?: Merged[]) {
@@ -155,7 +155,6 @@ test("the live read reads the acceptance file AT THE MERGE COMMIT, never the def
     asked.push(`${repo}:${path}@${oid}`);
     return oid === OID ? `Acceptance:\n${LINE}\n` : null;
   };
-  // the default branch's file is DIFFERENT now (a later pull request rewrote it): the consumer reader must never be asked for the acceptance path
   const readFile = (repo: string, path: string) => (repo === CONSUMER && path === FILE ? JSON.stringify({ traits: [] }) : "Acceptance:\nnothing now\n");
   const prs = [
     { number: 782, body: "Closes: none -- the switch is #4904", mergedAt: ago(200), mergeCommit: { oid: OID }, files: [{ path: "src/a.ts" }, { path: ".acceptance/agent~x-1.md" }] },

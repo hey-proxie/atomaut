@@ -1,14 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: productRegionsOf -- the child reads a scratch host.json and productRegionsOf is a pure filter over its lists; no gh call runs
-// POSITIVE CONTROL: this file's refusal must fire on the row's own clone before any negative case means anything. The first test below
-// asserts the refusal on a `cd` into the built-in clone, and the population assertions carry their own non-empty control.
-/**
- * #852: AN ACCEPTANCE THAT `cd`s INTO THE CLONE OF THE REPOSITORY THE ROW IS BUILT IN is refused at filing, as #4322 refuses the primary
- * checkout. A row filed into a second tracker (agent-org's own, which `row-file` files org rows by) has its pull request land in that
- * repository, and its Acceptance runs in that clone's PRIMARY checkout, which carries the change only after the merge.
- *
- * The built-in clone comes from the host's `clones.<key>` for the tracker `rowTracker` picks off the Region. The home tracker has no
- * such clone (its checkout is #4322's), and a host with no declaration cannot tell, so the check is skipped rather than passed.
- */
+/** A row filed into a second tracker has its pull request land in that repository, and its Acceptance runs in that clone's primary checkout, which carries the change only after the merge. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -28,8 +20,6 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const CD_KEYED = `cd ${KEYED} && node --import tsx --test src/x.test.ts`;
 
-// POSITIVE CONTROL (a): the refusal fires for the built-in clone, with the clone named and the remedy said. Everything after is a negative
-// case, so this is the case that must be able to turn the file red by itself.
 test("POSITIVE CONTROL: a `cd` into the built-in (keyed) clone is refused, naming the clone and the remedy", () => {
   const reason = primaryCheckoutCdReason(rowBody([CD_KEYED]), "row-file", { primaryCheckout: PRIMARY, builtInCheckout: KEYED });
   assert.notEqual(reason, null, "the positive control: a refusal must come back for the row's own clone");
@@ -63,8 +53,6 @@ test("the primary-checkout refusal is unchanged when a built-in clone is also de
   assert.match(reason ?? "", /^row-file: REFUSING -- the Acceptance `cd`s into this project's own primary checkout \(/);
 });
 
-// The row-file resolution, in a child process: the built-in clone is READ FROM THE HOST AND THE DECLARATION, as `row-file` reads them. The
-// host is read once per process, at import, so each variant is its own child.
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
 /** The project declaration with the second tracker: the home tracker (the empty key, first) and agent-org's own. */
@@ -88,14 +76,23 @@ const DECLARATION = {
   },
 };
 
-/** The verdicts of `fiveBodies` under the host; the child must have run, or the assertion says why. */
+/**
+ * The verdicts of `fiveBodies` under the host; the child must have run, or the assertion says why.
+ * @param options the host options, as `verdictsUnderHost` takes them
+ * @param options.declared whether the host names a clone for the org tracker
+ */
 function judged(options: { declared?: boolean } = {}): Record<string, string | null> {
   const { verdicts, status, stderr } = verdictsUnderHost(fiveBodies, options);
   assert.equal(status, 0, stderr);
   return verdicts ?? {};
 }
 
-/** The five row bodies the host-declared cases judge: a keyed org row, the same without a Region, another repository, a Hand-run, and the primary. */
+/**
+ * The five row bodies the host-declared cases judge: a keyed org row, the same without a Region, another repository, a Hand-run, and the primary.
+ * @param given the scratch checkout and clone the bodies cd into
+ * @param given.checkout the primary checkout of the project
+ * @param given.clone the clone of the org tracker's repository
+ */
 function fiveBodies({ checkout, clone }: { checkout: string; clone: string; }): Record<string, string> {
   return {
     keyedRegion: rowBody([`cd ${clone} && node --test src/x.test.ts`]),
@@ -106,12 +103,19 @@ function fiveBodies({ checkout, clone }: { checkout: string; clone: string; }): 
   };
 }
 
-/** A row body whose Region is `scripts/x.mjs` (an org row when the declaration has no product repository) and whose Acceptance is `lines`. */
+/**
+ * A row body whose Region is `scripts/x.mjs` (an org row when the declaration has no product repository) and whose Acceptance is `lines`.
+ * @param lines the commands of the Acceptance block
+ * @param extra text placed between the Acceptance and the Open-check, empty by default
+ */
 function rowBody(lines: string[], extra = ""): string {
   return `## Region\n\n\`\`\`\nscripts/x.mjs\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\n${lines.join("\n")}\n\`\`\`\n\n${extra}## Open-check\n\nfalse today.\n`;
 }
 
-/** A row with no Region section at all, the shape of the Open-check's own row: `rowTracker` reads it as unreadable, so the org tracker. */
+/**
+ * A row with no Region section at all, the shape of the Open-check's own row: `rowTracker` reads it as unreadable, so the org tracker.
+ * @param lines the commands of the Acceptance block
+ */
 function acceptanceOnly(lines: string[]): string {
   return `## Acceptance\n\n\`\`\`bash\n${lines.join("\n")}\n\`\`\`\n\n## Open-check\n\nfalse today.\n`;
 }
@@ -120,6 +124,8 @@ function acceptanceOnly(lines: string[]): string {
  * Builds the host (a primary project at a scratch checkout, and `clones.agent-org` at a scratch clone unless `declared` is false), takes the
  * row bodies `bodiesFor` makes of those two paths, and runs `primaryCheckoutCdReason` on each in a child, with the host it reads. `git`
  * (default true) makes the checkout a repository, as a host's primary checkout is; `false` is the case that cannot list the Region.
+ * Each variant runs in its own child, because the host is read once per process, at import.
+ * The verdicts are read from stdout alone, because git writes its own noise to stderr.
  */
 function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string; }) => Record<string, string>, { declared = true, git = true }: { declared?: boolean; git?: boolean; } = {}): { verdicts: Record<string, string | null> | null; status: number | null; stderr: string; } {
   const checkout = mkdtempSync(join(scratch, "checkout-"));
@@ -143,7 +149,6 @@ function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     cwd: HERE, encoding: "utf8", env: sandboxGitEnv({ ATOMAUT_HOST: hostFile }),
   });
-  // stdout only for the verdicts: git writes its own noise to stderr, and that line is not a verdict.
   const verdicts = run.status === 0 ? JSON.parse(run.stdout.trim().split("\n").pop() ?? "{}") : null;
   return { verdicts, status: run.status, stderr: run.stderr };
 }

@@ -1,5 +1,3 @@
-// The leaf's own cases, one per shape the take must read: the 2026-10-13 shape named exactly, the target waiting on the held pull request, the `closed <row>` link the held pull request
-// closes, and the non-cycles that must NOT be named (a third row, a self-reference, a bare `#n` in another repository, a release fact). The take-level refusal is in `pr-hold.test.ts`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { holdCycleOf, holdCycleText, refKey } from "./hold-cycle.ts";
@@ -11,7 +9,13 @@ const HELD = `${REPO}#1365`;
 const TARGET = `${REPO}#1325`;
 const PR = `${REPO}#1378`;
 
-/** A party whose declared waits are the `Waiting-for:` lines given, read by the same parser the take uses. */
+/**
+ * A party whose declared waits are the `Waiting-for:` lines given, read by the same parser the take uses.
+ * @param key the party's key, `repo#number`
+ * @param waits the wait lines, each as written after `Waiting-for:`
+ * @param closes the keys of the rows the party's pull request closes
+ * @param home the repository a bare `#n` names
+ */
 const party = (key: string, waits: string[] = [], closes: string[] = [], home = REPO): CycleParty =>
   ({ key, home, waits: waits.flatMap((text) => parseWaits(`Waiting-for: ${text}`)), closes });
 const held = (closes: string[] = []) => party(HELD, [], closes);

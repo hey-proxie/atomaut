@@ -1,12 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every `gh`, `claude` and herdr call is an injected stub; nothing here reaches a tracker, a model or a pane.
 /**
- * agent-org#904 (Move 3 cutover seam of a11ign/a11ign#4505): AN ORDER WHOSE CLASS IS `run` IS SERVED BY A RUN, AND EVERY FAILURE FALLS BACK TO THE SEAT.
- *
- * POSITIVE CONTROL: a fixture class set to `run`, with a stub executor and port, is `served`, the seat is NOT prompted through `deliver`, the delivery is recorded, and the
- * `served-by-run` line the trace reads carries `servedBy: "run"` and the run's id (and becomes a wake event that says so).
- * NEGATIVE CONTROL, each its own case: the same class on `seat`, with no seats file and with a malformed one is byte-identical to `deliver` called without the seam (the order is
- * a literal longer than 100 bytes); a `runDecision` failure, a `stale` apply, a `held` lease and a class absent from the registry each FALL BACK, write nothing, and the seat IS
- * prompted with the original order.
+ * A served line the store already holds is not built into a wake event twice. The real apply re-reads the item, so one that gained an event after the brief was read is stale and nothing is written. The default registry test names only some classes, since pinning the whole set would make every new class edit it.
  */
 import { moduleSource } from "./lib/source-text-reads.ts";
 import { after, test } from "node:test";
@@ -28,7 +23,6 @@ after(() => rmSync(ROOT, { recursive: true, force: true }));
 let made = 0;
 const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
 
-// --- the fixture: one class, one item, one order
 
 const REF: ItemRef = { tracker: "github", scope: "a11ign/agent-org", id: 904 };
 const NOW = Date.parse("2026-10-12T10:00:00.000Z");
@@ -41,7 +35,7 @@ const ITEM: TicketItem = {
 const ORDER_TEXT = "agent-org#904 is `ready` and carries an `answer-owed:ceo` flag: decide whether it may start, and say which of the two answers you chose and why in one sentence.";
 const ORDER: ServeOrder = { session: "ceo", cause: "answer-owed", causeKey: "ceo/answer-owed/agent-org#904", prompt: ORDER_TEXT };
 
-/** The class module's source: plain JS, which a `.ts` file may be (`registry.test.ts` does the same). */
+/** The class module's source: plain JS, which a `.ts` file may be (`registry.test.ts` does the same). Its actions name item 904, so an order for another item is no-action. */
 const CLASS_SOURCE = `export default {
   cause: "answer-owed",
   schema: { type: "object", required: ["answer", "text"], properties: { answer: { type: "string" }, text: { type: "string" } } },
@@ -52,6 +46,10 @@ const CLASS_SOURCE = `export default {
     { type: "change", item: { tracker: "github", scope: "a11ign/agent-org", id: 904 }, change: { state: "ready" } },
   ],
 };\n`;
+/**
+ * The registry is the authority: a seats entry for a cause no file registers runs nothing, and an empty directory holds no classes.
+ * @param source the class module's source text, written as `answer-owed.ts`
+ */
 const classesDir = (source = CLASS_SOURCE): string => {
   const dir = fresh();
   writeFileSync(join(dir, "answer-owed.ts"), source);
@@ -72,7 +70,6 @@ type Scenario = {
   seats?: string | null; apply?: ServeByRunDeps["apply"]; item?: TicketItem | null; exec?: Exec; classes?: string; heldBy?: string;
 };
 
-// --- `deliver`, driven the way `wake-followup-header.test.ts` drives it
 
 const noSettle = () => {};
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-904-no-transcripts");
@@ -80,23 +77,19 @@ const FAKE_HEAD = "d".repeat(40);
 const FAKE_CHECKOUT = { git: () => `${FAKE_HEAD}\n`, exists: () => true, link: () => null, root: "/fake-reviews", repoRoot: "/fake-primary" };
 const DELIVERED_AT = 1_791_000_000_000;
 
-// --- POSITIVE CONTROL
 
 test("POSITIVE CONTROL: a class set to `run` is served, the seat is NOT prompted, and the trace line carries servedBy run and the run id", async () => {
   const ticked = await tick();
   const record = ticked.served.get(ORDER.causeKey);
   assert.ok(record, `the order is served: ${ticked.said.join(" | ")}`);
   assert.deepEqual({ ...record }, { servedBy: "run", at: NOW, session: "ceo", cause: "answer-owed", causeKey: ORDER.causeKey, runId: "run-abc", tier: "haiku", outcome: "wrote" });
-  // The run was asked once, at the default tier, and its decision was written once under the run's own id.
   assert.equal(ticked.exec.calls.length, 1, "the run was started once");
   assert.equal(ticked.exec.calls[0][ticked.exec.calls[0].indexOf("--model") + 1], "haiku", "at the default tier: the class has no tier question");
   assert.deepEqual(ticked.log.posts, [{ role: "ceo", runId: "run-abc", kind: "decision", text: "It may start." }]);
   assert.deepEqual(ticked.log.changes, [{ state: "ready" }]);
-  // THE SEAT IS NOT PROMPTED, and the delivery is recorded so the gate does not derive the cause again for the wake window.
   assert.deepEqual(ticked.rec.ordered("ceo"), []);
   assert.deepEqual(ticked.recorded, [ORDER.causeKey]);
   assert.ok(ticked.result.sent.some((line) => line.includes("SERVED BY RUN run-abc")), ticked.result.sent.join("\n"));
-  // The lease the run held is gone, and the `served-by-run` line is what the trace reads.
   assert.equal(existsSync(leasePath(ticked.stateDir, REF)), false, "the lease is released");
   const lines = readFileSync(servedByRunPathFrom(ticked.ledgerPath), "utf8").trim().split("\n").map((line) => JSON.parse(line));
   assert.deepEqual(lines, [record]);
@@ -105,7 +98,6 @@ test("POSITIVE CONTROL: a class set to `run` is served, the seat is NOT prompted
   assert.equal(events.events.length, 1);
   assert.deepEqual({ kind: events.events[0].kind, session: events.events[0].session, outcome: events.events[0].outcome, runId: events.events[0].runId, causeKey: events.events[0].causeKey, servedBy: (events.events[0] as { servedBy?: string }).servedBy },
     { kind: "wake", session: "ceo", outcome: "wrote", runId: "run-abc", causeKey: ORDER.causeKey, servedBy: "run" });
-  // A line the store already holds is not built twice, and a second read of the file adds nothing new.
   const held = new Map([[events.events[0].id, 0]]);
   assert.deepEqual(servedWakeEvents({ files: [servedByRunPathFrom(ticked.ledgerPath)], held }).events, []);
 });
@@ -154,7 +146,6 @@ test("a tier answer under the provider's floor starts the run at Sonnet and a pr
   assert.equal(await run({ value: "haiku", fellBack: false }), "haiku");
 });
 
-// --- NEGATIVE CONTROLS
 
 test("NEGATIVE CONTROL: the class on `seat` is byte-identical to the delivery with no seam, and the run is never started", async () => {
   const before = baseline();
@@ -202,7 +193,12 @@ test("NEGATIVE CONTROL: a `serve` that is absent and one that answers null are t
   assert.deepEqual(serveNull, serveAbsent);
 });
 
-/** A fallback: the reason it names, nothing written, and the seat IS prompted with the original order, exactly as the seam-less delivery prompts it. */
+/**
+ * A fallback: the reason it names, nothing written, and the seat IS prompted with the original order, exactly as the seam-less delivery prompts it.
+ * @param name the case's name, for the messages
+ * @param scenario the overrides the tick runs with
+ * @param reason the fallback reason the run must say
+ */
 async function assertFalls(name: string, scenario: Scenario, reason: RegExp) {
   const before = baseline();
   const ticked = await tick(scenario);
@@ -240,7 +236,11 @@ function recorder() {
   return { run, calls, ordered: (label: string) => prompts().filter((c) => c[4] === label && c[5] !== "/clear").map((c) => c[5]) };
 }
 
-/** One tick: the seats file, the registry, the stubs, `serveOrdersByRun`, and then `deliver` with the map it returned. */
+/**
+ * One tick: the seats file, the registry, the stubs, `serveOrdersByRun`, and then `deliver` with the map it returned. Each delivery is recorded, so the gate does not derive the cause again for the wake window.
+ * @param scenario the overrides this tick runs with
+ * @param orders the orders the tick serves, the one order by default
+ */
 async function tick(scenario: Scenario = {}, orders: ServeOrder[] = [ORDER]) {
   const projectDir = fresh();
   const stateDir = fresh();
@@ -283,11 +283,9 @@ test("NEGATIVE CONTROL: a runDecision failure falls back and the seat is prompte
 });
 
 test("NEGATIVE CONTROL: a stale apply falls back and the seat is prompted", async () => {
-  // The REAL apply: the item gained an event after the brief was read (`NOW`), so it is `stale` and nothing is written.
   const moved: TicketItem = { ...ITEM, events: [...ITEM.events, { at: "2026-10-12T10:00:01.000Z", actor: "someone", kind: "flag-added" }] };
   const ticked = await assertFalls("stale (real apply)", { item: moved, apply: undefined }, /apply:stale/);
   assert.equal(ticked.exec.calls.length, 1, "the run answered, and the apply's re-read is what found the item had moved");
-  // An injected apply that says `stale`, as a port that changed between the read and the write would.
   await assertFalls("stale (injected apply)", { apply: () => ({ outcome: "stale", newestAt: "2026-10-12T10:00:01.000Z" }) }, /apply:stale/);
   await assertFalls("unreadable apply", { apply: () => ({ outcome: "unreadable" }) }, /apply:unreadable/);
   await assertFalls("refused apply", { apply: () => ({ outcome: "refused", answer: "x", allowed: ["approve"] }) }, /apply:refused/);
@@ -300,11 +298,9 @@ test("NEGATIVE CONTROL: a held lease falls back and the seat is prompted, and th
 });
 
 test("NEGATIVE CONTROL: a class absent from the registry falls back and the seat is prompted", async () => {
-  // The file says `run` for a cause nothing registers: the registry is the authority, and an empty directory is no classes.
   const ticked = await tick({ classes: fresh() });
   assert.equal(ticked.served.size, 0);
   assert.deepEqual(ticked.rec.ordered("ceo"), baseline().typed);
-  // And at the single-order level the reason is named.
   const { port } = stubPort();
   const result = await serveByRun(ORDER, {
     classes: new Map(), seats: { path: join(fresh(), "seats.json") }, itemOf: () => REF, port: () => port, run: { exec: execReplying(RUN_REPLY).exec, cwd: fresh() },
@@ -358,7 +354,6 @@ test("NEGATIVE CONTROL: a tick starts at most `maxRuns` runs and the rest fall b
     ledgerPath: join(fresh(), "wake-ledger"), projectDir, gh: () => "", scopeOf: () => "a11ign/agent-org", roleBrief: () => "# ceo", classesDir: classesDir(), port: () => port,
     exec: execReplying(RUN_REPLY).exec, now: () => NOW, decisionDeps: { host: {} }, maxRuns: 2, diagnostic: (line) => said.push(line),
   });
-  // The fixture class's actions name item 904, so 905 and 906 are `no-action` here; the cap is what is asserted: the third is never started.
   assert.ok(said.some((line) => /agent-org#906.*run-cap/.test(line)), said.join("\n"));
   assert.ok(!said.some((line) => /agent-org#904.*falls back/.test(line)));
   assert.deepEqual([...served.keys()], ["ceo/answer-owed/agent-org#904"]);
@@ -374,12 +369,18 @@ test("the order's cause and item are read from its key, and a tracker the projec
   assert.equal(itemOfKey({ causeKey: "ceo/answer-owed/chairman" }, scopes), null);
 });
 
-// --- the rules `ceo` kept out of this row's reach: their text is what it was
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const read = (relative: string): string => readFileSync(new URL(relative, import.meta.url), "utf8");
 
-/** The text of each rule this row was told not to touch, as source text: a function from its signature to its closing brace, a binding or a constant as its line. */
+/**
+ * The text of each rule that must not change, as source text: a function from its signature to its closing brace, a binding or a constant as its line.
+ * @param sources the source texts the rules are read from
+ * @param sources.wake the text of `wake.ts`
+ * @param sources.runnerRule the text of `row-claim/runner-rule.ts`
+ * @param sources.workGate the text of `work-gate/vocabulary.ts`
+ * @param sources.acceptance the text of `acceptance-commands.ts`
+ */
 function untouched(sources: { wake: string; runnerRule: string; workGate: string; acceptance: string }): Record<string, string> {
   const start = sources.runnerRule.indexOf("export function laneReason(");
   const fn = start === -1 ? "" : sources.runnerRule.slice(start, sources.runnerRule.indexOf("\n}\n", start) + 3);
@@ -390,7 +391,7 @@ function untouched(sources: { wake: string; runnerRule: string; workGate: string
     SPAWN_CAUSES: sha(/^export const SPAWN_CAUSES = .*;$/m.exec(sources.wake)?.[0] ?? ""),
   };
 }
-/** Read from `origin/main` at `8df83ce3` (the base of this row), by `sha256` of the text each regex or slice names. `laneReason` is re-read after A11-528 renamed its `l` parameters to `label`: nothing else in it changed. */
+/** Each digest is the sha256 of the text `untouched` names, read from origin/main. */
 const PINNED = {
   laneReason: "151c6b623d67ef55a5920cce4388a6bfaf96bc8a5637d2f33267abc17fc1cd21",
   ROUTED_TO: "753541140a11e726955715640e10f9a0f987469424f4b5bd2b9ce5fbd60f5293",
@@ -401,7 +402,6 @@ const PINNED = {
 test("laneReason, ROUTED_TO, FLEET_LAB_PATTERNS and SPAWN_CAUSES are byte-identical to origin/main; an edited fixture fails each check", () => {
   const sources = { wake: moduleSource("wake.ts"), runnerRule: read("./row-claim/runner-rule.ts"), workGate: read("./work-gate/vocabulary.ts"), acceptance: moduleSource("acceptance-commands.ts") };
   assert.deepEqual(untouched(sources), PINNED);
-  // THE NEGATIVE CONTROLS: an edit to each source text moves its own digest and no other, so a marker that did not read its text would be caught here.
   const lane = untouched({ ...sources, runnerRule: sources.runnerRule.replace("export function laneReason(", "export function laneReason(/* edited */ ") });
   assert.notEqual(lane.laneReason, PINNED.laneReason);
   assert.equal(lane.ROUTED_TO, PINNED.ROUTED_TO);
@@ -412,7 +412,6 @@ test("laneReason, ROUTED_TO, FLEET_LAB_PATTERNS and SPAWN_CAUSES are byte-identi
   assert.notEqual(rebound["FLEET_LAB_PATTERNS binding"], PINNED["FLEET_LAB_PATTERNS binding"]);
   const spawn = untouched({ ...sources, wake: sources.wake.replace('Object.freeze(["ready-row-unclaimed"])', 'Object.freeze(["ready-row-unclaimed", "answer-owed"])') });
   assert.notEqual(spawn.SPAWN_CAUSES, PINNED.SPAWN_CAUSES);
-  // And the new module names none of them as something to change: it does not declare or assign any.
   const mine = read("./serve-by-run.ts");
   assert.ok(!/(?:const|function|let|var)\s+(?:laneReason|ROUTED_TO|FLEET_LAB_PATTERNS|SPAWN_CAUSES)\b/.test(mine));
   assert.ok(/(?:const|function)\s+ROUTED_TO\b/.test("const ROUTED_TO = 1;"), "the marker recognises a declaration it is looking for");
@@ -421,7 +420,6 @@ test("laneReason, ROUTED_TO, FLEET_LAB_PATTERNS and SPAWN_CAUSES are byte-identi
 test("the default class registry holds the classes that ship as files (agent-org#905, #907, #909, #910, #911), and a class is switched on by the seats file, never by existing", async () => {
   const { CLASSES_DIR } = await import("./serve-by-run.ts");
   const causes = [...(await loadClasses(CLASSES_DIR)).keys()];
-  // Each class is its own row, so the test names the classes it knows and does not pin the whole set: pinning it made every new class edit this line.
   for (const known of ["answer-owed", "ready-queue-empty", "ready-rows-untiered", "row-off-board", "unclaimed-blocker-cleared"]) assert.ok(causes.includes(known), `${known} ships as a file`);
 });
 

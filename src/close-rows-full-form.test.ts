@@ -1,11 +1,9 @@
-// #2995: A ROW OF THE TRACKER IS NAMED BY A PULL REQUEST OF ANOTHER REPOSITORY IN THE FULL FORM, `Closes owner/repo#N`, and the platform
-// closes it (read on a draft PR: `closingIssuesReferences` reported it). This file pins the three readers that had to accept it:
-// the template and `pr:open` (done-when 1), the CLOSES MISMATCH guard (2) and the row closer (3, held by the plugin's process test). Done-when 4 is a real merge.
-//
-// RUN FROM THIS CHECKOUT ALONE: `node --import ./src/test-host-setup.ts --test src/close-rows-full-form.test.ts`. The preload gives the modules under test,
-// which read the project's declaration at import, the fixture project's host (HEY-74). Without it the block below points `ATOMAUT_HOST` at the host file
-// a project carries (`A11IGN_CHECKOUT`, the primary checkout on this host by default) when the shell names none, BEFORE importing them. Inside the project's
-// own tree there is nothing to point at and nothing is set.
+/**
+ * The modules under test read the project's declaration at import, so run this file with the `--import ./src/test-host-setup.ts` preload.
+ * The project is found through its host file, never by counting directories up from `src`, which is the HOME directory in this repository.
+ * The host default is set only when that file exists, since a CI runner has no primary checkout and a missing host path throws at import.
+ * The project's CI copies only `src`, so the pull request template is absent there, and the template test skips with a message instead of passing silently.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -14,8 +12,6 @@ import { fileURLToPath } from "node:url";
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";
-// The project is found through the host file, never by counting directories up from `src`, which is the HOME directory in this repository.
-// Default it only when the file is there: a CI runner has no primary checkout, and a host path that does not exist throws at import.
 const PROJECT_HOST = join(PROJECT, ".agent-org/host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
   process.env.ATOMAUT_HOST = PROJECT_HOST;
@@ -34,11 +30,8 @@ test("the project's tracker is the repository these cases are written against", 
   assert.equal(REPO, TRACKER, "every case below names the tracker by this repository; a different project's declaration would make them about something else");
 });
 
-// ---- done-when 1: the template and `pr:open` write the full form
-
 test("done-when 1: the pull request template asks for the full form, and a filled one reads as a row of the tracker", (context) => {
   const path = resolve(SRC, "../.github/PULL_REQUEST_TEMPLATE.md");
-  // The project's CI copies only `src` beside its own tree, where there is no template to read: said, never passed silently.
   if (!existsSync(path)) return context.skip("the template is not beside the tool in this tree");
   const template = readFileSync(path, "utf8");
   assert.match(template, /^Closes a11ign\/a11ign#$/m);
@@ -62,8 +55,6 @@ test("done-when 1, POSITIVE CONTROL: the full form passes the same check, and th
   assert.equal(checkRegion("Closes #7", [], (regionDeps as any)).refusal, null, "no --repo: the tracker's own pull request, whose `#7` IS the row");
   assert.equal(checkRegion("Closes #7", ["--repo", TRACKER], (regionDeps as any)).refusal, null);
 });
-
-// ---- done-when 2: the guard compares repository AND number
 
 const OK = { ok: true };
 const refused = (report: any) => { assert.equal(report.ok, false); return report.reasons.join("\n"); };
@@ -99,5 +90,3 @@ test("done-when 2, POSITIVE CONTROL: the short form in a pull request of another
   assert.match(text, /write `Closes a11ign\/a11ign#7`/);
   assert.deepEqual(closesMismatchReport((declared(body) as any), [7], body), OK, "the control: the same body in a tracker pull request, as before");
 });
-
-// ---- done-when 3: the row closer settles a row GitHub closed natively -- a real process, with a stub `gh` on PATH: `plugins/github/rows/close-rows-full-form-process.test.ts` (A11-160, step 9) ----

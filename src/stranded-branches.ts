@@ -1,52 +1,6 @@
 #!/usr/bin/env node
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: find pushed branches with no open PR, which are otherwise invisible to CI and review
-// A PUSHED BRANCH WITH NO PR IS INVISIBLE, and nothing in this repo could find one (#247).
-//
-// `agent/ssh-key-defaults` sat pushed for ELEVEN HOURS carrying a finished security fix. No PR was ever
-// opened, so no CI ever ran on it and no merge path existed for it -- found by a human reading a branch
-// list while looking for something else.
-//
-// TWO EXISTING CHECKS CANNOT SEE THIS, BY DESIGN, NOT BY GAP:
-//   `worktrees:prune` asks whether a branch is MERGED into origin/main -- the wrong question for a branch
-//   that was never even proposed. It correctly leaves an unmerged, no-PR branch alone, silently.
-//   `merge-guard` takes a PR NUMBER. A branch with no PR has nothing to ask it about.
-//
-// THE OBVIOUS HAND-ROLLED CHECK IS DEFEATED BY SQUASH MERGES, and this is the part worth recording.
-// `git rev-list --count origin/main..origin/<branch>` reads > 0 for EVERY branch this repo squash-merges,
-// because the squash commit is a different object from anything on the branch -- the same two-dot/three-dot
-// diffing trap `row-reachability.ts` already documents for held regions. Run over every pushed branch,
-// this named 66 of 134 -- nearly all already landed. A check with that false-positive rate is unreadable.
-//
-// SO THE FILTER IS TWO STAGES, IN THIS ORDER, and the order is what makes the second stage trustworthy:
-//   1. Has this branch EVER had a PR, of ANY state (open, closed, merged)? Asked of GitHub, never inferred
-//      from git -- "PR state is the record git cannot reconstruct." A squash merge REQUIRES a PR to have
-//      existed, so a branch with NO PR at all cannot have been squash-merged: the confound that defeats
-//      rev-list-count on the full population cannot occur inside this narrower one.
-//   2. ONLY for branches that pass stage 1 (no PR ever): does it still carry commits `origin/main` lacks?
-//      Here `git rev-list --count` is a fact, not a false-positive machine, because stage 1 already ruled
-//      out the one way it lies.
-//
-// THIS REPORTS CANDIDATES, NEVER CERTAINTIES. A first attempt at fully automated verification ("is the
-// content REALLY absent from main") reported all eleven real candidates as IDENTICAL to main and was
-// wrong -- `git diff --stat A B -- $FILES | tail -1` produced empty output on an EMPTY file list, and
-// `${VAR:-IDENTICAL}` printed a clean verdict over the empty string. A check that reports clean having
-// examined nothing, built inside the investigation of a missing check. A rebase whose content landed under
-// a DIFFERENT branch's PR produces the identical shape (no PR of its own, commits ahead) and is not
-// stranded -- distinguishing that from genuine stranded work needs a human reading the branch's own diff,
-// which is exactly why this NAMES candidates rather than asserting a finding.
-//
-//   pnpm run branches:stranded
-//
-// Exit codes:
-//   0  OK           -- pushed branches examined, none are candidates
-//   1  CANDIDATE(S) -- named, one line each; this repo's own convention (row-reachability, ready-label-
-//                      audit) of reporting rather than blocking anything
-//   2  CANNOT ASK   -- a lookup failed. INCONCLUSIVE, never a clean sweep over an unreadable board. With
-//                      --close, also a write that failed before any PR was commented on or closed: nothing
-//                      was changed (#1480).
-//   3  LANDED, THEN FAILED -- --close only: a PR had already been commented on or closed when a later `gh`
-//                      call failed. The error line names every PR closed and the one command that is safe to
-//                      run next, so a half-done sweep never reads as nothing done (#1480).
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
@@ -56,13 +10,15 @@ import { sandboxGitEnv } from "./lib/git-env.ts";
 import { assertNoLeakInArgv } from "./lib/leak-patterns.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
-// #2619 (child 3d of #69): the `blocked` label, moved to the project's declared vocabulary.
 import { BLOCKED_LABEL } from "./project-vocabulary.ts";
 
+/**
+ * The exit codes. `CANNOT_ASK` is inconclusive, never a clean sweep over an unreadable board. `LANDED_THEN_FAILED` means a `--close` write had already landed before a later call failed, and the error names the PRs closed. Candidates are reported rather than blocked, as in this repo's other audits.
+ */
 export const EXIT = { OK: 0, CANDIDATES: 1, CANNOT_ASK: 2, LANDED_THEN_FAILED: 3 };
 
 const defaultRun: (cmd: string, args: string[]) => string = (cmd, args): string => {
-  assertNoLeakInArgv(cmd, args); // #1053: guarded in the SPAWN HELPER, so every call site here is covered
+  assertNoLeakInArgv(cmd, args);
   return execFileSync(cmd, args,
     { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
 };
@@ -70,8 +26,7 @@ const defaultRun: (cmd: string, args: string[]) => string = (cmd, args): string 
 const EXEC_FILE_BUFFER = 1024 * 1024;
 
 /**
- * The code host's program, run as this tool always ran `gh`: the git variables of a hook taken off (`sandboxGitEnv`), what it says on stderr kept to the failure, and the leak guard in the RUNNER, so every call
- * is covered (#1053). A11-160: the process is the code host's, and what is asked of it is a named operation of its rows.
+ * The code host's program, run as this tool always ran `gh`: the git variables of a hook taken off (`sandboxGitEnv`), what it says on stderr kept to the failure, and the leak guard in the runner, so every call is covered.
  */
 const codeHostRun = (): RowsRun => rows().runnerWith({ withoutGitEnv: true, echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (args) => assertNoLeakInArgv(rows().command, [...args]) });
 
@@ -79,23 +34,7 @@ const writeOut = (line: string) => { process.stdout.write(line); };
 const writeErr = (line: string) => { process.stderr.write(line); };
 
 /**
- * The OPEN-PR listing's cap, and it is a REFUSAL BOUNDARY rather than a page size.
- *
- * `gh pr list` returns NEWEST-first, so a truncating `--limit` drops the OLDEST PRs. `gh` exits 0 whether
- * that is genuinely every PR or the first `PR_LIST_LIMIT` of more, and nothing in the response tells the
- * two apart -- so arriving AT it is the CANNOT-ASK state this file already has an exit code for, never a
- * performance setting to be raised (#321).
- *
- * IT NO LONGER BOUNDS `fetchAllPRHeadRefs`. That listing crossed 400 on 2026-09-09 and refused, exactly
- * as built; the fix is to PAGINATE TO THE END rather than to write a bigger number, because a bigger
- * number moves the cliff without removing it. `fetchOpenPRs` keeps the cap: its population is the OPEN
- * PRs (4 at the time of writing, against a limit of 400), so the cap there is not a paging bound anybody
- * expects to reach, and reaching it would mean something has gone very wrong rather than that the repo
- * grew.
- *
- * Contrast #286's `--limit 100` on a SCHEDULE workflow: there, 100 consecutive non-schedule runs *is
- * itself the finding* the check exists to report, so hitting that bound is a correct answer, not a
- * truncation -- the two look identical in the code and are opposite in meaning.
+ * The OPEN-PR listing's cap, and a refusal boundary rather than a page size. `gh pr list` returns newest-first and exits 0 whether it is every PR or only the first of more, so arriving at the cap is CANNOT-ASK, never a setting to raise.
  */
 export const PR_LIST_LIMIT = 400;
 
@@ -103,23 +42,18 @@ export const PR_LIST_LIMIT = 400;
 export const PR_PAGE_SIZE = 100;
 
 /**
- * A runaway bound on the page walk, NOT a population bound: 100 pages is 10,000 PRs. Reaching it THROWS
- * for the same reason arriving at `PR_LIST_LIMIT` did -- a walk that stops at a limit cannot say whether
- * it reached the end -- so #321's lesson survives the move rather than being deleted with the constant
- * that carried it.
+ * A runaway bound on the page walk, not a population bound. Reaching it throws, because a walk that stops at a limit cannot say whether it reached the end.
  */
 export const MAX_PR_PAGES = 100;
 
 /**
- * The CLI, returning the header's exit code. `run` is the one that reads git, injectable so the reads are driven without a repository; what it asks of GitHub
- * goes to the code host's rows, so a `--close` that fails part-way is driven end to end on the fake code host without reaching GitHub (#1480).
- * @param [argv]
- * @param [deps]
- * @param deps.run `run` is the one that reads git, injectable so the reads are driven without a repository
- * @param deps.gh the RowsRun
- * @param deps.out the function
- * @param deps.err the function
- * @returns
+ * The CLI, returning the exit code (see `EXIT`). It reports candidates, never certainties: a rebase whose content landed under another branch's PR has the same shape, so a person reads each branch's own diff. The fetch's call count is printed whether or not anything is found, so its cost can be attributed.
+ * @param argv the command-line arguments after the program and script names
+ * @param deps the injected reads and output sinks, each defaulting to the real one
+ * @param deps.run the function that runs git, so the reads can be driven without a repository
+ * @param deps.gh the code host's runner; a `--close` that fails part-way can be driven end to end on a fake host without reaching GitHub
+ * @param deps.out where normal output goes
+ * @param deps.err where error output goes
  */
 export function main(argv: string[] = process.argv.slice(2), { run = defaultRun, gh, out = writeOut, err = writeErr }: { run?: typeof defaultRun; gh?: RowsRun; out?: (line: string) => void; err?: (line: string) => void; } = {}): number {
   refuseUnknownFlags(["--dry-run", "--close", "--max-age-hours="],
@@ -135,9 +69,6 @@ export function main(argv: string[] = process.argv.slice(2), { run = defaultRun,
     return EXIT.CANNOT_ASK;
   }
 
-  // WHAT THE FETCH SPENT, PRINTED WHETHER OR NOT ANYTHING IS FOUND. This listing was the heaviest
-  // consumer in an audit pass that spent 816 calls against a 300 budget, and a cost nobody can see is a
-  // cost nobody can attribute -- the pass was over budget for a week before the heaviest call was named.
   out(`PR listing: ${prs.prs} PR(s), ${prs.refs.size} distinct head ref(s), `
     + `over ${prs.calls} REST call(s) `
     + `(core, ${PR_PAGE_SIZE}/page; \`gh pr list\` spent GraphQL and capped at ${PR_LIST_LIMIT})\n`);
@@ -169,9 +100,11 @@ export function main(argv: string[] = process.argv.slice(2), { run = defaultRun,
 }
 
 /**
- * The `--dry-run`/`--close` half of `main`. A throw carrying the header's exit code is `sweepFailure`'s, already
- * worded; any other throw (the `gh pr list` lookup) changed nothing, so it is CANNOT_ASK (#1480).
- * @returns
+ * The `--dry-run`/`--close` half of `main`. A throw from the `gh pr list` lookup changed nothing, so it is CANNOT_ASK; a throw from `sweepFailure` carries its own exit code.
+ * @param argv the command-line arguments after the program and script names
+ * @param deps the code host's runner and where errors are written
+ * @param deps.gh the code host's runner; the real one when absent
+ * @param deps.err where error output goes
  */
 function sweepCommand(argv: string[], { gh, err }: { gh?: RowsRun; err: (line: string) => void; }): number {
   const hours = flagValue(argv, "max-age-hours");
@@ -186,12 +119,12 @@ function sweepCommand(argv: string[], { gh, err }: { gh?: RowsRun; err: (line: s
 }
 
 /**
- * THE LIFETIME SWEEP — B1. REPORTS BY DEFAULT; closing is opt-in.
- *
- * `corpus-prune-orphans.mjs` (#195) established the shape and it matters more here: closing a PR is the
- * most destructive action in this toolset, so `--close` is a thing somebody types, never a default that
- * runs because a scheduled job forgot a flag. Without it this names what it WOULD close and changes
- * nothing.
+ * Closing a PR is the most destructive action here, so `--close` is typed, never a default a scheduled job runs. Without it this names what it would close and changes nothing. The count is printed even at zero, so a quiet exit cannot be mistaken for a sweep that examined nothing. Closing never deletes the PR's branch: keeping it is the safety property.
+ * @param options the sweep's settings, all optional
+ * @param options.now the moment the PR ages are measured from
+ * @param options.maxAgeHours the age in hours past which an open PR is closed
+ * @param options.close true to close the PRs decided on, false to only report them
+ * @param options.gh the code host's runner; the real one when absent
  */
 export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = false, gh }: {
     now?: Date; maxAgeHours?: number; close?: boolean;
@@ -202,8 +135,6 @@ export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = f
   const decided = prs.map((pr) => ({ pr, decision: decideForPR(pr, { maxAgeHours }) }));
   const closing = decided.filter((d) => d.decision.action === "close");
 
-  // THE COUNT IS PRINTED WHETHER OR NOT ANYTHING IS FOUND. A sweep that exits quietly on zero is
-  // indistinguishable from one that examined nothing, and this one has `--close` behind it.
   process.stdout.write(`lifetime sweep: ${prs.length} open PR(s) examined against a ${maxAgeHours}h line; `
     + `${closing.length} past it.\n`);
   for (const { pr, decision } of decided) {
@@ -214,8 +145,6 @@ export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = f
 
   const closed: number[] = [];
   for (const { pr, decision } of closing) {
-    // THE BRANCH IS KEPT: `gh pr close` without `--delete-branch`, said out loud because the flag's
-    // absence is the whole safety property and an absent flag is invisible in review.
     try {
       rows().commentOnCheckoutPull({ number: pr.number, body: staleClosureComment(pr, decision.why), run });
     } catch (error) {
@@ -233,12 +162,12 @@ export function sweepPullRequests({ now = new Date(), maxAgeHours = 4, close = f
 }
 
 /**
- * #1480: A `--close` FAILURE SAYS WHAT HAD ALREADY LANDED. The closure comment and the close were two unguarded
- * calls in a loop, so a throw on either escaped `main` and Node exited 1, the header's CANDIDATE(S), with PRs
- * already commented on or closed and nothing saying which. The error carries the header's exit code:
- * LANDED_THEN_FAILED when any write had landed, CANNOT_ASK when none had. Its remedy is the one that is safe to
- * follow: a PR left commented but open needs only its close, since re-running `--close` would comment on it twice.
- * @returns
+ * A failure names what had already landed, since a PR commented on or closed before it must not read as nothing done. A PR left commented but open needs only its close, because re-running `--close` would comment on it a second time.
+ * @param options the write that failed
+ * @param options.closed the numbers of the PRs already closed
+ * @param options.number the PR whose write failed
+ * @param options.commented true when its closure comment had already landed
+ * @param options.error the thrown value
  */
 function sweepFailure({ closed, number, commented, error }: { closed: number[]; number: number; commented: boolean; error: unknown; }): Error & { exitCode: number; } {
   const cause = error instanceof Error ? error.message.split("\n")[0] : String(error);
@@ -258,10 +187,9 @@ function sweepFailure({ closed, number, commented, error }: { closed: number[]; 
 }
 
 /**
- * A PR as the decision wants it. `ageHours` from `createdAt`, and `checksGreen` from the merge state
- * rather than from a rollup that cannot be trusted.
- *
- * @param pr @param {Date} now
+ * A PR as the decision wants it. `checksGreen` is true for BEHIND and CLEAN only: BLOCKED and DIRTY are the PR's own problem, and the train will not touch them.
+ * @param pr the open PR as the code host reports it
+ * @param now the moment the age is measured from
  */
 export function prForDecision(pr: any, now: Date) {
   return {
@@ -270,31 +198,18 @@ export function prForDecision(pr: any, now: Date) {
     ageHours: (now.getTime() - new Date(pr.createdAt).getTime()) / 3_600_000,
     isDraft: Boolean(pr.isDraft),
     labels: (pr.labels ?? []).map((label: any) => String(label.name)),
-    // BEHIND is the only state that means "waiting for the train". CLEAN merges on its own; BLOCKED and
-    // DIRTY are the PR's own problem and the train will not touch them.
     checksGreen: pr.mergeStateStatus === "BEHIND" || pr.mergeStateStatus === "CLEAN",
     behind: pr.mergeStateStatus === "BEHIND" ? 1 : 0,
   };
 }
 
 /**
- * Every open PR, with the four fields the decision needs. `gh` in JSON, one call.
- *
- * `statusCheckRollup` is DELIBERATELY NOT USED for `checksGreen`: it unions superseded check runs, so a
- * PR whose latest run succeeded reads as failing -- measured tonight on three PRs read as red by two
- * sessions, and filed as #450. The latest run per workflow is the bounded question; this asks `gh` for the
- * PR's own mergeable state instead, which is what the merge train acts on anyway.
- *
- * @param options absent: the code host's program, run as this tool runs it
- * @param options.gh `gh` in JSON, one call.
+ * Open PRs with the four fields the decision needs, in one call. `statusCheckRollup` is not used for `checksGreen`: it unions superseded check runs, so a PR whose latest run passed reads as failing. The mergeable state is asked for instead, which is what the merge train acts on. Reaching the cap refuses, since the sweep would otherwise act on a truncated, newest-first slice.
+ * @param options the sweep's options
+ * @param options.gh the code host's runner; the real one when absent
  */
 export function fetchOpenPRs({ gh }: { gh?: RowsRun; } = {}) {
   const parsed = rows().openPullsForSweep({ limit: PR_LIST_LIMIT, run: gh ?? codeHostRun() });
-  // THE SAME AT-THE-CAP REFUSAL AS THE ALL-PRs LISTING HAD. It lived at one of the two call sites of the
-  // one constant, which is this repository's most expensive recurring shape; when the all-PRs listing
-  // moved to pagination the guard would have left with it, so it is stated here instead. Reaching 400
-  // OPEN PRs is not repo growth -- it is the sweep about to close PRs from a truncated, newest-first
-  // slice, with `--close` behind it.
   if (parsed.length === PR_LIST_LIMIT) {
     throw new Error(`stranded-branches: gh returned exactly ${PR_LIST_LIMIT} OPEN PRs, the configured `
       + "--limit -- cannot tell whether that is every open PR or a truncated, newest-first slice. "
@@ -305,15 +220,11 @@ export function fetchOpenPRs({ gh }: { gh?: RowsRun; } = {}) {
 }
 
 /**
- * The comment a closed PR gets. STALE and REJECTED need different words because the recovery differs:
- * one says "rebuild this from today's main", the other says "do not".
- *
- * THE BRANCH IS KEPT AND THE COMMENT SAYS SO. #172's branch was kept and its content re-derived from it;
- * a sweep that closed AND deleted would have destroyed a day of work that turned out to be sound.
- *
- * @param pr @param {string} why
- * @param pr.number the number
- * @param pr.headRefName the string
+ * The comment a closed PR gets. The branch is kept and the comment says so, because a sweep that also deleted it would destroy work that may be sound. A PR left open this long costs more to resolve than to rebuild.
+ * @param pr the PR being closed
+ * @param pr.number the PR's number
+ * @param pr.headRefName the branch the PR was opened from, which the closure keeps
+ * @param why the reason the sweep gave for closing
  */
 export function staleClosureComment(pr: { number: number; headRefName: string; }, why: string) {
   return `Closed as STALE by the lifetime sweep, not rejected — ${why}.\n\n`
@@ -326,40 +237,21 @@ export function staleClosureComment(pr: { number: number; headRefName: string; }
 }
 
 /**
- * A PULL REQUEST LIVES FOUR HOURS — B1, and this is the REFUSAL path, which matters more than the action.
- *
- * Closing a PR is the most destructive thing in this toolset, so what this declines to close is the part
- * worth reading. p90 to merge is 2.5 h and the median is 12 minutes; the two PRs closed by hand at 02:00Z
- * had been open ~25 hours at 373 and 392 commits behind, and neither was ever going to merge. Four hours
- * sits above p90 and far below anything that has ever failed to merge.
- *
- * ## `update-branch` CHANGED WHAT "OLD" MEANS, and without that the threshold reads as aggressive
- *
- * PRs no longer drift unattended: the sweep brought #477 and #473 current automatically and correctly
- * skipped #472 and #475 while they were red. So an old PR is now one that is genuinely ABANDONED rather
- * than merely stale, which is what makes four hours a sharper line than when the figure was written. A
- * reader who remembers tonight's 55-behind PRs will otherwise think it too short.
- *
- * ## WHAT IT REFUSES, and why each
- *
- * - **Under the threshold.** The ordinary case, and the one a bug here would destroy silently.
- * - **A draft.** Not offered for merge, so its age says nothing about abandonment.
- * - **Labelled `blocked`.** A PERSON refused it, and a clock does not overrule that -- the same reason
- *   the auto-arm sweep skips those.
- * - **Green and merely behind.** It is the merge train's, waiting its turn under B3's serialised sync.
- *   Closing a PR for being queued would punish it for the queue's own latency, and B3 is temporary while
- *   this rule is not. This is the interaction #460 asks to be decided here rather than discovered at
- *   4h01m.
- *
- * @returns
+ * Four hours sits above the 90th percentile time to merge (2.5 hours) and far below anything that has failed to merge. PRs no longer drift unattended, so an old PR is one that is abandoned rather than merely stale. A PR labelled `blocked` was refused by a person, and a clock does not overrule that. A green PR that is merely behind is the merge train's, waiting its turn, and closing it would punish it for the queue's latency. The age is shown in hours and minutes, since one decimal would render 3.98h and 4.02h alike and misstate a kept PR on the boundary.
+ * @param pr the open PR, with the age and merge state the decision reads
+ * @param pr.number the PR's number
+ * @param pr.ageHours how long the PR has been open, in hours
+ * @param pr.isDraft true when the PR is a draft
+ * @param pr.labels the PR's label names
+ * @param pr.checksGreen true when the merge state is BEHIND or CLEAN
+ * @param pr.behind 1 when the PR is behind main, otherwise 0
+ * @param options the sweep's options
+ * @param options.maxAgeHours the age in hours past which a PR is closed
  */
 export function decideForPR(pr: {
         number: number; ageHours: number; isDraft?: boolean; labels?: string[];
         checksGreen?: boolean; behind?: number;
     }, { maxAgeHours }: { maxAgeHours: number; }): { action: "close"; why: string; } | { action: "keep"; why: string; } {
-  // HOURS AND MINUTES, not `toFixed(1)`. At one decimal place 3.98h and 4.02h both render "4.0h", so a
-  // kept PR read "4.0h old, under the 4h line" -- a number contradicting its own sentence, on the exact
-  // boundary where somebody will be checking whether the sweep was right to spare it.
   const age = `${Math.floor(pr.ageHours)}h${String(Math.round((pr.ageHours % 1) * 60)).padStart(2, "0")}m`;
   if (pr.ageHours < maxAgeHours) {
     return { action: "keep", why: `${age} old, under the ${maxAgeHours}h line` };
@@ -378,11 +270,9 @@ export function decideForPR(pr: {
 }
 
 /**
- * Pure: stage 2 of the filter, given stage 1's population and each one's ahead-count already looked up.
- * A branch with no PR and ZERO commits ahead of main is not a candidate -- it is an empty push, or a
- * branch whose tip happens to already equal main's, neither of which is stranded work.
- *
- * @returns
+ * A branch with no PR and no commits ahead of main is not a candidate: it is an empty push, or its tip equals main's, and neither is stranded work.
+ * @param noPRBranches the pushed branches that never had a PR
+ * @param aheadCounts how many commits each branch carries that main lacks
  */
 export function strandedCandidates(noPRBranches: string[], aheadCounts: Map<string, number>): { branch: string; aheadCount: number; }[] {
   return noPRBranches
@@ -391,14 +281,10 @@ export function strandedCandidates(noPRBranches: string[], aheadCounts: Map<stri
 }
 
 /**
- * How many commits `branch` carries that `origin/main` lacks. Trustworthy ONLY for a branch already known
- * to have no PR (see this file's header) -- calling it on a squash-merged branch reproduces the exact
- * false-positive this tool exists to avoid.
- *
- * @param branch the string
- * @param [deps]
- * @param deps.run the run
- * @returns
+ * How many commits `branch` carries that `origin/main` lacks. Trustworthy only for a branch already known to have no PR: on a squash-merged branch it reproduces the false positive this tool exists to avoid.
+ * @param branch the branch name, without the `origin/` prefix
+ * @param deps the injected git runner; the real one when absent
+ * @param deps.run the function that runs git
  */
 export function aheadCount(branch: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): number {
   try {
@@ -410,51 +296,18 @@ export function aheadCount(branch: string, { run = defaultRun }: { run?: typeof 
 }
 
 /**
- * Pure: which pushed branches have NEVER had a PR, of any state? Stage 1 of the two-stage filter -- see
- * this file's own header for why order matters here.
- *
- * @returns
+ * Which pushed branches have never had a PR, of any state. A squash merge needs a PR, so a branch that never had one cannot have been squash-merged, which is what makes the commit count trustworthy. `worktrees:prune` and `merge-guard` cannot see such a branch by design, since one asks about merges and the other takes a PR number.
+ * @param pushed the pushed branch names
+ * @param prHeadRefs the head branch of every PR, in any state
  */
 export function branchesWithNoPR(pushed: string[], prHeadRefs: Set<string>): string[] {
   return pushed.filter((branch) => !prHeadRefs.has(branch));
 }
 
 /**
- * Every branch name that has EVER had a PR opened against it, in ANY state, PAGINATED TO THE END.
- *
- * THROWS on failure -- never an empty Set standing in for "no PR anywhere", which would read every pushed
- * branch as stranded. The same vacuity guard as `fetchOpenIssues`/`fetchLabels` elsewhere in this repo,
- * aimed at the opposite direction: there the danger is under-reporting a claim, here it is OVER-reporting
- * a stranded branch, and this file's stage-1 filter is "has this branch EVER had a PR" -- a PR dropped
- * off the end does not make the tool MISS a stranded branch, it makes the tool MANUFACTURE one.
- *
- * REST (`gh api`, core) rather than `gh pr list` (GraphQL). MEASURED, 2026-09-09 16:3xZ, against the
- * real repo: one `gh pr list --state all --limit 400 --json headRefName` cost **107 GraphQL points**.
- * Attributed rather than inferred -- a trivial probe either side of it moved the counter by exactly 1,
- * so the window was quiet and the 107 is this command's, not the account's. The same population over
- * REST is 5 core calls.
- *
- * 107 IS NOT THE EXHAUSTION, AND SAYING SO WOULD BE THE COMFORTABLE ERROR. The GraphQL pool reached
- * 5000/5000 account-wide at 14:41Z today, and 107 is 2% of it -- about 47 invocations. This was the
- * heaviest SINGLE consumer in an audit pass that spent 816 calls against a 300 budget; what exhausted
- * the pool across nine sessions is a separate question nobody has attributed.
- *
- * ASCENDING BY CREATION, which is not cosmetic. REST's default is newest-first, and a PR opened while the
- * walk is in flight shifts every later page down by one, so an entry is silently seen twice or not at
- * all. Ascending appends new PRs AFTER the position being read: the walk is stable, and the only thing it
- * can miss is a PR created during the walk, whose branch is by construction not stranded.
- *
- * THE TERMINATION IS A SHORT PAGE, which is a positive statement about having reached the end, rather
- * than a count compared against a limit, which is the thing that could not tell "all of them" from "the
- * first N of more".
- *
- * `prs` COUNTS ROWS AND `refs` COLLAPSES THEM. A branch reused across two PRs is two rows and one ref
- * -- measured live at 402 and 399 -- so reporting the Set's size as a PR count would be a real number
- * about the quantity NEXT TO the one named, which is this repo's most-repeated reporting defect.
- *
- * @param [deps] absent: the code host's program, run as this tool runs it
- * @param deps.gh the RowsRun
- * @returns
+ * Every branch name that has ever had a PR opened against it, in any state, paginated to the end. It throws on failure rather than returning an empty set, since a missing PR would make the tool report a branch as stranded when it is not. It uses REST, because `gh pr list` spends the scarce GraphQL budget. Pages are read in ascending creation order, so a PR opened mid-walk does not shift the pages. The walk ends at a short page, because a full page proves nothing and asking again costs one call. `prs` counts rows and `refs` counts distinct branches, since one branch can back two PRs.
+ * @param deps the code host's runner; the real one when absent
+ * @param deps.gh the code host's runner; the real one when absent
  */
 export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<string>; calls: number; prs: number; } {
   const refs: Set<string> = new Set();
@@ -465,8 +318,6 @@ export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<
     calls += 1;
     prs += heads.length;
     for (const ref of heads) refs.add(ref);
-    // A SHORT PAGE IS THE END. A full one is not evidence of more, but asking again costs one call and
-    // answers definitely; guessing costs the whole audit.
     if (heads.length < PR_PAGE_SIZE) return { refs, calls, prs };
   }
   throw new Error(`stranded-branches: still receiving full pages after ${MAX_PR_PAGES} of `
@@ -476,13 +327,10 @@ export function fetchAllPRHeadRefs({ gh }: { gh?: RowsRun; } = {}): { refs: Set<
 }
 
 /**
- * One page of PR head refs, PROJECTED IN THE REQUEST. `--jq` runs server-side of this process, so the
- * only thing crossing into node is the one field the check reads -- and it stays JSON rather than
- * newline-delimited text so that a MISSING ref arrives as `null` and can be refused. Projected to bare
- * lines, a PR whose head ref could not be read would arrive as the four characters `null` and be
- * indistinguishable from a branch actually named that.
- *
- * @returns
+ * A head ref that cannot be read is refused rather than read as the text `null`, which could pass for a real branch name.
+ * @param options the page request
+ * @param options.gh the code host's runner; the real one when absent
+ * @param options.page the 1-based page to read
  */
 function fetchPRHeadRefPage({ gh, page }: { gh?: RowsRun; page: number; }): string[] {
   let read;
@@ -497,13 +345,9 @@ function fetchPRHeadRefPage({ gh, page }: { gh?: RowsRun; page: number; }): stri
 }
 
 /**
- * Every branch pushed under `origin/agent/*` or `origin/lead/*` -- the two prefixes this repo's own
- * worktree/branch convention uses (see `prune-worktrees.ts`'s `isStandingBranch`) -- with the `origin/`
- * prefix stripped so it matches a PR's `headRefName` verbatim.
- *
- * @param [deps]
- * @param deps.run the run
- * @returns
+ * Every branch pushed under `origin/agent/*` or `origin/lead/*`, the two prefixes this repo's own worktree and branch convention uses (see `prune-worktrees.ts`'s `isStandingBranch`), with the `origin/` prefix stripped so it matches a PR's `headRefName` verbatim.
+ * @param deps the injected git runner; the real one when absent
+ * @param deps.run the function that runs git
  */
 export function fetchPushedBranches({ run = defaultRun }: { run?: typeof defaultRun; } = {}): string[] {
   let raw: string;

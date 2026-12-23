@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` runs here; every fact the teardown reads is an injected seam
 /**
  * `packages/agent-org/src/wake.ts`, #2860: `endFinishedSpares` settles a spare-registry entry whose workspace is gone.
@@ -22,7 +23,11 @@ const COMPLETE = panes("ceo", "orchestrator", "worker-tooling");
 /** Neither standing pane: herdr answered partially, which reads every instance as absent. */
 const PARTIAL = panes("worker-tooling");
 
-/** `worker-7` is registered for #7 and absent from `listing`. Override a fact per test. */
+/**
+ * `worker-7` is registered for #7 and absent from `listing`. Override a fact per test.
+ * @param listing the herdr workspaces the teardown reads, each with its label and status
+ * @param over the facts to override for one test, by name
+ */
 function run(listing: { label: string; status: string }[], over: Record<string, unknown> = {}) {
   const cycles: unknown[] = [];
   const closes: string[][] = [];

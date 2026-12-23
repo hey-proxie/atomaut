@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `pipelineCodeownerReviewMissing` over in-memory pull requests and `comparablePrFiles`'s output; nothing reaches `gh`, `git` or the network
 /**
  * #796: WHICH REVIEW COUNTS AS THE CODE OWNER'S, NOW THAT A MANAGER REVIEWS AS THE MANAGERS APP. RETIRED by a11ign#5044 step 2.
@@ -27,7 +28,10 @@ const PIPELINE_FILE = [".github/workflows/release.yml"];
 const appReview = (login: string, role: string | null, extra: Record<string, unknown> = {}) =>
   ({ state: "APPROVED", author: { login },
     body: role === null ? "Approved." : `Approved.\n\n<!-- decided-by: ${role} run: 3e5f0f10-4a0e-4b86-9c1d-7f6d2c5b1a11 -->`, ...extra });
-/** The numbers the cause names; always empty now, which is what these cases pin. */
+/**
+ * The numbers the cause names; always empty now, which is what these cases pin.
+ * @param pr the pull request whose review is asked about
+ */
 const missing = (pr: any) => pipelineCodeownerReviewMissing([pr], comparablePrFiles([pr])).map((m) => m.number);
 
 test("#796 (a) retired: the managers App's approval marked `decided-by: ceo` is NOT named, in each spelling of its login", () => {

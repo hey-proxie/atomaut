@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` and `atomaut` are fake executables on a PATH this file builds; the real script runs under bash against them and nothing reaches GitHub or the host
 /**
  * agent-org#912: the daily manager-spend reading (`plugins/github/host/manager-spend-post.sh`, `host/manager-spend-post.{service,timer}.in`).
@@ -17,14 +18,15 @@ import { tmpDir } from "./lib/tmp-fixture.ts";
 import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 const SHIPPED_DIR = fileURLToPath(new URL("../host/", import.meta.url));
-// The script runs `gh`, so it is the GitHub plugin's (A11-160, step 9); the clock and the service stay in `host/`.
+/**
+ * The script runs `gh`, so it lives in the GitHub plugin; the clock and the service stay in `host/`.
+ */
 const PLUGIN_HOST_DIR = fileURLToPath(new URL("../plugins/github/host/", import.meta.url));
 const SCRIPT = join(PLUGIN_HOST_DIR, "manager-spend-post.sh");
 const CLOCK = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-// --- fixtures
 
 /** Yesterday in UTC, which is the day the script reports, and the instant that day ends. */
 const YESTERDAY = new Date(Date.now() - DAY_MS).toISOString().slice(0, 10);
@@ -37,8 +39,8 @@ const READING = `### Manager spend, ${YESTERDAY} (UTC)\n\n**2 manager wakes** (f
 const DECLARED = { tracker: [{ repo: "acme/widgets" }], units: { traceWeeklyIssue: 4242 } };
 
 type Setup = {
-  declaration?: unknown; // null: no file at all
-  store?: string | null; // null: no store file at all
+  declaration?: unknown;
+  store?: string | null;
   reading?: string;
   ghFails?: boolean;
   traceFails?: boolean;
@@ -75,12 +77,15 @@ function hostFileOf(dir: string): string {
   return path;
 }
 
-/** Builds the fake world for one case: the `declaration`, the `store` (in the `stateDir` or not), the `reading`, and the two fake executables (`ghFails`, `traceFails`). */
+/**
+ * Builds the fake world for one case: the `declaration`, the `store` (in the `stateDir` or not), the `reading`, and the two fake executables (`ghFails`, `traceFails`).
+ *
+ * The script calls a bare `node`, and the PATH names only system directories, so the node running this file is linked in as `node`.
+ */
 function fixture({ declaration = DECLARED, store = FED, reading = READING, ghFails = false, traceFails = false, stateDir = false }: Setup): string {
   const dir = tmpDir("manager-spend-post-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
-  // The script calls a bare `node`, and the PATH names only system directories: the node running this file is the one the script gets.
   symlinkSync(process.execPath, join(bin, "node"));
   mkdirSync(join(dir, "comments"));
   writeFileSync(join(dir, "reading"), reading);
@@ -109,7 +114,6 @@ cat "${dir}/reading"
   return dir;
 }
 
-// --- the post
 
 test("agent-org#912: POSITIVE CONTROL -- yesterday's reading is posted once, on the DECLARED repository and issue, and the day's marker is written after the post", () => {
   const result = run({});
@@ -140,7 +144,6 @@ test("HEY-127: a host declaration that cannot be read posts nothing and says the
   assert.deepEqual([result.comments.length, result.trace.length], [0, 0], "nothing read or posted from a guessed directory");
 });
 
-// --- once a day
 
 test("agent-org#912: NEGATIVE CONTROL -- a second run the same day posts nothing, and does not read the store's reading again", () => {
   const first = run({});
@@ -167,7 +170,6 @@ test("agent-org#912: a refused post writes NO marker, so the next run retries an
   assert.ok(retried.marker);
 });
 
-// --- a stale or empty store posts nothing
 
 test("agent-org#912: NEGATIVE CONTROL -- an EMPTY or ABSENT store posts nothing, exits non-zero, and says the store holds no events", () => {
   for (const [name, store] of [["an empty store", ""], ["no store at all", null]] as const) {
@@ -189,7 +191,6 @@ test("agent-org#912: NEGATIVE CONTROL -- a STALE store (newest event before the 
   assert.equal(exactlyFed.comments.length, 1);
 });
 
-// --- the declaration is read, never defaulted
 
 test("agent-org#912: NEGATIVE CONTROL -- a project with NO traceWeeklyIssue (or no repository, or a malformed issue) posts nothing, and says so", () => {
   const cases: Array<[string, unknown, RegExp]> = [
@@ -206,7 +207,6 @@ test("agent-org#912: NEGATIVE CONTROL -- a project with NO traceWeeklyIssue (or 
   }
 });
 
-// --- a failed reading
 
 test("agent-org#912: NEGATIVE CONTROL -- a reading that fails posts nothing, exits non-zero, and writes no marker", () => {
   const result = run({ traceFails: true });
@@ -215,7 +215,6 @@ test("agent-org#912: NEGATIVE CONTROL -- a reading that fails posts nothing, exi
   assert.deepEqual([result.comments.length, result.marker], [0, false]);
 });
 
-// --- the clock and the service
 
 test("agent-org#912: the timer fires daily at 07:45 London, catches up when asleep, and does NOT start its service at install", () => {
   const timer = CLOCK("manager-spend-post.timer.in");

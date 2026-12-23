@@ -1,25 +1,7 @@
-// module: the flags the code ships OFF that nobody set -- the "merged but off" count (agent-org#1135, class `hand-reroute`, parent a11ign#4437)
-//
-// CODE MERGED BEHIND A FLAG IS OFF WHEN THE FLAG IS ABSENT, AND NOTHING NOTICED THAT A11IGN NEVER SET IT. Four times in two days: `routing.question` (a11ign#4953), the scheduler identity
-// (a11ign#4906), the Haiku flags (a11ign#5138) and `rows.autoUnpark` (a11ign#5194) each shipped, each stayed off, and each was found by a human flipping the switch hours later
-// (a11ign#5041, #5139 and #5195 are the three genuine `hand-reroute` events of the ledger's 36). The chairman's rule (a11ign#928, 2026-10-12) is that a flagged change ships with
-// its a11ign switch row, filed at the same time; it is a rule `product-manager` reads at filing, and "org-health counts violations" had no code behind it. THIS IS THE COUNT.
-//
-// THE REGISTRY IS THE CODE'S OWN, as `machinery-flag.ts` uses it: every `export const <NAME>_FLAG = "<group>.<name>"` in a non-test file of `src/`. A flag is DECIDED when its dotted key
-// is a boolean in one of the project's declaration files, under `.agent-org/` (`project.json`, `decisions.json`, `seats.json`) or the host's (`host.json`), written either nested
-// (`{ "workers": { "haikuBrief": false } }`) or flat (`{ "routing.haikuDefault": true }`), the two shapes the declarations already carry. `false` IS A DECISION: a flag the org looked at
-// and left off is not the violation, and ABSENT is. No a11ign row is required to exist -- the declaration is what the code reads, and a row is only the means of writing it.
-//
-// A DECLARATION THAT CANNOT BE READ MAKES THE WHOLE ANSWER UNKNOWN, never a list: a flag looked for in a file that did not parse would be reported unset on no evidence, which is a false
-// work list handed to the one session that acts on it. An OPTIONAL file that is simply not there (`seats.json` in a project with no seats) holds no key and is not a fault; `project.json` and `host.json` are required, and a missing one is a wrong path, which is unknown too.
-//
-// THE CANARY HALF (agent-org#1324): a flag whose other home is the canary state is decided there, not in a declaration, so the same count reads `machinery-canary.json` through
-// `org-health.ts`'s `parseCanaryState` (the reader `machinery-flag.ts` uses). A flag ABSENT from that state, merged more than two hours before the read, and named by no open row
-// in a `ready` or `in-progress` state is the sixth merged-but-off kind of finding. The rows are the home repository's AND the other declared trackers' (agent-org#1372: a
-// switch row for code that lives in atomaut is filed there), the other trackers read only when the home rows name no such flag. An unreadable state, or a read of the open rows that did not happen, is UNKNOWN.
-//
-// A LEAF: it reads files, one `git log` per unset flag and the ticket port's by-label read of the other trackers, and runs no tick; `org-health.ts` turns its answer into a reading. The canary half imports `org-health.ts` at runtime,
-// which is safe because `org-health.ts` imports this module as a type only.
+/**
+ * This module runs no tick and spawns nothing: its owed rows are read through the ticket port, which `gh-call-ratchet.test.ts` pins.
+ * It imports `org-health.ts` at runtime, which is safe only because `org-health.ts` imports this module as a type.
+ */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -30,8 +12,8 @@ import { HOME_SETTINGS } from "./project-config.ts";
 import { CLAIM_LABEL, READY_LABEL } from "./claims/claim-labels.ts";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState, parseCanaryState, type CanaryState } from "./org-health/fleet-build-readings.ts";
-import { readRowsByLabel } from "./ticket-port/rows-by-label.ts"; // the owed rows are read through the port, so this leaf spawns nothing (`gh-call-ratchet.test.ts`)
-import { defaultRun } from "./work-gate/reads/read-memo-and-exit.ts"; // the gate's one runner: metered, and an identical read answered once
+import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
+import { defaultRun } from "./work-gate/reads/read-memo-and-exit.ts";
 
 /** The tool's root by this file's own location (`org-health.ts`'s `TOOL_ROOT`): the registry is read from the code that is running, not from the project's tree. */
 const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -95,23 +77,32 @@ const OWED_LABELS: readonly string[] = Object.freeze([READY_LABEL, CLAIM_LABEL])
 
 const listDirectory = (dir: string) => readdirSync(dir, { withFileTypes: true }).map((entry) => ({ name: entry.name, directory: entry.isDirectory() }));
 
-/** @returns whether a flag's other home is the canary state, by the reason `FLAGS_WITH_ANOTHER_HOME` gives for it (every entry says so today). */
+/**
+ * @param key the flag's dotted key
+ * @param anotherHome the flags that have another home, by key
+ * @returns whether a flag's other home is the canary state, by the reason `FLAGS_WITH_ANOTHER_HOME` gives for it (every entry says so today).
+ */
 const canaryHomed = (key: string, anotherHome: Readonly<Record<string, string>>): boolean => Object.hasOwn(anotherHome, key) && /writes the canary state/.test(anotherHome[key]);
 
-/** @returns whether an open row names `key` in its title or body and is still owed its switch (`ready` or `in-progress`); the key is matched whole, so `rows.autoUnpark` is not `rows.autoUnparkX` */
+/**
+ * @param row the open row to read
+ * @param key the flag's dotted key
+ * @returns whether an open row names `key` in its title or body and is still owed its switch (`ready` or `in-progress`); the key is matched whole, so `rows.autoUnpark` is not `rows.autoUnparkX`
+ */
 const namesOwedKey = (row: OpenRow, key: string): boolean => (row.labels ?? []).some(({ name }) => OWED_LABELS.includes(name))
   && new RegExp(`(^|[^\\w.])${key.replace(/\./g, "\\.")}(?![\\w.])`).test(`${row.title}\n${row.body ?? ""}`);
 
 /**
- * THE GATE'S READ OF THE LEDGER, named so a test can run it (agent-org#1324): the gate hands `orgHealthNow` this thunk with the open rows it read, so the canary half can
+ * THE GATE'S READ OF THE LEDGER, named so a test can run it: the gate hands `orgHealthNow` this thunk with the open rows it read, so the canary half can
  * tell an owed row from a missing one. The gate passes no `deps`; a test passes the reads `readFlagLedger` takes, and the thunk runs them the way the gate does.
+ * @param openRows the open rows the gate read, or `null` when the read was refused
+ * @param deps the reads `readFlagLedger` takes, for a test; none for the gate
  */
 export const readFlagSwitchesFor = (openRows: readonly OpenRow[] | null, deps: Omit<Parameters<typeof readFlagLedger>[0] & object, "openRows"> = {}): (() => FlagLedger) => () => readFlagLedger({ ...deps, openRows });
 
 /**
  * THE COUNT: the tool's shipped flags read against the declarations, and the canary-homed ones against the canary state. `unknown` names the file that could not be parsed, or that
- * `src/` could not be listed. A tree that holds NO flag is `unknown` too, not clean: this registry has held seven or more since 2026-10-12, so none found is a walk that did not work
- * (`copyDriftReading`'s rule for an empty discovery).
+ * `src/` could not be listed. A tree that holds NO flag is `unknown` too, not clean: this registry has always held seven or more, so none found means the walk did not work.
  * @param seams the count's seams: where the tool and the declarations stand, and how they are read
  * @param seams.toolRoot the tool's root, whose `src/` is walked for the shipped flags; `TOOL_ROOT` by default
  * @param seams.projectRoot the settings root whose `.agent-org/` holds the project's declarations (the checkout unless the host keeps them apart, HEY-2)
@@ -190,6 +181,7 @@ function readText(path: string, need: { optional: boolean; read: (path: string) 
 
 /**
  * One declaration file's parsed document, or the `unknown` that refuses the count when the text is no JSON.
+ * A file that is not JSON is refused, so a flag is never reported unset on no evidence.
  * @param path the file's path
  * @param text the file's text
  * @returns the document, or the refusal
@@ -225,6 +217,7 @@ function canaryLedger({ shipped, docs, state, openRows, listOwed, now, merge }: 
 
 /**
  * THE FLAGS THE CODE SHIPS: one per `*_FLAG` constant naming a dotted key, sorted by key. A key declared in two files is one flag, named for its first file in path order.
+ * A file that vanishes between the listing and the read holds no flag this tick; the next tick lists it again.
  * @param seams the flags' seams: where the tool's source stands and how it is read
  * @param seams.toolRoot the tool's root, whose `src/` is walked
  * @param seams.read reads a file's text; `readFileSync` as utf8 by default
@@ -244,14 +237,19 @@ export function discoverFlags({ toolRoot = TOOL_ROOT, read = (path) => readFileS
     try {
       text = read(join(toolRoot, file));
     } catch {
-      continue; // a file that vanished between the listing and the read holds no flag this tick; the next tick lists it again
+      continue;
     }
     [...text.matchAll(FLAG_DECLARATION)].forEach((match) => { if (!byKey.has(match[2])) byKey.set(match[2], { name: match[1], key: match[2], file }); });
   }
   return [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
-/** @returns every non-test `.ts` or `.mjs` under `dir`, as paths relative to `root`; `node_modules` and `fixtures` are not source */
+/**
+ * @param dir the directory to walk
+ * @param root the directory the returned paths are relative to
+ * @param list lists a directory's entries
+ * @returns every non-test `.ts` or `.mjs` under `dir`, as paths relative to `root`; `node_modules` and `fixtures` are not source
+ */
 function sourcesUnder(dir: string, root: string, list: (dir: string) => { name: string; directory: boolean; }[]): string[] {
   return list(dir).flatMap(({ name, directory }) => {
     const path = join(dir, name);
@@ -263,6 +261,7 @@ function sourcesUnder(dir: string, root: string, list: (dir: string) => { name: 
 /**
  * THE VIOLATION, PURE: the shipped flags that no declaration carries and that have no other home. `false` is carried; a key set to anything but a boolean is not (the readers
  * say "not true or false; it is off" for one), so it is reported rather than taken for a decision.
+ * No switch row is required to exist, since the declaration is what the code reads and a row is only the means of writing it.
  * @param seams the violation's seams: the shipped flags and the declarations they are read against
  * @param seams.shipped the flags the code ships
  * @param seams.declarations each declaration file's parsed document
@@ -282,11 +281,17 @@ export function declaresKey(doc: unknown, key: string): boolean {
   return typeof nested === "object" && nested !== null && !Array.isArray(nested) && typeof (nested as Record<string, unknown>)[name] === "boolean";
 }
 
-/** The two git facts of a flag: when the pull request that added its key merged, and which one it was. `null` for both when history does not say. */
+/**
+ * The two git facts of a flag: when the pull request that added its key merged, and which one it was. `null` for both when history does not say.
+ * The first commit on the first-parent line that changed how often the quoted key occurs in its file is the merge that brought it in; its subject names the pull request.
+ * @param flag the flag whose key is searched for
+ * @param seams the git runner and the repository it runs in
+ * @param seams.toolRoot the repository root git runs in
+ * @param seams.run runs a git command and returns its output
+ */
 export function mergeOf(flag: ShippedFlag, { toolRoot = TOOL_ROOT, run = (args: string[]) => execFileSync("git", args, { cwd: toolRoot, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 }) }: { toolRoot?: string; run?: (args: string[]) => string; } = {}): { mergedAt: string | null; pr: number | null; } {
   let out: string;
   try {
-    // The first commit on the first-parent line (main's own merges) that changed how often the quoted key occurs in its file: the merge that brought it in, whose subject names the pull request.
     out = run(["log", "--first-parent", "--reverse", "-S", `"${flag.key}"`, "--format=%cI%x09%s", "--", flag.file]);
   } catch {
     return { mergedAt: null, pr: null };
@@ -336,10 +341,16 @@ export function owedRowsOf(repos: readonly string[], list: (repo: string, label:
   return rows;
 }
 
+/**
+ * Adds one repository's owed rows to `rows`. The cause is named in the `unknown`, so the tick's line says why a read failed, not only that it did.
+ * @param given the repository, how its rows are listed, and the list to add to
+ * @param given.repo the repository whose owed rows are read
+ * @param given.list the open rows of `repo` that carry a label, or the refusal
+ * @param given.rows the rows read so far, added to in place
+ */
 function noteOwedLabels({ repo, list, rows }: { repo: string; list: (repo: string, label: string) => OpenRow[] | { refused: string; }; rows: OpenRow[]; }): { unknown: string; } | null {
   for (const label of OWED_LABELS) {
     const listed = list(repo, label);
-    // The cause is named in the `unknown`, so the tick's line says WHY the read failed, not only that it did (agent-org#1700).
     if (!Array.isArray(listed)) return { unknown: `the open \`${label}\` rows of ${repo} could not be read (${listed.refused}), so no row there is known to be absent` };
     rows.push(...listed);
   }
@@ -363,7 +374,7 @@ export function liveOwedRows(repo: string, label: string, run: (args: string[]) 
 /**
  * THE CANARY VIOLATION, PURE: the canary-homed flags that are absent from `state`, merged more than `CANARY_ABSENT_MS` before `now`, and named by no owed open row, in the home
  * repository or in another declared tracker. A flag the state carries, on or off, is decided and not counted. A merge date git could not give makes the whole answer unknown, because
- * the two-hour test cannot be made for it.
+ * the two-hour test cannot be made for it. A switch row for code in another tracker's repository is filed there, so those rows count too.
  * @param seams the canary violation's seams: the shipped flags, the canary state and the rows that could name a flag
  * @param seams.shipped the flags the code ships
  * @param seams.state the canary state, read the way `machinery-flag.ts` reads it
