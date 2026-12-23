@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { describeMerges, describeRefs, describeSpread, measureMerges, measureModules, measureRefs, parseBenchArguments, quantile, spreadOf } from "../../scripts/selection-bench.ts";
+import { describeMerges, describeRefs, describeSpread, main, measureMerges, measureModules, measureMustSelect, measureRefs, parseBenchArguments, quantile, spreadOf } from "../../scripts/selection-bench.ts";
 
 /** A leaf two tests reach, a module one test reaches, a module none does, a fixture, and on `main`. */
 const FILES: Record<string, string> = {
@@ -106,7 +106,7 @@ test("a ref is selected for over its own tree, a fallback counts as the whole su
 
 test("the last merges of a base are replayed over the checkout's tree, newest first, and a fallback counts as the whole suite", () => {
   const { root, git } = repositoryWithMerges();
-  const selections = measureMerges(root, 3);
+  const selections = measureMerges(root, { count: 3 });
 
   assert.deepEqual(selections.map(({ selected, suite, fellBack }) => ({ selected, suite, fellBack })), [
     { selected: 4, suite: 4, fellBack: true },
@@ -120,13 +120,35 @@ test("the last merges of a base are replayed over the checkout's tree, newest fi
 
 test("only as many merges as are asked for are replayed, and a base with fewer gives what it has", () => {
   const { root } = repositoryWithMerges();
-  assert.equal(measureMerges(root, 2).length, 2);
-  assert.equal(measureMerges(root, 40).length, 3);
+  assert.equal(measureMerges(root, { count: 2 }).length, 2);
+  assert.equal(measureMerges(root, { count: 40 }).length, 3);
+});
+
+test("skipping leaves out the newest merges", () => {
+  const { root } = repositoryWithMerges();
+  assert.deepEqual(measureMerges(root, { count: 3, skip: 1 }).map(({ selected }) => selected), [0, 2]);
+});
+
+test("a test CI saw fail is looked for in the selection of the change that commit brought, a merge or a branch's own head", () => {
+  const { root, git } = repositoryWithMerges();
+  const [manifest, , wide] = git("rev-list", "--first-parent", "--merges", "main").split("\n");
+  const head = git("rev-parse", `${wide}^2`);
+  const musts = [`${wide} src/direct.test.ts`, `${head} src/deep.test.ts`, `${head} src/other.test.ts`, `${manifest} src/other.test.ts`];
+  assert.deepEqual(measureMustSelect(root, musts), { report: [`missed ${head}: src/other.test.ts`, "missed: 1 of 4"], missed: 1 });
+});
+
+test("the exit code of --must-select is 1 when a test is missed and 0 when none is", () => {
+  const { root, git, write } = repositoryWithMerges();
+  const wide = git("rev-list", "--first-parent", "--merges", "main").split("\n")[2];
+  write("musts.txt", `${wide} src/direct.test.ts\n`);
+  assert.equal(main(["--must-select", join(root, "musts.txt")], root), 0);
+  write("musts.txt", `${wide} src/last.test.ts\n`);
+  assert.equal(main(["--must-select", join(root, "musts.txt")], root), 1);
 });
 
 test("two medians are printed: over every merge with a fallback as the whole suite, and over the merges that did not fall back", () => {
   const { root } = repositoryWithMerges();
-  const lines = describeMerges(measureMerges(root, 3));
+  const lines = describeMerges(measureMerges(root, { count: 3 }));
 
   assert.equal(lines.length, 5);
   assert.deepEqual(lines.slice(3), ["median share over 3 merges: 50.0%", "median share over the 2 that did not fall back: 0.0%"]);
@@ -139,10 +161,10 @@ test("a replay with every merge a fallback says there is no median without them"
 
 test("a base that names no commit is refused with what to pass", () => {
   const { root } = repositoryWithMerges();
-  assert.throws(() => measureMerges(root, 3, "no-such-branch"), /no-such-branch/);
+  assert.throws(() => measureMerges(root, { count: 3, base: "no-such-branch" }), /no-such-branch/);
 });
 
-testEach("the arguments are --refs <file> or --merges <n>, with --base <ref> only beside one of them", [
+testEach("the arguments are one of --refs, --merges and --must-select, --skip beside --merges, and --base beside one of them", [
   { name: "none", argv: [], expected: {} },
   { name: "refs", argv: ["--refs", "f"], expected: { refs: "f" } },
   { name: "refs and base", argv: ["--base", "dev", "--refs", "f"], expected: { base: "dev", refs: "f" } },
@@ -154,6 +176,11 @@ testEach("the arguments are --refs <file> or --merges <n>, with --base <ref> onl
   { name: "a merges count that is not a number", argv: ["--merges", "many"], expected: null },
   { name: "a merges count in exponent form", argv: ["--merges", "1e1"], expected: null },
   { name: "a base alone", argv: ["--base", "dev"], expected: null },
+  { name: "merges and skip", argv: ["--merges", "5", "--skip", "2"], expected: { merges: 5, skip: 2 } },
+  { name: "skip without merges", argv: ["--skip", "2"], expected: null },
+  { name: "a skip that is not a count", argv: ["--merges", "5", "--skip", "x"], expected: null },
+  { name: "must-select", argv: ["--must-select", "f", "--base", "dev"], expected: { mustSelect: "f", base: "dev" } },
+  { name: "must-select and merges", argv: ["--must-select", "f", "--merges", "5"], expected: null },
   { name: "no value", argv: ["--refs"], expected: null },
   { name: "an unknown argument", argv: ["--bogus", "x"], expected: null },
 ], ({ argv, expected }) => {

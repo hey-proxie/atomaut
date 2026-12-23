@@ -150,7 +150,7 @@ test("a test that passed and depends on nothing changed since is reused, and the
   const tests = lines.find((line) => line.startsWith("tests: "));
   assert.match(tests ?? "", /^tests: \d+ of \d+: the tests that import or name a changed file \(\d+\), and the tests that read the source tree \(\d+\)$/);
   assert.ok(lines.some((line) => /^reused: 3 of 5 passed in the last run and nothing they depend on changed since; 2 to run \(--fresh runs all 5\)$/.test(line)), lines.join("\n"));
-  assert.ok(lines.includes("  src/direct.test.ts: imports src/leaf.ts (changed) (reused: passed in the last run)"), lines.join("\n"));
+  assert.ok(lines.includes("  src/direct.test.ts: reaches leaf in src/leaf.ts (changed) (reused: passed in the last run)"), lines.join("\n"));
   assert.deepEqual(execute(repo.root, plan).calls, [["src/guard.test.ts", "src/unrelated.test.ts"]]);
 });
 
