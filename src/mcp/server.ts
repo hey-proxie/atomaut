@@ -1,13 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: mcp -- a stdio MCP server over this machine's board: its status, what needs attention, and its actions, as tools for any AI agent (A11-467)
-//
-// A PERSON'S TOOL, REACHED OVER SSH. A person adds it from a laptop with `claude mcp add atomaut -- ssh <host> atomaut mcp`: it opens no port, keeps no state, and every tool is a call to the running instance's own API
-// with the instance's key (`board-client.ts`). It acts as the person, so a run must never reach it. Three locks keep it from runs, each tested: it refuses to start under `ATOMAUT_TICKET`, which the pool sets for
-// every run; the ticket hook refuses a Bash command that starts it; and the hook refuses every tool of a server registered as `atomaut`, and this server's own tool names under any server name,
-// whatever `tickets.connectors` allows (`tool-names.ts`).
-//
-// stdout is the protocol's; every log line goes to stderr.
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -52,7 +46,10 @@ export const boardTools = (board: BoardClient, now: () => number = Date.now, pag
   [...readTools({ board, now }), ...logTools({ board, now }), ...errorTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
     ...startAnywayTools({ board }), ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...writerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board }), ...filingTools({ board, now })];
 
-/** `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start. */
+/**
+ * `atomaut mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start.
+ * It acts as the person, so a run must never reach it. Three locks keep runs out: it refuses to start under `ATOMAUT_TICKET`, the ticket hook refuses a Bash command that starts it, and the hook refuses its tool names (`tool-names.ts`) whatever `tickets.connectors` allows.
+ */
 async function serveFromCommandLine(): Promise<void> {
   refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut mcp" });
   const refusal = startRefusal(process.env);
@@ -61,7 +58,10 @@ async function serveFromCommandLine(): Promise<void> {
   await serveStdio({ input: process.stdin, output: process.stdout, tools: boardTools(clients.board, Date.now, clients.page), info: { name: MCP_SERVER_NAME, version: versionWords() } });
 }
 
-/** Why the server will not start in this environment, or null: a ticket run (`ATOMAUT_TICKET`) acts for a ticket, never as the person whose key this server uses. PURE. */
+/**
+ * Why the server will not start in this environment, or null: a ticket run (`ATOMAUT_TICKET`) acts for a ticket, never as the person whose key this server uses. PURE.
+ * @param env the environment variables, as process.env has them
+ */
 export function startRefusal(env: Record<string, string | undefined>): string | null {
   const ticket = env.ATOMAUT_TICKET;
   return ticket === undefined || ticket === "" ? null

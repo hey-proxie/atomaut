@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- starts `atomaut mcp` as a child process against a fake board on 127.0.0.1; no real instance, key or network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,14 +30,23 @@ function hostOn(port: number): Readonly<{ host: string; key: string }> {
 
 const rpc = (id: number, method: string, params: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id, method, params });
 
-/** One tool called through `atomaut mcp` against the board `host` names: its result, from a server that exited 0. */
+/**
+ * One tool called through `atomaut mcp` against the board `host` names: its result, from a server that exited 0.
+ * @param host the ATOMAUT_HOST value that names the board
+ * @param name the tool to call
+ * @param args the tool arguments
+ */
 async function callTool(host: string, name: string, args: Record<string, unknown> = {}): Promise<Readonly<{ isError: boolean; content: readonly { text: string }[] }>> {
   const { code, stdout, stderr } = await runMcp(childEnv(host), [rpc(1, "tools/call", { name, arguments: args })]);
   assert.equal(code, 0, stderr);
   return (JSON.parse(stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } }).result;
 }
 
-/** Run `atomaut mcp`, write `lines` to it, close its stdin, and answer what it printed and how it ended. */
+/**
+ * Run `atomaut mcp`, write `lines` to it, close its stdin, and answer what it printed and how it ended.
+ * @param env the environment the server starts with
+ * @param lines the JSON-RPC messages written to its stdin, one per line
+ */
 function runMcp(env: NodeJS.ProcessEnv, lines: readonly unknown[]): Promise<Readonly<{ code: number | null; stdout: string; stderr: string }>> {
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [BIN, "mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
