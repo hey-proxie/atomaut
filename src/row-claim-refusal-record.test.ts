@@ -1,4 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the refusal is a tracker key no project declares, refused before any `gh` call; the one subprocess is the real `row-claim.ts` with HOME in a temporary directory.
+/**
+ * The host file must be set before the tools are imported, because `org-health.ts` resolves the checkout it serves when it is imported.
+ * The decline test's `gh` is a shim that always fails, so `declineRow` throws before any write and nothing reaches GitHub.
+ */
 /**
  * `src/row-claim.ts`, agent-org#972 (the recorder agent-org#889's storm signal reads): EVERY REFUSED CLAIM IS ONE `claim-refused` LINE OF THE FAILURE LEDGER.
  *
@@ -20,8 +25,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE STORM READER IS `org-health.ts`, WHICH RESOLVES THE CHECKOUT IT SERVES WHEN IT IS IMPORTED: the host file is set FIRST and the tools imported AFTER it, as
-// `claim-refusal-storm.test.ts` does.
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-refusal-record-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -47,10 +50,18 @@ function claimIn(home: string) {
     { env: { ...process.env, HOME: home, A11Y_POLICY_LAUNCH_REASON: "row-claim-refusal-record test fixture" }, encoding: "utf8" });
 }
 
-/** The ledger under HOME: the declared host sets no `stateDir`, so `host-config.ts`'s `stateEntryPath` falls back to `${HOME}/.cache/atomaut`. A directory tree, so a test can read the line the tool wrote. */
+/**
+ * The ledger under HOME: the declared host sets no `stateDir`, so `host-config.ts`'s `stateEntryPath` falls back to `${HOME}/.cache/atomaut`. A directory tree, so a test can read the line the tool wrote.
+ *
+ * @param home the HOME the claim ran under
+ */
 const ledgerUnder = (home: string): string => join(home, ".cache", "atomaut", "failure-ledger");
 
-/** The entries under HOME, parsed, so a test reads them as the next tool would. */
+/**
+ * The entries under HOME, parsed, so a test reads them as the next tool would.
+ *
+ * @param home the HOME the claim ran under
+ */
 const ledgerEntriesUnder = (home: string) => parseFailureLedger(readFileSync(ledgerUnder(home), "utf8"));
 
 test("a refused claim leaves exactly one claim-refused line, whose reason is the refusal's first line", () => {
@@ -95,7 +106,6 @@ test("an unwritable ledger is said on stderr, and the verdict and exit code are 
 });
 
 test("a decline that cannot read its row says COULD NOT DETERMINE, exits 2, and leaves one claim-refused line", () => {
-  // THE DECLINE'S OWN CATCH (agent-org#972 review): `gh` is a shim that always fails, so `declineRow` throws before any write. Nothing reaches GitHub.
   const home = join(SCRATCH, "home-decline");
   mkdirSync(home, { recursive: true });
   const shimBin = join(SCRATCH, "gh-down");
@@ -105,7 +115,6 @@ test("a decline that cannot read its row says COULD NOT DETERMINE, exits 2, and 
   const run = spawnSync(process.execPath, [ROW_CLAIM, "decline", "972", "--session=worker-agent-org-972"],
     { env: { ...process.env, PATH: `${shimBin}:${process.env.PATH}`, HOME: home, A11Y_POLICY_LAUNCH_REASON: "row-claim-refusal-record test fixture" }, encoding: "utf8" });
   assert.equal(run.status, 2, `a decline that cannot read its row exits 2: ${run.stderr}`);
-  // gh's own stderr comes first; the tool's verdict is the line that names the outcome.
   const printed = run.stderr.split("\n").find((line) => line.startsWith("COULD NOT DETERMINE: ")) ?? "";
   assert.notEqual(printed, "", "the verdict the tool printed is the could-not-determine one");
   const entries = ledgerEntriesUnder(home);

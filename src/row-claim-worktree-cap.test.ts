@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call is an injected `run`; nothing here reaches the network (a11ign/agent-org#1036)
-/**
- * agent-org#1036: THE CLAIM-TIME CAP ON LIVE WORKTREES. A claim that would create a worktree is refused, before the fetch or any write, when the
- * checkout it runs in already holds `WORKTREE_CAP` or more worktrees (the main one included). What is pinned, each over a REAL scratch repository and
- * a real `git worktree add`, with `git worktree list` answering a fixture count instead of N real trees:
- *   - NEGATIVE CONTROL: a checkout one under the cap is claimed as before -- the tree is made and the claim runs. A cap that refused everything
- *     turns this red;
- *   - a checkout AT the cap (100) is refused by name, naming the count and the prune, with no tree made and no claim asked;
- *   - a checkout over the cap (356, the count #3850 measured on 2026-10-06) is refused and names 356;
- *   - a listing git cannot give is thrown, and no tree is made on a guess.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -24,7 +15,14 @@ const BRANCH = "agent/the-claim-time-cap-agent-org-1036";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
 
-/** Claims row 1036 in `fx`'s checkout with `count` live worktrees; `order` records each call that would write. */
+/**
+ * Claims row 1036 in the scratch checkout, which holds the live worktrees the options give.
+ * @param fx the scratch repository from `repository()`
+ * @param given the claim's options
+ * @param given.count how many live worktrees the checkout holds, 0 when not given
+ * @param given.order the list that records each call that would write
+ * @param given.listing the text `git worktree list` answers with, instead of a count
+ */
 function claimIn(fx: ReturnType<typeof repository>, { count, order = [] as string[], listing }: { count?: number; order?: string[]; listing?: () => string }) {
   const claim = ((_n: number, _s: string, deps: { worktree?: string }) => {
     order.push("claim");
@@ -37,7 +35,10 @@ function claimIn(fx: ReturnType<typeof repository>, { count, order = [] as strin
   });
 }
 
-/** The real `git` of the scratch checkout, except that `git worktree list` answers `listing()` -- a fixture count, not N real trees. */
+/**
+ * The real `git` of the scratch checkout, except that `git worktree list` answers `listing()` with a fixture count, not N real trees.
+ * @param listing returns the text `git worktree list` answers with
+ */
 function runWithListing(listing: () => string) {
   return (cmd: string, args: string[]): string => {
     if (cmd === "git" && args.includes("worktree") && args.includes("list")) return listing();

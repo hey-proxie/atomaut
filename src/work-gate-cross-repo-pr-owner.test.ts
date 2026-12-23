@@ -1,12 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts`, whose default readers spawn `gh`; the lanes are handed in, the per-tick reads are stubs and the code host is the fake (A11-160, step 6) with a recorder over what it is asked, so nothing is spawned (#4386)
-/**
- * #4386: AN AGENT-ORG PULL REQUEST IS OWNED BY THE WORKER ITS ROW NAMES, and a fallback that still fires files its own defect.
- *
- * agent-org#436 (branch `agent/agent-org-two-copy-4371`, no labels, body `Row: a11ign/a11ign#4371`) and #437 (branch
- * `agent/triage-provider-4384`, `Closes: none`) each ordered `ceo` with NOBODY COULD BE NAMED while `worker-4371` / `worker-4384`
- * held the rows; `scopeTick` never ran the owner ladder at all. EVERY "falls back to ceo" assertion below is read against the
- * same fixture with ONE thing changed (the positive control for it): the first test of each group.
- */
 import { test, after, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
@@ -21,10 +14,12 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 
-// agent-org#519: the body is no longer an acceptance source, so the diff ADDS this file and `readFile` returns the text the body meant to carry.
+/**
+ * The acceptance text comes from the file the diff adds, because the pull request body is no longer an acceptance source.
+ * @param body the text the acceptance file carries
+ */
 const withAcceptanceFile = (body: string) => ({
   git: (args: string[]) => (args[0] === "diff" ? ".acceptance/agent~example-1.md" : "x"), readFile: () => body,
 });
@@ -42,17 +37,28 @@ type Fixture = Record<string, any>;
 const RED = [{ name: "ts", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-09T05:50:00Z" }];
 const row = (number: number, ...labels: string[]) => ({ number, labels: labels.map((name) => ({ name })) });
 const claimed = (number: number, session: string) => row(number, "in-progress", `session:${session}`);
+/**
+ * LIVE_4371 is the only open row here, so a branch naming any other row names a closed one: that is owner-gone to product-manager, not unnamed.
+ */
 const LIVE_4371 = [claimed(4371, "worker-4371")];
-// #1311: the identities are the test's own, not the host's: a same-repository pull request by a declared worker is INSIDE the gate's reach.
+/**
+ * The workers the gate treats as its own: the test's identities, not the host's, so a same-repository pull request by one of them is inside the gate's reach.
+ */
 const DECLARED = { exact: ["a11ign-ai-workers"], pattern: [] };
 
-/** agent-org#436 as the gate read it: no labels, no closing reference, the `Row:` form in the body. */
+/**
+ * agent-org#436 as the gate read it: no labels, no closing reference, the `Row:` form in the body.
+ * @param over the fields that differ from that pull request
+ */
 const pr436 = (over: Fixture = {}): Fixture => ({
   number: 436, repo: AGENT_ORG, repoKey: "agent-org", headRefOid: "ee84bda0cafe0000", isDraft: false, isCrossRepository: false, author: { login: "a11ign-ai-workers" }, statusCheckRollup: RED, labels: [],
   headRefName: "agent/agent-org-two-copy-4371", body: "Row: a11ign/a11ign#4371. Two comment-header edits.\n\n**Why.** a11ign/a11ign#4367 renamed the originals.",
   closingIssuesReferences: [], ...over,
 });
-/** The same pull request with NO name anywhere: the control every positive result below is read against. */
+/**
+ * The same pull request with NO name anywhere: the control every positive result below is read against.
+ * @param over the fields that differ from that pull request
+ */
 const nameless = (over: Fixture = {}) => pr436({ headRefName: "agent/agent-org-a-fix", body: "Two comment-header edits.", ...over });
 
 const readings = {
@@ -62,7 +68,11 @@ const readings = {
 
 const ownerOf = (prs: Fixture[], rows: Fixture[]) => failingOrders(prs, rows).orders.map((order: Fixture) => order.session);
 
-/** The `pr-checks-failing` order(s) a tick of the atomaut scope makes for these pull requests, with the primary's rows handed in as `home`. */
+/**
+ * The `pr-checks-failing` order(s) a tick of the atomaut scope makes for these pull requests, with the primary's rows handed in as `home`.
+ * @param prs the pull requests the tick reads
+ * @param rows the primary's rows
+ */
 function failingOrders(prs: Fixture[], rows: Fixture[]) {
   const read = { prs, readyRows: [], promotableRows: [], chairmanBlocked: [], openRows: [], codeRepo: AGENT_ORG, trackerRepo: undefined,
     home: { rows, repo: HOME } } as unknown as Parameters<typeof scopeTick>[2];
@@ -107,7 +117,6 @@ test("(3) a `Closes a11ign/a11ign#4371` line alone resolves it, and so does GitH
 test("(4) the second fixture, agent-org#437: no row line at all, the branch number alone", () => {
   const pr437 = nameless({ number: 437, headRefName: "agent/triage-provider-4384", body: "Closes: none -- a triage fix" });
   assert.deepEqual(ownerOf([pr437], [claimed(4384, "worker-4384")]), ["worker-4384"]);
-  // #5201: row 4384 is not open in LIVE_4371, so it is closed and owner-gone, not "nobody could be named"
   assert.deepEqual(ownerOf([pr437], LIVE_4371), ["product-manager"], "control: the same PR with the claim held by another row");
 });
 
@@ -134,10 +143,7 @@ test("(7) a scope that declares no primary rows is returned as it was: nothing i
   assert.equal(order.session, "ceo");
 });
 
-// ---- (c): the fallback files its own defect ----
-
 test("(8) resolverDefectOf: a PR that reached ceo while naming a live claimant IS a defect; one naming nobody, a dead claim, two claimants or an answered PR is not", () => {
-  // The positive control: `pr436()` has NOT been through the ladder, so it stands at ceo's rung while its branch names a live claimant.
   assert.deepEqual(resolverDefectOf(pr436(), LIVE_4371, HOME), { repo: AGENT_ORG, number: 436, session: "worker-4371", row: 4371, via: "stated" });
   assert.equal(resolverDefectOf(pr436({ body: "" }), LIVE_4371, HOME)?.via, "branch");
   assert.equal(resolverDefectOf(nameless(), LIVE_4371, HOME), null, "truly nothing to resolve");
@@ -172,7 +178,10 @@ function recorder(open: number[], { refuse = false }: { refuse?: boolean } = {})
   substituteCodeHost(host);
   return { calls, run: noGh, world };
 }
-/** What each recorded call was. */
+/**
+ * What each recorded call was.
+ * @param calls the recorded calls
+ */
 const kindsOf = (calls: { kind: string }[]) => calls.map((call) => call.kind);
 const defectOf = (number: number) => resolverDefectOf(pr436({ number }), LIVE_4371, HOME)!;
 
@@ -212,8 +221,6 @@ test("(10) a refused gh is said, not remembered, and retried; no defect means no
   assert.equal(fileResolverDefects([], { run: none.run, statePath, log: () => {} }), 0);
   assert.deepEqual(none.calls, []);
 });
-
-// ---- (b): pr:open stamps, or refuses ----
 
 test("(11) pr:open: a create with no nameable owner is REFUSED before anything is sent; a live one is stamped (and the label made when absent)", () => {
   assert.equal(unstampableRefusal("create", "ceo"), null, "control: a live session stamps");

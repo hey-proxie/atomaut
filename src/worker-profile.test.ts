@@ -1,5 +1,8 @@
-// #4738: the window rungs and the Haiku clamp, and that a route's window reaches the agent as `--autocompact`. Pure: no network, no clock, no files.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`
+/**
+ * This file is pure: it makes no network call, reads no clock and touches no files.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

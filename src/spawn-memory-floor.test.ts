@@ -1,14 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` here is an injected seam or a stub on PATH, the claim is a fake, and the memory reading is a fixture; nothing imported reaches the real `gh`, `herdr` or `/proc/meminfo`
 /**
- * `packages/agent-org/src/spawn-memory-floor.ts`, #2508: THE SPAWNER HOLDS A NEW INSTANCE WHILE `MemAvailable` IS BELOW A FLOOR.
- *
- * WHAT IS PINNED, in the row's own order: the pure decision (Done-when 1), the floor's value and that it says it is
- * CHOSEN (2), the hold BOTH ways with no pane and no claim behind it (3), an unreadable reading that neither holds nor
- * passes silently (4), and a held order that is offered again and not consumed (5). The reviewer path is held too, and
- * the wake ENTRY is driven as a subprocess so the wiring in `main` is read and not assumed.
- *
- * THE READING IS NEVER THE HOST'S: every test hands the gate a fixture, so a host that is short of memory today cannot
- * turn one of them red -- the property a test of a memory gate most needs.
+ * Every test hands the gate a fixture reading, so a host short of memory cannot turn one of them red.
+ * The floor test reads the cap from the M1 module, so raising the cap past the floor turns it red.
+ * An instance is taken as about 200 MB, the size of a claude process in the process table.
+ * The reviewer test injects the dependency link, since a real checkout's link refuses a tree with no dependencies and this test has no disk.
+ * A live reviewer adds no process, so the memory hold applies only to a new one.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +25,7 @@ import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 const KB_PER_MB = 1024;
 const KB_PER_GB = 1024 * 1024;
-/** ceo's reading during the runaway, 2026-09-25 13:14Z: the value to stay ABOVE, never a floor to copy. */
+/** ceo's reading during the runaway: the value to stay above, never a floor to copy. */
 const RUNAWAY_KB = 351 * KB_PER_MB;
 /** The idle host when the row was filed (`MemAvailable: 23830268 kB`). */
 const IDLE_HOST_KB = 23_830_268;
@@ -36,7 +33,11 @@ const FLOOR_KB = SPAWN_MEMORY_FLOOR_KB;
 const STUB_MODE = 0o755;
 const WAKE_ENTRY = fileURLToPath(new URL("./wake.ts", import.meta.url));
 
-/** The text `/proc/meminfo` carries around the one line that matters, as the kernel prints it. */
+/**
+ * The text `/proc/meminfo` carries around the one line that matters, as the kernel prints it.
+ *
+ * @param availableKb the MemAvailable reading, in kB
+ */
 const meminfo = (availableKb: number) =>
   `MemTotal:       31594708 kB\nMemFree:          412000 kB\nMemAvailable:   ${availableKb} kB\nBuffers:          10240 kB\n`;
 
@@ -64,7 +65,10 @@ function recordingHerdr() {
   return { calls, run };
 }
 
-/** A claim that records that it was asked and lands, so "no claim was made" is an assertion about a call and not an absence. */
+/**
+ * A claim that records that it was asked and lands, so "no claim was made" is an assertion about a call and not an absence.
+ * The claimer's declared shape carries facts this test does not need, so the seam is cast.
+ */
 function recordingClaimer() {
   const asked: string[] = [];
   const claimer = {
@@ -74,11 +78,8 @@ function recordingClaimer() {
     },
     release: () => "",
   };
-  // The claimer's declared shape carries facts this test does not need; the seam takes what it is given.
   return { asked, claimer: claimer as never };
 }
-
-// --- Done-when 1: the pure decision
 
 test("#2508 (1): a reading AT or ABOVE the floor is no hold; one below it is a sentence naming the reading, the floor "
   + "and MemAvailable's source", () => {
@@ -102,21 +103,16 @@ test("#2508 (1b): MemAvailable is parsed from the line, not from MemFree -- and 
   assert.equal(parseMemAvailableKb(""), null);
 });
 
-// --- Done-when 2: the floor
-
 test("#2508 (2): the floor sits above the runaway's reading, well below the idle host, and not below M1's cap plus one instance", () => {
   assert.ok(RUNAWAY_KB < FLOOR_KB, "a reading during the runaway is held");
   assert.ok(holdForMemory({ availableKb: RUNAWAY_KB, floorKb: FLOOR_KB } ) !== null);
   assert.ok(FLOOR_KB < IDLE_HOST_KB / 2, "well below the idle host, so an ordinary tick is never held");
-  // M1's cap is read from ITS module, not restated, so raising it past this floor is a red test and not a silent hole.
   const cap = /^(\d+)G$/.exec(DEFAULT_MEMORY_MAX);
   assert.ok(cap !== null, `the cap is stated in whole G: ${DEFAULT_MEMORY_MAX}`);
-  const INSTANCE_KB = 200 * KB_PER_MB; // `ceo`'s 12:01Z process table: about 200 MB per claude
+  const INSTANCE_KB = 200 * KB_PER_MB;
   assert.ok(FLOOR_KB >= Number(cap[1]) * KB_PER_GB + INSTANCE_KB,
     "a spawn that then starts a capped run must not begin with the cap already out of reach");
 });
-
-// --- Done-when 3: both ways, and no pane and no claim behind a hold
 
 test("#2508 (3a): BELOW the floor the order is refused `no spawn:` naming MemAvailable, the floor and the reading -- and "
   + "NO pane is opened, NO claim is asked, NO precheck is run", () => {
@@ -159,8 +155,6 @@ test("#2508 (3c): a `deliver` given NO gate spawns as it did before -- the seam'
   assert.match(out.sent[0] ?? "", /STARTED/, `${out.refused.join(" | ")}`);
 });
 
-// --- Done-when 4: an unreadable reading is neither a hold nor a silent pass
-
 test("#2508 (4): an unreadable /proc/meminfo spawns as today AND says the reading was unavailable -- and the two faults "
   + "(no file, no line) are told apart", () => {
   const warned: string[] = [];
@@ -182,8 +176,6 @@ test("#2508 (4): an unreadable /proc/meminfo spawns as today AND says the readin
   const noFile = readMemAvailable({ read: () => { throw new Error("ENOENT"); } });
   assert.ok("unavailable" in noFile && /could not be read/.test(noFile.unavailable), JSON.stringify(noFile));
 });
-
-// --- Done-when 5: the hold is offered again
 
 test("#2508 (5): a held order is NOT consumed -- tick one is below the floor and writes nothing, tick two is above it and "
   + "spawns once", () => {
@@ -208,13 +200,9 @@ test("#2508 (5): a held order is NOT consumed -- tick one is below the floor and
   assert.equal(herdr.calls.filter((s) => s.includes("workspace create")).length, 1, "and one pane");
 });
 
-// --- The reviewer path: held too, and only when it would ADD a process
-
 test("#2508 (reviewer): a NEW `reviewer-<n>` is held below the floor BEFORE its checkout or pane; a LIVE one is not asked", () => {
   const herdr = recordingHerdr();
   const git: string[] = [];
-  // `link` is #2498's seam: a checkout ends in `linkReviewDependencies`, which REFUSES a tree with no dependencies, and
-  // this test has no disk -- so the link is injected, as `wake-reviewer-instance.test.ts` does, never a real `node_modules`.
   const checkout = { git: (_c: string, a: string[]) => { git.push(a.join(" ")); return ""; }, link: () => null,
     exists: () => true, root: "/reviews-root", repoRoot: "/primary" };
   const memory = spawnMemoryGate({ read: () => meminfo(RUNAWAY_KB) });
@@ -225,16 +213,20 @@ test("#2508 (reviewer): a NEW `reviewer-<n>` is held below the floor BEFORE its 
   assert.deepEqual(herdr.calls, [], "no pane");
   assert.deepEqual(git, [], "and no fetch or worktree: the checkout is the first thing a reviewer would have cost");
 
-  // A live instance adds no process, so the hold does not apply: the order goes to it as it always did.
   const live = deliver([reviewOrder(2398)], agents({ "reviewer-2398": "idle" }), [], { run: herdr.run, checkout: { ...checkout,
     git: (_c: string, a: string[]) => (a.join(" ").includes("rev-parse") ? `${"a".repeat(40)}\n` : "") }, memory });
   assert.deepEqual(live.refused, [], live.refused.join(" | "));
   assert.equal(live.sent.length, 1);
 });
 
-// --- The wake ENTRY: the wiring in `main` is read, not assumed
-
-/** Run `wake.ts` with one order on stdin and `herdr`/`gh` as stubs; returns what the tick said and what herdr saw. */
+/**
+ * Run `wake.ts` with one order on stdin and `herdr`/`gh` as stubs; returns what the tick said and what herdr saw.
+ * `A11Y_HOST_LOAD=0` switches off the load refusal, so the spawn is not refused for the load of the machine this runs on.
+ * The stub host has no git, so a spawn is refused at the claim's own git fetch, past the memory gate.
+ *
+ * @param dir the scratch directory the stubs, the ledger and the worktrees live in
+ * @param meminfoText the meminfo text to read, or null for a file that does not exist
+ */
 function tick(dir: string, meminfoText: string | null) {
   const log = join(dir, "herdr-calls");
   writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$*" >> ${log}\ncase "$*" in\n  *'workspace list') printf '%s' '{"result":{"workspaces":[]}}' ;;\n`
@@ -243,7 +235,6 @@ function tick(dir: string, meminfoText: string | null) {
   chmodSync(join(dir, "herdr"), STUB_MODE);
   chmodSync(join(dir, "gh"), STUB_MODE);
   const env: Record<string, string> = { ...process.env as Record<string, string>, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`,
-    // #3560: the spawn is not refused for the load of the machine this runs on.
     A11Y_HOST_LOAD: "0" };
   if (meminfoText !== null) {
     writeFileSync(join(dir, "meminfo"), meminfoText);
@@ -270,8 +261,6 @@ test("#2508 THE WAKE ENTRY: below the floor the tick log says `UNDELIVERED ... h
     const none = tick(blind, null);
     assert.match(none.ran.stderr, /memory reading unavailable/, none.ran.stderr);
     assert.doesNotMatch(none.ran.stderr, /held for memory/, "unreadable is not a hold");
-    // THE STUB HOST HAS NO GIT, so the spawn is refused at the CLAIM's own `git fetch` -- which is past the memory gate,
-    // and is the observable that the unreadable reading let the spawner go on (a hold would have stopped before it).
     assert.match(none.ran.stderr, /no spawn: git fetch origin failed/, "the spawner went on to the claim, as before");
   } finally {
     rmSync(held, { recursive: true, force: true });

@@ -1,16 +1,7 @@
 // @ts-check
-// #2621 (child 3e of #69): THE SHAPE OF A CAUSE DECLARATION, `{cause, group, profile}`, split out of
-// `cause-declaration.ts` for one reason -- a LEAF, import-free like `claim-labels.ts`, because a project
-// plugin (`.agent-org/plugins/causes.ts`) must build declarations with `declareCause` and `GROUPS`
-// WITHOUT importing `cause-declaration.ts` itself. That file's own top-level await DYNAMICALLY IMPORTS
-// the plugin to read the project's causes, so a plugin that imported it back would be a cycle neither
-// side can finish: `cause-declaration.ts` awaits the plugin's module evaluation, which awaits
-// `cause-declaration.ts`'s. Node calls this an "unsettled top-level await" and hangs rather than erroring
-// (measured: a `timeout 5` run of exactly this shape here first).
-//
-// See `cause-declaration.ts`'s own header for the fuller design: two independent axes decide the four
-// exported lists (`CAUSES`, `JUDGMENT_CAUSES`, `START_CAUSES`, `PROFILES`), and `GROUPS`'s own docblock
-// there is where that reasoning lives.
+/**
+ * This file imports nothing, on purpose: a project plugin imports it to build declarations, and importing `cause-declaration.ts` back would be a cycle that Node hangs on rather than errors.
+ */
 
 export type CauseProfile = { kind: "claude"|"codex", model: string, effort: string, why: string };
 export type CauseDeclaration = Readonly<{ cause: string, group: string, profile: Readonly<CauseProfile> }>;
@@ -27,14 +18,18 @@ export const GROUPS = Object.freeze({
   JUDGMENT_START: "judgment-start",
 });
 
-// Widened to `Set<string>`: `group` arrives as untrusted `string` (JSON, a plugin), and `.has` on the
-// literal-typed inference TS would otherwise give `Object.values(GROUPS)` refuses a plain string.
+/** Widened to a string set: a group arrives as an untrusted string (JSON or a plugin), which a literal-typed set would refuse. */
 const KNOWN_GROUPS = (new Set(Object.values(GROUPS)) as Set<string>);
 
 /** A refusal that names the cause it is about, so a caller (and a test) can tell which rule fired. */
 export class CauseDeclarationRefusal extends Error {
   subject: string;
-  /** @param cause @param {string} reason @param {{ cause?: unknown }} [options] */
+  /**
+   * @param cause the cause the refusal names
+   * @param reason why the cause was refused
+   * @param options the error's options
+   * @param options.cause the underlying error this refusal wraps
+   */
   constructor(cause: string, reason: string, options?: { cause?: unknown; }) {
     super(`cause "${cause}" REFUSED: ${reason}. Nothing is defaulted to another cause's group or profile.`, options);
     this.name = "CauseDeclarationRefusal";
@@ -46,9 +41,9 @@ export class CauseDeclarationRefusal extends Error {
  * ONE cause: its name, which of the four groups it belongs to, and the profile `worker-profile.ts`
  * routes it with. IT REFUSES, IT NEVER DEFAULTS: a missing group or a missing profile is refused naming
  * the cause, the same discipline `project-config.ts`'s reader holds itself to.
- * @param cause the string
+ * @param cause the cause's name, a non-empty string
  * @param group one of `GROUPS`'s values
- * @returns
+ * @param profile the profile the cause is routed with
  */
 export function declareCause(cause: string, group: string, profile: CauseProfile): CauseDeclaration {
   if (!cause || typeof cause !== "string") {
@@ -67,7 +62,7 @@ export function declareCause(cause: string, group: string, profile: CauseProfile
 /**
  * Combine every list of declarations into one, refusing a cause declared twice -- a project's cause must
  * not reuse a tool cause's name, and two projects must not declare the same name either.
- * @returns
+ * @param lists the declarations to combine, one list per source
  */
 export function declaredCauses(...lists: readonly (readonly CauseDeclaration[])[]): Readonly<CauseDeclaration[]> {
   const byName: Map<string, CauseDeclaration> = new Map();

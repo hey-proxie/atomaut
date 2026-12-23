@@ -29,8 +29,6 @@ import { withoutKeys } from "./lib/without-keys.ts";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CONSUMER = process.env["A11IGN_CHECKOUT"];
 
-// ---- the declaration, READ from the file that pins it so that there is one list and not two
-
 type Declared = { exports: Record<string, readonly string[]>; data: readonly string[] };
 
 function readDeclared(file: string = join(ROOT, "src", "public-interface.test.ts")): Declared {
@@ -62,7 +60,6 @@ function evaluate(node: ts.Expression): unknown {
   throw new Error(`a ${ts.SyntaxKind[node.kind]} in the declared list, which this reader does not evaluate`);
 }
 
-// ---- the consumer's use: every `agent-org/<subpath>` it imports, and the names it takes from it
 
 type Use = { file: string; specifier: string; names: string[] };
 const SPECIFIER = /^atomaut(?:\/.*)?$/;
@@ -74,12 +71,9 @@ test("a11ign's declared-name use is a subset of the declared interface (the rele
   skip: CONSUMER === undefined ? "A11IGN_CHECKOUT is unset: only release.yml's consumer-check job has a11ign's tree, and the workflow test below pins that it sets this" : false,
 }, () => {
   const { uses, filesRead } = scan(CONSUMER as string);
-  // POSITIVE CONTROL for the emptiness below: a checkout that was not laid, or laid elsewhere, reads no files and would pass with `[]`.
   assert.ok(filesRead > 100, `read only ${filesRead} files under ${CONSUMER}: not a11ign's tree`);
   assert.deepEqual(consumerProblems(uses, readDeclared()), []);
 });
-
-// ---- the controls on the scan, on fixture trees
 
 const DECLARED: Declared = { exports: { "./thing": ["kept", "alsoKept"] }, data: ["./package.json"] };
 
@@ -102,7 +96,11 @@ function consumerFixture(files: Record<string, string>): string {
   return root;
 }
 
-/** Every use the declaration does not carry: a subpath it does not name, or a name that subpath is not declared to give. */
+/**
+ * Every use the declaration does not carry: a subpath it does not name, or a name that subpath is not declared to give.
+ * @param uses the uses the consumer makes of the package
+ * @param declared the declared interface, read from `public-interface.test.ts`
+ */
 function consumerProblems(uses: readonly Use[], declared: Declared): string[] {
   const problems: string[] = [];
   for (const use of uses) {
@@ -158,14 +156,20 @@ function usesInSource(file: string, text: string): Use[] {
   return uses;
 }
 
-/** A call that names a module by string: `import("x")`, `require("x")`, `createRequire(..).resolve("x")`. */
+/**
+ * A call that names a module by string: `import("x")`, `require("x")`, `createRequire(..).resolve("x")`.
+ * @param call the call expression to test
+ */
 function isModuleCall(call: ts.CallExpression): boolean {
   const callee = call.expression;
   if (callee.kind === ts.SyntaxKind.ImportKeyword) return true;
   return (ts.isIdentifier(callee) && callee.text === "require") || (ts.isPropertyAccessExpression(callee) && callee.name.text === "resolve");
 }
 
-/** `const { a } = await import("atomaut/x")`: the pattern the call sits in, if any. */
+/**
+ * `const { a } = await import("atomaut/x")`: the pattern the call sits in, if any.
+ * @param call the module call whose pattern is read
+ */
 function destructuredNames(call: ts.CallExpression): string[] {
   let parent: ts.Node = call.parent;
   while (ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent)) parent = parent.parent;
@@ -173,7 +177,10 @@ function destructuredNames(call: ts.CallExpression): string[] {
   return parent.name.elements.map((e) => (e.propertyName ?? e.name)).filter(ts.isIdentifier).map((id) => id.text);
 }
 
-/** `{ a, b as c }` of an import/export clause, or of a destructuring of `await import(...)`: the names the SOURCE exports, not the local ones. */
+/**
+ * `{ a, b as c }` of an import/export clause, or of a destructuring of `await import(...)`: the names the SOURCE exports, not the local ones.
+ * @param node the import, export or module call
+ */
 function boundNames(node: ts.Node): string[] {
   if (ts.isImportDeclaration(node)) {
     const clause = node.importClause;
@@ -187,6 +194,8 @@ function boundNames(node: ts.Node): string[] {
 /**
  * A workflow imports a module only inside a `run:` script, as `import('x')`, `require('x')`, `.resolve('x')` or `from 'x'`: a quoted `"agent-org"` is the COMMAND's name (a11ign's workflows
  * run it dozens of times) and a comment line is prose, and neither is a use.
+ * @param file the workflow file's path
+ * @param text the workflow file's text
  */
 function usesInWorkflow(file: string, text: string): Use[] {
   const code = text.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
@@ -244,8 +253,6 @@ test("the declared list is READ from public-interface.test.ts, not copied: it ho
   }
 });
 
-// ---- release.yml: the check runs, and runs BEFORE the tag
-
 interface Step { name?: string; run?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string>; if?: unknown; "continue-on-error"?: unknown }
 interface Job { needs?: string | string[]; steps?: Step[]; uses?: string; if?: unknown; "continue-on-error"?: unknown }
 interface Workflow { jobs: Record<string, Job> }
@@ -258,7 +265,10 @@ const CONSUMER_RUN = /node --test src\/release-consumer-check\.test\.ts\b/;
 
 const needsOf = (job: Job | undefined): string[] => (job?.needs === undefined ? [] : [job.needs].flat());
 const stepIndex = (steps: readonly Step[], pattern: RegExp): number => steps.findIndex((s) => pattern.test(s.run ?? ""));
-/** An excuse: `if:` or `continue-on-error` on the job or the step lets the tag go ahead past a red check. */
+/**
+ * An excuse: `if:` or `continue-on-error` on the job or the step lets the tag go ahead past a red check.
+ * @param thing the job or the step to check
+ */
 const excused = (thing: { if?: unknown; "continue-on-error"?: unknown } | undefined): boolean => thing?.if !== undefined || thing?.["continue-on-error"] !== undefined;
 
 /** `workflow` with the first step of the check job that `matches` replaced by what `change` makes of it. `workflow` is not changed. */
@@ -279,7 +289,10 @@ function withJob(workflow: Workflow, name: string, change: (job: Job) => Job | u
   return { ...workflow, jobs: Object.fromEntries(jobs) };
 }
 
-/** The tagging job needs the check job; the check job runs the interface test, then the consumer reading against a11ign's checkout; nothing excuses any of it. */
+/**
+ * The tagging job needs the check job; the check job runs the interface test, then the consumer reading against a11ign's checkout; nothing excuses any of it.
+ * @param workflow the parsed `release.yml`
+ */
 function orderProblems(workflow: Workflow): string[] {
   const check = workflow.jobs[CHECK_JOB];
   const tag = workflow.jobs[TAG_JOB];
@@ -298,7 +311,11 @@ function orderProblems(workflow: Workflow): string[] {
   return [...problems, ...consumerStepProblems(steps, consumer)];
 }
 
-/** The consumer reading is only a reading if a11ign/a11ign was checked out and `A11IGN_CHECKOUT` names it: otherwise the test skips, by its own reason, and the step is green. */
+/**
+ * The consumer reading is only a reading if a11ign/a11ign was checked out and `A11IGN_CHECKOUT` names it: otherwise the test skips, by its own reason, and the step is green.
+ * @param steps the steps of the check job
+ * @param consumer the index of the step that reads a11ign's use
+ */
 function consumerStepProblems(steps: readonly Step[], consumer: number): string[] {
   const problems: string[] = [];
   const checkout = steps.findIndex((s) => s.uses?.startsWith("actions/checkout@") && s.with?.["repository"] === "a11ign/a11ign");

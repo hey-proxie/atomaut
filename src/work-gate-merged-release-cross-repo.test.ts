@@ -1,13 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh`, `git`, `herdr` and `row-claim` call here is an injected seam, and the clock is a constant; nothing imported reaches the real network, a worktree or a workspace
 /**
- * #3453: A CLAIM WHOSE PULL REQUEST MERGED IS RELEASED ONLY AFTER THE HOLDER'S WORKTREES IN THE PULL REQUEST'S REPOSITORY WERE READ.
- *
- * #3390's claim named `agent/a-needs-chairman-row-3390` and a worktree of THIS repository, both clean and untouched; its work was `a11ign/agent-org`'s #134
- * on `agent/chairman-answered-3390`, in a worktree of THAT clone. A holder with a follow-up dirty or unpushed there read `none` and would have been released
- * with its workspace closed. The fixture below is #3390's own: the claim record as the real writer makes it, #134's head and merge time.
- *
- * THE POSITIVE CONTROL IS (1): the clean, fully pushed clone is released, and each refusal of (2)-(5) differs from it in exactly one fact, so none of them
- * is asserted against an empty population. (1)-(3) fail on code that never reads the other repository's worktrees; (4) is the ownership test's.
+ * The host declaration the clones test writes is one that host-config.ts accepts, so `cloneOfKey` reads it through that reader.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +22,7 @@ const PR_HEAD = "agent/chairman-answered-3390";
 
 const comment = { body: claimRecordComment({ session: "worker-3390", branch: CLAIMED_BRANCH, worktree: "../wt-3390" }),
   createdAt: new Date(CLAIMED_AT).toISOString(), author: { login: "a11ign-ai-workers" } };
-/** #134, as `gh pr list --state merged` reports it, tagged with the key the gate gives every pull request of another tracked repository. */
+/** The merged pull request as `gh pr list --state merged` reports it, tagged with the key the gate gives every pull request of another tracked repository. */
 const PR_134 = { number: 134, headRefName: PR_HEAD, mergedAt: MERGED_AT, repoKey: "agent-org", repo: "a11ign/agent-org" };
 
 type Tree = { path: string; branch: string | null; dirty?: number; unpushed?: number };
@@ -79,7 +73,12 @@ function host(world: World = {}) {
   return { calls, io: { git, exists: (p: string) => known.has(p), mtime: () => null, cloneOf } };
 }
 
-/** Everything a release reaches, in ONE trace, so the ORDER the close, the decline and the comment happen in is assertable. */
+/**
+ * Everything a release reaches, in ONE trace, so the ORDER the close, the decline and the comment happen in is assertable.
+ * @param world the holder's worktrees, as the fake host reports them
+ * @param options the release's options
+ * @param options.spare whether the holder's workspace is a spare's, which a release closes
+ */
 function releaseHost(world: World, { spare = true } = {}) {
   const fakeHost = host(world);
   const trace: string[] = [];
@@ -108,14 +107,16 @@ function releaseHost(world: World, { spare = true } = {}) {
   return { deps, trace, decline: () => execs[0], fakeHost };
 }
 
-/** The order the gate would send for a reading, and the release it carries: what `performRelease` is handed. */
+/**
+ * The order the gate would send for a reading, and the release it carries: what `performRelease` is handed.
+ * @param world the holder's worktrees, as the fake host reports them
+ * @returns the release the order carries, or undefined when no order exists
+ */
 const releaseOf = (world: World = {}) => {
   const { facts, reading } = readingOf(world);
   const [order] = claimStalledOrders([{ facts, reading }], NOW);
   return order?.release;
 };
-
-// --- (1) the #3390 fixture, and the control the refusals below are read against
 
 test("#3453 (1) the #3390 fixture: a clean, fully pushed worktree on #134's head releases, and the release is PERFORMED close -> decline -> comment", () => {
   const { reading } = readingOf();
@@ -146,8 +147,6 @@ test("#3453 (1) the holder's other branches in the clone are read by the SAME te
   const work = workAtRiskInPrRepo(fakeHost.io, { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } });
   assert.deepEqual([work.state, work.dirty, work.unpushed, work.trees!.length], ["at-risk", 1, 1, 3]);
 });
-
-// --- (2)-(5) each differs from (1) in exactly one fact
 
 test("#3453 (2) THE DANGER CASE: ONE dirty file in the worktree on that head reads `holding`, naming the count and the tree; nothing is closed and no decline runs", () => {
   const world = { trees: [...BYSTANDERS, { ...HOLDER_TREE, dirty: 1 }] };
@@ -193,8 +192,7 @@ test("#3453 (5) a clone that LISTED and holds no tree of the holder's is `none`;
 });
 
 test("#3453 (5) `host.json`'s clones: a declared key answers, an undeclared one and an unreadable file are REFUSALS naming the file", () => {
-  // A host declaration `host-config.ts` accepts (`packaging/keyed-repo-review.test.ts`'s own shape): `cloneOfKey` reads through that reader.
-  const file = (clones: object) => JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "p", projects: [{ id: "p", checkout: "/h/p" }],
+    const file = (clones: object) => JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "p", projects: [{ id: "p", checkout: "/h/p" }],
     gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] }, clones });
   const declared = cloneOfKey("agent-org", { path: "/h.json", read: (() => file({ "agent-org": CLONE })) as never });
   const absent = cloneOfKey("agent-org", { path: "/h.json", read: (() => file({})) as never });
@@ -203,8 +201,6 @@ test("#3453 (5) `host.json`'s clones: a declared key answers, an undeclared one 
   assert.match("refusal" in absent ? absent.refusal : "", /declares no absolute `clones\.agent-org` path/);
   assert.match("refusal" in unreadable ? unreadable.refusal : "", /\/h\.json cannot be read as the host declaration/);
 });
-
-// --- (6) the performer's own fresh re-read
 
 test("#3453 (6) `performRelease` re-reads the PULL REQUEST'S repository too: the gate read `none`, the tree has since gone dirty, and the release is REFUSED before anything closes", () => {
   const release = releaseOf()!;
@@ -222,8 +218,6 @@ test("#3453 (6) `performRelease` re-reads the PULL REQUEST'S repository too: the
   assert.deepEqual(unread.trace, []);
 });
 
-// --- (7) a standing seat is kept
-
 test("#3453 (7) a STANDING SEAT is `kept`: its release declines and comments, and its process is NOT closed", () => {
   const scene = releaseHost({}, { spare: false });
   const got = performRelease(releaseOf()!, scene.deps);
@@ -231,8 +225,6 @@ test("#3453 (7) a STANDING SEAT is `kept`: its release declines and comments, an
   assert.deepEqual(scene.trace, ["decline", "comment"], "no `close`: only a spare's workspace is ended");
   assert.equal(scene.decline()!.args.includes("--predecessor-gone"), false, "and it does not attest the process gone");
 });
-
-// --- (8) whose merge it is
 
 test("#3453 (8) a merge dated BEFORE the claim, and a pull request that is not the holder's, release nothing", () => {
   const before = readingOf({}, { merged: [{ ...PR_134, mergedAt: "2026-10-04T09:00:00Z" }] });

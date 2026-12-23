@@ -1,25 +1,14 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: render the board's PDF from the same data the daily GitHub report reads
-// THE BOARD DOCUMENT — what the board reads. The GitHub edition is the data trail; this is the answer.
-//
-// It shares `board-data.ts` with the daily GitHub edition rather than re-deriving anything, so the two
-// cannot disagree about a merge count or a blocker list. That is not tidiness: the reports exist to stop
-// numbers being read from the wrong place, and two generators with two data layers would reproduce that
-// failure inside the reporting itself.
-//
-// THE TONE THIS DOCUMENT IS WRITTEN IN, recorded because it is a decision and not a style: the release
-// was due last month and the board is reading every edition as the answer to "when". So section 1 leads,
-// and A DATE IS NEVER STATED WITHOUT ITS REASON AND ITS CONFIDENCE. A bare date reads as a promise.
-//
-//   pnpm run board:document                 markdown to stdout
-//   pnpm run board:document --pdf        render a PDF and print its path
-//   pnpm run board:document --discussion post today's edition as a Discussion, or update it (#1290)
+/**
+ * Nothing runs on import: see the note in `board-report.ts`.
+ */
 import { writeFileSync, mkdirSync, mkdtempSync, readFileSync, existsSync, realpathSync }
   from "node:fs";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-// #589: the stated-writing-time parser, so the RENDER checks freshness where "now" means something.
 import { statedWritingTime } from "./board-summary-check.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
@@ -33,44 +22,31 @@ import { productHome, PRODUCT_HOME_SOURCE } from "@hey-proxie/toolchain/lib/prod
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { rows } from "./plugins/rows.ts";
 
-// Module scope, not inside main(): `fleetAskSection` reads it, and `document()` is exported for the renderer
-// test, which builds a real document without ever calling main().
-
 const SUMMARY_WORDS = 120;
-// #589: the backstop window. The 07:25 write plus the 08:00 render is what delivers the board's
-// thirty minutes; this catches a stale paragraph reaching them, so it is deliberately wider.
+/** The most a summary may be old at the render. The 07:25 write and the 08:00 render deliver the board's thirty minutes, and this is the backstop that catches a stale paragraph reaching them, so it is wider. */
 const SUMMARY_FRESH_MINUTES = 60;
-// TWO PAGES OF BODY, and the number is MEASURED rather than chosen.
-//
-// Edition 2 ran to 1,864 words across four pages of body and the chairman called it too long for a daily.
-// The cap below is the two-page capacity of the page style set in this file, established by rendering:
-// at 910 words the appendix begins on page 3, so sections one to five occupy pages 1 and 2 alongside the
-// summary. 925 leaves a little room and is not a round number for the sake of one.
-//
-// IF THE PAGE CSS CHANGES, RE-MEASURE THIS. A cap carried over from a different typeface or margin is a
-// number that no longer describes what it claims to.
+/**
+ * The two-page capacity of this file's page style, measured by rendering: at 910 words the appendix begins on page 3.
+ * Re-measure it when the page CSS changes, since a cap from another typeface or margin no longer describes two pages.
+ */
 export const BODY_WORD_CAP = 925;
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
   "October", "November", "December"];
-/** "20 September 2026" -- a board reads dates, not timestamps. */
+/**
+ * "20 September 2026" -- a board reads dates, not timestamps.
+ * @param iso the ISO timestamp to format
+ */
 const longDate = (iso: string) => {
   const date = new Date(iso);
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 };
 
 /**
- * THE DECISIONS ARE A LIST BECAUSE TWO SENTENCES COUNT THEM. The heading said "three decisions" and the
- * line under it said "These three do", both typed, above a table of three rows -- correct on the day and
- * held that way by nobody. `costsNothing` is here for the same reason: "two of them cost nothing to make"
- * is an editorial claim about WHICH rows, so the row carries it and the sentence counts it. See #284.
+ * A list, because two sentences count the decisions: a count typed beside a table drifts, so the sentences read the list's length.
+ * `costsNothing` is on the row because "two of them cost nothing to make" is a claim about which rows, and the sentence counts them.
+ * It is exported so board-style.test.ts reads its real length, so a wrong count beside it fails.
  */
-// EXPORTED, not restated -- #284. `board-style.test.ts`'s "no count in the prose is typed" check used to
-// hand-type the expected value beside a regex naming its sentence; the achievements/decisions/risks/stages
-// counts were never added to that list because adding a fourth entry per edition is exactly the habit
-// that let the first three drift silently. Reading these three lists' real `.length` at test time -- the
-// same value `decisionsSection`/`fleetAskSection` read to render -- means a wrong count beside ANY of them fails without
-// anyone having to name the sentence.
 export const DECISIONS = [
   { ask: "Approve the definition of version one.", costsNothing: true,
     ifNothing: "The question the board keeps asking stays unanswerable, and every edition repeats that." },
@@ -111,7 +87,9 @@ export const RISKS = [
 
 const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
-/** "2026-09-06", or the honest word for a missing one — never a guess.
+/**
+ * "2026-09-06", or the honest word for a missing one — never a guess.
+ * @param at the timestamp, which may be missing
  */
 const dateLabel = (at: string | null | undefined) => {
   const parsed = at ? Date.parse(at) : NaN;
@@ -119,7 +97,9 @@ const dateLabel = (at: string | null | undefined) => {
 };
 
 const MAX_CLAIM_PREVIEW = 70;
-/** A claim, shortened for a refusal message that has to stay scannable, not published.
+/**
+ * A claim, shortened for a refusal message that has to stay scannable, not published.
+ * @param text the claim to shorten
  */
 const preview = (text: string) =>
   text.length > MAX_CLAIM_PREVIEW ? `${text.slice(0, MAX_CLAIM_PREVIEW - 1)}…` : text;
@@ -162,31 +142,6 @@ const PAGE_CSS = `
   hr { border: 0; border-top: 0.4px solid #ccd2da; margin: 5mm 0; }
 `;
 
-// NOTHING RUNS ON IMPORT -- see the note in `board-report.ts`. `document()` stays exported above
-// so the renderer test can build a real document without rendering a PDF or touching GitHub.
-/** THE SUMMARY GATES THE EDITION, and a missing one is a MISSING EDITION rather than a summary-less
- * document. A summary assembled from the sections below it is precisely what the chairman's third rule
- * forbids, so there is no fallback to generate one -- the only way to publish is for a person to have
- * written it. Returns the summary, or exits.
- */
-
-// #607: A LATE MORNING PRODUCED NO DOCUMENT RATHER THAN A LATE ONE, and neither guard was wrong.
-//
-// The 9 September edition posted its comment at 07:11:53Z and refused the PDF: two capability claims were
-// past the freshness bar. Both authors re-affirmed inside the window -- 07:32:17Z and 07:34:13Z -- and the
-// merge carrying them did not land before the render window closed at 07:59:59Z. `republish` could not
-// rescue it either: by #507's own design it is permitted ONLY when today's release already exists, because
-// a republish must be able to replace a document the board HAS and must never create one they should not
-// have yet. No release existed, because RENDERING is the step that creates it.
-//
-// **Two guards, each correct alone, composing into a state with no exit.** A day three minutes late
-// produced nothing.
-//
-// THE FAILURE MODE OF A LATE PATH IS THAT IT BECOMES THE NORMAL ONE. A document that is always late and
-// always says so is worse than the refusal it replaces, because the header stops being read. So the four
-// conditions are not ceremony: the noon cut-off stops it being an evening document, and "no edition yet"
-// keeps it disjoint from `republish` -- one creates, the other replaces, and neither can do the other's
-// job.
 export const LATE_EDITION_EARLIEST = 7 * 60 + 30;
 export const LATE_EDITION_CUTOFF = 12 * 60;
 
@@ -195,16 +150,21 @@ const CHROME_ENV_VAR = "BOARD_DOCUMENT_CHROME";
 
 /** Every location this has actually needed to check, existsSync'd rather than executed. */
 const CHROME_CANDIDATES = [
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",   // a developer's Mac
-  "/usr/bin/google-chrome-stable",                                   // GitHub's ubuntu-latest runner image
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/google-chrome-stable",
   "/usr/bin/google-chrome",
-  "/usr/bin/chromium-browser",                                       // Ubuntu's own chromium package name
+  "/usr/bin/chromium-browser",
   "/usr/bin/chromium",
 ];
 
 /** Names to fall back to on PATH, in case a package manager put Chrome somewhere none of the above see. */
 const CHROME_PATH_NAMES = ["google-chrome-stable", "google-chrome", "chromium-browser", "chromium"];
 
+/**
+ * It reads the same board-data.ts as the daily GitHub edition, so the two cannot disagree about a merge count or a blocker list.
+ * A second scheduled run does nothing, because the edition is updated in place and would rewrite the one the first published.
+ * The Discussion is published before the PDF, so a PDF render that fails cannot cost the board the edition.
+ */
 function main() {
   refuseUnknownFlags(["--pdf", "--since", "--out", "--allow-dirty-read-set", "--release",
     "--late-edition", "--discussion"], { entry: import.meta.url, command: "pnpm run board:document" });
@@ -214,7 +174,6 @@ function main() {
 
   const late = argv.includes("--late-edition");
   const discussion = argv.includes("--discussion");
-  // THE SECOND ACTOR DOES NOTHING (agent-org#1574, behind `outside.board`): the edition is updated in place, so a second scheduled run would rewrite the document the first published.
   const published = discussion && scheduledRunFindsWorkDone({ on: outsideBoardOn() }) ? editionUrlIfPublished({ day: editionDay() }) : null;
   if (published) {
     process.stdout.write(`${published} (outside.board: already published; nothing written)\n`);
@@ -224,14 +183,8 @@ function main() {
   const summary = wantsPublishedSummary ? requirePublishedSummary() : previewSummary();
   const lateAt = late ? requireLateEditionPermitted(summary) : undefined;
   const factSet = collect(flagOf("--since") ?? new Date(Date.now() - 24 * HOURS_MS).toISOString());
-  // THE WORLD-MOVED CHECK RUNS FIRST, before the markdown is built: a stale claim should not be
-  // rendered at all, and this is the cheaper of the two refusals. The body cap needs `md` and so must
-  // follow it.
   refuseIfTheWorldMoved(factSet.achievements);
   const md = document(factSet, summary, { lateAt });
-  // UNCONDITIONAL, unlike the summary check above: a body over the cap is wrong in the plain markdown
-  // preview too, not only when publishing, and catching it earlier is the whole point of issue #88 (the
-  // agent who hit this had already reached the render-a-PDF step before the cap said anything).
   requireBodyWithinCap(factSet, md);
 
   if (!argv.includes("--pdf") && !discussion) {
@@ -239,8 +192,6 @@ function main() {
     return;
   }
   const stamped = stampedForPublishing(md, { allowDirty: argv.includes("--allow-dirty-read-set") });
-  // THE DISCUSSION IS THE EDITION (#1290) and the PDF an optional copy, so the Discussion goes first: a PDF
-  // render failing afterwards cannot cost the board the edition itself.
   if (discussion) publishDiscussion(stamped);
   if (argv.includes("--pdf")) {
     renderPdfEdition(stamped, { outFlag: flagOf("--out"), release: argv.includes("--release") });
@@ -255,12 +206,13 @@ function main() {
  * The refusal names the entry, its claim and what moved, so re-affirming is a ten-second act rather than
  * an investigation. `--allow-dirty-read-set` deliberately does NOT override it: that flag is about which
  * COPY of the read set is quoted, and this is about whether a quoted sentence still describes the world.
+ * It runs before the markdown is built, because a stale claim should not be rendered at all and this is the cheaper refusal.
+ * It compares when an issue closed as well as whether it did, because the moment it moved is part of the question.
+ * @param achievements the achievements the edition cites
  */
 function refuseIfTheWorldMoved(achievements: any[]) {
   const cited = achievements.map((a) => a.issue).filter((n: any) => n !== undefined);
   if (!cited.length) return;
-  // CLOSED-AT, not just CLOSED. The refusal is 'nobody has looked since it moved', so the moment it
-  // moved is part of the question -- see `achievementsWhoseWorldMoved`.
   const issueState = Object.fromEntries(
     issues().map((i: any) => [String(i.number), { state: i.state, closedAt: i.closedAt ?? null }]));
   const moved = achievementsWhoseWorldMoved({ achievements, issueState });
@@ -280,10 +232,10 @@ function refuseIfTheWorldMoved(achievements: any[]) {
 
 /**
  * The edition's summary for a publish: it must exist, be within the word cap, and have been written recently.
+ * A missing summary stops the edition, because the only way to publish is for a person to have written one.
+ * It uses the London day, because a UTC day asks for yesterday's summary between midnight and 01:00 London in summer.
  */
 function requirePublishedSummary() {
-  // The edition's day in LONDON (#1302), the same day the summary check warns about and the Discussion is
-  // titled by -- a UTC slice here asked for yesterday's summary between 00:00 and 01:00 London in summer.
   const today = editionDay();
   const summary = summaryFor(today);
   if (!summary) {
@@ -300,7 +252,11 @@ function requirePublishedSummary() {
   return summary;
 }
 
-/** REFUSES a summary over the word cap, when there is one. */
+/**
+ * REFUSES a summary over the word cap, when there is one.
+ * @param summary the edition's summary, or null when there is none
+ * @param today the edition's day
+ */
 function requireWithinWordCap(summary: { words: number; } | null, today: string) {
   if (summary && summary.words > SUMMARY_WORDS) {
     console.error(`REFUSING to render: the summary for ${today} is ${summary.words} words, over the `
@@ -324,7 +280,9 @@ function requireWithinWordCap(summary: { words: number; } | null, today: string)
  * The SCHEDULE delivers that (the summary is written at 07:25 and the edition renders at 08:00); this is
  * the backstop that catches a stale one reaching the board, so it is the wider sixty.
  *
- * @param summary @param {string} today @param {Date} [now]
+ * @param summary the edition's summary, or null when there is none
+ * @param today the edition's day
+ * @param now the moment of the render
  */
 export function requireSummaryIsFresh(summary: { text: string; } | null | undefined, today: string, now: Date = new Date()) {
   if (!summary) return;
@@ -347,14 +305,12 @@ export function requireSummaryIsFresh(summary: { text: string; } | null | undefi
   }
 }
 
-/** The hand-written executive summary for a given day, or null.
- *
- * NEVER ASSEMBLED FROM THE SECTIONS. A summary generated from the body is precisely what the chairman's
- * third rule forbids, and it would also be useless: the summary exists to say what the sections cannot,
- * which is what a reader should do about them today. So it is a file a person writes, and its absence
- * stops the edition rather than degrading it.
+/**
+ * The hand-written executive summary for a given day, or null.
+ * A summary assembled from the sections would repeat them, and the chairman's third rule forbids that, so a person writes the file and its absence stops the edition.
+ * @param day the edition's day
+ * @param root the directory the summaries folder sits under
  */
-/** @param day @param {string} [root] */
 export function summaryFor(day: string, root: string = ROOT) {
   const file = path.join(root, "docs/board/summaries", `${day}.md`);
   if (!existsSync(file)) return null;
@@ -364,17 +320,20 @@ export function summaryFor(day: string, root: string = ROOT) {
 
 /**
  * The edition's summary for a render that publishes nothing: it may be absent, and when it is present it is held to the word cap.
+ * It uses the London day, because a UTC day asks for yesterday's summary between midnight and 01:00 London in summer.
  */
 function previewSummary() {
-  // The edition's day in LONDON (#1302), the same day the summary check warns about and the Discussion is
-  // titled by -- a UTC slice here asked for yesterday's summary between 00:00 and 01:00 London in summer.
   const today = editionDay();
   const summary = summaryFor(today);
   requireWithinWordCap(summary, today);
   return summary;
 }
 
-/** @param factSet @param {string} md */
+/**
+ * A body over the cap is wrong in the plain markdown preview too, so it is refused before anyone renders a PDF.
+ * @param factSet the facts the edition is built from
+ * @param md the rendered document
+ */
 function requireBodyWithinCap(factSet: any, md: string) {
   const refusal = bodyCapRefusal(factSet, md);
   if (!refusal) return;
@@ -383,25 +342,11 @@ function requireBodyWithinCap(factSet: any, md: string) {
 }
 
 /**
- * THE BODY CAP MUST NAME THE TRADE, NOT JUST THE OVERFLOW — issue #88.
- *
- * `board-style.test.ts` already refused a body over `BODY_WORD_CAP`, but only as a TEST someone reads
- * later — `main()` itself never checked, so the first person to actually HIT the cap was an agent at
- * 07:50 with an edition to render, staring at a bare word count. The guard is right; what it left unsaid
- * is what forced the deletion — new evidence displacing old evidence, invisibly, decided by whoever was
- * in the most hurry rather than by anyone weighing which claim had stopped earning its place.
- *
- * So the refusal lists every achievement OLDEST FIRST, by its `at` timestamp, with the word count it
- * costs the body (section 3's bullet only — the evidence itself lives in the appendix and is not part of
- * this cap). Age is a fact read off the record, not a guess made under the same time pressure the
- * original bug was about.
+ * The refusal message, as a pure function of the data and the rendered document, or `null` when the body fits.
+ * The refusal lists every achievement OLDEST FIRST, because age is a fact read off the record rather than a guess made under time pressure.
+ * @param factSet the facts the edition is built from
+ * @param md the rendered document
  */
-/**
- * The refusal MESSAGE, as a pure function of the data and the rendered document — or `null` when the body
- * fits. Split from `requireBodyWithinCap` below purely so a test can assert on the TEXT without spawning
- * the CLI or trapping `process.exit`.
- */
-/** @param factSet @param {string} md */
 export function bodyCapRefusal(factSet: any, md: string) {
   const words = wordCount(bodyOnly(md));
   if (words <= BODY_WORD_CAP) return null;
@@ -425,11 +370,8 @@ export function bodyCapRefusal(factSet: any, md: string) {
 
 /**
  * Sections one to five only: not the title, not the summary, not the appendix.
- *
- * EXPORTED, not restated — issue #88. `board-style.test.ts` had its own copy of exactly this slice, which
- * is how the body-cap check could exist as a TEST but not as a REFUSAL: the generator itself had no way to
- * ask "is my own output too long" without duplicating the boundary logic a second time. One copy now feeds
- * both the test and `requireBodyWithinCap` below.
+ * It is exported so the test and the cap check share one copy of the slice.
+ * @param md the rendered document
  */
 export function bodyOnly(md: string) {
   const start = md.indexOf("\n## ", md.indexOf("## Executive summary") + 1);
@@ -438,15 +380,18 @@ export function bodyOnly(md: string) {
   return md.slice(from === -1 ? 0 : from, to === -1 ? undefined : to);
 }
 
-/** @param {any} factSet @param {{text: string} | null} [summary] */
-/** @param factSet @param {{text: string} | null} [summary] @param {{ lateAt?: string }} [opts] */
+/**
+ * It stays exported so the renderer test builds a real document without rendering a PDF or touching GitHub.
+ * A late edition says so in its own header, because a caveat delivered beside the document does not travel with it.
+ * @param factSet the facts the edition is built from
+ * @param summary the hand-written summary, or null when there is none
+ * @param opts the options
+ * @param opts.lateAt the London time a late edition was written
+ */
 export function document(factSet: any, summary?: { text: string; } | null, opts?: { lateAt?: string; }) {
   return [
     `# a11ign — board report, ${longDate(new Date().toISOString())}`,
     "",
-    // THE DOCUMENT SAYS OF ITSELF THAT IT IS LATE, in its own header rather than in a covering message.
-    // A board member reading the PDF a week later has only the document; a caveat delivered beside it is
-    // a caveat that does not travel with the thing it qualifies.
     ...(opts?.lateAt ? [`**LATE EDITION, published ${opts.lateAt}.**`, ""] : []),
     "*a11ign drives a real screen reader through real navigation to assess the accessibility "
     + "failures that automated scanners structurally cannot reach. Nothing is published yet.*",
@@ -456,6 +401,10 @@ export function document(factSet: any, summary?: { text: string; } | null, opts?
   ].join("\n");
 }
 
+/**
+ * A date is never stated without its reason and its confidence, because the board reads every edition as the answer to "when" and a bare date reads as a promise.
+ * @param factSet the facts the edition is built from
+ */
 function releaseDateSection(factSet: any) {
   const { word, days, unbounded } = trackStatus(factSet.release, factSet.open);
   const due = factSet.release?.due_on ? longDate(factSet.release.due_on) : "no date";
@@ -480,8 +429,9 @@ function releaseDateSection(factSet: any) {
  *
  * The rule is printed with the verdict every time. A status word whose derivation is not on the page is
  * an opinion wearing a measurement's clothes, which is the exact defect this reporting was built after.
+ * @param release the edition's release milestone
+ * @param open the open issues
  */
-/** @param release @param {any[]} open */
 function trackStatus(release: any, open: any[]) {
   if (!release?.due_on) return { word: "has no date", why: "no date has been set." };
   const unbounded = open.filter((i: any) => i.milestone?.title === MILESTONE
@@ -517,16 +467,11 @@ function outsideUserSection() {
   ].join("\n");
 }
 
+/**
+ * The count is taken from the same filtered list as the bullets, so the sentence cannot disagree with them.
+ * @param factSet the facts the edition is built from
+ */
 function demonstrableSection(factSet: any) {
-  // THE COUNT COMES FROM THE LIST, and this line is why the rule exists. It read "four" as a literal
-  // while the section rendered THREE bullets, and it went to the board that way on 2026-09-07 -- read
-  // by five people including the one who wrote it, caught by nobody, because a numeral in prose looks
-  // like a fact rather than a claim. Every other count in this file was already derived; this was the
-  // one that was typed. See issue #284.
-  // THE COUNT MATCHES THE BULLETS, which is the whole of #284's rule and the reason `inBody` filters here
-  // rather than only at the loop below. `ceo`'s first wording had the bullets filter and the count not,
-  // which would have printed "We made five things demonstrable today" above three bullets -- #284's exact
-  // defect, reintroduced by the fix for a different one. Corrected in the ruling the same hour.
   const shown = inBody(factSet.achievements);
   const count = shown.length;
   const lines = [`## We made ${numberWord(count).toLowerCase()} thing${count === 1 ? "" : "s"} demonstrable today `
@@ -561,6 +506,7 @@ function demonstrableSection(factSet: any) {
  * ABSENT MEANS IN THE BODY. A record written before this rule existed, or by anyone who has not read it,
  * renders exactly as it did -- so the rule can never silently empty section 3 by being forgotten. Only an
  * explicit `inBody: false` retires one.
+ * @param achievements the achievements on the record
  */
 function inBody(achievements: any[]) {
   return achievements.filter((a: any) => a.inBody !== false);
@@ -568,6 +514,7 @@ function inBody(achievements: any[]) {
 
 /** Small counts read as words in prose; the number still comes from the data. Exported so
  * `board-style.test.ts` renders the SAME word a real count produces, rather than re-deriving the mapping.
+ * @param n the count
  */
 export function numberWord(n: number) {
   return ["zero", "one", "Two", "Three", "Four", "Five", "Six", "Seven"][n] ?? String(n);
@@ -592,9 +539,6 @@ function decisionsSection(factSet: any) {
     + "\"nothing found\"**, which is the difference between a gap and a clean bill of health. Widening "
     + "it is tracked work. The appendix says how the failure hid.",
     "",
-    // COUNTED FROM THE ROWS, never typed. This read "Four risks are live" above a table of three: a
-    // sentence adjacent to a table is a claim ABOUT that table, and the only honest source for it is
-    // the table.
     `### ${RISKS.length === 1 ? "One risk is" : `${numberWord(RISKS.length)} risks are`} live, and only the first could move the date.`,
     "",
     "| risk | state |",
@@ -603,16 +547,14 @@ function decisionsSection(factSet: any) {
   ].join("\n");
 }
 
+/**
+ * The heading and the claim come from the same facts as the body, and the claim comes before its caveats, so a reader meets the recommendation first.
+ * The fleet-hours line stays out of the body, because a caveat about what we cannot yet measure does not belong above what we have measured.
+ * The home is read from the project config rather than typed here, because a typed domain once reached the board without resolving.
+ * @param factSet the facts the edition is built from
+ */
 function fleetAskSection(factSet: any) {
   const fh = factSet.fleetHours;
-  // THE HEADING COMES FROM THE SAME SOURCE AS THE BODY, and the CLAIM comes before the caveats.
-  //
-  // It read "We are not asking for money" above a body recommending a purchase -- the headings test
-  // passed a heading that negated its own section, because the two were written at different times from
-  // different facts. Fixing that left a second fault the board caught: the section opened with two
-  // paragraphs saying we cannot cost the fleet and have not established what a page should cost, and
-  // only then reached the recommendation, under a second heading repeating the first. A reader met the
-  // caveats before the claim.
   const scaling = scalingArms(factSet);
   const lines = [scaling
     ? "## We are asking for the five pre-approved machines, and the measurement that justifies it is in."
@@ -636,8 +578,6 @@ function fleetAskSection(factSet: any) {
   }
   lines.push("");
 
-  // The fleet-hours line is NOT in the body: the appendix table carries it with its source, and a
-  // caveat about what we cannot yet measure does not belong above the thing we have measured.
   if (fh && fh.status !== "not instrumented") {
     lines.push(`**The capture machines consumed ${fh.total} on their most recent full run.** That counts `
       + "only time spent actively reading a page: not waiting between pages, setup, restarts or "
@@ -651,13 +591,6 @@ function fleetAskSection(factSet: any) {
   lines.push("");
   lines.push("**The architect's two findings are planned in; the appendix says what was done with each.**");
   lines.push("");
-  // #1113: THE HOME IS READ, NOT WRITTEN. This line used to carry the domain as a LITERAL, and it was
-  // the EIGHTH place the homepage was stated -- the only one outside `homepage-agreement.test.ts`'s
-  // population, and the one the BOARD reads. The domain did not resolve, so the document told the
-  // chairman the product had a home it did not have, and every guard was green.
-  //
-  // Editing the literal would have closed that on one day and rebuilt the trap for whoever changes the
-  // value next -- which, with the transfer on the 15th and the domain unbought, is plausibly this week.
   const home = productHome(HOME_CHECKOUT);
   if (home === null) {
     throw new Error(`board-document: ${PRODUCT_HOME_SOURCE} states no \`homepage\`, so this document `
@@ -675,6 +608,7 @@ function fleetAskSection(factSet: any) {
  * Returns null when no gate carries it, and the section then says the number is missing -- which is the
  * honest state and was the TRUE state until the re-run landed. What must never happen is the section
  * saying it is missing while the record holds it.
+ * @param factSet the facts the edition is built from
  */
 function scalingArms(factSet: any) {
   const gate = (factSet.gates ?? []).find((g: any) => /medianSeconds/.test(g.output ?? ""));
@@ -692,6 +626,10 @@ function scalingArms(factSet: any) {
   return ratio ? { ten, five, ratio } : null;
 }
 
+/**
+ * The appendix does not filter, because a retired achievement is still a thing the product can do, so the heading carries the total.
+ * @param factSet the facts the edition is built from
+ */
 function appendix(factSet: any) {
   const lines = [
     "## Appendix: every figure above, and where it came from.",
@@ -711,10 +649,6 @@ function appendix(factSet: any) {
   ];
   throughputBackground(lines);
   if (factSet.achievements.length > 0) {
-    // THE APPENDIX DOES NOT FILTER, and its heading carries the total so the whole number is on the page
-    // without spending body words on it. "Lives in the record and the appendix" is what retirement MEANS:
-    // a retired achievement is still a thing the product can do, and a reader who wants the full list must
-    // not have to ask for it.
     lines.push(`### Evidence for every achievement to date: ${factSet.achievements.length}.`);
     lines.push("");
     lines.push(`The ${inBody(factSet.achievements).length} listed in section 3 are the most recent; the rest were `
@@ -733,7 +667,10 @@ function appendix(factSet: any) {
   return lines.join("\n");
 }
 
-/** Why re-reading the library is expensive, and the programme opened for it. */
+/**
+ * Why re-reading the library is expensive, and the programme opened for it.
+ * @param lines the Markdown lines the appendix is building
+ */
 function throughputBackground(lines: string[]) {
   renameBackground(lines);
   pushBlock(lines, "### The architect's two findings, and what was done with each.");
@@ -782,14 +719,21 @@ function throughputBackground(lines: string[]) {
     + "rate and expect it several times lower.");
 }
 
-/** Adds one block of Markdown and the blank line the document keeps after it. */
-/** @param lines @param {string} text */
+/**
+ * Adds one block of Markdown and the blank line the document keeps after it.
+ * @param lines the Markdown lines the appendix is building
+ * @param text the block to add
+ */
 function pushBlock(lines: string[], text: string) {
   lines.push(text);
   lines.push("");
 }
 
-/** What the rename costs, and why the naming rule is more than a coat of paint. */
+/**
+ * What the rename costs, and why the naming rule is more than a coat of paint.
+ * The document does not claim that the counts did not move, because nothing records yesterday's counts to compare with.
+ * @param lines the Markdown lines the appendix is building
+ */
 function renameBackground(lines: string[]) {
   const counts = criteriaCounts();
   if (counts) {
@@ -797,11 +741,6 @@ function renameBackground(lines: string[]) {
     pushBlock(lines, `Counted from the source rather than maintained by hand: **${counts.assessed} rules it `
       + `assesses**, **${counts.partial} it assesses in part**, and **${counts.reachable} it could reach `
       + "and does not yet.**");
-    // THE CLAIM IS GONE RATHER THAN RE-DERIVED. It read "None of those numbers moved today" beside three
-    // numbers computed from the source -- and one HAD moved (yesterday's edition said 13/9/6 against
-    // today's 12/10/6, #251's 4.1.3 partial). Prose asserting a diff nobody computed is the failure this
-    // document exists to prevent, and the honest fix is to stop asserting it: nothing records yesterday's
-    // counts, so the day's diff cannot be derived here without inventing the comparison.
     pushBlock(lines, "**One of them nearly moved.** Content on hover or focus is "
       + "claimed as partly assessed. Downgrading it to *reachable* was ruled and then **refused by our "
       + "own coverage test**: the rule still produces findings, and calling it unassessed would document "
@@ -842,6 +781,7 @@ function renameBackground(lines: string[]) {
  * It is a text count rather than an import on purpose. Importing the package would resolve through
  * `node_modules` to whichever checkout that symlink points at, which in a worktree is NOT this one -- the
  * defect that cost an hour on 2026-09-06. Reading the file beside us cannot do that.
+ * @param root the repository root the file is read under
  */
 function criteriaCounts(root = ROOT) {
   const file = path.join(root, "packages/judge/src/criterion-coverage.ts");
@@ -853,11 +793,14 @@ function criteriaCounts(root = ROOT) {
   return assessed && partial ? { assessed, partial, reachable: count("reachable") } : null;
 }
 
-/** The source table: every figure the body states, with where it came from.
+/**
+ * The source table: every figure the body states, with where it came from.
+ * Exclusions are printed rather than silent, because a count that quietly drops rows is worse than one that counts the wrong thing.
+ * It sits in the appendix rather than the body, because sections one to five are capped in words.
+ * @param factSet the facts the edition is built from
  */
 function sourceTable(factSet: any) {
   const rows: string[] = [];
-  /** @param what @param {string} value @param {string} source */
   const push = (what: string, value: string, source: string) => rows.push(`| ${what} | ${value} | ${source} |`);
   push("First public release, planned date", factSet.release?.due_on ? longDate(factSet.release.due_on) : "no date",
     "the project's issue tracker, on the release milestone; every change of this date is logged against "
@@ -865,16 +808,6 @@ function sourceTable(factSet: any) {
   push("Pieces of work blocking that release",
     String(factSet.open.filter((i: any) => i.milestone?.title === MILESTONE).length),
     "the project's issue tracker (GitHub Issues API)");
-  // THE EXCLUSION IS PRINTED, NEVER SILENT. A count that quietly drops rows is worse than one that
-  // counts the wrong thing, because a reader cannot tell. `meta` rows are containers rather than work --
-  // the daily report's own issue is one, and it will never close.
-  // AND THE TWO COUNTS RECONCILE ON THE PAGE. The row above counts only what is on the release milestone
-  // and this one counts everything, so a reader met two figures with no way to see why they differ. #290
-  // is the case: real work, deliberately out of the release, counted here and invisible there. Naming the
-  // out-of-release figure beside the total closes the gap by construction rather than by the reader
-  // working it out -- the same rule as #284, that a count stated next to another count is a claim about
-  // both. An UNCLASSIFIED row is reported rather than absorbed, because tolerating it silently would
-  // rebuild the fault inside its own fix.
   push("Open work items in total", String(factSet.open.length),
     "the project's issue tracker, excluding rows marked as containers rather than work — the daily "
     + "report's own issue is one of these, and counting it would inflate this figure for ever. "
@@ -890,15 +823,10 @@ function sourceTable(factSet: any) {
   push("Changes carrying the wrong author", String(factSet.strays.length),
     `the project's own version history, over the SAME window as the merge count above (since `
     + `${factSet.since}); the cause is diagnosed and the record is kept by decision`);
-  // THE CHAIRMAN FINDING A THING IS COUNTED, with the target zero beside it (#4124). The appendix, not the body: sections one to five are capped in words.
   push("Rows the chairman found, last seven UTC days", foundByChairmanLine(factSet.foundByChairman),
     "the project's issue tracker: rows labelled `found-by-chairman`, counted in the week their opening falls in. The label is applied by hand "
     + "from the chairman's own message or answer, so a row whose origin is not shown is not counted; the target is zero");
   const captureAge = factSet.latestGate ? realPageCaptureAge(factSet.latestGate.output) : null;
-  // THE VERDICT COMES FIRST, because the board could not previously see one. This row quoted the COMMAND
-  // and the capture spread; whether the check PASSED appeared nowhere in the document, while
-  // `board-report.ts` printed the gate's whole output into the GitHub edition. Two editions that would
-  // have disagreed about whether a check passed, with the silent one being the one the board reads.
   const worst = factSet.latestGate ? worstVerdict(factSet.latestGate.output) : null;
   push("Most recent conformance check result",
     factSet.latestGate
@@ -933,6 +861,7 @@ function sourceTable(factSet: any) {
  * defined to, so it could never fail, verified nothing, and looked exactly like a check. Counting it
  * independently means the four can genuinely disagree -- and the sentence says so when they do, rather
  * than printing a total that hides it.
+ * @param factSet the facts the edition is built from
  */
 function reconciliation(factSet: any) {
   const onRelease = factSet.open.filter((i: any) => i.milestone?.title === MILESTONE).length;
@@ -963,7 +892,11 @@ function reconciliation(factSet: any) {
  * So a non-passing verdict that HAS an authored explanation says so -- a fact about the entry, not an
  * interpretation of the result -- and one that does NOT stands alone deliberately, because an unexplained
  * failure should look like one.
- * @param gate @param {any} worst @param {boolean} fresh
+ * The verdict comes first in the row, because a reader could not previously see whether the check passed.
+ * @param gate the most recent gate result
+ * @param worst the gate's worst verdict, or null when it printed none
+ * @param given the options
+ * @param given.fresh whether the gate result is inside this report's window
  */
 function gateHeadline(gate: any, worst: any, { fresh }: { fresh: boolean; }) {
   const explained = worst && worst.verdict !== "PASS" && gate.note ? ", explained below" : "";
@@ -975,29 +908,21 @@ function gateHeadline(gate: any, worst: any, { fresh }: { fresh: boolean; }) {
  *
  * Extracted so `sourceTable` builds a table rather than also composing prose about verdicts -- the same
  * split as `reconciliation`, and for the same reason it kept tripping the complexity limit.
- * @param gate @param {string | null} captureAge @param {any} worst
+ * The spread is quoted from the gate's own printed line, never retyped, so it is never a stale guess.
+ * The gate's own printed sentence is quoted rather than a word chosen here, because a verdict's derivation must be on the page.
+ * Whether a failing check blocks anything is a judgement, so it is authored as the entry's note, and this says so when it is absent.
+ * The meaning leads, so a verdict is never read before its qualification.
+ * @param gate the most recent gate result
+ * @param captureAge the gate's own capture spread, or null
+ * @param worst the gate's worst verdict, or null when it printed none
  */
 function gateSource(gate: any, captureAge: string | null, worst: any) {
-  // Pulled from the gate's OWN printed line, never retyped -- issue #128. `rules:real-pages` prints its
-  // own capture spread, and this is the one place a human used to have to copy it by hand into the
-  // report; now it either quotes what the gate said or says nothing, never a stale guess.
   const spread = captureAge ? `; the gate's own capture spread: ${captureAge}` : "";
-  // THE SENTENCE THE GATE PRINTED, not a word this document chose. The rule is printed with the verdict
-  // every time -- a status word whose derivation is not on the page is an opinion wearing a
-  // measurement's clothes, and that applies hardest to a verdict.
   const said = worst ? `; the gate's own words: "${worst.line}"` : "; the gate printed no verdict line";
-  // A FAIL NOBODY HAS EXPLAINED IS NOT THE SAME AS ONE THAT IS UNDERSTOOD. Whether a failing check blocks
-  // anything is a JUDGEMENT, not derivable from the output, so it is authored on the entry as `note`.
-  // Absent, this says so -- rather than letting a bare FAIL frighten a reader, or an omission reassure one.
   const meaning = !worst || worst.verdict === "PASS" ? ""
     : gate.note ? `**What it means:** ${gate.note}`
       : "**No explanation has been recorded for this result**, so this document cannot say whether it "
         + "blocks anything.";
-  // THE MEANING LEADS, and this is not a style choice. `orchestrator`, who ran the gate: "please do not
-  // let the document compress FAIL and 0 asserted into one word. They are the two halves of the claim and
-  // the second is the one that means anything to a reader." A verdict at the head of a long paragraph
-  // whose qualification arrives four clauses later IS that compression, so the qualification goes first
-  // and the provenance follows it.
   return (meaning ? `${meaning} ` : "")
     + `Run by the engineer who owns the machines at ${gate.at}, output recorded word for word`
     + spread + said;
@@ -1006,7 +931,9 @@ function gateSource(gate: any, captureAge: string | null, worst: any) {
 /**
  * THE SAME REFUSAL AS THE GITHUB EDITION, for every copy that reaches the board. A published document is
  * harder to retract than a comment, so the read set must be `main`'s or nothing is published.
- * @param md @param {{ allowDirty: boolean }} opts
+ * @param md the rendered document
+ * @param opts the options
+ * @param opts.allowDirty whether a read set that is not main's may be quoted
  * @returns the document, stamped with the fact when a read set that is not `main`'s was allowed
  */
 function stampedForPublishing(md: string, { allowDirty }: { allowDirty: boolean; }): string {
@@ -1028,6 +955,7 @@ function stampedForPublishing(md: string, { allowDirty }: { allowDirty: boolean;
 /**
  * THE EDITION ITSELF (#1290). A refusal exits 6, a code of its own, so a failed run's status says which step
  * refused before anyone opens the log.
+ * @param md the edition's Markdown
  */
 function publishDiscussion(md: string) {
   try {
@@ -1042,27 +970,19 @@ function publishDiscussion(md: string) {
 /**
  * THE PDF, OPTIONAL SINCE #1290: kept for a day a file is wanted, and `--release` still means something only
  * beside it. The scheduled edition renders none and creates no release draft.
- * @param stamped @param {{ outFlag: string | undefined, release: boolean }} opts
+ * The PDF goes to Documents, where the chairman looks, because a board document is a deliverable rather than a log.
+ * It is kept out of the repository because runs/ is shared, and a PDF written there every morning would be a writer no guard was designed for.
+ * The intermediate HTML is Chrome's input rather than a deliverable, so it goes to a temporary folder.
+ * @param stamped the edition's Markdown, already stamped for publishing
+ * @param opts the options
+ * @param opts.outFlag the folder given on the command line, or undefined
+ * @param opts.release whether the PDF is also put on a draft release
  */
 function renderPdfEdition(stamped: string, { outFlag, release }: { outFlag: string | undefined; release: boolean; }) {
-  // WHERE THE CHAIRMAN LOOKS, which is the only requirement this path has.
-  //
-  // It was `~/Library/Logs/<project>`, beside the scheduled job's log, on the reasoning that a
-  // LaunchAgent's output belongs there on macOS. That reasoning was about the LOG. A board document is
-  // not a log -- it is a deliverable a person opens, and a deliverable filed where its reader does not
-  // look has not been delivered. So: `~/Documents/<project>-board-reports/`, one file per date. The
-  // log stays in `~/Library/Logs/<project>/`, where the original reasoning does still hold.
-  //
-  // NOT in the repository, and deliberately: `runs/` is shared -- often a symlink to the corpus tree --
-  // and a guard is landing that makes every `runs/` writer askable, so a PDF written every morning
-  // would be a writer nobody remembered when that guard was designed.
   const outDir = outFlag
     ?? path.join(process.env.HOME ?? ROOT, "Documents", `${path.basename(HOME_CHECKOUT)}-board-reports`);
   mkdirSync(outDir, { recursive: true });
   const stem = `a11ign-board-${editionDay()}`;
-  // THE INTERMEDIATE HTML DOES NOT GO WHERE THE CHAIRMAN LOOKS. It is Chrome's input, not a
-  // deliverable, and "one file per date" means one file: a folder holding two files per day, one of
-  // which opens as unstyled markup, is a folder somebody has to learn to read past.
   const html = path.join(mkdtempSync(path.join(tmpdir(), "board-")), `${stem}.html`);
   const pdf = path.join(outDir, `${stem}.pdf`);
   writeFileSync(html, `<!doctype html><meta charset="utf-8"><title>${stem}</title>`
@@ -1079,7 +999,8 @@ function renderPdfEdition(stamped: string, { outFlag, release }: { outFlag: stri
  * fleet needs a Chromium; pandoc is not installed and would make the board's daily document depend on
  * an operator running `brew install`. A dependency the board's report cannot be produced without is a
  * worse risk than a slightly plainer typeface.
- * @param html @param {string} pdf
+ * @param html the intermediate HTML file Chrome prints from
+ * @param pdf the PDF file to write
  */
 function renderPdfWithChrome(html: string, pdf: string) {
   let chrome;
@@ -1107,15 +1028,14 @@ function renderPdfWithChrome(html: string, pdf: string) {
  * stat call rather than a spawned, possibly-misbehaving process. The `which` fallback only runs if none
  * of the known paths hit, and only against a fixed, hardcoded list of names -- never a name built from
  * input, so there is nothing here for a shell to interpret unsafely.
- */
-/**
- * @param [deps]
- *   Injectable for the "not found" and "found on PATH" branches, which cannot be exercised
- *   deterministically against this machine's REAL filesystem and PATH -- this Mac has the real Chrome
- *   installed at the real candidate path, so a test asserting "not found" would have to delete it.
- * @param deps.env the env
- * @param deps.exists the function
- * @param deps.which the function
+ *
+ * Injectable for the "not found" and "found on PATH" branches, which cannot be exercised
+ * deterministically against this machine's REAL filesystem and PATH -- this Mac has the real Chrome
+ * installed at the real candidate path, so a test asserting "not found" would have to delete it.
+ * @param deps the stand-ins for the environment, for tests
+ * @param deps.env the environment variables, process.env by default
+ * @param deps.exists the function that says whether a path exists
+ * @param deps.which the function that finds a name on PATH
  */
 export function resolveChromeBinary(deps: { env?: NodeJS.ProcessEnv; exists?: (p: string) => boolean; which?: (name: string) => string; } = {}) {
   const env = deps.env ?? process.env;
@@ -1145,6 +1065,7 @@ export function resolveChromeBinary(deps: { env?: NodeJS.ProcessEnv; exists?: (p
  * THE LATE GATE RUNS BEFORE ANYTHING IS COLLECTED OR RENDERED (#607). Every one of its four conditions is
  * knowable without the document, and a refusal that arrives after a render has spent a minute reading
  * GitHub is a refusal somebody learns to pre-empt by not running it.
+ * @param summary the edition's summary, or null when there is none
  * @returns London's `HH:MM` at this moment, for the header
  */
 function requireLateEditionPermitted(summary: { text: string; } | null | undefined): string {
@@ -1166,7 +1087,12 @@ function requireLateEditionPermitted(summary: { text: string; } | null | undefin
  * different and the wrong one sends them to the wrong place. A missing summary reported as "too late"
  * would have somebody widening a time window over a paragraph nobody wrote.
  *
- * @returns
+ * The four conditions are kept because a late path that becomes the normal one stops being read: the noon cut-off keeps it from being an evening document, and an existing edition sends the reader to republish.
+ * @param given the late edition's facts
+ * @param given.summary the summary, or null when there is none
+ * @param given.stated the time the summary says it was written, or null
+ * @param given.editionExists whether today's edition already exists
+ * @param given.londonNow London's wall clock as HH:MM
  */
 export function lateEditionRefusal({ summary, stated, editionExists, londonNow }: {
         summary: { text: string; } | null | undefined; stated: string | null;
@@ -1209,7 +1135,7 @@ export function lateEditionRefusal({ summary, stated, editionExists, londonNow }
 
 /**
  * Pure: `"08:05"` -> 485. `null` for anything that is not HH:MM.
- * @param hhmm @returns {number | null}
+ * @param hhmm the time as HH:MM
  */
 export function minutesOfDay(hhmm: string | undefined | null): number | null {
   const match = typeof hhmm === "string" ? hhmm.match(/^(\d{2}):(\d{2})$/) : null;
@@ -1235,6 +1161,8 @@ export function londonNowHHMM() {
  * no git tag until it is published, so nothing here can be mistaken for a product version or picked up by
  * the changesets machinery -- which matters in a repo whose first npm publish has not happened yet and
  * whose release workflow reads tags.
+ * It refuses to replace the asset of a published release, because that would silently change a document somebody has already been sent.
+ * @param pdf the rendered PDF file
  */
 function publishToDraftRelease(pdf: string) {
   const tag = `board/${editionDay()}`;
@@ -1242,7 +1170,6 @@ function publishToDraftRelease(pdf: string) {
   const notes = "The daily board document. Generated from GitHub and git; every figure carries its "
     + "source, and anything unmeasured says so rather than being estimated. The GitHub issue edition is "
     + "the data trail.";
-  // The code host's own runner, its stderr kept to the failure's message (it was piped, never let through to the unit's).
   const run = rows().runnerWith({ echo: false });
   const exists = rows().draftReleaseOf({ repo: REPO, tag, run });
 
@@ -1251,8 +1178,6 @@ function publishToDraftRelease(pdf: string) {
   } else if (exists.isDraft) {
     rows().uploadReleaseAsset({ repo: REPO, tag, file: pdf, run });
   } else {
-    // REFUSE rather than overwrite. A published release is visible to everyone with the repository; a
-    // re-render replacing its asset would change what somebody has already been sent, silently.
     console.error(`REFUSING to replace assets on ${tag}: it is PUBLISHED, not a draft. A re-render would `
       + "change a document somebody has already been given. Render with --out and deliver by hand, or "
       + "cut a new tag.");

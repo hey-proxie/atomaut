@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` or file outside a temp directory is touched; the pull requests, reviews, comments and clock are fixtures, and what the reading asks of GitHub is answered by the fake code host's world (a11ign/agent-org#893, A11-160)
-// #893: the daily reading of approved pull requests left unqueued over 15 minutes, with the p90 of approval-to-queue, and the incident a count above 0 on two consecutive days files.
-//
-// EVERY "NOT LISTED" / "NO INCIDENT" ASSERTION HAS A TWIN: the SAME fixture with ONE thing changed that DOES list or file one (`pr`, `reviews` and `seeded` below), so a reading that
-// never fires turns the twins red and one that always fires turns the controls red. The mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +19,11 @@ const REPO = "o/home";
 const OTHER = "o/other";
 
 const approvedAgo = (minutes: number): ReviewRead[] => [{ state: "APPROVED", submittedAt: ago(minutes) }];
-/** An approved, undrafted, unheld, green pull request that was approved `minutes` ago: the fixture every case starts from. */
+/**
+ * An approved, undrafted, unheld, green pull request that was approved `minutes` ago: the fixture every case starts from.
+ * @param over the fields that replace the defaults
+ * @param minutes how many minutes before NOW the pull request was approved
+ */
 const pr = (over: Partial<OpenPr> = {}, minutes = 16): OpenPr => ({
   repo: REPO, number: 7, title: "a change", isDraft: false, reviewDecision: "APPROVED", labels: [], reviews: approvedAgo(minutes),
   statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }], ...over,
@@ -60,7 +61,6 @@ test("a failing check is `failing check`; a superseded failed run, a pending one
   const red = { name: "gate", status: "COMPLETED", conclusion: "FAILURE", completedAt: ago(10) };
   assert.equal(list(pr({ statusCheckRollup: [red] }))?.reason, "failing check");
   assert.equal(list(pr({ statusCheckRollup: [{ ...red, completedAt: ago(30) }, { name: "gate", status: "COMPLETED", conclusion: "SUCCESS", completedAt: ago(5) }] }))?.reason, "not armed");
-  // `red-pr.ts` is the one decider (#2956): the red a hold itself turns is the hold's, and the same red with no hold is a failure.
   const holdsOwn = { name: "deliberateRefusals", status: "COMPLETED", conclusion: "FAILURE", completedAt: ago(10) };
   assert.equal(failingCheck({ statusCheckRollup: [holdsOwn] }), true);
   assert.equal(failingCheck({ labels: [{ name: "hold:worker-1" }], statusCheckRollup: [holdsOwn] }), false);
@@ -98,7 +98,7 @@ test("approval-to-queue is measured from the approval to the first queue entry, 
   assert.equal(approvalToQueueMinutes(merged(1, { approvedMin: 100, queuedMin: 93 })), 7);
   assert.equal(approvalToQueueMinutes(merged(2, { approvedMin: 100, queuedMin: null })), null);
   assert.equal(approvalToQueueMinutes(merged(3, { queuedMin: 90 })), null);
-  assert.equal(approvalToQueueMinutes({ number: 4, reviews: approvedAgo(90), queuedAt: [ago(95)] }), null); // approved only AFTER the queue entry: no approval stood at it
+  assert.equal(approvalToQueueMinutes({ number: 4, reviews: approvedAgo(90), queuedAt: [ago(95)] }), null);
   assert.equal(approvalToQueueMinutes({ number: 5, reviews: approvedAgo(100), queuedAt: [ago(100)] }), 0);
 });
 
@@ -106,17 +106,16 @@ test("the p90 is computed over approval-to-queue and compared against 5 minutes"
   const within = Array.from({ length: 10 }, (_unused, at) => merged(at + 1, { approvedMin: 200 - at * 10, queuedMin: 200 - at * 10 - 3 }));
   const reading = repositoryP90(REPO, within);
   assert.deepEqual([reading.p90Minutes, reading.overTarget, reading.measured, reading.of], [3, false, 10, 10]);
-  // the twin: one slow pull request among ten is the 10th value and moves the nearest-rank p90 only when it is the 10th of ten (p90 of 10 is the 9th), so two slow ones do
   const slow = [...within.slice(0, 8), merged(98, { approvedMin: 300, queuedMin: 280 }), merged(99, { approvedMin: 300, queuedMin: 270 })];
   const over = repositoryP90(REPO, slow);
   assert.equal(over.p90Minutes, 20);
   assert.equal(over.overTarget, true);
-  assert.equal(repositoryP90(REPO, [merged(1, { approvedMin: 20, queuedMin: 15 })]).overTarget, false); // exactly 5 is within the target
+  assert.equal(repositoryP90(REPO, [merged(1, { approvedMin: 20, queuedMin: 15 })]).overTarget, false);
   assert.equal(repositoryP90(REPO, []).overTarget, null);
 });
 
 test("only the newest 40 by merge time are in the p90, whatever order they were read in", () => {
-  const old = Array.from({ length: 10 }, (_unused, at) => merged(100 + at, { approvedMin: 5000, queuedMin: 4000, mergedMin: 3999 })); // 1000 minutes: far over
+  const old = Array.from({ length: 10 }, (_unused, at) => merged(100 + at, { approvedMin: 5000, queuedMin: 4000, mergedMin: 3999 }));
   const recent = Array.from({ length: 40 }, (_unused, at) => merged(at + 1, { approvedMin: 300 - at, queuedMin: 297 - at, mergedMin: 296 - at }));
   const reading = repositoryP90(REPO, [...old, ...recent]);
   assert.equal(reading.of, 40);
@@ -184,7 +183,6 @@ test("a count above 0 on two consecutive days files one incident citing both day
   assert.equal(events[0].classKey, APPROVED_UNQUEUED_KIND);
   assert.match(events[0].ref, /2026-10-10=2/);
   assert.match(events[0].ref, /2026-10-11=1/);
-  // the twin: the same two days with a 0 between them are three days with no two consecutive
   assert.deepEqual(incidentEvents({ day: "2026-10-12", counts: counts([["2026-10-10", 2], ["2026-10-11", 0], ["2026-10-12", 1]]), repo: REPO }), []);
   assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-10", 0], ["2026-10-11", 1]]), repo: REPO }), []);
 });
@@ -194,8 +192,8 @@ test("a third day of the same wait is not a second incident; a gap, or an unread
   assert.equal(streakEnding("2026-10-11", three), 3);
   assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: three, repo: REPO }), []);
   assert.equal(incidentEvents({ day: "2026-10-10", counts: three, repo: REPO }).length, 1);
-  assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-09", 3], ["2026-10-11", 1]]), repo: REPO }), []); // 10-10 was never read
-  assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-10", null], ["2026-10-11", 1]]), repo: REPO }), []); // 10-10 was `unread`
+  assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-09", 3], ["2026-10-11", 1]]), repo: REPO }), []);
+  assert.deepEqual(incidentEvents({ day: "2026-10-11", counts: counts([["2026-10-10", null], ["2026-10-11", 1]]), repo: REPO }), []);
   assert.equal(streakEnding("2026-10-11", counts([["2026-10-11", 1]])), 1);
 });
 

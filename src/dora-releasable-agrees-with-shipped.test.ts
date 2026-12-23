@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` only through the readers this file injects; the file listing is a walk of this file's own `src/` directory (#4688)
 /**
  * `src/dora.ts`, a11ign/a11ign#4688: THE DORA READING AND `release-behind-main.ts` AGREE ON WHAT A RELEASABLE CHANGE IS.
@@ -22,7 +23,12 @@ const NOW = Date.parse("2026-10-10T12:00:00Z");
 const MERGED = "2026-10-09T03:27:00Z";
 const REPOSITORY = { repo: "acme/widgets", release: { kind: "tag" }, releasablePaths: ["src/"] } as Any;
 
-/** How many releasable changes the DORA reading counted for ONE merged pull request, a repository with no release yet. */
+/**
+ * How many releasable changes the DORA reading counted for ONE merged pull request, a repository with no release yet.
+ * @param pr the merged pull request to count
+ * @param pr.paths the files it changed, or null when the list is unknown
+ * @param pr.body the pull request body, where a `no-release:` reason may stand
+ */
 function countedFor(pr: { paths: string[] | null, body?: string | null }): number {
   const readers = {
     releases: () => [],
@@ -34,7 +40,11 @@ function countedFor(pr: { paths: string[] | null, body?: string | null }): numbe
   return JSON.stringify(reading).includes("\"changes\":1") ? 1 : 0;
 }
 
-/** Every file under `src/` as `src/<relative path>`; a walk and not `git ls-files`, which is not available (nor scrubbed of GIT_*) wherever the suite runs from. */
+/**
+ * Every file under `src/` as `src/<relative path>`; a walk, not `git ls-files`, because git is not available (nor scrubbed of GIT_*) wherever the suite runs.
+ * @param directory the folder to walk
+ * @param prefix the path of this folder from the repository root, ending in a slash, such as `src/`
+ */
 function filesUnder(directory: string, prefix: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory()
     ? filesUnder(join(directory, entry.name), `${prefix}${entry.name}/`)

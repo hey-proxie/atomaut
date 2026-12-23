@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker, the merged diff, the worker, the tests and the reviewer are `RunEvalDeps` fakes; `git` is real, against local repositories in temporary directories
-/**
- * A11-431: the worker eval. A ticket is worked in a throwaway clone at its base sha with the current brief, model and effort, and scored by its tests, the reviewer's
- * verdict, its similarity to the merged diff, the files it touched outside it, its tokens and its wall time. A step that fails is an unknown score with its reason, never a skip.
- * Step 2: a run is stored by its set and sha, may set a switch on or off, stops at the token cap, and two stored runs are compared side by side.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -42,8 +38,9 @@ const WORKS = (files: Record<string, string>) => [
 /** The pre-PR review's program: it appends a review of 1,234 tokens to the record its stand-in names, as `scripts/eval-review-local.ts` does through `countingReview`, and is convinced. */
 const FAKE_REVIEWER = ["sh", "-c", `while [ $# -gt 0 ]; do [ "$1" = --record ] && record="$2"; shift; done; printf 'started\\n1234\\n' >> "$record/${LOCAL_REVIEW_TOKENS_FILE}"`, "fake-reviewer"];
 
-/** How many worlds this file has made. Each world's commits name it, so two worlds never share a sha, even within one second: a test that pairs one world's
- * `entry` with another's source fails every time, never only when the clock crosses a second (A11-465). */
+/**
+ * How many worlds this file has made. Each world's commits name it, so two worlds never share a sha; a test that pairs one world's `entry` with another's source fails every time.
+ */
 let worldsMade = 0;
 
 /** A source repository with the base and the merged answer, and fakes for everything the eval reads and runs. `over` replaces any of them. */
@@ -233,8 +230,6 @@ test("an entry's own test command is the one run", async () => {
   assert.equal(calls.tests[0].command, "npm test");
 });
 
-// --- the table
-
 const row = (ticket: string, scores: Partial<TicketResult["scores"]>, notes: string[] = []): TicketResult => ({
   entry: { repo: "a11ign/agent-org", ticket, baseSha: "0".repeat(40), mergedPr: 1 }, dir: `/eval/${ticket}`, notes,
   scores: { tests: true, verdict: "convinced", similarity: 0.5, outside: [], tokens: 1000, wallMs: 60_000, ...scores },
@@ -257,13 +252,15 @@ test("the table shows tests, verdict, similarity, files outside, tokens and wall
   ].join("\n"));
 });
 
-// --- the command
-
 /** A sha the fakes run from: what `scripts/run-eval.ts` reads with `git rev-parse HEAD`. */
 const SHA = "0d450e9".padEnd(40, "0");
 const CLEAN = { sha: SHA, dirty: false };
 
-/** The command's options: the board's model and effort, results stored under `root`, a cap no fake reaches, and the real schema's switches. */
+/**
+ * The command's options: the board's model and effort, results stored under `root`, a cap no fake reaches, and the real schema's switches.
+ * @param root the folder the results are stored under
+ * @param over the options to change
+ */
 const DEFAULTS = (root: string, over: Partial<StoreOptions> = {}) => ({
   defaults: { model: "opus", effort: "high" }, store: { resultsDir: join(root, "results"), revision: { sha: SHA, dirty: false }, tokenCap: 1_000_000, ...over }, schema: SCHEMA,
 });
@@ -305,9 +302,12 @@ test("a set named without a path is the checked-in one in evals/sets", () => {
   assert.equal(setFile("other.json", "/repo/evals/sets"), "other.json");
 });
 
-// --- step 2: stored runs, the key, the token cap and the comparison
-
-/** A set of `count` tickets, each the world's one ticket under another key, written to `root/set.json`. */
+/**
+ * A set of `count` tickets, each the world's one ticket under another key, written to `root/set.json`.
+ * @param root the folder the set is written to
+ * @param entry the world's one ticket
+ * @param count how many tickets the set holds
+ */
 function setOf(root: string, entry: EvalEntry, count: number): string {
   const path = join(root, "set.json");
   writeFileSync(path, JSON.stringify(Array.from({ length: count }, (_, at) => ({ ...entry, ticket: `A11-${at + 1}` }))));
@@ -348,7 +348,6 @@ test("a run already stored at this sha is refused before any ticket starts, unle
 test("the token cap reached mid-set stops the run before the next ticket starts, and it says and stores how far it got", async () => {
   const { root, deps, entry, calls } = world();
   let printed = "";
-  // Each fake ticket spends 150 tokens: the cap of 300 is reached after the second, so the third never starts.
   assert.equal(await main(["--set", setOf(root, entry, 4)], deps, { ...DEFAULTS(root, { tokenCap: 300 }), out: (text) => (printed += text), workDir: root }), 1);
   assert.equal(calls.work.length, 2);
   assert.match(printed, /^stopped by the token cap: 2 of 4 tickets ran, 300 tokens spent of a cap of 300 \(tickets\.evalTokenCap\); not started: A11-3, A11-4$/m);

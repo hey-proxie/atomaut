@@ -1,7 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake that records the workspaces it is asked to open; the directories are a test's own and nothing is spawned
-//
-// A11-303: EVERY AGENT SESSION THE BOARD STARTS HAS A PRIVATE TMPDIR. The reviewers the board started had none, and their acceptance and mutation runs refilled the host's /tmp at ~440 entries an hour. One test per kind of
-// session the board starts: a ticket's run (the pool's `start`), a new-ticket run (the writer), a publish run, and a reviewer (the gate's `spawnReviewer`, and the atomic plugin that calls it for the pool).
+/**
+ * Every session the board starts gets a private TMPDIR, so its runs do not fill the host's /tmp.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";

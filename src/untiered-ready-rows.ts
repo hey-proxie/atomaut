@@ -1,30 +1,9 @@
 // @ts-check
-// UNTIERED READY ROWS: the `ready` rows that have made no tier decision, as a NUMBER in the daily retrospective (a11ign/agent-org#466; epic a11ign/a11ign#4437, move 4).
-//
-// The chairman's direction of 2026-10-09 08:45Z said every mechanical row with a machine-checkable Acceptance is `tier:haiku`, "including rows already ready and not yet
-// claimed". Eighty minutes later Haiku had run zero turns in the hour and four of about forty `ready` rows carried the label: a direction with a countable end state ran
-// unexecuted because nothing counted it. THE DECISION IS A FIELD, NOT A SENTENCE, so this reads two fields:
-//   - the `tier:haiku` label (`HAIKU_TIER_LABEL`, the one the claim path reads), or
-//   - a line opening `Tier: sonnet -- <reason>` in the row's body or in any of its comments, outside a code fence, with a NON-EMPTY reason. `Tier: sonnet --` and nothing
-//     after it is a decision nobody made, and is counted.
-//
-// A ROW THE HAIKU RULE ALREADY EXCLUDES IS LISTED APART AND NOT COUNTED: `lane:ceo`, `lane:orchestrator`, `needs:chairman` and `hold:*`. Only such a row with no decision is listed
-// apart (one that carries a decision is not a row anybody needs to look at), so the list answers "what would this count be if the rule excluded nothing".
-//
-// EVERY DECLARED TRACKER IS READ, because a row filed in a second tracker has a number the first one also has, and a count of the first alone is a count of half the stock.
-// A tracker is named `#7` when its key is empty (the project's own) and `agent-org#7` otherwise, so two rows 7 are never one.
-//
-// A READ THE TOOL COULD NOT MAKE IS `unknown`, NEVER 0 (`org-retro.ts`'s header, #1286): a tracker that cannot be listed, a list that reached its limit (so it may be cut
-// short), a row that came back with no labels or no comments field, or NO declared tracker at all makes the whole reading `unknown` and NAMES the read. Absence is not proof.
-//
-// THE OFFER (a11ign/agent-org#636): the number is a reading, and nothing yet acted on it. `untieredOffer` answers, per gate tick, whether `product-manager` is owed the sweep: the count is
-// `read` and above zero on this tick AND on the one before (`UntieredMemory`, kept in the state dir), so a stock that exists for one tick is a row being filed and not a backlog. `unknown`
-// never offers and is remembered as no count, so an unread tick between two above zero breaks the run: absence is not proof either way. The rows are KEYED SORTED (`untieredSweepKey`), so
-// the same stock is one question however the tracker lists it.
-//
-// A LEAF: relative imports of leaves only, like `org-retro.ts`, which imports it and runs before any install.
+/**
+ * A leaf: relative imports of leaves only, because `org-retro.ts` imports this file and runs before any install.
+ */
 import { READY_LABEL } from "./claims/claim-labels.ts";
-import { readRowsByLabel } from "./ticket-port/rows-by-label.ts"; // #5076: the ready list is a connection, never a search
+import { readRowsByLabel } from "./ticket-port/rows-by-label.ts";
 import { asListJson } from "./ticket-port/rows-since.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
@@ -66,12 +45,19 @@ const isExcluded = (row: ReadyRow): boolean => labelNames(row).some((label) => E
 /** @param err @returns {string} the first line, so a refusal is named and a stack is not printed */
 const firstLine = (err: unknown): string => String((err as any)?.message ?? err).split("\n")[0];
 
+/**
+ * The row's name as the list writes it: `#7` when the tracker's key is empty (the project's own), `agent-org#7` otherwise, so two rows 7 are never one.
+ * @param tracker the tracker the row is in
+ * @param number the row's number
+ */
 const nameOf = (tracker: TrackerReader, number: number): string => `${tracker.key}#${number}`;
 
 /**
  * Every untiered `ready` row of every tracker, or `unknown` naming each read that was refused. All trackers are read before the verdict, so the unknown names every
- * unreadable one and not the first.
- * @returns
+ * unreadable one and not the first. Every declared tracker is read, because a row filed in a second tracker has a number the first one also has, so one tracker alone counts half the stock.
+ * A read the tool could not make is `unknown`, never 0, because absence is not proof; so is a read with no declared tracker at all.
+ * @param opts the declared trackers
+ * @param opts.trackers the trackers to read, each with its row reader
  */
 export function untieredReadyRows({ trackers }: { trackers: TrackerReader[]; }): UntieredReady {
   if (trackers.length === 0) return { status: "unknown", reads: ["the declared trackers (none is declared)"] };
@@ -97,6 +83,16 @@ export function untieredReadyRows({ trackers }: { trackers: TrackerReader[]; }):
   return { status: "read", count: rows.length, rows, apart };
 }
 
+/**
+ * A row the Haiku rule already excludes (`lane:ceo`, `lane:orchestrator`, `needs:chairman`, `hold:*`) is listed apart and not counted, and only one with no decision is listed, since a decided row is not one anybody needs to look at.
+ * So the list answers what the count would be if the rule excluded nothing.
+ * @param reading one row of one tracker, with the lists it fills
+ * @param reading.row the row being noted
+ * @param reading.tracker the tracker the row is in
+ * @param reading.refused receives the reads that could not be made
+ * @param reading.rows the untiered rows counted
+ * @param reading.apart the untiered rows listed apart
+ */
 function noteReadyRow({ row, tracker, refused, rows, apart }: { row: ReadyRow; tracker: TrackerReader; refused: string[]; rows: UntieredRow[]; apart: UntieredRow[]; }): void {
   if (!Array.isArray(row.labels) || !Array.isArray(row.comments)) {
     refused.push(`the ${Array.isArray(row.labels) ? "comments" : "labels"} of ${nameOf(tracker, row.number)} in ${tracker.repo}`);
@@ -107,7 +103,11 @@ function noteReadyRow({ row, tracker, refused, rows, apart }: { row: ReadyRow; t
   (isExcluded(row) ? apart : rows).push(listedRow);
 }
 
-/** @param row @returns {boolean} the row has made a tier decision: the label, or the line in its body or a comment */
+/**
+ * The decision is a field, not a sentence, so the label or a `Tier: sonnet -- <reason>` line counts, and `Tier: sonnet --` with nothing after it is a decision nobody made.
+ * @param row the row to read
+ * @returns the row has made a tier decision: the label, or the line in its body or a comment
+ */
 export function hasTierDecision(row: ReadyRow): boolean {
   return labelNames(row).includes(HAIKU_TIER_LABEL)
     || hasTierLine(String(row.body ?? ""))
@@ -135,7 +135,12 @@ export function parseUntieredMemory(kept: unknown): UntieredMemory {
   return { count: typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null };
 }
 
-/** @param left @param {UntieredRow} right @returns {number} by tracker (the project's own first), then row number */
+/**
+ * By tracker (the project's own first), then row number.
+ * @param left a row
+ * @param right the row to compare it with
+ * @returns negative, zero or positive, as a sort comparator needs
+ */
 const byTrackerThenNumber = (left: UntieredRow, right: UntieredRow): number => {
   const trackerOf = (row: UntieredRow) => row.name.slice(0, row.name.lastIndexOf("#"));
   const [leftTracker, rightTracker] = [trackerOf(left), trackerOf(right)];
@@ -147,8 +152,9 @@ export const untieredSweepKey = (rows: UntieredRow[]): string => [...rows].sort(
 
 /**
  * Is the sweep owed this tick, and what is the memory to keep? Pure. `rows` is the stock to name, sorted, or `null` when nothing is offered.
- * @param ready this tick's reading @param {UntieredMemory | null} previous the last tick's, `null` when there is none
- * @returns
+ * The sweep is owed only when the count is above zero on this tick and on the one before, so a stock that exists for one tick is a row being filed and not a backlog. `unknown` never offers and is remembered as no count, so an unread tick between two above-zero ones breaks the run.
+ * @param ready this tick's reading
+ * @param previous the last tick's, `null` when there is none
  */
 export function untieredOffer(ready: UntieredReady | null | undefined, previous: UntieredMemory | null): { rows: UntieredRow[] | null; memory: UntieredMemory; } {
   if (ready === null || ready === undefined || ready.status !== "read") return { rows: null, memory: { count: null } };
@@ -172,11 +178,16 @@ export function untieredLines(ready: UntieredReady | null | undefined): string[]
   return [`- ${label}: ${ready.count}: first ${Math.min(ready.count, LISTED_ROWS)}: ${names(ready.rows)}${apart}`];
 }
 
-/** The code host's own runner with this read's bound and buffer, its stderr kept to the failure (A11-160, step 9). @param {string[]} args @returns {string} */
+/**
+ * The code host's own runner with this read's bound and buffer, its stderr kept to the failure.
+ * @param args the code host's arguments
+ * @returns the command's output
+ */
 const ghRead: RowsRun = (args) => rows().runnerWith({ timeoutMs: READ_TIMEOUT_MS, maxBuffer: MAX_BUFFER, echo: false })(args);
 
 /**
- * THE REAL READER of one declared tracker: its open `ready` rows (a connection read, #5076), carrying the fields read. A failure throws; `untieredReadyRows` names it.
+ * THE REAL READER of one declared tracker: its open `ready` rows (a connection read), carrying the fields read. A failure throws; `untieredReadyRows` names it.
+ * The ready list is a connection, never a search: `gh issue list --label` was sent as a GitHub search.
  * @param tracker `repo` is `owner/name` @returns {TrackerReader}
  * @param tracker.key the string
  * @param tracker.repo `repo` is `owner/name` @returns {TrackerReader}
@@ -185,7 +196,6 @@ export function ghReadyReader({ key, repo }: { key: string; repo: string; }): Tr
   return {
     key,
     repo,
-    // #5076: `repository.issues(labels:)`, a connection -- `gh issue list --label` was sent as a GitHub SEARCH. `asListJson` gives back the `gh issue list --json` shape.
     listRows: () => readRowsByLabel({ label: READY_LABEL, state: "OPEN", repo, run: ghRead,
       select: "number title body labels(first:50){nodes{name}} comments(first:100){nodes{body}}" }).map(asListJson) as ReadyRow[],
   };

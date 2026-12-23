@@ -1,7 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the probes and the incident rows are the fake code host's (A11-160, step 9); no program is ever run
-// agent-org#982: a repository that changed with no event behind it at a reconcile is reported as a missed delivery, once per pass.
-// agent-org#1207: the change is confirmed by the content the probe read (the newest `updated_at` and the item count), not by the tag alone.
-// Every test drives `refreshTickSnapshot` itself (the real reconcile) against the fake code host's probes (and, where a test files an incident, its rows) with the filer injected, so no `gh` is reached (hence the `no-token` line above).
+/**
+ * Every test drives `refreshTickSnapshot` against the fake code host with the filer injected, so no `gh` is reached.
+ * The host is set before the dynamic import of `event-drift.ts`, because `ci-failure-class.ts` resolves its checkout when it is imported.
+ */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,8 +16,6 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { ProbeFacts } from "./plugins/contracts/code-host-rows-readouts.ts";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, as `tick-snapshot-events.test.ts` does: `event-drift.ts` imports `ci-failure-class.ts`, which resolves the checkout it serves
-// when it is imported, so the host is set BEFORE the dynamic import and the row's acceptance command needs no environment of its own.
 const SCRATCH = tmpDirForFile("event-drift-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
@@ -35,9 +35,12 @@ const RECONCILE_SECONDS = 20 * 60;
 const [ISSUES, RUNS] = probePaths(REPO);
 const healthy = (changed: string[] = []) => ({ changed: new Set(changed), healthy: true, reconcileEverySeconds: RECONCILE_SECONDS });
 
-/** What a probe reads: the tag it is answered with and what its body listed (`undefined`: a body that is not the list it was asked for, which the code host reads as nothing confirmed). */
+/** What a probe reads: the tag it is answered with and what its body listed (`undefined`: a body that is not the list it was asked for, which the code host reads as nothing confirmed). A move is confirmed by the content the probe read (the newest `updated_at` and the item count), not by the tag alone. */
 type Reading = { tag: string; facts: ProbeFacts | undefined };
-/** What an issues list or an Actions answer lists: one item per `updated_at`; the newest of them and how many there are. */
+/**
+ * What an issues list or an Actions answer lists: one item per `updated_at`; the newest of them and how many there are.
+ * @param updated the `updated_at` of each item listed
+ */
 const listOf = (...updated: string[]): ProbeFacts => ({ newest: [...updated].sort().at(-1) ?? null, count: updated.length });
 const ISSUES_BODY = listOf("2026-10-11T18:00:00Z", "2026-10-11T17:00:00Z");
 const ISSUES_NEW_ITEM = listOf("2026-10-11T19:05:00Z", "2026-10-11T18:00:00Z", "2026-10-11T17:00:00Z");
@@ -50,7 +53,10 @@ let host: ReturnType<typeof createFakeCodeHost> | null = null;
 const hostOfTest = () => (host ??= createFakeCodeHost());
 afterEach(() => { forgetActivation(); host = null; });
 
-/** `steady`'s reading of a path: the tag held since the baseline, and the content it was read with. */
+/**
+ * `steady`'s reading of a path: the tag held since the baseline, and the content it was read with.
+ * @param path the probe's path
+ */
 const steadyReading = (path: string): Reading => (path.includes("/actions/runs") ? { tag: "t1", facts: RUNS_BODY } : { tag: "t1", facts: ISSUES_BODY });
 /** The probes' answers: the reading chosen per path. Installed by a refresh, as the fake code host's world. */
 type GhRun = (path: string) => Reading;
@@ -58,17 +64,27 @@ const gh = (readingFor: GhRun): GhRun => readingFor;
 /** Every probe asked of the code host since a test last emptied this, across the hosts it installed: the path and the tag held. */
 const asked: { path: string; etag: string | undefined }[] = [];
 
-/** `steady`, but the probe at `path` answers `reading` instead. */
+/**
+ * `steady`, but the probe at `path` answers `reading` instead.
+ * @param path the probe's path
+ * @param reading what the probe answers
+ */
 const instead = (path: string, reading: Reading): GhRun => gh((p) => (p === path ? reading : steadyReading(p)));
 const steady = gh(steadyReading);
 const issuesMoved = instead(ISSUES, { tag: "t2", facts: ISSUES_NEW_ITEM });
 const runsMoved = instead(RUNS, { tag: "t2", facts: RUNS_NEW_RUN });
-/** A new ETag over the SAME items: how an anonymous and an authenticated read of one list differ (agent-org#1207). */
+/** A new ETag over the SAME items: how an anonymous and an authenticated read of one list differ. */
 const sameBodyNewTag = instead(ISSUES, { tag: "t2", facts: ISSUES_BODY });
-/** Every repository in `repos` has a new issue at the top of its list. */
+/**
+ * Every repository in `repos` has a new issue at the top of its list.
+ * @param repos the repositories that moved
+ */
 const everyMoved = (repos: string[]): GhRun => gh((path) => (repos.some((r) => probePaths(r)[0] === path) ? { tag: "t2", facts: ISSUES_NEW_ITEM } : steadyReading(path)));
 
-/** A filer that records each pass's drifts and answers `accept` (a refused filing is `false`). */
+/**
+ * A filer that records each pass's drifts and answers `accept` (a refused filing is `false`).
+ * @param accept answers each filing: `true` when it is accepted
+ */
 const filer = (accept: () => boolean = () => true) => {
   const filed: Drift[][] = [];
   return { filed, fileDrift: (drifts: readonly Drift[]) => { filed.push([...drifts]); return accept(); } };
@@ -78,7 +94,7 @@ const filer = (accept: () => boolean = () => true) => {
 const NO_GH: Run = () => { throw new Error("the fake code host runs nothing"); };
 
 /**
- * The incident rows `fileDrift` files (agent-org#1330), as the fake code host's world keeps them: the open and closed rows are read from it, a filing adds one, a join edits one. `fileDrift` is the real one, run over
+ * The incident rows `fileDrift` files, as the fake code host's world keeps them: the open and closed rows are read from it, a filing adds one, a join edits one. `fileDrift` is the real one, run over
  * the world, so a join and a fold are read back from the rows and not assumed. `rows` are the incident rows the world holds now, in the order they were filed.
  */
 function incidentStore() {
@@ -96,14 +112,21 @@ function incidentStore() {
   };
 }
 
-/** A cache directory that has been read once at T0 (baseline: no drift is possible on a first reading). */
+/**
+ * A cache directory that has been read once at T0 (baseline: no drift is possible on a first reading).
+ * @param repos the repositories read at the baseline
+ */
 function baselined(repos: string[] = [REPO]) {
   const dir = tmpDir("event-drift-");
   answering(steady, repos);
   refreshTickSnapshot({ repos, homeRepo: REPO, configDir: dir, nowMs: T0, events: healthy() });
   return dir;
 }
-/** Installs the test's fake code host answering 200 with the reading `readingFor` names for each path of `repos` (and refusing the probes of any other repository). */
+/**
+ * Installs the test's fake code host answering 200 with the reading `readingFor` names for each path of `repos` (and refusing the probes of any other repository).
+ * @param readingFor the reading each probe path is answered with
+ * @param repos the repositories whose probes answer
+ */
 function answering(readingFor: GhRun, repos: string[]): void {
   const { readouts } = hostOfTest().rowsWorld.tail;
   readouts.probeAsks = asked;
@@ -143,14 +166,11 @@ test("NEGATIVE CONTROL: a probe that moved with an event naming the repository i
 test("POSITIVE CONTROL (agent-org#1431): an event that named the repository after its baseline explains the move at the due reconcile, so no drift is filed; the next baseline is that reconcile's read", () => {
   const dir = baselined();
   const injectedFiler = filer();
-  // Tick 1: the event names the repository and its content moved with it. The repository is not due, so nothing is re-read.
   reconcile(dir, issuesMoved, 60, injectedFiler, [REPO]);
-  // The due reconcile reads the moved content with no event in its own tick: the event above is the explanation, not a lost delivery.
   const due = reconcile(dir, issuesMoved, 60 + RECONCILE_SECONDS, injectedFiler);
   assert.deepEqual(injectedFiler.filed, [], "the baseline is older than the event, but the event named the repository after it was read");
   assert.doesNotMatch(due[0], /MISSED DELIVERY/);
   assert.match(due[0], /CHANGED \(no event\)/);
-  // The reconcile that found nothing read the content again, so a later move with no event is judged from THAT read, and its window starts there.
   reconcile(dir, instead(ISSUES, { tag: "t3", facts: ISSUES_NEWER }), 60 + 2 * RECONCILE_SECONDS, injectedFiler);
   assert.deepEqual(injectedFiler.filed, [[{ repo: REPO, probe: "issues list", windowStartS: (T0 + (60 + RECONCILE_SECONDS) * SEC) / SEC, nowS: (T0 + (60 + 2 * RECONCILE_SECONDS) * SEC) / SEC }]]);
 });
@@ -214,7 +234,6 @@ test("a tag held WITHOUT the content it was read with (a file written before thi
   assert.match(lines[0], /CHANGED \(no event\)/);
 });
 
-// HOW A BODY THAT IS NOT THE LIST IT WAS ASKED FOR IS READ (`<html>`, items with no `updated_at`) is the plugin's (`probe-reads.test.ts`): the code host answers no facts for it.
 test("a moved tag whose body listed nothing the code host could confirm is not confirmed, so it is not drift", () => {
   const injectedFiler = filer();
   const lines = reconcile(baselined(), instead(ISSUES, { tag: "t2", facts: undefined }), RECONCILE_SECONDS, injectedFiler);

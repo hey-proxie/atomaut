@@ -1,5 +1,4 @@
 // @ts-check
-// THE COMMAND THAT READS THE `gh` CALL LEDGER (#3466): `node src/gh-ledger.ts <path to gh-calls.tsv>`, run by hand on a host. The reading is in `gh-ledger/`, one file per question.
 
 import { existsSync, readFileSync } from "node:fs";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
@@ -24,7 +23,11 @@ function cliOptions(argv: string[]) {
   return out;
 }
 
-/** @param path @returns {string} "" for a file that is not there: a ledger with no rollup yet is a ledger */
+/**
+ * The file's text, or "" for a file that is not there: a ledger with no rollup yet is a ledger.
+ * @param path the rollup file to read
+ * @returns the text of the file
+ */
 const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
 if (import.meta.url === `file://${process.argv[1]}`) {

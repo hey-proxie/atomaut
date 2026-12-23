@@ -1,15 +1,8 @@
-// no-token: none -- the rows `escalateStuck` reads and writes are the fake code host's (A11-160, step 7), and the repository declaration is injected as `repoOf`; nothing imported reaches `gh`
 /**
- * #656: A FILED STUCK-CAUSE ROW IS ASKED ONCE MORE AN HOUR AFTER IT IS ANSWERED, AS A LABEL ROW IS.
- *
- * #622 closes the row `fileRepositoryRow` filed when its `answer:ceo` is removed, and says the existing re-ask files a new one an hour
- * later. It did not: `reaskCleared` is called for a label row only, and a filed row's key stays in the ledger's `escalated` set, so a cause
- * still true after the close was silent until its causeKey changed. The once-rule's memory is the closed rows of the title, read back.
- *
- * THE CLAIMS, each with its control in the same fixture: a row closed an hour ago whose cause is still emitted is filed once more; one
- * closed less than an hour ago is not; a second closed row of the title is not followed by a third; an open row of the title is not
- * doubled. Make `reaskFiledRow` never file and the first goes red; make it file whatever it finds and the other three do.
+ * The once-an-hour re-ask of a filed row remembers its cause only through the closed rows of its title, read back.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the rows `escalateStuck` reads and writes are the fake code host's (A11-160, step 7), and the repository declaration is injected as `repoOf`; nothing imported reaches `gh`
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { escalateStuck, ESCALATION_LABEL, REASK_AFTER_MS } from "./wake/merge-queue-wait.ts";
@@ -20,7 +13,10 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
-/** The `run` the tick is handed: the rows are the fake's, so nothing may reach it. */
+/**
+ * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
+ * @param args the `gh` or `git` arguments the tick would have run
+ */
 const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
 const FIRST_FILED = 3200;
 /** The numbers of the rows a world was given, by world: the rows past them are the ones the tick filed. */
@@ -34,10 +30,16 @@ const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/
 
 type Hit = { number: number; title: string; state: "OPEN" | "CLOSED"; closedAt: string | null };
 
-/** The rows the tick filed: the ones past the rows it was given. */
+/**
+ * The rows the tick filed: the ones past the rows it was given.
+ * @param world the fake code host's world, as `hostHolding` returns it
+ */
 const filedRows = (world: ReturnType<typeof hostHolding>) => [...world.rows.values()].filter((row) => !given.get(world)!.has(row.number));
 
-/** A fake code host whose next filed row is #3200 and which holds `hits` as the rows of the parked label, closed or open. */
+/**
+ * A fake code host whose next filed row is #3200 and which holds `hits` as the rows of the parked label, closed or open.
+ * @param hits the rows the fake holds before the tick runs
+ */
 function hostHolding(hits: Hit[] = []) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
@@ -63,6 +65,10 @@ const opened = (number = 3102, title = filedTitle): Hit => ({ number, title, sta
 /**
  * One tick over a key already escalated whose cause is still emitted; `hits` is what the title's rows are: the closed ones are the CLOSED rows of the parked label, the open ones its OPEN rows.
  * The fake holds them, and a `run` that throws is handed to the tick so a read that reached for `gh` fails the fixture.
+ * @param key the cause key already escalated, which the tick is asked about
+ * @param hits the rows of the title the fake holds, closed or open
+ * @param options the read the fake is told to refuse, when one is given
+ * @param options.refuse the fake read that fails with HTTP 502
  */
 function tick(key: string, hits: Hit[], { refuse }: { refuse?: string } = {}) {
   const world = hostHolding(hits);
@@ -89,7 +95,6 @@ test("a filed row closed an hour ago whose cause is still emitted is filed once 
 
 test("a row closed less than an hour ago is not filed again", () => {
   assert.deepEqual(tick(MERGED, [closedAgo(REASK_AFTER_MS - 60_000)]).creates, []);
-  // CONTROL: the same row one minute older is the one filed.
   assert.equal(tick(MERGED, [closedAgo(REASK_AFTER_MS + 60_000)]).creates.length, 1);
 });
 
@@ -97,7 +102,6 @@ test("a second closed row of the title is not followed by a third", () => {
   const { creates, log } = tick(MERGED, [closedAgo(3 * REASK_AFTER_MS, 3101), closedAgo(2 * REASK_AFTER_MS, 3201)]);
   assert.deepEqual(creates, []);
   assert.doesNotMatch(log, /ASKED AGAIN/);
-  // CONTROL: the first of them alone is filed from.
   assert.equal(tick(MERGED, [closedAgo(3 * REASK_AFTER_MS, 3101)]).creates.length, 1);
 });
 

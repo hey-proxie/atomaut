@@ -1,8 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- nothing here calls `gh` or git; every read, every child and the state are injected, and the close sweep runs on the fake code host
-//
-// agent-org#1576: THE OUTSIDE HOME OF TRUNK, shipped OFF. EVERY CLAIM HAS ITS NEGATIVE CONTROL: the run that does something beside the run that does nothing (off, paced, answered), and
-// the second actor beside the first. `closeOnePr` is the REAL one over the fake code host's world, which remembers what it closed, so "finds the work done and does nothing" is read from the sweep
-// the job also runs, not from a stand-in. Mutations are in the PR's `.acceptance/` file.
+/**
+ * The live commits read gives only the commits newer than the window, oldest first.
+ */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
@@ -21,7 +21,13 @@ const NOW = 10_000_000_000;
 const ON = { [OUTSIDE_TRUNK_SWITCH]: true };
 const sha = (n: number): string => String(n).padEnd(40, "a");
 
-/** A rig whose children answer by the table (default 0), whose state is a variable and whose commits are the list; everything it was asked is recorded. */
+/**
+ * A rig whose children answer by the table (default 0), whose state is a variable and whose commits are the list; everything it was asked is recorded.
+ * @param given the rig's options, each one replacing a default
+ * @param given.answers the exit code each check answers with, by its name; a check not listed answers 0
+ * @param given.commits the commits the rig reads, or null when they cannot be read
+ * @param given.over the dependencies that replace the rig's defaults
+ */
 function rig({ answers, commits, ...over }: Partial<Omit<OutsideTrunkDeps, "commits">> & { answers?: Record<string, number | null>; commits?: string[] | null } = {}) {
   const ran: Check[] = [];
   const said: string[] = [];
@@ -146,7 +152,6 @@ test("7. A LONG WINDOW IS TAKEN IN PARTS: only MAX_SHAS_PER_RUN commits are aske
 test("7b. AN UNANSWERED COMMIT OUTLIVES THE WINDOW: `at` moves on every run, so the commit is kept owed by name and asked again after a real `git log --since` would no longer reach it", () => {
   const minute = 60_000;
   const committedAt: Record<string, number> = { [sha(1)]: NOW - 20 * minute, [sha(2)]: NOW - 19 * minute };
-  // The commits the way the live read gives them: those newer than the window, oldest first.
   const reach = (clock: () => number) => (minutes: number): string[] => Object.keys(committedAt).filter((s) => committedAt[s] >= clock() - minutes * minute);
   const failing = { [`workflow:liveness ${sha(2).slice(0, 10)}`]: 2 } as Record<string, number | null>;
   const { deps, ran, state } = rig({ answers: failing });

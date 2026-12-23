@@ -1,14 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host's rows are the fake's (a world held in memory), and every `git`, clock, closing time and pull request list here is injected; nothing imported reaches `gh`
 /**
- * #3451: A `blocker-cleared` ORDER IS DROPPED, WITH ITS REASON, WHEN ITS HOLDER ALREADY ACTED ON THE NEWS.
- *
- * #3390's last blocker (#3384) closed at 10:35:57Z and the worker CLAIMED at 10:37:38Z -- a claim is refused while a `blockedBy` edge is open, so the claim itself
- * was the answer. The gate built the order three minutes later, deferred it 13 ticks, and delivered "PICK IT BACK UP" at 11:07:46Z, 1 min 46 s after the worker
- * opened its pull request (a11ign/agent-org#134, a repository the narrower screen never read, with a `Closes: none` body it could not parse).
- *
- * THE POSITIVE CONTROL FOR EVERY "NO ORDER" ASSERTION IS THE SAME FIXTURE WITH ONE THING CHANGED: `CONTROL` claims BEFORE the clearing with nothing done since (the #1908
- * shape this cause was written for) and gets its order; each drop case differs from it in the one field that drops it. The tick that builds the facts is the REAL
- * `claimStallTick`, so `ownsPr`, `commentMove` and the claim record's parser are exercised and not restated.
+ * `decide` reads the wall clock for blocker-cleared, so the test pins the clock, or it passes at some hours and not others.
  */
 import { rs } from "@rstest/core";
 import { afterEach, test } from "node:test";
@@ -55,7 +48,17 @@ interface Scenario {
   now?: number;
 }
 
-/** The real claim-stall tick over one claimed row, handing its facts on, then `blockerClearedReading` over them. */
+/**
+ * The real claim-stall tick over one claimed row, handing its facts on, then `blockerClearedReading` over them.
+ * @param given the scenario, every part optional
+ * @param given.claimed when the holder claimed the row
+ * @param given.comments the row's comments, or one claim at `claimed` when unset
+ * @param given.openElsewhere the holder's open pull requests in the other tracked repository, or `null` when unreadable
+ * @param given.mergedElsewhere the holder's merged pull requests in that repository, or `null` when unreadable
+ * @param given.closings the closing times of the blockers, or `null` when they were not read
+ * @param given.facts whether the claim facts are passed at all
+ * @param given.now the clock the reading is asked at
+ */
 function read({ claimed = oct4At("10:30:00"), comments, openElsewhere = [], mergedElsewhere = [], closings = new Map([[3384, CLEARED]]), facts = true, now = oct4At("12:00:00") }: Scenario = {}) {
   let claimFacts: Facts = undefined as never;
   const log: string[] = [];
@@ -88,7 +91,6 @@ test("#3451 (1) the #3390 timeline: blocker closed 10:35:57Z, claim 10:37:38Z --
   assert.deepEqual(reading.orders, []);
   assert.deepEqual(reading.drops, [{ causeKey: KEY, reason: "claimed-after-clearing", at: claimed }]);
   assert.match(only(reading.log), /^SHELVED row #3390: blocker-cleared order dropped, claimed-after-clearing \(claimed 2026-10-04T10:37:38.000Z, blockers closed 2026-10-04T10:35:57.000Z/);
-  // BEFORE: without the facts the same row is the order the worker was woken for.
   assert.equal(only(read({ claimed, facts: false }).orders).causeKey, KEY, "today's `blockerClearedOrders` emits it");
 });
 
@@ -127,11 +129,10 @@ test("#3451 (8) a pull request in another repository that is NOT the holder's (a
 });
 
 test("#3451 (6) EACH REFUSED READ FAILS TOWARD TELLING THE HOLDER: the order is kept and the log names the read", () => {
-  const claimedAfter = oct4At("10:37:38"); // every case below WOULD drop on `claimed-after-clearing` if its read had been made
+  const claimedAfter = oct4At("10:37:38");
   const unreadableRecord = read({ comments: [] });
   const noElsewhere = read({ claimed: claimedAfter, openElsewhere: null, mergedElsewhere: null });
   const noClosings = read({ claimed: claimedAfter, closings: null });
-  // A blocker absent from `closings` closed before the window that read covers and counts as the epoch, so the order is in a window only on the 72-hour grid.
   const onTheGrid = 20_000 * 72 * 60 * 60_000 + 60_000;
   const unknownBlocker = read({ claimed: claimedAfter, closings: new Map([[999, CLEARED]]), now: onTheGrid });
   const cases: [string, ReturnType<typeof read>, RegExp][] = [
@@ -141,7 +142,7 @@ test("#3451 (6) EACH REFUSED READ FAILS TOWARD TELLING THE HOLDER: the order is 
     ["a blocker absent from closings", unknownBlocker, /order KEPT -- the closing time of #3384 was not read/],
   ];
   for (const [name, reading, line] of cases) {
-    assert.ok(only(reading.orders).causeKey.startsWith(KEY), `${name}: the order is kept`); // the grid case's key carries its window's \`@<hours>h\``
+    assert.ok(only(reading.orders).causeKey.startsWith(KEY), `${name}: the order is kept`);
     assert.deepEqual(reading.drops, [], `${name}: nothing dropped`);
     assert.match(only(reading.log), line, name);
   }
@@ -166,7 +167,6 @@ test("#3451 `decide` carries it: the order is absent with the facts and present 
     io, repo: "/home/agent/repos/a11y-witness", now: oct4At("12:00:00"), restartAt: null, agents: null, stateDir: "/state", ledger: () => "", log: () => {},
     read: () => ({}), write: () => {}, onFacts: (f: unknown) => { claimFacts = f as Facts; } });
   const blockerCleared = (orders: { cause: string }[]) => orders.filter((o) => o.cause === "blocker-cleared");
-  // `decide` reads the wall clock for this cause, and the order is due only inside the ask window's grid after the clearing: pin it, or the test passes at some hours and not others.
   rs.useFakeTimers({ toFake: ["Date"], now: oct4At("12:00:00") });
   try {
     assert.equal(blockerCleared(decide(args as never)).length, 1, "without `claimFacts` (an old caller) the order is emitted, as before");
@@ -176,20 +176,12 @@ test("#3451 `decide` carries it: the order is absent with the facts and present 
   }
 });
 
-// #3706: A BLOCKER ABSENT FROM THE CLOSING LIST IS BOUNDED, NOT UNREAD.
-//
-// `gh issue list --state closed --limit 100` is the 100 most recently CREATED closed rows, so #3534's blocker #3509 (closed 2026-10-04T20:56:24Z, created long before) was absent and the
-// order was KEPT for six hours for a worker that had claimed at 18:37:10Z. The list is now read ordered by `updatedAt` (first `--search sort:updated-desc`, and since #5050 the
-// `issues(states: CLOSED, orderBy: UPDATED_AT)` connection, which is no search), and `closedAt <= updatedAt` makes the OLDEST LISTED
-// `updatedAt` an upper bound on every absent row's closing. THE FIXTURE PINS BOTH SORTS: its oldest listed closing (3538, 2026-10-04T20:31:42Z) is NOT its oldest listed `updatedAt`
-// (3532, 2026-10-05T02:02:42Z), so a bound taken from the oldest closing -- the refuted one -- fails (3).
-
 const oct5At = (iso: string) => oct4At(iso, "2026-10-05");
 const BOUND = oct5At("02:02:42");
 const NUMBER = 3534;
 const HOLDER = "worker-3534";
 
-/** The listing the live call returned, trimmed: sorted by `updatedAt` descending, with 3538's closing OLDER than anything's `updatedAt`. */
+/** A listing as the read returns it, trimmed: sorted by `updatedAt` descending, with 3538's closing OLDER than anything's `updatedAt`. */
 const listing = [
   { number: 3723, closedAt: "2026-10-05T22:56:16Z", updatedAt: "2026-10-05T22:56:16Z" },
   { number: 3667, closedAt: "2026-10-05T12:11:59Z", updatedAt: "2026-10-05T12:11:59Z" },
@@ -198,8 +190,8 @@ const listing = [
 ];
 const closingsOf = (rows: object[] = listing) => recentlyClosedOver(rows).closings;
 /**
- * The recently-closed read over the fake code host (A11-160, step 6), answering `rows` as the connection's nodes (or `null`, an answer that carries none, or an `Error`, a refused read). `reads` counts
- * the reads made of it. What the read SENDS (one connection, newest update first, no search) is the plugin's: `plugins/github/rows/gate-reads.test.ts` and `gate-stale-blocker.test.ts`.
+ * The recently-closed read over the fake code host. `reads` counts the reads made of it.
+ * @param rows the nodes the connection answers with, `null` for an answer that carries none, or an `Error` for a refused read
  */
 function recentlyClosedOver(rows: readonly object[] | null | Error) {
   const host = createFakeCodeHost();
@@ -214,7 +206,14 @@ function recentlyClosedOver(rows: readonly object[] | null | Error) {
 const rowOf = (blockers: number[]) => ({ number: NUMBER, title: "a row", body: "", labels: [{ name: "in-progress" }, { name: `session:${HOLDER}` }],
   blockedBy: { nodes: blockers.map((number) => ({ number, state: "CLOSED" })) } });
 
-/** The real claim-stall tick over the #3534 row, then `blockerClearedReading` over its facts, at `now`. */
+/**
+ * The real claim-stall tick over the #3534 row, then `blockerClearedReading` over its facts, at `now`.
+ * @param given the row's blockers, its claim and the closings the reading uses
+ * @param given.blockers the numbers of the row's blockers
+ * @param given.claimed when the holder claimed the row
+ * @param given.closings the closing times the reading uses, from `closingsOf`
+ * @param given.now the clock the reading is asked at
+ */
 function readBounded({ blockers, claimed, closings, now }: { blockers: number[]; claimed: number; closings: ReturnType<typeof closingsOf>; now: number }) {
   let claimFacts: Facts = undefined as never;
   const comment = { body: claimRecordComment({ session: HOLDER, branch: "agent/a-blocker-3534", worktree: "../wt-3534" }), createdAt: new Date(claimed).toISOString(), author: { login: WORKER } };
@@ -235,8 +234,8 @@ test("#3706 (a) the reader asks ONE read, and bounds an absent row by the OLDEST
 });
 
 test("#3706 (b) THE BOUND IS CHECKED, NOT TRUSTED: a listing not sorted by updatedAt, or one with an unreadable updatedAt, carries none", () => {
-  const sortedByCreation = [...listing].reverse(); // what a read returns when its sort key is silently ignored: updatedAt ascending here
-  const noUpdated = listing.map(({ updatedAt: _dropped, ...rest }) => rest); // an old fake, or a field `gh` stopped returning
+  const sortedByCreation = [...listing].reverse();
+  const noUpdated = listing.map(({ updatedAt: _dropped, ...rest }) => rest);
   const garbled = listing.map((r, i) => (i === 2 ? { ...r, updatedAt: "not a date" } : r));
   for (const [name, rows] of [["unsorted", sortedByCreation], ["no updatedAt", noUpdated], ["unreadable updatedAt", garbled], ["empty", []]] as const) {
     assert.equal(closingsOf([...rows])?.closedNoLaterThan, undefined, name);
@@ -259,7 +258,7 @@ test("#3706 (1b) CONTROL for (1): the same row claimed BEFORE the newest listed 
   assert.deepEqual(reading.drops, []);
 });
 
-const BOUNDED = { blockers: [3509, 3532], now: oct5At("02:20:00") }; // 3532 closed 00:38:59; #3509 is absent, so its closing is bounded by 02:02:42
+const BOUNDED = { blockers: [3509, 3532], now: oct5At("02:20:00") };
 
 test("#3706 (2) the same row claimed BEFORE the bound: ONE order, and the log line names the bound used", () => {
   const reading = readBounded({ ...BOUNDED, claimed: oct5At("01:00:00"), closings: closingsOf() });
@@ -275,7 +274,7 @@ test("#3706 (2b) CONTROL for (2): claimed AFTER the bound, the bound is what dro
 });
 
 test("#3706 (3) THE POSITIVE CONTROL: an absent blocker, claim after the oldest listed CLOSING and before the oldest listed updatedAt -- ONE order, because the bound cannot prove it", () => {
-  const claimed = oct5At("01:30:00"); // after 3538's closing (2026-10-04T20:31:42Z), the refuted bound; before 02:02:42Z, the sound one
+  const claimed = oct5At("01:30:00");
   const oldestListedClosing = Math.min(...(closingsOf() as Map<number, number>).values());
   assert.ok(oldestListedClosing < claimed && claimed < BOUND, "the fixture sits between the two bounds");
   const reading = readBounded({ ...BOUNDED, claimed, closings: closingsOf() });
@@ -284,8 +283,8 @@ test("#3706 (3) THE POSITIVE CONTROL: an absent blocker, claim after the oldest 
 });
 
 test("#3706 (4) an EMPTY listing, a refused read and a list that bounds nothing each KEEP the order and say which read was missing", () => {
-  const claimed = oct5At("18:37:10"); // every case WOULD drop if its read had been made: the CONTROL below is (1)
-  const onTheGrid = 20_000 * 72 * 60 * 60_000 + 60_000; // an empty map reads every blocker as the epoch, so its order is due only on the 72-hour grid
+  const claimed = oct5At("18:37:10");
+  const onTheGrid = 20_000 * 72 * 60 * 60_000 + 60_000;
   const cases: [string, ReturnType<typeof closingsOf>, number, RegExp][] = [
     ["null", null, T3534.now, /order KEPT -- the closing times were not read/],
     ["empty", closingsOf([]), onTheGrid, /order KEPT -- the closing list was empty, so no bound exists/],
@@ -301,17 +300,12 @@ test("#3706 (4) an EMPTY listing, a refused read and a list that bounds nothing 
   assert.equal(readBounded({ ...T3534, claimed, closings: closingsOf() }).drops.length, 1, "CONTROL: with the sorted listing the same row drops");
 });
 
-// --- agent-org#805: THE POPULATION. Every order the gate can type for a HELD row, with the holder's pull request OPEN, in either tracker
-// The population is what the gate ACTUALLY types: `claimStallTick` every five minutes for four hours (claim-stalled, and a release of it) and `blockerClearedReading`
-// (blocker-cleared: the home tracker's rows with the claim facts, and the other tracker's rows with their own pull requests and no claim facts, as `scopeTick` asks them). Three placements of the pull request: in the home repository, in another tracked repository
-// with the row in the home tracker, and a row of the other tracker with its pull request in its own repository. THE TWIN is the same placement with NO pull request.
-// The holder is IDLE at its prompt with the standing panes present (a listing without them reads `unknown`, which is no stall), and the nudge memory is carried between
-// ticks as the state file carries it (an idle run is counted from its first tick, so a memory that is dropped each tick never stalls).
 const POP_CLAIM = oct4At("10:30:00");
 const POP_SESSION = "worker-805";
 const POP_ROW = 805;
 const POP_OTHER_ROW = 806;
 const POP_OTHER_TRACKER = { key: "agent-org", repo: "a11ign/agent-org" };
+/** The agents listing: the holder is idle at its prompt with the standing panes present, since a listing without them reads `unknown`, which is no stall. */
 const POP_AGENTS = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }, { label: POP_SESSION, status: "idle" }];
 type Placement = "home" | "elsewhere" | "other-tracker";
 
@@ -319,19 +313,28 @@ const popRow = (number: number) => ({ number, title: `row ${number}`, body: "", 
   blockedBy: { nodes: [{ number: 3384, state: "CLOSED" }] } });
 const popClaim = (number: number) => ({ number, comments: [{ body: claimRecordComment({ session: POP_SESSION, branch: `agent/x-${number}`, worktree: `../wt-${number}` }),
   createdAt: new Date(POP_CLAIM).toISOString(), author: { login: WORKER } }] });
-/** A pull request of the holder's, on the claim's branch, opened 15 minutes after the claim (young, and inside the clock's own interval). */
+/**
+ * A pull request of the holder's, on the claim's branch, opened 15 minutes after the claim (young, and inside the clock's own interval).
+ * @param number the row the pull request is for
+ * @param extra the fields that replace the defaults
+ */
 const popPr = (number: number, extra: Partial<Pr> = {}): Pr => ({ number: 900 + number, headRefName: `agent/x-${number}`, title: `row ${number}`,
   createdAt: "2026-10-04T10:45:00Z", ...extra });
-/** A failing check on the holder's own pull request: the one case the #1151 ruling exempts (the red-check nudge, `redCheckNudgePrompt`). */
+/** A failing check on the holder's own pull request: the one case the nudge ruling exempts, the red-check nudge (`redCheckNudgePrompt`). */
 const POP_RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }];
 
-/** Every order typed for the placement, as `{ cause, causeKey }`, over the claim's life. `red` puts a failing check on the holder's own pull request. */
+/**
+ * Every order typed for the placement, as `{ cause, causeKey }`, over the claim's life. The nudge memory is carried between ticks as the state file carries it: an idle run is counted from its first tick, so a memory dropped each tick never stalls.
+ * @param placement where the holder's pull request is, or the other tracker's row and its pull request
+ * @param given the pull request's state for the placement
+ * @param given.withPr whether the holder has an open pull request for the row
+ * @param given.red whether a failing check sits on that pull request
+ */
 function populationOf(placement: Placement, { withPr, red = false }: { withPr: boolean; red?: boolean }): { cause: string; causeKey: string; }[] {
   const otherRow = placement === "other-tracker";
   const row = otherRow ? POP_OTHER_ROW : POP_ROW;
   const prExtra = red ? { statusCheckRollup: POP_RED } as Partial<Pr> : {};
   const homeOpen = withPr && placement === "home" ? [popPr(row, prExtra)] : [];
-  // The other tracker's pull request closes its row BY THE TRACKER'S REFERENCE (agent-org#1162): a closing reference is what makes it the holder's work.
   const elsewhereOpen = withPr && placement !== "home" ? [popPr(row, otherRow ? { ...prExtra, repoKey: "agent-org", repo: "a11ign/agent-org", body: `Closes a11ign/agent-org#${row}` } as Partial<Pr> : { ...prExtra, repoKey: "agent-org" })] : [];
   const memory: Record<string, unknown> = {};
   const typed: { cause: string; causeKey: string; }[] = [];
@@ -345,7 +348,6 @@ function populationOf(placement: Placement, { withPr, red = false }: { withPr: b
       onFacts: (f: unknown) => { if (minutes === 0) claimFacts = f as Facts; } } as never) as unknown as { cause: string; causeKey: string; }[];
     typed.push(...tick.map((o) => ({ cause: o.cause, causeKey: o.causeKey })));
   }
-  // `tick.ts` asks blockerClearedOrders of the other tracker's rows with ITS pull requests and no claim facts (`scopeTick`), so that is the reading made here.
   const reading = otherRow
     ? blockerClearedReading([{ ...popRow(row), repoKey: "agent-org", repo: "a11ign/agent-org" }], TODAY, oct4At("12:00:00"), { openPrs: elsewhereOpen, closings: new Map([[3384, CLEARED]]) })
     : blockerClearedReading([popRow(row)], TODAY, oct4At("12:00:00"), { openPrs: homeOpen, closings: new Map([[3384, CLEARED]]), claimFacts });
@@ -373,10 +375,12 @@ test("agent-org#805 POSITIVE CONTROL: the same rows with NO pull request ARE typ
   }
 });
 
-// agent-org#1162: AN OTHER TRACKER'S ROW IS RESUMED BY ITS OWN PULL REQUEST. A closing reference is read against the tracker it names: `a11ign/agent-org#806` in
-// any repository, `#806` in the repository the pull request is in. The gate read every reference against the PRIMARY tracker, so the holder's open pull request
-// resumed nothing and blocker-cleared asked the holder to pick the row up again while its work was under review.
 const otherRowOf = (number: number) => ({ ...popRow(number), repoKey: "agent-org", repo: "a11ign/agent-org" });
+/**
+ * A pull request for the other tracker's row. A closing reference is read against the tracker it names: `a11ign/agent-org#806` in any repository, `#806` in the repository the pull request is in.
+ * @param body the pull request's body, with its closing reference
+ * @param extra the fields that replace the defaults, such as the repository
+ */
 const otherPrOf = (body: string, extra: Record<string, unknown> = {}) => ({ number: 906, headRefName: "agent/x-806", title: "row 806", createdAt: "2026-10-04T10:45:00Z",
   body, labels: [], statusCheckRollup: [], repoKey: "agent-org", repo: "a11ign/agent-org", ...extra });
 const clearedFor = (pr: Record<string, unknown>) => blockerClearedReading([otherRowOf(806)], TODAY, oct4At("12:00:00"), { openPrs: [pr], closings: new Map([[3384, CLEARED]]) }).orders;

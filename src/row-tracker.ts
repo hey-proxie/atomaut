@@ -1,13 +1,7 @@
 // @ts-check
-// #4078 (row 1 of #4056): WHICH TRACKER A ROW IS FILED IN, decided by where its WORK sits and not by where its pull request opens.
-//
-// `row-file` filed every row into the repository the project's first `code` entry names. The chairman's direction on #4056 is that
-// atomaut work has its own tracker and board, so product and org time can be read apart. The classification is `ceo`'s rule on
-// #4056, which reuses #3820 unchanged: a PRODUCT row has a Region entry under a `releasablePaths` entry of a `dora` repository other
-// than the tool's; every other row, an empty or unreadable Region included, is an ORG row. `rowKind` already answers that, so this
-// file CALLS it rather than restating it, and adds the one thing missing: the answer as a tracker of the declared `tracker` list.
-//
-// PURE: the declaration is an argument, the tool's own tracker included (`toolRepoIn`), so a test states its own.
+/**
+ * PURE: the declaration is an argument and is never read here, so a test states its own.
+ */
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
 import { splitRegionEntry } from "./region-paths.ts";
 import { toolRepoIn } from "./project-config.ts";
@@ -15,23 +9,10 @@ import { toolRepoIn } from "./project-config.ts";
 export type Tracker = import("./project-config.ts").Tracker;
 
 /**
- * The tracker `entries` (a row's Region, as `declaredRegionFiles` reads it) belong in.
- *
- * The FIRST declared tracker is the project's own (`project-config.ts`), so a product row goes there. An org row goes to the tracker
- * declared under the tool's key when there is one, else to the first: a project that has not declared the second tracker files everything
- * where it always did, which is why this row can merge before that declaration exists. With ONE tracker the Region cannot matter.
- * A row is ALSO the home tracker's when it is not product by `rowKind` but EVERY Region entry carries the key of a declared `code` repository
- * other than the tool's (`control:ansible/...`, the lab): `rowKind` calls it org because those repositories are `adopterFacing: false`, which is
- * the share's question and stays `ceo`'s (#3820, #4399), but the work is not the tool's and its pull request opens in that repository, so the
- * org tracker is the wrong place for it (agent-org#771 and #772 were filed there and refiled). A bare entry is not counted: it belongs to the
- * project's first repository by position, and a row written from inside the tool's own tree carries bare paths, so reading them as the home
- * repository's would send the tool's own rows away. An entry under the tool's key, an unknown key, an empty Region and a mix all file as above.
- * `unreadable` is `rowKind`'s own word for a Region it found no entries in, said back so the caller can SAY the row went to the org
- * tracker by default rather than by reading.
- * @param entries the list of string or literal
+ * The tracker `entries` belong in. A product row goes to the home tracker, the first declared. An org row goes to the tracker declared under the tool's own key when there is one, else to the home tracker. A row whose every entry is in another declared `code` repository stays with the home tracker, because that work is not the tool's. A bare entry is not counted as another repository: a row written from inside the tool's own tree carries bare paths, and reading them as the home repository's would send the tool's own rows away. `unreadable` is set when the Region has no entries, so the caller can say the row went to the default tracker.
+ * @param entries the row's Region entries, as `declaredRegionFiles` reads them
  * @param dora what `productRegionsOf` reads: the declaration's `code` and `dora` lists
  * @param trackers the declaration's `tracker` list, home first
- * @returns
  */
 export function rowTracker(entries: string[] | null, dora: Parameters<typeof productRegionsOf>[0], trackers: readonly Tracker[]): { tracker: Tracker; unreadable: boolean; } {
   const [home] = trackers;
@@ -43,17 +24,20 @@ export function rowTracker(entries: string[] | null, dora: Parameters<typeof pro
   return { tracker: org ?? home, unreadable };
 }
 
-/** Whether a Region entry is prefixed with the key of a declared `code` repository that is not the tool's. @param {string} entry @param {{ key: string; repo: string; }[]} code */
+/**
+ * Whether a Region entry is prefixed with the key of a declared `code` repository that is not the tool's.
+ * @param entry one of the row's Region entries
+ * @param code the declaration's `code` repositories
+ */
 function namesOtherCodeRepository(entry: string, code: { key: string; repo: string; }[]): boolean {
   const { key } = splitRegionEntry(entry);
   return key !== "" && code.some((repository) => repository.key === key && repository.repo !== toolRepoIn(code));
 }
 
 /**
- * `--tracker=<key>`: the declared tracker with that key, or the refusal naming every key that IS declared. The home tracker's key is
- * the empty string, which is why the keys are printed quoted: `--tracker=` alone names it.
- * @param trackers @param {string} key
- * @returns
+ * `--tracker=<key>`: the declared tracker with that key, or the refusal naming every key that IS declared. The home tracker's key is the empty string, so `--tracker=` alone names it.
+ * @param trackers the declaration's `tracker` list, home first
+ * @param key the `--tracker=` value given on the command line
  */
 export function trackerNamed(trackers: readonly Tracker[], key: string): { tracker: Tracker; } | { refusal: string; } {
   const tracker = trackers.find((candidate) => candidate.key === key);

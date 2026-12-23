@@ -38,6 +38,8 @@ export type SpentAllowance = Readonly<{ text: string; until: number; }>;
 /**
  * The allowance message a pane shows on a line of its own, or `null`. A pane has no time, so the reset is fixed from `seenAt`, the moment the pane was read:
  * the message is on screen then, so it was written no later. PURE.
+ * @param pane the pane's text, as read
+ * @param seenAt the moment the pane was read, epoch ms
  */
 export function spentOnPane(pane: string, seenAt: number): SpentAllowance | null {
   const line = pane.split("\n").find(isLimitMessage);
@@ -65,8 +67,9 @@ export function spentIn(said: Readonly<{ text: string; at: number; }>): SpentAll
  * time cannot be read. THE MESSAGE CARRIES NO YEAR AND, IN ITS SHORT FORM, NO DATE, so the instant it was WRITTEN is
  * what fixes them: the first occurrence of that clock time after it. That is why a caller reads the transcript's
  * timestamp where it can and not the pane -- the same words a day later would name a different instant.
+ * Only an unknown zone name counts as no reset; any other error is rethrown, so a bug does not read as no reset.
  * @param text the limit message the reset time is read from
- *  @param writtenAt epoch ms
+ * @param writtenAt the moment the message was written, epoch ms
  */
 export function limitResetAt(text: string, writtenAt: number): number | null {
   const match = LIMIT_MESSAGE.exec(String(text).replace(PANE_LEAD, "").trim());
@@ -86,7 +89,6 @@ export function limitResetAt(text: string, writtenAt: number): number | null {
     const dated = at({ month, day: Number(dayOfMonth) });
     return dated > writtenAt ? dated : at({ year: today.year + 1, month, day: Number(dayOfMonth) });
   } catch (err: any) {
-    // An unknown zone name is the one thing `Intl` throws here; anything else is a bug and must not read as "no reset".
     if (err instanceof RangeError) return null;
     throw err;
   }
@@ -99,6 +101,8 @@ function dateInZone(instant: number, timeZone: string): { year: number; month: n
 
 /**
  * A zone's offset from UTC at an instant. `Intl` is the tz database the host already has; nothing here carries one.
+ * @param instant the moment to read the offset at, epoch ms
+ * @param timeZone the IANA zone name
  *   @returns milliseconds
  */
 function zoneOffsetMs(instant: number, timeZone: string): number {
@@ -118,13 +122,17 @@ function zoneOffsetMs(instant: number, timeZone: string): number {
  * @param wall.day the day, which may overflow (`Date.UTC` carries it)
  * @param wall.hour the hour
  * @param wall.minute the minute
+ * @param timeZone the IANA zone name the wall-clock time is in
  */
 function zonedInstant({ year, month, day, hour, minute }: { year: number; month: number; day: number; hour: number; minute: number; }, timeZone: string): number {
   const asUtc = Date.UTC(year, month, day, hour, minute);
   return asUtc - zoneOffsetMs(asUtc - zoneOffsetMs(asUtc, timeZone), timeZone);
 }
 
-/** The last thing said in a transcript, read from its last {@link TRANSCRIPT_TAIL_BYTES}. */
+/**
+ * The last thing said in a transcript, read from its last {@link TRANSCRIPT_TAIL_BYTES}.
+ * @param path the transcript file
+ */
 export function lastSaidIn(path: string): { role: string; text: string; at: number; } | null {
   const fd = openSync(path, "r");
   try {
@@ -141,11 +149,12 @@ export function lastSaidIn(path: string): { role: string; text: string; at: numb
 /**
  * The last thing said in a transcript's tail. Lines are JSON; the first line of a tail is usually cut and a line that does not parse is skipped, so a file
  * being written cannot make this throw. Sub-agent (`isSidechain`) and bookkeeping entries are not the conversation. PURE.
+ * @param tail the end of a transcript file, as text
  */
 export function lastSaidInTail(tail: string): { role: string; text: string; at: number; } | null {
   for (const line of tail.split("\n").reverse()) {
     let entry: any;
-    try { entry = JSON.parse(line); } catch { continue; } // a cut or half-written line: not an entry
+    try { entry = JSON.parse(line); } catch { continue; }
     if (skipsEntry(entry)) continue;
     const content = entry.message?.content;
     const text = typeof content === "string" ? content

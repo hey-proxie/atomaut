@@ -1,10 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` here is an injected seam (`read`, `classify`); nothing imported reaches the real one
 /**
- * agent-org#1185 (half 2 of #1166): A SAME-HEAD RE-FAIL REACHES THE OWNER A SECOND TIME, AND WITH THE ASSERTION THAT FAILED.
- *
- * The gate's half (the key a re-fail is given, behind `checks.sameHeadRefail`) is `work-gate/same-head-refail.test.ts`. This file is the wake tick's: the delivered ledger
- * (`undelivered`) is what dropped the second order, and `withCiFailureClass` is the one place that reads the failing job's log before delivery, so it is where the order gains the
- * assertion. With NO provider declared the class note is silent (the rule's class is the gate's own order), and a re-fail's order is the exception: it must carry what failed.
+ * The host is set before the dynamic imports below, because the `wake/` modules resolve the declaration when they are imported, and it declares no provider.
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -14,7 +11,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CiFailure } from "./ci-failure-class.ts";
 
-// A RECORDED PROJECT AND A HOST THAT DECLARES NO PROVIDER, set BEFORE `wake.ts` is imported (`wake-ci-class-review-depth.test.ts`'s prelude): it resolves the declaration at import.
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-same-head-refail-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");

@@ -1,24 +1,5 @@
 // @ts-check
-// module: THE DAILY READING OF APPROVED PULL REQUESTS LEFT UNQUEUED, with the p90 of approval-to-queue (a11ign/agent-org#893, follow-up to a11ign/a11ign#4970 item 4)
-//
-// CHAIRMAN, 2026-10-11 (#4970): an approved pull request reaches the merge queue with no agent turn and no wait. #4970 made a `hold:<session>` outlive no holder unseen; what it left
-// is the MEASUREMENT. Nothing read, once a day, which approved pull requests sat unqueued and why, so the next wait of this kind would be found by a person noticing.
-//
-// WHAT THE DAY'S COMMENT ON #928 CARRIES:
-//   1. every approved pull request in the declared repositories left unqueued for MORE than {@link UNQUEUED_MINUTES} minutes, with its reason: `draft`, `hold` (naming the holder),
-//      `failing check` or `not armed`, in that order of precedence (the first that is true is the one said);
-//   2. the p90 of approval-to-queue over the last {@link MERGED_WINDOW} merged pull requests of each repository, against {@link P90_TARGET_MINUTES}.
-//   A count above 0 on two CONSECUTIVE days is one ledger incident, class {@link APPROVED_UNQUEUED_KIND}, citing both days' readings.
-//
-// ARMED IS `pr-armed-state.ts`'S DEFINITION, IMPORTED. "Left unqueued" here means nothing is left to ARM: a pull request with auto-merge enabled or a queue entry is the platform's, and
-// a second spelling of that rule is how `pr-armed-state.ts`'s header records three rows going wrong. A draft is not read for it (`gh pr merge --auto` refuses a draft).
-//
-// READ-ONLY EXCEPT FOR ITS ONE COMMENT. The day's comment is found by a key in its first line (`<!-- approved-unqueued: <UTC day> count=<n> -->`), so a re-run edits it and never
-// duplicates it, and the tick, which calls this every two minutes, finds the day posted and reads nothing more, unless the day's text carries a budget refusal, which the next tick with budget re-reads and edits (`refresh` is the manual run's, which edits; #1674). The state is the comment:
-// a streak is read from the previous days' own first lines, so nothing local can disagree with the row.
-//
-// ABSENCE IS NOT ZERO. A list nobody could read posts nothing (never a "0"), a candidate whose arming could not be read is named as UNREAD and is not counted, and a day that is
-// `count=unread` is neither above 0 nor a reset: it cannot be cited, so it ends a streak and starts none.
+/** Never use a top-level `await` here: main imports work-gate.ts, which imports this module, and a module awaiting its own importer never settles. */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "./failure-ledger.ts";
@@ -48,6 +29,7 @@ export const APPROVED_UNQUEUED_KIND = "approved-unqueued";
 /** The row the daily reading is posted on, in the home tracker: the one `board-truth-audit.ts`'s table and the DORA block are posted on. */
 export const READING_ROW = 928;
 
+/** The day's comment is found by this key in its first line, so a re-run edits it and never duplicates it. */
 const MARKER = "<!-- approved-unqueued: ";
 const DAY_LENGTH = 10;
 /** A budget refusal INSIDE a day's text (#1674). `BUDGET_REFUSAL` (`unpark-satisfied.ts`) is anchored to a whole message; this one sits in a table cell of the comment, so it is the same words unanchored. */
@@ -75,6 +57,7 @@ const submittedOf = (review: ReviewRead): number => Date.parse(String(review?.su
 /**
  * Whether a check has FAILED on the newest run of its name and nothing excuses it: `red-pr.ts`'s one decider (#2956), so a hold's own deliberate red is the hold's and a
  * superseded failed run is not a failure. Pending and skipped are not red.
+ * @param pr the open pull request whose checks are read
  */
 export const failingCheck = (pr: Pick<OpenPr, "labels" | "statusCheckRollup">): boolean => isBrokenRed(pr);
 
@@ -83,7 +66,10 @@ export type MergedPr = { number: number; mergedAt?: string | null; reviews?: Rev
 
 type Run = (args: string[]) => string;
 
-/** The day's count as the first line carries it: a number, or `unread` for a day with nothing listed that could not be fully read. */
+/**
+ * The day's count as the first line carries it: a number, or `unread` for a day with nothing listed that could not be fully read.
+ * @param reading the day's reading
+ */
 export const countOf = (reading: Reading): number | "unread" => (reading.listed.length === 0 && reading.unread.length > 0 ? "unread" : reading.listed.length);
 
 const minutesText = (minutes: number): string => (minutes < 10 ? minutes.toFixed(1) : String(Math.round(minutes)));
@@ -99,6 +85,14 @@ export type PostResult =
 /**
  * THE TICK'S ONE LINE: `approvedUnqueuedNow({ prs, repos, repo, stateDir })`. NEVER THROWS and returns nothing, so it cannot stop a tick or add an order: a failure is said on
  * stderr and the next tick asks again, since the row is the state. `prs` are as the gate read them; one without a `repo` is the home repository's.
+ * @param input the tick's arguments
+ * @param input.prs the open pull requests as the gate read them, `null` for a refused read
+ * @param input.repos the repositories whose pull requests are read
+ * @param input.repo the home repository, for a pull request without a repo
+ * @param input.stateDir the directory that holds the failure ledger
+ * @param input.now the current time in milliseconds
+ * @param input.run the seam that runs one gh command
+ * @param input.refresh whether to re-read and edit a day already posted
  */
 export function approvedUnqueuedNow({ prs, repos, repo, stateDir, now = Date.now(), run, refresh = false }:
   { prs: any[] | null; repos: string[]; repo: string; stateDir: string; now?: number; run: Run; refresh?: boolean }): PostResult | null {
@@ -117,6 +111,15 @@ export function approvedUnqueuedNow({ prs, repos, repo, stateDir, now = Date.now
  * A day's comment whose text carries a budget refusal is NOT "already posted" (#1674): the tick that has budget reads it again and edits it. A day whose text still carries
  * one when the NEXT day's tick runs has ended with it, so its key is stamped `unread` and it ends a streak as any day that cannot be cited does.
  * A failed ledger write or comment is thrown to the caller, which says so: a post that could not tell whether the day's comment is there must not guess.
+ * It is read-only except for its one comment, and that comment is the state: a streak is read from the previous days' first lines, so nothing local can disagree with the row.
+ * @param input the tick's list and the reading's settings
+ * @param input.prs the open pull requests across the repositories, `null` for a refused read
+ * @param input.repos the repositories the reading covers
+ * @param input.repo the home repository, where the row is
+ * @param input.now the current time in milliseconds
+ * @param input.run the seam that runs one gh command
+ * @param input.logPath the failure ledger file the incidents are written to
+ * @param input.refresh whether to re-read and edit a day already posted
  */
 export function postApprovedUnqueued({ prs, repos, repo, now, run, logPath, refresh = false }:
   { prs: OpenPr[] | null; repos: string[]; repo: string; now: number; run: Run; logPath: string; refresh?: boolean }): PostResult {
@@ -165,6 +168,11 @@ function endBudgetRefusedDay({ keyed, yesterday, repo, run, counts }: { keyed: R
  * THE READING of one day over the open pull requests `prs` the tick already holds (`null` entries are not in it: a refused list is the caller's to refuse before this).
  * Per approved candidate: its approval time from the `reviews` the list carries (the REST read is the fallback for a payload without them), then, only for one past the
  * threshold and not a draft, ONE arming read. The p90 is one merged read per repository.
+ * @param input the open pull requests and the reading's settings
+ * @param input.prs the open pull requests the tick holds
+ * @param input.repos the repositories the reading covers
+ * @param input.now the current time in milliseconds
+ * @param input.run the seam that runs one gh command
  */
 export function readReading({ prs, repos, now, run }: { prs: OpenPr[]; repos: string[]; now: number; run: Run }): Reading {
   const listed: Unqueued[] = [];
@@ -178,6 +186,15 @@ export function readReading({ prs, repos, now, run }: { prs: OpenPr[]; repos: st
 
 type ReadOnePr = Readonly<{ pr: OpenPr; now: number; run: Run; listed: Unqueued[]; unread: Unread[]; }>;
 
+/**
+ * A draft is not read for arming, since `gh pr merge --auto` refuses a draft. A candidate whose reads fail is named as unread and not counted, because a read nobody could make is not a zero.
+ * @param input the candidate and the lists it is added to
+ * @param input.pr the approved open pull request
+ * @param input.now the current time in milliseconds
+ * @param input.run the seam that runs one gh command
+ * @param input.listed the day's list of unqueued pull requests, which this adds to
+ * @param input.unread the day's list of pull requests not read, which this adds to
+ */
 function readOnePr({ pr, now, run, listed, unread }: ReadOnePr): void {
   try {
     const reviews = Array.isArray(pr.reviews) ? pr.reviews : reviewsOf({ repo: pr.repo, number: pr.number, run });
@@ -191,6 +208,12 @@ function readOnePr({ pr, now, run, listed, unread }: ReadOnePr): void {
   }
 }
 
+/**
+ * Armed is a pull request with auto-merge enabled or a queue entry, by `pr-armed-state.ts`'s definition, which is imported: a second spelling of that rule is how that file's header records three rows going wrong.
+ * @param input the open pull request and the seam that runs one gh command
+ * @param input.pr the open pull request to read
+ * @param input.run the seam that runs one gh command
+ */
 function armedRead({ pr, run }: { pr: OpenPr; run: Run }): boolean {
   const node = JSON.parse(run(armedQueryArgs({ number: pr.number, repo: pr.repo })));
   if (node === null || typeof node !== "object") throw new Error("the arming read returned no pull request");
@@ -201,6 +224,9 @@ function armedRead({ pr, run }: { pr: OpenPr; run: Run }): boolean {
  * WHEN THE PULL REQUEST BECAME APPROVED: the first APPROVED review after the last verdict that took the approval away (CHANGES_REQUESTED or DISMISSED), so a second approver
  * arriving later does not restart the clock and a re-approval after a refusal does. `until` ends the walk (the queue entry, for a merged pull request). `null` is "no approval
  * stands in what was read", which is not a time.
+ * @param reviews the pull request's reviews as read, in any order
+ * @param options the optional end of the walk
+ * @param options.until the time in milliseconds after which a review is not read
  */
 export function approvedSince(reviews: ReviewRead[] | null | undefined, { until = Infinity }: { until?: number } = {}): number | null {
   const dated = (reviews ?? []).map((review) => ({ state: String(review?.state ?? "").toUpperCase(), at: submittedOf(review) }))
@@ -214,7 +240,11 @@ export function approvedSince(reviews: ReviewRead[] | null | undefined, { until 
   return since;
 }
 
-/** One repository's p90, `null`-valued with the reason when the read was refused: an unreadable window is unread and never a 0. */
+/**
+ * One repository's p90, `null`-valued with the reason when the read was refused: an unreadable window is unread and never a 0.
+ * @param repo the repository whose merged pull requests are read
+ * @param run the seam that runs one gh command
+ */
 export function readRepositoryP90(repo: string, run: Run): RepositoryP90 {
   try {
     const nodes = mergedWindowOf({ repo, window: MERGED_READ, run });
@@ -225,7 +255,11 @@ export function readRepositoryP90(repo: string, run: Run): RepositoryP90 {
   }
 }
 
-/** PURE. The p90 of the newest {@link MERGED_WINDOW} merged pull requests of one repository, with how many of them could be measured. */
+/**
+ * PURE. The p90 of the newest {@link MERGED_WINDOW} merged pull requests of one repository, with how many of them could be measured.
+ * @param repo the repository the pull requests belong to
+ * @param merged the merged pull requests read for it, in any order
+ */
 export function repositoryP90(repo: string, merged: MergedPr[]): RepositoryP90 {
   const newest = [...merged].filter((pr) => Number.isFinite(Date.parse(String(pr.mergedAt ?? ""))))
     .sort((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt))).slice(0, MERGED_WINDOW);
@@ -238,6 +272,7 @@ export function repositoryP90(repo: string, merged: MergedPr[]): RepositoryP90 {
  * PURE. Approval-to-queue of ONE merged pull request in minutes, or `null` when it cannot be measured: no queue entry (merged by hand, not through the queue), or no approval at
  * or before the first one. A negative interval is not a wait (auto-merge enabled, then approved, then queued by the platform at the approval), so it reads 0.
  * The clock STARTS at the approval and so includes a check that was still running at the approval: the row's figure is approval-to-queue, and says so in the comment.
+ * @param pr the merged pull request
  */
 export function approvalToQueueMinutes(pr: MergedPr): number | null {
   const queued = (pr.queuedAt ?? []).map((at) => Date.parse(String(at ?? ""))).filter(Number.isFinite).sort((a, b) => a - b)[0];
@@ -246,7 +281,10 @@ export function approvalToQueueMinutes(pr: MergedPr): number | null {
   return approved === null ? null : Math.max(0, (queued - approved) / MINUTE_MS);
 }
 
-/** NEAREST-RANK p90 (the value at ceil(0.9 n) of the sorted list), so it is always a measured value and never an interpolated one; `null` for none. */
+/**
+ * NEAREST-RANK p90 (the value at ceil(0.9 n) of the sorted list), so it is always a measured value and never an interpolated one; `null` for none.
+ * @param values the minutes to take the p90 of
+ */
 export function p90Of(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -256,6 +294,11 @@ export function p90Of(values: number[]): number | null {
 /**
  * PURE. The listing for ONE approved pull request, or `null` when it is not one: inside the {@link UNQUEUED_MINUTES} (exactly that age included) or already armed. `armed` is
  * `null` for a read nobody could make, which is the caller's to say as unread and is never a listing. A draft is never read for arming, so it passes `false`.
+ * @param input the approved pull request and the time it is read at
+ * @param input.pr the open pull request
+ * @param input.approvedAt when it was approved, in milliseconds
+ * @param input.armed whether it is armed
+ * @param input.now the current time in milliseconds
  */
 export function listingOf({ pr, approvedAt, armed, now }: { pr: OpenPr; approvedAt: number; armed: boolean; now: number }): Unqueued | null {
   const waitingMs = now - approvedAt;
@@ -265,7 +308,10 @@ export function listingOf({ pr, approvedAt, armed, now }: { pr: OpenPr; approved
   return { repo: pr.repo, number: pr.number, title: pr.title ?? "", reason, holders, approvedAt, waitingMinutes: Math.floor(waitingMs / MINUTE_MS) };
 }
 
-/** The comment: its first line is the KEY and the count, so the next day's streak is read from the row itself. */
+/**
+ * The comment: its first line is the KEY and the count, so the next day's streak is read from the row itself.
+ * @param reading the day's reading
+ */
 export function renderReading(reading: Reading): string {
   const count = countOf(reading);
   const lines = [`${MARKER}${reading.day} count=${count} -->`,
@@ -285,7 +331,10 @@ export function renderReading(reading: Reading): string {
   return lines.join("\n");
 }
 
-/** `{ day, count }` of a comment body's first line, or `null` when it is not one of these. `count` is `null` for `unread`. */
+/**
+ * `{ day, count }` of a comment body's first line, or `null` when it is not one of these. `count` is `null` for `unread`.
+ * @param body the comment's text, whose first line is the key
+ */
 export function parseKey(body: string): { day: string; count: number | null } | null {
   const match = /^<!-- approved-unqueued: (\d{4}-\d{2}-\d{2}) count=(\d+|unread) -->/.exec(body);
   return match === null ? null : { day: match[1], count: match[2] === "unread" ? null : Number(match[2]) };
@@ -294,6 +343,10 @@ export function parseKey(body: string): { day: string; count: number | null } | 
 /**
  * PURE. THE INCIDENT: exactly when the run ending today REACHES {@link PERSIST_DAYS}, so one standing wait is one incident and not one a day. The ref cites each day's reading as
  * `<repo>#<row>@<day>=<count>`, and `recordFailures` skips a (class, ref) it holds, so a re-run of the same day appends nothing twice.
+ * @param input the day, the counts and the repository
+ * @param input.day the day the run ends on
+ * @param input.counts the day-to-count map the row holds
+ * @param input.repo the home repository
  */
 export function incidentEvents({ day, counts, repo }: { day: string; counts: ReadonlyMap<string, number | null>; repo: string }): FailureEvent[] {
   if (streakEnding(day, counts) !== PERSIST_DAYS) return [];
@@ -305,6 +358,8 @@ export function incidentEvents({ day, counts, repo }: { day: string; counts: Rea
 /**
  * PURE. How many CONSECUTIVE days, ending at `day`, have a count above 0, from the counts the row holds (`day -> count`, `null` for `unread`). A missing day or an `unread` one
  * ends the run, because a day that cannot be cited is not a reading and neither is it a 0.
+ * @param day the last day of the run, as YYYY-MM-DD
+ * @param counts the day-to-count map the row holds, `null` for unread
  */
 export function streakEnding(day: string, counts: ReadonlyMap<string, number | null>): number {
   let streak = 0;
@@ -315,11 +370,12 @@ export function streakEnding(day: string, counts: ReadonlyMap<string, number | n
   }
 }
 
-// THE CLI: `node src/approved-unqueued.ts [--refresh] [--dry-run]`, for the manual run and the live reading. It runs through the gate's own runner (`defaultRun`: the host's cache and the
-// pool's accounting), imported when it is asked for, and reads the open list itself with the fields the tick's list carries.
 /** The fields of an open pull request the reading classifies on: review state for the approval clock, the labels for a hold, the rollup for a failing check. */
 const OPEN_FIELDS = "number,title,isDraft,labels,reviewDecision,reviews,statusCheckRollup";
 
+/**
+ * The manual run, `node src/approved-unqueued.ts [--refresh] [--dry-run]`: it reads the open list itself and goes through the gate's own runner, `defaultRun`, for the host's cache and the pool's accounting.
+ */
 async function main(): Promise<void> {
   refuseUnknownFlags(["--refresh", "--dry-run", "--repo="], { entry: import.meta.url, command: "node src/approved-unqueued.ts" });
   const { homeProjectDeclaration } = await import("./project-config.ts");
@@ -339,7 +395,6 @@ async function main(): Promise<void> {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  // NOT a top-level `await`: `main` imports `work-gate.ts` for its runner, which imports this module, and a module awaiting its own importer never settles.
   main().catch((error) => {
     process.stderr.write(`approved-unqueued: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;

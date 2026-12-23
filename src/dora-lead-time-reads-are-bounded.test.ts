@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects; nothing imported here reaches the network (a11ign/a11ign#3910)
 /**
  * `src/dora.ts`, a11ign/a11ign#3910: A REPOSITORY THAT RELEASES OFTEN MUST NOT READ ITS LEAD TIME `unknown` BECAUSE IT RELEASES OFTEN.
@@ -43,7 +44,10 @@ const minute = (index: number) => FIRST_RELEASE_AT + index * MS_PER_MINUTE;
 const releases = chain.map((commit, index) => ({ id: `v${index}`, publishedAt: new Date(minute(index)).toISOString(), commit, deprecated: false }));
 const change = (index: number) => ({ number: index, mergedAt: new Date(minute(index) - SHIPS_AFTER_MS).toISOString(), mergeCommit: chain[index], paths: [`src/${index}.mjs`] });
 const everyChange = chain.slice(1).map((_, offset) => change(offset + 1));
-/** A side release's commit: not in any range of the chain, cut from `chain[index]` as `Release x.y.z`. */
+/**
+ * A side release's commit: not in any range of the chain, cut from `chain[index]` as `Release x.y.z`.
+ * @param index the position of the release in the chain
+ */
 const side = (index: number) => `5d${sha(index).slice(2)}`;
 const parentOfSide = new Map(chain.map((commit, index) => [side(index), commit]));
 const NEWEST = chain[RELEASES - 1];
@@ -53,7 +57,13 @@ let fakeMs = 0;
 const realNow = Date.now;
 afterEach(() => { Date.now = realNow; fakeMs = 0; });
 
-/** Readers over the linear chain whose `range` costs `COMPARE_MS` of the fake clock and counts the heads it was asked for. `refused` heads answer `null`, as a failed `compare` does. */
+/**
+ * Readers over the linear chain whose `range` costs `COMPARE_MS` of the fake clock and counts the heads it was asked for. `refused` heads answer `null`, as a failed `compare` does.
+ * @param options the fixture's inputs, each defaulting to the whole chain
+ * @param options.refused the heads whose compare fails
+ * @param options.shipped the releases the repository reports
+ * @param options.merged the changes merged into it
+ */
 function fixtureReaders({ refused = new Set<string>(), shipped = releases, merged = everyChange }: { refused?: Set<string>, shipped?: typeof releases, merged?: typeof everyChange } = {}) {
   const heads: string[] = [];
   fakeMs = 0;

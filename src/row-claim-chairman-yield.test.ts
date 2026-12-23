@@ -1,15 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows hold the world in memory; nothing here reaches `gh` or the network (a11ign/a11ign#4793)
 /**
- * a11ign/a11ign#4793: THE CLAIM HONOURS THE CHAIRMAN'S YIELD, SO THE ROW THE GATE OFFERS IS THE ROW THE CLAIM ACCEPTS.
- *
- * The defect (read by worker-4524, 2026-10-10 08:16-08:26Z): the gate's `overlapVerdict` offered #4764, a `priority:chairman` row, over a holder that
- * is not itself a chairman row (the chairman's direction on a11ign#4524: "B4 overlap does NOT shelve a `priority:chairman` row when the overlapping holder is
- * not itself a chairman row"), and B4 at the claim then refused the same row for the same overlap, six ticks running. Neither half of B4 at the claim read
- * whether the row being claimed was the chairman's.
- *
- * POSITIVE CONTROLS: every case that asserts a REFUSAL differs from the case that asserts a CLAIM in ONE fact, and (1)/(2) run the claiming case's inputs
- * beside their unlabelled twin, so the refusal read there is the refusal that a plain row still gets. The emptiness of `walked` for a plain row is read
- * against (1) and (2), which are non-empty for the same Region.
+ * The claim honours the chairman's yield: a chairman row that overlaps only plain rows or pull requests is claimed, and a note names the holder it walked past.
+ * ATOMAUT_HOST is set before the tool is imported, so the tool's imports stay dynamic and after that assignment.
+ * The claimed rows are also read by label, so the no-overlap case asks only for the chairman's label and the label history.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +17,6 @@ import { forgetActivation } from "./plugins/active.ts";
 import { type WatchedCall } from "./plugins/fakes/watched-rows.test.support.ts";
 import { holdYieldWorld, type YieldWorld } from "./plugins/fakes/yield-world.test.support.ts";
 
-// THE PROJECT THIS RUNS AGAINST IS A RECORDED ONE, as `claimed-region-overlap.test.ts` does it: the host file first, the tool imported after it.
 const SCRATCH = mkdtempSync(join(tmpdir(), "row-claim-chairman-yield-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -58,7 +51,10 @@ type World = YieldWorld;
 /** The fake code host holding `world` (A11-160, step 7), watched: the calls are the operations the claim asked of it, with their requests, in order. */
 const fakeGh = (world: World): WatchedCall[] => holdYieldWorld(world, { asker: ASKER, tracker: TRACKER, otherRepo: AGENT_ORG.repo, bodyOf, askerFiles: SHARED });
 
-/** The claim's `run`: for `git` and the board snapshot, so a `gh` through it is a loud mistake. */
+/**
+ * The claim's `run`: for `git` and the board snapshot, so a `gh` through it is a loud mistake.
+ * @param cmd the command the claim asked its run to execute
+ */
 const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
 
 afterEach(() => forgetActivation());
@@ -68,8 +64,6 @@ const verdict = (world: World, calls?: WatchedCall[][]) => {
   calls?.push(watched);
   return sessionEligibility(ASKER, `worker-${ASKER}`, { repo: TRACKER, repos: [AGENT_ORG] });
 };
-
-// --- (1) a chairman row over a plain claimed row
 
 test("(1) a chairman row overlapping a plain CLAIMED row is not refused, and the holder is named", () => {
   const world: World = { labelled: { [ASKER]: CHAIRMAN }, claimed: [{ number: HOLDER, files: [SHARED] }] };
@@ -84,8 +78,6 @@ test("(1) the control: the SAME overlap on a row nobody labelled is refused with
   assert.deepEqual(walked, []);
 });
 
-// --- (2) a chairman row over a plain open pull request
-
 test("(2) a chairman row overlapping a plain open PULL REQUEST is not refused, and the pull request is named", () => {
   const world: World = { labelled: { [ASKER]: CHAIRMAN }, prs: [{ number: 900, path: "src/row-claim.ts", closes: 4800 }] };
   const { reason, walked } = verdict(world);
@@ -97,8 +89,6 @@ test("(2) the control: the SAME pull request refuses a row nobody labelled", () 
   const { reason } = verdict({ prs: [{ number: 900, path: "src/row-claim.ts", closes: 4800 }] });
   assert.match(reason ?? "", /overlaps #900 in a11ign\/agent-org/);
 });
-
-// --- (3), (4), (5) two chairman rows still exclude each other
 
 test("(3) a chairman row overlapping a claimed CHAIRMAN row is refused, naming it", () => {
   const { reason, walked } = verdict({ labelled: { [ASKER]: CHAIRMAN, [HOLDER]: CHAIRMAN }, claimed: [{ number: HOLDER, files: [SHARED] }] });
@@ -118,8 +108,6 @@ test("(5) a plain holder beside a chairman one does not make the chairman row's 
   assert.doesNotMatch(reason ?? "", /#4500/);
 });
 
-// --- (6) every other check still applies
-
 test("(6) a chairman row with an open `blockedBy` edge is refused for the edge, whatever it overlaps", () => {
   const world: World = { labelled: { [ASKER]: CHAIRMAN }, claimed: [{ number: HOLDER, files: [SHARED] }], blockedBy: [4001] };
   const { reason } = verdict(world);
@@ -133,8 +121,6 @@ test("(6) a claimed-row list that could not be read refuses a chairman row, as i
   assert.match(reason ?? "", /COULD NOT BE ASKED which rows are already claimed/);
 });
 
-// --- (7) the label is the chairman's or it is nothing
-
 test("(7) a `priority:chairman` somebody else added buys nothing", () => {
   const { reason } = verdict({ labelled: { [ASKER]: "a11ign-ai-workers" }, claimed: [{ number: HOLDER, files: [SHARED] }] });
   assert.match(reason ?? "", new RegExp(`overlaps the Region of #${HOLDER}`));
@@ -145,13 +131,10 @@ test("(7) a history that cannot be read FAILS CLOSED: the row is refused, and sa
   assert.match(reason ?? "", new RegExp(`overlaps the Region of #${HOLDER}`));
 });
 
-// --- (8) a claim that overlaps nothing asks nothing new
-
 test("(8) with no overlap the claim does not read the chairman's rows at all", () => {
   const calls: WatchedCall[][] = [];
   const { reason } = verdict({ labelled: { [ASKER]: CHAIRMAN }, claimed: [{ number: HOLDER, files: ["agent-org:src/elsewhere.ts"] }] }, calls);
   assert.equal(reason, null);
-  // The claimed rows are read by label too (#5039), so it is told apart by the label it asks for: only the chairman's rows and the label history are not wanted.
   const asksChairman = (call: WatchedCall) => call.op === "newestLabellerOf" || (call.op === "readRowsByLabel" && call.request.label === "priority:chairman");
   assert.deepEqual(calls[0].filter(asksChairman), []);
   const overlapping = [] as WatchedCall[][];
@@ -166,8 +149,6 @@ test("(8) `sessionEligibilityReason` is the same verdict as `sessionEligibility`
   fakeGh({ claimed: world.claimed });
   assert.notEqual(sessionEligibilityReason(ASKER, `worker-${ASKER}`, { repo: TRACKER, repos: [AGENT_ORG] }), null);
 });
-
-// --- (9) THE CLAIM ITSELF: the seam above is driven, and so is the call site that says so on the row
 
 const claimWith = (world: World, calls: WatchedCall[][]) => {
   calls.push(fakeGh(world));

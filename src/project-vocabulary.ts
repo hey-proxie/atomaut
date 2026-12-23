@@ -1,16 +1,7 @@
 // @ts-check
-// #2619 (child 3d of #69): THE PROJECT'S VOCABULARY -- the row template's field names and the label,
-// milestone, lane-prefix and shared-resource words the machinery reads (ADR 0040, decision 1, surface 2).
-// Read from `.agent-org/project.json`'s `vocabulary` key the same way `project-config.ts` reads
-// `tracker`/`code`: IT REFUSES, IT NEVER DEFAULTS. A missing or mistyped field is refused naming it, and
-// a11ign's values are read back rather than assumed, so a second project can name its own.
-//
-// THE FOUR CLAIM-LIFECYCLE LABELS ARE DELIBERATELY NOT PARSED HERE. `claim-labels.ts` is a pinned,
-// import-free LEAF (`ready-label-audit.test.ts`, #804) precisely so nothing depending on it can form a
-// cycle through `row-claim.ts`'s rule-set graph. Moving `ready`/`was-ready`/`in-progress`/`started` into
-// this file's own JSON read would mean either breaking that leaf's contract or stating the same four
-// facts twice -- this module does neither: it imports them from their one owner and re-exports them
-// beside the rest of the vocabulary, so a caller who needs all of it can still get all of it from here.
+/**
+ * The four claim-lifecycle labels are imported from `claim-labels.ts`, not parsed here: that file is an import-free leaf, so nothing depending on it can form a cycle.
+ */
 import { readFileSync } from "node:fs";
 import { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL } from "./claims/claim-labels.ts";
 import { HOME_SETTINGS, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
@@ -26,13 +17,20 @@ export type Milestones = { roadToVersionOne: string, outOfRelease: string };
 export type TemplateFields = { acceptance: string, closes: string, fleet: string };
 export type Vocabulary = { labels: Labels, prefixes: Prefixes, milestones: Milestones, lanesFile: string, templateFields: TemplateFields, fleetQuestion: string, resources: ResourcePattern[] };
 
-/** @param value @returns {value is Record<string, unknown>} */
+/**
+ * @param value the value to test
+ * @returns whether the value is a plain object
+ */
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const describe = (value: unknown) => (value === null ? "null" : Array.isArray(value) ? "an array" : `a ${typeof value}`);
 
 let cached: Readonly<Vocabulary> | undefined;
 
-/** The a11ign vocabulary, read once from `.agent-org/project.json` at `HOME_SETTINGS`. @returns {Readonly<Vocabulary>} */
+/**
+ * The a11ign vocabulary, read once from `.agent-org/project.json` at `HOME_SETTINGS`, the way `project-config.ts` reads `tracker` and `code`.
+ * a11ign's values are read back rather than assumed, so a second project can name its own.
+ * @returns the vocabulary the declaration names
+ */
 export function homeVocabulary(): Readonly<Vocabulary> {
   if (HOME_SETTINGS === TICKET_ONLY_CHECKOUT) return ticketOnlyVocabulary();
   if (cached === undefined) {
@@ -57,8 +55,8 @@ export function homeVocabulary(): Readonly<Vocabulary> {
 /**
  * Parse the `vocabulary` key of an already-`JSON.parse`d `.agent-org/project.json`. PURE: a test drives
  * every refusal with a plain object, the discipline `parseProjectDeclaration` holds itself to.
+ * It refuses, it never defaults: a missing or mistyped field is refused, naming it.
  * @param parsed the whole parsed JSON document
- * @returns
  */
 export function parseVocabulary(parsed: unknown): Readonly<Vocabulary> {
   if (!isObject(parsed)) throw new ProjectDeclarationRefusal("(file)", `it must be a JSON object, not ${describe(parsed)}`, SOURCE);
@@ -94,7 +92,11 @@ export function parseVocabulary(parsed: unknown): Readonly<Vocabulary> {
   });
 }
 
-/** @param holder @param {string} name @param {string} path */
+/**
+ * @param holder the object that holds the field
+ * @param name the field's name
+ * @param path where the field sits, for the refusal's message
+ */
 function requiredString(holder: Record<string, unknown>, name: string, path: string) {
   if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", SOURCE);
   const value = holder[name];
@@ -105,10 +107,9 @@ function requiredString(holder: Record<string, unknown>, name: string, path: str
 }
 
 /**
- * `vocabulary.resources`: `FLEET_LAB_PATTERNS`' own values, moved out of `acceptance-commands.ts`. An
- * ABSENT list reads as empty -- a project with no fleet or lab has none of its own, and adds to no floor
+ * `vocabulary.resources`: an ABSENT list reads as empty -- a project with no fleet or lab has none of its own, and adds to no floor
  * the tool enforces itself, because every entry here is a11ign's alone.
- * @returns
+ * @param vocabulary the `vocabulary` key of the declaration
  */
 function readResources(vocabulary: Record<string, unknown>): ResourcePattern[] {
   if (!Object.hasOwn(vocabulary, "resources")) return [];
@@ -131,7 +132,11 @@ function readResources(vocabulary: Record<string, unknown>): ResourcePattern[] {
   });
 }
 
-/** @param holder @param {string} name @param {string} path */
+/**
+ * @param holder the object that holds the field
+ * @param name the field's name
+ * @param path where the field sits, for the refusal's message
+ */
 function requiredObject(holder: Record<string, unknown>, name: string, path: string) {
   if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", SOURCE);
   const value = holder[name];
@@ -142,7 +147,6 @@ function requiredObject(holder: Record<string, unknown>, name: string, path: str
 /**
  * What a ticket-only run reads (`isTicketOnlyHost`): the project's GitHub labels and files, which a ticket worker never touches. Parsed through
  * `parseVocabulary`, so its shape is checked like a declared one.
- * @returns
  */
 function ticketOnlyVocabulary(): Readonly<Vocabulary> {
   return parseVocabulary({ vocabulary: {

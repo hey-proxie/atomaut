@@ -1,10 +1,5 @@
-// a11ign/a11ign#5128: the gate's hot polling reads go to REST with If-None-Match, read only what changed, and stop at a per-tick GraphQL budget.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the `ask` seam is a fake GitHub that answers a 304 to the ETag it last gave, so what the reader SENDS is what these tests read; no `gh` starts.
-//
-// Three claims, the three Done-when lines of the row, each with its positive control beside it:
-//   (a) a repeated unchanged URL sends the stored ETag and returns the cached value on a 304, across a process restart too,
-//   (b) a pull request whose head and `updatedAt` are unchanged is not re-read, and one whose either moved is,
-//   (c) the budget refuses the spend that would pass its cap, leaves the total where it was, and says where the points went.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -22,7 +17,11 @@ const ETAG = 'W/"abc123"';
 const HEAD = { commit: { sha: "9f2c1d0" } };
 const scratch = () => mkdtempSync(join(tmpdir(), "gh-conditional-"));
 
-/** A fake GitHub for ONE path: 200 with `etag` the first time, and a 304 to that ETag after. Records what each request carried. */
+/**
+ * A fake GitHub for ONE path: 200 with `etag` the first time, and a 304 to that ETag after. Records what each request carried.
+ * @param etag the validator the first reply gives
+ * @param body the body of the 200 reply
+ */
 function fakeGitHub(etag: string, body: unknown) {
   const sent: (string | null)[] = [];
   const ask = (_path: string, validator: string | null) => {
@@ -194,10 +193,6 @@ test("(c) metered batch: a null budget sends the batch whole, as it always was",
   assert.deepEqual(answers, ["ok", "ok"]);
 });
 
-// ---- a11ign/a11ign#5169: the gate's readers CALL the blocks above. The fake GitHub answers REST by the ETag it last gave (so what the reader SENDS is what is read)
-// and answers `gh` calls from the same world, so a claim about "does not re-read" is a claim about which `gh` calls were made.
-//   (d) readPrs / readOpenRows with the flag on: the stored ETag is sent, a 304 reads nothing from GraphQL, an unchanged pull request is not asked again;
-//   (e) flag off reads as today, and every failure is read as today;  (f) the tick's budget is held, and a cause over its share is cut back first.
 
 type World = { number: number; sha: string; updated: string; running?: boolean; };
 const REPO = "a11ign/example";
@@ -218,7 +213,11 @@ const withStore = <T>(body: (dir: string) => T): T => {
 };
 const via = (world: { ask: ReturnType<typeof github>["ask"]; }, dir: string, now: number) => ({ ask: world.ask, dir, now, repo: REPO });
 
-/** GitHub as the gate sees it: REST by validator, `gh` by arguments. `issues` are `[number, updated, isPullRequest]`. */
+/**
+ * GitHub as the gate sees it: REST by validator, `gh` by arguments.
+ * @param prs the pull requests the fake holds
+ * @param issues the issues, each as `[number, updated, isPullRequest]`
+ */
 function github(prs: World[], issues: [number, string, boolean?][] = []) {
   const asked: { path: string; etag: string | null; }[] = [];
   const calls: string[][] = [];
@@ -259,8 +258,8 @@ test("(d) an unchanged pull request is not re-read: only the ones whose updatedA
   const world = github(worldOf(25));
   readPrs(world.run, via(world, dir, T0));
   world.calls.length = 0;
-  world.prs[3].updated = "2026-10-12T05:09:00Z"; // #4: updatedAt moved
-  world.prs[8].sha = "sha9-moved"; // #9: head moved and updatedAt did not
+  world.prs[3].updated = "2026-10-12T05:09:00Z";
+  world.prs[8].sha = "sha9-moved";
   const next = readPrs(world.run, via(world, dir, T0 + 1)) as any[];
 
   assert.deepEqual(viewed(world.calls), [4, 9], "exactly the two that changed, and no list");
@@ -322,7 +321,7 @@ test("(e) the first-wave rehearsal answers [] to every call, and that is never k
 test("(e) a rehearsal's [] over a store that holds details never erases them, though most of the pull requests moved", () => withStore((dir) => {
   const world = github(worldOf(25));
   readPrs(world.run, via(world, dir, T0));
-  for (const at of [0, 1, 2, 3, 4, 5, 6, 7]) world.prs[at].updated = `2026-10-12T06:0${at}:00Z`; // 8 moved: past what viewing them one by one is worth
+  for (const at of [0, 1, 2, 3, 4, 5, 6, 7]) world.prs[at].updated = `2026-10-12T06:0${at}:00Z`;
   const rehearsal = readPrs(() => "[]", via(world, dir, T0 + 1));
   assert.deepEqual(rehearsal, []);
 
@@ -330,10 +329,13 @@ test("(e) a rehearsal's [] over a store that holds details never erases them, th
   assert.equal(Object.keys(kept[REPO].prs).length, 25, "the details already held are still held");
 }));
 
-// ---- THE PRODUCTION PATH (the reviewer's finding on agent-org#1108): the gate's reads reach the readers through the first wave's WRAPPERS, never as `defaultRun`,
-// and the flag selected nothing through them. These walk the wrappers; `standingFor(defaultRun, run)` is how a test's `run` is the gate's own `gh`.
 
-/** The gate with the flag on and the REST read the fake's, for the length of `body`. */
+/**
+ * The gate with the flag on and the REST read the fake's, for the length of `body`.
+ * @param world the fake GitHub the REST read answers from
+ * @param dir the directory the validators are kept in
+ * @param body the code that runs with the gate on
+ */
 const withGateOn = <T>(world: ReturnType<typeof github>, dir: string, body: () => T): T => {
   useConditionalSource((repo) => ({ ask: world.ask, dir, now: T0, repo: repo ?? REPO }));
   try {

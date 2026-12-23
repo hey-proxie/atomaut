@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: print every control-plane hygiene number fresh, measured by command, never typed once
-// THE MEASUREMENT THIS ROW EXISTS TO REPLACE: a table typed once, from numbers somebody had to go and
-// find. Every row below is measured fresh, by command, and printed beside the RULE or recorded DECISION
-// for that accumulator -- never "we should clean this up" on its own, which #58 names as a failed
-// acceptance.
-//
-// Read-only. Never deletes anything -- a lifecycle rule is a decision to record, not an action to take
-// here, and `runs/` in particular must never be touched by a script that does not answer to `orchestrator`.
+/**
+ * Read-only: it never deletes anything, and `runs/` is never touched by a script that does not answer to `orchestrator`.
+ * The entry guard must compare with `pathToFileURL`: a string-concatenated `file://` URL does not percent-encode, so a path with a space never matches and `main` never runs.
+ */
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,22 +19,16 @@ const REPO_ROOT = execFileSync("git", ["rev-parse", "--show-toplevel"],
 
 export type WorkspacePackage = { dir: string, name: string, rootExportsDist: boolean };
 
-// #2220: on 2026-09-23 `/tmp` on the agent host was a tmpfs mounted `usrquota`, and the quota (80% of the
-// filesystem's size, measured 2026-09-24) was reached while `df` still showed room: `df` read 80% and 3.1 GB
-// free while a 50 MB write was refused. The only symptom was unrelated test files that build git sandboxes
-// under /tmp going red. THAT HOST PREMISE HAS CHANGED: `/tmp` now sits on `/` (ext4, no `usrquota`) and the
-// 2026-09-25 outage was inode exhaustion, so on this host the reading below is NOT MEASURABLE. It stays as a
-// diagnostic for a host that does have a quota. The reading comes from the QUOTA, and `df` is printed only as
-// the contrast.
 const TMP = "/tmp";
 const KIB = 1024;
 /** A user this far into its quota is CONSTRAINED before it is exhausted: a test that clones a worktree
  * needs tens of MB, and the next session's scratchpad needs more than that. */
 const QUOTA_CONSTRAINED_AT = 0.9;
-// No `quota`/`repquota` binary is installed here and `quota -s` prints nothing for this user, so the quota is
-// read the way those tools would: `quotactl_fd` (syscall 443, the same number on every architecture), asked
-// for Q_GETQUOTA (0x800007 << 8 | USRQUOTA) on an fd of the mount. It needs no privilege for one's own uid.
-// `struct if_dqblk` opens with three u64s: hard limit and soft limit in 1 KiB blocks, then bytes in use.
+/**
+ * No `quota`/`repquota` binary is installed on the host, so the quota is read the way those tools would: `quotactl_fd` (syscall 443, the same number on every architecture), asked
+ * for Q_GETQUOTA (0x800007 << 8 | USRQUOTA) on an fd of the mount. It needs no privilege for one's own uid.
+ * The struct opens with three u64s: hard limit and soft limit in 1 KiB blocks, then bytes in use.
+ */
 export const QUOTACTL_PY = [
   "import ctypes, json, os, struct, sys",
   "libc = ctypes.CDLL(None, use_errno=True)",
@@ -141,9 +133,10 @@ export function tmpQuotaRow(read: (path: string) => QuotaReading = readTmpQuota)
 
 /**
  * What the host says about the quota on `path`, each part read separately so a part that could not be read is
- * `null` rather than a guess. `exec` is injectable: a test that shells out to the real `/tmp` reports whatever
+ * `null` rather than a guess. The df figure is only the contrast, and the verdict never reads it. `exec` is injectable: a test that shells out to the real `/tmp` reports whatever
  * the host happens to be that minute.
- * @returns
+ * @param path the directory whose mount is read
+ * @param exec runs a host command, injectable for a test
  */
 export function readTmpQuota(path: string = TMP, exec: typeof execFileSync = execFileSync): QuotaReading {
   const reading: QuotaReading = { mountOptions: null, quota: null, quotaError: null, dfFreeBytes: null };
@@ -157,7 +150,7 @@ export function readTmpQuota(path: string = TMP, exec: typeof execFileSync = exe
     const fs = statfsSync(path);
     reading.dfFreeBytes = fs.bavail * fs.bsize;
   } catch {
-    reading.dfFreeBytes = null; // the contrast figure only; the verdict never reads it
+    reading.dfFreeBytes = null;
   }
   try {
     const out = String(exec("python3", ["-c", QUOTACTL_PY, path, String(process.getuid?.() ?? -1)], { encoding: "utf8" }));
@@ -178,7 +171,8 @@ function errorLine(cause: unknown) {
  * EXHAUSTED | CONSTRAINED | OK | NOT MEASURABLE, from the QUOTA alone. `dfFreeBytes` is deliberately never
  * consulted: a verdict that read it would reproduce the blindness this exists to fix. NOT MEASURABLE is not a
  * pass -- "no quota" and "quota fine" are different answers and only one of them is healthy.
- * @returns
+ * It is a diagnostic for a host that has a quota, so a host without one reads NOT MEASURABLE.
+ * @param reading the mount options, quota and df figure read for the path
  */
 export function classifyTmpQuota(reading: QuotaReading): { state: "EXHAUSTED" | "CONSTRAINED" | "OK" | "NOT MEASURABLE"; detail: string; } {
   const notMeasurable = (why: string) => ({ state: ("NOT MEASURABLE" as const), detail: why });
@@ -196,9 +190,8 @@ export function classifyTmpQuota(reading: QuotaReading): { state: "EXHAUSTED" | 
 
 /**
  * The refusal MESSAGE, as a pure function of the rendered rows -- or `null` when every row has a real
- * decision. #655: the first draft counted the undecided rows without naming which ones, so a reader had
- * to re-scan the whole table above to find the offender; this names them directly.
- * @returns
+ * decision. It names the undecided rows, so a reader does not have to re-scan the whole table above to find them.
+ * @param rows the rendered rows: label, measurement and rule
  */
 export function undecidedRefusal(rows: Array<[string, string, string]>): string | null {
   const undecided = rows.filter(([, , rule]) => /we should clean|TODO|tidy/i.test(rule));
@@ -210,23 +203,25 @@ export function undecidedRefusal(rows: Array<[string, string, string]>): string 
     + "or an explicit threshold -- the table's own job is to make that decision legible, not to defer it.";
 }
 
+/**
+ * A package can only be exposed when the root's own prepare stops building every package: the guarantee is one global one, not one per package.
+ * @param repoRoot the repository root whose packages are checked
+ */
 export function distTrapReport(repoRoot: string) {
   const packages = workspacePackages(repoRoot);
   const needed = packagesImportedByName(repoRoot, packages);
-  // #168: the guarantee is now GLOBAL (the root's own prepare builds every package, once, coordinated --
-  // see rootPrepareBuildsEverything's own header), not per-package -- so a package can only be exposed
-  // if that global guarantee itself is missing, never by lacking an individual prepare script that would
-  // have raced its siblings.
   const protectedByRoot = rootPrepareBuildsEverything(repoRoot);
   const exposed = protectedByRoot ? [] : packages.filter((p) => needed.has(p.name) && p.rootExportsDist);
   return { checked: packages.length, importedByOthers: needed.size, exposed, protectedByRoot };
 }
 
-/** Every workspace package name, and whether its OWN root export actually resolves into `dist/` at all --
+/**
+ * Every workspace package name, and whether its OWN root export actually resolves into `dist/` at all --
  * read from each package's own package.json under `packages/`, never hand-listed. The second field
  * matters: `nvda-worker`'s bare import resolves through `exports["."]` straight to `src/index.mjs`
  * (ADR 0031, no build step by design), so it needs no install-time build guarantee at all -- flagging it
  * on "resolves into dist/" alone was this check's own first false positive.
+ * @param repoRoot the repository root whose `packages/` directory is read
  */
 export function workspacePackages(repoRoot: string) {
   const dir = join(repoRoot, "packages");
@@ -251,6 +246,7 @@ export function workspacePackages(repoRoot: string) {
  * identical lifecycle hook, just at the top level rather than per-workspace) runs the SAME coordinated
  * `tsc --build` `pnpm run build` already uses everywhere else -- one process, so there is nothing left to
  * race with itself.
+ * @param repoRoot the repository root whose own `package.json` is read
  */
 export function rootPrepareBuildsEverything(repoRoot: string) {
   const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
@@ -268,6 +264,9 @@ export function rootPrepareBuildsEverything(repoRoot: string) {
  * to reach raw `.mjs` source with no build step at all (ADR 0031), so flagging it would be a false
  * positive -- checked against the real repo while building this, which is what found the false positives
  * a cruder "does the name appear" search produced first.
+ * An exit of 1 from `git grep` means nothing matched, an empty result rather than an error.
+ * @param repoRoot the repository root that is searched
+ * @param packages the workspace packages whose bare names are searched for
  */
 export function packagesImportedByName(repoRoot: string, packages: WorkspacePackage[]) {
   const bareQuoted = packages.map((p) => `from "${p.name}"`);
@@ -277,7 +276,7 @@ export function packagesImportedByName(repoRoot: string, packages: WorkspacePack
     rgOut = execFileSync("git", grepArgs, { cwd: repoRoot, encoding: "utf8", env: sandboxGitEnv() })
       .split("\n").filter(Boolean);
   } catch {
-    rgOut = []; // git grep exits 1 when nothing matches at all -- an empty result, not an error
+    rgOut = [];
   }
   const needed: Set<string> = new Set();
   for (const pkg of packages) {
@@ -291,14 +290,18 @@ export function packagesImportedByName(repoRoot: string, packages: WorkspacePack
 }
 
 /** real | symlink | missing, for a path that is meant to hold either a real directory or a symlink to
- * one -- `node_modules` and `.venv` are both this shape across this repo's worktrees. */
+ * one -- `node_modules` and `.venv` are both this shape across this repo's worktrees.
+ * @param path the path to classify
+ */
 export function linkState(path: string) {
   if (!existsSync(path)) return "missing";
   return lstatSync(path).isSymbolicLink() ? "symlink" : "real";
 }
 
 /** Every registered worktree, real path and branch -- `git worktree list --porcelain`, not a glob, so a
- * worktree living outside the usual sibling-directory convention is still counted. */
+ * worktree living outside the usual sibling-directory convention is still counted.
+ * @param repoRoot the repository whose worktrees are listed
+ */
 export function worktrees(repoRoot = REPO_ROOT) {
   const out = execFileSync("git", ["worktree", "list", "--porcelain"],
     { cwd: repoRoot, encoding: "utf8", env: sandboxGitEnv() });
@@ -319,9 +322,4 @@ function du(path: string) {
   }
 }
 
-// A string-concatenated `file://${path}` guard does not percent-encode, so a path containing a space
-// (or another URL-reserved character) never equals `import.meta.url`, and this entry point silently
-// never runs -- not a crash, not a warning, just an exit 0 that did nothing. `pathToFileURL` builds the
-// comparison the way Node itself would, the exact defect class this row's own dist-trap check exists
-// to catch, sitting in this row's own tooling until fixed here.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: the GitHub plugin runs over an injected `exec`, and every batch is a fake.
 /**
  * a11ign/a11ign#3566, slice 4: THE CLAIM'S PRE-WRITE READS WAIT TOGETHER, NOT ONE AFTER THE OTHER.
@@ -41,12 +42,17 @@ const has = (args: string[], ...words: string[]) => words.every((word) => args.i
 const fieldsOf = (args: string[]) => args[args.indexOf("--json") + 1] ?? "";
 const isWrite = (args: string[]) => args[0] === "label" || (args[0] === "issue" && args[1] === "edit")
   || (args[0] === "api" && args[1] === "--method");
-// agent-org#1302: the row's labels and state are read over REST, `gh api repos/<repo>/issues/<n>`, not `gh issue view`
+/**
+ * Whether a call reads the row's labels and state over REST. The labels are read before the batch, since `decideClaim` waits on them.
+ * @param args the `gh` arguments of the call
+ */
 const isLabelRead = (args: string[]) => args[0] === "api" && /^repos\/[^/]+\/[^/]+\/issues\/3566$/.test(args[1] ?? "");
 
 /**
- * What a test hands the claim as its `run`: nothing it may reach `gh` through (A11-160, step 7: the claim's `gh` is the code host's). The code host is the GitHub plugin's own over an `exec` that notes each call and
+ * What a test hands the claim as its `run`: nothing it may reach `gh` through, since the claim's `gh` is the code host's. The code host is the GitHub plugin's own over an `exec` that notes each call and
  * answers by argv, ONE AT A TIME: this file is about WHEN the claim's reads wait, in the command language the plugin builds, so it runs the plugin's operations and not the fake's.
+ * @param seen the calls the claim makes, in order, appended as they happen
+ * @param options what the fake `gh` answers, as `ghAnswer` takes it
  */
 function sequentialRun(seen: Call[], options: Options = {}) {
   substituteCodeHost(createCodeHost(fakePluginDeps({ exec: (_file, args) => {
@@ -61,7 +67,11 @@ function sequentialRun(seen: Call[], options: Options = {}) {
   return noGh as never;
 }
 
-/** What `gh` answers, by argv: a row with nothing in its way, whose body is `options.body`. */
+/**
+ * What `gh` answers, by argv: a row with nothing in its way, whose body is `options.body`.
+ * @param args the `gh` arguments the claim passed
+ * @param options the row's body and labels, and the words that make a call fail
+ */
 function ghAnswer(args: string[], options: Options = {}): string {
   if ((options.refuse ?? []).some((word) => args.includes(word))) {
     throw Object.assign(new Error("Command failed: gh"), { status: 1, stderr: "HTTP 502", stdout: "" });
@@ -77,10 +87,18 @@ function ghAnswer(args: string[], options: Options = {}): string {
   return "[]";
 }
 
-/** A `run` that is never to reach `gh`: the claim's `git` and board snapshot only. */
+/**
+ * A `run` that is never to reach `gh`: the claim's `git` and board snapshot only.
+ * @param cmd the command the claim tried to run through it
+ */
 const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
 
-/** A batch that answers as `ghAnswer` does and notes every call it was handed, one entry per BATCH. */
+/**
+ * A batch that answers as `ghAnswer` does and notes every call it was handed, one entry per BATCH.
+ * The batch asks every call even after one is refused, so a refused pull-request list can add the later repositories' lists, which the one-at-a-time claim stops short of.
+ * @param batches the list each batch's calls are noted in
+ * @param options what the fake answers, as `ghAnswer` takes it
+ */
 function fakeBatch(batches: Call[][], options: Options = {}) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);
@@ -90,7 +108,10 @@ function fakeBatch(batches: Call[][], options: Options = {}) {
   };
 }
 
-/** What the claim said aloud while it ran: B4 names a refused pull-request list, and a refusal swallowed into an empty answer would say nothing. */
+/**
+ * What the claim said aloud while it ran: B4 names a refused pull-request list, and a refusal swallowed into an empty answer would say nothing.
+ * @param act the claim to run while stderr is recorded
+ */
 function saidAloud<T>(act: () => T): { result: T, said: string[] } {
   const said: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
@@ -131,7 +152,7 @@ test("the pre-write reads go out in ONE batch, and they are the calls the one-at
   assert.equal(result.claimed, true);
   assert.equal(batches.length, 1, "one batch, not one per read");
   const batched = batches[0].map(keyOf);
-  const wanted = beforeFirstWrite(sequential).slice(1).map(keyOf); // all but the first thing asked: the labels, which `decideClaim` waits on
+  const wanted = beforeFirstWrite(sequential).slice(1).map(keyOf);
   assert.deepEqual([...batched].sort(), [...wanted].sort(), "the same reads, none added and none dropped");
   assert.ok(batches[0].filter((call) => call.args[0] === "pr").length >= 1, "the pull-request lists are in it");
   assert.equal(batches[0].filter((call) => has(call.args, "view")).length, 2, "the row's body and its edge, once each");
@@ -149,9 +170,6 @@ test("NOTHING FROM THE FIRST WRITE ON IS BATCHED: the label reads either side of
   assert.equal(isLabelRead(left[0].args), true, "the first thing the claim asks is still the labels, on its own");
 });
 
-// #5039: THE CLAIMED ROWS ARE ONE READ NOW. B2's held rows used to be their own search (`--label in-progress --label session:<me>`), and B4's Regions
-// the list with bodies; both are `repository.issues(labels: in-progress)` now (the held rows are told apart by their `session:` label after the read), so
-// the rehearsal sees the read at B2 -- which names no Region -- and B4's comparison, which waits for a Region that names a file, is answered from it.
 test("the claimed-rows list is ONE read in the first wave: B2's held rows ask it, and B4's Regions are compared from that same answer", () => {
   const batches: Call[][] = [];
   const left: Call[] = [];
@@ -181,8 +199,6 @@ test("a REFUSED read replays as the throw it was and is retried as before: the s
     const today = beforeFirstWrite(sequential).map(keyOf).sort();
     if (word !== "pr") assert.deepEqual(all, today, `${word}: the same calls in all, the repeat of a refused read going out again exactly as before`);
     else {
-      // THE ONE DIFFERENCE, and it is on the failure path only: B4 stops at the first repository whose list is refused, while the batch had already
-      // asked every repository's. They are the same `pr list` the claim asks on any other day, so what is pinned is that NOTHING ELSE is extra.
       assert.deepEqual(today.filter((key) => !all.includes(key)), [], "no read the one-at-a-time claim made is dropped");
       const extra = all.filter((key) => !today.includes(key));
       assert.ok(extra.length >= 1 && extra.every((key) => key.startsWith('["pr","list"')), "the extra reads are the later repositories' pull-request lists, nothing else");

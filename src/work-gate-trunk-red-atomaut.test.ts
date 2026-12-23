@@ -1,12 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here is the fake code host's, seeded from a fixture (A11-160, step 9); `readTrunkRed`'s default `gh` is never reached
 /**
- * #3079: A RED `main` IN A DECLARED CODE REPOSITORY WAKES SOMEBODY.
- *
- * agent-org's `main` was red 20:06Z-21:03Z on 2026-10-02 with every session idle, because `readTrunkRed` read `trunk.yml` in the primary's repository
- * and atomaut has only `ci.yml`. The payload below is the real one (`f02ecda0` failed, `f187a167` passed, `1639620f` passed before it).
- *
- * EVERY "NO ORDER" ASSERTION HERE HAS ITS POSITIVE CONTROL IN THE SAME FIXTURE WITH ONE FIELD CHANGED: a green newest run yields nothing only because
- * the same payload with `failure` yields an order, and a cancelled newest run is looked through only because the run behind it decides the answer.
+ * The expected prompt is a capture of `trunk-red.ts` at origin/main, not a value derived here.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -57,9 +52,11 @@ class Noted<T> extends Map<string, T> {
 }
 
 /**
- * The fake code host's world, installed: the runs the two event filters of agent-org's `ci.yml` answer (and the primary's `trunk.yml`), the jobs and the failed log of every run, and the merged pull request each
- * run's head came from (the first of `pulls`, or none when it is empty). `gh` is what `readTrunkRed` is handed as its `run`, which a fake code host never calls; `calls` are the world's, in order, the reads of a run's
- * jobs and log among them.
+ * The fake code host's world, installed: the runs the two event filters of agent-org's `ci.yml` answer (and the primary's `trunk.yml`), the jobs and the failed log of every run, and the merged pull request each run's head came from.
+ * @param state the runs of the trunk, and the pull requests they came from
+ * @param state.runs the workflow runs, as GitHub lists them
+ * @param state.pulls the merged pull requests the runs' heads came from; the first answers for every run, or none when it is empty
+ * @returns `gh`, which a fake host never calls, and `calls`, the reads the world recorded in order
  */
 function fakeGh(state: { runs: unknown, pulls?: { number: number; title: string; labels: { name: string }[] }[] }) {
   const host = createFakeCodeHost();
@@ -149,17 +146,13 @@ test("THE PRIMARY'S READ AND ORDER ARE UNCHANGED: the same calls, and the same p
   const gh = fakeGh({ runs: { workflow_runs: [run(3, "success", "2026-10-02T21:03:33Z")] } });
   assert.equal(readTrunkRed(gh.gh), null);
   assert.equal(readTrunkRed(gh.gh, PRIMARY_TRUNK), null, "omitted and explicit are one source");
-  // The argument list of that read is the plugin's (`plugins/github/rows/queue-rows.test.ts`); here it is the read asked: `trunk.yml`, with no event filter.
   assert.equal(gh.calls[0], `trunkRunsOf ${PRIMARY_TRUNK.repo} trunk.yml`, "no `event=push`, and `trunk.yml`");
   const [order] = trunkRedOrders({ runId: 1, url: "https://github.com/a11ign/a11ign/actions/runs/1", sha: "a1b2c3d4e5f6789012345678901234567890abcd",
     failedJobs: ["trunkBuildTest / run"], failingTests: ["the README's quickstart"], recheck: "pass", parentFailingTests: null,
     originPr: { number: 2372, title: "x", session: "worker-tooling" } });
-  // Captured from `trunk-red.ts` at origin/main BEFORE this row, against the same facts; #3449 then added the one marker sentence (`FIX_MARKER`) and nothing else.
   assert.equal(order.prompt, "**MAIN IS RED. FIX FORWARD -- DO NOT REVERT.** This is the top of every queue: put down what you are doing.\nThe merge is #2372 (\"x\"), at `a1b2c3d4`. The failing job(s): `trunkBuildTest / run`.\nThe failing test(s): `the README's quickstart`.\nThe run: https://github.com/a11ign/a11ign/actions/runs/1\nTHE RE-CHECK SAYS THIS MERGE'S OWN: the parent does not fail this now (or fails only tests this merge did not, or only the silent-undo guard failed, which asks about this merge's own two parents) -- so the failure arrived with it.\nTHE RULING (chairman, 2026-09-24): the org always fixes forward. Nothing reverts a merge, no CI job and no session -- not a `revert/` branch, not `git revert`, not \"revert as a fallback after N minutes\". #2341 would have removed a correct doc for a two-entry map miss in a test, and the fix was smaller than the re-land.\nSO: read the failing test, find the smallest change that makes it true, and open THAT as a pull request now, naming this merge in it. Mark it so the chairman's messages can find it: label it `incident` (`gh label create incident` first if `gh` says it does not exist) and put the line `Incident: incident:trunk-red` on a line of its own in its body. Other pull requests KEEP MERGING while you do (a red main already stops the ones that touch the break, and `trunkGate` still refuses a merge that silently undoes work); the fix goes first because this order outranks every other, not because the queue stops.\nIf you cannot tell what to fix, say so on the merged pull request and route it -- but say it there, do not hold this order in silence. It is offered again every twenty minutes until `main` is green.");
   assert.deepEqual([order.session, order.fallback, order.subject], ["worker-tooling", "engineers", "pr-2372"]);
 });
-
-// --- the gate's own wiring: a scope's tick carries its `main`'s order, and one declared project asks nothing new ---
 
 const scopeOf = (key: string) => scopesOf([homeProjectDeclaration()]).find((s) => s.key === key)!;
 const NO_TRACKER = { claimedComments: [], epics: [], closedRows: [], closings: null };

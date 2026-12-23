@@ -1,10 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code-host port is a fake and the arming read is a stub; nothing here spawns `gh`
 /**
- * agent-org#488 (Phase 1 of a11ign/a11ign#4505): THE GATE ARMS A LONE UNARMED PULL REQUEST ITSELF AND A MANAGER IS WOKEN ONLY WHEN EVERY CANDIDATE IS UNARMED.
- *
- * The row's four named cases are the four tests whose names start with their sentence. The orders are the real ones: `readArming` is given the answer the API's
- * query gives, `settleUnarmedPrs` takes what it returns, and the result goes through `greenUnarmedOrders`, the entry `decide` calls, so what the order names is
- * what the gate would send and not what this file thinks it would.
+ * The source of `settleUnarmedPrs` and `armOne` is read as text, because a call cannot show a spawn that was not made.
+ * `armingPortOf` is the adapter where `runArmPr` is called, so it is the one place the tracker's CLI is reached.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,15 +16,18 @@ import { workGateSource } from "./lib/work-gate-source.ts";
 const HOME = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 
-// --- the arming read, as the API answers it
-
 const unarmedNode = (number: number) => ({ number, isDraft: false, merged: false, autoMergeRequest: null, mergeQueueEntry: null });
 const armedNode = (number: number) => ({ number, isDraft: false, merged: false, autoMergeRequest: { enabledAt: "2026-10-10T11:00:00Z" }, mergeQueueEntry: null });
 const queuedNode = (number: number) => ({ number, isDraft: false, merged: false, autoMergeRequest: null, mergeQueueEntry: { state: "AWAITING_CHECKS" } });
 
-// --- the fake port
-
-/** One tick: the API's answer read, the unarmed ones settled through the fake port, and the orders `decide` would make from what is left. */
+/**
+ * One tick: the API's answer read, the unarmed ones settled through the fake port, and the orders `decide` would make from what is left.
+ * @param nodes the pull requests as the API's query answers them
+ * @param candidates the numbers of the pull requests the gate is asked about
+ * @param options the fake port and the environment the tick runs with
+ * @param options.port the fake port the arms and records go through
+ * @param options.env the environment the tick reads its switch from
+ */
 function tick(nodes: object[], candidates: number[], { port = fakePort(), env = {} }: { port?: ReturnType<typeof fakePort>; env?: Record<string, string | undefined> } = {}) {
   const said: string[] = [];
   const reading = readArming(candidates, () => JSON.stringify(nodes));
@@ -35,7 +36,13 @@ function tick(nodes: object[], candidates: number[], { port = fakePort(), env = 
   return { reading, settled, orders: greenUnarmedOrders(settled, { key: "", repo: HOME }), said, ...port };
 }
 
-/** `refuse` maps a pull request to the message its arm throws; `notArmed` lists the ones whose arm runs and reads back "not armed". */
+/**
+ * `refuse` maps a pull request to the message its arm throws; `notArmed` lists the ones whose arm runs and reads back "not armed".
+ * @param options the fake's behaviour, every part optional
+ * @param options.refuse the message each refused pull request's arm throws, by number
+ * @param options.notArmed the numbers of the pull requests whose arm reads back "not armed"
+ * @param options.failComment whether recording a decision on a pull request fails
+ */
 function fakePort({ refuse = {}, notArmed = [], failComment = false }: { refuse?: Record<number, string>; notArmed?: number[]; failComment?: boolean } = {}) {
   const arms: ChangeRef[] = [];
   const comments: { ref: ItemRef; decision: Decision; }[] = [];
@@ -59,15 +66,12 @@ function fakePort({ refuse = {}, notArmed = [], failComment = false }: { refuse?
   return { portFor, arms, comments, scopesAsked };
 }
 
-// --- the row's Acceptance, one test per named case
-
 test("one unarmed candidate among armed ones is armed by the gate and no order is produced", () => {
   const { orders, settled, arms, comments, said, reading } = tick([armedNode(7001), unarmedNode(7002), queuedNode(7003)], [7001, 7002, 7003]);
   assert.deepEqual(reading, { unarmed: [7002], armed: [7001, 7003] }, "a queued pull request is armed, as `armedFromApi` says");
   assert.deepEqual(orders, [], "no order");
   assert.deepEqual(settled, [], "and nothing is left of it");
   assert.deepEqual(arms, [{ host: "github", id: `${HOME}#7002` }], "one arm, of the unarmed one only");
-  // recorded on the pull request, by the gate, with the header the port writes (Move 0), after the arm and not before it.
   assert.equal(comments.length, 1);
   assert.deepEqual(comments[0].ref, { tracker: "github", scope: HOME, id: 7002 });
   assert.equal(comments[0].decision.role, "work-gate");
@@ -86,7 +90,6 @@ test("every candidate unarmed produces the order as today, with the count, and a
   assert.match(orders[0].prompt, /^2 pull request\(s\) are green on every required check, NOT held, and NOTHING HAS ARMED THEM: #7001, #7002\./, "today's first sentence");
   assert.match(orders[0].prompt, /THE GATE'S COUNT: 2 of 2 candidate\(s\) are unarmed and 0 are armed\. NO candidate is armed, which is the signature of a refusing arming credential.*so the gate armed nothing/, "and the count the fork turns on");
   assert.match(orders[0].prompt, /FIRST ASK WHETHER THE CREDENTIAL IS REFUSING/, "the fork's own guidance is still the order's");
-  // the same two, beside a third that is armed, are not the outage: the gate arms both.
   const beside = tick([unarmedNode(7001), unarmedNode(7002), armedNode(7003)], [7001, 7002, 7003]);
   assert.deepEqual(beside.arms.map((a) => a.id), [`${HOME}#7001`, `${HOME}#7002`]);
   assert.deepEqual(beside.orders, []);
@@ -98,8 +101,6 @@ test("the arming call goes through the code-host port, a fake port records it, a
   assert.equal(arms.length, 1, "the arm was the fake's");
   assert.equal(comments.length, 1, "and so was the record");
   assert.deepEqual(scopesAsked, [HOME], "asked of the repository the pull requests are in");
-  // THE SOURCE OF THE FUNCTIONS, because nothing in the call can show a spawn that was not made: neither names a spawn, a `gh` runner or an arming command.
-  // (`armingPortOf`, below them, is the adapter: it is where `runArmPr` is called and so the one place the tracker's CLI is reached.)
   const source = workGateSource();
   for (const head of ["export function settleUnarmedPrs(", "function armOne("]) {
     const start = source.indexOf(head);
@@ -120,21 +121,16 @@ test("negative control: with the switch off, one unarmed candidate produces toda
   assert.equal(off.orders.length, 1);
   assert.deepEqual(off.orders, greenUnarmedOrders([7002], { key: "", repo: HOME }), "and the order is the one the bare list has always made");
   assert.doesNotMatch(off.orders[0].prompt, /THE GATE'S COUNT/, "with none of the gate's words in it");
-  // the control is real: the same tick with the switch unset arms it and sends nothing.
   const on = tick(nodes, [7001, 7002]);
   assert.equal(on.arms.length, 1);
   assert.deepEqual(on.orders, []);
-  // and "off" is the only value that turns it off: another value is the cutover.
   assert.equal(tick(nodes, [7001, 7002], { env: { [GREEN_UNARMED_SWITCH_ENV]: "on" } }).arms.length, 1);
 });
-
-// --- the fork, and what is not armed stays an order
 
 test("exactly one candidate in the queue, and it is unarmed: the gate arms it (the credential is asked, and the outage answers for itself)", () => {
   const { arms, orders } = tick([unarmedNode(7001)], [7001]);
   assert.deepEqual(arms.map((a) => a.id), [`${HOME}#7001`]);
   assert.deepEqual(orders, []);
-  // and when the credential IS refusing, the arm throws, and the order goes to the manager with the count and with what the gate saw.
   const refused = tick([unarmedNode(7001)], [7001], { port: fakePort({ refuse: { 7001: "arm-pr exited 2: GraphQL: API rate limit already exceeded" } }) });
   assert.equal(refused.orders.length, 1);
   assert.match(refused.orders[0].prompt, /THE GATE'S COUNT: 1 of 1 candidate\(s\) are unarmed and 0 are armed\. NO candidate is armed/);
@@ -155,19 +151,16 @@ test("every doubt is a wake: an arm that throws, an arm that reads back not arme
   assert.doesNotMatch(orders[0].prompt, /#7004\b/);
   assert.equal(orders[0].causeKey, "product-manager/pr-green-unarmed/7002.7003");
   assert.match(said.join(""), /COULD NOT ARM #7002/);
-  // a record that cannot be posted does not put an armed pull request back in the order.
   const unrecorded = tick([armedNode(7001), unarmedNode(7002)], [7001, 7002], { port: fakePort({ failComment: true }) });
   assert.deepEqual(unrecorded.orders, []);
   assert.match(unrecorded.said.join(""), /armed #7002, COULD NOT RECORD IT ON THE PULL REQUEST \(HTTP 502/);
 });
 
 test("a candidate the read did not cover is not evidence that the credential works, and an ejected one is not a lone unarmed one", () => {
-  // two unarmed, and the only other candidate is not in the query's answer: nothing is positively armed, so this is the outage's shape.
   const uncovered = tick([unarmedNode(7001), unarmedNode(7002)], [7001, 7002, 7003]);
   assert.equal(uncovered.arms.length, 0);
   assert.deepEqual(uncovered.settled, { numbers: [7001, 7002], of: 3, armed: 0 });
   assert.match(uncovered.orders[0].prompt, /THE GATE'S COUNT: 2 of 3 candidate\(s\) are unarmed and 0 are armed\. NO candidate is armed/);
-  // `settleUnarmedPrs` is handed what is left once ejections are split out, and the armed count is the read's own.
   const afterEjection = settleUnarmedPrs([7002], { armed: 0, of: 2, portFor: fakePort().portFor, log: () => {}, scope: HOME, now: NOW });
   assert.deepEqual(afterEjection, [], "the one that is left is a lone unarmed one, and is armed");
 });
@@ -191,27 +184,29 @@ test("a bare list makes the order it always made: the gate's words are added onl
   assert.deepEqual(greenUnarmedOrders({ numbers: [], of: 4, armed: 4 }), []);
 });
 
-// --- the tick's own wiring: `readArmingOf` is the function both call sites of the gate make
-
-/** A green, unheld, non-draft pull request as `readPrs` returns it. */
+/**
+ * A green, unheld, non-draft pull request as `readPrs` returns it.
+ * @param number the pull request's number
+ */
 const green = (number: number) => ({ number, isDraft: false, labels: [], statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }] });
-/** `gh`, as the gate runs it: the candidates query answers `nodes`, and each pull request's timeline reads as never queued. */
+/**
+ * `gh`, as the gate runs it: the candidates query answers `nodes`, and each pull request's timeline reads as never queued.
+ * A candidate missing from `nodes` is past the query's window or in another base.
+ * @param nodes the pull requests the candidates query answers with
+ */
 const ghStub = (nodes: object[]) => (args: string[]) =>
   args.some((arg) => arg.includes("timelineItems")) ? JSON.stringify({ mergeQueueEntry: null, timelineItems: { nodes: [] } }) : JSON.stringify(nodes);
 
 test("the tick: the candidates, the read, the ejection split and the settle are one chain, and the count is the read's, not the list's", () => {
   const prs = [green(7001), green(7002), green(7003)];
-  // 7003 is not in the query's answer (past its window, or another base): two unarmed and NOTHING positively armed, so nothing is armed by the gate.
   const port = fakePort();
   const outage = readArmingOf(prs, ["gate"], { scope: HOME, run: ghStub([unarmedNode(7001), unarmedNode(7002)]), portFor: port.portFor, env: {}, log: () => {} });
   assert.deepEqual(outage?.unarmed, { numbers: [7001, 7002], of: 3, armed: 0 });
   assert.equal(port.arms.length, 0);
-  // one armed beside them is the credential working: both are armed, and the order has nothing to name.
   const working = fakePort();
   const fine = readArmingOf(prs, ["gate"], { scope: HOME, run: ghStub([armedNode(7001), unarmedNode(7002), unarmedNode(7003)]), portFor: working.portFor, env: {}, log: () => {} });
   assert.deepEqual(fine?.unarmed, []);
   assert.deepEqual(working.arms.map((a) => a.id), [`${HOME}#7002`, `${HOME}#7003`]);
-  // a refused read is null, as it was, and the port is not asked.
   const refused = fakePort();
   assert.equal(readArmingOf(prs, ["gate"], { scope: HOME, run: () => { throw new Error("GraphQL: API rate limit already exceeded"); }, portFor: refused.portFor, env: {} }), null);
   assert.equal(refused.scopesAsked.length, 0);

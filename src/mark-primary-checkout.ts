@@ -1,34 +1,17 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: mark or query whether this checkout is the fleet-driving primary, which the hooks read
-// MARK THIS CHECKOUT AS THE FLEET-DRIVING ONE — the opt-in the hooks read.
-//
-//   node packages/agent-org/src/mark-primary-checkout.ts           # is it marked?
-//   node packages/agent-org/src/mark-primary-checkout.ts --set     # mark it
-//   node packages/agent-org/src/mark-primary-checkout.ts --unset   # stop treating this checkout as the primary
-//
-// `pre-commit` and `post-checkout` guard the checkout the fleet is driven from: nothing may be committed
-// there and it may only sit detached at `origin/main`, because `assertFleetRunsThisCheckout` hashes the
-// working tree and every worktree's `node_modules` resolves through the primary's `dist`.
-//
-// Until #198 they identified it by `.git` being a directory, which is true of EVERY clone — so the hook
-// travelled to the lab with a `git pull` and broke every `lab:job -e ref=<branch>`. The mark lives in
-// `git config --local`, i.e. `.git/config`, which is **not cloned and not pulled**: that is the whole
-// property, and it is why this is a command rather than a file in the tree.
-//
-// Setting it is a decision about ONE machine, so it is a deliberate act rather than something provisioning
-// infers. `pnpm run doctor` reports an unmarked checkout, because "unmarked" and "safe" must not read the
-// same — a guard nobody has switched on is the check-that-examined-nothing shape one layer down.
 import { execFileSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-// GIT_* SCRUBBED, and it is load-bearing rather than ceremony HERE of all places. An inherited `GIT_DIR`
-// -- exported by any hook that invoked us -- would point these `git config --local` calls at whatever
-// repository that variable names, so a command whose entire job is "mark THIS checkout" would read, or
-// SET, the mark on another one. That is the 2026-09-06 GIT_DIR leak aimed at the guard for it.
 import { sandboxGitEnv } from "./lib/git-env.ts";
 
 const KEY = "a11y.primaryCheckout";
 
+/**
+ * The hooks refuse commits in the marked checkout and keep it detached at origin/main, because `assertFleetRunsThisCheckout` hashes the working tree and every worktree's `node_modules` resolves through the primary's `dist`.
+ * Setting the mark is a deliberate act for one machine, never something provisioning infers, and `pnpm run doctor` reports an unmarked checkout because "unmarked" and "safe" must not read the same.
+ */
 function main() {
   refuseUnknownFlags(["--set", "--unset"], { entry: import.meta.url, command: "mark-primary-checkout" });
   const set = process.argv.includes("--set");
@@ -38,11 +21,13 @@ function main() {
     process.exit(2);
   }
   if (set) execFileSync("git", ["config", "--local", KEY, "true"], { env: sandboxGitEnv() });
-  // `--unset` on an absent key exits 5; that is "already not marked", which is the state being asked for.
-  if (unset) try { execFileSync("git", ["config", "--local", "--unset", KEY], { env: sandboxGitEnv() }); } catch { /* already unset */ }
+  if (unset) try {
+    execFileSync("git", ["config", "--local", "--unset", KEY], { env: sandboxGitEnv() });
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // `--unset` on an absent key exits 5, which is the state being asked for
+  }
 
-  // BOTH conditions, exactly as `lib/is-primary-checkout.sh` requires them. A worktree inherits the mark
-  // through the shared `.git/config` and is still not the primary.
   const linked = isLinkedWorktree();
   const marked = isMarked() && !linked;
   if (linked) {
@@ -81,12 +66,16 @@ function isLinkedWorktree() {
   }
 }
 
-/** Whether this checkout carries the mark. Absent config is `false`, never an error. */
+/**
+ * Whether this checkout carries the mark. Absent config is `false`, never an error.
+ *
+ * The mark lives in `git config --local`, which is never cloned or pulled: that is why this is a command rather than a file in the tree.
+ * The git environment is scrubbed, since an inherited `GIT_DIR` would read or set the mark on a different checkout.
+ */
 export function isMarked() {
   try {
     return execFileSync("git", ["config", "--local", "--get", KEY], { encoding: "utf8", env: sandboxGitEnv() }).trim() === "true";
   } catch {
-    // `git config --get` exits 1 when the key is absent, which is the common case and not a failure.
     return false;
   }
 }

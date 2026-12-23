@@ -1,7 +1,6 @@
-// #4630: a Haiku start that is not coping restarts on Sonnet. Pure decisions first, then the tick's seam over a fake herdr and a fake `gh`.
-// EVERY CLAIM HAS ITS NEGATIVE CONTROL: the cap one count away from it, a Sonnet start beside a Haiku one, a row already escalated beside one that is not.
-// DETERMINISTIC AND OFFLINE: no provider, no key, no network (`fetch` is replaced by a throw for the whole file), no corpus -- every transcript here is typed inline.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `herdr` is an injected seam and the row's reads and its comment go to the fake code host's rows (A11-160, step 7); nothing imported reaches `gh`
+/** No network: `fetch` is replaced by a throw for the whole file, so no provider, key or corpus is reached. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,8 +40,6 @@ afterEach(() => {
 const HAIKU = HAIKU_MODEL_ID;
 const SONNET = "claude-sonnet-5-5";
 const none = { turns: null, compactions: null };
-
-// --- the pure decision
 
 test("the caps are the row's: two failures, the stop rule's ten compactions, and a measured turn cap -- and the compaction cap IS the report's", () => {
   assert.equal(ESCALATE_CI_FAILURES, 2);
@@ -106,8 +103,6 @@ test("isHaiku reads the model id and the alias, and nothing else", () => {
   assert.equal(isHaiku(null), false);
 });
 
-// --- the claim-orders record
-
 const line = (entry: Record<string, unknown>) => JSON.stringify(entry);
 const arm = (session: string, row: number, model: string | null, at = 1) => line({ kind: "arm", at, session, row, ...(model === null ? {} : { model }) });
 const red = (row: number, head: string, at = 2) => line({ kind: "continuation", at, claim: `row-${row}`, cause: CI_FAILING_CAUSE, continuation: 1, causeKey: `${CI_FAILING_CAUSE}/${row}/${head}` });
@@ -139,14 +134,12 @@ test("an `escalation` line is the once, and a line that is not JSON is skipped",
 test("haikuStarts: the newest start per session, live ones only, Haiku ones only", () => {
   const text = [
     arm("worker-1", 1, HAIKU), arm("worker-2", 2, SONNET), arm("worker-3", 3, HAIKU), arm("worker-4", 4, null),
-    arm("worker-5", 5, HAIKU), arm("worker-5", 6, SONNET), // a reused seat: its newest start is Sonnet
+    arm("worker-5", 5, HAIKU), arm("worker-5", 6, SONNET),
   ].join("\n");
   const live = ["worker-1", "worker-2", "worker-4", "worker-5"];
   assert.deepEqual(haikuStarts(text, live), [{ session: "worker-1", row: 1 }]);
   assert.deepEqual(haikuStarts(text, ["worker-3"]), [{ session: "worker-3", row: 3 }], "POSITIVE CONTROL: a live Haiku start is found");
 });
-
-// --- the transcript
 
 const turn = (id: string) => line({ type: "assistant", timestamp: "2026-10-09T10:00:00Z", message: { id, model: HAIKU, usage: { input_tokens: 1, cache_read_input_tokens: 10, output_tokens: 1 } } });
 const compaction = () => line({ type: "user", isCompactSummary: true, message: { role: "user", content: "summary" } });
@@ -171,8 +164,6 @@ test("instanceCounts reads the newest transcript that names the session and no o
   assert.equal(instanceCounts("worker-7", root), null, "no transcript names it: cannot tell, and cannot tell is not zero");
 });
 
-// --- the words
-
 test("the brief says why, that nothing was released, that the label stays, and that it is not escalated again", () => {
   const note = escalationNote({ session: "worker-9", reason: "its pull request has failed CI 2 times (the cap is 2)" });
   assert.match(note, /RESTART ON SONNET/);
@@ -187,14 +178,23 @@ test("the decision-log line is `model-escalation`, via none, and never a fall-ba
   assert.equal(ESCALATION_USE, "model-escalation");
 });
 
-// --- the tick's seam
-
 const ROW = 4999;
 const SESSION = `worker-${ROW}`;
 const WORKTREE = `/h/repos/wt-${ROW}`;
 const BRANCH = `agent/a-haiku-start-${ROW}`;
 
-/** A host: herdr (recording), the fake code host (a row with a claim record) and the ledger's directory. `closeFails` and `unreadable` break one half each. */
+/**
+ * A host: herdr (recording), the fake code host (a row with a claim record) and the ledger's directory. `closeFails` and `unreadable` break one half each.
+ *
+ * @param opts the host's options
+ * @param opts.records the claim-orders lines the ledger starts with
+ * @param opts.closeFails whether closing the old pane is refused
+ * @param opts.unreadable whether the row's title and comments cannot be read
+ * @param opts.createFails whether opening the replacement pane is refused
+ * @param opts.neverReady whether the replacement pane never becomes interactive-ready
+ * @param opts.counts the turns and compactions the transcript reads, or `null` when none can be read
+ * @param opts.live the sessions that are live
+ */
 function rig(opts: { records?: string[]; closeFails?: boolean; unreadable?: boolean; createFails?: boolean; neverReady?: boolean; counts?: { turns: number | null; compactions: number | null } | null; live?: string[] } = {}) {
   const dir = tmpDir("escalation-tick-");
   const ledgerPath = join(dir, "state", "wake-ledger");
@@ -208,7 +208,6 @@ function rig(opts: { records?: string[]; closeFails?: boolean; unreadable?: bool
     body: `${CLAIM_RECORD_MARKER}\n**Claim record** -- claimed by \`${SESSION}\`.\nClaimed-branch: ${BRANCH}\nClaimed-worktree: ${WORKTREE}\n` }] }));
   if (opts.unreadable) world.failures.set("titleAndCommentsOf", new Error("gh: HTTP 502"));
   substituteCodeHost(host);
-  /** What was written to the row after its claim record: the comments, in order. */
   const written = () => world.rows.get(ROW)!.comments.slice(1).map((comment) => comment.body);
   const pane = startedPanes();
   const run = (args: string[]) => {
@@ -368,8 +367,6 @@ test("escalationsNow is pure: the same record and reads give the same answer, an
   assert.match(first[0].reason, /failed CI 2 times/);
 });
 
-// --- a later start of an escalated row
-
 test("an escalated row's later start is the ordinary profile although its label still says tier:haiku; an unescalated one is still Haiku", () => {
   const dir = tmpDir("escalation-route-");
   const switchPath = join(dir, "haiku-tier.json");
@@ -395,8 +392,6 @@ test("a restarted worker's brief is spawnedPrompt plus the note, and an ordinary
   assert.ok(restarted.startsWith(plain), "the restart's brief is the ordinary brief with the note after it");
   assert.match(restarted, /compacted 10 times/);
 });
-
-// --- the start writes the model the escalation later reads
 
 test("through deliver: a Haiku start's arm line carries the model, and haikuStarts reads the live worker from it", () => {
   const dir = tmpDir("escalation-arm-");

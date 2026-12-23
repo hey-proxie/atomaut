@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows answer every read from a world held in memory, and the clock is a fixture; nothing reaches `gh`, `git` or the network
 /**
  * a11ign/a11ign#3390: A `needs:chairman` ROW THE CHAIRMAN HAS ANSWERED SINCE IT WAS LABELLED ORDERS `ceo` TO TAKE THE LABEL OFF OR RE-ASK.
@@ -21,9 +22,9 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
-const T0 = "2026-10-03T14:05:56Z"; // #3228 labelled
-const T1 = "2026-10-04T10:17:05Z"; // the chairman's session commented
-const T2 = "2026-10-04T11:00:00Z"; // the label applied AGAIN, after T1
+const T0 = "2026-10-03T14:05:56Z";
+const T1 = "2026-10-04T10:17:05Z";
+const T2 = "2026-10-04T11:00:00Z";
 const EARLIER = "2026-10-03T09:00:00Z";
 const CHAIRMAN = CHAIRMAN_LOGINS[0];
 const PROVENANCE_LINE = "Chairman answered via Telegram, verified id, message 4417, 2026-10-04T10:15:00Z: A (Yes)";
@@ -33,6 +34,10 @@ type Row = { number: number, labelled: string[], comments: Comment[] };
 
 afterEach(() => forgetActivation());
 
+/**
+ * The `chairman-answered` orders `decide` gives for the rows. The remedy it names is a wait the gate reads, not the chairman's label applied again.
+ * @param rows the rows to seed the fake code host with
+ */
 const answeredOrders = (rows: Row[]) => {
   fakeWorld(rows);
   const chairmanBlocked = readChairmanBlocked();
@@ -67,7 +72,6 @@ test("(1) POSITIVE CONTROL: the #3228 shape -- a chairman comment after the labe
   assert.match(orders[0].prompt, /#3228/);
   assert.ok(orders[0].prompt.includes(T0) && orders[0].prompt.includes(T1), "the two timestamps the check compared are in the order");
   assert.match(orders[0].prompt, /--remove-label/, "the remedy is a command, not a sentence");
-  // A11-499: what is still owed becomes a wait the gate reads, never the chairman's label applied again.
   assert.match(orders[0].prompt, /a `Waiting-for:` or `Not-before:` line/);
   assert.doesNotMatch(orders[0].prompt, /apply it again|remove the label and apply/i);
 });
@@ -121,12 +125,12 @@ test("(7) a refused read yields no orders and is REPORTED as refused, never as a
 
 test("(8) the property: every row whose newest chairman event is newer than its newest label event is named, and no other", () => {
   const rows: Row[] = [
-    { number: 1, labelled: [T0], comments: [by(CHAIRMAN, T1)] },                                   // answered
-    { number: 2, labelled: [T0, T2], comments: [by(CHAIRMAN, T1)] },                               // re-asked
-    { number: 3, labelled: [T0], comments: [] },                                                   // never answered
-    { number: 4, labelled: [T0], comments: [by("a11ign-ai-leads", T1, PROVENANCE_LINE)] },         // answered, bot-written
-    { number: 5, labelled: [T0], comments: [by("a11ign-bot", T1)] },                               // a bot only
-    { number: 6, labelled: [], comments: [by(CHAIRMAN, T1)] },                                     // no label event readable
+    { number: 1, labelled: [T0], comments: [by(CHAIRMAN, T1)] },
+    { number: 2, labelled: [T0, T2], comments: [by(CHAIRMAN, T1)] },
+    { number: 3, labelled: [T0], comments: [] },
+    { number: 4, labelled: [T0], comments: [by("a11ign-ai-leads", T1, PROVENANCE_LINE)] },
+    { number: 5, labelled: [T0], comments: [by("a11ign-bot", T1)] },
+    { number: 6, labelled: [], comments: [by(CHAIRMAN, T1)] },
   ];
   const named = answeredOrders(rows).map((o: { causeKey: string }) => Number(/row-(\d+)\//.exec(o.causeKey)?.[1]));
   assert.deepEqual(named.sort(), [1, 4], "row 6 has no label time to compare with: it is refused, not guessed");

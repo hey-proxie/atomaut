@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- every reading is a function of facts handed in; nothing here calls `gh`, git or the fleet.
-/**
- * `src/org-health.ts`, agent-org#1168 (a11ign#928): AN APPROVED PULL REQUEST THAT HAS BEEN DIRTY FOR MORE THAN 30 MINUTES, WITH NO PUSH TO ITS HEAD IN THAT WINDOW, IS A NAMED FINDING WITH ITS AGE.
- * It clears when the PR rebases or merges (a push inside the window, or the PR no longer DIRTY and approved). The three readings are behind `health.approvedDirty`, which ships OFF:
- * OFF is no reading at all, and the test pins that.
- *
- * THE FIXTURE is a `now` and PRs whose `dirtySince` (when a tick first saw them DIRTY) and `headPushedAt` are set in minutes before `now`.
- * POSITIVE CONTROLS: 31 min DIRTY trips with its age; a push inside the window clears; a holds count of 3 trips; a head whose last two runs failed the same jobs trips.
- * NEGATIVE CONTROLS: 29 min is not a finding; a push 5 min ago clears; 2 holds is not a finding; differing failing jobs are not a same-way rerun; OFF gives nothing.
- * MUTATIONS, run by hand: drop the `> window` check (the 29-min test goes red), always trip (every negative goes red), ignore the flag (the OFF test goes red).
- * ON THE OLD CODE the static import of the new exports is a link error, so every test here fails there.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { APPROVED_DIRTY_FLAG, APPROVED_DIRTY_MINUTES, APPROVED_DIRTY_SIGNAL, HOLDS_PER_PR, HOLDS_PER_PR_SIGNAL, SAME_WAY_RERUN_SIGNAL, type DirtyPr } from "./org-health/claim-and-tick-readings.ts";

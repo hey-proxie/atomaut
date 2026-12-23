@@ -1,24 +1,8 @@
-// WHERE THE ACCEPTANCE COMES FROM: THE FILE THE PULL REQUEST ADDS UNDER `.acceptance/`; THE BODY ONLY FOR DEPENDABOT (ADR 0044, rows #4418, #519).
-//
-// WHY. The merge-blocking verdict was a function of the pull request's LIVE body, which anyone with write access can edit after the
-// review: the commands CI runs were not the commands that were reviewed, and a description edit was a CI event. The commands now live in
-// one file per pull request, in the diff the reviewer reads, so they move only with a new head SHA.
-//
-// ONE GRAMMAR, ONE PARSER. The file holds exactly what the body held -- the `Acceptance:` header, `Refutation`, `Mutation`, the hand-run
-// and full-history declarations -- and the SAME `acceptanceReport` and `extract*Section` functions read it, because they already take a
-// string. The only change is where the string comes from, and this module is that and nothing else. The `Closes` declaration stays in the
-// body: GitHub acts on it at merge, so an edit to it SHOULD still run the checks (ADR 0044, decision 2).
-//
-// THE FILE THE PULL REQUEST ADDS, NOT THE FILE AT THE BRANCH'S NAME. A file already on `main` is never run, a renamed branch still works,
-// and nothing needs the branch name to be trusted. Zero added files used to fall back to the body (and said so, by name, because the fallback
-// was being retired); two are refused the way two `Acceptance:` headers in one body are.
-//
-// THE BODY IS NOT A SOURCE ANY MORE (ADR 0044 row 3, agent-org#519). Zero added files is REFUSED, and so is a diff that could not be read (no
-// file could be found in it), unless the pull request's author is one of `BODY_EXEMPT_AUTHORS`: Dependabot writes the pull request and its
-// branch, so nothing there can add a file, and the ceo ruled a narrow exemption (a11ign#4811, (a)) over a new write credential.
-//
-// A LEAF: it imports nothing from this package (and its one writer lives HERE, not in `pr-open.ts`: `org-retro.test.ts` reads a file that names
-// `hand-fix-ledger` and calls a write function as that ledger's writer, and `pr-open.ts` names it), so the Region check, `ownedPaths` and B4 can name the directory without dragging the parser in.
+
+/**
+ * It is a leaf: it imports nothing from this package but `scaffold-dirs.ts`, so the Region check, `ownedPaths` and B4 can name the directory without dragging the parser in.
+ * The `Closes` declaration stays in the body, because GitHub acts on it at merge, so an edit to it still runs the checks.
+ */
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -50,6 +34,7 @@ export function freeAcceptanceFile(branch: string, onBase: ReadonlySet<string>):
 /**
  * The file a branch's pull request adds: each `/` becomes `~`, so `agent/foo-4415` is `.acceptance/agent~foo-4415.md`. INJECTIVE because
  * `~` cannot appear in a git ref name (`git check-ref-format`), so two branches never share a file.
+ * @param branch the branch's name, as git writes it, with its `/` separators
  */
 export function acceptanceFileForBranch(branch: string): string {
   return `${ACCEPTANCE_DIR}${branch.replaceAll("/", "~")}.md`;
@@ -70,11 +55,13 @@ export function acceptanceFileForBranch(branch: string): string {
  */
 export const BODY_EXEMPT_AUTHORS: readonly string[] = ["dependabot[bot]", "app/dependabot"];
 
+/**
+ * The body is read only for an exempt author, who is carried so the printed line can name it, and a refused source is never read from the body.
+ * A refusal has no text, and `author` is as given, or none.
+ */
 export type AcceptanceSource =
   | { kind: "file", path: string, text: string }
-  /** Only for an exempt author (`BODY_EXEMPT_AUTHORS`): `author` is the one that was exempted, so the printed line can name it. */
   | { kind: "body", text: string, why: "no-file" | "diff-unreadable", author: string }
-  /** No file, and the author is not exempt: there is no acceptance to read, and the body is not looked at. `author` is as given, or none. */
   | { kind: "refused", why: "no-file" | "diff-unreadable", author: string | undefined }
   | { kind: "duplicate", paths: string[] };
 
@@ -85,7 +72,13 @@ export type AcceptanceSource =
  *
  * `author` is the login of the pull request's author (`PR_AUTHOR`), as GitHub reports it and never read from the body, a label or a branch name
  * (agent-org#666). With no added file it decides between the body (an author in `BODY_EXEMPT_AUTHORS`) and a refusal (anyone else, or none given).
- * @returns
+ * The file is the source and never the body, because anyone with write access can edit the body after review, and a file changes only with a new head SHA.
+ * A file the pull request does not add is never read, so a file already on the base is never run.
+ * @param given the pull request's body, its added paths, the reader of one path, and its author
+ * @param given.body the pull request's body, read only for an exempt author
+ * @param given.added the paths the pull request adds, or `undefined` when the diff could not be read
+ * @param given.read reads one path of the head's tree
+ * @param given.author the login of the pull request's author, if one was given
  */
 export function resolveAcceptanceSource({ body, added, read, author }: { body: string; added: readonly string[] | undefined; read: (path: string) => string; author?: string; }): AcceptanceSource {
   const noFile = (why: "no-file" | "diff-unreadable"): AcceptanceSource =>
@@ -124,6 +117,7 @@ export function isAcceptancePath(path: string): boolean {
 /**
  * The line that names the source. `body` still begins `ACCEPTANCE-SOURCE: body`, so a count of the pull requests that print it keeps counting
  * the exempt ones, and `none` says WHY nothing was read so a refused author is told what to add.
+ * @param source the acceptance source the reader resolved
  */
 export function sourceLine(source: AcceptanceSource): string {
   if (source.kind === "file") return `${SOURCE_LABEL}: file ${source.path}`;
@@ -138,6 +132,7 @@ export function sourceLine(source: AcceptanceSource): string {
  * The text the `Acceptance:`-family sections are read from: the file's when there is one, the body's for an exempt author. A duplicate has none,
  * and a refusal has the EMPTY text, never `null` and never the body: the reports that fall back to the body on `null` (`mutation`) must not read
  * a body that was refused as a source, and `acceptanceReport` reads "" as the `ACCEPTANCE: MISSING` it is.
+ * @param source the acceptance source the reader resolved
  */
 export function sectionsTextOf(source: AcceptanceSource): string | null {
   if (source.kind === "duplicate") return null;
@@ -146,6 +141,9 @@ export function sectionsTextOf(source: AcceptanceSource): string | null {
 
 /**
  * The default writer: creates `.acceptance/` on first use, relative to the working tree `pr-open` runs in.
+ * It lives here and not in `pr-open.ts`, because `org-retro.test.ts` calls it as the writer of the hand-fix ledger and reads the file that names that ledger.
+ * @param path the acceptance file to write, under `.acceptance/`
+ * @param text the acceptance text the file holds
  */
 export function writeAcceptanceFile(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });

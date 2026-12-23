@@ -1,20 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: the code host is the in-memory one, every read is handed a fake `run` that notes the call it is asked, and the batch is a fake that notes what it was handed.
 /**
- * a11ign/a11ign#3566, slice 6: THE TRACKER LANES AND THE OTHER REPOSITORIES' LISTS GO OUT AS ONE WAVE, NOT ONE WAVE EACH.
- *
- * Slices 2 and 5 made each reader's first reads wait together, but the readers still waited for one another: measured 2026-10-06 in a gate run with the
- * spawns traced, `readTrackerLanes`' three calls were one batch (1.7 s) and `readOtherScopes`' seven were the next (1.3 s). Neither needs the other's
- * answer, so they cost the slowest of the two instead of the sum. What this pins:
- *   - the control: a `run` handed in is NOT batched, so every other test of the gate sees its calls one at a time as before;
- *   - the calls of BOTH readers arrive in ONE batch, and what the readers return is what they returned asked one after the other;
- *   - a refusal in one repository is that lane's `null` beside the tracker's answers, and the tracker's refusal does not reach the repositories (#1286);
- *   - `main` asks them through this reader, AFTER the check that both of its first two reads were refused (slice 5's reason: an outage tick must not
- *     ask more refused questions), and no longer asks either on its own.
- *
- * THE POPULATION IS THE DECLARATION'S: one list per other declared code repository, so a third repository is covered the day it is declared.
- *
- * THE WAVE IS CORE'S POLICY, SO NOTHING HERE IS GITHUB'S WIRE FORMAT (A11-160, step 9): the code host is the in-memory one, whose reads act on its world and ignore the `run` they are handed. A read that goes
- * through `run` by design is made to say so, as a stand-in call (`fake-rows <read> <label>` for a tracker's lists, `fake-open-pull-list` for a repository's), so the wave can be counted without a single `gh` argument list.
+ * Nothing here is GitHub's wire format: the code host is the in-memory one, which ignores the run it is handed, so a read that goes through run is made to say so with a stand-in call.
+ * The two readers' calls go out as one wave because neither needs the other's answer, so the wave costs the slower of the two instead of their sum.
+ * The main-ordering test reads the readers after the outage check, so an outage tick does not ask more refused questions.
  */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,6 +19,7 @@ type Lane = ReturnType<typeof readOtherScopes>[number];
 type Call = { args: string[], repo: string | undefined };
 type Answer = { stdout: string } | { failed: true, stdout: string, stderr: string, status: number | null };
 
+/** The other declared code repositories, taken from the declaration, so a third one is covered the day it is declared. */
 const OTHER_CODE = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "" && scope.code !== null);
 const TRACKER_CALL = "fake-rows";
 const REPOSITORY_CALL = "fake-open-pull-list";
@@ -53,19 +43,31 @@ function hostReadingThroughRun() {
 beforeEach(() => substituteCodeHost(hostReadingThroughRun()));
 afterEach(() => forgetActivation());
 
-/** The `run` the gate hands its readers: one call at a time, noted. */
+/**
+ * The `run` the gate hands its readers: one call at a time, noted.
+ * @param seen the list each call is noted in
+ */
 function sequentialRun(seen: Call[]) {
   return (args: string[], repo?: string) => { seen.push({ args, repo }); return answerOf({ args, repo }); };
 }
 
-/** What the run answers per call: a pull request named for its repository, so a lane that reads another repository's answer is visible; a tracker's list asks and is answered by the world. */
+/**
+ * What the run answers per call: a pull request named for its repository, so a lane that reads another repository's answer is visible; a tracker's list asks and is answered by the world.
+ * @param call the call asked
+ * @param call.args the arguments it was given
+ * @param call.repo the repository it names, if any
+ */
 function answerOf({ args, repo }: Call): string {
   if (args[0] === REPOSITORY_CALL) return JSON.stringify([{ number: (repo ?? "primary").length, isDraft: false, headRefOid: "abc", statusCheckRollup: [],
     author: { login: "x" }, comments: [], labels: [], files: [], changedFiles: 0, body: "", reviewDecision: "" }]);
   return "[]";
 }
 
-/** A batch that answers as `answerOf` does, refuses what `refuse` names, and notes every call it was handed, one entry per BATCH. */
+/**
+ * A batch that answers as answerOf does, refuses the calls the refuse predicate names, and notes every call it was handed, one entry per batch.
+ * @param batches the list each batch is noted in
+ * @param refuse which calls are refused
+ */
 function fakeBatch(batches: Call[][], refuse: (call: Call) => boolean = () => false) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);

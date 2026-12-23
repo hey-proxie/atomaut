@@ -1,4 +1,4 @@
-// agent-org#1180: the 5xx rerun decider. Pure: no network, no run, no fleet, no CLI. Every log line is a fixture.
+/** The 5xx rerun decider. Pure: no network, no run, no fleet, no CLI, and every log line is a fixture. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CI_RERUN_ON_5XX, lastErrorLine, rerunLedgerLine, rerunOn5xx, rerunRedOn5xx } from "./ci-rerun-on-5xx.ts";
@@ -6,9 +6,7 @@ import { CI_RERUN_ON_5XX, lastErrorLine, rerunLedgerLine, rerunOn5xx, rerunRedOn
 const SERVER = "2026-10-12T12:00:01.0000000Z gh: Server Error (HTTP 502)";
 const RUNNER_EXIT = "2026-10-12T12:00:02.0000000Z ##[error]Process completed with exit code 1.";
 const TEST_FAIL = "2026-10-12T12:00:03.0000000Z AssertionError [ERR_ASSERTION]: expected 3, got 4";
-// The shape of a poll loop that a 502 killed: the server error is the last error the step prints, and the runner then names the exit code.
 const LOG_5XX = ["##[group]Run poll", "Polling run 38249729992", SERVER, RUNNER_EXIT].join("\n");
-// The negative control: a 5xx earlier in the log, then a test that really fails last.
 const LOG_5XX_THEN_TEST = [SERVER, "retrying", TEST_FAIL, RUNNER_EXIT].join("\n");
 
 const DECIDE = { conclusion: "failure", rerunsOnThisHead: false } as const;

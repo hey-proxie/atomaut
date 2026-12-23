@@ -1,11 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` call here is an injected seam, and the rows a release strips and comments on are the fake code host's (A11-160, step 9); nothing imported reaches the real one
 /**
- * agent-org#1413: A HERDR AGENT WITH NO PANE IS ENDED, NOT A LIVE HOLDER.
- *
- * `herdr workspace list` keeps a workspace whose pane is gone, in status `unknown`, so a `worker-<n>` whose pane was closed read as a live holder: a
- * closed row kept its claim labels, and an order addressed to it was retried forever. The pane is the authority (`herdr pane read` answers
- * `pane_not_found`; `pane list` still carries the pane, so it cannot say so). Every case goes through the real release path (`stripClosedClaims`) or
- * the real order drop (`dropUnknownHandoffs`), never a copy of either.
+ * An open row's instance may yet start, so the holder's facts alone would keep a paneless worker's order for ever.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +24,12 @@ const NOW = Date.parse("2026-10-15T09:00:00Z");
 
 type Pane = { name: string; status: string; pane: string };
 
-/** The org as herdr lists it: the two standing panes, then `others`. `gone` are the panes herdr no longer has (`pane read` answers `pane_not_found`). */
+/**
+ * The org as herdr lists it: the two standing panes, then `others`. herdr keeps a closed pane's workspace listed in status `unknown`, and `pane list` still carries the pane, so only `pane read` (`pane_not_found`) shows it is gone.
+ * @param others the panes listed after the two standing ones
+ * @param gone the panes that answer `pane_not_found` on read
+ * @param readFails the error each pane's read throws, by pane name
+ */
 function herdr(others: Pane[], gone: string[] = [], readFails: Record<string, Error> = {}) {
   const panes = [{ name: "ceo", status: "idle", pane: "w6:p1" }, { name: "orchestrator", status: "idle", pane: "w5:p1" }, ...others];
   const reads: string[] = [];
@@ -48,16 +49,27 @@ function herdr(others: Pane[], gone: string[] = [], readFails: Record<string, Er
   return { run, reads };
 }
 
-/** `herdr pane read` on a pane that is gone: a non-zero exit whose stderr is herdr's JSON error, as `execFileSync` reports it. */
+/**
+ * `herdr pane read` on a pane that is gone: a non-zero exit whose stderr is herdr's JSON error, as `execFileSync` reports it.
+ * @param pane the pane that is gone
+ */
 function paneNotFound(pane: string) {
   const json = `{"error":{"code":"pane_not_found","message":"pane ${pane} not found"}}`;
   return Object.assign(new Error(`Command failed: herdr --session org pane read ${pane}\n${json}`), { stderr: `${json}\n` });
 }
 
-/** The `post` runner an order's drop is handed: the fake code host acts on its own rows, so a call to it would be a call to a `gh` nobody has. */
+/**
+ * The `post` runner an order's drop is handed: the fake code host acts on its own rows, so a call to it would be a call to a `gh` nobody has.
+ * @param args the gh words the drop asks to run, which always throws
+ */
 const noGh = (args: string[]): string => { throw new Error(`no gh is run here: ${args.join(" ")}`); };
 
-/** A CLOSED row carrying the claim labels of `holder`, as the close left it. */
+/**
+ * A CLOSED row carrying the claim labels of `holder`, as the close left it.
+ * @param number the row's number
+ * @param holder the session whose claim labels the row carries
+ * @param minutesBeforeNow how many minutes before NOW the row closed
+ */
 const closedRow = (number: number, holder: string, minutesBeforeNow: number) => ({ number, closedAt: new Date(NOW - minutesBeforeNow * 60_000).toISOString(),
   labels: [{ name: "in-progress" }, { name: "started" }, { name: `session:${holder}` }] });
 
@@ -69,7 +81,11 @@ function trackerOf(...rows: ReturnType<typeof closedRow>[]) {
   return host.rowsWorld;
 }
 
-/** One tick of the release, as the gate makes it: how many rows it reports stripped. What it did to the rows is the world's. */
+/**
+ * One tick of the release, as the gate makes it: how many rows it reports stripped. What it did to the rows is the world's.
+ * @param rows the closed rows the tick reads
+ * @param agents the agents herdr lists
+ */
 function releaseTick(rows: ReturnType<typeof closedRow>[], agents: ListedAgent[]) {
   return stripClosedClaims({ rows, unread: [], agents } as never, { say: () => {}, repo: "fake/tracker", nowMs: NOW });
 }
@@ -125,9 +141,7 @@ test("(2) an order addressed to a PANELESS worker with an open row is dropped at
     const order = queueHandoff(queuePath, { session: "worker-5470", prompt, now: NOW });
     const { run } = herdr([{ name: "worker-5470", status: "unknown", pane: "w4N1:p1" }], ["w4N1:p1"]);
     const agents = readAgents(run)!;
-    // THE ROW IS OPEN: an open row's instance may yet start, so the holder's facts alone would keep this order for ever.
     const holder = (ref: number) => (ref === 5470 ? { open: true, sessions: ["worker-5470"] } : null);
-    // The row the order carried is the fake code host's: the drop tells it by a comment there, and the `post` runner it is handed is never used.
     const host = createFakeCodeHost();
     host.rowsWorld.rows.set(5470, fakeRow(host.rowsWorld, 5470, { title: "row 5470" }));
     substituteCodeHost(host);

@@ -1,11 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows answer from a world held in memory; nothing here reaches `gh` or the network (A11-160, step 6)
 /**
- * agent-org#1113: THE CLOSED-CLAIM READ GOES OVER REST, SO AN EXHAUSTED GRAPHQL POOL NO LONGER LEAVES A CLOSED ROW'S CLAIM UNREAD.
- *
- * The read was one `gh api graphql` call per tracker per tick, and the GraphQL pool of the account that runs the tick ran dry (measured 2026-10-12: 0 to 30 of 5000, the line repeating for 30+ ticks). REST is another pool
- * (`core`) on the same token. EVERY CASE CALLS `readClosedClaimedRows` ITSELF. Since A11-160 (step 6) the read is the code host's operation (`closedClaimedRowsOf`) and these cases run on the fake code host's rows: what the
- * gate DECIDES of the rows it gets back (which are dropped, what a refusal says, how a keyed tracker's are tagged) is held here, and the REST paths the GitHub plugin asks, how it pages the comments and the timeline and what it
- * does with a 404 are held beside the operation (`plugins/github/rows/closed-claim-reads.test.ts`, moved from this file).
+ * The closed-claim read goes over REST, not GraphQL: the GraphQL pool of the account that runs the tick can run dry, while REST (`core`) on the same token does not. Every case calls `readClosedClaimedRows` itself.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";

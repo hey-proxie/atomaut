@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `checkRegion` is handed `rowBody` and `git` as seams, so nothing reaches the real `gh`
-/**
- * #4469 (split from #4401): A BARE `Closes #N` IS REFUSED IN A LAYER REPOSITORY'S PR WHETHER OR NOT `--repo` WAS PASSED. #2995 made `checkRegion`
- * refuse it, but read the PR's repository from the flag alone and fell back to the tracker, so on lab#39 the body `Closes: #4305, #4372` went
- * through from a lab checkout: `declaredClosedRows` kept only the tracker's rows, #4372 was not the PR's own row, and B4 shelved it for 71 ticks.
- * The checkout's `origin` is the same fact `repoFlagHint` (#3149) already reads, and is read here for the bare-number test only.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkRegion } from "./pr-open.ts";
@@ -16,7 +11,10 @@ const IN_REGION = ["src/x.ts"];
 const ROW = "## Region\n\n```\nsrc/x.ts\n```\n\n## Acceptance\n\nx\n";
 const body = (closes: string) => `## Acceptance\n\nnode -e "process.exit(0)"\n\n${closes}\nMutation: none -- these tests drive the Closes check\n`;
 
-/** `git` answering the diff and `origin`; an `origin` of null throws, as a checkout with no remote does. */
+/**
+ * `git` answering the diff and `origin`; an `origin` of null throws, as a checkout with no remote does.
+ * @param origin the remote's URL, or `null` for a checkout with no remote
+ */
 const gitFor = (origin: string | null) => (args: string[]) => {
   if (args[0] === "remote") { if (origin === null) throw new Error("no origin"); return origin; }
   return IN_REGION.join("\0");

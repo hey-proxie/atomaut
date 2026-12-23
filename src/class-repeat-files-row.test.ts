@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read of the tracker in this file is the fake code host's (A11-160, step 9) and every `row-file` call an injected fake filer; nothing is filed (a11ign/a11ign#4451)
-// #4451 (move 1b of #4437): a second occurrence of a failure class FILES THE CLASS ROW by itself, once per class, and a refused filing keeps the order to `ceo`.
-//
-// THE FAKES ARE STRICT, as `class-repeat.test.ts` makes its tracker: the filer RECORDS its argv and the tracker is the fake code host's world, which answers only what the code host is asked. Every "files nothing" case has a twin that DOES file over the same facts with one thing changed (the memory file, a ref, the guard), so a filer that never files
-// turns the twin red and one that always files turns the case red. The mutations, both directions, are pasted in the pull request.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -39,7 +36,13 @@ const TWO_IN_X = [closed(10, ["class:x"], 5 * MINUTE), closed(11, ["class:x"], M
 /** The runner the live tool hands the code host's operations. The fake acts on its world and never calls it. */
 const NO_GH = (): string => { throw new Error("the fake code host runs nothing"); };
 
-/** A filer that records what it was given and answers like `row-file` (the new row's URL on its last line), or throws what a refusal throws. */
+/**
+ * A filer that records what it was given and answers like `row-file` (the new row's URL on its last line), or throws what a refusal throws.
+ * @param options the refusal and the row it answers with
+ * @param options.refuse the refusal `row-file` gives, or empty for none
+ * @param options.number the number of the row it files
+ * @param options.notice a line `row-file` writes before its refusal, or empty for none
+ */
 function filer({ refuse = "", number = 4500, notice = "" }: { refuse?: string; number?: number; notice?: string } = {}) {
   const argvs: string[][] = [];
   const fileRow = (argv: string[]) => {
@@ -52,7 +55,17 @@ function filer({ refuse = "", number = 4500, notice = "" }: { refuse?: string; n
 
 const ledgerText = (...lines: [string, number, string][]): string => lines.map(([kind, agoMs, ref]) => `${kind}\t${NOW - agoMs}\t${ref}\n`).join("");
 
-/** One tick's read: a private state directory per call site, so the memory is the test's to keep or throw away. */
+/**
+ * One tick's read: a private state directory per call site, so the memory is the test's to keep or throw away.
+ * @param options the rows, ledger and clock of the tick
+ * @param options.issues the closed rows of the fake code host's world
+ * @param options.ledger the failure ledger's text, or an error to throw when it is read
+ * @param options.state the directory holding `filed.json`
+ * @param options.fileRow the filer, in place of the real `row-file`
+ * @param options.now the clock, in epoch milliseconds
+ * @param options.index the text of the failure-classes index
+ * @param options.labelFails the error the label creation refuses with, or empty for none
+ */
 function tick({ issues = TWO_IN_X, ledger, state, fileRow, now = NOW, index = INDEX, labelFails }: {
   issues?: Partial<FakeRow>[]; ledger?: string | Error; state: string; fileRow?: (argv: string[]) => string; now?: number; index?: string; labelFails?: string;
 }) {

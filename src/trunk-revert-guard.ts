@@ -1,85 +1,25 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: compare main's before/after state on a merge and refuse one that silently deletes prior work
-// #411: A MERGE CAN DELETE WORK ALREADY ON `main`, AND EVERY CHECK PASSES.
-//
-// 2026-09-07: PR #232's branch merged `main` in, resolved conflicts by taking its own side, and reverted
-// four units that had already merged -- #363, #340, #376 and #158. `main` carried the loss for over an
-// hour, and nothing caught it:
-//
-//   - CI ran #232's own diff and its own tests. Nothing asserts "this branch did not revert someone else".
-//   - `gate` was green because the reverted work was removed CONSISTENTLY -- source and tests together --
-//     so no test was left pointing at a deleted function. A partial revert would have been caught; a
-//     complete one is invisible.
-//   - `merge-guard`/`mergeSafety` read the PR, not what its conflict resolution discarded.
-//   - The merge is a normal, legal git merge. There is nothing malformed to detect.
-//
-// ## THE ROOT CAUSE IS NOT WHERE IT LOOKS -- traced live against f2cdfaf3, not assumed
-//
-// The obvious check -- `git merge-tree` the merge's own two direct parents and see whether the auto-
-// computed clean merge disagrees with what was actually committed -- FAILS on this exact incident. The
-// branch's tip (f2cdfaf3^2) had already permanently lost `furniture-heading-guard.test.ts` several
-// commits earlier, at its OWN internal "merge origin/main into the branch" step (3d38dbf0) -- so by the
-// time the FINAL merge into `main` happens, a clean re-merge of its two direct parents produces the
-// SAME missing file, because the branch's history has already baked the loss in. The defect can live
-// arbitrarily many internal syncs deep, not only at the outermost merge.
-//
-// So can GitHub's own `gh pr view --json files` -- it reports the SAME file, because GitHub computes a
-// PR's compare diff the same way: everything that differs between the base and the branch tip, including
-// collateral damage. That is not a distinguishing signal; it is a description of the same aggregate.
-//
-// ## THE ACTUAL DISCRIMINATOR, VERIFIED AGAINST BOTH FIXTURES
-//
-// A path deleted by the merge (present in the merge's first parent, absent in the merge result) is
-// EXPLAINED if and only if some non-merge commit UNIQUE TO THE BRANCH (reachable from the second parent,
-// not from the first) actually touched that path -- `git log --no-merges <first>..<second> -- <path>`.
-// Empty means nothing on the branch's own real work ever mentions the file; its disappearance can only
-// be an artefact of how a merge conflict was resolved, however many internal syncs deep.
-//
-//   furniture-heading-guard.test.ts (the incident): EMPTY -- #189's own branch never touched it. UNEXPLAINED.
-//   build-bootstrap-no-workspace-imports.test.ts (#354, a deliberate consolidation): `ca922204 test: one
-//     guard for pre-install imports, not two` -- a real commit, on the branch, naming the deletion. EXPLAINED.
-//
-// Merge commits are excluded from that log (`--no-merges`) on purpose: a commit that is ITSELF a sync
-// merge proves nothing about intent -- it is exactly the kind of commit whose own conflict resolution is
-// what this guard exists to catch, and counting it as "the branch explained this" would let the incident
-// explain itself.
-//
-// ## WHAT THIS DOES NOT YET COVER, STATED RATHER THAN HIDDEN
-//
-// Three of the seven paths in the real incident were reverted in CONTENT rather than deleted (`docs/
-// coverage.md` among them). This first version reads only D (deleted) lines from `git diff --name-status
-// <merge>^1 <merge>` -- a file whose content was silently reverted without disappearing is out of scope
-// and the refusal/pass message says so, per this repo's own rule that an unstated bound reads as
-// completeness.
-//
-// ## RIDES trunkGate, NOT A NEW JOB -- ceo's ruling: FAIL, never warn
-//
-// This runs as an added STEP inside `trunk.yml`'s existing `trunkGate` job, never a separate one.
-// A refusal here fails that job exactly like a failing test would, which is what makes `trunkRecheck`
-// (`if: needs.trunkGate.result == 'failure'`) fire and the gate's `trunk-red` cause wake a fixer (#2356).
-// NOTHING REVERTS A MERGE: the org fixes forward, so the remedy for a refusal here is a pull request that
-// restores what was lost, never `git revert` (the chairman's ruling of 2026-09-24).
-//
-// `git fetch origin` runs immediately before the diff below, not only at checkout -- worker-contracts'
-// finding, 2026-09-07: a stale local `origin/main` made a legitimate file read as an unexplained
-// deletion, a false alarm from the guard's OWN stale ref rather than from the merge under test. Put in
-// the script, not left to the workflow's checkout step to get right.
-//
-// Exit codes are the contract:
-//   0  PASS -- no unexplained deletion, or nothing to check (not a real merge)
-//   1  REFUSE -- one or more deleted paths are unexplained by the branch's own history. NAMED, never counted.
-//   2  a lookup failed. INCONCLUSIVE, never "fine".
-//
-//   node packages/agent-org/src/trunk-revert-guard.ts --merge=<sha>
+/**
+ * Nothing reverts a merge: the org fixes forward, so the remedy for a refusal is a new pull request, never `git revert`.
+ * This runs as a step inside `trunk.yml`'s `trunkGate` job, never a separate one, and a refusal fails that job, which is what fires `trunkRecheck` and the gate's `trunk-red` cause.
+ */
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 
+/**
+ * Exit codes are the contract: a lookup that failed exits 2 and is inconclusive, never a pass.
+ */
 export const EXIT = { PASS: 0, REFUSE: 1, CANNOT_ASK: 2 };
 
+/**
+ * The fetch runs right before the diff, not only at checkout: a stale local `origin/main` once made a legitimate file read as an unexplained deletion.
+ */
 function main() {
   refuseUnknownFlags(["--merge"], { entry: import.meta.url, command: "node packages/agent-org/src/trunk-revert-guard.ts" });
 
@@ -151,7 +91,11 @@ function main() {
 }
 
 /**
- * Paths any NON-MERGE commit unique to the branch (reachable from `p2`, not from `p1`) actually touched.
+ * Paths any NON-MERGE commit unique to the branch (reachable from `p2`, not from `p1`) actually touched. Merge commits are left out on purpose: a sync merge proves nothing about intent, and counting it would let the incident explain itself.
+ * @param p1 the merge's first parent
+ * @param p2 the merge's second parent, the branch
+ * @param paths the deleted paths to look up
+ * @param git_ runs a git command and returns its output, `git` by default
  */
 export function branchTouchedPaths(p1: string, p2: string, paths: string[], git_ = git) {
   const touched = new Set<string>();
@@ -167,7 +111,10 @@ function git(args: string[]) {
 }
 
 /**
- * Deleted paths: present in `p1`, absent from `merge` -- the D lines of `git diff --name-status p1 merge`.
+ * Deleted paths: present in `p1`, absent from `merge` -- the D lines of `git diff --name-status p1 merge`. Only deletions are read, so a file reverted in content without disappearing is out of scope.
+ * @param p1 the merge's first parent
+ * @param merge the merge commit under test
+ * @param git_ runs a git command and returns its output, `git` by default
  */
 export function deletedPaths(p1: string, merge: string, git_ = git) {
   return git_(["diff", "--name-status", p1, merge]).split("\n").filter(Boolean)
@@ -178,7 +125,8 @@ export function deletedPaths(p1: string, merge: string, git_ = git) {
 /**
  * The merge's parents, or null when `sha` is not a two-parent merge commit (an ordinary, non-merge push
  * to main -- nothing to check; this guard is about CONFLICT RESOLUTION, which only a merge can have).
- * @returns
+ * @param sha the commit to check
+ * @param git_ runs a git command and returns its output, `git` by default
  */
 export function mergeParents(sha: string, git_ = git): { p1: string; p2: string; } | null {
   const parents = git_(["log", "-1", "--format=%P", sha]).split(/\s+/).filter(Boolean);
@@ -187,12 +135,13 @@ export function mergeParents(sha: string, git_ = git): { p1: string; p2: string;
 }
 
 /**
- * PURE. Which deleted paths are unexplained by the branch's own non-merge commits.
- * @returns
+ * PURE. Which deleted paths are unexplained by the branch's own non-merge commits. A re-merge of the two parents, or GitHub's own files list, shows the same missing file, because the branch's internal syncs can drop a file many merges deep, so only the branch's real commits can explain a deletion.
+ * @param given the deleted paths and the paths the branch touched
+ * @param given.deletedPaths the paths the merge deleted
+ * @param given.branchTouchedPaths the deleted paths a non-merge commit on the branch touched
  */
 export function unexplainedDeletions({ deletedPaths, branchTouchedPaths }: { deletedPaths: string[]; branchTouchedPaths: Set<string>; }): string[] {
   return deletedPaths.filter((p) => !branchTouchedPaths.has(p));
 }
 
-// The entry guard `merge-guard.ts`/`auto-arm-sweep.ts` use.
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

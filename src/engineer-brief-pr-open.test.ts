@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads one markdown file; nothing here reaches `gh`, `herdr` or `git`
-/**
- * #2931: THE ENGINEER BRIEF MUST SAY TO OPEN A PR THROUGH `pr:open`, AND FORBID RAW `gh pr create`.
- *
- * Measured 2026-10-01 on #2928: #2925, #2921 and #2919 carry no session label because their workers ran
- * `gh pr create --base main --head agent/...`, so `pr:open`'s `labelAfterCreate` never ran; #2924, opened
- * through `pr:open`, was labelled 4 seconds after creation. The brief never named the command.
- *
- * THE FIXTURE BRIEF IS THE POSITIVE CONTROL: `briefOpensPrThroughPrOpen` must return true for a brief that
- * does say it, or the assertion on the real brief would pass or fail for a reason that is not the sentence.
- */
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,14 +9,15 @@ import { labelAfterCreate, ownerOfPr, rowOwnerLabel, sendToGitHub } from "./pr-o
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
 const BRIEF = join(HOME_CHECKOUT, ".agent-org/roles/engineer.md");
 
-// A forbidding line must sit on the same line as `pr:open`, so a stray mention of `gh pr create` elsewhere
-// (a quoted incident, say) cannot satisfy the forbid half on its own.
+/**
+ * A forbidding line must sit on the same line as `pr:open`, so a stray mention of `gh pr create` elsewhere (a quoted incident, say) cannot satisfy the forbid half on its own.
+ * @param brief the text of the brief to check
+ */
 export function briefOpensPrThroughPrOpen(brief: string): { names: boolean; forbidsRaw: boolean } {
   const lines = brief.split("\n");
   const names = lines.some((line) => /pr:open/.test(line));
@@ -54,9 +46,6 @@ test("#2931 the engineer brief names pr:open and forbids raw gh pr create", () =
   assert.equal(verdict.forbidsRaw, true, "engineer.md never forbids raw `gh pr create`");
 });
 
-// #3639: AN UNSTAMPED TREE (agent-org's: 5 of 207 stamped, measured 2026-10-05) LABELS FROM THE ROW THE PR NAMES.
-// The positive control is the STAMPED case: it must still label from the stamp and must never read a row, or the
-// fallback tests below could pass with the fallback standing in for the stamp.
 const BODY_CLOSING = (...rows: string[]) => `Acceptance: true\n\nCloses: ${rows.join(", ")}\n`;
 const LABELS: Record<string, string[]> = {
   "a11ign/a11ign#1": ["lane:any", "session:ceo"],

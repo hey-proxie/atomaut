@@ -1,8 +1,5 @@
-// no-token: gh -- `unpark-satisfied.ts` reaches GitHub only through the `UnparkIo` it is given or the code host's rows; every one this file builds is a fake over an in-memory world, so nothing here writes a row (a11ign/a11ign#4050)
-// a11ign/a11ign#4050: a parked row whose EVERY condition is true is un-parked on the tick, to `ready` or to `backlog` + `answer:product-manager`.
-//
-// THE POSITIVE CONTROL for every "writes nothing" below is the first test: the SAME harness (`world`, `run`) un-parks a row there, so an empty `calls` is a reading of a wired pass and not of
-// a pass that cannot write. Each "untouched" case differs from a transitioning one by ONE fact.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- `unpark-satisfied.ts` reaches GitHub only through the `UnparkIo` it is given or the code host's rows; every one this file builds is a fake over an in-memory world, so nothing here writes a row (a11ign/a11ign#4050) a11ign/a11ign#4050: a parked row whose EVERY condition is true is un-parked on the tick, to `ready` or to `backlog` + `answer:product-manager`.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -35,7 +32,12 @@ const CLOSED_AT = Date.parse("2026-10-08T05:00:00Z");
 /** A body the claim rule accepts: Region, Acceptance and Open-check each with content. */
 const COMPLETE = "## What it is\n\nthe work\n\n## Region\n\n```\nsrc/thing.mjs\n```\n\n## Acceptance\n\n```bash\nnode --test src/thing.test.mjs\n```\n\n## Open-check\n\n```\n$ ls src/thing.mjs\nls: cannot access\n```\n";
 
-/** @param number @param {string[]} labels @param {Record<string, any>} [more] a row as the tick's open-row read gives it */
+/**
+ * A row as the tick's open-row read gives it.
+ * @param number the row's issue number
+ * @param labels the names of the row's labels
+ * @param more the fields that differ from the defaults
+ */
 const tickRow = (number: number, labels: string[], more: Record<string, any> = {}) => ({ number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: COMPLETE, blockedBy: { nodes: [] }, ...more });
 const factsOf = (items: Record<string, any>) => ({ items });
 const closedFact = { state: "closed", labels: [], resolvedAt: CLOSED_AT, changedAt: CLOSED_AT };
@@ -43,7 +45,11 @@ const openFact = { state: "open", labels: [], resolvedAt: null, changedAt: null 
 
 /** @param labels @returns {string | null} the verdict on a complete row carrying these labels with nothing merged against it */
 const ineligibilityOf = (labels: string[]): string | null => ineligibility(tickRow(1, labels), labels, () => []);
-/** @param row @param {any} facts */
+/**
+ * The read satisfaction of a row at the tick's clock.
+ * @param row the row as the tick's open-row read gives it
+ * @param facts the states of the issues the row waits on, by number
+ */
 const satisfied = (row: any, facts: any = factsOf({})) => readSatisfaction(row, facts, NOW);
 
 test("(1) a parked row whose Not-before passed, with a complete body, becomes ready with ONE comment -- the positive control", () => {
@@ -242,14 +248,17 @@ test("the merged-closer read: only MERGED pull requests count, and a refused rea
   assert.throws(() => mergedClosersOf(5, run), /HTTP 502/);
 });
 
-// --- a11ign/a11ign#4202: THE PROMOTION RUNS FROM A LINKED WORKTREE THE TICK OWNS ---
-//
-// THE REAL SHAPE, not a stub that returns the refusal: a PRIMARY-checkout fixture (`git init`, so its `.git` is a directory, as the tool checkout's is) is the tick's working directory, and the
-// REAL `row-file.ts` is spawned. `gh` on the PATH is a fake that fails every call, so a launch that gets past the guard stops at its first read and writes nothing to GitHub.
-/** @param args @param {string} cwd */
+/**
+ * Runs `git` with a test identity and returns its trimmed output.
+ * @param args the `git` arguments
+ * @param cwd the directory to run in
+ */
 const git = (args: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
 
-/** @returns a primary checkout with one commit, and a `gh` that always fails */
+/**
+ * A primary checkout with one commit, where `.git` is a directory as the tool checkout's is, and a `gh` that always fails: a launch that gets past the guard stops at its first read and writes nothing to GitHub.
+ * @returns the root, the primary checkout and the directory holding the fake `gh`
+ */
 function fixture(): { root: string; primary: string; fakeBin: string; } {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "unpark-4202-")));
   const primary = join(root, "agent-org");
@@ -266,10 +275,12 @@ function fixture(): { root: string; primary: string; fakeBin: string; } {
 }
 
 /**
- * The tick's promotion of row 1 with `launchDir` as the tick's working directory. Returns what the promotion said and what the process wrote to stderr (the which-worktree log line).
- * @param fx @param {{ worktree?: () => any }} [deps]
- * @param fx.primary the string
- * @param fx.fakeBin the string
+ * The tick's promotion of row 1 with the primary checkout as the tick's working directory. Returns what the promotion said and what the process wrote to stderr (the which-worktree log line).
+ * @param fx the fixture of the promotion
+ * @param fx.primary the primary checkout the tick runs in
+ * @param fx.fakeBin the directory holding the fake `gh`
+ * @param deps the seams of the promotion
+ * @param deps.worktree returns the tick's owned worktree
  */
 function promoteFromPrimary(fx: { primary: string; fakeBin: string; }, deps?: { worktree?: () => any; }) {
   const was = { cwd: process.cwd(), path: process.env.PATH, write: process.stderr.write };
@@ -347,13 +358,10 @@ test("(#4202) PIN: every script the gate starts that carries a launch guard is r
   const starters = ["./work-gate.ts", "./unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
   const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].sort();
   const guarded = children.filter((c) => /\blaunchGate\(/.test(read(`./${c}`)));
-  // The positive control: the scan finds the children (update-primary, host-units, row-file) and finds row-file guarded.
   assert.deepEqual(children.map((child) => `./${child}`), GATE_CHILDREN);
   assert.deepEqual(guarded, ["row-file.ts"], "a new guarded child needs the owned worktree too: add it here and run it from tickWorktree()");
   assert.match(read("./unpark-satisfied.ts"), /spawnSync\(process\.execPath, \[ROW_FILE_ENTRY[^\n]*cwd: launch\.dir/, "row-file is spawned from the owned worktree");
 });
-
-// ---- agent-org#1618: a refusal for budget waits; any other refusal is asked again
 
 const DUE = `${COMPLETE}\nNot-before: ${PASSED}\n`;
 /** A deferral kept in memory, the seam `unparkSatisfied` takes; `held` is what a later tick would read. */
@@ -361,10 +369,13 @@ const memoryDeferral = (): Deferral & { held: Map<number, number> } => {
   const held = new Map<number, number>();
   return { held, until: (n) => held.get(n) ?? null, hold: (n, at) => { held.set(n, at); } };
 };
-/** An io whose first read goes through the gate's real meter at `cap` points, so the refusal is the text `gh-conditional.ts` really throws; `asked` counts the reads attempted. */
+/**
+ * An io whose first read goes through the gate's real meter at `cap` points, so the refusal is the text `gh-conditional.ts` really throws; `asked` counts the reads attempted.
+ * The meter is the gate's policy and rides on the `run` the un-park is handed, so the read goes through the GitHub plugin's own operation, and the meter refuses before any `gh` is run.
+ * @param cap the points the meter allows, where 0 refuses every read
+ */
 const meteredWorld = (cap: number) => {
   const github = world({ rows: { 40: ["parked"] } });
-  // The meter is the gate's policy and rides on the `run` the un-park is handed, so this read goes through the GitHub plugin's own operation (a through-run code host): the meter refuses before any `gh` is run.
   const metered = githubIo(meteredRun(() => { throw new Error("the meter refuses before this run is reached"); }, budgetOf({ cap })));
   let asked = 0;
   const io: import("./unpark-satisfied.ts").UnparkIo = { ...github.io, readLabels: (n) => { asked += 1; return metered.readLabels(n); } };
@@ -373,6 +384,11 @@ const meteredWorld = (cap: number) => {
 
 /**
  * A GitHub in memory. `labels` is what each row carries; every call is logged in `calls`; `fail` names a call (`readLabels`, `setLabels`, `mergedClosers`, `promote`, `comment`) that throws for a row.
+ * @param given the fixture's rows, merged pull requests, refusals and failures
+ * @param given.rows the labels each row carries, by number
+ * @param given.merged the merged pull request that closes each row, by number
+ * @param given.refuse the refusal a row's promotion gets, by number
+ * @param given.fail the calls that throw for each row, by call name
  */
 function world({ rows, merged = {}, refuse = {}, fail = {} }: { rows: Record<number, string[]>; merged?: Record<number, { number: number; mergedAt: string; }>; refuse?: Record<number, string>; fail?: Record<string, number[]>; }) {
   const labels = Object.fromEntries(Object.entries(rows).map(([n, rowLabels]) => [n, [...rowLabels]]));
@@ -392,7 +408,6 @@ function world({ rows, merged = {}, refuse = {}, fail = {} }: { rows: Record<num
     closedAt: () => CLOSED_AT,
     comment: (n, body) => { calls.push(`comment ${n}`); maybeFail("comment", n); (comments[n] ??= []).push(body); },
   };
-  /** @returns the tick's rows as the world stands */
   const tickRows = (more: Record<number, Record<string, any>> = {}): any[] => Object.entries(labels).map(([n, rowLabels]) => tickRow(Number(n), rowLabels, more[Number(n)] ?? {}));
   return { io, labels, calls, comments, tickRows };
 }

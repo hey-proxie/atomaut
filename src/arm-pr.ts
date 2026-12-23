@@ -1,18 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: arm-pr -- enable auto-merge on ONE pull request, unless it is held
-//
-// #645. `auto-arm.yml`'s per-PR `arm` job ran `gh pr merge --auto` from three lines of `run:` bash,
-// gated on `draft == false && base.ref == 'main'` and NOTHING else. `auto-arm-sweep.ts` refused a HELD
-// PR; this path did not, so a PR held by a ruling was re-armed by its own next `pull_request` event.
-//
-// The predicate was written twice and only one copy was correct. It now lives once, in
-// `pr-hold-state.ts`, and both callers read it -- adding the missing `if` here would have made it two
-// correct copies, which is the same shape with a longer fuse.
-//
-// A NODE SCRIPT RATHER THAN BASH, for the reason `auto-arm-sweep.ts`'s own header gives: a predicate
-// written in `run:` can only ever be checked by asserting on the text of a shell script, and a guard
-// whose expectations are scraped out of the source it tests is this repository's own recorded defect.
 import { pathToFileURL } from "node:url";
 import { readFileSync, realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "./lib/cli-flags.ts";
@@ -21,26 +10,15 @@ import { authorshipVerdict } from "./lane-ownership.ts";
 import { SESSION_PREFIX } from "./project-vocabulary.ts";
 import { roleBriefPath } from "./project-roles.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
-// #2046: THE ARMED PREDICATE, IMPORTED RATHER THAN RE-DECIDED -- the mirror of the `pr-hold-state.ts`
-// line above, and for the reason this file's own header already gives about that one. It is the code host's rule now (`pr-armed-state.ts` delegates to it), asked in one place.
 import { ejectionVerdict } from "./pr-armed-state.ts";
 import { extractClosesDeclaration } from "./acceptance-commands/acceptance-report-and-closure.ts";
-// #1969: THE REFUSAL'S SCOPE reads the pool through the code host (`graphqlPoolOf`), which reads it with `api-pool.ts`'s own parsing: a second copy of "how to read a pool" is the one place two readers
-// could silently disagree about what exhausted looks like.
-// #2391: WHAT "MAIN IS RED" MEANS IS THE GATE'S DEFINITION, IMPORTED. `newestVerdictRun` looks THROUGH a
-// cancelled or in-flight run, so the streak read below agrees with the order `work-gate.ts` wakes a fixer
-// with -- a second reading of red here would let the two disagree about whether the fix is owed.
 import { newestVerdictRun, TRUNK_WORKFLOW } from "./trunk-red.ts";
-// agent-org#992: A LAB PULL REQUEST'S RED CROSS-REPO LEG, asked once for both arming doors (the sweep imports it from here as it does `blockerVerdict`).
 import { crossRepoRedMarker, crossRepoRedVerdict } from "./cross-repo-red.ts";
-// agent-org#1501: WHAT a11ign's `deliberateRefusals` JOB REFUSED (a head that is not the recorded tip, a `Closes` GitHub will not honour), asked here for an
-// agent pull request so the job can leave `gate`'s `needs`. Imported, never re-decided: the sweep asks the same function (`refusalBeforeArming`).
 import { deliberateRefusalVerdict } from "./deliberate-refusal.ts";
 import { createHash } from "node:crypto";
 import { dequeuePullRequestOf } from "./ticket-port/queue-entry-reads.ts";
 import { disableAutoMergeOf, readDisarmSeat } from "./ticket-port/auto-merge-disarm.ts";
 import { delegates, trimmedRunOrOwn } from "./plugins/rows.ts";
-// agent-org#1573: THE FLAG'S READER IS THE DECISION SWITCHES', the one every `decisions.json` key is read through (absent file = off; a file that cannot be used = off, said once).
 import { readSwitches } from "./decision-provider.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 
@@ -84,7 +62,7 @@ const ISO_CLOCK_END = 16;
  * worker's branch shares the `agent/` prefix, so a branch-derived guess is the same three-hop
  * attribution #725 measured, with fewer steps visible and no correctness for a branch that doesn't
  * happen to end in its row number.
- * @returns
+ * @param prBody the PR's body, or null or undefined when it was not read
  */
 export function closedRowNumbers(prBody: string | null | undefined): number[] {
   const declaration = extractClosesDeclaration(prBody);
@@ -109,19 +87,29 @@ export const { openBlockersOf } = reads;
 
 /**
  * `#7`, or `owner/repo#7` when the row is not in the PR's own repository.
- * @param row @param {string} prRepo
- * @param row.repo the string
- * @param row.number the number
+ * @param row the row this PR closes
+ * @param row.repo the repository the row lives in
+ * @param row.number the row's number in that repository
+ * @param prRepo the repository the PR lives in
  */
 const rowName = (row: { repo: string; number: number; }, prRepo: string) => (row.repo === prRepo ? `closing row #${row.number}` : `closing row ${row.repo}#${row.number}`);
 
-/** The line that makes a once-only comment findable again; the blocker numbers are in it, so a CHANGED set is said afresh. */
+/**
+ * The line that makes a once-only comment findable again; the blocker numbers are in it, so a CHANGED set is said afresh.
+ * @param blockers the open blocker numbers of the row
+ */
 const blockedMarker = (blockers: number[]) => `<!-- arm-refused: open-blocker ${[...blockers].sort((a, b) => a - b).join(",")} -->`;
 
-/** agent-org#1501: the same for a deliberate refusal, keyed on the reason's own text, which names the heads and numbers it is about: a changed reason is said afresh. */
+/**
+ * The same for a deliberate refusal, keyed on the reason's own text, which names the heads and numbers it is about: a changed reason is said afresh.
+ * @param why the reason the refusal gives
+ */
 export const deliberateMarker = (why: string) => `<!-- arm-refused: deliberate ${createHash("sha256").update(why).digest("hex").slice(0, 12)} -->`;
 
-/** agent-org#1278: the dequeue, by hand, for the comment: the same mutation `dequeuePullRequestOf` sends, with the pull request's node id. */
+/**
+ * The dequeue, by hand, for the comment: the same mutation `dequeuePullRequestOf` sends, with the pull request's node id.
+ * @param id the pull request's node id
+ */
 const dequeueByHand = (id: string) => reads.dequeueByHandCommand(id);
 
 /**
@@ -175,8 +163,8 @@ export const SPARE_FAMILIES: SpareFamily[] = SESSIONS.live.flatMap((s) => (s.fam
  * THE FIRST TRACKER'S ROW NUMBER ONLY (#4685): `worker-agent-org-481` is a member ({@link familyMember}) and answers `null` HERE, because
  * 481 alone would name the first tracker's row 481 -- the wrong row, as `reviewerInstanceNumber` refuses for the same reason. A caller that
  * asks "is this an instance" asks {@link familyMember}; one that acts on the number asks this.
- * @param name @param {readonly SpareFamily[]} [families]
- * @returns
+ * @param name the address to read
+ * @param families the spare families the address may belong to
  */
 export function familyNumber(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES): number | null {
   const member = familyMember(name, families);
@@ -192,8 +180,9 @@ export function familyNumber(name: string, families: readonly SpareFamily[] = SP
  * The key is read FROM THE RIGHT, as `reviewerInstance` reads it: a key never ends in `-<digits>` (`project-config.ts` refuses one where
  * a key enters), so a name cannot parse two ways. The family's `from` floors the FIRST tracker's numbers only, because it exists to keep
  * the roster's standing seats (`worker-1` to `worker-3`) out of the family, and a keyed name collides with none of them.
- * @param name @param {readonly SpareFamily[]} [families]
- * @returns
+ * @param name the address to read
+ * @param families the spare families the address may belong to
+ * @param keys the keys of the trackers the project declares
  */
 export function familyMember(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: () => readonly string[] = declaredTrackerKeys): { key: string; number: number; } | null {
   for (const { prefix, from } of families) {
@@ -213,7 +202,6 @@ export function familyMember(name: string, families: readonly SpareFamily[] = SP
  * The keys of the SECOND-and-later trackers the project declares, which are the only keys a keyed seat can carry. A name whose key is
  * declared nowhere (`worker-capture-2407`) is no member of the family: it is not a seat for any row, and a `session:` label spelling it is
  * a typo `unknownSessionLabels` must go on reporting (#4685).
- * @returns
  */
 function declaredTrackerKeys(): readonly string[] {
   return homeProjectDeclaration().tracker.map((tracker) => tracker.key).filter((key) => key !== "");
@@ -223,8 +211,9 @@ function declaredTrackerKeys(): readonly string[] {
  * Pure: the tracker key a KEYED-LOOKING address names when the project declares no such tracker, or `null` (agent-org#757). `worker-capture-2407` is shaped as a member of the
  * family and is none ({@link familyMember} refuses a key declared nowhere), so a reader that asks "which row does this pane hold" cannot answer, and this is how it SAYS so
  * rather than reading the pane as no one's. A bare-number address, a name outside the family and a declared key answer `null`.
- * @param name @param {readonly SpareFamily[]} [families]
- * @returns
+ * @param name the address to read
+ * @param families the spare families the address may belong to
+ * @param keys the keys of the trackers the project declares
  */
 export function undeclaredFamilyKey(name: string, families: readonly SpareFamily[] = SPARE_FAMILIES, keys: () => readonly string[] = declaredTrackerKeys): string | null {
   for (const { prefix } of families) {
@@ -257,7 +246,10 @@ export const { settledReason } = reads;
 
 /**
  * The PR's `state` right now, or `null` if it cannot be read -- never a guess, and never a default.
- * @returns
+ * @param args the pull request to read
+ * @param args.number the pull request's number
+ * @param args.repo the repository it lives in
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
  */
 export function prState({ number, repo, run }: { number: string; repo: string; run?: Run; }): string | null {
   try {
@@ -280,6 +272,11 @@ export function prState({ number, repo, run }: { number: string; repo: string; r
  * `null` costs one red check on a PR that merges anyway, and a false "armed" hides a PR nobody is merging.
  *
  * @returns which armed state it is in, or `null` for neither-armed-nor-readable
+ * @param args the pull request to read
+ * @param args.number the pull request's number
+ * @param args.repo the repository it lives in
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
+ * @param args.error the seam a read failure is said through
  */
 export function armedAlready({ number, repo, run, error = console.error }: { number: string; repo: string; run?: Run; error?: (line: string) => void; }): string | null {
   try {
@@ -337,7 +334,8 @@ const MERGE_SHA = /^[0-9a-f]{7,40}$/i;
 
 /**
  * Does the streak already name one of the marker's shas? Then it is IN the streak, however much more of it there is.
- * @param streak @param {string[]} shas
+ * @param streak the red runs, newest first
+ * @param shas the shas the marker names
  */
 const streakNames = (streak: ReturnType<typeof redStreak>, shas: string[]) => streak.some((run) => shas.some((sha) => run.head_sha.toLowerCase().startsWith(sha)));
 
@@ -345,8 +343,8 @@ const streakNames = (streak: ReturnType<typeof redStreak>, shas: string[]) => st
  * PURE. The run of consecutive RED `trunk.yml` verdicts on `main`, newest first -- empty when `main` is green.
  * Built by asking `newestVerdictRun` again with the run it just answered removed, so "what counts as a verdict"
  * (completed, success or failure, a cancelled run looked through) is the gate's own predicate and not a copy.
+ * A second reading of red here would let the two disagree about whether the fix is owed.
  * @param payload the `actions/workflows/<f>/runs` body
- * @returns
  */
 export function redStreak(payload: Parameters<typeof newestVerdictRun>[0]): { id: number; head_sha: string; conclusion: string; html_url: string; }[] {
   return redStreakReading(payload).streak;
@@ -357,9 +355,11 @@ export function redStreak(payload: Parameters<typeof newestVerdictRun>[0]): { id
  */
 export type JumpResult = { kind: "front" | "behind" | "unconfirmed" | "not-jumped", why: string };
 
+/**
+ * This is a Node script, not bash: a predicate written in a `run:` step can only be checked by asserting on the text of a shell script, and a guard whose expectations are scraped out of the source it tests is a recorded defect of this repository.
+ */
 function main() {
   refuseUnknownFlags(["--pr=", "--repo=", "--outside-arm-state="], { entry: import.meta.url, command: "node packages/agent-org/src/arm-pr.ts" });
-  // agent-org#1573: `--outside-arm-state=<decisions.json>` prints `true` or `false` and arms nothing: what a workflow asks BEFORE it mints a token, through the reader every switch uses.
   const switchesPath = flagValue(process.argv, "outside-arm-state");
   if (switchesPath !== undefined) {
     console.log(String(outsideArmOn(switchesPath)));
@@ -372,13 +372,23 @@ function main() {
  * #1478: THE ENTRY POINT WITH ITS SEAMS INJECTED. `main` is this plus the unknown-flag refusal and `process.exitCode`,
  * so a test drives the path the workflow runs -- the order of the writes and the code the process exits with --
  * rather than the functions it happens to call.
+ *
+ * A settled pull request is seen before the merge is tried, so the common case costs no call and no wait. The authorship verdict comes after the held and settled exits, so it speaks only when the run is about to arm, and it cannot be bypassed here. What landed is logged before labelling runs, so a failure there cannot hide it.
+ * @param seams the command's inputs and the seams a test replaces
+ * @param seams.argv the command line's arguments
+ * @param seams.env the environment, where GITHUB_REPOSITORY is read
+ * @param seams.run the caller's `gh` runner, or absent when the code host runs it
+ * @param seams.sleep the wait between attempts
+ * @param seams.log the seam a line is said through
+ * @param seams.error the seam a refused line is said through
+ * @param seams.lanes the lane ownership a test supplies; absent, the real one
+ * @param seams.deliberate the deliberate-refusal verdict a test of this command hands in; absent, the real one, which reads GitHub's JSON through helpers not yet moved into the code host
  * @returns the exit code, one of `EXIT`
  */
 export function runArmPr({ argv, env, run, sleep = defaultSleep, log = console.log, error = console.error, lanes, deliberate }: {
         argv: string[]; env: Record<string, string | undefined>; run?: Run;
         sleep?: typeof defaultSleep; log?: (line: string) => void; error?: (line: string) => void;
         lanes?: { lanes: import("./lane-ownership.ts").Lane[]; } | null;
-        /** The deliberate-refusal verdict, which reads GitHub's own JSON through helpers that have not moved into the code host yet: a test of THIS command's handling of it hands its own. Absent: the real one. */
         deliberate?: typeof deliberateRefusalVerdict;
     }): number {
   const number = flagValue(argv, "pr");
@@ -392,9 +402,6 @@ export function runArmPr({ argv, env, run, sleep = defaultSleep, log = console.l
   const verdict = armDecision(labels);
   if (labels === null) {
     error(`arm-pr: ${verdict.reason}.`);
-    // #1969: THE SCOPE IS SAID AFTER THE REFUSAL AND CHANGES NEITHER THE REFUSAL NOR THE EXIT CODE. The
-    // line above is #645's and is untouched; this one answers the question its reader could not --
-    // whether the sentence above is about this pull request or about every one of them.
     error(refusalScopeFor({ number, failure, run }));
     return EXIT.CANNOT_ASK;
   }
@@ -402,15 +409,11 @@ export function runArmPr({ argv, env, run, sleep = defaultSleep, log = console.l
     log(`arm-pr: NOT arming #${number} -- ${verdict.reason}`);
     return EXIT.DONE;
   }
-  // #1022: A PR THAT HAS ALREADY SETTLED IS NOT A FAILURE. Checked BEFORE the merge from the state this
-  // run already read, so the ordinary "it merged before the workflow got here" case costs no call and no
-  // wait at all -- `armMerge`'s poll is only reached when the merge is genuinely refused.
   const already = settledReason(state);
   if (already) {
     log(`arm-pr: NOT arming #${number} -- ${already}, so there is nothing left to arm`);
     return EXIT.DONE;
   }
-  // #3254: AFTER the held and settled exits, so it speaks only when this run is about to arm -- and with no way round it.
   const authorship = authorshipVerdict({ number, repo, author, run: trimmedRunOrOwn(run), lanes });
   if (authorship.kind !== "clear") {
     error(`arm-pr: NOT arming #${number} -- ${authorship.why}`);
@@ -419,7 +422,6 @@ export function runArmPr({ argv, env, run, sleep = defaultSleep, log = console.l
   const refused = refusalGatesBeforeArm({ number, repo, author, prBody, run, log, error, deliberate });
   if (refused !== null) return refused;
   const { outcome, jumpFailure } = armOrJump({ number, repo, prBody }, { run, sleep, log, error });
-  // #1478: WHAT LANDED IS SAID BEFORE THE NEXT STEP RUNS, so a failure in labelling cannot hide it.
   log(outcome.armed
     ? `arm-pr: armed #${number} -- ${verdict.reason}`
     : `arm-pr: did not need to arm #${number} -- ${outcome.reason}`);
@@ -428,6 +430,7 @@ export function runArmPr({ argv, env, run, sleep = defaultSleep, log = console.l
 
 /**
  * The labelling after the arm, and the exit code the run ends with: a granted jump that is not confirmed at the front turns a DONE into `JUMP_UNCONFIRMED`.
+ * A labelling failure keeps its own exit code, because it names a command to run by hand and a jump failure does not.
  * @param args the PR, the arm's outcome, and the seams the labelling and the jump's own failure are said through
  * @param args.number the PR's number
  * @param args.repo the repository
@@ -448,7 +451,6 @@ function finishArming({ number, repo, prBody, outcome, jumpFailure, run, error }
   const code = labelAfterArm({ number, repo, prBody, run, error }, outcome);
   if (jumpFailure === null) return code;
   error(`arm-pr: ${jumpFailure}`);
-  // A LABELLING FAILURE KEEPS ITS OWN CODE: it names a command to run by hand, and this one names none.
   return code === EXIT.DONE ? EXIT.JUMP_UNCONFIRMED : code;
 }
 
@@ -463,7 +465,8 @@ function finishArming({ number, repo, prBody, outcome, jumpFailure, run, error }
  * records is a merge that happened because nothing looked, and "could not ask" answering "clear" is this
  * repository's most expensive recurring shape.
  *
- * @returns
+ * The hold predicate lives once, in `pr-hold-state.ts`, and is read here rather than copied: a second copy, even a correct one, is the same defect with a longer fuse.
+ * @param labels the PR's label names, or null when the read failed
  */
 export function armDecision(labels: string[] | null): { arm: boolean; reason: string; } {
   if (labels === null) {
@@ -477,7 +480,15 @@ export function armDecision(labels: string[] | null): { arm: boolean; reason: st
  * where the ordinary path would have armed it at the back; every other PR takes the ordinary path with NOT ONE
  * extra call (an unmarked PR costs a regex). `jumpFailure` is set only when a granted jump is not confirmed at
  * the front, and is what turns the exit code to `JUMP_UNCONFIRMED`.
- * @returns
+ * @param target the pull request
+ * @param target.number its number
+ * @param target.repo the repository it lives in
+ * @param target.prBody its body, or null
+ * @param seams the runner, the wait and the lines a refusal is said through
+ * @param seams.run the caller's `gh` runner, or absent when the code host runs it
+ * @param seams.sleep the wait between attempts
+ * @param seams.log the seam a line is said through
+ * @param seams.error the seam a refused line is said through
  */
 function armOrJump({ number, repo, prBody }: { number: string; repo: string; prBody: string | null; }, { run, sleep, log, error }: { run?: Run; sleep: typeof defaultSleep; log: (line: string) => void; error: (line: string) => void; }): { outcome: { armed: boolean; reason: string; }; jumpFailure: string | null; } {
   const ordinary = () => armMerge({ number, repo }, { run, sleep, error });
@@ -509,7 +520,12 @@ function armOrJump({ number, repo, prBody }: { number: string; repo: string; prB
  * NOT ENQUEUED UNTIL `mergeStateStatus` IS `CLEAN` (every required check green and the approval in place): the
  * row's "once its checks are green". Anything else is `not-jumped`, and the ordinary arm that follows enqueues it
  * at the back the moment it is ready.
- * @returns
+ *
+ * The head read here is sent with the jump, so a push that lands after the read is refused by GitHub rather than jumped past the whole queue unchecked.
+ * @param target the pull request
+ * @param target.number its number
+ * @param target.repo the repository it lives in
+ * @param target.run the caller's `gh` runner, or absent when the code host runs it
  */
 export function enqueueAtFront({ number, repo, run }: { number: string; repo: string; run?: Run; }): JumpResult {
   let seat;
@@ -524,7 +540,6 @@ export function enqueueAtFront({ number, repo, run }: { number: string; repo: st
   }
   let refusal = null;
   try {
-    // `expectedHeadOid` is the head whose readiness was READ, so a push landing between that read and this write is refused by GitHub rather than jumped unchecked past the whole queue.
     reads.jumpToFront({ id: seat.id, headOid: seat.headRefOid, run });
   } catch (cause) {
     refusal = (cause as Error).message;
@@ -533,10 +548,10 @@ export function enqueueAtFront({ number, repo, run }: { number: string; repo: st
 }
 
 /**
- * @param entry @param {string} how how it came to be queued
- * @param entry.position the number
- * @param entry.state the string
- * @returns
+ * @param entry the queue entry the read returned
+ * @param entry.position the entry's place in the merge queue, 1 at the front
+ * @param entry.state the entry's state
+ * @param how how it came to be queued
  */
 function judgeSeat(entry: { position: number; state?: string; }, how: string): JumpResult {
   return atFrontOfQueue(entry)
@@ -548,14 +563,17 @@ function judgeSeat(entry: { position: number; state?: string; }, how: string): J
  * PURE. Is a queue entry the FRONT seat? The ONLY definition of "the jump worked" -- `position === 1`, read back.
  * `null` (not queued) and an entry with no readable position are both NOT at the front: a missing answer is not
  * a yes, which is `armMerge`'s rule about exit codes said the other way round.
- * @returns
+ * @param entry the queue entry read back, or null or absent when the PR is not queued
  */
 export function atFrontOfQueue(entry: { position?: unknown; } | null | undefined): boolean {
   return entry?.position === 1;
 }
 
 /**
- * @returns
+ * @param target the pull request to read
+ * @param target.number the pull request's number
+ * @param target.repo the repository it lives in
+ * @param target.run the caller's `gh` runner, or absent when the code host runs it
  */
 function readSeat({ number, repo, run }: { number: string; repo: string; run?: Run; }): {
     id: string; headRefOid: string; mergeStateStatus: string;
@@ -567,7 +585,11 @@ function readSeat({ number, repo, run }: { number: string; repo: string; run?: R
 /**
  * The seat AFTER the mutation -- the read the verdict is taken from. `refusal` is the mutation's own error, or
  * `null` when it reported success; it changes the SENTENCE only, and the position decides everything else.
- * @returns
+ * @param target the pull request
+ * @param target.number its number
+ * @param target.repo the repository it lives in
+ * @param target.run the caller's `gh` runner, or absent when the code host runs it
+ * @param refusal the mutation's own error, or null when it reported success
  */
 function readBack({ number, repo, run }: { number: string; repo: string; run?: Run; }, refusal: string | null): JumpResult {
   try {
@@ -587,7 +609,11 @@ function readBack({ number, repo, run }: { number: string; repo: string; run?: R
  * `null` when the read failed, or when the streak outran `RED_STREAK_MAX_PAGES` without naming the marker's sha --
  * never `[]`, which would say "green" about a trunk nobody looked at, and never a short streak, which would say
  * "the marker names nothing" about a streak nobody finished reading.
- * @returns
+ * @param args the repository, the shas the marker names, and the seams the read is made through
+ * @param args.repo the repository the workflow runs in
+ * @param args.shas the shas the marker names
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
+ * @param args.error the seam a read failure is said through
  */
 function readRedStreak({ repo, shas, run, error }: { repo: string; shas: string[]; run?: Run; error: (line: string) => void; }): ReturnType<typeof redStreak> | null {
   const runs: any[] = [];
@@ -616,7 +642,7 @@ function readRedStreakPages({ repo, shas, run, runs }: { repo: string; shas: str
  * PURE. `redStreak`, plus whether the streak is KNOWN to have ended: `ended` is true only when a GREEN verdict was
  * seen after the reds. A streak that runs out of runs is not known to be over -- the next page may hold more of it,
  * which is exactly the difference between "the marker names nothing" and "this page does not say".
- * @returns
+ * @param payload the body of the `actions/workflows/<f>/runs` answer
  */
 export function redStreakReading(payload: Parameters<typeof newestVerdictRun>[0]): { streak: ReturnType<typeof redStreak>; ended: boolean; } {
   const streak = [];
@@ -634,7 +660,7 @@ export function redStreakReading(payload: Parameters<typeof newestVerdictRun>[0]
  * PURE. What does the PR body say about a red trunk -- `none`, `fixes-trunk` with the shas it names, or
  * `malformed`? The three shapes are kept apart for `extractClosesDeclaration`'s reason: a check that cannot tell
  * "wrote something wrong" from "wrote nothing" cannot tell an author who tried from one who never noticed.
- * @returns
+ * @param body the PR's body, or null or undefined
  */
 export function extractTrunkFixDeclaration(body: string | null | undefined): { kind: "none"; } | { kind: "fixes-trunk"; shas: string[]; } | { kind: "malformed"; detail: string; } {
   const values = [...String(body ?? "").matchAll(TRUNK_FIX_LINE)].map((m) => m[1]);
@@ -649,7 +675,8 @@ export function extractTrunkFixDeclaration(body: string | null | undefined): { k
 /**
  * PURE. May this PR jump? `streak` is `redStreak`'s answer, or `null` when it could not be read.
  * `marked: false` means the body said nothing, and the caller stays silent about a privilege nobody asked for.
- * @returns
+ * @param declaration the parsed `Fixes-trunk:` declaration of the PR body
+ * @param streak `redStreak`'s answer, or null when it could not be read
  */
 export function jumpDecision(declaration: ReturnType<typeof extractTrunkFixDeclaration>, streak: ReturnType<typeof redStreak> | null): { marked: boolean; grant: boolean; reason: string; } {
   if (declaration.kind === "none") return { marked: false, grant: false, reason: "" };
@@ -688,10 +715,15 @@ export function jumpDecision(declaration: ReturnType<typeof extractTrunkFixDecla
  *
  * A failure on a PR that is demonstrably neither settled NOR armed is re-thrown unchanged: an un-armed PR
  * nobody merged is a real fault, and swallowing it would turn this fix into "ignore the error".
- * @param [deps]
- * @param deps.number the string
- * @param deps.repo the string
- * @returns
+ * @param target the pull request
+ * @param target.number its number
+ * @param target.repo the repository it lives in
+ * @param deps the seams a test replaces
+ * @param deps.run the caller's `gh` runner, or absent when the code host runs it
+ * @param deps.sleep the wait between attempts
+ * @param deps.attempts how many times the state is read
+ * @param deps.intervalMs the wait between those reads
+ * @param deps.error the seam a failure is said through
  */
 export function armMerge({ number, repo }: { number: string; repo: string; }, deps: {
     run?: Run; sleep?: typeof defaultSleep; attempts?: number; intervalMs?: number;
@@ -708,15 +740,18 @@ export function armMerge({ number, repo }: { number: string; repo: string; }, de
  * whether the refusal is about this PR or about the credential, and it cannot ask a `null` that question.
  * `null` when the read succeeded, so the two states stay as distinct here as `labels` keeps them.
  *
- * @returns
+ * `state` comes along on the read that was already happening, so the common case costs no extra `gh` call.
+ * @param args the pull request, and the seams the read is made through
+ * @param args.number the pull request's number
+ * @param args.repo the repository it lives in
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
+ * @param args.error the seam a read failure is said through
  */
 function readPr({ number, repo, run, error }: { number: string; repo: string; run?: Run; error: (line: string) => void; }): {
     labels: string[] | null; prBody: string | null; state: string | null; author?: string | null;
     failure: string | null;
 } {
   try {
-    // #1022: `state` rides along on the read that was already happening -- no extra `gh` call for the
-    // common case, where the PR is plainly OPEN and this costs nothing.
     const view = reads.readPullForArming({ repo, number, run });
     return { labels: view.labels, prBody: view.body, state: view.state, author: view.author, failure: null };
   } catch (cause) {
@@ -739,7 +774,11 @@ function readPr({ number, repo, run, error }: { number: string; repo: string; ru
  * `api-pool.ts` exists: an instrument that fails precisely when its subject fails reports the alarming
  * state as no state.
  *
- * @returns
+ * The pool is read through the code host (`graphqlPoolOf`), with `api-pool.ts`'s own parsing: a second copy of how to read a pool is the one place two readers could disagree about what exhausted looks like.
+ * @param args the pull request, the read's failure message, and the runner
+ * @param args.number the pull request's number
+ * @param args.failure the read's own failure message, or null
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
  */
 function refusalScopeFor({ number, failure, run }: { number: string; failure: string | null; run?: Run; }): string {
   const poolRefused = looksPoolRefused(failure);
@@ -769,7 +808,10 @@ function refusalScopeFor({ number, failure, run }: { number: string; failure: st
  * AN UNREADABLE RESET IS SAID, NEVER GUESSED -- `api-pool.ts`'s rule, for its reason: a reader who takes
  * a guessed minute for a measured one waits for a return that is not coming.
  *
- * @returns
+ * @param args the pull request, whether the credential's pool refused, and the pool's reading
+ * @param args.number the pull request's number
+ * @param args.poolRefused whether the read failure looks like the credential's pool
+ * @param args.pool the pool's reading, or null when it was not read
  */
 export function refusalScope({ number, poolRefused, pool }: { number: string; poolRefused: boolean; pool: import("./api-pool.ts").Pool | null; }): string {
   if (!poolRefused) {
@@ -786,12 +828,12 @@ export function refusalScope({ number, poolRefused, pool }: { number: string; po
 
 /**
  * When the pool says it comes back, or an explicit UNREADABLE. Never a guess, and never a zero.
+ * The probe may have been refused with no headers, or may never have reached GitHub at all, and either way the minute is unknown.
+ * @param pool the pool the probe read, or null when it read none
  */
 function returnPhrase(pool: import("./api-pool.ts").Pool | null) {
   const resetAt = pool?.resetAt ?? null;
   if (resetAt === null) {
-    // BOTH CAUSES READ THE SAME HERE and both are honest: the probe was refused with no headers, or it
-    // never reached GitHub at all. Either way this run does not know the minute, and says so.
     return "for a period this run could NOT read (no X-Ratelimit-Reset came back), so the return time is "
       + "UNKNOWN rather than soon";
   }
@@ -823,7 +865,6 @@ function returnPhrase(pool: import("./api-pool.ts").Pool | null) {
  * and is never a wrong ACTION -- only a less useful one.
  *
  * @param message the `gh` failure's own text
- * @returns
  */
 export function looksPoolRefused(message: string | null): boolean {
   return /\brate limit\b/i.test(String(message ?? ""));
@@ -831,32 +872,30 @@ export function looksPoolRefused(message: string | null): boolean {
 
 /**
  * The step AFTER the arm: label the PR from its rows, and turn the outcome into the exit code.
+ * A retired or unknown session label refuses the labelling, and the step must go red rather than report a PR labelled with a session that does not exist.
+ * A failure after a write that landed is not a refusal, since Node exits 1 on an uncaught throw: so it is caught, the landed write is named, and the exit is `ARMED_THEN_LABEL_FAILED`.
+ * Re-running arm-pr would re-arm a PR that is already armed, so the failed step is named as a command to run by hand.
+ * @param args the pull request, its repo, body, runner and error line
+ * @param args.number the PR's number
+ * @param args.repo the repository
+ * @param args.prBody the PR's body, or null
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
+ * @param args.error the seam a line is said through
  * @param outcome what the arm step did
- * @param outcome.number the string
- * @param outcome.repo the string
- * @param outcome.prBody the string or literal
- * @param outcome.run the Run
- * @param outcome.error the function
- * @returns
+ * @param outcome.armed whether the arm was granted
+ * @param outcome.reason why the arm was granted or was not needed
  */
 function labelAfterArm({ number, repo, prBody, run, error }: {
         number: string; repo: string; prBody: string | null; run?: Run;
         error: (line: string) => void;
     }, outcome: { armed: boolean; reason: string; }): number {
   try {
-    // #1000: this function owns the exit code. A retired session label refuses the labelling, and the workflow step
-    // running this must go red rather than reporting a PR labelled with a session that does not exist.
     return labelArmedPr({ number, repo, prBody, run }).refused ? EXIT.REFUSED : EXIT.DONE;
   } catch (cause) {
-    // #1478: A FAILURE AFTER A WRITE THAT LANDED IS NOT A REFUSAL. Left uncaught, Node exits 1 -- this script's REFUSED
-    // code -- for a PR that IS armed. So it is caught, the landed write is NAMED, the error is quoted, and the exit is
-    // the one code that means "partly done".
     const landed = outcome.armed
       ? `#${number} IS ARMED: auto-merge was enabled before this step`
       : `#${number} needed no arm (${outcome.reason})`;
     const wanted = labelsWanted({ repo, prBody, run });
-    // FOLLOWABLE: re-running arm-pr would re-arm a PR that is already armed, so the one step that failed is named as the
-    // command to run by hand -- the convention worker-capture's #1479 uses for pr-open's exit 3.
     const finish = wanted.labels.length > 0
       ? ` Apply them by hand: gh pr edit ${number} --repo ${repo} ${wanted.labels.map((label) => `--add-label ${label}`).join(" ")}`
       : "";
@@ -876,6 +915,13 @@ function labelAfterArm({ number, repo, prBody, run, error }: {
  * #725's stated gap, not a bug here: a PR opened without arming, or a row claimed after the PR opens,
  * still carries nothing, because the arm path is the only place the information and the action
  * coincide.
+ *
+ * A retired or unknown label refuses the whole labelling, not only itself: a partial arm is a state nobody can tell from a complete one, and a retired label on a merged PR would be a claim no live session can answer for. The refusal is returned, never set as `process.exitCode` here, since a library function must not fail its caller's process.
+ * @param args the pull request, its repo, body and runner
+ * @param args.number the PR's number
+ * @param args.repo the repository
+ * @param args.prBody the PR's body, or null or undefined
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
  * @returns `refused` when a RETIRED session label stopped the arm (#1000)
  */
 export function labelArmedPr({ number, repo, prBody, run }: { number: string; repo: string; prBody: string | null | undefined; run?: Run; }): { refused: boolean; } {
@@ -892,10 +938,6 @@ export function labelArmedPr({ number, repo, prBody, run }: { number: string; re
   });
   const sessionLabels = sessionLabelsForArm(rowLabelLists);
   if (sessionLabels.length === 0) return { refused: false };
-  // #1000: REFUSED, AND THE LABEL IS NAMED. Applying a retired label to a merged PR would put a claim on
-  // the attribution record that no live session can answer for, and a reader of `attributionFor` would get
-  // a verdict naming a session that does not exist. Nothing is applied -- not even the live labels beside
-  // it -- because a partial arm is the state nobody can tell from a complete one.
   const notLive = unknownSessionLabels(sessionLabels);
   if (notLive.length > 0) {
     const why = notLive.map(({ label, retired }) => (retired
@@ -907,9 +949,6 @@ export function labelArmedPr({ number, repo, prBody, run }: { number: string; re
       + `${SPARE_FAMILIES.map(({ prefix, from }) => `, and every ${prefix}<n> for n from ${from}`).join("")}.\n`
       + `  Fix the ROW's own label first: \`gh issue edit <row> --remove-label ${notLive[0].label} `
       + "--add-label session:<a live session>`, then re-run this.");
-    // RETURNED, NEVER `process.exitCode` FROM IN HERE: setting the exit code inside a library function
-    // fails its CALLER's whole process -- caught by this row's own test file, where every named test
-    // passed and the FILE failed. `main` owns the exit code; this owns the verdict.
     return { refused: true };
   }
   reads.addLabelsToPull({ repo, number, labels: sessionLabels, run });
@@ -929,7 +968,8 @@ export function labelArmedPr({ number, repo, prBody, run }: { number: string; re
  * session created next week, and sends that reader to a row with nothing to do with their problem.
  * Consulting `RETIRED_SESSIONS` also makes that export load-bearing rather than decorative, which is what
  * stops it drifting.
- * @param sessionLabels @returns {{ label: string, retired: boolean }[]}
+ * @param sessionLabels the session labels to check
+ * @returns the labels that name no live session, each with whether it is retired
  */
 export function unknownSessionLabels(sessionLabels: string[]): { label: string; retired: boolean; }[] {
   return sessionLabels
@@ -941,9 +981,9 @@ export function unknownSessionLabels(sessionLabels: string[]): { label: string; 
  * Pure: is this name a session that exists -- a listed address, or a member of a spare family? THE ONE QUESTION
  * every reader of a `session:<name>` label asks (the arm live check, the unknown-label check, `laneReason`,
  * `pr-open`'s owner label), so that they cannot disagree about whether `worker-9` exists.
- * @param name the string
- * @param [live] @param {readonly SpareFamily[]} [families]
- * @returns
+ * @param name the name to check, as a `session:` label names it
+ * @param live the listed addresses
+ * @param families the spare families
  */
 export function isLiveSession(name: string, live: readonly string[] = LIVE_SESSIONS, families: readonly SpareFamily[] = SPARE_FAMILIES): boolean {
   return live.includes(name) || familyMember(name, families) !== null;
@@ -953,7 +993,8 @@ export function isLiveSession(name: string, live: readonly string[] = LIVE_SESSI
  * #3544: THE ROWS A PR CLOSES AND THE REPOSITORY EACH LIVES IN. `Closes owner/repo#7` is how a layer repository's PR names
  * a row in the project's tracker (#2617), so a blocker read against the PR's own repo would ask the wrong tracker about it.
  * A bare `#N` lives where the PR does. Same parser as `closedRowNumbers` -- no second one.
- * @returns
+ * @param prBody the PR's body, or null or undefined
+ * @param prRepo the repository the PR lives in
  */
 function closedRowReferences(prBody: string | null | undefined, prRepo: string): { repo: string; number: number; }[] {
   const declaration = extractClosesDeclaration(prBody);
@@ -967,7 +1008,7 @@ function closedRowReferences(prBody: string | null | undefined, prRepo: string):
  * `closedRowNumbers` order), which labels should the PR carry? A row that carries none contributes
  * nothing -- an absent claim on the row must not become an invented one on the PR (#725's own ruling:
  * a row with no session label is unclaimed whoever filed it).
- * @returns
+ * @param rowLabelLists the labels of each closed row, one array per row
  */
 export function sessionLabelsForArm(rowLabelLists: string[][]): string[] {
   return [...new Set(rowLabelLists.flatMap(sessionLabelsOf))];
@@ -975,7 +1016,7 @@ export function sessionLabelsForArm(rowLabelLists: string[][]): string[] {
 
 /**
  * Pure: the `session:*` labels ONE row carries -- zero, one, or (rare, two rows in one PR) more.
- * @returns
+ * @param rowLabels the labels one row carries
  */
 export function sessionLabelsOf(rowLabels: string[]): string[] {
   return rowLabels.filter((label) => label.startsWith(SESSION_PREFIX));
@@ -986,11 +1027,10 @@ export function sessionLabelsOf(rowLabels: string[]): string[] {
  * repository (`Closes a11ign/a11ign#4386` on an agent-org PR is a row in the project's tracker), and reading it from the PR's
  * own repo answered "Could not resolve to an issue" and left the PR without the row's session label (found arming agent-org#444).
  * Throws when the read fails; each caller decides what an unreadable row means.
- * @param row the object with `repo`, `number`
- * @param row.repo the string
- * @param row.number the number
- * @param [run]
- * @returns
+ * @param row the closed row
+ * @param row.repo the repository the row lives in
+ * @param row.number the row's number
+ * @param run the caller's `gh` runner, or absent when the code host runs it
  */
 function readRowLabels(row: { repo: string; number: number; }, run?: Run): string[] {
   return reads.labelsOfRow({ repo: row.repo, number: row.number, run });
@@ -999,7 +1039,10 @@ function readRowLabels(row: { repo: string; number: number; }, run?: Run): strin
 /**
  * #1478: the session labels the failed labelling was trying to apply, for the message only. A second read of the rows,
  * which can itself fail, so it says so rather than guessing a label.
- * @returns
+ * @param args the pull request's repo and body, and the runner
+ * @param args.repo the repository
+ * @param args.prBody the PR's body, or null
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
  */
 export function labelsWanted({ repo, prBody, run }: { repo: string; prBody: string | null; run?: Run; }): { labels: string[]; text: string; } {
   try {
@@ -1013,6 +1056,15 @@ export function labelsWanted({ repo, prBody, run }: { repo: string; prBody: stri
 
 /**
  * The refusals after authorship and before any write: a PR that the ejection, blocker, cross-repo-red or deliberate-refusal gate holds is not armed.
+ * @param args the pull request, its repo, author, body and runner, and the seams the refusals are said through
+ * @param args.number the PR's number
+ * @param args.repo the repository
+ * @param args.author the PR's author, or null or undefined when it could not be read
+ * @param args.prBody the PR's body, or null
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
+ * @param args.log the seam a line is said through
+ * @param args.error the seam a refused line is said through
+ * @param args.deliberate the deliberate-refusal verdict reader, or absent for the real one
  * @returns the exit code the refusal ends the run with, or `null` when every gate is clear and the run goes on to arm.
  */
 function refusalGatesBeforeArm({ number, repo, author, prBody, run, log, error, deliberate: deliberateVerdict = deliberateRefusalVerdict }: {
@@ -1030,6 +1082,7 @@ function refusalGatesBeforeArm({ number, repo, author, prBody, run, log, error, 
 
 /**
  * #3487: the ejection gate, one of the refusals after authorship and before any write. A refusal is a DONE, as a hold is: the PR is waiting for a push, not failing.
+ * The armed predicate is the code host's rule, asked in one place and imported here rather than re-decided.
  * @param args the PR's number and repo, the run, and the seams the refusal is said through
  * @param args.number the PR's number
  * @param args.repo the repository
@@ -1039,7 +1092,6 @@ function refusalGatesBeforeArm({ number, repo, author, prBody, run, log, error, 
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
 function ejectionGate({ number, repo, run, log, error }: { number: string; repo: string; run?: Run; log: (line: string) => void; error: (line: string) => void; }): number | null {
-  // #3487: AFTER the authorship exit and before any write. A refusal is a DONE, as a hold is: the PR is waiting for a push, not failing.
   const ejection = ejectionVerdict({ number, repo, run });
   if (ejection.kind === "clear") return null;
   const cannotAsk = ejection.kind === "cannot-ask";
@@ -1059,7 +1111,6 @@ function ejectionGate({ number, repo, run, log, error }: { number: string; repo:
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
 function blockerGate({ number, repo, prBody, run, log, error }: { number: string; repo: string; prBody: string | null; run?: Run; log: (line: string) => void; error: (line: string) => void; }): number | null {
-  // #3544: AFTER the ejection exit and before any write. A block is a DONE, as a hold is: the PR waits on a row, it is not failing.
   const blocker = blockerVerdict({ repo, prBody, run });
   if (blocker.kind === "clear") return null;
   const cannotAsk = blocker.kind === "cannot-ask";
@@ -1070,6 +1121,7 @@ function blockerGate({ number, repo, prBody, run, log, error }: { number: string
 
 /**
  * agent-org#992: the cross-repo-red gate, one of the refusals after authorship and before any write, the same shape. A red leg the declaration has not answered is a DONE, as a block is.
+ * The verdict is asked once for both arming doors, and the sweep imports it from here.
  * @param args the PR's number, repo and body, the raw run and the trimmed runner, and the seams the refusal is said through
  * @param args.number the PR's number
  * @param args.repo the repository
@@ -1081,7 +1133,6 @@ function blockerGate({ number, repo, prBody, run, log, error }: { number: string
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
 function crossRedGate({ number, repo, prBody, run, runner, log, error }: { number: string; repo: string; prBody: string | null; run?: Run; runner: Run; log: (line: string) => void; error: (line: string) => void; }): number | null {
-  // agent-org#992: AFTER the blocker exit and before any write, the same shape. A red leg the declaration has not answered is a DONE, as a block is.
   const crossRed = crossRepoRedVerdict({ number, repo, prBody, run: runner });
   if (crossRed.kind === "clear") return null;
   const cannotAsk = crossRed.kind === "cannot-ask";
@@ -1117,6 +1168,7 @@ function disarmAndAnnounce({ number, repo, run, log, error, crossRed }: { number
 /**
  * agent-org#1501: the deliberate-refusal gate, one of the refusals after authorship and before any write, the same shape. What a11ign's `deliberateRefusals` job refused is a DONE, as a hold is: the PR
  * waits for a push or an edit. `cannot-ask` is a refusal to arm and exits CANNOT_ASK, never "fine".
+ * The verdict is imported and never re-decided, so the sweep asks the same function and the job can leave `gate`'s `needs`.
  * @param args the PR's number, repo and author, the trimmed runner, the seams the refusal is said through, and the deliberate-refusal verdict reader
  * @param args.number the PR's number
  * @param args.repo the repository
@@ -1128,8 +1180,6 @@ function disarmAndAnnounce({ number, repo, run, log, error, crossRed }: { number
  * @returns the exit code the refusal ends the run with, or `null` when the gate is clear
  */
 function deliberateGate({ number, repo, author, runner, log, error, deliberateVerdict }: { number: string; repo: string; author: string | null | undefined; runner: Run; log: (line: string) => void; error: (line: string) => void; deliberateVerdict: typeof deliberateRefusalVerdict; }): number | null {
-  // agent-org#1501: AFTER the red-leg exit and before any write, the same shape. What a11ign's `deliberateRefusals` job refused is a DONE, as a hold is: the PR
-  // waits for a push or an edit. `cannot-ask` is a refusal to arm and exits CANNOT_ASK, never "fine".
   const deliberate = deliberateVerdict({ number, repo, author, run: runner });
   if (deliberate.kind === "clear") return null;
   const cannotAsk = deliberate.kind === "cannot-ask";
@@ -1139,9 +1189,12 @@ function deliberateGate({ number, repo, author, runner, log, error, deliberateVe
 }
 
 /**
- * agent-org#1278: a `cross-repo-red` refusal DISARMS the pull request it refuses. The outcome is read from the PR's state after each
- * write (`readDisarmSeat`), never from the exit code. `stuck` is true when the PR is still armed or queued after the disarm, so the caller exits CANNOT_ASK.
- * @returns
+ * agent-org#1278: a `cross-repo-red` refusal DISARMS the pull request it refuses. The outcome is read from the PR's
+ * state after each write (`readDisarmSeat`), never from the exit code. `stuck` is true when the PR is still armed or queued after the disarm, so the caller exits CANNOT_ASK.
+ * @param args the PR's number and repo, and the raw run
+ * @param args.number the PR's number
+ * @param args.repo the repository
+ * @param args.run the raw run seam, or undefined
  */
 export function disarmRedLeg({ number, repo, run }: { number: string; repo: string; run?: Run; }): {
     disarmed: boolean; outcome: string; stuck: boolean;
@@ -1157,12 +1210,10 @@ export function disarmRedLeg({ number, repo, run }: { number: string; repo: stri
 function disarmSeatReadback(port: { number: string; repo: string; run?: Run; }): { disarmed: boolean; outcome: string; stuck: boolean; } {
   const before = readDisarmSeat(port);
   if (before.merged) return { disarmed: false, outcome: "already merged", stuck: false };
-  // The exit code of `--disable-auto` is not read: the read-back below is the evidence (`disarmAutoMerge` in pr-hold.ts does the same).
   disableAutoMergeQuietly(port);
   let after = readDisarmSeat(port);
   if (after.merged) return { disarmed: false, outcome: "already merged", stuck: false };
   if (after.queued) {
-    // A queued PR is taken out of the queue by the same dequeue `pr:hold`'s queue path uses (`dequeuePullRequestOf`).
     const refusal = dequeueQueuedPr({ port, after });
     if (refusal !== null) return refusal;
     after = readDisarmSeat(port);
@@ -1174,7 +1225,12 @@ function disarmSeatReadback(port: { number: string; repo: string; run?: Run; }):
 }
 
 function disableAutoMergeQuietly(port: { number: string; repo: string; run?: Run; }): void {
-  try { disableAutoMergeOf(port); } catch { /* read back below */ }
+  try {
+    disableAutoMergeOf(port);
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // read back below
+  }
 }
 
 function dequeueQueuedPr({ port, after }: { port: { number: string; repo: string; run?: Run; }; after: ReturnType<typeof readDisarmSeat>; }): { disarmed: boolean; outcome: string; stuck: boolean; } | null {
@@ -1195,7 +1251,14 @@ function dequeueQueuedPr({ port, after }: { port: { number: string; repo: string
  * red cross-repo leg (`files`) ends only when the author adds the declaration, so its comment says the line to add is in the reason, and
  * its marker holds the files so a changed set is said afresh.
  * `lead` (agent-org#1278) is the line above the refusal, the one that says whether a red leg's PR was disarmed.
- * @returns
+ * A marker comment without this run's lead is a refusal made before the disarm, so it does not stand for this one.
+ * @param args the PR's number and repo, the refusal, and the seams it is read and said through
+ * @param args.number the PR's number
+ * @param args.repo the repository
+ * @param args.verdict the refusal: its reason, and the blockers, files or deliberate flag it names
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
+ * @param args.error the seam a failure is said through
+ * @param args.lead the line above the refusal, if any
  */
 export function announceBlocked({ number, repo, verdict, run, error, lead }: {
         number: string | number; repo: string; verdict: { why: string; blockers: number[]; } | { why: string; files: string[]; } | { why: string; deliberate: true; };
@@ -1207,7 +1270,6 @@ export function announceBlocked({ number, repo, verdict, run, error, lead }: {
     : "This comment is posted once; nothing needs doing here.";
   try {
     const existing = reads.readPullComments({ repo, number, run });
-    // agent-org#1278: a marker comment that does not carry this run's lead is a refusal made before the disarm said so, and does not stand for this one.
     const hasMarkerComment = existing.some(({ body }) => body.includes(marker) && (!lead || body.includes(lead)));
     if (hasMarkerComment) return { posted: false };
     reads.commentOnPull({ repo, number, body: `${marker}\n${lead ? `${lead}\n` : ""}**Not armed: ${verdict.why}.** ${tail}`, run });
@@ -1231,18 +1293,17 @@ export function announceBlocked({ number, repo, verdict, run, error, lead }: {
  * that cannot be read is not a row with no blocker. A definite block outranks an unreadable row, since it is the more useful
  * thing to say and the PR is refused either way.
  *
+ * A blocker this same merge closes is not a wait, because the merge is its only exit, so refusing on it would deadlock. A blocker number belongs to its row's own repository, never the PR's.
+ *
  * @param pr `run` is the caller's own `gh`, or absent: the code host runs it
  * @param pr.repo the string
  * @param pr.prBody the string or literal
  * @param pr.run `run` is the caller's own `gh`, or absent: the code host runs it
- * @returns
  */
 export function blockerVerdict({ repo, prBody, run }: { repo: string; prBody: string | null | undefined; run?: (ghArgs: string[]) => string; }): { kind: "clear"; } | { kind: "open-blocker"; why: string; blockers: number[]; } | { kind: "cannot-ask"; why: string; } {
   if (typeof prBody !== "string") return { kind: "cannot-ask", why: "the PR body was not read, so the rows it closes are unknown" };
   const closing = closedRowReferences(prBody, repo);
   const closedTogether = new Set(closing.map((row) => `${row.repo}#${row.number}`));
-  // #470: a blocker this same merge closes is not a wait -- the merge is its only exit, so refusing on it deadlocked (lab#39). A
-  // blocker number is its row's own tracker's, hence the row's `repo` and never the PR's: a bare 6 is not `a11ign/a11ign#6`.
   const readings = closing.map((row) => {
     const reading = readOpenBlockers({ row, run });
     return { row, ...reading, open: reading.open?.filter((n) => !closedTogether.has(`${row.repo}#${n}`)) ?? null };
@@ -1261,7 +1322,11 @@ export function blockerVerdict({ repo, prBody, run }: { repo: string; prBody: st
 
 /**
  * One `gh issue view` per row. `open` is `null` with the `failure` when the read threw, was not JSON, or carried no usable edge list.
- * @returns
+ * @param args the closed row, and the runner
+ * @param args.row the closed row
+ * @param args.row.repo the repository the row lives in
+ * @param args.row.number the row's number
+ * @param args.run the caller's `gh` runner, or absent when the code host runs it
  */
 function readOpenBlockers({ row, run }: { row: { repo: string; number: number; }; run?: (ghArgs: string[]) => string; }): { open: number[] | null; failure: string | null; } {
   try {
@@ -1275,6 +1340,12 @@ function readOpenBlockers({ row, run }: { row: { repo: string; number: number; }
 /**
  * agent-org#1573: IS THE OUTSIDE HOME OF ARMING SWITCHED ON for the project whose `decisions.json` is at `switchesPath`? Read through `readSwitches`, so an absent file is off
  * and a file that is not an object of booleans is off with one line naming it. Only the literal `true` is on: a string, a number or a missing key is not a switch.
+ * The workflow asks this through `--outside-arm-state` before it mints a token.
+ * @param switchesPath the project's `decisions.json`
+ * @param args the readers, replaced in a test
+ * @param args.read the file reader
+ * @param args.diagnostic the seam a diagnostic line is said through
+ * @param args.state the process state the reader consults
  */
 export function outsideArmOn(switchesPath: string, { read = readFileSync, diagnostic = printDiagnostic, state = processState }: { read?: typeof readFileSync; diagnostic?: (line: string) => void; state?: typeof processState; } = {}): boolean {
   return (readSwitches(switchesPath, { diagnostic, state, read }) as Record<string, boolean | undefined>)[OUTSIDE_ARM_FLAG] === true;

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts`, whose default readers spawn `gh`; the lanes are read through an injected `run` and the per-tick reads are stubs, so nothing is spawned (#3493)
 /**
  * #3493: A CODE-ONLY SCOPE DOES NOT ASK A TRACKER QUESTION, because it has no tracker.
@@ -29,13 +30,15 @@ const ordersOf = (scope: ReturnType<typeof scopeOf>, readings: ReturnType<typeof
   (scopeTick(scope, { drain: false }, readLanes(scope, () => "[]"), readings).orders as { cause: string, causeKey: string, prompt: string }[])
     .filter((order) => order.cause === "answer-owed");
 
-/** A tracker that answers with the one closed row, and counts how often it was asked. */
+/**
+ * A tracker that answers with the one closed row, and counts how often it was asked. Its readings are partial: the real reads return more fields than the gate's tests read.
+ */
 function stubTracker() {
   const calls: unknown[] = [];
   return { calls, readings: {
     code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
     tracker: (lists: unknown) => { calls.push(lists); return { claimedComments: [], epics: [], closedRows: [CLOSED_ROW], closings: null }; },
-  } as unknown as Readings }; // deliberately partial: the real reads return more fields than the gate's tests read
+  } as unknown as Readings };
 }
 
 function owedOf(key: string) {

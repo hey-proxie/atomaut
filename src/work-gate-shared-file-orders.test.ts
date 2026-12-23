@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `sharedFileOrders` and `perPullRequestOrders` over in-memory pull requests; nothing reaches `gh`, `git` or herdr
-/**
- * #3480: TWO OPEN PULL REQUESTS THAT CHANGE ONE FILE ARE REPORTED TO THE OWNER OF THE LATER ONE, before either conflicts.
- *
- * THE FIXTURE IS THE INCIDENT, a11ign/agent-org 2026-10-04: #148, #149 and #150 with the file lists `gh pr view --json files` returned at the
- * moment the last of them opened (13:41:48Z), changesets included because B4's exclusion of them is one of the cases. #151 and #152, opened
- * two minutes later, are the pair with nothing in common.
- *
- * POSITIVE CONTROLS: `INCIDENT` yields orders -- the non-empty case that every emptiness below is read against, and each of those differs
- * from it in ONE fact (a file, a changeset, a hold, a wait, a count, a repository). `INCIDENT` yielded none on the code before this row,
- * because nothing compared one pull request with another.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sharedFileOrders } from "./work-gate/shared-file-orders.ts";
@@ -77,7 +67,6 @@ test("(2) NEGATIVE CONTROL: #151 and #152, no common file, produce nothing -- th
 test("(3) a shared `.changeset/*.md` NAME is no overlap -- B4's exclusion, on both sides", () => {
   const same = CHANGESET("release-note");
   assert.deepEqual(ordersOf([prOf(151, [...TOOL_VERSION_FILES, same]), prOf(152, [...DEFERRED_ORDER_FILES, same])]), []);
-  // the control: the same pair with ONE real file in common is reported, so the empty result above is the changeset's doing and nothing else
   assert.equal(ordersOf([prOf(151, [...TOOL_VERSION_FILES, same, "src/shared.mjs"]), prOf(152, [...DEFERRED_ORDER_FILES, same, "src/shared.mjs"])]).length, 1);
 });
 
@@ -129,7 +118,6 @@ test("(6) a list shorter than its `changedFiles` is left OUT, with a diagnostic,
   assert.deepEqual(ordersOf([prOf(148, BUTTONS_FILES), short], (line) => said.push(line)), []);
   assert.equal(said.length, 1);
   assert.match(said[0], /#149 lists 9 files, not the 10 it reports -- left out of the shared-file comparison, which is NOT a reading of "no overlap"/);
-  // the control: the same pair with the count it really has is compared, and reported
   const whole: string[] = [];
   assert.equal(ordersOf([prOf(148, BUTTONS_FILES), prOf(149, INCIDENT_FILES, { session: "worker-3419" })], (line) => whole.push(line)).length, 1);
   assert.deepEqual(whole, [], "a whole list says nothing");
@@ -144,7 +132,6 @@ test("(7) pull requests of DIFFERENT repositories never overlap on a path name",
   const here = prOf(148, BUTTONS_FILES, { session: "worker-3423" });
   const there = prOf(149, INCIDENT_FILES, { session: "worker-3419", repoKey: "agent-org", repo: "a11ign/agent-org" });
   assert.deepEqual(ordersOf([here, there]), []);
-  // the control: the same two in ONE repository overlap
   assert.equal(ordersOf([{ ...here, repoKey: "agent-org", repo: "a11ign/agent-org" }, there]).length, 1);
 });
 
@@ -186,7 +173,6 @@ const NO_SESSION_CHECKS: { name: string; check: (orders: NoSessionOrders) => voi
 
 testEach("(8) a pull request with no `session:` label routes to product-manager, and the text says it has no owner", NO_SESSION_CHECKS, (testCase) => {
   const [order] = ordersOf([prOf(148, BUTTONS_FILES), prOf(149, INCIDENT_FILES, { session: null })]);
-  // the control: with a label it goes to that session and does not say so
   const [owned] = ordersOf([prOf(148, BUTTONS_FILES), prOf(149, INCIDENT_FILES, { session: "worker-3419" })]);
   testCase.check({ order, owned });
 });

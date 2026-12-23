@@ -1,9 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no real `gh` is reached: the report issue's comments, the close sweep and the trunk sweep run against the fake code host's world (A11-160, step 9)
-//
-// agent-org#1577: THE OUTSIDE HOME OF THE NIGHTLY ORG JOBS, AND ITS FLAG. Three things are pinned: the flag (absent, false, unusable, true), the posting the `watch` job gained here (it does not say a finding
-// twice), and the property the epic asks of every clock function, that THE SECOND ACTOR FINDS THE WORK DONE AND DOES NOTHING. That last is driven against each of the three sweeps with the project's job as the
-// first actor and the home as the second: POSITIVE CONTROL, NAMED (an emptiness assertion points at where its population is): each case first shows the first actor DID act, so "the second did nothing" is
-// not the world having nothing to do.
+/**
+ * Each clock job's second actor must find the work done and do nothing.
+ * The fake gate gives a tip its check run as soon as it is dispatched, as the real dispatch does within seconds.
+ * The workflow is checked for properties that workflow-paths.ts does not check, since that file only checks that the paths it names exist.
+ */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -64,13 +65,19 @@ test("2. a finding is the same finding an hour later, and a different finding is
 });
 
 const REPORT_ISSUE = 928;
-/** The `gh` a caller hands the code host: the fake acts on its own state and never runs it, so anything that does fails the case. */
+/**
+ * The gh a caller hands the code host: the fake acts on its own state and never runs it, so anything that does fails the case.
+ * @param args the gh arguments
+ */
 const noGh: Deps["gh"] = (args) => { throw new Error(`no gh expected, got ${args.join(" ")}`); };
 type Reads = { couldNotAsk: true } | { malformed: unknown[] } | { ghPrints: () => string };
 /**
- * A report issue as a list of comments with the time each was written, in the fake code host's world (`issue` puts one on another row of the repository). `postFails` is a code host that refuses the post. `reads`
- * replaces how the comments are read: a code host that `couldNotAsk` (`null`, which is never "no comment"), one that answers records that are `malformed`, or one that asks the `gh` the caller hands it (as
- * the plugin's read does) and gets what `ghPrints` prints or throws; the caller's own policy on that runner is what such a case is about.
+ * A report issue as a list of comments with the time each was written, in the fake code host's world.
+ * A code host that cannot be asked answers null, which is never "no comment".
+ * @param comments the comments to put on the report issue, or on another row when `issue` is given
+ * @param options the refusal and read choices, both optional
+ * @param options.postFails whether the code host refuses the post
+ * @param options.reads how the comments are read: refused, malformed, or through the caller's own gh
  */
 function issue928(comments: { at: number; body: string; issue?: number }[], { postFails = false, reads }: { postFails?: boolean; reads?: Reads } = {}) {
   const host = createFakeCodeHost();
@@ -164,7 +171,14 @@ test("6. every selected job runs even when an earlier one failed, the first non-
   assert.deepEqual(Object.keys(JOBS), ["ready-audit", "gateSweep", "closeRowsSweep", "watch"], "the four jobs of the project's nightly.yml, by its names");
 });
 
-/** The fake code host, substituted, holding one open row of `o/r` and the merged pull request `pull` that closes it (the close sweep's world). */
+/**
+ * The fake code host, substituted, holding one open row of `o/r` and the merged pull request `pull` that closes it (the close sweep's world).
+ * @param pull the number of the merged pull request
+ * @param row the row the pull request closes
+ * @param row.number the row's number
+ * @param row.body the row's body
+ * @param row.labels the row's labels
+ */
 function worldWithMergedRow(pull: number, { number, body, labels }: { number: number; body: string; labels: string[] }) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -177,17 +191,13 @@ function worldWithMergedRow(pull: number, { number, body, labels }: { number: nu
   return world;
 }
 
-// ---- the second actor against each sweep
-
 test("7. gateSweep: the first actor dispatches the gate for a tip with no check runs; the second reads check runs and dispatches nothing", () => {
-  // The fake code host's world: the tip's check-run count starts at nothing, and a dispatch records itself and gives the tip its check run, which is what the dispatch does within seconds.
   const host = createFakeCodeHost();
   const { queue } = host.rowsWorld.tail;
   queue.mainSha = "abc1234";
   queue.checkRunTotals.set("abc1234", 0);
   queue.onDispatch = () => { queue.checkRunTotals.set("abc1234", 1); };
   substituteCodeHost(host);
-  /** One actor's sweep: it must end 0, leave the dispatches at `dispatched`, and say what it found. */
   const actor = (dispatched: string[], found: RegExp, why: string) => {
     const out: string[] = [];
     const err: string[] = [];
@@ -220,7 +230,6 @@ test("8. closeRowsSweep: the first actor closes the row and files its verify row
   assert.deepEqual([closes(), filed], [[4630], [9001]], "the second actor closed nothing and filed nothing");
 });
 
-// The workflow is the one place the flag, the token and the clocks meet, and `workflow-paths.ts` only checks that the paths it names exist. These are the properties a change to it must not lose.
 test("9. the workflow: read-only by default, the id-token only on the one job, the token minted and used only when the flag reads true, never the repository's own token, and the clocks after the project's", () => {
   const text = readFileSync(join(SRC, "..", ".github", "workflows", "outside-nightly.yml"), "utf8");
   const workflow = parseYaml(text) as { on: { schedule: { cron: string }[] }; permissions: Record<string, string>; env: Record<string, string>; jobs: Record<string, { permissions: Record<string, string>; steps: { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string>; env?: Record<string, string> }[] }> };

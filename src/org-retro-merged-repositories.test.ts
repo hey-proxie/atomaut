@@ -1,16 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `org-retro.ts` reads the merged lists through the `readPrs` seam every test here supplies, or (the read-limit case) from the fake code host's pull requests (A11-160, step 8); nothing imported reaches `gh`
 /**
- * a11ign/a11ign#3593: THE RETROSPECTIVE COUNTS MERGED PULL REQUESTS ACROSS EVERY DECLARED REPOSITORY. Its 2026-10-05 reading said "PRs merged: worse, -56" and
- * "tokens per merged PR" doubled, both from a count of ONE repository (a11ign/a11ign, 48) against tokens summed over EVERY session, while `a11ign/agent-org` merged 82.
- *
- * THE POPULATION IS DERIVED, never written into the test: a fixture project declaration is parsed by the real parser and `mergedPopulation` reads the repositories
- * out of it. The fixture has three, and the primary is NOT the largest, so a count that read the primary alone, or the first entry, or the biggest, is each a different number.
- *
- * Every figure is checked by hand against the fixture below. Minutes open-to-merge, in the window:
- *   a11ign/a11ign   (primary)  2 merged:  10, 50
- *   a11ign/agent-org           5 merged:  20, 30, 40, 60, 90        (and one merged BEFORE the window, which is nobody's)
- *   a11ign/lab                 3 merged:  5, 15, 25
- * Ten merges; sorted 5 10 15 20 25 30 40 50 60 90, so the median is (25 + 30) / 2 = 27.5, which prints as 28m. The primary alone is 2 merges and a median of 30.
+ * The fake code host's merged list is read newest-updated first.
  */
 import { afterEach, test } from "node:test";
 import { } from "node:fs";
@@ -34,10 +25,16 @@ const PRIMARY = "a11ign/a11ign";
 const AGENT_ORG = "a11ign/agent-org";
 const LAB = "a11ign/lab";
 
-/** A merged PR that took `minutes` to merge, merging at `mergedAt`. */
+/**
+ * A merged PR that took `minutes` to merge, merging at `mergedAt`.
+ * @param number the pull request's number
+ * @param minutes how long it took from opening to merging
+ * @param mergedAt when it merged, as an ISO time
+ */
 const pr = (number: number, minutes: number, mergedAt = "2026-10-04T12:00:00Z") =>
   ({ number, createdAt: new Date(Date.parse(mergedAt) - minutes * 60_000).toISOString(), mergedAt });
 
+/** The window's ten merges have a median of 27.5 minutes, which prints as 28m. */
 const MERGED_BY_REPOSITORY: Record<string, any[]> = {
   [PRIMARY]: [pr(1, 10), pr(2, 50)],
   [AGENT_ORG]: [pr(1, 20), pr(2, 30), pr(3, 40), pr(4, 60), pr(5, 90), pr(6, 15, "2026-10-03T12:00:00Z")],
@@ -53,7 +50,7 @@ const declare = (repos: string[]) => parseProjectDeclaration(JSON.stringify({
   dora: repos.map(dora),
 }));
 
-const THREE = declare([AGENT_ORG, LAB, PRIMARY]); // the primary is declared LAST and merges the fewest but one: no ordering or size shortcut finds it
+const THREE = declare([AGENT_ORG, LAB, PRIMARY]);
 const ONE = declare([PRIMARY]);
 
 /** Everything `buildReport` needs besides the merged reads, so a test varies only the merged reads. */
@@ -128,8 +125,6 @@ test("a repository that is unreadable and empty elsewhere: every repository read
 });
 
 test("the read pages past 200 and says so when it hits its limit: a full page is `unknown`, never a count that stopped short", () => {
-  // A11-160 (step 8): the merged list is the fake code host's pull requests of the repository, read newest-updated first; how the plugin pages the connection and names the repository in its variables is held beside the
-  // operation (`plugins/github/rows/health-rows.test.ts`, moved from this case).
   const limit = windowPatterns.MERGED_READ_LIMIT;
   assert.ok(limit > 200, `the old read was --limit 200; this one is ${limit}`);
   const inWindow = (count: number) => Array.from({ length: count }, (_, i) => ({ ...pr(i + 1, 10), updatedAt: "2026-10-04T12:00:00Z" }));
@@ -167,7 +162,6 @@ test("the first reading after the change prints the old (primary only) and the n
   const first = journalStats.buildReport({ ...reportInputs(THREE), readings: before } as any, NOW);
   assert.match(orgRetro.renderReport(first), /PRs merged CHANGED DEFINITION: through 2026-10-04 it counted a11ign\/a11ign only \(previous reading 47\); this reading counts every declared repository \(10\); read the old way this window is 2/);
 
-  // today's own reading is recorded, then read back as TOMORROW's baseline: the whole round trip, through the real writer and reader
   assert.equal(orgRetro.recordReading({ stateDir, date: first.date, numbers: first.numbers, mergedRepositories: first.mergedRepositories?.map((r: any) => r.repo) }), "recorded");
   const recorded = journalStats.readReadings(join(stateDir, journalStats.READINGS_FILE));
   const tomorrow = journalStats.buildReport({ ...reportInputs(THREE), readings: recorded } as any, NOW + 24 * 3_600_000);

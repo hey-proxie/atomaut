@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads .github/workflows/ci.yml; no network, no `gh`
-// A11-370: a pull request stacked on another branch has that branch as its base, and `pull_request: branches: [main]` gave it no checks at all, so its reviewer (which starts on green checks) never started.
-// ci.yml's `pull_request` trigger has no base filter; `main` stays protected by the merge queue's `merge_group` run, which stays.
-//
-// THE CHECK IS A FUNCTION OVER THE PARSED TRIGGERS, returning what is wrong, and it is run on a copy with the filter put back (a check that passes on everything would pass the real file too).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +11,10 @@ type Triggers = Record<string, { branches?: string[]; types?: string[] } | null>
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 const triggersOf = (text: string): Triggers => parse(text).on;
 
-/** Why a pull request with a base other than `main` would get no CI under `triggers`, or null when it would. A `branches` list that names `main` alone, or no `main` and no pattern, is a filter on the base. */
+/**
+ * Why a pull request with a base other than `main` would get no CI under `triggers`, or null when it would. A `branches` list that names `main` alone, or no `main` and no pattern, is a filter on the base. A pull request stacked on another branch gets no checks under such a filter, and its reviewer starts only on green checks.
+ * @param triggers the parsed `on` block of `ci.yml`
+ */
 function stackedGap(triggers: Triggers): string | null {
   const pull = triggers.pull_request;
   if (pull === undefined) return "ci.yml has no pull_request trigger";
@@ -29,7 +29,10 @@ const ci = triggersOf(ciText);
 type Concurrency = { group?: string; "cancel-in-progress"?: string | boolean };
 const concurrencyOf = (text: string): Concurrency | undefined => parse(text).concurrency;
 
-/** Why a push to a pull request does not cancel the run it supersedes, or why a run that is not a pull request's could be cancelled or replaced; null when neither. */
+/**
+ * Why a push to a pull request does not cancel the run it supersedes, or why a run that is not a pull request's could be cancelled or replaced; null when neither.
+ * @param concurrency the `concurrency` block of `ci.yml`, if it has one
+ */
 function supersessionGap(concurrency: Concurrency | undefined): string | null {
   if (concurrency === undefined) return "ci.yml has no concurrency group, so every push to a pull request keeps the run of the head it replaced";
   const pullOnly = "github.event_name == 'pull_request'";
@@ -43,7 +46,11 @@ function supersessionGap(concurrency: Concurrency | undefined): string | null {
 type Job = { if?: string };
 const jobsOf = (text: string): Record<string, Job> => parse(text).jobs;
 
-/** Why a draft pull request would run the browser job, or why a run that is not a draft's would skip it; null when neither. */
+/**
+ * Why a draft pull request would run the browser job, or why a run that is not a draft's would skip it; null when neither.
+ * @param triggers the parsed `on` block of `ci.yml`
+ * @param jobs the parsed jobs of `ci.yml`
+ */
 function draftGap(triggers: Triggers, jobs: Record<string, Job>): string | null {
   const condition = jobs.ui?.if;
   if (condition === undefined || !condition.includes("github.event.pull_request.draft")) return "the ui job runs on a draft pull request";

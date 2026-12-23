@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- one fake code host answers both pools from one table of statuses and one pull request; herdr, the spawn and the checkout are injected, and nothing is spawned
-//
-// TWO INSTANCES' POOLS OVER THE ATOMIC REVIEWER (A11-149, moved here by A11-161): the claim on a head is what keeps two boards from reviewing the same head, so the test drives each pool's sweep over
-// the plugin's real port, which core's own tests do not build. The pools are core's, the gate is loaded for real, and GitHub, herdr and the spawn are fakes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -34,7 +32,10 @@ const LEASE = REVIEW_LEASE_MINUTES * 60_000;
 const source: TicketSource = createFakeTracker();
 const store = { get: () => emptyQueue(1), set: () => {} };
 
-/** Two instances' pools on one GitHub, one herdr, and one clock that starts at a fixed time, with the spawns each pool's reviewer makes. */
+/**
+ * Two instances' pools on one GitHub, one herdr, and one clock that starts at a fixed time, with the spawns each pool's reviewer makes.
+ * @param root the directory each instance keeps its state under
+ */
 function twoPoolsOf(root: string) {
   const clock = { now: Date.UTC(2026, 9, 20, 12) };
   const github = githubOf(clock);
@@ -47,7 +48,11 @@ function twoPoolsOf(root: string) {
 /**
  * One fake GitHub for every pool: a pull request on `REPO` at `HEAD` with green checks, as the code host holds it (the fake), and the statuses on each head, which its claim operations read and write.
  * A status is written at the clock's time, and read back among the entries under the claim's context, except by the first `hideForReads` reads after it, as GitHub answers a read made a moment after a write (HEY-337). `refuse` makes the write of a status fail as
- * GitHub's 403 does for an App with no "Commit statuses" permission (A11-172); `rival` puts a second pull request first in the sweep, at head `OTHER_HEAD`, with a live claim of `RIVAL`.
+ * GitHub's 403 does for an App with no "Commit statuses" permission (A11-172); `rival` puts a second pull request first in the sweep, at head `OTHER_HEAD`, with a live claim of `RIVAL`. The rival's claim is stamped at the clock's time, so it expires with the lease like any claim.
+ * @param clock the clock whose time stamps each status
+ * @param clock.now the time each status is stamped with, in ms
+ * @param given the options: whether a rival holds a second pull request
+ * @param given.rival true for the second pull request, held by `RIVAL`
  */
 function githubOf(clock: { now: number }, { rival = false }: { rival?: boolean } = {}) {
   const statuses: { id: number; sha: string; context: string; created_at: string; description: string; hiddenReads?: number }[] = [];
@@ -74,15 +79,26 @@ function githubOf(clock: { now: number }, { rival = false }: { rival?: boolean }
   return { statuses, host, state };
 }
 
-/** One instance's pool on the shared GitHub and herdr: its own memory, its own name, and a reviewer port that starts into the shared herdr and counts starts. Each wait the port asks for is put in `waited` and ends at once. */
+/**
+ * One instance's pool on the shared GitHub and herdr: its own memory, its own name, and a reviewer port that starts into the shared herdr and counts starts. Each wait the port asks for is put in `waited` and ends at once.
+ * The instances seen are one record, shared by the port that records them and the pool that writes them, as the server wires them.
+ * @param given the pool's options, named below
+ * @param given.instance the instance name the pool claims as
+ * @param given.github the fake GitHub every pool shares
+ * @param given.status the running agents by label, with their status, which herdr lists
+ * @param given.spawns the session of each reviewer started, in order
+ * @param given.clock the clock whose time the pool reads
+ * @param given.clock.now the time the pool reads, in ms
+ * @param given.root the directory each instance's state is kept under
+ * @param given.refuseSpawn the refusal the spawn answers with, when the reviewer must not start
+ * @param given.waited where each wait the port asks for is recorded, in ms
+ */
 function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn, waited = [] }: {
   instance: string; github: ReturnType<typeof githubOf>; status: Map<string, string>; spawns: string[]; clock: { now: number }; root: string;
-  /** The refusal this pool's spawn answers with, when its reviewer must not start. */
   refuseSpawn?: string;
   waited?: number[];
 }): PoolContext {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, instance), tickets: { drafts: false, reviewer: "atomic", instance } });
-  // The instances seen are one record, shared by the port that records them and the pool that writes them, as the server wires them.
   const seen = new Map<string, number>();
   const heads = new Map<string, string>();
   const reviewerPort = atomicReviewerPort({ session: "tickets", instance, seen, heads, run: herdrOf(status), codeHost: github.host, mint: async () => null,
@@ -96,7 +112,18 @@ function poolOf({ instance, github, status, spawns, clock, root, refuseSpawn, wa
   return newPoolContext(store, { settings, source, codeHost: github.host, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdrOf(status), now: () => clock.now, reviewer: reviewerOver(reviewerPort), reviewerSeen: seen, reviewerHeads: heads });
 }
 
-/** The port a board makes: over the real helpers of core, with the board's collaborators these options name. */
+/**
+ * The port a board makes: over the real helpers of core, with the board's collaborators these options name.
+ * @param given the board's options, and the collaborators the port takes as seams
+ * @param given.session the herdr session the board's agents run in
+ * @param given.run runs a herdr command and returns what it prints
+ * @param given.codeHost the fake code host the board reads and writes on
+ * @param given.clones the checkout path of each repository, by name
+ * @param given.instance the name of this instance
+ * @param given.seen the record of other instances seen, shared with the pool
+ * @param given.heads the record of each reviewer's start, shared with the pool
+ * @param given.seams the other collaborators: the clock, the wait, the checkout, the spawn and the mint
+ */
 function atomicReviewerPort({ session, run, codeHost, clones, instance, seen = new Map<string, number>(), heads = new Map<string, string>(), ...seams }: Seams & Readonly<{ session: string; run: (args: string[]) => string; codeHost: ReturnType<typeof createFakeCodeHost>;
   clones: Record<string, string>; instance: string; seen?: Map<string, number>; heads?: Map<string, string> }>) {
   return portOver(reviewingHelpers({ session, run, runAsync: async (args) => run(args), codeHost: () => codeHost, clones, instance, heads, seen }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
@@ -129,7 +156,7 @@ test("A11-149: a claim its instance never finished is held until the lease ends,
   await loadReviewerGate();
   const { clock, status, spawns, poolA, poolB } = twoPoolsOf(tmpDir("review-claim-takeover-"));
   await reviewNewHeads(poolA);
-  status.delete("reviewer-7");   // pool-a's reviewer is gone, and it never posted a verdict
+  status.delete("reviewer-7");
   clock.now += LEASE - 60_000;
   await reviewNewHeads(poolB);
   assert.deepEqual(spawns, ["reviewer-7"], "a live claim holds the head a minute before its lease ends");
@@ -201,7 +228,12 @@ test("HEY-337: a claim that never shows starts none, is released and logged, and
   assert.deepEqual(spawns, ["reviewer-7"]);
 });
 
-/** One pool alone on its GitHub, over a pull request whose claim GitHub refuses to write, with a second pull request held by `RIVAL` when `rival`; the gate is loaded first. */
+/**
+ * One pool alone on its GitHub, over a pull request whose claim GitHub refuses to write, with a second pull request held by `RIVAL` when `rival`; the gate is loaded first.
+ * @param given the options: whether a rival holds a second pull request, and the state directory
+ * @param given.rival true when a second pull request is held by `RIVAL`
+ * @param given.root the state directory, a new temporary one unless given
+ */
 async function refusedPoolOf({ rival, root = tmpDir("review-claim-refused-") }: { rival: boolean; root?: string }) {
   await loadReviewerGate();
   const clock = { now: Date.UTC(2026, 9, 22, 12) };
@@ -296,7 +328,6 @@ async function actThenRestore(act: () => Promise<void>, restore: () => void): Pr
 test("A11-172: the claim problem is said once in the log for all its pull requests, however many sweeps meet it, and again when it comes back", async () => {
   const { github, pool } = await refusedPoolOf({ rival: true });
   const problem = `ticket:serve: reviews cannot be claimed on GitHub: gh: ${FORBIDDEN} (HTTP 403)\n`;
-  // A third pull request that cannot be claimed either: the cause is said once for both.
   github.host.seedPull(REPO, 9, { head: "h9", settled: true, trust: "inside" });
   const first = await logged(async () => { await reviewNewHeads(pool); await reviewNewHeads(pool); });
   assert.equal(first.filter((line) => line === problem).length, 1, "once, for two pull requests and two sweeps");
@@ -330,7 +361,6 @@ test("A11-172: with a second instance present the reviewer does not start withou
   clock.now += LEASE - 60_000;
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, [], "a minute short of the lease it still counts");
-  // The rival's claim is on its head still, and is read again each sweep: its time is the one it was written at, which is the lease old by now, so its head is expired too.
   clock.now += 60_000;
   await reviewNewHeads(pool);
   assert.deepEqual(spawns, ["reviewer-8", "reviewer-7"], "at the lease the rival is past: this instance is the only one seen, and starts both heads (the rival's own expired claim included)");
@@ -341,7 +371,6 @@ test("A11-172: an instance seen before a restart is still seen after it: the rec
   await reviewNewHeads(first.pool);
   const path = reviewerMemoryPath(join(first.root, "pool-a"));
   assert.deepEqual([...readReviewerMemory(path).memory.seen], [[RIVAL, first.clock.now]], "the second instance is written down");
-  // A restarted pool: the same state directory, a new context, and a GitHub where the rival's head is not read again in the sweep.
   const clock = { now: first.clock.now + 60_000 };
   const github = githubOf(clock);
   github.state.refuse = FORBIDDEN;
@@ -357,7 +386,6 @@ test("A11-172: a reviewer started without a claim is still said to be, after a r
   await reviewNewHeads(first.pool);
   const path = reviewerMemoryPath(join(first.root, "pool-a"));
   assert.deepEqual([...readReviewerMemory(path).memory.unclaimed], [[`${PR_URL}@${HEAD}`, `gh: ${FORBIDDEN} (HTTP 403)`]]);
-  // The instance restarts: a new pool over the same state directory and the same herdr, whose reviewer is still running.
   const github = githubOf(first.clock);
   github.state.refuse = FORBIDDEN;
   const restarted = poolOf({ instance: "pool-a", github, status: first.status, spawns: first.spawns, clock: first.clock, root: first.root });
@@ -370,7 +398,6 @@ test("A11-172: a reviewer started without a claim is still said to be, after a r
 test("A11-172: a head ticket:review started without a claim is said so on the board by the pool that adopts it, and a claim that was written clears the note", async () => {
   const { clock, github, status, spawns, pool, root } = await refusedPoolOf({ rival: false });
   const path = reviewerMemoryPath(join(root, "pool-a"));
-  // `ticket:review` runs in its own process with its own port over the same state directory, and records its start in the file as the command does.
   const other = poolOf({ instance: "pool-a", github, status, spawns, clock, root: tmpDir("review-claim-hand-") });
   const read = await github.host.readReviewState(PR_URL);
   const started = await reviewOnDemand({ url: PR_URL, port: other.reviewer!, readState: () => read, started: new Set(), record: (label, key, at, unclaimed) => {
@@ -394,7 +421,6 @@ test("A11-172: a sighting of another instance older than the lease is neither ad
   assert.deepEqual([...readReviewerMemory(path).memory.seen.keys()], [RIVAL]);
   clock.now += LEASE;
   await reviewNewHeads(pool);
-  // The rival's status is on its head still, and read again: but its time is the lease old, so the record is gone from the file and from the pool.
   assert.deepEqual([...readReviewerMemory(path).memory.seen], [], "the old sighting is not kept");
   assert.equal(pool.reviewerMemory.seen.size, 0);
 });
