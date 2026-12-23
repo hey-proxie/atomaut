@@ -53,28 +53,32 @@ test("findClosingPhrase: a bare mention with no closing keyword at all is not fo
 });
 
 
+function assertReasonsNameBothNumbers(reasons: string[]): void {
+  assert.equal(reasons.length, 2);
+  assert.ok(reasons.some((r) => r.includes("#492")));
+  assert.ok(reasons.some((r) => r.includes("#494")));
+  assert.ok(reasons.some((r) => /line \d+/.test(r)),
+    "at least one reason must point at the actual line, not just the number");
+}
+
 test("#549 FIXTURE 1: declared none + resolved [492,494] -> REFUSED, naming both", () => {
   const body = "Closes: none — cleanup only.\n\nThe wiring PR (#530) closes #494.\n"
     + "A closed row whose acceptance now says it closes #492.";
   const report = closesMismatchReport(NONE, [492, 494], body);
   assert.equal(report.ok, false);
-  if (report.ok === false) {
-    assert.equal(report.reasons.length, 2);
-    assert.ok(report.reasons.some((r) => r.includes("#492")));
-    assert.ok(report.reasons.some((r) => r.includes("#494")));
-    assert.ok(report.reasons.some((r) => /line \d+/.test(r)),
-      "at least one reason must point at the actual line, not just the number");
-  }
+  if (report.ok === false) assertReasonsNameBothNumbers(report.reasons);
 });
+
+function assertSoleReasonNamesUnresolvable(reasons: string[]): void {
+  assert.equal(reasons.length, 1);
+  assert.match(reasons[0], /#487/);
+  assert.match(reasons[0], /will NOT close it/);
+}
 
 test("#549 FIXTURE 2: declared [487] + resolved [] -> REFUSED, naming 487 as declared-but-unresolvable", () => {
   const report = closesMismatchReport(CLOSES([487]), [], "Closes #487\n\nSome description.");
   assert.equal(report.ok, false);
-  if (report.ok === false) {
-    assert.equal(report.reasons.length, 1);
-    assert.match(report.reasons[0], /#487/);
-    assert.match(report.reasons[0], /will NOT close it/);
-  }
+  if (report.ok === false) assertSoleReasonNamesUnresolvable(report.reasons);
 });
 
 test("#549 FIXTURE 3: declared [510,497] + resolved [510,497] -> allowed", () => {
@@ -204,6 +208,14 @@ test("#2822 DONE-WHEN 1: the repo-wide case PASSES (exit 0) with a WARNING that 
   assert.match(lines.join("\n"), /post-merge closer .* close the declared rows FROM THE BODY'S DECLARATION/);
 });
 
+function assertKeepsExitOne({ name, report, underTest, siblings }: {
+  name: string, report: { ok: false, reasons: string[] }, underTest: { declared: number[], resolved: number[] }, siblings: ReturnType<typeof recentClosesSiblings>,
+}): void {
+  const verdict = mismatchVerdict(report, underTest, siblings);
+  assert.equal(verdict.exit, 1, name);
+  assert.deepEqual(verdict.lines, refusal(report).lines, name);
+}
+
 test("#2822 DONE-WHEN 2 POSITIVE CONTROLS: every other mismatch keeps exit 1 and today's words, byte for byte", () => {
   const partial = closesMismatchReport(CLOSES([2810, 2811]), [2810], "Closes #2810, #2811") as { ok: false; reasons: string[] };
   const accidental = closesMismatchReport(CLOSES([2810]), [55], "Closes #2810\nCloses #55") as { ok: false; reasons: string[] };
@@ -215,11 +227,7 @@ test("#2822 DONE-WHEN 2 POSITIVE CONTROLS: every other mismatch keeps exit 1 and
     ["a partial resolution, even with 3 dead siblings", partial, { declared: [2810, 2811], resolved: [2810] }, THREE_DEAD],
     ["an ACCIDENTAL closure, even with 3 dead siblings", accidental, { declared: [2810], resolved: [55] }, THREE_DEAD],
   ];
-  for (const [name, report, underTest, siblings] of cases) {
-    const verdict = mismatchVerdict(report, underTest, siblings);
-    assert.equal(verdict.exit, 1, name);
-    assert.deepEqual(verdict.lines, refusal(report).lines, name);
-  }
+  for (const [name, report, underTest, siblings] of cases) assertKeepsExitOne({ name, report, underTest, siblings });
   assert.match(refusal(accidental).lines.join("\n"), /GitHub will close #55 anyway/);
   assert.doesNotMatch(refusal(partial).lines.join("\n"), /WARNING|repo-wide/);
 });

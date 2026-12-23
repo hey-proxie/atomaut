@@ -86,33 +86,36 @@ const runStacked = (answers: Table, env: Record<string, string> = {}) => run(arm
 function run(step: Step, table: Table, extraEnv: Record<string, string> = {}): Outcome {
   const dir = mkdtempSync(join(tmpdir(), "auto-arm-stack-"));
   try {
-    writeFileSync(join(dir, "gh"), STUB);
-    chmodSync(join(dir, "gh"), EXECUTABLE);
-    writeFileSync(join(dir, "sleep"), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(dir, "sleep"), EXECUTABLE);
-    writeFileSync(join(dir, "table.json"), JSON.stringify(table));
-    const outputFile = join(dir, "github-output");
-    writeFileSync(outputFile, "");
-    const result = spawnSync("bash", ["-e", "-c", step.run ?? ""], {
-      cwd: dir,
-      encoding: "utf8",
-      env: {
-        PATH: `${dir}:${process.env.PATH}`,
-        ...Object.fromEntries(Object.entries(step.env ?? {}).filter(([, v]) => !String(v).includes("${{"))),
-        GH_TOKEN: "minted",
-        PULL_REQUEST: String(PR),
-        REPOSITORY,
-        PR_LABELS: "[]",
-        GITHUB_OUTPUT: outputFile,
-        POLL_SECONDS: "0",
-        ...extraEnv,
-      },
-    });
-    const calls = existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean) : [];
-    return { status: result.status, out: result.stdout + result.stderr, calls, outputs: readFileSync(outputFile, "utf8") };
+    return runInDir({ dir, step, table, extraEnv });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+function runInDir({ dir, step, table, extraEnv }: { dir: string, step: Step, table: Table, extraEnv: Record<string, string> }): Outcome {
+  writeFileSync(join(dir, "gh"), STUB);
+  chmodSync(join(dir, "gh"), EXECUTABLE);
+  writeFileSync(join(dir, "sleep"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(dir, "sleep"), EXECUTABLE);
+  writeFileSync(join(dir, "table.json"), JSON.stringify(table));
+  const outputFile = join(dir, "github-output");
+  writeFileSync(outputFile, "");
+  const result = spawnSync("bash", ["-e", "-c", step.run ?? ""], {
+    cwd: dir,
+    encoding: "utf8",
+    env: {
+      PATH: `${dir}:${process.env.PATH}`,
+      ...Object.fromEntries(Object.entries(step.env ?? {}).filter(([, v]) => !String(v).includes("${{"))),
+      GH_TOKEN: "minted",
+      PULL_REQUEST: String(PR),
+      REPOSITORY,
+      PR_LABELS: "[]",
+      GITHUB_OUTPUT: outputFile,
+      POLL_SECONDS: "0",
+      ...extraEnv,
+    },
+  });
+  const calls = existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean) : [];
+  return { status: result.status, out: result.stdout + result.stderr, calls, outputs: readFileSync(outputFile, "utf8") };
 }
 const putCalls = (calls: string[]) => calls.filter((c) => c.includes("-X PUT"));
 /**
@@ -288,14 +291,16 @@ test("a pull request that is not in a stack still uses auto-merge, and never the
 
 const UNREADABLE = { [`GET ${STACK_PATH}`]: { stderr: "gh: Server Error (HTTP 500)", exit: 1 } };
 
+function assertUnreadableStackHoldsBack(pr: object): void {
+  const out = run(armApproved(), { ...withPr(pr), ...UNREADABLE });
+  assert.equal(out.status, 1, `the job is red:\n${out.out}`);
+  assert.equal(out.calls.filter((c) => c === `api -H X-GitHub-Api-Version: 2026-03-10 ${STACK_PATH} --jq .stack.number // empty`).length, 3, "it asks three times");
+  assert.deepEqual(writes(out.calls), [], "nothing is written, so no pull request is armed on a guess");
+  assert.match(out.out, /could not read whether #311 in a11ign\/agent-org is in a stack: not arming it/);
+}
+
 test("a stack read that fails is not an answer: asked three times, then a red job with nothing written, not auto-merge and not a draft marked ready", { skip: NEEDS_JQ }, () => {
-  for (const isDraft of [false, true]) {
-    const out = run(armApproved(), { ...withPr({ ...APPROVED_PR, isDraft }), ...UNREADABLE });
-    assert.equal(out.status, 1, `the job is red:\n${out.out}`);
-    assert.equal(out.calls.filter((c) => c === `api -H X-GitHub-Api-Version: 2026-03-10 ${STACK_PATH} --jq .stack.number // empty`).length, 3, "it asks three times");
-    assert.deepEqual(writes(out.calls), [], "nothing is written, so no pull request is armed on a guess");
-    assert.match(out.out, /could not read whether #311 in a11ign\/agent-org is in a stack: not arming it/);
-  }
+  for (const isDraft of [false, true]) assertUnreadableStackHoldsBack({ ...APPROVED_PR, isDraft });
 });
 
 test("a stacked pull request that is not the bottom one (its base is not main) is left alone: it is not even read as stacked, and nothing names it", { skip: NEEDS_JQ }, () => {
@@ -306,12 +311,14 @@ test("a stacked pull request that is not the bottom one (its base is not main) i
   assert.match(out.out, /its base is admin\/a11-1-below, not main/);
 });
 
+function assertNotMergedWhen(pr: object): void {
+  const out = run(armApproved(), { ...withPr(pr), ...STACKED });
+  assert.equal(out.status, 0, out.out);
+  assert.ok(!out.calls.some((c) => c.includes("merge-async")), out.calls.join("\n"));
+}
+
 test("a stacked pull request that is not approved or is held is not merged", { skip: NEEDS_JQ }, () => {
-  for (const pr of [{ ...APPROVED_PR, reviewDecision: "CHANGES_REQUESTED" }, { ...APPROVED_PR, labels: [{ name: "hold:ceo" }] }]) {
-    const out = run(armApproved(), { ...withPr(pr), ...STACKED });
-    assert.equal(out.status, 0, out.out);
-    assert.ok(!out.calls.some((c) => c.includes("merge-async")), out.calls.join("\n"));
-  }
+  for (const pr of [{ ...APPROVED_PR, reviewDecision: "CHANGES_REQUESTED" }, { ...APPROVED_PR, labels: [{ name: "hold:ceo" }] }]) assertNotMergedWhen(pr);
 });
 
 test("an approved stacked draft is marked ready, then stack-merged", { skip: NEEDS_JQ }, () => {

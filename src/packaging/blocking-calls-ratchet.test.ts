@@ -114,13 +114,17 @@ const FORMS: Readonly<Record<string, string>> = {
   "a renamed herdr import": 'import { readAgentSessions as sessions } from "../herdr-agents.ts";\nexport const list = () => sessions();\n',
 };
 
-test("ACCEPTANCE: an execFileSync added to src/ticket-mode/pool-start.ts fails `eslint` and the output names the file", { timeout: ESLINT_TIMEOUT_MS }, () => {
-  let failed: { status: number; stdout: string } | undefined;
+function eslintFailureOnPoolStart(): { status: number; stdout: string } | undefined {
   try {
     execFileSync(process.execPath, [eslintEntryOf(ROOT), "--stdin", "--stdin-filename", "src/ticket-mode/pool-start.ts"], { cwd: ROOT, env: eslintEnv(), input: IMPORTED_CALL, encoding: "utf8" });
+    return undefined;
   } catch (error) {
-    failed = error as { status: number; stdout: string };
+    return error as { status: number; stdout: string };
   }
+}
+
+test("ACCEPTANCE: an execFileSync added to src/ticket-mode/pool-start.ts fails `eslint` and the output names the file", { timeout: ESLINT_TIMEOUT_MS }, () => {
+  const failed = eslintFailureOnPoolStart();
   assert.ok(failed !== undefined, "eslint passed a synchronous spawn in pool-start.ts");
   assert.equal(failed.status, 1, "a lint error, not a crash");
   assert.match(failed.stdout, /src\/ticket-mode\/pool-start\.ts/);
