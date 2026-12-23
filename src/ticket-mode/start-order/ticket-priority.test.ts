@@ -22,15 +22,20 @@ type Setup = Readonly<{ options?: FixtureOptions; wrap?: (tracker: TicketSource)
 
 /** The lines about a priority that `act` wrote to the board's log. */
 async function priorityLines(act: () => Promise<void>): Promise<string[]> {
-  const written: string[] = [];
   const { write } = process.stderr;
   try {
-    process.stderr.write = ((line: string) => written.push(line) > 0) as typeof process.stderr.write;
-    await act();
-    return written.filter((line) => line.includes("priority changed"));
+    return await linesWritten(act);
   } finally {
     process.stderr.write = write;
   }
+}
+
+/** Replace the board's log with a list for as long as `act` runs, and give its lines about a priority. The caller puts the log back. */
+async function linesWritten(act: () => Promise<void>): Promise<string[]> {
+  const written: string[] = [];
+  process.stderr.write = ((line: string) => written.push(line) > 0) as typeof process.stderr.write;
+  await act();
+  return written.filter((line) => line.includes("priority changed"));
 }
 
 test("HEY-312: a ticket raised to urgent while it waits takes the next free slot", async () => {
