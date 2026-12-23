@@ -10,7 +10,7 @@ import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { checkedRuns } from "../checked-runs/detect.ts";
 import { runPullUrls } from "./queue-declarations.ts";
-import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
+import { retry, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { passesDue, queueNextPass } from "./queue-next-pass.ts";
 import { recordPullStates } from "./queue-transitions.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";
@@ -180,4 +180,20 @@ test("HEY-301: a `checked` pass that left a pull request open is left as it is",
   const entry = checked({ opened: [pull(8)], pullStates: { [OWN]: "open" } });
   assert.deepEqual(passesDue(queueOf(entry)), []);
   assert.equal(continuationOf(entry), null);
+});
+
+/** Pass 3 of step 3, whose run ended with no outcome, with `over` on top. */
+const crashed = (over: Record<string, unknown> = {}): Entry => checked({ outcome: { kind: "no-outcome", reason: "the pane closed" }, ...over });
+
+test("HEY-301: a pass a person or the board retries is still that pass", () => {
+  for (const why of ["retry", "crash-retry", "network-recovered", "fallback"] as const) {
+    const [again] = retry(queueOf(crashed()), "HEY-1", 10, why).entries;
+    assert.deepEqual([again.phase, again.continues, currentStepOf(again)], ["queued", { prs: [EARLIER], remains: words(3) }, 3], why);
+  }
+});
+
+test("HEY-301: a retried pass counts towards the limit as the pass it is", () => {
+  const spent: RunEvent[] = [QUEUED, { kind: "requeued", why: "next-pass", at: 2 }, { kind: "requeued", why: "next-pass", at: 3 }];
+  const retried = retry(queueOf(crashed(), spent), "HEY-1", 10);
+  assert.match(afterPass(retried, checked()).entries[0].handedBack ?? "", /3 passes in a row merged nothing, the last one pass 3:/);
 });
