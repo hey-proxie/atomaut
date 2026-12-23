@@ -417,7 +417,7 @@ function deps(over: Partial<DoctorDeps> = {}): DoctorDeps {
     healthy: async (port) => port === 7318, unitProblem: () => null,
     probe: async ({ port }) => (port === 4800 || port === 4801 ? 200 : null), fetch: linearLabels(),
     hostPlace: async () => ({ kind: "unreadable", reason: "this test reads no host place" }),
-    platform: "linux", arch: "x64", herdrPlace: () => UNIT_PLACE, updateStatus: () => ({ kind: "absent" }), drain: () => ({ kind: "none" }),
+    platform: "linux", arch: "x64", herdrPlace: () => UNIT_PLACE, updateStatus: () => ({ kind: "absent" }), updatesOff: () => false, drain: () => ({ kind: "none" }),
     herdrIntegrations: integrationsSaying(INTEGRATIONS), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
     uiBuild: () => ({ found: "/home/me/.atomaut/tool/versions/v0.280.0/ui-build", declared: true, looked: "/home/me/.atomaut/tool/versions/v0.280.0/ui-build", version: "v0.280.0" }),
     runs: () => [], longWaits: () => [], boardFigures: async () => null, reliabilityWatches: () => null, watchdog: () => null, instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],
@@ -516,6 +516,29 @@ test("A11-169: doctor fails an install behind for longer than tickets.updateMaxD
     drain: () => ({ kind: "draining", record: { target: "v0.248.0", since: "2026-10-18T07:00:00.000Z", deadline: "2026-10-18T09:00:00.000Z", stopped: [] } }) });
   assert.equal(draining.ok, true, "a breaking update waiting on live runs is not a timer that is not moving it");
   assert.match(draining.detail, /; draining: a breaking update waits on live runs until 2026-10-18T09:00:00.000Z$/);
+});
+
+test("HEY-280: doctor fails a last check older than an hour, on either channel, and does not say from it what is newest", async () => {
+  const checkedAgo = (minutes: number, over: Partial<UpdateStatus> = {}) => ({ updateStatus: () => present({ installed: "v0.248.0", checkedAt: new Date(NOW - minutes * 60e3).toISOString(), ...over }) });
+  const old = await lagOf(checkedAgo(3 * 24 * 60));
+  assert.equal(old.ok, false);
+  assert.equal(old.detail, "installed v0.248.0 at the last check, 3 d 0 h ago, which saw v0.248.0 as the latest; whether a newer release is out is not known, and the update should check every ten minutes");
+  assert.equal(old.fix, "run `atomaut update`, then check `atomaut status auto-update`");
+  assert.equal((await lagOf(checkedAgo(61))).ok, false);
+  assert.equal((await lagOf(checkedAgo(59))).detail, "installed v0.248.0, which is the latest release");
+  assert.equal((await lagOf(checkedAgo(61, { channel: "main", installed: "main-3846c6e", latest: "main" }))).ok, false);
+  assert.match((await lagOf(checkedAgo(0, { checkedAt: "yesterday" }))).detail, /^installed v0\.248\.0 at the last check, at yesterday, /);
+});
+
+test("HEY-280: doctor passes an old check when a person turned updates off, and says so", async () => {
+  const off = await lagOf({ updatesOff: () => true, updateStatus: () => present({ checkedAt: new Date(NOW - 2 * HOUR).toISOString() }) });
+  assert.equal(off.ok, true);
+  assert.equal(off.detail, "updates are off on purpose; installed v0.243.0 at the last check, 2 h 0 min ago, which saw v0.248.0 as the latest");
+});
+
+test("HEY-280: doctor passes an auto-update service that is not registered when a person turned updates off", async () => {
+  const row = byName(await diagnose(deps({ serviceState: (name) => (name === "auto-update" ? "not-registered" : "running"), updatesOff: () => true })))["auto-update service"];
+  assert.deepEqual([row.ok, row.detail, row.repair], [true, "updates are off on purpose; `atomaut start auto-update` turns them on", undefined]);
 });
 
 test("A11-90: doctor passes an install at the newest release, one no update has checked, and one that follows main, and fails one not at a release", async () => {

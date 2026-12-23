@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The board-signals sweep (A11-533): each tracker refresh asks every source of the board's signals to write its list. Each source is its own file and fills its own stub: the tracker's issue limit (A11-535) workflows
- * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), a queued run held because its repository moved (HEY-138), a fleet box off the network or off the build too long (`fleet-boxes`, HEY-209), a pull request whose head could not be checked out for its reviewer too long (`review-checkouts`, HEY-262), and one whose reviewer could give no verdict and that no worker is mending (`review-blocks`, HEY-275), and the board's own load past a limit (`board-load`, HEY-274). Two passes that write no signal of their own kind run here too, since this runs once for each tracker refresh, after its reads: a merged pull request recorded in its run's log and `outcome.json` (`pull-merges`, HEY-171), and a ticket queued by itself once its last blocker is done, with `unblocked-idle` for one that is not (`unblocked`, HEY-171). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
+ * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), a queued run held because its repository moved (HEY-138), a fleet box off the network or off the build too long (`fleet-boxes`, HEY-209), a pull request whose head could not be checked out for its reviewer too long (`review-checkouts`, HEY-262), and one whose reviewer could give no verdict and that no worker is mending (`review-blocks`, HEY-275), the board's own load past a limit (`board-load`, HEY-274), and an auto-update that no longer runs or checks (`auto-update-watch`, HEY-280). Two passes that write no signal of their own kind run here too, since this runs once for each tracker refresh, after its reads: a merged pull request recorded in its run's log and `outcome.json` (`pull-merges`, HEY-171), and a ticket queued by itself once its last blocker is done, with `unblocked-idle` for one that is not (`unblocked`, HEY-171). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
  */
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
@@ -20,6 +20,7 @@ import { syncSuiteSlotWaits } from "../suite-slot-waits/sweep.ts";
 import { syncReviewCheckouts } from "../review-checkouts/sweep.ts";
 import { syncReviewBlocks } from "../review-blocks/sweep.ts";
 import { syncBoardLoad } from "../board-load/sweep.ts";
+import { syncAutoUpdate } from "../auto-update-watch/sweep.ts";
 
 /** A source of the board's signals: the name a failure is logged under, and what writes its list. */
 export type BoardSignalSourceRun = Readonly<{ name: string; sync: (ctx: PoolContext) => Promise<void> }>;
@@ -40,6 +41,7 @@ export const SOURCES: readonly BoardSignalSourceRun[] = [
   { name: "review checkouts", sync: async (ctx) => syncReviewCheckouts(ctx) },
   { name: "review blocks", sync: async (ctx) => syncReviewBlocks(ctx) },
   { name: "board load", sync: async (ctx) => syncBoardLoad(ctx) },
+  { name: "auto-update", sync: syncAutoUpdate },
   { name: "stalls", sync: syncStalls },
 ];
 

@@ -64,6 +64,7 @@ import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import { agentOrgHome, hostFilePath, hostPointerPath, readOrNull, type Env } from "./paths.ts";
 import { ensureBun, realBunDeps } from "./bun.ts";
 import { chromiumProblems, chromiumReport, lacksLibraries, PLAYWRIGHT_CLI, type ChromiumReport } from "./chromium.ts";
+import { UPDATES_OFF_TEXT, updatesOffPath } from "./update-safety.ts";
 import { defaultServiceDeps, ServiceRefusal, startService, TailnetRefusal, updateChannelPath, type RunResult, type ServiceName, type Started, type ServiceDeps, type UpdateChannel } from "./service.ts";
 import { DEFAULT_TERMINAL_PORT, herdrConfigDir, pluginRoot, TERMINAL_PLUGIN, terminalAddress } from "./terminal.ts";
 import { handInstallCommand, HerdrInstallRefusal, herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION } from "./herdr-install.ts";
@@ -98,7 +99,7 @@ export type OnboardOptions = Readonly<{
   start: boolean;
   /** Set up the web terminal (`--no-terminal` leaves it alone). */
   terminal: boolean;
-  /** Register the auto-update service (`--no-auto-update` does not). */
+  /** Register the auto-update service (`--no-auto-update` does not, and marks updates as off on purpose). */
   autoUpdate: boolean;
   /** The channel auto-update follows, written to `<home>/update-channel`; undefined leaves the file as it is. */
   updateChannel: UpdateChannel | undefined;
@@ -361,7 +362,7 @@ export async function onboard(options: OnboardOptions, injected: OnboardDeps): P
   const { pluginKeys, prReview } = conventionSettings(profile, plugin, contract);
   // `tickets.capture` is written only where it is absent, and only as true: a machine whose browsers do not start keeps what the host file says, or nothing.
   const next = { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...(notes?.keys ?? {}), capture: capture || undefined }) };
-  writeHostFiles({ hostFile, next, updateChannel: options.updateChannel }, deps);
+  writeHostFiles({ hostFile, next, updateChannel: options.updateChannel, autoUpdate: options.autoUpdate }, deps);
   await finishOnboard({ options, terminal, host: next }, deps);
   return hostFile;
 }
@@ -672,11 +673,12 @@ function sayPlugin({ plugin, answers, installed }: Readonly<{ plugin: CatalogPlu
   say.failed(words, unsaid.map(({ detail }) => detail).filter((detail) => detail !== "").join("\n") || "Run `atomaut doctor` to see what is missing.");
 }
 
-/** The host file, its pointer and, when one is given, the update channel: each written whole, and the repositories it offers said. */
-function writeHostFiles({ hostFile, next, updateChannel }: Readonly<{ hostFile: string; next: Record<string, unknown>; updateChannel: UpdateChannel | undefined }>, deps: Session) {
+/** The host file, its pointer, the update channel when one is given, and, without `autoUpdate`, the mark that updates are off on purpose: each written whole, and the repositories it offers said. */
+function writeHostFiles({ hostFile, next, updateChannel, autoUpdate }: Readonly<{ hostFile: string; next: Record<string, unknown>; updateChannel: UpdateChannel | undefined; autoUpdate: boolean }>, deps: Session) {
   deps.writeFile(hostFile, `${JSON.stringify(next, null, 2)}\n`);
   deps.writeFile(hostPointerPath(deps.env, deps.home), `${hostFile}\n`);
   if (updateChannel !== undefined) deps.writeFile(updateChannelPath(deps.env, deps.home), `${updateChannel}\n`);
+  if (!autoUpdate) deps.writeFile(updatesOffPath(deps.env, deps.home), UPDATES_OFF_TEXT);
   const names = Object.keys(next.clones as Record<string, string>).sort();
   deps.say.done(`Settings written to ${inHome(hostFile, deps.home)} (${names.length === 1 ? "1 repository" : `${names.length} repositories`})`, names.join(", "));
 }

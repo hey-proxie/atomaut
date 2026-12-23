@@ -176,11 +176,24 @@ function dependenciesIn(folder: string): string[] {
  * naming the process, while another update holds it.
  */
 export function withUpdateLock<T>(tool: string, work: () => T, alive: (pid: number) => boolean = processAlive): T {
-  const lock = join(tool, "update.lock");
+  const lock = updateLock(tool);
   mkdirSync(tool, { recursive: true });
   takeLock(lock, alive);
   return releaseAfter(lock, work);
 }
+
+/**
+ * Whether an update holds `<tool>/update.lock` now.
+ * @param tool the tool's install directory
+ * @param read a file's text, or null when it cannot be read
+ * @param alive whether a process id is running
+ */
+export function isUpdateRunning(tool: string, read: (path: string) => string | null, alive: (pid: number) => boolean = processAlive): boolean {
+  const holder = Number(read(updateLock(tool))?.trim());
+  return Number.isInteger(holder) && holder > 0 && alive(holder);
+}
+
+const updateLock = (tool: string): string => join(tool, "update.lock");
 
 function takeLock(lock: string, alive: (pid: number) => boolean): void {
   for (let attempt = 0; ; attempt += 1) {

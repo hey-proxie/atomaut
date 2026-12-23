@@ -2,13 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
-import { activeForMs, main, reapplyServes, registerService, reloadService, runWithin, ServiceRefusal, servicePath, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type RunResult, type ServiceDeps } from "./service.ts";
+import { updatesOffPath } from "./update-safety.ts";
+import { activeForMs, areUpdatesOff, main, reapplyServes, registerService, reloadService, runWithin, ServiceRefusal, servicePath, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type RunResult, type ServiceDeps } from "./service.ts";
 import { TAILSCALE_UNDER_TESTS } from "../plugins/real-seams.ts";
 import { TAILSCALE_MISSING } from "../../plugins/tailscale/tailnet.ts";
 
@@ -255,6 +256,20 @@ function addSourceBuild(files: Map<string, string>, root: string): void {
   for (const folder of ["node_modules", "dist"]) files.set(join(root, folder), "");
 }
 
+/**
+ * `deps` over real files in its temporary home, which a start and a stop of the auto-update write and delete.
+ * @param platform the service manager the machine runs
+ * @param answers what its calls answer, by the program and its first argument
+ */
+function onDisk(platform: NodeJS.Platform = "linux", answers: Record<string, Answer> = {}) {
+  const made = deps(platform, answers, {
+    exists: existsSync, read: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
+    write: (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); },
+  });
+  made.deps.write(join(made.home, ".atomaut", "host.json"), "{}");
+  return made;
+}
+
 function deps(platform: NodeJS.Platform, answers: Record<string, Answer> = {}, overrides: Partial<ServiceDeps> = {}) {
   const home = tmpDir("service-");
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"]]);
@@ -379,6 +394,67 @@ test("auto-update follows main when the update-channel file says so, and on laun
   assert.doesNotMatch(plist.text, /KeepAlive|--channel/);
   files.set(plist.path, plist.text);
   assert.equal(serviceState("auto-update", serviceDeps), "running", "a loaded interval job is between runs, not stopped");
+});
+
+test("HEY-280: stop auto-update marks updates as off on purpose, and start removes the mark", async () => {
+  const { deps: serviceDeps, calls, home } = onDisk();
+  const mark = updatesOffPath(serviceDeps.env, home);
+  await startService("auto-update", serviceDeps);
+  calls.length = 0;
+  await stopService("auto-update", serviceDeps);
+  assert.deepEqual(calls, ["systemctl --user disable --now atomaut-auto-update.timer"]);
+  assert.deepEqual([existsSync(mark), areUpdatesOff(serviceDeps)], [true, true]);
+  await startService("auto-update", serviceDeps);
+  assert.deepEqual([existsSync(mark), areUpdatesOff(serviceDeps)], [false, false]);
+});
+
+test("HEY-280: stop auto-update on a machine that has none marks it and says so, and every other service is still refused", async () => {
+  const { deps: serviceDeps, calls, home } = onDisk();
+  const said: string[] = [];
+  const out = { log: (line: string) => said.push(line), error: (line: string) => said.push(line) };
+  assert.equal(await main(["stop", "auto-update"], serviceDeps, out), 0);
+  assert.deepEqual(said, ["the auto-update service is not registered; it is marked as off on purpose until `atomaut start auto-update`"]);
+  assert.deepEqual([existsSync(updatesOffPath(serviceDeps.env, home)), calls], [true, []]);
+  await assert.rejects(stopService("watchdog", serviceDeps), /the watchdog service is not registered/);
+});
+
+test("HEY-280: stop auto-update stops a timer that still has its old name, and a mark is not written when that fails", async () => {
+  const { deps: serviceDeps, calls, home } = onDisk();
+  serviceDeps.write(join(home, ".config", "systemd", "user", "agent-org-auto-update.timer"), "[Timer]\n");
+  const refusing: ServiceDeps = { ...serviceDeps, run: () => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) };
+  await assert.rejects(stopService("auto-update", refusing), /disable --now agent-org-auto-update\.timer failed: Failed to connect to bus/);
+  assert.equal(existsSync(updatesOffPath(serviceDeps.env, home)), false);
+  await stopService("auto-update", serviceDeps);
+  assert.deepEqual(calls, ["systemctl --user disable --now agent-org-auto-update.timer"]);
+  assert.equal(existsSync(updatesOffPath(serviceDeps.env, home)), true);
+});
+
+test("HEY-280: updates that still run are not off, whatever the mark says", () => {
+  const { deps: serviceDeps, home } = onDisk("linux", { "systemctl --user": () => done("active\n") });
+  serviceDeps.write(updatesOffPath(serviceDeps.env, home), "off\n");
+  assert.equal(areUpdatesOff(serviceDeps), true);
+  serviceDeps.write(join(home, ".config", "systemd", "user", "agent-org-auto-update.timer"), "[Timer]\n");
+  assert.equal(areUpdatesOff(serviceDeps), false);
+});
+
+test("HEY-280: stop auto-update on launchd unloads and disables a job that still has its old name", async () => {
+  const { deps: serviceDeps, calls, home } = onDisk("darwin");
+  serviceDeps.write(join(home, "Library", "LaunchAgents", "io.github.agent-org.auto-update.plist"), "<plist/>\n");
+  await stopService("auto-update", serviceDeps);
+  assert.deepEqual(calls, ["launchctl bootout gui/501/io.github.agent-org.auto-update", "launchctl disable gui/501/io.github.agent-org.auto-update"]);
+  assert.equal(existsSync(updatesOffPath(serviceDeps.env, home)), true);
+});
+
+test("HEY-280: updates are off when a person disabled the timer, and not while a rename is unfinished", () => {
+  const disabled = onDisk("linux", { "systemctl --user": () => done("disabled\n") });
+  assert.equal(areUpdatesOff(disabled.deps), false, "no timer is registered, and nothing says a person chose that");
+  disabled.deps.write(unitFor("auto-update", disabled.deps).path, "[Timer]\n");
+  assert.equal(areUpdatesOff(disabled.deps), true);
+  disabled.deps.write(join(disabled.home, ".config", "systemd", "user", "agent-org-auto-update.service"), "[Service]\n");
+  assert.equal(areUpdatesOff(disabled.deps), false);
+  const mac = onDisk("darwin", { "launchctl print": () => absent, "launchctl print-disabled": () => done('\t"io.github.atomaut.auto-update" => disabled\n') });
+  mac.deps.write(unitFor("auto-update", mac.deps).path, "<plist/>\n");
+  assert.equal(areUpdatesOff(mac.deps), true);
 });
 
 // WATCHDOG (A11-363): `atomaut ticket:watchdog` every minute, which restarts the instance when it is stalled.

@@ -63,10 +63,10 @@ import { ticketFolder } from "../ticket-mode/ticket-paths.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { COREPACK_FIXES, pinnedPnpm, type PnpmRunner, TOOL_PNPM_VERSION } from "./pnpm.ts";
-import { defaultServiceDeps, serviceState, unitProblem, type RunResult, type ServiceName, type ServiceState } from "./service.ts";
+import { areUpdatesOff, defaultServiceDeps, serviceState, unitProblem, type RunResult, type ServiceName, type ServiceState } from "./service.ts";
 import { unknownToHerdr } from "./herdr-status.ts";
 import { HERDR_INTEGRATIONS, HERDR_PLUGINS, type HerdrIntegration, herdrBehind, herdrStatusPath, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, describeInstalled, describeMissing, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand, readHerdrStatus, runHerdr, type HerdrStatusFile, type InstalledPlugin } from "./herdr-upkeep.ts";
-import { HOUR_MS, readUpdateStatus, updateStatusPath, type StatusFile } from "./update-safety.ts";
+import { checkedWords, HOUR_MS, isOldCheck, lastCheckOf, readUpdateStatus, updateStatusPath, type StatusFile, type UpdateStatus } from "./update-safety.ts";
 import { hostHerdrPlace, type HerdrPlace } from "./herdr-place.ts";
 import { type HerdrCopies, herdrCopiesChecks, readHerdrCopies } from "./herdr-copies.ts";
 import type { PluginFiles } from "./terminal-release.ts";
@@ -149,6 +149,8 @@ export type DoctorDeps = Readonly<{
   herdrPlace: (session: string) => HerdrPlace;
   /** What the auto-update last saw: nothing yet, a status, or a file that cannot be read (A11-90). */
   updateStatus: () => StatusFile;
+  /** Whether a person turned automatic updates off (HEY-280). */
+  updatesOff: () => boolean;
   /** `herdr integration status` run now (A11-184): its exit status and text. */
   herdrIntegrations: () => RunResult;
   /** What the person's login shell runs for `atomaut`: an alias, a function or a file, and the copy of the tool that ends in (A11-285). A test injects one, so no shell is started. */
@@ -400,7 +402,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     // One section per atomaut plugin, in concern order, each with the plugin's own rows and then the concern's row that summarises them (A11-163).
     ...sections,
     ok("pairing", PAIRING_STEPS),
-    registeredCheck("auto-update", deps, { what: "it runs `atomaut update` every ten minutes" }),
+    autoUpdateCheck(deps),
     watchdogCheck(deps),
     updateLagCheck(settings?.updateMaxDeferHours ?? 2, deps),
     ...drainChecks(deps),
@@ -1097,6 +1099,16 @@ function longWaitFix({ kind, on, holder }: LongWait): string {
   return kind === "files" ? `it ends when ${on} lets go of the files; press Start anyway on the run's card to run it beside ${on}` : `it ends when ${on} is done; if it should not block, ${ends}`;
 }
 
+/**
+ * The auto-update service is registered, or a person said that it is off on purpose (HEY-280): `doctor --fix` does not turn that back on.
+ * @param deps the machine
+ */
+function autoUpdateCheck(deps: DoctorDeps): Check {
+  const state = deps.serviceState("auto-update");
+  if (state === "not-registered" && deps.updatesOff()) return ok("auto-update service", "updates are off on purpose; `atomaut start auto-update` turns them on");
+  return registeredCheck("auto-update", deps, { what: "it runs `atomaut update` every ten minutes", state });
+}
+
 /** The watchdog service is registered, or a warning that a stalled board will wait for a person: the update registers it, and `--no-auto-update` or a ui-only machine leaves it to `atomaut start watchdog` (A11-363). */
 function watchdogCheck(deps: DoctorDeps): Check {
   const registered = registeredCheck("watchdog", deps, { what: "it restarts the instance when it stalls, checking every minute" });
@@ -1346,6 +1358,7 @@ const UPDATE_GRACE_HOURS = 1;
 /**
  * How far behind the newest release the install is, and since when (A11-90). An update applies within minutes (A11-169), so it fails once the install has been behind past `updateMaxDeferHours` plus an
  * hour of grace while no breaking update is draining: the ten-minute update should have moved it by then. The status file is what the update last saw, and the local tags count the releases between.
+ * A last check older than an hour does not say what is newest (HEY-280), so it fails too, unless updates are off on purpose.
  */
 function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
   const name = "update lag";
@@ -1353,6 +1366,7 @@ function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
   if (file.kind === "absent") return ok(name, "no update has checked this install yet, so how far behind the latest release it is not known");
   if (file.kind === "unreadable") return withRepair(failed(name, `the update status file cannot be read: ${file.why}`, "run `atomaut update`, which writes the file again, or check its permissions"), updateRepair(deps));
   const status = file.status;
+  if (isOldCheck(lastCheckOf(file), deps.now())) return oldCheckRow(name, status, deps);
   if (status.channel === "main") return ok(name, `follows main at ${status.installed}, which has no release to lag behind`);
   const { installed, latest } = status;
   if (!isReleaseTag(installed)) {
@@ -1370,6 +1384,19 @@ function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
   return deps.now() - Date.parse(status.latestSince) > limit
     ? withRepair(failed(name, `${detail}; the update that runs every ten minutes should have moved it by now`, "run `atomaut update`, then check `atomaut status auto-update`"), updateRepair(deps))
     : ok(name, detail);
+}
+
+/**
+ * The row of an install whose last check is too old to say what is newest (HEY-280).
+ * @param name the row's name
+ * @param status what the last check saw
+ * @param deps the machine
+ */
+function oldCheckRow(name: string, status: UpdateStatus, deps: DoctorDeps): Check {
+  const seen = `installed ${status.installed} at the last check, ${checkedWords(status.checkedAt, deps.now())}, which saw ${status.latest} as the latest`;
+  if (deps.updatesOff()) return ok(name, `updates are off on purpose; ${seen}`);
+  const detail = `${seen}; whether a newer release is out is not known, and the update should check every ten minutes`;
+  return withRepair(failed(name, detail, "run `atomaut update`, then check `atomaut status auto-update`"), updateRepair(deps));
 }
 
 /** Whether `name` is registered, and loads: a unit systemd refuses is said with the line it refused. */
@@ -1508,7 +1535,7 @@ export function defaultDoctorDeps(): DoctorDeps {
     platform: process.platform,
     arch: process.arch,
     herdrPlace: (session) => hostHerdrPlace(services, session),
-    updateStatus: () => readUpdateStatus(updateStatusPath(process.env, homedir())),
+    updateStatus: () => readUpdateStatus(updateStatusPath(process.env, homedir())), updatesOff: () => areUpdatesOff(services),
     herdrIntegrations: () => runHerdr(["integration", "status"]),
     shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
     herdrVersion: () => {

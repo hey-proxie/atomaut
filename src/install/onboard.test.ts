@@ -462,6 +462,15 @@ test("onboard records the host file's path for shells with no ATOMAUT_HOST, and 
   assert.ok(writes.has("/elsewhere/host.json"));
 });
 
+test("HEY-280: onboard --no-auto-update marks updates as off on purpose, and onboard without it does not", async () => {
+  const opted = deps();
+  await onboard(options({ repos: [opted.repo], autoUpdate: false }), opted.deps);
+  assert.equal(existsSync(join(opted.home, ".atomaut", "auto-update-off")), true);
+  const kept = deps();
+  await onboard(options({ repos: [kept.repo] }), kept.deps);
+  assert.equal(existsSync(join(kept.home, ".atomaut", "auto-update-off")), false);
+});
+
 test("a service on the tailnet is said with its address when it starts, and a page the exposure refuses fails onboard", async () => {
   const served = (name: string) => ({ manager: "systemd" as const, id: `atomaut-${name}.service`, path: name, text: "", log: null, companion: null, interval: false, address: "https://agents.tail1234.ts.net:9443/" });
   assert.equal(await startServices(["ui"], async (name) => served(name)), "started the ui service (systemd atomaut-ui.service), served at https://agents.tail1234.ts.net:9443/");
@@ -641,7 +650,7 @@ function greenDoctor(home: string): DoctorDeps {
     probe: async () => 200,
     fetch: stubLinear({ teams: [{ ...newTeam("FAKE"), states: [...newTeam("FAKE").states, { name: "Planned", type: "unstarted" }], labels: [{ name: "Ticket mode", isGroup: false }] }] }).fetch,
     hostPlace: async () => ({ kind: "no-project" }), platform: "linux", arch: "x64",
-    herdrPlace: () => ({ kind: "unit", where: "/user.slice/atomaut-herdr.service" }), updateStatus: () => ({ kind: "absent" }),
+    herdrPlace: () => ({ kind: "unit", where: "/user.slice/atomaut-herdr.service" }), updateStatus: () => ({ kind: "absent" }), updatesOff: () => false,
     herdrIntegrations: () => ({ status: 0, stdout: "claude: current (v10)\ncodex: current (v8)\n", stderr: "" }), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
     uiBuild: () => ({ found: "/t/ui-build", declared: true, looked: "/t/ui-build", version: "v0.280.0" }),
     drain: () => ({ kind: "none" }), runs: () => [], longWaits: () => [], boardFigures: async () => null, reliabilityWatches: () => null, watchdog: () => null, instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],
