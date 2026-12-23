@@ -34,9 +34,9 @@ const USUAL = [4, 4, 4, 4, 4].map((minutes) => minutes * MINUTE);
 const NOTHING_ON_HEAD: Partial<PullFeedback> = { running: [], failing: [], failures: [], failedAt: null, pendingRequired: [], cancelledRequired: [], cancelled: [] };
 const GREEN = NOTHING_ON_HEAD;
 /** What the head shows once a cancel ended the run: `ui` and the `gate` behind it are cancelled. */
-const CANCELLED: Partial<PullFeedback> = { ...NOTHING_ON_HEAD, pendingRequired: ["gate"], cancelledRequired: [{ name: "gate", detailsUrl: GATE }], cancelled: ["ui", "gate"] };
+const CANCELLED: Partial<PullFeedback> = { ...NOTHING_ON_HEAD, pendingRequired: ["gate"], cancelledRequired: [{ name: "gate", detailsUrl: GATE }], cancelled: [{ name: "ui", detailsUrl: jobAt(1) }, { name: "gate", detailsUrl: GATE }] };
 /** What the head shows while `ui` runs at `attempt`, since `startedAt`: the cancelled gate of the attempt before stays there on a rerun. */
-const runningUi = (attempt: number, startedAt: number): Partial<PullFeedback> => ({ ...(attempt === 1 ? { ...NOTHING_ON_HEAD, pendingRequired: ["ui"] } : { ...CANCELLED, cancelled: ["gate"] }), running: [{ name: "ui", startedAt, detailsUrl: jobAt(attempt) }] });
+const runningUi = (attempt: number, startedAt: number): Partial<PullFeedback> => ({ ...(attempt === 1 ? { ...NOTHING_ON_HEAD, pendingRequired: ["ui"] } : { ...CANCELLED, cancelled: [{ name: "gate", detailsUrl: GATE }] }), running: [{ name: "ui", startedAt, detailsUrl: jobAt(attempt) }] });
 /** What the head shows once `ui` failed at `attempt`, at `failedAt`, and the gate with it. */
 const failedUi = (attempt: number, failedAt: number): Partial<PullFeedback> => ({ ...NOTHING_ON_HEAD, failing: ["gate"], failures: [{ name: "ui", detailsUrl: jobAt(attempt) }, { name: "gate", detailsUrl: GATE }], failedAt });
 
@@ -297,7 +297,7 @@ test("HEY-278: a new head starts afresh: its check is stopped and rerun once", a
 });
 
 test("HEY-278: a check that is not required, stopped while the required ones are green, is rerun and not read as passed, and a cancelled rerun goes to the worker", async () => {
-  const cancelled = { ...GREEN, cancelled: ["ui"] };
+  const cancelled = { ...GREEN, cancelled: [{ name: "ui", detailsUrl: jobAt(1) }] };
   const board = world();
   await board.watch(14, { ...runningUi(1, START), pendingRequired: [] });
   await board.watch(3, cancelled);
@@ -315,7 +315,7 @@ test("HEY-278: once the overlong check passed on its rerun, a cancelled duplicat
   const board = world({ standing: { verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true } });
   await overrunOnce(board);
   await board.watch(4, GREEN);
-  await board.watch(3, { ...CANCELLED, cancelled: ["gate"] });
+  await board.watch(3, { ...CANCELLED, cancelled: [{ name: "gate", detailsUrl: GATE }] });
   assert.deepEqual(board.checks.runReruns, [[GATE]]);
 });
 
@@ -338,7 +338,7 @@ test("HEY-278: of two overlong checks, one that ended is not asked for again, an
   board.checks.cancelRefusal = null;
   await board.watch(3, { ...NOTHING_ON_HEAD, running: [slow] });
   assert.deepEqual(board.checks.cancels, [[slow.detailsUrl]]);
-  await board.watch(3, { ...NOTHING_ON_HEAD, cancelled: ["bench"] });
+  await board.watch(3, { ...NOTHING_ON_HEAD, cancelled: [slow] });
   assert.deepEqual(board.reruns(), [[slow.detailsUrl]]);
 });
 
@@ -354,4 +354,54 @@ test("HEY-278: a hold on a check red on main outlives an overrun: the branch is 
   await board.watch(6, { ...GREEN, ...lintRed });
   await board.watch(3, { ...GREEN, ...lintRed });
   assert.deepEqual([board.host.branchUpdates.asked.map(({ url }) => url), board.round()], [[URL], null]);
+});
+
+test("HEY-278: a rerun cancelled by its own time limit, with the gate red behind it, is no pass: no flake is recorded and the worker is asked about the check", async () => {
+  const board = world();
+  await overrunOnce(board);
+  await board.watch(15, { ...NOTHING_ON_HEAD, failing: ["gate"], failures: [{ name: "gate", detailsUrl: GATE }], failedAt: board.clock.ms + 15 * MINUTE, cancelled: [{ name: "ui", detailsUrl: jobAt(2) }] });
+  assert.deepEqual([board.flakes(), board.reruns().length], [[], 1]);
+  assert.match(board.round() ?? "", /ui ran 14 min, usually 4 min.*that run was cancelled before it ended/);
+});
+
+test("HEY-278: a duplicate run's cancelled check says nothing of the rerun that passed: it is a flake, and the duplicate's gate is rerun", async () => {
+  const board = world({ standing: { verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true } });
+  const duplicate = (job: number): string => `https://github.com/${REPOSITORY}/actions/runs/51093527999/job/${job}`;
+  await overrunOnce(board);
+  const passed = { ...NOTHING_ON_HEAD, cancelled: [{ name: "ui", detailsUrl: duplicate(1) }, { name: "gate", detailsUrl: duplicate(2) }], cancelledRequired: [{ name: "gate", detailsUrl: duplicate(2) }] };
+  await board.watch(5, passed);
+  await board.watch(3, passed);
+  assert.deepEqual([(board.flakes() as unknown[]).length, board.round(), board.checks.runReruns[0]], [1, null, [duplicate(2)]]);
+});
+
+test("HEY-278: a check that is not required and fails by itself on its rerun, after the host refused the cancel, ends the stop, with no flake and no note", async () => {
+  const board = world();
+  await overrunOnce(board);
+  board.checks.cancelRefusal = "HTTP 502";
+  const startedAt = board.clock.ms;
+  await board.watch(13, { ...runningUi(2, startedAt), pendingRequired: [] });
+  await board.watch(3, { ...GREEN, failures: [{ name: "ui", detailsUrl: jobAt(2) }] });
+  assert.deepEqual([board.record()?.rerun?.overrun?.stage, board.card(), board.flakes(), board.round()], ["reran", null, [], null]);
+});
+
+test("HEY-278: a head whose rerun was for a lost runner, then held on a check red on main, gets no second rerun when a check runs too long, though the held check ran again between", async () => {
+  const hold: CheckHead = { head: HEAD, step: "not-ours", note: "lint is red on main", rerun: { for: "code", at: START, candidates: [] } };
+  const board = world({ known: hold });
+  await board.watch(3, { ...runningUi(2, START), pendingRequired: ["lint"] });
+  await board.watch(11, runningUi(2, START));
+  await board.watch(1, CANCELLED);
+  assert.deepEqual([board.reruns(), board.round() === null], [[], false]);
+});
+
+test("HEY-278: a rerun that passes while a check red on main holds the head and another is still going is recorded once that one ends", async () => {
+  const LINT = { name: "lint", detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/51093527407/job/5` };
+  const lintRed = { failing: ["lint"], failures: [LINT] };
+  const board = world({ known: { head: HEAD, step: "not-ours", note: "lint is red on main", notOurs: { lint: null }, waitingOnMain: ["lint"] }, standing: { base: "main" } });
+  board.host.seedDefaultBranch(REPOSITORY, ["lint"], { passing: [], pending: [] });
+  await board.watch(14, { ...runningUi(1, START), ...lintRed });
+  await board.watch(3, { ...CANCELLED, ...lintRed });
+  await board.watch(6, { ...GREEN, ...lintRed, pendingRequired: ["suite"] });
+  await board.watch(3, { ...GREEN, ...lintRed });
+  await board.watch(3, { ...GREEN, ...lintRed });
+  assert.deepEqual([(board.flakes() as unknown[]).length, board.record()?.step, board.round()], [1, "not-ours", null]);
 });

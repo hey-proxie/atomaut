@@ -678,7 +678,7 @@ function retryOrRound(pull: QueuePull, seen: FailedRead): QueueStep {
 }
 
 /** The id of the run a job's page belongs to (`.../actions/runs/<id>/job/<id>`), or null for an address that names no job, which the code host leaves out of a rerun. PURE. */
-function runIdOf(detailsUrl: string): number | null {
+export function runIdOf(detailsUrl: string): number | null {
   const id = /\/actions\/runs\/(\d+)\/job\/\d+/.exec(detailsUrl)?.[1];
   return id === undefined ? null : Number(id);
 }

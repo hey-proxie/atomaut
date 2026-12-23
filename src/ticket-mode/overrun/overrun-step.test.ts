@@ -28,7 +28,7 @@ test("HEY-278: an overrun is final at a head that had its rerun, whatever that w
 test("HEY-278: a green head is believed only when the stopped check itself was not cancelled", () => {
   const { overrun } = found().rerun;
   const read = { failing: [], failures: [], pendingRequired: [], running: [] };
-  assert.deepEqual([[], ["ui"]].map((cancelled) => stopStep({ ...overrun, stoppedAt: 0 }, { read: { ...read, cancelled }, now: MINUTE, busy: false })), ["passed", "rerun"]);
+  assert.deepEqual([[], [{ name: "ui", detailsUrl: "https://github.com/o/r/actions/runs/9/job/1" }], [UI]].map((cancelled) => stopStep({ ...overrun, stoppedAt: 0 }, { read: { ...read, cancelled }, now: MINUTE, busy: false })), ["passed", "passed", "rerun"], "a duplicate run's cancel is not its own");
 });
 
 test("HEY-278: a hold that comes after a rerun of the head keeps that it was made, and is the same record at every watch", () => {

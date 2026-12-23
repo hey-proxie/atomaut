@@ -127,11 +127,11 @@ const withRedAgain = (answer: CheckHead | null, known: CheckHead | undefined): C
   (answer === null || known?.redAgain === undefined || answer.redAgain !== undefined ? answer : { ...answer, redAgain: known.redAgain });
 
 /**
- * Whether the record of a pull request's checks is kept as it is: there is one, it is not one of checks red elsewhere (made again from each watch's reads, A11-179) unless a check ran too long at the head (HEY-278), and the head has not moved. The record of an update
+ * Whether the record of a pull request's checks is kept as it is: there is one, it is not one of checks red elsewhere (made again from each watch's reads, A11-179) unless it says that the head has had its one rerun (HEY-278), and the head has not moved. The record of an update
  * from main (A11-215) is also kept once the head has moved, while the new head's checks have not all concluded, so the card goes on saying why they run. PURE.
  */
 const isKept = (known: CheckHead | undefined, read: PullFeedback): known is CheckHead =>
-  known !== undefined && (known.step !== "not-ours" || overrunAt(known, read.head) !== undefined) && (read.head === null || known.head === read.head || (known.step === "updated" && (read.pendingRequired ?? []).length > 0));
+  known !== undefined && (known.step !== "not-ours" || (read.head !== null && known.rerun !== undefined)) && (read.head === null || known.head === read.head || (known.step === "updated" && (read.pendingRequired ?? []).length > 0));
 
 /**
  * Answer the red checks of a finished run's open pull requests (A11-154): each pull request whose head has checks failing that the board has not answered at that head. The pull
@@ -157,12 +157,12 @@ export async function answerChecks(ctx: PoolContext, entry: Entry, open: readonl
 }
 
 /**
- * A record the board keeps for a head it has answered. A name for a person, and a hold, is dropped once nothing fails on that head any more: it was fixed, and the head stays answered. That a check ran too long there is kept (HEY-278), since the head has had its one rerun. PURE.
+ * A record the board keeps for a head it has answered. A name for a person, and a hold, is dropped once nothing fails on that head any more: it was fixed, and the head stays answered. What says that the head has had its one rerun is kept (HEY-278). PURE.
  */
 function keptRecord(known: CheckHead, read: PullFeedback): CheckHead {
   const isNote = known.step === "named" || known.step === "not-ours";
   if (!isNote || read.failing.length > 0) return known;
-  return { head: known.head, step: known.step, ...(known.rerun?.overrun === undefined ? {} : { rerun: known.rerun }) };
+  return { head: known.head, step: known.step, ...(known.step === "not-ours" || known.rerun?.overrun !== undefined ? { rerun: known.rerun } : {}) };
 }
 
 /**

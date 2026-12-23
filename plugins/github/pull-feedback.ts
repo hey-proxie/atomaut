@@ -294,7 +294,7 @@ function feedbackOf(pr: Record<string, any>, self: string, alsoIgnore: readonly 
     verdictAtHead: verdictAtHeadOf(pr, head, self),
     pendingRequired: pendingRequired(contexts, policy, flowRequires),
     running: runningChecks(contexts, new Set([...requiredNamesOf(pr.baseRef), ...flowRequires])),
-    cancelled: newestRuns(contexts, policy).filter(({ conclusion }) => conclusion === "CANCELLED").map(({ name }) => name ?? ""),
+    cancelled: cancelledChecks(contexts, policy),
     body: typeof pr.body === "string" ? pr.body : "",
     ...queueFeedback(pr),
   };
@@ -409,6 +409,12 @@ export function runningChecks(contexts: readonly Check[], required: ReadonlySet<
 function runOf(check: Check): string | null {
   const job = jobOfDetails(check.detailsUrl ?? "");
   return job === null ? null : `${job.repo}#${job.runId}`;
+}
+
+/** The checks of `contexts` whose newest attempt in a workflow run was cancelled, one for each such run (contract 4.17), as `policy` says which of two is newer: a duplicate run's green or cancel says nothing of the other run. PURE. */
+function cancelledChecks(contexts: readonly Check[], policy: CodeHostPolicy): FailingCheck[] {
+  const runs = new Set(contexts.map(runOf));
+  return [...runs].flatMap((run) => newestRuns(contexts.filter((check) => runOf(check) === run), policy)).filter(({ conclusion }) => conclusion === "CANCELLED").map((check) => ({ name: nameOf(check), detailsUrl: check.detailsUrl ?? null }));
 }
 
 /** The newest run of each check of `contexts`, a commit status read as a run, as `policy` says which of two is newer. PURE. */

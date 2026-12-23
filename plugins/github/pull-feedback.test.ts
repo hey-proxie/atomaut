@@ -343,8 +343,9 @@ test("HEY-278: a required check that has not come to the head makes every check 
   assert.deepEqual((await readPullFeedback(URL, "me", answering(requiring([title, inProgress("ui", 5, 2)], baseRef)).run))?.running?.map(({ name }) => name), ["ui"]);
 });
 
-test("HEY-278: a check whose newest run was cancelled is named, required or not, and one a newer run replaced is not", async () => {
-  const run = (name: string, conclusion: string | null, minute: number) => ({ __typename: "CheckRun", name, conclusion, completedAt: at(minute), isRequired: false });
-  const read = await readPullFeedback(URL, "me", answering(pullWith({ checks: [run("bench", "CANCELLED", 10), run("ui", "CANCELLED", 10), run("ui", "SUCCESS", 20), run("lint", "FAILURE", 5)] })).run);
-  assert.deepEqual(read?.cancelled, ["bench"]);
+test("HEY-278: a cancelled check is listed for each run whose newest attempt of it was cancelled, required or not, whatever another run came to", async () => {
+  const check = (name: string, conclusion: string, [run, job]: number[]) => ({ __typename: "CheckRun", name, conclusion, completedAt: at(job), isRequired: false, detailsUrl: jobUrl(run, job) });
+  const checks = [check("bench", "CANCELLED", [5, 1]), check("ui", "CANCELLED", [5, 2]), check("ui", "SUCCESS", [5, 3]), check("ui", "CANCELLED", [6, 4]), check("lint", "FAILURE", [5, 5])];
+  const read = await readPullFeedback(URL, "me", answering(pullWith({ checks })).run);
+  assert.deepEqual(read?.cancelled, [{ name: "bench", detailsUrl: jobUrl(5, 1) }, { name: "ui", detailsUrl: jobUrl(6, 4) }]);
 });

@@ -133,7 +133,7 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     };
     const checksShape = () => {
       expect(feedback.running === undefined || (Array.isArray(feedback.running) && feedback.running.every(({ name, startedAt, detailsUrl }) => isString(name) && Number.isFinite(startedAt) && (detailsUrl === null || isString(detailsUrl)))), "feedback.running, when the host says it, must be a list of { name, startedAt, detailsUrl } (contract 4.17)");
-      expect(feedback.cancelled === undefined || (Array.isArray(feedback.cancelled) && feedback.cancelled.every(isString)), "feedback.cancelled, when the host says it, must be a list of check names (contract 4.17)");
+      expect(feedback.cancelled === undefined || (Array.isArray(feedback.cancelled) && feedback.cancelled.every(({ name, detailsUrl }) => isString(name) && (detailsUrl === null || isString(detailsUrl)))), "feedback.cancelled, when the host says it, must be a list of { name, detailsUrl } (contract 4.17)");
     };
     const queueShape = () => {
       expect(feedback.queue === undefined || (isObject(feedback.queue) && typeof feedback.queue.queued === "boolean" && Array.isArray(feedback.queue.removals)

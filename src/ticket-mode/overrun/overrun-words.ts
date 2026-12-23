@@ -50,10 +50,13 @@ export const reranNote = (head: string, checks: readonly OverlongCheck[]): strin
 /** What a worker does about a failure at a head that has had its one rerun, in place of asking for another. */
 export const NO_RERUN_ADVICE = "The board will not run it again at this commit. If the cause is not your change, name the ticket that owns it in a `Blocked-by:` line of the pull request's body.";
 
+/** What every round about a check that ran too long asks of its worker. */
+const FIX_THE_HANG = `Find what does not end, and push a fix. ${NO_RERUN_ADVICE}`;
+
 /** The lines of the round that asks the worker of the pull request at `url` about the checks of `overrun`, with the end of each job's log from `logs` (null: it could not be read). */
 export function overrunRound(url: string, overrun: Overrun, logs: readonly (string | null)[]): string[] {
   const quoted = overrun.checks.flatMap(({ name }, at) => quotedLog(name, logEnd(logs[at] ?? "")));
-  return [`${namesOf(overrun.checks)} ran too long on the head commit of ${url}: ${attemptsOf(overrun)}. The board stopped it. Find what does not end, and push a fix. ${NO_RERUN_ADVICE}`, ...quoted];
+  return [`${namesOf(overrun.checks)} ran too long on the head commit of ${url}: ${attemptsOf(overrun)}. The board stopped it. ${FIX_THE_HANG}`, ...quoted];
 }
 
 /** What the attempts of `overrun` came to, for the worker. */
@@ -70,11 +73,11 @@ const quotedLog = (name: string, lines: readonly string[]): string[] =>
 
 /** The lines of the round that asks the worker of the pull request at `url` when the code host refused the one rerun of the stopped `checks`, for the reason `why`. */
 export const refusedRerunRound = (url: string, checks: readonly OverlongCheck[], why: string): string[] =>
-  [`${namesOf(checks)} ran ${ranOf(checks)}, ${usualOf(checks)} min, on the head commit of ${url}. The board stopped it, and could not rerun it (${why}). Find what does not end, and push a fix. ${NO_RERUN_ADVICE}`];
+  [`${namesOf(checks)} ran ${ranOf(checks)}, ${usualOf(checks)} min, on the head commit of ${url}. The board stopped it, and could not rerun it (${why}). ${FIX_THE_HANG}`];
 
 /** The lines of the round that asks the worker of the pull request at `url` when the rerun of the stopped `checks` was cancelled, as a job is by its own time limit. */
 export const cancelledRerunRound = (url: string, checks: readonly OverlongCheck[]): string[] =>
-  [`${namesOf(checks)} ran ${ranOf(checks)}, ${usualOf(checks)} min, on the head commit of ${url}. The board stopped it and ran it again, and that run was cancelled before it ended, as a job is at its own time limit. Find what does not end, and push a fix. ${NO_RERUN_ADVICE}`];
+  [`${namesOf(checks)} ran ${ranOf(checks)}, ${usualOf(checks)} min, on the head commit of ${url}. The board stopped it and ran it again, and that run was cancelled before it ended, as a job is at its own time limit. ${FIX_THE_HANG}`];
 
 /** The last lines of a stopped job's `log` that are the job's own: up to its cancellation, without the runner's clean-up, the colour codes and the timestamps. */
 export function logEnd(log: string): string[] {

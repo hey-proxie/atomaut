@@ -203,8 +203,8 @@ export type PullFeedback = Readonly<{
    * check has no run on the head yet, or none is required. A queued check has not started and is not listed. Empty when none runs; absent when the host does not say.
    */
   running?: readonly RunningCheck[];
-  /** The checks on the head commit whose newest run was cancelled, by name, required or not (contract 4.17). Empty when none; absent when the host does not say. */
-  cancelled?: readonly string[];
+  /** The checks on the head commit that ended cancelled, required or not, each with the address of its job (contract 4.17). A check that several workflow runs hold is listed for each run in which its newest attempt was cancelled, whatever the other runs came to. Empty when none; absent when the host does not say. */
+  cancelled?: readonly FailingCheck[];
   /** The pull request's body (contract 1.13), where a `Blocked-by:` line names the ticket that owns what it is waiting on. Absent when the host does not say. */
   body?: string;
   /** What the merge queue did to it since its head last moved (contract 1.21). Absent when the host does not say, which is not the same as no removals. */
