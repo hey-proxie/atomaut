@@ -137,6 +137,9 @@ export function replyAuthorsOf(ownLogin: string): string[] {
   return [...new Set([ownLogin, ...exact, ...(workersLogin === null ? [] : [workersLogin])])].filter((login) => !isReviewerAuthor(login));
 }
 
+/** Whether `login` is the account of the workers' App, however GitHub spells it: false on a host that declares none. PURE but for the account taken. */
+export const isWorkersAuthor = (login: string): boolean => workersLogin !== null && accountNameOf(login) === accountNameOf(workersLogin);
+
 /** The gate's modules, once `loadReviewerGate` has read them (the reviewer plugin is handed them through `deps.reviewing`). Throws the refusal when they do not load on this host. */
 export function reviewerGate(): ReviewerGate {
   if (gate === null) throw new Error("the gate is not loaded: loadReviewerGate runs first");

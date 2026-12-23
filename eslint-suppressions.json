@@ -21360,14 +21360,6 @@
       "count": 3
     }
   },
-  "src/ticket-mode/read-feedback.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 3
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 1
-    }
-  },
   "src/ticket-mode/read-routes.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 1
