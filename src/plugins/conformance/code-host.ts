@@ -54,6 +54,8 @@ const MISSING_RUN_ID = 2_000_000_000;
 const MISSING_REPOSITORY = "no-such-owner/no-such-repository";
 /** A path no repository holds (contract 4.5). */
 const MISSING_PATH = "no-such-path-a11-505/none.md";
+/** A workflow file no repository holds (contract 4.16). */
+const MISSING_WORKFLOW = "no-such-workflow-hey-303.yml";
 
 /** The operations of the optional `rows` group (contract 1.11), as a function each; the other members are values. */
 const BASE_ROWS_OPERATIONS = ["ticketAdapter", "latestApprovals", "approvalFactsOf", "keyedCommentsOf", "postRowComment", "createRow", "editComment", "reviewsOf", "mergedWindowOf", "openPullFieldsOf", "readDisarmSeat", "disableAutoMergeOf",
@@ -694,6 +696,14 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     applies: ({ host }) => typeof host.readRunArtifacts === "function",
     reason: "the code host has no readRunArtifacts, which is optional (contract 4.14)",
     run: async ({ host, probe }) => expect(await host.readRunArtifacts!(probe.repository, MISSING_RUN_ID, "build") === null, "readRunArtifacts must answer null for a run it cannot read: null is never 'it has no such artifact'"),
+  },
+  "readWorkflowStanding answers null for a repository it cannot read, and none for a workflow it has none of": {
+    applies: ({ host }) => typeof host.readWorkflowStanding === "function",
+    reason: "the code host has no readWorkflowStanding, which is optional (contract 4.16)",
+    run: async ({ host, probe }) => {
+      expect(await host.readWorkflowStanding!(MISSING_REPOSITORY, "release.yml") === null, "readWorkflowStanding must answer null for a repository it cannot read: null is never 'it has no such workflow'");
+      expect((await host.readWorkflowStanding!(probe.repository, MISSING_WORKFLOW))?.kind === "none", "readWorkflowStanding must answer { kind: \"none\" } for a workflow the repository has none of");
+    },
   },
   "readBranchCi answers null for a repository it cannot read": {
     applies: ({ host }) => typeof host.readBranchCi === "function",

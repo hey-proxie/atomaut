@@ -50,6 +50,8 @@ Each run writes `~/.atomaut/update-status.json`, which `doctor` reads to say how
 There is no item for updates that are off on purpose: nothing runs them, and `~/.atomaut/auto-update-off` stands or a person disabled the timer. When the service manager gives no answer, only the hour is checked. From a check older than an hour, `board_status`
 says what was installed and when that was read, and not what the newest release is; `doctor`'s `update lag` row fails on the same limit, unless updates are off on purpose.
 
+**The board lists a failed release (HEY-303).** Every 10 minutes, at a tracker refresh, the instance reads how `release.yml` stands on the default branch of each repository it serves, and `needs_attention` lists one `release-failed` item, in the `watching` lane, for each that failed: since when, how many runs, the newest run and the first error line of its failed job. The next release run that succeeds clears it. A run that is cancelled or still going changes nothing, and neither does a read that fails.
+
 **herdr's integrations and plugins are kept current too (A11-184).** Each `atomaut update` run ends by reading `herdr integration status` and re-installing the `claude` and `codex`
 integrations when either is outdated or missing (a herdr upgrade leaves them outdated), then moving the herdr plugins atomaut installed (today `devswha/herdr-web-ui`) to their newest
 release tag, never a branch, so a broken upstream `main` is never pulled. When the web UI moved, only the terminal service restarts, and only if it was running; the instance and the ui are not
