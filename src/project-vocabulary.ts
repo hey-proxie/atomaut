@@ -42,7 +42,7 @@ function parsedDeclarationOf(path: string): unknown {
   try {
     return JSON.parse(text);
   } catch (cause) {
-    throw new ProjectDeclarationRefusal("(file)", "it is not valid JSON", path, { cause });
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause } });
   }
 }
 
@@ -50,7 +50,7 @@ function declarationTextOf(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch (cause) {
-    throw new ProjectDeclarationRefusal("(file)", "the declaration cannot be read", path, { cause });
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause } });
   }
 }
 
@@ -74,7 +74,7 @@ export function parseVocabulary(parsed: unknown): Readonly<Vocabulary> {
 }
 
 function sectionsOf(parsed: unknown) {
-  if (!isObject(parsed)) throw new ProjectDeclarationRefusal("(file)", `it must be a JSON object, not ${describe(parsed)}`, SOURCE);
+  if (!isObject(parsed)) throw new ProjectDeclarationRefusal({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: SOURCE });
   const vocabulary = requiredObject(parsed, "vocabulary", "");
   const labels = requiredObject(vocabulary, "labels", "vocabulary.");
   const prefixes = requiredObject(vocabulary, "prefixes", "vocabulary.");
@@ -121,10 +121,10 @@ function templateFieldsOf(templateFields: Record<string, unknown>): Readonly<Tem
  * @param path where the field sits, for the refusal's message
  */
 function requiredString(holder: Record<string, unknown>, name: string, path: string) {
-  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", SOURCE);
+  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: "it is missing", source: SOURCE });
   const value = holder[name];
   if (typeof value !== "string" || value === "") {
-    throw new ProjectDeclarationRefusal(`${path}${name}`, `it must be a non-empty string, not ${describe(value)}`, SOURCE);
+    throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: `it must be a non-empty string, not ${describe(value)}`, source: SOURCE });
   }
   return value;
 }
@@ -138,18 +138,18 @@ function readResources(vocabulary: Record<string, unknown>): ResourcePattern[] {
   if (!Object.hasOwn(vocabulary, "resources")) return [];
   const list = vocabulary.resources;
   if (!Array.isArray(list)) {
-    throw new ProjectDeclarationRefusal("vocabulary.resources", `it must be a list, not ${describe(list)}`, SOURCE);
+    throw new ProjectDeclarationRefusal({ field: "vocabulary.resources", reason: `it must be a list, not ${describe(list)}`, source: SOURCE });
   }
   return list.map((entry, index) => resourceOf(entry, index));
 }
 
 function resourceOf(entry: unknown, index: number): ResourcePattern {
   const at = `vocabulary.resources[${index}]`;
-  if (!isObject(entry)) throw new ProjectDeclarationRefusal(at, `it must be an object, not ${describe(entry)}`, SOURCE);
+  if (!isObject(entry)) throw new ProjectDeclarationRefusal({ field: at, reason: `it must be an object, not ${describe(entry)}`, source: SOURCE });
   const pattern = requiredString(entry, "pattern", `${at}.`);
   const reason = requiredString(entry, "reason", `${at}.`);
   const named = Object.hasOwn(entry, "named") ? entry.named : false;
-  if (typeof named !== "boolean") throw new ProjectDeclarationRefusal(`${at}.named`, `it must be a boolean, not ${describe(named)}`, SOURCE);
+  if (typeof named !== "boolean") throw new ProjectDeclarationRefusal({ field: `${at}.named`, reason: `it must be a boolean, not ${describe(named)}`, source: SOURCE });
   return { pattern: regexpOf(pattern, at), reason, named };
 }
 
@@ -157,7 +157,7 @@ function regexpOf(pattern: string, at: string): RegExp {
   try {
     return new RegExp(pattern);
   } catch (cause) {
-    throw new ProjectDeclarationRefusal(`${at}.pattern`, "it is not a regular expression", SOURCE, { cause });
+    throw new ProjectDeclarationRefusal({ field: `${at}.pattern`, reason: "it is not a regular expression", source: SOURCE, options: { cause } });
   }
 }
 
@@ -167,9 +167,9 @@ function regexpOf(pattern: string, at: string): RegExp {
  * @param path where the field sits, for the refusal's message
  */
 function requiredObject(holder: Record<string, unknown>, name: string, path: string) {
-  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal(`${path}${name}`, "it is missing", SOURCE);
+  if (!Object.hasOwn(holder, name)) throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: "it is missing", source: SOURCE });
   const value = holder[name];
-  if (!isObject(value)) throw new ProjectDeclarationRefusal(`${path}${name}`, `it must be an object, not ${describe(value)}`, SOURCE);
+  if (!isObject(value)) throw new ProjectDeclarationRefusal({ field: `${path}${name}`, reason: `it must be an object, not ${describe(value)}`, source: SOURCE });
   return value;
 }
 

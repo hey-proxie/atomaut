@@ -42,7 +42,7 @@ function readSettingsText(path: string): string {
   try {
     return readFileSync(path, "utf8");
   } catch (cause) {
-    throw new ProjectDeclarationRefusal("(file)", "the declaration cannot be read", path, { cause });
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "the declaration cannot be read", source: path, options: { cause } });
   }
 }
 
@@ -50,14 +50,14 @@ function parseSettingsText(path: string, text: string): unknown {
   try {
     return JSON.parse(text);
   } catch (cause) {
-    throw new ProjectDeclarationRefusal("(file)", "it is not valid JSON", path, { cause });
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it is not valid JSON", source: path, options: { cause } });
   }
 }
 
 function loadCauseDeclarations(resolved: string, path: string): ReturnType<typeof declareCause>[] {
   const imported = require(resolved);
   if (!Array.isArray(imported.causeDeclarations)) {
-    throw new ProjectDeclarationRefusal("causes.module", `${resolved} must export a \`causeDeclarations\` array`, path);
+    throw new ProjectDeclarationRefusal({ field: "causes.module", reason: `${resolved} must export a \`causeDeclarations\` array`, source: path });
   }
   return imported.causeDeclarations;
 }
@@ -69,13 +69,13 @@ function loadCauseDeclarations(resolved: string, path: string): ReturnType<typeo
  */
 export function parseProjectCauseModule(parsed: unknown): string | undefined {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new ProjectDeclarationRefusal("(file)", "it must be a JSON object", SOURCE);
+    throw new ProjectDeclarationRefusal({ field: "(file)", reason: "it must be a JSON object", source: SOURCE });
   }
   const holder = (parsed as Record<string, unknown>);
   if (!Object.hasOwn(holder, "causes")) return undefined;
   const module = causesObjectOf(holder).module;
   if (typeof module !== "string" || module === "") {
-    throw new ProjectDeclarationRefusal("causes.module", "it must be a non-empty string", SOURCE);
+    throw new ProjectDeclarationRefusal({ field: "causes.module", reason: "it must be a non-empty string", source: SOURCE });
   }
   return module;
 }
@@ -83,7 +83,7 @@ export function parseProjectCauseModule(parsed: unknown): string | undefined {
 function causesObjectOf(holder: Record<string, unknown>): Record<string, unknown> {
   const causes = holder.causes;
   if (typeof causes !== "object" || causes === null || Array.isArray(causes)) {
-    throw new ProjectDeclarationRefusal("causes", `it must be an object, not ${Array.isArray(causes) ? "an array" : typeof causes}`, SOURCE);
+    throw new ProjectDeclarationRefusal({ field: "causes", reason: `it must be an object, not ${Array.isArray(causes) ? "an array" : typeof causes}`, source: SOURCE });
   }
   return causes as Record<string, unknown>;
 }
