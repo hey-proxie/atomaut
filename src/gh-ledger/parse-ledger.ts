@@ -39,6 +39,10 @@ export function parseLine(line: string): LedgerEntry | null {
   if (fields.length < FIELDS || !/^\d{4}-\d\d-\d\dT/.test(fields[0])) return null;
   const status = Number(fields[4]);
   if (!Number.isInteger(status)) return null;
+  return entryFrom(fields, status);
+}
+
+function entryFrom(fields: string[], status: number): LedgerEntry {
   const sessionId = fields.length > FIELDS ? fields[FIELDS] : NO_SESSION;
   const shaped = endsWithCounter(fields);
   const cache = cacheText({ fields, shaped });

@@ -1,4 +1,4 @@
-import { createInterface, emitKeypressEvents, type Key } from "node:readline";
+import { createInterface, emitKeypressEvents, type Interface, type Key } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { confirm, isCancel, text } from "@clack/prompts";
 import { ListModel, marks, type KeyAction } from "./list-model.ts";
@@ -79,36 +79,76 @@ function pickMany<V extends string>(question: PickQuestion<V>, streams: Streams)
   const output = streams.output ?? process.stdout;
   const model = new ListModel(question);
   const rows = Math.max(3, Math.min(WINDOW, ((output as Writable & { rows?: number }).rows ?? 24) - 6));
-  return new Promise<V[]>((resolve, reject) => {
-    const lines = createInterface({ input, tabSize: 1, prompt: "", escapeCodeTimeout: 50, terminal: true });
-    emitKeypressEvents(input, lines);
-    if ((input as Readable & { isTTY?: boolean }).isTTY) (input as Readable & { setRawMode?: (mode: boolean) => void }).setRawMode?.(true);
-    let drawn = 0;
-    const show = (frame: readonly string[]): void => {
-      redraw(output, frame, drawn);
-      drawn = frame.length;
-    };
-    const finish = (settle: () => void, last: string): void => {
-      input.off("keypress", onKey);
-      lines.close();
-      redraw(output, [last], drawn);
-      settle();
-    };
-    function onKey(str: string | undefined, key: Key | undefined): void {
-      const action = actionOf(str, key);
-      if (action === "cancel") return finish(() => reject(new PromptCancelled()), `${question.message}  cancelled`);
-      if (action === "submit") return answerOrRedraw();
-      if (action !== null) model.press(action);
-      show(model.frame(rows));
-    }
-    function answerOrRedraw(): void {
-      const picked = model.submit();
-      if (picked !== null) return finish(() => resolve(picked), model.summary(picked));
-      show(model.frame(rows));
-    }
-    input.on("keypress", onKey);
-    show(model.frame(rows));
-  });
+  return new Promise<V[]>((resolve, reject) => listenForPick({ question, input, output, model, rows, resolve, reject }));
+}
+
+/** A list being asked: what is asked and drawn where, and how its promise is settled. */
+type Asking<V extends string> = Readonly<{
+  question: PickQuestion<V>;
+  input: Readable;
+  output: Writable;
+  model: ListModel<V>;
+  rows: number;
+  resolve: (picked: V[]) => void;
+  reject: (cancelled: PromptCancelled) => void;
+}>;
+
+type Show = (frame: readonly string[]) => void;
+
+type Session<V extends string> = Asking<V> & Readonly<{ show: Show; stopListening: () => void }>;
+
+function listenForPick<V extends string>(pick: Asking<V>): void {
+  const { input, model, rows } = pick;
+  const lines = keypressLinesOf(input);
+  const onKey = (str: string | undefined, key: Key | undefined): void => onPickKey(session, str, key);
+  const stopListening = (): void => {
+    input.off("keypress", onKey);
+    lines.close();
+  };
+  const session: Session<V> = { ...pick, show: screenOn(pick.output), stopListening };
+  input.on("keypress", onKey);
+  session.show(model.frame(rows));
+}
+
+function keypressLinesOf(input: Readable): Interface {
+  const lines = createInterface({ input, tabSize: 1, prompt: "", escapeCodeTimeout: 50, terminal: true });
+  emitKeypressEvents(input, lines);
+  if ((input as Readable & { isTTY?: boolean }).isTTY) (input as Readable & { setRawMode?: (mode: boolean) => void }).setRawMode?.(true);
+  return lines;
+}
+
+/**
+ * Draws each frame over the one before it.
+ * @param output the stream the frames are written to
+ */
+function screenOn(output: Writable): Show {
+  let drawn = 0;
+  return (frame) => {
+    redraw(output, frame, drawn);
+    drawn = frame.length;
+  };
+}
+
+function onPickKey<V extends string>(session: Session<V>, str: string | undefined, key: Key | undefined): void {
+  const { question, model, rows } = session;
+  const action = actionOf(str, key);
+  if (action === "cancel") return finishPick(session, () => session.reject(new PromptCancelled()), `${question.message}  cancelled`);
+  if (action === "submit") return answerOrRedraw(session);
+  if (action !== null) model.press(action);
+  session.show(model.frame(rows));
+}
+
+function answerOrRedraw<V extends string>(session: Session<V>): void {
+  const { model, rows, resolve } = session;
+  const picked = model.submit();
+  if (picked !== null) return finishPick(session, () => resolve(picked), model.summary(picked));
+  session.show(model.frame(rows));
+}
+
+function finishPick<V extends string>({ stopListening, show }: Session<V>, settle: () => void, last: string): void {
+  stopListening();
+  show([last]);
+  settle();
 }
 
 function actionOf(str: string | undefined, key: Key | undefined): KeyAction {

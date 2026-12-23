@@ -104,17 +104,21 @@ export function defaultChromiumProbe(env: Env, home: string, platform: NodeJS.Pl
   const root = (): string => browsersPath(env, { home, platform, playwrightCore: playwrightCoreRealPath() });
   return {
     binary: (build, revision) => findBinary(join(root(), `${build.replaceAll("-", "_")}-${revision}`), BINARY_NAMES),
-    ldd: (binary) => {
-      if (platform !== "linux") return null;
-      const result = spawnSync("ldd", [binary], { encoding: "utf8" });
-      if (result.error !== undefined) throw result.error;
-      return `${result.stdout}${result.stderr}`;
-    },
-    browsersJson: () => {
-      const path = join(PLAYWRIGHT_CORE, "browsers.json");
-      return existsSync(path) ? readFileSync(path, "utf8") : null;
-    },
+    ldd: (binary) => lddOutput(binary, platform),
+    browsersJson: installedBrowsersJson,
   };
+}
+
+function lddOutput(binary: string, platform: NodeJS.Platform): string | null {
+  if (platform !== "linux") return null;
+  const result = spawnSync("ldd", [binary], { encoding: "utf8" });
+  if (result.error !== undefined) throw result.error;
+  return `${result.stdout}${result.stderr}`;
+}
+
+function installedBrowsersJson(): string | null {
+  const path = join(PLAYWRIGHT_CORE, "browsers.json");
+  return existsSync(path) ? readFileSync(path, "utf8") : null;
 }
 
 /** The real path of `PLAYWRIGHT_CORE`, which is Playwright's own package root (its `__dirname`, the real path of a pnpm-linked package) and holds the browsers when `PLAYWRIGHT_BROWSERS_PATH` is `0`. */

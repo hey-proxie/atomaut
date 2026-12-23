@@ -106,14 +106,19 @@ export function measure(lines: Record<string, any>[], { since, until }: { since:
   const inWindow = (instant: number) => instant >= since && instant <= until;
   if (!lines.some((line) => inWindow(at(line.ts)))) return { empty: true };
   const cycles = askCycles(lines);
-  const refused: Record<string, number> = {};
-  for (const line of refusedAsks(lines).filter((candidate) => inWindow(at(candidate.ts)))) refused[line.error] = (refused[line.error] ?? 0) + 1;
+  const refused = refusedIn(lines, inWindow);
   return {
     empty: false,
     messages: conversations(lines).filter((message) => inWindow(message.receivedAt)),
     asks: { sent: cycles.sent.filter(inWindow).length, answered: cycles.answered.filter(inWindow).length, withdrawn: cycles.withdrawn.filter(inWindow).length, refused },
     handFixes: handFixesIn(lines, inWindow),
   };
+}
+
+function refusedIn(lines: Record<string, any>[], inWindow: (instant: number) => boolean): Record<string, number> {
+  const refused: Record<string, number> = {};
+  for (const line of refusedAsks(lines).filter((candidate) => inWindow(at(candidate.ts)))) refused[line.error] = (refused[line.error] ?? 0) + 1;
+  return refused;
 }
 
 type AskCount = { open: Map<string, boolean>; events: { sent: number[]; answered: number[]; withdrawn: number[]; }; };
@@ -160,16 +165,18 @@ function countSentLine(line: Record<string, any>, key: string, { open, events }:
  */
 function conversations(lines: Record<string, any>[]): { messageRef: string; receivedAt: number; acknowledgedAfter: number | null; answeredAfter: number | null; }[] {
   const receipts = new Map(lines.filter((line) => line.direction === "in" && line.origin === undefined && line.kind === "message").map((line) => [line.updateId, line]));
-  return lines.filter((line) => line.direction === "in" && line.origin === "converse" && typeof line.messageRef === "string").map((converse) => {
-    const receivedAt = at((receipts.get(converse.updateId) ?? converse).ts);
-    const reply = lines.find((line) => line.direction === "reply" && line.status === "replied" && line.replyTo === converse.messageRef && at(line.ts) >= receivedAt);
-    return {
-      messageRef: converse.messageRef,
-      receivedAt,
-      acknowledgedAfter: converse.ackRef === null || converse.ackRef === undefined ? null : secondsBetween(receivedAt, at(converse.ackAt ?? converse.ts)),
-      answeredAfter: reply === undefined ? null : secondsBetween(receivedAt, at(reply.ts)),
-    };
-  });
+  return lines.filter((line) => line.direction === "in" && line.origin === "converse" && typeof line.messageRef === "string").map((converse) => conversationOf(converse, lines, receipts));
+}
+
+function conversationOf(converse: Record<string, any>, lines: Record<string, any>[], receipts: Map<unknown, Record<string, any>>) {
+  const receivedAt = at((receipts.get(converse.updateId) ?? converse).ts);
+  const reply = lines.find((line) => line.direction === "reply" && line.status === "replied" && line.replyTo === converse.messageRef && at(line.ts) >= receivedAt);
+  return {
+    messageRef: converse.messageRef,
+    receivedAt,
+    acknowledgedAfter: converse.ackRef === null || converse.ackRef === undefined ? null : secondsBetween(receivedAt, at(converse.ackAt ?? converse.ts)),
+    answeredAfter: reply === undefined ? null : secondsBetween(receivedAt, at(reply.ts)),
+  };
 }
 
 /**
@@ -183,18 +190,27 @@ function conversations(lines: Record<string, any>[]): { messageRef: string; rece
 export function formatReport(report: ReturnType<typeof measure>, { since, until }: { since: number; until: number; }): string[] {
   if (report.empty) return ["no messages in the window"];
   const { messages, asks, handFixes } = report;
-  const refusedTotal = Object.values(asks.refused).reduce((sum, count) => sum + count, 0);
   return [
     `window ${new Date(since).toISOString()} .. ${new Date(until).toISOString()}`,
     `messages from the chairman: ${messages.length}`,
-    ...messages.map(({ messageRef, receivedAt, acknowledgedAfter, answeredAfter }) =>
-      `  message ${messageRef} received ${new Date(receivedAt).toISOString()}: ${after(acknowledgedAfter, "acknowledged", "not acknowledged")}; ${after(answeredAfter, "answered", "unanswered")}`),
+    ...messages.map(messageLine),
+    ...askLines(asks),
+    `hand-fixes by the chairman's session: ${handFixes}`,
+  ];
+}
+
+function messageLine({ messageRef, receivedAt, acknowledgedAfter, answeredAfter }: ReturnType<typeof conversations>[number]): string {
+  return `  message ${messageRef} received ${new Date(receivedAt).toISOString()}: ${after(acknowledgedAfter, "acknowledged", "not acknowledged")}; ${after(answeredAfter, "answered", "unanswered")}`;
+}
+
+function askLines(asks: Extract<ReturnType<typeof measure>, { empty: false }>["asks"]): string[] {
+  const refusedTotal = Object.values(asks.refused).reduce((sum, count) => sum + count, 0);
+  return [
     `asks sent: ${asks.sent}`,
     `asks answered by the chairman: ${asks.answered}`,
     `asks withdrawn (cleared with no answer before it): ${asks.withdrawn}`,
     `asks refused by the brief rule: ${refusedTotal}`,
     ...Object.entries(asks.refused).map(([reason, count]) => `  ${count} x ${reason}`),
-    `hand-fixes by the chairman's session: ${handFixes}`,
   ];
 }
 

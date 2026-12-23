@@ -73,40 +73,51 @@ export function rowOffBoardClass(scopeOf: (trackerKey: string) => string | null,
     schema: SCHEMA,
     allowed: ALLOWED,
 
-    buildQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">): BriefQuestion {
-      const ref = itemOfOrder(order, scopeOf);
-      const item = ref === null ? null : port.readItem(ref);
-      if (ref !== null && item !== null) READ.set(order, { ref, item });
-      return { text: questionText(item), default: DEFAULT_ANSWER, allowed: ALLOWED };
-    },
-
-    tierQuestion(_order: DecisionOrder, _port: Pick<TicketPort, "readItem">): BriefQuestion {
-      return {
-        text: `Is a model other than the smallest needed to place this row? Answer \`${TIER_ESCALATED}\` when you are under ${Math.round(SONNET_BELOW_CONFIDENCE * 100)}% sure `
-          + "which state its body supports, or it has two state labels, an epic label or a Waiting-for or Not-before line; otherwise answer "
-          + `\`${TIER_DEFAULT}\`.`,
-        default: TIER_DEFAULT,
-        allowed: [TIER_DEFAULT, TIER_ESCALATED],
-      };
-    },
-
-    actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
-      const facts = READ.get(order);
-      if (facts === undefined || !gapOpen(facts.item)) return [];
-      const given = typeof answer === "object" && answer !== null ? (answer as Record<string, unknown>) : {};
-      const choice = given.answer;
-      if (typeof choice !== "string" || !(ALLOWED as readonly string[]).includes(choice)) return [];
-      const picked = choice as RowOffBoardAnswer;
-      if (picked === "escalate") return [];
-      const { ref, item } = facts;
-      const change = changeFor({ picked, item, now });
-      if (change === null) return [];
-      const reason = typeof given.text === "string" ? lineOf(given.text).slice(0, REASON_CAP_CHARS) : "";
-      const state: TicketState | undefined = change.state;
-      const text = `row-off-board: ${picked}${state === undefined ? "" : ` -> ${state}`}${reason === "" ? "" : `. ${reason}`}`;
-      return [{ type: "post", item: ref, kind: DECISION_KIND, text }, { type: "change", item: ref, change }];
-    },
+    buildQuestion: (order: DecisionOrder, port: Pick<TicketPort, "readItem">) => placementQuestion(order, port, scopeOf),
+    tierQuestion,
+    actionsFor: (answer: unknown, order: DecisionOrder) => placementActions(answer, order, now),
   } satisfies DecisionClass);
+}
+
+function placementQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">, scopeOf: (trackerKey: string) => string | null): BriefQuestion {
+  const ref = itemOfOrder(order, scopeOf);
+  const item = ref === null ? null : port.readItem(ref);
+  if (ref !== null && item !== null) READ.set(order, { ref, item });
+  return { text: questionText(item), default: DEFAULT_ANSWER, allowed: ALLOWED };
+}
+
+function tierQuestion(): BriefQuestion {
+  return {
+    text: `Is a model other than the smallest needed to place this row? Answer \`${TIER_ESCALATED}\` when you are under ${Math.round(SONNET_BELOW_CONFIDENCE * 100)}% sure `
+      + "which state its body supports, or it has two state labels, an epic label or a Waiting-for or Not-before line; otherwise answer "
+      + `\`${TIER_DEFAULT}\`.`,
+    default: TIER_DEFAULT,
+    allowed: [TIER_DEFAULT, TIER_ESCALATED],
+  };
+}
+
+function placementActions(answer: unknown, order: DecisionOrder, now: () => number): readonly DecisionAction[] {
+  const facts = READ.get(order);
+  if (facts === undefined || !gapOpen(facts.item)) return [];
+  const given = typeof answer === "object" && answer !== null ? (answer as Record<string, unknown>) : {};
+  const picked = allowedAnswer(given.answer);
+  if (picked === null || picked === "escalate") return [];
+  const { ref, item } = facts;
+  const change = changeFor({ picked, item, now });
+  if (change === null) return [];
+  return decisionActions({ ref, picked, change, said: given.text });
+}
+
+function allowedAnswer(choice: unknown): RowOffBoardAnswer | null {
+  if (typeof choice !== "string" || !(ALLOWED as readonly string[]).includes(choice)) return null;
+  return choice as RowOffBoardAnswer;
+}
+
+function decisionActions({ ref, picked, change, said }: { ref: ItemRef; picked: RowOffBoardAnswer; change: StateChange; said: unknown }): readonly DecisionAction[] {
+  const reason = typeof said === "string" ? lineOf(said).slice(0, REASON_CAP_CHARS) : "";
+  const state: TicketState | undefined = change.state;
+  const text = `row-off-board: ${picked}${state === undefined ? "" : ` -> ${state}`}${reason === "" ? "" : `. ${reason}`}`;
+  return [{ type: "post", item: ref, kind: DECISION_KIND, text }, { type: "change", item: ref, change }];
 }
 
 /**

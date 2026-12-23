@@ -24,16 +24,22 @@ export function normalizeEvent(raw: unknown): MessagingEvent {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new TypeError("event: an object is required");
   const candidate = raw as Record<string, unknown>;
   return Object.freeze({
-    key: toKey(candidate.key),
-    kind: requireOneOf(candidate.kind, "kind", EVENT_KINDS),
-    severity: requireOneOf(candidate.severity, "severity", SEVERITIES),
-    firstSeenAt: toEpochMs(candidate.firstSeenAt),
+    ...identityOf(candidate),
     text: requireText(candidate.text, "text"),
     links: toLinks(candidate.links),
     resolved: candidate.resolved === true,
     state: typeof candidate.state === "string" ? candidate.state : "",
     actions: Object.freeze(toActions(candidate.actions)),
   });
+}
+
+function identityOf(candidate: Record<string, unknown>): Pick<MessagingEvent, "key" | "kind" | "severity" | "firstSeenAt"> {
+  return {
+    key: toKey(candidate.key),
+    kind: requireOneOf(candidate.kind, "kind", EVENT_KINDS),
+    severity: requireOneOf(candidate.severity, "severity", SEVERITIES),
+    firstSeenAt: toEpochMs(candidate.firstSeenAt),
+  };
 }
 
 function requireText(value: unknown, field: string): string {

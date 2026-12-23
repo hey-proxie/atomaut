@@ -33,11 +33,15 @@ export function guardCopy({ command, argv, copyRoot, tool, binDir, compare }: Gu
   if (overridden) return { run: rest };
   const comparison = compare(copyRoot);
   if (comparison.kind !== "older" && comparison.kind !== "unknown") return { run: rest };
-  const words = rest.slice(1).join(" ");
-  const invocation = `${command}${words === "" ? "" : ` ${words}`}`;
+  const invocation = invocationOf(command, rest.slice(1));
   return {
     refusal: `atomaut ${command}: refused: this ran ${whichCopy(copyRoot, comparison)}. Run \`${binDir}/atomaut ${invocation}\`, or \`node ${currentLink(tool)}/src/bin.ts ${invocation}\`; \`atomaut doctor\` shows what your \`atomaut\` runs. \`${OVERRIDE_FLAG}\` runs it from this copy anyway.`,
   };
+}
+
+function invocationOf(command: string, args: readonly string[]): string {
+  const words = args.join(" ");
+  return `${command}${words === "" ? "" : ` ${words}`}`;
 }
 
 /**

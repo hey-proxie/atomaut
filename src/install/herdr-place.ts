@@ -63,21 +63,28 @@ export function hostReads(services: Pick<ServiceDeps, "platform" | "run" | "read
   return {
     platform, session,
     processes: () => (platform === "darwin" ? psProcesses(run) : linuxProcesses()),
-    cgroupOf: (pid) => {
-      const text = services.read(`/proc/${pid}/cgroup`);
-      return text === null ? null : cgroupPath(text);
-    },
-    unitCgroup: (unit) => {
-      const result = run("systemctl", ["--user", "show", "--property=ControlGroup", "--value", unit]);
-      return result.status === 0 ? result.stdout.trim() : null;
-    },
+    cgroupOf: (pid) => hostCgroupOf(services, pid),
+    unitCgroup: (unit) => systemdCgroupOf(run, unit),
     groupOf: (pid) => numberOf(run("ps", ["-o", "pgid=", "-p", String(pid)])),
-    jobPid: (label) => {
-      const result = run("launchctl", ["print", `gui/${services.uid}/${label}`]);
-      const match = /^\s*pid = (\d+)\s*$/m.exec(result.stdout);
-      return result.status === 0 && match !== null ? Number(match[1]) : null;
-    },
+    jobPid: (label) => launchdPidOf(services, label),
   };
+}
+
+function hostCgroupOf(services: Pick<ServiceDeps, "read">, pid: number): string | null {
+  const text = services.read(`/proc/${pid}/cgroup`);
+  return text === null ? null : cgroupPath(text);
+}
+
+function systemdCgroupOf(run: Run, unit: string): string | null {
+  const result = run("systemctl", ["--user", "show", "--property=ControlGroup", "--value", unit]);
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function launchdPidOf(services: Pick<ServiceDeps, "run" | "uid">, label: string): number | null {
+  const { run } = services;
+  const result = run("launchctl", ["print", `gui/${services.uid}/${label}`]);
+  const match = /^\s*pid = (\d+)\s*$/m.exec(result.stdout);
+  return result.status === 0 && match !== null ? Number(match[1]) : null;
 }
 
 /**

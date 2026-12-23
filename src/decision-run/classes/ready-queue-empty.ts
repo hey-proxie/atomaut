@@ -89,17 +89,23 @@ export function buildQuestion(order: DecisionOrder, port: Port, nowMs: number = 
   const anchored = port.readItem(RECORD_ITEM) !== null;
   const head = headOf(order);
   read.set(order.causeKey, { port, head, anchored, nowMs });
-  const text = [
+  return { text: questionText(order, { anchored, head }), default: NONE_PROMOTABLE, allowed: allowedAnswers({ anchored, head }) };
+}
+
+function questionText(order: DecisionOrder, { anchored, head }: { anchored: boolean; head: string | null }): string {
+  return [
     `The Ready queue has nothing an engineer may take. The order said: ${order.prompt ?? "(no text)"}`,
     "Answer `none-promotable` with the reason in `text` (posted on each row in `rows`), `promote` for the rows in `rows` you re-read at the head you were given (`openCheckHead`), or `escalate`.",
     "The default is `none-promotable`: promoting nothing and saying why is a valid answer, and a count is not a reason.",
     ...(anchored ? [] : ["This must be `escalate`: the record issue could not be read, so there is nothing to decide."]),
     ...(head === null ? ["`promote` is not available: the order names no head to re-read an Open-check at."] : []),
   ].join("\n");
-  const allowed: readonly string[] = anchored && head !== null ? ALLOWED
+}
+
+function allowedAnswers({ anchored, head }: { anchored: boolean; head: string | null }): readonly string[] {
+  return anchored && head !== null ? ALLOWED
     : anchored ? [NONE_PROMOTABLE, ESCALATE]
     : [ESCALATE];
-  return { text, default: NONE_PROMOTABLE, allowed };
 }
 
 /** The question that picks the tier. The default is Haiku; `serveByRun` moves to Sonnet when the provider picks it or answers under its confidence floor. */
@@ -123,11 +129,19 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   const seen = read.get(order.causeKey);
   if (seen === undefined || !seen.anchored) return [];
   if (chosen !== NONE_PROMOTABLE && chosen !== PROMOTE) return [];
+  return rowActions({ chosen, text, rows, openCheckHead }, seen);
+}
+
+function rowActions({ chosen, text, rows, openCheckHead }: { chosen: typeof NONE_PROMOTABLE | typeof PROMOTE; text: string; rows: unknown; openCheckHead: unknown }, seen: Read): readonly DecisionAction[] {
   const examined = shelvedRows(rows, seen.port);
   if (examined === null) return [];
   if (chosen === NONE_PROMOTABLE) return examined.map(({ ref }) => ({ type: "post", item: ref, kind: "none-promotable", text }));
   if (!headAgrees(seen.head, openCheckHead)) return [];
-  const promotable = examined.every(({ item }) => OPEN_CHECK_PATTERN.test(item.body) && edgesClosed(item, seen.nowMs)
+  return promoteActions(examined, seen.nowMs, text);
+}
+
+function promoteActions(examined: readonly ShelvedRow[], nowMs: number, text: string): readonly DecisionAction[] {
+  const promotable = examined.every(({ item }) => OPEN_CHECK_PATTERN.test(item.body) && edgesClosed(item, nowMs)
     && !item.flags.some((f) => f === "hold" || f.startsWith("answer-owed:")));
   if (!promotable) return [];
   return examined.flatMap(({ ref }): DecisionAction[] => [

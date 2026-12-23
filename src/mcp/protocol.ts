@@ -94,13 +94,17 @@ export async function replyTo(message: unknown, tools: readonly Tool[], info: Se
   const { id, method } = message;
   const params = isObject(message.params) ? message.params : {};
   if (id === undefined) return null;
-  if (method === "initialize") return resultReply(id, { protocolVersion: negotiatedVersion(params.protocolVersion), capabilities: { tools: { listChanged: false } }, serverInfo: info });
-  if (method === "ping") return resultReply(id, {});
-  if (method === "tools/list") return resultReply(id, listed(tools));
-  if (method !== "tools/call") return errorReply(id, METHOD_NOT_FOUND, `no method ${method}`);
+  if (method !== "tools/call") return replyWithoutToolCall({ id, method, params }, tools, info);
   const tool = tools.find(({ name }) => name === params.name);
   if (tool === undefined) return errorReply(id, INVALID_PARAMS, `no tool ${String(params.name)}: tools/list names them`);
   return resultReply(id, await callTool(tool, isObject(params.arguments) ? params.arguments : {}));
+}
+
+function replyWithoutToolCall({ id, method, params }: Readonly<{ id: unknown; method: string; params: Readonly<Record<string, unknown>> }>, tools: readonly Tool[], info: ServerInfo): Reply {
+  if (method === "initialize") return resultReply(id, { protocolVersion: negotiatedVersion(params.protocolVersion), capabilities: { tools: { listChanged: false } }, serverInfo: info });
+  if (method === "ping") return resultReply(id, {});
+  if (method === "tools/list") return resultReply(id, listed(tools));
+  return errorReply(id, METHOD_NOT_FOUND, `no method ${method}`);
 }
 
 /**

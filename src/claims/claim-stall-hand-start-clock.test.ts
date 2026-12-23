@@ -30,6 +30,19 @@ const labelled = (minutes: number, session = SESSION): LabelEvent => ({ event: "
 const base: Pick<HostReads, "git" | "exists" | "mtime"> = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 const PREVIOUS = [record(0)];
 
+function assertNudged(name: string, args: Parameters<typeof read>[0]) {
+  const { facts, reading } = read(args);
+  assert.equal(facts.claimedAt, T0, name);
+  assert.equal(reading.kind, "nudge", `${name}: ${JSON.stringify(reading)}`);
+}
+
+function assertClockHeld(name: string, labelEvents: HostReads["labelEvents"], unfixed: Reading) {
+  const { facts, reading } = read({ labelEvents });
+  assert.equal(facts.claimedAt, T0, name);
+  assert.deepEqual(reading, unfixed, name);
+  assert.match(facts.clockHeld ?? "", /session:worker-4524 was added to #4524 could not be read, so the stall clock starts at the claim record/, name);
+}
+
 /**
  * What the pass makes of the row at `now`: the facts built and the reading.
  * @param opts the row's inputs, each optional
@@ -55,11 +68,7 @@ test("a hand start ten hours after the previous record reads `moving` at its fir
 });
 
 test("negative control: the unfixed reading (no label dating) nudges the same row at its first tick", () => {
-  for (const [name, args] of [["no seam", {}], ["a caller that gives no `now`", { labelEvents: () => [labelled(START)], withNow: false }]] as const) {
-    const { facts, reading } = read(args);
-    assert.equal(facts.claimedAt, T0, name);
-    assert.equal(reading.kind, "nudge", `${name}: ${JSON.stringify(reading)}`);
-  }
+  for (const [name, args] of [["no seam", {}], ["a caller that gives no `now`", { labelEvents: () => [labelled(START)], withNow: false }]] as const) assertNudged(name, args);
 });
 
 test("a row-claim claim (a fresh record beside its label) reads exactly as before", () => {
@@ -76,10 +85,7 @@ test("a row-claim claim (a fresh record beside its label) reads exactly as befor
 test("an unreadable label time reads as the record's (never sooner), and the facts say why (twins: refused read, history with no such event)", () => {
   const unfixed = read({});
   for (const [name, labelEvents] of [["refused", () => null], ["no event for the session", () => [labelled(0, "worker-9")]]] as const) {
-    const { facts, reading } = read({ labelEvents });
-    assert.equal(facts.claimedAt, T0, name);
-    assert.deepEqual(reading, unfixed.reading, name);
-    assert.match(facts.clockHeld ?? "", /session:worker-4524 was added to #4524 could not be read, so the stall clock starts at the claim record/, name);
+    assertClockHeld(name, labelEvents, unfixed.reading);
   }
 });
 

@@ -73,11 +73,7 @@ export async function ensureBun(deps: BunDeps): Promise<{ path: string; installe
  * @param name the entry to read, by its file name
  */
 export function zipEntry(zip: Buffer, name: string): Buffer {
-  let end = -1;
-  for (let at = zip.length - 22; at >= Math.max(0, zip.length - EOCD_SEARCH); at--) {
-    if (zip.readUInt32LE(at) === EOCD) { end = at; break; }
-  }
-  if (end < 0) throw new BunRefusal("the download is not a zip file");
+  const end = endRecordAt(zip);
   const count = zip.readUInt16LE(end + 10);
   const first = zip.readUInt32LE(end + 16);
   let record: DirectoryRecord | undefined;
@@ -86,6 +82,13 @@ export function zipEntry(zip: Buffer, name: string): Buffer {
     if (record.entry === name || record.entry.endsWith(`/${name}`)) return entryData(zip, record);
   }
   throw new BunRefusal(`the zip holds no ${name}`);
+}
+
+function endRecordAt(zip: Buffer): number {
+  for (let at = zip.length - 22; at >= Math.max(0, zip.length - EOCD_SEARCH); at--) {
+    if (zip.readUInt32LE(at) === EOCD) return at;
+  }
+  throw new BunRefusal("the download is not a zip file");
 }
 
 /** What the zip's directory says of one entry, and where the directory's next record starts. */

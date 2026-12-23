@@ -22,13 +22,17 @@ export async function pluginUpkeep(settings: TicketSettings | null, env: NodeJS.
   const { modules, refusals } = await importEnabled(providers, defaultCatalog(), seams.importModule);
   return () => [
     ...refusals.map(({ plugin, concern, why }): StepResult => ({ ok: false, detail: `the ${concern} plugin ${plugin} was refused: ${why}` })),
-    ...modules.flatMap(({ plugin, module }): readonly StepResult[] => {
-      const block = blockOf(plugin.concern);
-      const { keep } = module;
-      if (block === null || keep === undefined) return [];
-      return keptOrSaid(plugin.name, () => keep.call(module, settingsOfBlock(providers.blocks[block]), deps));
-    }),
+    ...modules.flatMap((loaded) => keptBy(loaded, providers, deps)),
   ];
+}
+
+type LoadedPlugin = Awaited<ReturnType<typeof importEnabled>>["modules"][number];
+
+function keptBy({ plugin, module }: LoadedPlugin, providers: TicketSettings["providers"], deps: PluginDeps): readonly StepResult[] {
+  const block = blockOf(plugin.concern);
+  const { keep } = module;
+  if (block === null || keep === undefined) return [];
+  return keptOrSaid(plugin.name, () => keep.call(module, settingsOfBlock(providers.blocks[block]), deps));
 }
 
 function keptOrSaid(name: string, keep: () => readonly StepResult[]): readonly StepResult[] {

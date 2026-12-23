@@ -69,13 +69,16 @@ export type Pacing = { paced: boolean; belowFloor: boolean; remaining: number | 
  * @param run runs one command and returns its output, which the pool reading is parsed from
  */
 export function pacingNow(run: (args: string[]) => string): Pacing {
-  let remaining: number | null = null;
-  try {
-    remaining = poolFromHeaders([...graphqlPoolProbe()], run)?.remaining ?? null;
-  } catch {
-    remaining = null;
-  }
+  const remaining = remainingPoolNow(run);
   return { paced: remaining !== null && remaining < GRAPHQL_RESERVE, belowFloor: remaining !== null && remaining < GRAPHQL_FLOOR, remaining };
+}
+
+function remainingPoolNow(run: (args: string[]) => string): number | null {
+  try {
+    return poolFromHeaders([...graphqlPoolProbe()], run)?.remaining ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** The pacing of a tick whose flag is off: nothing is read, and nothing is paced. */
@@ -176,10 +179,13 @@ export function rememberOtherScopes({ path, keys, nowMs }: { path: string; keys:
  */
 export function readOtherScopesMemory(path: string): Record<string, number> {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8"));
-    if (parsed?.version !== VERSION || typeof parsed.readAtMs !== "object" || parsed.readAtMs === null) return {};
-    return Object.fromEntries(Object.entries(parsed.readAtMs as Record<string, unknown>).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1])));
+    return readAtMsOf(JSON.parse(readFileSync(path, "utf8")));
   } catch {
     return {};
   }
+}
+
+function readAtMsOf(parsed: { version?: unknown; readAtMs?: unknown } | null): Record<string, number> {
+  if (parsed?.version !== VERSION || typeof parsed.readAtMs !== "object" || parsed.readAtMs === null) return {};
+  return Object.fromEntries(Object.entries(parsed.readAtMs as Record<string, unknown>).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1])));
 }

@@ -95,12 +95,15 @@ export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionCla
   const flag = flagOf(order);
   const flagHeld = item !== null && flag !== null && (item.flags as readonly string[]).includes(flag);
   read.set(order.causeKey, { flagHeld });
-  const text = [
+  return { text: questionText(order, { flag, flagHeld }), default: ESCALATE, allowed: flagHeld ? [...ALLOWED] : [ESCALATE] };
+}
+
+function questionText(order: DecisionOrder, { flag, flagHeld }: { flag: string | null; flagHeld: boolean }): string {
+  return [
     `The gate's org-health reading tripped and \`${flag ?? "org-health:<session>"}\` is on the record issue. The order said: ${order.prompt ?? "(no text)"}`,
     "If the table is complete and no row needs a field written, answer `posted` with the table in `text`. If any row needs a fix, or any check is unread, answer `escalate` naming the row in `row`: you read, the standing seat writes.",
     ...(flagHeld ? [] : ["This item must be `escalate`: the order's flag is no longer on it, so there is nothing to decide."]),
   ].join("\n");
-  return { text, default: ESCALATE, allowed: flagHeld ? [...ALLOWED] : [ESCALATE] };
 }
 
 /** The question that picks the tier. The default is Haiku; `serveByRun` moves to Sonnet when the provider picks it or answers under its confidence floor. */

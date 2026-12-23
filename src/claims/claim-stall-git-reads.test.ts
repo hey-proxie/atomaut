@@ -48,6 +48,12 @@ function host({ dirty = [] as string[], broken = null as string | null } = {}) {
   return { calls, io, count: (sub: string) => calls.filter((c) => c === sub).length };
 }
 
+function askEachReading(facts: ReturnType<typeof factsOf>) {
+  facts.commit();
+  facts.push();
+  facts.file();
+}
+
 function factsOf(io: HostReads, over: { openPrs?: object[]; mergedPrs?: object[] } = {}): ClaimFacts {
   const built = claimFactsFrom({ row: 4001, session: SESSION, waiting: null, blockedBy: [], comments: [record], openPrs: (over.openPrs ?? []) as never,
     mergedPrs: (over.mergedPrs ?? []) as never, repo: REPO, trackerRepo: "a11ign/agent-org", sessionRows: 1 }, io);
@@ -94,7 +100,7 @@ test("work() asked again is answered from the first read: one `rev-list` and one
 test("commit(), push() and file() are each read once however many readings ask", () => {
   const counting = host();
   const facts = factsOf(counting.io);
-  for (let i = 0; i < 3; i++) { facts.commit(); facts.push(); facts.file(); }
+  for (let i = 0; i < 3; i++) askEachReading(facts);
   assert.equal(counting.count("log"), 2, "one `log` for the branch and one for `origin/<branch>`");
   assert.equal(counting.count("rev-parse"), 2);
   assert.equal(counting.count("status"), 1);

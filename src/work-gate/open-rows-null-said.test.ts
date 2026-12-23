@@ -27,33 +27,18 @@ import { readOpenRows } from "./reads.ts";
 
 afterEach(() => forgetActivation());
 
-/** The fake code host in place; its `world` is the one whose reads a test refuses by name. */
-function codeHost() {
-  const host = createFakeCodeHost();
-  substituteCodeHost(host);
-  return host.rowsWorld;
-}
-
 const NO_HOME = { home: false, webhook: false };
 
-/** What `process.stderr` received while `run` ran, and what `run` returned. */
-function stderrOf<T>(run: () => T): { value: T; said: string; } {
-  const captured: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { captured.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  try {
-    return { value: run(), said: captured.join("") };
-  } finally {
-    process.stderr.write = write;
-  }
+function assertRefusedAndSaid(answer: string) {
+  codeHost().failures.set("openRowsOf", new Error(`the answer was not a list: ${JSON.stringify(answer)}\nmore`));
+  const read = stderrOf(() => readOpenRows(undefined, null, NO_HOME));
+  assert.equal(read.value, null, `read as refused for ${answer}`);
+  assert.equal(read.said, `NOTE: the open rows could not be read (the answer was not a list: ${JSON.stringify(answer)}); read as refused\n`, `said for ${answer}`);
 }
 
 test("agent-org#1624: an open-rows read that was refused with an answer that is not a list is read as refused AND says why, with the reason's first line", () => {
   for (const answer of ["null", "{}", "{\"message\":\"Not Found\"}", "\"text\""]) {
-    codeHost().failures.set("openRowsOf", new Error(`the answer was not a list: ${JSON.stringify(answer)}\nmore`));
-    const read = stderrOf(() => readOpenRows(undefined, null, NO_HOME));
-    assert.equal(read.value, null, `read as refused for ${answer}`);
-    assert.equal(read.said, `NOTE: the open rows could not be read (the answer was not a list: ${JSON.stringify(answer)}); read as refused\n`, `said for ${answer}`);
+    assertRefusedAndSaid(answer);
   }
 });
 
@@ -67,16 +52,20 @@ test("agent-org#1624: a refused open-rows call still says gh's reason (the path 
 test("agent-org#1624: the conditional read says its own refusal, and the listed read that follows says its own", () => {
   const dir = mkdtempSync(join(tmpdir(), "open-rows-null-said-"));
   try {
-    codeHost().failures.set("openRowsOf", new Error("the answer was not a list: \"{}\""));
-    const conditional = { ask: () => { throw new Error("HTTP 502: Bad Gateway\nmore"); }, dir, now: 1_000, repo: "a11ign/agent-org" };
-    const read = stderrOf(() => readOpenRows(undefined, conditional, NO_HOME));
-    assert.equal(read.value, null);
-    assert.match(read.said, /^NOTE: the conditional read of a11ign\/agent-org's open rows failed \(HTTP 502: Bad Gateway\); read as the gate always has\n/);
-    assert.match(read.said, /NOTE: the open rows could not be read \(the answer was not a list: "\{\}"\); read as refused\n$/);
+    assertConditionalRefusalSaidTwice(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertConditionalRefusalSaidTwice(dir: string) {
+  codeHost().failures.set("openRowsOf", new Error("the answer was not a list: \"{}\""));
+  const conditional = { ask: () => { throw new Error("HTTP 502: Bad Gateway\nmore"); }, dir, now: 1_000, repo: "a11ign/agent-org" };
+  const read = stderrOf(() => readOpenRows(undefined, conditional, NO_HOME));
+  assert.equal(read.value, null);
+  assert.match(read.said, /^NOTE: the conditional read of a11ign\/agent-org's open rows failed \(HTTP 502: Bad Gateway\); read as the gate always has\n/);
+  assert.match(read.said, /NOTE: the open rows could not be read \(the answer was not a list: "\{\}"\); read as refused\n$/);
+}
 
 test("agent-org#1624 RED CONTROL: a list answer is returned and nothing is said", () => {
   codeHost();
@@ -84,3 +73,28 @@ test("agent-org#1624 RED CONTROL: a list answer is returned and nothing is said"
   assert.deepEqual(answered.value, []);
   assert.equal(answered.said, "");
 });
+
+/** The fake code host in place; its `world` is the one whose reads a test refuses by name. */
+function codeHost() {
+  const host = createFakeCodeHost();
+  substituteCodeHost(host);
+  return host.rowsWorld;
+}
+
+/** What `process.stderr` received while `run` ran, and what `run` returned. */
+function stderrOf<T>(run: () => T): { value: T; said: string; } {
+  const captured: string[] = [];
+  const write = captureStderr(captured);
+  try {
+    return { value: run(), said: captured.join("") };
+  } finally {
+    process.stderr.write = write;
+  }
+}
+
+/** Replaces `process.stderr.write` with a capture into `captured`; returns the write it replaced. */
+function captureStderr(captured: string[]): typeof process.stderr.write {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { captured.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return write;
+}

@@ -50,12 +50,14 @@ test("#4898: POSITIVE CONTROLS -- the same write that succeeds, a refused READ, 
   assert.doesNotMatch(readResult.stderr, /QUEUED/);
   assert.equal(readQueue(read.queue).length, 0);
 
-  for (const reply of NOT_A_RATE_LIMIT) {
-    const other = host({ reply, status: 1 });
-    assert.equal(other.run({}, "", "issue", "comment", "12", "--body", "x").status, 1, `"${reply}" is a failure and stays one`);
-    assert.equal(readQueue(other.queue).length, 0);
-  }
+  for (const reply of NOT_A_RATE_LIMIT) assertStaysAFailure(reply);
 });
+
+function assertStaysAFailure(reply: string) {
+  const other = host({ reply, status: 1 });
+  assert.equal(other.run({}, "", "issue", "comment", "12", "--body", "x").status, 1, `"${reply}" is a failure and stays one`);
+  assert.equal(readQueue(other.queue).length, 0);
+}
 
 test("#4898 (review): a GraphQL MUTATION in an input file is a write and is queued; a QUERY in one, beside it, is not", () => {
   const MUTATION = '{"query":"mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ id } } }"}';
@@ -128,9 +130,11 @@ test("#4898: a queue that cannot be written, `A11Y_GH_QUEUE=off` and the gate's 
   const result = blocked.run({}, "", "issue", "comment", "1", "--body", "x");
   assert.equal(result.status, 1, "the refusal's own status: nothing is claimed that is not true");
   assert.doesNotMatch(result.stderr, /QUEUED/);
-  for (const env of [{ A11Y_GH_QUEUE: "off" }, { A11Y_GH_QUEUE_RETRY: "1" }] as Record<string, string>[]) {
-    const rig = host({ reply: GRAPHQL_REFUSAL, status: 1 });
-    assert.equal(rig.run(env, "", "issue", "comment", "1", "--body", "x").status, 1);
-    assert.equal(readQueue(rig.queue).length, 0);
-  }
+  for (const env of [{ A11Y_GH_QUEUE: "off" }, { A11Y_GH_QUEUE_RETRY: "1" }] as Record<string, string>[]) assertRefusalNotQueued(env);
 });
+
+function assertRefusalNotQueued(env: Record<string, string>) {
+  const rig = host({ reply: GRAPHQL_REFUSAL, status: 1 });
+  assert.equal(rig.run(env, "", "issue", "comment", "1", "--body", "x").status, 1);
+  assert.equal(readQueue(rig.queue).length, 0);
+}

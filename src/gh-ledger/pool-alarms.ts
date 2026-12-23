@@ -72,24 +72,27 @@ export function recordPoolAlarms(ledgerPath: string, nowMs: number): string[] {
  * @param where.fraction the share of the limit that raises the alarm
  */
 export function poolAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit = POOL_POINTS, fraction = ALARM_FRACTION }: { nowMs?: number; limit?: number; fraction?: number; } = {}): PoolAlarm[] {
-  const pools = new Map<string, { account: string; resource: "graphql" | "core"; used: number; byCaller: Map<string, { caller: string; command: string; points: number }> }>();
-  for (const entry of entries) {
-    const at = Date.parse(entry.time);
-    const resource = poolOf(entry);
-    const outsidePool = resource === null || !(at > nowMs - HOUR_MS && at <= nowMs);
-    if (outsidePool) continue;
-    const pool = pools.get(`${entry.account}\t${resource}`) ?? { account: entry.account, resource, used: 0, byCaller: new Map() };
-    const caller = callerScript(entry.caller);
-    const row = pool.byCaller.get(`${caller}\t${entry.command}`) ?? { caller, command: entry.command, points: 0 };
-    row.points += spend(entry);
-    pool.used += spend(entry);
-    pool.byCaller.set(`${caller}\t${entry.command}`, row);
-    pools.set(`${entry.account}\t${resource}`, pool);
-  }
+  const pools = new Map<string, PoolTotal>();
+  for (const entry of entries) addPoolSpend(pools, entry, nowMs);
   return [...pools.values()].filter((p) => p.used >= limit * fraction)
     .map((p) => ({ account: p.account, resource: p.resource, used: p.used, limit, fraction: p.used / limit,
       top: [...p.byCaller.values()].sort((a, b) => b.points - a.points).slice(0, TOP_IN_ALARM) }))
     .sort((a, b) => `${a.account}/${a.resource}`.localeCompare(`${b.account}/${b.resource}`));
+}
+
+type PoolTotal = { account: string; resource: "graphql" | "core"; used: number; byCaller: Map<string, { caller: string; command: string; points: number }> };
+
+function addPoolSpend(pools: Map<string, PoolTotal>, entry: LedgerEntry, nowMs: number): void {
+  const at = Date.parse(entry.time);
+  const resource = poolOf(entry);
+  if (resource === null || !withinHour(at, nowMs)) return;
+  const pool = pools.get(`${entry.account}\t${resource}`) ?? { account: entry.account, resource, used: 0, byCaller: new Map() };
+  const caller = callerScript(entry.caller);
+  const row = pool.byCaller.get(`${caller}\t${entry.command}`) ?? { caller, command: entry.command, points: 0 };
+  row.points += spend(entry);
+  pool.used += spend(entry);
+  pool.byCaller.set(`${caller}\t${entry.command}`, row);
+  pools.set(`${entry.account}\t${resource}`, pool);
 }
 
 /**
@@ -117,12 +120,14 @@ export function alarmLine(alarm: PoolAlarm, nowMs: number): string {
 export function sessionAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit = SESSION_POINTS, windowMs = SESSION_WINDOW_MS }: { nowMs?: number; limit?: number; windowMs?: number; } = {}): SessionAlarm[] {
   const sessions = sessionsOf({ entries: settle(entries), nowMs });
   const alarms: SessionAlarm[] = [];
-  for (const { account, session, events } of sessions.values()) {
-    events.sort((a, b) => a.at - b.at);
-    const worst = worstWindow({ account, session, events, limit, windowMs });
-    if (worst !== null) alarms.push(worst);
-  }
+  for (const record of sessions.values()) alarms.push(...worstAlarmsOf(record, { limit, windowMs }));
   return alarms.sort((a, b) => `${a.account}/${a.session}`.localeCompare(`${b.account}/${b.session}`));
+}
+
+function worstAlarmsOf(record: { account: string; session: string; events: SessionEvent[] }, { limit, windowMs }: { limit: number; windowMs: number }): SessionAlarm[] {
+  record.events.sort((a, b) => a.at - b.at);
+  const worst = worstWindow({ account: record.account, session: record.session, events: record.events, limit, windowMs });
+  return worst === null ? [] : [worst];
 }
 
 /** One settled line of a session's window: when it was, the caller's script, the command and the settled points. */
@@ -137,15 +142,17 @@ type SessionEvent = { at: number; caller: string; command: string; points: numbe
  */
 function sessionsOf({ entries, nowMs }: { entries: LedgerEntry[]; nowMs: number; }): Map<string, { account: string; session: string; events: SessionEvent[] }> {
   const sessions = new Map<string, { account: string; session: string; events: SessionEvent[] }>();
-  for (const entry of entries) {
-    const at = Date.parse(entry.time);
-    if (!entry.sessionId || poolOf(entry) === null || !withinHour(at, nowMs)) continue;
-    const key = `${entry.account}\t${entry.sessionId}`;
-    const session = sessions.get(key) ?? { account: entry.account, session: entry.sessionId, events: [] };
-    session.events.push({ at, caller: callerScript(entry.caller), command: entry.command, points: spend(entry) });
-    sessions.set(key, session);
-  }
+  for (const entry of entries) addSessionEvent(sessions, entry, nowMs);
   return sessions;
+}
+
+function addSessionEvent(sessions: Map<string, { account: string; session: string; events: SessionEvent[] }>, entry: LedgerEntry, nowMs: number): void {
+  const at = Date.parse(entry.time);
+  if (!entry.sessionId || poolOf(entry) === null || !withinHour(at, nowMs)) return;
+  const key = `${entry.account}\t${entry.sessionId}`;
+  const session = sessions.get(key) ?? { account: entry.account, session: entry.sessionId, events: [] };
+  session.events.push({ at, caller: callerScript(entry.caller), command: entry.command, points: spend(entry) });
+  sessions.set(key, session);
 }
 
 /**
@@ -168,17 +175,27 @@ function withinHour(at: number, nowMs: number): boolean {
  * @param windowed.windowMs the window's length, in ms
  */
 function worstWindow({ account, session, events, limit, windowMs }: { account: string; session: string; events: SessionEvent[]; limit: number; windowMs: number; }): SessionAlarm | null {
-  let first = 0;
-  let sum = 0;
-  let worst: SessionAlarm | null = null;
+  let scan: WindowScan = { first: 0, sum: 0, worst: null };
   for (let last = 0; last < events.length; last += 1) {
-    sum += events[last].points;
-    while (events[first].at <= events[last].at - windowMs) sum -= events[first++].points;
-    if (sum <= limit) continue;
-    if (worst !== null && sum <= worst.used) continue;
-    worst = { account, session, used: sum, endedAt: isoOf(events[last].at), top: topCallersOf(events.slice(first, last + 1)) };
+    scan = slideWindow(scan, { events, last, windowMs });
+    scan = recordIfWorst(scan, { account, session, events, last, limit });
   }
-  return worst;
+  return scan.worst;
+}
+
+type WindowScan = { first: number; sum: number; worst: SessionAlarm | null };
+
+function slideWindow(scan: WindowScan, { events, last, windowMs }: { events: SessionEvent[]; last: number; windowMs: number }): WindowScan {
+  let { first, sum } = scan;
+  sum += events[last].points;
+  while (events[first].at <= events[last].at - windowMs) sum -= events[first++].points;
+  return { ...scan, first, sum };
+}
+
+function recordIfWorst(scan: WindowScan, { account, session, events, last, limit }: { account: string; session: string; events: SessionEvent[]; last: number; limit: number }): WindowScan {
+  if (scan.sum <= limit) return scan;
+  if (scan.worst !== null && scan.sum <= scan.worst.used) return scan;
+  return { ...scan, worst: { account, session, used: scan.sum, endedAt: isoOf(events[last].at), top: topCallersOf(events.slice(scan.first, last + 1)) } };
 }
 
 /**
@@ -187,12 +204,14 @@ function worstWindow({ account, session, events, limit, windowMs }: { account: s
  */
 function topCallersOf(events: SessionEvent[]): { caller: string; command: string; points: number }[] {
   const byCaller = new Map<string, { caller: string; command: string; points: number }>();
-  for (const entry of events) {
-    const row = byCaller.get(`${entry.caller}\t${entry.command}`) ?? { caller: entry.caller, command: entry.command, points: 0 };
-    row.points += entry.points;
-    byCaller.set(`${entry.caller}\t${entry.command}`, row);
-  }
+  for (const entry of events) addCallerPoints(byCaller, entry);
   return [...byCaller.values()].sort((a, b) => b.points - a.points).slice(0, TOP_IN_ALARM);
+}
+
+function addCallerPoints(byCaller: Map<string, { caller: string; command: string; points: number }>, entry: SessionEvent): void {
+  const row = byCaller.get(`${entry.caller}\t${entry.command}`) ?? { caller: entry.caller, command: entry.command, points: 0 };
+  row.points += entry.points;
+  byCaller.set(`${entry.caller}\t${entry.command}`, row);
 }
 
 /**

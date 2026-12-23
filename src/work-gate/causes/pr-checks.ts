@@ -63,16 +63,23 @@ const HEX_SHA = /^[0-9a-f]{7,40}$/i;
  * @param log where a refusal is announced, on stderr by default, because a read that fails silently is indistinguishable from one that never ran
  */
 export function readBaseTip(run: (args: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): { sha: string; date: string; } | null {
-  let tip;
+  const tip = mainTipOrNull(run, log);
+  return HEX_SHA.test(String(tip?.sha)) && Number.isFinite(Date.parse(String(tip?.date))) ? tip as { sha: string; date: string; } : null;
+}
+
+function mainTipOrNull(run: (args: string[]) => string, log: (line: string) => void) {
   try {
-    tip = rows().mainTipOf({ run });
+    return rows().mainTipOf({ run });
   } catch (error) {
-    const why = String((error as any)?.message ?? error).split("\n")[0].trim();
-    log(`CANNOT READ main's tip: the read of the repository's main commit was REFUSED (${why}). `
-      + "pr-checks-failing prompts will call `has main moved` UNKNOWN; no order is withheld for it.\n");
+    announceRefusedTipRead(error, log);
     return null;
   }
-  return HEX_SHA.test(String(tip?.sha)) && Number.isFinite(Date.parse(String(tip?.date))) ? tip as { sha: string; date: string; } : null;
+}
+
+function announceRefusedTipRead(error: unknown, log: (line: string) => void): void {
+  const why = String((error as any)?.message ?? error).split("\n")[0].trim();
+  log(`CANNOT READ main's tip: the read of the repository's main commit was REFUSED (${why}). `
+    + "pr-checks-failing prompts will call `has main moved` UNKNOWN; no order is withheld for it.\n");
 }
 
 /**

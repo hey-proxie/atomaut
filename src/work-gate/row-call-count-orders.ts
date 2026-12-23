@@ -38,16 +38,20 @@ export const ROW_CALL_COUNT_SPLIT_THRESHOLD = 100;
  */
 export function readWaitClearedAt(row: any, run: (args: string[]) => string = defaultRun): number | null {
   try {
-    const lifted = rows().unlabeledEventsOf({ repo: repoNow(), number: Number(row.number), run })
-      .filter((e) => isWaitLabel(String(e.name))).map((e) => Date.parse(e.at));
-    const declared = notBeforeDate(row?.body);
-    const held = fleetHoldUntil(row?.body);
-    const passed = [declared === null ? NaN : Date.parse(notBeforeIso(declared)), held === null ? NaN : Date.parse(held)];
-    return Math.max(0, ...lifted.filter(Number.isFinite), ...passed.filter(Number.isFinite));
+    return latestWaitClearedAt(row, run);
   } catch (err) {
     console.error(`row-call-count-signal: could not read when #${row?.number}'s wait was lifted (${err instanceof Error ? err.message : err}); counting from the claim`);
     return null;
   }
+}
+
+function latestWaitClearedAt(row: Parameters<typeof readWaitClearedAt>[0], run: (args: string[]) => string): number {
+  const lifted = rows().unlabeledEventsOf({ repo: repoNow(), number: Number(row.number), run })
+    .filter((e) => isWaitLabel(String(e.name))).map((e) => Date.parse(e.at));
+  const declared = notBeforeDate(row?.body);
+  const held = fleetHoldUntil(row?.body);
+  const passed = [declared === null ? NaN : Date.parse(notBeforeIso(declared)), held === null ? NaN : Date.parse(held)];
+  return Math.max(0, ...lifted.filter(Number.isFinite), ...passed.filter(Number.isFinite));
 }
 
 /**
@@ -98,16 +102,25 @@ export function rowCallCountSignals(openRows: any[], turns: import("../token-aud
   const anchors = claimedRowAnchors(openRows, byRow);
   const signals = [];
   for (const anchor of anchors) {
-    if (rowDeclaresWait(anchor.record, now)) continue;
-    const end = windowEnd(anchor, anchors);
-    const count = (since: number) => turns.filter((t) => t.session === anchor.session && t.at >= since && t.at < end).length;
-    const calls = callsAfterWait(anchor, { count, threshold, waitClearedAt });
-    if (calls <= threshold) continue;
-    const assessedAt = rowCallCountAssessedCalls(byRow.get(anchor.row) ?? []);
-    if (assessedAt !== null && calls < 2 * assessedAt) continue;
-    signals.push({ row: anchor.row, session: anchor.session, calls });
+    const signal = signalOfAnchor(anchor, { anchors, byRow, turns, now, threshold, waitClearedAt });
+    if (signal !== null) signals.push(signal);
   }
   return signals.sort((a, b) => b.calls - a.calls);
+}
+
+type ClaimAnchor = ReturnType<typeof claimedRowAnchors>[number];
+
+type SignalContext = { anchors: ClaimAnchor[]; byRow: Parameters<typeof claimedRowAnchors>[1]; turns: import("../token-audit.ts").Turn[]; now: number; threshold: number; waitClearedAt: NonNullable<NonNullable<Parameters<typeof rowCallCountSignals>[3]>["waitClearedAt"]>; };
+
+function signalOfAnchor(anchor: ClaimAnchor, { anchors, byRow, turns, now, threshold, waitClearedAt }: SignalContext): { row: number; session: string; calls: number; } | null {
+  if (rowDeclaresWait(anchor.record, now)) return null;
+  const end = windowEnd(anchor, anchors);
+  const count = (since: number) => turns.filter((t) => t.session === anchor.session && t.at >= since && t.at < end).length;
+  const calls = callsAfterWait(anchor, { count, threshold, waitClearedAt });
+  if (calls <= threshold) return null;
+  const assessedAt = rowCallCountAssessedCalls(byRow.get(anchor.row) ?? []);
+  if (assessedAt !== null && calls < 2 * assessedAt) return null;
+  return { row: anchor.row, session: anchor.session, calls };
 }
 
 /**
@@ -174,13 +187,18 @@ function windowEnd(anchor: { session: string; at: number; }, anchors: { session:
 function claimedRowAnchors(openRows: any[], byRow: Map<number, any[]>): { row: number; session: string; at: number; record: any; }[] {
   const anchors = [];
   for (const row of openRows) {
-    const session = claimedRowSession(row);
-    if (session === null) continue;
-    const record = claimRecordOf(byRow.get(Number(row.number)) ?? []);
-    if (record === null) continue;
-    anchors.push({ row: Number(row.number), session, at: record.at, record: row });
+    const anchor = claimAnchorOf(row, byRow);
+    if (anchor !== null) anchors.push(anchor);
   }
   return anchors;
+}
+
+function claimAnchorOf(row: Parameters<typeof claimedRowAnchors>[0][number], byRow: Parameters<typeof claimedRowAnchors>[1]): ClaimAnchor | null {
+  const session = claimedRowSession(row);
+  if (session === null) return null;
+  const record = claimRecordOf(byRow.get(Number(row.number)) ?? []);
+  if (record === null) return null;
+  return { row: Number(row.number), session, at: record.at, record: row };
 }
 
 /**
@@ -211,19 +229,27 @@ export function claimedRowSession(row: any) {
 export function rowCallCountOrders(signals: { row: number; session: string; calls: number; }[] = []): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   if (signals.length === 0) return [];
   const key = signals.map((s) => s.row).sort((a, b) => a - b).join(",");
-  const named = signals.map((s) => `${subjectMention({ number: s.row })} (${s.session}, ${s.calls} calls)`).join(", ");
-  return [{
+  return [rowCallCountOrder(signals, key)];
+}
+
+function rowCallCountOrder(signals: { row: number; session: string; calls: number; }[], key: string): ReturnType<typeof rowCallCountOrders>[number] {
+  return {
     session: "product-manager",
     cause: "row-call-count-signal",
     subject: "row-call-count-signal",
     discriminator: key,
-    prompt: `${signals.length} claimed row(s) have passed ${ROW_CALL_COUNT_SPLIT_THRESHOLD} calls on their `
-      + `own session's live transcript, per the chairman's token-efficiency reading (#928, #2691): ${named}.\n`
-      + "This is a signal, not an automatic split -- the work may genuinely be one unit. Read each row and "
-      + "decide whether to split it; a row that is one unit says so in its own body rather than being split "
-      + "to hit a number.",
+    prompt: rowCallCountPrompt(signals),
     causeKey: `product-manager/row-call-count-signal/${key}`,
-  }];
+  };
+}
+
+function rowCallCountPrompt(signals: { row: number; session: string; calls: number; }[]): string {
+  const named = signals.map((s) => `${subjectMention({ number: s.row })} (${s.session}, ${s.calls} calls)`).join(", ");
+  return `${signals.length} claimed row(s) have passed ${ROW_CALL_COUNT_SPLIT_THRESHOLD} calls on their `
+    + `own session's live transcript, per the chairman's token-efficiency reading (#928, #2691): ${named}.\n`
+    + "This is a signal, not an automatic split -- the work may genuinely be one unit. Read each row and "
+    + "decide whether to split it; a row that is one unit says so in its own body rather than being split "
+    + "to hit a number.";
 }
 
 /**

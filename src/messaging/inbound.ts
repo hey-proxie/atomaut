@@ -148,63 +148,83 @@ export function createInbound({ ledger, chairman, identity }: {
         identity?: Readonly<{ from: string }>;
     }) {
   checkedChairman({ chairman });
-  const lines = ledger.read();
-  const taken = lines.filter((line) => line.direction === "in" && Number.isSafeInteger(line.updateId));
-  const seen = new Set(taken.filter((line) => line.from === undefined).map((line) => line.updateId));
-  const heard = new Set(taken.filter((line) => line.from !== undefined).map((line) => line.updateId));
-  const declared = typeof identity?.from === "string" && identity.from !== "" ? identity.from : null;
-  const knownChats = new Set(chatsSeen(lines).map((chat) => chat.chatId));
-
-  function classified(accepted: Readonly<Record<string, any>>, facts: Facts): Handled {
-    if (accepted.kind === "button" && parseButtonData(accepted.data) === null) return dropped(facts, DROP_REASON.unknownCallbackData);
-    const result = accepted.kind === "button" ? { verdict: VERDICT.forward } : classifyText(accepted.text);
-    if (result.verdict === VERDICT.forward) {
-      record(facts, { verdict: VERDICT.forward, reason: null });
-      return { action: "forward", accepted: mint(accepted, chairman) };
-    }
-    const secret = result.verdict === VERDICT.drop || result.verdict === VERDICT.withhold;
-    record(facts, { verdict: result.verdict, reason: result.reason, hashed: !secret });
-    const deleteMessage = secret && accepted.from === undefined ? { chatId: accepted.chatId, messageId: accepted.messageId } : null;
-    return { action: "reply", reason: result.reason, text: result.reply, chatId: accepted.chatId, deleteMessage };
-  }
-
-  function record(facts: Facts, { verdict, reason, hashed = true }: { verdict: string; reason: string | null; hashed?: boolean; }) {
-    ledger.append(inboundLine({ ...facts, verdict, reason, hashed }));
-    if (facts.updateId !== null) (facts.from === undefined ? seen : heard).add(facts.updateId);
-  }
-
-  function dropped(facts: Facts, reason: string): Handled {
-    record(facts, { verdict: VERDICT.drop, reason });
-    return { action: "ignore", reason, chatId: facts.chatId, chatType: facts.chatType };
-  }
-
-  function noted(chat: ChatSeen): Handled {
-    const recorded = !knownChats.has(chat.chatId);
-    if (recorded) {
-      ledger.append({ direction: CHAT_SEEN, chatId: chat.chatId, type: chat.type, title: chat.title });
-      knownChats.add(chat.chatId);
-    }
-    return { action: "noted", chatId: chat.chatId, recorded };
-  }
-
+  const book = inboundBook({ ledger, chairman, identity, lines: ledger.read() });
   return {
-    accept(event: InboundEvent | unknown): Handled {
-      const updateId = isObject(event) ? safeId(event.id) : null;
-      if (updateId !== null && heard.has(updateId)) return { action: "replayed", updateId };
-      const acceptance = acceptEvent(event, { declared, chairman });
-      if (acceptance.ok) return classified(acceptance.accepted, acceptance.facts);
-      return dropped(acceptance.facts, acceptance.reason);
-    },
-    handle(update: unknown): Handled {
-      const updateId = isObject(update) ? safeId(update.update_id) : null;
-      if (updateId !== null && seen.has(updateId)) return { action: "replayed", updateId };
-      const notice = chatNotice(update, chairman);
-      if (notice !== null) return noted(notice);
-      const acceptance = acceptUpdate(update, { chairman });
-      if (acceptance.ok) return classified(acceptance.accepted, acceptance.facts);
-      return dropped(acceptance.facts, acceptance.reason);
-    },
+    accept: (event: InboundEvent | unknown): Handled => acceptInbound(book, event),
+    handle: (update: unknown): Handled => handleInbound(book, update),
   };
+}
+
+type InboundLedger = Parameters<typeof createInbound>[0]["ledger"];
+
+type InboundBook = {
+  ledger: InboundLedger;
+  chairman: { userId: number; chatId: number; };
+  declared: string | null;
+  seen: Set<unknown>;
+  heard: Set<unknown>;
+  knownChats: Set<unknown>;
+};
+
+function inboundBook({ ledger, chairman, identity, lines }: { ledger: InboundLedger; chairman: { userId: number; chatId: number; }; identity: Readonly<{ from: string }> | undefined; lines: Record<string, any>[] }): InboundBook {
+  const taken = lines.filter((line) => line.direction === "in" && Number.isSafeInteger(line.updateId));
+  return {
+    ledger, chairman,
+    declared: typeof identity?.from === "string" && identity.from !== "" ? identity.from : null,
+    seen: new Set(taken.filter((line) => line.from === undefined).map((line) => line.updateId)),
+    heard: new Set(taken.filter((line) => line.from !== undefined).map((line) => line.updateId)),
+    knownChats: new Set(chatsSeen(lines).map((chat) => chat.chatId)),
+  };
+}
+
+function acceptInbound(book: InboundBook, event: InboundEvent | unknown): Handled {
+  const updateId = isObject(event) ? safeId(event.id) : null;
+  if (updateId !== null && book.heard.has(updateId)) return { action: "replayed", updateId };
+  const acceptance = acceptEvent(event, { declared: book.declared, chairman: book.chairman });
+  if (acceptance.ok) return classified(book, acceptance.accepted, acceptance.facts);
+  return dropped(book, acceptance.facts, acceptance.reason);
+}
+
+function handleInbound(book: InboundBook, update: unknown): Handled {
+  const updateId = isObject(update) ? safeId(update.update_id) : null;
+  if (updateId !== null && book.seen.has(updateId)) return { action: "replayed", updateId };
+  const notice = chatNotice(update, book.chairman);
+  if (notice !== null) return noted(book, notice);
+  const acceptance = acceptUpdate(update, { chairman: book.chairman });
+  if (acceptance.ok) return classified(book, acceptance.accepted, acceptance.facts);
+  return dropped(book, acceptance.facts, acceptance.reason);
+}
+
+function classified(book: InboundBook, accepted: Readonly<Record<string, any>>, facts: Facts): Handled {
+  if (accepted.kind === "button" && parseButtonData(accepted.data) === null) return dropped(book, facts, DROP_REASON.unknownCallbackData);
+  const result = accepted.kind === "button" ? { verdict: VERDICT.forward } : classifyText(accepted.text);
+  if (result.verdict === VERDICT.forward) {
+    record(book, facts, { verdict: VERDICT.forward, reason: null });
+    return { action: "forward", accepted: mint(accepted, book.chairman) };
+  }
+  const secret = result.verdict === VERDICT.drop || result.verdict === VERDICT.withhold;
+  record(book, facts, { verdict: result.verdict, reason: result.reason, hashed: !secret });
+  const deleteMessage = secret && accepted.from === undefined ? { chatId: accepted.chatId, messageId: accepted.messageId } : null;
+  return { action: "reply", reason: result.reason, text: result.reply, chatId: accepted.chatId, deleteMessage };
+}
+
+function record(book: InboundBook, facts: Facts, { verdict, reason, hashed = true }: { verdict: string; reason: string | null; hashed?: boolean; }) {
+  book.ledger.append(inboundLine({ ...facts, verdict, reason, hashed }));
+  if (facts.updateId !== null) (facts.from === undefined ? book.seen : book.heard).add(facts.updateId);
+}
+
+function dropped(book: InboundBook, facts: Facts, reason: string): Handled {
+  record(book, facts, { verdict: VERDICT.drop, reason });
+  return { action: "ignore", reason, chatId: facts.chatId, chatType: facts.chatType };
+}
+
+function noted(book: InboundBook, chat: ChatSeen): Handled {
+  const recorded = !book.knownChats.has(chat.chatId);
+  if (recorded) {
+    book.ledger.append({ direction: CHAT_SEEN, chatId: chat.chatId, type: chat.type, title: chat.title });
+    book.knownChats.add(chat.chatId);
+  }
+  return { action: "noted", chatId: chat.chatId, recorded };
 }
 
 /**
@@ -273,23 +293,32 @@ export function acceptUpdate(update: unknown, options: { chairman: { userId: num
   const located = locatePayload(update);
   const facts: Facts = { updateId, userId: null, chatId: null, chatType: null, kind: "kind" in located ? located.kind : null, length: null, sha256: null };
   if ("drop" in located) return { ok: false, reason: located.drop, facts };
-  const { kind, payload } = located;
+  return identifiedUpdate({ updateId, chairman, facts, kind: located.kind, payload: located.payload });
+}
+
+function identifiedUpdate({ updateId, chairman, facts, kind, payload }: { updateId: number | null; chairman: { userId: number; chatId: number; }; facts: Facts; kind: string; payload: Record<string, any>; }): Acceptance {
   const message = kind === "button" ? payload.message : payload;
-  const sender = payload.from;
   const chat = isObject(message) ? message.chat : undefined;
-  Object.assign(facts, {
+  Object.assign(facts, locatedFacts({ kind, payload, sender: payload.from, chat }));
+  const reason = identityDrop({ sender: payload.from, chat, message, payload, kind, chairman });
+  if (reason !== null) return { ok: false, reason, facts };
+  return { ok: true, accepted: acceptedUpdateOf({ kind, updateId, chairman, message, payload }), facts };
+}
+
+function locatedFacts({ kind, payload, sender, chat }: { kind: string; payload: Record<string, any>; sender: unknown; chat: unknown; }) {
+  return {
     userId: isObject(sender) ? safeId(sender.id) : null,
     chatId: isObject(chat) ? safeId(chat.id) : null,
     chatType: isObject(chat) && KNOWN_CHAT_TYPES.has(chat.type) ? chat.type : null,
     ...describeContent(kind === "button" ? payload.data : payload.text),
-  });
-  const reason = identityDrop({ sender, chat, message, payload, kind, chairman });
-  if (reason !== null) return { ok: false, reason, facts };
+  };
+}
+
+function acceptedUpdateOf({ kind, updateId, chairman, message, payload }: { kind: string; updateId: number | null; chairman: { userId: number; chatId: number; }; message: Record<string, any>; payload: Record<string, any>; }) {
   const content = kind === "button" ? { data: payload.data, callbackQueryId: payload.id } : { text: payload.text };
-  const accepted = Object.freeze({
+  return Object.freeze({
     kind, updateId, userId: chairman.userId, chatId: chairman.chatId, messageId: safeId(message.message_id), replyToMessageId: replyTarget(kind, message), ...content,
   });
-  return { ok: true, accepted, facts };
 }
 
 /**
@@ -312,6 +341,10 @@ function identityDrop({ sender, chat, message, payload, kind, chairman }: { send
   if (wrongChat !== null) return wrongChat;
   if (!isObject(message)) return DROP_REASON.malformed;
   if (FORWARD_FIELDS.some((field) => field in message)) return DROP_REASON.forwarded;
+  return contentDrop({ kind, message, payload });
+}
+
+function contentDrop({ kind, message, payload }: { kind: string; message: Record<string, any>; payload: Record<string, any>; }): string | null {
   const notText = kind === "message" && (typeof message.text !== "string" || message.text === "");
   if (notText) return DROP_REASON.notText;
   const isMalformedButton = kind === "button" && (typeof payload.data !== "string" || payload.data === "" || typeof payload.id !== "string");

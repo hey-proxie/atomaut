@@ -162,13 +162,20 @@ export function withEndedLabels(prs: any[], { agents = liveWorkspaceLabels, ende
     say(`NOTE: herdr did not answer, so no pull request's \`${SESSION_PREFIX}\` label was classed as ended this tick -- every one still orders (#3093).\n`);
     return prs;
   }
-  let gone;
+  const read = endedLabelsOrNote({ ended, say });
+  return read === null ? prs : classifyEndedLabels(prs, live, read.gone);
+}
+
+function endedLabelsOrNote({ ended, say }: { ended: () => Map<string, number>; say: (line: string) => void; }): { gone: Map<string, number>; } | null {
   try {
-    gone = ended();
+    return { gone: ended() };
   } catch (err) {
     say(`NOTE: the ended-session ledgers could not be read (${String((err as any)?.message ?? err).split("\n")[0]}) -- no pull request's \`${SESSION_PREFIX}\` label was classed as ended this tick (#3093).\n`);
-    return prs;
+    return null;
   }
+}
+
+function classifyEndedLabels(prs: Parameters<typeof withEndedLabels>[0], live: string[], gone: Map<string, number>): ReturnType<typeof withEndedLabels> {
   return prs.map((pr) => {
     const label = sessionOf(pr);
     const isEndedLabel = label && label !== "engineers" && !live.includes(label) && (gone.has(label) || label === INTERACTIVE_SESSION);

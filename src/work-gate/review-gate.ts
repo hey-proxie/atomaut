@@ -18,19 +18,25 @@ const MARKER_LINE = /^Cleared-by: (review|human)$/m;
  * @returns name -> `review` | `human`, for the names that have one
  */
 export function checkMarkersOf(runs: { id?: number; name?: string; summary?: unknown }[]): Record<string, "review" | "human"> {
-  const newest = new Map<string, { id: number; summary?: unknown }>();
-  for (const run of runs) {
-    const name = String(run?.name ?? "");
-    const id = Number(run?.id ?? 0);
-    const seen = newest.get(name);
-    if (seen === undefined || id > seen.id) newest.set(name, { id, summary: run?.summary });
-  }
   const markers: Record<string, "review" | "human"> = {};
-  for (const [name, run] of newest) {
+  for (const [name, run] of newestRunsOf(runs)) {
     const by = clearedByOf(run.summary);
     if (by !== null) markers[name] = by;
   }
   return markers;
+}
+
+function newestRunsOf(runs: { id?: number; name?: string; summary?: unknown }[]): Map<string, { id: number; summary?: unknown }> {
+  const newest = new Map<string, { id: number; summary?: unknown }>();
+  for (const run of runs) keepNewerRun(newest, run);
+  return newest;
+}
+
+function keepNewerRun(newest: Map<string, { id: number; summary?: unknown }>, run: { id?: number; name?: string; summary?: unknown }): void {
+  const name = String(run?.name ?? "");
+  const id = Number(run?.id ?? 0);
+  const seen = newest.get(name);
+  if (seen === undefined || id > seen.id) newest.set(name, { id, summary: run?.summary });
 }
 
 /**

@@ -61,8 +61,8 @@ export function readGithubEvents({ rows, prs, repo, gh }: { rows: number[]; prs:
 function eventsOfSubject({ subject, repo, gh }: { subject: Subject; repo: string; gh: Gh; }) {
   const issue = gh([`repos/${repo}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`]);
   const timeline = readPages(gh, `repos/${repo}/issues/${subject.number}/timeline`, (reply) => reply);
-  const born = record(subject, repo, subject.isPull ? "opened" : "filed", "once", { at: timeOf(issue?.created_at, `#${subject.number}`), actor: issue?.user?.login ?? null,
-    ...(subject.isPull ? { draft: openedAsDraft({ pull: issue, timeline }) } : {}) });
+  const born = record({ subject, repo, kind: subject.isPull ? "opened" : "filed", key: "once", fields: { at: timeOf(issue?.created_at, `#${subject.number}`), actor: issue?.user?.login ?? null,
+    ...(subject.isPull ? { draft: openedAsDraft({ pull: issue, timeline }) } : {}) } });
   const events = [born, ...eventsOfTimeline({ subject, repo, timeline })];
   if (!subject.isPull) return events;
   for (const sha of headsOf(timeline)) {
@@ -102,13 +102,14 @@ function timeOf(iso: string | undefined, what: string): number {
 /**
  * The fields every GitHub record shares. `session` is the SOURCE, because no session of ours performed the act as far as the store knows (the claimant, where there is
  * one, is in `claimant`). `key` is what makes the record this one and no other.
- * @param subject the row or pull request the record is about
- * @param repo the repository, as `owner/name`
- * @param kind what GitHub saw
- * @param key what makes the record this one and no other
- * @param fields the record's own fields, its time first
+ * @param input the record to make
+ * @param input.subject the row or pull request the record is about
+ * @param input.repo the repository, as `owner/name`
+ * @param input.kind what GitHub saw
+ * @param input.key what makes the record this one and no other
+ * @param input.fields the record's own fields, its time first
  */
-function record(subject: Subject, repo: string, kind: GithubKind, key: string, fields: { at: number; actor?: string | null; } & Record<string, any>): TraceEvent {
+function record({ subject, repo, kind, key, fields }: { subject: Subject; repo: string; kind: GithubKind; key: string; fields: { at: number; actor?: string | null; } & Record<string, any>; }): TraceEvent {
   return { id: `gh:${repo}#${subject.number}:${kind}:${key}`, kind, source: "github", session: "github", row: subject.isPull ? null : subject.number,
     pr: subject.isPull ? subject.number : null, repo: null, cause: null, causeKey: null, wakeId: null, actor: null, ...fields };
 }
@@ -126,7 +127,7 @@ export function eventsOfTimeline({ subject, repo, timeline }: { subject: Subject
   const mergedAt = merged ? timeOf(merged.created_at, "a merge") : null;
   return timeline.flatMap((raw) => {
     const made = fromTimeline(raw, { mergedAt });
-    return made ? [record(subject, repo, made.kind, made.key, { ...made.fields, ...(Number.isSafeInteger(raw.id) ? { seq: raw.id } : {}) })] : [];
+    return made ? [record({ subject, repo, kind: made.kind, key: made.key, fields: { ...made.fields, ...(Number.isSafeInteger(raw.id) ? { seq: raw.id } : {}) } })] : [];
   });
 }
 
@@ -139,24 +140,36 @@ export function eventsOfTimeline({ subject, repo, timeline }: { subject: Subject
 function fromTimeline(raw: any, { mergedAt }: { mergedAt: number | null; }): { kind: GithubKind; key: string; fields: { at: number; } & Record<string, any>; } | null {
   const actor = raw.actor?.login ?? null;
   if (PLAIN.includes(raw.event)) return { kind: raw.event, key: String(raw.id), fields: { at: timeOf(raw.created_at, raw.event), actor } };
+  return fromChangeEvent(raw, actor) ?? fromMergeEvent(raw, actor, mergedAt);
+}
+
+/**
+ * The record of a timeline event about what the pull request or row says or holds: a review, a head, a wait label or a claim comment.
+ * @param raw the timeline event
+ * @param actor the login that did it, or `null`
+ */
+function fromChangeEvent(raw: Readonly<Record<string, unknown>>, actor: string | null): { kind: GithubKind; key: string; fields: { at: number; } & Record<string, any>; } | null {
   switch (raw.event) {
-    case "reviewed":
-      return reviewedRecord(raw);
-    case "committed":
-      return committedRecord(raw);
-    case "head_ref_force_pushed":
-      return forcePushRecord(raw, actor);
-    case "merged":
-      return mergedRecord(raw, actor);
-    case "removed_from_merge_queue":
-      return removedRecord(raw, mergedAt, actor);
-    case "labeled":
-    case "unlabeled":
-      return waitLabelRecord(raw, actor);
-    case "commented":
-      return fromComment(raw);
-    default:
-      return null;
+    case "reviewed": return reviewedRecord(raw);
+    case "committed": return committedRecord(raw);
+    case "head_ref_force_pushed": return forcePushRecord(raw, actor);
+    case "labeled": case "unlabeled": return waitLabelRecord(raw, actor);
+    case "commented": return fromComment(raw);
+    default: return null;
+  }
+}
+
+/**
+ * The record of a timeline event about the merge of a pull request: the merge itself, or a leave of the merge queue.
+ * @param raw the timeline event
+ * @param actor the login that did it, or `null`
+ * @param mergedAt when the pull request merged, or `null`
+ */
+function fromMergeEvent(raw: Readonly<Record<string, unknown>>, actor: string | null, mergedAt: number | null): { kind: GithubKind; key: string; fields: { at: number; } & Record<string, any>; } | null {
+  switch (raw.event) {
+    case "merged": return mergedRecord(raw, actor);
+    case "removed_from_merge_queue": return removedRecord(raw, mergedAt, actor);
+    default: return null;
   }
 }
 
@@ -226,8 +239,8 @@ export function eventsOfCheckRuns({ subject, repo, checkRuns }: { subject: Subje
   return checkRuns.map((run) => {
     const startedAt = timeOf(run.started_at, `check-run ${run.id}`);
     const completedAt = run.completed_at ? timeOf(run.completed_at, `check-run ${run.id}`) : null;
-    return record(subject, repo, "ci_run", `${run.id}:${run.status}`, { at: completedAt ?? startedAt, name: run.name, status: run.status,
-      state: run.conclusion ?? null, startedAt, completedAt, headSha: run.head_sha });
+    return record({ subject, repo, kind: "ci_run", key: `${run.id}:${run.status}`, fields: { at: completedAt ?? startedAt, name: run.name, status: run.status,
+      state: run.conclusion ?? null, startedAt, completedAt, headSha: run.head_sha } });
   });
 }
 

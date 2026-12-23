@@ -61,21 +61,27 @@ const NEWLINE = 10;
  */
 export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync }), outside = outsideTrunkOnHost }: { listed: boolean; gh: (args: string[]) => string; readSwitchesOf?: () => Readonly<Record<string, boolean | undefined>>; outside?: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
   try {
-    const say = printDiagnostic;
-    const switches = readSwitchesOf();
-    outside(switches);
-    return routeOutcomePass({ listed, closedRows: (from, to) => readClosedRows(from, to, gh),
-      events: (prefixes) => {
-        try {
-          return readStoreFor(defaultStore(), prefixes);
-        } catch {
-          return null;
-        }
-      },
-      record: { logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")), switches, diagnostic: say } });
+    return runRouteOutcomePass({ listed, gh, readSwitchesOf, outside });
   } catch (err) {
     printDiagnostic(`atomaut: route-outcome pass: not run (${firstLine(err)})`);
     return { written: [], owed: 0 };
+  }
+}
+
+function runRouteOutcomePass({ listed, gh, readSwitchesOf, outside }: { listed: boolean; gh: (args: string[]) => string; readSwitchesOf: () => Readonly<Record<string, boolean | undefined>>; outside: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
+  const say = printDiagnostic;
+  const switches = readSwitchesOf();
+  outside(switches);
+  return routeOutcomePass({ listed, closedRows: (from, to) => readClosedRows(from, to, gh),
+    events: storeEventsOrNull,
+    record: { logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")), switches, diagnostic: say } });
+}
+
+function storeEventsOrNull(prefixes: readonly string[]): TraceEvent[] | null {
+  try {
+    return readStoreFor(defaultStore(), prefixes);
+  } catch {
+    return null;
   }
 }
 
@@ -92,25 +98,36 @@ export function readStoreFor(path: string, prefixes: readonly string[], chunkByt
   if (!existsSync(path)) return [];
   const needles = [COMPACTION, ...prefixes.map((prefix) => Buffer.from(`"id":"${prefix}`))];
   const last = new Map<string, TraceEvent>();
-  const take = (line: Buffer): void => {
+  scanLines(path, chunkBytes, storeLineTaker(last, needles));
+  return [...last.values()];
+}
+
+function storeLineTaker(last: Map<string, TraceEvent>, needles: Buffer[]): (line: Buffer) => void {
+  return (line) => {
     if (line.length === 0 || !needles.some((needle) => line.includes(needle))) return;
     const event = JSON.parse(line.toString("utf8")) as TraceEvent;
     last.delete(event.id);
     last.set(event.id, event);
   };
+}
+
+function scanLines(path: string, chunkBytes: number, take: (line: Buffer) => void): void {
   const fd = openSync(path, "r");
   try {
-    const chunk = Buffer.allocUnsafe(chunkBytes);
-    let carry: Buffer = Buffer.alloc(0);
-    for (let read = readSync(fd, chunk, 0, chunkBytes, null); read > 0; read = readSync(fd, chunk, 0, chunkBytes, null)) {
-      const rest = carry.length === 0 ? chunk.subarray(0, read) : Buffer.concat([carry, chunk.subarray(0, read)]);
-      carry = Buffer.from(takeLines({ rest, take }));
-    }
-    take(carry);
+    takeAllLines(fd, chunkBytes, take);
   } finally {
     closeSync(fd);
   }
-  return [...last.values()];
+}
+
+function takeAllLines(fd: number, chunkBytes: number, take: (line: Buffer) => void): void {
+  const chunk = Buffer.allocUnsafe(chunkBytes);
+  let carry: Buffer = Buffer.alloc(0);
+  for (let read = readSync(fd, chunk, 0, chunkBytes, null); read > 0; read = readSync(fd, chunk, 0, chunkBytes, null)) {
+    const rest = carry.length === 0 ? chunk.subarray(0, read) : Buffer.concat([carry, chunk.subarray(0, read)]);
+    carry = Buffer.from(takeLines({ rest, take }));
+  }
+  take(carry);
 }
 
 /** Takes each complete line of `rest` with `take`, and returns the partial line left after the last newline. */
@@ -143,39 +160,66 @@ export function routeOutcomePass({ listed, record, closedRows, events }: RouteOu
   const lines = logLines(record.logPath, say);
   if (lines === null) return nothing;
   const now = nowOf(record);
-  const outstanding = new Set(windowReadings(lines).filter((reading) => !(ROUTE_OUTCOMES as readonly unknown[]).includes(reading.outcome)).map((reading) => reading.row));
-  const routedAt = routedAtByRow(lines, outstanding);
-  const owed = new Set([...routedAt].filter(([, at]) => at >= now - HORIZON_MS).map(([row]) => row));
-  if (owed.size === 0) return nothing;
-  let closed: ClosedRow[];
+  const owedAt = owedRoutedAt(lines, now);
+  if (owedAt.size === 0) return nothing;
+  return writeOwedOutcomes({ lines, owedAt, now, closedRows, events, record, say });
+}
+
+type OwedPass = Pick<RouteOutcomePassInput, "closedRows" | "events" | "record"> & { lines: unknown[]; owedAt: Map<number, number>; now: number; say: (line: string) => void };
+
+function writeOwedOutcomes({ lines, owedAt, now, closedRows, events, record, say }: OwedPass): RouteOutcomePassResult {
+  const closed = closedRowsOrNull(() => closedRows(Math.min(...owedAt.values()), now), say);
+  if (closed === null) return { written: [], owed: owedAt.size };
+  const due = closed.filter((row) => owedAt.has(row.number)).sort((a, b) => a.number - b.number);
+  if (!due.some((row) => row.closedAt >= now - GRACE_MS)) return { written: [], owed: owedAt.size };
+  const store = storeOfDue(events, due, say);
+  if (store === null) return { written: [], owed: owedAt.size };
+  const written = writeDueRows(due, { store, escalated: escalatedIds(lines), record, say });
+  return { written, owed: owedAt.size };
+}
+
+function closedRowsOrNull(read: () => ClosedRow[], say: (line: string) => void): ClosedRow[] | null {
   try {
-    closed = closedRows(Math.min(...[...owed].map((row) => routedAt.get(row) as number)), now);
+    return read();
   } catch (err) {
     say(`atomaut: route-outcome pass: the closed rows could not be read (${firstLine(err)}), so no outcome was written this tick`);
-    return { written: [], owed: owed.size };
+    return null;
   }
-  const due = closed.filter((row) => owed.has(row.number)).sort((a, b) => a.number - b.number);
-  if (!due.some((row) => row.closedAt >= now - GRACE_MS)) return { written: [], owed: owed.size };
+}
+
+function storeOfDue(events: RouteOutcomePassInput["events"], due: ClosedRow[], say: (line: string) => void): TraceEvent[] | null {
   const store = events(due.flatMap((row) => (row.pr === null ? [] : [`gh:${row.pr.repo}#${row.pr.number}:`])));
   if (store === null) {
     say(`atomaut: route-outcome pass: the trace store could not be read, so the ${due.length} closed row(s) owed an outcome got none this tick`);
-    return { written: [], owed: owed.size };
   }
-  const escalated = new Set(lines.flatMap((line) => {
+  return store;
+}
+
+function escalatedIds(lines: unknown[]): Set<string> {
+  return new Set(lines.flatMap((line) => {
     const entry = line as { use?: unknown; id?: unknown } | null;
     return entry?.use === ESCALATION_USE && typeof entry.id === "string" ? [entry.id] : [];
   }));
+}
+
+type DueContext = { store: TraceEvent[]; escalated: Set<string>; record: RouteOutcomePassInput["record"]; say: (line: string) => void };
+
+function writeDueRows(due: ClosedRow[], context: DueContext): RouteOutcomePassResult["written"] {
   const written: RouteOutcomePassResult["written"] = [];
   for (const row of due) {
     if (written.length >= ROWS_PER_TICK) break;
-    if (row.unresolved === true) {
-      say(`atomaut: route-outcome pass: row ${row.number} has no outcome written this tick: its closing pull request names no repository the pass can read`);
-      continue;
-    }
-    const entry = writeOneRowOutcome(row, { store, escalated, record });
-    if (entry !== null) written.push(entry);
+    writeDueRow(row, written, context);
   }
-  return { written, owed: owed.size };
+  return written;
+}
+
+function writeDueRow(row: ClosedRow, written: RouteOutcomePassResult["written"], context: DueContext): void {
+  if (row.unresolved === true) {
+    context.say(`atomaut: route-outcome pass: row ${row.number} has no outcome written this tick: its closing pull request names no repository the pass can read`);
+    return;
+  }
+  const entry = writeOneRowOutcome(row, context);
+  if (entry !== null) written.push(entry);
 }
 
 /**
@@ -192,6 +236,12 @@ function nowOf(record: RouteOutcomePassInput["record"]) {
   return (record.now ?? Date.now)();
 }
 
+function owedRoutedAt(lines: unknown[], now: number): Map<number, number> {
+  const outstanding = new Set(windowReadings(lines).filter((reading) => !(ROUTE_OUTCOMES as readonly unknown[]).includes(reading.outcome)).map((reading) => reading.row));
+  const routedAt = routedAtByRow(lines, outstanding);
+  return new Map([...routedAt].filter(([, at]) => at >= now - HORIZON_MS));
+}
+
 /**
  * THE LOG'S ROUTED LINES AS THE EARLIEST TIME EACH OWED ROW WAS ROUTED, keyed by row number. A line that does not route an outstanding row -- malformed, another use, no outcome of the vocabulary, no time -- is skipped.
  * @param lines the decision log's lines, as `logLines` read them
@@ -200,13 +250,18 @@ function nowOf(record: RouteOutcomePassInput["record"]) {
 function routedAtByRow(lines: unknown[], outstanding: Set<number>): Map<number, number> {
   const routedAt = new Map<number, number>();
   for (const line of lines) {
-    const entry = line as { use?: unknown; id?: unknown; outcome?: unknown; at?: unknown } | null;
-    const row = typeof entry?.id === "string" ? Number(ROW_ID.exec(entry.id)?.[1]) : Number.NaN;
-    const isMalformedRouteLine = entry?.use !== USE || !outstanding.has(row) || typeof entry.outcome !== "string" || !ROUTE_LINE.test(entry.outcome);
-    if (isMalformedRouteLine || typeof entry.at !== "number") continue;
-    routedAt.set(row, Math.min(entry.at, routedAt.get(row) ?? entry.at));
+    const routed = routedLineOf(line, outstanding);
+    if (routed !== null) routedAt.set(routed.row, Math.min(routed.at, routedAt.get(routed.row) ?? routed.at));
   }
   return routedAt;
+}
+
+function routedLineOf(line: unknown, outstanding: Set<number>): { row: number; at: number } | null {
+  const entry = line as { use?: unknown; id?: unknown; outcome?: unknown; at?: unknown } | null;
+  const row = typeof entry?.id === "string" ? Number(ROW_ID.exec(entry.id)?.[1]) : Number.NaN;
+  const isMalformedRouteLine = entry?.use !== USE || !outstanding.has(row) || typeof entry.outcome !== "string" || !ROUTE_LINE.test(entry.outcome);
+  if (isMalformedRouteLine || typeof entry.at !== "number") return null;
+  return { row, at: entry.at };
 }
 
 /**
@@ -234,16 +289,18 @@ function writeOneRowOutcome(row: ClosedRow, { store, escalated, record }: { stor
  */
 function logLines(logPath: string, say: (line: string) => void): unknown[] | null {
   try {
-    return readFileSync(logPath, "utf8").split("\n").filter((line) => line !== "").flatMap((line) => {
-      try {
-        return [JSON.parse(line) as unknown];
-      } catch {
-        return [];
-      }
-    });
+    return readFileSync(logPath, "utf8").split("\n").filter((line) => line !== "").flatMap((line) => parsedLogLine(line));
   } catch (err) {
     if ((err as { code?: string })?.code !== "ENOENT") say("atomaut: route-outcome pass: the decision log could not be read, so no outcome was written");
     return null;
+  }
+}
+
+function parsedLogLine(line: string): unknown[] {
+  try {
+    return [JSON.parse(line) as unknown];
+  } catch {
+    return [];
   }
 }
 

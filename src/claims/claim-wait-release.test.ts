@@ -24,11 +24,15 @@ const WAITS: [kind: string, phrase: string][] = [
   ["blocked-by", "waiting for #4000 to close"],
 ];
 
+function assertReleasedNamingTheWait(waitKind: string, waiting: string) {
+  const reading = claimReading(facts({ waitKind, waiting }), CTX);
+  assert.equal(reading.kind, "release", waitKind);
+  assert.deepEqual(reading, { kind: "release", why: "wait", lastMoveAt: null, idleMs: null, nudgedAt: null, waiting }, waitKind);
+}
+
 test("each wait the holder cannot finish through releases a holder holding nothing, and the release says which wait", () => {
   for (const [waitKind, waiting] of WAITS) {
-    const reading = claimReading(facts({ waitKind, waiting }), CTX);
-    assert.equal(reading.kind, "release", waitKind);
-    assert.deepEqual(reading, { kind: "release", why: "wait", lastMoveAt: null, idleMs: null, nudgedAt: null, waiting }, waitKind);
+    assertReleasedNamingTheWait(waitKind, waiting);
   }
 });
 

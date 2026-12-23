@@ -1,9 +1,10 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a static file server on 127.0.0.1 that stands in for github.com/<owner>/<repo>/releases/download; nothing reaches the network
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFileSync, type ChildProcessByStdio } from "node:child_process";
 import { appendFileSync, createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { join, normalize } from "node:path";
+import type { Readable } from "node:stream";
 import { afterEach } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -46,14 +47,18 @@ export async function startReleaseServer(root: string): Promise<ReleaseServer> {
   const log = `${root}.requests`;
   writeFileSync(log, "");
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), root, log], { stdio: ["ignore", "pipe", "inherit"] });
-  const port = await new Promise<number>((resolve, reject) => {
-    child.once("error", reject);
-    child.stdout.once("data", (chunk: Buffer) => resolve(Number(/listening (\d+)/.exec(String(chunk))?.[1])));
-  });
+  const port = await listeningPort(child);
   const requests = (): string[] => readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
   const server: ReleaseServer = { url: `http://127.0.0.1:${port}`, root, requests, stop: () => { child.kill(); child.stdout.destroy(); } };
   started.add(server);
   return server;
+}
+
+function listeningPort(child: ChildProcessByStdio<null, Readable, null>): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    child.once("error", reject);
+    child.stdout.once("data", (chunk: Buffer) => resolve(Number(/listening (\d+)/.exec(String(chunk))?.[1])));
+  });
 }
 
 /** Put a release's UI asset where the server serves it: `<root>/<tag>/agent-org-ui-<tag>.tar.gz` and its `.sha256`, packed from `dist` by the release's own `scripts/ui-asset.ts pack`.

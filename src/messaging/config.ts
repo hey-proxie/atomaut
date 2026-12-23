@@ -223,25 +223,39 @@ export function parseMessagingConfig(parsed: unknown, options: ParseOptions = {}
  * @param context.home the home directory that anchors the secret directory
  * @param context.folders the project's checkout and settings folders, or null for a ticket-only host
  */
-function readKey(holder: unknown, { place, home, folders }: KeyContext): MessagingOff | MessagingOn {
-  if (!isObject(holder)) throw refusalAt(place, "", `it must be an object, not ${describe(holder)}`);
+function readKey(holder: unknown, context: KeyContext): MessagingOff | MessagingOn {
+  if (!isObject(holder)) throw refusalAt(context.place, "", `it must be an object, not ${describe(holder)}`);
   const declared = declaredSettings(holder.provider);
-  refuseUnknownKeys(holder, new Set([...CORE_KEYS, ...CORE_MESSAGING_SETTINGS, ...declared]), place, "");
-  if (holder.enabled !== undefined && typeof holder.enabled !== "boolean") {
-    throw refusalAt(place, "enabled", `it must be true or false, not ${describe(holder.enabled)}`);
+  refuseUnknownKeys({ holder, allowed: new Set([...CORE_KEYS, ...CORE_MESSAGING_SETTINGS, ...declared]), place: context.place, where: "" });
+  refuseNonBooleanEnabled(holder.enabled, context.place);
+  const config = readOnConfig(holder, context, declared);
+  return holder.enabled === false ? { enabled: false } : config;
+}
+
+function refuseNonBooleanEnabled(enabled: unknown, place: Place): void {
+  if (enabled !== undefined && typeof enabled !== "boolean") {
+    throw refusalAt(place, "enabled", `it must be true or false, not ${describe(enabled)}`);
   }
-  const config: MessagingOn = {
+}
+
+function readOnConfig(holder: Record<string, unknown>, { home, place, folders }: KeyContext, declared: string[]): MessagingOn {
+  return {
     enabled: true,
     provider: readProvider(holder.provider, place),
-    tokenFile: declared.includes("tokenFile") ? readSecretReference(holder.tokenFile, "tokenFile", { home, place }) : null,
-    chairmanFile: declared.includes("chairmanFile") ? readSecretReference(holder.chairmanFile, "chairmanFile", { home, place }) : null,
-    announcementsFile: readOptionalSecretReference(holder.announcementsFile, "announcementsFile", { home, place }),
+    ...fileSettingsOf(holder, { home, place }, declared),
     summary: readSummary(holder.summary, place),
     milestones: readMilestonesPath(holder.milestones, folders, place),
     liveDelivery: readLiveDelivery(holder.liveDelivery, place),
     plugin: Object.fromEntries(declared.filter((name) => !FILE_KEYS.includes(name) && holder[name] !== undefined).map((name) => [name, holder[name]])),
   };
-  return holder.enabled === false ? { enabled: false } : config;
+}
+
+function fileSettingsOf(holder: Record<string, unknown>, anchor: Readonly<{ home: string; place: Place }>, declared: string[]): Pick<MessagingOn, "tokenFile" | "chairmanFile" | "announcementsFile"> {
+  return {
+    tokenFile: declared.includes("tokenFile") ? readSecretReference(holder.tokenFile, "tokenFile", anchor) : null,
+    chairmanFile: declared.includes("chairmanFile") ? readSecretReference(holder.chairmanFile, "chairmanFile", anchor) : null,
+    announcementsFile: readOptionalSecretReference(holder.announcementsFile, "announcementsFile", anchor),
+  };
 }
 
 /**
@@ -309,7 +323,7 @@ function readOptionalSecretReference(value: unknown, field: string, anchor: Read
  * Refuses the first key of `holder` that is not in `allowed`: `where` is its path below the key of `place` (empty for the key's own).
  * A key with a leading underscore is prose, not a setting, so it is never refused.
  */
-function refuseUnknownKeys(holder: Record<string, unknown>, allowed: Set<string>, place: Place, where: string) {
+function refuseUnknownKeys({ holder, allowed, place, where }: Readonly<{ holder: Record<string, unknown>; allowed: Set<string>; place: Place; where: string }>) {
   for (const key of Object.keys(holder)) {
     if (key.startsWith("_") || allowed.has(key)) continue;
     throw refusalAt(place, where === "" ? key : `${where}.${key}`, `unknown key (known: ${[...allowed].join(", ")})`);
@@ -327,7 +341,7 @@ function readSummary(summary: unknown, place: Place): { at: string; timezone: st
   if (summary === undefined) return null;
   if (!isObject(summary)) throw refusalAt(place, "summary", `it must be an object, not ${describe(summary)}`);
   const holder = summary;
-  refuseUnknownKeys(holder, ALLOWED_SUMMARY_KEYS, place, "summary");
+  refuseUnknownKeys({ holder, allowed: ALLOWED_SUMMARY_KEYS, place, where: "summary" });
   return {
     at: readSummaryTime(holder.at === undefined ? DEFAULT_SUMMARY.at : holder.at, place),
     timezone: readTimezone(holder.timezone === undefined ? DEFAULT_SUMMARY.timezone : holder.timezone, place),

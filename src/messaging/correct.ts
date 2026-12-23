@@ -20,6 +20,10 @@ export const REROUTE_TO = "product-manager";
 /** What a plan is built from. */
 type Said = { ref: string; at: string; words: string; text: string; reason: string | undefined; row: RowRef };
 type Plan = { steps: (github: GithubWriter) => [string, () => Promise<void>][]; extra: Record<string, unknown> };
+type Corrector = { ledger: Ledger; github: GithubWriter; now: () => number; rerouteLabel: string };
+type Correction = { row: RowRef; ref: string; as: string; reason?: string; text: string };
+type Accepted = Extract<ReturnType<typeof checkMessage>, { ok: true }>;
+type Planned = { row: RowRef; job: Parameters<typeof stepsDone>[1] & Parameters<typeof carryOut>[0]["job"]; steps: ReturnType<Plan["steps"]>; verb: string };
 
 /**
  * An attribution, a sentence of what is being done, then his words quoted.
@@ -98,32 +102,44 @@ async function vocabularyRerouteLabel(): Promise<string> {
  * @param options.now the clock, in epoch milliseconds
  * @param options.rerouteLabel the label that wakes the product manager
  */
-export function createCorrector({ ledger, github, now, rerouteLabel }: { ledger: Ledger; github: GithubWriter; now: () => number; rerouteLabel: string; }) {
-  function verbProblem({ as, reason }: { as: string; reason?: string; }): string | null {
-    if (!VERBS.includes(as)) return `${JSON.stringify(as)} is not one of ${VERBS.join(", ")}; those are the only corrections, and nothing was written`;
-    if (as === "withdraw" && !Object.hasOwn(WITHDRAW_REASONS, reason ?? "")) return `withdraw needs --reason=${Object.keys(WITHDRAW_REASONS).join("|")}; nothing was written`;
-    return null;
-  }
-
+export function createCorrector({ ledger, github, now, rerouteLabel }: Corrector) {
   return {
-    async correct({ row, ref, as, reason, text }: { row: RowRef; ref: string; as: string; reason?: string; text: string; }): Promise<Outcome> {
-      const refused = verbProblem({ as, reason });
-      if (refused !== null) return { outcome: "refused", say: refused };
-      const checked = checkMessage(ledger.read(), { ref, text: as === "re-ask" ? null : text });
-      if (!checked.ok) return { outcome: "refused", say: checked.why };
-      const unsendable = as === "re-ask" ? briefProblem({ row, brief: text, now: now() }) : null;
-      if (unsendable !== null) return { outcome: "refused", say: `${unsendable}; the brief was not written` };
-      const plan = PLANS[as]({ ref, at: checked.at, words: checked.words ?? "", text, reason, row }, rerouteLabel);
-      const job = { direction: as, request: requestKey(row.repo, row.number), ref, extra: plan.extra };
-      const steps = plan.steps(github);
-      const done = stepsDone(ledger.read(), job);
-      if (steps.every(([name]) => done.has(name))) return alreadyDone({ row, verb: VERB_DONE[as] });
-      const read = await readRowOrRefuse(github, row);
-      if ("refusal" in read) return { outcome: "refused", say: read.refusal };
-      if (done.size === 0 && !read.labels.includes(NEEDS_CHAIRMAN)) return { outcome: "refused", say: `${row.repo}#${row.number} is not asking the chairman anything now (${read.labels.join(", ") || "no labels"}); nothing was written` };
-      return finished({ row, step: await carryOut({ ledger, job, steps, done }), verb: VERB_DONE[as] });
-    },
+    correct: (correction: Correction): Promise<Outcome> => correctRow({ ledger, github, now, rerouteLabel }, correction),
   };
+}
+
+async function correctRow(corrector: Corrector, correction: Correction): Promise<Outcome> {
+  const checked = checkCorrection(corrector, correction);
+  if ("outcome" in checked) return checked;
+  const { row, ref, as, reason, text } = correction;
+  const plan = PLANS[as]({ ref, at: checked.at, words: checked.words ?? "", text, reason, row }, corrector.rerouteLabel);
+  const job = { direction: as, request: requestKey(row.repo, row.number), ref, extra: plan.extra };
+  return carryOutPlan(corrector, { row, job, steps: plan.steps(corrector.github), verb: VERB_DONE[as] });
+}
+
+function checkCorrection({ ledger, now }: Corrector, { row, ref, as, reason, text }: Correction): Outcome | Accepted {
+  const refused = verbProblem({ as, reason });
+  if (refused !== null) return { outcome: "refused", say: refused };
+  const checked = checkMessage(ledger.read(), { ref, text: as === "re-ask" ? null : text });
+  if (!checked.ok) return { outcome: "refused", say: checked.why };
+  const unsendable = as === "re-ask" ? briefProblem({ row, brief: text, now: now() }) : null;
+  if (unsendable !== null) return { outcome: "refused", say: `${unsendable}; the brief was not written` };
+  return checked;
+}
+
+function verbProblem({ as, reason }: { as: string; reason?: string; }): string | null {
+  if (!VERBS.includes(as)) return `${JSON.stringify(as)} is not one of ${VERBS.join(", ")}; those are the only corrections, and nothing was written`;
+  if (as === "withdraw" && !Object.hasOwn(WITHDRAW_REASONS, reason ?? "")) return `withdraw needs --reason=${Object.keys(WITHDRAW_REASONS).join("|")}; nothing was written`;
+  return null;
+}
+
+async function carryOutPlan({ ledger, github }: Corrector, { row, job, steps, verb }: Planned): Promise<Outcome> {
+  const done = stepsDone(ledger.read(), job);
+  if (steps.every(([name]) => done.has(name))) return alreadyDone({ row, verb });
+  const read = await readRowOrRefuse(github, row);
+  if ("refusal" in read) return { outcome: "refused", say: read.refusal };
+  if (done.size === 0 && !read.labels.includes(NEEDS_CHAIRMAN)) return { outcome: "refused", say: `${row.repo}#${row.number} is not asking the chairman anything now (${read.labels.join(", ") || "no labels"}); nothing was written` };
+  return finished({ row, step: await carryOut({ ledger, job, steps, done }), verb });
 }
 
 /**

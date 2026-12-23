@@ -40,24 +40,41 @@ export function primaryStaleOrders(drift: import("../../update-primary.ts").Prim
 }[] {
   const hasNothingToReport = !drift || (drift.behind === 0 && drift.ahead === 0 && drift.dirty.length === 0);
   if (hasNothingToReport) return [];
+  return [primaryStaleOrder(drift)];
+}
+
+type PrimaryDrift = import("../../update-primary.ts").PrimaryDrift;
+
+function primaryStaleOrder(drift: PrimaryDrift): ReturnType<typeof primaryStaleOrders>[number] {
   const dirty = [...drift.dirty].sort();
   const key = `${drift.sha.slice(0, 9)}.${drift.originSha.slice(0, 9)}.${createHash("sha256").update(dirty.join("\n")).digest("hex").slice(0, 8)}`;
-  return [{
+  return {
     session: "ceo",
     cause: "primary-stale",
     subject: "primary-checkout",
     discriminator: key,
-    prompt: `The PRIMARY checkout is not at \`origin/main\`: it is at ${drift.sha.slice(0, 9)}, ${drift.behind} commit(s) behind `
-      + `${drift.originSha.slice(0, 9)}${drift.ahead > 0 ? ` and carrying ${drift.ahead} commit(s) origin lacks` : ""}. Every order this gate gives `
-      + "is given from THAT code, and every agent reads its role briefs and scripts out of it.\n"
-      + (dirty.length > 0 ? `${dirty.length} tracked path(s) carry uncommitted changes, which is what makes \`pnpm run primary:update\` refuse `
-        + `("would be overwritten by checkout"):\n${dirty.map((path) => `  ${path}`).join("\n")}\n` : "No tracked path is dirty, so the update itself "
-        + "is failing for another reason: run `pnpm run primary:update` and read its output.\n")
-      + "THE EDITS ARE NOT YOURS TO DISCARD UNREAD: an interactive session left them there, and no hook "
-      + "refuses an uncommitted edit. Save `git diff` to `" + stateEntryPath("salvage") + "/primary-<date>.patch` first and say on #2781 "
-      + "where it went, then clear the tracked paths and run `pnpm run primary:update`. This order repeats until the primary is at `origin/main`.",
+    prompt: primaryStalePrompt(drift, dirty),
     causeKey: `ceo/primary-stale/${key}`,
-  }];
+  };
+}
+
+function primaryStalePrompt(drift: PrimaryDrift, dirty: string[]): string {
+  return primaryStaleStatus(drift) + dirtyPathsStatus(dirty)
+    + "THE EDITS ARE NOT YOURS TO DISCARD UNREAD: an interactive session left them there, and no hook "
+    + "refuses an uncommitted edit. Save `git diff` to `" + stateEntryPath("salvage") + "/primary-<date>.patch` first and say on #2781 "
+    + "where it went, then clear the tracked paths and run `pnpm run primary:update`. This order repeats until the primary is at `origin/main`.";
+}
+
+function primaryStaleStatus(drift: PrimaryDrift): string {
+  return `The PRIMARY checkout is not at \`origin/main\`: it is at ${drift.sha.slice(0, 9)}, ${drift.behind} commit(s) behind `
+    + `${drift.originSha.slice(0, 9)}${drift.ahead > 0 ? ` and carrying ${drift.ahead} commit(s) origin lacks` : ""}. Every order this gate gives `
+    + "is given from THAT code, and every agent reads its role briefs and scripts out of it.\n";
+}
+
+function dirtyPathsStatus(dirty: string[]): string {
+  return dirty.length > 0 ? `${dirty.length} tracked path(s) carry uncommitted changes, which is what makes \`pnpm run primary:update\` refuse `
+    + `("would be overwritten by checkout"):\n${dirty.map((path) => `  ${path}`).join("\n")}\n` : "No tracked path is dirty, so the update itself "
+    + "is failing for another reason: run `pnpm run primary:update` and read its output.\n";
 }
 
 /**

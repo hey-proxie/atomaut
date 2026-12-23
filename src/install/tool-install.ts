@@ -340,18 +340,35 @@ function renameOver(link: string, next: string): void {
 export function pruneVersions({ tool, inUse, self }: { tool: string; inUse: readonly string[]; self: string }): string[] {
   const dir = versionsDir(tool);
   if (!existsSync(dir)) return [];
-  const current = currentVersionName(tool);
-  const keep = new Set([self, ...inUse, ...[current, fallbackBuildOf(tool, current)].flatMap((name) => (name === null ? [] : [versionFolder(tool, name)]))].map((path) => pathAfterHomeMove(resolve(path), dirname(dirname(tool)))).flatMap((path) => [path, safeRealpath(path)]));
+  const keep = foldersToKeep(tool, inUse, self);
   const removed: string[] = [];
   for (const name of readdirSync(dir)) {
-    const folder = join(dir, name);
-    if (name.endsWith(".partial") || name.endsWith(".partial.tar")) rmSync(folder, { recursive: true, force: true });
-    else if (!keep.has(resolve(folder)) && !keep.has(safeRealpath(folder))) {
-      rmSync(folder, { recursive: true, force: true });
-      removed.push(name);
-    }
+    if (removeUnlessKept(dir, name, keep)) removed.push(name);
   }
   return removed;
+}
+
+function foldersToKeep(tool: string, inUse: readonly string[], self: string): Set<string> {
+  const current = currentVersionName(tool);
+  return new Set([self, ...inUse, ...[current, fallbackBuildOf(tool, current)].flatMap((name) => (name === null ? [] : [versionFolder(tool, name)]))].map((path) => pathAfterHomeMove(resolve(path), dirname(dirname(tool)))).flatMap((path) => [path, safeRealpath(path)]));
+}
+
+/**
+ * True only for a removed version, which is what a prune reports: a leftover `.partial` is removed without being named.
+ * @param dir the folder of the versions
+ * @param name the entry to look at
+ * @param keep the folders that stay
+ */
+function removeUnlessKept(dir: string, name: string, keep: ReadonlySet<string>): boolean {
+  const folder = join(dir, name);
+  const isLeftover = name.endsWith(".partial") || name.endsWith(".partial.tar");
+  if (!isLeftover && isKept(folder, keep)) return false;
+  rmSync(folder, { recursive: true, force: true });
+  return !isLeftover;
+}
+
+function isKept(folder: string, keep: ReadonlySet<string>): boolean {
+  return keep.has(resolve(folder)) || keep.has(safeRealpath(folder));
 }
 
 /**

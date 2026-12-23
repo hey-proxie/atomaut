@@ -58,6 +58,12 @@ const dayOf = (now: number): string => new Date(now).toISOString().slice(0, 10);
 const firstLine = (cause: unknown): string => String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160);
 
 type Reads = { entries: QueueEntry[]; runs: Map<string, number | null> };
+type TickRead = { reads: Reads; memory: NoRunMemory };
+
+type NoRunTick = {
+  ctx: NoRunContext; path: string; reads: Reads; day: string; next: NoRunMemory; port: ArmingPort;
+  order: NoRunFinding[]; repeats: QueueNoRunFact["repeats"]; requeued: number[];
+};
 
 /** What one tick read and did, for the two readings. */
 export type NoRunOutcome = { fact: QueueNoRunFact; head: { pull: number | null; minutes: number; state: string; runs: number | null } | null; requeued: number[] };
@@ -85,50 +91,86 @@ export function queueEntryNoRunOrders(ctx: NoRunContext) {
 export function inspectQueue(ctx: NoRunContext): NoRunOutcome | null {
   if (!machineryFlagOn(ctx.state, QUEUE_ENTRY_NO_RUN_FLAG)) return null;
   const path = `${ctx.stateDir}/${QUEUE_ENTRY_NO_RUN_FILE}`;
-  let reads: Reads;
-  let memory: NoRunMemory;
+  const read = readTick(path, ctx);
+  if (read === null) return null;
+  const tick = tickOf(read, path, ctx);
+  for (const finding of tick.order) {
+    actOnFinding(finding, tick);
+  }
+  remember(path, tick.next, ctx);
+  return outcomeOf(tick);
+}
+
+function readTick(path: string, ctx: NoRunContext): TickRead | null {
   try {
-    memory = readNoRunMemory(path);
-    reads = readQueue(ctx);
+    const memory = readNoRunMemory(path);
+    return { memory, reads: readQueue(ctx) };
   } catch (error) {
     ctx.log(`queue-entry-no-run: nothing is named this tick, the queue or the record could not be read (${firstLine(error)}).\n`);
     return null;
   }
+}
+
+function tickOf(read: TickRead, path: string, ctx: NoRunContext): NoRunTick {
+  const { reads, memory } = read;
   const { stalled } = entriesWithoutRun({ entries: reads.entries, runs: reads.runs, now: ctx.now });
-  const day = dayOf(ctx.now);
-  const seenNow = Object.fromEntries(stalled.map(({ entry }) => [entry.headSha as string, memory.suspect[entry.headSha as string] ?? ctx.now]));
-  const next: NoRunMemory = {
-    suspect: seenNow,
-    requeued: Object.fromEntries(Object.entries(memory.requeued).filter(([, record]) => ctx.now - record.at < DAY_MS)),
+  const next = memoryAfterTick({ memory, stalled, now: ctx.now });
+  const port = (ctx.portFor ?? ((scope: string) => queueArmingPort(scope, ctx.run)))(ctx.scope);
+  const order = [...stalled].sort((a, b) => a.entry.position - b.entry.position);
+  return { ctx, path, reads, day: dayOf(ctx.now), next, port, order, repeats: [], requeued: [] };
+}
+
+function memoryAfterTick({ memory, stalled, now }: { memory: NoRunMemory; stalled: NoRunFinding[]; now: number }): NoRunMemory {
+  const suspect = Object.fromEntries(stalled.map(({ entry }) => [entry.headSha as string, memory.suspect[entry.headSha as string] ?? now]));
+  return {
+    suspect,
+    requeued: Object.fromEntries(Object.entries(memory.requeued).filter(([, record]) => now - record.at < DAY_MS)),
     days: Object.fromEntries(Object.entries(memory.days).sort(([a], [b]) => b.localeCompare(a)).slice(0, DAYS_KEPT)),
   };
-  const repeats: QueueNoRunFact["repeats"] = [];
-  const requeued: number[] = [];
-  const port = (ctx.portFor ?? ((scope: string) => queueArmingPort(scope, ctx.run)))(ctx.scope);
-  for (const finding of [...stalled].sort((a, b) => a.entry.position - b.entry.position)) {
-    const { entry } = finding;
-    if (entry.pull === null) { ctx.log(`queue-entry-no-run: the entry at position ${entry.position} has no run and names no pull request; it is not re-queued.\n`); continue; }
-    const before = next.requeued[String(entry.pull)];
-    if (before !== undefined) {
-      repeats.push({ pull: entry.pull, sha: entry.headSha as string, minutes: finding.minutes, why: repeatWhy(before) });
-      continue;
-    }
-    if (ctx.now - (seenNow[entry.headSha as string]) < QUEUE_ENTRY_NO_RUN_CONFIRM_MS) continue;
-    next.requeued[String(entry.pull)] = { sha: entry.headSha as string, at: ctx.now, outcome: "attempted" };
-    next.days[day] = (next.days[day] ?? 0) + 1;
-    if (!remember(path, next, ctx)) { delete next.requeued[String(entry.pull)]; next.days[day] -= 1; continue; }
-    const outcome = requeueEntry(finding, ctx, port);
-    next.requeued[String(entry.pull)].outcome = outcome;
-    requeued.push(entry.pull);
-    ctx.log(`queue-entry-no-run: #${entry.pull} stood AWAITING_CHECKS ${finding.minutes} minutes with no run; ${outcome === "requeued" ? "dequeued and armed again" : `NOT re-queued -- ${outcome}`}.\n`);
+}
+
+function actOnFinding(finding: NoRunFinding, tick: NoRunTick): void {
+  const { entry } = finding;
+  if (entry.pull === null) return logUnnamedEntry(entry, tick.ctx);
+  const before = tick.next.requeued[String(entry.pull)];
+  if (before !== undefined) {
+    tick.repeats.push({ pull: entry.pull, sha: entry.headSha as string, minutes: finding.minutes, why: repeatWhy(before) });
+    return;
   }
-  remember(path, next, ctx);
-  const head = reads.entries.reduce<QueueEntry | null>((first, entry) => (first === null || entry.position < first.position ? entry : first), null);
-  const headMinutes = head === null ? null : minutesStood(head, ctx.now);
-  return {
-    fact: { today: next.days[day] ?? 0, repeats }, requeued,
-    head: headReadingOf(head, headMinutes, reads.runs),
-  };
+  if (tick.ctx.now - tick.next.suspect[entry.headSha as string] < QUEUE_ENTRY_NO_RUN_CONFIRM_MS) return;
+  reQueueFinding(finding, entry.pull, tick);
+}
+
+function reQueueFinding(finding: NoRunFinding, pull: number, tick: NoRunTick): void {
+  const { entry } = finding;
+  const { next, day, ctx } = tick;
+  next.requeued[String(pull)] = { sha: entry.headSha as string, at: ctx.now, outcome: "attempted" };
+  next.days[day] = (next.days[day] ?? 0) + 1;
+  if (!remember(tick.path, next, ctx)) return unrecordAttempt(pull, tick);
+  const outcome = requeueEntry(finding, ctx, tick.port);
+  next.requeued[String(pull)].outcome = outcome;
+  tick.requeued.push(pull);
+  ctx.log(`queue-entry-no-run: #${pull} stood AWAITING_CHECKS ${finding.minutes} minutes with no run; ${outcome === "requeued" ? "dequeued and armed again" : `NOT re-queued -- ${outcome}`}.\n`);
+}
+
+function unrecordAttempt(pull: number, tick: NoRunTick): void {
+  const { next, day } = tick;
+  delete next.requeued[String(pull)];
+  next.days[day] -= 1;
+}
+
+function logUnnamedEntry(entry: QueueEntry, ctx: NoRunContext): void {
+  ctx.log(`queue-entry-no-run: the entry at position ${entry.position} has no run and names no pull request; it is not re-queued.\n`);
+}
+
+function outcomeOf(tick: NoRunTick): NoRunOutcome {
+  const head = queueHead(tick.reads.entries);
+  const headMinutes = head === null ? null : minutesStood(head, tick.ctx.now);
+  return { fact: { today: tick.next.days[tick.day] ?? 0, repeats: tick.repeats }, requeued: tick.requeued, head: headReadingOf(head, headMinutes, tick.reads.runs) };
+}
+
+function queueHead(entries: readonly QueueEntry[]): QueueEntry | null {
+  return entries.reduce<QueueEntry | null>((first, entry) => (first === null || entry.position < first.position ? entry : first), null);
 }
 
 /**
@@ -173,14 +215,23 @@ export function entriesWithoutRun({ entries, runs, now }: { entries: readonly Qu
   const stalled: NoRunFinding[] = [];
   const unread: QueueEntry[] = [];
   for (const entry of entries) {
-    const minutes = minutesStood(entry, now);
-    const isSkippedEntry = entry.state !== AWAITING_CHECKS || minutes === null || minutes <= QUEUE_ENTRY_NO_RUN_MINUTES;
-    if (isSkippedEntry || entry.headSha === null) continue;
-    const count = runs.get(entry.headSha);
-    if (count === undefined || count === null) unread.push(entry);
-    else if (count === 0) stalled.push({ entry, minutes });
+    const minutes = minutesPastLimit(entry, now);
+    if (minutes !== null) classifyByRunCount({ entry, minutes, runs, stalled, unread });
   }
   return { stalled, unread };
+}
+
+function classifyByRunCount({ entry, minutes, runs, stalled, unread }: { entry: QueueEntry; minutes: number; runs: ReadonlyMap<string, number | null>; stalled: NoRunFinding[]; unread: QueueEntry[] }): void {
+  if (entry.headSha === null) return;
+  const count = runs.get(entry.headSha);
+  if (count === undefined || count === null) unread.push(entry);
+  else if (count === 0) stalled.push({ entry, minutes });
+}
+
+function minutesPastLimit(entry: QueueEntry, now: number): number | null {
+  const minutes = minutesStood(entry, now);
+  const isStale = entry.state === AWAITING_CHECKS && minutes !== null && minutes > QUEUE_ENTRY_NO_RUN_MINUTES;
+  return isStale ? minutes : null;
 }
 
 /**
@@ -219,22 +270,29 @@ export function queueArmingPort(scope: string, run: Run): ArmingPort {
  */
 function readQueue(ctx: NoRunContext): Reads {
   const entries = queueEntriesOf({ repo: ctx.scope, branch: QUEUE_BRANCH, run: ctx.run });
-  const head = entries.reduce<QueueEntry | null>((first, entry) => (first === null || entry.position < first.position ? entry : first), null);
+  const head = queueHead(entries);
   const runs = new Map<string, number | null>();
   for (const entry of entries) {
-    const minutes = minutesStood(entry, ctx.now);
-    const askable = entry === head || entry.state === AWAITING_CHECKS;
-    if (entry.headSha === null) continue;
-    const isSkippedCandidate = runs.has(entry.headSha) || !askable || minutes === null || minutes <= QUEUE_ENTRY_NO_RUN_MINUTES;
-    if (isSkippedCandidate) continue;
-    try {
-      runs.set(entry.headSha, mergeGroupRunCountOf({ repo: ctx.scope, sha: entry.headSha, run: ctx.run }));
-    } catch (error) {
-      runs.set(entry.headSha, null);
-      ctx.log(`queue-entry-no-run: the runs of #${entry.pull ?? "?"}'s group could not be read (${firstLine(error)}); it is not named this tick.\n`);
-    }
+    const sha = shaToCountRunsOf({ entry, head, runs, now: ctx.now });
+    if (sha !== null) runs.set(sha, readRunCount(entry, sha, ctx));
   }
   return { entries, runs };
+}
+
+function shaToCountRunsOf({ entry, head, runs, now }: { entry: QueueEntry; head: QueueEntry | null; runs: ReadonlyMap<string, number | null>; now: number }): string | null {
+  const askable = entry === head || entry.state === AWAITING_CHECKS;
+  const minutes = minutesStood(entry, now);
+  const isCandidate = entry.headSha !== null && !runs.has(entry.headSha) && askable && minutes !== null && minutes > QUEUE_ENTRY_NO_RUN_MINUTES;
+  return isCandidate ? entry.headSha : null;
+}
+
+function readRunCount(entry: QueueEntry, sha: string, ctx: NoRunContext): number | null {
+  try {
+    return mergeGroupRunCountOf({ repo: ctx.scope, sha, run: ctx.run });
+  } catch (error) {
+    ctx.log(`queue-entry-no-run: the runs of #${entry.pull ?? "?"}'s group could not be read (${firstLine(error)}); it is not named this tick.\n`);
+    return null;
+  }
 }
 
 /**
@@ -246,18 +304,29 @@ function readQueue(ctx: NoRunContext): Reads {
 function requeueEntry(finding: NoRunFinding, ctx: NoRunContext, port: ArmingPort): string {
   const { entry } = finding;
   if (entry.pullId === null || entry.pull === null) return "the entry names no pull request to dequeue";
+  const dequeueProblem = dequeueProblemOf(entry.pullId, ctx);
+  if (dequeueProblem !== null) return dequeueProblem;
+  const rearmProblem = rearmProblemOf(port, `${ctx.scope}#${entry.pull}`);
+  if (rearmProblem !== null) return rearmProblem;
+  postRecord(finding, ctx, port);
+  return "requeued";
+}
+
+function dequeueProblemOf(pullId: string, ctx: NoRunContext): string | null {
   try {
-    dequeuePullRequestOf({ pullId: entry.pullId, run: ctx.run });
+    dequeuePullRequestOf({ pullId, run: ctx.run });
+    return null;
   } catch (error) {
     return `the dequeue failed: ${firstLine(error)}`;
   }
+}
+
+function rearmProblemOf(port: ArmingPort, id: string): string | null {
   try {
-    if (!port.armMerge({ host: TRACKER, id: `${ctx.scope}#${entry.pull}` })) return "the dequeue went through and the pull request does not read as armed";
+    return port.armMerge({ host: TRACKER, id }) ? null : "the dequeue went through and the pull request does not read as armed";
   } catch (error) {
     return `the dequeue went through and the re-arm failed: ${firstLine(error)}`;
   }
-  postRecord(finding, ctx, port);
-  return "requeued";
 }
 
 /**

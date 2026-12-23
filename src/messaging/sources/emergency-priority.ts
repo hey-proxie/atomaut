@@ -32,23 +32,27 @@ const reasonOf = (body: string): string => REASON_LINE.exec(body)?.[1] ?? "none 
 export async function observeEmergencyUses({ readLedger, readRow, now, log = () => {} }: {
   readLedger: () => string | null; readRow: (query: { repo: string; number: number; }) => Promise<Record<string, any>> | Record<string, any>; now: () => number; log?: (line: string) => void;
 }): Promise<{ events: Record<string, unknown>[]; cannotAsk: { source: string; reason: string; }[]; }> {
-  const ledger = await observe("emergency-priority", () => {
-    const text = readLedger();
-    return text === null ? [] : usesIn(text).filter(({ at }) => now() - at < A_DAY_MS).map((use) => ({ ...use }));
-  }, log);
+  const ledger = await observe("emergency-priority", () => usesOfTheLastDay(readLedger, now), log);
   const parts = await Promise.all((ledger.events as unknown as EmergencyUse[]).map((use) => observe(
     `${EMERGENCY_PRIORITY_KEY_PREFIX}${use.repo}#${use.number}`,
-    async () => {
-      const row = await readRow({ repo: use.repo, number: use.number });
-      return [{
-        key: `${EMERGENCY_PRIORITY_KEY_PREFIX}${use.repo}#${use.number}:${use.incident}`, kind: "watch", severity: "warning", firstSeenAt: use.at,
-        text: `Emergency priority used on ${use.repo}#${use.number}: it is ordered ahead of every other row, the chairman's included, while ${use.incident} is open. ceo's reason: ${reasonOf(String(row?.body ?? ""))}`,
-        links: [`https://github.com/${use.repo}/issues/${use.number}`], resolved: false, state: "used",
-      }];
-    },
+    () => announceUse(use, readRow),
     log,
   )));
   return { events: parts.flatMap((part) => part.events), cannotAsk: [...ledger.cannotAsk, ...parts.flatMap((part) => part.cannotAsk)] };
+}
+
+function usesOfTheLastDay(readLedger: () => string | null, now: () => number) {
+  const text = readLedger();
+  return text === null ? [] : usesIn(text).filter(({ at }) => now() - at < A_DAY_MS).map((use) => ({ ...use }));
+}
+
+async function announceUse(use: EmergencyUse, readRow: Parameters<typeof observeEmergencyUses>[0]["readRow"]) {
+  const row = await readRow({ repo: use.repo, number: use.number });
+  return [{
+    key: `${EMERGENCY_PRIORITY_KEY_PREFIX}${use.repo}#${use.number}:${use.incident}`, kind: "watch", severity: "warning", firstSeenAt: use.at,
+    text: `Emergency priority used on ${use.repo}#${use.number}: it is ordered ahead of every other row, the chairman's included, while ${use.incident} is open. ceo's reason: ${reasonOf(String(row?.body ?? ""))}`,
+    links: [`https://github.com/${use.repo}/issues/${use.number}`], resolved: false, state: "used",
+  }];
 }
 
 /**

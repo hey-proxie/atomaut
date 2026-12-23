@@ -41,6 +41,14 @@ const mergedAt = (minutes: number) => [{ number: 562, headRefName: BRANCH, merge
 
 const base: Pick<HostReads, "git" | "exists" | "mtime"> = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
+function assertHeldForUnreadableLabel(name: string, labelEvents: NonNullable<Parameters<typeof readingOf>[0]["labelEvents"]>) {
+  const { reading, released } = readingOf({ comments: PREVIOUS, merged: mergedAt(30), labelEvents });
+  assert.equal(released, undefined, name);
+  assert.equal(reading.kind, "holding", name);
+  assert.match((reading as { why: string }).why, /agent-org#562|#562/, name);
+  assert.match((reading as { why: string }).why, /session:worker-4524 was added to #4524 could not be read/, name);
+}
+
 /**
  * What the pass makes of the row: the reading, and whether an order releases it.
  *
@@ -88,11 +96,7 @@ test("a row-claim claim (a fresh record beside its label) is unchanged: the reco
 
 test("a label time that cannot be read is HELD with the reason in the message, never released (twins: refused read, history with no such event)", () => {
   for (const [name, labelEvents] of [["refused", () => null], ["no event for the session", () => [labelled(0, "worker-9")]]] as const) {
-    const { reading, released } = readingOf({ comments: PREVIOUS, merged: mergedAt(30), labelEvents });
-    assert.equal(released, undefined, name);
-    assert.equal(reading.kind, "holding", name);
-    assert.match((reading as { why: string }).why, /agent-org#562|#562/, name);
-    assert.match((reading as { why: string }).why, /session:worker-4524 was added to #4524 could not be read/, name);
+    assertHeldForUnreadableLabel(name, labelEvents);
   }
 });
 

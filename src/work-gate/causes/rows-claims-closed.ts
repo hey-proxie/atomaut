@@ -31,16 +31,17 @@ import { ROW_LABELS, aimOf, labelledRows, labelsOf, scopesOf } from "../vocabula
 export function readClosedClaimedRows(numbers: number[], run: (args: string[], repo?: string) => string = defaultRun, tracker?: { key: string; repo: string; },
   log: (line: string) => void = (line) => process.stderr.write(line)): KeyedClosedClaimedRow[] | null {
   const repo = tracker?.repo ?? repoNow();
-  const refused = (why: string): null => {
-    log(`closed-claim: the read of ${repo} was refused: ${why}\n`);
-    return null;
-  };
   try {
     const found = rows().closedClaimedRowsOf({ repo, aim: tracker?.repo, numbers, claimLabel: CLAIM_LABEL, run: capturingStderr(run) });
     return found.map((row) => (tracker === undefined ? row : { ...row, tracker }));
   } catch (error) {
-    return refused(refusalOf(error));
+    return refusedRead({ log, repo, why: refusalOf(error) });
   }
+}
+
+function refusedRead({ log, repo, why }: { log: (line: string) => void; repo: string; why: string; }): null {
+  log(`closed-claim: the read of ${repo} was refused: ${why}\n`);
+  return null;
 }
 
 /**
@@ -101,14 +102,18 @@ export function readClosedClaimLabelRows(run: (args: string[], repo?: string) =>
   const unread: string[] = [];
   for (const repo of trackers) {
     try {
-      const parsed = labelledRows({ label: CLAIM_LABEL, state: "CLOSED", newest: CLOSED_CLAIM_LABEL_LIMIT, select: `number ${ROW_LABELS} closedAt`,
-        run: (args) => (repo === undefined ? run(args) : run(args, repo)) });
-      rows.push(...(repo === undefined ? parsed : parsed.map((row) => ({ ...row, repo }))));
+      rows.push(...closedLabelRowsOf({ run, repo }));
     } catch {
       unread.push(repo ?? repoNow());
     }
   }
   return { rows: unread.length === trackers.length ? null : rows, unread };
+}
+
+function closedLabelRowsOf({ run, repo }: { run: (args: string[], repo?: string) => string; repo: string | undefined; }): ClosedLabelRow[] {
+  const parsed = labelledRows({ label: CLAIM_LABEL, state: "CLOSED", newest: CLOSED_CLAIM_LABEL_LIMIT, select: `number ${ROW_LABELS} closedAt`,
+    run: (args) => (repo === undefined ? run(args) : run(args, repo)) });
+  return repo === undefined ? parsed : parsed.map((row) => ({ ...row, repo }));
 }
 
 /** agent-org#745: THE TRACKER REPOSITORIES THE HOME PROJECT DECLARES, the home one as `undefined` (its reads carry no repository, as ever) and first. */
@@ -138,14 +143,20 @@ export function closedClaimDebris(rows: ClosedLabelRow[], agents: { label: strin
   const strip: { number: number; labels: string[]; repo?: string; }[] = [];
   const kept: { number: number; holders: string[]; repo?: string; }[] = [];
   for (const row of rows) {
-    const labels = labelsOf(row);
-    const holders = labels.filter((label) => label.startsWith(SESSION_PREFIX)).map((label) => label.slice(SESSION_PREFIX.length))
-      .filter((name) => agents.some((a) => a.label === name && a.paneless !== true && holdsClosedRow(name, row.closedAt, nowMs, a.status)));
-    const at = row.repo === undefined ? {} : { repo: row.repo };
-    if (holders.length > 0) kept.push({ number: row.number, holders, ...at });
-    else strip.push({ number: row.number, labels, ...at });
+    const holders = heldClaimHolders(row, agents, nowMs);
+    if (holders.length > 0) kept.push({ number: row.number, holders, ...repoFieldOf(row) });
+    else strip.push({ number: row.number, labels: labelsOf(row), ...repoFieldOf(row) });
   }
   return { strip, kept };
+}
+
+function heldClaimHolders(row: ClosedLabelRow, agents: { label: string; status?: string; paneless?: boolean; }[], nowMs: number): string[] {
+  return labelsOf(row).filter((label) => label.startsWith(SESSION_PREFIX)).map((label) => label.slice(SESSION_PREFIX.length))
+    .filter((name) => agents.some((a) => a.label === name && a.paneless !== true && holdsClosedRow({ holder: name, closedAt: row.closedAt, nowMs, status: a.status })));
+}
+
+function repoFieldOf(row: ClosedLabelRow) {
+  return row.repo === undefined ? {} : { repo: row.repo };
 }
 
 /**
@@ -154,12 +165,13 @@ export function closedClaimDebris(rows: ClosedLabelRow[], agents: { label: strin
  * closed (#3883), and once it is idle or done only for `WORKER_GRACE_MS` after the close: an idle pane is still listed, and the spare teardown ends it only when no open row carries its
  * `session:` label, so a label kept for ever kept the pane and its slot for ever. A missing or unparseable `closedAt` holds (fail toward not stripping a label), and so does a
  * clock reading that puts the close in the future.
- * @param holder the name of a listed holder, from a `session:` label on the row
- * @param closedAt the row's close time as an ISO string, or anything else when it is unknown
- * @param nowMs the time the grace periods are counted from, in milliseconds
- * @param status herdr's status for the holder's pane, when it has one
+ * @param options the listed holder, the row's close time, the time the grace is counted from, and the holder's pane status
+ * @param options.holder the name of a listed holder, from a `session:` label on the row
+ * @param options.closedAt the row's close time as an ISO string, or anything else when it is unknown
+ * @param options.nowMs the time the grace periods are counted from, in milliseconds
+ * @param options.status herdr's status for the holder's pane, when it has one
  */
-function holdsClosedRow(holder: string, closedAt: unknown, nowMs: number, status?: string) {
+function holdsClosedRow({ holder, closedAt, nowMs, status }: { holder: string; closedAt: unknown; nowMs: number; status: string | undefined; }) {
   const closedMs = typeof closedAt === "string" ? Date.parse(closedAt) : NaN;
   if (familyMember(holder) === null) return !(nowMs - closedMs > STANDING_SEAT_GRACE_MS);
   if (status === undefined || !BETWEEN_TURNS.includes(status)) return true;

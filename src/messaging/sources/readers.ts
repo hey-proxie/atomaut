@@ -87,23 +87,33 @@ const byNumberedName = (a: string, b: string): number => a.localeCompare(b, "en"
  */
 export function readFleetRoster({ statePath, capturesPath, now, maxAgeMs = FLEET_READING_MAX_AGE_MS }: { statePath: string; capturesPath: string; now: number; maxAgeMs?: number; }): { up: string[]; down: string[]; polledAt: number; } {
   const notReady = Object.keys(readFleetState({ path: statePath }).state);
+  const captures = readCaptures(capturesPath);
+  const wroteAt = statSync(capturesPath).mtimeMs;
+  const polledAt = Math.min(wroteAt, statSync(statePath).mtimeMs);
+  if (now - polledAt > maxAgeMs) throw new RangeError(`fleet-watch last wrote its state ${Math.round((now - polledAt) / MS_PER_MINUTE)} minutes ago: that is not a reading of the fleet`);
+  const roster = rosterOf(captures, { wroteAt, capturesPath });
+  const up = roster.filter(({ name, answered }) => answered && !notReady.includes(name)).map(({ name }) => name).sort(byNumberedName);
+  const down = [...new Set([...roster.filter(({ name }) => !up.includes(name)).map(({ name }) => name), ...notReady])].sort(byNumberedName);
+  return { up, down, polledAt };
+}
+
+function readCaptures(capturesPath: string): { workers: Record<string, unknown> } {
   const captures = JSON.parse(readFileSync(capturesPath, "utf8"));
   const isMalformedCaptures = captures === null || typeof captures !== "object" || captures.workers === null || typeof captures.workers !== "object" || Array.isArray(captures.workers);
   if (isMalformedCaptures) {
     throw new TypeError(`${capturesPath}: an object with a \`workers\` object was expected`);
   }
-  const wroteAt = statSync(capturesPath).mtimeMs;
-  const polledAt = Math.min(wroteAt, statSync(statePath).mtimeMs);
-  if (now - polledAt > maxAgeMs) throw new RangeError(`fleet-watch last wrote its state ${Math.round((now - polledAt) / MS_PER_MINUTE)} minutes ago: that is not a reading of the fleet`);
+  return captures;
+}
+
+function rosterOf(captures: { workers: Record<string, unknown> }, { wroteAt, capturesPath }: { wroteAt: number; capturesPath: string }): { name: string; answered: boolean }[] {
   const roster = Object.entries(captures.workers).map(([key, entry]) => {
     const seenAt = (entry as { seenAt: number } | null)?.seenAt as number;
     if (!Number.isFinite(seenAt)) throw new TypeError(`${capturesPath}: ${workerName(key)} has no numeric seenAt`);
     return { name: workerName(key), answered: wroteAt - seenAt <= POLL_SLACK_MS };
   });
   if (roster.length === 0) throw new RangeError(`${capturesPath} names no worker: nothing is known to be up or down`);
-  const up = roster.filter(({ name, answered }) => answered && !notReady.includes(name)).map(({ name }) => name).sort(byNumberedName);
-  const down = [...new Set([...roster.filter(({ name }) => !up.includes(name)).map(({ name }) => name), ...notReady])].sort(byNumberedName);
-  return { up, down, polledAt };
+  return roster;
 }
 
 /**
@@ -199,19 +209,14 @@ const incidentLine = (key: string): RegExp => new RegExp(`^Incident:[ \\t]*${key
  * @param options.fleetDriftPath the mirrored drift record
  */
 export function createReaders({ github, repo, stateDir, fleetStatePath, unit, systemctl, completionPath, ledgerPath = join(stateDir, LEDGER_FILE), failureLedgerPath, fleetDriftPath }: {
-        github: Github; repo: string; stateDir: string; fleetStatePath: string; fleetDriftPath: string; unit: string | undefined;
-        systemctl: (argv: string[]) => Promise<string>;
-        completionPath: string; ledgerPath?: string; failureLedgerPath?: string;
-    }) {
+  github: Github; repo: string; stateDir: string; fleetStatePath: string; fleetDriftPath: string; unit: string | undefined; systemctl: (argv: string[]) => Promise<string>; completionPath: string; ledgerPath?: string; failureLedgerPath?: string;
+}) {
   return {
-    readLastMerge: () => readLastMerge({ github, repo }),
-    readTrunkRuns: () => readTrunkRuns({ github, repo }),
-    readCiRuns: () => readCiRuns({ github, repo, stateDir }),
-    readGateUnit: () => readGateUnit({ unit, systemctl, recordPath: completionPath }),
+    readLastMerge: () => readLastMerge({ github, repo }), readTrunkRuns: () => readTrunkRuns({ github, repo }),
+    readCiRuns: () => readCiRuns({ github, repo, stateDir }), readGateUnit: () => readGateUnit({ unit, systemctl, recordPath: completionPath }),
     readFleetState: () => ifTheProjectHasIt(fleetStatePath, () => readFleetState({ path: fleetStatePath })),
     readFleetDrift: () => ifTheProjectHasIt(fleetDriftPath, () => readFleetDrift({ path: fleetDriftPath })),
-    readFixRow: (key: string) => readFixRow({ github, repo, key }),
-    readEpisodeStart: (key: string) => readEpisodeStart({ ledgerPath, key }),
+    readFixRow: (key: string) => readFixRow({ github, repo, key }), readEpisodeStart: (key: string) => readEpisodeStart({ ledgerPath, key }),
     ...(failureLedgerPath === undefined ? {} : { readFailureLedger: () => readFailureLedgerText(failureLedgerPath) }),
   };
 }
@@ -447,9 +452,7 @@ function jsonStore(path: string) {
       const parsed = JSON.parse(text);
       return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     },
-    write(value: Record<string, any>) {
-      replaceFile(path, `${JSON.stringify(value)}\n`);
-    },
+    write(value: Record<string, any>) { replaceFile(path, `${JSON.stringify(value)}\n`); },
   };
 }
 

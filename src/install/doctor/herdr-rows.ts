@@ -7,14 +7,14 @@ import type { DoctorDeps } from "./doctor-deps.ts";
 import { type Check, ok, withRepair, failed, warned } from "./check-row.ts";
 import { TOOL_HERDR_VERSION, handInstallCommand } from "../herdr-install.ts";
 import type { Repair, RepairResult } from "../../plugins/manifest.ts";
-import { guardedRepair, programRepair } from "../doctor-repair.ts";
+import { guardedRepair, programRepair, type Runnable } from "../doctor-repair.ts";
 import type { TicketSettings } from "../../ticket-mode/settings.ts";
 import type { ServiceState } from "../service.ts";
 import type { HerdrPlace } from "../herdr-place.ts";
 import { registeredCheck } from "./service-rows.ts";
 import { startRepair, toolRepair, updateRepair } from "./atomaut-repairs.ts";
 import { herdrCopiesChecks } from "../herdr-copies.ts";
-import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, herdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, type InstalledPlugin, isInstallCommand, describeMissing, pluginUninstallCommand } from "../herdr-upkeep.ts";
+import { HERDR_INTEGRATIONS, integrationInstallCommand, integrationStates, type HerdrIntegration, type HerdrStatusFile, herdrVersionOf, herdrBehind, HERDR_PLUGINS, pluginEntries, describeInstalled, missingBuild, isBehind, pluginInstallCommand, type InstalledPlugin, isInstallCommand, describeMissing, pluginUninstallCommand, type PluginEntries } from "../herdr-upkeep.ts";
 import { unknownToHerdr } from "../herdr-status.ts";
 
 /**
@@ -150,14 +150,13 @@ function integrationsRepair(names: readonly HerdrIntegration[], deps: DoctorDeps
   const { repairs } = deps;
   if (repairs === undefined) return undefined;
   const installs = names.map((name) => programRepair(repairs, { file: "herdr", args: ["integration", "install", name] }));
-  return {
-    says: installs.map(({ says }) => says).join(" and "),
-    run: async () => {
-      const results: RepairResult[] = [];
-      for (const install of installs) results.push(await install.run());
-      return { ok: results.every((result) => result.ok), line: results.map(({ line }) => line).join("; ") };
-    },
-  };
+  return { says: installs.map(({ says }) => says).join(" and "), run: async () => runInstallsInTurn(installs) };
+}
+
+async function runInstallsInTurn(installs: readonly Runnable[]): Promise<RepairResult> {
+  const results: RepairResult[] = [];
+  for (const install of installs) results.push(await install.run());
+  return { ok: results.every((result) => result.ok), line: results.map(({ line }) => line).join("; ") };
 }
 
 /**
@@ -187,20 +186,27 @@ type PluginRowDeps = Pick<DoctorDeps, "herdrPlugins" | "exists" | "realpath" | "
  * @param status what the last `atomaut update` recorded of the newest releases
  */
 export function herdrPluginRows(deps: PluginRowDeps, status: HerdrStatusFile): Check[] {
-  return HERDR_PLUGINS.flatMap((repo) => {
-    const found = pluginEntries(deps.herdrPlugins(), repo);
-    if (found === null) return [];
-    const [name, at] = [`herdr plugin ${repo}`, describeInstalled(found.current)];
-    const missing = missingBuild(found.current, deps);
-    if (missing.length > 0) return [unbuiltCheck({ repo, copy: found.current, missing }, deps)];
-    const recorded = status.kind === "status" ? status.status.plugins.find((entry) => entry.repo === repo) : undefined;
-    const stale = herdrStaleCheck(name, at, found.stale);
-    if (recorded === undefined) return [stale ?? ok(name, `at ${at}; the newest release is not known until \`atomaut update\` has run`)];
-    if (!("newest" in recorded)) return [stale ?? ok(name, `at ${at}; the newest release could not be read: ${recorded.why}`)];
-    if (recorded.failed !== undefined && stillOwed(recorded.failed, recorded.newest, found.current)) return [failedStepCheck({ repo, name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps)];
-    if (isBehind(found.current, recorded.newest)) return [warned(name, `at ${at}, the newest release is ${recorded.newest}`, `run \`atomaut update\`, which moves it, or \`${pluginInstallCommand(repo, recorded.newest)}\``)];
-    return [stale ?? ok(name, `at ${at}, which is the newest release`)];
-  });
+  return HERDR_PLUGINS.flatMap((repo) => pluginRowsFor(repo, deps, status));
+}
+
+function pluginRowsFor(repo: string, deps: PluginRowDeps, status: HerdrStatusFile): Check[] {
+  const found = pluginEntries(deps.herdrPlugins(), repo);
+  if (found === null) return [];
+  const [name, at] = [`herdr plugin ${repo}`, describeInstalled(found.current)];
+  const missing = missingBuild(found.current, deps);
+  if (missing.length > 0) return [unbuiltCheck({ repo, copy: found.current, missing }, deps)];
+  return [pluginStatusCheck({ repo, name, at, found }, status, deps)];
+}
+
+function pluginStatusCheck(plugin: Readonly<{ repo: string; name: string; at: string; found: PluginEntries }>, status: HerdrStatusFile, deps: PluginRowDeps): Check {
+  const { repo, name, at, found } = plugin;
+  const recorded = status.kind === "status" ? status.status.plugins.find((entry) => entry.repo === repo) : undefined;
+  const stale = herdrStaleCheck(name, at, found.stale);
+  if (recorded === undefined) return stale ?? ok(name, `at ${at}; the newest release is not known until \`atomaut update\` has run`);
+  if (!("newest" in recorded)) return stale ?? ok(name, `at ${at}; the newest release could not be read: ${recorded.why}`);
+  if (recorded.failed !== undefined && stillOwed(recorded.failed, recorded.newest, found.current)) return failedStepCheck({ repo, name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps);
+  if (isBehind(found.current, recorded.newest)) return warned(name, `at ${at}, the newest release is ${recorded.newest}`, `run \`atomaut update\`, which moves it, or \`${pluginInstallCommand(repo, recorded.newest)}\``);
+  return stale ?? ok(name, `at ${at}, which is the newest release`);
 }
 
 /**

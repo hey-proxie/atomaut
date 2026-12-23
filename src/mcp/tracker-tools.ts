@@ -48,38 +48,59 @@ const pathOf = (key: string, verb: string): string => `/api/tracker/${encodeURIC
  */
 export function trackerTools(deps: TrackerToolDeps): Tool[] {
   return [
-    actionTool({ name: "file_ticket", title: "File a ticket", annotations: WRITES_TRACKER,
-      inputSchema: objectSchema({ title: { type: "string", description: "the ticket's title, one line of at most 200 characters" }, description: { type: "string", description: "the ticket's description, in markdown" },
-        priority: { type: "string", enum: [...PRIORITIES], description: "the ticket's priority; none when left out" }, parent: { ...KEY_SCHEMA, description: "the key of the ticket this one is part of, such as A11-475" },
-        repo: { type: "string", description: "the clone key of the repository the ticket is for, such as atomaut: give it when you know it, so a ticket for a repository that moved is not filed on this board" },
-        who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["title", "description", "confirm"]),
-      description: "File a ticket in the tracker through the board's tracker adapter, in the parent's team (else tickets.pick's team, else the workspace's only one), with the instance's ticket label "
-        + "(tickets.providers.tracker.ticketLabel) and a Decisions entry saying it was filed here. Refused, filing nothing, when that label is unset or the team lacks it. When repo names a clone whose repository moved, it is filed on the "
-        + "board that owns that repository (the connection in connections.json that lists it in repos), or refused naming where it went. Needs confirm: true." }, (args) => fileTicket(deps, args)),
-    actionTool({ name: "comment", title: "Comment on a ticket", annotations: WRITES_TRACKER,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, body: { type: "string", description: "the comment, in markdown" }, confirm: CONFIRM_SCHEMA }, ["key", "body", "confirm"]),
-      description: "Post a comment on a ticket through the board's tracker adapter. The comment is its own record, so no Decisions entry is written. Needs confirm: true." }, (args) => commentOn(deps, args)),
-    actionTool({ name: "set_state", title: "Move a ticket", annotations: DESTRUCTIVE_WRITE,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, state: { type: "string", description: "the name of a state of the ticket's team, such as Todo, In Progress or Canceled" },
-        reason: REASON_SCHEMA, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "state", "reason", "confirm"]),
-      description: "Move a ticket to the state of that name in its team, through the board's tracker adapter. Records \"Moved to <state>: <reason>\" in the ticket's Decisions first; if that cannot be written, "
-        + "nothing moves. A name the team lacks is refused with the team's state names. Needs confirm: true." }, (args) => setState(deps, args)),
-    actionTool({ name: "link", title: "Link two tickets", annotations: WRITES_TRACKER,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, other: OTHER_SCHEMA, kind: KIND_SCHEMA, reason: REASON_SCHEMA, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "other", "kind", "reason", "confirm"]),
-      description: "Relate two tickets through the board's tracker adapter: key blocks other, they are related, or key is a duplicate of other. Records the relation and the reason in key's Decisions first; "
-        + "a relation the tracker already has is not written again. Needs confirm: true." }, (args) => link(deps, args)),
-    actionTool({ name: "unlink", title: "Remove a relation between two tickets", annotations: DESTRUCTIVE_WRITE,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, other: OTHER_SCHEMA, kind: KIND_SCHEMA, reason: REASON_SCHEMA, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "other", "kind", "reason", "confirm"]),
-      description: "Remove a relation link made, through the board's tracker adapter, such as a stale blocker: kind means what it means to link (blocks: key blocks other). Records \"Removed the relation: ...\" and the reason "
-        + "in key's Decisions first; if that cannot be written, nothing is removed. Says so when the tracker had no such relation. Needs confirm: true." }, (args) => unlink(deps, args)),
+    fileTicketTool(deps),
+    commentTool(deps),
+    setStateTool(deps),
+    linkTool(deps),
+    unlinkTool(deps),
   ];
 }
+
+function fileTicketTool(deps: TrackerToolDeps): Tool {
+  return actionTool({ name: "file_ticket", title: "File a ticket", annotations: WRITES_TRACKER,
+    inputSchema: objectSchema({ title: { type: "string", description: "the ticket's title, one line of at most 200 characters" }, description: { type: "string", description: "the ticket's description, in markdown" },
+      priority: { type: "string", enum: [...PRIORITIES], description: "the ticket's priority; none when left out" }, parent: { ...KEY_SCHEMA, description: "the key of the ticket this one is part of, such as A11-475" },
+      repo: { type: "string", description: "the clone key of the repository the ticket is for, such as atomaut: give it when you know it, so a ticket for a repository that moved is not filed on this board" },
+      who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["title", "description", "confirm"]),
+    description: "File a ticket in the tracker through the board's tracker adapter, in the parent's team (else tickets.pick's team, else the workspace's only one), with the instance's ticket label "
+      + "(tickets.providers.tracker.ticketLabel) and a Decisions entry saying it was filed here. Refused, filing nothing, when that label is unset or the team lacks it. When repo names a clone whose repository moved, it is filed on the "
+      + "board that owns that repository (the connection in connections.json that lists it in repos), or refused naming where it went. Needs confirm: true." }, (args) => fileTicket(deps, args));
+}
+
+function commentTool(deps: TrackerToolDeps): Tool {
+  return actionTool({ name: "comment", title: "Comment on a ticket", annotations: WRITES_TRACKER,
+    inputSchema: objectSchema({ key: KEY_SCHEMA, body: { type: "string", description: "the comment, in markdown" }, confirm: CONFIRM_SCHEMA }, ["key", "body", "confirm"]),
+    description: "Post a comment on a ticket through the board's tracker adapter. The comment is its own record, so no Decisions entry is written. Needs confirm: true." }, (args) => commentOn(deps, args));
+}
+
+function setStateTool(deps: TrackerToolDeps): Tool {
+  return actionTool({ name: "set_state", title: "Move a ticket", annotations: DESTRUCTIVE_WRITE,
+    inputSchema: objectSchema({ key: KEY_SCHEMA, state: { type: "string", description: "the name of a state of the ticket's team, such as Todo, In Progress or Canceled" },
+      reason: REASON_SCHEMA, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "state", "reason", "confirm"]),
+    description: "Move a ticket to the state of that name in its team, through the board's tracker adapter. Records \"Moved to <state>: <reason>\" in the ticket's Decisions first; if that cannot be written, "
+      + "nothing moves. A name the team lacks is refused with the team's state names. Needs confirm: true." }, (args) => setState(deps, args));
+}
+
+function linkTool(deps: TrackerToolDeps): Tool {
+  return actionTool({ name: "link", title: "Link two tickets", annotations: WRITES_TRACKER,
+    inputSchema: objectSchema({ key: KEY_SCHEMA, other: OTHER_SCHEMA, kind: KIND_SCHEMA, reason: REASON_SCHEMA, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "other", "kind", "reason", "confirm"]),
+    description: "Relate two tickets through the board's tracker adapter: key blocks other, they are related, or key is a duplicate of other. Records the relation and the reason in key's Decisions first; "
+      + "a relation the tracker already has is not written again. Needs confirm: true." }, (args) => link(deps, args));
+}
+
+function unlinkTool(deps: TrackerToolDeps): Tool {
+  return actionTool({ name: "unlink", title: "Remove a relation between two tickets", annotations: DESTRUCTIVE_WRITE,
+    inputSchema: objectSchema({ key: KEY_SCHEMA, other: OTHER_SCHEMA, kind: KIND_SCHEMA, reason: REASON_SCHEMA, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "other", "kind", "reason", "confirm"]),
+    description: "Remove a relation link made, through the board's tracker adapter, such as a stale blocker: kind means what it means to link (blocks: key blocks other). Records \"Removed the relation: ...\" and the reason "
+      + "in key's Decisions first; if that cannot be written, nothing is removed. Says so when the tracker had no such relation. Needs confirm: true." }, (args) => unlink(deps, args));
+}
+
 
 /** `unlink(key, other, kind, reason, who?, confirm)` of `args`, sent to the board of `deps`: the decision recorded, then the relation removed, or the answer that there was none. */
 async function unlink(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const other = keyArg(args, "other");
-  const kind = choiceArg(args, "kind", LINK_KINDS);
+  const kind = choiceArg({ args, name: "kind", names: LINK_KINDS });
   const reason = textArg(args, "reason");
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
   const unconfirmed = confirmRefusal(args, `removing the relation ${said}`);
@@ -96,7 +117,7 @@ async function unlink(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
 async function link(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const other = keyArg(args, "other");
-  const kind = choiceArg(args, "kind", LINK_KINDS);
+  const kind = choiceArg({ args, name: "kind", names: LINK_KINDS });
   const reason = textArg(args, "reason");
   const said = `${key} ${LINK_WORDS[kind]} ${other}`;
   const unconfirmed = confirmRefusal(args, `recording that ${said}`);
@@ -107,12 +128,14 @@ async function link(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
 
 /**
  * `args[name]` when it is one of `names`, else `fallback` when it is not given. THROWS a sentence naming the choices otherwise.
- * @param args the tool arguments
- * @param name the name of the argument to read
- * @param names the values the argument may take
- * @param fallback the value used when the argument is not given, if there is one
+ * @param spec what to read
+ * @param spec.args the tool arguments
+ * @param spec.name the name of the argument to read
+ * @param spec.names the values the argument may take
+ * @param spec.fallback the value used when the argument is not given, if there is one
  */
-function choiceArg<T extends string>(args: Args, name: string, names: readonly T[], fallback?: T): T {
+function choiceArg<T extends string>(spec: Readonly<{ args: Args; name: string; names: readonly T[]; fallback?: T }>): T {
+  const { args, name, names, fallback } = spec;
   const value = args[name];
   if (value === undefined && fallback !== undefined) return fallback;
   if (typeof value !== "string" || !(names as readonly string[]).includes(value)) throw new Error(`${name} must be one of ${names.join(", ")}`);
@@ -156,7 +179,7 @@ async function commentOn(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer>
 async function fileTicket(deps: TrackerToolDeps, args: Args): Promise<ToolAnswer> {
   const title = textArg(args, "title");
   const description = textArg(args, "description");
-  const priority = choiceArg(args, "priority", PRIORITIES, "none");
+  const priority = choiceArg({ args, name: "priority", names: PRIORITIES, fallback: "none" });
   const parent = args.parent === undefined ? undefined : keyArg(args, "parent");
   const repo = optionalText(args, "repo");
   const unconfirmed = confirmRefusal(args, `filing "${oneLine(title, 80)}"`);

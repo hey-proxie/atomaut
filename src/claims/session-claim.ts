@@ -42,22 +42,32 @@ function main() {
  */
 export function sessionClaim(deps: ClaimDeps): ClaimResult {
   const refused = (why: string): ClaimResult => ({ ok: false, message: `session:claim: REFUSED -- ${why} Nothing was stamped.` });
-  if (deps.env[TICKET_ENV.key]) {
-    return refused(`this is a ticket run (${deps.env[TICKET_ENV.key]}), which owns its pull request already; only the person's own interactive session claims a tree.`);
-  }
-  if (deps.env.A11Y_SESSION) {
-    return refused(`\`A11Y_SESSION\` names \`${deps.env.A11Y_SESSION}\`, so this is a named session of the org, not the person's own interactive one.`);
-  }
+  const otherSession = otherSessionReason(deps.env);
+  if (otherSession !== null) return refused(otherSession);
   const repo = originRepoOf(deps.git, deps.code);
-  if (repo === undefined) {
-    return refused("this checkout's `origin` is no repository the project declares, so there is no pull request to own.");
-  }
-  const current = deps.owner(deps.tree);
-  if (current !== null && current !== INTERACTIVE_SESSION) {
-    return refused(`${OWNER_FILE} already names \`${current}\`, so this tree is that session's.`);
-  }
+  if (repo === undefined) return refused("this checkout's `origin` is no repository the project declares, so there is no pull request to own.");
+  const taken = takenTreeReason(deps);
+  if (taken !== null) return refused(taken);
   deps.stamp(deps.tree, INTERACTIVE_SESSION);
   return { ok: true, message: `session:claim: ${deps.tree} is the interactive session's (${INTERACTIVE_SESSION}) in ${repo}; \`pr:open\` labels its pull request \`${SESSION_PREFIX}${INTERACTIVE_SESSION}\`.` };
+}
+
+function otherSessionReason(env: ClaimDeps["env"]): string | null {
+  if (env[TICKET_ENV.key]) {
+    return `this is a ticket run (${env[TICKET_ENV.key]}), which owns its pull request already; only the person's own interactive session claims a tree.`;
+  }
+  if (env.A11Y_SESSION) {
+    return `\`A11Y_SESSION\` names \`${env.A11Y_SESSION}\`, so this is a named session of the org, not the person's own interactive one.`;
+  }
+  return null;
+}
+
+function takenTreeReason({ owner, tree }: ClaimDeps): string | null {
+  const current = owner(tree);
+  if (current !== null && current !== INTERACTIVE_SESSION) {
+    return `${OWNER_FILE} already names \`${current}\`, so this tree is that session's.`;
+  }
+  return null;
 }
 
 const gitIn = (cwd: string) => (args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();

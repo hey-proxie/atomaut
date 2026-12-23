@@ -63,14 +63,16 @@ test("(1) perPullRequestOrders passes `recheck` to sharedFileOrders: ON orders t
   assert.equal(releases(perPr(HELD(), { nowMs: NOW })).length, 0, "off, by omission: an options bag with no `recheck` is today's call");
 });
 
+function assertOffIsToday(make: () => Pr[]) {
+  const today = JSON.stringify(perPr(make(), NOW));
+  assert.equal(JSON.stringify(perPr(make(), { nowMs: NOW, recheck: false })), today, "`{ recheck: false }` is the bare clock");
+  assert.equal(JSON.stringify(perPr(make(), { nowMs: NOW })), today, "an omitted `recheck` is the bare clock");
+  const shared = (orders: Order[]) => orders.filter((order) => order.causeKey.includes("/shares/") || RELEASE.test(order.prompt));
+  assert.equal(JSON.stringify(shared(perPr(make(), NOW))), JSON.stringify(shared(sharedFileOrders(make(), quiet) as Order[])), "the shared-file part is `sharedFileOrders(prs)` unchanged");
+}
+
 test("(1) OFF is today's output byte for byte, whichever way the clock is passed, and it is what sharedFileOrders says with no option", () => {
-  for (const make of [HELD, OVERLAPPING]) {
-    const today = JSON.stringify(perPr(make(), NOW));
-    assert.equal(JSON.stringify(perPr(make(), { nowMs: NOW, recheck: false })), today, "`{ recheck: false }` is the bare clock");
-    assert.equal(JSON.stringify(perPr(make(), { nowMs: NOW })), today, "an omitted `recheck` is the bare clock");
-    const shared = (orders: Order[]) => orders.filter((order) => order.causeKey.includes("/shares/") || RELEASE.test(order.prompt));
-    assert.equal(JSON.stringify(shared(perPr(make(), NOW))), JSON.stringify(shared(sharedFileOrders(make(), quiet) as Order[])), "the shared-file part is `sharedFileOrders(prs)` unchanged");
-  }
+  for (const make of [HELD, OVERLAPPING]) assertOffIsToday(make);
 });
 
 test("(1) ON changes nothing for a hold that is still a sequence, which is the control for the release above", () => {

@@ -69,16 +69,22 @@ function ensureShim(deps: FixDeps): string[] {
  */
 function replaceFile(path: string, deps: FixDeps): FixResult {
   const shim = join(deps.binDir, "atomaut");
-  if (deps.orgHost && resolve(path) === resolve(shim)) {
-    return refuse(`${tilde(path, deps.home)} is the launcher \`atomaut host:install\` owns on this host; run \`node ${currentLink(deps.tool)}/src/bin.ts host:install\` to rewrite it`);
-  }
-  if (realInsideHome(dirname(path), deps.home) === null || !insideHome(path, deps.home)) {
-    return refuse(`${path} is outside your home folder, so it is left as it is; replace it yourself with \`sudo install -m 755 ${shim} ${path}\`, or put ${tilde(deps.binDir, deps.home)} ahead of ${dirname(path)} on PATH`);
-  }
+  const why = whyPathStays(path, shim, deps);
+  if (why !== null) return refuse(why);
   const backup = `${path}.before-atomaut-${stampOf(deps.now())}`;
   renameSync(path, backup);
   writeLauncher(path, shimTextFor(deps.tool));
   return { done: [`replaced ${tilde(path, deps.home)} with the installed shim (the file it replaced is kept as ${tilde(backup, deps.home)})`], refused: null };
+}
+
+function whyPathStays(path: string, shim: string, deps: FixDeps): string | null {
+  if (deps.orgHost && resolve(path) === resolve(shim)) {
+    return `${tilde(path, deps.home)} is the launcher \`atomaut host:install\` owns on this host; run \`node ${currentLink(deps.tool)}/src/bin.ts host:install\` to rewrite it`;
+  }
+  if (realInsideHome(dirname(path), deps.home) === null || !insideHome(path, deps.home)) {
+    return `${path} is outside your home folder, so it is left as it is; replace it yourself with \`sudo install -m 755 ${shim} ${path}\`, or put ${tilde(deps.binDir, deps.home)} ahead of ${dirname(path)} on PATH`;
+  }
+  return null;
 }
 
 /**
@@ -108,13 +114,19 @@ function commentOut(reading: Extract<ShellReading, { defined: unknown }>, deps: 
   const where = `${tilde(defined.file, deps.home)}:${defined.line}`;
   const real = realInsideHome(defined.file, deps.home);
   if (real === null) return refuse(`${where} is outside your home folder (or cannot be read), so it is left as it is; remove that definition with the privileges the file needs`);
+  return commentOutLines({ file: defined.file, start: defined.line - 1, kind: reading.kind, real, where }, deps);
+}
+
+/** A definition found in a start-up file: the file as named and where it really lives, its first line's index, and the `file:line` a person is told. */
+type Definition = Readonly<{ file: string; real: string; start: number; kind: "alias" | "function"; where: string }>;
+
+function commentOutLines({ file, real, start, kind, where }: Definition, deps: FixDeps): FixResult {
   const original = readFileSync(real);
   const lines = original.toString("latin1").split("\n");
-  const start = defined.line - 1;
-  const span = commentedLines({ lines, start, kind: reading.kind });
+  const span = commentedLines({ lines, start, kind });
   if (typeof span === "string") return refuse(`${where}: ${span}, so it is left as it is; remove it yourself`);
   const now = deps.now();
-  const backup = `${defined.file}.before-atomaut-${stampOf(now)}`;
+  const backup = `${file}.before-atomaut-${stampOf(now)}`;
   const marker = asBytes(`# atomaut (A11-285): replaced by the installed command ${tilde(join(deps.binDir, "atomaut"), deps.home)} on ${now.toISOString().slice(0, 10)}; was:`);
   const edited = [...lines.slice(0, start), marker, ...lines.slice(start, span.end + 1).map((line) => `# ${line}`), ...lines.slice(span.end + 1)].join("\n");
   return applyEdit({ real, original, edited, backup, where }, deps);

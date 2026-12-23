@@ -47,19 +47,27 @@ test("a bare `#n` is read in the row's tracker and a qualified one in its own re
   assert.deepEqual(seen, ["a11ign/agent-org#1055", "a11ign/a11ign#5156"]);
 });
 
+function releasesOnThreeTicks(closed: object, said: string[]): (string | undefined)[][] {
+  const restore = captureStderrInto(said);
+  try {
+    return [1, 2, 3].map(() => withClosedClaims(claimStallsWithFacts([], [], [], [] as never), closed as never).claimStalls.map((order) => order.release?.why));
+  } finally {
+    restore();
+  }
+}
+
+function captureStderrInto(said: string[]): () => void {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
 test("#1463 POSITIVE CONTROL, through the gate's own tick: a closed row whose OWN pull request closed it is released on each of three ticks, and said ONCE", () => {
   const row = { number: 1325, labels: ["in-progress", "started", "session:worker-agent-org-1325"].map((name) => ({ name })), comments: [],
     closedByPullRequestsReferences: [{ number: 1378, headRefName: "agent/pr-follow-ups-go-agent-org-1325", title: "x" }] };
   const closed = { rows: [row], agents: [{ label: "worker-agent-org-1325", status: "unknown" }] };
   const said: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  let releases: (string | undefined)[][];
-  try {
-    releases = [1, 2, 3].map(() => withClosedClaims(claimStallsWithFacts([], [], [], [] as never), closed as never).claimStalls.map((order) => order.release?.why));
-  } finally {
-    process.stderr.write = write;
-  }
+  const releases = releasesOnThreeTicks(closed, said);
   assert.deepEqual(releases, [["closed"], ["closed"], ["closed"]], "the claim is released on every tick it is still on the row");
   assert.equal(said.filter((line) => /closed by its own pull request \(#1378\)/.test(line)).length, 1, "the own-pull-request line is said once, not once per tick");
 });

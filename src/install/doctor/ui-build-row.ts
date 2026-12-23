@@ -19,16 +19,23 @@ export function uiBuildCheck(deps: DoctorDeps): Check {
   if (found !== null) return ok("ui build", `/ is served from ${found}`);
   if (!declared) return ok("ui build", "this version ships no UI build");
   const detail = `${version ?? "this version"} should have a UI build and none is in ${looked}, so / shows the missing-build page`;
-  const { repairs } = deps;
+  return missingUiBuildCheck(version, detail, deps.repairs);
+}
+
+function missingUiBuildCheck(version: string | null, detail: string, repairs: DoctorDeps["repairs"]): Check {
   if (version === null) return withRepair(failed("ui build", detail, "run `pnpm ui:build`"), repairs === undefined ? undefined : programRepair(repairs, { file: "pnpm", args: ["ui:build"], cwd: TOOL_ROOT }));
   if (!isReleaseTag(version)) return failed("ui build", detail, "main has no release to fetch a UI build from: run `atomaut update --channel release`, which moves to the newest release");
-  return withRepair(failed("ui build", detail, "run `atomaut doctor --fix`, which fetches it now (or `atomaut update`)"), repairs === undefined ? undefined : {
+  return withRepair(failed("ui build", detail, "run `atomaut doctor --fix`, which fetches it now (or `atomaut update`)"), repairs === undefined ? undefined : fetchUiBuildRepair(repairs));
+}
+
+function fetchUiBuildRepair(repairs: NonNullable<DoctorDeps["repairs"]>): NonNullable<Parameters<typeof withRepair>[1]> {
+  return {
     says: "fetch the UI build the running release carries",
     run: () => {
       const fetched = repairs.fetchUiBuild();
       return Promise.resolve({ ok: !fetched.failed, line: fetched.line });
     },
-  });
+  };
 }
 
 /**

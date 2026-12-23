@@ -35,12 +35,13 @@ export async function observeSummary({ github, repo, now, summary }: { github: S
   const readings = Object.entries(counts);
   const unread = readings.flatMap(([name, reading]) => (reading.ok ? [] : [`${name}: ${reading.reason}`]));
   if (unread.length === readings.length) return { events: [], unread };
+  return { events: [summaryEvent({ date, now, counts })], unread };
+}
+
+function summaryEvent({ date, now, counts }: { date: string; now: number; counts: SummaryCounts; }): Record<string, unknown> {
   return {
-    events: [{
-      key: summaryKey(date), kind: "summary", severity: "info", firstSeenAt: now,
-      text: formatSummary({ date, asOfMs: now, counts }), links: [], resolved: false,
-    }],
-    unread,
+    key: summaryKey(date), kind: "summary", severity: "info", firstSeenAt: now,
+    text: formatSummary({ date, asOfMs: now, counts }), links: [], resolved: false,
   };
 }
 

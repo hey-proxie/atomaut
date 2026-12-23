@@ -25,23 +25,35 @@ const RESOLVER_DEFECTS_STATE = "resolver-defects.json";
  */
 export function fileResolverDefects(defects: ResolverDefect[], { run = defaultRun, statePath = stateEntryPath(RESOLVER_DEFECTS_STATE), log = (line) => process.stderr.write(line) }: { run?: (args: string[]) => string; statePath?: string; log?: (line: string) => void; } = {}): number {
   if (defects.length === 0) return 0;
-  const filed = readFiledDefects(statePath, log);
-  let written = 0;
-  for (const defect of defects) {
-    const key = resolverDefectKey(defect);
-    if (key in filed || !writeResolverDefect(defect, { run, log })) continue;
-    filed[key] = new Date().toISOString();
-    written++;
-  }
+  const { filed, written } = fileUnfiledDefects(defects, readFiledDefects(statePath, log), { run, log });
   if (written > 0) writeFiledDefects(statePath, filed, log);
   return written;
+}
+
+function fileUnfiledDefects(defects: ResolverDefect[], filed: Record<string, string>, { run, log }: { run: (args: string[]) => string; log: (line: string) => void; }): { filed: Record<string, string>; written: number } {
+  const next = { ...filed };
+  let written = 0;
+  for (const defect of defects) {
+    if (isUnfiled(defect, next) && writeResolverDefect(defect, { run, log })) {
+      next[resolverDefectKey(defect)] = new Date().toISOString();
+      written++;
+    }
+  }
+  return { filed: next, written };
+}
+
+function isUnfiled(defect: ResolverDefect, filed: Record<string, string>): boolean {
+  return !(resolverDefectKey(defect) in filed);
 }
 
 /** How many reported pull requests are remembered: far more than are ever open at once, so a closed one is forgotten long after it could come back. */
 const RESOLVER_DEFECTS_KEPT = 500;
 
 function readFiledDefects(path: string, log: (line: string) => void): Record<string, string> {
-  if (!existsSync(path)) return {};
+  return existsSync(path) ? parseFiledDefects(path, log) : {};
+}
+
+function parseFiledDefects(path: string, log: (line: string) => void): Record<string, string> {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
@@ -87,16 +99,20 @@ export function blockingImpactOrders({ shelved, openRows, trackers, prs, stateDi
 function writeResolverDefect(defect: ResolverDefect, { run, log }: { run: (args: string[]) => string; log: (line: string) => void; }): boolean {
   const { title, comment } = resolverDefectText(defect);
   try {
-    const open = labelledRows({ label: RESOLVER_DEFECT_LABEL, state: "OPEN", select: "number", newest: 1, run });
-    if (open.length > 0) {
-      rows().commentOnRow({ number: open[0].number, body: comment, run });
-    } else {
-      rows().ensureLabel({ name: RESOLVER_DEFECT_LABEL, description: "A pull request the gate could not own although it names a live claimant", run });
-      rows().fileLabelledRow({ title, label: RESOLVER_DEFECT_LABEL, body: comment, run });
-    }
+    fileOrCommentOnClassRow({ title, comment, run });
     return true;
   } catch (error) {
     log(`resolver-defect: could not file ${resolverDefectKey(defect)} (${String((error as Error).message).split("\n")[0]}); the next tick retries (#4386)\n`);
     return false;
+  }
+}
+
+function fileOrCommentOnClassRow({ title, comment, run }: ReturnType<typeof resolverDefectText> & { run: (args: string[]) => string; }): void {
+  const open = labelledRows({ label: RESOLVER_DEFECT_LABEL, state: "OPEN", select: "number", newest: 1, run });
+  if (open.length > 0) {
+    rows().commentOnRow({ number: open[0].number, body: comment, run });
+  } else {
+    rows().ensureLabel({ name: RESOLVER_DEFECT_LABEL, description: "A pull request the gate could not own although it names a live claimant", run });
+    rows().fileLabelledRow({ title, label: RESOLVER_DEFECT_LABEL, body: comment, run });
   }
 }

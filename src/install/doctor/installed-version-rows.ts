@@ -17,6 +17,12 @@ export function runVersionChecks(settings: TicketSettings | null, deps: DoctorDe
   const runs = deps.runs();
   if (runs === null || runs.length === 0) return [];
   const instance = deps.instanceVersion();
+  const checks = versionRows(runs, instance);
+  checks.push(pluginCopyRow(rewrittenCopies(runs, deps.pluginCopies(settings?.plugins ?? []))));
+  return checks;
+}
+
+function versionRows(runs: readonly RunVersion[], instance: ReturnType<DoctorDeps["instanceVersion"]>): Check[] {
   const checks: Check[] = [];
   const versionOf = (run: RunVersion) => run.toolVersion ?? "a version not recorded";
   if (instance !== null && runs.every((run) => run.toolVersion === instance)) {
@@ -24,11 +30,13 @@ export function runVersionChecks(settings: TicketSettings | null, deps: DoctorDe
   } else {
     for (const run of runs) checks.push(ok(`run ${run.key}`, `${versionOf(run)} (instance ${instance ?? "unknown"})`));
   }
-  const rewritten = rewrittenCopies(runs, deps.pluginCopies(settings?.plugins ?? []));
-  checks.push(rewritten.length === 0 ? ok("plugin copy", "no refresh rewrote the folder a live run's session uses")
-    : failed("plugin copy", `a refresh rewrote the plugin folder ${rewritten.map(({ key, path }) => `${path} under ${key}`).join(", ")} in place: those sessions now read the new copy`,
-      "bump the plugin's version so a refresh lands in a new folder"));
   return checks;
+}
+
+function pluginCopyRow(rewritten: readonly { key: string; path: string }[]): Check {
+  return rewritten.length === 0 ? ok("plugin copy", "no refresh rewrote the folder a live run's session uses")
+    : failed("plugin copy", `a refresh rewrote the plugin folder ${rewritten.map(({ key, path }) => `${path} under ${key}`).join(", ")} in place: those sessions now read the new copy`,
+      "bump the plugin's version so a refresh lands in a new folder");
 }
 
 /** Whether `current` is the folder `copy` started with at another commit: the same install path, a new commit, both known. */
@@ -84,12 +92,24 @@ export function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
   const status = file.status;
   if (isOldCheck(lastCheckOf(file), deps.now())) return oldCheckRow(name, status, deps);
   if (status.channel === "main") return ok(name, `follows main at ${status.installed}, which has no release to lag behind`);
+  return releaseLagRow(name, status, { maxDeferHours, deps });
+}
+
+type Lag = Readonly<{ maxDeferHours: number; deps: DoctorDeps }>;
+
+function releaseLagRow(name: string, status: UpdateStatus, lag: Lag): Check {
+  const { deps } = lag;
   const { installed, latest } = status;
   if (!isReleaseTag(installed)) {
     return withRepair(failed(name, `installed at ${installed}, which is not a release`, "run `atomaut update` to move it to the newest release"), updateRepair(deps));
   }
   if (!isReleaseTag(latest)) return withRepair(failed(name, `latest is ${latest}, which is not a release`, "run `atomaut update` to check for the newest release again"), updateRepair(deps));
   if (compareReleaseTags(latest, installed) <= 0) return ok(name, `installed ${installed}, which is the latest release`);
+  return behindRow(name, status, lag);
+}
+
+function behindRow(name: string, status: UpdateStatus, { maxDeferHours, deps }: Lag): Check {
+  const { installed, latest } = status;
   const releases = new Set([...deps.releaseTags(), latest]);
   const behind = [...releases].filter((tag) => compareReleaseTags(tag, installed) > 0 && compareReleaseTags(tag, latest) <= 0).length;
   const detail = `installed ${installed}, latest ${latest}: ${behind} ${behind === 1 ? "release" : "releases"} behind, since ${status.latestSince}`;

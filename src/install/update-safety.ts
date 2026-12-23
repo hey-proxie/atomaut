@@ -92,15 +92,21 @@ export function readStatusText(path: string): string | null {
 function parseStatus(value: unknown): UpdateStatus | null {
   if (typeof value !== "object" || value === null) return null;
   const record = value as Record<string, unknown>;
+  const texts = statusTextsOf(record);
+  if (texts === null) return null;
+  if (record.channel !== "release" && record.channel !== "main") return null;
+  const { checkedAt, installed, latest, latestSince } = texts;
+  return { checkedAt, channel: record.channel, installed, latest, latestSince };
+}
+
+function statusTextsOf(record: Record<string, unknown>): Omit<UpdateStatus, "channel"> | null {
   const text = (key: string): string | undefined => (typeof record[key] === "string" ? record[key] : undefined);
   const checkedAt = text("checkedAt");
   const installed = text("installed");
   const latest = text("latest");
   const latestSince = text("latestSince");
   const isUnknownState = checkedAt === undefined || installed === undefined || latest === undefined || latestSince === undefined;
-  if (isUnknownState) return null;
-  if (record.channel !== "release" && record.channel !== "main") return null;
-  return { checkedAt, channel: record.channel, installed, latest, latestSince };
+  return isUnknownState ? null : { checkedAt, installed, latest, latestSince };
 }
 
 /**

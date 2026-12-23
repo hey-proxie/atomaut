@@ -20,6 +20,8 @@ export const isAppLogin = (login: string): boolean => APP_LOGIN.test(login);
 /** `used` is the pool's own used points (`limit - remaining`, agent-org#1420), when the caller has them; the sentence states them beside the ledger's total. */
 type SpenderQuestion = { ledgers: readonly string[]; login: string; appRoles?: readonly string[]; now?: number; read?: (path: string) => string; used?: number };
 
+type Counted = { read: number; shared: number; floor: number; unplaced: number; };
+
 /** Under this share of the pool's used points the ledger is said to be short of the spender (agent-org#1420). */
 const ACCOUNTED_FLOOR = 0.9;
 
@@ -55,15 +57,20 @@ export function spenderPhraseFor({ ledgers, login, appRoles = [], now = Date.now
   if (unread.length === new Set(ledgers).size) return null;
   const as = account === login ? "" : `, read from ${account} ledger lines`;
   const top = topSpender(entries, { account, now });
-  if (top === null) {
-    return unread.length === 0 ? `no graphql point is recorded for ${login} in the last hour`
-      : `no graphql point is recorded for ${login} in the ledgers that were read, and ${unread.join(", ")} could not be read, so the spender is UNREADABLE`;
-  }
+  if (top === null) return spenderNotRecorded(login, unread);
   const short = unread.length === 0 ? "" : ` (${unread.join(", ")} could not be read, so this is a floor)`;
-  const basis = top.counted === undefined ? `${top.total} floor points`
-    : `${top.total} points by the pool's own counter: ${top.counted.read} read off it, ${top.counted.shared} shared between calls it was not read for, ${top.counted.floor} floor`
-      + `${top.counted.unplaced > 0 ? `, and ${top.counted.unplaced} more that no ledgered call accounts for` : ""}`;
-  return `${login}'s last hour (${basis}${as}${usedClause(top.total, used)}): top caller ${top.caller} [${top.command}], ${top.points} points (${Math.round(top.share * PERCENT)}%)${short}`;
+  return `${login}'s last hour (${spendBasisOf(top.total, top.counted)}${as}${usedClause(top.total, used)}): top caller ${top.caller} [${top.command}], ${top.points} points (${Math.round(top.share * PERCENT)}%)${short}`;
+}
+
+function spendBasisOf(total: number, counted: Counted | undefined): string {
+  return counted === undefined ? `${total} floor points`
+    : `${total} points by the pool's own counter: ${counted.read} read off it, ${counted.shared} shared between calls it was not read for, ${counted.floor} floor`
+      + `${counted.unplaced > 0 ? `, and ${counted.unplaced} more that no ledgered call accounts for` : ""}`;
+}
+
+function spenderNotRecorded(login: string, unread: string[]): string {
+  return unread.length === 0 ? `no graphql point is recorded for ${login} in the last hour`
+    : `no graphql point is recorded for ${login} in the ledgers that were read, and ${unread.join(", ")} could not be read, so the spender is UNREADABLE`;
 }
 
 /**
@@ -81,26 +88,36 @@ export function spenderPhraseFor({ ledgers, login, appRoles = [], now = Date.now
  * @param where.windowMs how long the window is, an hour by default
  */
 export function topSpender(entries: LedgerEntry[], { account, resource = "graphql", now = Date.now(), windowMs = HOUR_MS }: { account?: string; resource?: string; now?: number; windowMs?: number; } = {}): { caller: string; command: string; points: number; share: number; total: number; counted?: { read: number; shared: number; floor: number; unplaced: number; }; } | null {
-  const inWindow = settle(entries).filter((entry) => {
-    const at = Date.parse(entry.time);
-    return at > now - windowMs && at <= now;
-  });
+  const inWindow = linesInWindow(entries, now, windowMs);
   const total = topCallers(inWindow, { account, resource, limit: Number.MAX_SAFE_INTEGER }).reduce((sum, r) => sum + r.points, 0);
   const [top] = topCallers(inWindow, { account, resource, limit: 1 });
   if (top === undefined || top.points === 0) return null;
   const spent = inWindow.filter((e) => (account === undefined || e.account === account) && e.resource.replace(/\?$/, "") === resource);
-  const counted = spent.some((e) => e.settled !== undefined || e.used !== undefined)
-    ? spent.reduce((sum, entry) => {
-      const countsAsRead = entry.settled === "read" || (entry.settled === undefined && entry.cost !== null);
-      return {
-        read: sum.read + (countsAsRead ? points(entry) : 0),
-        shared: sum.shared + (entry.settled === "shared" ? points(entry) : 0),
-        floor: sum.floor + (entry.settled === undefined && entry.cost === null ? points(entry) : 0),
-        unplaced: sum.unplaced + (entry.unplaced ?? 0),
-      };
-    }, { read: 0, shared: 0, floor: 0, unplaced: 0 })
-    : undefined;
+  const counted = countedPointsOf(spent);
   return { caller: top.caller, command: top.command, points: top.points, share: top.points / total, total, ...(counted === undefined ? {} : { counted }) };
+}
+
+function linesInWindow(entries: LedgerEntry[], now: number, windowMs: number): LedgerEntry[] {
+  return settle(entries).filter((entry) => {
+    const at = Date.parse(entry.time);
+    return at > now - windowMs && at <= now;
+  });
+}
+
+function countedPointsOf(spent: LedgerEntry[]): Counted | undefined {
+  return spent.some((e) => e.settled !== undefined || e.used !== undefined)
+    ? spent.reduce(addCounted, { read: 0, shared: 0, floor: 0, unplaced: 0 })
+    : undefined;
+}
+
+function addCounted(sum: Counted, entry: LedgerEntry): Counted {
+  const countsAsRead = entry.settled === "read" || (entry.settled === undefined && entry.cost !== null);
+  return {
+    read: sum.read + (countsAsRead ? points(entry) : 0),
+    shared: sum.shared + (entry.settled === "shared" ? points(entry) : 0),
+    floor: sum.floor + (entry.settled === undefined && entry.cost === null ? points(entry) : 0),
+    unplaced: sum.unplaced + (entry.unplaced ?? 0),
+  };
 }
 
 /**

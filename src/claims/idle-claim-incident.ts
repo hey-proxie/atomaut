@@ -39,20 +39,28 @@ const isoSecond = (ms: number): string => `${new Date(ms).toISOString().slice(0,
  * @param reading.now the number
  */
 export function idleClaimIncidents({ claims, agents, now }: { claims: IdleClaim[], agents: Agent[] | null, now: number }): IdleClaimIncident[] {
-  return claims.flatMap((claim): IdleClaimIncident[] => {
-    const { row, session, idleSince } = claim;
-    if (idleSince === null) return [];
-    const open = claim.prs ?? [];
-    if (open.length === 0) {
-      const idleMinutes = idleMinutesPastM({ claim, prs: [], agents, now });
-      return idleMinutes === null ? [] : [{ kind: "no-pr", row, session, pr: null, idleMinutes, ref: refOf({ pr: null, row, idleSince }) }];
-    }
-    return open.flatMap((pr): IdleClaimIncident[] => {
-      const idleMinutes = idleMinutesPastM({ claim, prs: [pr], agents, now });
-      const number = Number(pr.number);
-      return idleMinutes === null ? [] : [{ kind: "pr-idle", row, session, pr: number, idleMinutes, ref: refOf({ pr: number, row, idleSince }) }];
-    });
-  });
+  return claims.flatMap((claim) => incidentsOfClaim({ claim, agents, now }));
+}
+
+function incidentsOfClaim({ claim, agents, now }: { claim: IdleClaim, agents: Agent[] | null, now: number }): IdleClaimIncident[] {
+  const { idleSince } = claim;
+  if (idleSince === null) return [];
+  const open = claim.prs ?? [];
+  if (open.length === 0) return noPrIncidentsOf({ claim, idleSince, agents, now });
+  return open.flatMap((pr) => prIncidentsOf({ claim, idleSince, pr, agents, now }));
+}
+
+function noPrIncidentsOf({ claim, idleSince, agents, now }: { claim: IdleClaim, idleSince: number, agents: Agent[] | null, now: number }): IdleClaimIncident[] {
+  const { row, session } = claim;
+  const idleMinutes = idleMinutesPastM({ claim, prs: [], agents, now });
+  return idleMinutes === null ? [] : [{ kind: "no-pr", row, session, pr: null, idleMinutes, ref: refOf({ pr: null, row, idleSince }) }];
+}
+
+function prIncidentsOf({ claim, idleSince, pr, agents, now }: { claim: IdleClaim, idleSince: number, pr: IdlePr, agents: Agent[] | null, now: number }): IdleClaimIncident[] {
+  const { row, session } = claim;
+  const idleMinutes = idleMinutesPastM({ claim, prs: [pr], agents, now });
+  const number = Number(pr.number);
+  return idleMinutes === null ? [] : [{ kind: "pr-idle", row, session, pr: number, idleMinutes, ref: refOf({ pr: number, row, idleSince }) }];
 }
 
 /**
@@ -135,19 +143,30 @@ export function idleClaimedHours({ claims, sessionsWithPr, holders, since, now, 
   claims: ClaimedRow[], sessionsWithPr: ReadonlySet<string>, holders: ReadonlyMap<string, HolderState>, since: number, now: number,
   paused?: readonly { from: number, to: number }[],
 }): { hours: number, claims: number, idleClaims: number, undated: string[] } {
+  const { ms, idleClaims, undated } = idleTotalsOf({ claims, sessionsWithPr, holders, since, now, paused });
+  return { hours: Math.round((ms / HOUR_MS) * 10) / 10, claims: claims.length, idleClaims, undated };
+}
+
+function idleTotalsOf({ claims, ...window }: Parameters<typeof idleClaimedHours>[0]): { ms: number, idleClaims: number, undated: string[] } {
   let ms = 0;
   let idleClaims = 0;
   const undated: string[] = [];
-  for (const { repo, row, session, claimedAt } of claims) {
-    if (claimedAt === null) { undated.push(`${repo}#${row}`); continue; }
-    if (sessionsWithPr.has(session)) continue;
-    const { declaredAt = null, turnStartedAt = null } = holders.get(session) ?? {};
-    if (declaredAt !== null && declaredAt >= Math.max(claimedAt, turnStartedAt ?? 0)) continue;
-    const from = Math.max(since, claimedAt, declaredAt ?? 0, turnStartedAt ?? 0);
-    const idle = now - from - pausedWithin(paused, from, now);
-    if (idle > 0) { ms += idle; idleClaims++; }
+  for (const claim of claims) {
+    const idle = idleMsOf(claim, window);
+    if (idle === null) undated.push(`${claim.repo}#${claim.row}`);
+    else if (idle > 0) { ms += idle; idleClaims++; }
   }
-  return { hours: Math.round((ms / HOUR_MS) * 10) / 10, claims: claims.length, idleClaims, undated };
+  return { ms, idleClaims, undated };
+}
+
+function idleMsOf(claim: ClaimedRow, { sessionsWithPr, holders, since, now, paused = [] }: Omit<Parameters<typeof idleClaimedHours>[0], "claims">): number | null {
+  const { session, claimedAt } = claim;
+  if (claimedAt === null) return null;
+  if (sessionsWithPr.has(session)) return 0;
+  const { declaredAt = null, turnStartedAt = null } = holders.get(session) ?? {};
+  if (declaredAt !== null && declaredAt >= Math.max(claimedAt, turnStartedAt ?? 0)) return 0;
+  const from = Math.max(since, claimedAt, declaredAt ?? 0, turnStartedAt ?? 0);
+  return now - from - pausedWithin(paused, from, now);
 }
 
 /**

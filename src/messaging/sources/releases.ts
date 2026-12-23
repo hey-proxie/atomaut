@@ -40,6 +40,10 @@ export async function observeReleases({ repos, listReleases, seen, log = () => {
     async () => [readRepository({ repo, releases: toldOldestFirst(await listReleases(repo)), seen })],
     log,
   )));
+  return mergeReadings(parts);
+}
+
+function mergeReadings(parts: Awaited<ReturnType<typeof observe>>[]): { events: Record<string, unknown>[]; notes: Note[]; cannotAsk: { source: string; reason: string; }[]; } {
   const readings = parts.flatMap((part) => part.events as unknown as { events: Record<string, unknown>[]; notes: Note[] }[]);
   return {
     events: readings.flatMap((reading) => reading.events),

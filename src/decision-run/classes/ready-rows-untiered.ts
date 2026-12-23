@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker.
-import type { ItemRef, TicketFlag } from "../../ticket-port/port.ts";
+import type { ItemRef, TicketFlag, TicketItem } from "../../ticket-port/port.ts";
 import { homeProjectDeclaration } from "../../project-config.ts";
 import { READY_LABEL } from "../../claims/claim-labels.ts";
 import { hasTierDecision } from "../../untiered-ready-rows.ts";
@@ -58,20 +58,30 @@ const read = new Map<string, Read>();
 export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionClass["buildQuestion"]>[1]): BriefQuestion {
   const ref = itemOf(order);
   const item = ref === null ? null : port.readItem(ref);
-  const decided = item !== null && (item.flags as readonly string[]).includes(HAIKU_TIER_LABEL)
-    || (item !== null && hasTierDecision({ number: item.ref.id, body: item.body, labels: [], comments: [] }));
+  const decided = item !== null && tierDecided(item);
   const open = item !== null && item.state === READY_LABEL && !decided;
   const checkable = open && acceptanceIsCommand(item.body);
   read.set(order.causeKey, { ref, open, checkable });
-  const allowed = checkable ? [...ALLOWED] : open ? [SONNET_LINE, ESCALATE] : [ESCALATE];
-  const text = [
+  return { text: questionText(order, { item, open, checkable }), default: SONNET_LINE, allowed: allowedAnswers({ open, checkable }) };
+}
+
+function tierDecided(item: TicketItem): boolean {
+  return (item.flags as readonly string[]).includes(HAIKU_TIER_LABEL)
+    || hasTierDecision({ number: item.ref.id, body: item.body, labels: [], comments: [] });
+}
+
+function allowedAnswers({ open, checkable }: { open: boolean; checkable: boolean }): readonly string[] {
+  return checkable ? [...ALLOWED] : open ? [SONNET_LINE, ESCALATE] : [ESCALATE];
+}
+
+function questionText(order: DecisionOrder, { item, open, checkable }: { item: TicketItem | null; open: boolean; checkable: boolean }): string {
+  return [
     `A \`${READY_LABEL}\` row has made no tier decision. The order said: ${order.prompt ?? "(no text)"}`,
     "Decide the FIRST row listed only. Post `Tier: sonnet -- <reason>` (`sonnet-line`, the default; the reason, one clause, in `text`), or label it `tier:haiku` " +
       "(`haiku-label`, with the reason) when it is mechanical and its Acceptance is a command, or return it to the standing seat (`escalate`).",
     ...(open ? [] : ["This item must be `escalate`: " + (item === null ? "the row could not be read." : `it is no longer \`${READY_LABEL}\` without a tier decision, so there is nothing to decide.`)]),
     ...(open && !checkable ? ["`haiku-label` is not allowed: the row's Acceptance is not a command in a fenced block."] : []),
   ].join("\n");
-  return { text, default: SONNET_LINE, allowed };
 }
 
 /**
@@ -137,9 +147,12 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   if (seen === undefined || seen.ref === null || !seen.open) return [];
   const reason = reasonOf(text);
   if (reason === "") return [];
-  const item = seen.ref;
+  return tierActions({ chosen, reason, item: seen.ref, checkable: seen.checkable });
+}
+
+function tierActions({ chosen, reason, item, checkable }: { chosen: string; reason: string; item: ItemRef; checkable: boolean }): readonly DecisionAction[] {
   if (chosen === SONNET_LINE) return [{ type: "post", item, kind: "tier", text: `${SONNET_PREFIX}${reason}` }];
-  if (chosen !== HAIKU_LABEL || !seen.checkable) return [];
+  if (chosen !== HAIKU_LABEL || !checkable) return [];
   return [
     { type: "post", item, kind: "tier", text: `${HAIKU_TIER_LABEL}: ${reason}` },
     { type: "change", item, change: { addFlags: [HAIKU_TIER_LABEL as TicketFlag] } },

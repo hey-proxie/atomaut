@@ -7,6 +7,8 @@ import { HOUR_MS, MAX_ROW_ORDERS_PER_TICK, PARKED_LABEL, PROMOTION_ASK_WINDOW_MS
 /** How long a promotable `backlog` row may sit with no promotion decision before `product-manager` is asked (#2848). */
 export const AGED_BACKLOG_MS = 24 * 60 * 60 * 1000;
 
+type BacklogRow = Parameters<typeof agedBacklogOrders>[0][number];
+
 /**
  * BACKLOG ROWS OLDER THAN 24 HOURS WITH NO PROMOTION DECISION, to `product-manager` (#2848, the second question beside the
  * repeating-line one: both are a thing that stays true and that nobody reads).
@@ -30,20 +32,28 @@ export function agedBacklogOrders(promotableRows: any[], now: number = Date.now(
     .filter(({ ageMs }) => Number.isFinite(ageMs) && ageMs > AGED_BACKLOG_MS)
     .sort((a, b) => b.ageMs - a.ageMs);
   const named = aged.map(({ row, ageMs }) => `${subjectMention(row)} (${standingText(ageMs)}${row.title ? `, ${row.title}` : ""})`);
-  return aged.slice(0, MAX_ROW_ORDERS_PER_TICK).map(({ row, ageMs }, index) => ({
+  return aged.slice(0, MAX_ROW_ORDERS_PER_TICK).map(({ row, ageMs }, index) => agedOrderOf({ row, ageMs, index, named }));
+}
+
+function agedOrderOf({ row, ageMs, index, named }: { row: BacklogRow; ageMs: number; index: number; named: string[] }) {
+  return {
     session: "product-manager",
     cause: "backlog-aged-unpromoted",
     subject: `row-${subjectRef(row.repoKey, row.number)}`,
     discriminator: "aged",
-    prompt: `${subjectMention(row)}${row.title ? ` (${row.title})` : ""} HAS BEEN IN BACKLOG ${standingText(ageMs)} WITH NO PROMOTION DECISION. `
-      + `It carries no wait -- no \`blockedBy\` edge, \`Not-before:\`, \`${ANSWER_PREFIX}<session>\`, \`${PARKED_LABEL}\` or \`${CHAIRMAN_LABEL}\` -- and no unpickable `
-      + `label, so nothing says why it is not \`${READY_LABEL}\` and nothing else will ask: \`lane-backlog-unpromoted\` fires only when a lane `
-      + "owner has nothing Ready, and `ready-queue-empty` only on an empty shelf.\n"
-      + `PROMOTE IT, OR RECORD WHY NOT AS DATA: a \`${READY_LABEL}\` label is the promotion; a wait goes in a FIELD (\`--add-blocked-by <n>\`, `
-      + `\`Not-before: YYYY-MM-DDTHH:MM:SSZ\`, \`${ANSWER_PREFIX}<session>\`), which clears itself and stops this being asked.`
-      + (named.length > 1 ? `\nALSO AGED (${named.length - 1}): ${named.filter((_, j) => j !== index).slice(0, MAX_ROW_ORDERS_PER_TICK).join("; ")}.` : ""),
+    prompt: agedPrompt({ row, ageMs, index, named }),
     causeKey: `product-manager/backlog-aged-unpromoted/row-${subjectRef(row.repoKey, row.number)}`,
-  }));
+  };
+}
+
+function agedPrompt({ row, ageMs, index, named }: { row: BacklogRow; ageMs: number; index: number; named: string[] }): string {
+  return `${subjectMention(row)}${row.title ? ` (${row.title})` : ""} HAS BEEN IN BACKLOG ${standingText(ageMs)} WITH NO PROMOTION DECISION. `
+    + `It carries no wait -- no \`blockedBy\` edge, \`Not-before:\`, \`${ANSWER_PREFIX}<session>\`, \`${PARKED_LABEL}\` or \`${CHAIRMAN_LABEL}\` -- and no unpickable `
+    + `label, so nothing says why it is not \`${READY_LABEL}\` and nothing else will ask: \`lane-backlog-unpromoted\` fires only when a lane `
+    + "owner has nothing Ready, and `ready-queue-empty` only on an empty shelf.\n"
+    + `PROMOTE IT, OR RECORD WHY NOT AS DATA: a \`${READY_LABEL}\` label is the promotion; a wait goes in a FIELD (\`--add-blocked-by <n>\`, `
+    + `\`Not-before: YYYY-MM-DDTHH:MM:SSZ\`, \`${ANSWER_PREFIX}<session>\`), which clears itself and stops this being asked.`
+    + (named.length > 1 ? `\nALSO AGED (${named.length - 1}): ${named.filter((_, j) => j !== index).slice(0, MAX_ROW_ORDERS_PER_TICK).join("; ")}.` : "");
 }
 
 /**
@@ -64,13 +74,17 @@ export function laneBacklogOrders(promotableRows: any[], readyRows: any[]) {
   const owners: Set<string | readonly string[]> = new Set(promotableRows.map((r: any) => ownerOf(r))
     .filter((o: string | readonly string[] | null) => o !== null));
   for (const owner of owners) {
-    const mine = promotableRows.filter((r) => ownerOf(r) === owner);
-    const readyHere = readyRows.filter((r) => ownerOf(r) === owner
-      && !labelsOf(r).includes(CLAIM_LABEL));
-    if (mine.length === 0 || readyHere.length > 0) continue;
-    orders.push(...backlogOrders(owner, mine));
+    orders.push(...ownerBacklogOrders(owner, promotableRows, readyRows));
   }
   return orders;
+}
+
+function ownerBacklogOrders(owner: string | readonly string[], promotableRows: BacklogRow[], readyRows: BacklogRow[]) {
+  const mine = promotableRows.filter((r) => ownerOf(r) === owner);
+  const readyHere = readyRows.filter((r) => ownerOf(r) === owner
+    && !labelsOf(r).includes(CLAIM_LABEL));
+  if (mine.length === 0 || readyHere.length > 0) return [];
+  return backlogOrders(owner, mine);
 }
 
 /**
@@ -103,30 +117,40 @@ export function laneBacklogOrders(promotableRows: any[], readyRows: any[]) {
  * @param owner the owner's session name, or the names of a pool that shares the rows
  * @param mine the rows this owner has to decide on
  */
-function backlogOrders(owner: string | readonly string[], mine: any[]) {
+function backlogOrders(owner: string | readonly string[], mine: BacklogRow[]) {
   const names = Array.isArray(owner) ? owner : [(owner as string)];
-  return names.flatMap((name) => mine.slice(0, MAX_ROW_ORDERS_PER_TICK).map((row: any) => ({
+  return names.flatMap((name) => mine.slice(0, MAX_ROW_ORDERS_PER_TICK).map((row) => backlogOrderOf({ name, row, mine })));
+}
+
+function backlogOrderOf({ name, row, mine }: { name: string; row: BacklogRow; mine: BacklogRow[] }) {
+  return {
     session: name,
     cause: "lane-backlog-unpromoted",
     subject: `row-${subjectRef(row.repoKey, row.number)}`,
     discriminator: subjectRef(row.repoKey, row.number),
-    prompt: `${subjectMention(row)} is an open backlog row you own and there is NOTHING Ready among your rows.`
-      + (laneOwnerOf(row) === name
-        ? " It carries your lane: nobody else may promote it."
-        : " It carries `fleet-gated`, which ROUTES rather than blocks -- the acceptance needs the fleet"
-          + " or the lab, which you run. Check the fleet is up (`pnpm run fleet:status`) first; this row"
-          + " is not waiting on hardware being broken.")
-      + "\nPromote it if it is genuinely ready (a Region, an Acceptance, a done-when), answer it if it "
-      + "waits on a decision, or say on the row why it should stay put -- leaving it and recording why "
-      + "is a valid answer.\n"
-      + "READ ITS OWN RECENT COMMENTS FIRST: a durable reason recorded there stands until something "
-      + "about THIS row changes, not until an unrelated row moves (#1799).\n"
-      + "RECORD THE ANSWER ON THE ROW, whatever it is. A decision that exists only in your terminal is "
-      + "one the org cannot see: the next reader finds an untouched row and re-derives it from scratch.\n"
-      + alsoOwned(mine, row),
+    prompt: backlogPrompt({ name, row, mine }),
     causeKey: `${name}/lane-backlog-unpromoted/row-${subjectRef(row.repoKey, row.number)}`,
-  })));
+  };
 }
+
+function backlogPrompt({ name, row, mine }: { name: string; row: BacklogRow; mine: BacklogRow[] }): string {
+  return `${subjectMention(row)} is an open backlog row you own and there is NOTHING Ready among your rows.`
+    + (laneOwnerOf(row) === name
+      ? " It carries your lane: nobody else may promote it."
+      : " It carries `fleet-gated`, which ROUTES rather than blocks -- the acceptance needs the fleet"
+        + " or the lab, which you run. Check the fleet is up (`pnpm run fleet:status`) first; this row"
+        + " is not waiting on hardware being broken.")
+    + BACKLOG_ROW_RULES
+    + alsoOwned(mine, row);
+}
+
+const BACKLOG_ROW_RULES = "\nPromote it if it is genuinely ready (a Region, an Acceptance, a done-when), answer it if it "
+  + "waits on a decision, or say on the row why it should stay put -- leaving it and recording why "
+  + "is a valid answer.\n"
+  + "READ ITS OWN RECENT COMMENTS FIRST: a durable reason recorded there stands until something "
+  + "about THIS row changes, not until an unrelated row moves (#1799).\n"
+  + "RECORD THE ANSWER ON THE ROW, whatever it is. A decision that exists only in your terminal is "
+  + "one the org cannot see: the next reader finds an untouched row and re-derives it from scratch.\n";
 
 /**
  * THE REST OF THIS OWNER'S QUEUE, NAMED IN EVERY ORDER -- because a session gets ONE ORDER PER TICK.
@@ -154,8 +178,12 @@ function backlogOrders(owner: string | readonly string[], mine: any[]) {
 function alsoOwned(mine: any[], current: any) {
   const others = mine.filter((r: any) => r.number !== current.number);
   if (others.length === 0) return "";
+  return alsoOwnedText({ others, current });
+}
+
+function alsoOwnedText({ others, current }: { others: BacklogRow[]; current: BacklogRow }): string {
   const named = others.slice(0, MAX_ROW_ORDERS_PER_TICK)
-    .map((r: any) => subjectMention(r)).join(", ");
+    .map((r) => subjectMention(r)).join(", ");
   return `YOU ALSO OWN ${others.length} OTHER ACTIONABLE ROW(S): ${named}`
     + `${others.length > MAX_ROW_ORDERS_PER_TICK ? ", ..." : ""}.\n`
     + `IF #${current.number} CANNOT MOVE RIGHT NOW -- it waits on a clock, a capture window, or a `
@@ -185,24 +213,31 @@ export const CHAIRMAN_REMINDER_PERIOD_MS = 24 * HOUR_MS;
 export function chairmanOrders(chairmanBlocked: any[], nowMs: number = Date.now()) {
   const open = chairmanBlocked.length === 0 ? null : chairmanReminderWindow(nowMs);
   if (!open) return [];
-  const rows = chairmanBlocked.slice(0, 6).map((r: any) => subjectMention(r)).join(", ");
-  const date = new Date(open.day * CHAIRMAN_REMINDER_PERIOD_MS).toISOString().slice(0, 10);
-  return [{
+  return [chairmanOrderOf({ chairmanBlocked, day: open.day })];
+}
+
+function chairmanOrderOf({ chairmanBlocked, day }: { chairmanBlocked: BacklogRow[]; day: number }) {
+  return {
     session: "ceo",
     cause: "chairman-blocked",
     subject: "chairman",
-    discriminator: `day-${open.day}`,
-    prompt: `${chairmanBlocked.length} row(s) are labelled \`${CHAIRMAN_LABEL}\` and can only move by the `
-      + `chairman's own hands: ${rows}${chairmanBlocked.length > 6 ? ", ..." : ""}.\n`
-      + `This is the STANDING DAILY REMINDER for ${date} (UTC), sent once a day for as long as the label `
-      + "stands: it does not say anything new happened, and it is NOT keyed on the rows' activity -- your own "
-      + "comments on them do not silence or repeat it. Read each row for when the chairman was last "
-      + "actually asked.\n"
-      + "Brief the chairman: what is waiting, what it blocks downstream, and the single next action in "
-      + "their hands. If a row no longer needs them, take the label off -- a stale one here makes the "
-      + "count meaningless, which is how the last escalation went four days unread.",
-    causeKey: `ceo/chairman-blocked/day-${open.day}`,
-  }];
+    discriminator: `day-${day}`,
+    prompt: chairmanPrompt({ chairmanBlocked, day }),
+    causeKey: `ceo/chairman-blocked/day-${day}`,
+  };
+}
+
+function chairmanPrompt({ chairmanBlocked, day }: { chairmanBlocked: BacklogRow[]; day: number }): string {
+  const date = new Date(day * CHAIRMAN_REMINDER_PERIOD_MS).toISOString().slice(0, 10);
+  return `${chairmanBlocked.length} row(s) are labelled \`${CHAIRMAN_LABEL}\` and can only move by the `
+    + `chairman's own hands: ${chairmanBlocked.slice(0, 6).map((r) => subjectMention(r)).join(", ")}${chairmanBlocked.length > 6 ? ", ..." : ""}.\n`
+    + `This is the STANDING DAILY REMINDER for ${date} (UTC), sent once a day for as long as the label `
+    + "stands: it does not say anything new happened, and it is NOT keyed on the rows' activity -- your own "
+    + "comments on them do not silence or repeat it. Read each row for when the chairman was last "
+    + "actually asked.\n"
+    + "Brief the chairman: what is waiting, what it blocks downstream, and the single next action in "
+    + "their hands. If a row no longer needs them, take the label off -- a stale one here makes the "
+    + "count meaningless, which is how the last escalation went four days unread.";
 }
 
 /**
@@ -296,8 +331,12 @@ export function emptyShelfOrder({ offerable, blocked, promotable, key }: {
   const pool = offerable.filter((r) => laneOwnerOf(r) === null);
   if (pool.length > 0 || promotable === 0) return null;
   const poolBlocked = blocked.filter((b) => b.owner === null);
-  const laned = offerable.length - pool.length;
-  const why = [
+  const why = emptyShelfWhy({ laned: offerable.length - pool.length, poolBlocked });
+  return emptyShelfOrderOf({ promotable, key, why, poolBlocked });
+}
+
+function emptyShelfWhy({ laned, poolBlocked }: { laned: number; poolBlocked: { number: number; owner: string | null; reason: string; }[] }): string {
+  return [
     laned > 0 ? `${laned} unclaimed row(s) belong to a lane` : "",
     poolBlocked.length > 0
       ? `${poolBlocked.length} unlaned row(s) blocked (`
@@ -305,32 +344,42 @@ export function emptyShelfOrder({ offerable, blocked, promotable, key }: {
         + ")"
       : "",
   ].filter(Boolean).join(", and ");
+}
+
+function emptyShelfOrderOf({ promotable, key, why, poolBlocked }: { promotable: number; key: string | undefined; why: string; poolBlocked: { number: number; owner: string | null; reason: string; }[] }) {
   return {
     session: "product-manager",
     cause: "ready-queue-empty",
     subject: "ready-queue",
     discriminator: subjectRef(key, promotable),
-    prompt: `The Ready queue has NOTHING an engineer may take${why ? ` -- ${why}` : ""} -- and `
-      + `${promotable} unlaned backlog row(s) carry no label that means unpickable (not blocked, `
-      + "fleet-gated, epic, disputed, decision, awaiting-merge, review-only or already claimed). Every "
-      + "engineer is waiting on this queue rather than on work.\n"
-      + (poolBlocked.length > 0
-        ? "The blocked rows above are NOT rows to promote past: each names its own reason, and the work "
-          + "that frees it belongs to whatever that reason names -- a pull request, a blocking issue, a "
-          + "date, a missing template section -- not necessarily a pull request. Promoting a row whose Region overlaps another open "
-          + "PR only moves that particular refusal.\n"
-        : "")
-      + "ASK OF EACH ROW: IS IT STILL TRUE? -- before asking whether it is promotable. A row can fail "
-      + "every promotion test and still be FINISHED, and nothing else in this org checks.\n"
-      + "Promote what is genuinely ready -- a row with a Region, an Acceptance and a done-when -- and "
-      + "leave the rest. This is deliberately NOT a request to reach a count: #ready:audit records "
-      + "`dispatcher` labelling two rows ready to hit a floor, one disputed and one with neither field, "
-      + "and a floor met by a label you control is not a measurement. Promoting nothing and saying why "
-      + "is a valid answer.\n"
-      + "RECORD WHAT YOU FOUND, ON THE ROWS YOU EXAMINED. An audit whose conclusion exists only in your "
-      + "terminal is one the next audit must derive again from scratch -- and this one did: the 07:19Z "
-      + "sweep reached a complete, well-argued verdict on #1731 and left no trace on it, so the same "
-      + "reasoning was due to be repeated every two hours indefinitely.",
+    prompt: emptyShelfPrompt({ why, promotable, poolBlocked }),
     causeKey: `product-manager/ready-queue-empty/${subjectRef(key, promotable)}`,
   };
 }
+
+function emptyShelfPrompt({ why, promotable, poolBlocked }: { why: string; promotable: number; poolBlocked: { number: number; owner: string | null; reason: string; }[] }): string {
+  return `The Ready queue has NOTHING an engineer may take${why ? ` -- ${why}` : ""} -- and `
+    + `${promotable} unlaned backlog row(s) carry no label that means unpickable (not blocked, `
+    + "fleet-gated, epic, disputed, decision, awaiting-merge, review-only or already claimed). Every "
+    + "engineer is waiting on this queue rather than on work.\n"
+    + (poolBlocked.length > 0 ? BLOCKED_ROWS_NOTE : "")
+    + EMPTY_SHELF_RULES;
+}
+
+const BLOCKED_ROWS_NOTE = "The blocked rows above are NOT rows to promote past: each names its own reason, and the work "
+  + "that frees it belongs to whatever that reason names -- a pull request, a blocking issue, a "
+  + "date, a missing template section -- not necessarily a pull request. Promoting a row whose Region overlaps another open "
+  + "PR only moves that particular refusal.\n";
+
+const EMPTY_SHELF_RULES = "ASK OF EACH ROW: IS IT STILL TRUE? -- before asking whether it is promotable. A row can fail "
+  + "every promotion test and still be FINISHED, and nothing else in this org checks.\n"
+  + "Promote what is genuinely ready -- a row with a Region, an Acceptance and a done-when -- and "
+  + "leave the rest. This is deliberately NOT a request to reach a count: #ready:audit records "
+  + "`dispatcher` labelling two rows ready to hit a floor, one disputed and one with neither field, "
+  + "and a floor met by a label you control is not a measurement. Promoting nothing and saying why "
+  + "is a valid answer.\n"
+  + "RECORD WHAT YOU FOUND, ON THE ROWS YOU EXAMINED. An audit whose conclusion exists only in your "
+  + "terminal is one the next audit must derive again from scratch -- and this one did: the 07:19Z "
+  + "sweep reached a complete, well-argued verdict on #1731 and left no trace on it, so the same "
+  + "reasoning was due to be repeated every two hours indefinitely.";
+

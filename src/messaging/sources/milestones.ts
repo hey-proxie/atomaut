@@ -135,18 +135,19 @@ function readWhen(when: unknown, entry: string, source: string): When {
     throw new MilestonesRefusal(entry, "when", `it must name exactly one of row, pr or release (found ${subjects.length === 0 ? "none" : subjects.join(", ")})`, source);
   }
   if (subjects[0] === "release") return readRelease(condition, entry, source);
-  return readNumbered(condition, subjects[0] === "row" ? "row" : "pull", entry, source);
+  return readNumbered({ when: condition, subject: subjects[0] === "row" ? "row" : "pull", entry, source });
 }
 
 /**
  * The number-and-confirmation forms: `{ row, closed: true }` and `{ pr, merged: true }`. The confirmation is required and must be `true`, so the
  * sentence in the file says what the moment IS rather than leaving it to the reader's guess.
- * @param when the condition object from the file
- * @param subject whether the number is a row or a pull request
- * @param entry the entry's name, for a refusal
- * @param source the file's path, for a refusal
+ * @param options the condition and where it is read from
+ * @param options.when the condition object from the file
+ * @param options.subject whether the number is a row or a pull request
+ * @param options.entry the entry's name, for a refusal
+ * @param options.source the file's path, for a refusal
  */
-function readNumbered(when: Record<string, unknown>, subject: "row" | "pull", entry: string, source: string): When {
+function readNumbered({ when, subject, entry, source }: { when: Record<string, unknown>; subject: "row" | "pull"; entry: string; source: string }): When {
   const { number: field, confirm } = WHEN_SUBJECTS[subject];
   const allowed = new Set([field, confirm, "repo"]);
   const stray = Object.keys(when).find((name) => !name.startsWith("_") && !allowed.has(name));
@@ -218,11 +219,7 @@ type Note = { reason: string; key: string };
  * @param options.log where a read's failure is written
  */
 export async function observeMilestones({ milestones, readers, seen, defaultRepo, log = () => {} }: { milestones: readonly Milestone[]; readers: MilestoneReaders; seen: Set<string>; defaultRepo: string; log?: (line: string) => void; }): Promise<{ events: Record<string, unknown>[]; notes: Note[]; cannotAsk: { source: string; reason: string; }[]; }> {
-  const parts = await Promise.all(milestones.map((milestone) => observe(
-    milestoneKey(milestone.key),
-    async () => [{ milestone, condition: await readCondition(milestone.when, defaultRepo, readers) }],
-    log,
-  )));
+  const parts = await Promise.all(milestones.map((milestone) => observe(milestoneKey(milestone.key), async () => [{ milestone, condition: await readCondition(milestone.when, defaultRepo, readers) }], log)));
   const readings = parts.flatMap((part) => part.events as unknown as { milestone: Milestone; condition: Condition }[]);
   const cannotAsk = parts.flatMap((part) => part.cannotAsk);
   const unseen = readings.filter(({ milestone, condition }) => condition.met && !seen.has(milestoneKey(milestone.key)));

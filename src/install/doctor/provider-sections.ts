@@ -9,7 +9,7 @@ import type { Concern } from "../../plugins/concerns.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { enableReviewerCommand } from "../../ticket-mode/concern-states.ts";
-import { sourceWords, messagingPlaceWords, PROJECT_MESSAGING } from "../../plugins/view.ts";
+import { sourceWords, messagingPlaceWords, PROJECT_MESSAGING, type MessagingState } from "../../plugins/view.ts";
 import { messagingHelpers } from "../../messaging/plugin-helpers.ts";
 import { corePolicy, reviewClaimIdentities } from "../../plugins/policy.ts";
 import { publishingHelpers } from "../../plugins/publishing-helpers.ts";
@@ -76,6 +76,8 @@ const concernOf = (health: PluginHealth, concern: Concern): ConcernEntry => heal
 /** The machine checks a provider's row summarises beside its plugin's own rows. */
 type Machine = Readonly<{ terminal: readonly Check[] }>;
 
+type RowsSummary = (entry: PluginEntry | undefined, rows: readonly Check[]) => Check[];
+
 /**
  * The registry's refusals, in a section of their own: they name no concern, so no plugin's section holds them.
  *
@@ -90,32 +92,34 @@ export async function placeReading(ask: { noProject: boolean; deps: DoctorDeps }
 
 /** The report's sections `ask`'s health and settings give: the health summary alone when there are no settings, else one section per atomaut plugin, in concern order (A11-163). */
 export function sectionsOf(ask: { settings: TicketSettings | null; health: PluginHealth; terminal: readonly Check[]; deps: DoctorDeps }): Check[] {
-  return ask.settings === null ? hostlessSections(ask.health) : pluginSections(ask.settings, ask.health, { terminal: ask.terminal }, ask.deps);
+  return ask.settings === null ? hostlessSections(ask.health) : pluginSections({ settings: ask.settings, health: ask.health, terminal: ask.terminal, deps: ask.deps });
 }
 
 /**
  * Every plugin section, in the order tracker, code host, publisher, reviewer, exposure, messaging, then what the registry refused.
  *
- * @param settings the host's ticket settings
- * @param health the plugin health read for this run
- * @param machine the machine's checks, beside the exposure row
- * @param machine.terminal the terminal's checks
- * @param deps the doctor's dependencies
+ * @param input the sections' inputs
+ * @param input.settings the host's ticket settings
+ * @param input.health the plugin health read for this run
+ * @param input.terminal the terminal's checks, beside the exposure row
+ * @param input.deps the doctor's dependencies
  */
-function pluginSections(settings: TicketSettings, health: PluginHealth, { terminal }: Machine, deps: DoctorDeps): Check[] {
-  const summarise = (block: ProviderBlock, machine: readonly Check[] = []) => (_entry: PluginEntry | undefined, rows: readonly Check[]): Check[] => [providerRow(settings, block, [...machine, ...rows], deps.agentOrgPlugins.catalog())];
+function pluginSections(input: Readonly<{ settings: TicketSettings; health: PluginHealth; deps: DoctorDeps } & Machine>): Check[] {
+  const { settings, health, deps } = input;
+  const summarise = (block: ProviderBlock, checks: readonly Check[] = []) => (_entry: PluginEntry | undefined, rows: readonly Check[]): Check[] => [providerRow({ settings, block, wrapped: [...checks, ...rows], catalog: deps.agentOrgPlugins.catalog() })];
   return [
-    ...concernSections(concernOf(health, "tracker"), summarise("tracker")),
-    ...concernSections(concernOf(health, "codeHost"), summarise("codeHost")),
-    ...concernSections(concernOf(health, "publisher"), summarise("publish")),
-    ...concernSections(concernOf(health, "reviewer"), (entry, rows) => {
-      const starts = reviewerStartsCheck(settings, deps);
-      return [...(starts === null ? [] : [starts]), ...summarise("reviewer", starts === null ? [] : [starts])(entry, rows)];
-    }),
-    ...concernSections(concernOf(health, "exposure"), summarise("exposure", terminal)),
-    ...messagingSections(health),
+    ...concernSections(concernOf(health, "tracker"), summarise("tracker")), ...concernSections(concernOf(health, "codeHost"), summarise("codeHost")),
+    ...concernSections(concernOf(health, "publisher"), summarise("publish")), ...concernSections(concernOf(health, "reviewer"), reviewerSummary(settings, deps, summarise)),
+    ...concernSections(concernOf(health, "exposure"), summarise("exposure", input.terminal)), ...messagingSections(health),
     ...registrySection(health),
   ];
+}
+
+function reviewerSummary(settings: TicketSettings, deps: DoctorDeps, summarise: (block: ProviderBlock, machine?: readonly Check[]) => RowsSummary): RowsSummary {
+  return (entry, rows) => {
+    const starts = reviewerStartsCheck(settings, deps);
+    return [...(starts === null ? [] : [starts]), ...summarise("reviewer", starts === null ? [] : [starts])(entry, rows)];
+  };
 }
 
 /**
@@ -140,12 +144,13 @@ function reviewerStartsCheck(settings: TicketSettings, deps: DoctorDeps): Check 
  * from, so a block a machine does not have is said to take the default, and a disabled plugin says what the board does without it.
  * Reviews required and no reviewer to do them (none, or switched off) is a failure that names the command that puts one back (A11-161); not required, the machine says nothing more of it.
  *
- * @param settings the host's ticket settings
- * @param block the provider block the row is for
- * @param wrapped the checks the row summarises
- * @param catalog the plugin catalog, which names the command that switches a reviewer on
+ * @param input the row's inputs
+ * @param input.settings the host's ticket settings
+ * @param input.block the provider block the row is for
+ * @param input.wrapped the checks the row summarises
+ * @param input.catalog the plugin catalog, which names the command that switches a reviewer on
  */
-function providerRow(settings: TicketSettings, block: ProviderBlock, wrapped: readonly Check[], catalog: Catalog): Check {
+function providerRow({ settings, block, wrapped, catalog }: Readonly<{ settings: TicketSettings; block: ProviderBlock; wrapped: readonly Check[]; catalog: Catalog }>): Check {
   const { provider, enabled } = settings.providers.blocks[block];
   const name = `${PROVIDER_LABEL[block]} (${provider}${enabled || provider === "none" ? "" : ", disabled"})`;
   if (block === "reviewer" && settings.reviewer === null && settings.reviewerRequired) {
@@ -199,16 +204,18 @@ function messagingSections(health: PluginHealth): Check[] {
   const { messaging, messagingFailure } = health;
   const named = namedEntry(concernOf(health, "messaging"));
   const unknown = named === undefined && messagingFailure !== null && messaging.provider !== null ? [pluginFailed(messaging.provider, messagingFailure.why, messagingFailure.fix)] : [];
-  return concernSections(concernOf(health, "messaging"), (_entry, rows) => {
-    if (messaging.provider === null) return [ok("messaging (none)", messaging.why)];
-    const { provider } = messaging;
-    if (!messaging.enabled) return [ok(`messaging (${provider}, disabled)`, "disabled: nothing is sent to the chairman and nothing is asked, and its settings are kept for `atomaut plugin enable`")];
-    const failing = rows.filter((check) => !check.ok);
-    const name = `messaging (${provider})`;
-    const where = `configured in ${messagingPlaceWords(messaging.place ?? PROJECT_MESSAGING)}`;
-    return [failing.length === 0 ? ok(name, rows.length === 0 ? where : `${where}, and its checks pass`)
-      : failed(name, `${where}: ${failing.map((check) => check.detail).join("; ")}`, failing[0].fix ?? "fix the check it summarises")];
-  }, unknown);
+  return concernSections(concernOf(health, "messaging"), (_entry, rows) => messagingSummary(messaging, rows), unknown);
+}
+
+function messagingSummary(messaging: MessagingState, rows: readonly Check[]): Check[] {
+  if (messaging.provider === null) return [ok("messaging (none)", messaging.why)];
+  const { provider } = messaging;
+  if (!messaging.enabled) return [ok(`messaging (${provider}, disabled)`, "disabled: nothing is sent to the chairman and nothing is asked, and its settings are kept for `atomaut plugin enable`")];
+  const failing = rows.filter((check) => !check.ok);
+  const name = `messaging (${provider})`;
+  const where = `configured in ${messagingPlaceWords(messaging.place ?? PROJECT_MESSAGING)}`;
+  return [failing.length === 0 ? ok(name, rows.length === 0 ? where : `${where}, and its checks pass`)
+    : failed(name, `${where}: ${failing.map((check) => check.detail).join("; ")}`, failing[0].fix ?? "fix the check it summarises")];
 }
 
 /**
