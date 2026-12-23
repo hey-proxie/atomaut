@@ -134,9 +134,10 @@ test("a journalctl that fails is refused with its first line", async () => {
 
 test("a read past its limit is killed with its journalctl, and only two run at once", async () => {
   const { directory, journal } = readerOver("echo $$ >> pids\nexec sleep 60", 2_000);
-  const first = [journal.read({ sinceMs: SINCE }), journal.read({ sinceMs: SINCE })];
+  const late = { status: 502, message: "this host's journal was not read in 2 s: ask for a shorter time (--since)" };
+  const first = [journal.read({ sinceMs: SINCE }), journal.read({ sinceMs: SINCE })].map((read) => assert.rejects(read, late));
   await assert.rejects(journal.read({ sinceMs: SINCE }), { status: 503 });
-  for (const read of first) await assert.rejects(read, { status: 502, message: "this host's journal was not read in 2 s: ask for a shorter time (--since)" });
+  await Promise.all(first);
   const pids = join(directory, "pids");
   assert.ok(existsSync(pids), "journalctl had started");
   for (const [index, pid] of readFileSync(pids, "utf8").trim().split("\n").entries()) {

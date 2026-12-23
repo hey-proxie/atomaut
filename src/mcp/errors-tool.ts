@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * `atomaut mcp`'s `errors` (HEY-289): the failed units and repeated errors of the monitoring store, or of the board's own host where it has no store, through the board's `GET /api/monitoring/errors`. A run's own way to the same list is `atomaut errors`.
+ * `atomaut mcp`'s `errors` (HEY-289): the failed units and repeated errors of the monitoring store, or of the board's own host where it has no store, through the board's
+ * `GET /api/monitoring/errors`. A run's own way to the same list is `atomaut errors`.
  * @module
  */
 import { type ErrorsRead, errorsText } from "../ticket-mode/failure-alerts/errors.ts";

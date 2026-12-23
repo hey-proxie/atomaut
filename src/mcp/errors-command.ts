@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`: the units that failed or restarted and the errors that repeat, from the monitoring store (HEY-289), or from the board's own host's journal where the board has no store (HEY-321).
+ * `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`: the units that failed or restarted and the errors that repeat, from the monitoring store (HEY-289), or from the board's own
+ * host's journal where the board has no store (HEY-321).
  *
  * Read only, and a run may use it, unlike `atomaut mcp`: it asks the board one read and prints it, so a worker sees what the dashboard shows without the store's ports or Grafana's password.
  * @module
