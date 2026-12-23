@@ -48,7 +48,7 @@ export const recordCancelledStops = (queue: Queue, key: string, stops: Readonly<
 
 /**
  * What the board does about one open pull request of a finished run that sits BLOCKED behind cancelled runs of its required checks: it asks the code host to rerun the first one, on a head where no run of that workflow is in progress, and logs it. It does nothing for a
- * host that cannot rerun a whole run (`rerunRuns` absent), or at a head where the board cancelled the run itself for a check that ran too long, whose one rerun is not made here, while that check is still cancelled (HEY-278). At most `MAX_CANCELLED_RERUNS` (`pr-state-machine.ts`) reruns are taken for a head: when the cancelled runs block it past them, the board logs the stop once and the card says so (A11-403). A refusal is logged with its reason, and the
+ * host that cannot rerun a whole run (`rerunRuns` absent), or at a head where the board cancelled the run itself for a check that ran too long, whose one rerun is not made here, while it is stopping that check or the check is still cancelled or running (HEY-278). At most `MAX_CANCELLED_RERUNS` (`pr-state-machine.ts`) reruns are taken for a head: when the cancelled runs block it past them, the board logs the stop once and the card says so (A11-403). A refusal is logged with its reason, and the
  * next watch asks again until {@link MAX_REFUSALS}.
  */
 export async function rerunCancelledGate(ctx: PoolContext, entry: Entry, pull: OpenPull): Promise<void> {
