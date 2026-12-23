@@ -16,8 +16,7 @@
 // THE CONTROLS A PLUGIN OFFERS ARE THE CLI'S PLANS (`manage.ts`), asked and not written: a control a plan refuses is offered with the refusal's sentence, so the page says why a button is
 // off in the CLI's own words. A plugin that needs a secret is installed by a button only when the page can take each secret it needs (A11-445): each is then a write-only field, with
 // where it will be stored. A plugin with a secret set only by its command, or with a setting only the person can write (a `placeholder`), is installed from the CLI or onboard,
-// never by a button that could not give it one. A secret is never
-// in an entry: only the command that sets it, and the place a field stores it.
+// never by a button that could not give it one. A secret is never in an entry: only the command that sets it, and the place a field stores it.
 import { singleQuoted } from "../lib/single-quoted.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema.ts";
 import { isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
