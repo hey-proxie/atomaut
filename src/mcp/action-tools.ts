@@ -308,8 +308,8 @@ async function answerSessionAsk(deps: ActionDeps, args: Args): Promise<ToolAnswe
   const named = optionalText(args, "ask");
   const chosen = named === undefined ? await onlyListedAsk(deps.board, key) : { ask: named };
   if ("text" in chosen) return chosen;
-  await deps.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result });
-  return { text: `answered ${key}'s session ask "${oneLine(chosen.ask, 120)}": the board wakes the run with the result` };
+  const { ask } = (await deps.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result })) as Readonly<{ ask: string }>;
+  return { text: `answered ${key}'s session ask "${oneLine(ask, 120)}": the board wakes the run with the result` };
 }
 
 /** The one session ask the board lists for `key`, or the refusal when `board` lists none or several. */

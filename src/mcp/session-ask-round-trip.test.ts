@@ -42,15 +42,19 @@ function waitingQueue(): Queue {
 
 const EXPECTED = ASKS.map((ask, n) => ({ ask, result: `saw ${n}` }));
 
+/** Answers the ask `ask` by sending `sent` for it, and asserts it is accepted and the reply quotes the ask as declared. */
+async function answersAs(answer: ReturnType<typeof session>["answer"], ask: string, sent: string): Promise<void> {
+  const answered = await answer(sent, `saw ${ASKS.indexOf(ask)}`);
+  assert.equal(answered.isError, undefined, answered.text);
+  assert.ok(answered.text.startsWith(`answered ${KEY}'s session ask "${ask.slice(0, 20)}`), answered.text);
+}
+
 for (const field of ["ask", "reason"] as const) {
   test(`HEY-282: each of three asks of one run, copied from its item's ${field}, is accepted and recorded as declared`, async () => {
     const { items, answer, records } = session();
     const listed = await items();
     assert.equal(listed.length, 3);
-    for (const item of listed) {
-      const answered = await answer(item[field], `saw ${ASKS.findIndex((ask) => item[field].endsWith(ask))}`);
-      assert.equal(answered.isError, undefined, answered.text);
-    }
+    for (const item of listed) await answersAs(answer, item.ask, item[field]);
     assert.deepEqual(records(), EXPECTED);
   });
 }
