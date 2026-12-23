@@ -272,9 +272,9 @@ test("--merge <n> names a pull request that is not open: NOT_MERGEABLE, and noth
   assert.equal(mergeCall(world.calls), -1);
 });
 
-test("#1482: the header documents every exit code, the merged-then-failed code included", () => {
+test("#1482: the block above EXIT documents every exit code, the merged-then-failed code included", () => {
   assert.deepEqual(EXIT, { DONE: 0, NOT_MERGEABLE: 1, CANNOT_TELL: 2, MERGED_THEN_STEP_FAILED: 3 });
-  const header = readFileSync(new URL("../merge-queue.ts", import.meta.url), "utf8").split("*/")[0];
-  for (const code of Object.values(EXIT)) assert.match(header, new RegExp(`\\*\\s+${code}\\s{2}\\S`), `the header documents ${code}`);
+  const block = readFileSync(new URL("../merge-queue.ts", import.meta.url), "utf8").split("export const EXIT")[0].split("/**").at(-1) ?? "";
+  for (const code of Object.values(EXIT)) assert.match(block, new RegExp(`\\*\\s+${code}\\s{2}\\S`), `the block documents ${code}`);
 });
 

@@ -16,8 +16,11 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { newestPerName } from "./newest-check-run.ts";
 
 /**
- * The exit codes: 0 when the queue was read or the named PR merged, 1 when the named PR is not mergeable, 2 when the queue could not be read
- * (an empty queue is not a clean read, so it is 2 too), and 3 when the PR merged but a later step failed.
+ * The exit codes. 2 is not 0, since "could not ask" and "asked and found nothing" are never one answer, and 3 is not 1, since that pull request did merge.
+ *   0  the queue was read, or the named pull request merged
+ *   1  the named pull request is not mergeable: the reason is printed
+ *   2  the queue could not be read, or holds no pull request at all
+ *   3  the named pull request merged, and a step after the merge failed: the merge stands
  */
 export const EXIT = { DONE: 0, NOT_MERGEABLE: 1, CANNOT_TELL: 2, MERGED_THEN_STEP_FAILED: 3 };
 
